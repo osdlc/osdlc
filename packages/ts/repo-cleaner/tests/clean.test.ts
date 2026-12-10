@@ -2123,15 +2123,25 @@ describe('candidatesOf and removeCandidate', () => {
         }
       })
 
-      test("git's lines are read from stdout as well as stderr", () => {
+      test("git's lines are read from stdout (git 2.34) and from stderr (2.35 and later)", () => {
         const { fx, rows } = prunable(0)
         const id = fx.worktree.split('/').at(-1)!
-        const git = dryRunSays(
-          `Removing worktrees/${id}: gitdir file points to non-existent location\n`,
-          '',
-        )
-        const out = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, git })
-        expect(out).toMatchObject({ ok: true })
+        const line = `Removing worktrees/${id}: gitdir file points to non-existent location`
+        for (const [stream, stdout, stderr] of [
+          ['stdout', `${line}\n`, ''],
+          ['stderr', '', `${line}\n`],
+        ] as const) {
+          expect(
+            prunableWorktrees(new Git(fx.root, { runner: dryRunSays(stdout, stderr) })),
+            stream,
+          ).toMatchObject([{ id, path: fx.worktree }])
+        }
+        const ok = removeCandidate(rows[0]!, {
+          cwd: fx.root,
+          probe: idle,
+          git: dryRunSays(`${line}\n`, ''),
+        })
+        expect(ok).toMatchObject({ ok: true })
         expect(listed(fx.root)).not.toContain(fx.worktree)
       })
 
@@ -2140,6 +2150,16 @@ describe('candidatesOf and removeCandidate', () => {
         const git = dryRunSays('', 'Entferne worktrees/x: weg\n')
         expect(() => prunableWorktrees(new Git(fx.root, { runner: git }))).toThrow(
           PruneListUnreadable,
+        )
+        try {
+          prunableWorktrees(new Git(fx.root, { runner: git }))
+        } catch (err) {
+          expect((err as PruneListUnreadable).line).toBe('Entferne worktrees/x: weg')
+        }
+        // A line on stdout is named too, ahead of stderr's.
+        const both = dryRunSays('hello\r\n', 'Entferne worktrees/x: weg\n')
+        expect(() => prunableWorktrees(new Git(fx.root, { runner: both }))).toThrow(
+          expect.objectContaining({ line: 'hello' }),
         )
         expect(prunableWorktrees(new Git(fx.root))).toMatchObject([
           { path: fx.worktree, reason: 'gitdir file points to non-existent location' },

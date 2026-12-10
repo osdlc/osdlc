@@ -7,12 +7,10 @@
  *
  *   node experiments/edited-moves/history.ts [commits] [sample]
  */
-import { runFailed } from '@osdlc/command-seam'
 import { Git } from '@osdlc/typed-git'
 
 import { EDITED_MOVE_SIMILARITY, pairLines } from '../../src/diff/operations.ts'
 import { parseDiff } from '../../src/diff/parse.ts'
-import { DIFF_FLAGS } from '../../src/git/change.ts'
 
 const root = new Git(process.cwd()).topLevel()
 if (root === null) throw new Error('run it inside a git repository')
@@ -20,10 +18,7 @@ const git = new Git(root)
 const commits = Number(process.argv[2] ?? 300)
 const sample = Number(process.argv[3] ?? 25)
 
-const shas = git
-  .rawChecked(['rev-list', '--no-merges', `--max-count=${commits}`, 'HEAD'])
-  .stdout.split('\n')
-  .filter((s) => s !== '')
+const shas = git.logLines({ format: '%H', noMerges: true, maxCount: commits, rev: 'HEAD' })
 
 let files = 0
 let lines = 0
@@ -37,11 +32,14 @@ const editedMovePairs: string[] = []
 const relabels = new Map<string, number>()
 
 for (const sha of shas) {
-  const r = git.raw(['diff', '-U0', ...DIFF_FLAGS, `${sha}^`, sha], {
+  // As code-stats reads a change: typed-git's `diffText`, no context, renames found.
+  const r = git.try.diffText(`${sha}^..${sha}`, {
+    context: 0,
+    findRenames: true,
     maxOutputBytes: 64_000_000,
   })
-  if (runFailed(r)) continue
-  const parsed = parseDiff(r.stdout).filter(
+  if (!r.ok) continue
+  const parsed = parseDiff(r.value).filter(
     (f) => !f.binary && f.added.length + f.removed.length < 20_000,
   )
   files += parsed.length

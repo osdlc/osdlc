@@ -21,7 +21,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 
-import type { Git } from '@osdlc/typed-git'
+import type { Git, GitSyncCallOptions } from '@osdlc/typed-git'
 
 import type { SubmoduleEvidence } from './types.ts'
 import { errorText, isDir, plural } from './util.ts'
@@ -150,39 +150,28 @@ function moduleGitDirs(modules: string, prefix = ''): { name: string; dir: strin
   return out
 }
 
-/** A `rev-list --count` argv's answer, exit code checked. */
-function count(git: Git, argv: string[]): number {
-  const out = git.rawChecked(argv).stdout.trim()
-  const n = Number(out)
-  if (!Number.isInteger(n)) throw new Error(`rev-list printed ${JSON.stringify(out)}`)
-  return n
-}
-
 /**
  * Commits on HEAD or a local branch that no remote-tracking ref has, and the
- * stash's entries. `prefix` goes before each git command: `--git-dir` and
- * `--work-tree` for a git dir with no checkout. `hasHead` is asked of git when
- * the caller does not know it already.
+ * stash's entries. `call` goes with each git command: for a git dir with no
+ * checkout, `GIT_DIR` and `GIT_WORK_TREE`, as `--git-dir` and `--work-tree`
+ * set them. `hasHead` is asked of git when the caller does not know it already.
  */
 function unsharedWork(
   git: Git,
-  prefix: string[],
-  hasHead = git.raw([...prefix, 'rev-parse', '--verify', '--quiet', 'HEAD']).exitCode === 0,
+  call: GitSyncCallOptions = {},
+  hasHead = git.soft.hasHistory(call),
 ): { unpushedCommits: number; stashes: number } {
-  // An unborn HEAD (a git dir whose clone never finished) has no commits of its own.
-  const tips = [...(hasHead ? ['HEAD'] : []), '--branches']
-  return {
-    unpushedCommits: count(git, [...prefix, 'rev-list', '--count', ...tips, '--not', '--remotes']),
-    stashes: stashCount(git, prefix),
-  }
-}
-
-/** Entries in `refs/stash`'s reflog: one per `git stash list` line. */
-function stashCount(git: Git, prefix: string[]): number {
-  const listed = git.raw([...prefix, 'reflog', 'show', '--format=%H', 'refs/stash', '--'])
-  // No stash: the ref does not exist and git exits non-zero.
-  if (listed.exitCode !== 0) return 0
-  return listed.stdout.split('\n').filter((line) => line.trim() !== '').length
+  // `rev-list --count [HEAD] --branches --not --remotes --`. An unborn HEAD (a git dir
+  // whose clone never finished) has no commits of its own, so it is left out.
+  const unpushedCommits = git.revListCount({
+    ...call,
+    rev: hasHead ? 'HEAD' : undefined,
+    refSets: { branches: true },
+    notRefSets: { remotes: true },
+  })
+  // Entries in `refs/stash`'s reflog, one per `git stash list` line; `soft`:
+  // with no stash the ref does not exist and git fails.
+  return { unpushedCommits, stashes: git.soft.reflog('refs/stash', call).length }
 }
 
 function blank(path: string, recorded: string | null): Submodule {
@@ -209,7 +198,7 @@ function readCheckout(git: Git, dir: string, entry: Submodule, out: Submodule[])
     entry.head = at.resolveRef('HEAD')
     entry.gitDir = at.gitDir()
     entry.dirtyFiles = at.statusPorcelain().length
-    const work = unsharedWork(at, [], entry.head !== null)
+    const work = unsharedWork(at, {}, entry.head !== null)
     entry.unpushedCommits = work.unpushedCommits
     entry.stashes = work.stashes
     Object.assign(entry, readIndexHazards(at, dir))
@@ -287,7 +276,7 @@ export function inspectSubmodules(
         // `--work-tree`: the git dir's `core.worktree` may name a directory
         // that is gone, and git would fail to enter it. These reads never
         // touch a working tree, so the git dir itself stands in.
-        const work = unsharedWork(git, [`--git-dir=${dir}`, `--work-tree=${dir}`])
+        const work = unsharedWork(git, { env: { GIT_DIR: dir, GIT_WORK_TREE: dir } })
         entry.unpushedCommits = work.unpushedCommits
         entry.stashes = work.stashes
       } catch (err) {

@@ -1,5 +1,11 @@
 # @osdlc/detect-harness
 
+## 0.8.1
+
+### Patch Changes
+
+- 82666f5: `BUILTIN_HARNESSES`, `HARNESS_ALIASES` and `harnessId` are also at `@osdlc/detect-harness/harnesses`, which loads nothing else, and `which` at `@osdlc/detect-harness/which`, which loads only `@osdlc/command-seam`.
+
 ## 0.8.0
 
 ### Minor Changes

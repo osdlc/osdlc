@@ -1,0 +1,3690 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "verb_history": {
+      "description": "Commits, diffs and logs: show, merge-base, log, diff, diff-tree, grep, rev-list, reflog and cherry. Every revision a command could read as a path ends with `--`.",
+      "cases": [
+        {
+          "name": "showAtRev",
+          "input": {
+            "method": "showAtRev",
+            "args": [
+              "HEAD",
+              "docs/a.md"
+            ],
+            "replies": [
+              {
+                "stdout": "# A\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "show",
+                  "HEAD:docs/a.md",
+                  "--"
+                ]
+              }
+            ],
+            "returns": "# A\n"
+          }
+        },
+        {
+          "name": "showAtRev keeps the content as it is",
+          "input": {
+            "method": "showAtRev",
+            "args": [
+              "HEAD",
+              "a"
+            ],
+            "replies": [
+              {
+                "stdout": "line\r\n\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "show",
+                  "HEAD:a",
+                  "--"
+                ]
+              }
+            ],
+            "returns": "line\r\n\n"
+          }
+        },
+        {
+          "name": "showAtRev of a missing path is null",
+          "input": {
+            "method": "showAtRev",
+            "args": [
+              "HEAD",
+              "nope"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: path 'nope' does not exist in 'HEAD'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "show",
+                  "HEAD:nope",
+                  "--"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "showAtRev of a bad revision is null",
+          "input": {
+            "method": "showAtRev",
+            "args": [
+              "nope",
+              "a"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: bad revision 'nope'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "show",
+                  "nope:a",
+                  "--"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "showAtRev outside a repository fails",
+          "input": {
+            "method": "showAtRev",
+            "args": [
+              "HEAD",
+              "a"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "show",
+                  "HEAD:a",
+                  "--"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "showAtRev with a rev that starts with -",
+          "input": {
+            "method": "showAtRev",
+            "args": [
+              "-p",
+              "a"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "showAtRevChecked",
+          "input": {
+            "method": "showAtRevChecked",
+            "args": [
+              "HEAD",
+              "a"
+            ],
+            "replies": [
+              {
+                "stdout": "x\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "show",
+                  "HEAD:a",
+                  "--"
+                ]
+              }
+            ],
+            "returns": "x\n"
+          }
+        },
+        {
+          "name": "showAtRevChecked of a missing path fails",
+          "input": {
+            "method": "showAtRevChecked",
+            "args": [
+              "HEAD",
+              "nope"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: path 'nope' does not exist in 'HEAD'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "show",
+                  "HEAD:nope",
+                  "--"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: path 'nope' does not exist in 'HEAD'"
+            }
+          }
+        },
+        {
+          "name": "mergeBase",
+          "input": {
+            "method": "mergeBase",
+            "args": [
+              "main",
+              "feature"
+            ],
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge-base",
+                  "main",
+                  "feature"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        {
+          "name": "mergeBase of unrelated histories is null",
+          "input": {
+            "method": "mergeBase",
+            "args": [
+              "main",
+              "orphan"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge-base",
+                  "main",
+                  "orphan"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "mergeBase exit 1 with an error line fails",
+          "input": {
+            "method": "mergeBase",
+            "args": [
+              "main",
+              "nope"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "error: Not a valid object name nope\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge-base",
+                  "main",
+                  "nope"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: Not a valid object name nope"
+            }
+          }
+        },
+        {
+          "name": "mergeBase exit 1 with a fatal line fails",
+          "input": {
+            "method": "mergeBase",
+            "args": [
+              "main",
+              "x"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "fatal: bad\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge-base",
+                  "main",
+                  "x"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: bad"
+            }
+          }
+        },
+        {
+          "name": "mergeBase exit 128 fails",
+          "input": {
+            "method": "mergeBase",
+            "args": [
+              "main",
+              "nope"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: Not a valid object name nope\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge-base",
+                  "main",
+                  "nope"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: Not a valid object name nope"
+            }
+          }
+        },
+        {
+          "name": "mergeBase with a rev that starts with -",
+          "input": {
+            "method": "mergeBase",
+            "args": [
+              "--all",
+              "x"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "mergeBaseIndependent",
+          "input": {
+            "method": "mergeBaseIndependent",
+            "args": [
+              [
+                "a",
+                "b",
+                "c"
+              ]
+            ],
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge-base",
+                  "--independent",
+                  "a",
+                  "b",
+                  "c"
+                ]
+              }
+            ],
+            "returns": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ]
+          }
+        },
+        {
+          "name": "mergeBaseIndependent of no revs is refused",
+          "input": {
+            "method": "mergeBaseIndependent",
+            "args": [
+              []
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "mergeBaseIndependent with a rev that starts with -",
+          "input": {
+            "method": "mergeBaseIndependent",
+            "args": [
+              [
+                "a",
+                "-b"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "mergeBaseOctopus",
+          "input": {
+            "method": "mergeBaseOctopus",
+            "args": [
+              [
+                "a",
+                "b",
+                "c"
+              ]
+            ],
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge-base",
+                  "--octopus",
+                  "a",
+                  "b",
+                  "c"
+                ]
+              }
+            ],
+            "returns": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        {
+          "name": "mergeBaseOctopus none is null",
+          "input": {
+            "method": "mergeBaseOctopus",
+            "args": [
+              [
+                "a",
+                "b"
+              ]
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge-base",
+                  "--octopus",
+                  "a",
+                  "b"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "mergeBaseOctopus of one rev",
+          "input": {
+            "method": "mergeBaseOctopus",
+            "args": [
+              [
+                "a"
+              ]
+            ],
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "mergeBaseOctopus of no revs is refused",
+          "input": {
+            "method": "mergeBaseOctopus",
+            "args": [
+              []
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "logSubject",
+          "input": {
+            "method": "logSubject",
+            "args": [
+              "HEAD"
+            ],
+            "replies": [
+              {
+                "stdout": "Fix the thing\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log",
+                  "-1",
+                  "--format=%s",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "returns": "Fix the thing"
+          }
+        },
+        {
+          "name": "logSubject of a bad revision is null",
+          "input": {
+            "method": "logSubject",
+            "args": [
+              "nope"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: bad revision 'nope'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log",
+                  "-1",
+                  "--format=%s",
+                  "nope",
+                  "--"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "logSubject of an empty history",
+          "input": {
+            "method": "logSubject",
+            "args": [
+              "HEAD"
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log",
+                  "-1",
+                  "--format=%s",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "logSubject with a rev that starts with -",
+          "input": {
+            "method": "logSubject",
+            "args": [
+              "-1"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "diffNameOnly",
+          "input": {
+            "method": "diffNameOnly",
+            "replies": [
+              {
+                "stdout": "a.txt\u0000dir/b c\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--find-renames"
+                ]
+              }
+            ],
+            "returns": [
+              "a.txt",
+              "dir/b c"
+            ]
+          }
+        },
+        {
+          "name": "diffNameOnly with every option",
+          "input": {
+            "method": "diffNameOnly",
+            "options": {
+              "cached": true,
+              "diffFilter": "AM",
+              "renameThreshold": 60,
+              "rangeArgs": [
+                "main",
+                "HEAD"
+              ],
+              "paths": [
+                "src"
+              ]
+            },
+            "replies": [
+              {
+                "stdout": "src/x\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--cached",
+                  "--diff-filter=AM",
+                  "--find-renames=60%",
+                  "main",
+                  "HEAD",
+                  "--",
+                  "src"
+                ]
+              }
+            ],
+            "returns": [
+              "src/x"
+            ]
+          }
+        },
+        {
+          "name": "diffNameOnly noRenames",
+          "input": {
+            "method": "diffNameOnly",
+            "options": {
+              "noRenames": true
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--no-renames"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "diffNameOnly a range without paths still ends with --",
+          "input": {
+            "method": "diffNameOnly",
+            "options": {
+              "rangeArgs": [
+                "main...HEAD"
+              ]
+            },
+            "replies": [
+              {
+                "stdout": "a\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--find-renames",
+                  "main...HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "returns": [
+              "a"
+            ]
+          }
+        },
+        {
+          "name": "diffNameOnly a range that names no revision fails",
+          "input": {
+            "method": "diffNameOnly",
+            "options": {
+              "rangeArgs": [
+                "nope"
+              ]
+            },
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: bad revision 'nope'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--find-renames",
+                  "nope",
+                  "--"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: bad revision 'nope'"
+            }
+          }
+        },
+        {
+          "name": "diffNameOnly with a rangeArg that starts with -",
+          "input": {
+            "method": "diffNameOnly",
+            "options": {
+              "rangeArgs": [
+                "--output=x"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "diffNameOnly with a path that starts with -",
+          "input": {
+            "method": "diffNameOnly",
+            "options": {
+              "paths": [
+                "-x"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--find-renames",
+                  "--",
+                  "-x"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "diffNameOnly with a diffFilter that starts with -",
+          "input": {
+            "method": "diffNameOnly",
+            "options": {
+              "diffFilter": "-x"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--diff-filter=-x",
+                  "--find-renames"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "diffNameOnly renameThreshold out of range is refused",
+          "input": {
+            "method": "diffNameOnly",
+            "options": {
+              "renameThreshold": 101
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "diffStat",
+          "input": {
+            "method": "diffStat",
+            "replies": [
+              {
+                "stdout": " a.txt | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--stat"
+                ]
+              }
+            ],
+            "returns": " a.txt | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)\n"
+          }
+        },
+        {
+          "name": "diffStat with a range and paths",
+          "input": {
+            "method": "diffStat",
+            "options": {
+              "rangeArgs": [
+                "HEAD~1",
+                "HEAD"
+              ],
+              "paths": [
+                "a"
+              ]
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--stat",
+                  "HEAD~1",
+                  "HEAD",
+                  "--",
+                  "a"
+                ]
+              }
+            ],
+            "returns": ""
+          }
+        },
+        {
+          "name": "diffCheck clean",
+          "input": {
+            "method": "diffCheck",
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--check"
+                ]
+              }
+            ],
+            "returns": {
+              "ok": true,
+              "output": ""
+            }
+          }
+        },
+        {
+          "name": "diffCheck with problems",
+          "input": {
+            "method": "diffCheck",
+            "replies": [
+              {
+                "exitCode": 2,
+                "stderr": "",
+                "stdout": "a.txt:3: trailing whitespace.\n+x \n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--check"
+                ]
+              }
+            ],
+            "returns": {
+              "ok": false,
+              "output": "a.txt:3: trailing whitespace.\n+x \n"
+            }
+          }
+        },
+        {
+          "name": "diffCheck with paths",
+          "input": {
+            "method": "diffCheck",
+            "options": {
+              "paths": [
+                "a"
+              ]
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--check",
+                  "--",
+                  "a"
+                ]
+              }
+            ],
+            "returns": {
+              "ok": true,
+              "output": ""
+            }
+          }
+        },
+        {
+          "name": "diffCheck fails",
+          "input": {
+            "method": "diffCheck",
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--check"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "not-a-repo",
+              "message": "This is not a git repository."
+            }
+          }
+        },
+        {
+          "name": "diffNameStatus",
+          "input": {
+            "method": "diffNameStatus",
+            "replies": [
+              {
+                "stdout": "M\u0000a.txt\u0000A\u0000b c.txt\u0000R100\u0000old\u0000new\u0000C075\u0000orig\u0000copy\u0000D\u0000gone\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--no-color",
+                  "--no-relative",
+                  "--name-status",
+                  "-z",
+                  "--find-renames"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "status": "M",
+                "path": "a.txt"
+              },
+              {
+                "status": "A",
+                "path": "b c.txt"
+              },
+              {
+                "status": "R100",
+                "path": "new",
+                "from": "old"
+              },
+              {
+                "status": "C075",
+                "path": "copy",
+                "from": "orig"
+              },
+              {
+                "status": "D",
+                "path": "gone"
+              }
+            ]
+          }
+        },
+        {
+          "name": "diffNameStatus with every option",
+          "input": {
+            "method": "diffNameStatus",
+            "options": {
+              "cached": true,
+              "range": "main..HEAD",
+              "renameThreshold": 50,
+              "ignoreSubmodules": "all",
+              "paths": [
+                "src"
+              ]
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--no-color",
+                  "--no-relative",
+                  "--name-status",
+                  "-z",
+                  "--cached",
+                  "--find-renames=50%",
+                  "--ignore-submodules=all",
+                  "main..HEAD",
+                  "--",
+                  "src"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "diffNameStatus noRenames",
+          "input": {
+            "method": "diffNameStatus",
+            "options": {
+              "noRenames": true
+            },
+            "replies": [
+              {
+                "stdout": "D\u0000old\u0000A\u0000new\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--no-color",
+                  "--no-relative",
+                  "--name-status",
+                  "-z",
+                  "--no-renames"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "status": "D",
+                "path": "old"
+              },
+              {
+                "status": "A",
+                "path": "new"
+              }
+            ]
+          }
+        },
+        {
+          "name": "diffNameStatus type change and unmerged",
+          "input": {
+            "method": "diffNameStatus",
+            "replies": [
+              {
+                "stdout": "T\u0000link\u0000U\u0000c.txt\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--no-color",
+                  "--no-relative",
+                  "--name-status",
+                  "-z",
+                  "--find-renames"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "status": "T",
+                "path": "link"
+              },
+              {
+                "status": "U",
+                "path": "c.txt"
+              }
+            ]
+          }
+        },
+        {
+          "name": "diffNameStatus with a range that starts with -",
+          "input": {
+            "method": "diffNameStatus",
+            "options": {
+              "range": "-x"
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "diffText",
+          "input": {
+            "method": "diffText",
+            "replies": [
+              {
+                "stdout": "diff --git a/a b/a\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--no-color",
+                  "--no-ext-diff",
+                  "--no-textconv",
+                  "--src-prefix=a/",
+                  "--dst-prefix=b/",
+                  "--no-relative",
+                  "--submodule=short",
+                  "--inter-hunk-context=0",
+                  "--unified=3"
+                ],
+                "env": {
+                  "GIT_DIFF_OPTS": null
+                }
+              }
+            ],
+            "returns": "diff --git a/a b/a\n"
+          }
+        },
+        {
+          "name": "diffText of a rev with every option",
+          "input": {
+            "method": "diffText",
+            "args": [
+              "HEAD~1"
+            ],
+            "options": {
+              "binary": true,
+              "context": 0,
+              "findRenames": true,
+              "paths": [
+                "a"
+              ]
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--no-color",
+                  "--no-ext-diff",
+                  "--no-textconv",
+                  "--src-prefix=a/",
+                  "--dst-prefix=b/",
+                  "--no-relative",
+                  "--submodule=short",
+                  "--inter-hunk-context=0",
+                  "--unified=0",
+                  "--binary",
+                  "-M",
+                  "HEAD~1",
+                  "--",
+                  "a"
+                ],
+                "env": {
+                  "GIT_DIFF_OPTS": null
+                }
+              }
+            ],
+            "returns": ""
+          }
+        },
+        {
+          "name": "diffText staged",
+          "input": {
+            "method": "diffText",
+            "options": {
+              "staged": true
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--no-color",
+                  "--no-ext-diff",
+                  "--no-textconv",
+                  "--src-prefix=a/",
+                  "--dst-prefix=b/",
+                  "--no-relative",
+                  "--submodule=short",
+                  "--inter-hunk-context=0",
+                  "--unified=3",
+                  "--cached"
+                ],
+                "env": {
+                  "GIT_DIFF_OPTS": null
+                }
+              }
+            ],
+            "returns": ""
+          }
+        },
+        {
+          "name": "diffText with a rev that starts with -",
+          "input": {
+            "method": "diffText",
+            "args": [
+              "-R"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "diffAddedFile",
+          "input": {
+            "method": "diffAddedFile",
+            "args": [
+              "new.txt"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "",
+                "stdout": "diff --git a/new.txt b/new.txt\nnew file mode 100644\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--no-color",
+                  "--no-ext-diff",
+                  "--no-textconv",
+                  "--src-prefix=a/",
+                  "--dst-prefix=b/",
+                  "--no-relative",
+                  "--submodule=short",
+                  "--inter-hunk-context=0",
+                  "--unified=3",
+                  "--no-index",
+                  "--",
+                  "/dev/null",
+                  "new.txt"
+                ],
+                "env": {
+                  "GIT_DIFF_OPTS": null
+                }
+              }
+            ],
+            "returns": "diff --git a/new.txt b/new.txt\nnew file mode 100644\n"
+          }
+        },
+        {
+          "name": "diffAddedFile with context",
+          "input": {
+            "method": "diffAddedFile",
+            "args": [
+              "new.txt"
+            ],
+            "options": {
+              "context": 10
+            },
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "",
+                "stdout": "x"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--no-color",
+                  "--no-ext-diff",
+                  "--no-textconv",
+                  "--src-prefix=a/",
+                  "--dst-prefix=b/",
+                  "--no-relative",
+                  "--submodule=short",
+                  "--inter-hunk-context=0",
+                  "--unified=10",
+                  "--no-index",
+                  "--",
+                  "/dev/null",
+                  "new.txt"
+                ],
+                "env": {
+                  "GIT_DIFF_OPTS": null
+                }
+              }
+            ],
+            "returns": "x"
+          }
+        },
+        {
+          "name": "diffAddedFile fails",
+          "input": {
+            "method": "diffAddedFile",
+            "args": [
+              "missing"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "error: Could not access 'missing'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--no-color",
+                  "--no-ext-diff",
+                  "--no-textconv",
+                  "--src-prefix=a/",
+                  "--dst-prefix=b/",
+                  "--no-relative",
+                  "--submodule=short",
+                  "--inter-hunk-context=0",
+                  "--unified=3",
+                  "--no-index",
+                  "--",
+                  "/dev/null",
+                  "missing"
+                ],
+                "env": {
+                  "GIT_DIFF_OPTS": null
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: Could not access 'missing'"
+            }
+          }
+        },
+        {
+          "name": "diffAddedFile with a path that starts with -",
+          "input": {
+            "method": "diffAddedFile",
+            "args": [
+              "-x"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--no-color",
+                  "--no-ext-diff",
+                  "--no-textconv",
+                  "--src-prefix=a/",
+                  "--dst-prefix=b/",
+                  "--no-relative",
+                  "--submodule=short",
+                  "--inter-hunk-context=0",
+                  "--unified=3",
+                  "--no-index",
+                  "--",
+                  "/dev/null",
+                  "-x"
+                ],
+                "env": {
+                  "GIT_DIFF_OPTS": null
+                }
+              }
+            ],
+            "returns": ""
+          }
+        },
+        {
+          "name": "diffNoIndex same",
+          "input": {
+            "method": "diffNoIndex",
+            "args": [
+              "a",
+              "b"
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--no-color",
+                  "--no-ext-diff",
+                  "--no-textconv",
+                  "--src-prefix=a/",
+                  "--dst-prefix=b/",
+                  "--no-relative",
+                  "--submodule=short",
+                  "--inter-hunk-context=0",
+                  "--unified=3",
+                  "--no-index",
+                  "--",
+                  "a",
+                  "b"
+                ],
+                "env": {
+                  "GIT_DIFF_OPTS": null,
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": ""
+          }
+        },
+        {
+          "name": "diffNoIndex different",
+          "input": {
+            "method": "diffNoIndex",
+            "args": [
+              "a",
+              "b"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "",
+                "stdout": "diff --git a/a b/b\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--no-color",
+                  "--no-ext-diff",
+                  "--no-textconv",
+                  "--src-prefix=a/",
+                  "--dst-prefix=b/",
+                  "--no-relative",
+                  "--submodule=short",
+                  "--inter-hunk-context=0",
+                  "--unified=3",
+                  "--no-index",
+                  "--",
+                  "a",
+                  "b"
+                ],
+                "env": {
+                  "GIT_DIFF_OPTS": null,
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": "diff --git a/a b/b\n"
+          }
+        },
+        {
+          "name": "diffNoIndex with every option",
+          "input": {
+            "method": "diffNoIndex",
+            "args": [
+              "dir1",
+              "dir2"
+            ],
+            "options": {
+              "context": 1,
+              "binary": true,
+              "findRenames": true,
+              "numstat": true
+            },
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "",
+                "stdout": "1\t1\tx\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "diffNoIndex stat",
+          "input": {
+            "method": "diffNoIndex",
+            "args": [
+              "a",
+              "b"
+            ],
+            "options": {
+              "stat": true
+            },
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "",
+                "stdout": " a => b | 1 +\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--no-color",
+                  "--no-ext-diff",
+                  "--no-textconv",
+                  "--src-prefix=a/",
+                  "--dst-prefix=b/",
+                  "--no-relative",
+                  "--submodule=short",
+                  "--inter-hunk-context=0",
+                  "--stat",
+                  "--no-index",
+                  "--",
+                  "a",
+                  "b"
+                ],
+                "env": {
+                  "GIT_DIFF_OPTS": null,
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": " a => b | 1 +\n"
+          }
+        },
+        {
+          "name": "diffNoIndex stat and numstat is refused",
+          "input": {
+            "method": "diffNoIndex",
+            "args": [
+              "a",
+              "b"
+            ],
+            "options": {
+              "stat": true,
+              "numstat": true
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "diffNoIndex fails on a path it cannot read",
+          "input": {
+            "method": "diffNoIndex",
+            "args": [
+              "a",
+              "nope"
+            ],
+            "replies": [
+              {
+                "exitCode": 2,
+                "stderr": "error: Could not access 'nope'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--no-color",
+                  "--no-ext-diff",
+                  "--no-textconv",
+                  "--src-prefix=a/",
+                  "--dst-prefix=b/",
+                  "--no-relative",
+                  "--submodule=short",
+                  "--inter-hunk-context=0",
+                  "--unified=3",
+                  "--no-index",
+                  "--",
+                  "a",
+                  "nope"
+                ],
+                "env": {
+                  "GIT_DIFF_OPTS": null,
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: Could not access 'nope'"
+            }
+          }
+        },
+        {
+          "name": "diffNoIndex with a path that starts with -",
+          "input": {
+            "method": "diffNoIndex",
+            "args": [
+              "-a",
+              "b"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--no-color",
+                  "--no-ext-diff",
+                  "--no-textconv",
+                  "--src-prefix=a/",
+                  "--dst-prefix=b/",
+                  "--no-relative",
+                  "--submodule=short",
+                  "--inter-hunk-context=0",
+                  "--unified=3",
+                  "--no-index",
+                  "--",
+                  "-a",
+                  "b"
+                ],
+                "env": {
+                  "GIT_DIFF_OPTS": null,
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": ""
+          }
+        },
+        {
+          "name": "log",
+          "input": {
+            "method": "log",
+            "replies": [
+              {
+                "stdout": "commit x\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log"
+                ]
+              }
+            ],
+            "returns": "commit x\n"
+          }
+        },
+        {
+          "name": "log with every option",
+          "input": {
+            "method": "log",
+            "options": {
+              "rev": "HEAD",
+              "format": "%H %s",
+              "maxCount": 5,
+              "noMerges": true,
+              "reverse": true,
+              "noRenames": true,
+              "nameStatus": true,
+              "relative": true,
+              "paths": [
+                "src"
+              ]
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log",
+                  "--format=%H %s",
+                  "--max-count=5",
+                  "--no-merges",
+                  "--reverse",
+                  "--no-renames",
+                  "--name-status",
+                  "--relative",
+                  "HEAD",
+                  "--",
+                  "src"
+                ]
+              }
+            ],
+            "returns": ""
+          }
+        },
+        {
+          "name": "log a range with ref sets",
+          "input": {
+            "method": "log",
+            "options": {
+              "range": "main..feature",
+              "refSets": {
+                "branches": true,
+                "tags": "v*"
+              },
+              "notRefs": [
+                "origin/main"
+              ],
+              "notRefSets": {
+                "remotes": true,
+                "glob": [
+                  "refs/pr/*"
+                ]
+              }
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log",
+                  "main..feature",
+                  "--branches",
+                  "--tags=v*",
+                  "--not",
+                  "origin/main",
+                  "--remotes",
+                  "--glob=refs/pr/*",
+                  "--"
+                ]
+              }
+            ],
+            "returns": ""
+          }
+        },
+        {
+          "name": "log numstat",
+          "input": {
+            "method": "log",
+            "options": {
+              "rev": "HEAD",
+              "numstat": true,
+              "maxCount": 1
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log",
+                  "--max-count=1",
+                  "--numstat",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "returns": ""
+          }
+        },
+        {
+          "name": "log patch with context",
+          "input": {
+            "method": "log",
+            "options": {
+              "rev": "HEAD",
+              "patch": true,
+              "context": 1
+            },
+            "replies": [
+              {
+                "stdout": "diff"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log",
+                  "--patch",
+                  "--no-color",
+                  "--no-ext-diff",
+                  "--no-textconv",
+                  "--src-prefix=a/",
+                  "--dst-prefix=b/",
+                  "--no-relative",
+                  "--submodule=short",
+                  "--inter-hunk-context=0",
+                  "--unified=1",
+                  "HEAD",
+                  "--"
+                ],
+                "env": {
+                  "GIT_DIFF_OPTS": null
+                }
+              }
+            ],
+            "returns": "diff"
+          }
+        },
+        {
+          "name": "log a branch named like a folder",
+          "input": {
+            "method": "log",
+            "options": {
+              "rev": "docs"
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log",
+                  "docs",
+                  "--"
+                ]
+              }
+            ],
+            "returns": ""
+          }
+        },
+        {
+          "name": "log of a bad revision fails",
+          "input": {
+            "method": "log",
+            "options": {
+              "rev": "nope"
+            },
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: bad revision 'nope'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log",
+                  "nope",
+                  "--"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: bad revision 'nope'"
+            }
+          }
+        },
+        {
+          "name": "log with a rev that starts with -",
+          "input": {
+            "method": "log",
+            "options": {
+              "rev": "--all"
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "log with a notRef that starts with -",
+          "input": {
+            "method": "log",
+            "options": {
+              "notRefs": [
+                "-x"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "log a maxCount of 0",
+          "input": {
+            "method": "log",
+            "options": {
+              "maxCount": 0
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log",
+                  "--max-count=0"
+                ]
+              }
+            ],
+            "returns": ""
+          }
+        },
+        {
+          "name": "logLines",
+          "input": {
+            "method": "logLines",
+            "options": {
+              "format": "%h"
+            },
+            "replies": [
+              {
+                "stdout": "abc\r\n\ndef\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log",
+                  "--format=%h"
+                ]
+              }
+            ],
+            "returns": [
+              "abc\r",
+              "def"
+            ]
+          }
+        },
+        {
+          "name": "logLines none",
+          "input": {
+            "method": "logLines",
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "logOneline",
+          "input": {
+            "method": "logOneline",
+            "options": {
+              "maxCount": 2
+            },
+            "replies": [
+              {
+                "stdout": "abc1234 First\ndef5678 Second\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log",
+                  "--format=tformat:%h %s",
+                  "--max-count=2"
+                ]
+              }
+            ],
+            "returns": [
+              "abc1234 First",
+              "def5678 Second"
+            ]
+          }
+        },
+        {
+          "name": "logOneline refuses format",
+          "input": {
+            "method": "logOneline",
+            "options": {
+              "format": "%H"
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "logOneline refuses nameStatus",
+          "input": {
+            "method": "logOneline",
+            "options": {
+              "nameStatus": true
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "logOneline refuses numstat",
+          "input": {
+            "method": "logOneline",
+            "options": {
+              "numstat": true
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "logOneline refuses patch",
+          "input": {
+            "method": "logOneline",
+            "options": {
+              "patch": true
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "logOneline refuses context",
+          "input": {
+            "method": "logOneline",
+            "options": {
+              "context": 1
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "logOneline refuses relative",
+          "input": {
+            "method": "logOneline",
+            "options": {
+              "relative": true
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "logOneline with a range and paths",
+          "input": {
+            "method": "logOneline",
+            "options": {
+              "range": "a..b",
+              "paths": [
+                "x"
+              ]
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log",
+                  "--format=tformat:%h %s",
+                  "a..b",
+                  "--",
+                  "x"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "revListCount",
+          "input": {
+            "method": "revListCount",
+            "options": {
+              "range": "main..HEAD"
+            },
+            "replies": [
+              {
+                "stdout": "3\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-list",
+                  "--count",
+                  "main..HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "returns": 3
+          }
+        },
+        {
+          "name": "revListCount rev with ref sets",
+          "input": {
+            "method": "revListCount",
+            "options": {
+              "rev": "HEAD",
+              "refSets": {
+                "branches": true
+              },
+              "notRefSets": {
+                "remotes": true
+              }
+            },
+            "replies": [
+              {
+                "stdout": "0\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-list",
+                  "--count",
+                  "HEAD",
+                  "--branches",
+                  "--not",
+                  "--remotes",
+                  "--"
+                ]
+              }
+            ],
+            "returns": 0
+          }
+        },
+        {
+          "name": "revListCount only a ref set",
+          "input": {
+            "method": "revListCount",
+            "options": {
+              "refSets": {
+                "tags": true
+              }
+            },
+            "replies": [
+              {
+                "stdout": "7\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-list",
+                  "--count",
+                  "--tags",
+                  "--"
+                ]
+              }
+            ],
+            "returns": 7
+          }
+        },
+        {
+          "name": "revListCount with notRefs and paths",
+          "input": {
+            "method": "revListCount",
+            "options": {
+              "rev": "HEAD",
+              "notRefs": [
+                "origin/main"
+              ],
+              "paths": [
+                "src"
+              ]
+            },
+            "replies": [
+              {
+                "stdout": "2\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-list",
+                  "--count",
+                  "HEAD",
+                  "--not",
+                  "origin/main",
+                  "--",
+                  "src"
+                ]
+              }
+            ],
+            "returns": 2
+          }
+        },
+        {
+          "name": "revListCount with nothing to count is refused",
+          "input": {
+            "method": "revListCount"
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "revListCount reads digits only",
+          "input": {
+            "method": "revListCount",
+            "options": {
+              "rev": "HEAD"
+            },
+            "replies": [
+              {
+                "stdout": "1e3\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-list",
+                  "--count",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "1e3"
+            }
+          }
+        },
+        {
+          "name": "revListCount of empty output fails",
+          "input": {
+            "method": "revListCount",
+            "options": {
+              "rev": "HEAD"
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-list",
+                  "--count",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "exit 0"
+            }
+          }
+        },
+        {
+          "name": "revListCount of a bad revision fails",
+          "input": {
+            "method": "revListCount",
+            "options": {
+              "rev": "nope"
+            },
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: bad revision 'nope'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-list",
+                  "--count",
+                  "nope",
+                  "--"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: bad revision 'nope'"
+            }
+          }
+        },
+        {
+          "name": "reflog",
+          "input": {
+            "method": "reflog",
+            "args": [
+              "HEAD"
+            ],
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u001fHEAD@{0}\u001fcommit: second\u0000bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\u001fHEAD@{1}\u001fcheckout: moving from a to b\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log",
+                  "-g",
+                  "-z",
+                  "--format=%H%x1f%gD%x1f%gs",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "selector": "HEAD@{0}",
+                "message": "commit: second"
+              },
+              {
+                "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "selector": "HEAD@{1}",
+                "message": "checkout: moving from a to b"
+              }
+            ]
+          }
+        },
+        {
+          "name": "reflog with maxCount",
+          "input": {
+            "method": "reflog",
+            "args": [
+              "refs/heads/main"
+            ],
+            "options": {
+              "maxCount": 1
+            },
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u001fmain@{0}\u001fbranch: Created from HEAD\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log",
+                  "-g",
+                  "-z",
+                  "--format=%H%x1f%gD%x1f%gs",
+                  "--max-count=1",
+                  "refs/heads/main",
+                  "--"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "selector": "main@{0}",
+                "message": "branch: Created from HEAD"
+              }
+            ]
+          }
+        },
+        {
+          "name": "reflog with a maxCount of 0",
+          "input": {
+            "method": "reflog",
+            "args": [
+              "HEAD"
+            ],
+            "options": {
+              "maxCount": 0
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log",
+                  "-g",
+                  "-z",
+                  "--format=%H%x1f%gD%x1f%gs",
+                  "--max-count=0",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "reflog default ref",
+          "input": {
+            "method": "reflog",
+            "args": [
+              null
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log",
+                  "-g",
+                  "-z",
+                  "--format=%H%x1f%gD%x1f%gs",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "reflog of a ref with no log",
+          "input": {
+            "method": "reflog",
+            "args": [
+              "refs/heads/x"
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log",
+                  "-g",
+                  "-z",
+                  "--format=%H%x1f%gD%x1f%gs",
+                  "refs/heads/x",
+                  "--"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "reflog with a ref that starts with -",
+          "input": {
+            "method": "reflog",
+            "args": [
+              "-n"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "diffTree",
+          "input": {
+            "method": "diffTree",
+            "args": [
+              "HEAD"
+            ],
+            "replies": [
+              {
+                "stdout": "M\u0000a.txt\u0000R100\u0000old\u0000new\u0000A\u0000 spaced \u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "--no-commit-id",
+                  "--name-status",
+                  "-z",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "status": "M",
+                "path": "a.txt"
+              },
+              {
+                "status": "R100",
+                "path": "new",
+                "from": "old"
+              },
+              {
+                "status": "A",
+                "path": " spaced "
+              }
+            ]
+          }
+        },
+        {
+          "name": "diffTree with every option",
+          "input": {
+            "method": "diffTree",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "options": {
+              "root": true,
+              "noRenames": true,
+              "paths": [
+                "src"
+              ]
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "--no-commit-id",
+                  "--root",
+                  "--no-renames",
+                  "--name-status",
+                  "-z",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "--",
+                  "src"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "diffTree findRenames",
+          "input": {
+            "method": "diffTree",
+            "args": [
+              "HEAD"
+            ],
+            "options": {
+              "findRenames": true
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "--no-commit-id",
+                  "-M",
+                  "--name-status",
+                  "-z",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "diffTree of a bad revision fails",
+          "input": {
+            "method": "diffTree",
+            "args": [
+              "nope"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: bad revision 'nope'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "--no-commit-id",
+                  "--name-status",
+                  "-z",
+                  "nope",
+                  "--"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: bad revision 'nope'"
+            }
+          }
+        },
+        {
+          "name": "diffTree with a rev that starts with -",
+          "input": {
+            "method": "diffTree",
+            "args": [
+              "-p"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "diffTreeNumstat",
+          "input": {
+            "method": "diffTreeNumstat",
+            "args": [
+              "HEAD"
+            ],
+            "replies": [
+              {
+                "stdout": "1\t2\ta.txt\u0000-\t-\tbin.png\u00003\t0\ta\tb.txt\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "--no-commit-id",
+                  "--numstat",
+                  "-z",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "path": "a.txt",
+                "linesAdded": 1,
+                "linesDeleted": 2
+              },
+              {
+                "path": "bin.png",
+                "linesAdded": null,
+                "linesDeleted": null
+              },
+              {
+                "path": "a\tb.txt",
+                "linesAdded": 3,
+                "linesDeleted": 0
+              }
+            ]
+          }
+        },
+        {
+          "name": "diffTreeNumstat leaves findRenames out",
+          "input": {
+            "method": "diffTreeNumstat",
+            "args": [
+              "HEAD"
+            ],
+            "options": {
+              "findRenames": true
+            },
+            "replies": [
+              {
+                "stdout": "3\t0\tnew.txt\u00000\t3\told.txt\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "--no-commit-id",
+                  "--numstat",
+                  "-z",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "path": "new.txt",
+                "linesAdded": 3,
+                "linesDeleted": 0
+              },
+              {
+                "path": "old.txt",
+                "linesAdded": 0,
+                "linesDeleted": 3
+              }
+            ]
+          }
+        },
+        {
+          "name": "diffTreeNumstat fails on a count that is not a number",
+          "input": {
+            "method": "diffTreeNumstat",
+            "args": [
+              "HEAD"
+            ],
+            "replies": [
+              {
+                "stdout": "x\t2\ta.txt\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "--no-commit-id",
+                  "--numstat",
+                  "-z",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "x\t2\ta.txt\u0000"
+            }
+          }
+        },
+        {
+          "name": "commitPaths",
+          "input": {
+            "method": "commitPaths",
+            "args": [
+              "HEAD"
+            ],
+            "replies": [
+              {
+                "stdout": "a.txt\u0000 spaced \u0000dir/b\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "-z",
+                  "--no-commit-id",
+                  "--root",
+                  "--no-renames",
+                  "--ignore-submodules=none",
+                  "--name-only",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "returns": [
+              "a.txt",
+              " spaced ",
+              "dir/b"
+            ]
+          }
+        },
+        {
+          "name": "commitPaths none",
+          "input": {
+            "method": "commitPaths",
+            "args": [
+              "HEAD"
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "-z",
+                  "--no-commit-id",
+                  "--root",
+                  "--no-renames",
+                  "--ignore-submodules=none",
+                  "--name-only",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "commitPaths with a rev that starts with -",
+          "input": {
+            "method": "commitPaths",
+            "args": [
+              "-x"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "grep",
+          "input": {
+            "method": "grep",
+            "args": [
+              "TODO"
+            ],
+            "replies": [
+              {
+                "stdout": "a.ts:TODO one\nb.ts:TODO two\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "grep",
+                  "-e",
+                  "TODO"
+                ]
+              }
+            ],
+            "returns": [
+              "a.ts:TODO one",
+              "b.ts:TODO two"
+            ]
+          }
+        },
+        {
+          "name": "grep no match",
+          "input": {
+            "method": "grep",
+            "args": [
+              "nope"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "grep",
+                  "-e",
+                  "nope"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "grep with every option",
+          "input": {
+            "method": "grep",
+            "args": [
+              "fo+"
+            ],
+            "options": {
+              "extendedRegexp": true,
+              "lineNumber": true,
+              "noColor": true,
+              "rev": "HEAD",
+              "paths": [
+                "src"
+              ]
+            },
+            "replies": [
+              {
+                "stdout": "HEAD:src/a.ts:3:foo\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "grep",
+                  "-n",
+                  "-E",
+                  "--no-color",
+                  "-e",
+                  "fo+",
+                  "HEAD",
+                  "--",
+                  "src"
+                ]
+              }
+            ],
+            "returns": [
+              "HEAD:src/a.ts:3:foo"
+            ]
+          }
+        },
+        {
+          "name": "grep a pattern that starts with -",
+          "input": {
+            "method": "grep",
+            "args": [
+              "-x"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "grep",
+                  "-e",
+                  "-x"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "grep fails",
+          "input": {
+            "method": "grep",
+            "args": [
+              "x"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: bad\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "grep",
+                  "-e",
+                  "x"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: bad"
+            }
+          }
+        },
+        {
+          "name": "grep with a rev that starts with -",
+          "input": {
+            "method": "grep",
+            "args": [
+              "x"
+            ],
+            "options": {
+              "rev": "-x"
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "isAncestor true",
+          "input": {
+            "method": "isAncestor",
+            "args": [
+              "a",
+              "b"
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge-base",
+                  "--is-ancestor",
+                  "a",
+                  "b"
+                ]
+              }
+            ],
+            "returns": true
+          }
+        },
+        {
+          "name": "isAncestor false",
+          "input": {
+            "method": "isAncestor",
+            "args": [
+              "a",
+              "b"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge-base",
+                  "--is-ancestor",
+                  "a",
+                  "b"
+                ]
+              }
+            ],
+            "returns": false
+          }
+        },
+        {
+          "name": "isAncestor fails",
+          "input": {
+            "method": "isAncestor",
+            "args": [
+              "a",
+              "nope"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: Not a valid commit name nope\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge-base",
+                  "--is-ancestor",
+                  "a",
+                  "nope"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: Not a valid commit name nope"
+            }
+          }
+        },
+        {
+          "name": "isAncestor with a rev that starts with -",
+          "input": {
+            "method": "isAncestor",
+            "args": [
+              "-a",
+              "b"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "aheadBehind",
+          "input": {
+            "method": "aheadBehind",
+            "args": [
+              "main",
+              "feature"
+            ],
+            "replies": [
+              {
+                "stdout": "2\t5\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-list",
+                  "--left-right",
+                  "--count",
+                  "main...feature",
+                  "--"
+                ]
+              }
+            ],
+            "returns": {
+              "behind": 2,
+              "ahead": 5
+            }
+          }
+        },
+        {
+          "name": "aheadBehind unreadable fails",
+          "input": {
+            "method": "aheadBehind",
+            "args": [
+              "main",
+              "feature"
+            ],
+            "replies": [
+              {
+                "stdout": "x\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-list",
+                  "--left-right",
+                  "--count",
+                  "main...feature",
+                  "--"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "x"
+            }
+          }
+        },
+        {
+          "name": "aheadBehind with a rev that starts with -",
+          "input": {
+            "method": "aheadBehind",
+            "args": [
+              "main",
+              "-x"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "cherry",
+          "input": {
+            "method": "cherry",
+            "args": [
+              "main"
+            ],
+            "replies": [
+              {
+                "stdout": "+ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n- bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "cherry",
+                  "main"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "equivalent": false
+              },
+              {
+                "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "equivalent": true
+              }
+            ]
+          }
+        },
+        {
+          "name": "cherry with a head",
+          "input": {
+            "method": "cherry",
+            "args": [
+              "main",
+              "feature"
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "cherry",
+                  "main",
+                  "feature"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "cherry fails on a line it cannot read",
+          "input": {
+            "method": "cherry",
+            "args": [
+              "main"
+            ],
+            "replies": [
+              {
+                "stdout": "? aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n+ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\r\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "cherry",
+                  "main"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "? aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        },
+        {
+          "name": "cherry with a upstream that starts with -",
+          "input": {
+            "method": "cherry",
+            "args": [
+              "-v"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "shortSha",
+          "input": {
+            "method": "shortSha",
+            "args": [
+              "HEAD"
+            ],
+            "replies": [
+              {
+                "stdout": "abc1234\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "--short",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": "abc1234"
+          }
+        },
+        {
+          "name": "shortSha with a length",
+          "input": {
+            "method": "shortSha",
+            "args": [
+              "HEAD"
+            ],
+            "options": {
+              "length": 12
+            },
+            "replies": [
+              {
+                "stdout": "abc123456789\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "--short=12",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": "abc123456789"
+          }
+        },
+        {
+          "name": "shortSha missing",
+          "input": {
+            "method": "shortSha",
+            "args": [
+              "nope"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "--short",
+                  "nope"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "shortSha a length below 4 is refused",
+          "input": {
+            "method": "shortSha",
+            "args": [
+              "HEAD"
+            ],
+            "options": {
+              "length": 3
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "shortSha with a rev that starts with -",
+          "input": {
+            "method": "shortSha",
+            "args": [
+              "-x"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

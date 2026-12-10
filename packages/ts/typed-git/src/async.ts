@@ -13,7 +13,8 @@
  * client takes `gitDir` on its own constructor.
  */
 
-import { basename, dirname, resolve } from 'node:path'
+import { access, mkdir, realpath } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
 
 import type { CommandResult } from '@osdlc/command-seam'
 
@@ -30,9 +31,53 @@ import { parseRemoteUrl, type RemoteCoordinate } from './remote-url.ts'
 import { SOFT_TABLE } from './soft.ts'
 import {
   parseRefRows,
+  fileBytesAtArgv,
+  fileBytesAtResult,
+  literalPathspecs,
+  stateFailure,
+  positional,
+  refused,
+  resolveRef as resolveRefVerb,
+  revertLeftChanges,
+  refuseStaged,
+  refuseUnderWay,
+  rollbackFailed,
+  REVERT_ONLY_INDEX,
+  REVERT_ONLY_MARKERS,
+  underWayMarker,
+  hasStagedChanges as hasStagedChangesVerb,
+  gitPaths as gitPathsVerb,
+  worktreeId,
+  repoStateFrom,
+  REPO_STATE_MARKERS,
   splitLines,
   splitTrailingOptions,
   type AddOptions,
+  type HasStagedChangesOptions,
+  type ConfigEntry,
+  type ObjectFormat,
+  type ReflogEntry,
+  type RemoteUrls,
+  type PrunedWorktree,
+  type WorktreePruneOptions,
+  type RmCachedOptions,
+  type SubmoduleSyncOptions,
+  type MaintenanceRunOptions,
+  type PullOptions,
+  type CheckoutIndexOptions,
+  type ReflogOptions,
+  type RevSelection,
+  type WorktreeLockOptions,
+  type HashObjectFileOptions,
+  type CachedCheckout,
+  type Upstream,
+  type LogOnelineOptions,
+  type ShortShaOptions,
+  type RestoreOptions,
+  type RevertOptions,
+  type RepoState,
+  type StatusReport,
+  type StatusReportOptions,
   type AheadBehind,
   type CherryEntry,
   type CommitTreeOptions,
@@ -60,6 +105,7 @@ import {
   type DiffStatOptions,
   type DiffNameStatusOptions,
   type DiffAddedFileOptions,
+  type DiffNoIndexOptions,
   type DiffTextOptions,
   type DiffTreeOptions,
   type FetchManyOptions,
@@ -103,9 +149,9 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 function splitCallOptions<T extends GitCallOptions>(
   opts: T,
 ): [GitCallOptions, DistributiveOmit<T, keyof GitCallOptions>] {
-  const { timeoutMs, signal, env, maxOutputBytes, ...rest } = opts
+  const { timeoutMs, signal, env, config, processGroup, killTree, maxOutputBytes, ...rest } = opts
   return [
-    { timeoutMs, signal, env, maxOutputBytes },
+    { timeoutMs, signal, env, config, processGroup, killTree, maxOutputBytes },
     rest as DistributiveOmit<T, keyof GitCallOptions>,
   ]
 }
@@ -136,6 +182,15 @@ export class AsyncGit {
   /** The same client rooted at a different directory (same backend). */
   at(cwd: string): AsyncGit {
     return new AsyncGit(cwd, { backend: this.backend })
+  }
+
+  /**
+   * The same client in another directory, on the backend without its
+   * repository binding ({@link GitBackend.withoutRepository}). The helpers
+   * that act on another folder run through it. See `Git.unboundAt`.
+   */
+  private unboundAt(cwd: string): AsyncGit {
+    return new AsyncGit(cwd, { backend: this.backend.withoutRepository?.() ?? this.backend })
   }
 
   /**
@@ -306,6 +361,14 @@ export class AsyncGit {
     return this.backend.execute(this.cwd, { kind: 'resolveRef', ref }, opts)
   }
 
+  /**
+   * The unique abbreviated name of `rev` (`rev-parse --verify --quiet --short[=<n>]`); `null` when it does not resolve. See {@link Git.shortSha}.
+   */
+  shortSha(rev: string, opts: GitCallOptions & ShortShaOptions = {}): Promise<string | null> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'shortSha', rev, ...req }, call)
+  }
+
   /** True iff this repository has any history. See {@link Git.hasHistory}. */
   async hasHistory(opts: GitCallOptions = {}): Promise<boolean> {
     return (await this.resolveRef('HEAD', opts)) !== null
@@ -335,6 +398,23 @@ export class AsyncGit {
    */
   gitDir(opts: GitCallOptions = {}): Promise<string | null> {
     return this.backend.execute(this.cwd, { kind: 'gitDir' }, opts)
+  }
+
+  /** Where `name` lives in the git directory, as an absolute path. See {@link Git.gitPath}. */
+  gitPath(name: string, opts: GitCallOptions = {}): Promise<string> {
+    return this.backend.execute(this.cwd, { kind: 'gitPath', name }, opts)
+  }
+
+  /** {@link Git.gitPath} for several names in one call. See {@link Git.gitPaths}. */
+  gitPaths(names: readonly string[], opts: GitCallOptions = {}): Promise<string[]> {
+    return this.backend.execute(this.cwd, { kind: 'gitPaths', names }, opts)
+  }
+
+  /**
+   * The repository's object format, `sha1` or `sha256` (`rev-parse --show-object-format`). See {@link Git.objectFormat}.
+   */
+  objectFormat(opts: GitCallOptions = {}): Promise<ObjectFormat> {
+    return this.backend.execute(this.cwd, { kind: 'objectFormat' }, opts)
   }
 
   /**
@@ -380,9 +460,27 @@ export class AsyncGit {
     return this.backend.execute(this.cwd, { kind: 'statusEntries', ...req }, call)
   }
 
+  /**
+   * Branch, upstream, ahead/behind and per-path state in one call. See {@link Git.statusReport}.
+   */
+  statusReport(opts: GitCallOptions & StatusReportOptions = {}): Promise<StatusReport> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'statusReport', ...req }, call)
+  }
+
+  /** Merge, rebase, am, cherry-pick, revert and bisect state, and a detached HEAD. See {@link Git.repoState}. */
+  async repoState(opts: GitCallOptions = {}): Promise<RepoState> {
+    const [paths, head] = await Promise.all([
+      this.gitPaths(REPO_STATE_MARKERS, opts),
+      this.symbolicRef('HEAD', opts),
+    ])
+    return repoStateFrom(await Promise.all(paths.map(exists)), head !== null)
+  }
+
   /** True iff anything is staged. See {@link Git.hasStagedChanges}. */
-  hasStagedChanges(opts: GitCallOptions = {}): Promise<boolean> {
-    return this.backend.execute(this.cwd, { kind: 'hasStagedChanges' }, opts)
+  hasStagedChanges(opts: GitCallOptions & HasStagedChangesOptions = {}): Promise<boolean> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'hasStagedChanges', ...req }, call)
   }
 
   /** True iff the working tree has any staged/unstaged/untracked change. */
@@ -410,6 +508,20 @@ export class AsyncGit {
     return this.backend.execute(this.cwd, { kind: 'mergeBase', a, b }, opts)
   }
 
+  /**
+   * The revs no other given rev reaches (`merge-base --independent`). See {@link Git.mergeBaseIndependent}.
+   */
+  mergeBaseIndependent(revs: readonly string[], opts: GitCallOptions = {}): Promise<string[]> {
+    return this.backend.execute(this.cwd, { kind: 'mergeBaseIndependent', revs }, opts)
+  }
+
+  /**
+   * The common ancestor of all `revs` (`merge-base --octopus`); `null` when they share none. See {@link Git.mergeBaseOctopus}.
+   */
+  mergeBaseOctopus(revs: readonly string[], opts: GitCallOptions = {}): Promise<string | null> {
+    return this.backend.execute(this.cwd, { kind: 'mergeBaseOctopus', revs }, opts)
+  }
+
   /** Subject line of a ref's HEAD commit, or null. */
   logSubject(ref: string, opts: GitCallOptions = {}): Promise<string | null> {
     return this.backend.execute(this.cwd, { kind: 'logSubject', ref }, opts)
@@ -425,6 +537,17 @@ export class AsyncGit {
   configGetAll(key: string, opts: GitCallOptions & ConfigGetOptions = {}): Promise<string[]> {
     const [call, req] = splitCallOptions(opts)
     return this.backend.execute(this.cwd, { kind: 'configGetAll', key, ...req }, call)
+  }
+
+  /**
+   * Every key matching `pattern`, with each value (`config --get-regexp -z`); `[]` when none match. See {@link Git.configGetRegexp}.
+   */
+  configGetRegexp(
+    pattern: string,
+    opts: GitCallOptions & ConfigGetOptions = {},
+  ): Promise<ConfigEntry[]> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'configGetRegexp', pattern, ...req }, call)
   }
 
   /** A key read as a boolean by git, or null when unset. See {@link Git.configGetBool}. */
@@ -534,6 +657,33 @@ export class AsyncGit {
     )
   }
 
+  /**
+   * The diff between two paths on disk, files or directories, with no
+   * repository needed: `''` when they are the same, the diff text when they
+   * differ. A path git cannot read rejects. See {@link Git.diffNoIndex}.
+   */
+  diffNoIndex(
+    a: string,
+    b: string,
+    opts: GitCallOptions & DiffNoIndexOptions = {},
+  ): Promise<string> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(
+      this.cwd,
+      {
+        kind: 'diffNoIndex',
+        a,
+        b,
+        context: req.context,
+        binary: req.binary,
+        findRenames: req.findRenames,
+        stat: req.stat,
+        numstat: req.numstat,
+      },
+      call,
+    )
+  }
+
   /** `for-each-ref` rows, one line each, in the caller's format. */
   forEachRef(
     pattern: string | string[],
@@ -582,6 +732,14 @@ export class AsyncGit {
     return this.backend.execute(this.cwd, { kind: 'log', ...req }, call)
   }
 
+  /**
+   * `<short sha> <subject>` lines, newest first, without decorations. Takes `log`'s revision, path and limit options. See {@link Git.logOneline}.
+   */
+  logOneline(opts: GitCallOptions & LogOnelineOptions = {}): Promise<string[]> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'logOneline', ...req }, call)
+  }
+
   /** {@link AsyncGit.log}, split into non-blank lines. See {@link Git.logLines}. */
   async logLines(opts: GitCallOptions & LogOptions = {}): Promise<string[]> {
     return splitLines(await this.log(opts))
@@ -614,6 +772,13 @@ export class AsyncGit {
     return this.backend.execute(this.cwd, { kind: 'diffTreeNumstat', rev, ...req }, call)
   }
 
+  /**
+   * The paths one commit changed, a rename's two paths both listed. See {@link Git.commitPaths}.
+   */
+  commitPaths(rev: string, opts: GitCallOptions = {}): Promise<string[]> {
+    return this.backend.execute(this.cwd, { kind: 'commitPaths', rev }, opts)
+  }
+
   /** Matching lines (`git grep`); `[]` for no matches, a rejection for a failure. */
   grep(pattern: string, opts: GitCallOptions & GrepOptions = {}): Promise<string[]> {
     const [call, req] = splitCallOptions(opts)
@@ -631,6 +796,25 @@ export class AsyncGit {
   /** How far `tip` has diverged from `base`. See {@link AheadBehind}. */
   aheadBehind(base: string, tip: string, opts: GitCallOptions = {}): Promise<AheadBehind> {
     return this.backend.execute(this.cwd, { kind: 'aheadBehind', base, tip }, opts)
+  }
+
+  /**
+   * How many commits the selection walks (`rev-list --count <revs> -- [paths]`). See {@link Git.revListCount}.
+   */
+  revListCount(opts: GitCallOptions & RevSelection = {}): Promise<number> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'revListCount', ...req }, call)
+  }
+
+  /**
+   * The reflog of `ref` (HEAD when omitted), newest first (`log -g -z`). See {@link Git.reflog}.
+   */
+  reflog(
+    ref?: string | undefined,
+    opts: GitCallOptions & ReflogOptions = {},
+  ): Promise<ReflogEntry[]> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'reflog', ref, ...req }, call)
   }
 
   /**
@@ -656,6 +840,14 @@ export class AsyncGit {
     return this.backend.execute(this.cwd, { kind: 'hashObject', content, ...req }, call)
   }
 
+  /**
+   * The object id of the file at `path` (`hash-object [-t <type>] [-w] [--no-filters] -- <path>`). See {@link Git.hashObjectFile}.
+   */
+  hashObjectFile(path: string, opts: GitCallOptions & HashObjectFileOptions = {}): Promise<string> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'hashObjectFile', path, ...req }, call)
+  }
+
   /** Write a tree of `entries` and return its sha; no ref moves. See {@link Git.mktree}. */
   mktree(entries: readonly MktreeEntry[], opts: GitCallOptions = {}): Promise<string> {
     return this.backend.execute(this.cwd, { kind: 'mktree', entries }, opts)
@@ -673,17 +865,14 @@ export class AsyncGit {
 
   /** Configured remote names (`git remote`); `[]` when there are none. */
   remotes(opts: GitCallOptions = {}): Promise<string[]> {
-    return this.backend.execute(this.cwd, { kind: 'remote' }, opts)
+    return this.backend.execute(this.cwd, { kind: 'remotes' }, opts)
   }
 
   /**
-   * The same as {@link AsyncGit.remotes}.
-   *
-   * @deprecated Use `remotes()`. The name `remote()` reads as one remote, but
-   * it returns every remote name. It will be removed at 1.0.
+   * Every remote with its fetch and push URLs (`remote -v`), `insteadOf` rewrites applied. See {@link Git.remotesWithUrls}.
    */
-  remote(opts: GitCallOptions = {}): Promise<string[]> {
-    return this.remotes(opts)
+  remotesWithUrls(opts: GitCallOptions = {}): Promise<RemoteUrls[]> {
+    return this.backend.execute(this.cwd, { kind: 'remotesWithUrls' }, opts)
   }
 
   /**
@@ -742,10 +931,30 @@ export class AsyncGit {
     return this.backend.execute(this.cwd, { kind: 'fetchMany', remotes, ...req }, call)
   }
 
+  /**
+   * `git pull --no-edit [--ff-only] [--no-ff] [--rebase|--no-rebase] [--autostash] [--quiet] [<remote> [<refspec>…]]`. See {@link Git.pull}.
+   */
+  pull(
+    remote?: string | undefined,
+    refspec?: string | readonly string[] | undefined,
+    opts: GitCallOptions & PullOptions = {},
+  ): Promise<void> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'pull', remote, refspec, ...req }, call)
+  }
+
   /** Stage paths; `all` / `update` are `git add -A` / `-u`. */
   add(paths: string[], opts: GitCallOptions & AddOptions = {}): Promise<void> {
     const [call, req] = splitCallOptions(opts)
     return this.backend.execute(this.cwd, { kind: 'add', paths, ...req }, call)
+  }
+
+  /**
+   * Stop tracking `paths` and keep the files (`rm --cached [-r] [--ignore-unmatch] [-q] -- <paths>`). See {@link Git.rmCached}.
+   */
+  rmCached(paths: readonly string[], opts: GitCallOptions & RmCachedOptions = {}): Promise<void> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'rmCached', paths, ...req }, call)
   }
 
   /**
@@ -766,6 +975,26 @@ export class AsyncGit {
   ): Promise<void> {
     const [call, req] = splitCallOptions(opts)
     return this.backend.execute(this.cwd, { kind: 'configSet', key, value, ...req }, call)
+  }
+
+  /**
+   * `git config [--<scope>] --add <key> <value>`: one more value, the others kept. See {@link Git.configAdd}.
+   */
+  configAdd(
+    key: string,
+    value: string,
+    opts: GitCallOptions & ConfigSetOptions = {},
+  ): Promise<void> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'configAdd', key, value, ...req }, call)
+  }
+
+  /**
+   * `git config [--<scope>] --unset-all <key>`; `false` when the key was not set (exit 5). See {@link Git.configUnsetAll}.
+   */
+  configUnsetAll(key: string, opts: GitCallOptions & ConfigSetOptions = {}): Promise<boolean> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'configUnsetAll', key, ...req }, call)
   }
 
   /** `git init [path]`; `path` defaults to this client's `cwd`. */
@@ -807,6 +1036,11 @@ export class AsyncGit {
   /** `git reset --hard <rev>`. */
   resetHard(rev: string, opts: GitCallOptions = {}): Promise<void> {
     return this.backend.execute(this.cwd, { kind: 'resetHard', rev }, opts)
+  }
+
+  /** `git reset --merge <rev> --`. See {@link Git.resetMerge}. */
+  resetMerge(rev: string, opts: GitCallOptions = {}): Promise<void> {
+    return this.backend.execute(this.cwd, { kind: 'resetMerge', rev }, opts)
   }
 
   /** Delete a local branch (`-d`, or `-D` with `{force: true}`). */
@@ -868,14 +1102,30 @@ export class AsyncGit {
     return this.backend.execute(this.cwd, { kind: 'worktreeUnlock', path }, opts)
   }
 
-  /** `git worktree prune`. */
-  worktreePrune(opts: GitCallOptions = {}): Promise<void> {
-    return this.backend.execute(this.cwd, { kind: 'worktreePrune' }, opts)
+  /** `git worktree lock [--reason=<text>] <path>`. See {@link Git.worktreeLock}. */
+  worktreeLock(path: string, opts: GitCallOptions & WorktreeLockOptions = {}): Promise<void> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'worktreeLock', path, ...req }, call)
+  }
+
+  /**
+   * `git worktree prune --verbose [--dry-run] [--expire=<time>]`: the records
+   * of worktrees whose folder is gone, removed (or, with `dryRun`, that would be).
+   */
+  worktreePrune(opts: GitCallOptions & WorktreePruneOptions = {}): Promise<PrunedWorktree[]> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'worktreePrune', ...req }, call)
   }
 
   /** `git submodule update --init --recursive --checkout`, refusing `file` and `ext` URLs. See `submoduleUpdate` in verbs.ts. */
   submoduleUpdate(opts: GitCallOptions = {}): Promise<void> {
     return this.backend.execute(this.cwd, { kind: 'submoduleUpdate' }, opts)
+  }
+
+  /** `git submodule sync [--recursive] [--quiet] [-- <paths>]`. See {@link Git.submoduleSync}. */
+  submoduleSync(opts: GitCallOptions & SubmoduleSyncOptions = {}): Promise<void> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'submoduleSync', ...req }, call)
   }
 
   /** `git remote add <name> <url>`. */
@@ -907,6 +1157,14 @@ export class AsyncGit {
   gc(opts: GitCallOptions & GcOptions = {}): Promise<void> {
     const [call, req] = splitCallOptions(opts)
     return this.backend.execute(this.cwd, { kind: 'gc', ...req }, call)
+  }
+
+  /**
+   * `git maintenance run [--auto] [--quiet] [--task=<task>…]`. See {@link Git.maintenanceRun}.
+   */
+  maintenanceRun(opts: GitCallOptions & MaintenanceRunOptions = {}): Promise<void> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'maintenanceRun', ...req }, call)
   }
 
   // ── integration ───────────────────────────────────────────────────────────
@@ -975,4 +1233,230 @@ export class AsyncGit {
     const [call, req] = splitCallOptions(opts)
     return this.backend.execute(this.cwd, { kind: 'checkout', ref, ...req }, call)
   }
+
+  /** `git revert --no-edit [--no-commit] [-m <n>] <rev>`. See {@link Git.revert}. */
+  revert(rev: string, opts: GitCallOptions & RevertOptions = {}): Promise<void> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'revert', rev, ...req }, call)
+  }
+
+  /** `git revert --abort`. See {@link Git.revertAbort}. */
+  revertAbort(opts: GitCallOptions = {}): Promise<void> {
+    return this.backend.execute(this.cwd, { kind: 'revertAbort' }, opts)
+  }
+
+  /**
+   * `git revert --quit`: forget a stopped revert, keeping the index and the tree. See {@link Git.revertQuit}.
+   */
+  revertQuit(opts: GitCallOptions = {}): Promise<void> {
+    return this.backend.execute(this.cwd, { kind: 'revertQuit' }, opts)
+  }
+
+  /**
+   * `git restore [--source=<rev>] [--staged] [--worktree] -- <paths>`. See {@link Git.restore}.
+   */
+  restore(paths: readonly string[], opts: GitCallOptions & RestoreOptions = {}): Promise<void> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'restore', paths, ...req }, call)
+  }
+
+  /**
+   * `git checkout-index [-f] [--prefix=<p>] (-a | -- <paths>)`. See {@link Git.checkoutIndex}.
+   */
+  checkoutIndex(
+    paths?: readonly string[] | undefined,
+    opts: GitCallOptions & CheckoutIndexOptions = {},
+  ): Promise<void> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'checkoutIndex', paths, ...req }, call)
+  }
+
+  // ── composed operations ───────────────────────────────────────────────────
+
+  /**
+   * `path`'s bytes at `rev`, or `null`. See {@link Git.fileBytesAt}.
+   *
+   * @experimental command-seam's bytes runners are experimental.
+   */
+  async fileBytesAt(rev: string, path: string, opts: GitCallOptions = {}): Promise<Buffer | null> {
+    const argv = fileBytesAtArgv(rev, path)
+    return fileBytesAtResult(await this.rawBytes(argv, opts), argv)
+  }
+
+  /** Commit only `paths`, read literally, and answer the sha. See {@link Git.commitOnly}. */
+  async commitOnly(
+    paths: string[],
+    message: string,
+    opts: GitCallOptions & { author?: string | undefined } = {},
+  ): Promise<string> {
+    const { author, ...call } = opts
+    await this.commit(literalPathspecs({ ...call, message, paths, author }))
+    return this.headSha('typed-git: commitOnly: HEAD names no commit', call)
+  }
+
+  /** HEAD's sha, or the `exit` failure carrying `none`. See `Git.headSha`. */
+  private async headSha(none: string, call: GitCallOptions): Promise<string> {
+    return (
+      (await this.resolveRef('HEAD', call)) ??
+      stateFailure(this.argv(resolveRefVerb('HEAD').argv, call), none)
+    )
+  }
+
+  /** `argv` as the backend runs it, binding and `-c` settings in front, for a failure. */
+  private argv(argv: string[], call: GitCallOptions): string[] {
+    return this.backend.argvFor?.(argv, call) ?? argv
+  }
+
+  /** Revert one commit and commit the result, or `null`. See {@link Git.revertOnly}. */
+  async revertOnly(
+    rev: string,
+    message: string,
+    opts: GitCallOptions & { author?: string | undefined } = {},
+  ): Promise<string | null> {
+    const { author, ...call } = opts
+    if ((await this.commitPaths(rev, call)).length === 0) return null
+    const markers = await this.gitPaths(REVERT_ONLY_MARKERS, call)
+    const marker = underWayMarker(await Promise.all(markers.map(exists)))
+    if (marker !== undefined) {
+      refuseUnderWay(this.argv(gitPathsVerb(REVERT_ONLY_MARKERS).argv, call), marker)
+    }
+    const index = { ...call, ...REVERT_ONLY_INDEX }
+    if (await this.hasStagedChanges(index)) {
+      refuseStaged(this.argv(hasStagedChangesVerb(REVERT_ONLY_INDEX).argv, call))
+    }
+    try {
+      await this.revert(rev, { ...call, noCommit: true })
+    } catch (error) {
+      if (revertLeftChanges(error)) await this.rollBackRevert(error, call)
+      throw error
+    }
+    if (!(await this.hasStagedChanges(index))) {
+      await this.revertQuit(call)
+      return null
+    }
+    try {
+      await this.commit({ ...call, message, author, allowEmpty: true })
+    } catch (error) {
+      await this.rollBackRevert(error, call)
+      throw error
+    }
+    return this.headSha('typed-git: revertOnly: HEAD names no commit', call)
+  }
+
+  /** `reset --merge HEAD`, then `revert --quit`, or a failed rollback. See `Git.rollBackRevert`. */
+  private async rollBackRevert(original: unknown, call: GitCallOptions): Promise<void> {
+    const reset = await this.try.resetMerge('HEAD', call)
+    if (!reset.ok) rollbackFailed(original, reset.error)
+    await this.try.revertQuit(call)
+  }
+
+  /** The current branch's remote and merge ref, or `null`. See {@link Git.upstreamOfHead}. */
+  async upstreamOfHead(opts: GitCallOptions = {}): Promise<Upstream | null> {
+    const branch = await this.currentBranch(opts)
+    if (branch === null) return null
+    const [remote, merge] = await Promise.all([
+      this.configGet(`branch.${branch}.remote`, opts),
+      this.configGet(`branch.${branch}.merge`, opts),
+    ])
+    return remote === null || merge === null ? null : { remote, merge }
+  }
+
+  /** Push HEAD to its upstream without prompting, or `null`. See {@link Git.pushUpstream}. */
+  async pushUpstream(opts: GitCallOptions & PushOptions = {}): Promise<PushReport | null> {
+    const upstream = await this.upstreamOfHead(opts)
+    if (upstream === null) return null
+    const env = { ...opts.env, GIT_TERMINAL_PROMPT: '0' }
+    return this.push(upstream.remote, `HEAD:${upstream.merge}`, { ...opts, env })
+  }
+
+  /** Clone `url` into `dest` at a branch, tag or sha. See {@link Git.cloneAtRef}. */
+  async cloneAtRef(
+    url: string,
+    dest: string,
+    ref?: string | undefined,
+    opts: GitCallOptions = {},
+  ): Promise<void> {
+    const free = this.unboundAt(this.cwd)
+    if (ref !== undefined) {
+      positional('cloneAtRef', 'ref', ref)
+      try {
+        await free.clone(url, dest, { ...opts, quiet: true, depth: 1, branch: ref })
+        return
+      } catch (error) {
+        if (!refused(error)) throw error
+      }
+    }
+    await free.clone(url, dest, { ...opts, quiet: true })
+    if (ref !== undefined) await this.unboundAt(resolve(this.cwd, dest)).checkout(ref, opts)
+  }
+
+  /** Put this checkout on `origin`'s `ref`, discarding local changes. See {@link Git.refreshToRef}. */
+  async refreshToRef(ref: string = 'HEAD', opts: GitCallOptions = {}): Promise<void> {
+    try {
+      await this.fetch('origin', ref, { ...opts, quiet: true, depth: 1 })
+    } catch (error) {
+      if (!refused(error)) throw error
+      await this.fetch('origin', ref, { ...opts, quiet: true })
+    }
+    await this.checkout('FETCH_HEAD', { ...opts, force: true })
+  }
+
+  /** Clone or refresh `url` at `ref` in `dest`. See {@link Git.cachedCheckout}. */
+  async cachedCheckout(
+    url: string,
+    dest: string,
+    ref?: string | undefined,
+    opts: GitCallOptions = {},
+  ): Promise<CachedCheckout> {
+    const dir = resolve(this.cwd, dest)
+    const existing = await exists(join(dir, '.git'))
+    const at = this.unboundAt(dir)
+    if (existing) await at.refreshToRef(ref, opts)
+    else await this.cloneAtRef(url, dir, ref, opts)
+    const sha = await at.headSha(`typed-git: cachedCheckout: ${dir} has no HEAD commit`, opts)
+    return { sha, cloned: !existing }
+  }
+
+  /** A worktree at `<base>/<id>` on `branch`, and its path. See {@link Git.worktreeCreate}. */
+  async worktreeCreate(
+    base: string,
+    branch: string,
+    id: string,
+    opts: GitCallOptions & Pick<WorktreeAddOptions, 'hooksPath'> = {},
+  ): Promise<string> {
+    const dir = resolve(this.cwd, base)
+    const path = join(dir, worktreeId(id))
+    if (await exists(path)) return path
+    await mkdir(dir, { recursive: true })
+    if (await this.branchExists(branch, opts)) {
+      await this.worktreeAdd(path, { ...opts, startPoint: branch })
+    } else await this.worktreeAdd(path, { ...opts, branch })
+    return path
+  }
+
+  /** True when `path` is the top of a work tree with a HEAD commit. See {@link Git.worktreeIsHealthy}. */
+  async worktreeIsHealthy(path: string, opts: GitCallOptions = {}): Promise<boolean> {
+    const dir = resolve(this.cwd, path)
+    if (!(await exists(dir))) return false
+    const at = this.unboundAt(dir)
+    const top = await at.topLevel(opts)
+    // `fs/promises`' `realpath` is the native one: a Windows 8.3 short name
+    // matches git's long name, as in `Git.worktreeIsHealthy`.
+    if (top === null || (await realpath(top)) !== (await realpath(dir))) return false
+    return at.soft.hasHistory(opts)
+  }
+
+  /** `worktree remove --force`, or nothing when `path` is gone. See {@link Git.worktreeDiscard}. */
+  async worktreeDiscard(path: string, opts: GitCallOptions = {}): Promise<void> {
+    if (!(await exists(resolve(this.cwd, path)))) return
+    await this.worktreeRemove(path, { ...opts, force: true })
+  }
+}
+
+/** Whether `path` exists, without throwing. */
+function exists(path: string): Promise<boolean> {
+  return access(path).then(
+    () => true,
+    () => false,
+  )
 }

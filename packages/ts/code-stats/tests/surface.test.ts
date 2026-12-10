@@ -298,17 +298,18 @@ test('the file-system reader never runs git: src/files imports no git module, co
     const source = readFileSync(`${dir}${file}`, 'utf8')
     for (const [statement, spec] of source.matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)) {
       expect(spec, `${file} imports ${spec}`).not.toMatch(/^\.\.\/git\/|command-seam|measure/)
-      // typed-git only for `checkoutRoot`, which reads the filesystem; the next test holds it to that.
+      // typed-git only for `checkoutRoot` and `resolveGitDirs`, which read the filesystem; the
+      // next test holds them to that.
       if (spec === '@osdlc/typed-git') {
-        expect(statement, `${file} imports more than checkoutRoot`).toMatch(
-          /^import \{ checkoutRoot \} from/,
+        expect(statement, `${file} imports more than checkoutRoot and resolveGitDirs`).toMatch(
+          /^import \{ (checkoutRoot|resolveGitDirs) \} from/,
         )
       }
     }
   }
 })
 
-test('importing typed-git and calling checkoutRoot starts no process', () => {
+test('importing typed-git and calling checkoutRoot and resolveGitDirs starts no process', () => {
   // A folder with a `.git` entry is a checkout to checkoutRoot, whatever is inside it.
   const checkout = realpathSync(mkdtempSync(join(tmpdir(), 'code-stats-checkout-')))
   try {
@@ -320,8 +321,9 @@ test('importing typed-git and calling checkoutRoot starts no process', () => {
         cp[k] = () => { throw new Error('started a process: ' + k) }
       }
       syncBuiltinESMExports()
-      const { checkoutRoot } = await import('@osdlc/typed-git')
-      process.stdout.write(String(checkoutRoot(${JSON.stringify(checkout)})))
+      const { checkoutRoot, resolveGitDirs } = await import('@osdlc/typed-git')
+      const root = checkoutRoot(${JSON.stringify(checkout)})
+      process.stdout.write(String(root) + '\\n' + String(resolveGitDirs(root).commonDir))
     `
     const cwd = fileURLToPath(new URL('..', import.meta.url))
     const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
@@ -331,7 +333,7 @@ test('importing typed-git and calling checkoutRoot starts no process', () => {
     })
     expect(r.stderr).toBe('')
     expect(r.status).toBe(0)
-    expect(r.stdout).toBe(checkout)
+    expect(r.stdout).toBe(`${checkout}\n${join(checkout, '.git')}`)
   } finally {
     rmSync(checkout, { recursive: true, force: true })
   }

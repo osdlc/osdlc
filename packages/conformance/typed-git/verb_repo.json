@@ -1,0 +1,1080 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "verb_repo": {
+      "description": "Repository location, the git version, and the raw escape hatch. Paths git prints are returned as given on unix; those cases are unix-only.",
+      "cases": [
+        {
+          "name": "topLevel",
+          "input": {
+            "method": "topLevel",
+            "replies": [
+              {
+                "stdout": "/repo\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
+                ]
+              }
+            ],
+            "returns": "/repo"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "topLevel outside a repository is null",
+          "input": {
+            "method": "topLevel",
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "topLevel in a bare repository is null",
+          "input": {
+            "method": "topLevel",
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: this operation must be run in a work tree\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "gitCommonDir",
+          "input": {
+            "method": "gitCommonDir",
+            "replies": [
+              {
+                "stdout": "/repo/.git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-common-dir"
+                ]
+              }
+            ],
+            "returns": "/repo/.git"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "gitCommonDir outside a repository",
+          "input": {
+            "method": "gitCommonDir",
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-common-dir"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "gitDir",
+          "input": {
+            "method": "gitDir",
+            "replies": [
+              {
+                "stdout": "/repo/.git/worktrees/wt\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--absolute-git-dir"
+                ]
+              }
+            ],
+            "returns": "/repo/.git/worktrees/wt"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "gitDir outside a repository",
+          "input": {
+            "method": "gitDir",
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--absolute-git-dir"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "mainCheckout of a checkout",
+          "input": {
+            "method": "mainCheckout",
+            "replies": [
+              {
+                "stdout": "/repo/.git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-common-dir"
+                ]
+              }
+            ],
+            "returns": "/repo"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "mainCheckout of a bare repository",
+          "input": {
+            "method": "mainCheckout",
+            "replies": [
+              {
+                "stdout": "/srv/repo.git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-common-dir"
+                ]
+              },
+              {
+                "argv": [
+                  "config",
+                  "--get",
+                  "core.worktree"
+                ]
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--absolute-git-dir"
+                ]
+              },
+              {
+                "argv": [
+                  "worktree",
+                  "list",
+                  "--porcelain",
+                  "-z"
+                ]
+              }
+            ],
+            "returns": null
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "mainCheckout of a common dir not named .git",
+          "input": {
+            "method": "mainCheckout",
+            "replies": [
+              {
+                "stdout": "/srv/store/modules/x\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-common-dir"
+                ]
+              },
+              {
+                "argv": [
+                  "config",
+                  "--get",
+                  "core.worktree"
+                ]
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--absolute-git-dir"
+                ]
+              },
+              {
+                "argv": [
+                  "worktree",
+                  "list",
+                  "--porcelain",
+                  "-z"
+                ]
+              }
+            ],
+            "returns": null
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "mainCheckout outside a repository",
+          "input": {
+            "method": "mainCheckout",
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-common-dir"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "gitPath",
+          "input": {
+            "method": "gitPath",
+            "args": [
+              "MERGE_HEAD"
+            ],
+            "replies": [
+              {
+                "stdout": "/repo/.git/MERGE_HEAD\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "MERGE_HEAD"
+                ]
+              }
+            ],
+            "returns": "/repo/.git/MERGE_HEAD"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "gitPath outside a repository fails",
+          "input": {
+            "method": "gitPath",
+            "args": [
+              "index"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "index"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "not-a-repo",
+              "message": "This is not a git repository."
+            }
+          }
+        },
+        {
+          "name": "gitPath with a name that starts with -",
+          "input": {
+            "method": "gitPath",
+            "args": [
+              "--x"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "gitPaths",
+          "input": {
+            "method": "gitPaths",
+            "args": [
+              [
+                "MERGE_HEAD",
+                "rebase-merge",
+                "hooks"
+              ]
+            ],
+            "replies": [
+              {
+                "stdout": "/repo/.git/MERGE_HEAD\n/repo/.git/rebase-merge\n/repo/.git/hooks\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "MERGE_HEAD",
+                  "--git-path",
+                  "rebase-merge",
+                  "--git-path",
+                  "hooks"
+                ]
+              }
+            ],
+            "returns": [
+              "/repo/.git/MERGE_HEAD",
+              "/repo/.git/rebase-merge",
+              "/repo/.git/hooks"
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "gitPaths with too few lines fails",
+          "input": {
+            "method": "gitPaths",
+            "args": [
+              [
+                "MERGE_HEAD",
+                "hooks"
+              ]
+            ],
+            "replies": [
+              {
+                "stdout": "/repo/.git/MERGE_HEAD\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "MERGE_HEAD",
+                  "--git-path",
+                  "hooks"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "/repo/.git/MERGE_HEAD"
+            }
+          }
+        },
+        {
+          "name": "gitPaths with too many lines fails",
+          "input": {
+            "method": "gitPaths",
+            "args": [
+              [
+                "hooks"
+              ]
+            ],
+            "replies": [
+              {
+                "stdout": "/a\n/b\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "hooks"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "/a"
+            }
+          }
+        },
+        {
+          "name": "gitPaths of no names is refused",
+          "input": {
+            "method": "gitPaths",
+            "args": [
+              []
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "gitPaths with a name that starts with -",
+          "input": {
+            "method": "gitPaths",
+            "args": [
+              [
+                "ok",
+                "-x"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "version, pinned",
+          "input": {
+            "method": "version"
+          },
+          "expect": {
+            "calls": [],
+            "returns": {
+              "major": 2,
+              "minor": 50,
+              "patch": 1,
+              "text": "2.50.1"
+            }
+          }
+        },
+        {
+          "name": "version, probed",
+          "input": {
+            "method": "version",
+            "replies": [
+              {
+                "stdout": "git version 2.39.3 (Apple Git-146)\n"
+              }
+            ],
+            "client": {
+              "gitVersion": null
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "--version"
+                ],
+                "cwd": "<tmp>",
+                "env": {
+                  "LC_ALL": "C"
+                },
+                "timeoutMs": 15000
+              }
+            ],
+            "returns": {
+              "major": 2,
+              "minor": 39,
+              "patch": 3,
+              "text": "2.39.3 (Apple Git-146)"
+            }
+          }
+        },
+        {
+          "name": "version, probed, unreadable",
+          "input": {
+            "method": "version",
+            "replies": [
+              {
+                "stdout": "not git\n"
+              }
+            ],
+            "client": {
+              "gitVersion": null
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "--version"
+                ],
+                "cwd": "<tmp>",
+                "env": {
+                  "LC_ALL": "C"
+                },
+                "timeoutMs": 15000
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "git --version printed \"not git\", not a version"
+            }
+          }
+        },
+        {
+          "name": "version, probed, not installed",
+          "input": {
+            "method": "version",
+            "replies": [
+              {
+                "stopped": "spawn",
+                "error": "spawnSync git ENOENT"
+              }
+            ],
+            "client": {
+              "gitVersion": null
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "--version"
+                ],
+                "cwd": "<tmp>",
+                "env": {
+                  "LC_ALL": "C"
+                },
+                "timeoutMs": 15000
+              }
+            ],
+            "fails": {
+              "kind": "not-installed",
+              "message": "`git` is not installed or not on PATH."
+            }
+          }
+        },
+        {
+          "name": "raw returns the result whatever the exit",
+          "input": {
+            "method": "raw",
+            "args": [
+              [
+                "status",
+                "--short"
+              ]
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "oops\n",
+                "stdout": "out\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--short"
+                ]
+              }
+            ],
+            "returns": {
+              "exitCode": 1,
+              "stdout": "out\n",
+              "stderr": "oops\n"
+            }
+          }
+        },
+        {
+          "name": "raw passes stdin",
+          "input": {
+            "method": "raw",
+            "args": [
+              [
+                "hash-object",
+                "--stdin"
+              ]
+            ],
+            "options": {
+              "input": "hello\n"
+            },
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "hash-object",
+                  "--stdin"
+                ],
+                "input": "hello\n"
+              }
+            ],
+            "returns": {
+              "exitCode": 0,
+              "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "rawChecked returns the result",
+          "input": {
+            "method": "rawChecked",
+            "args": [
+              [
+                "status"
+              ]
+            ],
+            "replies": [
+              {
+                "stdout": "clean\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status"
+                ]
+              }
+            ],
+            "returns": {
+              "exitCode": 0,
+              "stdout": "clean\n",
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "rawChecked fails on an exit",
+          "input": {
+            "method": "rawChecked",
+            "args": [
+              [
+                "status"
+              ]
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "not-a-repo",
+              "message": "This is not a git repository."
+            }
+          }
+        },
+        {
+          "name": "rawChecked fails on output cut short",
+          "input": {
+            "method": "rawChecked",
+            "args": [
+              [
+                "status"
+              ]
+            ],
+            "replies": [
+              {
+                "stdout": "part",
+                "outputIncomplete": true,
+                "error": "held open"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "held open"
+            }
+          },
+          "skip": {
+            "rust": "command-seam: Rust reports output cut short as kind output-incomplete with no error text on an exited result; TypeScript reports exit with the runner error"
+          }
+        },
+        {
+          "name": "rawBytes keeps stdout",
+          "input": {
+            "method": "rawBytes",
+            "args": [
+              [
+                "cat-file",
+                "blob",
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              ]
+            ],
+            "replies": [
+              {
+                "stdout": "bytes\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "cat-file",
+                  "blob",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "returns": {
+              "exitCode": 0,
+              "stdout": "bytes\n",
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "raw with client settings",
+          "input": {
+            "method": "raw",
+            "args": [
+              [
+                "status"
+              ]
+            ],
+            "options": {
+              "env": {
+                "GIT_TRACE": "0",
+                "LANG": "C"
+              },
+              "config": [
+                [
+                  "color.ui",
+                  "never"
+                ]
+              ],
+              "timeoutMs": 1000
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ],
+            "client": {
+              "gitDir": "/srv/repo.git",
+              "workTree": "/repo",
+              "env": {
+                "GIT_TRACE": "1",
+                "GIT_DIR": null
+              },
+              "config": [
+                [
+                  "core.fsmonitor",
+                  "false"
+                ]
+              ],
+              "timeoutMs": 5000
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "--git-dir=/srv/repo.git",
+                  "--work-tree=/repo",
+                  "-c",
+                  "core.fsmonitor=false",
+                  "-c",
+                  "color.ui=never",
+                  "status"
+                ],
+                "env": {
+                  "GIT_DIR": null,
+                  "GIT_TRACE": "0",
+                  "LANG": "C"
+                },
+                "timeoutMs": 1000
+              }
+            ],
+            "returns": {
+              "exitCode": 0,
+              "stdout": "",
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "a client config key without a dot is refused",
+          "input": {
+            "method": "rawChecked",
+            "args": [
+              [
+                "status"
+              ]
+            ],
+            "client": {
+              "config": [
+                [
+                  "nodot",
+                  "x"
+                ]
+              ]
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "a call config key with = is refused",
+          "input": {
+            "method": "resolveRef",
+            "args": [
+              "HEAD"
+            ],
+            "options": {
+              "config": [
+                [
+                  "a.b=c",
+                  "x"
+                ]
+              ]
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "a call config key that starts with - is refused",
+          "input": {
+            "method": "resolveRef",
+            "args": [
+              "HEAD"
+            ],
+            "options": {
+              "config": [
+                [
+                  "-a.b",
+                  "x"
+                ]
+              ]
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "a call config key with a newline is refused",
+          "input": {
+            "method": "resolveRef",
+            "args": [
+              "HEAD"
+            ],
+            "options": {
+              "config": [
+                [
+                  "a.b\nc",
+                  "x"
+                ]
+              ]
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "client settings reach a verb",
+          "input": {
+            "method": "currentBranch",
+            "options": {
+              "env": {
+                "B_VAR": "call",
+                "C_VAR": null
+              },
+              "config": [
+                [
+                  "k.two",
+                  "2"
+                ]
+              ]
+            },
+            "replies": [
+              {
+                "stdout": "main\n"
+              }
+            ],
+            "client": {
+              "gitDir": "/srv/repo.git",
+              "workTree": "/repo",
+              "env": {
+                "A_VAR": "client",
+                "B_VAR": "client"
+              },
+              "config": [
+                [
+                  "k.one",
+                  "1"
+                ]
+              ],
+              "timeoutMs": 9000
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "--git-dir=/srv/repo.git",
+                  "--work-tree=/repo",
+                  "-c",
+                  "k.one=1",
+                  "-c",
+                  "k.two=2",
+                  "branch",
+                  "--show-current"
+                ],
+                "env": {
+                  "A_VAR": "client",
+                  "B_VAR": "call",
+                  "C_VAR": null
+                },
+                "timeoutMs": 9000
+              }
+            ],
+            "returns": "main"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -7,6 +7,201 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-08
+
+The crate is rebuilt around a client, `Git`, and its 0.4 free functions are
+removed. The version jumps from 0.4 to 0.25 so the crate shares its
+major.minor with its TypeScript twin, `@osdlc/typed-git`: one version number
+means the same functional level in both. From here the crate follows the
+twin's minor.
+
+### Changed
+
+- `Git`, a client bound to a directory, runs every verb from a verb table
+  through a command-seam `CommandRunner`, so a test passes a fake and a host
+  sets the environment, `-c` settings, timeout, output cap and process group
+  once (`with_*`), or per call (`CallOptions`, `with_call`). Each verb
+  declares which exit codes mean "not there": those are an answer
+  (`Ok(None)`, `Ok(vec![])`, `Ok(false)`), every other failure is a
+  `GitFailure`, and a run that timed out, was killed or was cut short is a
+  failure whatever its exit code. `raw` and `raw_checked` run any other
+  command.
+- git is found on the absolute entries of `PATH` only (`AbsolutePathRunner`,
+  the default runner), as the twin finds it: a relative or empty entry is
+  skipped, so a checkout cannot plant its own `git`. The 0.4 functions found
+  it on the whole `PATH`.
+- Failures are classified. `GitFailure::kind()` is a `GitFailureKind`:
+  command-seam's kinds (`not-installed`, `not-executable`, `bad-cwd`,
+  `timeout`, `output-cap`, `signal`, `aborted`, `spawn`, `exit`,
+  `output-incomplete`), git's own reading of its message (`not-a-repo`,
+  `no-remote`, `remote-unreachable`, `not-authenticated`, `not-found`,
+  `tls`), `unsupported-git` for a git older than a verb needs, and `refused`
+  for an argument refused before git runs. `as_str()` spells each as the
+  twin does. A failure carries the argv, exit code or signal, a one-line
+  message, a hint, git's stderr as `detail` and the `CommandResult`.
+  `classify_git_failure` reads a failure of your own git call the same way,
+  and `SoftResult::soft()` folds a git failure into the absence value.
+- The crate no longer depends on `which` or `log`.
+
+### Added
+
+- Repository and refs: `top_level`, `git_dir`, `git_common_dir`,
+  `main_checkout`, `git_path`, `git_paths`, `rev_parse`, `resolve_ref`,
+  `has_history`, `head_ref`, `symbolic_ref`, `current_branch`, `branches`,
+  `branch_exists`, `object_exists`.
+- Config: `config_get`, `config_get_all`, `config_get_bool`,
+  `config_get_regexp`, `config_set`, `config_add`, `config_unset_all`,
+  `config_remove_section`, by `ConfigScope`.
+- Status and the index: `status_report` (porcelain v2: branch, upstream,
+  ahead/behind and each path's staged, unstaged, untracked and unmerged
+  state together), `status_porcelain`, `status_entries`, `is_dirty`,
+  `has_staged_changes`, `repo_state`, `check_ignore`, `check_ignore_verbose`,
+  `check_attr`, `ls_files`, `ls_files_tagged`, `ls_files_unmerged`,
+  `submodules`, `add`, `rm_cached`, `restore`, `checkout_index`, `clean`,
+  `reset_hard`, `reset_merge`, `checkout`, `checkout_side`.
+- History and diffs: `log`, `log_lines`, `log_oneline`, `rev_list_count`
+  (with positive and negative ref sets, `RefSets`), `reflog`, `log_subject`,
+  `show_at_rev`, `show_at_rev_checked`, `merge_base`,
+  `merge_base_independent`, `merge_base_octopus`, `is_ancestor`,
+  `ahead_behind`, `cherry`, `commit_paths`, `short_sha`, `grep`,
+  `diff_text`, `diff_added_file`, `diff_no_index`, `diff_name_only`,
+  `diff_name_status`, `diff_stat`, `diff_check`, `diff_tree`,
+  `diff_tree_numstat`.
+- Writes and integration: `commit` (`CommitMessage` from a subject, a body, a
+  file or stdin), `commit_only`, `revert`, `revert_abort`, `revert_quit`,
+  `revert_only` (which refuses when anything is staged or an operation is
+  under way, commits the whole index, and rolls back with `reset --merge HEAD`
+  only after a conflict or a failed commit), `delete_branch`, `merge`,
+  `merge_abort`, `rebase`, `rebase_abort`, `rebase_continue` (a conflict is a
+  value, `Conflict`, with the paths and those rerere replayed), `gc`,
+  `maintenance_run`.
+- Worktrees: `worktrees`, `worktree_add` (with `hooks_path` for the add
+  alone), `worktree_remove`, `worktree_move`, `worktree_lock`,
+  `worktree_unlock`, `worktree_prune` (reading git's lines from stdout, as
+  git 2.34 prints them, and stderr, as 2.35 and later do; with `strict`,
+  which fails on a line it cannot read and names it in
+  `GitFailure::unreadable`), `worktree_create`, `worktree_is_healthy`,
+  `worktree_discard`.
+- Objects and refs without a checkout: `for_each_ref`, `refs`, `ls_tree`,
+  `cat_file_batch`, `cat_file_batch_chunks`, `file_bytes_at`,
+  `object_format`, `hash_object`, `hash_object_file`, `mktree` (refusing an
+  entry `git fsck --strict` would report), `commit_tree`, `read_tree`,
+  `write_tree`, `update_ref` (compare-and-swap only), `delete_ref`,
+  `merge_tree`.
+- Remotes and transport: `remotes`, `remotes_with_urls`, `remote_get_url`,
+  `remote_get_urls`, `remote_head`, `remote_owner_repo`, `ls_remote`,
+  `fetch`, `fetch_many`, `init`, `clone_repo`, `pull`, `push` (one result per
+  ref: a rejected ref is a value, its `PushRejection` read from git's reason
+  and documented by `info()`), `remote_add`, `remote_set_head`,
+  `remote_set_branches`, `upstream_of_head`, `push_upstream`, and the cache
+  checkout, `clone_at_ref`, `refresh_to_ref` and `cached_checkout`.
+- Submodules: `submodule_update` (with the `file` and `ext` transports
+  refused), `submodule_sync`.
+- git versions: `version()`, probed once per runner; `GitVersion`,
+  `parse_git_version`, `GIT_FLOOR` (git 2.34), `GitFeature` and
+  `git_supports`. A verb that needs a newer git runs its older form or fails
+  with `unsupported-git`. `git_install` answers where `git` is and which
+  version, or `None`.
+- Without running git: `parse_git_url` (read as npm's `hosted-git-info`
+  reads it), `parse_remote_repo`, `parse_remote_url`, `git_ssh_url`,
+  `parse_repo_ref`, `is_ssh_remote`, `read_remote` and `read_remote_with`
+  (an SSH alias resolved through `ssh -G`), `same_repo`; `checkout_root`,
+  `discover_checkouts`, `scan_for_checkouts` and `resolve_git_dirs`, which
+  read checkouts from the filesystem.
+- Environment: `git_config_env`, `hooks_off_env` and
+  `WithoutRepositoryVars`, which drops a hook's `GIT_DIR` and the other
+  `REPOSITORY_VARS` from each call.
+- `testing` (a cargo feature): `make_git_fixture`,
+  `make_origin_and_checkout` and `make_bare_and_worker` make throwaway
+  repositories under a pinned identity.
+
+### Fixed
+
+- Every verb that hands revisions to a git command that also takes paths
+  (`diff`, `diff-tree`, `log`, `rev-list`, `show`, `reset`, `checkout`) ends them with
+  `--`, also when no path follows, so a branch named like a folder in the
+  tree is read as the branch instead of failing as "both revision and
+  filename", and a name that is only a file fails rather than being read as
+  a path. In 0.4 only `diff_name_status` and `diff_text` did.
+
+### Removed
+
+Every 0.4 free function, with what replaces it. Each takes the repository
+from the client: `Git::new(repo).x(…)`.
+
+- `cmd::git()` and `cmd::GitCommand` (also at the crate root): `Git::raw` (the `CommandResult`) and
+  `Git::raw_checked` (fails on any non-zero exit). `run`'s trimmed text is
+  `raw_checked(args)?.stdout_lossy().trim()`, `run_raw` is `raw`, `check` is
+  `raw(args).exit_code() == Some(0)`; `env`, `env_remove` and `envs` are
+  `with_env`, `with_env_removed` and `with_envs`, or `CallOptions` per call.
+  For stdin, use the verb that feeds it (`hash_object`, `commit` with
+  `CommitMessage::stdin`, `check_ignore`, `mktree`) or a command-seam runner.
+- `error::GitError` (also at the crate root): `GitFailure`. `NotAvailable` is the `not-installed`
+  kind, `Exec` is `spawn`, `Command` is `exit` or the git kind its message
+  reads as, with the argv and git's stderr as `detail`.
+- `query::head_sha`: `resolve_ref("HEAD")` (`None` before the first commit).
+  `query::resolve_commit(rev)`: `resolve_ref(&format!("{rev}^{{commit}}"))`.
+- `query::current_branch`: `head_ref()` (`"HEAD"` when detached), or
+  `current_branch()` (`None` when detached).
+- `query::is_repo`: `top_level()?.is_some()`. `query::has_valid_head`:
+  `has_history()`. `query::branch_exists`: `branch_exists`.
+- `query::is_clean`: `!is_dirty(&[])?`. `query::status_short`:
+  `status_porcelain(&[])`.
+- `query::status_report` and `query::status_report_of(paths)`:
+  `status_report(&StatusReportOptions::new())`, with `.paths(…)`.
+  `query::StatusReport` is the crate's `StatusReport`; `query::StatusEntry`
+  is `PathStatus`; `query::FileState` is read from `PathStatus` (`staged`
+  and `unstaged` as `StatusChange`, `untracked`, `unmerged`).
+- `query::RepoState` and `query::repo_state`: `RepoState` and `repo_state()`.
+- `query::git_path`: `git_path(name)`. `query::commit_paths`:
+  `commit_paths(rev)`. `query::config_value`: `config_get(key, None)`.
+  `query::commit_subject`: `log_subject(rev)`. `query::short_sha`:
+  `short_sha(rev, None)`.
+- `query::file_at(repo, rev, path)`: `file_bytes_at(rev, path)`, which reads
+  the path from the repository root (`./path` for one relative to the cwd).
+- `query::diff_stat(from, to)`:
+  `diff_stat(&DiffStatOptions::new().range_args([from, to]))`.
+  `query::log_oneline(range, max)` (`<short sha> <subject>` lines):
+  `log_oneline(&LogOptions::new().range(range).max_count(max))`.
+- `diff::diff_name_status`, `diff::diff_text` and `diff::merge_base`: the
+  methods of the same names. `diff::DiffNameStatusOptions` and
+  `diff::DiffTextOptions`: the crate's own, whose setters take a `bool`
+  (`cached(true)`, `staged(true)`, `binary(true)`, `no_renames(true)`,
+  `find_renames(true)`); `between(a, b)` is `range(format!("{a}..{b}"))`.
+  `diff::Change` is `DiffEntry` (the status token, with `kind()` and
+  `score()`), and `diff::ChangeKind` is `DiffEntryKind`.
+- `commit::commit_only`: `commit_only(paths, message, author)`.
+  `commit::revert_only`: `revert_only(rev, message, author)`, `None` for a
+  commit that changed no file or whose revert changes nothing. It now refuses
+  when anything is staged and commits the whole index, where 0.4 committed
+  only the commit's paths. It also refuses while a merge, cherry-pick, revert,
+  rebase or `git am` is under way or a multi-commit sequence has stopped, and
+  commits with `--allow-empty`, so git 2.34 under `diff.ignoreSubmodules=all`
+  commits a submodule-only revert. When a rollback's `reset --merge` fails, it
+  leaves the revert and returns the reset's failure, with its real exit code
+  and a message that names both steps: restore the files it names
+  (`git restore <path>`), then run `git revert --abort`.
+  `commit::upstream_of_head`: `upstream_of_head()`, an `Option<Upstream>`.
+  `commit::push_upstream`: `push_upstream(&PushOptions::new())`, an
+  `Option<PushReport>` in which a rejected ref is a value.
+- `commit::commit_all`: `add(&[], &AddOptions::new().all(true))`, `commit`,
+  then `resolve_ref("HEAD")`. `commit::add_intent`: `add` with
+  `intent_to_add(true)` on
+  `with_call(&CallOptions::new().env("GIT_LITERAL_PATHSPECS", "1"))`.
+- `clone::clone`: `clone_at_ref`. `clone::refresh`: `refresh_to_ref`.
+  `clone::checkout`: `cached_checkout`, and `clone::Checkout` is
+  `CachedCheckout`.
+- `worktree::create`: `worktree_create(base, branch, id, hooks_path)`.
+  `worktree::is_healthy`: `worktree_is_healthy`. `worktree::remove`:
+  `worktree_discard`.
+- `object::cat_file_batch` and `object::cat_file_batch_chunks`: the methods
+  of the same names; `object::CatFileEntry` and `object::CatFileBatchOptions`
+  are at the crate root; `object::NamedEntry` is `(String, CatFileEntry)`.
+- `info::get`: `git_install(&GitInstallOptions::new())`, `None` when there
+  is no git. `info::available`: `.is_some()` on it; `info::path`: its
+  `path`. `info::GitInfo` is `GitInstall`, and `info::Version` is
+  `GitVersion`.
+
 ## [0.4.4](https://github.com/osdlc/osdlc/compare/typed-git/v0.4.3...typed-git/v0.4.4) - 2026-12-06
 
 ### Other
