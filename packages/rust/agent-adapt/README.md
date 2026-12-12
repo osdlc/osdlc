@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # agent-adapt
 
 Author a coding-agent asset once — a skill, agent, hook, script, plugin, or MCP

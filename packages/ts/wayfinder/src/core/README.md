@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # The session core
 
 One run of wayfinder over one repository is a `Session`. The CLI, the

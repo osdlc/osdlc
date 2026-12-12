@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-09
+---
+
 # markdown-contract
 
 Say what a markdown document of a given type must contain, and check it, for Rust.

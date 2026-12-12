@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-09
+---
+
 # Experiment: pairing lines inside a block
 
 ## The question

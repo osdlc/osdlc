@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # @osdlc/corpus-sdlc-starter
 
 The sdlc starter is a small knowledge base that a work repo references and cites. It holds shared

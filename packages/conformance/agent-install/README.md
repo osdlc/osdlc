@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # agent-install
 
 Installs a pinned coding-agent CLI (claude, codex or cursor) on Linux or

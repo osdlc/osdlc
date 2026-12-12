@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # agent-seat planning
 
 Why `@osdlc/agent-seat` has the shape it has, and what is known about the apps

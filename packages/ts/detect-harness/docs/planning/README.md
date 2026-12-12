@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # detect-harness planning
 
 Why `@osdlc/detect-harness` has the shape it has. The

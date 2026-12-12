@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # file-lock
 
 Cross-process exclusive file locks on one on-disk protocol, so a Node.js

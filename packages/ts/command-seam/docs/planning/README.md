@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # command-seam planning
 
 Why `@osdlc/command-seam` has the shape it has, and what is still open.

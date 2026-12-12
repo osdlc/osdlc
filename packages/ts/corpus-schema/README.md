@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # @osdlc/corpus-schema
 
 Facts kept as notes drift. A field gets misspelled, a link points at a file that was renamed, and

@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-20
+---
+
 # system-model
 
 A repository's structure, as typed data: the packages and crates it holds, the

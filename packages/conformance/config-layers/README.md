@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # config-layers
 
 A tool's project and machine config files: what counts as a set value,

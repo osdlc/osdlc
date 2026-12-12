@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # @osdlc/corpus-site
 
 A corpus is a folder of typed records. People read it best as a site: a list of each type that can

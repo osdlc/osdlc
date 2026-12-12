@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-27
+---
+
 # trust-repo
 
 Per-user consent to run a repository's own scripts. A tool that runs a repository's code cannot

@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-07
+---
+
 # @osdlc/typed-gh
 
 `gh --json` returns loose JSON, and a failed call returns an exit code. Code that reads a field it

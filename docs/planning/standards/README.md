@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # Standards
 
 Each standard names a rule and how it is enforced: the script that checks it

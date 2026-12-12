@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-21
+---
+
 # ref-lease planning
 
 Why `@osdlc/ref-lease` has the shape it has. The [README](../../README.md) says how to use the

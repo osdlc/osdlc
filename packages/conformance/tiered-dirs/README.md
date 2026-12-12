@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # tiered-dirs
 
 Where a program keeps its files: a vendor, suite or standalone tier, one of

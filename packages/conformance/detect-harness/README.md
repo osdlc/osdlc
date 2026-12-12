@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # detect-harness
 
 Finding coding-agent harnesses on a machine and in a project, and reading

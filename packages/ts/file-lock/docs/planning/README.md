@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # file-lock planning
 
 Why `@osdlc/file-lock` has the shape it has. The [README](../../README.md) says

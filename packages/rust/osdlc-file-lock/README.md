@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-26
+---
+
 # osdlc-file-lock
 
 Cross-process exclusive file locks for Rust, on the same protocol as the npm

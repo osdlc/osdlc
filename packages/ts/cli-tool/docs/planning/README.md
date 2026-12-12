@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # cli-tool planning
 
 Why `@osdlc/cli-tool` has the shape it has. The [README](../../README.md) says

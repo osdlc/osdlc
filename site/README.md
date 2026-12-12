@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # osdlc site
 
 The documentation site and blog, built with [Astro](https://astro.build) and

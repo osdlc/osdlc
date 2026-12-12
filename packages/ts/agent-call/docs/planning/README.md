@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-15
+---
+
 # agent-call planning
 
 Why `@osdlc/agent-call` has the shape it has. The [README](../../README.md)

@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # Example corpora
 
 Two corpora that show one corpus building on a profile and linking to another corpus.

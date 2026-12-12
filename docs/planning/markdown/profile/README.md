@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # The planning profile
 
 The planning profile is a set of record types for a plan: tasks, milestones and decisions. A corpus

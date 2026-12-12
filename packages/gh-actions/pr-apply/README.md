@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-21
+---
+
 # pr-apply
 
 The push half of `--apply` for [`claude-pr`](../claude-pr/),

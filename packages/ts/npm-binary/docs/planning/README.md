@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # npm-binary planning
 
 Why `@osdlc/npm-binary` has the shape it has. The [README](../../README.md)

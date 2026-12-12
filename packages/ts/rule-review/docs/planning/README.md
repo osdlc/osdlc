@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # rule-review planning
 
 Why `@osdlc/rule-review` has the shape it has, and the work still open. The

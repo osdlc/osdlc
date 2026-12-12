@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # @osdlc/corpus-profile-system-cleanup
 
 The system cleanup profile is a set of corpus-schema record types for a cited record of where tools and

@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # frontmatter-lossless
 
 Byte-exact Markdown frontmatter framing: split a note into its verbatim YAML

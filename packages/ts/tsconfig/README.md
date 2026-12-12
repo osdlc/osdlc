@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # @osdlc/tsconfig
 
 Strict TypeScript compiler presets: one shared strictness bar, plus presets for

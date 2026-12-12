@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # markdown-vault-astro planning
 
 Why `@osdlc/markdown-vault-astro` has the shape it has. The [README](../../README.md) says how to use the

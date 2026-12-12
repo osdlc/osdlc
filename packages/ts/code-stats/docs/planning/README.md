@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-26
+---
+
 # code-stats planning
 
 Why `@osdlc/code-stats` has the shape it has, and the work still open on it. The

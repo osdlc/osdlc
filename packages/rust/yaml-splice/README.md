@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # yaml-splice
 
 Edit the fields of a YAML mapping in place, at the top level or below it, for Rust.

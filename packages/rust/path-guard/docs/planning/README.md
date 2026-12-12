@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # path-guard planning
 
 The terms the Rust crate `path-guard` uses with a fixed meaning. The

@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-08
+---
+
 # agent-seat
 
 Open an interactive coding-agent session where a person already works, for

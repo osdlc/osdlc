@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # @osdlc/corpus-query
 
 Query one [corpus-schema](../corpus-schema#readme) corpus: describe its types, find records by

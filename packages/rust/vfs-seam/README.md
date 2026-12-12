@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-29
+---
+
 # vfs-seam
 
 A file-access trait for Rust libraries that must also run where there is no

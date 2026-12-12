@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # @osdlc/ux
 
 Design tokens for tools that have a web page and a terminal UI. The tokens

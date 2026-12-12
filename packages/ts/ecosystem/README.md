@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-10
+---
+
 # @osdlc/ecosystem
 
 The facts every osdlc tool shares, one module per concern. A tool imports

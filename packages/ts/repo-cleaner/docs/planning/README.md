@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-27
+---
+
 # repo-cleaner planning
 
 Why `@osdlc/repo-cleaner` has the shape it has, and what is still open. The

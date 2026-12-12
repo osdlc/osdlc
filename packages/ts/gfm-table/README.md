@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # @osdlc/gfm-table
 
 Read, write and edit GitHub Flavored Markdown (GFM) pipe tables as plain

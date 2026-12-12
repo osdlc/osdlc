@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-24
+---
+
 # json-canvas-vue planning
 
 Why `@osdlc/json-canvas-vue` has the shape it has, and the work still open on it. The

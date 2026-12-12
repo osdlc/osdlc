@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # @osdlc/result
 
 A plain-object `Result` and a `Failure` shape written for people. Zero

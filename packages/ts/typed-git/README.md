@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-10
+---
+
 # @osdlc/typed-git
 
 A typed wrapper around the `git` command line for TypeScript, in a synchronous

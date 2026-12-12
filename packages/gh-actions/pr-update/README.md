@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-08
+---
+
 # pr-update
 
 Brings open pull requests up to date with their base branch, with

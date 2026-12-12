@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # observe planning
 
 Why `@osdlc/observe` has the shape it has. The [README](../../README.md) says

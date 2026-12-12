@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # markdown-corpus
 
 One model of a folder of Markdown notes: its files, its links in both

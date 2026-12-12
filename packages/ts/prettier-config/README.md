@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # @osdlc/prettier-config
 
 A shared [Prettier](https://prettier.io) config: no semicolons, single quotes,

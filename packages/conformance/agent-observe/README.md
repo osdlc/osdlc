@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # agent-observe
 
 Observability for tools that run coding agents: a JSONL log envelope with

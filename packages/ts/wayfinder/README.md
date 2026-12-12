@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # @osdlc/wayfinder
 
 Browse and run every task in a repository from one list: package.json

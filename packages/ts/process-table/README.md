@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # @osdlc/process-table
 
 Reads the operating system's process table on macOS and Linux: every process

@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-10
+---
+
 # osdlc-cli-tool
 
 What a standalone Rust CLI needs before it does anything of its own.

@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # harness-knowledge
 
 Compiled, cited facts about coding-agent harnesses and the lookup that picks

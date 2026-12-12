@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # @osdlc/package-checks
 
 Checks for a repository of TypeScript packages and Rust crates, as

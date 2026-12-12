@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # color planning
 
 Why `@osdlc/color` has the shape it has. The [README](../../README.md) says how

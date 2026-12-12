@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-09
+---
+
 # @osdlc/detect-harness
 
 Find the coding-agent harnesses on a machine and in a project, and read what

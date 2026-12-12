@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # ts-packages
 
 Not an action. Two reusable workflows check and release a pnpm workspace of

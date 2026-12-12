@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-09
+---
+
 # typed-git
 
 A typed client over the git command line: every public verb of the client

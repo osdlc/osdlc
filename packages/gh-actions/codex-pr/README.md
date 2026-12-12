@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-22
+---
+
 # codex-pr
 
 Answers `@codex` on a pull request with the Codex CLI, or reviews the pull

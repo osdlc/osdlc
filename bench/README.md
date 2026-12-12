@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # Benchmarks and the perf gate
 
 Sharing an algorithm between libraries must not make one of them slower. Every

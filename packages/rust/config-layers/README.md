@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-26
+---
+
 # config-layers
 
 Layered config files, in Rust: a project file that is committed and a machine

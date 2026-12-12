@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # @osdlc/npm-binary
 
 Ship a compiled binary through npm the way esbuild and Biome do: one launcher

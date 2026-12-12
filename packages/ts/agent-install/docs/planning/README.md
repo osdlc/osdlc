@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-02
+---
+
 # agent-install planning
 
 Why `@osdlc/agent-install` has the shape it has. The [README](../../README.md)

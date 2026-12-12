@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-24
+---
+
 # @osdlc/json-canvas-core
 
 Read, validate and edit [JSON Canvas](https://jsoncanvas.org/) documents in

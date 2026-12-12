@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-09
+---
+
 # typed-git planning
 
 Why `@osdlc/typed-git` has the shape it has. The [README](../../README.md)

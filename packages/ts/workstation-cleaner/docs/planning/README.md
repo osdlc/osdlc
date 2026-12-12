@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-27
+---
+
 # workstation-cleaner planning
 
 Why `@osdlc/workstation-cleaner` has the shape it has. The [README](../../README.md)

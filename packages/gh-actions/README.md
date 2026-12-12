@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-21
+---
+
 # GitHub Actions hosted in osdlc/osdlc
 
 Each folder under `packages/gh-actions/` is one composite GitHub Action,

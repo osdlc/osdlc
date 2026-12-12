@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # markdown-link
 
 Parse and resolve Markdown and wiki-style links in notes, in Rust.

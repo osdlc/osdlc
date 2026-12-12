@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-23
+---
+
 # @osdlc/frontmatter-lossless
 
 Split a Markdown note into its YAML frontmatter and its body, with offsets

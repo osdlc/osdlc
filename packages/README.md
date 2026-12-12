@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-09
+---
+
 # Libraries hosted in osdlc/osdlc
 
 Each folder under `packages/<language>/` is one library, published from this

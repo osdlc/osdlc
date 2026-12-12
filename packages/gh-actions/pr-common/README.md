@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-21
+---
+
 # pr-common
 
 Not an action. The scripts shared by [`claude-pr`](../claude-pr/),

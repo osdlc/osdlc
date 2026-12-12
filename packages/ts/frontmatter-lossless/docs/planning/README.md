@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # frontmatter-lossless planning
 
 Why `@osdlc/frontmatter-lossless` has the shape it has. The

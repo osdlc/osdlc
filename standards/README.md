@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-22
+---
+
 # Open SDLC standards
 
 Status: draft.

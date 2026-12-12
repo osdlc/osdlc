@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # @osdlc/markdown-render-vue
 
 Vue 3 components for [`@osdlc/markdown-render`](../markdown-render): a

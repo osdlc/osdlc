@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # @osdlc/rule-review
 
 Review a code change against the rule files that govern it.

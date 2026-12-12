@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-07
+---
+
 # @osdlc/workstation-cleaner
 
 Machine cleanup as plugins. A plugin proposes **candidates** (things that could

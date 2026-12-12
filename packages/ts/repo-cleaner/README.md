@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-09
+---
+
 # @osdlc/repo-cleaner
 
 What has been merged into the default branch, and what can go away.

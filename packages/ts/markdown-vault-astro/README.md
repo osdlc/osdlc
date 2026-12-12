@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-08
+---
+
 # @osdlc/markdown-vault-astro
 
 Brings [Obsidian](https://obsidian.md)-vault markdown (wikilinks, embeds) into

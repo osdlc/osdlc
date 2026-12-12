@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # slug-collate
 
 Slugify, and a deterministic order for strings and paths, for Rust.

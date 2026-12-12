@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # markdown-contract
 
 Contracts for markdown documents: a contract states what a document type must

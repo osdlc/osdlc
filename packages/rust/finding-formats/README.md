@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-27
+---
+
 # finding-formats
 
 Turns what a tool printed into `Finding`s (a SARIF subset) and `Facts` (named

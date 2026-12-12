@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # Harness reference
 
 A versioned, cited record of how coding-agent harnesses differ: where they read skills and

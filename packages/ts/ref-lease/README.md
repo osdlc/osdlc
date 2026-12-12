@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-03
+---
+
 # @osdlc/ref-lease
 
 A lock that lives in a git remote. Several workers (CI jobs, agents, cron hosts) that all push to

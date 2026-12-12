@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-07
+---
+
 # typed-gh
 
 Typed Rust calls over the GitHub CLI, `gh`.

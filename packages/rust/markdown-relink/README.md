@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-25
+---
+
 # markdown-relink
 
 Rename or move a note in a Markdown vault without breaking the links that

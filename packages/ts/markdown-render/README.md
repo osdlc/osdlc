@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # @osdlc/markdown-render
 
 Markdown to HTML on unified and remark, for CommonMark,

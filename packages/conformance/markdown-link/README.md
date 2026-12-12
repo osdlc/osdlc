@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # markdown-link
 
 Find the links in a markdown note: wikilinks, embeds and relative markdown

@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-03
+---
+
 # @osdlc/cli-tool
 
 What a standalone CLI needs before it does anything of its own.

@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # code-host planning
 
 Why `@osdlc/code-host` has the shape it has. The [README](../../README.md) says

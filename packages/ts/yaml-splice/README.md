@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # @osdlc/yaml-splice
 
 Edit fields of a YAML mapping in place, on bytes, at the top level or nested

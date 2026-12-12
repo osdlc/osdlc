@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-03
+---
+
 # @osdlc/file-lock
 
 Cross-process exclusive file locks for Node.js. No dependencies beyond Node's

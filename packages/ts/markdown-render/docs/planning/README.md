@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # markdown-render planning
 
 Why `@osdlc/markdown-render` has the shape it has. The [README](../../README.md)

@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # @osdlc/corpus-profile-sdlc
 
 The sdlc profile is the set of record types an sdlc planning corpus uses: principles, standards,

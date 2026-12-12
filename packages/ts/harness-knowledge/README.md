@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # @osdlc/harness-knowledge
 
 Compiled facts about coding-agent harnesses: the binary a harness runs as, the flags for its

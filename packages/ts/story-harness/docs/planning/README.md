@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-24
+---
+
 # story-harness planning
 
 Why `@osdlc/story-harness` has the shape it has. The [README](../../README.md)

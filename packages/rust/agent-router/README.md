@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # agent-router
 
 The Rust mirror of the pure core of [`@osdlc/agent-router`](../../ts/agent-router/README.md), so a

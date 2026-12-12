@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # agent-observe
 
 See what a running system of tools and coding agents is doing, and what it

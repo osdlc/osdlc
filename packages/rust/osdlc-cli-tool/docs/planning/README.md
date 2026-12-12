@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-10
+---
+
 # osdlc-cli-tool planning
 
 Why the `osdlc-cli-tool` crate has the shape it has, and the work still open

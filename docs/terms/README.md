@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # Terms
 
 The words used for the shared corpus crates. One file per term. A term marked _planned_ comes from an accepted decision and is not built yet.

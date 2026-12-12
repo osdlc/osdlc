@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # web-access
 
 Put an [axum](https://crates.io/crates/axum) app on your local network safely:

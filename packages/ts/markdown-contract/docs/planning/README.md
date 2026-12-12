@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # markdown-contract planning
 
 Why `@osdlc/markdown-contract` has the shape it has. The

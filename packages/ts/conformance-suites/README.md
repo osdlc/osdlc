@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-23
+---
+
 # @osdlc/conformance-suites
 
 Checks the conformance suites of library families. A family is a set of

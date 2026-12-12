@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-26
+---
+
 # @osdlc/code-stats
 
 How much of your code is real logic, and how much is imports, comments, docs and blank lines?

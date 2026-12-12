@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # @osdlc/markdown-link
 
 Wikilink parsing that follows documented link-resolution conventions, with no dependencies. It is

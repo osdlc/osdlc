@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-08
+---
+
 # `@osdlc/cli-tool/devlink`
 
 Run a system-installed CLI tool from a development checkout, and keep a

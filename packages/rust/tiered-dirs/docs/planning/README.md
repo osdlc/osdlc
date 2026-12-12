@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # tiered-dirs planning
 
 Why the Rust crate `tiered-dirs` has the shape it has. The

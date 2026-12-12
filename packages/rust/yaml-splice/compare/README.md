@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # yaml-splice-compare
 
 Runs the edit shapes of `tests/neighbours.rs` through yaml-edit and yaml-splice. Not published.

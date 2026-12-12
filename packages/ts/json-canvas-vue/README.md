@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-24
+---
+
 # @osdlc/json-canvas-vue
 
 A Vue 3 board for [JSON Canvas](https://jsoncanvas.org/) documents. It draws a

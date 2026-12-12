@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # config-layers planning
 
 Why `@osdlc/config-layers` has the shape it has. The [README](../../README.md)

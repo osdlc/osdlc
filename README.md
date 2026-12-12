@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 <!--
 Written by the sdlc product release from sksizer/dev
 (scripts/sdlc-mirror/templates/product/README.md). An edit made here is replaced by the next

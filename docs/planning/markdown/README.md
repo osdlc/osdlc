@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # The plan as records
 
 This folder holds the plan's tasks, milestones and decisions, and the components the plan changes.

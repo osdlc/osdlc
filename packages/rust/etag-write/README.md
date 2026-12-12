@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # etag-write
 
 Atomic file writes, sha256 etags and compare-and-swap for Rust.

@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # @osdlc/agent-install
 
 Install a pinned coding-agent CLI (claude, codex or cursor) on Linux or macOS,

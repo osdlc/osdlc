@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-08
+---
+
 # agent-call
 
 One call spec for headless coding-agent CLIs: planning a call for each

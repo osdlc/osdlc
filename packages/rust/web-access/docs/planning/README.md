@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # web-access planning
 
 Why the `web-access` crate has the shape it has, and the work still open on

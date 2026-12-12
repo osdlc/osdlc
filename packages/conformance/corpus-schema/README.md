@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # corpus-schema
 
 A format for what a [corpus](../../../docs/terms/corpus.md), a folder of Markdown notes and the

@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # @osdlc/corpus-profile-claims
 
 The claims profile is a set of record types for claims and the evidence behind them. A corpus that

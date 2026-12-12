@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # yaml-splice planning
 
 Why `@osdlc/yaml-splice` has the shape it has. The [README](../../README.md)

@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # ref-lease
 
 Compare-and-swap leases on git refs, with a remote as the authority. This

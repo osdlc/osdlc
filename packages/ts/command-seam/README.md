@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-26
+---
+
 # @osdlc/command-seam
 
 Run external commands through a small interface you can replace in tests.

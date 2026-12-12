@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-03
+---
+
 # Markdown ecosystem explorer
 
 An interactive graph of the markdown ecosystem. It has two views, switched at the top and kept in

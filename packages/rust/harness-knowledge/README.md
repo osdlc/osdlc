@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # harness-knowledge
 
 Compiled facts about coding-agent harnesses, for Rust: the binary a harness

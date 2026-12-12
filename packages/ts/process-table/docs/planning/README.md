@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # process-table planning
 
 Why `@osdlc/process-table` has the shape it has. The [README](../../README.md)

@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # command-seam
 
 A seam for running child processes from Rust. Callers take a `CommandRunner`

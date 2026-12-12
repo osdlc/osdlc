@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # System cleanup reference
 
 A cited record of where developer tools and apps keep data that can be reclaimed from disk, and

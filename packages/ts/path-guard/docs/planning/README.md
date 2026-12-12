@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # path-guard planning
 
 Why `@osdlc/path-guard` has the shape it has, and the words it uses with a

@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # @osdlc/tiered-dirs
 
 Machine-local directories for every product a vendor ships, on Linux, macOS

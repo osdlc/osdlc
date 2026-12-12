@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # agent-router
 
 Picks the coding-agent CLI, model and effort to launch: references

@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # tradecraft
 
 **tradecraft is now [skillwright](https://crates.io/crates/skillwright).**

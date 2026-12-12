@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-26
+---
+
 # Experiment: pairing edited moves
 
 ## The question

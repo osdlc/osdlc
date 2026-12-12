@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-07
+---
+
 # @osdlc/code-host
 
 The CodeHost port: what a code host must answer about pull requests, plus the

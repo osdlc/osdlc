@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-28
+---
+
 # @osdlc/trust-repo
 
 Per-repository consent to run a repository's own scripts, remembered across

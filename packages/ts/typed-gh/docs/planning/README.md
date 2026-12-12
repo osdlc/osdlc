@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-07
+---
+
 # typed-gh planning
 
 Why `@osdlc/typed-gh` has the shape it has. The [README](../../README.md)

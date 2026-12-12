@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # markdown-vault-fs
 
 The vault layer for a folder of Markdown notes (a "vault"), over

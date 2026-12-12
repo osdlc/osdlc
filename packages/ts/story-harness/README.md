@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-24
+---
+
 # @osdlc/story-harness
 
 A component's static Storybook build, used as its test harness: exact

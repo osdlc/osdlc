@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # agent-setup
 
 Installs a pinned coding-agent CLI (`claude`, `codex` or `cursor`) on the

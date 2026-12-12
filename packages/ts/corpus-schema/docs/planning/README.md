@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # corpus-schema planning
 
 Why `@osdlc/corpus-schema` has the shape it has. The [README](../../README.md) says how to use the

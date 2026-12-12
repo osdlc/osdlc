@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-24
+---
+
 # json-canvas-core planning
 
 Why `@osdlc/json-canvas-core` has the shape it has, and the work still open on it. The

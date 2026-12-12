@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # @osdlc/observe
 
 `@osdlc/observe` lets you see what a running system of tools and agents is

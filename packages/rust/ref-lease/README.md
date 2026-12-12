@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # ref-lease
 
 The protocol half of compare-and-swap leases on git refs, for Rust.

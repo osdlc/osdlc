@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-28
+---
+
 # Decisions
 
 One record per decision. A changed decision gets a new record that

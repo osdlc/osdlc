@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # path-guard
 
 A path containment guard: lexical validation of a root-relative path, then a

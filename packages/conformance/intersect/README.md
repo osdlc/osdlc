@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # intersect
 
 Whether two path globs share a common matching path, and the operations built

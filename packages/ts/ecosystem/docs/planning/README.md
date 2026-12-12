@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-22
+---
+
 # ecosystem planning
 
 Why `@osdlc/ecosystem` has the shape it has. The [README](../../README.md)

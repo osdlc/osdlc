@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-27
+---
+
 # glob-intersect
 
 Path-pattern overlap engine: do two globs share a common matching path?

@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-28
+---
+
 # `@osdlc/config-layers`
 
 A CLI tool's two config files, the sections its project file is built from,

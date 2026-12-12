@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-23
+---
+
 # pr-update planning
 
 Why `@osdlc/pr-update` has the shape it has. The [README](../../README.md)

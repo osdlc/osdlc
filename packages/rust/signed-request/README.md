@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-03
+---
+
 # signed-request
 
 HMAC-SHA256 signing and verification of HTTP requests between two services that

@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # @osdlc/agent-router
 
 The agent router: a model catalogue, and a resolver for references (`tool/model[ctx=…]@effort`) and

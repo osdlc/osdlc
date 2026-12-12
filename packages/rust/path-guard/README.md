@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # path-guard
 
 Join an untrusted, root-relative path onto a root and prove it cannot escape.

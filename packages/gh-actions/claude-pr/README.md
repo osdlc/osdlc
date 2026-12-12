@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-22
+---
+
 # claude-pr
 
 Answers `@claude` on a pull request with Claude Code, or reviews the pull

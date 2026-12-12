@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # agent-router planning
 
 Why `@osdlc/agent-router` has the shape it has, the work still open on it, and the words it uses

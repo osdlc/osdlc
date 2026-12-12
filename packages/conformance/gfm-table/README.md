@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # gfm-table
 
 GitHub Flavored Markdown pipe tables as strings and offsets: row splitting

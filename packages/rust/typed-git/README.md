@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-09
+---
+
 # typed-git
 
 Typed Rust calls over the `git` command line: the Rust twin of

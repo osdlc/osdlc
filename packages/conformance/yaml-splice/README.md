@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-06
+---
+
 # yaml-splice
 
 Edit fields of a YAML mapping in place, on bytes, so every byte outside the edited span stays as

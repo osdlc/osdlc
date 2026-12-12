@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # @osdlc/markdown-tags
 
 Inline `#tag` lexing for Markdown note bodies, in three dialects: Obsidian's

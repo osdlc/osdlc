@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-27
+---
+
 # @osdlc/system-model
 
 A repository's system model, in two halves.

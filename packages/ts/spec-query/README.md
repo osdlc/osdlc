@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-03
+---
+
 # @osdlc/spec-query
 
 Minimal diffs against a defaults object, and a readable query string over them.

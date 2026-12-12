@@ -1,3 +1,7 @@
+---
+last_updated: 2026-12-10
+---
+
 # @osdlc/pr-update
 
 Survey how far every open pull request has drifted from its base, and bring the

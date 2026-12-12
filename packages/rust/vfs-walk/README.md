@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # vfs-walk
 
 Walk a folder tree through a [`vfs-seam`](https://crates.io/crates/vfs-seam)

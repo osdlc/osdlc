@@ -1,3 +1,7 @@
+---
+last_updated: 2026-11-19
+---
+
 # Explorer scripts
 
 `build-data.mjs` builds the explorer's `data/ecosystem.json` and `data/plan.json` from the plan's
