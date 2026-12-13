@@ -1,7 +1,8 @@
 /**
  * One self-overwriting line on stderr saying what a run is doing, for a
- * terminal. The sweep is synchronous, so the line moves between steps and
- * between the items of a long step, not on a timer.
+ * terminal, or plain lines where stderr is not one. The sweep is synchronous,
+ * so the line moves between steps and between the items of a long step, not
+ * on a timer.
  */
 
 import { homedir } from 'node:os'
@@ -81,5 +82,33 @@ export function statusLine(write: (text: string) => void, columns: () => number)
   }
 }
 
-/** A status line that draws nothing. */
-export const NO_STATUS_LINE: StatusLine = { update() {}, clear() {} }
+/**
+ * A bar and its count, as {@link describeSweep} and {@link describeStep} draw
+ * them; a run's step is followed by `:`.
+ */
+const BAR_AND_COUNT = / [█░]+ (\d+\/\d+)(:?)/
+
+/**
+ * Progress as plain lines, for a stderr that is not a terminal: a log file,
+ * CI, an agent. Each line is the status line's text without its bar, and a
+ * sweep's without its count of rows, written only when that differs from the
+ * line before. So a sweep writes one line as it starts each repository and
+ * each step in it, not one per row, and a run one per step. A long silence
+ * then points at the step and the repository it is waiting on. `clear`
+ * writes nothing.
+ */
+export function progressLines(write: (text: string) => void): StatusLine {
+  let last: string | null = null
+  return {
+    update(text) {
+      const plain = text.replace(BAR_AND_COUNT, (_, count: string, step: string) =>
+        step === '' ? '' : ` ${count}:`,
+      )
+      const line = stripControls(plain)
+      if (line === last) return
+      write(`${line}\n`)
+      last = line
+    },
+    clear() {},
+  }
+}

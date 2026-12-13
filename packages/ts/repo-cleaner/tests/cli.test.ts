@@ -250,14 +250,44 @@ describe('status line', () => {
     expect(res.out).not.toContain('\x1b')
   })
 
-  test('--no-progress, or a stderr that is not a terminal, draws none', () => {
+  test('a stderr that is not a terminal gets plain lines naming the repository and its step', () => {
     const fx = buildFixture()
-    const off = run(['status', '--format', 'summary', ...REMOTE, '--no-progress'], fx.root, {
-      stderrIsTerminal: true,
+    // Fetched, so the fetch has its line.
+    const piped = run(['status', '--format', 'summary', '--all', '--provider', 'none'], fx.root, {
+      stderrIsTerminal: false,
     })
-    expect(off.err).not.toContain('\x1b')
-    const piped = run(['status', '--format', 'summary', ...REMOTE], fx.root)
+    expect(piped.code).toBe(0)
     expect(piped.err).not.toContain('\x1b')
+    expect(piped.err).not.toContain('\r')
+    const lines = piped.err.split('\n')
+    expect(lines).toContain('repo-cleaner: finding repositories')
+    expect(lines.some((l) => l.startsWith('fetching · ') && l.endsWith(fx.root))).toBe(true)
+    expect(lines.some((l) => l.startsWith('checking remote branches · '))).toBe(true)
+  })
+
+  test('--no-progress writes no progress, on a terminal or not', () => {
+    const fx = buildFixture()
+    for (const stderrIsTerminal of [true, false]) {
+      const off = run(['status', '--format', 'summary', ...REMOTE, '--no-progress'], fx.root, {
+        stderrIsTerminal,
+      })
+      expect(off.code).toBe(0)
+      expect(off.err).toBe('')
+    }
+  })
+
+  test('--fetch-timeout takes whole seconds, and is allowed with --plan', () => {
+    const fx = buildFixture()
+    const bad = run(['status', ...REMOTE, '--fetch-timeout', '1.5'], fx.root)
+    expect(bad.code).toBe(2)
+    expect(bad.err).toContain('--fetch-timeout takes a whole number of seconds')
+    const ok = run(['status', '--format', 'summary', ...REMOTE, '--fetch-timeout', '30'], fx.root)
+    expect(ok.code).toBe(0)
+    const saved = join(fx.root, '..', 'timeout-plan.json')
+    expect(run(['plan', ...REMOTE, '-o', saved], fx.root).code).toBe(0)
+    const dry = run(['clean', '--plan', saved, '--dry-run', '--fetch-timeout', '30'], fx.root)
+    expect(dry.err).not.toContain('--plan already fixed what is swept')
+    expect(dry.code).toBe(0)
   })
 
   test('clean shows the re-check and each step', () => {

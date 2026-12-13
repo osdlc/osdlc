@@ -80,9 +80,9 @@ import {
   type Style,
 } from './render.ts'
 import {
-  NO_STATUS_LINE,
   describeStep,
   describeSweep,
+  progressLines,
   statusLine,
   type StatusLine,
 } from './status-line.ts'
@@ -90,7 +90,12 @@ import { formatBytes } from './size.ts'
 import { stepBoard, type StepBoard } from './step-board.ts'
 import { sweptWith } from './scope.ts'
 import { DEFAULT_MAX_DEPTH } from './resolve.ts'
-import { sweep as sweepTargets, type Runners, type SweepOptions } from './sweep.ts'
+import {
+  DEFAULT_FETCH_TIMEOUT_MS,
+  sweep as sweepTargets,
+  type Runners,
+  type SweepOptions,
+} from './sweep.ts'
 import {
   KINDS,
   RISKS,
@@ -156,8 +161,28 @@ const SWEEP_FLAGS = {
     valueName: 'n',
     help: `how many levels below a directory target a checkout may sit (default ${DEFAULT_MAX_DEPTH})`,
   },
-  progress: { kind: 'boolean', negatable: true, help: 'no progress line on stderr' },
+  fetchTimeout: {
+    kind: 'string',
+    valueName: 's',
+    help: `how long one repository's fetch may take, in seconds (default ${DEFAULT_FETCH_TIMEOUT_MS / 1000})`,
+  },
+  progress: { kind: 'boolean', negatable: true, help: 'no progress on stderr' },
 } as const
+
+/**
+ * `--fetch-timeout` in ms. Throws a `bad-input` for anything but a whole
+ * number of seconds, 1 or more, written in digits.
+ */
+function fetchTimeoutOf(raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined
+  if (!/^[0-9]+$/.test(raw) || Number(raw) < 1) {
+    throw new RepoCleanerError(
+      'bad-input',
+      `--fetch-timeout takes a whole number of seconds, 1 or more; got ${JSON.stringify(raw)}`,
+    )
+  }
+  return Number(raw) * 1000
+}
 
 /**
  * `--max-depth` as a number. Throws a `bad-input` for anything but a whole
@@ -524,6 +549,7 @@ function sweepOptions(
     ...(v.against === undefined ? {} : { against: v.against }),
     ...(v.provider === undefined ? {} : { provider: v.provider }),
     ...(v.maxDepth === undefined ? {} : { maxDepth: maxDepthOf(v.maxDepth) }),
+    ...(v.fetchTimeout === undefined ? {} : { fetchTimeoutMs: fetchTimeoutOf(v.fetchTimeout) }),
     cacheDir: defaultCacheDir(ctx.env),
   }
 }
@@ -680,9 +706,10 @@ type CleanValues = ValuesOf<ReturnType<typeof cleanCli>>
 function cleanConflict(v: CleanValues, targets: readonly string[]): string | null {
   if (v.plan !== undefined) {
     // Every sweep flag given, so a new one cannot be missed here. `progress`
-    // only draws.
+    // only draws, and the re-check fetches what the plan fetched, under
+    // `--fetch-timeout`.
     const given = (Object.keys(SWEEP_FLAGS) as (keyof typeof SWEEP_FLAGS)[]).filter(
-      (k) => k !== 'progress' && v[k] !== undefined && v[k] !== false,
+      (k) => k !== 'progress' && k !== 'fetchTimeout' && v[k] !== undefined && v[k] !== false,
     )
     const fixed = [
       ...(targets.length > 0 ? ['targets'] : []),
@@ -830,8 +857,10 @@ function runClean(
   const targets = parsed.positionals
 
   let approval: Approval
+  let fetchTimeoutMs: number | undefined
   try {
     approval = { pick: v.pick, spare: v.spare, allow: v.allow.map(parseAllow) }
+    fetchTimeoutMs = fetchTimeoutOf(v.fetchTimeout)
   } catch (err) {
     return refusal(ctx, name, err)
   }
@@ -875,6 +904,7 @@ function runClean(
   const shared = {
     ...deps.runners,
     cwd: ctx.cwd,
+    ...(fetchTimeoutMs === undefined ? {} : { fetchTimeoutMs }),
     ...(v.archive ? { archive: { exclude: v.archiveExclude } } : {}),
     ...(v.progress
       ? {
@@ -1140,9 +1170,10 @@ function runCache(argv: readonly string[], ctx: CliContext): number {
 /** `main(argv, ctx)`: returns an exit code, never exits. */
 export function main(argv: readonly string[], ctx: CliContext, deps: MainDeps = {}): number {
   const terminal = deps.stderrIsTerminal ?? isatty(2)
+  // Where stderr is not a terminal, progress is plain lines, so a hang shows where it is.
   const status = terminal
     ? statusLine(ctx.io.stderr, () => process.stderr.columns || 80)
-    : NO_STATUS_LINE
+    : progressLines(ctx.io.stderr)
   // Anything else written erases the status line first, so it never trails into output.
   const io = {
     stdout: (text: string) => {

@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'vitest'
 
 import type { Step } from '../src/receipt.ts'
-import { describeStep, describeSweep, progressBar, statusLine } from '../src/status-line.ts'
+import {
+  describeStep,
+  describeSweep,
+  progressBar,
+  progressLines,
+  statusLine,
+} from '../src/status-line.ts'
 
 describe('describeSweep', () => {
   test('names the step, the item count and the repository under ~', () => {
@@ -87,5 +93,45 @@ describe('statusLine', () => {
     line.update('日本語のパス名です')
     expect(out[0]).toBe('\r\x1b[2Kabc')
     expect(out[1]).toBe('\r\x1b[2K日本語のパ…')
+  })
+})
+
+describe('progressLines', () => {
+  test('one plain line per repository and step, without bars or per-row counts', () => {
+    const out: string[] = []
+    const lines = progressLines((t) => out.push(t))
+    const at = { repo: '/srv/api', index: 2, of: 5 } as const
+    lines.update(describeSweep({ ...at, step: 'fetch' }, '/home/me'))
+    lines.update(describeSweep({ ...at, step: 'remote', done: 0, total: 3 }, '/home/me'))
+    lines.update(describeSweep({ ...at, step: 'remote', done: 1, total: 3 }, '/home/me'))
+    lines.update(describeSweep({ ...at, step: 'remote', done: 2, total: 3 }, '/home/me'))
+    lines.update(describeSweep({ ...at, index: 3, repo: '/srv/web', step: 'discover' }, '/home/me'))
+    lines.clear()
+    expect(out).toEqual([
+      '[2/5] fetching · /srv/api\n',
+      '[2/5] checking remote branches · /srv/api\n',
+      '[3/5] reading the repository · /srv/web\n',
+    ])
+  })
+
+  test("a run's steps are a line each, and controls are stripped", () => {
+    const out: string[] = []
+    const lines = progressLines((t) => out.push(t))
+    const step: Step = {
+      repo: '/r',
+      row: 'remote:origin/x\x1b[2J',
+      action: 'delete-remote',
+      command: '',
+      expectedSha: null,
+      result: 'pending',
+      error: null,
+      verification: null,
+    }
+    lines.update(describeStep(0, 2, step))
+    lines.update(describeStep(1, 2, step))
+    expect(out).toEqual([
+      'deleting 1/2: delete-remote remote:origin/x\n',
+      'deleting 2/2: delete-remote remote:origin/x\n',
+    ])
   })
 })

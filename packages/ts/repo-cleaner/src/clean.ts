@@ -106,6 +106,8 @@ interface Shared extends Runners {
   annotate?: Annotate | undefined
   /** Told what the re-sweep is doing, for a status line. */
   onProgress?: ((progress: SweepProgress) => void) | undefined
+  /** How long one repository's fetch in the re-sweep may take, in ms; as `SweepOptions.fetchTimeoutMs`. */
+  fetchTimeoutMs?: number | undefined
   /**
    * Archive unlanded work to the repository's remote before anything is
    * deleted, and let `discard-archived` stand for `abandon-unmerged` and
