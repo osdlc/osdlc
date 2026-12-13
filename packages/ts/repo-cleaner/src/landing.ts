@@ -22,11 +22,16 @@
  * "not confirmed". A git call that fails, output that cannot be read, a
  * shallow clone, a missing merge base, a commit that is not on the landed ref
  * and a patch that is empty all end the same way: no evidence.
+ *
+ * When no patch check passes, a weaker check compares commit subjects and
+ * authors ({@link assessSubjects}): a commit rebased with a conflict resolved,
+ * or edited after a cherry-pick, keeps its subject but not its patch id. A
+ * subject is not content, so a full match never drops `abandon-unmerged`.
  */
 
 import type { Git, GitSyncCallOptions } from '@osdlc/typed-git'
 
-import type { LandingEvidence, PRInfo, PrEvidenceGap } from './types.ts'
+import type { LandingEvidence, PRInfo, PrEvidenceGap, SubjectsLanded } from './types.ts'
 
 /** Where a tip is judged: the repository's root, and the ref its work must be on (`origin/main`). */
 export interface Onto {
@@ -343,4 +348,139 @@ export function confirmationNote(landing: Extract<Landing, { check: LandingCheck
 export function unmatchedSentence(landing: Landing, ref: string): string | null {
   if (landing.check !== null || landing.unmatched.length === 0) return null
   return `Part of the work is on \`${ref}\`, but these commits are not (no patch-equivalent commit): ${landing.unmatched.join('; ')}.`
+}
+
+// ── the subject check ──────────────────────────────────────────────────────
+
+/** Fewer words than this make a subject too generic to match. */
+const MIN_SUBJECT_WORDS = 3
+
+/** Subjects that say nothing about the change: work in progress, autosquash markers, merges. */
+const GENERIC_SUBJECT = /^(wip\b|fixup!|squash!|amend!|merge\b)/i
+
+/** True when `subject` is too generic to say two commits are the same work. */
+export function genericSubject(subject: string): boolean {
+  const trimmed = subject.trim()
+  return GENERIC_SUBJECT.test(trimmed) || trimmed.split(/\s+/).length < MIN_SUBJECT_WORDS
+}
+
+/** One commit as the subject check reads it. */
+interface SubjectCommit {
+  sha: string
+  short: string
+  merge: boolean
+  /** Author name, email and subject, joined: what two commits must share. */
+  key: string
+  subject: string
+}
+
+const FIELD = '\x1f'
+const SUBJECT_FORMAT = ['%H', '%h', '%P', '%an', '%ae', '%s'].join('%x1f')
+
+/** The commits in `range`, newest first. A line that cannot be read throws. */
+function subjectCommits(at: Git, range: string): SubjectCommit[] {
+  return at.logLines({ range, format: SUBJECT_FORMAT, ...CALL }).map((line) => {
+    const parts = line.split(FIELD)
+    if (parts.length !== 6 || !/^[0-9a-f]{40,64}$/.test(parts[0]!)) {
+      throw new Error(`unreadable log line: ${line}`)
+    }
+    const [sha, short, parents, name, email, subject] = parts as [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+    ]
+    return {
+      sha,
+      short,
+      merge: parents.trim().split(/\s+/).length > 1,
+      key: [name, email, subject.trim()].join(FIELD),
+      subject: subject.trim(),
+    }
+  })
+}
+
+/**
+ * Whether each commit of `tip` that is not on the landed ref has a commit
+ * with the same subject and author on the landed ref, among the commits since
+ * their merge base.
+ *
+ * A rebase with a conflict resolved, or a cherry-pick edited afterwards,
+ * changes a commit's patch id but keeps its subject and author. This is
+ * weaker than a patch match: two commits can share a subject and not a
+ * change. So the check never confirms content, and a merge commit, or a
+ * subject that is too generic ({@link genericSubject}), never matches. Each
+ * landed commit matches at most one commit of the branch.
+ *
+ * Null when there is nothing to compare (no commits of its own), on a shallow
+ * clone, a missing merge base, a ref that does not resolve, or any error.
+ */
+export function assessSubjects(onto: Onto, tip: string, git: Git): SubjectsLanded | null {
+  try {
+    const at = git.at(onto.root)
+    if (at.revParse('--is-shallow-repository', CALL) !== 'false') return null
+    const landed = at.resolveRef(onto.ref, CALL)
+    const tipSha = at.resolveRef(`${tip}^{commit}`, CALL)
+    if (landed === null || tipSha === null) return null
+    const base = at.mergeBase(landed, tipSha, CALL)
+    if (base === null) return null
+    const own = subjectCommits(at, `${landed}..${tipSha}`)
+    if (own.length === 0) return null
+    const pool = new Map<string, number>()
+    for (const c of subjectCommits(at, `${base}..${landed}`)) {
+      if (c.merge || genericSubject(c.subject)) continue
+      pool.set(c.key, (pool.get(c.key) ?? 0) + 1)
+    }
+    const unmatched: string[] = []
+    // Oldest first, so a subject used twice on the branch takes the landed copies in order.
+    for (const c of [...own].reverse()) {
+      const left = pool.get(c.key) ?? 0
+      if (!c.merge && !genericSubject(c.subject) && left > 0) {
+        pool.set(c.key, left - 1)
+      } else {
+        unmatched.push(`${c.short} ${c.subject}`.trim())
+      }
+    }
+    return {
+      matched: own.length - unmatched.length,
+      total: own.length,
+      unmatched: unmatched.slice(0, UNMATCHED_SHOWN),
+    }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The subject check for a row whose patch checks found nothing; null when a
+ * patch check passed, so it does not run.
+ */
+export function judgeSubjects(
+  onto: Onto,
+  tip: string,
+  patch: Landing | null,
+  git: Git,
+): SubjectsLanded | null {
+  if (patch === null || patch.check !== null) return null
+  return assessSubjects(onto, tip, git)
+}
+
+/** True when every commit of the branch matched by subject. */
+export function subjectsAllLanded(subjects: SubjectsLanded | null): subjects is SubjectsLanded {
+  return subjects !== null && subjects.total > 0 && subjects.matched === subjects.total
+}
+
+/** The part of a row's reason for a branch whose every commit matched by subject. */
+export function subjectsReason(subjects: SubjectsLanded, ref: string): string {
+  return `every commit's subject and author are on ${ref} (${subjects.matched} of ${subjects.total} subjects), but not its patch, so abandon-unmerged is required`
+}
+
+/** One sentence on a branch whose commits partly matched by subject, or null. */
+export function subjectsSentence(subjects: SubjectsLanded | null, ref: string): string | null {
+  if (subjects === null || subjects.matched === 0 || subjects.matched === subjects.total) {
+    return null
+  }
+  return `${subjects.matched} of ${subjects.total} commit subjects are on \`${ref}\` (by subject and author); these are not: ${subjects.unmatched.join('; ')}.`
 }

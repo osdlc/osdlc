@@ -112,6 +112,7 @@ export {
   type Risk,
   type Row,
   type RowId,
+  type SubjectsLanded,
   type SubmoduleEvidence,
   type Sweep,
   type SweepProgress,

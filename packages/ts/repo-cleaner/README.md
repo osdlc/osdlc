@@ -864,6 +864,34 @@ also made independently, an indentation-only difference, or work that landed
 and was then reverted all match by patch id; the content check does not agree
 with them, so they keep needing `--allow abandon-unmerged`.
 
+### Matched by subject
+
+A commit rebased with a conflict resolved, or cherry-picked and then edited,
+has a new patch id, so the patch checks miss it. When no patch check passes,
+the sweep compares each commit on a local branch or a worktree's branch with
+the default branch's commits since their merge base, by subject and author.
+Remote branches are not compared this way.
+
+The result is in `evidence.subjectsLanded`:
+
+```json
+{ "matched": 2, "total": 3, "unmatched": ["4f1c2ab Wire the parser into the CLI"] }
+```
+
+- Every commit matches: the row is `delete` with `abandon-unmerged`, and its
+  reason says the subjects matched but not the patch. A clean worktree is
+  removable the same way. `clean` skips these rows unless you pass
+  `--allow abandon-unmerged`.
+- Some commits match: the row stays `review`, and a note gives the counts
+  and the commits that did not match (up to ten).
+
+A subject is not content, so these never match: a merge commit, a subject
+that starts with `wip`, `fixup!`, `squash!`, `amend!` or `Merge`, and a
+subject of fewer than three words. Each commit on the default branch matches
+one commit of the branch at most. A branch the patch checks settle is judged
+by them alone. Squash merges are not covered here: their subject is the pull
+request's title.
+
 ### Locks and running processes
 
 A crashed coding agent leaves its worktree locked. The sweep reads one generic
