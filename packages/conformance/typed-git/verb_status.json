@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "verb_status": {
       "description": "Status, the index, ignore and attribute queries, and the work-tree writes (add, rm --cached, restore, checkout-index, clean, reset, checkout).",

@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "verb_refs": {
       "description": "Ref and revision queries: rev-parse, symbolic-ref, branch listing and cat-file -e. Every verb case runs one public client method over a fake runner; see the README for the input and expect shapes.",

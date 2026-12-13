@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "classify_failure": {
       "description": "The failure a client reads from a failed run (`rawChecked` over a fake runner): kind (the libraries' own spelling), message, hint, detail, exit code and argv. `reply` is the run; `argv` defaults to `[\"status\"]`.",

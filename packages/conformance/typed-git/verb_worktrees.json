@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "verb_worktrees": {
       "description": "Worktree listing and changes, and the composed create, health check and discard. The composed ones read the file system under a scratch folder, `<root>`, so they are unix-only.",

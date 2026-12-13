@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "force_with_lease_arg": {
       "description": "`forceWithLeaseArg(lease)`: the `--force-with-lease=<ref>:<expect>` argument, or a refusal (`fails`, kind `refused`).",
