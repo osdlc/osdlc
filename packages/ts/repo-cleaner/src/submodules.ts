@@ -9,7 +9,9 @@
  * any worktree with a checked-out submodule, or with a submodule git dir left
  * behind (a `git submodule deinit` leaves one), whatever state it is in, so
  * removing one at all needs `--force`, which also skips git's own check for
- * modified and untracked files.
+ * modified and untracked files. It refuses one whose submodule directory is
+ * missing too: git counts that as a change, though it is none to keep (see
+ * {@link missingSubmodules}).
  *
  * {@link inspectSubmodules} reads every submodule, nested ones included, and
  * every left-over git dir, and reports what each holds that removal would
@@ -42,8 +44,17 @@ export interface Submodule {
   head: string | null
   /** Its git dir, absolute; null when it has none (never initialized, or initialized elsewhere). */
   gitDir: string | null
-  /** `git status --porcelain` lines inside it, a nested submodule's change included. */
+  /**
+   * `git status --porcelain` lines inside it, a nested submodule's change
+   * included, the lines of nested submodules that hold no change to keep
+   * (see {@link gitlinkChanges}) left out.
+   */
   dirtyFiles: number
+  /**
+   * Its submodules whose directory is missing, nested ones included, by their
+   * path from it. See {@link missingSubmodules}.
+   */
+  missingSubmodules: string[]
   /** Commits on HEAD or a local branch that no remote-tracking ref holds. */
   unpushedCommits: number
   /** Stash entries. A linked worktree's submodule stashes live in its private git dir. */
@@ -61,9 +72,20 @@ export interface SubmoduleReport {
   /** Every submodule, nested ones after their parent, then every left-over git dir. */
   submodules: Submodule[]
   /**
+   * The worktree's own `git status --porcelain` lines, less those of
+   * submodules that hold no change to keep (see {@link gitlinkChanges}); 0
+   * when its directory is gone.
+   */
+  worktreeDirtyFiles: number
+  /**
+   * Every submodule whose directory is missing (see {@link missingSubmodules}), a
+   * nested one by its path from the worktree root. None is a dirty file.
+   */
+  missing: string[]
+  /**
    * True when plain `git worktree remove` refuses this worktree: a submodule
-   * is checked out, or the worktree's git dir keeps a `modules/` directory.
-   * Removing it then takes `--force`.
+   * is checked out, the worktree's git dir keeps a `modules/` directory, or a
+   * submodule directory is missing. Removing it then takes `--force`.
    */
   forceRequired: boolean
   /** Submodules with modified, staged or untracked files. Removal discards them. */
@@ -182,6 +204,7 @@ function blank(path: string, recorded: string | null): Submodule {
     head: null,
     gitDir: null,
     dirtyFiles: 0,
+    missingSubmodules: [],
     unpushedCommits: 0,
     stashes: 0,
     hiddenIndexPaths: [],
@@ -197,14 +220,19 @@ function readCheckout(git: Git, dir: string, entry: Submodule, out: Submodule[])
   try {
     entry.head = at.resolveRef('HEAD')
     entry.gitDir = at.gitDir()
-    entry.dirtyFiles = at.statusPorcelain().length
     const work = unsharedWork(at, {}, entry.head !== null)
     entry.unpushedCommits = work.unpushedCommits
     entry.stashes = work.stashes
     Object.assign(entry, readIndexHazards(at, dir))
-    for (const child of at.submodules()) {
-      readSubmodule(git, dir, `${entry.path}/${child.path}`, child.path, child.commit, out)
-    }
+    // Children first: how this level counts a child's line depends on what the child holds.
+    const children = at
+      .submodules()
+      .map((child) =>
+        readSubmodule(git, dir, `${entry.path}/${child.path}`, child.path, child.commit, out),
+      )
+    const status = readStatus(at, dir, children)
+    entry.dirtyFiles = status.dirtyFiles
+    entry.missingSubmodules = withNested(status.missing, children)
   } catch (err) {
     entry.error = errorText(err)
   }
@@ -217,15 +245,16 @@ function readSubmodule(
   path: string,
   recorded: string,
   out: Submodule[],
-): void {
-  const dir = join(parentDir, ...path.split('/'))
+): { path: string; entry: Submodule } {
+  const dir = submoduleDir(parentDir, path)
   const entry = blank(label, recorded)
   if (!existsSync(join(dir, '.git'))) {
     out.push(entry)
-    return
+    return { path, entry }
   }
   entry.populated = true
   readCheckout(git, dir, entry, out)
+  return { path, entry }
 }
 
 /**
@@ -238,7 +267,8 @@ function readSubmodule(
  * its git dir may still hold submodule history: pass {@link worktreeGitDir}.
  *
  * Never throws for a submodule it cannot read: that submodule comes back with
- * `error` set, and in `unreadable`.
+ * `error` set, and in `unreadable`. Throws when the worktree's own status
+ * cannot be read, as `git status` there would fail.
  */
 export function inspectSubmodules(
   git: Git,
@@ -249,16 +279,19 @@ export function inspectSubmodules(
   const onDisk = existsSync(join(worktree, '.git'))
   let gitDir = opts.gitDir ?? null
   let topError: string | null = null
+  let top = { dirtyFiles: 0, missing: [] as string[] }
+  const children: { path: string; entry: Submodule }[] = []
   if (onDisk) {
     const at = git.at(worktree)
     try {
       gitDir ??= at.gitDir()
       for (const sub of at.submodules()) {
-        readSubmodule(git, worktree, sub.path, sub.path, sub.commit, out)
+        children.push(readSubmodule(git, worktree, sub.path, sub.path, sub.commit, out))
       }
     } catch (err) {
       topError = errorText(err)
     }
+    top = readStatus(at, worktree, children)
   }
 
   // A git dir under `modules/` that no checkout above uses: a deinit leaves
@@ -289,42 +322,115 @@ export function inspectSubmodules(
 
   return {
     submodules: out,
-    forceRequired: out.some((s) => s.populated) || hasModules,
+    worktreeDirtyFiles: top.dirtyFiles,
+    missing: withNested(top.missing, children),
+    forceRequired: out.some((s) => s.populated) || hasModules || top.missing.length > 0,
     dirty: out.filter((s) => s.dirtyFiles > 0),
     unpushed: out.filter((s) => s.unpushedCommits > 0 || s.stashes > 0),
     unreadable: out.filter((s) => s.error !== null),
   }
 }
 
+/** `missing` at one level, then each child's own, by their path from that level. */
+function withNested(
+  missing: readonly string[],
+  children: readonly { path: string; entry: Submodule }[],
+): string[] {
+  return [
+    ...missing,
+    ...children.flatMap((c) => c.entry.missingSubmodules.map((p) => `${c.path}/${p}`)),
+  ]
+}
+
+/** The directory of submodule `path` (`/`-separated, as the index has it) under `root`. */
+const submoduleDir = (root: string, path: string): string => join(root, ...path.split('/'))
+
 /**
- * Take out of `status`, the worktree's `git status --porcelain` lines, each
- * submodule that is only missing: its directory is gone and the index still
- * records the commit HEAD does (` D <path>` for a gitlink). A worktree added
- * without `--recurse-submodules` whose submodule directory is then removed
- * shows that. It is no change to keep: the gitlink is in the commit, and the
- * submodule's history is read from its git dirs by {@link inspectSubmodules}.
+ * The submodules of the checkout at `dir` whose directory is missing while
+ * the index records the commit HEAD does: ` D <path>` for a gitlink in
+ * `git status`. A worktree added without `--recurse-submodules` has an empty
+ * directory for each submodule; once that is removed, status shows this. It
+ * is no change to keep: the gitlink is in the commit, and the submodule's
+ * history is read from its git dirs by {@link inspectSubmodules}.
  *
- * Any other change to a gitlink stays in `dirty`: a different commit staged
- * (`MD`), a directory replaced by a file (` T`), a modified checkout (` M`).
- * So does a path git quotes in its status, which this does not unquote.
+ * Any other change to a gitlink is not one: a different commit staged (`MD`),
+ * the directory replaced by a file (` T`), a modified checkout (` M`).
+ * Asks git only when the directory of one of the checkout's submodules is gone.
  */
-export function splitMissingSubmodules(
-  worktree: string,
-  report: SubmoduleReport,
-  status: readonly string[],
-): { dirty: string[]; missing: string[] } {
-  const lines = new Set(status)
-  const missing = report.submodules
-    .filter(
-      (s) =>
-        s.recorded !== null &&
-        !s.populated &&
-        lines.has(` D ${s.path}`) &&
-        lstatSync(join(worktree, ...s.path.split('/')), { throwIfNoEntry: false }) === undefined,
-    )
-    .map((s) => s.path)
-  const gone = new Set(missing.map((p) => ` D ${p}`))
-  return { dirty: status.filter((line) => !gone.has(line)), missing }
+export function missingSubmodules(at: Git, dir: string): string[] {
+  return gitlinkChanges(
+    at,
+    dir,
+    at.submodules().map((g) => ({ path: g.path, entry: null })),
+  ).missing
+}
+
+/**
+ * Status lines of the checkout at `dir` for its submodules `children` that
+ * hold no change to keep: a submodule whose directory is missing, and a
+ * checked-out one at its recorded commit whose only changes are such missing
+ * submodules of its own (status shows it as ` M <path>`). `entry` is what was
+ * read of each child; null when it was not read.
+ */
+function gitlinkChanges(
+  at: Git,
+  dir: string,
+  children: readonly { path: string; entry: Submodule | null }[],
+): { missing: string[]; hollow: number } {
+  const absent = new Set<string>()
+  const hollow = new Set<string>()
+  for (const { path, entry } of children) {
+    if (lstatSync(submoduleDir(dir, path), { throwIfNoEntry: false }) === undefined) {
+      absent.add(path)
+    } else if (
+      entry !== null &&
+      entry.populated &&
+      entry.error === null &&
+      entry.head === entry.recorded &&
+      entry.dirtyFiles === 0 &&
+      entry.missingSubmodules.length > 0
+    ) {
+      hollow.add(path)
+    }
+  }
+  if (absent.size === 0 && hollow.size === 0) return { missing: [], hollow: 0 }
+  const paths = [...absent, ...hollow].map((p) => `:(literal)${p}`)
+  const entries = at.statusReport({ paths, untrackedFiles: 'no' }).entries
+  const unchanged = entries.filter((e) => e.kind === 'changed' && e.x === '.')
+  return {
+    missing: unchanged.filter((e) => e.y === 'D' && absent.has(e.path)).map((e) => e.path),
+    hollow: unchanged.filter(
+      (e) =>
+        e.y === 'M' &&
+        hollow.has(e.path) &&
+        e.submodule !== null &&
+        !e.submodule.commitChanged &&
+        !e.submodule.untracked,
+    ).length,
+  }
+}
+
+/**
+ * The checkout's `git status --porcelain` line count, less the lines of
+ * submodules that hold no change to keep ({@link gitlinkChanges}), and the
+ * submodules whose directory is missing.
+ */
+function readStatus(
+  at: Git,
+  dir: string,
+  children: readonly { path: string; entry: Submodule | null }[],
+): { dirtyFiles: number; missing: string[] } {
+  const lines = at.statusPorcelain().length
+  if (lines === 0) return { dirtyFiles: 0, missing: [] }
+  const { missing, hollow } = gitlinkChanges(at, dir, children)
+  return { dirtyFiles: lines - missing.length - hollow, missing }
+}
+
+/** `submodule sub is not checked out`, or `submodules a, b are not checked out`. */
+export function missingSubmodulesPhrase(paths: readonly string[]): string {
+  return paths.length === 1
+    ? `submodule ${paths[0]} is not checked out`
+    : `submodules ${paths.join(', ')} are not checked out`
 }
 
 /** `Submodule sub is not checked out (its directory is missing); not counted as a dirty file.` */

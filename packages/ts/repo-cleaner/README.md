@@ -790,15 +790,19 @@ since git will not, and refuses the step if it would lose anything not allowed. 
 state is part of the plan fingerprint, so a submodule that moved since the plan
 drops the row first.
 
-A worktree added without `--recurse-submodules`, whose submodule directory was
-then removed or never made, shows ` D <path>` in `git status`. That is no
-change to keep: the gitlink is in the commit. So a submodule whose directory is
-missing, while the index still records HEAD's commit for it, is not a dirty
-file. `evidence.missingSubmodules` lists it, a note says it is not checked out,
+A worktree added without `--recurse-submodules` has an empty directory for
+each submodule. Once that directory is removed, `git status` shows
+` D <path>`. That is no change to keep: the gitlink is in the commit. So a
+submodule whose directory is missing, while the index still records HEAD's
+commit for it, is not a dirty file, at any depth. A nested one is not a dirty
+file of its parent submodule, and a parent whose only change it is does not
+make the worktree dirty.
+`evidence.missingSubmodules` lists each, a note says it is not checked out,
 and the row is judged by the other rules. Plain `git worktree remove` still
-counts it as a change, so the remove is forced. Any other change to a gitlink,
-such as a different commit staged or the directory replaced by a file, is
-dirty as before.
+counts it as a change, so the remove is forced, and the reason says so. An
+archive snapshot keeps the submodule as HEAD has it. Any other change to a
+gitlink, such as a different commit staged or the directory replaced by a
+file, is dirty as before.
 
 A worktree whose directory is gone is read through its git dir: unpushed work
 in a left-over submodule git dir makes the prune row a `review` that carries
