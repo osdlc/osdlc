@@ -208,14 +208,24 @@ describe('routing and output', () => {
   })
 
   test('an interactive command takes no --json or --output, and its help and schema say so', async () => {
-    for (const argv of [['--output', 'jsonl'], ['--output=json']]) {
+    for (const argv of [['--output', 'jsonl'], ['--output=json'], ['--output', 'text']]) {
       const r = await runApp(app, argv)
       expect(r.exit, argv.join(' ')).toBe(2)
       expect(r.err).toContain('is interactive and has no JSON form')
     }
-    const text = await runApp(app, ['--output', 'text'])
-    expect(text.exit).toBe(2)
-    expect(text.err).toContain("unknown option '--output'")
+    // The scan reads the flags the parser takes: here `--output` takes no value, so `--help` is help.
+    const help1 = await runApp(app, ['--output', '--help'])
+    expect(help1.exit).toBe(0)
+    expect(help1.out).toContain('usage:')
+    // The next word still names the form help answers in.
+    for (const argv of [
+      ['--help', '--output', 'json'],
+      ['--help', '--output=json'],
+    ]) {
+      const asJson = await runApp(app, argv)
+      expect(asJson.exit, argv.join(' ')).toBe(0)
+      expect(asJson.json()).toMatchObject({ kind: 'help' })
+    }
     // The root runs the interactive default.
     const help = await runApp(app, ['--help'])
     expect(help.out).not.toContain('--json')
@@ -463,9 +473,53 @@ describe('errors', () => {
         },
       }),
     ).toThrow("declares 'extended', which is the fullHelpAlias")
+    // Compared as spelled: `extendedHelp` is `--extended-help`.
+    expect(() =>
+      defineApp({
+        name: 't',
+        version: '0',
+        summary: 's',
+        fullHelpAlias: 'extended-help',
+        commands: {
+          x: defineCommand({
+            summary: 'x',
+            flags: { extendedHelp: { kind: 'boolean', help: 'h' } },
+            output: z.object({}),
+            run: () => ({}),
+          }),
+        },
+      }),
+    ).toThrow('which is the fullHelpAlias')
+    expect(() =>
+      defineApp({
+        name: 't',
+        version: '0',
+        summary: 's',
+        globals: { extendedHelp: { kind: 'boolean', help: 'h' } },
+        fullHelpAlias: 'extended-help',
+        commands: {},
+      }),
+    ).toThrow("fullHelpAlias 'extended-help' is a global flag")
     expect(() =>
       defineApp({ name: 't', version: '0', summary: 's', fullHelpAlias: 'json', commands: {} }),
     ).toThrow('is provided by the app')
+  })
+
+  test('words after -- are rest, even for an optional variadic positional', async () => {
+    let seenInput: { positionals: string[]; rest: string[] } | undefined
+    const sweep = defineCommand({
+      summary: 'sweep',
+      interactive: true,
+      positionals: [{ name: 'target', variadic: true }],
+      run: (input) => {
+        seenInput = { positionals: input.positionals, rest: input.rest }
+        return 0
+      },
+    })
+    const app2 = defineApp({ name: 't', version: '0', summary: 's', commands: { sweep } })
+    expect((await runApp(app2, ['sweep', 'a', '--', '-b'])).exit).toBe(0)
+    // A command whose targets may start with a dash reads `[...positionals, ...rest]`.
+    expect(seenInput).toEqual({ positionals: ['a'], rest: ['-b'] })
   })
 
   test('foreignFlags refuses a flag the command does not take with its own message', async () => {

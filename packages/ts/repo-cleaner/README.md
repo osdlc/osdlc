@@ -392,7 +392,7 @@ app, so their help is generated from the flags they declare.
 exit codes, as JSON with `--json`. A word that names no phase is refused with
 exit 2, and a near miss is named (`did you mean status?`). The phases take no
 `--json` or `--output`: each writes its own output, and `--format` chooses its
-form. `--json`, `--output json` and `--output jsonl` are refused with exit 2.
+form. `--json` and `--output`, in any form, are refused with exit 2.
 
 | Group | Flag | Meaning |
 |---|---|---|

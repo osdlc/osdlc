@@ -280,7 +280,7 @@ describe('help', () => {
     }
     const text = await run(['plan', '--output', 'text'], tempDir())
     expect(text.code).toBe(2)
-    expect(text.err).toContain("unknown option '--output'")
+    expect(text.err).toContain('has no JSON form')
     const help = (await run(['status', '--help'], tempDir())).out
     expect(help).not.toContain('--json')
     expect(help).not.toContain('--output')
@@ -833,7 +833,8 @@ describe('a remote URL target', () => {
       expect(json.mirrors).toHaveLength(1)
       expect(json.mirrors[0]).toMatchObject({ url, problem: null })
 
-      const removed = await remoteRun(['cache', 'remove', url], away, cache)
+      // A URL after -- is one of remove's URLs.
+      const removed = await remoteRun(['cache', 'remove', '--', url], away, cache)
       expect(removed.code).toBe(0)
       expect(existsSync(json.mirrors[0]!.dir)).toBe(false)
       const again = await remoteRun(['cache', 'remove', url], away, cache)
@@ -947,6 +948,24 @@ describe('clean', () => {
     expect(existsSync(fx.worktree)).toBe(false)
     expect(branchRefs(fx.root)).not.toContain(BRANCH)
     expect(branchRefs(fx.bare)).not.toContain(BRANCH)
+  })
+
+  test('a target after -- is the target, a name that starts with a dash included', async () => {
+    const fx = buildFixture()
+    // Run from elsewhere: a dropped target would sweep this directory instead.
+    const away = tempDir()
+    const res = await run(['clean', '-y', '--', fx.root], away)
+    expect(res.code).toBe(0)
+    expect(res.out).toContain('status: complete')
+    expect(existsSync(fx.worktree)).toBe(false)
+    expect(branchRefs(fx.root)).not.toContain(BRANCH)
+
+    const parent = tempDir()
+    sh(parent, ['clone', '-q', fx.bare, '--', '-odd'])
+    const odd = await run(['status', '--format', 'json', '--', './-odd'], parent)
+    expect(odd.code).toBe(0)
+    const report = JSON.parse(odd.out) as { repos: { repo: { root: string } | null }[] }
+    expect(report.repos.map((r) => r.repo?.root)).toEqual([join(parent, '-odd')])
   })
 
   test('without a plan: sweeps, shows the steps, and deletes on yes', async () => {

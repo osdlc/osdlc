@@ -1101,7 +1101,9 @@ function runCache(
 
 /**
  * A phase as a command of the app. A phase is interactive: it writes its own
- * output, in the form its `--format` names, and may ask on the terminal.
+ * output, in the form its `--format` names, and may ask on the terminal. Its
+ * arguments are the words before `--` and after it, so a target that starts
+ * with a dash can be named: `clean -- ./-odd`.
  */
 function phase<F extends FlagSpec>(
   spec: PhaseSpec<F>,
@@ -1110,7 +1112,7 @@ function phase<F extends FlagSpec>(
   return defineCommand<F>({
     ...spec,
     interactive: true,
-    run: ({ flags, positionals }, ctx) => run(flags, positionals, ctx),
+    run: ({ flags, positionals, rest }, ctx) => run(flags, [...positionals, ...rest], ctx),
   })
 }
 

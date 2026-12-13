@@ -273,7 +273,8 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
   const alias = spec.fullHelpAlias
   if (alias !== undefined) {
     checkFlags({ [alias]: { kind: 'boolean', help: '' } }, 'defineApp: fullHelpAlias')
-    if (Object.hasOwn(globals, alias)) {
+    // Compared as spelled on the command line: `extendedHelp` and `extended-help` are one flag.
+    if (Object.keys(globals).some((key) => kebab(key) === kebab(alias))) {
       throw new Error(`defineApp: fullHelpAlias '${alias}' is a global flag`)
     }
   }
@@ -462,7 +463,7 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
       if (Object.hasOwn(globals, key)) {
         throw new Error(`defineApp: '${where}' declares '${key}', which is a global flag`)
       }
-      if (key === alias) {
+      if (alias !== undefined && kebab(key) === kebab(alias)) {
         throw new Error(`defineApp: '${where}' declares '${key}', which is the fullHelpAlias`)
       }
       if (decl.short !== undefined && globalShorts.has(decl.short)) {
@@ -501,23 +502,30 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
   const run = async (argv: readonly string[], base: CliContext): Promise<number> => {
     const { node, words, rest: afterDash } = route(argv)
     const command = node.command
+    const appFlags = builtinsFor(command, builtins)
     const flags: FlagSpec = {
       ...command?.flags,
       ...globals,
       ...(node.path.length === 0 ? VERSION_FLAGS : {}),
-      ...builtinsFor(command, builtins),
+      ...appFlags,
     }
     // See COMMAND_MAY_OWN in define.ts.
-    const ownsAll = !Object.hasOwn(builtinsFor(command, builtins), 'all')
+    const ownsAll = !Object.hasOwn(appFlags, 'all')
     // The builtins are read from flag positions only, so `--name --help` gives
-    // `--name` the value `--help` rather than asking for help.
-    // `--output` is read here even where the command does not take it, to refuse it as JSON.
-    const scanned = scanWords(words, valueTaking({ output: BUILTIN_FLAGS.output, ...flags }))
+    // `--name` the value `--help` rather than asking for help. The scan reads
+    // the same flags the parser takes.
+    const scanned = scanWords(words, valueTaking(flags))
     const has = (word: string): boolean => scanned.flags.includes(word)
     const wantsHelp = has('--help') || has('-h')
-    const wantsJson =
-      has('--json') || scanned.values.get('--output') === 'json' || has('--output=json')
-    const wantsJsonl = scanned.values.get('--output') === 'jsonl' || has('--output=jsonl')
+    // The mode `--output` names. Where the command does not take `--output`
+    // (an interactive one), the next word is still read for the mode, so
+    // `--help --output json` answers as JSON, but it is not taken as a value:
+    // `--output --help` asks for help.
+    const outputMode =
+      scanned.values.get('--output') ??
+      (has('--output') ? words[words.indexOf('--output') + 1] : undefined)
+    const wantsJson = has('--json') || outputMode === 'json' || has('--output=json')
+    const wantsJsonl = outputMode === 'jsonl' || has('--output=jsonl')
     const width = helpWidth(base.terminal?.stdout === true ? base.terminal.columns : undefined)
     // How an error is reported: as read from the words, then as parsed.
     let errorMode: OutputMode = wantsJson ? 'json' : wantsJsonl ? 'jsonl' : 'text'
@@ -557,8 +565,10 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
       base.io.stdout(renderVersion(spec.name, spec.version, wantsJson))
       return EXIT.ok
     }
-    // An interactive command takes no `--json` or `--output`; say why rather than "unknown option".
-    if (command !== undefined && isInteractive(command) && (wantsJson || wantsJsonl)) {
+    // An interactive command takes no `--json` or `--output` in any form; say
+    // why rather than "unknown option".
+    const asksOutput = has('--json') || scanned.flags.some((f) => /^--output(=|$)/.test(f))
+    if (command !== undefined && isInteractive(command) && asksOutput) {
       return usageFail(
         `'${[spec.name, ...node.path].join(' ')}' is interactive and has no JSON form`,
       )

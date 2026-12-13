@@ -610,10 +610,12 @@ What a command declares:
 | `events: { schema, kind, text }` | the events a long-running command sends with `ctx.emit` |
 | `exposure`, `exposureOf(input)` | `all` (default) or `cli-only`: see [Exposure](#exposure) |
 | `foreignFlags` | flags the command does not take, each with the message to refuse it with in place of "unknown option": `{ '--sizes': '--sizes is a status flag' }`. Not listed in help or the schema |
-| `interactive: true` | for a terminal UI or a server: no `output`. It takes no `--json` or `--output`, and its help and schema do not list them; `--json`, `--output json` and `--output jsonl` are refused with exit 2, as "is interactive and has no JSON form" |
+| `interactive: true` | for a terminal UI or a server: no `output`. It takes no `--json` or `--output`, and its help and schema do not list them; either, in any form, is refused with exit 2, as "is interactive and has no JSON form" |
 
 `input` holds `flags`, `globals` (typed by the kit), `positionals` and `rest`,
-the words after `--`. `ctx` is the `CliContext` plus `app` (the `App`),
+the words after `--`. Only a required positional still missing takes words
+from after `--`; a command whose arguments may start with a dash, such as
+paths, reads `[...positionals, ...rest]`. `ctx` is the `CliContext` plus `app` (the `App`),
 `path`, `globals` (the same values as `input.globals`), `json`, `output`, `surface` (`cli`, `mcp` or `http`), `signal`,
 `color`, `width`, `emit`, and `warn`/`note`, which write `<name>: ...` lines to
 stderr. A command writes nothing to stdout itself.
