@@ -1,0 +1,5 @@
+---
+"@osdlc/repo-cleaner": minor
+---
+
+`--mine` and `--author <login|email>` (the `mine` and `authors` sweep options) keep only one's own remote branches, or those of the people named, on `status`, `plan` and `clean`. A branch is someone's when its pull request was opened by their login; with no pull request, or no login to compare with, when its tip commit's author or committer email is theirs. `--mine` asks the provider which account it is signed in as (`gh api user`, `glab api user`, with the emails each lists) and adds `git config user.email`; without a signed-in account it goes by email alone, with a note. `--author` is repeatable, and an email holds an `@`. Local rows and each remote's default branch are not filtered. The remote branches left out are counted in `othersLeftOut` and in the reports ("2 remote branches by others not shown."), and a plan holds only the rows kept, so `clean` deletes nothing else. Either flag without remote rows is refused. The pull request evidence now carries the author's login (`pr.author`), and a provider may implement `whoami`.

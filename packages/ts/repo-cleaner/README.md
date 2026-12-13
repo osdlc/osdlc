@@ -283,6 +283,37 @@ against its own default branch. Where remotes are separate homes (a GitHub
 `origin` and a company GitLab `internal`, each merging its own branches), a
 branch merged into `internal/main` is `delete` without any flag.
 
+**"Only my own remote branches."**
+
+```console
+$ repo-cleaner status --remote --mine
+$ repo-cleaner clean --remote --mine -y
+$ repo-cleaner clean --remote --author alice --author bob@example.com -y
+```
+
+In a shared repository most remote branches are other people's. `--mine`
+keeps only the remote branches that are yours:
+
+- a branch whose pull request your signed-in `gh` or `glab` account opened;
+- with no pull request, a branch whose tip commit you authored or committed.
+  Yours are `git config user.email` and the emails the forge lists for the
+  account: on GitHub the public one, the verified ones when the token may read
+  them, and the `users.noreply.github.com` addresses.
+
+`--author <login|email>` does the same for someone else, such as a lead
+cleaning up after a team. A value with an `@` is an email, any other a login.
+It is repeatable, and with `--mine` keeps theirs and yours. A login is
+compared with the pull request's author; with no pull request, or with only
+emails given, the tip's emails decide.
+
+Local rows are not filtered, and each remote's default branch is still shown.
+The remote branches left out are counted, not dropped silently: the totals end
+with `1,640 remote branches by others not shown.`, and `--format json` has
+`othersLeftOut` per repository and for the sweep. When `--mine` cannot read
+the signed-in account (no provider, or the CLI is missing or signed out), the
+repository's note says so, and its branches count as yours by email alone.
+`clean` deletes only the rows the filter kept, and a plan holds only those.
+
 ### Deciding the unclear ones
 
 **"Let me choose."**
@@ -390,6 +421,8 @@ repo-cleaner dev                                                   run a develop
 | | `--remote=<name>` | Branches on this remote; `*` is every remote. Repeatable, and combines with a bare `--remote`. |
 | | `--all` | `--local` and `--remote`. |
 | | `--worktrees`, `--branches` | Only worktrees, or only local branches. |
+| | `--mine` | With remote rows: only your own remote branches, by the pull request's author, else the tip's email. |
+| | `--author <login\|email>` | With remote rows: only this person's remote branches. Repeatable. |
 | | `--max-depth <n>` | How many levels below a directory target a checkout may sit and still be found. Default 3: `repos/<owner>/<repo>` from `~/dev`. A whole number, 1 or more. |
 | how sure | `--fetch` | Fetch the default remote before judging local rows. Off by default. |
 | | `--offline` | No fetch; judge from the refs on disk. Pull requests are still looked up; add `--provider none` for no network at all. |
@@ -636,6 +669,7 @@ anything is swept; a row named two ways (a bare name and its id), and an
 | `--archive-exclude` without `--archive`, or `--allow discard-archived` without `--archive` | There is no archive for them to act on |
 | `--fetch` with `--offline`, or with remote rows only | They contradict, or remote rows fetch anyway |
 | `--offline` or `--provider` without remote rows | Nothing is fetched or looked up without them |
+| `--mine` or `--author` without remote rows | Local rows are not filtered |
 | A remote URL target with `--local`, `--worktrees` or `--branches`, with `--offline`, or mixed with checkout targets | A remote URL has only remote branches, and it is fetched to be swept |
 | `--all-rows` with any `--format` but `text` | `--all-rows` shows keep rows in the text report only |
 
@@ -1250,7 +1284,7 @@ const receipt = run(preview)
 
 | Export | What it does |
 | --- | --- |
-| `sweep(targets, opts?)` | Resolve the targets and judge every row. Options as on the command line: `only`, `remotes` (a name, `''` for the default remote, `*` for every remote), `fetch`, `offline`, `against`, `provider`, `branch`, `sizes`, plus `sizeTimeoutMs`, `cwd`, `cacheDir`, `annotate`, `onProgress`, `onWarn`, and the injectable `git`, `gh`, `glab`, `du` runners and `probe` |
+| `sweep(targets, opts?)` | Resolve the targets and judge every row. Options as on the command line: `only`, `remotes` (a name, `''` for the default remote, `*` for every remote), `fetch`, `offline`, `against`, `provider`, `branch`, `mine`, `authors`, `sizes`, plus `sizeTimeoutMs`, `cwd`, `cacheDir`, `annotate`, `onProgress`, `onWarn`, and the injectable `git`, `gh`, `glab`, `du` runners and `probe` |
 | `plan(sweep)` | Every row, fingerprinted, with the sweep's options |
 | `check(plan, approval, opts?)` | Resolve `{ select, pick, spare, allow }` against the plan, sweep again, and return a `Preview`: the steps, the rows dropped and why, the allows no row needed, and `notes`, what the re-check judged without. Deletes nothing |
 | `run(preview, opts?)` | Sweep once more and take the preview's steps, writing a `Receipt` (to `receiptPath` after every step, when given). `onNotes` hears what its own re-check judged without. Each worktree it removes is measured with `du` first, into the step's `freedBytes` |
@@ -1334,7 +1368,10 @@ per repository, before the host deletes anything, pass its candidates to
 
 Pull request evidence comes from a provider. Classification reads the same
 fields whichever one answered: number, state, head branch, head commit, target
-branch.
+branch. `--mine` and `--author` read the author's login too, and `--mine` asks
+the provider which account it is signed in as, once per host: `gh api user`
+and `gh api user/emails`, or `glab api user` and `glab api user/emails`. A
+provider of your own can leave `whoami` out; `--mine` then goes by email.
 
 | Provider | CLI | Listing |
 | --- | --- | --- |

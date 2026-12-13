@@ -9,6 +9,7 @@ import { resolve } from 'node:path'
 
 import { Git } from '@osdlc/typed-git'
 
+import { parseAuthors } from './authors.ts'
 import { resolveBranch } from './branches.ts'
 import { PROVIDER_CHOICES } from './providers/index.ts'
 import { isRemoteUrl } from './remote-mirror.ts'
@@ -110,6 +111,13 @@ export function sweptWith(
   if (opts.offline === true && !remote) {
     conflict(
       '--offline has no effect without remote rows (--remote or --all): nothing is fetched anyway',
+    )
+  }
+  const authors = parseAuthors(opts.authors ?? [])
+  const byAuthor = opts.mine === true || authors.logins.size + authors.emails.size > 0
+  if (byAuthor && !remote) {
+    conflict(
+      `${opts.mine === true ? '--mine' : '--author'} has no effect without remote rows (--remote or --all): local rows are not filtered`,
     )
   }
   if (opts.provider !== undefined && !remote) {

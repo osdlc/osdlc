@@ -50,6 +50,8 @@ export interface CannedPr {
   baseRefName?: string
   isCrossRepository?: boolean
   headRepositoryOwner?: { login: string }
+  /** Who opened it, as `gh --json author` prints it. */
+  author?: { login: string }
 }
 
 /**
@@ -80,6 +82,10 @@ export function cannedGh(
     byRepo?: Record<string, CannedPr[]>
     /** `api repos/<owner/name>` reports this parent instead of `fork`. */
     forks?: Record<string, string>
+    /** `api user` answers with this account; absent, it fails. */
+    user?: { login: string; id?: number; email?: string | null }
+    /** `api user/emails` answers with these; absent, it fails as without the `user:email` scope. */
+    emails?: Array<{ email: string; verified: boolean }>
   } = {},
 ): CommandRunner & { calls: string[][] } {
   const calls: string[][] = []
@@ -120,6 +126,12 @@ export function cannedGh(
         const wanted = listed.filter((r) => state !== 'open' || r.state === 'OPEN')
         return ok(JSON.stringify(wanted.slice(0, limit)))
       }
+      if (argv[0] === 'api' && argv.at(-1) === 'user') {
+        return opts.user === undefined ? fail('HTTP 401') : ok(JSON.stringify(opts.user))
+      }
+      if (argv[0] === 'api' && argv.at(-1) === 'user/emails') {
+        return opts.emails === undefined ? fail('HTTP 404') : ok(JSON.stringify(opts.emails))
+      }
       if (argv[0] === 'api') {
         if (opts.apiFails === true) return fail('HTTP 403: rate limit')
         if (opts.forkWithoutParent === true) return ok('{"fork":true}')
@@ -144,6 +156,7 @@ export interface CannedMr {
   target_branch?: string
   /** Defaults to the target project's id, so the MR is not a fork's. */
   source_project_id?: number
+  author?: { username: string }
 }
 
 /**
@@ -153,7 +166,14 @@ export interface CannedMr {
  */
 export function cannedGlab(
   mrs: CannedMr[],
-  opts: { installed?: boolean; authenticated?: boolean } = {},
+  opts: {
+    installed?: boolean
+    authenticated?: boolean
+    /** `api user` answers with this account; absent, it fails. */
+    user?: Record<string, unknown>
+    /** `api user/emails` answers with these; absent, it fails. */
+    emails?: Array<{ email: string; confirmed_at: string | null }>
+  } = {},
 ): CommandRunner & { calls: string[][] } {
   const rows = mrs.map((mr) => ({
     target_branch: 'main',
@@ -176,6 +196,12 @@ export function cannedGlab(
       if (argv[0] === '--version') return ok('glab 1.50.0')
       if (argv[0] === 'auth') {
         return opts.authenticated === false ? { exitCode: 1, stdout: '', stderr: 'no token' } : ok()
+      }
+      if (argv[0] === 'api' && (argv.at(-1) === 'user' || argv.at(-1) === 'user/emails')) {
+        const body = argv.at(-1) === 'user' ? opts.user : opts.emails
+        return body === undefined
+          ? { exitCode: 1, stdout: '', stderr: '401 Unauthorized' }
+          : ok(JSON.stringify(body))
       }
       if (argv[0] === 'api') {
         const url = new URL(`https://x/${argv.at(-1)!}`)

@@ -120,6 +120,8 @@ export interface PRInfo {
   baseRef: string
   title: string
   url: string
+  /** The login of the account that opened it; null or absent when the provider did not say. */
+  author?: string | null
 }
 
 /** A row's pull request, as evidence: the PR without its head branch, which the row names already. */
@@ -482,6 +484,11 @@ export interface RepoSweep {
    * Empty when nothing was missing.
    */
   notes: string[]
+  /**
+   * With `mine` or `authors`: how many remote branches were left out as
+   * someone else's. Absent without either.
+   */
+  othersLeftOut?: number
   /** Why this repository produced no rows. Null on success. */
   error: string | null
 }
@@ -539,6 +546,8 @@ export interface Sweep {
   counts: Counts
   /** Every repository's `reclaimableBytes`, summed; null when `sizes` was off. */
   reclaimableBytes: Reclaimable | null
+  /** Every repository's `othersLeftOut`, summed. Absent without `mine` or `authors`. */
+  othersLeftOut?: number
   /** What was swept, for a plan. */
   options: SweptWith
 }

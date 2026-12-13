@@ -166,6 +166,12 @@ function wordStyle(style: Style, word: string): (text: string) => string {
   return style.keep
 }
 
+/** `1,640 remote branches by others not shown`, or null when `mine` and `authors` left none out. */
+function othersLeftOut(n: number | undefined): string | null {
+  if (n === undefined || n === 0) return null
+  return `${counted(n, 'remote branch', 'remote branches')} by others not shown`
+}
+
 /** One repository's rows, indented under its header. `all` shows `keep` rows too. */
 export function renderRepo(sweep: RepoSweep, opts: { all?: boolean; style?: Style } = {}): string {
   const style = opts.style ?? PLAIN
@@ -174,10 +180,12 @@ export function renderRepo(sweep: RepoSweep, opts: { all?: boolean; style?: Styl
     lines.push(`  ${style.delete('error')}: ${sweep.error}`)
     return lines.join('\n')
   }
+  const others = othersLeftOut(sweep.othersLeftOut)
 
   const shown = sortRows(sweep.rows).filter((r) => opts.all === true || r.verdict !== 'keep')
   if (shown.length === 0) {
     lines.push('  nothing to clean up')
+    if (others !== null) lines.push(`  ${style.muted(others)}`)
     return lines.join('\n')
   }
 
@@ -195,6 +203,7 @@ export function renderRepo(sweep: RepoSweep, opts: { all?: boolean; style?: Styl
     const detail = row.verdict === 'blocked' ? row.notes : row.commands
     for (const line of detail) lines.push(`  ${' '.repeat(kindWidth)}  ${style.muted(line)}`)
   }
+  if (others !== null) lines.push(`  ${style.muted(others)}`)
   return lines.join('\n')
 }
 
@@ -239,7 +248,8 @@ export function renderTotals(sweep: Sweep, style: Style = PLAIN): string {
   const suffix = tail.length > 0 ? ` (${tail.join(', ')})` : ''
   const prune = t.prune > 0 ? `${style.prune(`${t.prune} to prune`)}, ` : ''
   const blocked = t.blocked > 0 ? `, ${style.review(`${t.blocked} blocked`)}` : ''
-  const line = `${style.delete(`${t.delete} to delete`)}, ${prune}${style.review(`${t.review} to review`)}${blocked}, across ${repos}${suffix}.`
+  const others = othersLeftOut(sweep.othersLeftOut)
+  const line = `${style.delete(`${t.delete} to delete`)}, ${prune}${style.review(`${t.review} to review`)}${blocked}, across ${repos}${suffix}.${others === null ? '' : ` ${others}.`}`
   const freed = sweep.reclaimableBytes
   if (freed === null) return line
   const unsized = freed.unsized > 0 ? ` (${freed.unsized} not measured)` : ''
@@ -301,6 +311,8 @@ export function renderSummary(sweep: Sweep, style: Style = PLAIN): string {
       const cells = COUNT_COLUMNS.map((h) => cell(count(bucket[h]), h))
       lines.push(`  ${pad(KIND_LABEL[kind], labelWidth)}  ${cells.join('  ')}`)
     }
+    const others = othersLeftOut(r.othersLeftOut)
+    if (others !== null) lines.push(`  ${style.muted(others)}`)
     return lines.join('\n')
   })
   return report(blocks, sweep, style)
@@ -340,6 +352,7 @@ export function renderJson(sweep: Sweep, extra: Record<string, unknown> = {}): s
         duplicates: sweep.duplicates,
         counts: sweep.counts,
         reclaimableBytes: sweep.reclaimableBytes,
+        ...(sweep.othersLeftOut === undefined ? {} : { othersLeftOut: sweep.othersLeftOut }),
         totals: totalOf(sweep.counts),
       },
       null,

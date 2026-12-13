@@ -17,7 +17,7 @@ import {
 
 import type { PRInfo } from '../types.ts'
 import { OPEN_PR_LIMIT, PR_LIMIT } from './github.ts'
-import type { PrProvider } from './types.ts'
+import type { ForgeUser, PrProvider } from './types.ts'
 
 const PER_PAGE = 100
 
@@ -41,6 +41,7 @@ interface MergeRequest {
   title?: string
   source_project_id: number
   target_project_id: number
+  author?: { username?: unknown } | null
 }
 
 /** Absent, or of the given type (null counting where `nullable`). */
@@ -56,6 +57,7 @@ function isMergeRequest(value: unknown): value is MergeRequest {
     optional(mr['merged_at'], 'string', true) &&
     optional(mr['web_url'], 'string') &&
     optional(mr['title'], 'string') &&
+    (mr['author'] === undefined || mr['author'] === null || typeof mr['author'] === 'object') &&
     typeof mr['iid'] === 'number' &&
     typeof mr['state'] === 'string' &&
     typeof mr['source_branch'] === 'string' &&
@@ -80,6 +82,7 @@ export function mergeRequestToPr(mr: MergeRequest): PRInfo | null {
     baseRef: mr.target_branch,
     title: mr.title ?? '',
     url: mr.web_url ?? '',
+    author: typeof mr.author?.username === 'string' ? mr.author.username : null,
   }
 }
 
@@ -96,6 +99,15 @@ function succeeded(result: CommandResult): boolean {
 export function gitlabProvider(glab: CommandRunner): PrProvider {
   const run = (root: string, argv: string[]): CommandResult => glab.run(argv, { cwd: root })
   const hostArgs = (host: string | null): string[] => (host === null ? [] : ['--hostname', host])
+  // The signed-in account, per host.
+  const users = new Map<string, ForgeUser | null>()
+  /** `glab api <endpoint>` on `host`, parsed; null when it failed or is not JSON. */
+  const api = (root: string, host: string | null, endpoint: string): unknown => {
+    const result = run(root, ['api', ...hostArgs(host), endpoint])
+    if (!succeeded(result)) return null
+    const parsed = parseJsonResult(result)
+    return parsed.ok ? parsed.value : null
+  }
   return {
     name: 'gitlab',
     words: { tool: 'glab', noun: 'merge request', listing: 'glab api' },
@@ -166,6 +178,33 @@ export function gitlabProvider(glab: CommandRunner): PrProvider {
       return cut
         ? { prs, incomplete: `the project has ${OPEN_PR_LIMIT} or more open merge requests` }
         : prs
+    },
+    whoami(root, target) {
+      const key = target.host ?? ''
+      if (!users.has(key)) {
+        // `glab api user`: the username, and the addresses GitLab shows the
+        // account itself; `user/emails` adds the confirmed secondary ones.
+        const user = api(root, target.host, 'user') as Record<string, unknown> | null
+        const login = user?.['username']
+        if (typeof login !== 'string' || login === '') {
+          users.set(key, null)
+        } else {
+          const emails = new Set<string>()
+          for (const field of ['email', 'commit_email', 'public_email']) {
+            const email = user?.[field]
+            if (typeof email === 'string' && email !== '') emails.add(email.toLowerCase())
+          }
+          const listed = api(root, target.host, 'user/emails')
+          for (const entry of Array.isArray(listed) ? (listed as unknown[]) : []) {
+            const e = entry as { email?: unknown; confirmed_at?: unknown } | null
+            if (typeof e?.email === 'string' && typeof e.confirmed_at === 'string') {
+              emails.add(e.email.toLowerCase())
+            }
+          }
+          users.set(key, { login, emails: [...emails] })
+        }
+      }
+      return users.get(key)!
     },
   }
 }

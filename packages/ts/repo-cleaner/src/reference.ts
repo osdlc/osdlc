@@ -27,6 +27,16 @@ const SWEEP = `What to look at (status, plan and clean)
                           --local --remote=upstream.
   --worktrees             Only worktrees, of the local rows.
   --branches              Only local branches, of the local rows.
+  --mine                  With remote rows: only your own remote branches. Yours is
+                          one whose pull request your signed-in gh or glab account
+                          opened; with no pull request, one whose tip you authored
+                          or committed, by email (git config user.email, or one the
+                          forge lists for the account). Local rows and each remote's
+                          default branch are not filtered; the totals count the
+                          remote branches left out.
+  --author <login|email>  With remote rows: only this person's remote branches, as
+                          --mine does for yours. An email holds an @. Repeatable;
+                          with --mine, theirs and yours.
   --max-depth <n>         How many levels below a directory target a checkout may
                           sit and still be found. Default 3, a whole number, 1 or
                           more. A search that stops short says how many directories
@@ -171,7 +181,7 @@ const CONFLICTS = `Refused before anything is deleted (exit 2)
     --yes with --dry-run
     --receipt with --dry-run
     --fetch with --offline; --fetch with remote rows only
-    --offline or --provider without remote rows
+    --offline, --provider, --mine or --author without remote rows
     a remote URL target with --worktrees or --branches, with --offline, or mixed
       with checkout targets
     --all-rows with any --format but text

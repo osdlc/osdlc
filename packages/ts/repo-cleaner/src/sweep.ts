@@ -14,13 +14,14 @@ import type { CommandRunner } from '@osdlc/command-seam'
 import { Git, checkoutRoot } from '@osdlc/typed-git'
 import { Gh } from '@osdlc/typed-gh'
 
+import { filterOwn, parseAuthors, type Owners } from './authors.ts'
 import { HELD_BY_WORKTREE, gatherLocalBranches, gatherRemoteBranches } from './branches.ts'
 import { discoverRepo, resolveRemoteDefaults } from './discover.ts'
 import type { Annotate } from './hooks.ts'
 import { defaultProcessProbe, type ProcessProbe } from './processes.ts'
 import { lookupPrs, prsUnchecked } from './prs.ts'
 import { providers, type ProviderChoice } from './providers/index.ts'
-import type { ProviderStatus } from './providers/types.ts'
+import type { ForgeUser, ProviderStatus } from './providers/types.ts'
 import { defaultCacheDir, ensureMirror, redactUrl } from './remote-mirror.ts'
 import { sizeOf } from './size.ts'
 import { resolveEntries, type Resolution } from './resolve.ts'
@@ -95,6 +96,20 @@ export interface SweepOptions extends Runners {
    */
   branch?: string | undefined
   /**
+   * With remote rows: show only one's own remote branches. Own is a branch
+   * whose pull request the signed-in forge account opened, or, with no pull
+   * request, whose tip that account or `git config user.email` authored or
+   * committed. Local rows and each remote's default branch are not filtered;
+   * the rest left out are counted in `othersLeftOut`.
+   */
+  mine?: boolean | undefined
+  /**
+   * With remote rows: show only these people's remote branches, as `mine`
+   * does for one's own. Each is a login, or an email when it holds an `@`.
+   * With `mine`, theirs and one's own.
+   */
+  authors?: readonly string[] | undefined
+  /**
    * Where the caller is standing: the base for relative targets, the target
    * when none is given, and a worktree that is never offered for removal.
    * Defaults to the process's cwd.
@@ -149,6 +164,12 @@ export function sweep(targets: readonly string[], opts: SweepOptions = {}): Swee
   const cwd = opts.cwd ?? process.cwd()
   const { urls, ...options } = sweptWith(targets, opts)
   const branch = options.branch ?? undefined
+  const authors = parseAuthors(opts.authors ?? [])
+  // One account lookup per provider and host, for every repository swept.
+  const owners: OwnersOption | undefined =
+    opts.mine === true || authors.logins.size + authors.emails.size > 0
+      ? { mine: opts.mine === true, authors, users: new Map() }
+      : undefined
 
   const failed: RepoSweep[] = []
   let entries: string[] = targets.length > 0 ? [...targets] : [cwd]
@@ -205,6 +226,7 @@ export function sweep(targets: readonly string[], opts: SweepOptions = {}): Swee
         fetch: options.offline ? [] : options.fetch ? 'local' : 'scope',
         branch,
         cwd,
+        owners,
         position: { index: i + 1, of },
       }),
     ),
@@ -216,6 +238,9 @@ export function sweep(targets: readonly string[], opts: SweepOptions = {}): Swee
     duplicates: findDuplicateCheckouts(repos.map((s) => s.repo)),
     counts: countRows(repos.flatMap((s) => s.rows)),
     reclaimableBytes: opts.sizes === true ? sumReclaimable(repos) : null,
+    ...(owners === undefined
+      ? {}
+      : { othersLeftOut: repos.reduce((n, r) => n + (r.othersLeftOut ?? 0), 0) }),
     options,
   }
 }
@@ -298,6 +323,13 @@ function errorSweep(path: string, err: unknown): RepoSweep {
   }
 }
 
+/** Whose remote branches to keep, and the accounts already looked up, by provider and host. */
+interface OwnersOption {
+  mine: boolean
+  authors: Owners
+  users: Map<string, ForgeUser | null>
+}
+
 /** What {@link sweepRepo} takes: a sweep's options, already resolved. */
 interface RepoSweepOptions extends Runners {
   only: readonly Kind[]
@@ -321,6 +353,8 @@ interface RepoSweepOptions extends Runners {
    */
   liveRemoteTips?: boolean | undefined
   branch?: string | undefined
+  /** Keep only these owners' remote branches; every remote branch when absent. */
+  owners?: OwnersOption | undefined
   /** Only the worktree at this path; for {@link inspectWorktree}. */
   worktree?: string | undefined
   cwd: string
@@ -547,10 +581,35 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
       }
     }
 
-    const annotated =
+    let annotated =
       opts.annotate === undefined
         ? rows
         : holdFreedBranches(opts.annotate(repo, rows).map(blockedHasNoAction), only !== undefined)
+    let othersLeftOut: number | undefined
+    const owners = opts.owners
+    if (owners !== undefined) {
+      const at = repo
+      const filtered = filterOwn(
+        at,
+        annotated,
+        {
+          mine: owners.mine,
+          authors: owners.authors,
+          user: (remote) => {
+            const status = remote.provider!
+            const key = `${status.name}\0${status.host ?? ''}`
+            if (!owners.users.has(key)) {
+              owners.users.set(key, known[status.name].whoami?.(at.root, status) ?? null)
+            }
+            return owners.users.get(key)!
+          },
+        },
+        git,
+      )
+      annotated = filtered.rows
+      othersLeftOut = filtered.leftOut
+      notes.push(...filtered.notes)
+    }
     return {
       path,
       repo,
@@ -558,6 +617,7 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
       counts: countRows(annotated),
       reclaimableBytes: opts.sizes === true ? reclaimableOf(annotated) : null,
       notes,
+      ...(othersLeftOut === undefined ? {} : { othersLeftOut }),
       error: null,
     }
   } catch (err) {

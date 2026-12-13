@@ -4,7 +4,7 @@ import type { Gh, PullRequest } from '@osdlc/typed-gh'
 
 import type { PRInfo } from '../types.ts'
 import { errorText } from '../util.ts'
-import type { PrProvider } from './types.ts'
+import type { ForgeTarget, ForgeUser, PrProvider } from './types.ts'
 
 /** The fields classification consults. Asking for more costs latency. */
 const FIELDS = [
@@ -18,6 +18,7 @@ const FIELDS = [
   'headRepositoryOwner',
   'title',
   'url',
+  'author',
 ] as const
 
 /** The most PRs one listing of every state reads, newest first. */
@@ -56,6 +57,24 @@ export function githubProvider(gh: Gh): PrProvider {
   // Whether gh is signed in to a host, per host. A remote's host can be an SSH
   // alias (`git@github-work:acme/app.git`) that gh maps to the real host itself.
   const known = new Map<string, boolean>()
+  // The signed-in account, per host: one `gh api user` for every repository on it.
+  const users = new Map<string, ForgeUser | null>()
+  /** `gh` aimed at `target`'s repository, on its host when gh is signed in there. */
+  const clientFor = (root: string, target: ForgeTarget): Gh => {
+    let client = gh.at(root)
+    if (target.project !== null) client = client.withRepo(target.project)
+    // Name the host only when gh holds credentials for it; otherwise gh's own host rules apply.
+    if (target.project !== null && target.host !== null) {
+      const named = client.withHostname(target.host)
+      let signedIn = known.get(target.host)
+      if (signedIn === undefined) {
+        signedIn = named.authenticated()
+        known.set(target.host, signedIn)
+      }
+      if (signedIn) client = named
+    }
+    return client
+  }
   const listOnce = (client: Gh, key: string, branch: string | undefined): Listing | null => {
     const at = `${key}\0${branch ?? ''}`
     if (!listings.has(at)) listings.set(at, listing(client, branch))
@@ -69,20 +88,7 @@ export function githubProvider(gh: Gh): PrProvider {
       return { available, authenticated: available && gh.at(root).authenticated() }
     },
     listPrs(root, target, branch) {
-      let client = gh.at(root)
-      if (target.project !== null) {
-        client = client.withRepo(target.project)
-        // Name the host only when gh holds credentials for it; otherwise gh's own host rules apply.
-        if (target.host !== null) {
-          const named = client.withHostname(target.host)
-          let signedIn = known.get(target.host)
-          if (signedIn === undefined) {
-            signedIn = named.authenticated()
-            known.set(target.host, signedIn)
-          }
-          if (signedIn) client = named
-        }
-      }
+      const client = clientFor(root, target)
       const host = target.host ?? ''
       const own = listOnce(client, `${host}/${target.project ?? root}`, branch)
       if (own === null) return null
@@ -140,10 +146,45 @@ export function githubProvider(gh: Gh): PrProvider {
           baseRef: row.baseRefName,
           title: row.title,
           url: row.url,
+          author: row.author?.login ?? null,
         }))
       return incomplete.length === 0 ? prs : { prs, incomplete: incomplete.join('; ') }
     },
+    whoami(root, target) {
+      const key = target.host ?? ''
+      if (!users.has(key)) users.set(key, signedInUser(clientFor(root, target), target.host))
+      return users.get(key)!
+    },
   }
+}
+
+/**
+ * The account `gh` is signed in as (`gh api user`), with the emails GitHub
+ * tells: the public one, the verified ones when the token may read them
+ * (`gh api user/emails`), and on github.com the two no-reply addresses a
+ * commit made on the web carries. Null when `gh` cannot say.
+ */
+function signedInUser(client: Gh, host: string | null): ForgeUser | null {
+  const user = client.api('user')
+  const body = user.body
+  if (!user.ok || typeof body !== 'object' || body === null) return null
+  const { login, id, email } = body as { login?: unknown; id?: unknown; email?: unknown }
+  if (typeof login !== 'string' || login === '') return null
+  const emails = new Set<string>()
+  if (typeof email === 'string' && email !== '') emails.add(email.toLowerCase())
+  if (host === null || host === 'github.com') {
+    emails.add(`${login}@users.noreply.github.com`.toLowerCase())
+    if (typeof id === 'number') emails.add(`${id}+${login}@users.noreply.github.com`.toLowerCase())
+  }
+  // Needs the `user:email` scope; without it the public email is all there is.
+  const listed = client.api('user/emails')
+  if (listed.ok && Array.isArray(listed.body)) {
+    for (const entry of listed.body as unknown[]) {
+      const e = entry as { email?: unknown; verified?: unknown } | null
+      if (e?.verified === true && typeof e.email === 'string') emails.add(e.email.toLowerCase())
+    }
+  }
+  return { login, emails: [...emails] }
 }
 
 /** One repository's PRs, and whether a cap cut the listing short. */
