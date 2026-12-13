@@ -57,13 +57,13 @@ export function githubProvider(gh: Gh): PrProvider {
   // Whether gh is signed in to a host, per host. A remote's host can be an SSH
   // alias (`git@github-work:acme/app.git`) that gh maps to the real host itself.
   const known = new Map<string, boolean>()
-  // The signed-in account, per host: one `gh api user` for every repository on it.
-  const users = new Map<string, ForgeUser | null>()
-  /** `gh` aimed at `target`'s repository, on its host when gh is signed in there. */
+  /**
+   * `gh` aimed at `target`'s repository, on its host when gh is signed in
+   * there; otherwise gh's own host rules apply.
+   */
   const clientFor = (root: string, target: ForgeTarget): Gh => {
     let client = gh.at(root)
     if (target.project !== null) client = client.withRepo(target.project)
-    // Name the host only when gh holds credentials for it; otherwise gh's own host rules apply.
     if (target.project !== null && target.host !== null) {
       const named = client.withHostname(target.host)
       let signedIn = known.get(target.host)
@@ -151,32 +151,33 @@ export function githubProvider(gh: Gh): PrProvider {
       return incomplete.length === 0 ? prs : { prs, incomplete: incomplete.join('; ') }
     },
     whoami(root, target) {
-      const key = target.host ?? ''
-      if (!users.has(key)) users.set(key, signedInUser(clientFor(root, target), target.host))
-      return users.get(key)!
+      return signedInUser(clientFor(root, target))
     },
   }
 }
 
 /**
  * The account `gh` is signed in as (`gh api user`), with the emails GitHub
- * tells: the public one, the verified ones when the token may read them
- * (`gh api user/emails`), and on github.com the two no-reply addresses a
- * commit made on the web carries. Null when `gh` cannot say.
+ * tells: the public one, the verified ones when the token has the
+ * `user:email` scope (`gh api user/emails`), and the two no-reply addresses a
+ * commit made on the web carries, on the host that answered (read off the
+ * account's `html_url`, so an SSH alias that gh sends to github.com gets
+ * github.com's). Null when `gh` cannot say.
  */
-function signedInUser(client: Gh, host: string | null): ForgeUser | null {
+function signedInUser(client: Gh): ForgeUser | null {
   const user = client.api('user')
   const body = user.body
   if (!user.ok || typeof body !== 'object' || body === null) return null
-  const { login, id, email } = body as { login?: unknown; id?: unknown; email?: unknown }
+  const { login, id, email, html_url } = body as Record<string, unknown>
   if (typeof login !== 'string' || login === '') return null
   const emails = new Set<string>()
   if (typeof email === 'string' && email !== '') emails.add(email.toLowerCase())
-  if (host === null || host === 'github.com') {
-    emails.add(`${login}@users.noreply.github.com`.toLowerCase())
-    if (typeof id === 'number') emails.add(`${id}+${login}@users.noreply.github.com`.toLowerCase())
+  const site = typeof html_url === 'string' ? hostOf(html_url) : null
+  if (site !== null) {
+    const noreply = `users.noreply.${site}`
+    emails.add(`${login}@${noreply}`.toLowerCase())
+    if (typeof id === 'number') emails.add(`${id}+${login}@${noreply}`.toLowerCase())
   }
-  // Needs the `user:email` scope; without it the public email is all there is.
   const listed = client.api('user/emails')
   if (listed.ok && Array.isArray(listed.body)) {
     for (const entry of listed.body as unknown[]) {
@@ -185,6 +186,15 @@ function signedInUser(client: Gh, host: string | null): ForgeUser | null {
     }
   }
   return { login, emails: [...emails] }
+}
+
+/** The host of `url`, lower-cased; null when it is not a URL. */
+function hostOf(url: string): string | null {
+  try {
+    return new URL(url).hostname.toLowerCase() || null
+  } catch {
+    return null
+  }
 }
 
 /** One repository's PRs, and whether a cap cut the listing short. */

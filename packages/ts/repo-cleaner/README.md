@@ -292,27 +292,34 @@ $ repo-cleaner clean --remote --author alice --author bob@example.com -y
 ```
 
 In a shared repository most remote branches are other people's. `--mine`
-keeps only the remote branches that are yours:
+keeps only the remote branches that are yours, which is either of:
 
 - a branch whose pull request your signed-in `gh` or `glab` account opened;
-- with no pull request, a branch whose tip commit you authored or committed.
-  Yours are `git config user.email` and the emails the forge lists for the
-  account: on GitHub the public one, the verified ones when the token may read
-  them, and the `users.noreply.github.com` addresses.
+- a branch whose tip commit you authored or committed. Your emails are
+  `git config user.email` and the ones the forge lists for the account: on
+  GitHub the public one, the verified ones when the token has the `user:email`
+  scope, and the two `users.noreply` addresses of the host that answered.
 
 `--author <login|email>` does the same for someone else, such as a lead
 cleaning up after a team. A value with an `@` is an email, any other a login.
 It is repeatable, and with `--mine` keeps theirs and yours. A login is
-compared with the pull request's author; with no pull request, or with only
-emails given, the tip's emails decide.
+compared with the pull request's author, and an email with the tip's author
+and committer, so `--author alice --author bob@example.com` keeps a branch
+whose PR alice opened and one whose tip bob wrote.
 
-Local rows are not filtered, and each remote's default branch is still shown.
+Nothing whose owner cannot be told is hidden. A branch with no pull request
+author to compare when no email is known, or whose tip is not in the clone
+(a single-branch clone, a narrowed refspec), is shown, with a note on the row
+and one on the repository saying how many and why. Local rows are not
+filtered, and each remote's default branch is still shown.
+
 The remote branches left out are counted, not dropped silently: the totals end
 with `1,640 remote branches by others not shown.`, and `--format json` has
-`othersLeftOut` per repository and for the sweep. When `--mine` cannot read
-the signed-in account (no provider, or the CLI is missing or signed out), the
-repository's note says so, and its branches count as yours by email alone.
-`clean` deletes only the rows the filter kept, and a plan holds only those.
+`othersLeftOut` per repository and for the sweep. The sweep's options, and so
+a plan, record `mine` and `authors`. When `--mine` cannot read the signed-in
+account (no provider, or the CLI is missing or signed out), one note says so
+for the sweep, and those branches count as yours by email alone. `clean`
+deletes only the rows the filter kept, and a plan holds only those.
 
 ### Deciding the unclear ones
 
@@ -421,7 +428,7 @@ repo-cleaner dev                                                   run a develop
 | | `--remote=<name>` | Branches on this remote; `*` is every remote. Repeatable, and combines with a bare `--remote`. |
 | | `--all` | `--local` and `--remote`. |
 | | `--worktrees`, `--branches` | Only worktrees, or only local branches. |
-| | `--mine` | With remote rows: only your own remote branches, by the pull request's author, else the tip's email. |
+| | `--mine` | With remote rows: only your own remote branches, by the pull request's author or the tip's email. |
 | | `--author <login\|email>` | With remote rows: only this person's remote branches. Repeatable. |
 | | `--max-depth <n>` | How many levels below a directory target a checkout may sit and still be found. Default 3: `repos/<owner>/<repo>` from `~/dev`. A whole number, 1 or more. |
 | how sure | `--fetch` | Fetch the default remote before judging local rows. Off by default. |

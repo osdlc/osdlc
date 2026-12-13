@@ -154,6 +154,11 @@ export function sweptWith(
     against: opts.against ?? null,
     provider: remote ? (opts.provider ?? 'auto') : 'none',
     branch,
+    // Recorded only when given, so a plan without them reads as before.
+    ...(opts.mine === true ? { mine: true } : {}),
+    ...(authors.logins.size + authors.emails.size > 0
+      ? { authors: [...authors.logins, ...authors.emails] }
+      : {}),
     urls,
   }
 }

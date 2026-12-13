@@ -83,7 +83,7 @@ export function cannedGh(
     /** `api repos/<owner/name>` reports this parent instead of `fork`. */
     forks?: Record<string, string>
     /** `api user` answers with this account; absent, it fails. */
-    user?: { login: string; id?: number; email?: string | null }
+    user?: { login: string; id?: number; email?: string | null; html_url?: string }
     /** `api user/emails` answers with these; absent, it fails as without the `user:email` scope. */
     emails?: Array<{ email: string; verified: boolean }>
   } = {},

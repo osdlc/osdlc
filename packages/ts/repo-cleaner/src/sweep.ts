@@ -96,11 +96,11 @@ export interface SweepOptions extends Runners {
    */
   branch?: string | undefined
   /**
-   * With remote rows: show only one's own remote branches. Own is a branch
-   * whose pull request the signed-in forge account opened, or, with no pull
-   * request, whose tip that account or `git config user.email` authored or
-   * committed. Local rows and each remote's default branch are not filtered;
-   * the rest left out are counted in `othersLeftOut`.
+   * With remote rows: show only the remote branches of the signed-in forge
+   * account and `git config user.email`, as `isOwned` in authors.ts judges
+   * them. Local rows, each remote's default branch, and branches whose owner
+   * cannot be told are not filtered; the rest left out are counted in
+   * `othersLeftOut`.
    */
   mine?: boolean | undefined
   /**
@@ -164,11 +164,14 @@ export function sweep(targets: readonly string[], opts: SweepOptions = {}): Swee
   const cwd = opts.cwd ?? process.cwd()
   const { urls, ...options } = sweptWith(targets, opts)
   const branch = options.branch ?? undefined
-  const authors = parseAuthors(opts.authors ?? [])
-  // One account lookup per provider and host, for every repository swept.
   const owners: OwnersOption | undefined =
-    opts.mine === true || authors.logins.size + authors.emails.size > 0
-      ? { mine: opts.mine === true, authors, users: new Map() }
+    options.mine === true || options.authors !== undefined
+      ? {
+          mine: options.mine === true,
+          authors: parseAuthors(options.authors ?? []),
+          users: new Map(),
+          said: new Set(),
+        }
       : undefined
 
   const failed: RepoSweep[] = []
@@ -323,11 +326,14 @@ function errorSweep(path: string, err: unknown): RepoSweep {
   }
 }
 
-/** Whose remote branches to keep, and the accounts already looked up, by provider and host. */
+/** Whose remote branches to keep. */
 interface OwnersOption {
   mine: boolean
   authors: Owners
+  /** The signed-in account by provider and host, looked up once for every repository swept. */
   users: Map<string, ForgeUser | null>
+  /** The notes already given this sweep (`said` in authors.ts), shared by every repository. */
+  said: Set<string>
 }
 
 /** What {@link sweepRepo} takes: a sweep's options, already resolved. */
@@ -588,18 +594,20 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
     let othersLeftOut: number | undefined
     const owners = opts.owners
     if (owners !== undefined) {
-      const at = repo
+      // `repo` is reassigned above, so the callback cannot narrow it: take the root now.
+      const root = repo.root
       const filtered = filterOwn(
-        at,
+        repo,
         annotated,
         {
           mine: owners.mine,
           authors: owners.authors,
+          said: owners.said,
           user: (remote) => {
             const status = remote.provider!
             const key = `${status.name}\0${status.host ?? ''}`
             if (!owners.users.has(key)) {
-              owners.users.set(key, known[status.name].whoami?.(at.root, status) ?? null)
+              owners.users.set(key, known[status.name].whoami?.(root, status) ?? null)
             }
             return owners.users.get(key)!
           },

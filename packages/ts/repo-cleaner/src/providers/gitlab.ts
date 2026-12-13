@@ -17,7 +17,7 @@ import {
 
 import type { PRInfo } from '../types.ts'
 import { OPEN_PR_LIMIT, PR_LIMIT } from './github.ts'
-import type { ForgeUser, PrProvider } from './types.ts'
+import type { PrProvider } from './types.ts'
 
 const PER_PAGE = 100
 
@@ -99,8 +99,6 @@ function succeeded(result: CommandResult): boolean {
 export function gitlabProvider(glab: CommandRunner): PrProvider {
   const run = (root: string, argv: string[]): CommandResult => glab.run(argv, { cwd: root })
   const hostArgs = (host: string | null): string[] => (host === null ? [] : ['--hostname', host])
-  // The signed-in account, per host.
-  const users = new Map<string, ForgeUser | null>()
   /** `glab api <endpoint>` on `host`, parsed; null when it failed or is not JSON. */
   const api = (root: string, host: string | null, endpoint: string): unknown => {
     const result = run(root, ['api', ...hostArgs(host), endpoint])
@@ -179,32 +177,27 @@ export function gitlabProvider(glab: CommandRunner): PrProvider {
         ? { prs, incomplete: `the project has ${OPEN_PR_LIMIT} or more open merge requests` }
         : prs
     },
+    /**
+     * `glab api user`: the username, and the addresses GitLab shows the
+     * account itself; `glab api user/emails` adds the confirmed secondary ones.
+     */
     whoami(root, target) {
-      const key = target.host ?? ''
-      if (!users.has(key)) {
-        // `glab api user`: the username, and the addresses GitLab shows the
-        // account itself; `user/emails` adds the confirmed secondary ones.
-        const user = api(root, target.host, 'user') as Record<string, unknown> | null
-        const login = user?.['username']
-        if (typeof login !== 'string' || login === '') {
-          users.set(key, null)
-        } else {
-          const emails = new Set<string>()
-          for (const field of ['email', 'commit_email', 'public_email']) {
-            const email = user?.[field]
-            if (typeof email === 'string' && email !== '') emails.add(email.toLowerCase())
-          }
-          const listed = api(root, target.host, 'user/emails')
-          for (const entry of Array.isArray(listed) ? (listed as unknown[]) : []) {
-            const e = entry as { email?: unknown; confirmed_at?: unknown } | null
-            if (typeof e?.email === 'string' && typeof e.confirmed_at === 'string') {
-              emails.add(e.email.toLowerCase())
-            }
-          }
-          users.set(key, { login, emails: [...emails] })
+      const user = api(root, target.host, 'user') as Record<string, unknown> | null
+      const login = user?.['username']
+      if (typeof login !== 'string' || login === '') return null
+      const emails = new Set<string>()
+      for (const field of ['email', 'commit_email', 'public_email']) {
+        const email = user?.[field]
+        if (typeof email === 'string' && email !== '') emails.add(email.toLowerCase())
+      }
+      const listed = api(root, target.host, 'user/emails')
+      for (const entry of Array.isArray(listed) ? (listed as unknown[]) : []) {
+        const e = entry as { email?: unknown; confirmed_at?: unknown } | null
+        if (typeof e?.email === 'string' && typeof e.confirmed_at === 'string') {
+          emails.add(e.email.toLowerCase())
         }
       }
-      return users.get(key)!
+      return { login, emails: [...emails] }
     },
   }
 }

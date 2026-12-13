@@ -89,8 +89,8 @@ export interface PrProvider {
   listPrs(root: string, target: ForgeTarget, branch?: string): PRInfo[] | PrListing | null
   /**
    * The account the CLI is signed in as on `target`'s host, for `mine`; null
-   * when it cannot say. Optional: a provider without it leaves `mine` to the
-   * commit emails.
+   * when it cannot say. The sweep asks once per host. A provider without it
+   * leaves `mine` to the commit emails.
    */
   whoami?(root: string, target: ForgeTarget): ForgeUser | null
 }

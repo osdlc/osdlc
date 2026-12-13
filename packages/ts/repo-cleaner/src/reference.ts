@@ -29,11 +29,11 @@ const SWEEP = `What to look at (status, plan and clean)
   --branches              Only local branches, of the local rows.
   --mine                  With remote rows: only your own remote branches. Yours is
                           one whose pull request your signed-in gh or glab account
-                          opened; with no pull request, one whose tip you authored
-                          or committed, by email (git config user.email, or one the
-                          forge lists for the account). Local rows and each remote's
-                          default branch are not filtered; the totals count the
-                          remote branches left out.
+                          opened, or whose tip you authored or committed, by email
+                          (git config user.email, or one the forge lists for the
+                          account). Local rows, each remote's default branch, and a
+                          branch whose owner cannot be told (a note says why) are
+                          not filtered; the totals count the branches left out.
   --author <login|email>  With remote rows: only this person's remote branches, as
                           --mine does for yours. An email holds an @. Repeatable;
                           with --mine, theirs and yours.

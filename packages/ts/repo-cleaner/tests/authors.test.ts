@@ -3,6 +3,8 @@
  * else's, with the rest counted rather than dropped silently (#1312).
  */
 
+import { dirname, join } from 'node:path'
+
 import { afterEach, describe, expect, test } from 'vitest'
 
 import { captureContext } from '@osdlc/cli-tool'
@@ -78,7 +80,7 @@ describe('--mine', () => {
   test("lists a merged branch whose PR the signed-in user opened, and leaves out another user's", () => {
     const fx = repo()
     const mine = fx.pushBranch('origin', 'feat/mine')
-    const theirs = fx.pushBranch('origin', 'feat/theirs')
+    const theirs = pushAs(fx.root, 'feat/theirs', 'them@example.invalid')
     land(fx.root, 'feat/mine', 'feat/theirs')
     const gh = cannedGh(
       [merged(1, 'feat/mine', mine, 'me'), merged(2, 'feat/theirs', theirs, 'them')],
@@ -118,7 +120,7 @@ describe('--mine', () => {
     pushAs(fx.root, 'feat/work', 'me@work.example')
     pushAs(fx.root, 'feat/unverified', 'old@example.invalid')
     const gh = cannedGh([], {
-      user: { login: 'me', id: 7 },
+      user: { login: 'me', id: 7, html_url: 'https://github.com/me' },
       emails: [
         { email: 'ME@work.example', verified: true },
         { email: 'old@example.invalid', verified: false },
@@ -165,10 +167,57 @@ describe('--mine', () => {
     })
     const s = sweepOne(fx, { mine: true, gh })
     expect(remoteIds(s)).toContain('remote:origin/feat/mine')
-    expect(
-      s.notes.some((n) => n.includes('`--mine` found no signed-in account for `origin`')),
-    ).toBe(true)
-    expect(s.notes.join(' ')).toContain('`gh` is not signed in')
+    expect(s.notes).toContain(
+      '`--mine` found no signed-in account on github.com (`gh` is not signed in), so remote branches there count as yours by commit email alone.',
+    )
+  })
+
+  test('the note on a missing account is given once a sweep, not once a repository', () => {
+    const a = repo()
+    const b = repo()
+    pushAs(a.root, 'feat/a', ME)
+    pushAs(b.root, 'feat/b', ME)
+    const gh = cannedGh([], { authenticated: false })
+    const swept = sweep([a.root, b.root], {
+      cwd: a.root,
+      git: a.git,
+      gh,
+      remotes: [''],
+      mine: true,
+    })
+    const said = swept.repos.flatMap((r) => r.notes).filter((n) => n.includes('`--mine` found'))
+    expect(said).toHaveLength(1)
+  })
+
+  test('a tip that is not in the clone is shown, not judged, with a note', () => {
+    const fx = repo()
+    // Only main is fetched, and the branch is pushed from another clone, so
+    // `ls-remote` sees a tip this clone does not hold.
+    sh(fx.root, ['config', 'remote.origin.fetch', '+refs/heads/main:refs/remotes/origin/main'])
+    const other = join(dirname(fx.root), 'other')
+    sh(dirname(fx.root), ['clone', '-q', fx.bare['origin']!, other])
+    pushAs(other, 'feat/elsewhere', ME)
+    const s = sweepOne(fx, { mine: true, provider: 'none' })
+    const row = s.rows.find((r) => r.id === 'remote:origin/feat/elsewhere')
+    expect(row?.notes).toContain('Not judged by author (see the repository note), so it is shown.')
+    expect(s.othersLeftOut).toBe(0)
+    expect(s.notes.join(' ')).toContain(
+      '1 remote branch could not be judged by author: its tip is not in this clone',
+    )
+  })
+
+  test('with no email and no PR author to compare, branches are shown with a note', () => {
+    const fx = repo()
+    pushAs(fx.root, 'feat/a', 'alice@example.invalid')
+    pushAs(fx.root, 'feat/b', 'bob@example.invalid')
+    const s = sweepOne(fx, { authors: ['alice'], provider: 'none' })
+    expect(remoteIds(s)).toEqual(
+      expect.arrayContaining(['remote:origin/feat/a', 'remote:origin/feat/b']),
+    )
+    expect(s.othersLeftOut).toBe(0)
+    expect(s.notes.join(' ')).toContain(
+      '2 remote branches could not be judged by author: no pull request author to compare and no email to match',
+    )
   })
 
   test('the account is asked once per host, however many repositories', () => {
@@ -184,7 +233,7 @@ describe('--mine', () => {
   test('clean --remote --mine deletes only the rows the filter kept', () => {
     const fx = repo()
     const mine = fx.pushBranch('origin', 'feat/mine')
-    const theirs = fx.pushBranch('origin', 'feat/theirs')
+    const theirs = pushAs(fx.root, 'feat/theirs', 'them@example.invalid')
     land(fx.root, 'feat/mine', 'feat/theirs')
     const gh = cannedGh(
       [merged(1, 'feat/mine', mine, 'me'), merged(2, 'feat/theirs', theirs, 'them')],
@@ -206,9 +255,12 @@ describe('--mine', () => {
     const ids = (JSON.parse(res.out) as { repos: { rows: { id: string }[] }[] }).repos[0]!.rows.map(
       (r) => r.id,
     )
+    const plan = JSON.parse(res.out) as { options: { mine?: boolean; authors?: string[] } }
     expect(ids).toContain('remote:origin/feat/mine')
     expect(ids).not.toContain('remote:origin/feat/theirs')
     expect(res.err).toContain('1 remote branch by others not shown.')
+    expect(plan.options.mine).toBe(true)
+    expect(plan.options.authors).toBeUndefined()
   })
 
   test('is refused without remote rows, and with --plan', () => {
@@ -229,9 +281,13 @@ describe('--author', () => {
   test('takes a login or an email, and is repeatable', () => {
     const fx = repo()
     const byPr = fx.pushBranch('origin', 'feat/by-pr')
-    pushAs(fx.root, 'feat/by-email', 'Bob@Example.invalid')
+    // Bob is named by email, and his branch has a PR: the tip's email still counts.
+    const byEmail = pushAs(fx.root, 'feat/by-email', 'Bob@Example.invalid')
     pushAs(fx.root, 'feat/other', 'carol@example.invalid')
-    const gh = cannedGh([merged(4, 'feat/by-pr', byPr, 'Alice')])
+    const gh = cannedGh([
+      merged(4, 'feat/by-pr', byPr, 'Alice'),
+      merged(5, 'feat/by-email', byEmail, 'bob'),
+    ])
     const res = cli(
       fx,
       [
@@ -247,9 +303,12 @@ describe('--author', () => {
       { runners: { git: fx.git, gh } },
     )
     expect(res.code).toBe(0)
-    const ids = (JSON.parse(res.out) as { repos: { rows: { id: string }[] }[] }).repos[0]!.rows.map(
-      (r) => r.id,
-    )
+    const out = JSON.parse(res.out) as {
+      options: { authors?: string[] }
+      repos: { rows: { id: string }[] }[]
+    }
+    const ids = out.repos[0]!.rows.map((r) => r.id)
+    expect(out.options.authors).toEqual(['alice', 'bob@example.invalid'])
     expect(ids).toContain('remote:origin/feat/by-pr')
     expect(ids).toContain('remote:origin/feat/by-email')
     expect(ids).not.toContain('remote:origin/feat/other')
@@ -309,20 +368,25 @@ describe('who owns a row', () => {
             }),
       },
     }) as RemoteRow
-  const tip = () => ['me@x.io']
+  const tip = ['me@x.io']
 
-  test("a PR's author decides when there is a login to compare it with", () => {
-    const owners = parseAuthors(['me', 'me@x.io'])
-    expect(isOwned(row('me'), owners, tip)).toBe(true)
-    // Someone else's PR on a tip you committed is theirs.
-    expect(isOwned(row('them'), owners, tip)).toBe(false)
+  test("yes when the PR's author is a login, or the tip's email is an email", () => {
+    expect(isOwned(row('me'), parseAuthors(['me']), [])).toBe(true)
+    expect(isOwned(row('them'), parseAuthors(['bob', 'me@x.io']), tip)).toBe(true)
+    expect(isOwned(row(), parseAuthors(['me@x.io']), tip)).toBe(true)
+    expect(isOwned(row(null), parseAuthors(['me', 'me@x.io']), tip)).toBe(true)
   })
 
-  test('with only emails, with no PR, or a PR with no author, the tip decides', () => {
-    expect(isOwned(row('them'), parseAuthors(['me@x.io']), tip)).toBe(true)
-    expect(isOwned(row(), parseAuthors(['me', 'me@x.io']), tip)).toBe(true)
-    expect(isOwned(row(null), parseAuthors(['me', 'me@x.io']), tip)).toBe(true)
+  test('no when neither matches and one of them could have', () => {
+    expect(isOwned(row('them'), parseAuthors(['me']), null)).toBe(false)
     expect(isOwned(row(), parseAuthors(['me', 'other@x.io']), tip)).toBe(false)
+  })
+
+  test('null when nothing could tell', () => {
+    // No PR author and no email; no login at all; an email but no tip read.
+    expect(isOwned(row(), parseAuthors(['me']), tip)).toBeNull()
+    expect(isOwned(row('them'), parseAuthors([]), tip)).toBeNull()
+    expect(isOwned(row('them'), parseAuthors(['me', 'me@x.io']), null)).toBeNull()
   })
 })
 
@@ -331,7 +395,7 @@ describe('the providers name the signed-in account', () => {
 
   test('GitHub: the login, the public and verified emails, and the no-reply addresses', () => {
     const gh = cannedGh([], {
-      user: { login: 'Me', id: 7, email: 'Public@x.io' },
+      user: { login: 'Me', id: 7, email: 'Public@x.io', html_url: 'https://github.com/Me' },
       emails: [
         { email: 'work@x.io', verified: true },
         { email: 'stale@x.io', verified: false },
@@ -358,6 +422,21 @@ describe('the providers name the signed-in account', () => {
       project: 'acme/app',
     })
     expect(user).toEqual({ login: 'me', emails: [] })
+  })
+
+  test('GitHub: the no-reply addresses are those of the host that answered, not the alias', () => {
+    const gh = cannedGh([], {
+      user: { login: 'me', id: 7, html_url: 'https://github.com/me' },
+      signedInHosts: [],
+    })
+    const user = githubProvider(new Gh('/', { runner: gh })).whoami!('/', {
+      host: 'github-work',
+      project: 'acme/app',
+    })
+    expect(user?.emails.sort()).toEqual([
+      '7+me@users.noreply.github.com',
+      'me@users.noreply.github.com',
+    ])
   })
 
   test("GitHub: the PR listing asks for the author, and carries the author's login", () => {
