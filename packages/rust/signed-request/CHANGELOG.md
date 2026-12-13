@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.2](https://github.com/osdlc/osdlc/compare/signed-request/v0.1.1...signed-request/v0.1.2) - 2026-12-13
+
+### Other
+
+- update Cargo.toml dependencies
+
 ## [0.1.1] - Unreleased
 
 First public release. HMAC-SHA256 signing and verification of requests between two services that
