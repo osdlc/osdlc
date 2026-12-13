@@ -61,7 +61,9 @@ export interface CannedPr {
  * fork. `byRepo` and `forks` answer per repository, keyed `owner/name`: a
  * `pr list --repo <owner/name>` lists `byRepo`'s rows for it, and `api
  * repos/<owner/name>` reports `forks`' parent for it; a repository in neither
- * falls back to `prs` and `fork`. `calls` records every argv.
+ * falls back to `prs` and `fork`. `repo view <owner/name>` answers the
+ * repository's name, or the one `renamed` maps it to. `calls` records every
+ * argv.
  */
 export function cannedGh(
   prs: CannedPr[],
@@ -80,6 +82,8 @@ export function cannedGh(
     byRepo?: Record<string, CannedPr[]>
     /** `api repos/<owner/name>` reports this parent instead of `fork`. */
     forks?: Record<string, string>
+    /** `repo view <owner/name>` answers the new name of a renamed repository. */
+    renamed?: Record<string, string>
   } = {},
 ): CommandRunner & { calls: string[][] } {
   const calls: string[][] = []
@@ -119,6 +123,10 @@ export function cannedGh(
         const limit = Number(flag('--limit') ?? listed.length)
         const wanted = listed.filter((r) => state !== 'open' || r.state === 'OPEN')
         return ok(JSON.stringify(wanted.slice(0, limit)))
+      }
+      if (argv[0] === 'repo' && argv[1] === 'view' && !argv[2]!.startsWith('-')) {
+        const named = project(argv[2])!
+        return ok(JSON.stringify({ nameWithOwner: opts.renamed?.[named] ?? named }))
       }
       if (argv[0] === 'api') {
         if (opts.apiFails === true) return fail('HTTP 403: rate limit')

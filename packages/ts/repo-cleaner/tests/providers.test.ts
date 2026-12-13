@@ -263,6 +263,22 @@ describe('the GitLab provider', () => {
     }
   })
 
+  test("GitHub's canonical name follows a rename; a failed or unnamed lookup is null", () => {
+    const target = { host: 'github.com', project: 'acme/old-name' }
+    const canned = cannedGh([], { renamed: { 'acme/old-name': 'acme/new-name' } })
+    const github = githubProvider(new Gh('/srv/proj', { runner: canned }))
+    expect(github.canonicalName?.('/srv/proj', target)).toBe('acme/new-name')
+    expect(github.canonicalName?.('/srv/proj', { ...target, project: null })).toBeNull()
+    const failing: CommandRunner = {
+      run: (argv) =>
+        argv[0] === 'repo'
+          ? { exitCode: 1, stdout: '', stderr: 'HTTP 403: rate limit' }
+          : { exitCode: 0, stdout: '', stderr: '' },
+    }
+    const signedIn = githubProvider(new Gh('/srv/proj', { runner: failing }))
+    expect(signedIn.canonicalName?.('/srv/proj', target)).toBeNull()
+  })
+
   test('a repository with no project in its URL is listed as gh would, with no --repo', () => {
     const canned = cannedGh([])
     lookupPrs(

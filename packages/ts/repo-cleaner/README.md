@@ -141,6 +141,38 @@ $ repo-cleaner status ~/Developer
 A directory that is not a checkout is searched for checkouts. Every phase
 takes the same targets; see [Targets](#targets).
 
+**"Do I have the same project checked out twice?"**
+
+```console
+$ repo-cleaner status --all ~/Developer
+Duplicate checkouts
+  acme/app (renamed from acme/old-app)
+    /Users/me/Developer/app
+    /Users/me/Developer/old-app
+```
+
+Two main checkouts of one repository are listed first, under "Duplicate
+checkouts". A checkout is matched by its default remote's `owner/name`. With
+remote rows (`--remote`, `--all`) and the provider signed in, the provider is
+asked for each name's current one, once per distinct name (`gh repo view`), so
+a checkout whose remote still uses a repository's old name is matched with one
+that uses the new name; `renamedFrom` in `--format json` lists the old names.
+Without remote rows, or with `--provider none`, the name in the remote URL is
+the key.
+
+A repository's remote branches are judged once in a sweep, in the first of
+its checkouts by path. The others list no rows for that remote and say where
+they were judged:
+
+```text
+/Users/me/Developer/old-app  (acme/old-app, default main, origin)
+  note: Remote branches of `origin` are judged in /Users/me/Developer/app, a checkout of the same repository.
+```
+
+So the totals count each remote branch once, and `clean --all` over the same
+directory deletes each once. Those checkouts still fetch the remote when their
+local rows are judged against it.
+
 **"Which worktrees take the most disk?"**
 
 ```console
@@ -1209,7 +1241,9 @@ says `freed: at least 4.2 GB (2 worktrees, 1 not measured)`. `--format json`
 carries the totals as `summary.freedBytes` and `summary.unmeasured`. A dry run
 measures nothing.
 
-Two clones of one remote list the same remote branches; `clean` deletes each
+A sweep judges a repository's remote branches in one of its checkouts (see
+[Looking](#looking)). Two clones it cannot match by name, such as two clones
+of one local path, list the same remote branches; `clean` deletes each
 once and drops the other clone's row as `duplicate`, or as `spared` when the
 branch is spared through the other clone. Remotes are compared by the push URL
 git uses, with `url.*.insteadOf` applied.
@@ -1356,7 +1390,9 @@ with no PR found needs `confirm-open-pr` to delete, as after a failed listing.
 
 The GitHub provider names the repository the sweep judges (`--repo`), not the
 one `gh` would pick from the checkout's remotes, which prefers `upstream` over
-`origin`.
+`origin`. It also gives a repository's current name (`gh repo view --json
+nameWithOwner`), which follows a rename; a sweep keys duplicate checkouts by
+it. GitLab does not yet, so its checkouts are keyed by the name in the URL.
 
 With `--remote`, `--provider auto` (the default) reads the remote's host: a
 remote that names no host (a local path or `file://`) gets no provider, since

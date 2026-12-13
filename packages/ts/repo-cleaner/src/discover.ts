@@ -159,7 +159,8 @@ export function discoverRepo(
     probeProvider(choice, root, forgeTarget(name === null ? null : urlOf(name)), known)
 
   // A short name for the report's header, so a fan-out over long paths stays
-  // readable. It also keys duplicate checkouts.
+  // readable. It also keys duplicate checkouts where no provider gives the
+  // repository's canonical name.
   const slug = remote === null ? null : remoteSlugOf(urlOf(remote))
   const provider = probe(remote)
 
@@ -180,10 +181,44 @@ export function discoverRepo(
       judged: scoped.includes(name),
       defaultBranch: name === remote ? mainBranch : '',
       slug: remoteSlugOf(urlOf(name)),
+      canonical: null,
       provider: name === remote ? provider : scoped.includes(name) ? probe(name) : null,
     })),
     against,
   }
+}
+
+/**
+ * `info` with each remote's canonical name: what its signed-in provider calls
+ * the repository now, so a checkout whose remote still names a repository by
+ * its old name is known for a checkout of the renamed one. `names` holds the
+ * answers by provider and slug, so a sweep across many checkouts asks once
+ * per distinct slug. A remote with no slug, no provider, or a provider that is
+ * not signed in or cannot say keeps `canonical: null`.
+ */
+export function withCanonicalNames(
+  info: RepoInfo,
+  all: Record<ProviderName, PrProvider>,
+  names: Map<string, string | null>,
+): RepoInfo {
+  const canonicalOf = (remote: RepoInfo['remotes'][number]): string | null => {
+    const status = remote.provider
+    if (remote.slug === null || status === null || !status.authenticated) return null
+    const provider = all[status.name]
+    if (provider.canonicalName === undefined || status.project === null) return null
+    const key = `${status.name}\0${remote.slug}`
+    if (!names.has(key)) {
+      const name = provider.canonicalName(info.root, status)
+      // In the slug's form: `host/owner/name` off github.com.
+      const host = status.host
+      names.set(
+        key,
+        name === null ? null : host === null || host === 'github.com' ? name : `${host}/${name}`,
+      )
+    }
+    return names.get(key)!
+  }
+  return { ...info, remotes: info.remotes.map((r) => ({ ...r, canonical: canonicalOf(r) })) }
 }
 
 /**

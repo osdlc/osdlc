@@ -4,7 +4,7 @@ import type { Gh, PullRequest } from '@osdlc/typed-gh'
 
 import type { PRInfo } from '../types.ts'
 import { errorText } from '../util.ts'
-import type { PrProvider } from './types.ts'
+import type { ForgeTarget, PrProvider } from './types.ts'
 
 /** The fields classification consults. Asking for more costs latency. */
 const FIELDS = [
@@ -46,6 +46,9 @@ export const OPEN_PR_LIMIT = 1000
  * or is capped leaves the listing incomplete, as does a fork whose parent
  * cannot be named. A listing `gh` fails, such as one for
  * a repository the signed-in account cannot see, throws with `gh`'s reason.
+ *
+ * A repository's canonical name is `gh repo view`'s `nameWithOwner`, which
+ * follows a rename.
  */
 export function githubProvider(gh: Gh): PrProvider {
   // Fork status per repository: it does not change between one listing and the next.
@@ -61,6 +64,24 @@ export function githubProvider(gh: Gh): PrProvider {
     if (!listings.has(at)) listings.set(at, listing(client, branch))
     return listings.get(at)!
   }
+  // The client for `target`'s repository, at `root`.
+  const clientFor = (root: string, target: ForgeTarget): Gh => {
+    let client = gh.at(root)
+    if (target.project !== null) {
+      client = client.withRepo(target.project)
+      // Name the host only when gh holds credentials for it; otherwise gh's own host rules apply.
+      if (target.host !== null) {
+        const named = client.withHostname(target.host)
+        let signedIn = known.get(target.host)
+        if (signedIn === undefined) {
+          signedIn = named.authenticated()
+          known.set(target.host, signedIn)
+        }
+        if (signedIn) client = named
+      }
+    }
+    return client
+  }
   return {
     name: 'github',
     words: { tool: 'gh', noun: 'PR', listing: 'gh pr list' },
@@ -69,20 +90,7 @@ export function githubProvider(gh: Gh): PrProvider {
       return { available, authenticated: available && gh.at(root).authenticated() }
     },
     listPrs(root, target, branch) {
-      let client = gh.at(root)
-      if (target.project !== null) {
-        client = client.withRepo(target.project)
-        // Name the host only when gh holds credentials for it; otherwise gh's own host rules apply.
-        if (target.host !== null) {
-          const named = client.withHostname(target.host)
-          let signedIn = known.get(target.host)
-          if (signedIn === undefined) {
-            signedIn = named.authenticated()
-            known.set(target.host, signedIn)
-          }
-          if (signedIn) client = named
-        }
-      }
+      const client = clientFor(root, target)
       const host = target.host ?? ''
       const own = listOnce(client, `${host}/${target.project ?? root}`, branch)
       if (own === null) return null
@@ -142,6 +150,16 @@ export function githubProvider(gh: Gh): PrProvider {
           url: row.url,
         }))
       return incomplete.length === 0 ? prs : { prs, incomplete: incomplete.join('; ') }
+    },
+    canonicalName(root, target) {
+      if (target.project === null) return null
+      // `gh repo view` follows a rename: the old name answers with the new one.
+      try {
+        const repo = clientFor(root, target).repoView(undefined, { fields: ['nameWithOwner'] })
+        return repo?.nameWithOwner ?? null
+      } catch {
+        return null
+      }
     },
   }
 }

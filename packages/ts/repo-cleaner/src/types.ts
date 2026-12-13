@@ -323,6 +323,13 @@ export interface RemoteInfo {
   defaultBranch: string
   /** As {@link RepoInfo.slug}, for this remote. */
   slug: string | null
+  /**
+   * The repository's name as its provider gives it now, in the form of
+   * `slug`: after a rename, the new name. Null when no signed-in provider was
+   * asked, or it could not say. A sweep keys duplicate checkouts and remote
+   * rows by it, else by `slug`.
+   */
+  canonical: string | null
   /** As {@link RepoInfo.provider}, for this remote; null for a remote not judged. */
   provider: ProviderStatus | null
 }
@@ -519,11 +526,17 @@ export interface ScanStats {
   checkoutsFound: number
 }
 
-/** One remote checked out as two or more separate main checkouts. */
+/** One repository checked out as two or more separate main checkouts. */
 export interface DuplicateCheckout {
+  /** The repository: its name as the provider gives it, else the slug its checkouts' remotes name. */
   slug: string
   /** Main-checkout paths, sorted. */
   roots: string[]
+  /**
+   * The other names the checkouts' remotes use for it, sorted: the names it
+   * had before a rename. Absent when every remote names it as `slug` does.
+   */
+  renamedFrom?: string[]
 }
 
 /** The options a sweep ran with, as a plan records them so a re-check runs the same sweep. */
@@ -544,22 +557,36 @@ export interface Sweep {
 }
 
 /**
- * Slugs shared by two or more of `repos`, roots sorted. A null entry or a
- * repository without a slug is left out.
+ * Repositories shared by two or more of `repos`, roots sorted: keyed by
+ * `canonical` where the provider gave one, else by `slug`. A slug that differs
+ * from the key (in more than case) is a name from before a rename. A null
+ * entry or a repository with neither is left out.
  */
 export function findDuplicateCheckouts(
-  repos: readonly ({ root: string; slug: string | null } | null)[],
+  repos: readonly ({
+    root: string
+    slug: string | null
+    canonical?: string | null | undefined
+  } | null)[],
 ): DuplicateCheckout[] {
-  const bySlug = new Map<string, Set<string>>()
+  const byKey = new Map<string, { roots: Set<string>; slugs: Set<string> }>()
   for (const repo of repos) {
-    if (repo?.slug == null) continue
-    const roots = bySlug.get(repo.slug) ?? new Set<string>()
-    roots.add(repo.root)
-    bySlug.set(repo.slug, roots)
+    const key = repo?.canonical ?? repo?.slug ?? null
+    if (repo == null || key === null) continue
+    const found = byKey.get(key) ?? { roots: new Set<string>(), slugs: new Set<string>() }
+    found.roots.add(repo.root)
+    if (repo.slug !== null && repo.slug.toLowerCase() !== key.toLowerCase()) {
+      found.slugs.add(repo.slug)
+    }
+    byKey.set(key, found)
   }
-  return [...bySlug]
-    .filter(([, roots]) => roots.size > 1)
-    .map(([slug, roots]) => ({ slug, roots: [...roots].sort() }))
+  return [...byKey]
+    .filter(([, { roots }]) => roots.size > 1)
+    .map(([slug, { roots, slugs }]) => ({
+      slug,
+      roots: [...roots].sort(),
+      ...(slugs.size === 0 ? {} : { renamedFrom: [...slugs].sort() }),
+    }))
     .sort((a, b) => a.slug.localeCompare(b.slug))
 }
 
