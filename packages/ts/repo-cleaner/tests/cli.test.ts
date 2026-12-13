@@ -207,7 +207,7 @@ describe('help', () => {
     test(`${label}: --help is the short tier, naming --extended`, async () => {
       const res = await run([...prefix, '--help'], tempDir())
       expect(res.code).toBe(0)
-      expect(res.out).toMatch(/^ {2}--extended +with --help: the full reference$/m)
+      expect(res.out).toMatch(/^ {2}--extended +with --help: the same as --help --all$/m)
       expect(res.out).not.toContain('Refused before anything is deleted')
       expect(res.out).not.toContain('exit codes:')
     })
@@ -221,8 +221,8 @@ describe('help', () => {
       expect(res.out).toContain('Verdicts')
       expect(res.out).toMatch(/^exit codes:\n {2}0 /m)
       expect(res.out).toMatch(/^ {2}10 +no target named a repository$/m)
-      // The same as the app's own `help <phase> --full`.
-      expect((await run(['help', ...prefix, '--full'], tempDir())).out).toBe(res.out)
+      // The same as the app's own `help <phase> --all`.
+      expect((await run(['help', ...prefix, '--all'], tempDir())).out).toBe(res.out)
     })
 
     test(`${label}: --extended without --help exits 2`, async () => {
@@ -278,6 +278,35 @@ describe('help', () => {
       expect(res.code, flag.join(' ')).toBe(2)
       expect(res.err).toContain('has no JSON form')
     }
+    const text = await run(['plan', '--output', 'text'], tempDir())
+    expect(text.code).toBe(2)
+    expect(text.err).toContain("unknown option '--output'")
+    const help = (await run(['status', '--help'], tempDir())).out
+    expect(help).not.toContain('--json')
+    expect(help).not.toContain('--output')
+  })
+
+  test('--help --extended is read where --help is, and answers as JSON when asked', async () => {
+    // `--branch` takes `--help` as its value: no help is asked for.
+    const valued = await run(['status', '--branch', '--help', '--extended'], tempDir())
+    expect(valued.code).toBe(2)
+    expect(valued.err).toContain('--extended goes with --help')
+    for (const json of [['--json'], ['--output', 'json'], ['--output=json']]) {
+      const res = await run(['status', '--help', '--extended', ...json], tempDir())
+      expect(res.code, json.join(' ')).toBe(0)
+      const doc = JSON.parse(res.out) as { help: { description?: string } }
+      expect(doc.help.description).toContain('Refused before anything is deleted (exit 2)')
+    }
+  })
+
+  test('--sizes is refused on plan and clean without being one of their options', async () => {
+    for (const phase of ['plan', 'clean']) {
+      const extended = (await run([phase, '--help', '--extended'], tempDir())).out
+      expect(extended, phase).not.toMatch(/^ {2}--sizes/m)
+      const schema = (await run(['schema', phase], tempDir())).out
+      expect(schema, phase).not.toContain('"sizes"')
+    }
+    expect((await run(['schema', 'status'], tempDir())).out).toContain('"sizes"')
   })
 
   test('--version prints the version', async () => {

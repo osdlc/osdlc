@@ -6,9 +6,9 @@
 
 import { z } from 'zod'
 
-import type { FlagDecl, FlagSpec, PositionalDecl } from '../define-cli.ts'
+import { equalsTerm, type FlagDecl, type FlagSpec, type PositionalDecl } from '../define-cli.ts'
 import { columns, wrapText } from '../wrap.ts'
-import { isInteractive, type Command } from './define.ts'
+import { builtinsFor, isInteractive, type Command } from './define.ts'
 import { kebab } from './schema.ts'
 import { UNIVERSAL_EXITS, type HelpExit } from './shared-exits.ts'
 
@@ -155,6 +155,7 @@ function exitsOf(declared: Readonly<Record<number, string>>): HelpExit[] {
 function spelling(name: string, decl: FlagDecl): string {
   const short = decl.short === undefined ? '' : `-${decl.short}, `
   const long = kebab(name)
+  if (decl.kind === 'list' && decl.valueAfterEquals === true) return equalsTerm(name, decl)
   switch (decl.kind) {
     case 'boolean':
       return `${short}--${decl.negatable === true ? 'no-' : ''}${long}`
@@ -162,9 +163,6 @@ function spelling(name: string, decl: FlagDecl): string {
       return `${short}--${long}, --no-${long}`
     case 'count':
       return `${short}--${long}`
-    case 'list':
-      if (decl.valueAfterEquals === true) return `--${long}[=<${decl.valueName ?? 'value'}>]`
-      return `${short}--${long} <${decl.valueName ?? 'value'}>`
     default:
       return `${short}--${long} <${decl.valueName ?? 'value'}>`
   }
@@ -206,7 +204,7 @@ export interface HelpScope {
   globals: FlagSpec
   /** The flags only the root takes, such as `--version`. */
   rootFlags: FlagSpec
-  /** The flags every command takes: `--json`, `--help`, `--all`. */
+  /** The flags every command takes: `--json`, `--help`, `--all`, and the app's full-help alias. */
   builtins: FlagSpec
 }
 
@@ -263,13 +261,7 @@ export function helpEntry(node: Placed, scope: HelpScope, opts: HelpDepth = {}):
     ...helpFlags(cmd?.flags ?? {}, false),
     ...helpFlags(scope.globals, true),
     ...(node.path.length === 0 ? helpFlags(scope.rootFlags, true) : []),
-    // A builtin the command declares itself, such as its own `--all`, is shown once, as its own.
-    ...helpFlags(
-      Object.fromEntries(
-        Object.entries(scope.builtins).filter(([key]) => !Object.hasOwn(cmd?.flags ?? {}, key)),
-      ),
-      true,
-    ),
+    ...helpFlags(builtinsFor(cmd, scope.builtins), true),
   ]
   entry.flags = full ? flags : flags.filter((f) => !f.hidden)
   if (full) {

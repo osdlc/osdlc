@@ -206,15 +206,14 @@ export const REFERENCE = {
   cache: CACHE,
 } as const
 
-/** Exit 2, in every command's words: it keeps the meaning every tool gives it. */
+/** Exit 2 for `status`, `plan` and `cache`; `clean` adds its own causes. */
 const USAGE = 'cannot run as typed: an unknown flag, a refused combination; fix the command line'
 const NOTHING = 'no target named a repository'
 
 /**
  * What each command's exit codes mean, shown under "exit codes" in
- * `--help --extended`. The codes every tool shares (22-25: a program
- * missing, a service refused or unreachable, no repository) keep their
- * shared meaning.
+ * `--help --extended`. Codes not listed keep their shared meaning: see
+ * `UNIVERSAL_EXITS` in `@osdlc/cli-tool/command`.
  */
 export const EXITS = {
   status: { 0: 'looked: the report is on stdout', 2: USAGE, 10: NOTHING },

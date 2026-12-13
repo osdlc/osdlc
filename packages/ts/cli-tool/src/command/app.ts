@@ -66,6 +66,13 @@ export interface AppSpec<G extends FlagSpec> {
   /** The command that runs when no command word is given. */
   default?: Command
   /**
+   * Another word that, after `--help`, asks for the full help, as `--all`
+   * does: `'extended'` makes `tool cmd --help --extended` the same as
+   * `tool help cmd --all`. Every command takes it; without `--help` it is a
+   * usage error. A command or global flag may not declare it.
+   */
+  fullHelpAlias?: string
+  /**
    * Check each data command's output against its schema before printing it,
    * and fail the run when it does not match. For tests; off by default.
    */
@@ -263,6 +270,21 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
   const globals: FlagSpec = spec.globals ?? {}
   const kit = commandKit({ globals })
   checkFlags(globals, 'defineApp: global flag')
+  const alias = spec.fullHelpAlias
+  if (alias !== undefined) {
+    checkFlags({ [alias]: { kind: 'boolean', help: '' } }, 'defineApp: fullHelpAlias')
+    if (Object.hasOwn(globals, alias)) {
+      throw new Error(`defineApp: fullHelpAlias '${alias}' is a global flag`)
+    }
+  }
+  const aliasWord = alias === undefined ? undefined : `--${kebab(alias)}`
+  /** The flags every command takes from the app: {@link BUILTIN_FLAGS}, and the full-help alias. */
+  const builtins: FlagSpec = {
+    ...BUILTIN_FLAGS,
+    ...(alias === undefined
+      ? {}
+      : { [alias]: { kind: 'boolean', help: 'with --help: the same as --help --all' } }),
+  }
 
   const userRoot: Group =
     'type' in spec.commands && (spec.commands as Group).type === 'group'
@@ -272,7 +294,7 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
     appName: spec.name,
     globals,
     rootFlags: VERSION_FLAGS,
-    builtins: BUILTIN_FLAGS,
+    builtins,
   }
 
   // `help` and `schema` are added unless the tree defines its own.
@@ -345,7 +367,7 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
         interactive: node.command !== undefined && isInteractive(node.command),
       }
       if (node.command === undefined) return base
-      const flags = { ...node.command.flags, ...globals, ...builtinsFor(node.command) }
+      const flags = { ...node.command.flags, ...globals, ...builtinsFor(node.command, builtins) }
       base.input = inputSchema(flags, node.command.positionals)
       const c = node.command
       if (c.description !== undefined) base.description = c.description
@@ -440,6 +462,9 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
       if (Object.hasOwn(globals, key)) {
         throw new Error(`defineApp: '${where}' declares '${key}', which is a global flag`)
       }
+      if (key === alias) {
+        throw new Error(`defineApp: '${where}' declares '${key}', which is the fullHelpAlias`)
+      }
       if (decl.short !== undefined && globalShorts.has(decl.short)) {
         throw new Error(`defineApp: '${where}' declares -${decl.short}, which a global flag takes`)
       }
@@ -480,13 +505,14 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
       ...command?.flags,
       ...globals,
       ...(node.path.length === 0 ? VERSION_FLAGS : {}),
-      ...builtinsFor(command),
+      ...builtinsFor(command, builtins),
     }
-    // A command that declares `all` owns `--all`; only `--help --all` still reads it.
-    const ownsAll = command?.flags !== undefined && Object.hasOwn(command.flags, 'all')
+    // See COMMAND_MAY_OWN in define.ts.
+    const ownsAll = !Object.hasOwn(builtinsFor(command, builtins), 'all')
     // The builtins are read from flag positions only, so `--name --help` gives
     // `--name` the value `--help` rather than asking for help.
-    const scanned = scanWords(words, valueTaking(flags))
+    // `--output` is read here even where the command does not take it, to refuse it as JSON.
+    const scanned = scanWords(words, valueTaking({ output: BUILTIN_FLAGS.output, ...flags }))
     const has = (word: string): boolean => scanned.flags.includes(word)
     const wantsHelp = has('--help') || has('-h')
     const wantsJson =
@@ -521,7 +547,7 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
       )
     }
     if (wantsHelp) {
-      const all = has('--all')
+      const all = has('--all') || (aliasWord !== undefined && has(aliasWord))
       return run(
         ['help', ...node.path, ...(all ? ['--all'] : []), ...(wantsJson ? ['--json'] : [])],
         base,
@@ -530,6 +556,12 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
     if (node.path.length === 0 && has('--version')) {
       base.io.stdout(renderVersion(spec.name, spec.version, wantsJson))
       return EXIT.ok
+    }
+    // An interactive command takes no `--json` or `--output`; say why rather than "unknown option".
+    if (command !== undefined && isInteractive(command) && (wantsJson || wantsJsonl)) {
+      return usageFail(
+        `'${[spec.name, ...node.path].join(' ')}' is interactive and has no JSON form`,
+      )
     }
 
     if (command === undefined) {
@@ -564,15 +596,22 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
     }
     const rest = afterDash.slice(parsed.status === 'ok' ? taken : 0)
     if (parsed.status === 'help') return EXIT.ok
-    if (parsed.status === 'error') return usageFail(parsed.message)
+    if (parsed.status === 'error') {
+      const unknown = /^unknown option '(--[^'=]+)/.exec(parsed.message)?.[1]
+      const foreign = unknown === undefined ? undefined : command.foreignFlags?.[unknown]
+      return usageFail(foreign ?? parsed.message)
+    }
     const values = parsed.values as FlagValues<FlagSpec> & {
       json: boolean
       all: boolean
       output?: string
     }
-    // `--all` modifies `--help` only, unless the command owns it. `help --all`
-    // is `help --depth all --full`.
-    const helpAll = !ownsAll && values.all
+    // `help --all` is `help --depth all --full`; the alias is the same.
+    const aliased = alias !== undefined && values[alias] === true
+    if (aliased && command !== helpCommand) {
+      return usageFail(`${aliasWord} goes with --help: "--help ${aliasWord}"`)
+    }
+    const helpAll = (!ownsAll && values.all) || aliased
     if (helpAll && command !== helpCommand) {
       return usageFail('--all goes with --help: "--help --all"')
     }
@@ -588,9 +627,6 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
     for (const key of Object.keys(globals)) globalValues[key] = values[key]
     if (helpAll) Object.assign(own, { depth: 'all', full: true })
     const commandName = [spec.name, ...node.path].join(' ')
-    if (isInteractive(command) && json) {
-      return usageFail(`'${commandName}' is interactive and has no JSON form`)
-    }
     if (!isInteractive(command) && mode === 'jsonl') {
       if (command.items === undefined && command.events === undefined) {
         return usageFail(`'${commandName}' prints one document; use --json`)

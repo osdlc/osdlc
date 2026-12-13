@@ -197,6 +197,13 @@ export interface CommandCommon<F extends FlagSpec> {
   exits?: Readonly<Record<number, string>>
   /** Command lines shown under `help --full`, without the leading app name. */
   examples?: readonly string[]
+  /**
+   * Flags this command does not take, each with the message to refuse it
+   * with instead of the parser's "unknown option": a flag of a sibling
+   * command, say. Keyed by spelling: `{ '--sizes': '--sizes is a status flag' }`.
+   * The flag is not declared, so help and the input schema do not list it.
+   */
+  foreignFlags?: Readonly<Record<string, string>>
   /** Left out of help lists. It still runs and still has a schema. */
   hidden?: boolean
   /** True when the command changes nothing. The MCP adapter marks it with `readOnlyHint`. */
@@ -406,21 +413,33 @@ const SHARED_EXITS: readonly number[] = UNIVERSAL_EXITS.map((e) => e.code)
  */
 const COMMAND_MAY_OWN: ReadonlySet<string> = new Set(['all'])
 
+/** The builtins that choose a JSON answer, which an interactive command does not take. */
+const JSON_BUILTINS: ReadonlySet<string> = new Set(['json', 'output'])
+
 /**
- * The builtins a command takes besides its own flags: {@link BUILTIN_FLAGS},
- * less any it declares itself.
+ * The builtins a command takes besides its own flags: `builtins` (the app's,
+ * {@link BUILTIN_FLAGS} by default), less any it declares itself, and for an
+ * interactive command less `--json` and `--output`. Parsing, help and the
+ * input schema all read this, so they list the same flags.
  * @internal
  */
-export function builtinsFor(command: { flags?: FlagSpec } | undefined): FlagSpec {
-  const own = command?.flags ?? {}
+export function builtinsFor(
+  command: Command | undefined,
+  builtins: FlagSpec = BUILTIN_FLAGS,
+): FlagSpec {
+  const own: FlagSpec = command?.flags ?? {}
+  const interactive = command !== undefined && isInteractive(command)
   return Object.fromEntries(
-    Object.entries(BUILTIN_FLAGS).filter(([key]) => !Object.hasOwn(own, key)),
+    Object.entries(builtins).filter(
+      ([key]) => !Object.hasOwn(own, key) && !(interactive && JSON_BUILTINS.has(key)),
+    ),
   )
 }
 
 /**
  * Refuse a flag the app provides: a builtin name, `version`, or the `-h` short.
- * A command (`command: true`) may declare `all` as its own.
+ * @param options.command - true for a command's flags, which may declare a
+ *   builtin in {@link COMMAND_MAY_OWN} as their own.
  * @internal
  */
 export function checkFlags(

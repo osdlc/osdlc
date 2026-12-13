@@ -207,6 +207,26 @@ describe('routing and output', () => {
     expect(r.err).toContain('is interactive and has no JSON form')
   })
 
+  test('an interactive command takes no --json or --output, and its help and schema say so', async () => {
+    for (const argv of [['--output', 'jsonl'], ['--output=json']]) {
+      const r = await runApp(app, argv)
+      expect(r.exit, argv.join(' ')).toBe(2)
+      expect(r.err).toContain('is interactive and has no JSON form')
+    }
+    const text = await runApp(app, ['--output', 'text'])
+    expect(text.exit).toBe(2)
+    expect(text.err).toContain("unknown option '--output'")
+    // The root runs the interactive default.
+    const help = await runApp(app, ['--help'])
+    expect(help.out).not.toContain('--json')
+    expect(help.out).not.toContain('--output')
+    const input = app.schema([])[0]!.input as { properties: Record<string, unknown> }
+    expect(Object.keys(input.properties)).not.toContain('json')
+    expect(Object.keys(input.properties)).not.toContain('output')
+    // A data command still lists both.
+    expect((await runApp(app, ['config', 'get', '--help'])).out).toContain('--output <mode>')
+  })
+
   test('an outcome prints its output and ends with its exit code', async () => {
     const r = await runApp(app, ['empty', '--json'])
     expect(r.exit).toBe(1)
@@ -391,6 +411,77 @@ describe('errors', () => {
     expect(help.out).toContain('--remote[=<name>]')
     const ran = await runApp(owner, ['sweep', '--remote', '--remote=up', '--json'])
     expect(ran.json()).toMatchObject({ remote: ['', 'up'] })
+  })
+
+  test('fullHelpAlias is --all for --help, and a usage error without it', async () => {
+    const sweep = defineCommand({
+      summary: 'sweep',
+      description: 'The long description.',
+      flags: { branch: { kind: 'string', help: 'a branch' } },
+      output: z.object({}),
+      run: () => ({}),
+    })
+    const aliased = defineApp({
+      name: 't',
+      version: '0',
+      summary: 's',
+      fullHelpAlias: 'extended',
+      commands: { sweep },
+    })
+    const full = await runApp(aliased, ['sweep', '--help', '--extended'])
+    expect(full.exit).toBe(0)
+    expect(full.out).toContain('The long description.')
+    expect(full.out).toBe((await runApp(aliased, ['help', 'sweep', '--all'])).out)
+    expect(full.out).toBe((await runApp(aliased, ['sweep', '-h', '--extended'])).out)
+    expect((await runApp(aliased, ['sweep', '--help'])).out).not.toContain('The long description.')
+    // As JSON, by --json or --output json.
+    for (const json of [['--json'], ['--output', 'json'], ['--output=json']]) {
+      const doc = (await runApp(aliased, ['sweep', '--help', '--extended', ...json])).json() as {
+        help: { description?: string }
+      }
+      expect(doc.help.description, json.join(' ')).toBe('The long description.')
+    }
+    // A flag's value is not read as the alias or as --help.
+    const valued = await runApp(aliased, ['sweep', '--branch', '--help', '--extended'])
+    expect(valued.exit).toBe(2)
+    const bare = await runApp(aliased, ['sweep', '--extended'])
+    expect(bare.exit).toBe(2)
+    expect(bare.err).toContain('--extended goes with --help')
+    expect(() =>
+      defineApp({
+        name: 't',
+        version: '0',
+        summary: 's',
+        fullHelpAlias: 'extended',
+        commands: {
+          x: defineCommand({
+            summary: 'x',
+            flags: { extended: { kind: 'boolean', help: 'h' } },
+            output: z.object({}),
+            run: () => ({}),
+          }),
+        },
+      }),
+    ).toThrow("declares 'extended', which is the fullHelpAlias")
+    expect(() =>
+      defineApp({ name: 't', version: '0', summary: 's', fullHelpAlias: 'json', commands: {} }),
+    ).toThrow('is provided by the app')
+  })
+
+  test('foreignFlags refuses a flag the command does not take with its own message', async () => {
+    const plan = defineCommand({
+      summary: 'plan',
+      foreignFlags: { '--sizes': '--sizes is a status flag: run `t status --sizes`' },
+      output: z.object({}),
+      run: () => ({}),
+    })
+    const app2 = defineApp({ name: 't', version: '0', summary: 's', commands: { plan } })
+    const r = await runApp(app2, ['plan', '--sizes'])
+    expect(r.exit).toBe(2)
+    expect(r.err).toContain('t: --sizes is a status flag: run `t status --sizes`')
+    expect((await runApp(app2, ['plan', '--bogus'])).err).toContain("unknown option '--bogus'")
+    expect((await runApp(app2, ['plan', '--help', '--all'])).out).not.toContain('--sizes')
+    expect(JSON.stringify(app2.schema(['plan']))).not.toContain('sizes')
   })
 
   test('a command may own --all; --help --all still asks for the full help', async () => {

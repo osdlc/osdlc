@@ -9,7 +9,7 @@
  *
  * The four phases are commands of one `@osdlc/cli-tool` app, which also adds
  * `help` and `schema`. Every command takes `--help`, and `--help --extended`
- * (the same as `help <phase> --full`) for the full reference: what each
+ * (the same as `help <phase> --all`) for the full reference: what each
  * option means, the words the report uses, which combinations are refused,
  * and the exit codes. A combination that contradicts itself, or one with an
  * option that would have no effect, is refused with exit 2 before anything is
@@ -117,17 +117,10 @@ const NAME = 'repo-cleaner'
 const NO_TERMINAL_FOR_I =
   '-i needs a terminal to ask on; name the rows with --pick and --spare instead'
 
-/** The modifier of `--help`, which the app owns: `--help --extended` is `help <phase> --full`. */
-const HELP_FLAGS = {
-  extended: { kind: 'boolean', help: 'with --help: the full reference' },
-} as const
-
-/** `--sizes` on `plan` and `clean`: declared, but hidden, so it is refused by name. */
+/** Flags only `status` takes, each with what `plan` and `clean` say when given it. */
 const STATUS_ONLY = {
-  sizes: { kind: 'boolean', hidden: true, help: `a status flag: run \`${NAME} status --sizes\`` },
+  '--sizes': `--sizes is a status flag: run \`${NAME} status --sizes\``,
 } as const
-
-const SIZES_IS_STATUS = `--sizes is a status flag: run \`${NAME} status --sizes\``
 
 /** Which rows a phase looks at. With none of them, `--local`. */
 const SCOPE_FLAGS = {
@@ -253,7 +246,6 @@ const statusSpec = () =>
         default: 'text',
         help: 'text (the report), json (everything), summary (counts), commands (only the safe commands)',
       },
-      ...HELP_FLAGS,
     },
     exits: EXITS.status,
     examples: ['status', 'status --all', 'status --format summary ~/work'],
@@ -276,9 +268,8 @@ const planSpec = () =>
         default: '-',
         help: 'write the plan here; - is stdout (the default)',
       },
-      ...STATUS_ONLY,
-      ...HELP_FLAGS,
     },
+    foreignFlags: STATUS_ONLY,
     exits: EXITS.plan,
     examples: ['plan --all -o plan.json'],
   })
@@ -339,9 +330,8 @@ const cleanSpec = () =>
         default: 'text',
         help: 'how the steps and the outcome are shown',
       },
-      ...STATUS_ONLY,
-      ...HELP_FLAGS,
     },
+    foreignFlags: STATUS_ONLY,
     exits: EXITS.clean,
     examples: [
       'clean',
@@ -371,7 +361,6 @@ const cacheSpec = () =>
         default: 'text',
         help: 'how the clones are shown',
       },
-      ...HELP_FLAGS,
     },
     exits: EXITS.cache,
     examples: ['cache', 'cache remove https://github.com/acme/api', 'cache remove --all'],
@@ -619,7 +608,6 @@ function runPlan(
   status: StatusLine,
 ): number {
   const name = `${NAME} plan`
-  if (v.sizes) return usageError(ctx, name, SIZES_IS_STATUS)
   const swept = doSweep(name, v, targets, ctx, deps, status)
   if (swept.kind === 'exit') return swept.code
   // stdout carries only the plan, so the totals go to stderr either way.
@@ -801,7 +789,6 @@ function runClean(
   status: StatusLine,
 ): number {
   const name = `${NAME} clean`
-  if (v.sizes) return usageError(ctx, name, SIZES_IS_STATUS)
 
   let approval: Approval
   try {
@@ -1113,67 +1100,38 @@ function runCache(
 }
 
 /**
- * A phase as a command of the app: `--extended` without `--help` is refused,
- * and the rest is `run`'s. A phase is interactive: it writes its own output,
- * in the form its `--format` names, and may ask on the terminal.
+ * A phase as a command of the app. A phase is interactive: it writes its own
+ * output, in the form its `--format` names, and may ask on the terminal.
  */
 function phase<F extends FlagSpec>(
   spec: PhaseSpec<F>,
-  word: string,
   run: (v: FlagValues<F>, positionals: string[], ctx: CliContext) => number,
 ): InteractiveCommand<F> {
   return defineCommand<F>({
     ...spec,
     interactive: true,
-    run: ({ flags, positionals }, ctx) => {
-      if ((flags as { extended?: boolean }).extended === true) {
-        return usageError(ctx, `${NAME} ${word}`, '--extended goes with --help')
-      }
-      return run(flags, positionals, ctx)
-    },
+    run: ({ flags, positionals }, ctx) => run(flags, positionals, ctx),
   })
 }
 
-/** The phases, in the order they are run. */
-const PHASE_WORDS: readonly string[] = ['status', 'plan', 'clean', 'cache']
-
 /**
- * The `repo-cleaner` app over `deps`: `status`, `plan`, `clean` and `cache`,
- * and the app's own `help` and `schema`. Every phase draws its progress on
- * `status`.
+ * The `repo-cleaner` app over `deps`. Every phase draws its progress on
+ * `status`. `--help --extended` is the app's full help (`help <phase> --all`):
+ * each phase's reference, options, exit codes and examples.
  */
 export function createApp(deps: MainDeps = {}, status: StatusLine = NO_STATUS_LINE): App {
   return defineApp({
     name: NAME,
     version: VERSION,
     summary: 'Find the worktrees and branches whose work has landed, and delete them safely.',
+    fullHelpAlias: 'extended',
     commands: {
-      status: phase(statusSpec(), 'status', (v, targets, ctx) =>
-        runStatus(v, targets, ctx, deps, status),
-      ),
-      plan: phase(planSpec(), 'plan', (v, targets, ctx) => runPlan(v, targets, ctx, deps, status)),
-      clean: phase(cleanSpec(), 'clean', (v, targets, ctx) =>
-        runClean(v, targets, ctx, deps, status),
-      ),
-      cache: phase(cacheSpec(), 'cache', (v, positionals, ctx) => runCache(v, positionals, ctx)),
+      status: phase(statusSpec(), (v, targets, ctx) => runStatus(v, targets, ctx, deps, status)),
+      plan: phase(planSpec(), (v, targets, ctx) => runPlan(v, targets, ctx, deps, status)),
+      clean: phase(cleanSpec(), (v, targets, ctx) => runClean(v, targets, ctx, deps, status)),
+      cache: phase(cacheSpec(), (v, positionals, ctx) => runCache(v, positionals, ctx)),
     },
   })
-}
-
-/**
- * `<phase> --help --extended` as `help <phase> --full`. The app answers
- * `--help` before a phase parses its flags, and the full reference is the
- * phase's long description. Anything else is returned as it is.
- */
-function extendedHelp(argv: readonly string[]): readonly string[] {
-  const [word] = argv
-  if (word === undefined || !PHASE_WORDS.includes(word)) return argv
-  const end = argv.indexOf('--')
-  const head = end === -1 ? argv : argv.slice(0, end)
-  if (!head.includes('--extended') || !(head.includes('--help') || head.includes('-h'))) {
-    return argv
-  }
-  return ['help', word, '--full', ...(head.includes('--json') ? ['--json'] : [])]
 }
 
 /** `main(argv, ctx)`: resolves to an exit code, never exits. */
@@ -1204,7 +1162,7 @@ export async function main(
     return EXIT.usage
   }
   try {
-    return await createApp(deps, status).run(extendedHelp(argv), c)
+    return await createApp(deps, status).run(argv, c)
   } finally {
     status.clear()
   }
