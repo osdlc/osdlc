@@ -135,7 +135,7 @@ export interface LandingEvidence {
   pr?: PrEvidence
   /** The work is on the default branch: by ancestry, an exact-head merged PR, or a patch match. Absent on a row not judged. */
   merged?: boolean
-  /** Commits not on the default branch; null when they could not be counted. */
+  /** Commits not on the default branch, counted against `landedAgainst`; null when they could not be counted. */
   uniqueCommits?: number | null
   /** Set when the work landed under other commit ids. */
   landing?: 'patch-equivalent'

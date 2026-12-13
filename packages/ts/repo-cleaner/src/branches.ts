@@ -265,7 +265,10 @@ function classifyLocalBranch(opts: {
   const unmerged = !landed && !isAncestor && !landingConfirmed(patch)
   evidence.merged = mergedFact({ landed, ancestor: isAncestor, patchLanded })
   if (!landed && !isAncestor) {
-    evidence.uniqueCommits = git.at(repo.root).aheadBehind(repo.mainBranch, sha).ahead
+    // Against the ref the row is judged against, not a local default branch
+    // that may be stale or absent. Unknown (null) when `compareRef` is missing.
+    const counted = git.at(repo.root).try.aheadBehind(compareRef, sha)
+    evidence.uniqueCommits = counted.ok ? counted.value.ahead : null
   }
   const risks = branchRisks(unmerged, pr)
   const commands = [localDeleteCommand(name, sha)]

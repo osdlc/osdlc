@@ -1021,6 +1021,46 @@ describe('ancestry against the remote default branch', () => {
     expect(branch?.verdict).toBe('review')
     expect(branch?.evidence.ancestorOfRemoteMain).toBeNull()
     expect(branch?.notes[0]).toContain('was not found')
+    // Nothing to count against; the local `main` is not the measure.
+    expect(branch?.evidence.uniqueCommits).toBeNull()
+    expect(branch?.risks).toEqual(['abandon-unmerged'])
+  })
+
+  test('a clone with no local main counts unique commits against origin/main (#1303)', () => {
+    const { checkout } = makeOriginAndCheckout({ parent })
+    git(['checkout', '-q', '-b', 'feature', 'main'], checkout.dir)
+    commit(checkout.dir, 'feature: one')
+    commit(checkout.dir, 'feature: two')
+    // The primary checkout is on another branch, and `main` exists only as `origin/main`.
+    git(['checkout', '-q', '-b', 'current', 'origin/main'], checkout.dir)
+    git(['branch', '-q', '-D', 'main'], checkout.dir)
+    const swept = sweepOne(checkout.dir, { cwd: checkout.dir })
+    expect(swept.error).toBeNull()
+    expect(swept.repo?.mainBranch).toBe('main')
+    const feature = rowsOf(swept.rows, 'branch').get('feature')
+    expect(feature?.verdict).toBe('review')
+    expect(feature?.evidence.landedAgainst).toBe('origin/main')
+    expect(feature?.evidence.uniqueCommits).toBe(2)
+  })
+
+  test('a local main behind origin/main does not inflate the count (#1303)', () => {
+    const { origin, checkout } = makeOriginAndCheckout({ parent })
+    git(['checkout', '-q', '--detach'], origin.dir)
+    // origin/main moves on by one commit the local main never takes.
+    git(['checkout', '-q', '-b', 'upstream-work', 'main'], checkout.dir)
+    commit(checkout.dir, 'upstream: landed')
+    git(['push', '-q', 'origin', 'upstream-work:main'], checkout.dir)
+    // A branch with one commit of its own, on top of origin/main.
+    git(['checkout', '-q', '-b', 'feature', 'origin/main'], checkout.dir)
+    commit(checkout.dir, 'feature: work')
+    git(['checkout', '-q', 'main'], checkout.dir)
+    git(['branch', '-q', '-D', 'upstream-work'], checkout.dir)
+    const swept = sweepOne(checkout.dir, { cwd: checkout.dir })
+    const feature = rowsOf(swept.rows, 'branch').get('feature')
+    expect(feature?.verdict).toBe('review')
+    expect(feature?.evidence.landedAgainst).toBe('origin/main')
+    // Against the stale local main it would read 2.
+    expect(feature?.evidence.uniqueCommits).toBe(1)
   })
 
   test('a slashed default branch name is read whole', () => {
