@@ -18,7 +18,7 @@ import { IDENTITY, makeBareAndWorker } from '@osdlc/typed-git/testing'
 
 import { sh } from './helpers.ts'
 import { parseAge, pickedByAge } from '../src/approval.ts'
-import { check } from '../src/clean.ts'
+import { check, run as runClean } from '../src/clean.ts'
 import { main, type MainDeps } from '../src/cli.ts'
 import { plan, type Plan } from '../src/plan.ts'
 import type { Receipt, Step } from '../src/receipt.ts'
@@ -207,6 +207,41 @@ describe('--pick-review-older-than', () => {
     const res = run(['clean', '--plan', path, ...PICK, '--dry-run'], fx.root)
     expect(res.code).toBe(1)
     expect(res.err).toContain('make a new plan')
+    // A row spared or picked by name is not considered, so its date is not needed.
+    const spared = run(
+      [
+        'clean',
+        '--plan',
+        path,
+        ...PICK,
+        '--spare',
+        'old-a',
+        '--spare',
+        'old-b',
+        '--spare',
+        'new-c',
+      ],
+      fx.root,
+    )
+    expect(spared.err).not.toContain('make a new plan')
+    expect(
+      run(
+        [
+          'clean',
+          '--plan',
+          path,
+          ...PICK,
+          '--pick',
+          'old-a',
+          '--spare',
+          'old-b',
+          '--spare',
+          'new-c',
+          '--dry-run',
+        ],
+        fx.root,
+      ).code,
+    ).toBe(0)
   })
 
   test('refused combinations', () => {
@@ -214,6 +249,12 @@ describe('--pick-review-older-than', () => {
     const bad = run(['clean', '--pick-review-older-than', '30', '--dry-run'], fx.root)
     expect(bad.code).toBe(2)
     expect(bad.err).toContain('bad duration')
+    // Too long to be a date: refused, never read as "every review branch".
+    for (const huge of ['99999999999d', `${'9'.repeat(400)}d`]) {
+      const res = run(['clean', '--pick-review-older-than', huge, '--dry-run'], fx.root)
+      expect(res.code).toBe(2)
+      expect(res.err).toContain('at most 100 years')
+    }
     const i = run(['clean', '-i', ...PICK], fx.root, { checklist: () => [] })
     expect(i.code).toBe(2)
     const wt = run(['clean', '--worktrees', ...PICK, '--dry-run'], fx.root)
@@ -227,9 +268,29 @@ describe('the library', () => {
     expect(parseAge('12h')).toBe(12 * 3_600_000)
     expect(parseAge('30d')).toBe(30 * DAY)
     expect(parseAge('2w')).toBe(14 * DAY)
-    for (const bad of ['0d', '30', 'd', '1.5d', '30m', '-1d']) {
+    expect(parseAge('030d')).toBe(30 * DAY)
+    expect(parseAge('36500d')).toBe(36_500 * DAY)
+    for (const bad of ['0d', '000d', '30', 'd', '1.5d', '30m', '-1d', '36501d', '9999999999w']) {
       expect(() => parseAge(bad)).toThrow('bad duration')
     }
+  })
+
+  test('an invalid cutoff is refused, not read as picking every review branch', () => {
+    const fx = buildFixture()
+    const p = plan(sweep([fx.root], { cwd: fx.root }))
+    expect(() => pickedByAge(p, new Date(Number.NaN))).toThrow('not a valid date')
+    expect(() => check(p, { pickReviewBefore: new Date('bad') }, { cwd: fx.root })).toThrow(
+      'not a valid date',
+    )
+  })
+
+  test('a resolved approval without aged is read as none', () => {
+    const fx = buildFixture()
+    const p = plan(sweep([fx.root], { cwd: fx.root }))
+    const preview = check(p, {}, { cwd: fx.root })
+    const { aged: _, ...approval } = preview.approval
+    expect(renderPreview({ ...preview, approval })).toContain('branch:merged')
+    expect(runClean({ ...preview, approval }, { cwd: fx.root }).status).toBe('complete')
   })
 
   test('a row picked by age that the re-check no longer judges review is dropped', () => {
@@ -257,6 +318,6 @@ describe('the library', () => {
       { pick: ['old-a'], pickReviewBefore: new Date(Date.now() - 30 * DAY) },
       { cwd: fx.root },
     )
-    expect(preview.approval.aged.map((r) => r.id)).toEqual(['branch:old-b'])
+    expect(preview.approval.aged!.map((r) => r.id)).toEqual(['branch:old-b'])
   })
 })

@@ -275,18 +275,15 @@ interface Rechecked {
 function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Rechecked {
   const chosen = new Set([...(approval.select ?? []), ...approval.pick].map(keyOf))
   const mustDelete = (s: Resolved): boolean => !chosen.has(keyOf(s))
-  const byAge = new Set(approval.aged.map(keyOf))
+  const aged = approval.aged ?? []
+  const byAge = new Set(aged.map(keyOf))
   const spared = new Set([...approval.spare, ...approval.spareMatched].map(keyOf))
   // By default every row that could run: a plan also holds the blocked and
   // structural rows, so a pick of one can be skipped with its reason.
   const base: Resolved[] =
     approval.select ??
     plan.repos.flatMap((r) => r.rows.filter(runnable).map((row) => ({ repo: r.root, id: row.id })))
-  const selected = uniq([
-    ...base,
-    ...approval.pick,
-    ...approval.aged.map((a) => ({ repo: a.repo, id: a.id })),
-  ]).filter((s) => !spared.has(keyOf(s)))
+  const selected = uniq([...base, ...approval.pick, ...aged]).filter((s) => !spared.has(keyOf(s)))
   const all = [...selected, ...approval.spare]
   const plannedRows = new Map(
     plan.repos.flatMap((r) => r.rows.map((row) => [keyOf({ repo: r.root, id: row.id }), row])),
@@ -1298,7 +1295,9 @@ export function run(preview: Preview, opts: RunOptions = {}): Receipt {
   const approval: ResolvedApproval = {
     select: null,
     pick: shown.filter((s) => named.has(keyOf(s))),
-    aged: preview.approval.aged.filter((a) => shownKeys.has(keyOf(a)) && !named.has(keyOf(a))),
+    aged: (preview.approval.aged ?? []).filter(
+      (a) => shownKeys.has(keyOf(a)) && !named.has(keyOf(a)),
+    ),
     spare: preview.approval.spare,
     spareMatched: uniq([...preview.approval.spareMatched, ...unshown]),
     allow: preview.approval.allow.filter(

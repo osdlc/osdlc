@@ -574,7 +574,8 @@ the branch on the remote as a backup.
 **`--pick-review-older-than <duration>`** picks every `review` local branch
 whose last commit is older than the duration, so a long tail of old
 unfinished branches need not be named one by one. The duration is a whole
-number and `h`, `d` or `w`: `12h`, `30d`, `6w`.
+number, 1 or more, and `h`, `d` or `w`: `12h`, `30d`, `6w`. It is at most 100
+years (`36500d`); a longer one is refused.
 
 - It picks local branches only. A worktree, a remote branch, and a `keep` or
   `blocked` row are never picked by age; name them with `--pick`. A branch
@@ -585,8 +586,12 @@ number and `h`, `d` or `w`: `12h`, `30d`, `6w`.
 - `--spare` leaves a row out of the pick.
 - With `--archive`, the work of each picked row is pushed to an archive branch
   before it is deleted.
-- With `--plan`, the age is read from the plan, which records each local
-  branch's last commit. A plan made before it did is refused; make a new one.
+- With `--plan`, the last commit is read from the plan, which records it for
+  each local branch. The age is measured from when `clean` runs, not from when
+  the plan was made, as without `--plan`: `30d` means 30 days old now. The
+  preview shows what that picks and asks first. A plan made before it recorded
+  the date is refused; make a new one. A row spared or picked by name needs no
+  date.
 - A row picked by age runs only while the re-check still judges it `review`.
 
 ### Rows, verdicts and risks

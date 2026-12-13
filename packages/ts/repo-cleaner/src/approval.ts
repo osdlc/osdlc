@@ -78,8 +78,9 @@ export interface ResolvedApproval {
   /**
    * Picked by `pickReviewBefore`, less the rows spared or picked by name. Each
    * runs only while the re-check still judges it `review` (or `delete`).
+   * Absent reads as none, so an approval built by hand need not list it.
    */
-  aged: PickedByAge[]
+  aged?: PickedByAge[] | undefined
   /** Spared by name; a remote branch among them has its tip checked. */
   spare: Resolved[]
   /** Spared by a glob: left alone, nothing checked. */
@@ -328,40 +329,51 @@ export const uniq = (rows: Resolved[]): Resolved[] => [
 
 const AGE_UNITS: Record<string, number> = { h: 3_600_000, d: 86_400_000, w: 604_800_000 }
 
+/** The longest duration `parseAge` takes: 100 years. */
+export const MAX_AGE_MS = 36_500 * 86_400_000
+
 /**
  * A duration such as `12h`, `30d` or `6w` (hours, days, weeks), in
- * milliseconds. A whole number, 1 or more.
+ * milliseconds. A whole number, 1 or more, and at most 100 years.
  *
  * @throws RepoCleanerError (`bad-input`)
  */
 export function parseAge(text: string): number {
-  const m = /^([0-9]+)([hdw])$/.exec(text)
-  if (m === null || Number(m[1]) < 1) {
-    throw new RepoCleanerError(
-      'bad-input',
-      `bad duration ${JSON.stringify(text)}: expected a whole number, 1 or more, and h, d or w (30d)`,
-    )
+  const bad = (why: string): never => {
+    throw new RepoCleanerError('bad-input', `bad duration ${JSON.stringify(text)}: ${why}`)
   }
-  return Number(m[1]) * AGE_UNITS[m[2]!]!
+  const m = /^(0*[1-9][0-9]*)([hdw])$/.exec(text)
+  if (m === null) return bad('expected a whole number, 1 or more, and h, d or w (30d)')
+  const ms = Number(m[1]) * AGE_UNITS[m[2]!]!
+  return ms <= MAX_AGE_MS ? ms : bad('at most 100 years (36500d)')
 }
 
 /**
  * The plan rows `before` picks by age: every local branch judged `review`
- * whose last commit is before it. Only a local branch records when its last
- * commit was made, and a `review` branch has no open pull request and is
- * checked out nowhere; a branch with an open pull request is left out all the
- * same.
+ * whose last commit is before it, less the rows `leftOut` names by
+ * {@link keyOf}. Only local branch rows record a last commit. A branch with
+ * an open pull request is judged `keep`; it is checked for here as well, so a
+ * host's `annotate` that made one `review` does not get it picked.
  *
- * @throws RepoCleanerError (`bad-plan`) for a plan that records no commit
- *   dates: one made by a repo-cleaner without them.
+ * @throws RepoCleanerError (`bad-input`) for an invalid `before`, and
+ *   (`bad-plan`) for a plan that records no commit date for a row it would
+ *   consider: one made by a repo-cleaner without them.
  */
-export function pickedByAge(plan: Plan, before: Date): PickedByAge[] {
+export function pickedByAge(
+  plan: Plan,
+  before: Date,
+  leftOut: ReadonlySet<string> = new Set(),
+): PickedByAge[] {
   const cutoff = before.getTime()
+  if (Number.isNaN(cutoff)) {
+    throw new RepoCleanerError('bad-input', 'pickReviewBefore is not a valid date')
+  }
   return plan.repos.flatMap((repo) =>
     repo.rows.flatMap((row) => {
       if (row.verdict !== 'review' || row.action === null) return []
       if (parseRowId(row.id)?.kind !== 'branch') return []
       if (row.fingerprint['prState'] === 'OPEN') return []
+      if (leftOut.has(keyOf({ repo: repo.root, id: row.id }))) return []
       if (row.lastCommit === undefined) {
         throw new RepoCleanerError(
           'bad-plan',
@@ -400,9 +412,7 @@ export function resolveApproval(plan: Plan, approval: Approval, cwd: string): Re
   const aged =
     approval.pickReviewBefore === undefined
       ? []
-      : pickedByAge(plan, approval.pickReviewBefore).filter(
-          (r) => !spared.has(keyOf(r)) && !picked.has(keyOf(r)),
-        )
+      : pickedByAge(plan, approval.pickReviewBefore, new Set([...spared, ...picked]))
   const allow = (approval.allow ?? []).map((a) => {
     const { risk, row } = typeof a === 'string' ? { risk: a, row: undefined } : a
     if (row === undefined) return { risk, row: null }

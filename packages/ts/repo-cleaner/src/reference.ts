@@ -87,10 +87,10 @@ const CLEAN = `repo-cleaner clean [target...]
                           row is skipped. Repeatable.
   --pick-review-older-than <duration>
                           Also run every review local branch whose last commit is
-                          older than this: 12h, 30d, 6w. Risks still need --allow,
-                          --spare leaves a row out, and --archive archives each
-                          first. Worktrees and remote branches are never picked
-                          by age.
+                          older than this, measured from now: 12h, 30d, 6w (at
+                          most 100 years). Risks still need --allow, --spare
+                          leaves a row out, and --archive archives each first.
+                          Worktrees and remote branches are never picked by age.
   --spare <row|glob>      Leave this row, or every row the glob matches, alone. A
                           glob matches row names, and a remote branch's name
                           without its remote; * stays within a /, ** does not. A

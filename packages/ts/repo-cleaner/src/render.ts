@@ -9,6 +9,7 @@
 
 import { ansiColors, paint, stripControls } from '@osdlc/ux'
 
+import { keyOf } from './approval.ts'
 import type { Preview } from './clean.ts'
 import type { Dropped, Receipt, Step } from './receipt.ts'
 import {
@@ -23,6 +24,7 @@ import {
   type Kind,
   type RepoSweep,
   type Row,
+  type RowId,
   type Sweep,
 } from './types.ts'
 import { formatBytes } from './size.ts'
@@ -553,10 +555,9 @@ export function renderPreview(
   style: Style = PLAIN,
 ): string {
   const repos = [...new Set([...p.steps.map((s) => s.repo), ...p.dropped.map((d) => d.repo)])]
-  // Why a row picked by age is here: its last commit.
-  const aged = new Map((p.approval?.aged ?? []).map((a) => [`${a.repo}\0${a.id}`, a.lastCommit]))
-  const byAge = (repo: string, row: string): string[] => {
-    const at = aged.get(`${repo}\0${row}`)
+  const agedLastCommit = new Map((p.approval?.aged ?? []).map((a) => [keyOf(a), a.lastCommit]))
+  const byAge = (repo: string, row: RowId): string[] => {
+    const at = agedLastCommit.get(keyOf({ repo, id: row }))
     return at === undefined
       ? []
       : [`          ${style.muted(`picked by age: last commit ${stripControls(at)}`)}`]

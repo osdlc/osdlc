@@ -931,7 +931,7 @@ function runClean(
   const showPreview = (): void => {
     if (v.format === 'json') {
       ctx.io.stdout(
-        `${JSON.stringify({ dryRun: v.dryRun, summary: summarizeRun(preview), steps: preview.steps, dropped: preview.dropped, unusedAllows: preview.unusedAllows, pickedByAge: preview.approval.aged, notes: preview.notes }, null, 2)}\n`,
+        `${JSON.stringify({ dryRun: v.dryRun, summary: summarizeRun(preview), steps: preview.steps, dropped: preview.dropped, unusedAllows: preview.unusedAllows, pickedByAge: preview.approval.aged ?? [], notes: preview.notes }, null, 2)}\n`,
       )
     } else {
       ctx.io.stdout(renderPreview(preview, style))
