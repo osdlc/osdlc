@@ -721,6 +721,15 @@ not resolve, and the row carries `abandon-unmerged`. Untracked files are counted
 even where `status.showUntrackedFiles=no` would hide them: the sweep runs `git
 status --untracked-files=normal`, since `git worktree remove` deletes them.
 
+A worktree whose branch has an open pull request is `keep`, `open PR #N`,
+even when it holds work: the work is in flight, not left behind, so it stays
+out of the `review` pile. Its notes name the dirty files and the commits
+ahead, and its risks are the same as a `review` row's plus
+`confirm-open-pr`, so `clean` removes it only when it is picked and every
+one of them is allowed: `--pick ../wt-topic --allow discard-changes` skips
+it as `not-allowed (needs confirm-open-pr)`. A blocker still makes it
+`blocked`.
+
 A clean worktree whose HEAD is merged by ancestry alone, with no merged PR
 or patch match, needs one more sign, because a worktree that `git worktree
 add -b` just made from the default branch is merged that way too, and

@@ -97,6 +97,12 @@ export function workPhrase(w: HeldWork): string {
   return said === '' ? work : `${said}; ${work}`
 }
 
+/** The first five of `items` joined with `sep`, and how many more there are. */
+function listed(items: readonly string[], sep = ', '): string {
+  const shown = items.slice(0, 5).join(sep)
+  return items.length > 5 ? `${shown}${sep}and ${items.length - 5} more` : shown
+}
+
 /**
  * `head` as a commit, or null when git names none: no HEAD, or the all-zero
  * id `git worktree list` gives a worktree whose branch was deleted.
@@ -623,19 +629,41 @@ function classifyWorktree(opts: {
     })
   }
 
+  const held: HeldWork = {
+    dirtyFiles: dirtyFiles.length,
+    submoduleDirtyFiles: submoduleDirty,
+    dirtySubmodules: submodules.dirty.map((s) => s.path),
+    ahead: unpushed.length,
+    unresolved,
+    against: evidence.compareAgainst ?? landedOn,
+    submoduleWork: submoduleWorkText,
+  }
+
+  // An open PR keeps its worktree whatever it holds, as it keeps its branch:
+  // the work is in flight, not left behind. Its risks still name what removing
+  // it would lose, so a pick has to allow each, and the notes say what it holds.
+  if (pr?.state === 'OPEN' && (dirty || unlanded || submoduleWork)) {
+    return row({
+      verdict: 'keep',
+      action: 'remove',
+      why: `open PR #${pr.number}`,
+      commands: removes,
+      risks,
+      notes: [
+        `Worktree ${path} has open PR #${pr.number}, and holds ${workPhrase(held)}.`,
+        ...(dirtyFiles.length > 0
+          ? [`Uncommitted: ${listed(dirtyFiles.map((line) => `\`${line.slice(3)}\``))}.`]
+          : []),
+        ...(unpushed.length > 0 ? [`Ahead of ${held.against}: ${listed(unpushed, '; ')}.`] : []),
+      ],
+    })
+  }
+
   if (dirty || unlanded || submoduleWork) {
     return row({
       verdict: 'review',
       action: 'remove',
-      why: workPhrase({
-        dirtyFiles: dirtyFiles.length,
-        submoduleDirtyFiles: submoduleDirty,
-        dirtySubmodules: submodules.dirty.map((s) => s.path),
-        ahead: unpushed.length,
-        unresolved,
-        against: evidence.compareAgainst ?? landedOn,
-        submoduleWork: submoduleWorkText,
-      }),
+      why: workPhrase(held),
       commands: removes,
       risks,
       notes: [
