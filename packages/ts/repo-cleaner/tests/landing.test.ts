@@ -15,13 +15,7 @@ import { Git } from '@osdlc/typed-git'
 import { IDENTITY, makeOriginAndCheckout } from '@osdlc/typed-git/testing'
 
 import { check } from '../src/clean.ts'
-import {
-  assessLanding,
-  assessSubjects,
-  genericSubject,
-  patchEquivalent,
-  type Onto,
-} from '../src/landing.ts'
+import { assessLanding, genericSubject, patchEquivalent, type Onto } from '../src/landing.ts'
 import { plan } from '../src/plan.ts'
 import { sweep as sweepTargets, type SweepOptions } from '../src/sweep.ts'
 import { landedFor, refOf, type Kind, type RepoSweep, type Row } from '../src/types.ts'
@@ -40,10 +34,15 @@ afterAll(() => {
   for (const dir of roots) rmSync(dir, { recursive: true, force: true })
 }, HOOK_TIMEOUT_MS)
 
-/** Branch `name` off `main` with one commit per `[file, content]`; returns the shas, oldest first. */
-function branchOff(dir: string, name: string, files: Array<[string, string]>): string[] {
+/**
+ * Branch `name` off `main` with one commit per `[file, content, subject?]`;
+ * returns the shas, oldest first. The subject defaults to `<name>: <file>`.
+ */
+function branchOff(dir: string, name: string, files: Array<[string, string, string?]>): string[] {
   sh(dir, ['checkout', '-q', '-b', name, 'main'])
-  const shas = files.map(([file, content]) => commitFile(dir, file, content, `${name}: ${file}`))
+  const shas = files.map(([file, content, subject]) =>
+    commitFile(dir, file, content, subject ?? `${name}: ${file}`),
+  )
   sh(dir, ['checkout', '-q', 'main'])
   return shas
 }
@@ -756,11 +755,12 @@ describe('the probe is isolated from local git configuration', () => {
     commitFile(dir, 'main.txt', 'main moved on\n', 'main: moves on')
     const repo = onto(dir)
     const git = new Git(dir, { env: { ...IDENTITY } })
-    expect(assessLanding(repo, 'feat', git)).toEqual({ check: null, unmatched: [] })
+    const unlanded = { check: null, unmatched: [], subjects: { matched: 0, total: 1 } }
+    expect(assessLanding(repo, 'feat', git)).toMatchObject(unlanded)
     // Make `feat`'s commit read as main's tip: with replacements honoured, its
     // tree and parents would be main's and it would look merged.
     sh(dir, ['replace', '--force', sh(dir, ['rev-parse', 'feat']), sh(dir, ['rev-parse', 'main'])])
-    expect(assessLanding(repo, 'feat', git)).toEqual({ check: null, unmatched: [] })
+    expect(assessLanding(repo, 'feat', git)).toMatchObject(unlanded)
   })
 
   test('commit signing set in the configuration is not run and no ref appears', () => {
@@ -882,14 +882,6 @@ describe('matched by subject when the patches changed', () => {
     ['docs.txt', 'docs\n', 'Document the parser options'],
   ]
 
-  /** Branch `feat` with `work`, one commit each; returns the shas, oldest first. */
-  function feat(dir: string, work: Array<[string, string, string]>): string[] {
-    sh(dir, ['checkout', '-q', '-b', 'feat', 'main'])
-    const shas = work.map(([file, content, subject]) => commitFile(dir, file, content, subject))
-    sh(dir, ['checkout', '-q', 'main'])
-    return shas
-  }
-
   /** Commit `content` to `file` on the current branch with `sha`'s message and author: a commit whose patch changed. */
   function landEdited(dir: string, sha: string, file: string, content: string): void {
     writeFileSync(join(dir, file), content)
@@ -904,7 +896,7 @@ describe('matched by subject when the patches changed', () => {
   function rebasedWithConflict(prefix: string): string {
     const dir = fresh(prefix)
     commitFile(dir, 'shared.txt', 'base\n', 'Start the shared notes file')
-    const shas = feat(dir, WORK)
+    const shas = branchOff(dir, 'feat', WORK)
     commitFile(dir, 'shared.txt', 'main side\n', 'Rewrite the shared notes file')
     sh(dir, ['cherry-pick', shas[0]!])
     landEdited(dir, shas[1]!, 'shared.txt', 'main side\nbranch side\n')
@@ -919,12 +911,71 @@ describe('matched by subject when the patches changed', () => {
     expect(item.why).toContain('subjects')
     expect(needsGrant(item)).toBe(true)
     expect(item.evidence.landing).toBeUndefined()
-    expect(item.evidence.subjectsLanded).toEqual({ matched: 3, total: 3, unmatched: [] })
+    expect(item.evidence.subjectsLanded).toEqual({
+      matched: 3,
+      total: 3,
+      unmatched: [],
+      changesPresent: true,
+    })
+  })
+
+  test('a new commit that only shares a subject with one on main stays review', () => {
+    for (const [file, subject] of [
+      ['lock.txt', 'Update the lockfile'],
+      ['version.txt', 'Bump version to 1.4'],
+    ] as const) {
+      const dir = fresh('landing-subjects-same-name')
+      commitFile(dir, file, 'one\n', 'Start the tracked file')
+      branchOff(dir, 'feat', [[file, 'three\n', subject]])
+      commitFile(dir, file, 'two\n', subject)
+      const item = branchRow(dir, 'feat')
+      expect(item.verdict, subject).toBe('review')
+      expect(item.evidence.subjectsLanded).toEqual({
+        matched: 1,
+        total: 1,
+        unmatched: [],
+        changesPresent: false,
+      })
+      expect(item.notes.join(' ')).toContain('some of its changes are not')
+    }
+  })
+
+  test('a branch line that the conflict resolution dropped keeps the branch for review', () => {
+    const dir = fresh('landing-subjects-dropped')
+    commitFile(dir, 'shared.txt', 'base\n', 'Start the shared notes file')
+    const shas = branchOff(dir, 'feat', WORK)
+    commitFile(dir, 'shared.txt', 'main side\n', 'Rewrite the shared notes file')
+    sh(dir, ['cherry-pick', shas[0]!])
+    landEdited(dir, shas[1]!, 'shared.txt', 'main side only\n')
+    sh(dir, ['cherry-pick', shas[2]!])
+    const item = branchRow(dir, 'feat')
+    expect(item.verdict).toBe('review')
+    expect(item.evidence.subjectsLanded).toMatchObject({ matched: 3, changesPresent: false })
+  })
+
+  test('the mailmap makes two addresses of one person one author', () => {
+    const dir = fresh('landing-subjects-mailmap')
+    const [sha] = branchOff(dir, 'feat', [WORK[0]!])
+    writeFileSync(join(dir, 'parser.txt'), 'parse, edited\n')
+    sh(dir, ['add', '-A'])
+    sh(dir, [
+      'commit',
+      '-q',
+      '--author',
+      'Old Name <old@example.com>',
+      '-m',
+      sh(dir, ['log', '-1', '--format=%s', sha!]),
+    ])
+    const author = sh(dir, ['log', '-1', '--format=%an <%ae>', sha!])
+    writeFileSync(join(dir, '.mailmap'), `${author} Old Name <old@example.com>\n`)
+    sh(dir, ['add', '.mailmap'])
+    sh(dir, ['commit', '-q', '-m', 'Add a mailmap for old addresses'])
+    expect(branchRow(dir, 'feat').evidence.subjectsLanded).toMatchObject({ matched: 1, total: 1 })
   })
 
   test('a commit whose subject is not on main keeps the branch for review, and is named', () => {
     const dir = fresh('landing-subjects-partial')
-    const shas = feat(dir, [
+    const shas = branchOff(dir, 'feat', [
       ...WORK.slice(0, 2),
       ['cli.txt', 'cli\n', 'Wire the parser into the CLI'],
     ])
@@ -943,7 +994,7 @@ describe('matched by subject when the patches changed', () => {
 
   test('a wip commit never counts as matched', () => {
     const dir = fresh('landing-subjects-wip')
-    const [sha] = feat(dir, [['a.txt', 'a\n', 'wip: the parser module, half done']])
+    const [sha] = branchOff(dir, 'feat', [['a.txt', 'a\n', 'wip: the parser module, half done']])
     landEdited(dir, sha!, 'a.txt', 'a, edited\n')
     const item = branchRow(dir, 'feat')
     expect(item.verdict).toBe('review')
@@ -952,7 +1003,7 @@ describe('matched by subject when the patches changed', () => {
 
   test('the same subject by another author does not match', () => {
     const dir = fresh('landing-subjects-author')
-    feat(dir, [WORK[0]!])
+    branchOff(dir, 'feat', [WORK[0]!])
     writeFileSync(join(dir, 'parser.txt'), 'parse, by someone else\n')
     sh(dir, ['add', '-A'])
     sh(dir, ['commit', '-q', '--author', 'Other <other@example.com>', '-m', WORK[0]![2]])
@@ -961,13 +1012,13 @@ describe('matched by subject when the patches changed', () => {
 
   test('one landed commit matches one commit of the branch, not two', () => {
     const dir = fresh('landing-subjects-twice')
-    const shas = feat(dir, [
+    const shas = branchOff(dir, 'feat', [
       ['a.txt', 'a\n', 'Tune the retry delays again'],
       ['b.txt', 'b\n', 'Tune the retry delays again'],
     ])
     landEdited(dir, shas[0]!, 'a.txt', 'a, edited\n')
-    const subjects = assessSubjects(onto(dir), 'feat', new Git(dir))
-    expect(subjects).toMatchObject({ matched: 1, total: 2 })
+    const landing = assessLanding(onto(dir), 'feat', new Git(dir))
+    expect(landing).toMatchObject({ check: null, subjects: { matched: 1, total: 2 } })
   })
 
   test('generic subjects never match', () => {
@@ -979,16 +1030,19 @@ describe('matched by subject when the patches changed', () => {
       'amend! Add the parser module',
       "Merge branch 'main' into feat",
       'Fix typo',
+      'Fix #12 crash',
       'feat: a.txt',
     ]) {
       expect(genericSubject(subject), subject).toBe(true)
     }
-    expect(genericSubject('Add the parser module')).toBe(false)
+    for (const subject of ['Add the parser module', 'Merge-sort the results by date']) {
+      expect(genericSubject(subject), subject).toBe(false)
+    }
   })
 
   test('a branch the patch checks settle is judged as before, without the subject check', () => {
     const dir = fresh('landing-subjects-patch')
-    feat(dir, WORK)
+    branchOff(dir, 'feat', WORK)
     commitFile(dir, 'main.txt', 'main moved on\n', 'Move main along a little')
     rebaseMerge(dir, 'feat')
     const item = branchRow(dir, 'feat')

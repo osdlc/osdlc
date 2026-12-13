@@ -868,9 +868,9 @@ with them, so they keep needing `--allow abandon-unmerged`.
 
 A commit rebased with a conflict resolved, or cherry-picked and then edited,
 has a new patch id, so the patch checks miss it. When no patch check passes,
-the sweep compares each commit on a local branch or a worktree's branch with
-the default branch's commits since their merge base, by subject and author.
-Remote branches are not compared this way.
+the sweep compares each commit of the branch with the default branch's
+commits since their merge base, by subject and author. Authors are read
+through the repository's `.mailmap`.
 
 The result is in `evidence.subjectsLanded`:
 
@@ -878,19 +878,31 @@ The result is in `evidence.subjectsLanded`:
 { "matched": 2, "total": 3, "unmatched": ["4f1c2ab Wire the parser into the CLI"] }
 ```
 
-- Every commit matches: the row is `delete` with `abandon-unmerged`, and its
-  reason says the subjects matched but not the patch. A clean worktree is
-  removable the same way. `clean` skips these rows unless you pass
-  `--allow abandon-unmerged`.
-- Some commits match: the row stays `review`, and a note gives the counts
-  and the commits that did not match (up to ten).
+A subject is not content. So when every subject matches, the sweep also reads
+the files the branch changed: each line the branch adds must be in the default
+branch's copy of the file, and each line it removes must be gone from it.
+Where a line sits is not compared, so a conflict resolved by keeping both
+sides passes. A file that is not text must be the same on both. The outcome
+is `changesPresent`.
 
-A subject is not content, so these never match: a merge commit, a subject
-that starts with `wip`, `fixup!`, `squash!`, `amend!` or `Merge`, and a
-subject of fewer than three words. Each commit on the default branch matches
-one commit of the branch at most. A branch the patch checks settle is judged
-by them alone. Squash merges are not covered here: their subject is the pull
-request's title.
+- Every subject matches and `changesPresent` is `true`: a local branch is
+  `delete` with `abandon-unmerged`, and its reason says the subjects matched
+  but not the patch. A clean worktree is removable the same way, even with
+  unpushed commits. `clean` skips these rows unless you pass
+  `--allow abandon-unmerged`.
+- Every subject matches but `changesPresent` is `false`, as when a new commit
+  shares the subject `Update the lockfile` with one on the default branch: the
+  row stays `review`, with a note.
+- Some subjects match: the row stays `review`, and a note gives the counts and
+  the commits that did not match.
+
+These never match: a merge commit, a subject that starts with `wip`, `fixup!`,
+`squash!`, `amend!` or `Merge `, and a subject of fewer than three words (a
+word has a letter in it, so `Fix #12 crash` has two). Each commit on the
+default branch matches one commit of the branch at most. A branch the patch
+checks settle is judged by them alone. A remote branch records the evidence,
+but its verdict does not change. Squash merges are not covered here: their
+subject is the pull request's title.
 
 ### Locks and running processes
 

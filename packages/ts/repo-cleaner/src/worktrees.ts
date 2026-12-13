@@ -17,13 +17,12 @@ import { gapSentence, mergedFact, recordPr } from './branches.ts'
 import {
   confirmationNote,
   judgeLanding,
-  judgeSubjects,
   landingConfirmed,
+  landingNotes,
   recordLanding,
   subjectsAllLanded,
+  subjectsOf,
   subjectsReason,
-  subjectsSentence,
-  unmatchedSentence,
   type Landing,
 } from './landing.ts'
 import {
@@ -493,13 +492,8 @@ function classifyWorktree(opts: {
       : judgeLanding({ root: repo.root, ref: landedOn }, head, pr, gap, git)
   if (patch !== null) recordLanding(evidence, patch)
   const patchLanded = patch !== null && patch.check !== null
-  // No patch check passed: a rebase that resolved a conflict keeps the subjects.
-  const subjects =
-    head === null ? null : judgeSubjects({ root: repo.root, ref: landedOn }, head, patch, git)
-  if (subjects !== null) evidence.subjectsLanded = subjects
-  // Every commit matched by subject: removable, but only with abandon-unmerged.
+  const subjects = subjectsOf(patch)
   const subjectsLanded = subjectsAllLanded(subjects)
-  const subjectsNote = subjectsSentence(subjects, landedOn)
   let unlanded =
     (unpushed.length > 0 || evidence.aheadUnknown === true) && !landed && !landingConfirmed(patch)
   if (onDisk && head !== null) {
@@ -635,7 +629,11 @@ function classifyWorktree(opts: {
     })
   }
 
-  if (dirty || (unlanded && !subjectsLanded) || submoduleWork) {
+  // A full subject match is not landed work: a clean worktree with unpushed
+  // commits is removed right below, with abandon-unmerged, before any other
+  // delete can give it a reason that leaves the commits out.
+  const bySubjects = unlanded && subjectsLanded && pr?.state !== 'OPEN'
+  if (dirty || (unlanded && !bySubjects) || submoduleWork) {
     return row({
       verdict: 'review',
       action: 'remove',
@@ -663,12 +661,7 @@ function classifyWorktree(opts: {
               `Its commits are patch-equivalent to commits on ${landedOn} (${patch.check}), but ${confirmationNote(patch)}.`,
             ]
           : []),
-        ...(subjectsLanded
-          ? [
-              `Every commit's subject and author are on ${landedOn} (${subjects.total} of ${subjects.total}), but not its patch.`,
-            ]
-          : []),
-        ...(subjectsNote !== null ? [subjectsNote] : []),
+        ...landingNotes(patch, landedOn),
         ...(remoteNote !== null ? [remoteNote] : []),
         ...(unresolved === undefined
           ? []
@@ -682,8 +675,14 @@ function classifyWorktree(opts: {
     })
   }
 
-  const deletes = (why: string): WorktreeRow =>
-    row({ verdict: 'delete', action: 'remove', why, commands: removes, risks })
+  const deletes = (why: string, rowRisks = risks): WorktreeRow =>
+    row({ verdict: 'delete', action: 'remove', why, commands: removes, risks: rowRisks })
+  const deletesBySubjects = (): WorktreeRow =>
+    deletes(
+      `clean; ${subjectsReason(subjects!, landedOn)}${forced}`,
+      risksFor({ ...riskFlags, 'abandon-unmerged': true }),
+    )
+  if (bySubjects) return deletesBySubjects()
 
   if (pr && landed) return deletes(`clean; PR #${pr.number} merged${forced}`)
   if (patchLanded) {
@@ -720,23 +719,13 @@ function classifyWorktree(opts: {
     )
   }
 
-  if (subjectsLanded) {
-    return row({
-      verdict: 'delete',
-      action: 'remove',
-      why: `clean; ${subjectsReason(subjects, landedOn)}${forced}`,
-      commands: removes,
-      risks: risksFor({ ...riskFlags, 'abandon-unmerged': true }),
-    })
-  }
+  if (subjectsLanded) return deletesBySubjects()
 
   const notes = [`Worktree \`${path}\` is clean.`]
   if (branch) notes.push(`Branch: \`${branch}\`.`)
   notes.push(pr ? `PR #${pr.number} is ${pr.state}.` : 'No associated PR.')
   if (pr && gap) notes.push(gapSentence(pr, gap, against))
-  const unmatched = patch === null ? null : unmatchedSentence(patch, landedOn)
-  if (unmatched !== null) notes.push(unmatched)
-  if (subjectsNote !== null) notes.push(subjectsNote)
+  notes.push(...landingNotes(patch, landedOn))
   if (remoteNote !== null) notes.push(remoteNote)
   return row({
     verdict: 'review',

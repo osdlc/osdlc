@@ -16,12 +16,12 @@ import { forceWithLeaseArg, type Git } from '@osdlc/typed-git'
 import {
   confirmationNote,
   judgeLanding,
-  judgeSubjects,
   landingConfirmed,
+  landingNotes,
   recordLanding,
   subjectsAllLanded,
+  subjectsOf,
   subjectsReason,
-  subjectsSentence,
   unmatchedSentence,
   type Landing,
 } from './landing.ts'
@@ -266,9 +266,7 @@ function classifyLocalBranch(opts: {
   const patch: Landing | null = landed || isAncestor ? null : judgeLanding(onto, sha, pr, gap, git)
   if (patch !== null) recordLanding(evidence, patch)
   const patchLanded = patch !== null && patch.check !== null
-  // No patch check passed: a rebase that resolved a conflict keeps the subjects.
-  const subjects = judgeSubjects(onto, sha, patch, git)
-  if (subjects !== null) evidence.subjectsLanded = subjects
+  const subjects = subjectsOf(patch)
   const unmerged = !landed && !isAncestor && !landingConfirmed(patch)
   evidence.merged = mergedFact({ landed, ancestor: isAncestor, patchLanded })
   if (!landed && !isAncestor) {
@@ -301,10 +299,7 @@ function classifyLocalBranch(opts: {
     pr ? `Associated PR #${pr.number} is ${pr.state} (${pr.url}).` : noPrSentence(repo.provider),
   )
   if (pr && gap) notes.push(gapSentence(pr, gap, against))
-  const unmatched = patch === null ? null : unmatchedSentence(patch, compareRef)
-  if (unmatched !== null) notes.push(unmatched)
-  const partly = subjectsSentence(subjects, compareRef)
-  if (partly !== null) notes.push(partly)
+  notes.push(...landingNotes(patch, compareRef))
   notes.push(`Last commit: ${lastCommit} (${sha}).`)
   return row({
     verdict: 'review',

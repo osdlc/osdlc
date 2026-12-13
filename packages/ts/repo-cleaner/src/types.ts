@@ -145,10 +145,7 @@ export interface LandingEvidence {
   landingContentConfirmed?: boolean
   /** Commits of a partly landed branch that have no patch-equivalent commit. */
   unmatchedCommits?: string[]
-  /**
-   * The weaker check by commit subject and author, run only when no patch
-   * check passed and the branch has commits of its own.
-   */
+  /** The weaker check by commit subject and author, run only when no patch check passed. */
   subjectsLanded?: SubjectsLanded
 }
 
@@ -158,8 +155,13 @@ export interface SubjectsLanded {
   matched: number
   /** Commits on the branch that are not on the default branch. */
   total: number
-  /** The commits that did not match, as `<short sha> <subject>`, at most ten. */
+  /** The commits that did not match, as `<short sha> <subject>`; capped, so `total - matched` is the full count. */
   unmatched: string[]
+  /**
+   * Set when every commit matched: true when each line the branch adds or
+   * removes is the same on the default branch, so the match is not by subject alone.
+   */
+  changesPresent?: boolean
 }
 
 /** How a branch shows it was worked on, for a worktree merged by ancestry alone. */
