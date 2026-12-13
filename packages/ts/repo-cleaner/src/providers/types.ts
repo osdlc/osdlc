@@ -80,10 +80,10 @@ export interface PrProvider {
    */
   listPrs(root: string, target: ForgeTarget, branch?: string): PRInfo[] | PrListing | null
   /**
-   * The project path the forge gives `target`'s repository now, following a
-   * rename (`acme/old-name` answers `acme/new-name`); null when it cannot
-   * say. Optional: a provider without it leaves a sweep keying duplicate
+   * The host and project path the forge gives `target`'s repository now,
+   * following a rename (`acme/old-name` answers `acme/new-name`); null when
+   * it cannot say. A provider without it leaves a sweep keying duplicate
    * checkouts by the remote URL's slug.
    */
-  canonicalName?(root: string, target: ForgeTarget): string | null
+  canonicalName?(root: string, target: ForgeTarget): ForgeTarget | null
 }

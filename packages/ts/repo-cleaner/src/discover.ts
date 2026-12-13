@@ -194,13 +194,15 @@ export function discoverRepo(
  * its old name is known for a checkout of the renamed one. `names` holds the
  * answers by provider and slug, so a sweep across many checkouts asks once
  * per distinct slug. A remote with no slug, no provider, or a provider that is
- * not signed in or cannot say keeps `canonical: null`.
+ * not signed in or cannot say keeps `canonical: null`; `unanswered` names the
+ * slugs a provider was asked about and could not say.
  */
 export function withCanonicalNames(
   info: RepoInfo,
   all: Record<ProviderName, PrProvider>,
   names: Map<string, string | null>,
-): RepoInfo {
+): { info: RepoInfo; unanswered: string[] } {
+  const unanswered = new Set<string>()
   const canonicalOf = (remote: RepoInfo['remotes'][number]): string | null => {
     const status = remote.provider
     if (remote.slug === null || status === null || !status.authenticated) return null
@@ -209,16 +211,14 @@ export function withCanonicalNames(
     const key = `${status.name}\0${remote.slug}`
     if (!names.has(key)) {
       const name = provider.canonicalName(info.root, status)
-      // In the slug's form: `host/owner/name` off github.com.
-      const host = status.host
-      names.set(
-        key,
-        name === null ? null : host === null || host === 'github.com' ? name : `${host}/${name}`,
-      )
+      names.set(key, name?.project == null ? null : slugAt(name.host, name.project))
     }
-    return names.get(key)!
+    const name = names.get(key)!
+    if (name === null) unanswered.add(remote.slug)
+    return name
   }
-  return { ...info, remotes: info.remotes.map((r) => ({ ...r, canonical: canonicalOf(r) })) }
+  const remotes = info.remotes.map((r) => ({ ...r, canonical: canonicalOf(r) }))
+  return { info: { ...info, remotes }, unanswered: [...unanswered] }
 }
 
 /**
@@ -327,6 +327,10 @@ function remoteSlugOf(url: string | null): string | null {
   if (url === null) return null
   const remote = parseRemoteRepo(url)
   if (remote === null) return null
-  const slug = `${remote.owner}/${remote.repo}`
-  return remote.host === 'github.com' ? slug : `${remote.host}/${slug}`
+  return slugAt(remote.host, `${remote.owner}/${remote.repo}`)
+}
+
+/** `path` as a slug: bare on github.com, `host/path` on any other host. */
+function slugAt(host: string | null, path: string): string {
+  return host === null || host === 'github.com' ? path : `${host}/${path}`
 }

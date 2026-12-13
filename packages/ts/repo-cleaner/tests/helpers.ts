@@ -61,9 +61,9 @@ export interface CannedPr {
  * fork. `byRepo` and `forks` answer per repository, keyed `owner/name`: a
  * `pr list --repo <owner/name>` lists `byRepo`'s rows for it, and `api
  * repos/<owner/name>` reports `forks`' parent for it; a repository in neither
- * falls back to `prs` and `fork`. `repo view <owner/name>` answers the
- * repository's name, or the one `renamed` maps it to. `calls` records every
- * argv.
+ * falls back to `prs` and `fork`. `api repos/<owner/name>` reports the
+ * repository's `full_name` and `html_url` under its name, or the one
+ * `renamed` maps it to. `calls` records every argv.
  */
 export function cannedGh(
   prs: CannedPr[],
@@ -82,7 +82,7 @@ export function cannedGh(
     byRepo?: Record<string, CannedPr[]>
     /** `api repos/<owner/name>` reports this parent instead of `fork`. */
     forks?: Record<string, string>
-    /** `repo view <owner/name>` answers the new name of a renamed repository. */
+    /** `api repos/<owner/name>` answers with the new name of a renamed repository. */
     renamed?: Record<string, string>
   } = {},
 ): CommandRunner & { calls: string[][] } {
@@ -124,19 +124,24 @@ export function cannedGh(
         const wanted = listed.filter((r) => state !== 'open' || r.state === 'OPEN')
         return ok(JSON.stringify(wanted.slice(0, limit)))
       }
-      if (argv[0] === 'repo' && argv[1] === 'view' && !argv[2]!.startsWith('-')) {
-        const named = project(argv[2])!
-        return ok(JSON.stringify({ nameWithOwner: opts.renamed?.[named] ?? named }))
-      }
       if (argv[0] === 'api') {
         if (opts.apiFails === true) return fail('HTTP 403: rate limit')
         if (opts.forkWithoutParent === true) return ok('{"fork":true}')
         const endpoint = argv.find((a) => a.startsWith('repos/'))
-        const parent = opts.forks?.[endpoint?.slice('repos/'.length) ?? ''] ?? opts.fork
+        const named = endpoint?.slice('repos/'.length) ?? ''
+        const parent = opts.forks?.[named] ?? opts.fork
+        const fullName = opts.renamed?.[named] ?? named
+        const host = argv.includes('--hostname')
+          ? argv[argv.indexOf('--hostname') + 1]
+          : 'github.com'
         return ok(
-          JSON.stringify(
-            parent === undefined ? { fork: false } : { fork: true, parent: { full_name: parent } },
-          ),
+          JSON.stringify({
+            full_name: fullName,
+            html_url: `https://${host}/${fullName}`,
+            ...(parent === undefined
+              ? { fork: false }
+              : { fork: true, parent: { full_name: parent } }),
+          }),
         )
       }
       return { exitCode: 1, stdout: '', stderr: 'not canned' }

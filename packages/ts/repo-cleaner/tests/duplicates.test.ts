@@ -32,7 +32,7 @@ interface Checkouts {
   bare: string
   /** Each checkout's root, by the name it was given. */
   roots: Record<string, string>
-  /** Real git, except that `remote get-url origin` reports each checkout's GitHub URL. */
+  /** Real git, except that `remote get-url <name>` reports each remote's GitHub URL. */
   git: CommandRunner
   /** How many fetches ran, by checkout root. */
   fetches: Map<string, number>
@@ -41,10 +41,14 @@ interface Checkouts {
 /**
  * One bare repository holding `main`, `merged` (merged into `main`) and
  * `feature` (not merged), cloned once per entry of `slugs`. Each clone's
- * `origin` reports the GitHub repository its entry names. A clone named in
- * `failFetch` cannot fetch.
+ * `origin` reports the GitHub repository its entry names; an entry that maps
+ * remote names to repositories adds the others as remotes of the same bare
+ * repository. A clone named in `failFetch` cannot fetch.
  */
-function checkouts(slugs: Record<string, string>, failFetch: string[] = []): Checkouts {
+function checkouts(
+  slugs: Record<string, string | Record<string, string>>,
+  failFetch: string[] = [],
+): Checkouts {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'rc-dups-')))
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
   const bare = join(dir, 'remote.git')
@@ -68,11 +72,15 @@ function checkouts(slugs: Record<string, string>, failFetch: string[] = []): Che
   mkdirSync(parent)
   const roots: Record<string, string> = {}
   const urls = new Map<string, string>()
-  for (const [name, slug] of Object.entries(slugs)) {
+  for (const [name, spec] of Object.entries(slugs)) {
     const root = join(parent, name)
     sh(parent, ['clone', '-q', bare, root])
     roots[name] = root
-    urls.set(root, `https://github.com/${slug}.git\n`)
+    const remotes = typeof spec === 'string' ? { origin: spec } : spec
+    for (const [remote, slug] of Object.entries(remotes)) {
+      if (remote !== 'origin') sh(root, ['remote', 'add', remote, bare])
+      urls.set(`${root}\0${remote}`, `https://github.com/${slug}.git\n`)
+    }
   }
   const failing = new Set(failFetch.map((name) => roots[name]!))
   const fetches = new Map<string, number>()
@@ -80,10 +88,9 @@ function checkouts(slugs: Record<string, string>, failFetch: string[] = []): Che
   const git: CommandRunner = {
     run(argv, opts) {
       const at = opts?.cwd ?? ''
-      if (getUrlOf(argv) === 'origin' && urls.has(at)) {
-        return { exitCode: 0, stdout: urls.get(at)!, stderr: '' }
-      }
-      if (argv.includes('fetch') && urls.has(at)) {
+      const url = urls.get(`${at}\0${getUrlOf(argv)}`)
+      if (url !== undefined) return { exitCode: 0, stdout: url, stderr: '' }
+      if (argv.includes('fetch') && Object.values(roots).includes(at)) {
         fetches.set(at, (fetches.get(at) ?? 0) + 1)
         if (failing.has(at)) return { exitCode: 1, stdout: '', stderr: 'fatal: unreachable' }
       }
@@ -116,13 +123,49 @@ describe('a renamed repository', () => {
     expect(renderText(swept)).toContain(
       'Duplicate checkouts\n  acme/new-name (renamed from acme/old-name)\n',
     )
-    // One lookup per distinct slug, not per checkout.
-    const views = gh.calls.filter((c) => c[0] === 'repo' && c[1] === 'view')
-    expect(views.map((c) => c[2]).sort()).toEqual([
-      'github.com/acme/new-name',
-      'github.com/acme/old-name',
+    // The name comes from the call the fork probe makes anyway: one per
+    // checkout that lists PRs, none added for the name.
+    const asked = gh.calls
+      .filter((c) => c[0] === 'api')
+      .map((c) => c.find((a) => a.startsWith('repos/')))
+    expect(asked.sort()).toEqual([
+      'repos/acme/new-name',
+      'repos/acme/old-name',
+      'repos/acme/old-name',
     ])
     expect(byRoot(swept, fx.roots['a']!)?.repo?.remotes[0]?.canonical).toBe('acme/new-name')
+  })
+
+  test('names that differ only in case are one repository, with no renamedFrom', () => {
+    const fx = checkouts({ a: 'Acme/App', b: 'acme/app' })
+    const swept = sweep([fx.parent], {
+      cwd: fx.parent,
+      git: fx.git,
+      remotes: [''],
+      provider: 'none',
+    })
+    expect(swept.duplicates).toEqual([{ slug: 'Acme/App', roots: [fx.roots['a'], fx.roots['b']] }])
+    expect(remoteRows(byRoot(swept, fx.roots['b']!))).toEqual([])
+  })
+
+  test('a lookup that fails is noted, and the URL name is the key', () => {
+    const fx = checkouts({ a: 'acme/old-name', b: 'acme/new-name' })
+    const gh = cannedGh([], { renamed, apiFails: true })
+    const swept = sweep([fx.parent], { cwd: fx.parent, git: fx.git, gh, remotes: [''] })
+    expect(swept.duplicates).toEqual([])
+    expect(byRoot(swept, fx.roots['a']!)?.notes).toContain(
+      'The provider did not give the current name of acme/old-name, so its checkouts are matched by the name in the remote URL.',
+    )
+  })
+
+  test('without remote rows, or with one checkout and one remote, no name is asked', () => {
+    const fx = checkouts({ a: 'acme/old-name', b: 'acme/new-name' })
+    const gh = cannedGh([], { renamed })
+    const local = sweep([fx.parent], { cwd: fx.parent, git: fx.git, gh })
+    expect(local.repos.map((r) => r.repo?.remotes[0]?.canonical)).toEqual([null, null])
+    expect(gh.calls).toEqual([])
+    const one = sweep([fx.roots['a']!], { cwd: fx.parent, git: fx.git, gh, remotes: [''] })
+    expect(one.repos[0]?.repo?.remotes[0]?.canonical).toBeNull()
   })
 
   test('a provider that is signed out keys by slug', () => {
@@ -130,7 +173,7 @@ describe('a renamed repository', () => {
     const gh = cannedGh([], { renamed, authenticated: false })
     const swept = sweep([fx.parent], { cwd: fx.parent, git: fx.git, gh, remotes: [''] })
     expect(swept.duplicates).toEqual([])
-    expect(gh.calls.filter((c) => c[0] === 'repo')).toEqual([])
+    expect(gh.calls.filter((c) => c[0] === 'api')).toEqual([])
   })
 
   test('--provider none keys by slug, as before', () => {
@@ -175,6 +218,23 @@ describe('remote branches judged once per repository', () => {
     // Its plan judges no remote, so a re-check does not judge them there either.
     const p = plan(swept)
     expect(p.repos.find((r) => r.root === fx.roots['b'])?.remotes).toEqual([])
+  })
+
+  test('two remotes of one checkout that name one repository are judged once', () => {
+    const fx = checkouts({ a: { origin: 'acme/old-name', renamed: 'acme/new-name' } })
+    const swept = sweep([fx.roots['a']!], {
+      cwd: fx.parent,
+      git: fx.git,
+      gh: cannedGh([], { renamed }),
+      remotes: ['*'],
+    })
+    const a = swept.repos[0]
+    expect(a?.error).toBeNull()
+    expect(remoteRows(a).sort()).toEqual(['origin/feature', 'origin/main', 'origin/merged'])
+    expect(a?.notes).toContain(
+      "Remote branches of `renamed` are judged as `origin`'s: both name the same repository.",
+    )
+    expect(plan(swept).repos[0]?.remotes).toEqual(['origin'])
   })
 
   test('one name in two checkouts, without a provider, is judged once too', () => {

@@ -238,7 +238,7 @@ export interface RemoteEvidence extends LandingEvidence {
   branch: string
   remote: string
   sha: string
-  /** A local branch has the same name. */
+  /** A local branch has the same name, in the checkout that judged the row. */
   hasLocal: boolean
   ancestorOfRemoteMain?: boolean
 }
@@ -375,6 +375,19 @@ export interface RepoInfo {
 /** The remotes whose branches the sweep judges, in the order asked. */
 export function judgedRemotes(repo: RepoInfo): RemoteInfo[] {
   return repo.remotes.filter((r) => r.judged)
+}
+
+/** The default remote's {@link RemoteInfo.canonical}; null without one. */
+export function canonicalOf(repo: RepoInfo): string | null {
+  return repo.remotes.find((r) => r.name === repo.remote)?.canonical ?? null
+}
+
+/**
+ * The key two names of one repository share: `name` lower-cased, because
+ * GitHub and GitLab read `Acme/App` and `acme/app` as one repository.
+ */
+export function repositoryKey(name: string): string {
+  return name.toLowerCase()
 }
 
 /** A default branch a row's work can land on, and the remote it is on; null for the local default branch. */
@@ -534,7 +547,8 @@ export interface DuplicateCheckout {
   roots: string[]
   /**
    * The other names the checkouts' remotes use for it, sorted: the names it
-   * had before a rename. Absent when every remote names it as `slug` does.
+   * had before a rename. Absent when every remote names it as `slug` does,
+   * ignoring case.
    */
   renamedFrom?: string[]
 }
@@ -558,8 +572,9 @@ export interface Sweep {
 
 /**
  * Repositories shared by two or more of `repos`, roots sorted: keyed by
- * `canonical` where the provider gave one, else by `slug`. A slug that differs
- * from the key (in more than case) is a name from before a rename. A null
+ * `canonical` where the provider gave one, else by `slug`, ignoring case. The
+ * entry is named by the canonical name, else the first slug; a slug that
+ * differs from it in more than case is a name from before a rename. A null
  * entry or a repository with neither is left out.
  */
 export function findDuplicateCheckouts(
@@ -569,24 +584,28 @@ export function findDuplicateCheckouts(
     canonical?: string | null | undefined
   } | null)[],
 ): DuplicateCheckout[] {
-  const byKey = new Map<string, { roots: Set<string>; slugs: Set<string> }>()
+  const byKey = new Map<string, { name: string; roots: Set<string>; slugs: Set<string> }>()
   for (const repo of repos) {
-    const key = repo?.canonical ?? repo?.slug ?? null
-    if (repo == null || key === null) continue
-    const found = byKey.get(key) ?? { roots: new Set<string>(), slugs: new Set<string>() }
+    const name = repo?.canonical ?? repo?.slug ?? null
+    if (repo == null || name === null) continue
+    const key = repositoryKey(name)
+    const found = byKey.get(key) ?? { name, roots: new Set<string>(), slugs: new Set<string>() }
+    // A canonical name names the entry over a slug seen first.
+    if (repo.canonical != null) found.name = repo.canonical
     found.roots.add(repo.root)
-    if (repo.slug !== null && repo.slug.toLowerCase() !== key.toLowerCase()) {
-      found.slugs.add(repo.slug)
-    }
+    if (repo.slug !== null) found.slugs.add(repo.slug)
     byKey.set(key, found)
   }
-  return [...byKey]
-    .filter(([, { roots }]) => roots.size > 1)
-    .map(([slug, { roots, slugs }]) => ({
-      slug,
-      roots: [...roots].sort(),
-      ...(slugs.size === 0 ? {} : { renamedFrom: [...slugs].sort() }),
-    }))
+  return [...byKey.values()]
+    .filter(({ roots }) => roots.size > 1)
+    .map(({ name, roots, slugs }) => {
+      const renamedFrom = [...slugs].filter((s) => repositoryKey(s) !== repositoryKey(name))
+      return {
+        slug: name,
+        roots: [...roots].sort(),
+        ...(renamedFrom.length === 0 ? {} : { renamedFrom: renamedFrom.sort() }),
+      }
+    })
     .sort((a, b) => a.slug.localeCompare(b.slug))
 }
 

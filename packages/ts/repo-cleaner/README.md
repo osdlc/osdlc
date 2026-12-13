@@ -152,17 +152,19 @@ Duplicate checkouts
 ```
 
 Two main checkouts of one repository are listed first, under "Duplicate
-checkouts". A checkout is matched by its default remote's `owner/name`. With
-remote rows (`--remote`, `--all`) and the provider signed in, the provider is
-asked for each name's current one, once per distinct name (`gh repo view`), so
-a checkout whose remote still uses a repository's old name is matched with one
+checkouts". A checkout is matched by its default remote's `owner/name`,
+ignoring case. With remote rows (`--remote`, `--all`) and the provider signed
+in, the provider is asked for each name's current one, once per distinct name
+(`gh api repos/<owner>/<name>`, the call the PR listing makes anyway), so a
+checkout whose remote still uses a repository's old name is matched with one
 that uses the new name; `renamedFrom` in `--format json` lists the old names.
-Without remote rows, or with `--provider none`, the name in the remote URL is
-the key.
+A name the provider cannot give is noted, and that checkout is matched by the
+name in its URL. Without remote rows, or with `--provider none`, the name in
+the remote URL is the key.
 
 A repository's remote branches are judged once in a sweep, in the first of
-its checkouts by path. The others list no rows for that remote and say where
-they were judged:
+its checkouts by path, and by the first of its remotes there when two name
+it. The others list no rows for that remote and say where they were judged:
 
 ```text
 /Users/me/Developer/old-app  (acme/old-app, default main, origin)
@@ -171,7 +173,8 @@ they were judged:
 
 So the totals count each remote branch once, and `clean --all` over the same
 directory deletes each once. Those checkouts still fetch the remote when their
-local rows are judged against it.
+local rows are judged against it. A remote row's `hasLocal` says whether the
+checkout that judged it has a local branch of that name.
 
 **"Which worktrees take the most disk?"**
 
@@ -1390,9 +1393,10 @@ with no PR found needs `confirm-open-pr` to delete, as after a failed listing.
 
 The GitHub provider names the repository the sweep judges (`--repo`), not the
 one `gh` would pick from the checkout's remotes, which prefers `upstream` over
-`origin`. It also gives a repository's current name (`gh repo view --json
-nameWithOwner`), which follows a rename; a sweep keys duplicate checkouts by
-it. GitLab does not yet, so its checkouts are keyed by the name in the URL.
+`origin`. The `gh api repos/<owner>/<name>` call that reads a repository's
+fork status also gives its current name and host, which follow a rename; a
+sweep keys duplicate checkouts by them. GitLab does not yet, so its checkouts
+are keyed by the name in the URL.
 
 With `--remote`, `--provider auto` (the default) reads the remote's host: a
 remote that names no host (a local path or `file://`) gets no provider, since

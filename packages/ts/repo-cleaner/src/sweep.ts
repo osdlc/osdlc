@@ -28,12 +28,15 @@ import { sweptWith } from './scope.ts'
 import {
   RepoCleanerError,
   judgedRemotes,
+  canonicalOf,
+  repositoryKey,
   countRows,
   emptyScan,
   reclaimableOf,
   findDuplicateCheckouts,
   type Kind,
   type PRInfo,
+  type RemoteInfo,
   type RepoInfo,
   type Reclaimable,
   type RepoSweep,
@@ -193,7 +196,7 @@ export function sweep(targets: readonly string[], opts: SweepOptions = {}): Swee
     )
   }
   const of = resolution.repos.length
-  const shared: SweepShared = { names: new Map(), judgedIn: new Map() }
+  const shared: SweepShared = { checkouts: of, names: new Map(), judgedIn: new Map() }
   const repos = [
     ...failed,
     // In path order, so the first checkout of a repository judges its remote branches.
@@ -211,9 +214,12 @@ export function sweep(targets: readonly string[], opts: SweepOptions = {}): Swee
         shared,
       })
       // A checkout that failed judged nothing: the next one judges its remotes.
-      if (swept.error !== null && swept.repo != null) {
-        for (const [key, at] of shared.judgedIn) {
-          if (at === swept.repo.root) shared.judgedIn.delete(key)
+      if (swept.error === null && swept.repo != null) {
+        for (const r of judgedRemotes(swept.repo)) {
+          const key = judgedKey(r)
+          if (key !== null && !shared.judgedIn.has(key)) {
+            shared.judgedIn.set(key, { root: swept.repo.root, remote: r.name })
+          }
         }
       }
       return swept
@@ -224,15 +230,7 @@ export function sweep(targets: readonly string[], opts: SweepOptions = {}): Swee
     unresolved: resolution.unresolved,
     scan: resolution.scan,
     duplicates: findDuplicateCheckouts(
-      repos.map((s) =>
-        s.repo == null
-          ? null
-          : {
-              root: s.repo.root,
-              slug: s.repo.slug,
-              canonical: s.repo.remotes.find((r) => r.name === s.repo!.remote)?.canonical ?? null,
-            },
-      ),
+      repos.map(({ repo }) => repo && { ...repo, canonical: canonicalOf(repo) }),
     ),
     counts: countRows(repos.flatMap((s) => s.rows)),
     reclaimableBytes: opts.sizes === true ? sumReclaimable(repos) : null,
@@ -318,15 +316,20 @@ function errorSweep(path: string, err: unknown): RepoSweep {
   }
 }
 
-/**
- * What one sweep's repositories share: each slug's canonical name, asked once,
- * and the checkout that judges each repository's remote branches.
- */
+/** What one sweep's repositories share. */
 interface SweepShared {
+  /** How many checkouts the sweep reads. */
+  checkouts: number
   /** Canonical names by provider and slug; see {@link withCanonicalNames}. */
   names: Map<string, string | null>
-  /** The root judging each remote repository's branches, by its canonical name, else its slug. */
-  judgedIn: Map<string, string>
+  /** The checkout and remote judging each remote repository's branches, by {@link judgedKey}. */
+  judgedIn: Map<string, { root: string; remote: string }>
+}
+
+/** The key a remote's repository is judged once by: its canonical name, else its slug; null for neither. */
+function judgedKey(remote: RemoteInfo): string | null {
+  const name = remote.canonical ?? remote.slug
+  return name === null ? null : repositoryKey(name)
 }
 
 /** What {@link sweepRepo} takes: a sweep's options, already resolved. */
@@ -359,8 +362,8 @@ interface RepoSweepOptions extends Runners {
   onProgress?: ((progress: SweepProgress) => void) | undefined
   position?: { index: number; of: number } | undefined
   /**
-   * Set by {@link sweep}: ask each remote's canonical name, and leave a remote
-   * repository another checkout already judges to that checkout.
+   * Set by {@link sweep}: with remote rows, ask each remote's canonical name,
+   * and leave a remote repository another remote already judges to that one.
    */
   shared?: SweepShared | undefined
 }
@@ -429,17 +432,28 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
   const cwd = only === undefined ? opts.cwd : repo.root
 
   let toFetch = fetchSet(repo, opts.fetch)
-  // Remotes whose repository an earlier checkout in this sweep judges, with
-  // that checkout's root: their branches are listed and counted there only.
-  const elsewhere = new Map<string, string>()
-  if (opts.shared !== undefined) {
-    repo = withCanonicalNames(repo, known, opts.shared.names)
+  // Remotes whose repository another remote judges, in an earlier checkout of
+  // this sweep or earlier in this one: their branches are listed and counted
+  // there only.
+  const elsewhere = new Map<string, { root: string; remote: string }>()
+  const unanswered: string[] = []
+  if (opts.shared !== undefined && kinds.has('remote')) {
+    // Canonical names are asked only for remote rows, and only where there is
+    // something to match: another checkout, or another judged remote here.
+    if (opts.shared.checkouts > 1 || judgedRemotes(repo).length > 1) {
+      const named = withCanonicalNames(repo, known, opts.shared.names)
+      repo = named.info
+      unanswered.push(...named.unanswered)
+    }
+    const here = new Map<string, string>()
     for (const r of judgedRemotes(repo)) {
-      const key = r.canonical ?? r.slug
+      const key = judgedKey(r)
       if (key === null) continue
       const first = opts.shared.judgedIn.get(key)
-      if (first === undefined) opts.shared.judgedIn.set(key, repo.root)
-      else if (first !== repo.root) elsewhere.set(r.name, first)
+      const mine = here.get(key)
+      if (first !== undefined) elsewhere.set(r.name, first)
+      else if (mine !== undefined) elsewhere.set(r.name, { root: repo.root, remote: mine })
+      else here.set(key, r.name)
     }
   }
   if (elsewhere.size > 0) {
@@ -456,10 +470,12 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
             : r,
         ),
     }
-    // Fetched only where local rows are judged against it.
+    // What the remotes still judged need, and the default remote and the
+    // `against` remote where local rows are judged against them.
     const local = kinds.has('worktree') || kinds.has('branch')
+    const needed = new Set(fetchSet(repo, opts.fetch))
     toFetch = toFetch.filter(
-      (name) => !elsewhere.has(name) || name === against || (name === remote && local),
+      (name) => needed.has(name) || (local && (name === remote || name === against)),
     )
   }
   if (toFetch.length > 0) {
@@ -503,7 +519,14 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
   const notes: string[] = []
   for (const [name, first] of elsewhere) {
     notes.push(
-      `Remote branches of \`${name}\` are judged in ${first}, a checkout of the same repository.`,
+      first.root === repo.root
+        ? `Remote branches of \`${name}\` are judged as \`${first.remote}\`'s: both name the same repository.`
+        : `Remote branches of \`${name}\` are judged in ${first.root}, a checkout of the same repository.`,
+    )
+  }
+  for (const slug of unanswered) {
+    notes.push(
+      `The provider did not give the current name of ${slug}, so its checkouts are matched by the name in the remote URL.`,
     )
   }
   if (
