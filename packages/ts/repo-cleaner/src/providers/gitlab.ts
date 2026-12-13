@@ -97,6 +97,35 @@ function succeeded(result: CommandResult): boolean {
 export function gitlabProvider(glab: CommandRunner): PrProvider {
   const run = (root: string, argv: string[]): CommandResult => glab.run(argv, { cwd: root })
   const hostArgs = (host: string | null): string[] => (host === null ? [] : ['--hostname', host])
+  /**
+   * `glab api <path>` read as a list, or a throw that says why: `glab`'s own
+   * error, an answer cut short, or one that is not a list. `what` names the
+   * answer (`page 2`). A failure whose output matches `none` is an empty list.
+   */
+  const apiList = (
+    root: string,
+    host: string | null,
+    path: string,
+    what: string,
+    none?: RegExp,
+  ): unknown[] => {
+    const result = run(root, ['api', ...hostArgs(host), path])
+    if (!succeeded(result)) {
+      const reason = stderrOrError(result)
+      if (none !== undefined && none.test(`${reason} ${result.stdout}`)) return []
+      // Not stdout: an answer cut short is half a JSON listing, not a reason.
+      throw new Error(
+        result.outputIncomplete === true
+          ? `${what} was cut short`
+          : reason || `glab exited ${String(result.exitCode)}`,
+      )
+    }
+    const listed = parseJsonResult(result)
+    if (!listed.ok || !Array.isArray(listed.value)) {
+      throw new Error(`${what} is not a merge request list`)
+    }
+    return listed.value
+  }
   return {
     name: 'gitlab',
     words: { tool: 'glab', noun: 'merge request', listing: 'glab api' },
@@ -118,26 +147,14 @@ export function gitlabProvider(glab: CommandRunner): PrProvider {
           sort: 'desc',
         })
         if (branch !== undefined) query.set('source_branch', branch)
-        const result = run(root, [
-          'api',
-          ...hostArgs(target.host),
-          `projects/${project}/merge_requests?${query.toString()}`,
-        ])
         // A failed, cut-short or unreadable page fails the listing: a missing
         // open MR would read as no MR.
-        if (!succeeded(result)) {
-          // Not stdout: a page cut short is half a JSON listing, not a reason.
-          throw new Error(
-            result.outputIncomplete === true
-              ? `page ${number} was cut short`
-              : stderrOrError(result) || `glab exited ${String(result.exitCode)}`,
-          )
-        }
-        const listed = parseJsonResult(result)
-        if (!listed.ok || !Array.isArray(listed.value)) {
-          throw new Error(`page ${number} is not a merge request list`)
-        }
-        return listed.value
+        return apiList(
+          root,
+          target.host,
+          `projects/${project}/merge_requests?${query.toString()}`,
+          `page ${number}`,
+        )
       }
       const prs: PRInfo[] = []
       /** Reads pages of `state` until one is short or `limit` is reached; true when it stopped at the limit. */
@@ -171,26 +188,15 @@ export function gitlabProvider(glab: CommandRunner): PrProvider {
     prsForCommit(root, target, sha) {
       if (target.project === null) throw new Error('the remote URL names no GitLab project')
       const project = encodeURIComponent(target.project)
-      const result = run(root, [
-        'api',
-        ...hostArgs(target.host),
+      const rows = apiList(
+        root,
+        target.host,
         `projects/${project}/repository/commits/${sha}/merge_requests?per_page=${PER_PAGE}`,
-      ])
-      const reason = stderrOrError(result)
-      // A commit GitLab does not have, such as one never pushed, has no merge requests.
-      if (!succeeded(result) && /Commit Not Found/i.test(`${reason} ${result.stdout}`)) return []
-      if (!succeeded(result)) {
-        throw new Error(
-          result.outputIncomplete === true
-            ? 'the answer was cut short'
-            : reason || `glab exited ${String(result.exitCode)}`,
-        )
-      }
-      const listed = parseJsonResult(result)
-      if (!listed.ok || !Array.isArray(listed.value)) {
-        throw new Error('the answer is not a merge request list')
-      }
-      return listed.value.flatMap((row) => {
+        'the answer',
+        // A commit GitLab does not have, such as one never pushed, has no merge requests.
+        /Commit Not Found/i,
+      )
+      return rows.flatMap((row) => {
         const pr = isMergeRequest(row) ? mergeRequestToPr(row) : null
         return pr === null ? [] : [pr]
       })

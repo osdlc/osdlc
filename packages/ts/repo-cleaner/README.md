@@ -731,13 +731,25 @@ PR #412 was found by the branch's upstream `origin/feature/x`, not its own name.
 ```
 
 The commit lookup is one call per row, so it is made only for a row that
-nothing else settled, which would be `review` without it, and for at most 50
-commits per repository. A repository past that cap has a note that says how
-many rows were not looked up. A lookup that fails leaves the row as it was,
-and the repository has a note. A PR found by commit is judged as any other: it
-is landing proof only when it merged into the default branch at the exact tip,
-and an open one keeps the branch. Remote branches use their name alone, which
-is already the PR's head.
+nothing else settled, which would be `review` without it, and that a PR could
+settle: not a worktree with uncommitted files or submodule work. It is made
+for at most 50 commits per repository, and a repository past that cap has a
+note that says how many rows were not looked up. The first lookup that fails
+stops the rest, since a rate limit or a network that is down would fail them
+all; the repository has a note with the reason and the count. A commit the
+forge does not have, such as one never pushed, has no PRs: GitHub answers it
+with a 422.
+
+Several PRs can hold one commit. A merged PR whose head is the tip comes
+first, even when an open PR stacked on the branch holds it too, since it shows
+the work landed. Then a PR whose head is the branch's name or its upstream's,
+then the most live (open, merged, closed). A PR found by commit is judged as
+any other: it is landing proof only when it merged into the default branch at
+the exact tip, and an open one keeps the branch. Remote branches use their
+name alone, which is already the PR's head.
+
+A `--branch` sweep lists only that branch's PRs, so an upstream with another
+name is listed on its own; when that listing fails, the repository has a note.
 
 Everything else is held back. A branch that is neither merged nor an ancestor
 is `review` with the reasons spelled out, not a guess. A worktree
@@ -986,7 +998,7 @@ a failed fetch costs the whole repository.
 | What failed | What you get |
 | --- | --- |
 | `gh pr list` / `glab api` (the PR listing) | Every row is judged on git evidence. Remote branches with no known PR need `--allow confirm-open-pr` to delete. One note on the repository. |
-| The PR lookup by tip commit (`gh api …/commits/<sha>/pulls`) | The row is judged as if no PR had been found for it. One note on the repository, with the count. Not asked when the listing failed. |
+| The PR lookup by tip commit (`gh api …/commits/<sha>/pulls`) | The row is judged as if no PR had been found for it, and no other row is looked up by commit. One note on the repository, with the reason and the count. Not asked when the listing failed. |
 | `gh` / `glab` not installed or not signed in | The provider is never asked, so this is treated like a failed listing: every row is judged on git evidence, remote branches with no known PR need `--allow confirm-open-pr` to delete, and a note on the repository says why. Pass `--provider none` if the remote has no pull requests, so there is nothing to check. |
 | `git ls-remote`, after a fetch that worked | Remote branches are read from the refs that fetch just wrote. A note on the repository and on each remote row. |
 | `git ls-remote`, in `clean`'s re-check of an `--offline` plan | The run is refused before anything runs. The refs on disk are what the re-check is there to replace, and `clean` does not delete on a remote it cannot ask. |

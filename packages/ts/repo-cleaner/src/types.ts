@@ -122,15 +122,17 @@ export interface PRInfo {
   url: string
 }
 
+/**
+ * How a row's PR was found: by the row's branch name, by its upstream's name
+ * (a branch pushed under another name), or by its tip commit.
+ */
+export type PrFoundBy = 'name' | 'upstream' | 'commit'
+
 /** A row's pull request, as evidence: the PR without its head branch, which the row names already. */
 export type PrEvidence = Omit<PRInfo, 'headRef'> & {
   /** For a merged PR: `exact-head` when it proves the tip landed, otherwise the gap. */
   proof?: 'exact-head' | PrEvidenceGap
-  /**
-   * How the PR was found: by the row's branch name, by its upstream's name
-   * (a branch pushed under another name), or by its tip commit.
-   */
-  foundBy?: 'name' | 'upstream' | 'commit'
+  foundBy?: PrFoundBy
 }
 
 /** Evidence every kind of row records about whether its work landed. */

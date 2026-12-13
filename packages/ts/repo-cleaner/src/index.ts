@@ -102,6 +102,7 @@ export {
   type LandedAgainst,
   type LandingEvidence,
   type PrEvidence,
+  type PrFoundBy,
   type RemoteEvidence,
   type RemoteInfo,
   type RemoteRow,

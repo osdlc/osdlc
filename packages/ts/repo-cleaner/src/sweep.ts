@@ -474,10 +474,10 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
       const note = name === '' ? null : providerNote(after, kinds, opts.provider)
       if (note !== null) notes.push(statuses.size > 1 ? `${name}: ${note}` : note)
     }
-    const localStatus = answered.get(repo.remote ?? '')?.status ?? null
-    // Local rows find their PR by name, upstream, then tip commit.
+    const localAnswer = answered.get(repo.remote ?? '')
+    const localStatus = localAnswer?.status ?? null
     const prs = prFinder({
-      prs: answered.get(repo.remote ?? '')?.prs ?? new Map<string, PRInfo>(),
+      prs: localAnswer?.prs ?? new Map<string, PRInfo>(),
       at: { root, provider: localStatus },
       provider: localStatus === null ? undefined : known[localStatus.name],
       narrowed: only,
@@ -486,7 +486,7 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
     })
     repo = {
       ...repo,
-      provider: answered.get(repo.remote ?? '')?.status ?? repo.provider,
+      provider: localStatus ?? repo.provider,
       remotes: repo.remotes.map((r) => ({
         ...r,
         provider: answered.get(r.name)?.status ?? r.provider,

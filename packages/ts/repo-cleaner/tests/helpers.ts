@@ -64,7 +64,8 @@ export interface CannedPr {
  * falls back to `prs` and `fork`. `api repos/<owner/name>/commits/<sha>/pulls`
  * answers `commits[sha]` as REST pull requests (none by default; a
  * cross-repository one with its head in `someone/fork`), or fails with
- * `commitError`. `calls` records every argv.
+ * `commitError` and HTTP `commitStatus` (404 by default); with `-i` the
+ * answer starts with its status line. `calls` records every argv.
  */
 export function cannedGh(
   prs: CannedPr[],
@@ -87,6 +88,8 @@ export function cannedGh(
     commits?: Record<string, CannedPr[]>
     /** `api …/commits/<sha>/pulls` fails with this message. */
     commitError?: string
+    /** The HTTP status of `commitError`. */
+    commitStatus?: number
   } = {},
 ): CommandRunner & { calls: string[][] } {
   const calls: string[][] = []
@@ -130,15 +133,20 @@ export function cannedGh(
       if (argv[0] === 'api') {
         const pulls = argv.find((a) => /^repos\/.+\/commits\/[0-9a-f]+\/pulls/.test(a))
         if (pulls !== undefined) {
+          const head = (status: number) =>
+            argv.includes('-i') ? `HTTP/2.0 ${status} X\r\n\r\n` : ''
           if (opts.commitError !== undefined) {
+            const status = opts.commitStatus ?? 404
             return {
               exitCode: 1,
-              stdout: JSON.stringify({ message: opts.commitError }),
-              stderr: '',
+              stdout: `${head(status)}${JSON.stringify({ message: opts.commitError })}`,
+              stderr: `gh: ${opts.commitError} (HTTP ${status})`,
             }
           }
           const sha = /\/commits\/([0-9a-f]+)\/pulls/.exec(pulls)![1]!
-          return ok(JSON.stringify(shape(opts.commits?.[sha] ?? []).map(restShape)))
+          return ok(
+            `${head(200)}${JSON.stringify(shape(opts.commits?.[sha] ?? []).map(restShape))}`,
+          )
         }
         if (opts.apiFails === true) return fail('HTTP 403: rate limit')
         if (opts.forkWithoutParent === true) return ok('{"fork":true}')

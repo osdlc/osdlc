@@ -4,11 +4,12 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { Gh } from '@osdlc/typed-gh'
+import { Git } from '@osdlc/typed-git'
 import { makeOriginAndCheckout } from '@osdlc/typed-git/testing'
 
 import { cannedGh, cannedGlab, git, type CannedPr } from './helpers.ts'
@@ -114,6 +115,12 @@ describe('finding a PR by upstream and by tip commit', () => {
     git(['worktree', 'add', '-q', '-b', 'wt-by-commit', worktree, 'main'], checkout)
     git(['commit', '-q', '--allow-empty', '-m', 'wt: work'], worktree)
     tips['wt-by-commit'] = git(['rev-parse', 'HEAD'], worktree)
+    // A dirty worktree, which no PR could settle.
+    const dirty = join(checkout, 'wt', 'dirty')
+    git(['worktree', 'add', '-q', '-b', 'wt-dirty', dirty, 'main'], checkout)
+    git(['commit', '-q', '--allow-empty', '-m', 'wt-dirty: work'], dirty)
+    tips['wt-dirty'] = git(['rev-parse', 'HEAD'], dirty)
+    writeFileSync(join(dirty, 'scratch.txt'), 'uncommitted\n', 'utf-8')
 
     const merged = (number: number, head: string, oid: string): CannedPr => ({
       number,
@@ -218,7 +225,7 @@ describe('finding a PR by upstream and by tip commit', () => {
     expect(row?.evidence.pr).toBeUndefined()
   })
 
-  test('only rows nothing else settled are looked up by commit, each once', () => {
+  test('only rows a PR could settle and nothing else did are looked up by commit, each once', () => {
     const asked = gh.calls
       .map((argv) => argv.find((a) => a.includes('/commits/')))
       .filter((a): a is string => a !== undefined)
@@ -235,6 +242,9 @@ describe('finding a PR by upstream and by tip commit', () => {
     ].map((name) => tips[name])
     expect([...asked].sort()).toEqual([...expected].sort())
     expect(rowOf(swept.rows, 'branch', 'nothing')?.verdict).toBe('review')
+    // A dirty worktree is left for review whatever its PR, so its HEAD is not asked about.
+    expect(rowOf(swept.rows, 'worktree', join(checkout, 'wt', 'dirty'))?.verdict).toBe('review')
+    expect(asked).not.toContain(tips['wt-dirty'])
     expect(swept.notes).toEqual([])
   })
 
@@ -262,28 +272,86 @@ describe('finding a PR by upstream and by tip commit', () => {
       limit: 2,
     })
     for (const name of ['by-commit', 'by-commit-open', 'nothing', 'elsewhere']) {
-      finder.byCommit(tips[name]!)
+      finder.byCommit(tips[name]!, name)
     }
     // A commit asked again costs nothing.
-    finder.byCommit(tips['by-commit']!)
+    finder.byCommit(tips['by-commit']!, 'by-commit')
     expect(capped.calls.filter((argv) => argv[0] === 'api')).toHaveLength(2)
     expect(finder.notes()).toEqual([
-      '2 rows were not looked up by tip commit: a repository gets at most 2 such lookups, so their PRs were looked up by branch name only.',
+      '2 rows were not looked up by tip commit, so their PRs were looked up by branch name only: a repository gets at most 2 such lookups.',
     ])
   })
 
-  test('a lookup that fails finds nothing, and the repository says so once', () => {
-    const failing = cannedGh([], { commitError: 'API rate limit exceeded' })
+  test('a lookup that fails stops the rest, and the repository says so once', () => {
+    const failing = cannedGh([], { commitError: 'API rate limit exceeded', commitStatus: 403 })
     const finder = prFinder({
       prs: new Map(),
       at: { root: checkout, provider: GITHUB },
       provider: githubProvider(new Gh(checkout, { runner: failing })),
     })
-    expect(finder.byCommit(tips['by-commit']!)).toBeUndefined()
-    expect(finder.byCommit(tips['nothing']!)).toBeUndefined()
+    expect(finder.byCommit(tips['by-commit']!, 'by-commit')).toBeUndefined()
+    expect(finder.byCommit(tips['nothing']!, 'nothing')).toBeUndefined()
+    expect(finder.byCommit(tips['elsewhere']!, 'elsewhere')).toBeUndefined()
+    expect(failing.calls.filter((argv) => argv[0] === 'api')).toHaveLength(1)
     expect(finder.notes()).toEqual([
-      'Looking up PRs by tip commit failed for 2 commits (API rate limit exceeded); those rows are judged without it.',
+      'Looking up PRs by tip commit failed (API rate limit exceeded), so the sweep stopped asking: 2 rows were not looked up by tip commit, so their PRs were looked up by branch name only.',
     ])
+  })
+
+  test("a merged PR at the tip outranks an open one stacked on it, then the row's own head", () => {
+    const tip = tips['nothing']!
+    const open = (number: number, head: string): CannedPr => ({
+      number,
+      state: 'OPEN',
+      headRefName: head,
+      headRefOid: 'e'.repeat(40),
+    })
+    const stacked = cannedGh([], {
+      commits: {
+        [tip]: [
+          open(31, 'stacked-on-it'),
+          { number: 30, state: 'MERGED', headRefName: 'pr-30', headRefOid: tip },
+          { number: 32, state: 'MERGED', headRefName: 'pr-32', headRefOid: 'd'.repeat(40) },
+        ],
+        [tips['elsewhere']!]: [open(41, 'other'), { ...open(40, 'nothing'), state: 'CLOSED' }],
+      },
+    })
+    const finder = prFinder({
+      prs: new Map(),
+      at: { root: checkout, provider: GITHUB },
+      provider: githubProvider(new Gh(checkout, { runner: stacked })),
+    })
+    expect(finder.byCommit(tip, 'nothing')?.pr.number).toBe(30)
+    // No merged PR at the tip: one whose head is the row's branch, before a more live one.
+    expect(finder.byCommit(tips['elsewhere']!, 'nothing')?.pr.number).toBe(40)
+    expect(finder.byCommit(tips['elsewhere']!, '')?.pr.number).toBe(41)
+  })
+
+  test('a narrowed listing of an upstream that fails is a note, not a silent miss', () => {
+    const failing = cannedGh([], { listError: 'HTTP 502' })
+    const finder = prFinder({
+      prs: new Map(),
+      at: { root: checkout, provider: GITHUB },
+      provider: githubProvider(new Gh(checkout, { runner: failing })),
+      narrowed: 'renamed',
+      remote: 'origin',
+      git: new Git(checkout),
+    })
+    expect(finder.byBranch('renamed')).toBeUndefined()
+    expect(finder.notes()).toEqual([
+      'Looking up PRs whose head is `feature/x` failed (HTTP 502); the branch that tracks it is judged without them.',
+    ])
+    // After a failed main listing, the provider is not asked again.
+    const after = cannedGh([])
+    prFinder({
+      prs: new Map(),
+      at: { root: checkout, provider: { ...GITHUB, listError: 'HTTP 502' } },
+      provider: githubProvider(new Gh(checkout, { runner: after })),
+      narrowed: 'renamed',
+      remote: 'origin',
+      git: new Git(checkout),
+    }).byBranch('renamed')
+    expect(after.calls).toEqual([])
   })
 
   test('a provider whose listing failed, or without the lookup, is not asked', () => {
@@ -301,16 +369,17 @@ describe('finding a PR by upstream and by tip commit', () => {
     const failed = { ...GITHUB, listError: 'boom' }
     prFinder({ prs: new Map(), at: { root: checkout, provider: failed }, provider }).byCommit(
       tips['nothing']!,
+      'nothing',
     )
     const { prsForCommit: _, ...without } = provider
     prFinder({
       prs: new Map(),
       at: { root: checkout, provider: GITHUB },
       provider: without,
-    }).byCommit(tips['nothing']!)
+    }).byCommit(tips['nothing']!, 'nothing')
     expect(asked).toEqual([])
     const finder = prFinder({ prs: new Map(), at: { root: checkout, provider: GITHUB }, provider })
-    expect(finder.namesOnly().byCommit(tips['nothing']!)).toBeUndefined()
+    expect(finder.namesOnly().byCommit(tips['nothing']!, 'nothing')).toBeUndefined()
     expect(asked).toEqual([])
   })
 })
@@ -355,12 +424,16 @@ describe('the providers by commit', () => {
       'api',
       '--hostname',
       'github.com',
+      '-i',
       `repos/acme/app/commits/${sha}/pulls?per_page=100`,
     ])
-    const unknown = cannedGh([], { commitError: `No commit found for SHA: ${sha}` })
-    expect(
-      githubProvider(new Gh('/', { runner: unknown })).prsForCommit!('/', GITHUB, sha),
-    ).toEqual([])
+    // Known by its status, whatever the message says.
+    for (const commitError of [`No commit found for SHA: ${sha}`, 'Unprocessable']) {
+      const unknown = cannedGh([], { commitError, commitStatus: 422 })
+      expect(
+        githubProvider(new Gh('/', { runner: unknown })).prsForCommit!('/', GITHUB, sha),
+      ).toEqual([])
+    }
     const failing = cannedGh([], { commitError: 'Not Found' })
     expect(() =>
       githubProvider(new Gh('/', { runner: failing })).prsForCommit!('/', GITHUB, sha),

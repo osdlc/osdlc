@@ -45,7 +45,7 @@ export function prsUnchecked(status: ProviderStatus): PrsUnchecked | null {
   return null
 }
 
-/** Open outranks merged outranks closed, and a newer PR outranks an older. */
+/** Open outranks merged outranks closed. */
 function priority(state: string): number {
   return ({ OPEN: 3, MERGED: 2, CLOSED: 1 } as Record<string, number>)[state] ?? 0
 }
@@ -128,18 +128,12 @@ export function lookupPrs(
   return { prs: byHead, error: null, incomplete }
 }
 
-/** How a row's pull request was found: by the branch's own name, its upstream's name, or its tip commit. */
-export type PrFoundBy = 'name' | 'upstream' | 'commit'
-
 /** A row's pull request, and how it was found. */
-export interface FoundPr {
-  pr: PRInfo
-  foundBy: PrFoundBy
-  /** With `upstream`, the upstream as git names it (`origin/feature/x`). */
-  upstream?: string | undefined
-  /** With `commit`, the commit asked about. */
-  commit?: string | undefined
-}
+export type FoundPr =
+  | { pr: PRInfo; foundBy: 'name' }
+  /** `upstream` as git names it: `origin/feature/x`. */
+  | { pr: PRInfo; foundBy: 'upstream'; upstream: string }
+  | { pr: PRInfo; foundBy: 'commit'; commit: string }
 
 /** The most tip commits of one repository the sweep looks up, one call each. */
 export const COMMIT_LOOKUP_LIMIT = 50
@@ -151,16 +145,35 @@ function mostLive(rows: readonly PRInfo[]): PRInfo | undefined {
   return best
 }
 
+/**
+ * The PR that decides a row, of those whose commits include its tip `sha`: a
+ * merged one whose head is `sha`, which proves the tip landed, whatever else
+ * builds on it (an open PR stacked on the branch); else the most live whose
+ * head is one of the row's `names`; else the most live.
+ */
+function pickByCommit(
+  rows: readonly PRInfo[],
+  sha: string,
+  names: readonly string[],
+): PRInfo | undefined {
+  return (
+    mostLive(rows.filter((r) => r.state === 'MERGED' && r.headOid === sha)) ??
+    mostLive(rows.filter((r) => names.includes(r.headRef))) ??
+    mostLive(rows)
+  )
+}
+
 /** Finds a local branch's or worktree's pull request; see {@link prFinder}. */
 export interface PrFinder {
   /** The PR whose head is local branch `name`, else the one whose head is its upstream's name. */
   byBranch(name: string): FoundPr | undefined
   /**
-   * The PR whose commits include `sha`, asked of the provider; undefined when
-   * there is none, the provider cannot be asked, the lookup failed, or the
-   * repository's lookups ran out.
+   * The PR whose commits include `sha`, asked of the provider, for a row on
+   * local branch `branch` (`''` for a detached HEAD); undefined when there is
+   * none, the provider cannot be asked, or the repository's lookups ran out
+   * or stopped at a failure.
    */
-  byCommit(sha: string): FoundPr | undefined
+  byCommit(sha: string, branch: string): FoundPr | undefined
   /** The same finder, sharing what it read, that never looks up by commit: for rows a sweep does not report. */
   namesOnly(): PrFinder
   /** Sentences for the repository: rows not looked up by commit, and lookups that failed. */
@@ -177,22 +190,26 @@ export interface PrFinder {
  * from the branch's config, so it counts after the remote branch is deleted
  * too. Only an upstream on the remote whose PRs were listed counts: a head of
  * the same name elsewhere is another branch. When the listing was narrowed to
- * one branch, an upstream's name is listed on its own.
+ * one branch, an upstream's name is listed on its own, and a failure of that
+ * listing is a note.
  *
  * The third asks the provider, one call per commit, so a caller asks it only
- * for a row that nothing else settled, and at most `limit` times per
- * repository; {@link PrFinder.notes} says how many rows were left out, and how
- * many lookups failed. A lookup that fails finds nothing, and the row is
- * judged without it. It is asked only of a provider whose listing answered.
+ * for a row that a PR could settle and nothing else did, and at most `limit`
+ * times per repository. The first lookup that fails stops the rest: a rate
+ * limit or a network that is down would fail them all. {@link PrFinder.notes}
+ * says how many rows were left out, and why.
  *
- * Fork PRs are never found, by any of the three: the provider drops them.
+ * The provider is asked only when its listing answered. Fork PRs are never
+ * found, by any of the three: the provider drops them.
  *
  * @param opts.prs The listing, by head branch.
- * @param opts.at, opts.provider Who to ask by commit, and for a head the
- *   listing was not narrowed to. Without them only the listing is read.
+ * @param opts.at The repository's root, and the provider's status from its listing.
+ * @param opts.provider The provider to ask by commit, and for a head the
+ *   listing was not narrowed to. Without it, only the listing is read.
  * @param opts.narrowed The one head the listing was narrowed to, if any.
  * @param opts.remote The remote whose PRs were listed.
  * @param opts.git Reads the branches' upstreams, at the repository's root.
+ * @param opts.limit The most commits looked up; {@link COMMIT_LOOKUP_LIMIT} by default.
  */
 export function prFinder(opts: {
   prs: Map<string, PRInfo>
@@ -205,38 +222,60 @@ export function prFinder(opts: {
 }): PrFinder {
   const { prs, narrowed } = opts
   const at = opts.at ?? null
-  const provider = opts.provider ?? null
-  const remote = opts.remote ?? null
+  const status = at?.provider ?? null
   const limit = opts.limit ?? COMMIT_LOOKUP_LIMIT
+  // Asked only when it is the provider whose listing answered: one that failed would fail again.
+  const provider =
+    opts.provider !== undefined &&
+    status !== null &&
+    status.name === opts.provider.name &&
+    status.authenticated &&
+    status.listError === undefined
+      ? opts.provider
+      : null
   let upstreams: Map<string, { remote: string; head: string }> | null = null
   // Heads listed one by one, when the listing was narrowed to another branch.
   const heads = new Map<string, PRInfo | undefined>()
-  const commits = new Map<string, PRInfo | undefined>()
+  const headNotes: string[] = []
+  // Each commit's PRs; the pick depends on the row, so all of them.
+  const commits = new Map<string, PRInfo[]>()
   let skipped = 0
-  let failed = 0
   let failure: string | null = null
 
   const head = (name: string): PRInfo | undefined => {
     if (narrowed === undefined || name === narrowed) return prs.get(name)
     if (!heads.has(name)) {
-      const looked =
-        at === null || provider === null ? undefined : lookupPrs(at, provider, name).prs.get(name)
-      heads.set(name, looked)
+      if (at === null || provider === null) heads.set(name, undefined)
+      else {
+        const looked = lookupPrs(at, provider, name)
+        const noun = at.provider?.noun ?? 'PR'
+        if (looked.error !== null) {
+          headNotes.push(
+            `Looking up ${noun}s whose head is \`${name}\` failed (${looked.error}); the branch that tracks it is judged without them.`,
+          )
+        } else if (looked.incomplete !== null) {
+          headNotes.push(
+            `The ${noun}s whose head is \`${name}\` were not all read (${looked.incomplete}).`,
+          )
+        }
+        heads.set(name, looked.prs.get(name))
+      }
     }
     return heads.get(name)
   }
 
   const upstream = (name: string): { remote: string; head: string } | null => {
-    if (remote === null || opts.git === undefined) return null
+    if (opts.remote === undefined || opts.remote === null || opts.git === undefined) return null
     if (upstreams === null) {
       upstreams = new Map()
-      // From the branch's config, so an upstream whose remote branch is gone still counts.
       const rows = opts.git.try.forEachRef('refs/heads/', {
         format: '%(refname:short)%09%(upstream:remotename)%09%(upstream:remoteref)',
       })
       for (const line of rows.ok ? rows.value : []) {
         const [branch, from, ref] = line.split('\t')
-        if (branch === undefined || from !== remote || !ref?.startsWith('refs/heads/')) continue
+        if (branch === undefined || from !== opts.remote || !ref?.startsWith('refs/heads/')) {
+          continue
+        }
         upstreams.set(branch, { remote: from, head: ref.slice('refs/heads/'.length) })
       }
     }
@@ -254,47 +293,44 @@ export function prFinder(opts: {
     return { pr: theirs, foundBy: 'upstream', upstream: `${up.remote}/${up.head}` }
   }
 
-  const byCommit = (sha: string): FoundPr | undefined => {
-    const status = at?.provider ?? null
+  const byCommit = (sha: string, branch: string): FoundPr | undefined => {
     if (at === null || status === null || provider?.prsForCommit === undefined) return undefined
-    if (status.name !== provider.name || !status.authenticated || status.listError !== undefined) {
-      return undefined
-    }
     if (!/^[0-9a-f]{40,64}$/.test(sha)) return undefined
-    if (!commits.has(sha)) {
-      if (commits.size >= limit) {
+    let rows = commits.get(sha)
+    if (rows === undefined) {
+      if (failure !== null || commits.size >= limit) {
         skipped += 1
         return undefined
       }
-      let found: PRInfo | undefined
       try {
-        const rows = provider.prsForCommit(at.root, status, sha)
-        if (rows === null) throw new Error('the provider gave no reason')
-        found = mostLive(rows.filter((r) => r.headRef !== ''))
+        const answered = provider.prsForCommit(at.root, status, sha)
+        if (answered === null) throw new Error('the provider gave no reason')
+        rows = answered.filter((r) => r.headRef !== '')
       } catch (err) {
         // A bug in the provider is not a lookup that failed.
         if (err instanceof TypeError || err instanceof ReferenceError) throw err
-        failed += 1
-        failure ??= errorText(err)
+        failure = errorText(err)
+        return undefined
       }
-      commits.set(sha, found)
+      commits.set(sha, rows)
     }
-    const pr = commits.get(sha)
+    const up = branch === '' ? null : upstream(branch)
+    const names = branch === '' ? [] : up === null ? [branch] : [branch, up.head]
+    const pr = pickByCommit(rows, sha, names)
     return pr === undefined ? undefined : { pr, foundBy: 'commit', commit: sha }
   }
 
   const notes = (): string[] => {
-    const noun = at?.provider?.noun ?? 'PR'
-    const out: string[] = []
-    if (skipped > 0) {
+    const noun = status?.noun ?? 'PR'
+    const out = [...headNotes]
+    const rest = (n: number): string =>
+      `${plural(n, 'row was', 'rows were')} not looked up by tip commit, so ${n === 1 ? 'its' : 'their'} ${noun}s were looked up by branch name only`
+    if (failure !== null) {
       out.push(
-        `${plural(skipped, 'row was', 'rows were')} not looked up by tip commit: a repository gets at most ${limit} such lookups, so ${skipped === 1 ? 'its' : 'their'} ${noun}s were looked up by branch name only.`,
+        `Looking up ${noun}s by tip commit failed (${failure}), so the sweep stopped asking${skipped > 0 ? `: ${rest(skipped)}` : ''}.`,
       )
-    }
-    if (failed > 0) {
-      out.push(
-        `Looking up ${noun}s by tip commit failed for ${plural(failed, 'commit', 'commits')} (${failure ?? 'no reason given'}); those rows are judged without it.`,
-      )
+    } else if (skipped > 0) {
+      out.push(`${rest(skipped)}: a repository gets at most ${limit} such lookups.`)
     }
     return out
   }
@@ -310,12 +346,11 @@ export function prFinder(opts: {
 
 /** One sentence on how a PR found by other than the branch's name was found, for a row's notes; null for `name`. */
 export function foundSentence(found: FoundPr | undefined): string | null {
-  if (found === undefined) return null
-  if (found.foundBy === 'upstream') {
-    return `PR #${found.pr.number} was found by the branch's upstream \`${found.upstream ?? ''}\`, not its own name.`
+  if (found?.foundBy === 'upstream') {
+    return `PR #${found.pr.number} was found by the branch's upstream \`${found.upstream}\`, not its own name.`
   }
-  if (found.foundBy === 'commit') {
-    return `PR #${found.pr.number} was found by the tip commit ${found.commit ?? ''}, not a branch name.`
+  if (found?.foundBy === 'commit') {
+    return `PR #${found.pr.number} was found by the tip commit ${found.commit}, not a branch name.`
   }
   return null
 }
