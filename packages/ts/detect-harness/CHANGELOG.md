@@ -1,5 +1,25 @@
 # @osdlc/detect-harness
 
+## 0.9.0
+
+### Minor Changes
+
+- 0e9386e: The Claude Code provider finds a linked worktree's main checkout with `@osdlc/typed-git`'s `resolveGitDirs`, a new dependency, still through the detection context's reads (so project mode's limits hold) and still without running git. The answer is the same: the main checkout when the `.git` file and its `commondir` name one, else none. `engines.node` narrows to typed-git's `^22.22.2 || ^24.15.0 || >=26.0.0`.
+
+### Patch Changes
+
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+  - @osdlc/harness-knowledge@0.4.1
+  - @osdlc/typed-git@0.25.0
+
 ## 0.8.1
 
 ### Patch Changes

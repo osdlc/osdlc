@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "url_same_repo": {
       "description": "`sameRepo(a, b)`: owner and repo in any case, and the host when both name one.",

@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "url_read_remote": {
       "description": "`readRemote(url, resolver)`: `parseRemoteRepo` with an SSH host alias resolved. `aliases` maps an alias to the host the resolver gives; an alias it does not hold resolves to nothing.",
