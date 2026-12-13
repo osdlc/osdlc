@@ -74,7 +74,7 @@ import {
 } from './receipt.ts'
 import { defaultCacheDir, mirrorProblem } from './remote-mirror.ts'
 import { sizeOf } from './size.ts'
-import { inspectSubmodules, submoduleHazards } from './submodules.ts'
+import { inspectSubmodules, splitMissingSubmodules, submoduleHazards } from './submodules.ts'
 import { holdFreedBranches, sweepRepo, type Runners } from './sweep.ts'
 import {
   KINDS,
@@ -923,13 +923,14 @@ function assertNoLiveProcess(path: string, probe: ProcessProbe): void {
  */
 function assertSafeToForce(path: string, git: Git, a: Accepted): void {
   const reasons: string[] = []
+  const report = inspectSubmodules(git, path)
   if (!a.discard) {
-    const status = git.at(path).statusPorcelain()
+    // A submodule whose directory is only missing is not a modified file.
+    const status = splitMissingSubmodules(path, report, git.at(path).statusPorcelain()).dirty
     if (status.length > 0) {
       reasons.push(`${path} has ${status.length} modified or untracked file(s) since the sweep`)
     }
   }
-  const report = inspectSubmodules(git, path)
   reasons.push(...submoduleHazards(report, { discard: a.discard, abandon: a.abandon }))
   if (reasons.length > 0) {
     throw new Refusal(`refused: ${reasons.join('; ')}`, { code: 'unsafe-force', path, reasons })

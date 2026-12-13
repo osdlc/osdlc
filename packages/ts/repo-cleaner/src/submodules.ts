@@ -18,7 +18,7 @@
  * before a forced remove and refuses if anything changed.
  */
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 
 import type { Git, GitSyncCallOptions } from '@osdlc/typed-git'
@@ -294,6 +294,44 @@ export function inspectSubmodules(
     unpushed: out.filter((s) => s.unpushedCommits > 0 || s.stashes > 0),
     unreadable: out.filter((s) => s.error !== null),
   }
+}
+
+/**
+ * Take out of `status`, the worktree's `git status --porcelain` lines, each
+ * submodule that is only missing: its directory is gone and the index still
+ * records the commit HEAD does (` D <path>` for a gitlink). A worktree added
+ * without `--recurse-submodules` whose submodule directory is then removed
+ * shows that. It is no change to keep: the gitlink is in the commit, and the
+ * submodule's history is read from its git dirs by {@link inspectSubmodules}.
+ *
+ * Any other change to a gitlink stays in `dirty`: a different commit staged
+ * (`MD`), a directory replaced by a file (` T`), a modified checkout (` M`).
+ * So does a path git quotes in its status, which this does not unquote.
+ */
+export function splitMissingSubmodules(
+  worktree: string,
+  report: SubmoduleReport,
+  status: readonly string[],
+): { dirty: string[]; missing: string[] } {
+  const lines = new Set(status)
+  const missing = report.submodules
+    .filter(
+      (s) =>
+        s.recorded !== null &&
+        !s.populated &&
+        lines.has(` D ${s.path}`) &&
+        lstatSync(join(worktree, ...s.path.split('/')), { throwIfNoEntry: false }) === undefined,
+    )
+    .map((s) => s.path)
+  const gone = new Set(missing.map((p) => ` D ${p}`))
+  return { dirty: status.filter((line) => !gone.has(line)), missing }
+}
+
+/** `Submodule sub is not checked out (its directory is missing); not counted as a dirty file.` */
+export function missingSubmodulesNote(paths: readonly string[]): string {
+  return paths.length === 1
+    ? `Submodule ${paths[0]} is not checked out (its directory is missing); not counted as a dirty file.`
+    : `Submodules ${paths.join(', ')} are not checked out (their directories are missing); not counted as dirty files.`
 }
 
 /** The report as `evidence.submodules`, for a row and its plan fingerprint. */

@@ -31,7 +31,9 @@ import {
 } from './processes.ts'
 import {
   inspectSubmodules,
+  missingSubmodulesNote,
   readIndexHazards,
+  splitMissingSubmodules,
   submoduleFacts,
   unpushedPhrase,
   unreadablePhrase,
@@ -402,8 +404,15 @@ function classifyWorktree(opts: {
     detached: isDetached,
     primary: isPrimary,
   }
-  const row = (r: RowFields<WorktreeRow>): WorktreeRow =>
-    makeRow<WorktreeRow>({ kind: 'worktree', name: path, evidence, ...r })
+  const row = (r: RowFields<WorktreeRow>): WorktreeRow => {
+    // A submodule not counted as a dirty file is said on every row, whatever its verdict.
+    const missing = evidence.missingSubmodules ?? []
+    const notes = [
+      ...(r.notes ?? []),
+      ...(missing.length > 0 ? [missingSubmodulesNote(missing)] : []),
+    ]
+    return makeRow<WorktreeRow>({ kind: 'worktree', name: path, evidence, ...r, notes })
+  }
   const pinned = (why: string): WorktreeRow => row({ verdict: 'keep', action: null, why })
 
   if (isPrimary) return pinned('primary worktree (repo root)')
@@ -445,7 +454,14 @@ function classifyWorktree(opts: {
   /** What did not resolve when the commits ahead could not be counted. */
   let unresolved: string | undefined
   if (onDisk) {
-    dirtyFiles = git.at(path).statusPorcelain()
+    // A submodule whose directory is only missing is no change to keep, but
+    // plain `worktree remove` counts it and refuses, so the remove is forced.
+    const status = splitMissingSubmodules(path, submodules, git.at(path).statusPorcelain())
+    dirtyFiles = status.dirty
+    if (status.missing.length > 0) {
+      evidence.missingSubmodules = status.missing
+      evidence.forcedForSubmodules = true
+    }
 
     let compareAgainst = ''
     if (branch) {

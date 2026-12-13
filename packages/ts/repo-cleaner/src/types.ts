@@ -207,6 +207,11 @@ export interface WorktreeEvidence extends LandingEvidence {
   submodules?: SubmoduleEvidence[]
   submoduleDirtyFiles?: number
   /**
+   * Submodules whose directory is missing while the index records HEAD's
+   * commit for them. Their status line is not counted in `dirtyFiles`.
+   */
+  missingSubmodules?: string[]
+  /**
    * Remote-tracking branches (`origin/feature`) of the fetched remote whose history holds HEAD,
    * the default branch excluded. Set only for a clean, used worktree of a fetched sweep.
    */
