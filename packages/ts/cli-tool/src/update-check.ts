@@ -1,21 +1,18 @@
 /**
  * Whether a newer version of the running tool is published, and how to say
- * so. `defineApp` and `runMain` use it when given an {@link UpdateCheck}:
- * `--version` adds the latest version when it is newer, and a run on a
- * terminal ends with a notice on stderr, at most once a day, when the tool is
- * a minor version or more behind.
+ * so. `defineApp` and `runMain` use it when given an {@link UpdateCheck}.
  *
  * The latest version comes from the npm registry's `latest` dist-tag. A
  * lookup is cached for a day in the tool's cache directory, takes at most a
  * short timeout, and says nothing when it fails. Nothing here writes to
- * stdout except the `--version` line, and nothing runs under `CI`, with
- * `OSDLC_NO_UPDATE_CHECK` set, or for JSON output.
+ * stdout except the `--version` line.
  */
 
-import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { accessSync, constants, mkdirSync, readFileSync, realpathSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
 import { envStem, envVars, systemDirs } from '@osdlc/config-layers/dirs'
+import { atomicWrite } from '@osdlc/etag-write'
 
 import type { CliContext, CliIo } from './io.ts'
 
@@ -23,12 +20,22 @@ import type { CliContext, CliIo } from './io.ts'
  * How a tool was installed, which picks the command that upgrades it.
  * @experimental
  */
-export type InstallKind = 'npm' | 'pnpm' | 'bun' | 'mise' | 'npx'
+export type InstallKind = 'npm' | 'pnpm' | 'yarn' | 'bun' | 'volta' | 'mise' | 'npx'
 
 /**
- * Check whether a newer version of the tool is published. Give it to
+ * Say when a newer version of the tool is published on npm. Give it to
  * `defineApp` as `update`, or to `runMain` for a tool not on `defineApp`.
  * Only `package` is needed; the rest is for tests.
+ *
+ * - `--version`, with stdout on a terminal, adds the latest version when it is
+ *   newer: `tool 0.20.5 (0.27.1 available: npm i -g @acme/tool)`.
+ * - A run with stderr on a terminal ends with a notice on stderr, at most
+ *   once a day, when the tool is a minor version or more behind, with the
+ *   upgrade command for how it was installed. When the install is not one it
+ *   recognises, such as a project's own dependency, it names no command.
+ * - Off under `CI`, with `OSDLC_NO_UPDATE_CHECK` set, and for JSON or JSON
+ *   lines output (`--json`, `--jsonl`, `--output` or `--format` `json`,
+ *   `jsonl` or `ndjson`).
  * @experimental
  */
 export interface UpdateCheck {
@@ -53,14 +60,16 @@ export interface UpdateCheck {
   script?: string
 }
 
-/** Set on `App.main` when the app checks for updates itself, so `runMain` leaves `--version` to it. */
+/**
+ * Set on `App.main` when the app was given `update`. The app then owns the
+ * check: `runMain` leaves `--version` and the notice to it.
+ */
 export const APP_UPDATE = Symbol.for('@osdlc/cli-tool.app-update')
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const DEFAULT_TIMEOUT_MS = 1000
 const CACHE_FILE = 'latest.json'
 
-/** What the cache file holds. */
 interface CacheEntry {
   package: string
   /** When the registry was last asked, whether or not it answered. */
@@ -80,13 +89,13 @@ interface Version {
 /** A newer published version, and how to get it. */
 export interface Available {
   latest: string
-  /** The command that upgrades the tool, for how it was installed. */
-  command: string
-  /** How far behind: `patch`, or `minor` and more. */
+  /** The command that upgrades the tool, when the install is one this module recognises. */
+  command?: string
+  /** How far behind the installed version is. */
   behind: 'patch' | 'minor' | 'major'
   /**
-   * The first version that may break the installed one's use: the next major,
-   * or before 1.0 the next minor. Absent for a patch.
+   * The first version that may break the installed one's use: before 1.0 the
+   * next minor, from 1.0 on the next major. Absent when nothing may break.
    */
   breakingFrom?: string
 }
@@ -114,21 +123,27 @@ function behindBy(installed: Version, latest: Version): Available['behind'] | nu
   return latest.patch > installed.patch ? 'patch' : null
 }
 
+/** Where a global install of each kind puts its packages, as a `/`-separated path. */
+const INSTALL_PATHS: readonly [InstallKind, RegExp][] = [
+  ['npx', /\/_npx\//],
+  ['mise', /\/mise\/installs\/npm-/],
+  ['volta', /\/\.volta\/tools\/image\/packages\//],
+  ['bun', /\/\.bun\/install\/global\//],
+  ['pnpm', /\/pnpm\/global\//],
+  ['yarn', /\/yarn\/(data\/)?global\/node_modules\//i],
+  // npm's global prefix: `<prefix>/lib/node_modules` on POSIX, `npm/node_modules` on Windows.
+  // A global npm install under a Node that mise or nvm manages is npm's.
+  ['npm', /\/lib\/node_modules\/|\/npm\/node_modules\//],
+]
+
 /**
- * How the tool at `script` was installed: npx's cache, mise's npm backend,
- * bun's or pnpm's global directory, and npm otherwise. A global npm install
- * under a Node that mise manages is npm's.
+ * How the tool at `script` was installed, from where its package sits, or
+ * null when that is not a global install this module recognises, such as a
+ * project's own dependency run through `npx`, `pnpm exec` or a script.
  */
-export function installKind(
-  script: string | undefined,
-  env: Record<string, string | undefined>,
-): InstallKind {
+export function installKind(script: string | undefined): InstallKind | null {
   const path = (script ?? '').replaceAll('\\', '/')
-  if (path.includes('/_npx/') || env['npm_command'] === 'exec') return 'npx'
-  if (/\/mise\/installs\/npm-/.test(path)) return 'mise'
-  if (path.includes('/.bun/install/global/')) return 'bun'
-  if (/\/pnpm\/global\//.test(path)) return 'pnpm'
-  return 'npm'
+  return INSTALL_PATHS.find(([, pattern]) => pattern.test(path))?.[0] ?? null
 }
 
 /** The command that upgrades `pkg`, for how it was installed. */
@@ -138,10 +153,14 @@ export function upgradeCommand(kind: InstallKind, pkg: string): string {
       return `npx ${pkg}@latest`
     case 'mise':
       return `mise use -g npm:${pkg}@latest`
+    case 'volta':
+      return `volta install ${pkg}`
     case 'bun':
       return `bun add -g ${pkg}`
     case 'pnpm':
       return `pnpm add -g ${pkg}`
+    case 'yarn':
+      return `yarn global add ${pkg}`
     case 'npm':
       return `npm i -g ${pkg}`
   }
@@ -193,8 +212,18 @@ function cacheFile(
   }
 }
 
-function readCache(file: string | null, pkg: string): CacheEntry | null {
-  if (file === null) return null
+/** True when the cache file's directory exists, or can be made, and can be written. */
+function writableDir(file: string): boolean {
+  try {
+    mkdirSync(dirname(file), { recursive: true })
+    accessSync(dirname(file), constants.W_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function readCache(file: string, pkg: string): CacheEntry | null {
   try {
     const data = JSON.parse(readFileSync(file, 'utf-8')) as Partial<CacheEntry>
     if (data.package !== pkg || typeof data.checkedAt !== 'number') return null
@@ -209,16 +238,13 @@ function readCache(file: string | null, pkg: string): CacheEntry | null {
   }
 }
 
-/** Write the cache file whole, through a temporary file. A failure is ignored. */
-function writeCache(file: string | null, entry: CacheEntry): void {
-  if (file === null) return
+/** Write the cache file atomically. Returns false when it could not be written. */
+function writeCache(file: string, entry: CacheEntry): boolean {
   try {
-    mkdirSync(join(file, '..'), { recursive: true })
-    const tmp = `${file}.${process.pid}.tmp`
-    writeFileSync(tmp, `${JSON.stringify(entry)}\n`)
-    renameSync(tmp, file)
+    atomicWrite(file, `${JSON.stringify(entry)}\n`)
+    return true
   } catch {
-    // The cache is an optimisation; without it the next run asks again.
+    return false
   }
 }
 
@@ -228,44 +254,37 @@ function withinDay(at: number | null | undefined, now: number): boolean {
 }
 
 /** `fetchLatest`, given at most the check's timeout. Never rejects. */
-async function boundedFetch(
+function boundedFetch(
   check: UpdateCheck,
   fetchLatest: NonNullable<UpdateCheck['fetchLatest']>,
 ): Promise<string | null> {
-  const ms = check.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  const controller = new AbortController()
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => {
-      controller.abort()
-      resolve(null)
-    }, ms)
-  })
-  try {
-    const lookup = Promise.resolve()
-      .then(() => fetchLatest(check.package, controller.signal))
-      .then(
-        (v) => (typeof v === 'string' ? v : null),
-        () => null,
-      )
-    return await Promise.race([lookup, timeout])
-  } finally {
-    clearTimeout(timer)
-  }
+  // Its timer does not keep the process alive.
+  const signal = AbortSignal.timeout(check.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+  // An injected `fetchLatest` may ignore the signal, so race it too.
+  const timedOut = new Promise<null>((resolve) =>
+    signal.addEventListener('abort', () => resolve(null), { once: true }),
+  )
+  const lookup = Promise.resolve()
+    .then(() => fetchLatest(check.package, signal))
+    .then(
+      (v) => (typeof v === 'string' ? v : null),
+      () => null,
+    )
+  return Promise.race([lookup, timedOut])
 }
 
 /** One tool's update check, bound to its context. */
 interface Checker {
   /** The time the check runs at. */
   now: number
-  /** False when there is no cache file, so a notice could not be kept to one a day. */
-  cached: boolean
+  /** The cache file, or null when there is none. */
+  file: string | null
+  /** The cache entry as read when the check started. */
+  entry: CacheEntry | null
   /** The newer published version, or null: from the cache within a day, else from the registry. */
   available(): Promise<Available | null>
-  /** The cache entry as last read or written. */
-  entry(): CacheEntry | null
-  /** Record that the notice was printed. */
-  noticed(): void
+  /** Record that the notice is printed. False when that could not be recorded. */
+  noticed(): boolean
 }
 
 function checker(
@@ -282,59 +301,62 @@ function checker(
   if (script !== undefined && /\.[cm]?tsx?$/.test(script)) return null
   const now = (check.now ?? Date.now)()
   const file = cacheFile(name, check, ctx.env)
-  let entry = readCache(file, check.package)
-  let pending: Promise<Available | null> | undefined
+  const entry = file === null ? null : readCache(file, check.package)
 
-  const lookup = async (): Promise<Available | null> => {
+  const available = async (): Promise<Available | null> => {
     let latest = entry?.latest ?? null
     if (!withinDay(entry?.checkedAt, now)) {
       const fetched = await boundedFetch(check, check.fetchLatest ?? registryFetcher(ctx.env))
       latest = fetched ?? latest
-      // A failed lookup counts too, so a registry that is down is asked once a day.
-      entry = {
-        package: check.package,
-        checkedAt: now,
-        latest,
-        notifiedAt: entry?.notifiedAt ?? null,
+      // A failed lookup counts too, so a registry that is down is asked once a
+      // day. The file is read again so a notice another run recorded is kept.
+      if (file !== null) {
+        const notifiedAt = readCache(file, check.package)?.notifiedAt ?? entry?.notifiedAt ?? null
+        writeCache(file, { package: check.package, checkedAt: now, latest, notifiedAt })
       }
-      writeCache(file, entry)
     }
     const parsed = latest === null ? null : parseVersion(latest)
     if (latest === null || parsed === null || parsed.pre) return null
     const behind = behindBy(installed, parsed)
     if (behind === null) return null
-    const kind = check.install ?? installKind(script, ctx.env)
-    const out: Available = { latest, command: upgradeCommand(kind, check.package), behind }
-    if (behind === 'major') out.breakingFrom = `${installed.major + 1}.0.0`
-    else if (behind === 'minor' && installed.major === 0) {
-      out.breakingFrom = `0.${installed.minor + 1}.0`
-    }
+    const kind = check.install ?? installKind(script)
+    const out: Available = { latest, behind }
+    if (kind !== null) out.command = upgradeCommand(kind, check.package)
+    if (installed.major === 0 && behind !== 'patch') out.breakingFrom = `0.${installed.minor + 1}.0`
+    else if (behind === 'major') out.breakingFrom = `${installed.major + 1}.0.0`
     return out
   }
 
   return {
     now,
-    cached: file !== null,
-    available: () => (pending ??= lookup()),
-    entry: () => entry,
+    file,
+    entry,
+    available,
     noticed() {
-      if (entry === null) return
-      entry = { ...entry, notifiedAt: now }
-      writeCache(file, entry)
+      if (file === null) return false
+      const current = readCache(file, check.package) ?? entry
+      if (current === null) return false
+      return writeCache(file, { ...current, notifiedAt: now })
     },
   }
 }
 
+/** The words before `--`: the ones a flag can be among. */
+function flagWords(argv: readonly string[]): readonly string[] {
+  const dash = argv.indexOf('--')
+  return dash === -1 ? argv : argv.slice(0, dash)
+}
+
 /** True when `argv` asks for JSON or JSON lines. */
 function machineOutput(argv: readonly string[]): boolean {
-  const machine = /^(json|jsonl|ndjson)$/
-  return argv.some(
-    (word, i) =>
-      word === '--json' ||
-      word === '--jsonl' ||
-      /^--(output|format)=(json|jsonl|ndjson)$/.test(word) ||
-      ((word === '--output' || word === '--format') && machine.test(argv[i + 1] ?? '')),
-  )
+  const words = flagWords(argv)
+  return words.some((word, i) => {
+    if (word === '--json' || word === '--jsonl') return true
+    const eq = word.indexOf('=')
+    const flag = eq === -1 ? word : word.slice(0, eq)
+    const value = eq === -1 ? words[i + 1] : word.slice(eq + 1)
+    return (flag === '--output' || flag === '--format') && /^(json|jsonl|ndjson)$/.test(value ?? '')
+  })
 }
 
 /**
@@ -352,12 +374,16 @@ export async function versionAvailable(
   if (check === undefined || json || ctx.terminal?.stdout !== true) return undefined
   if (updateCheckOff(ctx.env)) return undefined
   const found = await checker(name, version, check, ctx)?.available()
-  return found == null ? undefined : `${found.latest} available: ${found.command}`
+  if (found == null) return undefined
+  return found.command === undefined
+    ? `${found.latest} available`
+    : `${found.latest} available: ${found.command}`
 }
 
 /** The notice's lines, each starting with `<name>: `. */
 export function noticeText(name: string, version: string, found: Available): string {
-  let text = `${name}: ${found.latest} is available; this is ${version}. Upgrade with: ${found.command}\n`
+  const upgrade = found.command === undefined ? '' : ` Upgrade with: ${found.command}`
+  let text = `${name}: ${found.latest} is available; this is ${version}.${upgrade}\n`
   if (found.breakingFrom !== undefined) {
     text +=
       `${name}: ${found.breakingFrom} to ${found.latest} may change commands and flags; ` +
@@ -372,20 +398,12 @@ export interface PendingNotice {
   finish(io: CliIo): Promise<void>
 }
 
-/** Contexts whose notice a caller further out prints, so the app inside does not. */
-const claimed = new WeakSet<object>()
-
-/** Mark `ctx` as one whose notice is printed by the caller that made it. */
-export function claimNotice<C extends object>(ctx: C): C {
-  claimed.add(ctx)
-  return ctx
-}
-
 /**
  * Start the check for the notice, alongside the command, or return null when
- * it is off: no `check`, a context whose notice is claimed, stderr not a
- * terminal, `CI`, `OSDLC_NO_UPDATE_CHECK`, JSON output, `--version`, or a
- * notice already printed in the last day.
+ * it is off: no `check`, stderr not a terminal, `CI`,
+ * `OSDLC_NO_UPDATE_CHECK`, JSON output, `--version`, a cache that cannot be
+ * written (so the notice could not be kept to once a day), or a notice
+ * already printed in the last day.
  */
 export function startNotice(
   name: string,
@@ -394,17 +412,18 @@ export function startNotice(
   ctx: Pick<CliContext, 'env' | 'terminal'>,
   argv: readonly string[],
 ): PendingNotice | null {
-  if (check === undefined || claimed.has(ctx) || ctx.terminal?.stderr !== true) return null
-  if (updateCheckOff(ctx.env) || machineOutput(argv) || argv.includes('--version')) return null
+  if (check === undefined || ctx.terminal?.stderr !== true || updateCheckOff(ctx.env)) return null
+  if (machineOutput(argv) || flagWords(argv).includes('--version')) return null
   const c = checker(name, version, check, ctx)
-  if (c === null || !c.cached || withinDay(c.entry()?.notifiedAt, c.now)) return null
+  if (c === null || c.file === null || withinDay(c.entry?.notifiedAt, c.now)) return null
+  if (!writableDir(c.file)) return null
   const found = c.available()
   return {
     async finish(io) {
       const result = await found
       if (result === null || result.behind === 'patch') return
-      io.stderr(noticeText(name, version, result))
-      c.noticed()
+      // Printed only once it is recorded, so it cannot repeat the same day.
+      if (c.noticed()) io.stderr(noticeText(name, version, result))
     },
   }
 }

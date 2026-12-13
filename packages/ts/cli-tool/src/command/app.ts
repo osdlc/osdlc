@@ -71,15 +71,7 @@ export interface AppSpec<G extends FlagSpec> {
    * and fail the run when it does not match. For tests; off by default.
    */
   checkOutput?: boolean
-  /**
-   * Check whether a newer version is published on npm. `--version` on a
-   * terminal then adds the latest version when it is newer:
-   * `tool 0.20.5 (0.27.1 available: npm i -g @acme/tool)`. A run with stderr
-   * on a terminal ends with a notice on stderr, at most once a day, when the
-   * tool is a minor version or more behind, with the upgrade command for how
-   * it was installed. Off under `CI`, with `OSDLC_NO_UPDATE_CHECK` set, and
-   * for JSON output; `App.call` never checks.
-   */
+  /** Say when a newer version is published; see {@link UpdateCheck}. `App.call` never checks. */
   update?: UpdateCheck
 }
 
@@ -482,11 +474,12 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
 
   /** Run a command line, then print the update notice when there is one. */
   const run = async (argv: readonly string[], base: CliContext): Promise<number> => {
-    // The lookup runs alongside the command; the notice comes after its output.
     const notice = startNotice(spec.name, spec.version, spec.update, base, argv)
-    const code = await dispatch(argv, base)
-    await notice?.finish(base.io)
-    return code
+    try {
+      return await dispatch(argv, base)
+    } finally {
+      await notice?.finish(base.io)
+    }
   }
 
   const dispatch = async (argv: readonly string[], base: CliContext): Promise<number> => {
@@ -805,7 +798,6 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
     }
   }
 
-  // `runMain` leaves `--version` to an app that checks for updates.
   const main = Object.assign((argv: readonly string[], ctx: CliContext) => run(argv, ctx), {
     [APP_UPDATE]: spec.update !== undefined,
   })

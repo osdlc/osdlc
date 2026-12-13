@@ -4,7 +4,7 @@
  * through an injected fetcher and clock, so nothing here reaches the network.
  */
 
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -276,6 +276,45 @@ describe('the notice', () => {
     expect(cached).toMatchObject({ package: PKG, checkedAt: T0, latest: null })
   })
 
+  test('names the changelog from the next minor when a 0.x tool is behind 1.0', async () => {
+    latest = '1.2.0'
+    const c = ctx(STDERR)
+    await app().run(['status'], c)
+    expect(c.io.err).toContain('tooly: 0.21.0 to 1.2.0 may change commands and flags;')
+  })
+
+  test('is not printed, and nothing is looked up, when the cache cannot be written', async () => {
+    const blocker = join(cacheDir, 'a-file')
+    writeFileSync(blocker, '')
+    const c = ctx(STDERR)
+    await app(check({ cacheDir: join(blocker, 'cache') })).run(['status'], c)
+    await app(check({ cacheDir: join(blocker, 'cache') })).run(['status'], c)
+    expect(c.io.err).toBe('')
+    expect(calls).toEqual([])
+  })
+
+  test('reads flags only before --', async () => {
+    const tool = defineApp({
+      name: 'tooly',
+      version: '0.20.5',
+      summary: 'a tool',
+      update: check(),
+      commands: {
+        exec: defineCommand({
+          summary: 'run a command',
+          positionals: [{ name: 'words', variadic: true }],
+          output: z.object({ ran: z.boolean() }),
+          run: () => ({ ran: true }),
+          text: () => 'ran\n',
+        }),
+      },
+    })
+    const c = ctx(STDERR)
+    await tool.run(['exec', '--', 'jq', '--json', '--version'], c)
+    expect(c.io.out).toBe('ran\n')
+    expect(c.io.err).toBe(NOTICE)
+  })
+
   test('a prerelease or a checkout running its source does not check', async () => {
     const c = ctx(BOTH)
     await app(check(), '0.21.0-next.1').run(['status'], c)
@@ -315,20 +354,47 @@ describe('the upgrade command', () => {
       'pnpm',
       'pnpm add -g @acme/tooly',
     ],
+    [
+      'C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\@acme\\tooly\\bin\\tooly.js',
+      'npm',
+      'npm i -g @acme/tooly',
+    ],
+    [
+      '/home/me/.config/yarn/global/node_modules/@acme/tooly/bin/tooly.js',
+      'yarn',
+      'yarn global add @acme/tooly',
+    ],
+    [
+      'C:\\Users\\me\\AppData\\Local\\Yarn\\Data\\global\\node_modules\\@acme\\tooly\\bin\\tooly.js',
+      'yarn',
+      'yarn global add @acme/tooly',
+    ],
+    [
+      '/home/me/.volta/tools/image/packages/@acme/tooly/lib/node_modules/@acme/tooly/bin/tooly.js',
+      'volta',
+      'volta install @acme/tooly',
+    ],
   ])('%s is %s', async (script, kind, command) => {
-    expect(installKind(script, {})).toBe(kind)
+    expect(installKind(script)).toBe(kind)
     expect(upgradeCommand(kind, PKG)).toBe(command)
     const c = ctx(STDERR)
     await app(check({ script })).run(['status'], c)
     expect(c.io.err).toContain(`Upgrade with: ${command}\n`)
   })
 
-  test('npx sets npm_command=exec', () => {
-    expect(
-      installKind('/home/me/project/node_modules/@acme/tooly/bin/tooly.js', {
-        npm_command: 'exec',
-      }),
-    ).toBe('npx')
+  test.each([
+    '/home/me/project/node_modules/@acme/tooly/bin/tooly.js',
+    '/home/me/project/node_modules/.pnpm/@acme+tooly@0.20.5/node_modules/@acme/tooly/bin/tooly.js',
+    '/opt/tools/tooly/bin/tooly.js',
+  ])('%s, not a global install, gets no command', async (script) => {
+    expect(installKind(script)).toBeNull()
+    const v = ctx(BOTH)
+    await app(check({ script })).run(['--version'], v)
+    expect(v.io.out).toBe('tooly 0.20.5 (0.27.1 available)\n')
+    now += DAY
+    const c = ctx(STDERR)
+    await app(check({ script })).run(['status'], c)
+    expect(c.io.err).toMatch(/^tooly: 0\.27\.1 is available; this is 0\.20\.5\.\n/)
   })
 
   test('install overrides what the path says', async () => {
@@ -390,7 +456,7 @@ describe('runMain', () => {
     expect(c.io.err).toMatch(/^tooly: boom\ntooly: 0\.27\.1 is available/)
   })
 
-  test('leaves --version to an app that checks, and the notice is printed once', async () => {
+  test('leaves --version and the notice to an app given update', async () => {
     const a = app()
     const v = ctx(BOTH)
     await exitOf(() =>
@@ -401,7 +467,7 @@ describe('runMain', () => {
     now += DAY
     const c = ctx(STDERR)
     await exitOf(() =>
-      runMain((argv, mainCtx) => a.run(argv, mainCtx), {
+      runMain(a.main, {
         name: 'tooly',
         version: '0.20.5',
         update: check(),

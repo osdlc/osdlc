@@ -14,6 +14,5 @@ await runMain(main, {
   name: 'repo-cleaner',
   version: VERSION,
   devlink: devlinkHook(DEVLINK_SPEC),
-  // `--version` names a newer published version, and a run says when this one is behind.
   update: { package: '@osdlc/repo-cleaner' },
 })

@@ -25,22 +25,14 @@
  * A first argument of `--version` or `--where` is answered here, after the
  * devlink hook and without calling `main`.
  *
- * With `update`, `--version` names a newer published version, and a run with
- * stderr on a terminal ends with a notice when the tool is a minor version or
- * more behind (see `update-check.ts`).
+ * With `update`, it says when a newer version is published (see `update-check.ts`).
  */
 
 import { EXIT } from './exit.ts'
 import { exitCodeFor, failureOf, renderError, renderFailure } from './failure.ts'
 import { processContext, type CliContext } from './io.ts'
 import { NotInteractiveError } from './prompt.ts'
-import {
-  APP_UPDATE,
-  claimNotice,
-  startNotice,
-  versionAvailable,
-  type UpdateCheck,
-} from './update-check.ts'
+import { APP_UPDATE, startNotice, versionAvailable, type UpdateCheck } from './update-check.ts'
 import { renderVersion } from './version-text.ts'
 import { renderWhere, where } from './where.ts'
 
@@ -62,12 +54,9 @@ export interface RunMainOptions {
    */
   version?: string
   /**
-   * Check whether a newer version is published, for a tool not on
-   * `defineApp` (an app takes it as `AppSpec.update`). Needs `version`. Then
-   * `--version` on a terminal adds the latest version when it is newer, and a
-   * run with stderr on a terminal ends with a notice on stderr, at most once a
-   * day, when the tool is a minor version or more behind. Off under `CI`, with
-   * `OSDLC_NO_UPDATE_CHECK` set, and for `--json` output.
+   * Say when a newer version is published, for a tool not on `defineApp`
+   * (an app takes it as `AppSpec.update`); see {@link UpdateCheck}. Needs
+   * `version`. Ignored when `main` is the `main` of an app given `update`.
    * @experimental
    */
   update?: UpdateCheck
@@ -187,17 +176,14 @@ export async function runMain(main: MainFn, options: RunMainOptions): Promise<vo
       return
     }
   }
-  // An app that checks for updates itself answers its own `--version`.
+  const { version } = options
+  // An app given `update` owns the check, `--version` included (see APP_UPDATE).
   const appChecks = (main as { [APP_UPDATE]?: boolean })[APP_UPDATE] === true
-  const update = options.version === undefined ? undefined : options.update
-  if (
-    options.version !== undefined &&
-    argv[0] === '--version' &&
-    !(appChecks && update === undefined)
-  ) {
+  const update = appChecks ? undefined : options.update
+  if (version !== undefined && argv[0] === '--version' && !appChecks) {
     const json = argv.includes('--json')
-    const available = await versionAvailable(options.name, options.version, update, ctx, json)
-    ctx.io.stdout(renderVersion(options.name, options.version, json, available))
+    const available = await versionAvailable(options.name, version, update, ctx, json)
+    ctx.io.stdout(renderVersion(options.name, version, json, available))
     process.exitCode = EXIT.ok
     return
   }
@@ -214,13 +200,10 @@ export async function runMain(main: MainFn, options: RunMainOptions): Promise<vo
     process.exitCode = EXIT.ok
     return
   }
-  // The lookup runs alongside `main`; the notice comes after its output.
   const notice =
-    update === undefined ? null : startNotice(options.name, options.version!, update, ctx, argv)
-  // An app inside leaves the notice to this run.
-  const mainCtx = update === undefined ? ctx : claimNotice({ ...ctx })
+    version === undefined ? null : startNotice(options.name, version, update, ctx, argv)
   try {
-    process.exitCode = await main(argv, mainCtx)
+    process.exitCode = await main(argv, ctx)
   } catch (err) {
     process.exitCode = reportThrown(err, ctx, options.name)
   }

@@ -404,7 +404,7 @@ A run with stderr on a terminal ends with a notice on stderr, after the
 command's own output, when the tool is a minor version or more behind. It is
 printed at most once a day per tool. Before 1.0 a minor version may break, and
 from 1.0 on a major one may, so the notice then names the changelog sections
-to read:
+to read, from the first version that may break:
 
 ```
 tool: 0.27.1 is available; this is 0.20.5. Upgrade with: npm i -g @acme/tool
@@ -412,24 +412,30 @@ tool: 0.21.0 to 0.27.1 may change commands and flags; read those sections of the
 ```
 
 - **The upgrade command** follows how the tool was installed, read from the
-  path of the running script: `npm i -g` (also a global npm install under a
-  Node that mise manages), `pnpm add -g`, `bun add -g`,
-  `mise use -g npm:<package>@latest` for mise's npm backend, and
-  `npx <package>@latest` for npx. `install` sets it instead.
+  path of the running script: `npm i -g` for npm's global directory (also
+  under a Node that mise or nvm manages), `pnpm add -g`, `yarn global add`,
+  `bun add -g`, `volta install`, `mise use -g npm:<package>@latest` for mise's
+  npm backend, and `npx <package>@latest` for npx's cache. Any other install,
+  such as a project's own dependency run through `pnpm exec` or a script, gets
+  the version and no command, since a global install would not change it.
+  `install` sets the kind instead.
 - **The lookup** asks the npm registry (`npm_config_registry` when set) for the
   package's `latest` dist-tag, at most once a day per tool, and waits at most
   a second. The answer is cached in `update-check/latest.json` under the
   tool's cache directory (`~/.cache/<tool>/` on Linux). A lookup that fails or
   times out prints nothing and is not tried again that day. It runs while the
-  command runs, so it adds no time unless the command ends first.
+  command runs, so it adds no time unless the command ends first. When the
+  cache directory cannot be written, there is no notice, since it could not be
+  kept to once a day.
 - **Off** when stderr is not a terminal, under `CI`, and with
   `OSDLC_NO_UPDATE_CHECK=1`. `--version` piped to a script prints the plain
-  line. Under `--json` or `--output json` there is no lookup and no notice,
+  line. Under `--json`, `--jsonl`, or `--output` or `--format` set to `json`,
+  `jsonl` or `ndjson`, there is no lookup and no notice,
   and the version document is unchanged. `App.call` never checks. A prerelease
   version and a checkout that runs its TypeScript source do not check either.
-- **If both** `defineApp` and `runMain` are given `update`, the notice is
-  printed once. When only the app has it, `runMain` leaves `--version` to the
-  app.
+- **Give it to one of them.** When `main` is the `main` of an app given
+  `update`, the app owns the check: `runMain` leaves `--version` and the
+  notice to it, and ignores its own `update`.
 - **In tests**, pass `fetchLatest`, `now` and `cacheDir`, so a test makes no
   network call and controls the day. A context with no `terminal`, such as
   `captureContext()`'s, never checks.
