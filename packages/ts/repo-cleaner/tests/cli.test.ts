@@ -252,7 +252,7 @@ describe('status line', () => {
 
   test('a stderr that is not a terminal gets plain lines naming the repository and its step', () => {
     const fx = buildFixture()
-    // Fetched, so the fetch has its line.
+    // `--all` fetches, so the fetch step gets a line.
     const piped = run(['status', '--format', 'summary', '--all', '--provider', 'none'], fx.root, {
       stderrIsTerminal: false,
     })

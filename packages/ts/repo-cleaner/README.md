@@ -410,7 +410,7 @@ repo-cleaner dev                                                   run a develop
 | | `--max-depth <n>` | How many levels below a directory target a checkout may sit and still be found. Default 3: `repos/<owner>/<repo>` from `~/dev`. A whole number, 1 or more. |
 | how sure | `--fetch` | Fetch the default remote before judging local rows. Off by default. |
 | | `--offline` | No fetch; judge from the refs on disk. Pull requests are still looked up; add `--provider none` for no network at all. |
-| | `--fetch-timeout <s>` | How long one repository's fetch may take, in seconds, before it is stopped and that repository fails. Default 180. A whole number, 1 or more. See [A fetch that waits on a credential](#a-fetch-that-waits-on-a-credential). |
+| | `--fetch-timeout <s>` | How long one repository's fetch, or one `ls-remote`, may take, in seconds, before it is stopped and that repository fails. Default 180. A whole number, 1 or more. See [A fetch that waits on a credential](#a-fetch-that-waits-on-a-credential). |
 | | `--against <remote>` | Judge every row against this remote's default branch. Without it, each remote's branches are judged against their own remote's default branch, and local rows against the default remote's. |
 | | `--provider <auto\|github\|gitlab\|none>` | Where pull requests come from. Default `auto`, by each remote's host. An explicit `github` or `gitlab` over remotes on different kinds of host is refused. |
 | | `--branch <name\|HEAD>` | One branch's rows: its worktree, local branch and remote branches. Never a default branch. |
@@ -981,18 +981,29 @@ a failed fetch costs the whole repository.
 
 ### A fetch that waits on a credential
 
-No fetch may prompt. Every git call made while judging a repository, the
-fetch and `ls-remote` among them, runs with `GIT_TERMINAL_PROMPT=0` and
-`GCM_INTERACTIVE=never`, so a remote that needs a username or password git
-cannot get without asking fails at once, with `auth`. A credential helper can still block, waiting on a prompt nobody sees,
-so each repository's fetch has a time limit: three minutes, or
-`--fetch-timeout <s>`. Past it the fetch is stopped and that repository fails
-with `timeout`. Either way, the rest of the sweep is judged as usual.
+Nothing `repo-cleaner` runs may prompt. Every git call it makes runs with:
+
+| Variable | What it stops |
+| --- | --- |
+| `GIT_TERMINAL_PROMPT=0` | git asking for a username or password on the terminal |
+| `GCM_INTERACTIVE=never` | Git Credential Manager opening a prompt |
+| `SSH_ASKPASS_REQUIRE=force`, `SSH_ASKPASS=false` | ssh (OpenSSH 8.4 and later) asking for a key's passphrase, a password, or whether to trust a new host key: it asks `false`, which answers nothing |
+
+So a remote that needs a credential git or ssh cannot get without asking
+fails at once, with `auth`. Your `core.sshCommand`, `GIT_SSH_COMMAND`,
+`GIT_ASKPASS` and `core.askPass` are left alone, and so is ssh when
+`SSH_ASKPASS` is already set: each may be a script that answers.
+
+A credential helper can still block, waiting on a prompt nobody sees, so each
+repository's fetch has a time limit: three minutes, or `--fetch-timeout <s>`.
+Past it the fetch is stopped and that repository fails with `timeout`. Each
+`git ls-remote` has the same limit. Either way, the rest of the sweep is judged
+as usual.
 
 ```console
 $ repo-cleaner status --all --fetch-timeout 60 ~/work
 ~/work/api  (default main, origin, not fetched)
-  error: fetch of origin failed (timeout): no answer in 60s, so it was stopped; a credential helper may be waiting on a prompt. Pass `--fetch-timeout <s>` to wait longer.
+  error: fetch of origin failed (timeout): no answer in 60s, so it was stopped; a credential helper may be waiting on a prompt, or the fetch needs a longer time limit.
 
 ~/work/web  (default main, origin, not fetched)
   error: fetch of origin failed (auth): could not read Username for 'https://github.com': terminal prompts disabled
@@ -1005,8 +1016,13 @@ $ repo-cleaner status --all --fetch-timeout 60 ~/work
 ```
 
 Which credential helper to use is yours to choose. With `gh` signed in,
-`gh auth setup-git` makes it the helper for GitHub. Only git is stopped at the
-time limit: a helper it started may outlive it.
+`gh auth setup-git` makes it the helper for GitHub.
+
+Only git itself is stopped at the time limit. The sweep runs git
+synchronously, and only an asynchronous run can stop a whole process group,
+so a credential helper, `git-remote-https` or `ssh` that git started can
+outlive it until it gives up. A later fetch of the same repository can then
+find a ref still locked.
 
 ### Example: a repository `gh` cannot see
 

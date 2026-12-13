@@ -342,6 +342,8 @@ export function gatherRemoteBranches(
     live: boolean
     strict?: boolean | undefined
     only?: string | undefined
+    /** How long the `ls-remote` may take, in ms. */
+    timeoutMs?: number | undefined
     tick?: ((done: number, total: number) => void) | undefined
   },
 ): RemoteBranches {
@@ -351,7 +353,9 @@ export function gatherRemoteBranches(
   let note: string | null = null
   if (opts.live) {
     const pattern = only === undefined ? undefined : `refs/heads/${only}`
-    const listed = git.at(repo.root).try.lsRemote(remote, pattern, { heads: true })
+    const listed = git
+      .at(repo.root)
+      .try.lsRemote(remote, pattern, { heads: true, timeoutMs: opts.timeoutMs })
     if (listed.ok) {
       tips = listed.value.flatMap(({ sha, ref }) =>
         ref.startsWith('refs/heads/') ? [{ name: ref.slice('refs/heads/'.length), sha }] : [],

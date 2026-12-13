@@ -36,11 +36,16 @@ export function progressBar(done: number, total: number, width = 20): string {
 /**
  * A sweep step as one line, e.g. `[2/5] checking remote branches ████░░░░ 37/427 · ~/work/api`.
  * The path goes last, so a line cut to the terminal's width loses its tail first.
+ * With `bar: false`, no bar and no count: one line for the whole step.
  */
-export function describeSweep(p: SweepProgress, home: string = homedir()): string {
+export function describeSweep(
+  p: SweepProgress,
+  home: string = homedir(),
+  { bar = true }: { bar?: boolean } = {},
+): string {
   const where = p.of > 1 ? `[${p.index}/${p.of}] ` : ''
   const count =
-    p.done === undefined || p.total === undefined
+    !bar || p.done === undefined || p.total === undefined
       ? ''
       : ` ${progressBar(p.done, p.total)} ${p.done + 1}/${p.total}`
   const text =
@@ -50,15 +55,27 @@ export function describeSweep(p: SweepProgress, home: string = homedir()): strin
   return `${where}${text}${count} · ${tilde(p.repo, home)}`
 }
 
-/** A run's step as one line, e.g. `deleting ██████░░░░ 3/7: delete-remote remote:origin/feat/x`. */
-export function describeStep(index: number, total: number, step: Step): string {
-  const what = step.row
-  return `deleting ${progressBar(index, total)} ${index + 1}/${total}: ${step.action} ${what}`
+/**
+ * A run's step as one line, e.g. `deleting ██████░░░░ 3/7: delete-remote remote:origin/feat/x`.
+ * With `bar: false`, no bar.
+ */
+export function describeStep(
+  index: number,
+  total: number,
+  step: Step,
+  { bar = true }: { bar?: boolean } = {},
+): string {
+  const drawn = bar ? `${progressBar(index, total)} ` : ''
+  return `deleting ${drawn}${index + 1}/${total}: ${step.action} ${step.row}`
 }
 
 export interface StatusLine {
   /** Replace the line with `text`. */
   update(text: string): void
+  /** Show a sweep's progress, after `prefix` (such as `re-checking `). */
+  sweep(p: SweepProgress, prefix?: string): void
+  /** Show a run's step `index` of `total`. */
+  step(index: number, total: number, step: Step): void
   /** Erase the line, so other output starts on a clean row. Idempotent. */
   clear(): void
 }
@@ -66,7 +83,9 @@ export interface StatusLine {
 /** A line drawn with `\r` and erase-line, controls stripped, cut to `columns() - 1` display columns so it never wraps. */
 export function statusLine(write: (text: string) => void, columns: () => number): StatusLine {
   let shown = false
-  return {
+  const line: StatusLine = {
+    sweep: (p, prefix = '') => line.update(prefix + describeSweep(p)),
+    step: (index, total, step) => line.update(describeStep(index, total, step)),
     update(text) {
       // Paths come off the disk: a name holding an escape or a newline must not
       // reach the terminal, and a wide character must not wrap the line.
@@ -80,35 +99,28 @@ export function statusLine(write: (text: string) => void, columns: () => number)
       shown = false
     },
   }
+  return line
 }
 
 /**
- * A bar and its count, as {@link describeSweep} and {@link describeStep} draw
- * them; a run's step is followed by `:`.
- */
-const BAR_AND_COUNT = / [█░]+ (\d+\/\d+)(:?)/
-
-/**
  * Progress as plain lines, for a stderr that is not a terminal: a log file,
- * CI, an agent. Each line is the status line's text without its bar, and a
- * sweep's without its count of rows, written only when that differs from the
- * line before. So a sweep writes one line as it starts each repository and
- * each step in it, not one per row, and a run one per step. A long silence
- * then points at the step and the repository it is waiting on. `clear`
- * writes nothing.
+ * CI, an agent. A sweep's lines have no bar and no count of rows, and a line
+ * is written only when it differs from the one before, so a sweep writes one
+ * as it starts each repository and each step in it, and a long silence points
+ * at the step and repository it is waiting on. `clear` writes nothing.
  */
 export function progressLines(write: (text: string) => void): StatusLine {
   let last: string | null = null
-  return {
+  const lines: StatusLine = {
+    sweep: (p, prefix = '') => lines.update(prefix + describeSweep(p, homedir(), { bar: false })),
+    step: (index, total, step) => lines.update(describeStep(index, total, step, { bar: false })),
     update(text) {
-      const plain = text.replace(BAR_AND_COUNT, (_, count: string, step: string) =>
-        step === '' ? '' : ` ${count}:`,
-      )
-      const line = stripControls(plain)
+      const line = stripControls(text)
       if (line === last) return
       write(`${line}\n`)
       last = line
     },
     clear() {},
   }
+  return lines
 }

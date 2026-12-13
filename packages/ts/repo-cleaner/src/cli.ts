@@ -79,13 +79,7 @@ import {
   summarizeRun,
   type Style,
 } from './render.ts'
-import {
-  describeStep,
-  describeSweep,
-  progressLines,
-  statusLine,
-  type StatusLine,
-} from './status-line.ts'
+import { progressLines, statusLine, type StatusLine } from './status-line.ts'
 import { formatBytes } from './size.ts'
 import { stepBoard, type StepBoard } from './step-board.ts'
 import { sweptWith } from './scope.ts'
@@ -104,6 +98,7 @@ import {
   type Kind,
   type RepoNote,
   type Sweep,
+  type SweepProgress,
 } from './types.ts'
 
 const EXIT_NOTHING_TO_SWEEP = 10
@@ -170,33 +165,29 @@ const SWEEP_FLAGS = {
 } as const
 
 /**
- * `--fetch-timeout` in ms. Throws a `bad-input` for anything but a whole
- * number of seconds, 1 or more, written in digits.
+ * A flag's whole number, 1 or more, written in digits; `what` names it in the
+ * message. Throws a `bad-input` for anything else.
  */
-function fetchTimeoutOf(raw: string | undefined): number | undefined {
+function wholeNumberOf(flag: string, what: string, raw: string | undefined): number | undefined {
   if (raw === undefined) return undefined
   if (!/^[0-9]+$/.test(raw) || Number(raw) < 1) {
     throw new RepoCleanerError(
       'bad-input',
-      `--fetch-timeout takes a whole number of seconds, 1 or more; got ${JSON.stringify(raw)}`,
-    )
-  }
-  return Number(raw) * 1000
-}
-
-/**
- * `--max-depth` as a number. Throws a `bad-input` for anything but a whole
- * number, 1 or more, written in digits.
- */
-function maxDepthOf(raw: string | undefined): number | undefined {
-  if (raw === undefined) return undefined
-  if (!/^[0-9]+$/.test(raw) || Number(raw) < 1) {
-    throw new RepoCleanerError(
-      'bad-input',
-      `--max-depth takes a whole number, 1 or more; got ${JSON.stringify(raw)}`,
+      `${flag} takes ${what}, 1 or more; got ${JSON.stringify(raw)}`,
     )
   }
   return Number(raw)
+}
+
+/** `--fetch-timeout` in ms. */
+function fetchTimeoutOf(raw: string | undefined): number | undefined {
+  const s = wholeNumberOf('--fetch-timeout', 'a whole number of seconds', raw)
+  return s === undefined ? undefined : s * 1000
+}
+
+/** `--max-depth` as a number. */
+function maxDepthOf(raw: string | undefined): number | undefined {
+  return wholeNumberOf('--max-depth', 'a whole number', raw)
 }
 
 /** A repeatable flag that takes a row (or `risk[=row]`) each time, never split on commas. */
@@ -549,7 +540,7 @@ function sweepOptions(
     ...(v.against === undefined ? {} : { against: v.against }),
     ...(v.provider === undefined ? {} : { provider: v.provider }),
     ...(v.maxDepth === undefined ? {} : { maxDepth: maxDepthOf(v.maxDepth) }),
-    ...(v.fetchTimeout === undefined ? {} : { fetchTimeoutMs: fetchTimeoutOf(v.fetchTimeout) }),
+    fetchTimeoutMs: fetchTimeoutOf(v.fetchTimeout),
     cacheDir: defaultCacheDir(ctx.env),
   }
 }
@@ -591,7 +582,7 @@ function doSweep(
       // Mid-walk, while the wait is happening: the totals come too late to
       // explain why the tool appeared to hang.
       onWarn: (message) => ctx.io.stderr(`${NAME}: ${message}\n`),
-      ...(v.progress ? { onProgress: (p) => status.update(describeSweep(p)) } : {}),
+      ...(v.progress ? { onProgress: (p) => status.sweep(p) } : {}),
     }
     if (v.progress) status.update(`${NAME}: finding repositories`)
     result = sweepTargets(targets, opts)
@@ -904,12 +895,11 @@ function runClean(
   const shared = {
     ...deps.runners,
     cwd: ctx.cwd,
-    ...(fetchTimeoutMs === undefined ? {} : { fetchTimeoutMs }),
+    fetchTimeoutMs,
     ...(v.archive ? { archive: { exclude: v.archiveExclude } } : {}),
     ...(v.progress
       ? {
-          onProgress: (p: Parameters<typeof describeSweep>[0]) =>
-            status.update(`re-checking ${describeSweep(p)}`),
+          onProgress: (p: SweepProgress) => status.sweep(p, 're-checking '),
         }
       : {}),
   }
@@ -1001,8 +991,7 @@ function runClean(
           }
         : v.progress
           ? {
-              onStep: (i: number, total: number, step: Step) =>
-                status.update(describeStep(i, total, step)),
+              onStep: (i: number, total: number, step: Step) => status.step(i, total, step),
             }
           : {}),
     })
@@ -1170,7 +1159,6 @@ function runCache(argv: readonly string[], ctx: CliContext): number {
 /** `main(argv, ctx)`: returns an exit code, never exits. */
 export function main(argv: readonly string[], ctx: CliContext, deps: MainDeps = {}): number {
   const terminal = deps.stderrIsTerminal ?? isatty(2)
-  // Where stderr is not a terminal, progress is plain lines, so a hang shows where it is.
   const status = terminal
     ? statusLine(ctx.io.stderr, () => process.stderr.columns || 80)
     : progressLines(ctx.io.stderr)

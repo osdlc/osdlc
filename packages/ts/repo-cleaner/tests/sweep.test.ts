@@ -31,6 +31,7 @@ import { IDENTITY, makeGitFixture, makeOriginAndCheckout } from '@osdlc/typed-gi
 
 import { cannedGh, cannedGlab, commit, git, interposedRunner, isGetUrlOrigin } from './helpers.ts'
 import { HELD_BY_WORKTREE, localDeleteCommand, remoteDeleteCommand } from '../src/branches.ts'
+import { noPromptEnv } from '../src/git-client.ts'
 import { renderJson, renderRepo, renderScan, renderText } from '../src/render.ts'
 import { DEFAULT_MAX_DEPTH, resolveEntries } from '../src/resolve.ts'
 import {
@@ -1456,7 +1457,7 @@ describe('fetch', () => {
       helper,
       [
         '#!/bin/sh',
-        `echo "GIT_TERMINAL_PROMPT=$GIT_TERMINAL_PROMPT GCM_INTERACTIVE=$GCM_INTERACTIVE" > '${seen}'`,
+        `echo "$GIT_TERMINAL_PROMPT $GCM_INTERACTIVE $SSH_ASKPASS_REQUIRE" > '${seen}'`,
         "printf 'protocol=https\\nhost=example.invalid\\n\\n' | git credential fill >/dev/null || exit 1",
         'exit 1',
         '',
@@ -1516,7 +1517,10 @@ describe('fetch', () => {
       expect(Date.now() - started).toBeLessThan(15_000)
       expect(swept.error).toMatch(/^fetch of origin failed \(auth\): could not read Username/)
       expect(swept.error).toContain('terminal prompts disabled')
-      expect(readFileSync(seen, 'utf-8').trim()).toBe('GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never')
+      const env = noPromptEnv()
+      expect(readFileSync(seen, 'utf-8').trim()).toBe(
+        `0 never ${env['SSH_ASKPASS_REQUIRE'] ?? process.env['SSH_ASKPASS_REQUIRE'] ?? ''}`.trim(),
+      )
     },
     HOOK_TIMEOUT_MS,
   )
@@ -1530,6 +1534,49 @@ describe('fetch', () => {
     })
     const swept = sweepOne(offline, { cwd: base, remotes: [''], provider: 'none', git: runner })
     expect(swept.error).toMatch(/^fetch of origin failed \(network\): unable to access/)
+  })
+
+  test.skipIf(process.platform === 'win32')(
+    "an ssh refusal is auth, with ssh's own line rather than git's generic one",
+    () => {
+      const denied = clone('denied')
+      git(['remote', 'set-url', 'origin', 'ssh://git@example.invalid/repo.git'], denied)
+      const ssh = join(base, 'ssh-denies')
+      writeFileSync(
+        ssh,
+        '#!/bin/sh\necho "git@example.invalid: Permission denied (publickey)." >&2\nexit 255\n',
+      )
+      chmodSync(ssh, 0o755)
+      const runner = withDefaults(spawnRunner('git', { absolutePathOnly: true }), {
+        env: { GIT_SSH_COMMAND: ssh },
+      })
+      const swept = sweepOne(denied, { cwd: base, remotes: [''], provider: 'none', git: runner })
+      expect(swept.error).toBe(
+        'fetch of origin failed (auth): git@example.invalid: Permission denied (publickey).',
+      )
+    },
+    HOOK_TIMEOUT_MS,
+  )
+
+  test('ls-remote runs under the same time limit as the fetch', () => {
+    const listed = clone('listed')
+    const real = spawnRunner('git', { absolutePathOnly: true })
+    const limits: Array<number | undefined> = []
+    const runner: CommandRunner = {
+      run(argv, opts) {
+        if (argv.includes('ls-remote')) limits.push(opts?.timeoutMs)
+        return real.run(argv, opts)
+      },
+    }
+    const swept = sweepOne(listed, {
+      cwd: base,
+      remotes: [''],
+      provider: 'none',
+      git: runner,
+      fetchTimeoutMs: 42_000,
+    })
+    expect(swept.error).toBeNull()
+    expect(limits).toEqual([42_000])
   })
 
   test('a repository with no remote is swept without a fetch', () => {

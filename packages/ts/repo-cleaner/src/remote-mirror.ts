@@ -19,9 +19,10 @@ import { dirname, join } from 'node:path'
 
 import type { CommandRunner } from '@osdlc/command-seam'
 import { systemDirs } from '@osdlc/cli-tool'
-import { Git, parseRemoteRepo } from '@osdlc/typed-git'
+import { parseRemoteRepo } from '@osdlc/typed-git'
 
 import { VENDOR_DIRS } from './devlink.ts'
+import { gitClient } from './git-client.ts'
 import { sizeOf } from './size.ts'
 
 /** A remote URL that cannot be mirrored, or a mirror that cannot be made or reused. */
@@ -72,7 +73,7 @@ export function mirrorProblem(
   url?: string,
   opts: { git?: CommandRunner | undefined } = {},
 ): string | null {
-  const git = new Git(dir, { runner: opts.git })
+  const git = gitClient(dir, opts.git)
   const fetch = git.try.remoteGetUrls('origin')
   const push = git.try.remoteGetUrls('origin', { push: true })
   if (!fetch.ok || !push.ok) return `${dir} has no readable origin remote`
@@ -122,7 +123,7 @@ export function ensureMirror(
   const staging = `${dir}.partial-${process.pid}`
   rmSync(staging, { recursive: true, force: true })
   try {
-    new Git(dirname(dir), { runner: opts.git }).clone(url, staging, {
+    gitClient(dirname(dir), opts.git).clone(url, staging, {
       quiet: true,
       noCheckout: true,
     })
@@ -172,7 +173,7 @@ export function listMirrors(
       const bytes = sizeOf(dir, { du: opts.du }) ?? 0
       if (PARTIAL.test(name)) return { dir, url: null, bytes, partial: true, problem: null }
       const problem = mirrorProblem(dir, undefined, opts)
-      const urls = new Git(dir, { runner: opts.git }).try.remoteGetUrls('origin')
+      const urls = gitClient(dir, opts.git).try.remoteGetUrls('origin')
       const url = urls.ok && urls.value.length > 0 ? redactUrl(urls.value[0]!) : null
       return { dir, url, bytes, partial: false, problem }
     })

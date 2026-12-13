@@ -101,20 +101,22 @@ describe('progressLines', () => {
     const out: string[] = []
     const lines = progressLines((t) => out.push(t))
     const at = { repo: '/srv/api', index: 2, of: 5 } as const
-    lines.update(describeSweep({ ...at, step: 'fetch' }, '/home/me'))
-    lines.update(describeSweep({ ...at, step: 'remote', done: 0, total: 3 }, '/home/me'))
-    lines.update(describeSweep({ ...at, step: 'remote', done: 1, total: 3 }, '/home/me'))
-    lines.update(describeSweep({ ...at, step: 'remote', done: 2, total: 3 }, '/home/me'))
-    lines.update(describeSweep({ ...at, index: 3, repo: '/srv/web', step: 'discover' }, '/home/me'))
+    lines.update('repo-cleaner: finding repositories')
+    lines.sweep({ ...at, step: 'fetch' })
+    lines.sweep({ ...at, step: 'remote', done: 0, total: 3 })
+    lines.sweep({ ...at, step: 'remote', done: 1, total: 3 })
+    lines.sweep({ ...at, step: 'remote', done: 2, total: 3 })
+    lines.sweep({ ...at, index: 3, repo: '/srv/web', step: 'discover' }, 're-checking ')
     lines.clear()
     expect(out).toEqual([
+      'repo-cleaner: finding repositories\n',
       '[2/5] fetching · /srv/api\n',
       '[2/5] checking remote branches · /srv/api\n',
-      '[3/5] reading the repository · /srv/web\n',
+      're-checking [3/5] reading the repository · /srv/web\n',
     ])
   })
 
-  test("a run's steps are a line each, and controls are stripped", () => {
+  test("a run's steps are a line each, with their count, and controls are stripped", () => {
     const out: string[] = []
     const lines = progressLines((t) => out.push(t))
     const step: Step = {
@@ -127,8 +129,8 @@ describe('progressLines', () => {
       error: null,
       verification: null,
     }
-    lines.update(describeStep(0, 2, step))
-    lines.update(describeStep(1, 2, step))
+    lines.step(0, 2, step)
+    lines.step(1, 2, step)
     expect(out).toEqual([
       'deleting 1/2: delete-remote remote:origin/x\n',
       'deleting 2/2: delete-remote remote:origin/x\n',
