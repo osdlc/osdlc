@@ -313,6 +313,9 @@ author to compare when no email is known, or whose tip is not in the clone
 and one on the repository saying how many and why. Local rows are not
 filtered, and each remote's default branch is still shown.
 
+A branch is judged by author before it is classified, so one left out costs no
+landing check, and a host's `annotate` never sees it.
+
 The remote branches left out are counted, not dropped silently: the totals end
 with `1,640 remote branches by others not shown.`, and `--format json` has
 `othersLeftOut` per repository and for the sweep. The sweep's options, and so

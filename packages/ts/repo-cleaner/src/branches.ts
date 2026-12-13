@@ -40,6 +40,7 @@ import {
   type Risk,
   type RowFields,
 } from './types.ts'
+import { UNJUDGED, type Tip } from './authors.ts'
 import { prsUnchecked } from './prs.ts'
 import type { ProviderStatus } from './providers/types.ts'
 import { errorText } from './util.ts'
@@ -343,6 +344,12 @@ export function gatherRemoteBranches(
     strict?: boolean | undefined
     only?: string | undefined
     tick?: ((done: number, total: number) => void) | undefined
+    /**
+     * Whose branches to keep, asked before any is classified: a tip it
+     * answers false for is left out, and one it answers null for is kept
+     * with {@link UNJUDGED} on its row. See `ownerJudge` in authors.ts.
+     */
+    owned?: ((tips: readonly Tip[]) => ReadonlyMap<string, boolean | null>) | undefined
   },
 ): RemoteBranches {
   const remote = remoteInfo.name
@@ -373,10 +380,16 @@ export function gatherRemoteBranches(
     }
   }
 
+  const owned = opts.owned?.(
+    tips
+      .filter(({ name }) => only === undefined || name === only)
+      .map(({ name, sha }) => ({ name, sha, pr: prs.get(name) })),
+  )
   const items: RemoteRow[] = []
   for (const [i, { name, sha }] of tips.entries()) {
     tick?.(i, tips.length)
     if (only !== undefined && name !== only) continue
+    if (owned?.get(name) === false) continue
     const row = classifyRemoteBranch({
       name,
       sha,
@@ -391,6 +404,7 @@ export function gatherRemoteBranches(
         `Tip read from \`refs/remotes/${remote}/${name}\` on disk: \`git ls-remote\` failed.`,
       )
     }
+    if (owned?.get(name) === null) row.notes.push(UNJUDGED)
     items.push(row)
   }
   return { rows: items, note }

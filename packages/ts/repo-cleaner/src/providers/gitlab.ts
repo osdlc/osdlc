@@ -10,6 +10,7 @@
 import {
   parseJsonResult,
   runFailed,
+  runJson,
   stderrOrError,
   type CommandResult,
   type CommandRunner,
@@ -45,7 +46,7 @@ interface MergeRequest {
 }
 
 /** Absent, or of the given type (null counting where `nullable`). */
-function optional(value: unknown, type: 'string', nullable = false): boolean {
+function optional(value: unknown, type: 'string' | 'object', nullable = false): boolean {
   return value === undefined || (nullable && value === null) || typeof value === type
 }
 
@@ -57,7 +58,7 @@ function isMergeRequest(value: unknown): value is MergeRequest {
     optional(mr['merged_at'], 'string', true) &&
     optional(mr['web_url'], 'string') &&
     optional(mr['title'], 'string') &&
-    (mr['author'] === undefined || mr['author'] === null || typeof mr['author'] === 'object') &&
+    optional(mr['author'], 'object', true) &&
     typeof mr['iid'] === 'number' &&
     typeof mr['state'] === 'string' &&
     typeof mr['source_branch'] === 'string' &&
@@ -101,9 +102,7 @@ export function gitlabProvider(glab: CommandRunner): PrProvider {
   const hostArgs = (host: string | null): string[] => (host === null ? [] : ['--hostname', host])
   /** `glab api <endpoint>` on `host`, parsed; null when it failed or is not JSON. */
   const api = (root: string, host: string | null, endpoint: string): unknown => {
-    const result = run(root, ['api', ...hostArgs(host), endpoint])
-    if (!succeeded(result)) return null
-    const parsed = parseJsonResult(result)
+    const parsed = runJson(glab, ['api', ...hostArgs(host), endpoint], { cwd: root })
     return parsed.ok ? parsed.value : null
   }
   return {

@@ -14,7 +14,7 @@ import type { CommandRunner } from '@osdlc/command-seam'
 import { Git, checkoutRoot } from '@osdlc/typed-git'
 import { Gh } from '@osdlc/typed-gh'
 
-import { filterOwn, parseAuthors, type Owners } from './authors.ts'
+import { ownerJudge, parseAuthors, type Owners } from './authors.ts'
 import { HELD_BY_WORKTREE, gatherLocalBranches, gatherRemoteBranches } from './branches.ts'
 import { discoverRepo, resolveRemoteDefaults } from './discover.ts'
 import type { Annotate } from './hooks.ts'
@@ -567,6 +567,28 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
       if (kinds.has('branch')) rows.push(...localRows)
     }
 
+    // Whose remote branches to keep, judged before they are classified.
+    const owners = opts.owners
+    const judge =
+      owners === undefined || !kinds.has('remote')
+        ? undefined
+        : ownerJudge(
+            repo,
+            {
+              mine: owners.mine,
+              authors: owners.authors,
+              said: owners.said,
+              user: (remote) => {
+                const status = remote.provider!
+                const key = `${status.name}\0${status.host ?? ''}`
+                if (!owners.users.has(key)) {
+                  owners.users.set(key, known[status.name].whoami?.(root, status) ?? null)
+                }
+                return owners.users.get(key)!
+              },
+            },
+            git,
+          )
     if (kinds.has('remote')) {
       for (const remote of judgedRemotes(repo)) {
         const gathered = gatherRemoteBranches(
@@ -580,6 +602,7 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
             strict: opts.liveRemoteTips === true && !toFetch.includes(remote.name),
             only,
             tick: ticker('remote'),
+            owned: judge === undefined ? undefined : (tips) => judge.judge(remote, tips),
           },
         )
         rows.push(...gathered.rows)
@@ -587,37 +610,12 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
       }
     }
 
-    let annotated =
+    const annotated =
       opts.annotate === undefined
         ? rows
         : holdFreedBranches(opts.annotate(repo, rows).map(blockedHasNoAction), only !== undefined)
-    let othersLeftOut: number | undefined
-    const owners = opts.owners
-    if (owners !== undefined) {
-      // `repo` is reassigned above, so the callback cannot narrow it: take the root now.
-      const root = repo.root
-      const filtered = filterOwn(
-        repo,
-        annotated,
-        {
-          mine: owners.mine,
-          authors: owners.authors,
-          said: owners.said,
-          user: (remote) => {
-            const status = remote.provider!
-            const key = `${status.name}\0${status.host ?? ''}`
-            if (!owners.users.has(key)) {
-              owners.users.set(key, known[status.name].whoami?.(root, status) ?? null)
-            }
-            return owners.users.get(key)!
-          },
-        },
-        git,
-      )
-      annotated = filtered.rows
-      othersLeftOut = filtered.leftOut
-      notes.push(...filtered.notes)
-    }
+    const judged = judge?.result()
+    if (judged !== undefined) notes.push(...judged.notes)
     return {
       path,
       repo,
@@ -625,7 +623,7 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
       counts: countRows(annotated),
       reclaimableBytes: opts.sizes === true ? reclaimableOf(annotated) : null,
       notes,
-      ...(othersLeftOut === undefined ? {} : { othersLeftOut }),
+      ...(judged === undefined ? {} : { othersLeftOut: judged.leftOut }),
       error: null,
     }
   } catch (err) {

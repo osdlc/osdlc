@@ -19,7 +19,7 @@ import { main, type MainDeps } from '../src/cli.ts'
 import { githubProvider, gitlabProvider } from '../src/providers/index.ts'
 import { renderSummary, renderText } from '../src/render.ts'
 import { sweep, type SweepOptions } from '../src/sweep.ts'
-import { RepoCleanerError, type RemoteRow, type RepoSweep } from '../src/types.ts'
+import { RepoCleanerError, type RepoSweep } from '../src/types.ts'
 
 const cleanups: Array<() => void> = []
 afterEach(() => {
@@ -148,6 +148,27 @@ describe('--mine', () => {
     expect(text).toContain('  2 remote branches by others not shown')
     expect(text).toMatch(/across 1 repository\. 2 remote branches by others not shown\.\n$/)
     expect(renderSummary(swept)).toContain('2 remote branches by others not shown.')
+  })
+
+  test("someone else's branch is left out before it is classified", () => {
+    const fx = repo()
+    // Pushed from another clone, so this checkout has no local branch of the name.
+    const other = join(dirname(fx.root), 'other')
+    sh(dirname(fx.root), ['clone', '-q', fx.bare['origin']!, other])
+    const theirs = pushAs(other, 'feat/theirs', 'them@example.invalid')
+    const calls: string[][] = []
+    const git: CommandRunner = {
+      run(argv, opts) {
+        calls.push([...argv])
+        return fx.git.run(argv, opts)
+      },
+    }
+    const s = sweepOne({ root: fx.root, git }, { mine: true, provider: 'none' })
+    expect(s.othersLeftOut).toBe(1)
+    // Its tip's emails are read, and nothing else is asked about it.
+    const about = calls.filter((argv) => argv.some((a) => a.includes(theirs)))
+    expect(about.flat()).not.toContain('merge-base')
+    expect(about.flat()).not.toContain('rev-list')
   })
 
   test('local rows are not filtered', () => {
@@ -342,51 +363,26 @@ describe('--author', () => {
   })
 })
 
-describe('who owns a row', () => {
-  /** A remote row; `undefined` for one with no PR. */
-  const row = (author?: string | null): RemoteRow =>
-    ({
-      kind: 'remote',
-      evidence: {
-        branch: 'feat/x',
-        remote: 'origin',
-        sha: 'abc',
-        hasLocal: false,
-        ...(author === undefined
-          ? {}
-          : {
-              pr: {
-                number: 1,
-                state: 'MERGED',
-                mergedAt: null,
-                headOid: 'abc',
-                baseRef: 'main',
-                title: '',
-                url: '',
-                author,
-              },
-            }),
-      },
-    }) as RemoteRow
+describe('who owns a branch', () => {
   const tip = ['me@x.io']
 
   test("yes when the PR's author is a login, or the tip's email is an email", () => {
-    expect(isOwned(row('me'), parseAuthors(['me']), [])).toBe(true)
-    expect(isOwned(row('them'), parseAuthors(['bob', 'me@x.io']), tip)).toBe(true)
-    expect(isOwned(row(), parseAuthors(['me@x.io']), tip)).toBe(true)
-    expect(isOwned(row(null), parseAuthors(['me', 'me@x.io']), tip)).toBe(true)
+    expect(isOwned('me', parseAuthors(['me']), [])).toBe(true)
+    expect(isOwned('them', parseAuthors(['bob', 'me@x.io']), tip)).toBe(true)
+    expect(isOwned(undefined, parseAuthors(['me@x.io']), tip)).toBe(true)
+    expect(isOwned(null, parseAuthors(['me', 'me@x.io']), tip)).toBe(true)
   })
 
   test('no when neither matches and one of them could have', () => {
-    expect(isOwned(row('them'), parseAuthors(['me']), null)).toBe(false)
-    expect(isOwned(row(), parseAuthors(['me', 'other@x.io']), tip)).toBe(false)
+    expect(isOwned('them', parseAuthors(['me']), null)).toBe(false)
+    expect(isOwned(undefined, parseAuthors(['me', 'other@x.io']), tip)).toBe(false)
   })
 
   test('null when nothing could tell', () => {
     // No PR author and no email; no login at all; an email but no tip read.
-    expect(isOwned(row(), parseAuthors(['me']), tip)).toBeNull()
-    expect(isOwned(row('them'), parseAuthors([]), tip)).toBeNull()
-    expect(isOwned(row('them'), parseAuthors(['me', 'me@x.io']), null)).toBeNull()
+    expect(isOwned(undefined, parseAuthors(['me']), tip)).toBeNull()
+    expect(isOwned('them', parseAuthors([]), tip)).toBeNull()
+    expect(isOwned('them', parseAuthors(['me', 'me@x.io']), null)).toBeNull()
   })
 })
 

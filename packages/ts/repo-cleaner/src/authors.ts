@@ -8,13 +8,7 @@
 import type { Git } from '@osdlc/typed-git'
 
 import type { ForgeUser, ProviderStatus } from './providers/types.ts'
-import {
-  RepoCleanerError,
-  type RemoteInfo,
-  type RemoteRow,
-  type RepoInfo,
-  type Row,
-} from './types.ts'
+import { RepoCleanerError, type PRInfo, type RemoteInfo, type RepoInfo } from './types.ts'
 
 /** Logins and emails, lower-cased, that count as the owner of a branch. */
 export interface Owners {
@@ -41,7 +35,7 @@ export function parseAuthors(authors: readonly string[]): Owners {
   return out
 }
 
-/** What {@link filterOwn} filters by. */
+/** What {@link ownerJudge} judges by. */
 export interface OwnFilter {
   /** Also count the signed-in forge account and `git config user.email` as an owner. */
   mine: boolean
@@ -56,120 +50,123 @@ export interface OwnFilter {
   said: Set<string>
 }
 
-/** {@link filterOwn}'s answer. */
-export interface Filtered {
-  rows: Row[]
-  /** Remote rows left out as someone else's. */
-  leftOut: number
-  /** For the repository: a forge account `mine` could not read, and the rows shown unjudged. */
-  notes: string[]
+/** A remote branch to judge: its name, its tip, and its pull request if it has one. */
+export interface Tip {
+  name: string
+  sha: string
+  pr?: PRInfo | undefined
+}
+
+/** One repository's owner verdicts, gathered across its remotes. */
+export interface OwnerJudge {
+  /**
+   * Each of `remote`'s tips, by name: true when it is the owners', false when
+   * it is someone else's (left out, unclassified), null when that cannot be
+   * told (shown, with {@link UNJUDGED} on its row). The default branch is true.
+   */
+  judge(remote: RemoteInfo, tips: readonly Tip[]): Map<string, boolean | null>
+  /** The remote branches left out so far, and the repository's notes on them. */
+  result(): { leftOut: number; notes: string[] }
 }
 
 /** The most commits one `git log --no-walk` is given. */
 const LOG_BATCH = 200
 
 /**
- * `rows` without the remote branches that are not the owners'. Reads the
- * signed-in account (with `mine`) once per remote, and the tip commits'
- * emails only when there is an email to match them with: every
- * remote-tracking tip in one `for-each-ref`, and the tips `ls-remote` saw
- * that no tracking ref holds in batches of `git log --no-walk`.
+ * A judge of `repo`'s remote branches, asked before they are classified so a
+ * branch left out costs no landing check. Reads the signed-in account (with
+ * `mine`) once per remote, and the tip commits' emails only when there is an
+ * email to match them with: every remote-tracking tip in one `for-each-ref`,
+ * and the tips `ls-remote` saw that no tracking ref holds in batches of
+ * `git log --no-walk`.
  */
-export function filterOwn(repo: RepoInfo, rows: readonly Row[], f: OwnFilter, git: Git): Filtered {
+export function ownerJudge(repo: RepoInfo, f: OwnFilter, git: Git): OwnerJudge {
   const at = git.at(repo.root)
   const notes: string[] = []
   let configEmail: string | null | undefined
-  const owners = new Map<string, Owners>()
+  let tracked: Map<string, string[]> | undefined
+  let leftOut = 0
+  let missing = 0
+  let unknown = 0
+
   const ownersOf = (remote: RemoteInfo): Owners => {
-    const known = owners.get(remote.name)
-    if (known !== undefined) return known
     const out: Owners = { logins: new Set(f.authors.logins), emails: new Set(f.authors.emails) }
-    if (f.mine) {
-      if (configEmail === undefined) {
-        const read = at.try.configGet('user.email')
-        configEmail = read.ok && read.value !== null ? read.value.toLowerCase() : null
-      }
-      if (configEmail !== null) out.emails.add(configEmail)
-      const user = remote.provider?.authenticated === true ? f.user(remote) : null
-      if (user !== null) {
-        out.logins.add(user.login.toLowerCase())
-        for (const email of user.emails) out.emails.add(email.toLowerCase())
-      } else {
-        const [key, note] = noUser(remote.provider)
-        if (!f.said.has(key)) {
-          f.said.add(key)
-          notes.push(note)
-        }
+    if (!f.mine) return out
+    if (configEmail === undefined) {
+      const read = at.try.configGet('user.email')
+      configEmail = read.ok && read.value !== null ? read.value.toLowerCase() : null
+    }
+    if (configEmail !== null) out.emails.add(configEmail)
+    const user = remote.provider?.authenticated === true ? f.user(remote) : null
+    if (user !== null) {
+      out.logins.add(user.login.toLowerCase())
+      for (const email of user.emails) out.emails.add(email)
+    } else {
+      const [key, note] = noUser(remote.provider)
+      if (!f.said.has(key)) {
+        f.said.add(key)
+        notes.push(note)
       }
     }
-    owners.set(remote.name, out)
     return out
   }
 
-  // The rows filtered, each with its owners; the tips whose emails are needed.
-  const judged: Array<{ row: RemoteRow; owners: Owners }> = []
-  const wanted = new Set<string>()
-  for (const row of rows) {
-    if (row.kind !== 'remote') continue
-    const remote = repo.remotes.find((r) => r.name === row.evidence.remote)
-    if (remote === undefined || row.evidence.branch === remote.defaultBranch) continue
-    const o = ownersOf(remote)
-    judged.push({ row, owners: o })
-    if (o.emails.size > 0 && isOwned(row, o, []) !== true) wanted.add(row.evidence.sha)
+  return {
+    judge(remote, tips) {
+      const owners = ownersOf(remote)
+      const verdicts = new Map<string, boolean | null>()
+      const theirs = tips.filter((t) => t.name !== remote.defaultBranch)
+      for (const t of tips) if (t.name === remote.defaultBranch) verdicts.set(t.name, true)
+      const wanted = new Set(
+        owners.emails.size === 0
+          ? []
+          : theirs.filter((t) => isOwned(t.pr?.author, owners, []) !== true).map((t) => t.sha),
+      )
+      tracked ??= wanted.size === 0 ? undefined : trackedEmails(at)
+      const emails = tipEmails(at, wanted, tracked ?? new Map())
+      for (const t of theirs) {
+        const owned = isOwned(t.pr?.author, owners, emails.get(t.sha) ?? null)
+        verdicts.set(t.name, owned)
+        if (owned === false) leftOut += 1
+        else if (owned === null && owners.emails.size > 0) missing += 1
+        else if (owned === null) unknown += 1
+      }
+      return verdicts
+    },
+    result() {
+      const out = [...notes]
+      if (missing > 0) {
+        out.push(
+          `${branches(missing)} could not be judged by author: ${missing === 1 ? 'its tip is' : 'their tips are'} not in this clone, so ${missing === 1 ? 'it is' : 'they are'} shown. Fetch the remote to judge ${missing === 1 ? 'it' : 'them'}.`,
+        )
+      }
+      if (unknown > 0) {
+        out.push(
+          `${branches(unknown)} could not be judged by author: no pull request author to compare and no email to match, so ${unknown === 1 ? 'it is' : 'they are'} shown. Give an email with \`--author\`, or set \`git config user.email\` for \`--mine\`.`,
+        )
+      }
+      return { leftOut, notes: out }
+    },
   }
-  const tips = tipEmails(at, wanted)
-
-  const verdicts = new Map<RemoteRow, boolean | null>()
-  let missing = 0
-  let unknown = 0
-  for (const { row, owners: o } of judged) {
-    const owned = isOwned(row, o, tips.get(row.evidence.sha) ?? null)
-    verdicts.set(row, owned)
-    if (owned !== null) continue
-    if (o.emails.size > 0) missing += 1
-    else unknown += 1
-  }
-  if (missing > 0) {
-    notes.push(
-      `${branches(missing)} could not be judged by author: ${missing === 1 ? 'its tip is' : 'their tips are'} not in this clone, so ${missing === 1 ? 'it is' : 'they are'} shown. Fetch the remote to judge ${missing === 1 ? 'it' : 'them'}.`,
-    )
-  }
-  if (unknown > 0) {
-    notes.push(
-      `${branches(unknown)} could not be judged by author: no pull request author to compare and no email to match, so ${unknown === 1 ? 'it is' : 'they are'} shown. Give an email with \`--author\`, or set \`git config user.email\` for \`--mine\`.`,
-    )
-  }
-
-  let leftOut = 0
-  const kept: Row[] = []
-  for (const row of rows) {
-    const owned = row.kind === 'remote' ? verdicts.get(row) : true
-    if (owned === false) {
-      leftOut += 1
-      continue
-    }
-    kept.push(owned === null ? { ...row, notes: [...row.notes, UNJUDGED] } : row)
-  }
-  return { rows: kept, leftOut, notes }
 }
 
 /** The note on a row shown because its owner could not be told. */
-const UNJUDGED = 'Not judged by author (see the repository note), so it is shown.'
+export const UNJUDGED = 'Not judged by author (see the repository note), so it is shown.'
 
 /**
- * Whether `row` belongs to `owners`: yes when its pull request's author is
- * one of their logins, or its tip's author or committer email is one of
+ * Whether a branch belongs to `owners`: yes when its pull request's `author`
+ * is one of their logins, or its tip's author or committer email is one of
  * their emails. No when neither matches and at least one could have: the PR
  * names an author and there are logins, or there are emails and the tip was
  * read. Null when nothing could tell: no PR author or no login, and no email
  * or a tip that is not in the clone (`tipEmails` null).
  */
 export function isOwned(
-  row: RemoteRow,
+  prAuthor: string | null | undefined,
   owners: Owners,
   tipEmails: readonly string[] | null,
 ): boolean | null {
-  const author = row.evidence.pr?.author?.toLowerCase() ?? ''
+  const author = prAuthor?.toLowerCase() ?? ''
   if (author !== '' && owners.logins.has(author)) return true
   if (owners.emails.size > 0) {
     if (tipEmails === null) return null
@@ -179,19 +176,33 @@ export function isOwned(
   return author !== '' && owners.logins.size > 0 ? false : null
 }
 
-/**
- * The author and committer emails of each of `shas` that this clone holds,
- * lower-cased. A sha missing from the answer is not in the clone.
- */
-function tipEmails(at: Git, shas: ReadonlySet<string>): Map<string, string[]> {
+/** Every remote-tracking tip's author and committer emails, by sha. */
+function trackedEmails(at: Git): Map<string, string[]> {
   const out = new Map<string, string[]>()
-  if (shas.size === 0) return out
   const listed = at.try.forEachRef('refs/remotes/', {
     format: '%(objectname)%09%(authoremail)%09%(committeremail)',
   })
   for (const line of listed.ok ? listed.value : []) {
     const [sha, ...emails] = line.split('\t')
-    if (sha !== undefined && shas.has(sha)) out.set(sha, emails.map(bare))
+    if (sha !== undefined && sha !== '') out.set(sha, emails.map(bare))
+  }
+  return out
+}
+
+/**
+ * The author and committer emails of each of `shas` that this clone holds,
+ * lower-cased: from `tracked` where a tracking ref holds it, else read. A sha
+ * missing from the answer is not in the clone.
+ */
+function tipEmails(
+  at: Git,
+  shas: ReadonlySet<string>,
+  tracked: ReadonlyMap<string, string[]>,
+): Map<string, string[]> {
+  const out = new Map<string, string[]>()
+  for (const sha of shas) {
+    const known = tracked.get(sha)
+    if (known !== undefined) out.set(sha, known)
   }
   const rest = [...shas].filter((sha) => !out.has(sha))
   for (let i = 0; i < rest.length; i += LOG_BATCH) {
