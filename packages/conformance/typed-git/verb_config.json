@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "verb_config": {
       "description": "git config reads and writes, with a scope.",

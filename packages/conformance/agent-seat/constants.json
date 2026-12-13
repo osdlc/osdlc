@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.16.0",
+  "referenceVersion": "0.16.1",
   "sections": {
     "constants": {
       "description": "The exported constants.",
