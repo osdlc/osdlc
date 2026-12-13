@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "constants": {
       "description": "The exported constants: `REF_FORMAT`, the empty tree ids, `REPOSITORY_VARS`, `GIT_FLOOR`, the feature table (name, minimum, fallback) and the push rejection table.",
