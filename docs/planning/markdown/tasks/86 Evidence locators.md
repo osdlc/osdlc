@@ -10,9 +10,9 @@ milestone: "[m-evidence](../milestones/m-evidence.md)"
 Make every study result in the harness reference lead a reader to the exact source.
 
 A study result says what a document said or a run found. Many say too little to check. Of 1,189
-study results, 116 name no source document in `reportedIn`, and at most 854 have a `locator` (where
-in the source) or an `excerpt` (the words quoted). A reader who follows the link lands on a page
-and has to find the line.
+study results, 116 name no source document in `reportedIn`. At most 854 have a `locator` (where in
+the source) or an `excerpt` (the words quoted). A reader who follows the link lands on a page and
+has to find the line.
 
 What to do:
 
