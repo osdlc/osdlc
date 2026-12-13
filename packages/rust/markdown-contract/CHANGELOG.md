@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.1](https://github.com/osdlc/osdlc/compare/markdown-contract/v0.10.0...markdown-contract/v0.10.1) - 2026-12-13
+
+### Other
+
+- update Cargo.toml dependencies
+
 ## [0.10.0] - Unreleased
 
 ### Added
