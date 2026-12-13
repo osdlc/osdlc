@@ -7,7 +7,16 @@ type: functional
 milestone: "[m-model-layer](../milestones/m-model-layer.md)"
 ---
 
-Create `packages/corpora/fitness-vocab`: equipment, equipment classes, competition lifts, movement patterns, modalities, variant axes, activity kinds, and the new `dimensions` and `measurement-profiles` types.
+Create `packages/corpora/fitness-vocab` with these types:
+
+- equipment
+- equipment classes
+- competition lifts
+- movement patterns
+- modalities
+- variant axes
+- activity kinds
+- the new `dimensions` and `measurement-profiles` types
 
 Done when `validate --strict` passes and the plan's section 2 and 3 acceptance checks pass. Independent of task 98.
 

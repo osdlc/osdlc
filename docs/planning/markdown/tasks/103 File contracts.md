@@ -34,11 +34,11 @@ x-files:
   pattern is an error at that file. An empty list allows no file. **A list that is absent allows
   any file** at that level, as today. With no `x-files`, both levels are free.
 - **It only allows.** It does not say that a file must exist. That is the rest of this task.
-- **Patterns.** `*` matches any characters but `/`, `?` matches one, and `**` as a whole path
-  part matches any number of parts. Matching is case-sensitive. These are mdbase's glob rules
-  (chapter 02). A pattern with no `/` matches a file's name at any depth, as in `.gitignore`. A
-  pattern with a `/` matches a path: from the record folder for `record`, so `results/*.csv`
-  means the same in every record, and from the type's folder for `type`.
+- **Patterns.** `*` matches any characters but `/`, `?` matches one, and `**` as a whole path part
+  matches any number of parts. Matching is case-sensitive. These are mdbase's glob rules (chapter
+  02). A pattern with no `/` matches a file's name at any depth, as in `.gitignore`. A pattern with
+  a `/` matches a path. For `record`, the path starts at the record folder, so `results/*.csv` means
+  the same in every record. For `type`, the path starts at the type's folder.
 - **A child narrows.** A file must be allowed by every type up the chain that has the list, each
   checked alone. A child cannot allow a file that a parent's list leaves out.
 - **It needs no new level.** It is a schema keyword, so it works wherever a type has a schema.
