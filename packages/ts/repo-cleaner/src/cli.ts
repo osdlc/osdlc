@@ -69,6 +69,7 @@ import {
   renderCommands,
   renderJson,
   renderLateDrops,
+  renderLocalOnly,
   renderPreview,
   renderReceipt,
   renderStepFailure,
@@ -149,7 +150,7 @@ const SWEEP_FLAGS = {
     kind: 'enum',
     choices: PROVIDER_CHOICES,
     valueName: 'name',
-    help: 'with remote rows: where pull requests come from',
+    help: 'where pull requests come from; none looks nothing up',
   },
   maxDepth: {
     kind: 'string',
@@ -536,14 +537,7 @@ function styleFor(ctx: CliContext, stream: 'stdout' | 'stderr'): Style {
 
 /** The note under a text report that left remote branches out, or '' when it did not. */
 function remoteNote(s: Sweep, style: Style): string {
-  if (s.options.only.includes('remote')) return ''
-  if (!s.repos.some((r) => r.repo?.remote != null)) return ''
-  const fetched = s.options.fetch ? '' : 'nothing fetched, '
-  return (
-    style.muted(
-      `Local only: ${fetched}no pull requests looked up, remote branches not checked; --all adds the default remote's branches.`,
-    ) + '\n'
-  )
+  return renderLocalOnly(s, style)
 }
 
 type Swept =

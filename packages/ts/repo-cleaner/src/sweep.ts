@@ -86,7 +86,11 @@ export interface SweepOptions extends Runners {
    * default branch, and local rows against the default remote's.
    */
   against?: string | undefined
-  /** With `remotes`: where pull requests come from. Default `auto`, by each remote's host. */
+  /**
+   * Where pull requests come from, for the remote rows and for the local rows
+   * (the default remote's). Default `auto`, by each remote's host; `none`
+   * looks nothing up.
+   */
   provider?: ProviderChoice | undefined
   /**
    * One branch only: its worktree, its local branch, and its remote branches

@@ -23,7 +23,7 @@ import { captureContext } from '@osdlc/cli-tool'
 import { spawnRunner } from '@osdlc/command-seam'
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
-import { sh } from './helpers.ts'
+import { cannedGh, sh, withRemotes } from './helpers.ts'
 import { main, type MainDeps } from '../src/cli.ts'
 import type { Plan } from '../src/plan.ts'
 import type { Receipt } from '../src/receipt.ts'
@@ -370,7 +370,7 @@ describe('remote branches are opt-in', () => {
 })
 
 describe('local by default means offline', () => {
-  test('without --remote nothing is fetched and the plan records no provider', () => {
+  test('without --remote nothing is fetched', () => {
     const fx = buildFixture()
     // A commit on the remote the worker has not fetched.
     const other = join(tempDir(), 'other')
@@ -385,7 +385,8 @@ describe('local by default means offline', () => {
     expect(local.out).toContain('Local only: nothing fetched, no pull requests looked up')
     expect(sh(fx.root, ['rev-parse', 'origin/main'])).toBe(before)
     const plan = JSON.parse(run(['plan'], fx.root).out) as Plan
-    expect(plan.options.provider).toBe('none')
+    // `auto`, which asks no provider for a remote on a local path.
+    expect(plan.options.provider).toBe('auto')
     expect(plan.options.remotes).toEqual([])
     expect(plan.repos[0]!.fetched).toEqual([])
     const fetched = JSON.parse(run(['plan', '--remote', '--provider', 'none'], fx.root).out) as Plan
@@ -409,6 +410,108 @@ describe('local by default means offline', () => {
     expect(run(['clean', '--plan', 'p.json', '--against', 'origin'], fx.root).err).toContain(
       '--against',
     )
+  })
+})
+
+describe('a local sweep looks up pull requests (#1305)', () => {
+  interface Swept {
+    repos: Array<{
+      rows: Array<{ kind: Kind; name: string; verdict: string; why: string }>
+    }>
+  }
+  /**
+   * A checkout of `acme/app` on GitHub with two local branches that git alone
+   * cannot judge: `merged`, squash-merged on the forge but not on the local
+   * `main`, and `open`, with an open PR. `gh` knows both.
+   */
+  function fixture(gh = {}) {
+    const fx = withRemotes('repo-cleaner-local-prs', { origin: { github: 'acme/app' } })
+    cleanups.push(fx.cleanup)
+    const merged = fx.pushBranch('origin', 'merged')
+    const open = fx.pushBranch('origin', 'open')
+    const canned = cannedGh(
+      [
+        { number: 7, state: 'MERGED', headRefName: 'merged', headRefOid: merged },
+        { number: 8, state: 'OPEN', headRefName: 'open', headRefOid: open },
+      ],
+      gh,
+    )
+    const status = (...argv: string[]) =>
+      run(['status', '--no-progress', ...argv], fx.root, { runners: { git: fx.git, gh: canned } })
+    const rows = (...argv: string[]) =>
+      (JSON.parse(status('--format', 'json', ...argv).out) as Swept).repos[0]!.rows
+    const branch = (all: Swept['repos'][number]['rows'], name: string) =>
+      all.find((r) => r.kind === 'branch' && r.name === name)
+    return { fx, gh: canned, status, rows, branch }
+  }
+  const listed = (gh: { calls: string[][] }) =>
+    gh.calls.filter((c) => c[0] === 'pr' && c[1] === 'list').length
+
+  test('a merged PR at the tip deletes the branch, an open one keeps it, and nothing is fetched', () => {
+    const { fx, gh, rows, branch, status } = fixture()
+    const before = sh(fx.root, ['for-each-ref', 'refs/remotes'])
+    const all = rows()
+    expect(branch(all, 'merged')).toMatchObject({ verdict: 'delete', why: 'PR #7 merged' })
+    expect(branch(all, 'open')).toMatchObject({ verdict: 'keep', why: 'open PR #8' })
+    // No remote rows unless asked, and the remote-tracking refs are as they were.
+    expect(all.filter((r) => r.kind === 'remote')).toEqual([])
+    expect(sh(fx.root, ['for-each-ref', 'refs/remotes'])).toBe(before)
+    expect(listed(gh)).toBeGreaterThan(0)
+
+    const text = status()
+    expect(text.code).toBe(0)
+    expect(text.out).toContain(
+      "Local only: nothing fetched, pull requests looked up with `gh`, remote branches not checked; --all adds the default remote's branches.",
+    )
+  })
+
+  test('--provider none looks nothing up, and --provider github is accepted', () => {
+    const { gh, rows, branch, status } = fixture()
+    const none = rows('--provider', 'none')
+    expect(listed(gh)).toBe(0)
+    expect(branch(none, 'merged')?.verdict).toBe('review')
+    expect(status('--provider', 'none').out).toContain(
+      'Local only: nothing fetched, no pull requests looked up (--provider none), remote branches not checked',
+    )
+
+    const github = status('--provider', 'github')
+    expect(github.code).toBe(0)
+    expect(github.out).toContain('PR #7 merged')
+  })
+
+  for (const [what, gh, why, fix] of [
+    ['missing', { installed: false }, 'is not installed', 'install `gh`'],
+    ['signed out', { authenticated: false }, 'is not signed in', 'sign in to `gh`'],
+  ] as const) {
+    test(`with gh ${what}, the sweep says so once and judges on git alone`, () => {
+      const { gh: canned, rows, branch, status } = fixture(gh)
+      const all = rows()
+      expect(branch(all, 'merged')?.verdict).toBe('review')
+      expect(branch(all, 'open')?.verdict).toBe('review')
+      expect(listed(canned)).toBe(0)
+
+      const res = status()
+      expect(res.code).toBe(0)
+      expect(res.err).toBe('')
+      const footer = `no pull requests looked up (\`gh\` ${why})`
+      expect(res.out.split(footer)).toHaveLength(2)
+      expect(res.out).toContain(
+        `Local rows are judged on git alone; ${fix} to look up their pull requests.`,
+      )
+    })
+  }
+
+  test('across several checkouts, a missing gh is said once', () => {
+    const { fx } = fixture()
+    const other = withRemotes('repo-cleaner-local-prs', { origin: { github: 'acme/lib' } })
+    cleanups.push(other.cleanup)
+    const gh = cannedGh([], { installed: false })
+    const res = run(['status', '--no-progress', fx.root, other.root], fx.root, {
+      runners: { git: fx.git, gh },
+    })
+    expect(res.code).toBe(0)
+    expect(res.err).toBe('')
+    expect(res.out.split('is not installed')).toHaveLength(2)
   })
 })
 
@@ -1352,18 +1455,13 @@ describe('refused combinations', () => {
       untouched(fx)
     })
 
-    test('--offline or --provider without --remote, for every command that sweeps', () => {
+    test('--offline without --remote, for every command that sweeps', () => {
       const fx = buildFixture()
       for (const verb of [['status'], ['plan'], ['clean', '--yes']]) {
         refused(
           run([...verb, '--offline'], fx.root),
           2,
           '--offline has no effect without remote rows',
-        )
-        refused(
-          run([...verb, '--provider', 'none'], fx.root),
-          2,
-          '--provider has no effect without remote rows',
         )
       }
       untouched(fx)

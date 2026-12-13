@@ -56,7 +56,7 @@ function rebaseMerge(dir: string, branch: string): void {
   sh(dir, ['branch', '-q', '-D', `${branch}-copy`])
 }
 
-/** The one repository at `dir`, swept from inside it. A provider is asked only with `remote`. */
+/** The one repository at `dir`, swept from inside it. Its remote, if any, is a local path: `auto` asks no provider. */
 function sweep(dir: string, opts: SweepOptions = {}): RepoSweep {
   const swept = sweepTargets([dir], { cwd: dir, ...opts }).repos[0]
   if (swept === undefined) throw new Error(`no repository at ${dir}`)

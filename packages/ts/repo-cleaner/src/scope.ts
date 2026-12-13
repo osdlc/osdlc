@@ -112,11 +112,6 @@ export function sweptWith(
       '--offline has no effect without remote rows (--remote or --all): nothing is fetched anyway',
     )
   }
-  if (opts.provider !== undefined && !remote) {
-    conflict(
-      '--provider has no effect without remote rows (--remote or --all): pull requests are looked up only for them',
-    )
-  }
   const kinds: Kind[] = urls
     ? ['remote']
     : only !== undefined
@@ -144,7 +139,9 @@ export function sweptWith(
     fetch: opts.fetch === true,
     offline: opts.offline === true,
     against: opts.against ?? null,
-    provider: remote ? (opts.provider ?? 'auto') : 'none',
+    // Local rows are judged on the default remote's pull requests too, so a
+    // local sweep asks its provider as well: nothing is fetched for it.
+    provider: opts.provider ?? 'auto',
     branch,
     urls,
   }

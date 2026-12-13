@@ -35,12 +35,7 @@ import {
   type ProviderStatus,
 } from '../src/providers/index.ts'
 import { sweep, type SweepOptions } from '../src/sweep.ts'
-import {
-  RepoCleanerError,
-  type BranchRow,
-  type RepoInfo,
-  type SweepProgress,
-} from '../src/types.ts'
+import { type BranchRow, type RepoInfo, type SweepProgress } from '../src/types.ts'
 
 const HOOK_TIMEOUT_MS = 60_000
 
@@ -553,7 +548,7 @@ describe('a sweep of a GitLab checkout', () => {
     isGetUrlOrigin(argv) ? { exitCode: 0, stdout: `${GITLAB_URL}\n`, stderr: '' } : undefined,
   )
 
-  /** A provider is asked only for a sweep with remote branches; nothing is fetched. */
+  /** Remote branches too, read from the refs on disk: nothing is fetched. */
   const remoteSweep = (opts: SweepOptions = {}) => {
     const swept = sweep([checkout], {
       cwd: checkout,
@@ -599,12 +594,15 @@ describe('a sweep of a GitLab checkout', () => {
     expect(glab.calls).toEqual([])
   })
 
-  test('a sweep without remote branches asks no provider at all', () => {
+  test("a sweep without remote branches asks the default remote's provider for its local rows", () => {
     const glab = cannedGlab([{ iid: 12, state: 'merged', source_branch: 'feat', sha: tip }])
     const swept = sweep([checkout], { cwd: checkout, git: gitlabUrlGit, glab })
-    expect(swept.options.provider).toBe('none')
-    expect(swept.repos[0]?.repo?.provider).toBeNull()
-    expect(glab.calls).toEqual([])
+    expect(swept.options.provider).toBe('auto')
+    expect(swept.repos[0]?.repo?.provider).toMatchObject({ name: 'gitlab', authenticated: true })
+    const feat = swept.repos[0]?.rows.find((r): r is BranchRow => r.id === 'branch:feat')
+    expect(feat?.verdict).toBe('delete')
+    expect(feat?.evidence.pr).toMatchObject({ number: 12, proof: 'exact-head' })
+    expect(swept.repos[0]?.rows.some((r) => r.kind === 'remote')).toBe(false)
   })
 
   test("provider 'none' with remote branches asks no provider either", () => {
@@ -614,22 +612,16 @@ describe('a sweep of a GitLab checkout', () => {
     expect(glab.calls).toEqual([])
   })
 
-  test('a provider without remote branches is refused, not ignored', () => {
-    const glab = cannedGlab([])
-    const refused = (opts: SweepOptions) => {
-      try {
-        sweep([checkout], { cwd: checkout, git: gitlabUrlGit, glab, ...opts })
-      } catch (err) {
-        return err
-      }
-      return null
-    }
-    for (const opts of [{ provider: 'gitlab' }, { provider: 'none', only: ['branch'] }] as const) {
-      const err = refused(opts)
-      expect(err, JSON.stringify(opts)).toBeInstanceOf(RepoCleanerError)
-      expect((err as RepoCleanerError).code).toBe('conflict')
-    }
-    expect(glab.calls).toEqual([])
+  test('a provider without remote branches is taken, and none asks nothing', () => {
+    const glab = cannedGlab([{ iid: 12, state: 'merged', source_branch: 'feat', sha: tip }])
+    const feat = (opts: SweepOptions) =>
+      sweep([checkout], { cwd: checkout, git: gitlabUrlGit, glab, ...opts }).repos[0]?.rows.find(
+        (r): r is BranchRow => r.id === 'branch:feat',
+      )
+    expect(feat({ provider: 'gitlab', only: ['branch'] })?.verdict).toBe('delete')
+    const asked = glab.calls.length
+    expect(feat({ provider: 'none', only: ['branch'] })?.verdict).toBe('review')
+    expect(glab.calls).toHaveLength(asked)
   })
 
   test('a plan records the provider choice in its options, and a plan without one is refused', () => {
@@ -650,25 +642,32 @@ describe('a sweep of a GitLab checkout', () => {
     )
   })
 
-  test('without --remote the plan records that no provider was asked', () => {
+  test('without --remote the plan records the provider choice, and its fingerprints the PR', () => {
+    const glab = cannedGlab([{ iid: 12, state: 'merged', source_branch: 'feat', sha: tip }])
+    const runners = { git: gitlabUrlGit, glab }
     const ctx = captureContext({ cwd: checkout })
-    expect(main(['plan', '--no-progress'], ctx, {})).toBe(0)
+    expect(main(['plan', '--no-progress'], ctx, { runners })).toBe(0)
     const plan = parsePlan(ctx.io.out, 'stdout')
     expect(plan.options.remotes).toEqual([])
-    expect(plan.options.provider).toBe('none')
+    expect(plan.options.provider).toBe('auto')
     expect(plan.options.only).toEqual(['worktree', 'branch'])
-    // Branch fingerprints carry no PR, since none was looked up.
     const feat = plan.repos[0]?.rows.find((r) => r.id === 'branch:feat')
     expect(feat?.fingerprint).toEqual({
       sha: tip,
-      prNumber: null,
-      prState: null,
+      prNumber: 12,
+      prState: 'MERGED',
       landedAgainst: 'origin/main',
     })
 
-    const refused = captureContext({ cwd: checkout })
-    expect(main(['plan', '--provider', 'gitlab', '--no-progress'], refused, {})).toBe(2)
-    expect(refused.io.err).toContain('--provider has no effect without remote rows')
+    // With none, the fingerprint carries no PR, since none was looked up.
+    const none = captureContext({ cwd: checkout })
+    expect(main(['plan', '--provider', 'none', '--no-progress'], none, { runners })).toBe(0)
+    const unlooked = parsePlan(none.io.out, 'stdout')
+    expect(unlooked.options.provider).toBe('none')
+    expect(unlooked.repos[0]?.rows.find((r) => r.id === 'branch:feat')?.fingerprint).toMatchObject({
+      prNumber: null,
+      prState: null,
+    })
   })
 
   test('--no-gh is gone: --provider none does the same', () => {

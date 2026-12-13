@@ -10,6 +10,7 @@
 import { ansiColors, paint, stripControls } from '@osdlc/ux'
 
 import type { Preview } from './clean.ts'
+import { prsUnchecked } from './prs.ts'
 import type { Dropped, Receipt, Step } from './receipt.ts'
 import {
   KINDS,
@@ -244,6 +245,53 @@ export function renderTotals(sweep: Sweep, style: Style = PLAIN): string {
   if (freed === null) return line
   const unsized = freed.unsized > 0 ? ` (${freed.unsized} not measured)` : ''
   return `${line} Reclaimable: ${style.delete(formatBytes(freed.delete))} to delete, ${style.review(formatBytes(freed.review))} to review${unsized}.`
+}
+
+/**
+ * The line under a report that left remote branches out, saying what a
+ * local sweep did and did not do; '' when it judged remote branches, or no
+ * repository has a default remote. A provider CLI that is missing or signed
+ * out is said here once for the whole sweep, not once per repository.
+ */
+export function renderLocalOnly(sweep: Sweep, style: Style = PLAIN): string {
+  if (sweep.options.only.includes('remote')) return ''
+  const infos = sweep.repos.flatMap((r) => (r.repo?.remote == null ? [] : [r.repo]))
+  if (infos.length === 0) return ''
+  const looked = new Set<string>()
+  const missing = new Set<string>()
+  const fixes = new Set<string>()
+  for (const { provider } of infos) {
+    if (provider === null) continue
+    const unchecked = prsUnchecked(provider)
+    if (unchecked?.kind === 'not-installed' || unchecked?.kind === 'not-signed-in') {
+      missing.add(unchecked.why)
+      fixes.add(
+        `${unchecked.kind === 'not-installed' ? 'install' : 'sign in to'} \`${provider.tool}\``,
+      )
+    } else looked.add(`\`${provider.tool}\``)
+  }
+  const tools = [...looked].join(' and ')
+  const why = [...missing].join('; ')
+  const prs =
+    looked.size > 0 && missing.size > 0
+      ? `pull requests looked up with ${tools}, except where ${why}`
+      : looked.size > 0
+        ? `pull requests looked up with ${tools}`
+        : missing.size > 0
+          ? `no pull requests looked up (${why})`
+          : sweep.options.provider === 'none'
+            ? 'no pull requests looked up (--provider none)'
+            : 'no pull requests looked up'
+  const fetched = sweep.options.fetch ? '' : 'nothing fetched, '
+  const fix =
+    missing.size > 0
+      ? ` ${looked.size > 0 ? 'Where they were not, local rows are' : 'Local rows are'} judged on git alone; ${[...fixes].join(', ')} to look up their pull requests.`
+      : ''
+  return (
+    style.muted(
+      `Local only: ${fetched}${prs}, remote branches not checked; --all adds the default remote's branches.${fix}`,
+    ) + '\n'
+  )
 }
 
 const KIND_LABEL: Record<Kind, string> = {

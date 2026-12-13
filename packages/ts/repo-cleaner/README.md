@@ -117,8 +117,24 @@ $ repo-cleaner status
 ```
 
 This repository's worktrees and local branches, each with a verdict, the
-reason and the exact git command that would delete it. No network. Run from
-anywhere inside the checkout.
+reason and the exact git command that would delete it. Run from anywhere
+inside the checkout. Nothing is fetched, but the default remote's pull
+requests are looked up when its CLI (`gh`, or `glab` for GitLab) is installed
+and signed in: a branch squash-merged on GitHub is `delete` with "PR #7
+merged", and one with an open PR is `keep`. The line under the report says
+what was looked up and what was not.
+
+**"…without asking GitHub."**
+
+```console
+$ repo-cleaner status --provider none
+```
+
+No pull request is looked up, and rows are judged on git alone, so a
+squash-merged branch whose patch git cannot match on `main` is `review`. With
+`gh` missing or signed out, a local sweep judges the same way and says so
+once, in the line under the report. `--fetch` fetches the default remote
+first; nothing else does in a local sweep.
 
 **"…and on the remote too."**
 
@@ -355,10 +371,12 @@ No prompts without a terminal, a JSON report or receipt on stdout, and
 **"No network."**
 
 ```console
-$ repo-cleaner status --all --offline
+$ repo-cleaner status --provider none
+$ repo-cleaner status --all --offline --provider none
 ```
 
-Judges remote branches from the remote-tracking refs on disk. `clean` still
+The first judges worktrees and local branches on git alone. The second also
+judges remote branches from the remote-tracking refs on disk. `clean` still
 asks the remote before deleting a remote branch, and refuses if it cannot. See
 [`--offline` reads what is already on disk](#--offline-reads-what-is-already-on-disk).
 
@@ -394,7 +412,7 @@ repo-cleaner dev                                                   run a develop
 | how sure | `--fetch` | Fetch the default remote before judging local rows. Off by default. |
 | | `--offline` | No fetch; judge from the refs on disk. Pull requests are still looked up; add `--provider none` for no network at all. |
 | | `--against <remote>` | Judge every row against this remote's default branch. Without it, each remote's branches are judged against their own remote's default branch, and local rows against the default remote's. |
-| | `--provider <auto\|github\|gitlab\|none>` | Where pull requests come from. Default `auto`, by each remote's host. An explicit `github` or `gitlab` over remotes on different kinds of host is refused. |
+| | `--provider <auto\|github\|gitlab\|none>` | Where pull requests come from, for remote rows and for local rows (the default remote's). Default `auto`, by each remote's host. `none` looks nothing up. An explicit `github` or `gitlab` over remotes on different kinds of host is refused. |
 | | `--branch <name\|HEAD>` | One branch's rows: its worktree, local branch and remote branches. Never a default branch. |
 | which | `--pick <row>` | Also run this `review` row. Repeatable. |
 | | `--spare <row\|glob>` | Leave these rows alone. Repeatable. |
@@ -635,7 +653,7 @@ anything is swept; a row named two ways (a bare name and its id), and an
 | `--receipt` with `--dry-run` | Nothing runs, so there is nothing to record |
 | `--archive-exclude` without `--archive`, or `--allow discard-archived` without `--archive` | There is no archive for them to act on |
 | `--fetch` with `--offline`, or with remote rows only | They contradict, or remote rows fetch anyway |
-| `--offline` or `--provider` without remote rows | Nothing is fetched or looked up without them |
+| `--offline` without remote rows | Nothing is fetched without them |
 | A remote URL target with `--local`, `--worktrees` or `--branches`, with `--offline`, or mixed with checkout targets | A remote URL has only remote branches, and it is fetched to be swept |
 | `--all-rows` with any `--format` but `text` | `--all-rows` shows keep rows in the text report only |
 
@@ -956,7 +974,7 @@ a failed fetch costs the whole repository.
 | What failed | What you get |
 | --- | --- |
 | `gh pr list` / `glab api` (the PR listing) | Every row is judged on git evidence. Remote branches with no known PR need `--allow confirm-open-pr` to delete. One note on the repository. |
-| `gh` / `glab` not installed or not signed in | The provider is never asked, so this is treated like a failed listing: every row is judged on git evidence, remote branches with no known PR need `--allow confirm-open-pr` to delete, and a note on the repository says why. Pass `--provider none` if the remote has no pull requests, so there is nothing to check. |
+| `gh` / `glab` not installed or not signed in | The provider is never asked, so this is treated like a failed listing: every row is judged on git evidence, remote branches with no known PR need `--allow confirm-open-pr` to delete, and a note on the repository says why. Pass `--provider none` if the remote has no pull requests, so there is nothing to check. A local sweep, with no remote branch to gate, says it once for the whole sweep, in the line under the report. |
 | `git ls-remote`, after a fetch that worked | Remote branches are read from the refs that fetch just wrote. A note on the repository and on each remote row. |
 | `git ls-remote`, in `clean`'s re-check of an `--offline` plan | The run is refused before anything runs. The refs on disk are what the re-check is there to replace, and `clean` does not delete on a remote it cannot ask. |
 | `git fetch` | The repository is an error with no rows. Every row would otherwise be judged against an older default branch than the one you asked for. |
@@ -1358,7 +1376,8 @@ The GitHub provider names the repository the sweep judges (`--repo`), not the
 one `gh` would pick from the checkout's remotes, which prefers `upstream` over
 `origin`.
 
-With `--remote`, `--provider auto` (the default) reads the remote's host: a
+`--provider auto` (the default) reads each remote's host, and local rows use
+the default remote's provider, with or without `--remote`: a
 remote that names no host (a local path or `file://`) gets no provider, since
 it can have no pull requests; a host with `gitlab` in its name is GitLab; any
 other is GitHub, which is what the tool did before providers existed. Name one with `--provider github|gitlab` for a host the
