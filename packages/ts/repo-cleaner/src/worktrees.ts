@@ -6,7 +6,7 @@
  * losing an hour of someone's work costs more than any amount of clutter.
  */
 
-import { existsSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { isAbsolute, join, resolve, sep } from 'node:path'
 
 import { shellJoin } from '@osdlc/command-seam'
@@ -509,21 +509,17 @@ function classifyWorktree(opts: {
   const submoduleWorkText = submoduleWork ? unpushedPhrase(submodules.unpushed) : ''
 
   // Work that a remote branch holds is not lost with the worktree. Only a
-  // clean worktree on a used branch: a dirty one has files no remote holds;
-  // a fresh branch is left alone (see `branchUse`). A detached HEAD has no
-  // branch to start work on, so it needs no sign of use.
+  // clean worktree on a used branch or with a detached HEAD: a dirty one has
+  // files no remote holds; a fresh branch is left alone (see `branchUse`), and
+  // a fresh detached HEAD too, further down (see `DETACHED_IDLE_DAYS`).
   let remoteNote: string | null = null
   const settled = landed || patchLanded || evidence.merged === true
   const onBranch = !!branch && branchExists
   if (onDisk && !settled && !dirty && !submoduleWork && head !== null && (onBranch || isDetached)) {
     const holders = remoteBranchesHolding(repo, git, head)
     if (holders.length > 0) {
-      let used: BranchUse | null = null
-      if (onBranch) {
-        used = branchUse(git.at(repo.root), branch, repo.mainBranch)
-        evidence.branchUsed = used
-      }
-      if (isDetached || used !== null) {
+      if (onBranch) evidence.branchUsed = branchUse(git.at(repo.root), branch, repo.mainBranch)
+      if (isDetached || evidence.branchUsed != null) {
         const recoverable = holders.filter((h) =>
           repo.fetchedRemotes.includes(remoteOf(h, repo.allRemotes) ?? ''),
         )
@@ -540,7 +536,7 @@ function classifyWorktree(opts: {
   // deletes: on a branch that still exists the branch holds it, else only
   // another ref can. One no ref holds, or one that cannot be read, is lost.
   let headLost = false
-  if (!onDisk && !(branch && branchExists)) {
+  if (!onDisk && !onBranch) {
     evidence.headOnRef = headOnRef(git.at(repo.root), head)
     headLost = evidence.headOnRef !== true
   }
@@ -700,18 +696,31 @@ function classifyWorktree(opts: {
       return deletes(`clean; merged into ${landedOn}, and ${USE_REASON[used]}${forced}`)
     }
   }
-  // A detached HEAD has no branch to start work on, so ancestry is enough:
-  // tools leave such worktrees as read-only snapshots at a commit.
-  if (evidence.merged === true && isDetached && head !== null) {
-    return deletes(`clean; detached at a commit on ${landedOn}${forced}`)
-  }
 
-  if (evidence.recoverableFrom !== undefined) {
-    const held = evidence.recoverableFrom.join(', ')
+  // A clean detached HEAD that the default branch or a fetched remote branch
+  // holds loses no commit. Tools leave such worktrees as read-only snapshots,
+  // but `git worktree add ../x origin/main` makes one too, for work about to
+  // start; so its HEAD must also have sat still for a while.
+  let detachedNote: string | null = null
+  if (isDetached) {
+    const on = evidence.merged === true ? landedOn : evidence.recoverableFrom?.join(', ')
+    if (on !== undefined) {
+      const moved = headMovedAt(opts.gitDirOf(path))
+      evidence.headMovedAt = moved === null ? null : moved.toISOString()
+      const idle = moved === null ? null : Math.floor((Date.now() - moved.getTime()) / DAY_MS)
+      if (idle !== null && idle >= DETACHED_IDLE_DAYS) {
+        return deletes(
+          `clean; detached at a commit on ${on}, and HEAD has not moved for ${idle} days${forced}`,
+        )
+      }
+      detachedNote =
+        idle === null
+          ? `Detached at a commit on ${on}, but its HEAD reflog has no entry, so nothing says it was not just made to start work in.`
+          : `Detached at a commit on ${on}, but its HEAD moved ${plural(idle, 'day', 'days')} ago; a worktree made to start work in looks the same until it has sat still for ${DETACHED_IDLE_DAYS} days.`
+    }
+  } else if (evidence.recoverableFrom !== undefined) {
     return deletes(
-      isDetached
-        ? `clean; detached at a commit on ${held}${forced}`
-        : `clean; HEAD is on ${held}, and the branch was worked on (${USE_REASON[evidence.branchUsed!]})${forced}`,
+      `clean; HEAD is on ${evidence.recoverableFrom.join(', ')}, and the branch was worked on (${USE_REASON[evidence.branchUsed!]})${forced}`,
     )
   }
 
@@ -722,6 +731,7 @@ function classifyWorktree(opts: {
   const unmatched = patch === null ? null : unmatchedSentence(patch, landedOn)
   if (unmatched !== null) notes.push(unmatched)
   if (remoteNote !== null) notes.push(remoteNote)
+  if (detachedNote !== null) notes.push(detachedNote)
   return row({
     verdict: 'review',
     action: 'remove',
@@ -768,6 +778,34 @@ function remoteOf(name: string, remotes: readonly string[]): string | null {
     if (name.startsWith(`${r}/`) && (found === null || r.length > found.length)) found = r
   }
   return found
+}
+
+/**
+ * Days a clean detached worktree's HEAD must have sat still before it is a
+ * `delete`: a worktree just made to start work in has a detached HEAD on the
+ * default branch too, and removing it would lose its ignored files.
+ */
+export const DETACHED_IDLE_DAYS = 7
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * When the worktree's HEAD last moved: the time of the newest entry of
+ * `<gitDir>/logs/HEAD`, which `git worktree add` starts. Null with no git
+ * dir, no reflog (`core.logAllRefUpdates` off) or an entry that does not parse.
+ */
+function headMovedAt(gitDir: string | null): Date | null {
+  if (gitDir === null) return null
+  let log: string
+  try {
+    log = readFileSync(join(gitDir, 'logs', 'HEAD'), 'utf-8')
+  } catch {
+    return null
+  }
+  const newest = log.trimEnd().split('\n').at(-1) ?? ''
+  // `<old> <new> <name> <<email>> <seconds> <zone>[\t<message>]`
+  const seconds = /> (\d+) [+-]\d{4}(?:\t|$)/.exec(newest)?.[1]
+  return seconds === undefined ? null : new Date(Number(seconds) * 1000)
 }
 
 const USE_REASON: Record<BranchUse, string> = {
