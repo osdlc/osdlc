@@ -510,15 +510,20 @@ function classifyWorktree(opts: {
 
   // Work that a remote branch holds is not lost with the worktree. Only a
   // clean worktree on a used branch: a dirty one has files no remote holds;
-  // a fresh branch is left alone (see `branchUse`).
+  // a fresh branch is left alone (see `branchUse`). A detached HEAD has no
+  // branch to start work on, so it needs no sign of use.
   let remoteNote: string | null = null
   const settled = landed || patchLanded || evidence.merged === true
-  if (onDisk && !settled && !dirty && !submoduleWork && branch && head !== null && branchExists) {
+  const onBranch = !!branch && branchExists
+  if (onDisk && !settled && !dirty && !submoduleWork && head !== null && (onBranch || isDetached)) {
     const holders = remoteBranchesHolding(repo, git, head)
     if (holders.length > 0) {
-      const used = branchUse(git.at(repo.root), branch, repo.mainBranch)
-      evidence.branchUsed = used
-      if (used !== null) {
+      let used: BranchUse | null = null
+      if (onBranch) {
+        used = branchUse(git.at(repo.root), branch, repo.mainBranch)
+        evidence.branchUsed = used
+      }
+      if (isDetached || used !== null) {
         const recoverable = holders.filter((h) =>
           repo.fetchedRemotes.includes(remoteOf(h, repo.allRemotes) ?? ''),
         )
@@ -695,10 +700,18 @@ function classifyWorktree(opts: {
       return deletes(`clean; merged into ${landedOn}, and ${USE_REASON[used]}${forced}`)
     }
   }
+  // A detached HEAD has no branch to start work on, so ancestry is enough:
+  // tools leave such worktrees as read-only snapshots at a commit.
+  if (evidence.merged === true && isDetached && head !== null) {
+    return deletes(`clean; detached at a commit on ${landedOn}${forced}`)
+  }
 
   if (evidence.recoverableFrom !== undefined) {
+    const held = evidence.recoverableFrom.join(', ')
     return deletes(
-      `clean; HEAD is on ${evidence.recoverableFrom.join(', ')}, and the branch was worked on (${USE_REASON[evidence.branchUsed!]})${forced}`,
+      isDetached
+        ? `clean; detached at a commit on ${held}${forced}`
+        : `clean; HEAD is on ${held}, and the branch was worked on (${USE_REASON[evidence.branchUsed!]})${forced}`,
     )
   }
 

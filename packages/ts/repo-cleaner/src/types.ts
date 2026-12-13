@@ -208,7 +208,7 @@ export interface WorktreeEvidence extends LandingEvidence {
   submoduleDirtyFiles?: number
   /**
    * Remote-tracking branches (`origin/feature`) of the fetched remote whose history holds HEAD,
-   * the default branch excluded. Set only for a clean, used worktree of a fetched sweep.
+   * the default branch excluded. Set only for a clean worktree, used or detached, of a fetched sweep.
    */
   recoverableFrom?: string[]
   /** Its submodules make plain `git worktree remove` refuse, so the remove is forced. */

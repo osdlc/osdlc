@@ -29,6 +29,7 @@ import { IDENTITY, makeGitFixture, makeOriginAndCheckout } from '@osdlc/typed-gi
 
 import { cannedGh, cannedGlab, commit, git, interposedRunner, isGetUrlOrigin } from './helpers.ts'
 import { HELD_BY_WORKTREE, localDeleteCommand, remoteDeleteCommand } from '../src/branches.ts'
+import { type ProcessHolder, type ProcessProbe } from '../src/processes.ts'
 import { renderJson, renderRepo, renderScan, renderText } from '../src/render.ts'
 import { DEFAULT_MAX_DEPTH, resolveEntries } from '../src/resolve.ts'
 import {
@@ -1633,6 +1634,126 @@ describe('a clean worktree whose HEAD is on a remote branch (#659)', () => {
     expect(row?.verdict).toBe('review')
     expect(row?.evidence.recoverableFrom).toBeUndefined()
     expect(row?.risks).toContain('abandon-unmerged')
+  })
+})
+
+describe('a clean detached worktree (#1307)', () => {
+  let parent: string
+
+  beforeAll(() => {
+    parent = realpathSync(mkdtempSync(join(tmpdir(), 'repo-cleaner-detached-')))
+  }, HOOK_TIMEOUT_MS)
+
+  afterAll(() => rmSync(parent, { recursive: true, force: true }), HOOK_TIMEOUT_MS)
+
+  /** A checkout pushed to its origin, and a worktree detached at `at` (main by default). */
+  function setup(at = 'main') {
+    const { origin, checkout } = makeOriginAndCheckout({ parent })
+    git(['checkout', '-q', '--detach'], origin.dir)
+    const root = checkout.dir
+    const wt = join(parent, `snap-${Math.random().toString(36).slice(2, 8)}`)
+    git(['worktree', 'add', '-q', '--detach', wt, at], root)
+    return { root, wt }
+  }
+  const remoteSweep = (root: string, extra: SweepOptions = {}): RepoSweep =>
+    sweepOne(root, { cwd: root, remotes: [''], provider: 'none', ...extra })
+  const rowAt = (swept: RepoSweep, wt: string): RowOf<'worktree'> | undefined =>
+    rowsOf(swept.rows, 'worktree').get(realpathSync(wt))
+  /** A probe that finds no process in any worktree and calls every lock owner alive. */
+  const quietProbe = (holders: ProcessHolder[] = []): ProcessProbe => ({
+    alive: () => true,
+    holders: () => holders,
+  })
+
+  test('at a commit on origin/main it is a delete', () => {
+    const { root, wt } = setup()
+    const row = rowAt(remoteSweep(root), wt)
+    expect(row?.evidence.detached).toBe(true)
+    expect(row?.verdict).toBe('delete')
+    expect(row?.action).toBe('remove')
+    expect(row?.why).toBe('clean; detached at a commit on origin/main')
+    expect(row?.risks).toEqual([])
+  })
+
+  test('a local sweep judges it against the on-disk origin/main', () => {
+    const { root, wt } = setup()
+    const row = rowAt(sweepOne(root, { cwd: root }), wt)
+    expect(row?.verdict).toBe('delete')
+    expect(row?.why).toBe('clean; detached at a commit on origin/main')
+  })
+
+  test('at an older commit on origin/main it is a delete', () => {
+    const { root, wt } = setup()
+    commit(root, 'main moves on')
+    git(['push', '-q', 'origin', 'main'], root)
+    const row = rowAt(remoteSweep(root), wt)
+    expect(row?.verdict).toBe('delete')
+  })
+
+  test('with a dirty file it stays review with discard-changes', () => {
+    const { root, wt } = setup()
+    writeFileSync(join(wt, 'scratch.txt'), 'wip\n', 'utf-8')
+    const row = rowAt(remoteSweep(root), wt)
+    expect(row?.verdict).toBe('review')
+    expect(row?.risks).toContain('discard-changes')
+  })
+
+  test('a HEAD no ref holds stays review with abandon-unmerged', () => {
+    const { root, wt } = setup()
+    commit(wt, 'snapshot work')
+    const row = rowAt(remoteSweep(root), wt)
+    expect(row?.verdict).toBe('review')
+    expect(row?.risks).toContain('abandon-unmerged')
+    expect(row?.evidence.recoverableFrom).toBeUndefined()
+  })
+
+  test('a HEAD held only by a fetched remote branch is a delete that names it', () => {
+    const { root, wt } = setup()
+    const topic = join(parent, `topic-${Math.random().toString(36).slice(2, 8)}`)
+    git(['worktree', 'add', '-q', '-b', 'topic', topic], root)
+    commit(topic, 'topic')
+    git(['push', '-q', 'origin', 'topic'], topic)
+    git(['worktree', 'remove', topic], root)
+    git(['branch', '-D', 'topic'], root)
+    git(['checkout', '-q', '--detach', 'origin/topic'], wt)
+    const row = rowAt(remoteSweep(root), wt)
+    expect(row?.verdict).toBe('delete')
+    expect(row?.evidence.recoverableFrom).toEqual(['origin/topic'])
+    expect(row?.why).toBe('clean; detached at a commit on origin/topic')
+    expect(row?.risks).toEqual([])
+    expect(row?.evidence.branchUsed).toBeUndefined()
+  })
+
+  test('the same in a sweep that did not fetch stays review and says --fetch would check', () => {
+    const { root, wt } = setup()
+    const topic = join(parent, `topic-${Math.random().toString(36).slice(2, 8)}`)
+    git(['worktree', 'add', '-q', '-b', 'topic', topic], root)
+    commit(topic, 'topic')
+    git(['push', '-q', 'origin', 'topic'], topic)
+    git(['worktree', 'remove', topic], root)
+    git(['branch', '-D', 'topic'], root)
+    git(['checkout', '-q', '--detach', 'origin/topic'], wt)
+    const row = rowAt(sweepOne(root, { cwd: root }), wt)
+    expect(row?.verdict).toBe('review')
+    expect(row?.risks).toContain('abandon-unmerged')
+    expect(row?.evidence.recoverableFrom).toBeUndefined()
+    expect(row?.notes?.join('\n')).toContain('`--fetch` would check')
+  })
+
+  test('a lock keeps it blocked', () => {
+    const { root, wt } = setup()
+    git(['worktree', 'lock', '--reason', 'snapshot in use', wt], root)
+    const row = rowAt(remoteSweep(root, { probe: quietProbe() }), wt)
+    expect(row?.verdict).toBe('blocked')
+    expect(row?.blockers).toEqual(['locked-worktree'])
+  })
+
+  test('a live process keeps it blocked', () => {
+    const { root, wt } = setup()
+    const probe = quietProbe([{ pid: 4242, command: 'node' }])
+    const row = rowAt(remoteSweep(root, { probe }), wt)
+    expect(row?.verdict).toBe('blocked')
+    expect(row?.blockers).toEqual(['live-process'])
   })
 })
 
