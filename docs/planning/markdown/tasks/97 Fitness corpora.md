@@ -7,9 +7,14 @@ type: functional
 milestone: "[m-model-layer](../milestones/m-model-layer.md)"
 ---
 
-Define and then build the fitness corpora: a muscle corpus, a vocabulary corpus that holds equipment, movement patterns, measurement dimensions and profiles and activity kinds, an exercise corpus that references both, and an optional evidence corpus. The plan is `docs/planning/fitness-corpora.md`, written for the owner to review before anything is built.
+Define and then build the fitness corpora:
 
-The central design is the measurement profile: which dimensions a performance of an exercise records, general enough for lifts, holds, carries, cardio, swimming, intervals and sport. It replaces the dashboard's deferred `log_kind`.
+- a muscle corpus;
+- a vocabulary corpus that holds equipment, movement patterns, measurement dimensions and profiles, and activity kinds;
+- an exercise corpus that references both;
+- an optional evidence corpus. The plan is `docs/planning/fitness-corpora.md`, written for the owner to review before anything is built.
+
+The central design is the measurement profile. It says which dimensions a performance of an exercise records. It is general enough for lifts, holds, carries, cardio, swimming, intervals and sport. It replaces the dashboard's deferred `log_kind`.
 
 The phases, each its own task and pull request:
 
