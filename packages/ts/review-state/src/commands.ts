@@ -3,7 +3,7 @@
  * takes the {@link Store}, the PR number and already-parsed arguments, and returns the JSON value
  * the CLI prints. Argument parsing and file reading live in `cli.ts`.
  */
-import { Exit, errText } from './exit.ts'
+import { Exit } from './exit.ts'
 import {
   archiveRef,
   casDelete,
@@ -15,7 +15,6 @@ import {
   mutate,
   readState,
   refuseForeignClaim,
-  setLocalRef,
   type Claim,
   type Finding,
   type ReviewState,
@@ -57,9 +56,9 @@ export function read(
   s: Store,
   pr: string,
 ): { exists: false } | { exists: true; commit: string; state: ReviewState } {
-  const sha = fetchState(s, pr)
-  const state = readState(s, sha)
-  return state && sha ? { exists: true, commit: sha, state } : { exists: false }
+  const fetched = fetchState(s, liveRef(pr))
+  const state = readState(fetched)
+  return state && fetched ? { exists: true, commit: fetched.sha, state } : { exists: false }
 }
 
 export function claim(
@@ -220,27 +219,15 @@ export function archive(
   pr: string,
 ): { archived: false; reason: string } | { archived: true; ref: string; commit: string } {
   for (let attempt = 0; attempt < 2; attempt++) {
-    const old = fetchState(s, pr)
+    const old = fetchState(s, liveRef(pr))
     if (!old) return { archived: false, reason: 'no live state' }
     const dest = archiveRef(pr)
-    let prior: string | null
-    try {
-      prior = s.git.lsRemote(s.remote, dest).find((r) => r.ref === dest)?.sha ?? null
-      // An earlier archive keeps its history as the second parent.
-      if (prior) s.git.fetch(s.remote, `+${dest}:${dest}`, { quiet: true })
-    } catch (e) {
-      throw new Exit(1, `ls-remote failed: ${errText(e)}`)
-    }
-    const sha = commitState(s, readState(s, old)!, [old, prior], `archive #${pr}`)
+    // An earlier archive keeps its history as the second parent.
+    const prior = fetchState(s, dest)?.sha ?? null
+    const sha = commitState(s, readState(old)!, [old.sha, prior], `archive #${pr}`)
     if (!casPush(s, dest, prior, sha)) continue
     // The live ref is deleted only if nobody wrote to it since we read it.
-    if (!casDelete(s, liveRef(pr), old)) continue
-    setLocalRef(s, dest, sha)
-    try {
-      s.git.rawChecked(['update-ref', '-d', liveRef(pr)])
-    } catch {
-      // The remote no longer has it; the next read drops the local copy.
-    }
+    if (!casDelete(s, liveRef(pr), old.sha)) continue
     return { archived: true, ref: dest, commit: sha }
   }
   throw new Exit(3, `lost the race archiving #${pr} twice`)

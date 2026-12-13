@@ -14,8 +14,10 @@ previous state, so `git log refs/pr-review/<n>` is the audit log, and each
 commit message names the event.
 
 Every write fetches the ref, computes the new state and pushes with a lease on
-the old value (`git push --force-with-lease`). When another writer got there
-first, the command fetches and tries once more, then exits 3.
+the old value (`git push --force-with-lease`), through
+[`@osdlc/ref-lease`](https://www.npmjs.com/package/@osdlc/ref-lease). When
+another writer got there first, the command fetches and tries once more, then
+exits 3. `state.json` is canonical JSON, so equal states give equal files.
 
 With `--remote <url>` the command also works outside a clone: it keeps a bare
 cache repository under the temporary folder.

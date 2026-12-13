@@ -9,5 +9,6 @@
   `comment` and `resolve-thread` for GitHub; `validate-findings` and
   `validate-answers` for an agent's reply. `main` runs the command line, and
   `parseReviewState`, `parseJsonArrays`, `diffFiles`, `validateFindings`,
-  `validateAnswers` and `parseItemIds` are its pure parts. It was the review
-  state of sdlc's `pr-review` and `pr-respond` skills.
+  `validateAnswers` and `parseItemIds` are its pure parts. The state ref is a
+  lease of `@osdlc/ref-lease`. It was the review state of sdlc's `pr-review`
+  and `pr-respond` skills.

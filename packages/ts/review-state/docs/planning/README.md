@@ -14,8 +14,12 @@ The package began as the review state of the `pr-review` and `pr-respond`
 skills in sksizer/dev, which shipped it as a bundled `review-state.mjs`. It is
 a package so the skills in osdlc/skills can bundle it from npm at build time.
 
-## Open questions
+## Built on ref-lease
 
-- The compare-and-swap writes in `src/store.ts` could use
-  [`@osdlc/ref-lease`](../../../ref-lease/README.md), which does the same
-  through `git push --force-with-lease`.
+The state ref is a lease of [`@osdlc/ref-lease`](../../../ref-lease/README.md):
+it fetches the ref, writes each state commit (`state.json` as canonical JSON,
+chained to the one before) and runs every write as a
+`git push --force-with-lease`. `src/store.ts` keeps what is review state's own:
+the shape of `state.json`, one retry after a lost race, the claims, and the
+bare cache repository for `--remote <url>` outside a clone. It does not use
+ref-lease's `refStore`, whose ref names would differ from `refs/pr-review/<pr>`.

@@ -248,7 +248,7 @@ function suite(entry: Entry): void {
       expect(run(fx.clone, 'read', '7').json).toEqual({ exists: false })
       const refs = git(fx.bare, 'for-each-ref', '--format=%(refname)', 'refs/pr-review')
       expect(refs).toBe('refs/pr-review/archive/7')
-      expect(git(fx.bare, 'show', 'refs/pr-review/archive/7:state.json')).toContain('"round": 1')
+      expect(JSON.parse(git(fx.bare, 'show', 'refs/pr-review/archive/7:state.json')).round).toBe(1)
       const again = run(fx.clone, 'archive', '7')
       expect(again.code).toBe(0)
       expect(again.json).toEqual({ archived: false, reason: 'no live state' })

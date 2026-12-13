@@ -1858,6 +1858,9 @@ importers:
       '@osdlc/command-seam':
         specifier: workspace:^
         version: link:../command-seam
+      '@osdlc/ref-lease':
+        specifier: workspace:^
+        version: link:../ref-lease
       '@osdlc/rule-review':
         specifier: workspace:^
         version: link:../rule-review

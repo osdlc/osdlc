@@ -4,7 +4,9 @@ The review state of a pull request, shared by the agent that reviews it and the
 agent that answers the review. The state is one JSON file in a commit on
 `refs/pr-review/<pr>` at a git remote, so every clone of the repository sees
 it and no service holds it. Every write is a compare-and-swap push, so two
-sessions never overwrite each other's work.
+sessions never overwrite each other's work. The ref is a lease of
+[`@osdlc/ref-lease`](https://www.npmjs.com/package/@osdlc/ref-lease), which
+does the fetches, commits and pushes.
 
 The package is a library and a command, `review-state`. The command also posts
 a review, a thread reply or a comment to GitHub through `gh`, and checks an

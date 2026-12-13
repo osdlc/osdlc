@@ -63,6 +63,7 @@
   },
   "dependencies": {
     "@osdlc/command-seam": "workspace:^",
+    "@osdlc/ref-lease": "workspace:^",
     "@osdlc/rule-review": "workspace:^",
     "@osdlc/typed-gh": "workspace:^",
     "@osdlc/typed-git": "workspace:^"
