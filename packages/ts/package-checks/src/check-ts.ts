@@ -47,6 +47,8 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 
+import { Git } from '@osdlc/typed-git'
+
 import { OSDLC, type PackageChecksConfig } from './config.ts'
 import { capture, RunFailed } from './run.ts'
 import {
@@ -404,14 +406,12 @@ function checkPacked(
       // as a working-tree change by now, where `stamp-version --check` would pass.
       if (pkg.scripts?.['stamp-version'] !== undefined) {
         run('pnpm', ['run', '--silent', 'stamp-version', '--check'], pkgDir)
-        const changed = run(
-          'git',
-          ['status', '--porcelain', '--', ':(glob)**/version.generated.ts'],
-          pkgDir,
-        )
-        if (changed.trim() !== '') {
+        const changed = new Git(pkgDir).statusPorcelain({
+          paths: [':(glob)**/version.generated.ts'],
+        })
+        if (changed.length > 0) {
           throw new Error(
-            `version.generated.ts differs from the commit; run \`pnpm run stamp-version\` and commit it:\n${changed}`,
+            `version.generated.ts differs from the commit; run \`pnpm run stamp-version\` and commit it:\n${changed.join('\n')}\n`,
           )
         }
       }

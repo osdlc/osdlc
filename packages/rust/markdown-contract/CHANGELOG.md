@@ -7,6 +7,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.0] - Unreleased
+
+### Added
+
+- `any_order` and `any_order_with` build an `anyOrder` group: sections that fill
+  one position of a level in any order among themselves, each at most once. New
+  types `AnyOrderSpec`, `AnyOrderMember` and `AnyOrderOpts`, and the YAML
+  `anyOrder:` body node. A repeatable member, an empty group or a `one_of`,
+  `gap` or group as a member panics with `contract/any-order-member`.
+- `SectionOpts::extra_blocks` (`ExtraBlocks::Ignore`, the default, or
+  `ExtraBlocks::Error`; YAML `extraBlocks:` on a `section` or `oneOf` node)
+  reports each block no content leaf reads as `structure/extra-block`, a new
+  finding id. HTML, thematic breaks and footnote definitions are never extra.
+- `LeafSpec::label` and the builder `LeafSpec::labelled` select the block after
+  a label paragraph; `labelled` panics with `contract/leaf-label` on a label
+  that is empty once read. YAML `label:` on `table:`, `list:` and `code:` leaves.
+- `LeafSpec::or_none` (field and builder) accepts a paragraph such as `None.`
+  in place of a list or table; the builder panics with `contract/leaf-or-none`
+  on an empty list or a word that is empty once read. YAML `orNone:` on `list:`
+  and `table:` leaves.
+- `BlockNode::leaf_kind`, `BlockNode::kind_name` and `BlockKind::as_str`.
+- `ListMarker` and `ListMarker::as_char`.
+- `DocTree::source`: the whole text the tree was parsed from, frontmatter
+  included, which every `pos.line` counts.
+
+### Changed
+
+- **Breaking:** `BlockNode` gains the variants `Quote`, `Html`, `ThematicBreak`
+  and `FootnoteDefinition`: a section's `blocks` hold every top-level node under
+  its heading. An exhaustive `match` on `BlockNode` needs arms for them.
+- **Breaking:** `BlockNode::List` gains a `marker` field (`ListMarker`). A
+  `BlockNode::List { .. }` built by hand, or a pattern that names every field
+  without `..`, must add it.
+- **Breaking:** `ListItem` gains the fields `raw` (the item's source after its
+  marker and checkbox) and `items` (its nested items). A `ListItem` struct
+  literal must set them.
+- **Breaking:** `LeafSpec` gains the fields `label` and `or_none`. A `LeafSpec`
+  struct literal must set them; `LeafSpec::new` and the kind builders
+  (`LeafSpec::list`, `table_with` and the others) set them to `None`.
+- **Breaking:** `SectionOpts` gains the field `extra_blocks`. A struct literal
+  that does not end in `..Default::default()` must set it.
+- **Breaking:** `DocTree` gains the field `source`. A `DocTree` struct literal
+  must set it.
+- **Breaking:** `Spec` gains the variant `AnyOrder`. An exhaustive `match` on
+  `Spec` needs an arm for it.
+- **Breaking:** `requires` and `forbids` (and the YAML `requires:` and
+  `forbids:`) read the text of block quotes, each paragraph on its own line, so
+  a forbidden phrase in a quote now gives `text/forbids`. `text_rule` (the YAML
+  `requires:` and `forbids:` on `body:`) also reads footnote definitions; a
+  section's rules do not.
+- A leaf without an anchor reads the section's first block of a leaf kind, so a
+  quote or an HTML comment before it does not hide it.
+
+### Removed
+
+- **Breaking:** `BlockNode::kind()`. Use `BlockNode::leaf_kind()`, which
+  returns `None` for the kinds no leaf can name, or `BlockNode::kind_name()` for
+  the name of any block.
+
 ## [0.5.0](https://github.com/osdlc/osdlc/compare/markdown-contract/v0.4.5...markdown-contract/v0.5.0) - 2026-12-07
 
 ### Other

@@ -25,21 +25,14 @@ export const NO_MAINTENANCE = [
  * background. A failure is ignored: the fetch it follows has done its work.
  */
 export function maintainClone(git: Git): void {
-  try {
-    // `raw`: its exit is not checked.
-    git.raw([
-      '-c',
-      'gc.auto=6700',
-      '-c',
-      'gc.autoDetach=false',
-      '-c',
-      'maintenance.autoDetach=false',
-      'maintenance',
-      'run',
-      '--auto',
-      '--quiet',
-    ])
-  } catch {
-    // git could not be started; the next fetch tries again.
-  }
+  // `try`: a failure, git not starting included, is not thrown.
+  git.try.maintenanceRun({
+    auto: true,
+    quiet: true,
+    config: [
+      ['gc.auto', '6700'],
+      ['gc.autoDetach', 'false'],
+      ['maintenance.autoDetach', 'false'],
+    ],
+  })
 }

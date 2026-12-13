@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/package-checks",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Checks for a repository of TypeScript and Rust packages: package shape, the packed tarball in a clean consumer, breaking changes and crate versions, the packages a pull request affects, and staging a new package on npm. A library and a `package-checks` command.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
@@ -48,7 +48,7 @@
     "CONTRIBUTING.md"
   ],
   "engines": {
-    "node": ">=22"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -65,6 +65,7 @@
   "dependencies": {
     "@arethetypeswrong/cli": "catalog:",
     "@osdlc/command-seam": "workspace:^",
+    "@osdlc/typed-git": "workspace:^",
     "publint": "catalog:",
     "semver": "catalog:",
     "smol-toml": "catalog:"

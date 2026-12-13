@@ -33,8 +33,9 @@ before the floor, so both score the old code beside the new.
 
 Each case takes real code from the repository it runs in (TypeScript, Rust or Python) and edits it in
 place. The script records which old line every new line came from. An edited line should pair
-with its edit; unrelated code should pair with nothing. It diffs the two versions with git, using
-the production `DIFF_FLAGS`, pairs the diff, and scores every reported pair.
+with its edit; unrelated code should pair with nothing. It diffs the two versions with git
+(typed-git's `diffNoIndex`, with no context and renames found, the flags code-stats' own diffs
+pin), pairs the diff, and scores every reported pair.
 
 The scenarios, run inside a run of non-blank lines:
 

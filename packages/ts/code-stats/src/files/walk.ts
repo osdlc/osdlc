@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 
+import { resolveGitDirs } from '@osdlc/typed-git'
 import ignore, { type Ignore } from 'ignore'
 
 import { isWithin } from '../paths.ts'
@@ -25,17 +26,16 @@ function readText(file: string): string | null {
 /**
  * The git directory whose `info/exclude` and `info/attributes` apply at
  * `root`: `.git` itself, or for a worktree, whose `.git` is a file naming its
- * own git directory, the common directory that one points to.
+ * own git directory, the common directory that one points to. Read with
+ * typed-git's `resolveGitDirs`, which runs no git; null when there is no `.git`,
+ * or it cannot be read.
  */
 export function gitDirOf(root: string): string | null {
-  const dotGit = join(root, '.git')
-  const link = readText(dotGit)
-  if (link === null) return existsSync(dotGit) ? dotGit : null
-  const gitDir = /^gitdir: (.+)$/m.exec(link)?.[1]?.trim()
-  if (gitDir === undefined) return null
-  const own = resolve(root, gitDir)
-  const common = readText(join(own, 'commondir'))?.trim()
-  return common === undefined ? own : resolve(own, common)
+  try {
+    return resolveGitDirs(root, { invalid: 'null' })?.commonDir ?? null
+  } catch {
+    return null
+  }
 }
 
 /** `.gitignore` in `dir`, and at the root also the git directory's `info/exclude`, which git reads first. */

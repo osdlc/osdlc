@@ -39,6 +39,9 @@ where
 
 /// The exit code after the flush: a closed pipe changes nothing; another flush
 /// error turns a success into [`Exit::Error`].
+///
+/// [`run_main`] applies it. It is public for a tool that owns its own streams,
+/// so that tool ends a run by the same rule after its own flush.
 pub fn settle(code: i32, flushed: io::Result<()>) -> i32 {
     match flushed {
         Err(error) if error.kind() != io::ErrorKind::BrokenPipe && code == Exit::Ok.code() => {

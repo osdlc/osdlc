@@ -37,7 +37,9 @@
  * user folder.
  */
 
-import { basename, dirname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
+
+import { resolveGitDirs, type GitDirsFs } from '@osdlc/typed-git'
 
 import type { HarnessProvider, ProviderContext, ProviderResult } from '../contract.ts'
 import { asObject, splitPluginId, str, strings } from '../json.ts'
@@ -71,18 +73,27 @@ function samePath(ctx: ProviderContext, a: string, b: string): boolean {
 /**
  * The main checkout, when `root` is a linked git worktree, else `null`. Read from
  * the `.git` file (`gitdir: <main>/.git/worktrees/<name>`) and that folder's
- * `commondir`, without running git.
+ * `commondir`, through the context's reads, by typed-git's `resolveGitDirs`, without
+ * running git. A file that cannot be read gives `null`, as a missing one does.
  */
 function mainCheckoutOf(ctx: ProviderContext, root: string): string | null {
-  const dotGit = ctx.readText(join(root, '.git'))
-  if (dotGit.status !== 'parsed') return null
-  const gitdir = /^gitdir:\s*(.+?)\s*$/m.exec(dotGit.text)?.[1]
-  if (!gitdir) return null
-  const worktreeDir = resolve(root, gitdir)
-  const common = ctx.readText(join(worktreeDir, 'commondir'))
-  if (common.status !== 'parsed') return null
-  const commonDir = resolve(worktreeDir, common.text.trim())
-  return basename(commonDir) === '.git' ? dirname(commonDir) : null
+  const fs: GitDirsFs = {
+    readText(path) {
+      const read = ctx.readText(path)
+      if (read.status === 'error') throw new Error(read.error)
+      return read.status === 'parsed' ? read.text : null
+    },
+    isDirectory: (path) => ctx.isDirectory(path),
+    exists: (path) => ctx.exists(path),
+    realpath: (path) => ctx.realpath(path),
+  }
+  try {
+    const dirs = resolveGitDirs(root, { fs, invalid: 'null' })
+    if (dirs?.dotGitKind !== 'file' || dirs.commonDirSource !== 'commondir') return null
+    return dirs.mainCheckout
+  } catch {
+    return null
+  }
 }
 
 function marketplaceOf(

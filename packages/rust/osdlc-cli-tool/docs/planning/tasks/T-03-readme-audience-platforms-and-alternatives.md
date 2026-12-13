@@ -1,7 +1,7 @@
 ---
 id: T-03
 type: task
-state: open
+state: done
 created: 2026-11-28
 ---
 
@@ -23,4 +23,15 @@ Add the audience, a when-not-to-use section and a Platforms section, and extend 
 
 ## Acceptance criteria
 
-- [ ] The README has the three additions and the table covers those crates.
+- [x] The README has the three additions and the table covers those crates.
+
+## Done
+
+- The README says who the crate is for, under its opening paragraphs.
+- `## When not to use it` names the cases: no clap derive, output only for
+  people, a need for colour, completion or config, JSON-only answers, and
+  services or libraries.
+- `## Platforms` says CI tests Linux, macOS and Windows, and the minimum Rust
+  version.
+- The table of existing crates has rows for `ctl-core` and `agcli`, checked on
+  crates.io on 2026-12-08.

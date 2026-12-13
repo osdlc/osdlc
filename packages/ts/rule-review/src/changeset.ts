@@ -1,10 +1,9 @@
 /**
  * Reading the changeset out of git.
  *
- * Goes through `@osdlc/typed-git`'s typed client. The one hand-built argv is
- * {@link emptyTree}, which no typed verb covers.
+ * Goes through `@osdlc/typed-git`'s typed client, with no hand-built argv.
  */
-import { Git } from '@osdlc/typed-git'
+import { Git, emptyTreeId } from '@osdlc/typed-git'
 
 import type { FileDiff } from './prompt.ts'
 
@@ -163,9 +162,9 @@ export function forkPointOf(git: Git, resolved: string): string {
   return git.mergeBase(resolved, 'HEAD') ?? resolved
 }
 
-/** The empty tree's id in this repo's object format (sha1 or sha256). No verb covers it. */
+/** The empty tree's id in this repo's object format (sha1 or sha256). */
 function emptyTree(git: Git): string {
-  return git.rawChecked(['hash-object', '-t', 'tree', '--stdin'], { input: '' }).stdout.trim()
+  return emptyTreeId(git.objectFormat())
 }
 
 /**

@@ -20,6 +20,8 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
+import { Git } from '@osdlc/typed-git'
+
 import { withoutSource } from './check-release.ts'
 
 const DATA = resolve(import.meta.dirname, '../data')
@@ -61,15 +63,8 @@ function refreshRustCopy(): void {
 
 /** Whether HEAD is a commit of origin/main, so that basis links at it will last. */
 function onMain(): boolean {
-  try {
-    execFileSync('git', ['merge-base', '--is-ancestor', 'HEAD', 'origin/main'], {
-      cwd: ROOT,
-      stdio: 'ignore',
-    })
-    return true
-  } catch {
-    return false
-  }
+  // `soft`: no origin/main, or no git, reads as not on it.
+  return new Git(ROOT).soft.isAncestor('HEAD', 'origin/main')
 }
 
 function main(): void {

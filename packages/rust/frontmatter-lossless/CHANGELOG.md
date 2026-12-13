@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.4](https://github.com/osdlc/osdlc/compare/frontmatter-lossless/v1.1.3...frontmatter-lossless/v1.1.4) - 2026-12-13
+
+### Other
+
+- update Cargo.toml dependencies
+
 ## [1.1.3](https://github.com/osdlc/osdlc/compare/frontmatter-lossless/v1.1.2...frontmatter-lossless/v1.1.3) - 2026-11-10
 
 ### Other

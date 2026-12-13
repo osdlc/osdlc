@@ -16,12 +16,37 @@ returns findings, each with a finding id, a level and a line number.
   checks a document against it. `validate` does not fail on a bad document; it
   returns the findings, sorted by line.
 - A contract can also be built in code with `Contract` and the builders
-  `section`, `sections`, `optional`, `one_of`, `gap` and `rule`.
+  `section`, `sections`, `optional`, `one_of`, `any_order`, `gap` and `rule`.
+  `any_order` (an `anyOrder:` node in YAML) declares sections that fill one
+  position in any order among themselves, each at most once; a repeat is
+  `structure/duplicate-section`. Like the TypeScript `anyOrder()`, which
+  throws, it panics on a member that is not a section or an optional section,
+  or that is repeatable.
+- A content leaf reads one block of its section: the first, the one with
+  its `^anchor`, or, with `label` (`LeafSpec::label`, set with
+  `LeafSpec::labelled`), the block after the paragraph that starts with the
+  label, such as `Sources read:`; another leaf's label paragraph ends the
+  search. When that paragraph goes on after the label's `:`
+  (`Searches: None.`), the leaf reads the rest if it takes a paragraph there
+  (a paragraph leaf, or a list or table leaf whose `or_none` accepts it), and
+  the next block otherwise. `labelled` panics
+  on a label that is empty once trimmed and its `:` removed, as the
+  TypeScript builders throw `contract/leaf-label`. `extraBlocks: error` on a
+  section (`SectionOpts::extra_blocks` set to `ExtraBlocks::Error`) reports
+  every other block as `structure/extra-block`, except HTML, thematic breaks
+  and footnote definitions. `orNone` on a list or table
+  leaf (`LeafSpec::or_none`, set with the builder of the same name) accepts a
+  paragraph such as `None.` in place of the block. The builder panics on an
+  empty list of words or a word that is empty once trimmed and its `.`
+  removed, as the TypeScript builders throw `contract/leaf-or-none`.
 - `load_config` and `run_corpus` route the files of a folder to contracts by
   glob and return the findings and an exit code (0 when no finding has level
   `error`, 1 otherwise).
 - `parse_document` gives the document tree the checks read. Every section
-  and block carries its byte range in the body.
+  and block carries its byte range in the body. Every top-level node is a
+  block except a heading, a paragraph that is only a `^id` (its id binds to
+  the block before it or the section) and a link reference definition (see
+  [Parity with the TypeScript package](#parity-with-the-typescript-package)).
 - `select` picks part of a note the way an Obsidian link fragment does:
   `#Heading`, `#Parent#Child` and `#^block-id`.
 - The crate never changes the documents it checks.
@@ -46,7 +71,7 @@ cargo add markdown-contract
   `default-features = false` for `wasm32-unknown-unknown`:
 
   ```toml
-  markdown-contract = { version = "0.4", default-features = false }
+  markdown-contract = { version = "0.10", default-features = false }
   ```
 
 ## Quick start
@@ -113,6 +138,48 @@ The document tree is a different view: there the first H1 is the title, not
 a section. Its `SectionNode::range` and `BlockNode::range()` are byte ranges
 in `DocTree::body` too.
 
+## The parse tree
+
+`parse_document` returns a `DocTree`. `source` is the whole text it was
+parsed from, frontmatter included, and every `pos.line` counts lines of it;
+`body` is the text after the frontmatter. Each section's `blocks` hold every
+top-level node under its heading, in order, except headings, a paragraph that
+is only a `^id` and a link reference definition (see the parity note below).
+They are the four kinds a content leaf can name (`BlockNode::leaf_kind` gives
+the `BlockKind`: table, list, code, paragraph) and the kinds no leaf can name, which never
+carry an anchor: `Quote` (its paragraphs' text joined by a space), `Html`
+(as written), `ThematicBreak` and `FootnoteDefinition`. A leaf without an
+anchor checks the first block of a leaf kind, so a comment or a quote before
+a list does not hide it. `requires` and `forbids` read a quote's text as
+they read a paragraph's. `text_rule` (the YAML `requires:` and `forbids:` on
+`body:`) reads a footnote definition's text the same way; a section's
+`requires` and `forbids` leave footnote definitions out, since they are
+usually written at the end of the document, which puts them in its last
+section.
+
+A `List` block has a `marker` (`ListMarker`: the bullet `-`, `*`, `+`, or
+the delimiter `.`, `)`). Each `ListItem` has `text` (its paragraphs,
+flattened), `raw` (its source after the marker and checkbox, as written,
+without the indentation that continues it), `checked` and `items` (the items
+of the lists nested in it):
+
+```rust
+use markdown_contract::{BlockNode, ListMarker, parse_document};
+
+let tree = parse_document("## Log\n\n<!-- todo -->\n\n+ **2026-12-02**: shipped\n  + nested\n");
+let blocks = &tree.root.sections[0].blocks;
+assert_eq!(blocks[0].kind_name(), "html");
+let BlockNode::List { marker, items, .. } = &blocks[1] else { unreachable!() };
+assert_eq!(*marker, ListMarker::Plus);
+assert_eq!(items[0].text, "2026-12-02: shipped");
+assert_eq!(items[0].raw, "**2026-12-02**: shipped\n+ nested");
+assert_eq!(items[0].items[0].raw, "nested");
+
+// A section's own source is its byte range in the body.
+let section = &tree.root.sections[0];
+assert!(tree.body[section.range.clone()].starts_with("## Log\n"));
+```
+
 ## Parity with the TypeScript package
 
 Both packages run one conformance suite,
@@ -132,9 +199,9 @@ documents outside the suite are not checked. Fixtures that need custom `rule`
 or `docRule` functions cannot be written in YAML, so they stay in the
 TypeScript package's tests and the crate has no case for them.
 
-The crate and the package are versioned separately: crate 0.4.3 is checked
-against the suite as written by `@osdlc/markdown-contract` 0.7.8. `comrak` is
-pinned to an exact version: the line numbers come from its parser, and a
+The crate and the package share a major and minor version, and a crate
+release is checked against the suite the package of that minor version
+writes. `comrak` is pinned to an exact version: the line numbers come from its parser, and a
 release of `comrak` can move them.
 
 ### Regex dialect
@@ -182,6 +249,11 @@ trimming), which follow JavaScript.
   An unknown key gets no "did you mean" suggestion.
 - Globs in a config cover the common subset of picomatch (`*`, `**`, `?`,
   `[...]`, `{a,b}`), through `globset`.
+- No block for a link reference definition (`[x]: https://example.com`).
+  comrak resolves the definition while it parses and keeps no node for it,
+  so the TypeScript package's `definition` block has no counterpart. Nothing
+  a contract checks reads one: a leaf skips it, text checks do not read it,
+  and a `^id` alone after one binds to the section in both.
 
 ## Stability
 

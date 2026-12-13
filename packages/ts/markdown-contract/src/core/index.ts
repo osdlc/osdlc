@@ -11,6 +11,7 @@ export type { FrontmatterSplit } from './frontmatter.js'
 
 // Build a contract.
 export {
+  anyOrder,
   ContractBuildError,
   contract,
   docRule,
@@ -49,8 +50,12 @@ export { codeBlockLines, tableRowLines } from './block-lines.js'
 export { rawTableRow, rawTableRows } from './table-source.js'
 
 export type {
+  AnyOrderMember,
+  AnyOrderSpec,
   BlockKind,
   BlockNode,
+  BlockParagraph,
+  BlockSelect,
   BlockView,
   BodyOf,
   CodeView,
@@ -66,14 +71,18 @@ export type {
   GapSpec,
   Infer,
   InlineSpan,
+  LeafBlockNode,
   LeafSpec,
   LevelOpts,
   ListItem,
+  ListMarker,
   ListView,
   Mdast,
   MicromarkExtension,
   OneOfSpec,
   OptionalSpec,
+  OtherBlockKind,
+  OtherBlockNode,
   ParagraphView,
   ParseOptions,
   Rule,

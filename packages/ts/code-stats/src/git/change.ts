@@ -155,9 +155,9 @@ export function resolveChange(repo: Repo, spec: ChangeSpec | null): Change {
  * not read), a submodule as one line (`--submodule=short`, so
  * `diff.submodule` cannot list its own files as ours), fixed prefixes
  * (`diff.noprefix`, `diff.mnemonicPrefix`), no colour, no external diff or
- * textconv. For a `git diff` that `parseDiff` reads and typed-git has no verb
- * for, such as `--no-index` between two files; code-stats reads its own diffs
- * through typed-git's `diffText` and `diffAddedFile`, which pin the same.
+ * textconv. For a `git diff` a caller runs itself and `parseDiff` reads;
+ * code-stats reads its own diffs through typed-git's `diffText`,
+ * `diffAddedFile` and `diffNoIndex`, which pin the same.
  */
 export const DIFF_FLAGS: readonly string[] = [
   '-M',

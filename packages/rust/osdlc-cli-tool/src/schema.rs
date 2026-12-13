@@ -7,7 +7,6 @@ use std::collections::BTreeMap;
 
 use clap::{ArgAction, Command};
 use schemars::JsonSchema;
-use schemars::r#gen::SchemaSettings;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -20,10 +19,14 @@ use crate::help::{
 };
 
 /// The JSON Schema dialect of every schema this module writes.
+///
+/// **Experimental.**
 pub const SCHEMA_DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
 
 /// What clap cannot say about one command: the document it prints under
 /// `--json`, its own exit codes and examples, and whether it changes anything.
+///
+/// **Experimental.**
 #[derive(Debug, Clone, PartialEq)]
 pub struct CommandDoc {
     /// The subcommand words from the root, such as `["context", "files"]`.
@@ -95,6 +98,8 @@ impl CommandDoc {
 
 /// The [`CommandDoc`] of each command, by path, and which of the universal
 /// exits the tool can return.
+///
+/// **Experimental.**
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CommandDocs {
     by_path: BTreeMap<Vec<String>, CommandDoc>,
@@ -151,27 +156,15 @@ impl CommandDocs {
     }
 }
 
-/// The JSON Schema of `T` as a command's payload, derived by schemars: an
-/// `Option` field also takes `null`, since serde writes `None` as `null` unless
-/// the field is skipped; its definitions are under `$defs`, and a tuple's
-/// keywords are those of 2020-12 (`prefixItems`).
+/// The JSON Schema of `T` as a command's payload, derived by schemars 1.x in
+/// the draft 2020-12 dialect: an `Option` field also takes `null`, since serde
+/// writes `None` as `null` unless the field is skipped; its definitions are
+/// under `$defs`, and a tuple's items are under `prefixItems`.
+///
+/// **Experimental.**
 pub fn payload_schema<T: JsonSchema>() -> Value {
-    let settings = SchemaSettings::draft2019_09().with(|settings| {
-        settings.meta_schema = Some(SCHEMA_DIALECT.to_owned());
-        settings.definitions_path = "#/$defs/".to_owned();
-    });
-    let schema = settings.into_generator().into_root_schema_for::<T>();
-    // A schemars schema is plain data: it always serializes.
-    let mut value = serde_json::to_value(schema).unwrap_or(Value::Bool(true));
-    // schemars 0.8 writes its definitions under `definitions` whatever the
-    // path its references use; 2020-12 names them `$defs`.
-    if let Value::Object(map) = &mut value
-        && let Some(defs) = map.remove("definitions")
-    {
-        map.insert("$defs".into(), defs);
-    }
-    tuples_to_2020_12(&mut value);
-    value
+    // schemars' default settings are draft 2020-12's.
+    schemars::schema_for!(T).to_value()
 }
 
 fn is_failure_exit(code: i32) -> bool {
@@ -179,10 +172,14 @@ fn is_failure_exit(code: i32) -> bool {
 }
 
 /// The name the `error` document is published under in `schema`; see [`schema_entries`].
+///
+/// **Experimental.**
 pub const ERROR_ENTRY: &str = "error";
 
 /// The JSON Schema of the [`ErrorDocument`] a command prints on stdout under
 /// `--json` when it fails, with its `schemaVersion` and `kind` fixed.
+///
+/// **Experimental.**
 pub fn error_schema() -> Value {
     let mut schema = payload_schema::<ErrorDocument>();
     if let Some(Value::Object(props)) = schema.get_mut("properties") {
@@ -228,6 +225,8 @@ fn error_entry(app: &str) -> SchemaEntry {
 /// positional's index in `x-cli.positional`. clap's `--help` and `--version`
 /// are left out. `cmd` is a node of a built tree ([`Command::build`]), so the
 /// global flags it inherits are among its arguments.
+///
+/// **Experimental.**
 pub fn input_schema(cmd: &Command) -> Value {
     let mut properties = Map::new();
     let mut required = Vec::new();
@@ -319,6 +318,8 @@ pub fn input_schema(cmd: &Command) -> Value {
 /// # Errors
 /// When two of its payloads define one name differently, since a `$ref` to it
 /// would be ambiguous.
+///
+/// **Experimental.**
 pub fn document_schema(doc: &CommandDoc) -> Result<Value, CommandError> {
     let command = doc.path.join(" ");
     let mut defs = Map::new();
@@ -461,33 +462,9 @@ fn admit_one(schema: &mut Map<String, Value>, defs: &mut Map<String, Value>) {
     }
 }
 
-/// `value` with schemars' draft 2019-09 tuple keywords in their 2020-12 form,
-/// everywhere in the tree: an array-valued `items` becomes `prefixItems`, and
-/// its sibling `additionalItems` becomes `items`.
-fn tuples_to_2020_12(value: &mut Value) {
-    match value {
-        Value::Object(map) => {
-            if matches!(map.get("items"), Some(Value::Array(_))) {
-                if let Some(prefix) = map.remove("items") {
-                    map.insert("prefixItems".into(), prefix);
-                }
-                if let Some(rest) = map.remove("additionalItems") {
-                    map.insert("items".into(), rest);
-                }
-            }
-            for (key, child) in map.iter_mut() {
-                // Data, not schemas.
-                if !matches!(key.as_str(), "const" | "enum" | "default" | "examples") {
-                    tuples_to_2020_12(child);
-                }
-            }
-        }
-        Value::Array(items) => items.iter_mut().for_each(tuples_to_2020_12),
-        _ => {}
-    }
-}
-
 /// One entry of the `schema` document: a command and its input and output schemas.
+// The marker on a `JsonSchema` type is rustdoc-only: schemars copies `///` lines into the schema.
+#[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SchemaEntry {
@@ -530,6 +507,8 @@ pub struct SchemaEntry {
 /// # Errors
 /// [`CommandError::Usage`] when `path` names no command, or the error of
 /// [`document_schema`].
+///
+/// **Experimental.**
 pub fn schema_entries(
     root: &Command,
     path: &[String],

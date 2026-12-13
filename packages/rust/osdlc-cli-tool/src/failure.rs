@@ -14,7 +14,10 @@ use crate::exit::{EXIT_MISSING_TOOL, EXIT_REPOSITORY, EXIT_SERVICE, EXIT_UNREACH
 use crate::safe::safe;
 
 /// The category of a failure: what a script should do about it.
+///
+/// More classes may come in a minor release, so a `match` needs a wildcard arm.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum FailureClass {
     /// A program the run needs is not installed or cannot be run. Install it
     /// ([`EXIT_MISSING_TOOL`]).
@@ -62,7 +65,12 @@ impl FailureClass {
 
 /// A classified failure: a stable `kind` a script can branch on, a message
 /// for people, and optionally a hint (what to do next) and the raw detail.
+///
+/// More fields may come in a minor release. Code outside the crate builds one
+/// with [`Failure::new`], [`Failure::with_hint`], [`Failure::with_detail`] or
+/// [`Failure::io`], and reads its fields.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 #[error("{message}")]
 pub struct Failure {
     /// A stable name such as `not-installed` or `rate-limited`.

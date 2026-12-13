@@ -13,7 +13,8 @@
 import { readdir, stat } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 
-import { runCheckedAsync, type AsyncCommandRunner } from '@osdlc/command-seam'
+import type { AsyncCommandRunner } from '@osdlc/command-seam'
+import { AsyncGit, cliBackend, type GitConfigEntry } from '@osdlc/typed-git'
 
 import type { DiscoveryMode } from './model.ts'
 import { compilePattern, pathIndex, type PathIndex } from './pattern.ts'
@@ -66,17 +67,20 @@ export const DEFAULT_EXCLUDES: readonly string[] = [
  * on absolute PATH entries only (see `defaultRunner` in `which.ts`), so a
  * `git` the repository ships is never run.
  */
-const SAFE_GIT_CONFIG: readonly string[] = ['-c', 'core.fsmonitor=false']
+const SAFE_GIT_CONFIG: readonly GitConfigEntry[] = [['core.fsmonitor', 'false']]
+
+/** A typed-git client at `root` over `runner`, with {@link SAFE_GIT_CONFIG} on every call. */
+function discoveryGit(root: string, runner: AsyncCommandRunner): AsyncGit {
+  return new AsyncGit(root, { backend: cliBackend({ runner, config: SAFE_GIT_CONFIG }) })
+}
 
 /** Whether `root` is inside a git working tree and git can be run. */
 export async function gitAvailable(root: string, git: AsyncCommandRunner): Promise<boolean> {
   // A failure is the answer here. Outside a repository git exits 128, and a
-  // missing binary also comes back from `@osdlc/command-seam` as a non-zero
-  // exit. Both mean "not usable", so the exit code is read, not thrown.
-  const res = await git.run([...SAFE_GIT_CONFIG, 'rev-parse', '--is-inside-work-tree'], {
-    cwd: root,
-  })
-  return res.exitCode === 0 && res.stdout.trim() === 'true'
+  // missing binary also comes back from `@osdlc/command-seam` as a failed run.
+  // Both mean "not usable", so the call goes through `try`, not the throwing method.
+  const res = await discoveryGit(root, git).try.revParse('--is-inside-work-tree')
+  return res.ok && res.value === 'true'
 }
 
 export async function resolveDiscovery(
@@ -99,14 +103,8 @@ export async function resolveDiscovery(
 async function gitFiles(root: string, git: AsyncCommandRunner): Promise<string[]> {
   // Throws rather than returning `[]`. This runs only after
   // {@link gitAvailable} returned true, so a failure means a broken
-  // repository, and "no files" would report every tool as absent. `-z`
-  // because without it git quotes any path with a space or a non-ASCII byte.
-  const res = await runCheckedAsync(
-    git,
-    [...SAFE_GIT_CONFIG, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
-    { cwd: root },
-  )
-  return res.stdout.split('\0').filter((f) => f !== '')
+  // repository, and "no files" would report every tool as absent.
+  return discoveryGit(root, git).lsFiles({ cached: true, others: true, excludeStandard: true })
 }
 
 /**

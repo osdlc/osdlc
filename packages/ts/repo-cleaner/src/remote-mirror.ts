@@ -122,14 +122,10 @@ export function ensureMirror(
   const staging = `${dir}.partial-${process.pid}`
   rmSync(staging, { recursive: true, force: true })
   try {
-    new Git(dirname(dir), { runner: opts.git }).rawChecked([
-      'clone',
-      '--quiet',
-      '--no-checkout',
-      '--',
-      url,
-      staging,
-    ])
+    new Git(dirname(dir), { runner: opts.git }).clone(url, staging, {
+      quiet: true,
+      noCheckout: true,
+    })
     renameSync(staging, dir)
   } catch (err) {
     rmSync(staging, { recursive: true, force: true })

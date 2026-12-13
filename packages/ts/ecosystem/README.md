@@ -129,10 +129,14 @@ resolves to the directory above every owner.
 
 It never steps up to the home directory or above it: a checkout directly in
 home uses home, the folder it is in, and a checkout that is home itself gets
-none. A linked worktree counts as its main checkout. Outside the home
-directory, a folder others can write to is never a default root: a checkout
-at `/tmp/proj` gets none, since anyone can put a checkout in `/tmp` (POSIX
-only, from the `o+w` bit, sticky or not).
+none. A linked worktree counts as its main checkout, and a worktree of a bare
+store counts as the store's folder: `proj` for `proj/.bare` or a bare
+`proj/.git`. A store named without a dot is its own folder, so
+`~/dev/acme/widgets.git` gives `~/dev`, as a checkout there would, while
+`~/src/acme/widgets/widgets.git` gives `~/src/acme/widgets`, since `widgets`
+is not the owner. Outside the home directory, a folder others can write to is
+never a default root: a checkout at `/tmp/proj` gets none, since anyone can
+put a checkout in `/tmp` (POSIX only, from the `o+w` bit, sticky or not).
 
 ## Finding checkouts
 
@@ -161,9 +165,23 @@ outside one.
 It runs them through typed-git's `withoutRepositoryVars`, which a tool can
 use for its own git calls in a checkout the locator found.
 
-Not supported yet: a bare store with its worktrees beside it, where
-`proj/.git` is a file pointing at `proj/.bare`. The walk stops at `proj`,
-which is not a working tree, and does not look at the worktrees inside it.
+A repository kept as a bare store with its worktrees beside it, where
+`proj/.git` is a file pointing at `proj/.bare` (or is the bare repository
+itself), is found too. The walk stops at `proj`, git says its `.git` is a bare
+repository, and the locator asks git for its worktrees. The repository has no
+main checkout, so its row is the worktree on the store's own HEAD branch, or,
+when no worktree is on it, the first by path. Either must still be on disk. A
+worktree of it the walk reaches directly gives the same row, wherever the
+store is.
+
+The same goes for a worktree of any bare repository that the walk reaches
+under a root, such as one beside `widgets.git`, and to a linked worktree of a
+repository whose main worktree folder is gone (a `--separate-git-dir` clone,
+say). pr-update's managed clones are bare repositories with run worktrees, but
+the default roots never reach them: they sit in the XDG cache directory
+(`~/.cache` unless `XDG_CACHE_HOME` moves it), deeper than `maxDepth`, and
+under a dot folder the walk skips in the default case. Only a root listed
+inside that cache would find them.
 
 `target` is `owner/name`, which matches on any host, `host/owner/name`, or a
 typed-git `RepoCoordinate`. `parseRepoTarget(text)` turns the first two into
@@ -179,11 +197,11 @@ const found = locateCheckout(target)
 
 Owner and name match in any letter case, and the host when both sides name
 one (`sameRepo`). Every match comes back, sorted by
-path, each repository's main checkout once:
+path, each repository once:
 
 ```ts
 interface LocatedCheckout {
-  path: string // the main checkout, absolute
+  path: string // the main checkout (for a bare store, a worktree), absolute
   origin: RemoteRepo // { host, owner, repo }, with an SSH alias resolved
 }
 ```

@@ -1,7 +1,7 @@
 ---
 id: T-08
 type: task
-state: open
+state: done
 created: 2026-11-28
 ---
 
@@ -24,4 +24,13 @@ Write three short notes in the shape of the notes under
 
 ## Acceptance criteria
 
-- [ ] The three notes exist.
+- [x] The three notes exist.
+
+## Done
+
+- [D-01](../decisions/D-01-name.md): the package and library names.
+- [D-02](../decisions/D-02-version-line-and-stability.md): numbering with the
+  TypeScript twin, the stability tiers, and which types are
+  `#[non_exhaustive]`.
+- [D-03](../decisions/D-03-api-shape.md): the 0.24 API shape.
+- `docs/planning/README.md` indexes the notes and tasks, as in `web-access`.

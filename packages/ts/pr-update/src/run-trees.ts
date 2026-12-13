@@ -4,12 +4,11 @@
  * same way.
  */
 
-import { lstatSync, readFileSync, realpathSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename } from 'node:path'
 
 import { sameProcess, type SameProcessOptions } from '@osdlc/file-lock'
 
-import type { Worktree } from '@osdlc/typed-git'
+import { resolveGitDirs, type Worktree } from '@osdlc/typed-git'
 
 import { realOr } from './real-path.ts'
 
@@ -133,58 +132,32 @@ export interface Owner {
  * Who owns the worktree at `tree`, or null when its records do not say so plainly. Its `.git` file
  * names the record `<common>/worktrees/<id>`, whose `commondir` gives the owner, and whose
  * `gitdir` must name this tree's `.git` back: a record that names another tree is not this one's.
+ * Read with `resolveGitDirs`, which runs no git.
  *
  * @throws when they cannot be read for any reason but that they are not there: an owner that
  *   cannot be read is not one that is gone, and its tree, if it is a clone's, is removed only
  *   under the clone's lock.
  */
 export function worktreeOwner(tree: string): Owner | null {
-  try {
-    const dotGit = join(tree, '.git')
-    if (lstatSync(dotGit).isFile() !== true) return null
-    const match = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'))
-    if (match === null) return null
-    const record = resolve(tree, match[1]!.trim())
-    const common = resolve(record, readFileSync(join(record, 'commondir'), 'utf8').trim())
-    const back = resolve(record, readFileSync(join(record, 'gitdir'), 'utf8').trim())
-    if (realpathSync.native(back) !== realpathSync.native(dotGit)) return null
-    return { common }
-  } catch (e) {
-    const code = (e as NodeJS.ErrnoException).code
-    if (code === 'ENOENT' || code === 'ENOTDIR') return null
-    throw e
-  }
+  const dirs = resolveGitDirs(tree, { invalid: 'null' })
+  if (dirs === null || dirs.dotGitKind !== 'file') return null
+  if (dirs.commonDirSource !== 'commondir' || dirs.backLinkMatches !== true) return null
+  return { common: dirs.commonDir }
 }
 
 /**
  * The git directory the `.git` at `tree` names, or null when there is none. A `.git` folder names
  * itself: the tree is a repository's own checkout. A `.git` file names a record
  * `<common>/worktrees/<id>`, and the common directory is read from the record's `commondir`, or,
- * when the record is gone, taken as the folder two above it.
+ * when the record is gone, taken as the folder two above it. A `.git` file that names a whole
+ * repository (a submodule's, or `git init --separate-git-dir`'s) names that repository. Read with
+ * `resolveGitDirs`, which runs no git.
  *
- * @throws when `.git` or the record cannot be read for any reason but that it is not there.
+ * @throws when `.git` or the record cannot be read for any reason but that it is not there, and
+ *   when a `.git` file names no git directory.
  */
 export function namedGitDir(tree: string): string | null {
-  const dotGit = join(tree, '.git')
-  let text: string
-  try {
-    if (lstatSync(dotGit).isDirectory()) return dotGit
-    text = readFileSync(dotGit, 'utf8')
-  } catch (e) {
-    const code = (e as NodeJS.ErrnoException).code
-    if (code === 'ENOENT' || code === 'ENOTDIR') return null
-    throw e
-  }
-  const match = /^gitdir:\s*(.+)$/m.exec(text)
-  if (match === null) throw new Error(`${dotGit} does not name a git directory`)
-  const record = resolve(tree, match[1]!.trim())
-  try {
-    return resolve(record, readFileSync(join(record, 'commondir'), 'utf8').trim())
-  } catch (e) {
-    const code = (e as NodeJS.ErrnoException).code
-    if (code === 'ENOENT' || code === 'ENOTDIR') return dirname(dirname(record))
-    throw e
-  }
+  return resolveGitDirs(tree)?.commonDir ?? null
 }
 
 /** Why a folder may not be removed as a plain folder: see {@link rawRemovalProblem}. */

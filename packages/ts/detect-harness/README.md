@@ -37,8 +37,9 @@ npm install @osdlc/detect-harness zod
 
 `pnpm add @osdlc/detect-harness` and `yarn add @osdlc/detect-harness` work too.
 
-`zod` `^4` is a peer dependency, because the report schemas are public. Node 22
-or newer.
+`zod` `^4` is a peer dependency, because the report schemas are public. Node
+`^22.22.2 || ^24.15.0 || >=26.0.0`, the range of `@osdlc/typed-git`, which reads a
+linked worktree's `.git` file.
 
 ## Use
 
@@ -394,7 +395,7 @@ The author's own related libraries:
   execute bit does not exist, so an install is found by the file's name and
   `PATHEXT`, not by a permission check. Paths use `\` there, as `node:path`
   gives them. Do not rely on Windows until a CI job covers it.
-- Node 22 or newer. ESM only. No browser build.
+- Node `^22.22.2 || ^24.15.0 || >=26.0.0`. ESM only. No browser build.
 
 ## Experimental
 

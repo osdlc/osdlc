@@ -12,12 +12,10 @@
  * With `BETWEEN=0.3,0.4`, it also samples 30 of the pairs one floor keeps
  * and the next splits, to read what a higher floor would give up.
  */
-import { runFailed } from '@osdlc/command-seam'
 import { Git } from '@osdlc/typed-git'
 
 import { CHANGED_SIMILARITY, pairLines, type Pairing } from '../../src/diff/operations.ts'
 import { parseDiff, type FileDiff } from '../../src/diff/parse.ts'
-import { DIFF_FLAGS } from '../../src/git/change.ts'
 import { pairLinesBefore } from './before.ts'
 
 const root = new Git(process.cwd()).topLevel()
@@ -29,10 +27,7 @@ const FLOORS = [0, 0.1, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.6] as const
 const between = process.env.BETWEEN?.split(',').map(Number)
 
 const before = pairLinesBefore
-const shas = git
-  .rawChecked(['rev-list', '--no-merges', `--max-count=${commits}`, 'HEAD'])
-  .stdout.split('\n')
-  .filter((s) => s !== '')
+const shas = git.logLines({ format: '%H', noMerges: true, maxCount: commits, rev: 'HEAD' })
 
 interface Tally {
   /** Changed pairs made inside blocks. */
@@ -66,11 +61,14 @@ function describe(sha: string, parsed: readonly FileDiff[], p: Pairing['pairs'][
 }
 
 for (const sha of shas) {
-  const r = git.raw(['diff', '-U0', ...DIFF_FLAGS, `${sha}^`, sha], {
+  // As code-stats reads a change: typed-git's `diffText`, no context, renames found.
+  const r = git.try.diffText(`${sha}^..${sha}`, {
+    context: 0,
+    findRenames: true,
     maxOutputBytes: 64_000_000,
   })
-  if (runFailed(r)) continue
-  const parsed = parseDiff(r.stdout).filter(
+  if (!r.ok) continue
+  const parsed = parseDiff(r.value).filter(
     (f) => !f.binary && f.added.length + f.removed.length < 20_000,
   )
   files += parsed.length

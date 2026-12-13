@@ -164,11 +164,9 @@ function syncLocalMirror(
     }
     return
   }
-  // The zero oid as the old value means "must not exist". typed-git has no
-  // update-ref verb, so this one call is raw.
-  const expected = oldSha ?? '0'.repeat(newSha.length)
-  if (git.raw(['update-ref', ref, newSha, expected]).exitCode !== 0) {
-    opts.onMirrorSkip?.({ ref, expectedSha: expected, newSha })
+  // `oldSha: null` is "must not exist"; the skip reports it as the zero oid.
+  if (!git.try.updateRef(ref, newSha, { oldSha }).ok) {
+    opts.onMirrorSkip?.({ ref, expectedSha: oldSha ?? '0'.repeat(newSha.length), newSha })
   }
 }
 

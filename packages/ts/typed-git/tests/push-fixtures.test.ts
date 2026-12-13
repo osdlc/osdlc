@@ -142,7 +142,12 @@ describe('PUSH_REJECTIONS', () => {
   })
 
   test("the README's rejection reference has one entry per rejection, with its docs link", () => {
-    const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
+    // A checkout under `core.autocrlf=true` (Git for Windows' default) has
+    // CRLF line ends, which would hide every blank line between entries.
+    const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replaceAll(
+      '\r\n',
+      '\n',
+    )
     const from = readme.indexOf('### Rejection reference')
     const section = readme.slice(from, readme.indexOf('\n## ', from))
     const entries = section.split('\n\n').filter((b) => b.startsWith('**`'))

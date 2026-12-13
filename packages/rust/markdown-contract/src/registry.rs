@@ -23,6 +23,7 @@ pub(crate) const STRUCTURE_LEVELS: &[(&str, FindingLevel)] = &[
     ("structure/anchor-missing", FindingLevel::Error),
     ("structure/block-missing", FindingLevel::Error),
     ("structure/block-kind", FindingLevel::Error),
+    ("structure/extra-block", FindingLevel::Error),
     ("structure/gap-count", FindingLevel::Error),
     ("structure/repeat-count", FindingLevel::Error),
     ("structure/heading-depth-jump", FindingLevel::Warn),

@@ -66,7 +66,7 @@ describe('AsyncGit — parity with Git', () => {
     // unreadable stdout, so the recorder has to answer them with something
     // readable rather than "".
     const counts = {
-      'rev-list --left-right --count main...task/x': { stdout: '1\t2\n' },
+      'rev-list --left-right --count main...task/x --': { stdout: '1\t2\n' },
       'commit-tree abc -p def -m msg': { stdout: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' },
       'hash-object --stdin': { stdout: `${'b'.repeat(40)}\n` },
       'hash-object -w --stdin': { stdout: `${'b'.repeat(40)}\n` },
@@ -168,7 +168,7 @@ describe('AsyncGit — parity with Git', () => {
     sync.resolveRef('refs/heads/main')
     sync.hasHistory()
     sync.headRef()
-    sync.remote()
+    sync.remotes()
     sync.remoteGetUrl('origin')
     sync.remoteAdd('upstream', '/store.git')
     sync.logLines({ format: '%H', maxCount: 2 })
@@ -290,7 +290,7 @@ describe('AsyncGit — parity with Git', () => {
     await asyncGit.resolveRef('refs/heads/main')
     await asyncGit.hasHistory()
     await asyncGit.headRef()
-    await asyncGit.remote()
+    await asyncGit.remotes()
     await asyncGit.remoteGetUrl('origin')
     await asyncGit.remoteAdd('upstream', '/store.git')
     await asyncGit.logLines({ format: '%H', maxCount: 2 })
@@ -378,7 +378,7 @@ describe('AsyncGit — parity with Git', () => {
       remote: { stdout: 'origin\nupstream\n' },
       'remote get-url origin': { stdout: 'git@github.com:o/r.git\n' },
       'log --format=%H': { stdout: 'abc\ndef\n' },
-      'diff-tree -r --no-commit-id --numstat -z HEAD': {
+      'diff-tree -r --no-commit-id --numstat -z HEAD --': {
         stdout: '3\t1\tdocs/a.md\x00-\t-\timg/x.png\x00',
       },
     }
@@ -390,12 +390,12 @@ describe('AsyncGit — parity with Git', () => {
     expect(await asyncGit.resolveRef('HEAD')).toEqual(sync.resolveRef('HEAD'))
     expect(await asyncGit.hasHistory()).toEqual(sync.hasHistory())
     expect(await asyncGit.headRef()).toEqual(sync.headRef())
-    expect(await asyncGit.remote()).toEqual(sync.remote())
+    expect(await asyncGit.remotes()).toEqual(sync.remotes())
     expect(await asyncGit.remoteGetUrl('origin')).toEqual(sync.remoteGetUrl('origin'))
     expect(await asyncGit.logLines({ format: '%H' })).toEqual(sync.logLines({ format: '%H' }))
     expect(await asyncGit.diffTreeNumstat('HEAD')).toEqual(sync.diffTreeNumstat('HEAD'))
 
-    expect(sync.remote()).toEqual(['origin', 'upstream'])
+    expect(sync.remotes()).toEqual(['origin', 'upstream'])
     expect(sync.logLines({ format: '%H' })).toEqual(['abc', 'def'])
     expect(sync.diffTreeNumstat('HEAD')).toEqual([
       { path: 'docs/a.md', linesAdded: 3, linesDeleted: 1 },
@@ -423,8 +423,8 @@ describe('AsyncGit — parity with Git', () => {
       'for-each-ref --format=%(objectname)%09%(refname) refs/heads/': {
         stdout: 'abc\trefs/heads/main\n',
       },
-      'diff --name-only -z': { stdout: 'a.ts\x00' },
-      'diff --no-color --no-relative --name-status -z': { stdout: nameStatus },
+      'diff --name-only -z --find-renames': { stdout: 'a.ts\x00' },
+      'diff --no-color --no-relative --name-status -z --find-renames': { stdout: nameStatus },
       'log --format=%H': { stdout: 'abc\ndef\n' },
     }
     const sync = new Git(CWD, { runner: recorder(replies).sync })
@@ -452,8 +452,8 @@ describe('AsyncGit — parity with Git', () => {
     const r = recorder({
       'ls-files -z': fail,
       'for-each-ref --format=%(objectname)%09%(refname) refs/heads/': fail,
-      'diff --name-only -z': { exitCode: 129, stderr: 'usage: git diff' },
-      'diff --no-color --no-relative --name-status -z': {
+      'diff --name-only -z --find-renames': { exitCode: 129, stderr: 'usage: git diff' },
+      'diff --no-color --no-relative --name-status -z --find-renames': {
         exitCode: 129,
         stderr: 'usage: git diff',
       },
@@ -476,9 +476,9 @@ describe('AsyncGit — parity with Git', () => {
     const nameStatus = ['R100', 'old.md', 'new.md', 'M', 'c.md'].join('\x00') + '\x00'
     const replies = {
       'ls-tree -z --long HEAD': { stdout: tree },
-      'diff-tree -r --no-commit-id --name-status -z HEAD': { stdout: nameStatus },
+      'diff-tree -r --no-commit-id --name-status -z HEAD --': { stdout: nameStatus },
       'grep TODO': { stdout: 'docs/a.md:TODO x\n' },
-      'rev-list --left-right --count main...task/x': { stdout: '3\t5\n' },
+      'rev-list --left-right --count main...task/x --': { stdout: '3\t5\n' },
       'merge-base --is-ancestor main task/x': { exitCode: 0 },
     }
     const sync = new Git(CWD, { runner: recorder(replies).sync })
@@ -516,8 +516,8 @@ describe('AsyncGit — parity with Git', () => {
       'grep TODO': { exitCode: 1 },
       'merge-base --is-ancestor a b': { exitCode: 1 },
       'ls-tree -z bad': { exitCode: 128, stderr: 'fatal: Not a valid object name' },
-      'diff-tree -r --no-commit-id --name-status -z bad': { exitCode: 128 },
-      'rev-list --left-right --count a...bad': { exitCode: 128 },
+      'diff-tree -r --no-commit-id --name-status -z bad --': { exitCode: 128 },
+      'rev-list --left-right --count a...bad --': { exitCode: 128 },
       'merge-base --is-ancestor bad b': { exitCode: 128 },
       'config x.y z': { exitCode: 128 },
       'worktree move /a /b': { exitCode: 128 },

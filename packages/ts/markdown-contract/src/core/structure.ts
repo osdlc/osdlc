@@ -12,11 +12,13 @@
  *   - duplicates and aliases   — `structure/duplicate-section`
  *   - camelCase collisions     — `structure/key-collision`
  *   - block kind               — `structure/block-missing`, `structure/block-kind`
+ *   - blocks no leaf reads     — `structure/extra-block` (under `extraBlocks: "error"`)
  *   - anchors                  — `structure/anchor-missing`
  *   - section rules            — each `rule(...)` runs here
  *
  * Whether a block is present and of the right kind is structure. The block's data is content.
- * This plane reads only `LeafSpec.kind`. It never runs a Zod schema.
+ * This plane reads a leaf's kind and the options that decide which block stands for it (`label`
+ * and `orNone`). It never runs a Zod schema.
  *
  * Hints: each level's hint is its own `description`, else the one inherited from above, and it
  * is passed down. A finding about a slot uses the slot's description first. Findings are made
@@ -26,11 +28,13 @@
 import { toCamelKey } from './camel.js'
 import { withHint } from './registry.js'
 import {
+  bindLeaves,
   bindSlots,
-  isLeafSpec,
-  pickBlock,
+  extraBlocks,
+  type LeafBinding,
   type Slot,
   type SlotBinding,
+  slotHint,
   slotIndexFor,
   slotsOf,
   unwrapSpec,
@@ -121,7 +125,7 @@ function checkRepeatBounds(
   for (const slot of slots) {
     if (!slot.repeatable) continue
     if (slot.min === undefined && slot.max === undefined) continue
-    emitRepeatBound(slot, nodes, withHint(ctx, slot.opts?.description ?? levelHint), out)
+    emitRepeatBound(slot, nodes, withHint(ctx, slotHint(slot, levelHint)), out)
   }
 }
 
@@ -228,7 +232,7 @@ function checkMissingSlots(
     if (slot.optional) return
     if (filledSlots.has(slotIdx)) return
     out.push(
-      withHint(ctx, slot.opts?.description ?? levelHint).finding({
+      withHint(ctx, slotHint(slot, levelHint)).finding({
         id: 'structure/section-missing',
         ...(slot.names[0] === undefined ? {} : { section: slot.names[0] }),
         message: `required section ‘${slot.names.join('’ / ‘')}’ is missing`,
@@ -254,7 +258,7 @@ function checkOrderAndUnknowns(
   out: Finding[],
 ): void {
   if (order === 'recognized-relative') {
-    checkRecognizedRelative(assigned, ctx, out)
+    checkRecognizedRelative(assigned, slots, ctx, out)
   } else if (order === 'strict') {
     checkStrict(nodes, specs, slots, allowUnknown, ctx, out)
   }
@@ -298,20 +302,27 @@ function runPresentSlotChecks(
     if (a.slotIdx === null) continue
     const slot = slots[a.slotIdx]!
     if (!slot.opts) continue
-    runSectionChecks(a.node, slot.opts, ctx, out, levelHint)
+    runSectionChecks(a.node, slot.opts, ctx, out, slot.groupDescription ?? levelHint)
   }
 }
 
 /**
  * `recognized-relative`: declared sections keep their declared order. Undeclared sections may sit
- * anywhere. In document order, a declared section whose slot index is less than the largest index
- * seen so far is out of place.
+ * anywhere. In document order, a declared section whose spec index is less than the largest index
+ * seen so far is out of place. The members of an `anyOrder` group share one spec index, so they
+ * may come in any order among themselves.
  */
-function checkRecognizedRelative(assigned: Assigned[], ctx: Ctx, out: Finding[]): void {
-  let maxSlot = -1
+function checkRecognizedRelative(
+  assigned: Assigned[],
+  slots: Slot[],
+  ctx: Ctx,
+  out: Finding[],
+): void {
+  let maxSpec = -1
   for (const a of assigned) {
     if (a.slotIdx === null) continue
-    if (a.slotIdx < maxSlot) {
+    const specIdx = slots[a.slotIdx]!.specIdx
+    if (specIdx < maxSpec) {
       out.push(
         ctx.finding({
           id: 'structure/section-order',
@@ -321,7 +332,7 @@ function checkRecognizedRelative(assigned: Assigned[], ctx: Ctx, out: Finding[])
         }),
       )
     } else {
-      maxSlot = a.slotIdx
+      maxSpec = specIdx
     }
   }
 }
@@ -335,13 +346,17 @@ function checkRecognizedRelative(assigned: Assigned[], ctx: Ctx, out: Finding[])
  *     way is recorded against it. When a section for one of those slots arrives later, the
  *     early section is out of order and gets `structure/section-order`. A passed slot that
  *     never arrives is only `structure/section-missing`.
- *   - An undeclared section skips optional and filled repeatable slots, and is counted toward a
- *     gap it reaches. Where a required slot or the end stops it, it gets
+ *   - An undeclared section skips optional and filled repeatable slots, and a group once each
+ *     required member has a section, and is counted toward a gap it reaches. Where a required slot or the end stops it, it gets
  *     `structure/section-unknown` under `allowUnknown: false`.
  *   - A declared section for a slot that undeclared sections skipped, before any declared
  *     section fills a slot, sends the walk back to where they started. Under
  *     `allowUnknown: true` the gap count they added is taken back. Under `allowUnknown: false`
  *     the walk goes back only when no gap took them, since there they had to be in the gap.
+ *   - The members of an `anyOrder` group are slots at one spec index. The group stays current,
+ *     as a repeatable slot does, while sections for its members follow, in any order. So an
+ *     undeclared section between two members is handled as one between two adjacent slots, and
+ *     a member after a section for a later slot is out of order.
  * Then each gap's count is checked against its bounds.
  *
  * `admitPastSequence` handles sections after the last spec. `emitGapCounts` checks the gap
@@ -361,17 +376,31 @@ function checkStrict(
     if (unwrapSpec(s).inner.kind === 'gap') gapCount.set(i, 0)
   })
 
-  // How many sections the slot at `specIdx` has taken so far. A repeatable slot stays current
-  // while matching sections follow, so its count can exceed one. Once filled, it acts like an
-  // optional slot when a section for a later slot arrives.
-  const slotFill = new Map<number, number>()
+  // How many sections each slot has taken so far. A repeatable slot stays current while
+  // matching sections follow, so its count can exceed one.
+  const fills = new Map<Slot, number>()
 
-  /** The specIdx of the first slot at or after `fromSpecIdx` that names `name`, or `null`. */
-  function matchesSlotFrom(name: string, fromSpecIdx: number): number | null {
-    for (const slot of slots) {
-      if (slot.specIdx >= fromSpecIdx && slot.names.includes(name)) return slot.specIdx
-    }
-    return null
+  /** True when the slot stays current after it takes a section: repeatable, or a group member. */
+  function staysCurrent(slot: Slot): boolean {
+    return slot.repeatable || slot.grouped
+  }
+
+  /** Records that `slot` took a section. */
+  function fill(slot: Slot): void {
+    fills.set(slot, (fills.get(slot) ?? 0) + 1)
+  }
+
+  /**
+   * True when the slot at `at`, or any member of the `anyOrder` group there, has a section. A
+   * filled position acts like an optional slot when a section for a later slot arrives.
+   */
+  function positionFilled(at: number): boolean {
+    return slots.some((s) => s.specIdx === at && (fills.get(s) ?? 0) > 0)
+  }
+
+  /** The first slot at or after `fromSpecIdx` that names `name`, or `null`. */
+  function matchesSlotFrom(name: string, fromSpecIdx: number): Slot | null {
+    return slots.find((s) => s.specIdx >= fromSpecIdx && s.names.includes(name)) ?? null
   }
 
   /** The slot before `beforeSpecIdx` that names `name`, or `undefined`. */
@@ -381,11 +410,21 @@ function checkStrict(
 
   /**
    * True when the walk may pass `slot` without a section for it: the slot is optional, or it is
-   * a repeatable slot that already has a section. A repeatable slot's bounds are checked
-   * separately (repeat-count).
+   * a repeatable slot or a group member whose position already has a section. A repeatable
+   * slot's bounds are checked separately (repeat-count), and a missing member is
+   * `structure/section-missing`.
    */
   function isSkippable(slot: Slot): boolean {
-    return slot.optional || (slot.repeatable && (slotFill.get(slot.specIdx) ?? 0) > 0)
+    return slot.optional || (staysCurrent(slot) && positionFilled(slot.specIdx))
+  }
+
+  /**
+   * True when an undeclared section may pass `slot`: the slot is optional, or it is a repeatable
+   * slot or a group member that has a section of its own. A group with a required member still
+   * unfilled holds an undeclared section, as adjacent required slots would.
+   */
+  function undeclaredMayPass(slot: Slot): boolean {
+    return slot.optional || (staysCurrent(slot) && (fills.get(slot) ?? 0) > 0)
   }
 
   // Set while undeclared sections have moved the walk past declared slots: the specIdx they
@@ -393,10 +432,10 @@ function checkStrict(
   // section that fills a slot clears it.
   let detour: { from: number; gap: number | null; taken: number } | null = null
 
-  // Required slots that a section for a later slot jumped over: slot specIdx → that early
+  // Required slots that a section for a later slot jumped over, each mapped to that early
   // section. A section that then arrives for one of these slots shows the early one was out of
   // order.
-  const jumpedBy = new Map<number, SectionNode>()
+  const jumpedBy = new Map<Slot, SectionNode>()
 
   let specIdx = 0
   let docIdx = 0
@@ -404,11 +443,11 @@ function checkStrict(
     const node = nodes[docIdx]!
 
     // A declared section whose slot is already behind the walk. It is out of order when its slot
-    // was an optional one skipped for a later section, or a filled repeatable slot that a later
-    // section closed. When its slot is a required one that a later section jumped over, the
-    // early section is the one out of order, and it is reported here, once. A second section for
-    // a filled non-repeatable slot is `structure/duplicate-section`. Either way it neither moves
-    // the walk nor counts toward a gap.
+    // was an optional one skipped for a later section, or a filled repeatable slot or group that
+    // a later section closed. When its slot is a required one that a later section jumped over,
+    // the early section is the one out of order, and it is reported here, once. A second section
+    // for a filled non-repeatable slot or group member is `structure/duplicate-section`. Either
+    // way it neither moves the walk nor counts toward a gap.
     const passed = passedSlot(node.name, specIdx)
     if (
       passed !== undefined &&
@@ -426,8 +465,8 @@ function checkStrict(
       continue
     }
     if (passed !== undefined) {
-      const fill = slotFill.get(passed.specIdx) ?? 0
-      const early = jumpedBy.get(passed.specIdx)
+      const filled = positionFilled(passed.specIdx)
+      const early = jumpedBy.get(passed)
       if (early !== undefined) {
         out.push(
           ctx.finding({
@@ -439,7 +478,10 @@ function checkStrict(
         )
         // One finding per early section, however many of the slots it passed arrive.
         for (const [idx, n] of jumpedBy) if (n === early) jumpedBy.delete(idx)
-      } else if ((passed.optional && fill === 0) || (passed.repeatable && fill > 0)) {
+      } else if (
+        (passed.optional && !filled) ||
+        (staysCurrent(passed) && filled && !(passed.grouped && (fills.get(passed) ?? 0) > 0))
+      ) {
         out.push(
           ctx.finding({
             id: 'structure/section-order',
@@ -479,13 +521,14 @@ function checkStrict(
       continue
     }
 
-    // The current spec is a `section` or `oneOf` slot.
-    const slot = slots.find((s) => s.specIdx === specIdx)!
-    if (slot.names.includes(node.name)) {
-      slotFill.set(specIdx, (slotFill.get(specIdx) ?? 0) + 1)
+    // The current spec is a `section` or `oneOf` slot, or an `anyOrder` group of member slots.
+    const matched = slots.find((s) => s.specIdx === specIdx && s.names.includes(node.name))
+    if (matched !== undefined) {
+      fill(matched)
       detour = null
-      // A repeatable slot stays current for the next matching section. Any other slot is done.
-      if (!slot.repeatable) specIdx++
+      // A repeatable slot or a group stays current for the next matching section. Any other
+      // slot is done.
+      if (!staysCurrent(matched)) specIdx++
       docIdx++
       continue
     }
@@ -496,23 +539,23 @@ function checkStrict(
     const later = matchesSlotFrom(node.name, specIdx + 1)
     if (later !== null) {
       for (const s of slots) {
-        if (s.specIdx >= specIdx && s.specIdx < later && !isSkippable(s)) {
-          if (!jumpedBy.has(s.specIdx)) jumpedBy.set(s.specIdx, node)
+        if (s.specIdx >= specIdx && s.specIdx < later.specIdx && !isSkippable(s)) {
+          if (!jumpedBy.has(s)) jumpedBy.set(s, node)
         }
       }
-      // This section fills the later slot. As for the current slot, a repeatable one stays
-      // current for the next matching section, and any other is done.
-      slotFill.set(later, (slotFill.get(later) ?? 0) + 1)
+      // This section fills the later slot. As for the current slot, a repeatable one or a group
+      // stays current for the next matching section, and any other is done.
+      fill(later)
       detour = null
-      const laterSlot = slots.find((s) => s.specIdx === later)!
-      specIdx = laterSlot.repeatable ? later : later + 1
+      specIdx = staysCurrent(later) ? later.specIdx : later.specIdx + 1
       docIdx++
       continue
     }
 
-    // The current slot is optional or already filled: skip it and check the section again. Only
-    // an undeclared section gets here, so record where its detour started.
-    if (isSkippable(slot)) {
+    // The current slot, or every member of the current group, is optional or already filled:
+    // skip it and check the section again. Only an undeclared section gets here, so record where
+    // its detour started.
+    if (slots.every((s) => s.specIdx !== specIdx || undeclaredMayPass(s))) {
       detour ??= { from: specIdx, gap: null, taken: 0 }
       specIdx++
       continue
@@ -627,7 +670,10 @@ function checkUnorderedGap(
   }
 }
 
-/** The pos a gap-count finding carries: the first heading after the gap, else omitted. */
+/**
+ * The pos a gap-count finding carries: the first section for the slot, or any member of the
+ * group, declared next after the gap, else omitted.
+ */
 function gapAnchorPos(
   specs: readonly Spec[],
   slots: Slot[],
@@ -636,7 +682,8 @@ function gapAnchorPos(
 ): { pos?: SectionNode['pos'] } {
   const after = slots.find((s) => s.specIdx > gapSpecIdx)
   if (!after) return {}
-  const node = nodes.find((n) => after.names.includes(n.name))
+  const names = slots.filter((s) => s.specIdx === after.specIdx).flatMap((s) => s.names)
+  const node = nodes.find((n) => names.includes(n.name))
   return node ? { pos: node.pos } : {}
 }
 
@@ -667,21 +714,23 @@ function runSectionChecks(
     }
   }
 
-  // Block kind, for one leaf or for named leaves bound by `^anchor`. A leaf's own description
-  // is the nearest hint for these findings.
-  if (opts.content !== undefined) {
-    if (isLeafSpec(opts.content)) {
-      kindGate(
-        node,
-        opts.content,
-        undefined,
-        withHint(ctx, leafHintOf(opts.content, sectionHint)),
-        out,
+  // Block kind, for one leaf or for named leaves bound by `^anchor` or by label. A leaf's own
+  // description is the nearest hint for these findings.
+  const leaves = bindLeaves(node, opts.content)
+  for (const binding of leaves.leaves) {
+    kindGate(node, binding, withHint(ctx, leafHintOf(binding.leaf, sectionHint)), out)
+  }
+
+  if (opts.extraBlocks === 'error') {
+    for (const block of extraBlocks(node, leaves)) {
+      out.push(
+        sctx.finding({
+          id: 'structure/extra-block',
+          section: node.name,
+          message: `${block.kind} in section ‘${node.name}’ is not declared in its content`,
+          pos: block.pos,
+        }),
       )
-    } else {
-      for (const [anchor, leaf] of Object.entries(opts.content)) {
-        kindGate(node, leaf, anchor, withHint(ctx, leafHintOf(leaf, sectionHint)), out)
-      }
     }
   }
 
@@ -710,35 +759,30 @@ function anchorResolves(node: SectionNode, id: string): boolean {
 }
 
 /**
- * Checks that a leaf's block is present and of the right kind.
- *   - No block (or, for an anchored leaf, no block with that anchor): `structure/block-missing`.
- *   - A block (the anchored one, or the section's first) of the wrong kind:
- *     `structure/block-kind`.
+ * Checks that a leaf's block ({@link bindLeaves}) is present and of the right kind.
+ *   - No block: `structure/block-missing`. That is no block of a leaf kind, no block with the
+ *     record key's anchor, no paragraph with the leaf's label, or no block of a leaf kind after
+ *     that paragraph and before another leaf's label paragraph. It is placed on the label
+ *     paragraph when there is one, else on the heading.
+ *   - A block of the wrong kind: `structure/block-kind`, unless it is a paragraph the leaf's
+ *     `orNone` accepts.
  * The block's data (columns, rows, items) is checked by the content plane.
  */
-function kindGate(
-  node: SectionNode,
-  leaf: LeafSpec,
-  anchor: string | undefined,
-  ctx: Ctx,
-  out: Finding[],
-): void {
+function kindGate(node: SectionNode, binding: LeafBinding, ctx: Ctx, out: Finding[]): void {
+  const { key, leaf, block: candidate, labelParagraph } = binding
   const expected: BlockKind = leaf.kind
-  const candidate = pickBlock(node, anchor)
   if (!candidate) {
     out.push(
       ctx.finding({
         id: 'structure/block-missing',
         section: node.name,
-        message: anchor
-          ? `section ‘${node.name}’ is missing a ${expected} block at ^${anchor}`
-          : `section ‘${node.name}’ is missing a ${expected} block`,
-        pos: node.pos,
+        message: blockMissingMessage(node.name, expected, key, leaf.label, !!labelParagraph),
+        pos: labelParagraph ? labelParagraph.pos : node.pos,
       }),
     )
     return
   }
-  if (candidate.kind !== expected) {
+  if (candidate.kind !== expected && !binding.none) {
     out.push(
       ctx.finding({
         id: 'structure/block-kind',
@@ -748,6 +792,24 @@ function kindGate(
       }),
     )
   }
+}
+
+/** The message of a `structure/block-missing` finding, by how the leaf selects its block. */
+function blockMissingMessage(
+  section: string,
+  expected: BlockKind,
+  key: string | undefined,
+  label: string | undefined,
+  labelFound: boolean,
+): string {
+  if (label !== undefined) {
+    return labelFound
+      ? `section ‘${section}’ has no ${expected} block after the label ‘${label}’`
+      : `section ‘${section}’ is missing the label ‘${label}’ for a ${expected} block`
+  }
+  return key !== undefined
+    ? `section ‘${section}’ is missing a ${expected} block at ^${key}`
+    : `section ‘${section}’ is missing a ${expected} block`
 }
 
 // ── Entry points ─────────────────────────────────────────────────────────────────

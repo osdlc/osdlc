@@ -194,9 +194,9 @@ both sides' files (or `null` for none).
 To read a change's diff yourself, `openRepo(cwd)` opens the repository and `readDiff(repo,
 change)` returns its unified diff, read as `diffChange` reads it: through typed-git's `diffText`
 with no context lines and renames found, so the user's git config cannot change it. `runPrep`, in
-`@osdlc/code-stats/prep`, builds on these. To run a `git diff` yourself for `parseDiff` that
-typed-git has no verb for, such as `--no-index` between two files, pass it `DIFF_FLAGS`, the
-same pins.
+`@osdlc/code-stats/prep`, builds on these. Between two files, typed-git's `diffNoIndex(a, b, {
+context: 0, findRenames: true })` gives the same text. To run a `git diff` of your own for
+`parseDiff`, pass it `DIFF_FLAGS`, the same pins.
 
 ## Building blocks
 

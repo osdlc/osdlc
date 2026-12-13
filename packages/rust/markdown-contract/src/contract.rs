@@ -98,13 +98,24 @@ pub enum ExtraColumns {
     Error,
 }
 
+/// Whether blocks of a section that no content leaf reads are allowed or reported
+/// (`structure/extra-block`), the TS `extraBlocks`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ExtraBlocks {
+    /// Extra blocks are allowed.
+    #[default]
+    Ignore,
+    /// Each extra block gives a finding.
+    Error,
+}
+
 /// A `table(...)` leaf's content config — the TS `TableConfig`.
 #[derive(Debug, Clone, Default)]
 pub struct TableConfig {
     /// the column headings the table must have (their order is not checked)
     pub columns: Vec<String>,
     /// parsed for parity with TS and unused; a table is bound to an anchor by its
-    /// [`SectionContent::Anchored`] key
+    /// [`SectionContent::Anchored`] key, or to a label by [`LeafSpec::label`]
     pub anchor: Option<String>,
     /// the fewest body rows allowed
     pub min_rows: Option<f64>,
@@ -163,6 +174,25 @@ pub struct LeafSpec {
     pub config: Option<LeafConfig>,
     /// the leaf's `description:`, carried for `Finding.hint`
     pub description: Option<String>,
+    /// the TS `label` option (YAML `label:`). Without a label the leaf reads the block with
+    /// its record key's `^anchor`, or, as a single leaf, the section's first block of a leaf
+    /// kind. With one it reads the first block of a leaf kind after the section's first
+    /// paragraph that starts with this text, such as `Sources read` for a paragraph
+    /// `Sources read:`; the label paragraph of another leaf in the same record ends that
+    /// search. Text and label are compared trimmed, without one trailing `:`, trimmed again,
+    /// ignoring case. When the paragraph goes on after the label's `:` (`Searches: None.`),
+    /// the leaf reads the rest (`None.`) as a paragraph at the label paragraph's line only
+    /// when it accepts a paragraph there: a paragraph leaf always does, and a list or table
+    /// leaf when its [`LeafSpec::or_none`] accepts the rest. Otherwise the leaf reads the next
+    /// block as above.
+    pub label: Option<String>,
+    /// words a paragraph may say in place of a list or table, the TS `orNone` (YAML
+    /// `orNone: true` is `["None"]`, and YAML takes it on list and table leaves only). When
+    /// the block the leaf reads is a paragraph whose text, trimmed, without one trailing `.`,
+    /// trimmed again, equals one of the words read the same way, ignoring case, the leaf is
+    /// satisfied with no `structure/block-kind` and no data checks. [`LeafSpec::or_none`]
+    /// and the YAML loader refuse an empty list and a word that is empty once read so.
+    pub or_none: Option<Vec<String>>,
 }
 
 impl LeafSpec {
@@ -172,7 +202,64 @@ impl LeafSpec {
             kind,
             config: None,
             description: None,
+            label: None,
+            or_none: None,
         }
+    }
+
+    /// A leaf of the given kind with content checks.
+    fn with_config(kind: BlockKind, config: LeafConfig) -> Self {
+        Self {
+            config: Some(config),
+            ..Self::new(kind)
+        }
+    }
+
+    /// This leaf, reading the block after the paragraph that starts with `label` (see
+    /// [`LeafSpec::label`]).
+    ///
+    /// # Panics
+    ///
+    /// When `label` is empty once trimmed and its trailing `:` removed, so it matches no
+    /// paragraph (`contract/leaf-label`), as the TS builders throw `ContractBuildError`.
+    pub fn labelled(mut self, label: impl Into<String>) -> Self {
+        let label = label.into();
+        assert!(
+            !crate::slots::select_key(&label, ':').is_empty(),
+            "contract/leaf-label: leaf label \u{2018}{label}\u{2019} is empty once trimmed and its trailing \u{2018}:\u{2019} removed, so it matches no paragraph"
+        );
+        self.label = Some(label);
+        self
+    }
+
+    /// This leaf, accepting a paragraph that says one of `words` in place of its list or
+    /// table (see [`LeafSpec::or_none`]).
+    ///
+    /// # Panics
+    ///
+    /// When `words` is empty, or a word is empty once trimmed and its trailing `.` removed,
+    /// so it matches an empty paragraph (`contract/leaf-or-none`), as the TS builders throw
+    /// `ContractBuildError`.
+    pub fn or_none<I, S>(mut self, words: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let words: Vec<String> = words.into_iter().map(Into::into).collect();
+        assert!(
+            !words.is_empty(),
+            "contract/leaf-or-none: orNone needs at least one word"
+        );
+        if let Some(blank) = words
+            .iter()
+            .find(|w| crate::slots::select_key(w, '.').is_empty())
+        {
+            panic!(
+                "contract/leaf-or-none: orNone word \u{2018}{blank}\u{2019} is empty once trimmed and its trailing \u{2018}.\u{2019} removed, so it matches an empty paragraph"
+            );
+        }
+        self.or_none = Some(words);
+        self
     }
 
     /// A table leaf with no data checks (kind-gate only).
@@ -182,11 +269,7 @@ impl LeafSpec {
 
     /// A table leaf with content checks — the TS `table({...})`.
     pub fn table_with(config: TableConfig) -> Self {
-        Self {
-            kind: BlockKind::Table,
-            config: Some(LeafConfig::Table(config)),
-            description: None,
-        }
+        Self::with_config(BlockKind::Table, LeafConfig::Table(config))
     }
 
     /// A list leaf with no data checks (kind-gate only).
@@ -196,11 +279,7 @@ impl LeafSpec {
 
     /// A list leaf with content checks — the TS `list({...})`.
     pub fn list_with(config: ListConfig) -> Self {
-        Self {
-            kind: BlockKind::List,
-            config: Some(LeafConfig::List(config)),
-            description: None,
-        }
+        Self::with_config(BlockKind::List, LeafConfig::List(config))
     }
 
     /// A code leaf with no data checks (kind-gate only).
@@ -210,11 +289,7 @@ impl LeafSpec {
 
     /// A code leaf pinned to a language — the TS `code({ lang })`.
     pub fn code_with(config: CodeConfig) -> Self {
-        Self {
-            kind: BlockKind::Code,
-            config: Some(LeafConfig::Code(config)),
-            description: None,
-        }
+        Self::with_config(BlockKind::Code, LeafConfig::Code(config))
     }
 
     /// A paragraph leaf (kind-gate only).
@@ -224,19 +299,18 @@ impl LeafSpec {
 
     /// A paragraph leaf bounding word count — the TS `maxWords(n)`.
     pub fn max_words(n: f64) -> Self {
-        Self {
-            kind: BlockKind::Paragraph,
-            config: Some(LeafConfig::MaxWords(n)),
-            description: None,
-        }
+        Self::with_config(BlockKind::Paragraph, LeafConfig::MaxWords(n))
     }
 }
 
-/// A section's content declaration: a single leaf, or named leaves bound by `^anchor`.
+/// A section's content declaration: a single leaf, or named leaves, each bound to the block
+/// with its name's `^anchor`, or, for a leaf with a [`LeafSpec::label`], to the block after
+/// its label.
 pub enum SectionContent {
     /// one leaf for the section
     Single(LeafSpec),
-    /// `(anchor, leaf)` pairs, in declaration order
+    /// `(name, leaf)` pairs, in declaration order; the name is the anchor of a leaf with no
+    /// label
     Anchored(Vec<(String, LeafSpec)>),
 }
 
@@ -247,6 +321,10 @@ pub struct SectionOpts {
     pub optional: bool,
     /// what the section's blocks must be
     pub content: Option<SectionContent>,
+    /// whether a block no content leaf reads gives `structure/extra-block`. A leaf's label
+    /// paragraph counts as read. HTML, thematic breaks and footnote definitions never count.
+    /// With no content, every other block is extra.
+    pub extra_blocks: ExtraBlocks,
     /// nested subsequence (recursion)
     pub children: Option<SectionSeq>,
     /// node-local named rules
@@ -310,6 +388,30 @@ pub struct OneOfSpec {
     pub opts: Option<SectionOpts>,
 }
 
+/// A member of an [`AnyOrderSpec`]: a section that appears at most once.
+pub struct AnyOrderMember {
+    /// the member's heading, aliases and options; never repeatable
+    pub section: SectionSpec,
+    /// whether the member may be absent
+    pub optional: bool,
+}
+
+/// An `anyOrder` group: sections that fill one position of the level in any order
+/// relative to each other, each at most once.
+pub struct AnyOrderSpec {
+    /// the members, in declared order
+    pub members: Vec<AnyOrderMember>,
+    /// the group's `description:`, the hint for a finding about a member that has none
+    pub description: Option<String>,
+}
+
+/// Options for [`any_order_with`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AnyOrderOpts {
+    /// the hint for a finding about a member that has no `description` of its own
+    pub description: Option<String>,
+}
+
 /// A `gap()` window admitting unknown sections, optionally bounded.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GapSpec {
@@ -327,6 +429,8 @@ pub enum Spec {
     Optional(Box<Spec>),
     /// one slot with several accepted spellings
     OneOf(OneOfSpec),
+    /// sections that fill one position in any order, each at most once
+    AnyOrder(AnyOrderSpec),
     /// a window for unknown sections
     Gap(GapSpec),
 }
@@ -393,6 +497,68 @@ where
         names: names.into_iter().map(Into::into).collect(),
         opts: Some(opts),
     })
+}
+
+/// Sections that fill one position of the level in any order relative to each other, each
+/// at most once — `anyOrder([...])`. A member is `section(..)` / `section_with(..)`
+/// (required) or `optional(section(..))` (may be absent). Under `Order::Strict` and
+/// `Order::RecognizedRelative` the group as a whole keeps its declared place. A member
+/// that appears twice is `structure/duplicate-section`. `optional(any_order(..))` makes
+/// every member optional.
+///
+/// # Panics
+///
+/// When there is no member, when a member is not a section or an optional section, or
+/// when a member is repeatable (`contract/any-order-member`), as the TS `anyOrder()`
+/// throws `ContractBuildError`.
+pub fn any_order(members: Vec<Spec>) -> Spec {
+    any_order_with(members, AnyOrderOpts::default())
+}
+
+/// An [`any_order`] group with options.
+///
+/// # Panics
+///
+/// As [`any_order`].
+pub fn any_order_with(members: Vec<Spec>, opts: AnyOrderOpts) -> Spec {
+    assert!(
+        !members.is_empty(),
+        "contract/any-order-member: anyOrder() needs at least one member"
+    );
+    let members = members.into_iter().map(any_order_member).collect();
+    Spec::AnyOrder(AnyOrderSpec {
+        members,
+        description: opts.description,
+    })
+}
+
+/// One `any_order` member from its spec; panics as [`any_order`] says.
+fn any_order_member(spec: Spec) -> AnyOrderMember {
+    let (mut spec, mut optional) = (spec, false);
+    while let Spec::Optional(inner) = spec {
+        spec = *inner;
+        optional = true;
+    }
+    let section = match spec {
+        Spec::Section(s) => s,
+        Spec::Optional(_) => unreachable!("the loop above unwraps every optional"),
+        Spec::OneOf(_) => panic!("{}", member_kind_message("oneOf")),
+        Spec::AnyOrder(_) => panic!("{}", member_kind_message("anyOrder")),
+        Spec::Gap(_) => panic!("{}", member_kind_message("gap")),
+    };
+    if section.opts.as_ref().is_some_and(|o| o.repeatable) {
+        panic!(
+            "contract/any-order-member: anyOrder() member \u{2018}{}\u{2019} is repeatable; each member of an anyOrder group appears at most once",
+            section.names.first().map_or("", String::as_str)
+        );
+    }
+    AnyOrderMember { section, optional }
+}
+
+fn member_kind_message(kind: &str) -> String {
+    format!(
+        "contract/any-order-member: anyOrder() takes section(..) and optional(section(..)) as members; got {kind}"
+    )
 }
 
 /// Mark a spec optional — `optional(section("Appendix"))`.
@@ -544,5 +710,102 @@ mod tests {
         let opts = LevelOpts::default();
         assert_eq!(opts.order, Order::None);
         assert!(opts.allow_unknown);
+    }
+
+    #[test]
+    fn any_order_holds_its_members_as_sections() {
+        let Spec::AnyOrder(g) = any_order_with(
+            vec![section("Risks"), optional(section("Costs"))],
+            AnyOrderOpts {
+                description: Some("either order".into()),
+            },
+        ) else {
+            panic!("expected anyOrder")
+        };
+        let members: Vec<(&str, bool)> = g
+            .members
+            .iter()
+            .map(|m| (m.section.names[0].as_str(), m.optional))
+            .collect();
+        assert_eq!(members, vec![("Risks", false), ("Costs", true)]);
+        assert_eq!(g.description.as_deref(), Some("either order"));
+    }
+
+    #[test]
+    #[should_panic(expected = "contract/any-order-member")]
+    fn any_order_rejects_a_one_of_member() {
+        any_order(vec![one_of(["A", "B"])]);
+    }
+
+    #[test]
+    #[should_panic(expected = "contract/any-order-member")]
+    fn any_order_rejects_a_nested_group() {
+        any_order(vec![optional(any_order(vec![section("A")]))]);
+    }
+
+    #[test]
+    #[should_panic(expected = "contract/any-order-member")]
+    fn any_order_rejects_a_gap_member() {
+        any_order(vec![gap()]);
+    }
+
+    #[test]
+    #[should_panic(expected = "contract/any-order-member")]
+    fn any_order_rejects_a_repeatable_member() {
+        any_order(vec![section_with(
+            "A",
+            SectionOpts {
+                repeatable: true,
+                ..Default::default()
+            },
+        )]);
+    }
+
+    #[test]
+    fn or_none_and_label_sit_on_the_leaf() {
+        let leaf = LeafSpec::list()
+            .labelled("Sources read")
+            .or_none(["None", "N/A"]);
+        assert_eq!(leaf.label.as_deref(), Some("Sources read"));
+        assert_eq!(
+            leaf.or_none,
+            Some(vec!["None".to_string(), "N/A".to_string()])
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "contract/leaf-or-none")]
+    fn or_none_rejects_an_empty_list() {
+        let _ = LeafSpec::list().or_none(Vec::<String>::new());
+    }
+
+    #[test]
+    #[should_panic(expected = "contract/leaf-or-none")]
+    fn or_none_rejects_an_empty_word() {
+        let _ = LeafSpec::list().or_none([""]);
+    }
+
+    #[test]
+    #[should_panic(expected = "contract/leaf-or-none")]
+    fn or_none_rejects_a_word_that_is_only_a_dot() {
+        let _ = LeafSpec::table().or_none(["None", " . "]);
+    }
+
+    #[test]
+    #[should_panic(expected = "contract/leaf-label")]
+    fn labelled_rejects_a_label_that_is_only_a_colon() {
+        let _ = LeafSpec::code().labelled(" : ");
+    }
+
+    #[test]
+    #[should_panic(expected = "contract/leaf-label")]
+    fn labelled_rejects_an_empty_label() {
+        let _ = LeafSpec::max_words(5.0).labelled("");
+    }
+
+    #[test]
+    #[should_panic(expected = "contract/any-order-member")]
+    fn any_order_rejects_an_empty_group() {
+        any_order(Vec::new());
     }
 }

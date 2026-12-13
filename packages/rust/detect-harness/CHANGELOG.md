@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-08
+
 ### Added
 
 - The Rust twin of `@osdlc/detect-harness` 0.7: `detect` over the six
@@ -26,3 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   (`ProcessSigns`: names, marker, helper arguments of subcommands that run
   no session) and `process_record` (`ProcessRecord`, Claude Code only).
   Experimental.
+
+### Changed
+
+- The Claude Code provider finds a linked worktree's main checkout with
+  `typed-git`'s `resolve_git_dirs`, a new dependency, still through the
+  detection context's reads (so project mode's limits hold) and still
+  without running git. The answer is the same: the main checkout when the
+  `.git` file and its `commondir` name one, else none.
+- The version moves to 0.9 to stay level with `@osdlc/detect-harness` 0.9,
+  which made the same change.

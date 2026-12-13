@@ -11,6 +11,24 @@ error document. clap keeps parsing, help text, `--version` and routing.
 Stream discipline: results go to stdout, diagnostics to stderr. Exit codes are
 return values, never `std::process::exit` calls inside a command.
 
+It is for authors of standalone command-line tools in Rust that people run and
+that scripts and agents drive: tools that need the same exit codes, error
+lines and `--json` documents as the other osdlc tools, and tests that run a
+command in process.
+
+## When not to use it
+
+- The tool is not built on clap 4 with the derive API. The crate parses with
+  clap and reads clap's command tree for `help` and `schema`.
+- The output is only for people. A tool with no `--json` and no scripts that
+  read its exit codes gains little over plain clap.
+- The tool needs colour, terminal width, shell completion, config files or a
+  progress display. The crate has none of these; pair it with a crate that
+  does, or use a framework such as `ctl-core` (see below).
+- Every answer must be JSON, with no text form. `agcli` is built for that.
+- The program is a long-running service or a library. The crate shapes one
+  command run: parse, run a handler, print, return an exit code.
+
 ## Install
 
 The crate is published as `osdlc-cli-tool`, because the name `cli-tool` on crates.io belongs
@@ -22,7 +40,7 @@ cargo add osdlc-cli-tool
 
 ## Example
 
-A small app. One handler serves text and `--json`.
+A small app, `examples/greeter.rs`. One handler serves text and `--json`.
 
 ```rust,no_run
 use std::process::ExitCode;
@@ -111,7 +129,9 @@ fn handle(cli: &Cli, ctx: &mut Context<'_>) -> Result<Outcome, CommandError> {
         }
         Cmd::Greet { name } => {
             let who = ctx.env("GREETER_SALUTATION").unwrap_or("Hello");
-            Box::new(Greeting { greeting: format!("{who}, {name}!") })
+            Box::new(Greeting {
+                greeting: format!("{who}, {name}!"),
+            })
         }
         Cmd::Count { words } => Box::new(Count { count: words.len() }),
         Cmd::Find { .. } => return Ok(Found { matches: vec![] }.with_exit(1)),
@@ -173,9 +193,8 @@ say what failed:
 takes the stream's lock for that write, so a worker thread or a dependency's
 logger can print too.
 
-A test runs the same app in process with
-`cli_tool::testing::run_app(argv, RunOptions::default(), |argv, ctx| ...)` and
-gets back stdout, stderr and the exit code.
+A test runs the same app in process with `cli_tool::testing::run_app` and
+gets back stdout, stderr and the exit code; see [Testing](#testing).
 
 A command line clap rejects exits 2 with clap's message on stderr. With a
 `--json` token before any `--`, the error document (`"code": "usage"`) is also
@@ -188,56 +207,12 @@ clap keeps `--help`. A tool that an agent drives adds two commands of its own:
 kind `help`), and `schema`, each command's input and output JSON Schema
 (`schema [command...]`, kind `schema`). It sets `disable_help_subcommand`, so
 its `help` replaces clap's, and registers what clap cannot know, the document
-each command prints, in a `CommandDocs`:
+each command prints, in a `CommandDocs`. From
+[`examples/help_and_schema.rs`](examples/help_and_schema.rs), where `Cmd` has
+`Help(HelpArgs)` and `Schema(SchemaArgs)` variants and `Greeting` derives
+`schemars::JsonSchema`:
 
-```rust,no_run
-use clap::{CommandFactory, Parser, Subcommand};
-use cli_tool::{
-    CommandDoc, CommandDocs, CommandError, Context, DynReport, GlobalArgs, HasGlobals, HelpArgs,
-    Outcome, Report, SchemaArgs, help_doc, help_report, payload_schema, schema_doc,
-    schema_report,
-};
-use serde::Serialize;
-
-#[derive(Parser)]
-#[command(name = "greeter", version = "1.0.0", disable_help_subcommand = true)]
-struct Cli {
-    #[command(flatten)]
-    globals: GlobalArgs,
-    #[command(subcommand)]
-    command: Cmd,
-}
-
-#[derive(Subcommand)]
-enum Cmd {
-    /// Greet someone.
-    Greet { name: String },
-    /// Show help for a command, as text or JSON.
-    Help(HelpArgs),
-    /// Print each command's input and output JSON Schema.
-    Schema(SchemaArgs),
-}
-
-impl HasGlobals for Cli {
-    fn globals(&self) -> &GlobalArgs {
-        &self.globals
-    }
-}
-
-#[derive(Serialize, schemars::JsonSchema)]
-struct Greeting {
-    greeting: String,
-}
-
-impl Report for Greeting {
-    fn kind(&self) -> &str {
-        "greeting"
-    }
-    fn render_text(&self) -> String {
-        format!("{}\n", self.greeting)
-    }
-}
-
+```rust,ignore
 fn docs() -> CommandDocs {
     CommandDocs::default()
         .with(help_doc())
@@ -253,13 +228,20 @@ fn docs() -> CommandDocs {
 fn handle(cli: &Cli, _: &mut Context<'_>) -> Result<Outcome, CommandError> {
     let version = env!("CARGO_PKG_VERSION");
     let report: Box<dyn DynReport> = match &cli.command {
-        Cmd::Greet { name } => Box::new(Greeting { greeting: format!("Hello, {name}!") }),
+        Cmd::Greet { name } => Box::new(Greeting {
+            greeting: format!("Hello, {name}!"),
+        }),
         Cmd::Help(args) => Box::new(help_report(&Cli::command(), version, args, &docs())?),
         Cmd::Schema(args) => Box::new(schema_report(&Cli::command(), version, args, &docs())?),
     };
     Ok(report.into())
 }
 ```
+
+The crate uses `schemars` 1.x. A payload type derives `schemars::JsonSchema`
+from the same line, so add it with `cargo add schemars@1`. A type that derives
+it from schemars 0.8 does not meet the bound of `payload_schema`. The schemas are
+in the draft 2020-12 dialect.
 
 A `CommandDoc` gives a command's `kind` and `schemaVersion`, the JSON Schema of
 its payload (`payload_schema::<T>()`, derived with schemars), its own exit codes
@@ -287,6 +269,45 @@ success document's, and the help of `--json` points at `schema error`.
 `help` text is wrapped to 80 columns, and `schema` prints the same JSON with or
 without `--json`. `--depth` takes a number or `all`; anything else is a usage
 error (exit 2).
+
+## Testing
+
+`testing::run_app` runs an app in process. `RunOptions` sets what the app
+sees: a working directory, an environment (empty by default, so a test never
+reads the developer's `HOME`), and whether stdout is a terminal. The run comes
+back as an `AppRun`: the exit code, stdout and stderr, and `json()` to parse
+stdout. `AppRun::new` builds one to compare a whole run with `==`.
+
+From [`examples/testing.rs`](examples/testing.rs), where `handle` is the
+tool's handler. A tool writes the same checks as `#[test]` functions in its
+`tests/`:
+
+```rust,ignore
+/// The app, run in process.
+fn app(argv: &[&str], options: RunOptions) -> AppRun {
+    run_app(argv, options, |argv, ctx| {
+        cli_tool::run::<Cli, _, _, _>(argv.iter().copied(), ctx, handle)
+    })
+}
+
+// The default options give an empty environment, so the run sees only
+// what the test sets.
+let options = RunOptions::default()
+    .cwd("/work")
+    .env("WHERE_HOME", "/home/ada")
+    .terminal(true);
+let run = app(&["where", "show", "--json"], options);
+assert_eq!((run.exit, run.err.as_str()), (Exit::Ok.code(), ""));
+let place: Place = run.json().expect("a place document");
+let work = std::path::Path::new("/work").display().to_string();
+assert_eq!(place.cwd, work);
+assert_eq!(place.home.as_deref(), Some("/home/ada"));
+assert!(place.terminal);
+
+// A whole run compares with `==`.
+let echo = app(&["where", "echo", "a\tb\u{1b}[2J"], RunOptions::default());
+assert_eq!(echo, AppRun::new(0, "a\\tb\n", ""));
+```
 
 ## Exit codes
 
@@ -326,6 +347,66 @@ error (exit 2).
 | `--version --json`, `--output jsonl`, `checkApp`, `checkGuide` | left for later |
 | `config`, `trust`, `guide`, `mcp`, `http`, `devlink`, `prompt`, `where`, `wrap`, `stamp-version`, `define-cli` | left out |
 
+## Platforms
+
+Linux, macOS and Windows. CI tests the crate on all three, and on the
+workspace's minimum Rust version (`rust-version` in `packages/rust/Cargo.toml`).
+The crate has no platform-specific code.
+
+## Stability
+
+This is a 0.x crate. Breaking changes are possible between minor versions and
+are listed in the [changelog](CHANGELOG.md).
+
+Every public item is stable within the 0.24 line, except these, which are
+experimental and may change in a patch release:
+
+- `HelpArgs`
+- `SchemaArgs`
+- `ToolInfo`
+- `HelpReport`
+- `SchemaReport`
+- `help_report`
+- `schema_report`
+- `help_doc`
+- `schema_doc`
+- `HELP_WIDTH`
+- `HelpEntry`
+- `HelpFlag`
+- `FlagKind`
+- `HelpPositional`
+- `HelpExit`
+- `UNIVERSAL_EXITS`
+- `HelpDepth`
+- `help_entry`
+- `render_help`
+- `CommandDoc`
+- `CommandDocs`
+- `payload_schema`
+- `ERROR_ENTRY`
+- `error_schema`
+- `input_schema`
+- `document_schema`
+- `SchemaEntry`
+- `schema_entries`
+- `SCHEMA_DIALECT`
+
+These are the `help` and `schema` commands and the functions under them.
+
+Six types are `#[non_exhaustive]`, so they can grow in a minor release.
+`CommandError` and `FailureClass` may gain variants, so a `match` on either
+needs a wildcard arm. Code outside the crate can still build each
+`CommandError` variant. `Failure`, `RunOptions`, `HelpDepth` and `AppRun` may
+gain fields, so build them with their constructors and builders:
+`Failure::new(..).with_hint(..)`,
+`RunOptions::default().cwd(..).env(..).terminal(..)`,
+`HelpDepth::default().depth(..).full(..)` and `AppRun::new(exit, out, err)`.
+
+`Exit` is not. Its three codes are 0, 1 and 2 in every tool and do not grow,
+so a `match` on it stays exhaustive. `ErrorDocument` and the other `--json`
+documents are not either. Their shape is the versioned document format, and
+it changes only with a new `SCHEMA_VERSION`.
+
 ## Existing crates considered
 
 | Piece | Crates looked at | Why it stays hand-written |
@@ -335,8 +416,15 @@ error (exit 2).
 | `--json` envelope and error document | `miette` (its JSON handler), `axocli` | `miette` writes a different error object with no exit code and nothing for a result, and `axocli` ends the process with `std::process::exit` |
 | Escape stripping (`safe`, `safe_line`) | `strip-ansi-escapes`, `anstream`, `console` | With each, a title sequence that is never closed removes every line after it, and `safe` ends the sequence at the end of its line |
 | Broken pipe in `run_main` | `sigpipe` | It restores the default `SIGPIPE`, which kills the process at its first write to a closed pipe, and `run_main` ends the run quietly with the exit code it had |
+| The whole groundwork, as a framework over clap | `ctl-core` | It is a framework: an `App` runs the program, results render through its `Document` model, and it adds colour, layout, shell completion and config loading. Its JSON error envelope and exit codes are its own, not the osdlc table and documents. It is MIT only, needs Rust 1.100 and was at 0.9.0-rc.6 |
+| The whole groundwork, for agent-driven tools | `agcli` | It answers every command with one JSON envelope (`next_actions`, error codes with a fix) and has no text form. It parses argv with its own builder, not clap, and its handlers are futures. It is MIT only |
 
-Checked 2026-11-16.
+Checked 2026-11-16; `ctl-core` and `agcli` checked 2026-12-08.
+
+## Design decisions
+
+Short notes on settled design choices are in
+[docs/planning/decisions](https://github.com/osdlc/osdlc/tree/main/packages/rust/osdlc-cli-tool/docs/planning/decisions).
 
 ## License
 

@@ -14,6 +14,8 @@ use crate::exit::{EXIT_MISSING_TOOL, EXIT_REPOSITORY, EXIT_SERVICE, EXIT_UNREACH
 use crate::schema::CommandDocs;
 
 /// One node of the command tree, as help shows it.
+// The marker on a `JsonSchema` type is rustdoc-only: schemars copies `///` lines into the schema.
+#[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct HelpEntry {
@@ -62,6 +64,7 @@ pub struct HelpEntry {
 }
 
 /// One flag, as help shows it.
+#[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct HelpFlag {
@@ -88,6 +91,7 @@ pub struct HelpFlag {
 }
 
 /// What a flag takes, from its clap action.
+#[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum FlagKind {
@@ -104,6 +108,7 @@ pub enum FlagKind {
 }
 
 /// One positional argument, as help shows it.
+#[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct HelpPositional {
@@ -118,6 +123,7 @@ pub struct HelpPositional {
 }
 
 /// One exit code and its meaning.
+#[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct HelpExit {
@@ -140,6 +146,8 @@ impl HelpExit {
 /// The universal exit codes, in order, with the words of `@osdlc/cli-tool`.
 /// Every tool has 0, 1 and 2; a tool lists only the failure-class codes (22
 /// to 25) it can return ([`CommandDocs::failure_exits`]).
+///
+/// **Experimental.**
 pub const UNIVERSAL_EXITS: &[(i32, &str)] = &[
     (Exit::Ok.code(), "the command did what it was asked"),
     (
@@ -169,7 +177,13 @@ pub const UNIVERSAL_EXITS: &[(i32, &str)] = &[
 ];
 
 /// How much of the tree [`help_entry`] includes.
+///
+/// More fields may come in a minor release. Code outside the crate builds one
+/// with `HelpDepth::default().depth(n).full(true)`.
+///
+/// **Experimental.**
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct HelpDepth {
     /// How many levels of child nodes to expand: 0 counts them, 1 lists
     /// them. `usize::MAX` for all.
@@ -177,6 +191,22 @@ pub struct HelpDepth {
     /// Include long descriptions, hidden commands, flags, positionals and
     /// values, exit codes and examples.
     pub full: bool,
+}
+
+impl HelpDepth {
+    /// This depth with `depth` levels of child nodes expanded.
+    #[must_use]
+    pub const fn depth(mut self, depth: usize) -> Self {
+        self.depth = depth;
+        self
+    }
+
+    /// This depth with the full detail on or off.
+    #[must_use]
+    pub const fn full(mut self, full: bool) -> Self {
+        self.full = full;
+        self
+    }
 }
 
 impl Default for HelpDepth {
@@ -195,6 +225,8 @@ impl Default for HelpDepth {
 ///
 /// # Errors
 /// [`CommandError::Usage`] when `path` names no command.
+///
+/// **Experimental.**
 pub fn help_entry(
     root: &Command,
     path: &[String],
@@ -513,6 +545,8 @@ fn value_name(arg: &Arg) -> String {
 
 /// `entry` as help text wrapped to `width` columns, with a trailing newline.
 /// `app` is the tool's name, for the closing line that says how to see more.
+///
+/// **Experimental.**
 pub fn render_help(entry: &HelpEntry, width: usize, app: &str) -> String {
     let mut parts = vec![format!("{} — {}", entry.command, entry.summary)];
     if let Some(usage) = &entry.usage {

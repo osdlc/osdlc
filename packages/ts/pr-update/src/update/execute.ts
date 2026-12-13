@@ -348,7 +348,7 @@ function submoduleState(git: Git, worktree: string, settings: UpdateSettings): s
 function populateSubmodules(git: Git): string | null {
   try {
     // Without `sync`, `update --init` keeps the URL a submodule was first cloned from and ignores a changed `.gitmodules`.
-    git.rawChecked(['submodule', 'sync', '--recursive'])
+    git.submoduleSync({ recursive: true })
     git.submoduleUpdate()
     return null
   } catch (e) {
@@ -395,24 +395,22 @@ function withGitlinkCommits<T extends { path: string; why: string }>(
 /** The `submodule.*` keys `submodule sync` and `update --init` write to the repository's config. */
 const SUBMODULE_CONFIG = '^submodule\\..*\\.(url|active)$'
 
+/**
+ * The repository's `submodule.*` URL and `active` keys, with their values; empty when there are
+ * none or git cannot read them. A key written with no value is left out: there is no value to
+ * put back.
+ */
 function submoduleConfig(git: Git): Map<string, string> {
   const keys = new Map<string, string>()
-  let stdout: string
-  try {
-    stdout = git.rawChecked(['config', '--get-regexp', SUBMODULE_CONFIG]).stdout
-  } catch {
-    return keys // exit 1: no such key
-  }
-  for (const line of stdout.split('\n')) {
-    const at = line.indexOf(' ')
-    if (at > 0) keys.set(line.slice(0, at), line.slice(at + 1))
+  for (const { key, value } of git.soft.configGetRegexp(SUBMODULE_CONFIG)) {
+    if (value !== null) keys.set(key, value)
   }
   return keys
 }
 
-function restore(git: Git, argv: string[]): void {
+function restore(change: () => unknown): void {
   try {
-    git.rawChecked(argv)
+    change()
   } catch {
     // Best effort: the temporary worktree is going away either way.
   }
@@ -465,10 +463,10 @@ async function updateOneIn(
   } finally {
     const after = submoduleConfig(git)
     for (const key of after.keys()) {
-      if (!before.has(key)) restore(git, ['config', '--unset-all', key])
+      if (!before.has(key)) restore(() => git.configUnsetAll(key))
     }
     for (const [key, value] of before) {
-      if (after.get(key) !== value) restore(git, ['config', key, value])
+      if (after.get(key) !== value) restore(() => git.configSet(key, value))
     }
   }
 }
@@ -1241,8 +1239,7 @@ function rerereCouldTrack(git: Git, path: string, stages: readonly UnmergedEntry
   const theirs = side(3)
   if (ours === undefined || theirs === undefined) return false
   if (!REGULAR_FILE.test(ours.mode) || !REGULAR_FILE.test(theirs.mode)) return false
-  const hash = (filters: boolean): string =>
-    git.rawChecked(['hash-object', ...(filters ? [] : ['--no-filters']), '--', path]).stdout.trim()
+  const hash = (filters: boolean): string => git.hashObjectFile(path, { noFilters: !filters })
   return hash(true) !== ours.sha && hash(false) !== ours.sha
 }
 

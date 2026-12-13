@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/harness-knowledge",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Compiled facts about coding-agent harnesses (binaries, flags, environment markers, config and skills folders, instruction files) with a lookup by harness, subject, version, platform and model. Every value links to the statement that sets it.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
@@ -66,6 +66,7 @@
     "@osdlc/corpus-schema": "workspace:^",
     "@osdlc/prettier-config": "workspace:^",
     "@osdlc/tsconfig": "workspace:^",
+    "@osdlc/typed-git": "workspace:^",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "ajv": "catalog:",

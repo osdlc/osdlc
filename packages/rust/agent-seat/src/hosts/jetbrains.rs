@@ -602,12 +602,11 @@ impl JetbrainsHost {
     fn workspace_root(&self, cwd: &str) -> String {
         let top = match &self.opts.git_root {
             Some(f) => f(cwd),
-            None => typed_git::git()
-                .dir(cwd)
-                .args(&["rev-parse", "--show-toplevel"])
-                .run()
+            None => typed_git::Git::new(cwd)
+                .top_level()
                 .ok()
-                .filter(|t| !t.is_empty()),
+                .flatten()
+                .map(|t| t.to_string_lossy().into_owned()),
         };
         let Some(top) = top else {
             return cwd.to_string();
@@ -862,5 +861,30 @@ impl FocusAttempt for JetbrainsHost {
         } else {
             Err(FocusFailure::no_session(query, None))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_workspace_root_is_the_git_top_level_or_the_cwd_outside_a_repository() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().join("repo");
+        let sub = repo.join("src");
+        std::fs::create_dir_all(&sub).unwrap();
+        typed_git::Git::new(&repo)
+            .raw_checked(["init", "--quiet"])
+            .unwrap();
+        let host = make_jetbrains_host(JetbrainsOptions::default());
+
+        let root = host.workspace_root(&sub.to_string_lossy());
+        assert_eq!(real_resolve(&root), real_resolve(&repo.to_string_lossy()));
+
+        let plain = dir.path().join("plain");
+        std::fs::create_dir_all(&plain).unwrap();
+        let plain = plain.to_string_lossy();
+        assert_eq!(host.workspace_root(&plain), plain);
     }
 }

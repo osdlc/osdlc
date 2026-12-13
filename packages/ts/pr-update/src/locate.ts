@@ -107,10 +107,10 @@ export interface CloneLookup {
  * a run with no `--repo` reads no file and scans nothing. Each target is
  * resolved once, and its notes printed once.
  *
- * Every match resolves to its main checkout. With more than one, the first by
- * path serves the run and the note names the others. They are returned as
- * `others`, shallow ones too, since the `unpushed_local` guard reads every
- * checkout that could hold a branch's unpushed commits.
+ * Every match resolves to its main checkout, or the worktree a bare store's HEAD names. With more
+ * than one, the first by path serves the run and the note names the others. They are returned as
+ * `others`, shallow ones too, since the `unpushed_local` guard reads every checkout that could
+ * hold a branch's unpushed commits.
  */
 export function standaloneLocate(
   opts: StandaloneLocateOptions = {},
@@ -236,8 +236,8 @@ function notFound(locator: CheckoutLocator): string {
  * git is asked for the git directory (`rev-parse --git-common-dir`, hooks off) and that is
  * checked. All of it runs before pr-update's other git calls in the checkout (`portProblem`,
  * `isShallow`, the fetch, `worktree add` and push), and after the locator's read-only scan
- * (`rev-parse`, `mainCheckout`'s `config` and `worktree list`, `remote get-url`, and `ssh -G`
- * for a matching checkout's alias).
+ * (`rev-parse`, `mainCheckout`'s `config` and `worktree list`, a bare store's `symbolic-ref HEAD`
+ * and a `rev-parse` in each worktree it lists, `remote get-url`, `ssh -G` for a match's alias).
  */
 function checkoutProblem(
   path: string,

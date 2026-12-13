@@ -3,20 +3,21 @@
 
 use std::path::PathBuf;
 
-use typed_git::query::{self, FileState};
+use typed_git::{Git, StatusReportOptions};
 
-fn main() -> Result<(), typed_git::GitError> {
+fn main() -> Result<(), typed_git::GitFailure> {
     let repo = std::env::args_os()
         .nth(1)
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
+    let git = Git::new(&repo);
 
-    if !query::is_repo(&repo)? {
+    if git.top_level()?.is_none() {
         eprintln!("{} is not inside a git work tree", repo.display());
         std::process::exit(1);
     }
 
-    let report = query::status_report(&repo)?;
+    let report = git.status_report(&StatusReportOptions::new())?;
     let branch = report.branch.as_deref().unwrap_or("(detached)");
     match (&report.upstream, report.ahead, report.behind) {
         (Some(upstream), Some(ahead), Some(behind)) => {
@@ -25,12 +26,18 @@ fn main() -> Result<(), typed_git::GitError> {
         _ => println!("{branch}: no upstream"),
     }
     for entry in &report.entries {
-        let state = match entry.state {
-            FileState::Conflicted => "conflicted",
-            FileState::Untracked => "untracked",
-            FileState::Modified => "modified",
-            FileState::Staged => "staged",
-            _ => "changed",
+        let state = if entry.unmerged.is_some() {
+            "conflicted"
+        } else if entry.untracked {
+            "untracked"
+        } else if entry.ignored {
+            "ignored"
+        } else if entry.unstaged.is_some() {
+            "modified"
+        } else if entry.staged.is_some() {
+            "staged"
+        } else {
+            "changed"
         };
         println!("{state:>10}  {}", entry.path);
     }

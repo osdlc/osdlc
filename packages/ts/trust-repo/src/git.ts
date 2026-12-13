@@ -18,8 +18,8 @@ import { Git, hooksOffEnv, parseGitUrl, withoutRepositoryVars } from '@osdlc/typ
 const GIT_CONFIG_VAR = /^GIT_CONFIG(?:$|_COUNT$|_PARAMETERS$|_KEY_\d+$|_VALUE_\d+$)/
 
 /**
- * `git` for a lookup that runs before the repository is trusted, where `.git/config` belongs to
- * whoever made the directory:
+ * A typed-git client in `root` for a lookup that runs before the repository is trusted, where
+ * `.git/config` belongs to whoever made the directory, set through the client's `config` and `env`:
  * - `core.fsmonitor` off. `remote get-url` does not run fsmonitor today; the flag keeps it so;
  * - without typed-git's `REPOSITORY_VARS` (`GIT_DIR` and the others a git hook exports), which
  *   would point git at another repository (`withoutRepositoryVars`);
@@ -28,20 +28,13 @@ const GIT_CONFIG_VAR = /^GIT_CONFIG(?:$|_COUNT$|_PARAMETERS$|_KEY_\d+$|_VALUE_\d
  *
  * Each variable is unset in the child only: command-seam drops a variable set to `undefined`.
  */
-function lookupGit(git: CommandRunner): CommandRunner {
-  const cleared = withoutRepositoryVars(git)
-  return {
-    binary: 'git',
-    run: (argv, opts) => {
-      const config = Object.keys(process.env).filter((name) => GIT_CONFIG_VAR.test(name))
-      const env = {
-        ...Object.fromEntries(config.map((name) => [name, undefined])),
-        ...hooksOffEnv({}),
-        ...opts.env,
-      }
-      return cleared.run(['-c', 'core.fsmonitor=false', ...argv], { ...opts, env })
-    },
-  }
+function lookupGit(root: string, git: CommandRunner): Git {
+  const config = Object.keys(process.env).filter((name) => GIT_CONFIG_VAR.test(name))
+  return new Git(root, {
+    runner: withoutRepositoryVars(git),
+    config: [['core.fsmonitor', 'false']],
+    env: { ...Object.fromEntries(config.map((name) => [name, undefined])), ...hooksOffEnv({}) },
+  })
 }
 
 /** A remote git reads as a URL (`scheme://...`) or as scp-style (`[user@]host:path`). */
@@ -75,7 +68,7 @@ export function originOwner(
   root: string,
   git: CommandRunner = spawnRunner('git', { absolutePathOnly: true }),
 ): string | null {
-  const res = new Git(root, { runner: lookupGit(git) }).try.remoteGetUrl('origin')
+  const res = lookupGit(root, git).try.remoteGetUrl('origin')
   if (!res.ok || res.value === null) return null
   if (SHORTCUT_REMOTE.test(res.value)) return null
   if (!URL_REMOTE.test(res.value) && !SCP_REMOTE.test(res.value)) return null

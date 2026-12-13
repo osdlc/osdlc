@@ -5,9 +5,11 @@
  * or branch.
  */
 
+import { type MktreeEntry } from '@osdlc/typed-git'
+
 import { canonicalJson } from './canonical-json.ts'
 import { DEFAULT_PAYLOAD_FILE } from './primitives.ts'
-import { client, gitFailed, gitFailedFrom, type GitOptions } from './git.ts'
+import { client, gitFailedFrom, type GitOptions } from './git.ts'
 
 /** The author and committer of lease commits. */
 export interface LeaseIdentity {
@@ -93,19 +95,21 @@ export function buildLeaseCommit(payload: unknown, opts: BuildLeaseCommitOptions
     }
   }
   const git = client(opts)
-  // hash-object and mktree are plumbing with no typed verb.
-  const write = (argv: string[], input: string): string => {
-    const res = git.raw(argv, { input })
-    if (res.exitCode !== 0) throw gitFailed('BUILD-COMMIT', `git ${argv[0]} failed`, res)
-    return res.stdout.trim()
+  const blob = (content: string): string => {
+    const written = git.try.hashObject(content, { write: true })
+    if (!written.ok) throw gitFailedFrom('BUILD-COMMIT', 'git hash-object failed', written.error)
+    return written.value
   }
-  const blob = (content: string) => write(['hash-object', '-w', '--stdin'], content)
 
-  const entries = [`100644 blob ${blob(canonicalJson(payload))}\t${payloadFile}`]
+  const entries: MktreeEntry[] = [
+    { mode: '100644', sha: blob(canonicalJson(payload)), path: payloadFile },
+  ]
   for (const [name, content] of Object.entries(files)) {
-    entries.push(`100644 blob ${blob(content)}\t${name}`)
+    entries.push({ mode: '100644', sha: blob(content), path: name })
   }
-  const tree = write(['mktree'], entries.join('\n') + '\n')
+  const made = git.try.mktree(entries)
+  if (!made.ok) throw gitFailedFrom('BUILD-COMMIT', 'git mktree failed', made.error)
+  const tree = made.value
 
   const { name, email } = opts.identity ?? DEFAULT_IDENTITY
   const date = opts.commitDate ?? nowCommitDate()

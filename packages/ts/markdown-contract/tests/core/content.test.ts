@@ -646,3 +646,190 @@ describe('a section is checked against the slot the structure plane binds it to'
     ])
   })
 })
+
+describe('orNone: a paragraph that says there is nothing', () => {
+  const years = (orNone: true | string[]) =>
+    contract({
+      body: sections({}, [
+        section('W', {
+          content: list({ everyItem: z.string().regex(/^\d{4}/), minItems: 1, orNone }),
+        }),
+      ]),
+    })
+  const ids = (c: ReturnType<typeof contract>, source: string) => find(c, source).map((f) => f.id)
+
+  test('orNone: true accepts None, with or without one trailing dot, in any case', () => {
+    for (const text of ['None.', 'none', '  NONE.  ', '_None._', 'None .']) {
+      expect(ids(years(true), `## W\n\n${text}\n`), text).toEqual([])
+    }
+  })
+
+  test('only one trailing dot is removed, and other words still fail', () => {
+    expect(ids(years(true), '## W\n\nNone..\n')).toEqual(['structure/block-kind'])
+    expect(ids(years(true), '## W\n\nNothing yet.\n')).toEqual(['structure/block-kind'])
+    expect(ids(years(true), '## W\n\nN/A\n')).toEqual(['structure/block-kind'])
+  })
+
+  test('a list of words replaces None, and each word is read the same way', () => {
+    const c = years(['N/A.', 'Nothing'])
+    expect(ids(c, '## W\n\nn/a\n')).toEqual([])
+    expect(ids(c, '## W\n\nNothing.\n')).toEqual([])
+    expect(ids(c, '## W\n\nNone.\n')).toEqual(['structure/block-kind'])
+  })
+
+  test('a real list is still checked', () => {
+    expect(shape(find(years(true), '## W\n\n- bad\n'))).toEqual([
+      { id: 'content/list/item-kind', line: 3 },
+    ])
+  })
+
+  test('a table leaf with orNone skips its column and row checks', () => {
+    const c = contract({
+      body: sections({}, [
+        section('T', { content: table({ columns: ['A'], minRows: 1, orNone: true }) }),
+      ]),
+    })
+    expect(ids(c, '## T\n\nNone.\n')).toEqual([])
+    expect(ids(c, '## T\n\n| B |\n| - |\n')).toEqual([
+      'content/table/column-missing',
+      'content/table/min-rows',
+    ])
+  })
+
+  test('an anchored leaf in a content record reads its anchored paragraph', () => {
+    const c = contract({
+      body: sections({}, [
+        section('D', {
+          content: { opts: table({ columns: ['A'] }), risks: list({ minItems: 1, orNone: true }) },
+        }),
+      ]),
+    })
+    expect(ids(c, '## D\n\n| A |\n| - |\n| 1 |\n^opts\n\nNone. ^risks\n')).toEqual([])
+    expect(ids(c, '## D\n\n| A |\n| - |\n| 1 |\n^opts\n\nLater. ^risks\n')).toEqual([
+      'structure/block-kind',
+    ])
+  })
+})
+
+describe('label: a leaf reads the block after a label paragraph', () => {
+  const evidence = (extraBlocks?: 'error') =>
+    contract({
+      body: sections({}, [
+        section('Evidence', {
+          content: {
+            sources: list({ label: 'Sources read', minItems: 1 }),
+            searches: list({ label: 'Searches that returned nothing', orNone: true }),
+          },
+          ...(extraBlocks ? { extraBlocks } : {}),
+        }),
+      ]),
+    })
+  const doc = (sources: string, searches: string) => `## Evidence\n\n${sources}\n\n${searches}\n`
+
+  test('a list after its label, and a one-line None answer, pass', () => {
+    const source = doc(
+      'Sources read:\n\n- a ticket\n- a file',
+      'Searches that returned nothing: None.',
+    )
+    expect(find(evidence(), source)).toEqual([])
+    expect(find(evidence('error'), source)).toEqual([])
+  })
+
+  test('a label in bold, and None on the next line, pass', () => {
+    const source = doc('**Sources read:**\n\n- a', 'Searches that returned nothing:\n\nNone.')
+    expect(find(evidence('error'), source)).toEqual([])
+  })
+
+  test('the selected list is checked', () => {
+    const empty = contract({
+      body: sections({}, [
+        section('E', { content: { s: list({ label: 'S', everyItem: 'checkbox' }) } }),
+      ]),
+    })
+    expect(shape(find(empty, '## E\n\nS:\n\n- [x] a\n- b\n'))).toEqual([
+      { id: 'content/list/item-kind', line: 6 },
+    ])
+  })
+
+  test('a missing label is structure/block-missing on the heading', () => {
+    const found = find(evidence(), doc('Sources:\n\n- a', 'Searches that returned nothing: None.'))
+    expect(shape(found)).toEqual([{ id: 'structure/block-missing', line: 1 }])
+    expect(found[0]!.message).toBe(
+      'section ‘Evidence’ is missing the label ‘Sources read’ for a list block',
+    )
+  })
+
+  test('a label with nothing after it is structure/block-missing on the label', () => {
+    const found = find(
+      evidence(),
+      '## Evidence\n\nSearches that returned nothing: None.\n\nSources read:\n',
+    )
+    expect(shape(found)).toEqual([{ id: 'structure/block-missing', line: 5 }])
+    expect(found[0]!.message).toBe(
+      'section ‘Evidence’ has no list block after the label ‘Sources read’',
+    )
+  })
+
+  test('a one-line answer that is not a None word does not stand in for the list', () => {
+    expect(
+      shape(
+        find(evidence(), doc('Sources read:\n\n- a', 'Searches that returned nothing: later.')),
+      ),
+    ).toEqual([{ id: 'structure/block-missing', line: 7 }])
+    expect(
+      shape(
+        find(
+          evidence('error'),
+          doc('Sources read: listed below.\n\n- a', 'Searches that returned nothing: None.'),
+        ),
+      ),
+    ).toEqual([])
+  })
+
+  test("a part left empty does not read the next part's label", () => {
+    const parts = contract({
+      body: sections({}, [
+        section('Evidence', {
+          extraBlocks: 'error',
+          content: {
+            summary: maxWords(5, { label: 'Summary' }),
+            sources: list({ label: 'Sources read', minItems: 1 }),
+          },
+        }),
+      ]),
+    })
+    const found = find(parts, '## Evidence\n\nSummary:\n\nSources read:\n\n- a\n')
+    expect(shape(found)).toEqual([{ id: 'structure/block-missing', line: 3 }])
+    expect(found[0]!.message).toBe(
+      'section ‘Evidence’ has no paragraph block after the label ‘Summary’',
+    )
+  })
+
+  test('under extraBlocks: error, other prose is extra but labels and their blocks are not', () => {
+    const source = doc(
+      'Intro.\n\nSources read:\n\n- a\n\n- b',
+      'Searches that returned nothing: None.',
+    )
+    expect(shape(find(evidence('error'), source))).toEqual([
+      { id: 'structure/extra-block', line: 3 },
+    ])
+  })
+
+  test('a single leaf and a maxWords leaf take a label too', () => {
+    const c = contract({
+      body: sections({}, [
+        section('A', { content: code({ label: 'Run', lang: 'sh' }) }),
+        section('B', { content: maxWords(2, { label: 'Decision' }) }),
+      ]),
+    })
+    expect(
+      find(c, '## A\n\n```js\nx\n```\n\nRun:\n\n```sh\nls\n```\n\n## B\n\nDecision: ship it.\n'),
+    ).toEqual([])
+    expect(
+      shape(find(c, '## A\n\nRun:\n\n```js\nx\n```\n\n## B\n\nDecision: ship it now.\n')),
+    ).toEqual([
+      { id: 'content/code/lang', line: 5 },
+      { id: 'content/max-words', line: 11 },
+    ])
+  })
+})

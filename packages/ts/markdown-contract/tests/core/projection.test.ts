@@ -1,8 +1,9 @@
 /**
  * Tests of `parse()` on its own, with no contract or `validate()`. They cover:
  *   - section nesting, names and positions (01 / 01a shapes); H1 as title; H2 as top level;
- *   - every block kind (table column/row/cell flattening + rowPos; list task `checked`;
- *     code verbatim; paragraph text);
+ *   - every block kind (table column/row/cell flattening + rowPos; list task `checked`,
+ *     marker, item source and nested items; code verbatim; paragraph text; quote, HTML,
+ *     thematic break, definition and footnote blocks);
  *   - frontmatter `data` + `lineForPath` (top-level + nested + array index);
  *   - `^block-id` anchor binding (block-level and section-level);
  *   - three invariants: headings inside fences are ignored, a skipped heading level attaches
@@ -130,6 +131,125 @@ describe('block kinds', () => {
     const t = parse(['## A', '', 'Some **bold** and `code` text.'].join('\n'))
     const para = blockOf(t.root.sections[0]!.blocks[0], 'paragraph')
     expect(para.text).toBe('Some bold and code text.')
+  })
+
+  test('paragraph: an image alone is a paragraph block with empty text', () => {
+    const t = parse('## A\n\n![a diagram](d.png)\n')
+    expect(t.root.sections[0]!.blocks).toEqual([
+      { kind: 'paragraph', text: '', pos: { line: 3, col: 1 }, inlineSpans: expect.any(Function) },
+    ])
+  })
+
+  test('quote: its paragraphs flattened and joined by a space, nested ones included', () => {
+    const t = parse('## W\n\n> None\n')
+    expect(t.root.sections[0]!.blocks).toEqual([
+      {
+        kind: 'quote',
+        text: 'None',
+        paragraphs: [{ line: 3, text: 'None' }],
+        pos: { line: 3, col: 1 },
+      },
+    ])
+    const nested = parse('## W\n\n> **One**\n> two\n>\n> - three\n> > four\n')
+    const quote = blockOf(nested.root.sections[0]!.blocks[0], 'quote')
+    expect(quote.text).toBe('One\ntwo three four')
+    expect(quote.paragraphs).toEqual([
+      { line: 3, text: 'One\ntwo' },
+      { line: 6, text: 'three' },
+      { line: 7, text: 'four' },
+    ])
+  })
+
+  test('html, thematic break and definition blocks', () => {
+    const t = parse(
+      ['## W', '', '<!-- c -->', '', '---', '', '[x]: http://x', '', "[Y]: <http://y> 'T'"].join(
+        '\n',
+      ),
+    )
+    expect(t.root.sections[0]!.blocks).toEqual([
+      { kind: 'html', value: '<!-- c -->', pos: { line: 3, col: 1 } },
+      { kind: 'thematicBreak', pos: { line: 5, col: 1 } },
+      { kind: 'definition', label: 'x', url: 'http://x', title: null, pos: { line: 7, col: 1 } },
+      { kind: 'definition', label: 'Y', url: 'http://y', title: 'T', pos: { line: 9, col: 1 } },
+    ])
+  })
+
+  test('footnote definition: its label and its paragraphs joined by a space', () => {
+    const t = parse('## W\n\nSee[^n].\n\n[^n]: First.\n\n    Second.\n')
+    expect(t.root.sections[0]!.blocks[1]).toEqual({
+      kind: 'footnoteDefinition',
+      label: 'n',
+      text: 'First. Second.',
+      paragraphs: [
+        { line: 5, text: 'First.' },
+        { line: 7, text: 'Second.' },
+      ],
+      pos: { line: 5, col: 1 },
+    })
+  })
+})
+
+describe('list items', () => {
+  /** The first list block of a one-section document. */
+  const listOf = (source: string) => blockOf(parse(source).root.sections[0]!.blocks[0], 'list')
+
+  test('marker: the bullet, or the delimiter of an ordered list', () => {
+    expect(listOf('## W\n\n- a\n').marker).toBe('-')
+    expect(listOf('## W\n\n* a\n').marker).toBe('*')
+    expect(listOf('## W\n\n+ a\n').marker).toBe('+')
+    expect(listOf('## W\n\n1. a\n').marker).toBe('.')
+    expect(listOf('## W\n\n1) a\n').marker).toBe(')')
+    expect(listOf('## W\n\n10) a\n').marker).toBe(')')
+  })
+
+  test('raw keeps inline marks and inline HTML that text flattens', () => {
+    const bold = listOf('## W\n\n- **2026-12-02**: x\n').items[0]!
+    expect([bold.text, bold.raw]).toEqual(['2026-12-02: x', '**2026-12-02**: x'])
+    const html = listOf('## W\n\n- <x>\n').items[0]!
+    expect([html.text, html.raw]).toEqual(['', '<x>'])
+  })
+
+  test('raw keeps each paragraph, without the indentation that continues the item', () => {
+    const item = listOf('## W\n\n- one\n\n  two\n').items[0]!
+    expect([item.text, item.raw]).toEqual(['one two', 'one\n\ntwo'])
+    const ordered = listOf('## W\n\n10. x\n    y\n\n\n11. z\n').items
+    expect(ordered.map((i) => i.raw)).toEqual(['x\ny', 'z'])
+  })
+
+  test('raw drops carriage returns and keeps tab columns past the content', () => {
+    const crlf = listOf('## W\r\n\r\n- one\r\n  two\r\n- three\r\n').items
+    expect(crlf.map((i) => i.raw)).toEqual(['one\ntwo', 'three'])
+    expect(listOf('## W\n\n- a\n\n\t  code\n').items[0]!.raw).toBe('a\n\n    code')
+  })
+
+  test('raw leaves out a task checkbox, which checked carries', () => {
+    const item = listOf('## W\n\n- [x] done *now*\n').items[0]!
+    expect([item.checked, item.raw]).toEqual([true, 'done *now*'])
+  })
+
+  test('raw keeps a trailing ^id that binds to the list', () => {
+    const list = listOf('## W\n\n- a ^id\n')
+    expect([list.anchor, list.items[0]!.text, list.items[0]!.raw]).toEqual(['id', 'a', 'a ^id'])
+  })
+
+  test('items: the nested lists, recursively; raw keeps them as written', () => {
+    const [item] = listOf('## W\n\n- a\n  - nested\n    1) deeper\n  - b\n').items
+    expect(item!.text).toBe('a')
+    expect(item!.raw).toBe('a\n- nested\n  1) deeper\n- b')
+    expect(item!.items.map((i) => [i.text, i.raw, i.pos.line])).toEqual([
+      ['nested', 'nested\n1) deeper', 4],
+      ['b', 'b', 6],
+    ])
+    expect(item!.items[0]!.items).toEqual([
+      { text: 'deeper', raw: 'deeper', items: [], pos: { line: 5, col: 5 } },
+    ])
+    expect(listOf('## W\n\n- x\n').items[0]!.items).toEqual([])
+  })
+
+  test('raw of an item that starts on the next line, or with a list on its first line', () => {
+    expect(listOf('## W\n\n-\n  foo\n').items[0]!.raw).toBe('foo')
+    const outer = listOf('## W\n\n- - a\n').items[0]!
+    expect([outer.raw, outer.items[0]!.raw]).toEqual(['- a', 'a'])
   })
 })
 
@@ -316,7 +436,39 @@ describe('^block-id anchors', () => {
     const t = parse(['## S', '', 'Intro.', '', '> Quoted rationale', '', '^why'].join('\n'))
     const sec = t.root.sections[0]!
     expect(blockOf(sec.blocks[0], 'paragraph').anchor).toBeUndefined()
+    expect(sec.blocks[1]!.anchor).toBeUndefined()
     expect(sec.anchors).toEqual(['why'])
+  })
+
+  test('a standalone anchor after HTML, a break or a definition binds to the section', () => {
+    // The last one has the `^id` line right under the definition.
+    for (const tail of [
+      '<!-- c -->\n\n^id',
+      '---\n\n^id',
+      '[x]: http://x\n\n^id',
+      '[^n]: note\n\n^id',
+      '[x]: http://x\n^id',
+    ]) {
+      const sec = parse(`## S\n\nIntro.\n\n${tail}\n`).root.sections[0]!
+      expect(
+        sec.blocks.map((b) => b.anchor),
+        tail,
+      ).toEqual([undefined, undefined])
+      expect(sec.anchors, tail).toEqual(['id'])
+    }
+  })
+
+  test('a trailing ^id inside a quote stays in its text and binds nowhere', () => {
+    const sec = parse('## S\n\n> Quoted ^q\n').root.sections[0]!
+    expect(sec.blocks).toEqual([
+      {
+        kind: 'quote',
+        text: 'Quoted ^q',
+        paragraphs: [{ line: 3, text: 'Quoted ^q' }],
+        pos: { line: 3, col: 1 },
+      },
+    ])
+    expect(sec.anchors).toEqual([])
   })
 })
 
@@ -384,7 +536,7 @@ describe('invariant no hoisting', () => {
       ].join('\n'),
     )
     // The table is inside a blockquote, so it is not added to section.blocks.
-    expect(t.root.sections[0]!.blocks.filter((b) => b.kind === 'table')).toHaveLength(0)
+    expect(t.root.sections[0]!.blocks.map((b) => b.kind)).toEqual(['quote'])
   })
 
   test('a table inside a list item is NOT a section-level table block', () => {

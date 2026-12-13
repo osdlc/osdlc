@@ -3,5 +3,15 @@
     "commit": "",
     "pr": "",
     "sessionUrl": false
+  "enabledPlugins": {
+    "craft@osdlc": true
+  },
+  "extraKnownMarketplaces": {
+    "osdlc": {
+      "source": {
+        "source": "directory",
+        "path": "./"
+      }
+    }
   }
 }

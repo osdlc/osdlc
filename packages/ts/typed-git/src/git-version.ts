@@ -184,17 +184,31 @@ export interface ProbeCall {
 /**
  * The version of the git `runner` runs, for the call's `PATH`: probed on the
  * first call, then cached. A failed probe is not cached. The probe runs under
- * the call's `timeoutMs`, or {@link PROBE_TIMEOUT_MS} when it has none, so the
- * first gated call can take up to the probe's time plus its own `timeoutMs`.
+ * the call's `timeoutMs` capped at {@link PROBE_TIMEOUT_MS} (that limit when
+ * the call has none), so the first gated call can take up to the probe's time
+ * plus its own `timeoutMs`.
  */
 export function probeGitVersion(runner: CommandRunner, call: ProbeCall): GitVersion {
   const key = pathKey(call.env)
   const cached = knownFor(runner, key)
   if (cached !== undefined) return cached
-  const verb = versionVerb()
   const timeoutMs = Math.min(call.timeoutMs ?? PROBE_TIMEOUT_MS, PROBE_TIMEOUT_MS)
-  const result = runner.run(verb.argv, probeOptions(call.env, verb, timeoutMs))
-  return remember(runner, key, gate(verb, result, call.report))
+  return remember(runner, key, runGitVersion(runner, { ...call, timeoutMs }))
+}
+
+/**
+ * `git --version` on `runner`, parsed, under exactly the call's `timeoutMs`
+ * ({@link PROBE_TIMEOUT_MS} when it has none), neither cached nor capped: for
+ * a probe that no other caller shares, such as `gitInstall`'s. A failure
+ * throws the classified failure naming `report`.
+ */
+export function runGitVersion(runner: CommandRunner, call: ProbeCall): GitVersion {
+  const verb = versionVerb()
+  const result = runner.run(
+    verb.argv,
+    probeOptions(call.env, verb, call.timeoutMs ?? PROBE_TIMEOUT_MS),
+  )
+  return gate(verb, result, call.report)
 }
 
 /** A result standing in for a probe this caller stopped waiting for. */

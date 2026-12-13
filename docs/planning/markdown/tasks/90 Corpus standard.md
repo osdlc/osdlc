@@ -9,7 +9,14 @@ milestone: "[m-model-layer](../milestones/m-model-layer.md)"
 
 Write the standard for a corpus with its builder, and enforce it.
 
-Delivers: `docs/planning/standards/S-corpus-package-shape.md` (layout, scripts and rules from the plan's Q6, including `export/datapackage.json` as Data Package v2); the fix to the sentence in `packages/README.md` that says corpora hold no code; a `corpora` mode in `@osdlc/package-checks`; the rename of `harness-reference`'s `src/compile` to `src/build`, its `compile` script to `build`, `validate --strict`, and a `verify` script (and `LICENSE-*` and `CHANGELOG.md`, or an exemption for private packages); `sdlc-starter` gets `validate` and `check` scripts. The standards README gets a row.
+Delivers:
+
+- `docs/planning/standards/S-corpus-package-shape.md`: the layout, scripts and rules from the plan's Q6, including `export/datapackage.json` as Data Package v2.
+- A fix to the sentence in `packages/README.md` that says corpora hold no code.
+- A `corpora` mode in `@osdlc/package-checks`.
+- In `harness-reference`: rename `src/compile` to `src/build` and its `compile` script to `build`, and add `validate --strict` and a `verify` script. Add `LICENSE-*` and `CHANGELOG.md`, or an exemption for private packages.
+- In `sdlc-starter`: `validate` and `check` scripts.
+- A row in the standards README.
 
 Done when `pnpm run check:packages` runs the corpora checks, and `sdlc-starter` and `harness-reference` pass or are listed with the changes each needs. The corpus-schema spec does not change.
 

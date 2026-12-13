@@ -474,18 +474,16 @@ describe('checkoutSide with no paths', () => {
   })
 })
 
-describe('remotes() and the deprecated remote()', () => {
-  test('both return the remote names', async () => {
+describe('remotes()', () => {
+  test('returns the remote names, on both clients', async () => {
     const fx = makeGitFixture()
     try {
       fx.git.remoteAdd('origin', '/store.git')
       fx.git.remoteAdd('upstream', '/other.git')
       expect(fx.git.remotes()).toEqual(['origin', 'upstream'])
-      expect(fx.git.remote()).toEqual(fx.git.remotes())
       expect(fx.git.soft.remotes()).toEqual(['origin', 'upstream'])
       const asyncGit = new AsyncGit(fx.dir)
       expect(await asyncGit.remotes()).toEqual(['origin', 'upstream'])
-      expect(await asyncGit.remote()).toEqual(['origin', 'upstream'])
     } finally {
       fx.cleanup()
     }

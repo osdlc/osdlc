@@ -46,7 +46,8 @@ moved code before these answers were applied. They ship in 0.5.1.
 17. `push` keeps `forceWithLease: true`. The README documents it as the unsafe
     form and shows the pinned `{ ref, expect }`.
 18. `remotes()` is added. `remote()` stays as a deprecated alias, removed at
-    1.0.
+    1.0. 0.25.0 removed it earlier, under the no-legacy-APIs rule in
+    `packages/README.md`.
 19. `makeBareAndWorker().cleanup()` keeps deleting a `parent` the caller
     passed in. The option and the result type carry a warning.
 20. The `IDENTITY` doc is narrowed to say what is isolated. The fixture does
