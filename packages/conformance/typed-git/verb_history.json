@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "verb_history": {
       "description": "Commits, diffs and logs: show, merge-base, log, diff, diff-tree, grep, rev-list, reflog and cherry. Every revision a command could read as a path ends with `--`.",

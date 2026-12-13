@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "url_parse_remote_repo": {
       "description": "`parseRemoteRepo(url)`: the host, owner and repository hosted-git-info reads from a remote URL, or null.",

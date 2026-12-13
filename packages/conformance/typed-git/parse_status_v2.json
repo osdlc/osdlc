@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "parse_status_v2": {
       "description": "`parseStatusV2(stdout)`: `git status --porcelain=v2 --branch -z` read into a report (TypeScript's entry shape), or null for output it cannot read.",

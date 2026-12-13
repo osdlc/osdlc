@@ -1,5 +1,20 @@
 # @osdlc/code-host
 
+## 0.8.11
+
+### Patch Changes
+
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+  - @osdlc/typed-git@0.25.0
+  - @osdlc/typed-gh@0.21.1
+
 ## 0.8.10
 
 ### Patch Changes
