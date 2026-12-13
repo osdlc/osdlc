@@ -1,7 +1,7 @@
 [package]
 name = "typed-git"
 # The minor of @osdlc/typed-git, its TypeScript twin.
-version = "0.25.0"
+version = "0.25.1"
 edition.workspace = true
 rust-version.workspace = true
 description = "A typed client over the git command line: each verb declares which exit codes mean \"not there\", every other failure is a classified GitFailure, and git runs through a replaceable command-seam runner. The Rust twin of @osdlc/typed-git."
