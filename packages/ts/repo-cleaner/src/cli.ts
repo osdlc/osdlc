@@ -7,13 +7,15 @@
  *   repo-cleaner clean         check again, show the steps, ask, delete
  *   repo-cleaner cache         list or remove the clones kept for remote URL targets
  *
- * Every command takes `--help`, and `--help --extended` for the full
- * reference: what each option means, the words the report uses, and which
- * combinations are refused. A combination that contradicts itself, or one
- * with an option that would have no effect, is refused with exit 2 before
- * anything is swept.
+ * The four phases are commands of one `@osdlc/cli-tool` app, which also adds
+ * `help` and `schema`. Every command takes `--help`, and `--help --extended`
+ * (the same as `help <phase> --full`) for the full reference: what each
+ * option means, the words the report uses, which combinations are refused,
+ * and the exit codes. A combination that contradicts itself, or one with an
+ * option that would have no effect, is refused with exit 2 before anything is
+ * swept.
  *
- * Exit codes: see EXIT in src/reference.ts (shown by --help --extended).
+ * Exit codes: see EXITS in src/reference.ts (shown by --help --extended).
  */
 
 import { readSync, rmSync } from 'node:fs'
@@ -25,14 +27,19 @@ import {
   askChecklist,
   askYesNo,
   canPrompt,
-  defineCli,
   renderError,
-  type Cli,
   type ChecklistItem,
   type CliContext,
   type FlagSpec,
   type FlagValues,
 } from '@osdlc/cli-tool'
+import {
+  defineApp,
+  defineCommand,
+  type App,
+  type CommandCommon,
+  type InteractiveCommand,
+} from '@osdlc/cli-tool/command'
 import { detectColorLevel, stripControls } from '@osdlc/ux'
 
 import {
@@ -55,7 +62,7 @@ import {
 } from './plan.ts'
 import { PROVIDER_CHOICES } from './providers/index.ts'
 import type { Receipt, Step } from './receipt.ts'
-import { REFERENCE } from './reference.ts'
+import { EXITS, REFERENCE } from './reference.ts'
 import {
   cachedMirrorOf,
   defaultCacheDir,
@@ -100,6 +107,7 @@ import {
   type RepoNote,
   type Sweep,
 } from './types.ts'
+import { VERSION } from './version.generated.ts'
 
 const EXIT_NOTHING_TO_SWEEP = 10
 const EXIT_STEP_FAILED = 11
@@ -109,11 +117,17 @@ const NAME = 'repo-cleaner'
 const NO_TERMINAL_FOR_I =
   '-i needs a terminal to ask on; name the rows with --pick and --spare instead'
 
-/** `--help` and its modifier: commander must not own `--help`, or it would never see `--extended`. */
+/** The modifier of `--help`, which the app owns: `--help --extended` is `help <phase> --full`. */
 const HELP_FLAGS = {
-  help: { kind: 'boolean', short: 'h', help: 'show this message' },
   extended: { kind: 'boolean', help: 'with --help: the full reference' },
 } as const
+
+/** `--sizes` on `plan` and `clean`: declared, but hidden, so it is refused by name. */
+const STATUS_ONLY = {
+  sizes: { kind: 'boolean', hidden: true, help: `a status flag: run \`${NAME} status --sizes\`` },
+} as const
+
+const SIZES_IS_STATUS = `--sizes is a status flag: run \`${NAME} status --sizes\``
 
 /** Which rows a phase looks at. With none of them, `--local`. */
 const SCOPE_FLAGS = {
@@ -192,13 +206,11 @@ const TARGETS = [
   },
 ] as const
 
-const MORE = `Run with --help --extended for the full reference: what every option means, the words the report uses, and which combinations are refused.`
+/** What a phase declares, but its `run`, which {@link createApp} binds. */
+type PhaseSpec<F extends FlagSpec> = Omit<CommandCommon<F>, 'flags'> & { flags: F }
 
-const PHASES = `phases:
-  ${NAME} status   look: every row and its verdict, with the command that would delete it
-  ${NAME} plan     save what status found, to clean later or hand over
-  ${NAME} clean    check again, show the steps, ask, delete
-  ${NAME} cache    list or remove the clones kept for remote URL targets`
+/** A phase's declaration, its flag types kept. */
+const phaseSpec = <F extends FlagSpec>(spec: PhaseSpec<F>): PhaseSpec<F> => spec
 
 /** What the bare command prints: the phases, and that nothing ran. */
 const OVERVIEW = `${NAME} finds worktrees and branches whose work has landed, and deletes them safely.
@@ -220,13 +232,12 @@ Nothing ran. Name a phase; \`${NAME} <phase> --help\` shows its options.
 development checkout.
 `
 
-const statusCli = () =>
-  defineCli({
-    name: `${NAME} status`,
+const statusSpec = () =>
+  phaseSpec({
     summary:
       'Sort every worktree and local branch (remote branches too, with --remote) into a ' +
       'verdict, with the evidence and the command that would delete each. Deletes nothing.',
-    autoHelp: false,
+    description: REFERENCE.status,
     positionals: TARGETS,
     flags: {
       ...SWEEP_FLAGS,
@@ -244,17 +255,17 @@ const statusCli = () =>
       },
       ...HELP_FLAGS,
     },
-    shortEpilogue: `${PHASES}\n\n${MORE}`,
-    epilogue: REFERENCE.status,
+    exits: EXITS.status,
+    examples: ['status', 'status --all', 'status --format summary ~/work'],
+    readOnly: true,
   })
 
-const planCli = () =>
-  defineCli({
-    name: `${NAME} plan`,
+const planSpec = () =>
+  phaseSpec({
     summary:
       'Sweep, and save every row, each with a fingerprint of the evidence ' +
       'behind its verdict, so `clean --plan` can run it later and drop what moved since.',
-    autoHelp: false,
+    description: REFERENCE.plan,
     positionals: TARGETS,
     flags: {
       ...SWEEP_FLAGS,
@@ -265,20 +276,20 @@ const planCli = () =>
         default: '-',
         help: 'write the plan here; - is stdout (the default)',
       },
+      ...STATUS_ONLY,
       ...HELP_FLAGS,
     },
-    shortEpilogue: `The totals line goes to stderr, so stdout carries only the plan.\n${MORE}`,
-    epilogue: REFERENCE.plan,
+    exits: EXITS.plan,
+    examples: ['plan --all -o plan.json'],
   })
 
-const cleanCli = () =>
-  defineCli({
-    name: `${NAME} clean`,
+const cleanSpec = () =>
+  phaseSpec({
     summary:
       'Delete what status (or a saved plan) found: check each row again, show the steps, ask, ' +
       'then delete, compare-and-swap, verifying each step. Every row judged delete runs, and ' +
       'each row picked.',
-    autoHelp: false,
+    description: REFERENCE.clean,
     positionals: TARGETS,
     flags: {
       ...SWEEP_FLAGS,
@@ -292,7 +303,10 @@ const cleanCli = () =>
         short: 'i',
         help: 'choose the rows from a checklist; needs a terminal',
       },
-      allow: rowList('risk[=row]', 'accept a risk for every row, or for one row; repeatable'),
+      allow: rowList(
+        'risk[=row]',
+        `accept a risk for every row, or for one row; repeatable. Risks: ${RISKS.join(', ')}`,
+      ),
       archive: {
         kind: 'boolean',
         help:
@@ -325,22 +339,25 @@ const cleanCli = () =>
         default: 'text',
         help: 'how the steps and the outcome are shown',
       },
+      ...STATUS_ONLY,
       ...HELP_FLAGS,
     },
-    shortEpilogue: `rows: worktree:<path>, branch:<name>, remote:<remote>/<name>, or a bare name
-risks: ${RISKS.join(', ')}
-A row that carries a risk you did not --allow is skipped, never deleted.
-${MORE}`,
-    epilogue: REFERENCE.clean,
+    exits: EXITS.clean,
+    examples: [
+      'clean',
+      'clean -y',
+      'clean --plan plan.json',
+      'clean --pick branch:old --allow abandon-unmerged',
+    ],
+    destructive: true,
   })
 
-const cacheCli = () =>
-  defineCli({
-    name: `${NAME} cache`,
+const cacheSpec = () =>
+  phaseSpec({
     summary:
       'List the clones kept for remote URL targets, or remove them. A removed clone is cloned ' +
       'again by the next sweep of its URL.',
-    autoHelp: false,
+    description: REFERENCE.cache,
     positionals: [
       { name: 'verb', help: 'list (the default) or remove' },
       { name: 'url', variadic: true, help: 'with remove: the URL whose clone to remove' },
@@ -356,8 +373,8 @@ const cacheCli = () =>
       },
       ...HELP_FLAGS,
     },
-    shortEpilogue: `A plan that names a removed clone cannot run; sweep again instead.\n${MORE}`,
-    epilogue: REFERENCE.cache,
+    exits: EXITS.cache,
+    examples: ['cache', 'cache remove https://github.com/acme/api', 'cache remove --all'],
   })
 
 /**
@@ -433,46 +450,8 @@ function refusal(ctx: CliContext, name: string, err: unknown): number {
   return failure(ctx, name, err)
 }
 
-type Parsed<T> =
-  { status: 'ok'; values: T; positionals: string[] } | { status: 'done'; code: number }
-
-/** The values a command's declared flags parse to. */
-type ValuesOf<C> = C extends Cli<infer F> ? FlagValues<F> : never
-
-/** Flags only `status` takes, each with what `plan` and `clean` say when given it. */
-const STATUS_ONLY: Readonly<Record<string, string>> = {
-  '--sizes': `--sizes is a status flag: run \`${NAME} status --sizes\``,
-}
-
-/**
- * Parse, and answer `--help` (and `--help --extended`) itself. An unknown
- * option named in `elsewhere` is refused with its message there instead of
- * the parser's.
- */
-function parseWith<F extends FlagSpec & typeof HELP_FLAGS>(
-  cli: Cli<F>,
-  name: string,
-  argv: readonly string[],
-  ctx: CliContext,
-  elsewhere: Readonly<Record<string, string>> = {},
-): Parsed<FlagValues<F>> {
-  const parsed = cli.parse(argv, ctx.io)
-  if (parsed.status === 'help') return { status: 'done', code: EXIT.ok }
-  if (parsed.status === 'error') {
-    const flag = /^unknown option '(--[^'=]+)/.exec(parsed.message)?.[1]
-    const message = (flag === undefined ? undefined : elsewhere[flag]) ?? parsed.message
-    return { status: 'done', code: usageError(ctx, name, message) }
-  }
-  const v = parsed.values as FlagValues<F> & ValuesOf<Cli<typeof HELP_FLAGS>>
-  if (v.help) {
-    ctx.io.stdout(cli.help({ all: v.extended }))
-    return { status: 'done', code: EXIT.ok }
-  }
-  if (v.extended) {
-    return { status: 'done', code: usageError(ctx, name, '--extended goes with --help') }
-  }
-  return parsed
-}
+/** The values a phase's declared flags parse to. */
+type ValuesOf<S extends () => PhaseSpec<FlagSpec>> = FlagValues<ReturnType<S>['flags']>
 
 type SweepValues = FlagValues<typeof SWEEP_FLAGS>
 
@@ -602,15 +581,13 @@ function writeNotes(ctx: CliContext, name: string, notes: readonly RepoNote[]): 
 }
 
 function runStatus(
-  argv: readonly string[],
+  v: ValuesOf<typeof statusSpec>,
+  targets: readonly string[],
   ctx: CliContext,
   deps: MainDeps,
   status: StatusLine,
 ): number {
   const name = `${NAME} status`
-  const parsed = parseWith(statusCli(), name, argv, ctx)
-  if (parsed.status === 'done') return parsed.code
-  const v = parsed.values
   if (v.allRows && v.format !== 'text') {
     return usageError(
       ctx,
@@ -619,7 +596,7 @@ function runStatus(
     )
   }
   const style = styleFor(ctx, 'stdout')
-  const swept = doSweep(name, v, parsed.positionals, ctx, deps, status)
+  const swept = doSweep(name, v, targets, ctx, deps, status)
   if (swept.kind === 'exit') return swept.code
   const s = swept.sweep
   if (v.format === 'json') ctx.io.stdout(renderJson(s))
@@ -635,16 +612,15 @@ function runStatus(
 }
 
 function runPlan(
-  argv: readonly string[],
+  v: ValuesOf<typeof planSpec>,
+  targets: readonly string[],
   ctx: CliContext,
   deps: MainDeps,
   status: StatusLine,
 ): number {
   const name = `${NAME} plan`
-  const parsed = parseWith(planCli(), name, argv, ctx, STATUS_ONLY)
-  if (parsed.status === 'done') return parsed.code
-  const v = parsed.values
-  const swept = doSweep(name, v, parsed.positionals, ctx, deps, status)
+  if (v.sizes) return usageError(ctx, name, SIZES_IS_STATUS)
+  const swept = doSweep(name, v, targets, ctx, deps, status)
   if (swept.kind === 'exit') return swept.code
   // stdout carries only the plan, so the totals go to stderr either way.
   if (swept.kind === 'nothing') {
@@ -674,7 +650,7 @@ function receiptBeside(planPath: string, now: Date): string {
 
 const dropKey = (d: Receipt['dropped'][number]): string => JSON.stringify([d.repo, d.row])
 
-type CleanValues = ValuesOf<ReturnType<typeof cleanCli>>
+type CleanValues = ValuesOf<typeof cleanSpec>
 
 /** The run's options that contradict each other, as a usage message, or null. */
 function cleanConflict(v: CleanValues, targets: readonly string[]): string | null {
@@ -818,16 +794,14 @@ function loadPlan(
 }
 
 function runClean(
-  argv: readonly string[],
+  v: CleanValues,
+  targets: readonly string[],
   ctx: CliContext,
   deps: MainDeps,
   status: StatusLine,
 ): number {
   const name = `${NAME} clean`
-  const parsed = parseWith(cleanCli(), name, argv, ctx, STATUS_ONLY)
-  if (parsed.status === 'done') return parsed.code
-  const v = parsed.values
-  const targets = parsed.positionals
+  if (v.sizes) return usageError(ctx, name, SIZES_IS_STATUS)
 
   let approval: Approval
   try {
@@ -1115,12 +1089,13 @@ function cacheRemove(
   return missing.length > 0 || failed.length > 0 ? EXIT.error : EXIT.ok
 }
 
-function runCache(argv: readonly string[], ctx: CliContext): number {
+function runCache(
+  v: ValuesOf<typeof cacheSpec>,
+  positionals: readonly string[],
+  ctx: CliContext,
+): number {
   const name = `${NAME} cache`
-  const parsed = parseWith(cacheCli(), name, argv, ctx)
-  if (parsed.status === 'done') return parsed.code
-  const v = parsed.values
-  const [verb = 'list', ...urls] = parsed.positionals
+  const [verb = 'list', ...urls] = positionals
   const dir = defaultCacheDir(ctx.env)
   const json = v.format === 'json'
   if (verb === 'list') {
@@ -1137,8 +1112,76 @@ function runCache(argv: readonly string[], ctx: CliContext): number {
   return usageError(ctx, name, `unknown verb ${JSON.stringify(verb)}; use list or remove`)
 }
 
-/** `main(argv, ctx)`: returns an exit code, never exits. */
-export function main(argv: readonly string[], ctx: CliContext, deps: MainDeps = {}): number {
+/**
+ * A phase as a command of the app: `--extended` without `--help` is refused,
+ * and the rest is `run`'s. A phase is interactive: it writes its own output,
+ * in the form its `--format` names, and may ask on the terminal.
+ */
+function phase<F extends FlagSpec>(
+  spec: PhaseSpec<F>,
+  word: string,
+  run: (v: FlagValues<F>, positionals: string[], ctx: CliContext) => number,
+): InteractiveCommand<F> {
+  return defineCommand<F>({
+    ...spec,
+    interactive: true,
+    run: ({ flags, positionals }, ctx) => {
+      if ((flags as { extended?: boolean }).extended === true) {
+        return usageError(ctx, `${NAME} ${word}`, '--extended goes with --help')
+      }
+      return run(flags, positionals, ctx)
+    },
+  })
+}
+
+/** The phases, in the order they are run. */
+const PHASE_WORDS: readonly string[] = ['status', 'plan', 'clean', 'cache']
+
+/**
+ * The `repo-cleaner` app over `deps`: `status`, `plan`, `clean` and `cache`,
+ * and the app's own `help` and `schema`. Every phase draws its progress on
+ * `status`.
+ */
+export function createApp(deps: MainDeps = {}, status: StatusLine = NO_STATUS_LINE): App {
+  return defineApp({
+    name: NAME,
+    version: VERSION,
+    summary: 'Find the worktrees and branches whose work has landed, and delete them safely.',
+    commands: {
+      status: phase(statusSpec(), 'status', (v, targets, ctx) =>
+        runStatus(v, targets, ctx, deps, status),
+      ),
+      plan: phase(planSpec(), 'plan', (v, targets, ctx) => runPlan(v, targets, ctx, deps, status)),
+      clean: phase(cleanSpec(), 'clean', (v, targets, ctx) =>
+        runClean(v, targets, ctx, deps, status),
+      ),
+      cache: phase(cacheSpec(), 'cache', (v, positionals, ctx) => runCache(v, positionals, ctx)),
+    },
+  })
+}
+
+/**
+ * `<phase> --help --extended` as `help <phase> --full`. The app answers
+ * `--help` before a phase parses its flags, and the full reference is the
+ * phase's long description. Anything else is returned as it is.
+ */
+function extendedHelp(argv: readonly string[]): readonly string[] {
+  const [word] = argv
+  if (word === undefined || !PHASE_WORDS.includes(word)) return argv
+  const end = argv.indexOf('--')
+  const head = end === -1 ? argv : argv.slice(0, end)
+  if (!head.includes('--extended') || !(head.includes('--help') || head.includes('-h'))) {
+    return argv
+  }
+  return ['help', word, '--full', ...(head.includes('--json') ? ['--json'] : [])]
+}
+
+/** `main(argv, ctx)`: resolves to an exit code, never exits. */
+export async function main(
+  argv: readonly string[],
+  ctx: CliContext,
+  deps: MainDeps = {},
+): Promise<number> {
   const terminal = deps.stderrIsTerminal ?? isatty(2)
   const status = terminal
     ? statusLine(ctx.io.stderr, () => process.stderr.columns || 80)
@@ -1155,26 +1198,13 @@ export function main(argv: readonly string[], ctx: CliContext, deps: MainDeps = 
     },
   }
   const c: CliContext = { ...ctx, io }
-  const [sub, ...rest] = argv
+  // Nothing runs until a phase is named: the bare command explains them.
+  if (argv.length === 0) {
+    c.io.stderr(OVERVIEW)
+    return EXIT.usage
+  }
   try {
-    if (sub === 'status') return runStatus(rest, c, deps, status)
-    if (sub === 'plan') return runPlan(rest, c, deps, status)
-    if (sub === 'clean') return runClean(rest, c, deps, status)
-    if (sub === 'cache') return runCache(rest, c)
-    if (sub === '-h' || sub === '--help') {
-      c.io.stdout(OVERVIEW)
-      return EXIT.ok
-    }
-    // Nothing runs until a phase is named: the bare command explains them.
-    if (sub === undefined) {
-      c.io.stderr(OVERVIEW)
-      return EXIT.usage
-    }
-    return usageError(
-      c,
-      NAME,
-      `${JSON.stringify(sub)} is not a phase: name one of status, plan, clean or cache, then the targets`,
-    )
+    return await createApp(deps, status).run(extendedHelp(argv), c)
   } finally {
     status.clear()
   }

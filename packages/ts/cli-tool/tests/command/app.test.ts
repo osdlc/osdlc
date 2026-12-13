@@ -370,6 +370,64 @@ describe('errors', () => {
     expect((await runApp(app, ['config', 'list', '--all'])).exit).toBe(2)
   })
 
+  test('a list that takes its value after = is shown so, and never takes the next word', async () => {
+    const sweep = defineCommand({
+      summary: 'sweep',
+      flags: {
+        remote: {
+          kind: 'list',
+          valueName: 'name',
+          valueAfterEquals: true,
+          commaSeparated: false,
+          help: 'a remote',
+        },
+      },
+      output: z.object({ remote: z.array(z.string()).optional() }),
+      run: ({ flags }) => ({ remote: flags.remote }),
+    })
+    const owner = defineApp({ name: 't', version: '0', summary: 's', commands: { sweep } })
+    const help = await runApp(owner, ['sweep', '--remote', '--help'])
+    expect(help.exit).toBe(0)
+    expect(help.out).toContain('--remote[=<name>]')
+    const ran = await runApp(owner, ['sweep', '--remote', '--remote=up', '--json'])
+    expect(ran.json()).toMatchObject({ remote: ['', 'up'] })
+  })
+
+  test('a command may own --all; --help --all still asks for the full help', async () => {
+    const sweep = defineCommand({
+      summary: 'sweep',
+      description: 'The long description.',
+      flags: { all: { kind: 'boolean', help: 'every repository' } },
+      output: z.object({ all: z.boolean() }),
+      run: ({ flags }) => ({ all: flags.all }),
+    })
+    const owner = defineApp({ name: 't', version: '0', summary: 's', commands: { sweep } })
+    expect((await runApp(owner, ['sweep', '--all', '--json'])).json()).toMatchObject({ all: true })
+    expect((await runApp(owner, ['sweep', '--json'])).json()).toMatchObject({ all: false })
+    const help = await runApp(owner, ['sweep', '--help'])
+    // Listed once, as the command's own.
+    const rows = help.out.split('\n').filter((line) => line.trimStart().startsWith('--all'))
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toContain('every repository')
+    expect((await runApp(owner, ['sweep', '--help', '--all'])).out).toContain(
+      'The long description.',
+    )
+    const input = owner.schema(['sweep'])[0]!.input as {
+      properties: Record<string, { description?: string }>
+    }
+    expect(input.properties['all']?.description).toBe('every repository')
+    // Global flags still may not take it.
+    expect(() =>
+      defineApp({
+        name: 't',
+        version: '0',
+        summary: 's',
+        globals: { all: { kind: 'boolean', help: 'h' } },
+        commands: { sweep },
+      }),
+    ).toThrow("global flag 'all' is provided by the app")
+  })
+
   test('checkOutput fails a run whose output does not match', async () => {
     const lying = defineApp({
       name: 't',

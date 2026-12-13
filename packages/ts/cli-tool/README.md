@@ -598,7 +598,7 @@ What a command declares:
 |---|---|
 | `summary` | one line, for lists |
 | `description` | the long explanation, for `help --full`, wrapped at render time |
-| `flags`, `positionals` | as for `defineCli`. `json`, `output`, `help`, `all` and `version` are the app's |
+| `flags`, `positionals` | as for `defineCli`. `json`, `output`, `help` and `version` are the app's. A command may declare `all` as its own flag (a scope, say): `--all` is then the command's, and `--help --all` still shows the full help |
 | `output` | a `z.object`: the `--json` contract and the `schema` output. It may not declare `schemaVersion` or `kind` |
 | `kind`, `schemaVersion` | the document's `kind` (default: the path joined with `-`) and version (default 1) |
 | `run(input, ctx)` | returns the output, or `outcome(output, exit)` to print it and exit non-zero |

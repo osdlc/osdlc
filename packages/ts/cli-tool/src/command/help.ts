@@ -162,6 +162,9 @@ function spelling(name: string, decl: FlagDecl): string {
       return `${short}--${long}, --no-${long}`
     case 'count':
       return `${short}--${long}`
+    case 'list':
+      if (decl.valueAfterEquals === true) return `--${long}[=<${decl.valueName ?? 'value'}>]`
+      return `${short}--${long} <${decl.valueName ?? 'value'}>`
     default:
       return `${short}--${long} <${decl.valueName ?? 'value'}>`
   }
@@ -260,7 +263,13 @@ export function helpEntry(node: Placed, scope: HelpScope, opts: HelpDepth = {}):
     ...helpFlags(cmd?.flags ?? {}, false),
     ...helpFlags(scope.globals, true),
     ...(node.path.length === 0 ? helpFlags(scope.rootFlags, true) : []),
-    ...helpFlags(scope.builtins, true),
+    // A builtin the command declares itself, such as its own `--all`, is shown once, as its own.
+    ...helpFlags(
+      Object.fromEntries(
+        Object.entries(scope.builtins).filter(([key]) => !Object.hasOwn(cmd?.flags ?? {}, key)),
+      ),
+      true,
+    ),
   ]
   entry.flags = full ? flags : flags.filter((f) => !f.hidden)
   if (full) {

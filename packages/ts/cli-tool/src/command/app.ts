@@ -20,6 +20,7 @@ import {
   BUILTIN_FLAGS,
   CommandError,
   UsageError,
+  builtinsFor,
   checkFlags,
   commandKit,
   isGroup,
@@ -233,11 +234,15 @@ function walk(node: Placed): Placed[] {
   return [node, ...node.children.flatMap(walk)]
 }
 
-/** The value-taking spellings of `flags`: `--dir`, `-C`. */
+/**
+ * The value-taking spellings of `flags`: `--dir`, `-C`. A list that takes its
+ * value only after `=` (`valueAfterEquals`) never takes the next word.
+ */
 function valueTaking(flags: FlagSpec): Set<string> {
   const out = new Set<string>()
   for (const [name, decl] of Object.entries(flags)) {
-    if (decl.kind === 'string' || decl.kind === 'enum' || decl.kind === 'list') {
+    const nextWord = decl.kind === 'list' ? decl.valueAfterEquals !== true : true
+    if ((decl.kind === 'string' || decl.kind === 'enum' || decl.kind === 'list') && nextWord) {
       out.add(`--${kebab(name)}`)
       if (decl.short !== undefined) out.add(`-${decl.short}`)
     }
@@ -340,7 +345,7 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
         interactive: node.command !== undefined && isInteractive(node.command),
       }
       if (node.command === undefined) return base
-      const flags = { ...node.command.flags, ...globals, ...BUILTIN_FLAGS }
+      const flags = { ...node.command.flags, ...globals, ...builtinsFor(node.command) }
       base.input = inputSchema(flags, node.command.positionals)
       const c = node.command
       if (c.description !== undefined) base.description = c.description
@@ -475,8 +480,10 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
       ...command?.flags,
       ...globals,
       ...(node.path.length === 0 ? VERSION_FLAGS : {}),
-      ...BUILTIN_FLAGS,
+      ...builtinsFor(command),
     }
+    // A command that declares `all` owns `--all`; only `--help --all` still reads it.
+    const ownsAll = command?.flags !== undefined && Object.hasOwn(command.flags, 'all')
     // The builtins are read from flag positions only, so `--name --help` gives
     // `--name` the value `--help` rather than asking for help.
     const scanned = scanWords(words, valueTaking(flags))
@@ -563,8 +570,10 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
       all: boolean
       output?: string
     }
-    // `--all` modifies `--help` only. `help --all` is `help --depth all --full`.
-    if (values.all && command !== helpCommand) {
+    // `--all` modifies `--help` only, unless the command owns it. `help --all`
+    // is `help --depth all --full`.
+    const helpAll = !ownsAll && values.all
+    if (helpAll && command !== helpCommand) {
       return usageFail('--all goes with --help: "--help --all"')
     }
 
@@ -577,7 +586,7 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
     const globalValues: Record<string, unknown> = {}
     for (const key of Object.keys(command.flags ?? {})) own[key] = values[key]
     for (const key of Object.keys(globals)) globalValues[key] = values[key]
-    if (values.all) Object.assign(own, { depth: 'all', full: true })
+    if (helpAll) Object.assign(own, { depth: 'all', full: true })
     const commandName = [spec.name, ...node.path].join(' ')
     if (isInteractive(command) && json) {
       return usageFail(`'${commandName}' is interactive and has no JSON form`)

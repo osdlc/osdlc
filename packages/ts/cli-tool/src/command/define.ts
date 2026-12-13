@@ -400,12 +400,37 @@ const RESERVED_KEYS = ['schemaVersion', 'kind'] as const
 const SHARED_EXITS: readonly number[] = UNIVERSAL_EXITS.map((e) => e.code)
 
 /**
- * Refuse a flag the app provides: a builtin name, `version`, or the `-h` short.
+ * The builtin a command may declare as its own flag. A command that declares
+ * `all` takes `--all` over: `--help --all` still asks for the full help, and
+ * the flag is otherwise the command's.
+ */
+const COMMAND_MAY_OWN: ReadonlySet<string> = new Set(['all'])
+
+/**
+ * The builtins a command takes besides its own flags: {@link BUILTIN_FLAGS},
+ * less any it declares itself.
  * @internal
  */
-export function checkFlags(flags: FlagSpec, what: string): void {
+export function builtinsFor(command: { flags?: FlagSpec } | undefined): FlagSpec {
+  const own = command?.flags ?? {}
+  return Object.fromEntries(
+    Object.entries(BUILTIN_FLAGS).filter(([key]) => !Object.hasOwn(own, key)),
+  )
+}
+
+/**
+ * Refuse a flag the app provides: a builtin name, `version`, or the `-h` short.
+ * A command (`command: true`) may declare `all` as its own.
+ * @internal
+ */
+export function checkFlags(
+  flags: FlagSpec,
+  what: string,
+  options: { command?: boolean } = {},
+): void {
   for (const [key, decl] of Object.entries(flags)) {
-    if (Object.hasOwn(BUILTIN_FLAGS, key) || key === 'version') {
+    const owned = options.command === true && COMMAND_MAY_OWN.has(key)
+    if ((Object.hasOwn(BUILTIN_FLAGS, key) && !owned) || key === 'version') {
       throw new Error(`${what} '${key}' is provided by the app; do not declare it`)
     }
     if (decl.short === 'h') {
@@ -476,7 +501,7 @@ function checkCommand(
   },
 ): void {
   if (spec.summary.trim() === '') throw new Error('defineCommand: summary is empty')
-  checkFlags(spec.flags ?? {}, 'defineCommand: flag')
+  checkFlags(spec.flags ?? {}, 'defineCommand: flag', { command: true })
   for (const code of Object.keys(spec.exits ?? {}).map(Number)) {
     if (!(SHARED_EXITS.includes(code) || isDomainExit(code))) {
       throw new Error(

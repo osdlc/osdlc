@@ -104,9 +104,9 @@ working fails the build.
 $ repo-cleaner
 ```
 
-Explains the phases and exits 2: nothing ran. `repo-cleaner --help` shows the
-same and exits 0; `repo-cleaner <phase> --help` shows a phase's options, and
-`--help --extended` the full reference.
+Explains the phases and exits 2: nothing ran. `repo-cleaner --help` lists the
+phases and exits 0; `repo-cleaner <phase> --help` shows a phase's options, and
+`--help --extended` the full reference, with what each exit code means.
 
 ### Looking
 
@@ -379,9 +379,19 @@ repo-cleaner status  [target...] [what] [how sure] [output]        look
 repo-cleaner plan    [target...] [what] [how sure] -o <file>       save a plan
 repo-cleaner clean   [target...] [what] [how sure] [which] [go]    delete
 repo-cleaner clean   --plan <file|-> [which] [go]                  delete what a plan saved
-repo-cleaner cache   [list | remove <url>...]                      the clone cache
+repo-cleaner cache   [list | remove <url>... | remove --all]       the clone cache
+repo-cleaner help    [phase] [--full] [--json]                     help, as text or JSON
+repo-cleaner schema  [phase]                                       each phase's flags, as JSON Schema
 repo-cleaner dev                                                   run a development checkout
 ```
+
+The phases are commands of one [`@osdlc/cli-tool`](../cli-tool/README.md)
+app, so their help is generated from the flags they declare.
+`repo-cleaner <phase> --help --extended` is the same as
+`repo-cleaner help <phase> --full`: the reference below, every option, and the
+exit codes. A word that names no phase is refused with exit 2, and a near miss
+is named (`did you mean status?`). `--json` and `--output` are refused with
+exit 2: each phase writes its own output, and `--format` chooses its form.
 
 | Group | Flag | Meaning |
 |---|---|---|
