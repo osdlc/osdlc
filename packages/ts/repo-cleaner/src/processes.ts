@@ -9,7 +9,8 @@
  *
  * The questions go through a {@link ProcessProbe}, so a test or a host can
  * answer them without a process table. The default probe runs `ps` and `lsof`
- * through the command seam.
+ * through the command seam, and reads the table of every process with its
+ * parent and command line through `@osdlc/process-table`.
  */
 
 import { randomBytes } from 'node:crypto'
@@ -18,12 +19,26 @@ import { existsSync, realpathSync } from 'node:fs'
 import { spawnRunner, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
 import { sameProcess } from '@osdlc/file-lock'
 import { nodeGuard } from '@osdlc/path-guard/node'
+import { commandWords, readProcessTable, type ProcessRow } from '@osdlc/process-table'
 
 /** A process whose working directory is inside a directory. */
 export interface ProcessHolder {
   pid: number
   /** The command name as the OS reports it, without a path. */
   command: string
+  /**
+   * The command line, its arguments joined by spaces as `ps -o args` prints
+   * them, cut to {@link ARGS_MAX} characters. Absent where it could not be read.
+   */
+  args?: string | undefined
+  /**
+   * The app or terminal the process runs in: the nearest process up its parent
+   * chain that is a macOS app (`Cursor`, `iTerm`, the bundle's name) or a
+   * known terminal or multiplexer (`tmux`, `kitty`). The process's own bundle
+   * counts, so a helper such as `Code Helper (Plugin)` names the app it ships
+   * in. Absent when none was found or the table could not be read.
+   */
+  app?: string | undefined
   /**
    * Whether the process has child processes. Read only for shells: a shell
    * counts as idle only when this is `false`; absent means unknown, which is
@@ -121,6 +136,100 @@ export function isIdleHolder(h: ProcessHolder): boolean {
 /** The holders that make a worktree live: everything but idle shells. */
 export function busyHolders(holders: readonly ProcessHolder[]): ProcessHolder[] {
   return holders.filter((h) => !isIdleHolder(h))
+}
+
+/** The most characters of a command line a {@link ProcessHolder} keeps in `args`. */
+export const ARGS_MAX = 120
+
+/** Programs whose name says little without their arguments: interpreters and shells. */
+const GENERIC_NAME =
+  /^-?(?:node|nodejs|bun|deno|python[\d.]*|ruby|perl|php|java|sh|bash|zsh|fish|dash)$/
+
+/**
+ * True when `command` says little about the program by itself: a version
+ * string (`2.1.337`, Claude Code's name for itself), or an interpreter or
+ * shell (`node`, `python3`, `zsh`), whose script is in its arguments.
+ */
+export function isVagueCommand(command: string): boolean {
+  return /^v?\d+(?:\.\d+)+\S*$/.test(command) || GENERIC_NAME.test(command)
+}
+
+/**
+ * How a note names a holder: its command line where its name is vague
+ * (see {@link isVagueCommand}) and the line was read, else its name; then its
+ * pid, and the app it runs in when one was found. `claude (pid 58265, in iTerm)`.
+ */
+export function describeHolder(h: ProcessHolder): string {
+  const name =
+    h.args !== undefined && h.args !== '' && isVagueCommand(h.command) ? h.args : h.command
+  return `${name} (pid ${h.pid}${h.app === undefined ? '' : `, in ${h.app}`})`
+}
+
+/** The command line cut to {@link ARGS_MAX} characters, with control characters as `?`. */
+function shortArgs(command: string): string {
+  // A command line can hold any byte.
+  // oxlint-disable-next-line no-control-regex
+  const clean = command.replace(/[\u0000-\u001f\u007f-\u009f]/g, '?')
+  return clean.length <= ARGS_MAX ? clean : `${clean.slice(0, ARGS_MAX - 1)}…`
+}
+
+/**
+ * Terminals and multiplexers a process may run under, by program name. A
+ * macOS app is told by its bundle instead, so this lists what runs outside one.
+ */
+const TERMINALS: ReadonlySet<string> = new Set([
+  'tmux',
+  'screen',
+  'zellij',
+  'kitty',
+  'alacritty',
+  'wezterm',
+  'wezterm-gui',
+  'ghostty',
+  'konsole',
+  'gnome-terminal-server',
+  'xfce4-terminal',
+  'xterm',
+  'urxvt',
+  'foot',
+  'tilix',
+])
+
+/**
+ * A macOS app's bundle in a command line's program path: the outermost
+ * `<Name>.app/Contents/`, so a helper inside another app's bundle names that
+ * app. Path segments may hold spaces (`Visual Studio Code.app`).
+ */
+const APP_BUNDLE = /^\/(?:[^/]+\/)*?([^/]+)\.app\/Contents\//
+
+/** The app a command line runs, or undefined. `terminals` also accepts a terminal's name. */
+function appOfCommand(command: string, terminals: boolean): string | undefined {
+  const bundle = APP_BUNDLE.exec(command)?.[1]
+  if (bundle !== undefined) return bundle
+  if (!terminals) return undefined
+  // `-zsh` for a login shell, `tmux:` where tmux names its server `tmux: server`.
+  const program = (commandWords(command)[0] ?? '').split('/').pop()?.replace(/^-|:$/g, '') ?? ''
+  return TERMINALS.has(program) ? program : undefined
+}
+
+/**
+ * The app or terminal `pid` runs in: its own bundle, else the nearest
+ * ancestor that is an app or a terminal. Undefined when none is found before
+ * the chain ends (pid 1, or a parent the table does not have), and when it
+ * would only repeat the process's own name.
+ */
+export function appOf(pid: number, rows: ReadonlyMap<number, ProcessRow>): string | undefined {
+  const own = rows.get(pid)
+  if (own === undefined) return undefined
+  let app = appOfCommand(own.command, false)
+  const seen = new Set([pid])
+  for (let row = rows.get(own.ppid); app === undefined && row !== undefined;) {
+    if (row.pid <= 1 || seen.has(row.pid)) break
+    seen.add(row.pid)
+    app = appOfCommand(row.command, true)
+    row = rows.get(row.ppid)
+  }
+  return app
 }
 
 /** `ps -o lstart`: `Sat Oct 25 18:22:19 2026`, the day space-padded on Linux. */
@@ -244,7 +353,7 @@ export function defaultProcessProbe(opts: DefaultProbeOptions = {}): ProcessProb
   const pidExists = opts.pidExists ?? (opts.ps === undefined ? killProbe : () => undefined)
   // A fake `ps` answers for its own pids, which /proc knows nothing of.
   const platform = opts.platform ?? (opts.ps === undefined ? process.platform : 'darwin')
-  let table: Array<ProcessHolder & { cwd: string }> | null = null
+  let table: Array<{ cwd: string; holder: ProcessHolder }> | null = null
 
   return {
     alive(pid, startedAt) {
@@ -283,10 +392,27 @@ export function defaultProcessProbe(opts: DefaultProbeOptions = {}): ProcessProb
           throw new Error(`lsof failed (exit ${r.exitCode}): ${r.stderr.trim() || 'no output'}`)
         }
         const rows = parseLsofCwd(r.stdout).filter((row) => row.pid !== process.pid)
-        const parents = rows.some((row) => isIdleShell(row.command))
-          ? parentPids()
-          : new Set<number>()
-        table = rows.map((row) => ({ ...row, hasChildren: parents.has(row.pid) }))
+        // Every process with its parent and command line. Only a shell needs
+        // it to be read: whether it is idle depends on its children. Anything
+        // else is named by its `lsof` name where the table is missing.
+        const all = readProcessTable({
+          ps,
+          timeoutMs,
+          // Linux procps, or the BSD `ps` options macOS shares with other systems.
+          platform: platform === 'linux' ? 'linux' : 'darwin',
+        })?.rows
+        if (all === undefined && rows.some((row) => isIdleShell(row.command))) {
+          throw new Error('ps failed: the process table could not be read')
+        }
+        const parents = new Set([...(all?.values() ?? [])].map((row) => row.ppid))
+        table = rows.map(({ pid, command, cwd }) => {
+          const seen = all?.get(pid)
+          const app = all === undefined ? undefined : appOf(pid, all)
+          const holder: ProcessHolder = { pid, command, hasChildren: parents.has(pid) }
+          if (seen !== undefined) holder.args = shortArgs(seen.command)
+          if (app !== undefined && app !== command) holder.app = app
+          return { cwd, holder }
+        })
       }
       const roots = new Set([path])
       try {
@@ -299,22 +425,7 @@ export function defaultProcessProbe(opts: DefaultProbeOptions = {}): ProcessProb
           const cwds = cwdsOf(row.cwd)
           return [...roots].some((root) => cwds.some((cwd) => nodeGuard.contains(root, cwd)))
         })
-        .map(({ pid, command, hasChildren }) => ({ pid, command, hasChildren }))
+        .map((row) => ({ ...row.holder }))
     },
-  }
-
-  /** Pids that are the parent of some process. Throws when `ps` gives no table. */
-  function parentPids(): Set<number> {
-    const r = ps.run(['-A', '-o', 'pid=,ppid='], { cwd: '/', timeoutMs })
-    if (!answered(r)) throw new Error(`ps did not run: ${r.error ?? r.stderr.trim()}`)
-    if (r.exitCode !== 0 || r.stdout.trim() === '') {
-      throw new Error(`ps failed (exit ${r.exitCode}): ${r.stderr.trim() || 'no output'}`)
-    }
-    const parents = new Set<number>()
-    for (const line of r.stdout.split('\n')) {
-      const m = /^\s*(\d+)\s+(\d+)\s*$/.exec(line)
-      if (m !== null) parents.add(Number(m[2]))
-    }
-    return parents
   }
 }

@@ -1788,6 +1788,9 @@ importers:
       '@osdlc/path-guard':
         specifier: workspace:^
         version: link:../path-guard
+      '@osdlc/process-table':
+        specifier: workspace:^
+        version: link:../process-table
       '@osdlc/typed-gh':
         specifier: workspace:^
         version: link:../typed-gh

@@ -60,6 +60,7 @@ import { fingerprint, runnable, sameFingerprint, type Plan, type PlanRepo } from
 import {
   busyHolders,
   defaultProcessProbe,
+  describeHolder,
   isOwnPruneHold,
   parseLockOwner,
   pruneHoldReason,
@@ -903,14 +904,16 @@ function assertNoLiveProcess(path: string, probe: ProcessProbe): void {
     })
   }
   if (busy.length > 0) {
-    throw new Refusal(
-      `refused: running in ${path}: ${busy.map((h) => `${h.command} (pid ${h.pid})`).join(', ')}`,
-      {
-        code: 'live-process',
-        path,
-        processes: busy.map((h) => ({ command: h.command, pid: h.pid })),
-      },
-    )
+    throw new Refusal(`refused: running in ${path}: ${busy.map(describeHolder).join(', ')}`, {
+      code: 'live-process',
+      path,
+      processes: busy.map(({ command, pid, args, app }) => ({
+        command,
+        pid,
+        ...(args === undefined ? {} : { args }),
+        ...(app === undefined ? {} : { app }),
+      })),
+    })
   }
 }
 
@@ -1430,7 +1433,12 @@ export type RemovalReason =
   | { code: 'lock-no-owner'; path: string }
   | { code: 'lock-owner-alive'; path: string; pid: number }
   | { code: 'process-unknown'; path: string }
-  | { code: 'live-process'; path: string; processes: Array<{ command: string; pid: number }> }
+  | {
+      code: 'live-process'
+      path: string
+      /** `args` and `app` as the probe read them: see `ProcessHolder`. */
+      processes: Array<{ command: string; pid: number; args?: string; app?: string }>
+    }
   | { code: 'unsafe-force'; path: string; reasons: string[] }
   | { code: 'prune-drops-others'; others: string[] }
   /** git's dry run of the prune did not list `path` itself, or printed a line not understood. */

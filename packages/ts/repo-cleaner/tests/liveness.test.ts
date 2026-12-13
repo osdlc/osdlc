@@ -30,8 +30,12 @@ import { sh } from './helpers.ts'
 import { check, run, type Preview } from '../src/clean.ts'
 import { plan as planOf, type Plan } from '../src/plan.ts'
 import {
+  appOf,
+  ARGS_MAX,
   defaultProcessProbe,
+  describeHolder,
   isIdleShell,
+  isVagueCommand,
   startMs,
   parseLockOwner,
   parseLsofCwd,
@@ -540,8 +544,8 @@ function fakePs(table: Record<number, string>): CommandRunner & { calls: string[
   })
 }
 
-/** A `ps -A -o pid=,ppid=` where nothing has children. */
-const noChildren = canned(() => ({ stdout: '1 0\n' }))
+/** A `ps -A -ww -o pid=,ppid=,args=` where nothing has children. */
+const noChildren = canned(() => ({ stdout: '    1     0 /sbin/launchd\n' }))
 
 // Output of `ps -o lstart= -p N`. macOS pads nothing; procps on Linux pads a
 // one-digit day with a space and ends the line with a newline.
@@ -889,13 +893,42 @@ describe('default probe: lsof', () => {
   test('a shell with a child process is marked as having children', () => {
     const lsof = canned(() => ({ stdout: LSOF_LINUX }))
     // pid 3001 (bash) is the parent of 4000.
-    const ps = canned(() => ({ stdout: '  1 0\n3001 1\n4000 3001\n' }))
+    const ps = canned(() => ({
+      stdout: '  1 0 /sbin/launchd\n3001 1 bash\n4000 3001 sleep 60\n',
+    }))
     expect(defaultProcessProbe({ lsof, ps }).holders('/home/u/work/wt-a')).toEqual([
-      { pid: 3001, command: 'bash', hasChildren: true },
+      { pid: 3001, command: 'bash', args: 'bash', hasChildren: true },
       { pid: 3002, command: 'claude', hasChildren: false },
       { pid: 3003, command: 'vim', hasChildren: false },
     ])
-    expect(ps.calls[0]).toEqual(['-A', '-o', 'pid=,ppid='])
+    // One `ps` for the whole table: every process with its parent and command line.
+    expect(ps.calls).toEqual([['-A', '-ww', '-o', 'pid=,ppid=,args=']])
+  })
+
+  test('Linux: the table is read in the procps shape, with the terminal column', () => {
+    const lsof = canned(() => ({ stdout: LSOF_LINUX }))
+    const ps = canned(() => ({
+      stdout: [
+        '    1     0 ?        /sbin/init',
+        '  700     1 ?        tmux: server (/tmp/tmux-1000/default)',
+        ' 3001   700 pts/3    -bash',
+        ' 3002  3001 pts/3    /usr/bin/node /home/u/.local/bin/claude --resume',
+        '',
+      ].join('\n'),
+    }))
+    const probe = defaultProcessProbe({ lsof, ps, platform: 'linux' })
+    expect(probe.holders('/home/u/work/wt-a')).toEqual([
+      { pid: 3001, command: 'bash', args: '-bash', app: 'tmux', hasChildren: true },
+      {
+        pid: 3002,
+        command: 'claude',
+        args: '/usr/bin/node /home/u/.local/bin/claude --resume',
+        app: 'tmux',
+        hasChildren: false,
+      },
+      { pid: 3003, command: 'vim', hasChildren: false },
+    ])
+    expect(ps.calls).toEqual([['-A', '-ww', '-o', 'pid=,ppid=,tty=,args=']])
   })
 
   test('a shell holder with an unreadable process tree is an error', () => {
@@ -907,6 +940,150 @@ describe('default probe: lsof', () => {
   test('an lsof that cannot run is an error, not an empty answer', () => {
     const lsof = canned(() => ({ neverExited: true, reason: 'spawn', error: 'ENOENT' }))
     expect(() => defaultProcessProbe({ lsof }).holders('/x')).toThrow('lsof did not run')
+  })
+})
+
+describe('naming a holder', () => {
+  // A sweep on macOS: Claude Code names itself by its version, a node server
+  // runs a script, and an editor's helper process has a name of its own.
+  const LSOF = [
+    ['p2001', 'czsh', 'n/work/wt-a'],
+    ['p2002', 'c2.1.337', 'n/work/wt-a'],
+    ['p2003', 'cnode', 'n/work/wt-a/web'],
+    ['p2004', 'cCode Helper (Plu', 'n/work/wt-a'],
+    ['p2005', 'cvim', 'n/work/wt-a'],
+    [''],
+  ]
+    .flat()
+    .join('\n')
+  const PS = [
+    '    1     0 /sbin/launchd',
+    '  600     1 /Applications/iTerm.app/Contents/MacOS/iTerm2',
+    '  601   600 /usr/bin/login -fpl me /bin/zsh -fp',
+    ' 2001   601 -zsh',
+    ' 2002  2001 claude --resume',
+    ' 2003  2001 node /work/wt-a/web/server.js --port 3000',
+    '  900     1 /Applications/Visual Studio Code.app/Contents/MacOS/Electron',
+    ' 2004   900 /Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin) --type=utility',
+    ' 2005    77 vim notes.md',
+    '',
+  ].join('\n')
+
+  test('each holder carries its command line and the app it runs in', () => {
+    const probe = defaultProcessProbe({
+      lsof: canned(() => ({ stdout: LSOF })),
+      ps: canned(() => ({ stdout: PS })),
+    })
+    const holders = probe.holders('/work/wt-a')
+    expect(holders.map((h) => [h.pid, h.args, h.app])).toEqual([
+      [2001, '-zsh', 'iTerm'],
+      [2002, 'claude --resume', 'iTerm'],
+      [2003, 'node /work/wt-a/web/server.js --port 3000', 'iTerm'],
+      [
+        2004,
+        '/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin) --type=utility'.slice(
+          0,
+          ARGS_MAX - 1,
+        ) + '…',
+        'Visual Studio Code',
+      ],
+      // Its parent is not in the table: no app.
+      [2005, 'vim notes.md', undefined],
+    ])
+    expect(holders.map(describeHolder)).toEqual([
+      '-zsh (pid 2001, in iTerm)',
+      'claude --resume (pid 2002, in iTerm)',
+      'node /work/wt-a/web/server.js --port 3000 (pid 2003, in iTerm)',
+      'Code Helper (Plu (pid 2004, in Visual Studio Code)',
+      'vim (pid 2005)',
+    ])
+  })
+
+  test('the note and the JSON row name each process by its command line and app', () => {
+    const fx = buildFixture()
+    const lsof = canned(() => ({
+      stdout: [
+        'p2002',
+        'c2.1.337',
+        `n${fx.worktree}`,
+        'p2003',
+        'cnode',
+        `n${fx.worktree}`,
+        '',
+      ].join('\n'),
+    }))
+    const probe = defaultProcessProbe({ lsof, ps: canned(() => ({ stdout: PS })) })
+    const item = worktreeItem(fx, probe)
+    expect(item.blockers).toEqual(['live-process'])
+    expect(item.notes[0]).toBe(
+      'Running in the worktree: claude --resume (pid 2002, in iTerm), node /work/wt-a/web/server.js --port 3000 (pid 2003, in iTerm); stop them or wait for them to finish.',
+    )
+    const row = JSON.parse(JSON.stringify(item)) as WorktreeRow
+    expect(row.evidence.liveProcesses).toEqual([
+      { pid: 2002, command: '2.1.337', args: 'claude --resume', app: 'iTerm', hasChildren: false },
+      {
+        pid: 2003,
+        command: 'node',
+        args: 'node /work/wt-a/web/server.js --port 3000',
+        app: 'iTerm',
+        hasChildren: false,
+      },
+    ])
+  })
+
+  test('where the table cannot be read, a holder is named by its lsof name, as before', () => {
+    const fx = buildFixture()
+    const lsof = canned(() => ({ stdout: ['p2002', 'c2.1.337', `n${fx.worktree}`, ''].join('\n') }))
+    const ps = canned(() => ({ exitCode: 1, stderr: 'ps: not permitted' }))
+    const item = worktreeItem(fx, defaultProcessProbe({ lsof, ps }))
+    expect(item.evidence.liveProcesses).toEqual([
+      { pid: 2002, command: '2.1.337', hasChildren: false },
+    ])
+    expect(item.notes[0]).toContain('Running in the worktree: 2.1.337 (pid 2002);')
+  })
+
+  test('a vague name is a version string, an interpreter or a shell', () => {
+    for (const name of [
+      '2.1.337',
+      'v22.1.0',
+      'node',
+      'python3',
+      'python3.12',
+      '-zsh',
+      'bash',
+      'ruby',
+    ]) {
+      expect(isVagueCommand(name), name).toBe(true)
+    }
+    for (const name of ['vim', 'claude', 'Code Helper (Plu', 'cargo', 'nodemon', '2fa']) {
+      expect(isVagueCommand(name), name).toBe(false)
+    }
+  })
+
+  test('a specific name is kept even when the command line was read', () => {
+    expect(describeHolder({ pid: 5, command: 'vim', args: 'vim notes.md', app: 'kitty' })).toBe(
+      'vim (pid 5, in kitty)',
+    )
+    expect(describeHolder({ pid: 5, command: 'node', args: '' })).toBe('node (pid 5)')
+  })
+
+  test('the app is the nearest one up the chain, and the chain ends at pid 1 or a loop', () => {
+    const rows = new Map(
+      [
+        { pid: 1, ppid: 0, command: '/Applications/Fake.app/Contents/MacOS/Fake' },
+        { pid: 10, ppid: 1, command: 'tmux new -s work' },
+        { pid: 11, ppid: 10, command: '-zsh' },
+        { pid: 12, ppid: 11, command: 'node x.js' },
+        { pid: 20, ppid: 21, command: 'a' },
+        { pid: 21, ppid: 20, command: 'b' },
+        { pid: 30, ppid: 1, command: 'tmux new -s work' },
+      ].map((r) => [r.pid, r]),
+    )
+    expect(appOf(12, rows)).toBe('tmux')
+    expect(appOf(20, rows)).toBeUndefined()
+    expect(appOf(99, rows)).toBeUndefined()
+    // A terminal's own process is not "in" itself; launchd at pid 1 is no app.
+    expect(appOf(30, rows)).toBeUndefined()
   })
 })
 
