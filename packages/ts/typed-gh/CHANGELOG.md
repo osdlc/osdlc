@@ -1,5 +1,19 @@
 # @osdlc/typed-gh
 
+## 0.21.1
+
+### Patch Changes
+
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+  - @osdlc/typed-git@0.25.0
+
 ## 0.21.0
 
 ### Minor Changes

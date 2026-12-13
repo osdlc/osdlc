@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "url_git_ssh_url": {
       "description": "`gitSshUrl(ref)`: the SSH clone URL of a hosted reference, or null.",

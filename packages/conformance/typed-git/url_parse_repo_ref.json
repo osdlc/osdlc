@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "url_parse_repo_ref": {
       "description": "`parseRepoRef(input, protocol)`: an `owner/repo` or URL reference read for cloning, with its clone URL for the protocol (default https), or null.",
