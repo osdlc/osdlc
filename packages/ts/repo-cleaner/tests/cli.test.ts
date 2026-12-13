@@ -23,7 +23,7 @@ import { captureContext } from '@osdlc/cli-tool'
 import { spawnRunner } from '@osdlc/command-seam'
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
-import { cannedGh, sh, withRemotes } from './helpers.ts'
+import { cannedGh, getUrlOf, interposedRunner, sh, withRemotes } from './helpers.ts'
 import { main, type MainDeps } from '../src/cli.ts'
 import type { Plan } from '../src/plan.ts'
 import type { Receipt } from '../src/receipt.ts'
@@ -369,7 +369,7 @@ describe('remote branches are opt-in', () => {
   })
 })
 
-describe('local by default means offline', () => {
+describe('local by default fetches nothing', () => {
   test('without --remote nothing is fetched', () => {
     const fx = buildFixture()
     // A commit on the remote the worker has not fetched.
@@ -382,7 +382,9 @@ describe('local by default means offline', () => {
     const local = run(['status'], fx.root)
     expect(local.code).toBe(0)
     expect(local.out).toContain('not fetched')
-    expect(local.out).toContain('Local only: nothing fetched, no pull requests looked up')
+    expect(local.out).toContain(
+      "Local only: nothing fetched, remote branches not checked; --all adds the default remote's branches. Pull requests not looked up: no provider for the default remote's host.",
+    )
     expect(sh(fx.root, ['rev-parse', 'origin/main'])).toBe(before)
     const plan = JSON.parse(run(['plan'], fx.root).out) as Plan
     // `auto`, which asks no provider for a remote on a local path.
@@ -416,15 +418,28 @@ describe('local by default means offline', () => {
 describe('a local sweep looks up pull requests (#1305)', () => {
   interface Swept {
     repos: Array<{
+      notes: string[]
+      repo: { provider: unknown } | null
       rows: Array<{ kind: Kind; name: string; verdict: string; why: string }>
     }>
   }
+  type Rows = Swept['repos'][number]['rows']
+  const LOCAL_ONLY =
+    "Local only: nothing fetched, remote branches not checked; --all adds the default remote's branches."
+
+  /** Real git, except that `git remote get-url origin` reports `url`. */
+  const originAt = (url: string) =>
+    interposedRunner((argv) =>
+      getUrlOf(argv) === 'origin' ? { exitCode: 0, stdout: `${url}\n`, stderr: '' } : undefined,
+    )
+
   /**
-   * A checkout of `acme/app` on GitHub with two local branches that git alone
-   * cannot judge: `merged`, squash-merged on the forge but not on the local
-   * `main`, and `open`, with an open PR. `gh` knows both.
+   * A checkout whose origin is `url` (default `acme/app` on github.com), with
+   * two local branches that git alone cannot judge: `merged`, squash-merged
+   * on the forge but not on the local `main`, and `open`, with an open PR.
+   * `gh` knows both.
    */
-  function fixture(gh = {}) {
+  function fixture(gh: Parameters<typeof cannedGh>[1] = {}, url?: string) {
     const fx = withRemotes('repo-cleaner-local-prs', { origin: { github: 'acme/app' } })
     cleanups.push(fx.cleanup)
     const merged = fx.pushBranch('origin', 'merged')
@@ -436,19 +451,22 @@ describe('a local sweep looks up pull requests (#1305)', () => {
       ],
       gh,
     )
-    const status = (...argv: string[]) =>
-      run(['status', '--no-progress', ...argv], fx.root, { runners: { git: fx.git, gh: canned } })
-    const rows = (...argv: string[]) =>
-      (JSON.parse(status('--format', 'json', ...argv).out) as Swept).repos[0]!.rows
-    const branch = (all: Swept['repos'][number]['rows'], name: string) =>
-      all.find((r) => r.kind === 'branch' && r.name === name)
-    return { fx, gh: canned, status, rows, branch }
+    const git = url === undefined ? fx.git : originAt(url)
+    const runners = { git, gh: canned }
+    const cli = (...argv: string[]) => run([...argv, '--no-progress'], fx.root, { runners })
+    const status = (...argv: string[]) => cli('status', ...argv)
+    const swept = (...argv: string[]) =>
+      (JSON.parse(status('--format', 'json', ...argv).out) as Swept).repos[0]!
+    const rows = (...argv: string[]) => swept(...argv).rows
+    return { fx, gh: canned, runners, cli, status, swept, rows }
   }
-  const listed = (gh: { calls: string[][] }) =>
-    gh.calls.filter((c) => c[0] === 'pr' && c[1] === 'list').length
+  const branch = (all: Rows, name: string) =>
+    all.find((r) => r.kind === 'branch' && r.name === name)
+  const calls = (gh: { calls: string[][] }, ...head: string[]) =>
+    gh.calls.filter((c) => head.every((word, i) => c[i] === word)).length
 
   test('a merged PR at the tip deletes the branch, an open one keeps it, and nothing is fetched', () => {
-    const { fx, gh, rows, branch, status } = fixture()
+    const { fx, gh, rows, status } = fixture()
     const before = sh(fx.root, ['for-each-ref', 'refs/remotes'])
     const all = rows()
     expect(branch(all, 'merged')).toMatchObject({ verdict: 'delete', why: 'PR #7 merged' })
@@ -456,22 +474,20 @@ describe('a local sweep looks up pull requests (#1305)', () => {
     // No remote rows unless asked, and the remote-tracking refs are as they were.
     expect(all.filter((r) => r.kind === 'remote')).toEqual([])
     expect(sh(fx.root, ['for-each-ref', 'refs/remotes'])).toBe(before)
-    expect(listed(gh)).toBeGreaterThan(0)
+    expect(calls(gh, 'pr', 'list')).toBeGreaterThan(0)
 
     const text = status()
     expect(text.code).toBe(0)
-    expect(text.out).toContain(
-      "Local only: nothing fetched, pull requests looked up with `gh`, remote branches not checked; --all adds the default remote's branches.",
-    )
+    expect(text.out).toContain(`${LOCAL_ONLY} Pull requests looked up with \`gh\`.`)
   })
 
   test('--provider none looks nothing up, and --provider github is accepted', () => {
-    const { gh, rows, branch, status } = fixture()
+    const { gh, rows, status } = fixture()
     const none = rows('--provider', 'none')
-    expect(listed(gh)).toBe(0)
+    expect(calls(gh, 'pr', 'list')).toBe(0)
     expect(branch(none, 'merged')?.verdict).toBe('review')
     expect(status('--provider', 'none').out).toContain(
-      'Local only: nothing fetched, no pull requests looked up (--provider none), remote branches not checked',
+      `${LOCAL_ONLY} No pull requests looked up (--provider none).`,
     )
 
     const github = status('--provider', 'github')
@@ -480,38 +496,127 @@ describe('a local sweep looks up pull requests (#1305)', () => {
   })
 
   for (const [what, gh, why, fix] of [
-    ['missing', { installed: false }, 'is not installed', 'install `gh`'],
-    ['signed out', { authenticated: false }, 'is not signed in', 'sign in to `gh`'],
+    ['missing', { installed: false }, '`gh` is not installed', 'install `gh`'],
+    [
+      'signed out or offline',
+      { authenticated: false },
+      '`gh` is not signed in, or cannot reach github.com',
+      'check `gh auth status`',
+    ],
   ] as const) {
     test(`with gh ${what}, the sweep says so once and judges on git alone`, () => {
-      const { gh: canned, rows, branch, status } = fixture(gh)
+      const { gh: canned, rows, status } = fixture(gh)
       const all = rows()
       expect(branch(all, 'merged')?.verdict).toBe('review')
       expect(branch(all, 'open')?.verdict).toBe('review')
-      expect(listed(canned)).toBe(0)
+      expect(calls(canned, 'pr', 'list')).toBe(0)
 
       const res = status()
       expect(res.code).toBe(0)
       expect(res.err).toBe('')
-      const footer = `no pull requests looked up (\`gh\` ${why})`
+      const footer = `${LOCAL_ONLY} Pull requests not looked up: ${why}. Without them, local rows are judged on git alone: ${fix}, or pass --provider none to stop asking.`
       expect(res.out.split(footer)).toHaveLength(2)
-      expect(res.out).toContain(
-        `Local rows are judged on git alone; ${fix} to look up their pull requests.`,
-      )
+      expect(res.out).not.toContain('sign in')
     })
   }
 
-  test('across several checkouts, a missing gh is said once', () => {
+  test('across several checkouts, gh is probed once and a missing gh is said once', () => {
     const { fx } = fixture()
     const other = withRemotes('repo-cleaner-local-prs', { origin: { github: 'acme/lib' } })
     cleanups.push(other.cleanup)
-    const gh = cannedGh([], { installed: false })
-    const res = run(['status', '--no-progress', fx.root, other.root], fx.root, {
-      runners: { git: fx.git, gh },
+    for (const gh of [cannedGh([]), cannedGh([], { installed: false })]) {
+      const res = run(['status', '--no-progress', fx.root, other.root], fx.root, {
+        runners: { git: fx.git, gh },
+      })
+      expect(res.code).toBe(0)
+      expect(res.err).toBe('')
+      expect(calls(gh, '--version')).toBe(1)
+      // `auth status`, then `auth status --hostname github.com` before the
+      // first listing: once each for the sweep, not once per checkout.
+      const listed = calls(gh, 'pr', 'list') > 0
+      expect(calls(gh, 'auth')).toBe(listed ? 2 : 0)
+      if (listed) {
+        expect(res.out).toContain('Pull requests looked up with `gh` for 2 of 2.')
+      } else {
+        expect(res.out.split('is not installed')).toHaveLength(2)
+        expect(res.out).toContain('Pull requests not looked up for 2 of 2: `gh` is not installed.')
+      }
+    }
+  })
+
+  test('auto sends no other host to gh unless gh is signed in to it', () => {
+    // Bitbucket: `gh pr list --repo acme/app` would read github.com's acme/app.
+    const bitbucket = fixture({ signedInHosts: ['github.com'] }, 'git@bitbucket.org:acme/app.git')
+    const swept = bitbucket.swept()
+    expect(swept.repo?.provider).toBeNull()
+    expect(branch(swept.rows, 'open')?.verdict).toBe('review')
+    expect(calls(bitbucket.gh, 'pr', 'list')).toBe(0)
+    expect(bitbucket.status().out).toContain(
+      "Pull requests not looked up: no provider for the default remote's host.",
+    )
+    // Named, the provider is asked whatever the host.
+    bitbucket.rows('--provider', 'github')
+    expect(calls(bitbucket.gh, 'pr', 'list')).toBeGreaterThan(0)
+
+    // A GitHub Enterprise host gh is signed in to is asked, by its own name.
+    const enterprise = fixture(
+      { signedInHosts: ['github.com', 'ghe.example.com'] },
+      'https://ghe.example.com/acme/app.git',
+    )
+    expect(branch(enterprise.rows(), 'merged')?.why).toBe('PR #7 merged')
+    const listing = enterprise.gh.calls.find((c) => c[0] === 'pr' && c[1] === 'list')!
+    expect(listing[listing.indexOf('--repo') + 1]).toBe('ghe.example.com/acme/app')
+  })
+
+  test('a listing that fails is not counted as looked up', () => {
+    const { status } = fixture({ listError: 'HTTP 502' })
+    const res = status()
+    expect(res.out).toContain('note: Listing PRs with `gh pr list` failed')
+    expect(res.out).toContain(
+      `${LOCAL_ONLY} Pull requests not looked up: \`gh pr list\` failed (see the note).`,
+    )
+  })
+
+  test('with no default remote, a named provider is reported too', () => {
+    const fx = withRemotes('repo-cleaner-local-prs', { upstream: {}, fork: {} })
+    cleanups.push(fx.cleanup)
+    sh(fx.root, ['branch', '-q', '--unset-upstream'])
+    const missing = run(['status', '--no-progress', '--provider', 'github'], fx.root, {
+      runners: { git: fx.git, gh: cannedGh([], { installed: false }) },
     })
+    expect(missing.code).toBe(0)
+    expect(missing.out).toContain(
+      `${LOCAL_ONLY} Pull requests not looked up: \`gh\` is not installed.`,
+    )
+    const failed = run(['status', '--no-progress', '--provider', 'github'], fx.root, {
+      runners: { git: fx.git, gh: cannedGh([], { listError: 'HTTP 502' }) },
+    })
+    expect(failed.out).toContain('note: Listing PRs with `gh pr list` failed (HTTP 502)')
+    expect(failed.out).toContain('Pull requests not looked up: `gh pr list` failed (see the note).')
+  })
+
+  test("a plan's row judged on a PR is dropped, with the reason, when clean cannot look it up", () => {
+    const { fx, runners, cli } = fixture()
+    const planFile = join(tempDir(), 'p.json')
+    expect(cli('plan', '-o', planFile).code).toBe(0)
+    const offline = { git: runners.git, gh: cannedGh([], { installed: false }) }
+    const res = run(
+      ['clean', '--plan', planFile, '--yes', '--format', 'json', '--no-progress'],
+      fx.root,
+      { runners: offline },
+    )
     expect(res.code).toBe(0)
-    expect(res.err).toBe('')
-    expect(res.out.split('is not installed')).toHaveLength(2)
+    const { dropped } = JSON.parse(res.out) as { dropped: Receipt['dropped'] }
+    expect(dropped).toContainEqual(
+      expect.objectContaining({
+        row: 'branch:merged',
+        reason: 'needs-pick',
+        detail: expect.stringContaining(
+          'PR #7, which the plan judged it on, could not be looked up again (`gh` is not installed)',
+        ),
+      }),
+    )
+    expect(sh(fx.root, ['branch', '--list', 'merged'])).not.toBe('')
   })
 })
 

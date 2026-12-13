@@ -10,7 +10,8 @@
 import { ansiColors, paint, stripControls } from '@osdlc/ux'
 
 import type { Preview } from './clean.ts'
-import { prsUnchecked } from './prs.ts'
+import { prsFix, prsUnchecked } from './prs.ts'
+import type { ProviderChoice } from './providers/types.ts'
 import type { Dropped, Receipt, Step } from './receipt.ts'
 import {
   KINDS,
@@ -22,6 +23,7 @@ import {
   type Bucket,
   type DuplicateCheckout,
   type Kind,
+  type RepoInfo,
   type RepoSweep,
   type Row,
   type Sweep,
@@ -250,48 +252,64 @@ export function renderTotals(sweep: Sweep, style: Style = PLAIN): string {
 /**
  * The line under a report that left remote branches out, saying what a
  * local sweep did and did not do; '' when it judged remote branches, or no
- * repository has a default remote. A provider CLI that is missing or signed
- * out is said here once for the whole sweep, not once per repository.
+ * repository had a remote or a provider for its local rows. A provider CLI
+ * that is missing or could not sign in is said here once for the whole
+ * sweep, not once per repository.
  */
 export function renderLocalOnly(sweep: Sweep, style: Style = PLAIN): string {
   if (sweep.options.only.includes('remote')) return ''
-  const infos = sweep.repos.flatMap((r) => (r.repo?.remote == null ? [] : [r.repo]))
+  // A repository with a default remote, or with other remotes and a provider
+  // named for its local rows.
+  const infos = sweep.repos.flatMap(({ repo }) =>
+    repo != null && (repo.remote !== null || (repo.provider !== null && repo.allRemotes.length > 0))
+      ? [repo]
+      : [],
+  )
   if (infos.length === 0) return ''
-  const looked = new Set<string>()
-  const missing = new Set<string>()
-  const fixes = new Set<string>()
-  for (const { provider } of infos) {
-    if (provider === null) continue
-    const unchecked = prsUnchecked(provider)
-    if (unchecked?.kind === 'not-installed' || unchecked?.kind === 'not-signed-in') {
-      missing.add(unchecked.why)
-      fixes.add(
-        `${unchecked.kind === 'not-installed' ? 'install' : 'sign in to'} \`${provider.tool}\``,
-      )
-    } else looked.add(`\`${provider.tool}\``)
-  }
-  const tools = [...looked].join(' and ')
-  const why = [...missing].join('; ')
-  const prs =
-    looked.size > 0 && missing.size > 0
-      ? `pull requests looked up with ${tools}, except where ${why}`
-      : looked.size > 0
-        ? `pull requests looked up with ${tools}`
-        : missing.size > 0
-          ? `no pull requests looked up (${why})`
-          : sweep.options.provider === 'none'
-            ? 'no pull requests looked up (--provider none)'
-            : 'no pull requests looked up'
   const fetched = sweep.options.fetch ? '' : 'nothing fetched, '
-  const fix =
-    missing.size > 0
-      ? ` ${looked.size > 0 ? 'Where they were not, local rows are' : 'Local rows are'} judged on git alone; ${[...fixes].join(', ')} to look up their pull requests.`
-      : ''
   return (
     style.muted(
-      `Local only: ${fetched}${prs}, remote branches not checked; --all adds the default remote's branches.${fix}`,
+      `Local only: ${fetched}remote branches not checked; --all adds the default remote's branches. ${lookedUp(infos, sweep.options.provider)}`,
     ) + '\n'
   )
+}
+
+/** What the local rows' pull request lookups came to across `infos`, as a sentence or two. */
+function lookedUp(infos: readonly RepoInfo[], choice: ProviderChoice): string {
+  if (choice === 'none') return 'No pull requests looked up (--provider none).'
+  // One fact per outcome, in the order first met, with how many repositories had it.
+  const facts = new Map<string, { what: string; why: string | null; n: number }>()
+  const tools = new Set<string>()
+  const fixes = new Set<string>()
+  const add = (what: string, why: string | null): void => {
+    const key = `${what}\0${why ?? ''}`
+    const fact = facts.get(key) ?? { what, why, n: 0 }
+    fact.n += 1
+    facts.set(key, fact)
+  }
+  for (const { provider } of infos) {
+    const unchecked = provider === null ? null : prsUnchecked(provider)
+    if (provider === null) add('not looked up', "no provider for the default remote's host")
+    else if (unchecked === null) {
+      tools.add(`\`${provider.tool}\``)
+      add('looked up', null)
+    } else if (unchecked.kind === 'incomplete') add('looked up in part', unchecked.why)
+    else if (unchecked.kind === 'list-failed')
+      add('not looked up', `${unchecked.why} (see the note)`)
+    else {
+      fixes.add(prsFix(unchecked.kind, provider.tool))
+      add('not looked up', unchecked.why)
+    }
+  }
+  const of = (n: number): string => (infos.length > 1 ? ` for ${n} of ${infos.length}` : '')
+  const said = [...facts.values()].map(({ what, why, n }) =>
+    why === null ? `${what} with ${[...tools].join(' and ')}${of(n)}` : `${what}${of(n)}: ${why}`,
+  )
+  const fix =
+    fixes.size > 0
+      ? ` Without them, local rows are judged on git alone: ${[...fixes].join(', ')}, or pass --provider none to stop asking.`
+      : ''
+  return `Pull requests ${said.join('; ')}.${fix}`
 }
 
 const KIND_LABEL: Record<Kind, string> = {

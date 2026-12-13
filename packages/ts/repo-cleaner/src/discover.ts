@@ -154,9 +154,13 @@ export function discoverRepo(
     }
   }
   // With no default remote, the local rows' provider is the one `choice`
-  // names for no host: none for `auto`.
+  // names for no host: none for `auto`. With no remote rows, `auto` asks only
+  // a provider that serves the default remote's host.
+  const localOnly = scoped.length === 0
   const probe = (name: string | null) =>
-    probeProvider(choice, root, forgeTarget(name === null ? null : urlOf(name)), known)
+    probeProvider(choice, root, forgeTarget(name === null ? null : urlOf(name)), known, {
+      localOnly,
+    })
 
   // A short name for the report's header, so a fan-out over long paths stays
   // readable. It also keys duplicate checkouts.
@@ -187,12 +191,16 @@ export function discoverRepo(
 }
 
 /**
- * `all` with each provider's probe asked once per host: it answers whether
- * the CLI is installed and signed in, which does not change from one remote
- * on that host to the next.
+ * `all` with each provider's probe and `signedInTo` asked once per host: they
+ * answer whether the CLI is installed and signed in, which does not change
+ * from one remote on that host to the next. A sweep shares one across its
+ * repositories, so a sweep of many checkouts asks once per host.
  */
-function probedOnce(all: Record<ProviderName, PrProvider>): Record<ProviderName, PrProvider> {
+export function probedOnce(
+  all: Record<ProviderName, PrProvider>,
+): Record<ProviderName, PrProvider> {
   const answers = new Map<string, ReturnType<PrProvider['probe']>>()
+  const served = new Map<string, boolean>()
   const wrap = (p: PrProvider): PrProvider => ({
     ...p,
     probe(root, target) {
@@ -204,6 +212,19 @@ function probedOnce(all: Record<ProviderName, PrProvider>): Record<ProviderName,
       }
       return answer
     },
+    ...(p.signedInTo === undefined
+      ? {}
+      : {
+          signedInTo(root: string, host: string) {
+            const key = `${p.name}\0${host}`
+            let answer = served.get(key)
+            if (answer === undefined) {
+              answer = p.signedInTo!(root, host)
+              served.set(key, answer)
+            }
+            return answer
+          },
+        }),
   })
   return { github: wrap(all.github), gitlab: wrap(all.gitlab) }
 }

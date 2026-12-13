@@ -1847,8 +1847,9 @@ describe('a lookup that fails costs its evidence, not the repository (#653, #655
         ...p,
         missing: 'not signed in',
         gh: cannedGh([], { authenticated: false }),
-        why: '`gh` is not signed in',
-        fix: 'Sign in to `gh`',
+        // `gh auth status` fails offline too, so the words allow for both.
+        why: `\`gh\` is not signed in, or cannot reach ${p.provider === 'auto' ? 'github.com' : 'its host'}`,
+        fix: 'Check `gh auth status`',
       },
     ]),
   )('provider $provider, gh $missing: named as the reason and gates remote deletes', (c) => {

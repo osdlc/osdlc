@@ -15,11 +15,16 @@ import { Git, checkoutRoot } from '@osdlc/typed-git'
 import { Gh } from '@osdlc/typed-gh'
 
 import { HELD_BY_WORKTREE, gatherLocalBranches, gatherRemoteBranches } from './branches.ts'
-import { discoverRepo, resolveRemoteDefaults } from './discover.ts'
+import { discoverRepo, probedOnce, resolveRemoteDefaults } from './discover.ts'
 import type { Annotate } from './hooks.ts'
 import { defaultProcessProbe, type ProcessProbe } from './processes.ts'
-import { lookupPrs, prsUnchecked } from './prs.ts'
-import { providers, type ProviderChoice } from './providers/index.ts'
+import { lookupPrs, prsFix, prsUnchecked } from './prs.ts'
+import {
+  providers,
+  type PrProvider,
+  type ProviderChoice,
+  type ProviderName,
+} from './providers/index.ts'
 import type { ProviderStatus } from './providers/types.ts'
 import { defaultCacheDir, ensureMirror, redactUrl } from './remote-mirror.ts'
 import { sizeOf } from './size.ts'
@@ -197,6 +202,9 @@ export function sweep(targets: readonly string[], opts: SweepOptions = {}): Swee
     )
   }
   const of = resolution.repos.length
+  // One set of providers for the whole sweep, so each host's CLI is probed
+  // once, not once per checkout.
+  const shared = probedOnce(providers({ gh: new Gh(cwd, { runner: opts.gh }), glab: opts.glab }))
   const repos = [
     ...failed,
     ...resolution.repos.map((root, i) =>
@@ -209,6 +217,7 @@ export function sweep(targets: readonly string[], opts: SweepOptions = {}): Swee
         fetch: options.offline ? [] : options.fetch ? 'local' : 'scope',
         branch,
         cwd,
+        providers: shared,
         position: { index: i + 1, of },
       }),
     ),
@@ -227,8 +236,9 @@ export function sweep(targets: readonly string[], opts: SweepOptions = {}): Swee
 /**
  * The repository's note about its pull request lookup, or null when the
  * provider answered or nothing hangs on it. A failed listing is always noted;
- * a CLI that is missing or signed out only when a remote branch could be
- * deleted on its account, which then needs confirm-open-pr.
+ * an incomplete one, or a CLI that is missing or signed out, only when a
+ * remote branch could be deleted on its account, which then needs
+ * confirm-open-pr.
  */
 function providerNote(
   status: ProviderStatus | null,
@@ -248,14 +258,13 @@ function providerNote(
   if (unchecked.kind === 'list-failed') {
     return `Listing ${status.noun}s with \`${status.listing}\` failed (${status.listError}); judged on git evidence alone.${hint}`
   }
+  // The rest matter only to a remote branch: the local rows keep what a
+  // listing read, and their own notes say a lookup was not made.
+  if (!kinds.has('remote')) return null
   if (unchecked.kind === 'incomplete') {
     return `The ${status.noun} listing from \`${status.listing}\` is incomplete (${status.incomplete}), so a remote branch with no ${status.noun} found needs confirm-open-pr to delete.${hint}`
   }
-  if (!kinds.has('remote')) return null
-  const fix =
-    unchecked.kind === 'not-installed'
-      ? `Install \`${status.tool}\``
-      : `Sign in to \`${status.tool}\``
+  const fix = prsFix(unchecked.kind, status.tool).replace(/^./, (c) => c.toUpperCase())
   return `Could not check for open ${status.noun}s: ${unchecked.why}, so deleting a remote branch needs confirm-open-pr. ${fix}, or pass \`--allow confirm-open-pr\` once you have checked.${hint}`
 }
 
@@ -325,6 +334,8 @@ interface RepoSweepOptions extends Runners {
    */
   liveRemoteTips?: boolean | undefined
   branch?: string | undefined
+  /** The providers to ask, shared across a sweep's repositories. Defaults to new ones. */
+  providers?: Record<ProviderName, PrProvider> | undefined
   /** Only the worktree at this path; for {@link inspectWorktree}. */
   worktree?: string | undefined
   cwd: string
@@ -349,7 +360,7 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
   const kinds = new Set<Kind>(opts.only)
   const git = new Git(path, { runner: opts.git })
   const gh = new Gh(path, { runner: opts.gh })
-  const known = providers({ gh, glab: opts.glab })
+  const known = opts.providers ?? providers({ gh, glab: opts.glab })
   const only = opts.branch
   const at = opts.position ?? { index: 1, of: 1 }
   const report = (
@@ -473,9 +484,13 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
             ? { ...status, incomplete: looked.incomplete }
             : status
       answered.set(name, { prs: looked.prs, status: after })
-      // With no remote there is no remote branch to gate and no forge to point
-      // at; the local rows already say the lookup failed.
-      const note = name === '' ? null : providerNote(after, kinds, opts.provider)
+      // With no default remote, the local rows' lookup has no remote branch to
+      // gate: only a listing that failed is worth a note, and not even that
+      // with no remote at all, where it could not have answered.
+      const note =
+        name === '' && repo.allRemotes.length === 0
+          ? null
+          : providerNote(after, name === '' ? new Set<Kind>() : kinds, opts.provider)
       if (note !== null) notes.push(statuses.size > 1 ? `${name}: ${note}` : note)
     }
     const prs = answered.get(repo.remote ?? '')?.prs ?? new Map<string, PRInfo>()

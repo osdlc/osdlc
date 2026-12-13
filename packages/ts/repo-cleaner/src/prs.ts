@@ -31,7 +31,12 @@ export function prsUnchecked(status: ProviderStatus): PrsUnchecked | null {
   if (!status.available)
     return { kind: 'not-installed', why: `\`${status.tool}\` is not installed` }
   if (!status.authenticated) {
-    return { kind: 'not-signed-in', why: `\`${status.tool}\` is not signed in` }
+    // `gh auth status` also fails with no network, and says nothing that tells
+    // the two apart, so the words do not send anyone to sign in again.
+    return {
+      kind: 'not-signed-in',
+      why: `\`${status.tool}\` is not signed in, or cannot reach ${status.host ?? 'its host'}`,
+    }
   }
   if (status.listError !== undefined) {
     return { kind: 'list-failed', why: `\`${status.listing}\` failed` }
@@ -40,6 +45,14 @@ export function prsUnchecked(status: ProviderStatus): PrsUnchecked | null {
     return { kind: 'incomplete', why: `\`${status.listing}\` did not read every ${status.noun}` }
   }
   return null
+}
+
+/**
+ * What a person does about a CLI that is missing or could not sign in, for a
+ * sentence: "install `gh`", "check `gh auth status`".
+ */
+export function prsFix(kind: 'not-installed' | 'not-signed-in', tool: string): string {
+  return kind === 'not-installed' ? `install \`${tool}\`` : `check \`${tool} auth status\``
 }
 
 /** Open outranks merged outranks closed, and a newer PR outranks an older. */

@@ -12,6 +12,12 @@ export const PROVIDER_NAMES = ['github', 'gitlab'] as const
 
 export type ProviderName = (typeof PROVIDER_NAMES)[number]
 
+/** The host each provider serves without being signed in to it by name. */
+export const HOME_HOSTS: Record<ProviderName, string> = {
+  github: 'github.com',
+  gitlab: 'gitlab.com',
+}
+
 /** What a caller may ask for: one provider, none, or the one the remote's host suggests. */
 export const PROVIDER_CHOICES = ['auto', ...PROVIDER_NAMES, 'none'] as const
 
@@ -68,6 +74,14 @@ export interface PrProvider {
   readonly words: ProviderWords
   /** Whether the CLI is installed and signed in for `target`'s host. */
   probe(root: string, target: ForgeTarget): { available: boolean; authenticated: boolean }
+  /**
+   * Whether the CLI is installed and signed in to `host` itself. In a sweep
+   * of local rows only, `auto` asks it before it sends a host other than the
+   * provider's own ({@link HOME_HOSTS}) to this provider: such a host may be
+   * no forge of this kind at all. Without it, {@link probe} for that host
+   * answers.
+   */
+  signedInTo?(root: string, host: string): boolean
   /**
    * The repository's pull requests, fork PRs already dropped, in any order;
    * null, or a throw whose message says why, when the listing failed. A

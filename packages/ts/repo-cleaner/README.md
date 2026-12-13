@@ -122,7 +122,11 @@ inside the checkout. Nothing is fetched, but the default remote's pull
 requests are looked up when its CLI (`gh`, or `glab` for GitLab) is installed
 and signed in: a branch squash-merged on GitHub is `delete` with "PR #7
 merged", and one with an open PR is `keep`. The line under the report says
-what was looked up and what was not.
+what was looked up and what was not. A remote on github.com or gitlab.com is
+asked; any other host only when `gh` or `glab` is signed in to it by that
+name, so a Bitbucket or Gitea remote is not sent to GitHub. Each host's CLI is
+probed once per sweep, and each checkout then costs one listing: two `gh pr
+list` calls and a fork check, a second or two on GitHub.
 
 **"…without asking GitHub."**
 
@@ -134,7 +138,8 @@ No pull request is looked up, and rows are judged on git alone, so a
 squash-merged branch whose patch git cannot match on `main` is `review`. With
 `gh` missing or signed out, a local sweep judges the same way and says so
 once, in the line under the report. `--fetch` fetches the default remote
-first; nothing else does in a local sweep.
+first; nothing else does in a local sweep. `--provider github` asks `gh` for a
+host `auto` passes over, such as an SSH alias (`git@github-work:acme/app.git`).
 
 **"…and on the remote too."**
 
@@ -974,7 +979,7 @@ a failed fetch costs the whole repository.
 | What failed | What you get |
 | --- | --- |
 | `gh pr list` / `glab api` (the PR listing) | Every row is judged on git evidence. Remote branches with no known PR need `--allow confirm-open-pr` to delete. One note on the repository. |
-| `gh` / `glab` not installed or not signed in | The provider is never asked, so this is treated like a failed listing: every row is judged on git evidence, remote branches with no known PR need `--allow confirm-open-pr` to delete, and a note on the repository says why. Pass `--provider none` if the remote has no pull requests, so there is nothing to check. A local sweep, with no remote branch to gate, says it once for the whole sweep, in the line under the report. |
+| `gh` / `glab` not installed, or `auth status` fails (signed out, or no network: `gh` does not tell them apart) | The provider is never asked, so this is treated like a failed listing: every row is judged on git evidence, remote branches with no known PR need `--allow confirm-open-pr` to delete, and a note on the repository says why. Pass `--provider none` if the remote has no pull requests, so there is nothing to check. A local sweep, with no remote branch to gate, says it once for the whole sweep, in the line under the report. |
 | `git ls-remote`, after a fetch that worked | Remote branches are read from the refs that fetch just wrote. A note on the repository and on each remote row. |
 | `git ls-remote`, in `clean`'s re-check of an `--offline` plan | The run is refused before anything runs. The refs on disk are what the re-check is there to replace, and `clean` does not delete on a remote it cannot ask. |
 | `git fetch` | The repository is an error with no rows. Every row would otherwise be judged against an older default branch than the one you asked for. |
@@ -1186,6 +1191,11 @@ was not picked and is no longer `delete` (`needs-pick`), whose evidence moved
 re-check reads only the kinds the selected rows are in, so running a plan of
 local rows does not compare every remote branch again, and it fetches when the
 plan's sweep did, so it judges against the same, current default branch.
+It looks pull requests up again too, with the plan's provider. A row the plan
+judged on a merged pull request is not deleted on git evidence alone: when the
+re-check cannot look the pull request up (`gh` missing, signed out or
+offline), the row is dropped, and its detail says so: `PR #7, which the plan
+judged it on, could not be looked up again (`gh` is not installed)`.
 
 On yes it runs only the steps it showed: spared remote tips first, then
 worktrees, local branches and remote branches, in that order. Branch
@@ -1377,8 +1387,11 @@ one `gh` would pick from the checkout's remotes, which prefers `upstream` over
 `origin`.
 
 `--provider auto` (the default) reads each remote's host, and local rows use
-the default remote's provider, with or without `--remote`: a
-remote that names no host (a local path or `file://`) gets no provider, since
+the default remote's provider, with or without `--remote`. In a sweep with no
+remote rows, a host other than github.com or gitlab.com is asked only when its
+CLI is signed in to that host; if it is not, the host gets no provider: nothing gates a
+local branch, so a host that may be no forge at all is left alone. Otherwise
+`auto` goes by the name: a remote that names no host (a local path or `file://`) gets no provider, since
 it can have no pull requests; a host with `gitlab` in its name is GitLab; any
 other is GitHub, which is what the tool did before providers existed. Name one with `--provider github|gitlab` for a host the
 name does not give away, or `--provider none` to skip pull requests. A plan

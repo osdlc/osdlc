@@ -139,8 +139,7 @@ export function sweptWith(
     fetch: opts.fetch === true,
     offline: opts.offline === true,
     against: opts.against ?? null,
-    // Local rows are judged on the default remote's pull requests too, so a
-    // local sweep asks its provider as well: nothing is fetched for it.
+    // A local sweep asks the default remote's provider too; the lookup fetches nothing.
     provider: opts.provider ?? 'auto',
     branch,
     urls,

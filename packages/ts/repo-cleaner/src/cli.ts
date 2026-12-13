@@ -535,11 +535,6 @@ function styleFor(ctx: CliContext, stream: 'stdout' | 'stderr'): Style {
   return level === 'none' ? PLAIN : TERMINAL_STYLE
 }
 
-/** The note under a text report that left remote branches out, or '' when it did not. */
-function remoteNote(s: Sweep, style: Style): string {
-  return renderLocalOnly(s, style)
-}
-
 type Swept =
   { kind: 'ok'; sweep: Sweep } | { kind: 'nothing'; sweep: Sweep } | { kind: 'exit'; code: number }
 
@@ -617,13 +612,14 @@ function runStatus(
   if (swept.kind === 'exit') return swept.code
   const s = swept.sweep
   if (v.format === 'json') ctx.io.stdout(renderJson(s))
-  else if (v.format === 'summary') ctx.io.stdout(renderSummary(s, style) + remoteNote(s, style))
+  else if (v.format === 'summary')
+    ctx.io.stdout(renderSummary(s, style) + renderLocalOnly(s, style))
   else if (v.format === 'commands') {
     reportNotes(ctx, name, s)
     const commands = renderCommands(s)
     if (commands.length > 0) ctx.io.stdout(commands.join('\n') + '\n')
   } else {
-    ctx.io.stdout(renderText(s, { all: v.allRows, style }) + remoteNote(s, style))
+    ctx.io.stdout(renderText(s, { all: v.allRows, style }) + renderLocalOnly(s, style))
   }
   return swept.kind === 'nothing' ? EXIT_NOTHING_TO_SWEEP : EXIT.ok
 }
@@ -649,7 +645,7 @@ function runPlan(
   reportNotes(ctx, name, swept.sweep)
   const unreadable = reportUnreadable(ctx, name, swept.sweep)
   const style = styleFor(ctx, 'stderr')
-  ctx.io.stderr(renderTotals(swept.sweep, style) + '\n' + remoteNote(swept.sweep, style))
+  ctx.io.stderr(renderTotals(swept.sweep, style) + '\n' + renderLocalOnly(swept.sweep, style))
   if (v.out === '-') {
     ctx.io.stdout(`${JSON.stringify(plan, null, 2)}\n`)
   } else {

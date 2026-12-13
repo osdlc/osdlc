@@ -8,12 +8,13 @@ import type { Gh } from '@osdlc/typed-gh'
 
 import { githubProvider } from './github.ts'
 import { gitlabProvider } from './gitlab.ts'
-import type {
-  ForgeTarget,
-  PrProvider,
-  ProviderChoice,
-  ProviderName,
-  ProviderStatus,
+import {
+  HOME_HOSTS,
+  type ForgeTarget,
+  type PrProvider,
+  type ProviderChoice,
+  type ProviderName,
+  type ProviderStatus,
 } from './types.ts'
 
 export { githubProvider, OPEN_PR_LIMIT, PR_LIMIT } from './github.ts'
@@ -68,15 +69,36 @@ export function chooseProvider(choice: ProviderChoice, target: ForgeTarget): Pro
   return target.host.includes('gitlab') ? 'gitlab' : 'github'
 }
 
-/** The chosen provider for a repository, probed; null for none. */
+/**
+ * The chosen provider for a repository, probed; null for none.
+ *
+ * With `localOnly` (a sweep with no remote rows), `auto` asks a provider
+ * about a host other than its own ({@link HOME_HOSTS}) only when its CLI is
+ * signed in to that host: otherwise the host may be Bitbucket, Gitea or any
+ * other server, and `gh` would list a same-named repository on github.com.
+ * Such a host then gets no provider, as a local path does. With remote rows,
+ * `auto` keeps choosing by name, and a provider that cannot answer gates the
+ * remote deletes instead.
+ */
 export function probeProvider(
   choice: ProviderChoice,
   root: string,
   target: ForgeTarget,
   all: Record<ProviderName, PrProvider>,
+  opts: { localOnly?: boolean | undefined } = {},
 ): ProviderStatus | null {
   const name = chooseProvider(choice, target)
   if (name === null) return null
   const provider = all[name]
-  return { name, ...provider.words, ...target, ...provider.probe(root, target) }
+  const words = { name, ...provider.words, ...target }
+  if (choice === 'auto' && opts.localOnly === true && target.host !== HOME_HOSTS[name]) {
+    let served: boolean
+    if (provider.signedInTo !== undefined) served = provider.signedInTo(root, target.host!)
+    else {
+      const probed = provider.probe(root, target)
+      served = probed.available && probed.authenticated
+    }
+    return served ? { ...words, available: true, authenticated: true } : null
+  }
+  return { ...words, ...provider.probe(root, target) }
 }
