@@ -48,8 +48,9 @@ describe.skipIf(!support.supported)('this machine', () => {
   const children: ChildProcess[] = []
 
   // The kernel hides the environment of a program that ships with macOS only while System
-  // Integrity Protection is on, as it is on a Mac nobody has changed.
-  const sipOn = /enabled/.test(execFileSync('csrutil', ['status'], { encoding: 'utf8' }))
+  // Integrity Protection is on, as it is on a Mac nobody has changed. Asked in `beforeAll`:
+  // this block's body also runs where the tests are skipped, and `csrutil` is macOS only.
+  let sipOn = true
   const hidden = <T>(env: T): T | null => (sipOn ? null : env)
 
   async function start(
@@ -67,6 +68,7 @@ describe.skipIf(!support.supported)('this machine', () => {
   }
 
   beforeAll(() => {
+    sipOn = /enabled/.test(execFileSync('csrutil', ['status'], { encoding: 'utf8' }))
     dir = realpathSync(mkdtempSync(join(tmpdir(), 'macos procargs é ')))
   })
 
