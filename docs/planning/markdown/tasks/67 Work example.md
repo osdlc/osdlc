@@ -13,6 +13,6 @@ Task 53 covers this task. This plan's own corpus shows the beeline's end state i
 from npm, so no separate `examples/work/` is needed. The record stays so that links to it still
 resolve. It is not on the critical path, and nothing waits on it. Close it when 53 is done.
 
-The example it described: `examples/work/`, a project corpus shaped like a work repo's
-`docs/planning/`, that extends the sdlc profile, references the starter corpus and cites `P-0002`,
-with a case where a stale `_references/` copy must fail.
+The example it described was `examples/work/`, a project corpus shaped like a work repo's
+`docs/planning/`. It extends the sdlc profile, references the starter corpus and cites `P-0002`. It
+has a case where a stale `_references/` copy must fail.
