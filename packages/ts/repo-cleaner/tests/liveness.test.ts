@@ -34,6 +34,7 @@ import {
   ARGS_MAX,
   defaultProcessProbe,
   describeHolder,
+  isIdleHolder,
   isIdleShell,
   isVagueCommand,
   startMs,
@@ -544,8 +545,39 @@ function fakePs(table: Record<number, string>): CommandRunner & { calls: string[
   })
 }
 
-/** A `ps -A -ww -o pid=,ppid=,args=` where nothing has children. */
-const noChildren = canned(() => ({ stdout: '    1     0 /sbin/launchd\n' }))
+/**
+ * A `ps` that prints `table` for the whole table (`-A`), and for a list of
+ * pids on macOS (`-o pid=,tty=,comm=`) each one's program from `programs`.
+ */
+function fakeTable(
+  table: string,
+  programs: Record<number, string> = {},
+): CommandRunner & { calls: string[][] } {
+  return canned((argv) => {
+    if (argv.includes('-A')) return { stdout: table }
+    const pids = (argv[argv.length - 1] ?? '').split(',').map(Number)
+    return {
+      stdout: pids
+        .flatMap((pid) => (pid in programs ? [`${pid} ?? ${programs[pid]}`] : []))
+        .join('\n'),
+    }
+  })
+}
+
+/** The holders of LSOF_MACOS and LSOF_LINUX, none with a child. */
+const noChildren = fakeTable(
+  [
+    '    1     0 /sbin/launchd',
+    ' 2001     1 zsh',
+    ' 2002     1 node',
+    ' 2003     1 node',
+    ' 3001     1 bash',
+    ' 3002     1 claude',
+    ' 3003     1 vim',
+    ' 3004     1 node',
+    '',
+  ].join('\n'),
+)
 
 // Output of `ps -o lstart= -p N`. macOS pads nothing; procps on Linux pads a
 // one-digit day with a space and ends the line with a newline.
@@ -816,8 +848,8 @@ describe('default probe: lsof', () => {
     const lsof = canned(() => ({ stdout: LSOF_MACOS }))
     const probe = defaultProcessProbe({ lsof, ps: noChildren })
     expect(probe.holders('/private/var/folders/ab/T/work/wt-a')).toEqual([
-      { pid: 2001, command: 'zsh', hasChildren: false },
-      { pid: 2002, command: 'node', hasChildren: false },
+      { pid: 2001, command: 'zsh', args: 'zsh', hasChildren: false },
+      { pid: 2002, command: 'node', args: 'node', hasChildren: false },
     ])
     expect(lsof.calls[0]).toEqual(['-n', '-P', '-a', '-d', 'cwd', '-Fpcn'])
   })
@@ -828,9 +860,9 @@ describe('default probe: lsof', () => {
       ps: noChildren,
     })
     expect(probe.holders('/home/u/work/wt-a')).toEqual([
-      { pid: 3001, command: 'bash', hasChildren: false },
-      { pid: 3002, command: 'claude', hasChildren: false },
-      { pid: 3003, command: 'vim', hasChildren: false },
+      { pid: 3001, command: 'bash', args: 'bash', hasChildren: false },
+      { pid: 3002, command: 'claude', args: 'claude', hasChildren: false },
+      { pid: 3003, command: 'vim', args: 'vim', hasChildren: false },
     ])
   })
 
@@ -885,6 +917,18 @@ describe('default probe: lsof', () => {
     expect(lsof.calls).toHaveLength(2)
   })
 
+  test('ps runs only once a path has holders, and once per lsof read', () => {
+    const ps = fakeTable('    1     0 /sbin/launchd\n 3001     1 bash\n', {})
+    const probe = defaultProcessProbe({ lsof: canned(() => ({ stdout: LSOF_LINUX })), ps })
+    expect(probe.holders('/home/u/work/wt-b')).toEqual([])
+    expect(ps.calls).toEqual([])
+    probe.holders('/home/u/work/wt-a')
+    probe.holders('/home/u/work/wt-a/src')
+    expect(ps.calls.filter((argv) => argv.includes('-A'))).toHaveLength(1)
+    probe.holders('/home/u/work/wt-a', { fresh: true })
+    expect(ps.calls.filter((argv) => argv.includes('-A'))).toHaveLength(2)
+  })
+
   test('lsof exiting 1 with no listing is an error, not an empty table', () => {
     const lsof = canned(() => ({ exitCode: 1, stdout: '', stderr: 'lsof: permission denied' }))
     expect(() => defaultProcessProbe({ lsof }).holders('/x')).toThrow('lsof failed')
@@ -893,29 +937,48 @@ describe('default probe: lsof', () => {
   test('a shell with a child process is marked as having children', () => {
     const lsof = canned(() => ({ stdout: LSOF_LINUX }))
     // pid 3001 (bash) is the parent of 4000.
-    const ps = canned(() => ({
-      stdout: '  1 0 /sbin/launchd\n3001 1 bash\n4000 3001 sleep 60\n',
-    }))
+    const ps = fakeTable('  1 0 /sbin/launchd\n3001 1 bash\n3002 1 claude\n4000 3001 sleep 60\n')
     expect(defaultProcessProbe({ lsof, ps }).holders('/home/u/work/wt-a')).toEqual([
       { pid: 3001, command: 'bash', args: 'bash', hasChildren: true },
-      { pid: 3002, command: 'claude', hasChildren: false },
-      { pid: 3003, command: 'vim', hasChildren: false },
+      { pid: 3002, command: 'claude', args: 'claude', hasChildren: false },
+      // Gone from the table by the time `ps` ran: its children are unknown.
+      { pid: 3003, command: 'vim' },
     ])
-    // One `ps` for the whole table: every process with its parent and command line.
-    expect(ps.calls).toEqual([['-A', '-ww', '-o', 'pid=,ppid=,args=']])
+    // One `ps` for the whole table.
+    expect(ps.calls[0]).toEqual(['-A', '-ww', '-o', 'pid=,ppid=,args='])
+  })
+
+  test('a shell the table does not list has unknown children, so it is not idle', () => {
+    const lsof = canned(() => ({ stdout: LSOF_LINUX }))
+    const ps = fakeTable('  1 0 /sbin/launchd\n3002 1 claude\n')
+    const [bash] = defaultProcessProbe({ lsof, ps }).holders('/home/u/work/wt-a')
+    expect(bash).toEqual({ pid: 3001, command: 'bash' })
+    expect(isIdleHolder(bash!)).toBe(false)
+  })
+
+  test.each([
+    ['prints nothing', { stdout: '' }],
+    ['prints lines not in the format', { stdout: 'PID PPID COMMAND\nnonsense\n' }],
+  ])('a ps that exits 0 but %s is an unreadable table, not an empty one', (_name, r) => {
+    const lsof = canned(() => ({ stdout: LSOF_LINUX }))
+    const ps = canned(() => r)
+    expect(() => defaultProcessProbe({ lsof, ps }).holders('/home/u/work/wt-a')).toThrow(
+      'ps failed (exit 0): no process listed',
+    )
   })
 
   test('Linux: the table is read in the procps shape, with the terminal column', () => {
     const lsof = canned(() => ({ stdout: LSOF_LINUX }))
-    const ps = canned(() => ({
-      stdout: [
+    const ps = fakeTable(
+      [
         '    1     0 ?        /sbin/init',
         '  700     1 ?        tmux: server (/tmp/tmux-1000/default)',
         ' 3001   700 pts/3    -bash',
         ' 3002  3001 pts/3    /usr/bin/node /home/u/.local/bin/claude --resume',
+        ' 3003     1 ?        vim',
         '',
       ].join('\n'),
-    }))
+    )
     const probe = defaultProcessProbe({ lsof, ps, platform: 'linux' })
     expect(probe.holders('/home/u/work/wt-a')).toEqual([
       { pid: 3001, command: 'bash', args: '-bash', app: 'tmux', hasChildren: true },
@@ -926,15 +989,22 @@ describe('default probe: lsof', () => {
         app: 'tmux',
         hasChildren: false,
       },
-      { pid: 3003, command: 'vim', hasChildren: false },
+      { pid: 3003, command: 'vim', args: 'vim', hasChildren: false },
     ])
+    // On Linux the program is the first word: no second `ps` for paths.
     expect(ps.calls).toEqual([['-A', '-ww', '-o', 'pid=,ppid=,tty=,args=']])
   })
 
-  test('a shell holder with an unreadable process tree is an error', () => {
+  test('a shell holder with an unreadable process tree is an error that says why', () => {
     const lsof = canned(() => ({ stdout: LSOF_LINUX }))
     const ps = canned(() => ({ exitCode: 1, stderr: 'ps: nope' }))
-    expect(() => defaultProcessProbe({ lsof, ps }).holders('/x')).toThrow('ps failed')
+    expect(() => defaultProcessProbe({ lsof, ps }).holders('/home/u/work/wt-a')).toThrow(
+      'ps failed (exit 1): ps: nope',
+    )
+    const missing = canned(() => ({ neverExited: true, reason: 'spawn', error: 'spawn ps ENOENT' }))
+    expect(() => defaultProcessProbe({ lsof, ps: missing }).holders('/home/u/work/wt-a')).toThrow(
+      'ps did not run: spawn ps ENOENT',
+    )
   })
 
   test('an lsof that cannot run is an error, not an empty answer', () => {
@@ -969,10 +1039,22 @@ describe('naming a holder', () => {
     '',
   ].join('\n')
 
+  // `ps -o comm=` on macOS: each program's path whole, spaces and all.
+  const PROGRAMS: Record<number, string> = {
+    600: '/Applications/iTerm.app/Contents/MacOS/iTerm2',
+    601: '/usr/bin/login',
+    2001: '-zsh',
+    2002: 'claude',
+    2003: 'node',
+    900: '/Applications/Visual Studio Code.app/Contents/MacOS/Electron',
+    2004: '/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)',
+    2005: 'vim',
+  }
+
   test('each holder carries its command line and the app it runs in', () => {
     const probe = defaultProcessProbe({
       lsof: canned(() => ({ stdout: LSOF })),
-      ps: canned(() => ({ stdout: PS })),
+      ps: fakeTable(PS, PROGRAMS),
     })
     const holders = probe.holders('/work/wt-a')
     expect(holders.map((h) => [h.pid, h.args, h.app])).toEqual([
@@ -1012,7 +1094,7 @@ describe('naming a holder', () => {
         '',
       ].join('\n'),
     }))
-    const probe = defaultProcessProbe({ lsof, ps: canned(() => ({ stdout: PS })) })
+    const probe = defaultProcessProbe({ lsof, ps: fakeTable(PS, PROGRAMS) })
     const item = worktreeItem(fx, probe)
     expect(item.blockers).toEqual(['live-process'])
     expect(item.notes[0]).toBe(
@@ -1036,9 +1118,7 @@ describe('naming a holder', () => {
     const lsof = canned(() => ({ stdout: ['p2002', 'c2.1.337', `n${fx.worktree}`, ''].join('\n') }))
     const ps = canned(() => ({ exitCode: 1, stderr: 'ps: not permitted' }))
     const item = worktreeItem(fx, defaultProcessProbe({ lsof, ps }))
-    expect(item.evidence.liveProcesses).toEqual([
-      { pid: 2002, command: '2.1.337', hasChildren: false },
-    ])
+    expect(item.evidence.liveProcesses).toEqual([{ pid: 2002, command: '2.1.337' }])
     expect(item.notes[0]).toContain('Running in the worktree: 2.1.337 (pid 2002);')
   })
 
@@ -1060,6 +1140,32 @@ describe('naming a holder', () => {
     }
   })
 
+  test('without the program paths, an app is read from the first word alone', () => {
+    // `ps -o comm=` gave nothing: a path that holds a space is not read past it.
+    const probe = defaultProcessProbe({ lsof: canned(() => ({ stdout: LSOF })), ps: fakeTable(PS) })
+    expect(probe.holders('/work/wt-a').map((h) => [h.pid, h.app])).toEqual([
+      [2001, 'iTerm'],
+      [2002, 'iTerm'],
+      [2003, 'iTerm'],
+      [2004, undefined],
+      [2005, undefined],
+    ])
+  })
+
+  test('a long command line is cut whole characters at a time, and controls become ?', () => {
+    const fx = '/work/wt-a'
+    // The emoji is two UTF-16 units across the cut.
+    const long = `node ${'x'.repeat(ARGS_MAX - 7)}😀 tail`
+    const ps = fakeTable(` 1 0 /sbin/launchd\n 7 1 ${long}\n 8 1 node a\u001b[31mb\u202ec\n`)
+    const lsof = canned(() => ({
+      stdout: ['p7', 'cnode', `n${fx}`, 'p8', 'cnode', `n${fx}`, ''].join('\n'),
+    }))
+    const [cut, controls] = defaultProcessProbe({ lsof, ps }).holders(fx)
+    expect(cut!.args).toBe(`node ${'x'.repeat(ARGS_MAX - 7)}😀…`)
+    expect([...cut!.args!]).toHaveLength(ARGS_MAX)
+    expect(controls!.args).toBe('node a?[31mb?c')
+  })
+
   test('a specific name is kept even when the command line was read', () => {
     expect(describeHolder({ pid: 5, command: 'vim', args: 'vim notes.md', app: 'kitty' })).toBe(
       'vim (pid 5, in kitty)',
@@ -1076,14 +1182,52 @@ describe('naming a holder', () => {
         { pid: 12, ppid: 11, command: 'node x.js' },
         { pid: 20, ppid: 21, command: 'a' },
         { pid: 21, ppid: 20, command: 'b' },
-        { pid: 30, ppid: 1, command: 'tmux new -s work' },
+        { pid: 30, ppid: 1, command: 'node y.js' },
+        { pid: 40, ppid: 1, command: 'SCREEN -S work' },
+        { pid: 41, ppid: 40, command: 'bash' },
       ].map((r) => [r.pid, r]),
     )
     expect(appOf(12, rows)).toBe('tmux')
     expect(appOf(20, rows)).toBeUndefined()
     expect(appOf(99, rows)).toBeUndefined()
-    // A terminal's own process is not "in" itself; launchd at pid 1 is no app.
+    // The walk stops before pid 1, though pid 1 here is an app.
     expect(appOf(30, rows)).toBeUndefined()
+    // GNU screen names its server `SCREEN`.
+    expect(appOf(41, rows)).toBe('screen')
+  })
+
+  test('only the program path names an app, not an argument that holds a bundle path', () => {
+    const rows = new Map(
+      [
+        { pid: 10, ppid: 1, command: '/Applications/iTerm.app/Contents/MacOS/iTerm2' },
+        { pid: 11, ppid: 10, command: '/bin/zsh /Applications/Foo.app/Contents/Resources/run.sh' },
+        { pid: 12, ppid: 11, command: 'node x.js' },
+      ].map((r) => [r.pid, r]),
+    )
+    expect(appOf(11, rows)).toBe('iTerm')
+    expect(appOf(12, rows)).toBe('iTerm')
+    // Even where the program path is known whole.
+    expect(appOf(12, rows, new Map([[11, '/bin/zsh']]))).toBe('iTerm')
+  })
+
+  test("an app's own program is not in it; a helper in its bundle is", () => {
+    const rows = new Map(
+      [
+        { pid: 10, ppid: 1, command: '/Applications/Cursor.app/Contents/MacOS/Cursor' },
+        {
+          pid: 11,
+          ppid: 10,
+          command:
+            '/Applications/Cursor.app/Contents/Frameworks/Cursor Helper.app/Contents/MacOS/Cursor Helper',
+        },
+        { pid: 20, ppid: 1, command: 'kitty' },
+        { pid: 21, ppid: 20, command: 'kitty +kitten ssh' },
+      ].map((r) => [r.pid, r]),
+    )
+    const programs = new Map([[11, rows.get(11)!.command]])
+    expect(appOf(10, rows, programs)).toBeUndefined()
+    expect(appOf(11, rows, programs)).toBe('Cursor')
+    expect(appOf(21, rows)).toBeUndefined()
   })
 })
 

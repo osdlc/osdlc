@@ -918,9 +918,11 @@ reason, so a free-form reason such as `keep, build running` always blocks.
   `pid`, its `command` (the name `lsof` reports, cut to 15 characters on
   macOS), and where they could be read its `args`, the command line cut to
   120 characters, and its `app`, the app or terminal it runs in. The app is
-  the process's own macOS app bundle, else the nearest process up its parent
-  chain that is an app bundle or a terminal or multiplexer such as `tmux` or
-  `kitty`. The note names a process by `args` when its name says little by
+  the macOS app bundle that holds the process's program, unless the program
+  is the app's own; else the nearest process up its parent chain whose
+  program is an app bundle or a terminal or multiplexer such as `tmux` or
+  `kitty`. Only the program's path counts, not an argument that names a
+  bundle. The note names a process by `args` when its name says little by
   itself (a version string, an interpreter such as `node` or `python3`, or a
   shell), and adds the app:
 
@@ -929,14 +931,19 @@ reason, so a free-form reason such as `keep, build running` always blocks.
   ```
 
   Where the process table cannot be read, a process is named by `command`
-  alone, as `2.1.337 (pid 58265)`.
+  alone, as `2.1.337 (pid 58265)`. A shell the table does not list has
+  unknown children, so it counts as a live process, and a shell in a
+  worktree whose table cannot be read at all, or lists no process, holds the
+  worktree back as `process-probe-failed` with what `ps` said.
 
 Both questions go to a `ProcessProbe` (`alive(pid, startedAt?)` and
 `holders(path, { fresh? })`), passed as `probe` in the options of `sweep`,
 `check` and `run`. The default, `defaultProcessProbe()`, runs
-`ps -o lstart=`, `ps -A -ww -o pid=,ppid=,args=` (through
-[`@osdlc/process-table`](../process-table/README.md)) and `lsof -d cwd`
-through `@osdlc/command-seam`, and needs `ps` and `lsof` on `PATH`. `alive` first asks
+`ps -o lstart=`, `lsof -d cwd`, and, once a directory has a process in it,
+`ps -A -ww -o pid=,ppid=,args=` (through
+[`@osdlc/process-table`](../process-table/README.md); on macOS also
+`ps -o comm=` for the program paths of those processes and their parents),
+all through `@osdlc/command-seam`, and needs `ps` and `lsof` on `PATH`. `alive` first asks
 `process.kill(pid, 0)`, so a gone pid costs no `ps`, and runs `ps` under
 `TZ=UTC` and `LC_ALL=C` so the start time is one instant (a DST fall-back
 cannot shift it). It reads the
