@@ -79,4 +79,11 @@ export interface PrProvider {
    *   checks the head again, so a provider that cannot narrow may list all.
    */
   listPrs(root: string, target: ForgeTarget, branch?: string): PRInfo[] | PrListing | null
+  /**
+   * The repository's pull requests whose commits include `sha`, fork PRs
+   * already dropped, in any order. A commit the forge does not have has none.
+   * Null, or a throw whose message says why, when the lookup failed. Optional:
+   * without it, rows find their PR by branch name only.
+   */
+  prsForCommit?(root: string, target: ForgeTarget, sha: string): PRInfo[] | null
 }

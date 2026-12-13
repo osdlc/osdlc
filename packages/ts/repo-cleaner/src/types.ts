@@ -126,6 +126,11 @@ export interface PRInfo {
 export type PrEvidence = Omit<PRInfo, 'headRef'> & {
   /** For a merged PR: `exact-head` when it proves the tip landed, otherwise the gap. */
   proof?: 'exact-head' | PrEvidenceGap
+  /**
+   * How the PR was found: by the row's branch name, by its upstream's name
+   * (a branch pushed under another name), or by its tip commit.
+   */
+  foundBy?: 'name' | 'upstream' | 'commit'
 }
 
 /** Evidence every kind of row records about whether its work landed. */

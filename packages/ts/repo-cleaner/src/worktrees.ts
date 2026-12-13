@@ -14,6 +14,7 @@ import { nodeGuard } from '@osdlc/path-guard/node'
 import type { Git } from '@osdlc/typed-git'
 
 import { gapSentence, mergedFact, recordPr } from './branches.ts'
+import { foundSentence, type FoundPr, type PrFinder } from './prs.ts'
 import {
   confirmationNote,
   judgeLanding,
@@ -45,7 +46,6 @@ import {
   risksFor,
   type Blocker,
   type BranchUse,
-  type PRInfo,
   type RepoInfo,
   type RowFields,
   type WorktreeEvidence,
@@ -308,7 +308,7 @@ function readBlockers(opts: {
  */
 export function gatherWorktrees(
   repo: RepoInfo,
-  prs: Map<string, PRInfo>,
+  prs: PrFinder,
   cwd: string,
   git: Git,
   only: { branch?: string | undefined; path?: string | undefined },
@@ -370,7 +370,19 @@ export function gatherWorktrees(
   return [items, new Set(pathsByBranch.keys())]
 }
 
-function classifyWorktree(opts: {
+/**
+ * A worktree, judged. When nothing settled it, not even a PR found by its
+ * branch's name or upstream, the PR that holds its HEAD commit is asked for,
+ * and the worktree is judged again with it.
+ */
+function classifyWorktree(opts: Parameters<typeof judgeWorktree>[0]): WorktreeRow {
+  const row = judgeWorktree(opts)
+  if (row.verdict !== 'review' || row.evidence.pr !== undefined || opts.head === null) return row
+  const found = opts.prs.byCommit(opts.head)
+  return found === undefined ? row : judgeWorktree({ ...opts, found })
+}
+
+function judgeWorktree(opts: {
   path: string
   branch: string
   /** The worktree's HEAD commit; null when git reported none. */
@@ -383,7 +395,9 @@ function classifyWorktree(opts: {
   /** Other worktrees with the same branch checked out. */
   otherWorktrees: string[]
   repo: RepoInfo
-  prs: Map<string, PRInfo>
+  prs: PrFinder
+  /** The PR found by HEAD's commit, after a first pass left the row for review. */
+  found?: FoundPr | undefined
   cwd: string
   git: Git
   /** Answers lock-owner and working-directory questions. One per sweep: it caches the process table. */
@@ -402,8 +416,18 @@ function classifyWorktree(opts: {
     detached: isDetached,
     primary: isPrimary,
   }
+  const found = opts.found ?? (branch ? prs.byBranch(branch) : undefined)
+  const foundNote = foundSentence(found)
   const row = (r: RowFields<WorktreeRow>): WorktreeRow =>
-    makeRow<WorktreeRow>({ kind: 'worktree', name: path, evidence, ...r })
+    makeRow<WorktreeRow>({
+      kind: 'worktree',
+      name: path,
+      evidence,
+      ...r,
+      ...(foundNote === null || evidence.pr === undefined
+        ? {}
+        : { notes: [...(r.notes ?? []), foundNote] }),
+    })
   const pinned = (why: string): WorktreeRow => row({ verdict: 'keep', action: null, why })
 
   if (isPrimary) return pinned('primary worktree (repo root)')
@@ -475,8 +499,8 @@ function classifyWorktree(opts: {
   const branchExists = !!branch && git.at(repo.root).resolveRef(branch) !== null
   evidence.branchExists = branchExists
 
-  const pr = branch ? prs.get(branch) : undefined
-  const { landed, gap } = recordPr(evidence, pr, head ?? '', against)
+  const pr = found?.pr
+  const { landed, gap } = recordPr(evidence, pr, head ?? '', against, found?.foundBy)
   if (unpushed.length > 0) evidence.uniqueCommits = unpushed.length
   // A merged PR at HEAD lands every commit, even ones the fallback
   // `compareAgainst` (a squash merge, a deleted upstream) counts as ahead.

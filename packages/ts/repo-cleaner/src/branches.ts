@@ -40,7 +40,7 @@ import {
   type Risk,
   type RowFields,
 } from './types.ts'
-import { prsUnchecked } from './prs.ts'
+import { foundSentence, prsUnchecked, type FoundPr, type PrFinder, type PrFoundBy } from './prs.ts'
 import type { ProviderStatus } from './providers/types.ts'
 import { errorText } from './util.ts'
 
@@ -71,10 +71,11 @@ export function recordPr(
   pr: PRInfo | undefined,
   tip: string,
   against: LandedAgainst,
+  foundBy: PrFoundBy = 'name',
 ): { landed: boolean; gap: PrEvidenceGap | null } {
   if (pr === undefined) return { landed: false, gap: null }
   const { headRef: _, ...rest } = pr
-  const out: PrEvidence = rest
+  const out: PrEvidence = { ...rest, foundBy }
   evidence.pr = out
   if (pr.state !== 'MERGED') return { landed: false, gap: null }
   const verdict = prCapturesTip(pr, tip, against)
@@ -162,7 +163,7 @@ export function remoteDeleteCommand(remote: string, name: string, sha: string): 
 
 export function gatherLocalBranches(
   repo: RepoInfo,
-  prs: Map<string, PRInfo>,
+  prs: PrFinder,
   worktreeBranches: ReadonlySet<string>,
   git: Git,
   only?: string,
@@ -199,18 +200,34 @@ export function gatherLocalBranches(
   return items
 }
 
-function classifyLocalBranch(opts: {
+/**
+ * A local branch, judged. When nothing settled it, not even a PR found by
+ * name or upstream, the PR that holds its tip commit is asked for, and the
+ * branch is judged again with it.
+ */
+function classifyLocalBranch(opts: Parameters<typeof judgeLocalBranch>[0]): BranchRow {
+  const row = judgeLocalBranch(opts)
+  if (row.verdict !== 'review' || row.evidence.pr !== undefined) return row
+  const found = opts.prs.byCommit(opts.sha)
+  return found === undefined ? row : judgeLocalBranch({ ...opts, found })
+}
+
+function judgeLocalBranch(opts: {
   name: string
   upstream: string
   track: string
   lastCommit: string
   sha: string
   repo: RepoInfo
-  prs: Map<string, PRInfo>
+  prs: PrFinder
   worktreeBranches: ReadonlySet<string>
   git: Git
+  /** The PR found by the tip commit, after a first pass left the row for review. */
+  found?: FoundPr | undefined
 }): BranchRow {
   const { name, upstream, track, lastCommit, sha, repo, prs, worktreeBranches, git } = opts
+  const found = opts.found ?? prs.byBranch(name)
+  const foundNote = foundSentence(found)
   const evidence: BranchEvidence = {
     branch: name,
     upstream: upstream || null,
@@ -219,7 +236,15 @@ function classifyLocalBranch(opts: {
     sha,
   }
   const row = (r: RowFields<BranchRow>): BranchRow =>
-    makeRow<BranchRow>({ kind: 'branch', name, evidence, ...r })
+    makeRow<BranchRow>({
+      kind: 'branch',
+      name,
+      evidence,
+      ...r,
+      ...(foundNote === null || evidence.pr === undefined
+        ? {}
+        : { notes: [...(r.notes ?? []), foundNote] }),
+    })
   const pinned = (why: string): BranchRow => row({ verdict: 'keep', action: null, why })
 
   if (name === repo.mainBranch) return pinned('default branch')
@@ -236,8 +261,8 @@ function classifyLocalBranch(opts: {
     // Never deletable here, but still counted as merged or not: by ancestry or
     // an exact-head merged PR, without the patch checks a deletable row gets.
     // `soft`: a missing default ref reads as not merged.
-    const pr = prs.get(name)
-    const { landed } = recordPr(evidence, pr, sha, against)
+    const pr = found?.pr
+    const { landed } = recordPr(evidence, pr, sha, against, found?.foundBy)
     evidence.landedAgainst = compareRef
     evidence.merged = mergedFact({
       landed,
@@ -255,8 +280,8 @@ function classifyLocalBranch(opts: {
   evidence.ancestorOfRemoteMain = ancestor
   const isAncestor = ancestor === true
 
-  const pr = prs.get(name)
-  const { landed, gap } = recordPr(evidence, pr, sha, against)
+  const pr = found?.pr
+  const { landed, gap } = recordPr(evidence, pr, sha, against, found?.foundBy)
   // Rebase merges, cherry-picks and squash merges leave the tip off the default
   // branch; the patches say whether the work is there anyway.
   const patch: Landing | null = landed || isAncestor ? null : judgeLanding(onto, sha, pr, gap, git)

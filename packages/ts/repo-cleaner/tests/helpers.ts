@@ -61,7 +61,10 @@ export interface CannedPr {
  * fork. `byRepo` and `forks` answer per repository, keyed `owner/name`: a
  * `pr list --repo <owner/name>` lists `byRepo`'s rows for it, and `api
  * repos/<owner/name>` reports `forks`' parent for it; a repository in neither
- * falls back to `prs` and `fork`. `calls` records every argv.
+ * falls back to `prs` and `fork`. `api repos/<owner/name>/commits/<sha>/pulls`
+ * answers `commits[sha]` as REST pull requests (none by default; a
+ * cross-repository one with its head in `someone/fork`), or fails with
+ * `commitError`. `calls` records every argv.
  */
 export function cannedGh(
   prs: CannedPr[],
@@ -80,6 +83,10 @@ export function cannedGh(
     byRepo?: Record<string, CannedPr[]>
     /** `api repos/<owner/name>` reports this parent instead of `fork`. */
     forks?: Record<string, string>
+    /** `api …/commits/<sha>/pulls` answers these PRs for `sha`. */
+    commits?: Record<string, CannedPr[]>
+    /** `api …/commits/<sha>/pulls` fails with this message. */
+    commitError?: string
   } = {},
 ): CommandRunner & { calls: string[][] } {
   const calls: string[][] = []
@@ -121,6 +128,18 @@ export function cannedGh(
         return ok(JSON.stringify(wanted.slice(0, limit)))
       }
       if (argv[0] === 'api') {
+        const pulls = argv.find((a) => /^repos\/.+\/commits\/[0-9a-f]+\/pulls/.test(a))
+        if (pulls !== undefined) {
+          if (opts.commitError !== undefined) {
+            return {
+              exitCode: 1,
+              stdout: JSON.stringify({ message: opts.commitError }),
+              stderr: '',
+            }
+          }
+          const sha = /\/commits\/([0-9a-f]+)\/pulls/.exec(pulls)![1]!
+          return ok(JSON.stringify(shape(opts.commits?.[sha] ?? []).map(restShape)))
+        }
         if (opts.apiFails === true) return fail('HTTP 403: rate limit')
         if (opts.forkWithoutParent === true) return ok('{"fork":true}')
         const endpoint = argv.find((a) => a.startsWith('repos/'))
@@ -133,6 +152,26 @@ export function cannedGh(
       }
       return { exitCode: 1, stdout: '', stderr: 'not canned' }
     },
+  }
+}
+
+/** A canned PR as GitHub's REST API spells it. */
+function restShape(
+  pr: CannedPr & { baseRefName: string; mergedAt: string | null; title: string; url: string },
+) {
+  const own = { full_name: 'acme/app' }
+  return {
+    number: pr.number,
+    state: pr.state === 'OPEN' ? 'open' : 'closed',
+    merged_at: pr.mergedAt,
+    title: pr.title,
+    html_url: pr.url,
+    head: {
+      ref: pr.headRefName,
+      sha: pr.headRefOid,
+      repo: pr.isCrossRepository === true ? { full_name: 'someone/fork' } : own,
+    },
+    base: { ref: pr.baseRefName, repo: own },
   }
 }
 

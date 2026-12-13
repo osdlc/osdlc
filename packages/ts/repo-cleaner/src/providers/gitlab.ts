@@ -91,7 +91,8 @@ function succeeded(result: CommandResult): boolean {
 /**
  * A provider over `glab`. It needs `target.project`. A listing it cannot
  * make or read throws with the reason: no project in the remote URL, `glab`'s
- * own error, or a page that cannot be read.
+ * own error, or a page that cannot be read. By commit it asks
+ * `projects/<path>/repository/commits/<sha>/merge_requests`.
  */
 export function gitlabProvider(glab: CommandRunner): PrProvider {
   const run = (root: string, argv: string[]): CommandResult => glab.run(argv, { cwd: root })
@@ -166,6 +167,33 @@ export function gitlabProvider(glab: CommandRunner): PrProvider {
       return cut
         ? { prs, incomplete: `the project has ${OPEN_PR_LIMIT} or more open merge requests` }
         : prs
+    },
+    prsForCommit(root, target, sha) {
+      if (target.project === null) throw new Error('the remote URL names no GitLab project')
+      const project = encodeURIComponent(target.project)
+      const result = run(root, [
+        'api',
+        ...hostArgs(target.host),
+        `projects/${project}/repository/commits/${sha}/merge_requests?per_page=${PER_PAGE}`,
+      ])
+      const reason = stderrOrError(result)
+      // A commit GitLab does not have, such as one never pushed, has no merge requests.
+      if (!succeeded(result) && /Commit Not Found/i.test(`${reason} ${result.stdout}`)) return []
+      if (!succeeded(result)) {
+        throw new Error(
+          result.outputIncomplete === true
+            ? 'the answer was cut short'
+            : reason || `glab exited ${String(result.exitCode)}`,
+        )
+      }
+      const listed = parseJsonResult(result)
+      if (!listed.ok || !Array.isArray(listed.value)) {
+        throw new Error('the answer is not a merge request list')
+      }
+      return listed.value.flatMap((row) => {
+        const pr = isMergeRequest(row) ? mergeRequestToPr(row) : null
+        return pr === null ? [] : [pr]
+      })
     },
   }
 }
