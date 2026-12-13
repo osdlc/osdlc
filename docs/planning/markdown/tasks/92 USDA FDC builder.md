@@ -12,7 +12,16 @@ after:
 
 Create `packages/corpora/usda-fdc` with its builder, run on fixtures.
 
-Delivers: `src/build/` ported from determined's `build-usda-pack.ts` and `rules.ts`; schemas for foods, categories and releases; the `whole-foods` tag; fixtures; tests; `check` green. Needs the layout of task 90 and the catalogue of task 91.
+Delivers:
+
+- `src/build/` ported from determined's `build-usda-pack.ts` and `rules.ts`
+- schemas for foods, categories and releases
+- the `whole-foods` tag
+- fixtures
+- tests
+- `check` green
+
+Needs the layout of task 90 and the catalogue of task 91.
 
 Done when a fixture build matches the golden records, with no network.
 
