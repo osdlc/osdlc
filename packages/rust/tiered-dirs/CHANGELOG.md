@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.10](https://github.com/osdlc/osdlc/compare/tiered-dirs/v0.3.9...tiered-dirs/v0.3.10) - 2026-12-13
+
+### Other
+
+- update Cargo.toml dependencies
+
 ## [0.3.9](https://github.com/osdlc/osdlc/compare/tiered-dirs/v0.3.8...tiered-dirs/v0.3.9) - 2026-12-06
 
 ### Other

@@ -1,5 +1,11 @@
 # @osdlc/harness-knowledge
 
+## 0.4.1
+
+### Patch Changes
+
+- 0e9386e: The build asks whether HEAD is on `origin/main` through `@osdlc/typed-git` (a dev dependency), for the warning about basis links that may not last. The published package and its data are unchanged.
+
 ## 0.4.0
 
 ### Minor Changes

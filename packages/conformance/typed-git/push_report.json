@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "push_report": {
       "description": "The `push` report read from `git push --porcelain` answers recorded from real gits (`tests/fixtures/push/` in the TypeScript package, written by `record-push.mjs`): the case runs `push(\"origin\", \"HEAD:refs/heads/main\")` and the recorded answer is its one reply.",
