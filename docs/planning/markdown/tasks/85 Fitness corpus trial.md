@@ -12,9 +12,7 @@ corpus-schema corpus and open it as a pull request here, under `packages/corpora
 
 The vault is the case this trial is for: a useful data model backed by the research behind it. It
 holds about 5,000 records in 18 folders. The model is exercises, muscles, muscle groups, movement
-families, equipment, foods and nutrients. The research is about 2,700 evidence records and 700
-sources: each evidence record names one field of one model record, the claim, and the source that
-supports it. Every relationship is a wikilink.
+families, equipment, foods and nutrients. The research is about 2,700 evidence records and 700 sources. Each evidence record names one field of one model record, the claim, and the source that supports it. Every relationship is a wikilink.
 
 What the trial should answer:
 
@@ -35,6 +33,6 @@ Before the pull request opens, the owner confirms the content may be public. sks
 The vault's own content is CC BY 4.0, and imported rows (free-exercise-db, wger, OpenPowerlifting,
 FoodData Central) keep their upstream licences, listed in the vault's `Attributions.md`.
 
-Overlap with [89 Food corpus](89%20Food%20corpus.md): foods and nutrients should come from the corpora planned there (`food-nutrients`, `usda-fdc`), and the vault's own food notes should reference them, not convert them again. Agree the shape of `food-nutrients` with [91 Food nutrients corpus](91%20Food%20nutrients%20corpus.md) before converting the foods and nutrients folders.
+This overlaps with [89 Food corpus](89%20Food%20corpus.md). Foods and nutrients should come from the corpora planned there (`food-nutrients`, `usda-fdc`). The vault's own food notes should reference them, not convert them again. Agree the shape of `food-nutrients` with [91 Food nutrients corpus](91%20Food%20nutrients%20corpus.md) before converting the foods and nutrients folders.
 
 Plan for the model half (muscles, exercises, measurement profiles, activity kinds) and for the claims mapping: [97 Fitness corpora](97%20Fitness%20corpora.md) and `docs/planning/fitness-corpora.md`. Its section 6 answers the four questions above for the model half; a trial on the real conversion may correct it.
