@@ -97,10 +97,58 @@ export function workPhrase(w: HeldWork): string {
   return said === '' ? work : `${said}; ${work}`
 }
 
-/** The first five of `items` joined with `sep`, and how many more there are. */
+/** How many items {@link listed} names before it counts the rest. */
+const LISTED_MAX = 5
+
+/** The first {@link LISTED_MAX} of `items` joined with `sep`, and how many more there are. */
 function listed(items: readonly string[], sep = ', '): string {
-  const shown = items.slice(0, 5).join(sep)
-  return items.length > 5 ? `${shown}${sep}and ${items.length - 5} more` : shown
+  const shown = items.slice(0, LISTED_MAX).join(sep)
+  return items.length > LISTED_MAX ? `${shown}${sep}and ${items.length - LISTED_MAX} more` : shown
+}
+
+/** `text` as a code span, fenced with two backticks when it holds one. */
+function codeSpan(text: string): string {
+  return text.includes('`') ? `\`\` ${text} \`\`` : `\`${text}\``
+}
+
+/**
+ * The path of one `git status --porcelain` (v1) line: the destination of a
+ * rename or copy, and a path git quoted (a space, a non-ASCII byte) unquoted.
+ */
+export function porcelainPath(line: string): string {
+  const [first, rest] = readPorcelainPath(line.slice(3))
+  const renamed = /^[RC]/.test(line) && rest.startsWith(' -> ')
+  return renamed ? readPorcelainPath(rest.slice(4))[0] : first
+}
+
+const UTF8 = new TextEncoder()
+
+/** One path at the start of `text`, unquoted, and what follows it. */
+function readPorcelainPath(text: string): [string, string] {
+  if (!text.startsWith('"')) {
+    const arrow = text.indexOf(' -> ')
+    return arrow < 0 ? [text, ''] : [text.slice(0, arrow), text.slice(arrow)]
+  }
+  // A C-style string: `\ooo` octal bytes, which together spell UTF-8, and
+  // the usual single-letter escapes.
+  const ESCAPES: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13 }
+  const bytes: number[] = []
+  let i = 1
+  while (i < text.length && text[i] !== '"') {
+    if (text[i] !== '\\') {
+      const c = String.fromCodePoint(text.codePointAt(i)!)
+      bytes.push(...UTF8.encode(c))
+      i += c.length
+    } else if (/^[0-7]{3}$/.test(text.slice(i + 1, i + 4))) {
+      bytes.push(parseInt(text.slice(i + 1, i + 4), 8))
+      i += 4
+    } else {
+      const e = text[i + 1] ?? ''
+      bytes.push(ESCAPES[e] ?? e.charCodeAt(0))
+      i += 2
+    }
+  }
+  return [new TextDecoder().decode(new Uint8Array(bytes)), text.slice(i + 1)]
 }
 
 /**
@@ -639,27 +687,63 @@ function classifyWorktree(opts: {
     submoduleWork: submoduleWorkText,
   }
 
-  // An open PR keeps its worktree whatever it holds, as it keeps its branch:
-  // the work is in flight, not left behind. Its risks still name what removing
-  // it would lose, so a pick has to allow each, and the notes say what it holds.
-  if (pr?.state === 'OPEN' && (dirty || unlanded || submoduleWork)) {
-    return row({
+  // What a worktree holding work has, said the same way whatever its verdict.
+  const heldNotes = [
+    `Branch: ${branch || '(detached)'}.`,
+    ...(dirtyFiles.length > 0
+      ? [`Uncommitted: ${listed(dirtyFiles.map((line) => codeSpan(porcelainPath(line))))}.`]
+      : []),
+    ...(unlanded && unpushed.length > 0
+      ? [`Ahead of ${held.against}: ${listed(unpushed, '; ')}.`]
+      : []),
+    ...(submoduleWork
+      ? [
+          `Removing it also deletes the work in ${submoduleWorkText}, whose git dirs live in the worktree's own.`,
+        ]
+      : []),
+    ...(patchLanded && unlanded
+      ? [
+          `Its commits are patch-equivalent to commits on ${landedOn} (${patch.check}), but ${confirmationNote(patch)}.`,
+        ]
+      : []),
+    ...(remoteNote !== null ? [remoteNote] : []),
+    ...(unresolved === undefined
+      ? []
+      : [
+          unresolved === 'HEAD'
+            ? 'Its HEAD does not resolve, so its commits could not be counted.'
+            : `${unresolved} does not resolve, so its commits could not be counted; \`--fetch\` may make it resolve.`,
+        ]),
+  ]
+  const work = dirty || unlanded || submoduleWork
+  /** The row of a worktree kept for its open PR; `notes` say what it holds, if anything. */
+  const keepForOpenPr = (open: PRInfo, notes: string[] = []): WorktreeRow =>
+    row({
       verdict: 'keep',
       action: 'remove',
-      why: `open PR #${pr.number}`,
+      why: work ? `open PR #${open.number}; holds ${workPhrase(held)}` : `open PR #${open.number}`,
       commands: removes,
       risks,
-      notes: [
-        `Worktree ${path} has open PR #${pr.number}, and holds ${workPhrase(held)}.`,
-        ...(dirtyFiles.length > 0
-          ? [`Uncommitted: ${listed(dirtyFiles.map((line) => `\`${line.slice(3)}\``))}.`]
-          : []),
-        ...(unpushed.length > 0 ? [`Ahead of ${held.against}: ${listed(unpushed, '; ')}.`] : []),
-      ],
+      notes,
     })
+
+  // An open PR keeps its worktree whatever it holds, as it keeps its branch:
+  // the work is in flight, not left behind. Its risks still name what removing
+  // it would lose, so a pick has to allow each.
+  if (pr?.state === 'OPEN' && work) {
+    const tip = knownHead(head)
+    return keepForOpenPr(pr, [
+      `Worktree ${path} has open PR #${pr.number}, and holds ${workPhrase(held)}.`,
+      ...(pr.headOid !== null && tip !== null && pr.headOid !== tip
+        ? [
+            `PR #${pr.number}'s head is ${pr.headOid.slice(0, 12)}, not this HEAD ${tip.slice(0, 12)}, so the PR may not hold its latest commits.`,
+          ]
+        : []),
+      ...heldNotes,
+    ])
   }
 
-  if (dirty || unlanded || submoduleWork) {
+  if (work) {
     return row({
       verdict: 'review',
       action: 'remove',
@@ -668,25 +752,7 @@ function classifyWorktree(opts: {
       risks,
       notes: [
         `Worktree ${path} has uncommitted work or unpushed commits.`,
-        `Branch: ${branch || '(detached)'}.`,
-        ...(submoduleWork
-          ? [
-              `Removing it also deletes the work in ${submoduleWorkText}, whose git dirs live in the worktree's own.`,
-            ]
-          : []),
-        ...(patchLanded && unlanded
-          ? [
-              `Its commits are patch-equivalent to commits on ${landedOn} (${patch.check}), but ${confirmationNote(patch)}.`,
-            ]
-          : []),
-        ...(remoteNote !== null ? [remoteNote] : []),
-        ...(unresolved === undefined
-          ? []
-          : [
-              unresolved === 'HEAD'
-                ? 'Its HEAD does not resolve, so its commits could not be counted.'
-                : `${unresolved} does not resolve, so its commits could not be counted; \`--fetch\` may make it resolve.`,
-            ]),
+        ...heldNotes,
         'Decide whether to preserve, push, or discard.',
       ],
     })
@@ -704,15 +770,7 @@ function classifyWorktree(opts: {
   if (branch && !branchExists) {
     return deletes(`branch \`${branch}\` no longer exists${forced}`)
   }
-  if (pr && pr.state === 'OPEN') {
-    return row({
-      verdict: 'keep',
-      action: 'remove',
-      why: `open PR #${pr.number}`,
-      commands: removes,
-      risks,
-    })
-  }
+  if (pr && pr.state === 'OPEN') return keepForOpenPr(pr)
 
   // Merged by ancestry alone: a worktree just made from the default branch is
   // merged that way too, so ancestry needs a sign the branch was worked on.
