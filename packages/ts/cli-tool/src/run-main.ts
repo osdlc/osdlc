@@ -24,12 +24,23 @@
  *
  * A first argument of `--version` or `--where` is answered here, after the
  * devlink hook and without calling `main`.
+ *
+ * With `update`, `--version` names a newer published version, and a run with
+ * stderr on a terminal ends with a notice when the tool is a minor version or
+ * more behind (see `update-check.ts`).
  */
 
 import { EXIT } from './exit.ts'
 import { exitCodeFor, failureOf, renderError, renderFailure } from './failure.ts'
 import { processContext, type CliContext } from './io.ts'
 import { NotInteractiveError } from './prompt.ts'
+import {
+  APP_UPDATE,
+  claimNotice,
+  startNotice,
+  versionAvailable,
+  type UpdateCheck,
+} from './update-check.ts'
 import { renderVersion } from './version-text.ts'
 import { renderWhere, where } from './where.ts'
 
@@ -50,6 +61,16 @@ export interface RunMainOptions {
    * without calling `main`. Pass the `VERSION` that `cli-tool-stamp-version` writes.
    */
   version?: string
+  /**
+   * Check whether a newer version is published, for a tool not on
+   * `defineApp` (an app takes it as `AppSpec.update`). Needs `version`. Then
+   * `--version` on a terminal adds the latest version when it is newer, and a
+   * run with stderr on a terminal ends with a notice on stderr, at most once a
+   * day, when the tool is a minor version or more behind. Off under `CI`, with
+   * `OSDLC_NO_UPDATE_CHECK` set, and for `--json` output.
+   * @experimental
+   */
+  update?: UpdateCheck
   /**
    * Runs before `--version`, `--where` and `main`; a number is the exit code
    * and ends the run, null goes on. Pass `devlinkHook(spec)` from
@@ -166,8 +187,17 @@ export async function runMain(main: MainFn, options: RunMainOptions): Promise<vo
       return
     }
   }
-  if (options.version !== undefined && argv[0] === '--version') {
-    ctx.io.stdout(renderVersion(options.name, options.version, argv.includes('--json')))
+  // An app that checks for updates itself answers its own `--version`.
+  const appChecks = (main as { [APP_UPDATE]?: boolean })[APP_UPDATE] === true
+  const update = options.version === undefined ? undefined : options.update
+  if (
+    options.version !== undefined &&
+    argv[0] === '--version' &&
+    !(appChecks && update === undefined)
+  ) {
+    const json = argv.includes('--json')
+    const available = await versionAvailable(options.name, options.version, update, ctx, json)
+    ctx.io.stdout(renderVersion(options.name, options.version, json, available))
     process.exitCode = EXIT.ok
     return
   }
@@ -184,22 +214,31 @@ export async function runMain(main: MainFn, options: RunMainOptions): Promise<vo
     process.exitCode = EXIT.ok
     return
   }
+  // The lookup runs alongside `main`; the notice comes after its output.
+  const notice =
+    update === undefined ? null : startNotice(options.name, options.version!, update, ctx, argv)
+  // An app inside leaves the notice to this run.
+  const mainCtx = update === undefined ? ctx : claimNotice({ ...ctx })
   try {
-    process.exitCode = await main(argv, ctx)
+    process.exitCode = await main(argv, mainCtx)
   } catch (err) {
-    if (err instanceof NotInteractiveError) {
-      ctx.io.stderr(renderError(err.message, options.name))
-      process.exitCode = err.exit
-      return
-    }
-    const failure = failureOf(err)
-    if (failure !== null) {
-      ctx.io.stderr(renderFailure(failure, options.name))
-      process.exitCode = exitCodeFor(failure)
-      return
-    }
-    const message = err instanceof Error ? err.message : String(err)
-    ctx.io.stderr(renderError(message, options.name))
-    process.exitCode = EXIT.error
+    process.exitCode = reportThrown(err, ctx, options.name)
   }
+  await notice?.finish(ctx.io)
+}
+
+/** Report what `main` threw on stderr, and return the exit code. */
+function reportThrown(err: unknown, ctx: CliContext, name: string): number {
+  if (err instanceof NotInteractiveError) {
+    ctx.io.stderr(renderError(err.message, name))
+    return err.exit
+  }
+  const failure = failureOf(err)
+  if (failure !== null) {
+    ctx.io.stderr(renderFailure(failure, name))
+    return exitCodeFor(failure)
+  }
+  const message = err instanceof Error ? err.message : String(err)
+  ctx.io.stderr(renderError(message, name))
+  return EXIT.error
 }

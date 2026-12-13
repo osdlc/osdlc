@@ -10,4 +10,10 @@ import { main } from './cli.ts'
 import { DEVLINK_SPEC } from './devlink.ts'
 import { VERSION } from './version.generated.ts'
 
-await runMain(main, { name: 'repo-cleaner', version: VERSION, devlink: devlinkHook(DEVLINK_SPEC) })
+await runMain(main, {
+  name: 'repo-cleaner',
+  version: VERSION,
+  devlink: devlinkHook(DEVLINK_SPEC),
+  // `--version` names a newer published version, and a run says when this one is behind.
+  update: { package: '@osdlc/repo-cleaner' },
+})

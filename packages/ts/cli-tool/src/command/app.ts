@@ -2,7 +2,8 @@
  * An app: a command tree with a name and a version. It routes a command line
  * to one command, parses it with `defineCli`, runs the command, and renders
  * the answer as text or as one JSON document. It adds `help`, `schema`,
- * `--help`, `--json` and `--version` to every tree.
+ * `--help`, `--json` and `--version` to every tree, and with `update` a
+ * notice when a newer version is published.
  */
 
 import { z } from 'zod'
@@ -44,6 +45,7 @@ import {
   type Placed,
 } from './help.ts'
 import { errorDocument } from './error.ts'
+import { APP_UPDATE, startNotice, versionAvailable, type UpdateCheck } from '../update-check.ts'
 import { renderVersion } from '../version-text.ts'
 import { documentSchema, documentZod, inputSchema, kebab, type JsonSchema } from './schema.ts'
 
@@ -69,6 +71,16 @@ export interface AppSpec<G extends FlagSpec> {
    * and fail the run when it does not match. For tests; off by default.
    */
   checkOutput?: boolean
+  /**
+   * Check whether a newer version is published on npm. `--version` on a
+   * terminal then adds the latest version when it is newer:
+   * `tool 0.20.5 (0.27.1 available: npm i -g @acme/tool)`. A run with stderr
+   * on a terminal ends with a notice on stderr, at most once a day, when the
+   * tool is a minor version or more behind, with the upgrade command for how
+   * it was installed. Off under `CI`, with `OSDLC_NO_UPDATE_CHECK` set, and
+   * for JSON output; `App.call` never checks.
+   */
+  update?: UpdateCheck
 }
 
 /**
@@ -468,7 +480,16 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
     return { node, words: [...kept, ...head.slice(i)], rest }
   }
 
+  /** Run a command line, then print the update notice when there is one. */
   const run = async (argv: readonly string[], base: CliContext): Promise<number> => {
+    // The lookup runs alongside the command; the notice comes after its output.
+    const notice = startNotice(spec.name, spec.version, spec.update, base, argv)
+    const code = await dispatch(argv, base)
+    await notice?.finish(base.io)
+    return code
+  }
+
+  const dispatch = async (argv: readonly string[], base: CliContext): Promise<number> => {
     const { node, words, rest: afterDash } = route(argv)
     const command = node.command
     const flags: FlagSpec = {
@@ -515,13 +536,20 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
     }
     if (wantsHelp) {
       const all = has('--all')
-      return run(
+      return dispatch(
         ['help', ...node.path, ...(all ? ['--all'] : []), ...(wantsJson ? ['--json'] : [])],
         base,
       )
     }
     if (node.path.length === 0 && has('--version')) {
-      base.io.stdout(renderVersion(spec.name, spec.version, wantsJson))
+      const available = await versionAvailable(
+        spec.name,
+        spec.version,
+        spec.update,
+        base,
+        wantsJson,
+      )
+      base.io.stdout(renderVersion(spec.name, spec.version, wantsJson, available))
       return EXIT.ok
     }
 
@@ -777,12 +805,16 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
     }
   }
 
+  // `runMain` leaves `--version` to an app that checks for updates.
+  const main = Object.assign((argv: readonly string[], ctx: CliContext) => run(argv, ctx), {
+    [APP_UPDATE]: spec.update !== undefined,
+  })
   const app: App = {
     name: spec.name,
     version: spec.version,
     summary: spec.summary,
     run,
-    main: run,
+    main,
     call,
     argsSchema(path) {
       const node = findPlaced(path)
