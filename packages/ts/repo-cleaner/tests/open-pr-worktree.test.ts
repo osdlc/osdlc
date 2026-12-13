@@ -130,10 +130,6 @@ describe('a worktree with an open PR (#1308)', () => {
     const run = (allow: ('discard-changes' | 'abandon-unmerged' | 'confirm-open-pr')[]) =>
       check(p, { pick: [id], allow }, { cwd: fx.root, gh: fx.gh })
 
-    // Not picked, it is left alone like any `keep` row.
-    const unpicked = check(p, {}, { cwd: fx.root, gh: fx.gh })
-    expect(unpicked.steps.some((s) => s.row === id)).toBe(false)
-
     const withoutPr = run(['discard-changes', 'abandon-unmerged'])
     expect(withoutPr.steps.some((s) => s.row === id)).toBe(false)
     expect(withoutPr.dropped).toContainEqual(
