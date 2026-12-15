@@ -337,7 +337,15 @@ export function seedWorld(): World {
       mergeStateStatus: 'DRAFT',
       labels: ['dependencies'],
     }),
-    pull({ number: 9, headRefName: 'task/foo-2', state: 'CLOSED', closedAt: at(95) }),
+    // GitHub has not worked out whether a closed pull request can merge.
+    pull({
+      number: 9,
+      headRefName: 'task/foo-2',
+      state: 'CLOSED',
+      closedAt: at(95),
+      mergeable: 'UNKNOWN',
+      mergeStateStatus: 'UNKNOWN',
+    }),
     pull({
       number: 10,
       headRefName: 'feature/x',
@@ -352,7 +360,12 @@ export function seedWorld(): World {
       headOwner: 'forker',
       author: forker,
     }),
-    pull({ number: 12, headRefName: 'feature/blocked', mergeStateStatus: 'BLOCKED' }),
+    pull({
+      number: 12,
+      headRefName: 'feature/blocked',
+      mergeStateStatus: 'BLOCKED',
+      reviewDecision: 'REVIEW_REQUIRED',
+    }),
     pull({
       number: 13,
       headRefName: 'feature/conflict',
@@ -363,7 +376,12 @@ export function seedWorld(): World {
     pull({ number: 15, headRefName: 'TASK/Upper' }),
     pull({ number: 16, headRefName: 'feature/queued', isInMergeQueue: true }),
     pull({ number: 17, headRefName: 'feature/merge-me', behindBy: 0 }),
-    pull({ number: 18, headRefName: 'feature/stale', behindBy: 3 }),
+    pull({
+      number: 18,
+      headRefName: 'feature/stale',
+      behindBy: 3,
+      reviewDecision: 'CHANGES_REQUESTED',
+    }),
     pull({ number: 19, headRefName: 'feature/ready', isDraft: true, mergeStateStatus: 'DRAFT' }),
     // Enough closed pull requests that a listing of them takes more than one page.
     ...Array.from({ length: 140 }, (_, i) =>

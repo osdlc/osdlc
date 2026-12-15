@@ -317,6 +317,16 @@ const pr = gh.prViewSettled(7, { attempts: 3 }) // 3 is the default
 
 `UNKNOWN` can still be the final answer, so callers must handle it.
 
+`prList` and `prView` read `mergeable`, `mergeStateStatus`, `reviewDecision`
+and `mergedAt` by default, through `gh api graphql`, so they work with every gh
+release from 2.4.0. A `fields` list that leaves one out gets its "not known"
+value (`UNKNOWN` or `null`), and GitHub is not asked to compute it. To read
+the merge state alone (`number` is always read):
+
+```ts
+const pr = gh.prView(7, { fields: ['mergeable', 'mergeStateStatus', 'reviewDecision', 'mergedAt'] })
+```
+
 `mergeStateStatus: "BEHIND"` appears only when branch protection requires an
 up-to-date branch. Without that rule, a branch a hundred commits behind still
 reports `CLEAN`. So `BEHIND` is a hint that a branch is out of date, not a
@@ -579,6 +589,9 @@ endpoint holding a placeholder gh would still fill from the clone: `{branch}`, o
 const branches = gh.api('repos/{owner}/{repo}/branches', { paginate: true }).body
 ```
 
+gh asks for 100 rows a page, the most GitHub gives, when the endpoint names no `per_page`, in
+every gh release tested.
+
 The `typed-gh` crate is this package's Rust twin, for part of its ground.
 
 Paging needs no recent gh. The calls pass `--paginate` and not `--slurp` (gh 2.48), and the library
@@ -626,7 +639,13 @@ const prs = nodesAt(pages, ['repository', 'pullRequests'])
 ```
 
 With `paginate`, the query must take `$endCursor` and page one connection. gh follows only that
-one. `graphql` refuses a document holding a mutation or subscription with `RangeError`. Send one through `raw`.
+one, and it finds it by the first `pageInfo` in each answer, which lists fields in the order the
+query selects them. So select the paged connection's `pageInfo { hasNextPage endCursor }` before
+its `nodes`, as above, and before any other field that holds a connection with a `pageInfo` of its
+own. With `nodes { comments(first: 10) { pageInfo { … } } }` first, gh can follow the comments'
+cursor instead, and the pages come back wrong with no error. The library does not check the
+order: telling which connection a `pageInfo` belongs to needs the whole document parsed, fragments
+included. `graphql` refuses a document holding a mutation or subscription with `RangeError`. Send one through `raw`.
 
 ### Partial answers
 

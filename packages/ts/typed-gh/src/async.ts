@@ -49,7 +49,10 @@ export interface AsyncCallOptions {
    * non-number.
    */
   timeoutMs?: number | undefined
-  /** Aborts the call. The runner stops the child process. */
+  /**
+   * Aborts the call: the runner stops the run in progress, and no later run
+   * starts (see {@link runVerbAsync}).
+   */
   signal?: AbortSignal | undefined
 }
 
