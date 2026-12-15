@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.1](https://github.com/osdlc/osdlc/compare/yaml-splice/v0.5.0...yaml-splice/v0.5.1) - 2026-12-13
+
+### Other
+
+- update Cargo.toml dependencies
+
 ## [0.5.0](https://github.com/osdlc/osdlc/compare/yaml-splice/v0.4.1...yaml-splice/v0.5.0) - 2026-12-06
 
 ### Other
