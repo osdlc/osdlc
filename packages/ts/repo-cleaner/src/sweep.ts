@@ -11,12 +11,13 @@ import { existsSync, realpathSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 
 import type { CommandRunner } from '@osdlc/command-seam'
-import { Git, checkoutRoot } from '@osdlc/typed-git'
+import { checkoutRoot, type Git, type GitFailure } from '@osdlc/typed-git'
 import { Gh } from '@osdlc/typed-gh'
 
 import { ownerJudge, parseAuthors, type Owners } from './authors.ts'
 import { HELD_BY_WORKTREE, gatherLocalBranches, gatherRemoteBranches } from './branches.ts'
 import { discoverRepo, resolveRemoteDefaults } from './discover.ts'
+import { gitClient } from './git-client.ts'
 import type { Annotate } from './hooks.ts'
 import { defaultProcessProbe, type ProcessProbe } from './processes.ts'
 import { lookupPrs, prsUnchecked } from './prs.ts'
@@ -79,6 +80,12 @@ export interface SweepOptions extends Runners {
   remotes?: readonly string[] | undefined
   /** Fetch the default remote before judging local rows. Remote rows fetch their remotes anyway. */
   fetch?: boolean | undefined
+  /**
+   * How long one repository's fetch may take, in ms, before it is stopped and
+   * the repository fails. Each `ls-remote` has the same limit. Defaults to
+   * {@link DEFAULT_FETCH_TIMEOUT_MS}.
+   */
+  fetchTimeoutMs?: number | undefined
   /** With `remotes`: do not fetch; judge against the remote-tracking refs on disk. */
   offline?: boolean | undefined
   /**
@@ -188,7 +195,7 @@ export function sweep(targets: readonly string[], opts: SweepOptions = {}): Swee
     }
   }
   const resolveOpts = {
-    git: new Git(cwd, { runner: opts.git }),
+    git: gitClient(cwd, opts.git),
     baseDir: cwd,
     ...(opts.onWarn === undefined ? {} : { onWarn: opts.onWarn }),
     ...(opts.maxDepth === undefined ? {} : { maxDepth: opts.maxDepth }),
@@ -351,6 +358,8 @@ interface RepoSweepOptions extends Runners {
    * A list: exactly those remotes, as a plan's re-check does. `[]`: nothing.
    */
   fetch: 'scope' | 'local' | readonly string[]
+  /** As {@link SweepOptions.fetchTimeoutMs}. */
+  fetchTimeoutMs?: number | undefined
   /**
    * Read remote tips with `ls-remote` even without a fetch: `clean`'s
    * re-check, which must not delete on the strength of a stale tracking ref.
@@ -375,7 +384,10 @@ interface RepoSweepOptions extends Runners {
  * Never throws for a repository it cannot read; throws a `conflict` for a
  * `branch` that is the default branch.
  *
- * A failed fetch fails the repository. A lookup that only adds evidence does
+ * A failed fetch fails the repository, and so does one that runs past
+ * `fetchTimeoutMs`; `ls-remote` has the same limit. No git call here may
+ * prompt (see `noPromptEnv`): a credential git cannot get without asking
+ * fails at once. A lookup that only adds evidence does
  * not: a remote whose branches `ls-remote` cannot list is read from the
  * remote-tracking refs the fetch just wrote, and a provider whose listing
  * fails leaves no pull request evidence. Each is a sentence in `notes`, and
@@ -383,7 +395,7 @@ interface RepoSweepOptions extends Runners {
  */
 export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
   const kinds = new Set<Kind>(opts.only)
-  const git = new Git(path, { runner: opts.git })
+  const git = gitClient(path, opts.git)
   const gh = new Gh(path, { runner: opts.gh })
   const known = providers({ gh, glab: opts.glab })
   const only = opts.branch
@@ -433,10 +445,12 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
   const cwd = only === undefined ? opts.cwd : repo.root
 
   const toFetch = fetchSet(repo, opts.fetch)
+  const timeoutMs = opts.fetchTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS
   if (toFetch.length > 0) {
     report('fetch')
-    // Several remotes in one `git fetch --multiple`, fetched at once.
-    const flags = { prune: true, quiet: true, noWriteFetchHead: true }
+    // Several remotes in one `git fetch --multiple`, fetched at once, so one
+    // `timeoutMs` bounds them together rather than each remote.
+    const flags = { prune: true, quiet: true, noWriteFetchHead: true, timeoutMs }
     const at = git.at(repo.root)
     const fetched =
       toFetch.length === 1
@@ -447,10 +461,7 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
     // older than the one asked for. Git names the remote that failed.
     if (!fetched.ok) {
       return {
-        ...errorSweep(
-          path,
-          new Error(`fetch of ${toFetch.join(', ')} failed: ${errorText(fetched.error)}`),
-        ),
+        ...errorSweep(path, new Error(fetchFailure(toFetch, fetched.error, timeoutMs))),
         repo,
       }
     }
@@ -601,6 +612,7 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
             live: toFetch.includes(remote.name) || opts.liveRemoteTips === true,
             strict: opts.liveRemoteTips === true && !toFetch.includes(remote.name),
             only,
+            timeoutMs,
             tick: ticker('remote'),
             owned: judge === undefined ? undefined : (tips) => judge.judge(remote, tips),
           },
@@ -717,6 +729,48 @@ export function inspectWorktree(
 
 /** The most remotes one repository fetches at once. */
 const FETCH_JOBS = 8
+
+/** How long one repository's fetch may take by default: three minutes. */
+export const DEFAULT_FETCH_TIMEOUT_MS = 180_000
+
+/**
+ * The `GitFailure` kinds a failed fetch names in a word, and how to find the
+ * line of git's output that says why. typed-git's `tls` is not here: there
+ * the host was reached.
+ */
+const FETCH_CAUSES: Partial<Record<GitFailure['kind'], { word: string; line: RegExp }>> = {
+  'not-authenticated': {
+    word: 'auth',
+    line: /Authentication failed|Permission denied|could not read (Username|Password)|returned error: 40[13]/i,
+  },
+  'remote-unreachable': {
+    word: 'network',
+    line: /Could not resolve host|unable to access|Connection (refused|timed out|reset)|Network is unreachable|Could not read from remote repository/i,
+  },
+}
+
+/**
+ * A failed fetch as one sentence: the remotes, the cause in a word when it is
+ * `timeout`, `auth` or `network`, and git's own account. For `auth` and
+ * `network` that is the first line of git's output that says why (ssh's
+ * `Permission denied (publickey)` comes before git's own `fatal:` line), which
+ * says more than the kind's message: which URL, and that git could not ask
+ * rather than was refused.
+ */
+function fetchFailure(remotes: readonly string[], error: GitFailure, timeoutMs: number): string {
+  const what = `fetch of ${remotes.join(', ')} failed`
+  if (error.kind === 'timeout') {
+    return `${what} (timeout): no answer in ${timeoutMs / 1000}s, so it was stopped; a credential helper may be waiting on a prompt, or the fetch needs a longer time limit.`
+  }
+  const cause = FETCH_CAUSES[error.kind]
+  if (cause === undefined) return `${what}: ${errorText(error)}`
+  const said = (error.detail ?? '')
+    .split('\n')
+    .find((l) => cause.line.test(l))
+    ?.replace(/^(fatal|error): /, '')
+    .trim()
+  return `${what} (${cause.word}): ${said || errorText(error)}`
+}
 
 /** The remotes `fetch` names for `repo`; see {@link RepoSweepOptions.fetch}. */
 function fetchSet(repo: RepoInfo, fetch: RepoSweepOptions['fetch']): string[] {

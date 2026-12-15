@@ -79,18 +79,17 @@ import {
   summarizeRun,
   type Style,
 } from './render.ts'
-import {
-  NO_STATUS_LINE,
-  describeStep,
-  describeSweep,
-  statusLine,
-  type StatusLine,
-} from './status-line.ts'
+import { progressLines, statusLine, type StatusLine } from './status-line.ts'
 import { formatBytes } from './size.ts'
 import { stepBoard, type StepBoard } from './step-board.ts'
 import { sweptWith } from './scope.ts'
 import { DEFAULT_MAX_DEPTH } from './resolve.ts'
-import { sweep as sweepTargets, type Runners, type SweepOptions } from './sweep.ts'
+import {
+  DEFAULT_FETCH_TIMEOUT_MS,
+  sweep as sweepTargets,
+  type Runners,
+  type SweepOptions,
+} from './sweep.ts'
 import {
   KINDS,
   RISKS,
@@ -99,6 +98,7 @@ import {
   type Kind,
   type RepoNote,
   type Sweep,
+  type SweepProgress,
 } from './types.ts'
 
 const EXIT_NOTHING_TO_SWEEP = 10
@@ -163,22 +163,38 @@ const SWEEP_FLAGS = {
     valueName: 'n',
     help: `how many levels below a directory target a checkout may sit (default ${DEFAULT_MAX_DEPTH})`,
   },
-  progress: { kind: 'boolean', negatable: true, help: 'no progress line on stderr' },
+  fetchTimeout: {
+    kind: 'string',
+    valueName: 's',
+    help: `how long one repository's fetch may take, in seconds (default ${DEFAULT_FETCH_TIMEOUT_MS / 1000})`,
+  },
+  progress: { kind: 'boolean', negatable: true, help: 'no progress on stderr' },
 } as const
 
 /**
- * `--max-depth` as a number. Throws a `bad-input` for anything but a whole
- * number, 1 or more, written in digits.
+ * A flag's whole number, 1 or more, written in digits; `what` names it in the
+ * message. Throws a `bad-input` for anything else.
  */
-function maxDepthOf(raw: string | undefined): number | undefined {
+function wholeNumberOf(flag: string, what: string, raw: string | undefined): number | undefined {
   if (raw === undefined) return undefined
   if (!/^[0-9]+$/.test(raw) || Number(raw) < 1) {
     throw new RepoCleanerError(
       'bad-input',
-      `--max-depth takes a whole number, 1 or more; got ${JSON.stringify(raw)}`,
+      `${flag} takes ${what}, 1 or more; got ${JSON.stringify(raw)}`,
     )
   }
   return Number(raw)
+}
+
+/** `--fetch-timeout` in ms. */
+function fetchTimeoutOf(raw: string | undefined): number | undefined {
+  const s = wholeNumberOf('--fetch-timeout', 'a whole number of seconds', raw)
+  return s === undefined ? undefined : s * 1000
+}
+
+/** `--max-depth` as a number. */
+function maxDepthOf(raw: string | undefined): number | undefined {
+  return wholeNumberOf('--max-depth', 'a whole number', raw)
 }
 
 /** A repeatable flag that takes a row (or `risk[=row]`) each time, never split on commas. */
@@ -533,6 +549,7 @@ function sweepOptions(
     ...(v.mine ? { mine: true } : {}),
     ...(v.author === undefined ? {} : { authors: v.author }),
     ...(v.maxDepth === undefined ? {} : { maxDepth: maxDepthOf(v.maxDepth) }),
+    fetchTimeoutMs: fetchTimeoutOf(v.fetchTimeout),
     cacheDir: defaultCacheDir(ctx.env),
   }
 }
@@ -574,7 +591,7 @@ function doSweep(
       // Mid-walk, while the wait is happening: the totals come too late to
       // explain why the tool appeared to hang.
       onWarn: (message) => ctx.io.stderr(`${NAME}: ${message}\n`),
-      ...(v.progress ? { onProgress: (p) => status.update(describeSweep(p)) } : {}),
+      ...(v.progress ? { onProgress: (p) => status.sweep(p) } : {}),
     }
     if (v.progress) status.update(`${NAME}: finding repositories`)
     result = sweepTargets(targets, opts)
@@ -689,9 +706,10 @@ type CleanValues = ValuesOf<ReturnType<typeof cleanCli>>
 function cleanConflict(v: CleanValues, targets: readonly string[]): string | null {
   if (v.plan !== undefined) {
     // Every sweep flag given, so a new one cannot be missed here. `progress`
-    // only draws.
+    // only draws, and the re-check fetches what the plan fetched, under
+    // `--fetch-timeout`.
     const given = (Object.keys(SWEEP_FLAGS) as (keyof typeof SWEEP_FLAGS)[]).filter(
-      (k) => k !== 'progress' && v[k] !== undefined && v[k] !== false,
+      (k) => k !== 'progress' && k !== 'fetchTimeout' && v[k] !== undefined && v[k] !== false,
     )
     const fixed = [
       ...(targets.length > 0 ? ['targets'] : []),
@@ -839,8 +857,10 @@ function runClean(
   const targets = parsed.positionals
 
   let approval: Approval
+  let fetchTimeoutMs: number | undefined
   try {
     approval = { pick: v.pick, spare: v.spare, allow: v.allow.map(parseAllow) }
+    fetchTimeoutMs = fetchTimeoutOf(v.fetchTimeout)
   } catch (err) {
     return refusal(ctx, name, err)
   }
@@ -884,11 +904,11 @@ function runClean(
   const shared = {
     ...deps.runners,
     cwd: ctx.cwd,
+    fetchTimeoutMs,
     ...(v.archive ? { archive: { exclude: v.archiveExclude } } : {}),
     ...(v.progress
       ? {
-          onProgress: (p: Parameters<typeof describeSweep>[0]) =>
-            status.update(`re-checking ${describeSweep(p)}`),
+          onProgress: (p: SweepProgress) => status.sweep(p, 're-checking '),
         }
       : {}),
   }
@@ -980,8 +1000,7 @@ function runClean(
           }
         : v.progress
           ? {
-              onStep: (i: number, total: number, step: Step) =>
-                status.update(describeStep(i, total, step)),
+              onStep: (i: number, total: number, step: Step) => status.step(i, total, step),
             }
           : {}),
     })
@@ -1151,7 +1170,7 @@ export function main(argv: readonly string[], ctx: CliContext, deps: MainDeps = 
   const terminal = deps.stderrIsTerminal ?? isatty(2)
   const status = terminal
     ? statusLine(ctx.io.stderr, () => process.stderr.columns || 80)
-    : NO_STATUS_LINE
+    : progressLines(ctx.io.stderr)
   // Anything else written erases the status line first, so it never trails into output.
   const io = {
     stdout: (text: string) => {
