@@ -12,8 +12,10 @@
 
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -21,14 +23,15 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 
-import { type CommandRunner } from '@osdlc/command-seam'
+import { type CommandRunner, spawnRunner, withDefaults } from '@osdlc/command-seam'
 import { Git, checkoutRoot } from '@osdlc/typed-git'
 import { IDENTITY, makeGitFixture, makeOriginAndCheckout } from '@osdlc/typed-git/testing'
 
 import { cannedGh, cannedGlab, commit, git, interposedRunner, isGetUrlOrigin } from './helpers.ts'
 import { HELD_BY_WORKTREE, localDeleteCommand, remoteDeleteCommand } from '../src/branches.ts'
+import { noPromptEnv } from '../src/git-client.ts'
 import { renderJson, renderRepo, renderScan, renderText } from '../src/render.ts'
 import { DEFAULT_MAX_DEPTH, resolveEntries } from '../src/resolve.ts'
 import {
@@ -1438,6 +1441,143 @@ describe('fetch', () => {
     },
     HOOK_TIMEOUT_MS,
   )
+
+  /**
+   * A remote `cred::<url>` whose helper asks git for credentials as git's own
+   * https transport does, with `git credential fill`, and a git runner that
+   * finds the helper on PATH. No server is needed to reach the credential
+   * step. The helper records the prompt settings it was run with.
+   */
+  function credentialRemote(dir: string): { git: CommandRunner; seen: string } {
+    const bin = join(base, 'bin')
+    const seen = join(base, 'seen')
+    mkdirSync(bin, { recursive: true })
+    const helper = join(bin, 'git-remote-cred')
+    writeFileSync(
+      helper,
+      [
+        '#!/bin/sh',
+        `echo "$GIT_TERMINAL_PROMPT $GCM_INTERACTIVE $SSH_ASKPASS_REQUIRE" > '${seen}'`,
+        "printf 'protocol=https\\nhost=example.invalid\\n\\n' | git credential fill >/dev/null || exit 1",
+        'exit 1',
+        '',
+      ].join('\n'),
+    )
+    chmodSync(helper, 0o755)
+    git(['remote', 'set-url', 'origin', 'cred::https://example.invalid/repo.git'], dir)
+    // An empty helper resets the list, so the machine's own helpers are not asked.
+    git(['config', 'credential.helper', ''], dir)
+    const runner = withDefaults(spawnRunner('git', { absolutePathOnly: true }), {
+      env: { PATH: `${bin}${delimiter}${process.env['PATH'] ?? ''}` },
+    })
+    return { git: runner, seen }
+  }
+
+  test.skipIf(process.platform === 'win32')(
+    'a credential helper that blocks fails its repository at the timeout, naming the remote; the rest is swept',
+    () => {
+      const blocked = clone('blocked')
+      const healthy = clone('healthy-after-timeout')
+      const { git: runner } = credentialRemote(blocked)
+      git(['config', 'credential.helper', '!sleep 10; :'], blocked)
+
+      const started = Date.now()
+      const result = sweep([blocked, healthy], {
+        cwd: base,
+        remotes: [''],
+        provider: 'none',
+        git: runner,
+        fetchTimeoutMs: 1000,
+      })
+      expect(Date.now() - started).toBeLessThan(8000)
+      const [bad, good] = result.repos
+      expect(bad?.error).toMatch(/^fetch of origin failed \(timeout\): no answer in 1s/)
+      expect(bad?.rows).toEqual([])
+      expect(good?.error).toBeNull()
+      expect(good?.repo?.fetchedRemotes).toContain('origin')
+      expect(good!.rows.length).toBeGreaterThan(0)
+    },
+    HOOK_TIMEOUT_MS,
+  )
+
+  test.skipIf(process.platform === 'win32')(
+    'a remote that needs credentials git cannot get without a prompt fails at once with auth',
+    () => {
+      const locked = clone('locked')
+      const { git: runner, seen } = credentialRemote(locked)
+
+      const started = Date.now()
+      const swept = sweepOne(locked, {
+        cwd: base,
+        remotes: [''],
+        provider: 'none',
+        git: runner,
+        fetchTimeoutMs: 30_000,
+      })
+      expect(Date.now() - started).toBeLessThan(15_000)
+      expect(swept.error).toMatch(/^fetch of origin failed \(auth\): could not read Username/)
+      expect(swept.error).toContain('terminal prompts disabled')
+      const env = noPromptEnv()
+      expect(readFileSync(seen, 'utf-8').trim()).toBe(
+        `0 never ${env['SSH_ASKPASS_REQUIRE'] ?? process.env['SSH_ASKPASS_REQUIRE'] ?? ''}`.trim(),
+      )
+    },
+    HOOK_TIMEOUT_MS,
+  )
+
+  test('a remote that cannot be reached fails with network, naming the remote', () => {
+    const offline = clone('unreachable')
+    git(['remote', 'set-url', 'origin', 'https://host.invalid/repo.git'], offline)
+    // No proxy from the environment: the name must fail to resolve here.
+    const runner = withDefaults(spawnRunner('git', { absolutePathOnly: true }), {
+      env: { HTTPS_PROXY: undefined, https_proxy: undefined, ALL_PROXY: undefined },
+    })
+    const swept = sweepOne(offline, { cwd: base, remotes: [''], provider: 'none', git: runner })
+    expect(swept.error).toMatch(/^fetch of origin failed \(network\): unable to access/)
+  })
+
+  test.skipIf(process.platform === 'win32')(
+    "an ssh refusal is auth, with ssh's own line rather than git's generic one",
+    () => {
+      const denied = clone('denied')
+      git(['remote', 'set-url', 'origin', 'ssh://git@example.invalid/repo.git'], denied)
+      const ssh = join(base, 'ssh-denies')
+      writeFileSync(
+        ssh,
+        '#!/bin/sh\necho "git@example.invalid: Permission denied (publickey)." >&2\nexit 255\n',
+      )
+      chmodSync(ssh, 0o755)
+      const runner = withDefaults(spawnRunner('git', { absolutePathOnly: true }), {
+        env: { GIT_SSH_COMMAND: ssh },
+      })
+      const swept = sweepOne(denied, { cwd: base, remotes: [''], provider: 'none', git: runner })
+      expect(swept.error).toBe(
+        'fetch of origin failed (auth): git@example.invalid: Permission denied (publickey).',
+      )
+    },
+    HOOK_TIMEOUT_MS,
+  )
+
+  test('ls-remote runs under the same time limit as the fetch', () => {
+    const listed = clone('listed')
+    const real = spawnRunner('git', { absolutePathOnly: true })
+    const limits: Array<number | undefined> = []
+    const runner: CommandRunner = {
+      run(argv, opts) {
+        if (argv.includes('ls-remote')) limits.push(opts?.timeoutMs)
+        return real.run(argv, opts)
+      },
+    }
+    const swept = sweepOne(listed, {
+      cwd: base,
+      remotes: [''],
+      provider: 'none',
+      git: runner,
+      fetchTimeoutMs: 42_000,
+    })
+    expect(swept.error).toBeNull()
+    expect(limits).toEqual([42_000])
+  })
 
   test('a repository with no remote is swept without a fetch', () => {
     const swept = sweepOne(root, { cwd: root, remotes: [''], provider: 'none' })
