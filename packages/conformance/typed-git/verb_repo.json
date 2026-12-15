@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "verb_repo": {
       "description": "Repository location, the git version, and the raw escape hatch. Paths git prints are returned as given on unix; those cases are unix-only.",
