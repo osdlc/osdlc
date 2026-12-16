@@ -197,6 +197,13 @@ export interface CommandCommon<F extends FlagSpec> {
   exits?: Readonly<Record<number, string>>
   /** Command lines shown under `help --full`, without the leading app name. */
   examples?: readonly string[]
+  /**
+   * Flags this command does not take, each with the message to refuse it
+   * with instead of the parser's "unknown option": a flag of a sibling
+   * command, say. Keyed by spelling: `{ '--sizes': '--sizes is a status flag' }`.
+   * The flag is not declared, so help and the input schema do not list it.
+   */
+  foreignFlags?: Readonly<Record<string, string>>
   /** Left out of help lists. It still runs and still has a schema. */
   hidden?: boolean
   /** True when the command changes nothing. The MCP adapter marks it with `readOnlyHint`. */
@@ -400,12 +407,49 @@ const RESERVED_KEYS = ['schemaVersion', 'kind'] as const
 const SHARED_EXITS: readonly number[] = UNIVERSAL_EXITS.map((e) => e.code)
 
 /**
- * Refuse a flag the app provides: a builtin name, `version`, or the `-h` short.
+ * The builtin a command may declare as its own flag. A command that declares
+ * `all` takes `--all` over: `--help --all` still asks for the full help, and
+ * the flag is otherwise the command's.
+ */
+const COMMAND_MAY_OWN: ReadonlySet<string> = new Set(['all'])
+
+/** The builtins that choose a JSON answer, which an interactive command does not take. */
+const JSON_BUILTINS: ReadonlySet<string> = new Set(['json', 'output'])
+
+/**
+ * The builtins a command takes besides its own flags: `builtins` (the app's,
+ * {@link BUILTIN_FLAGS} by default), less any it declares itself, and for an
+ * interactive command less `--json` and `--output`. Parsing, help and the
+ * input schema all read this, so they list the same flags.
  * @internal
  */
-export function checkFlags(flags: FlagSpec, what: string): void {
+export function builtinsFor(
+  command: Command | undefined,
+  builtins: FlagSpec = BUILTIN_FLAGS,
+): FlagSpec {
+  const own: FlagSpec = command?.flags ?? {}
+  const interactive = command !== undefined && isInteractive(command)
+  return Object.fromEntries(
+    Object.entries(builtins).filter(
+      ([key]) => !Object.hasOwn(own, key) && !(interactive && JSON_BUILTINS.has(key)),
+    ),
+  )
+}
+
+/**
+ * Refuse a flag the app provides: a builtin name, `version`, or the `-h` short.
+ * @param options.command - true for a command's flags, which may declare a
+ *   builtin in {@link COMMAND_MAY_OWN} as their own.
+ * @internal
+ */
+export function checkFlags(
+  flags: FlagSpec,
+  what: string,
+  options: { command?: boolean } = {},
+): void {
   for (const [key, decl] of Object.entries(flags)) {
-    if (Object.hasOwn(BUILTIN_FLAGS, key) || key === 'version') {
+    const owned = options.command === true && COMMAND_MAY_OWN.has(key)
+    if ((Object.hasOwn(BUILTIN_FLAGS, key) && !owned) || key === 'version') {
       throw new Error(`${what} '${key}' is provided by the app; do not declare it`)
     }
     if (decl.short === 'h') {
@@ -476,7 +520,7 @@ function checkCommand(
   },
 ): void {
   if (spec.summary.trim() === '') throw new Error('defineCommand: summary is empty')
-  checkFlags(spec.flags ?? {}, 'defineCommand: flag')
+  checkFlags(spec.flags ?? {}, 'defineCommand: flag', { command: true })
   for (const code of Object.keys(spec.exits ?? {}).map(Number)) {
     if (!(SHARED_EXITS.includes(code) || isDomainExit(code))) {
       throw new Error(

@@ -62,6 +62,14 @@ export interface PrListing {
   incomplete?: string | undefined
 }
 
+/** The account a provider's CLI is signed in as, on one host. */
+export interface ForgeUser {
+  /** The login, as the forge's requests name their author. */
+  login: string
+  /** The account's email addresses the forge would tell, lower-cased; may be empty. */
+  emails: string[]
+}
+
 /** One source of pull request evidence. */
 export interface PrProvider {
   readonly name: ProviderName
@@ -86,4 +94,10 @@ export interface PrProvider {
    * checkouts by the remote URL's slug.
    */
   canonicalName?(root: string, target: ForgeTarget): ForgeTarget | null
+  /**
+   * The account the CLI is signed in as on `target`'s host, for `mine`; null
+   * when it cannot say. The sweep asks once per host. A provider without it
+   * leaves `mine` to the commit emails.
+   */
+  whoami?(root: string, target: ForgeTarget): ForgeUser | null
 }
