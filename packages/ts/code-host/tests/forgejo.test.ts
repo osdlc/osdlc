@@ -582,34 +582,34 @@ describe('forgejoPrFrom', () => {
   })
 })
 
+/** A runner that records each argv and answers every call with `result`. */
+function answering(result: CommandResult): { runner: CommandRunner; calls: string[][] } {
+  const calls: string[][] = []
+  return {
+    calls,
+    runner: {
+      run: (argv) => {
+        calls.push([...argv])
+        return result
+      },
+    },
+  }
+}
+
+/** The `FailureError` that `fn` throws, with the adapter's failure type. */
+function thrown(fn: () => unknown): FailureError<CodeHostFailure> {
+  try {
+    fn()
+  } catch (e) {
+    if (e instanceof FailureError) return e as FailureError<CodeHostFailure>
+    throw e
+  }
+  throw new Error('expected a FailureError')
+}
+
 describe('ForgejoCodeHost.createPr', () => {
   const INPUT = { head: 'task/T-1', base: 'main', title: 'Add x', body: 'Why x.' }
   const CREATED = { number: 77, html_url: 'https://git.example.com/o/r/pulls/77', title: 'Add x' }
-
-  /** A runner that records each argv and answers every call with `result`. */
-  function answering(result: CommandResult): { runner: CommandRunner; calls: string[][] } {
-    const calls: string[][] = []
-    return {
-      calls,
-      runner: {
-        run: (argv) => {
-          calls.push([...argv])
-          return result
-        },
-      },
-    }
-  }
-
-  /** The `FailureError` that `fn` throws, with the adapter's failure type. */
-  function thrown(fn: () => unknown): FailureError<CodeHostFailure> {
-    try {
-      fn()
-    } catch (e) {
-      if (e instanceof FailureError) return e as FailureError<CodeHostFailure>
-      throw e
-    }
-    throw new Error('expected a FailureError')
-  }
 
   test('POSTs head, base, title and body as JSON to the pulls endpoint', () => {
     const { runner, calls } = answering(curlOk(201, CREATED))
@@ -720,14 +720,176 @@ describe('ForgejoCodeHost.createPr', () => {
   })
 })
 
-describe('ForgejoCodeHost.mergePr / reviewThreads', () => {
-  test('mergePr is unsupported and says so', () => {
-    const f = codeHost({ run: () => curlOk(200, {}) })
-    expect(() => f.mergePr(9, { headSha: 'abc1234', method: 'merge' })).toThrow(
-      /does not support mergePr/,
+describe('ForgejoCodeHost.mergePr', () => {
+  const SHA = '0123456789abcdef0123456789abcdef01234567'
+  const SWAGGER = 'https://git.example.com/api/swagger'
+  /** Forgejo's `APIError` body. */
+  const apiError = (message: string) => ({ message, url: SWAGGER })
+
+  test('POSTs the style, the head sha and no branch delete as JSON, for each method', () => {
+    for (const method of ['squash', 'merge', 'rebase'] as const) {
+      const { runner, calls } = answering({ exitCode: 0, stdout: '\nHTTPSTATUS:200', stderr: '' })
+      codeHost(runner).mergePr(9, { headSha: SHA, method })
+      expect(calls).toHaveLength(1)
+      const argv = calls[0]!
+      expect(argv[argv.indexOf('-X') + 1]).toBe('POST')
+      expect(argv[argv.indexOf('-H') + 1]).toBe('Content-Type: application/json')
+      expect(argv.at(-1)).toBe('https://git.example.com/api/v1/repos/o/r/pulls/9/merge')
+      expect(JSON.parse(argv[argv.indexOf('-d') + 1]!)).toEqual({
+        Do: method,
+        head_commit_id: SHA,
+        delete_branch_after_merge: false,
+      })
+    }
+  })
+
+  test('a 200 answer returns, with one request and no read first', () => {
+    const { runner, calls } = answering({ exitCode: 0, stdout: '\nHTTPSTATUS:200', stderr: '' })
+    expect(codeHost(runner).mergePr(9, { headSha: SHA, method: 'squash' })).toBeUndefined()
+    expect(calls).toHaveLength(1)
+  })
+
+  test('a blank head sha throws before any request, so the head check is never off', () => {
+    const { runner, calls } = answering(curlOk(200, {}))
+    for (const headSha of ['', '  ']) {
+      expect(() => codeHost(runner).mergePr(9, { headSha, method: 'merge' })).toThrow(
+        /needs the head sha/,
+      )
+    }
+    expect(calls).toHaveLength(0)
+  })
+
+  test('a moved head (409 "head out of date") names the sha the caller checked', () => {
+    const { runner } = answering(curlOk(409, apiError('head out of date')))
+    const e = thrown(() => codeHost(runner).mergePr(9, { headSha: SHA, method: 'squash' }))
+    expect(e.failure).toMatchObject({
+      kind: 'http',
+      status: 409,
+      host: 'forgejo',
+      hint: 'Check the new head, then merge again.',
+    })
+    expect(e.message).toBe(
+      `Forgejo at git.example.com did not merge pull request #9: its head is no longer ${SHA}.`,
+    )
+    expect(e.failure.detail).toContain('head out of date')
+  })
+
+  test('a refusal (405) carries Forgejo reason in the message', () => {
+    for (const reason of [
+      'Please try again later',
+      'not allowed to merge [reason: Does not have enough approvals]',
+      'not allowed to merge [reason: Not all required status checks successful]',
+      'Work in progress PRs cannot be merged',
+    ]) {
+      const e = thrown(() =>
+        codeHost(answering(curlOk(405, apiError(reason))).runner).mergePr(9, {
+          headSha: SHA,
+          method: 'merge',
+        }),
+      )
+      expect(e.failure).toMatchObject({
+        kind: 'http',
+        status: 405,
+        host: 'forgejo',
+        hint: 'Read the pull request with getPr to see its state, then try again.',
+      })
+      expect(e.message).toBe(
+        `Forgejo at git.example.com did not merge pull request #9 (HTTP 405): ${reason}`,
+      )
+    }
+  })
+
+  test('a 405 with an empty reason (a PR merged already) still names the status', () => {
+    const e = thrown(() =>
+      codeHost(answering(curlOk(405, apiError(''))).runner).mergePr(9, {
+        headSha: SHA,
+        method: 'merge',
+      }),
+    )
+    expect(e.failure).toMatchObject({ kind: 'http', status: 405 })
+    expect(e.message).toBe('Forgejo at git.example.com did not merge pull request #9 (HTTP 405).')
+  })
+
+  test('a 409 merge conflict, whose body has no message, keeps the body in detail', () => {
+    const conflict = { Style: 'merge', StdOut: '', StdErr: 'CONFLICT (content)', Err: {} }
+    const e = thrown(() =>
+      codeHost(answering(curlOk(409, conflict)).runner).mergePr(9, {
+        headSha: SHA,
+        method: 'merge',
+      }),
+    )
+    expect(e.failure).toMatchObject({
+      kind: 'http',
+      status: 409,
+      detail: `HTTP 409: ${JSON.stringify(conflict)}`,
+    })
+    expect(e.message).toBe('Forgejo at git.example.com did not merge pull request #9 (HTTP 409).')
+  })
+
+  test('a 404 (no such PR, or a closed one) is not-found and says to read the PR', () => {
+    const e = thrown(() =>
+      codeHost(answering(curlOk(404, apiError('The target couldn’t be found.'))).runner).mergePr(
+        9,
+        { headSha: SHA, method: 'merge' },
+      ),
+    )
+    expect(e.failure).toMatchObject({
+      kind: 'not-found',
+      status: 404,
+      host: 'forgejo',
+      hint: 'A closed pull request answers 404 too. Read it with getPr to see its state.',
+    })
+    expect(e.message).toBe(
+      'Forgejo at git.example.com found no open pull request #9 in o/r, or the token cannot see it.',
     )
   })
 
+  test('a 500 with no reason, and a refused token, keep their classified failures', () => {
+    const e500 = thrown(() =>
+      codeHost(answering(curlOk(500, apiError(''))).runner).mergePr(9, {
+        headSha: SHA,
+        method: 'merge',
+      }),
+    )
+    expect(e500.failure).toMatchObject({ kind: 'http', status: 500 })
+    expect(e500.message).toBe(
+      'Forgejo at git.example.com did not merge pull request #9 (HTTP 500).',
+    )
+    const e403 = thrown(() =>
+      codeHost(answering(curlOk(403, apiError('token does not have scope'))).runner).mergePr(9, {
+        headSha: SHA,
+        method: 'merge',
+      }),
+    )
+    expect(e403.failure).toMatchObject({ kind: 'not-authenticated', status: 403 })
+    expect(e403.message).toBe('Forgejo at git.example.com refused the token.')
+  })
+
+  test('a failed curl throws the classified failure with the curl failure as its cause', () => {
+    const e = thrown(() =>
+      codeHost(answering(curlFail()).runner).mergePr(9, { headSha: SHA, method: 'merge' }),
+    )
+    expect(e.failure).toMatchObject({ kind: 'exit', host: 'forgejo' })
+    expect(e.failure.cause).toMatchObject({ kind: 'exit', exitCode: 1 })
+  })
+
+  test('a merged PR reads back as merged, with its merge time and head sha', () => {
+    const merged = {
+      ...BASE_PR,
+      state: 'closed',
+      merged: true,
+      merged_at: '2026-12-16T10:00:00Z',
+      head: { ref: 'task/x', sha: SHA },
+    }
+    expect(forgejoPrFrom(merged, [], [], [], [])).toMatchObject({
+      state: 'merged',
+      mergedAt: '2026-12-16T10:00:00Z',
+      headSha: SHA,
+    })
+  })
+})
+
+describe('ForgejoCodeHost.setDraft / reviewThreads', () => {
   test('setDraft is unsupported and says so', () => {
     const f = codeHost({ run: () => curlOk(200, {}) })
     expect(() => f.setDraft(9, false)).toThrow(/does not support setDraft/)

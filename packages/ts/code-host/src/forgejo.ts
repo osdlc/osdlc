@@ -78,6 +78,16 @@ function statusDetail(status: number, body: string): string {
   return snippet === '' ? `HTTP ${status}` : `HTTP ${status}: ${snippet}`
 }
 
+/** The `message` of a Forgejo `APIError` body, or `null` when the body has none. */
+function apiMessage(body: string): string | null {
+  try {
+    const message = (JSON.parse(body) as { message?: unknown } | null)?.message
+    return typeof message === 'string' && message.trim() !== '' ? message.trim() : null
+  } catch {
+    return null
+  }
+}
+
 /** Raw shapes of Forgejo's REST responses, with only the fields this adapter reads. */
 interface RawUser {
   login?: unknown
@@ -759,9 +769,64 @@ export class ForgejoCodeHost implements CodeHost {
     })
   }
 
-  /** Not supported yet. */
-  mergePr(_number: number, _opts: { headSha: string; method: MergeMethod }): void {
-    throw new CodeHostUnsupported('forgejo', 'mergePr')
+  /**
+   * `POST repos/<owner>/<repo>/pulls/<n>/merge` with Forgejo's
+   * `MergePullRequestOption` fields `Do` (the merge style), `head_commit_id`
+   * and `delete_branch_after_merge: false`. `squash`, `merge` and `rebase` are
+   * Forgejo's styles of the same names: `rebase` rebases, then fast-forwards.
+   * Forgejo answers 200 once the merge is pushed and the PR is marked merged.
+   *
+   * `head_commit_id` makes Forgejo refuse the merge in the same request when
+   * the head is no longer `opts.headSha`. Forgejo compares the full sha
+   * exactly, so a short sha is refused as a moved head. A blank `headSha`
+   * would turn that check off, so it throws before any request.
+   *
+   * Every refusal throws a `FailureError` whose message carries Forgejo's own
+   * reason when the answer has one. A 404 is `not-found`: no such PR, or a
+   * closed one. A 405 or 409 is `http`: the PR cannot be merged now (a
+   * conflict, a mergeability check still running, a missing approval or
+   * check), is merged already, or its head moved (409 "head out of date", or
+   * 405 while Forgejo checks the new head). The status alone does not tell
+   * these apart, so read the PR again with `getPr`.
+   */
+  mergePr(number: number, opts: { headSha: string; method: MergeMethod }): void {
+    if (opts.headSha.trim() === '') {
+      throw new Error('mergePr needs the head sha the caller checked; it was empty.')
+    }
+    const path = `repos/${this.owner}/${this.repo}/pulls/${number}/merge`
+    const res = unwrap(
+      this.request('POST', path, {
+        Do: opts.method,
+        head_commit_id: opts.headSha,
+        delete_branch_after_merge: false,
+      }),
+    )
+    if (res.status >= 200 && res.status < 300) return
+    const failure = this.statusFailure(res.status, res.body)
+    if (res.status === 404) {
+      throw new FailureError({
+        ...failure,
+        message: `Forgejo at ${this.host} found no open pull request #${number} in ${this.owner}/${this.repo}, or the token cannot see it.`,
+        hint: 'A closed pull request answers 404 too. Read it with getPr to see its state.',
+      })
+    }
+    if (failure.kind !== 'http') throw new FailureError(failure)
+    const reason = apiMessage(res.body)
+    if (res.status === 409 && reason === 'head out of date') {
+      throw new FailureError({
+        ...failure,
+        message: `Forgejo at ${this.host} did not merge pull request #${number}: its head is no longer ${opts.headSha}.`,
+        hint: 'Check the new head, then merge again.',
+      })
+    }
+    throw new FailureError({
+      ...failure,
+      message:
+        reason === null
+          ? `Forgejo at ${this.host} did not merge pull request #${number} (HTTP ${res.status}).`
+          : `Forgejo at ${this.host} did not merge pull request #${number} (HTTP ${res.status}): ${reason}`,
+      hint: 'Read the pull request with getPr to see its state, then try again.',
+    })
   }
 
   /**

@@ -58,10 +58,10 @@ checks or no reviews.
 | `not-installed` | `gh` or `curl` is not on `PATH` | GitHub: install `gh` and run `gh auth login`; Forgejo: "Install curl." |
 | `not-authenticated` | `gh` is signed out, or Forgejo answered 401 or 403 | "Run `gh auth login`." / "Set `FORGEJO_TOKEN` to a valid token." (the variable `forgejoTokenEnv` names) |
 | `network` | the host could not be reached (DNS, connect, TLS) | "Check your network connection ..." |
-| `not-found` | no such repository, or hidden from this account (404) | "Check the repository name ..." |
+| `not-found` | no such repository, or hidden from this account (404); for Forgejo's `mergePr`, also a closed PR | "Check the repository name ..." |
 | `rate-limited` | the API limit was reached (429) | "Wait a few minutes and try again." |
 | `timeout` | the tool or request ran out of time | |
-| `http` | any other HTTP error status; the status is in `status` and `detail` | |
+| `http` | any other HTTP error status; the status is in `status` and `detail`. Forgejo's `mergePr` refusals are 405 and 409 | |
 | `unreadable` | the host answered, but the answer could not be read | |
 | `unsupported` | the host has no such feature (`reviewThreads` on Forgejo) | |
 | `no-remote`, `bad-remote`, `missing-token` | `selectCodeHost` could not build a Forgejo adapter | |
@@ -73,11 +73,11 @@ it is `@osdlc/command-seam`'s `CommandFailure` for a curl that failed.
 A mutation (`postComment`, `updateBranch`, ...) throws on failure instead. It
 throws a `FailureError` carrying the same `CodeHostFailure`, or a
 `CommandFailed`. Both are `FailureError`s, so `@osdlc/cli-tool`'s `runMain`
-prints them the same way. Three throws are plain `Error`s instead:
-`setDraft`, `mergePr` and a draft `createPr` throw `CodeHostUnsupported` on
-Forgejo, `updateComment` throws `CommentNotFoundError` when the comment is
-gone (HTTP 404), and GitHub's `createPr` throws an `Error` when `gh` prints a
-URL naming no PR.
+prints them the same way. Four throws are plain `Error`s instead:
+`setDraft` and a draft `createPr` throw `CodeHostUnsupported` on Forgejo,
+`updateComment` throws `CommentNotFoundError` when the comment is gone (HTTP
+404), GitHub's `createPr` throws an `Error` when `gh` prints a URL naming no
+PR, and Forgejo's `mergePr` throws an `Error` for an empty `headSha`.
 
 `selectCodeHost` returns a `Result<CodeHost, CodeHostFailure>` too (see
 [D-01](docs/planning/decisions/D-01-port-queries-return-a-result.md)).
@@ -123,6 +123,48 @@ Forgejo has no draft flag for a new PR, so `draft: true` throws
 `WIP:` title prefix in its place. On GitHub, `draft: true` passes `--draft`
 to `gh pr create`.
 
+## Merging a pull request
+
+`mergePr` merges a PR with `squash`, `merge` or `rebase`. `headSha` is the
+head you checked: the host refuses the merge when the head has moved since.
+The head branch is not deleted. It throws on failure, like every mutation.
+
+```ts
+// `headSha` is the full sha of the head you checked, as `getPr` read it.
+try {
+  host.mergePr(42, { headSha, method: 'squash' })
+} catch (e) {
+  console.error(e instanceof Error ? e.message : e) // why the merge failed
+}
+// Read the PR again to see where it stands: `state`, `mergedAt`, `headSha`.
+const after = host.getPr(42, { since: null })
+```
+
+On Forgejo, `mergePr` sends `Do` (the method), `head_commit_id` (the
+`headSha`) and `delete_branch_after_merge: false` to
+`POST /repos/{owner}/{repo}/pulls/{index}/merge`. Forgejo checks the head in
+the same request, so there is no gap between the check and the merge. Pass
+the full sha: Forgejo compares it exactly, so a short sha is refused as a
+moved head. An empty `headSha` throws before any request. `rebase` rebases,
+then fast-forwards, as GitHub's rebase merge does.
+
+Forgejo answers 200 once the merge is pushed and the PR is marked merged, so
+`getPr` right after reads `state: 'merged'`. Its failures:
+
+- **404:** no such PR, or a closed one. The failure has `kind: 'not-found'`.
+- **405:** the PR cannot be merged now. Forgejo's reason is in the message:
+  "Please try again later" (a conflict, or Forgejo is still checking), a
+  missing approval or check, a work-in-progress PR, or a merge style the
+  repository does not allow. A PR merged already answers 405 with no reason.
+- **409:** the head moved ("head out of date"; the message names the
+  `headSha` you passed), the base moved during the merge, a conflict found
+  while merging, or a hook refused the push.
+- 405, 409 and any other error status, such as the 500 Forgejo gives for a
+  PR blocked by an open dependency, have `kind: 'http'` and the status in
+  `status`. A moved head can answer 405 too, while Forgejo checks the new
+  head. The status alone does not tell the cases apart, so read the PR with
+  `getPr`.
+
 ## Runtime and platform
 
 Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`, ESM only. Bun also runs it, through the compiled
@@ -162,7 +204,7 @@ platforms.
 
 The port has no write verbs beyond `postComment`, `updateBranch`, `createPr`,
 `setDraft`, `updateComment` and `mergePr`. The Forgejo adapter does not
-implement `setDraft`, `mergePr` or a draft `createPr` yet. `editPrBody`,
+implement `setDraft` or a draft `createPr` yet. `editPrBody`,
 `postReview` and `replyToThread` are the next additions.
 
 ## When not to use
