@@ -135,7 +135,12 @@ export interface LandingEvidence {
   pr?: PrEvidence
   /** The work is on the default branch: by ancestry, an exact-head merged PR, or a patch match. Absent on a row not judged. */
   merged?: boolean
-  /** Commits not on the default branch; null when they could not be counted. */
+  /**
+   * Commits not on the default branch; null when they could not be counted.
+   * On a branch row, counted against `landedAgainst`, or against
+   * `uniqueCommitsAgainst` when that is set. On a worktree row, the commits
+   * ahead of `compareAgainst`, which is the branch's upstream when it has one.
+   */
   uniqueCommits?: number | null
   /** Set when the work landed under other commit ids. */
   landing?: 'patch-equivalent'
@@ -207,6 +212,11 @@ export interface WorktreeEvidence extends LandingEvidence {
   submodules?: SubmoduleEvidence[]
   submoduleDirtyFiles?: number
   /**
+   * Submodules whose directory is missing while the index records HEAD's
+   * commit for them. Their status line is not counted in `dirtyFiles`.
+   */
+  missingSubmodules?: string[]
+  /**
    * Remote-tracking branches (`origin/feature`) of the fetched remote whose history holds HEAD,
    * the default branch excluded. Set only for a clean, used worktree of a fetched sweep.
    */
@@ -230,6 +240,12 @@ export interface BranchEvidence extends LandingEvidence {
   sha: string
   /** Null when the remote default branch was not found. */
   ancestorOfRemoteMain?: boolean | null
+  /**
+   * The local default branch, when `landedAgainst` was missing and
+   * `uniqueCommits` was counted against it instead. It may be behind or ahead
+   * of the remote one, so the count is a guide, not exact.
+   */
+  uniqueCommitsAgainst?: string
   /** The worktree whose removal frees this branch; it is deleted only when that worktree goes in the same run. */
   worktree?: string
 }

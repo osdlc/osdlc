@@ -41,6 +41,12 @@ How sure
                           refs already on disk. Tips can be stale; clean asks the
                           remote before deleting on it. Pull requests are still
                           looked up; add --provider none for no network at all.
+  --fetch-timeout <s>     How long one repository's fetch, or one ls-remote, may
+                          take, in seconds. Default 180, a whole number, 1 or more.
+                          Past it git is stopped and that repository fails with
+                          timeout. Nothing prompts: a remote that needs a credential
+                          git or ssh cannot get without asking fails at once with
+                          auth.
   --against <remote>      Judge every row against this remote's default branch, as
                           a fork against its parent. Without it, a remote's branches
                           are judged against its own default branch, and local rows
@@ -53,7 +59,9 @@ How sure
                           the target. Never a default branch.
 
 What is shown
-  --no-progress           No progress line on stderr.`
+  --no-progress           No progress on stderr. On a terminal it is one line that
+                          updates in place; elsewhere, a plain line as the sweep
+                          starts each repository and each step in it.`
 
 const STATUS = `repo-cleaner status [target...]
   Deletes nothing. Lists each row with its verdict, why, the risks it carries,
