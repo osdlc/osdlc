@@ -102,12 +102,26 @@ try {
 ```
 
 On Forgejo, `createPr` sends `head`, `base`, `title` and `body` to
-`POST /repos/{owner}/{repo}/pulls`. When a PR from `head` into `base` is
-already open, Forgejo answers HTTP 409, and the failure has `kind: 'http'` and
-`status: 409`. `prForBranch(head)` finds the open PR. Forgejo has no draft
-flag for a new PR, so `draft: true` throws `CodeHostUnsupported` and sends
-nothing. The adapter does not add Forgejo's `WIP:` title prefix in its place.
-On GitHub, `draft: true` passes `--draft` to `gh pr create`.
+`POST /repos/{owner}/{repo}/pulls`. Its failures:
+
+- **409:** a PR from `head` into `base` is already open. The failure has
+  `kind: 'http'` and `status: 409`.
+- **404:** the repository, the head or the base was not found. The failure
+  has `kind: 'not-found'`, names `head` and `base`, and its hint says to check
+  that the head branch is pushed.
+- **A 2xx answer with no PR number or URL:** the failure has
+  `kind: 'unreadable'`, the status, and the start of the body in `detail`.
+  The PR may have been opened, so look for it before you try again.
+
+To find a PR that is already open: for a head that is a branch of this
+repository with one open PR, `prForBranch(head)` finds it. For a fork head
+(`owner:branch`), or a head open into more than one base, it does not. List
+the open PRs and match head and base instead.
+
+Forgejo has no draft flag for a new PR, so `draft: true` throws
+`CodeHostUnsupported` and sends nothing. The adapter does not add Forgejo's
+`WIP:` title prefix in its place. On GitHub, `draft: true` passes `--draft`
+to `gh pr create`.
 
 ## Runtime and platform
 

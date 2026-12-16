@@ -72,6 +72,12 @@ export function parseCurlResponse(stdout: string): { status: number; body: strin
   return { status, body: stdout.slice(0, at) }
 }
 
+/** A failure's `detail` for an answer: the status and the start of the body. */
+function statusDetail(status: number, body: string): string {
+  const snippet = body.trim().slice(0, 300)
+  return snippet === '' ? `HTTP ${status}` : `HTTP ${status}: ${snippet}`
+}
+
 /** Raw shapes of Forgejo's REST responses, with only the fields this adapter reads. */
 interface RawUser {
   login?: unknown
@@ -458,9 +464,7 @@ export class ForgejoCodeHost implements CodeHost {
 
   /** The failure for an HTTP error status the host answered. */
   private statusFailure(status: number, body: string): CodeHostFailure {
-    const snippet = body.trim().slice(0, 300)
-    const detail = snippet === '' ? `HTTP ${status}` : `HTTP ${status}: ${snippet}`
-    const base = { host: 'forgejo' as const, status, detail }
+    const base = { host: 'forgejo' as const, status, detail: statusDetail(status, body) }
     if (status === 401 || status === 403) {
       return {
         kind: 'not-authenticated',
@@ -766,14 +770,19 @@ export class ForgejoCodeHost implements CodeHost {
    *
    * A PR already open from `head` into `base` is refused with HTTP 409. That
    * throws a `FailureError` whose failure has `kind: 'http'` and
-   * `status: 409`. A 404 can also mean that `head` or `base` is not a branch.
+   * `status: 409`. A 404 (`not-found`) means the repository, the head or the
+   * base was not found: most often a head branch that is not pushed.
    *
    * `draft: true` throws `CodeHostUnsupported` before any request. The option
    * has no draft field, and Forgejo's `WIP:` title prefix is a different
    * mechanism (see {@link setDraft}), so the title is never changed.
    *
-   * A 2xx answer with no PR number or URL throws an `unreadable` failure. The
-   * PR may have been opened anyway: `prForBranch(head)` finds it.
+   * A 2xx answer with no PR number or URL throws an `unreadable` failure with
+   * the status and the start of the body. The PR may have been opened anyway.
+   * For a head that is a branch of this repository with one open PR,
+   * `prForBranch(head)` finds it. For a fork head (`owner:branch`), or a head
+   * open into more than one base, it does not: list the open PRs and match
+   * head and base.
    */
   createPr(input: CreatePrInput): { number: number; url: string } {
     if (input.draft === true) throw new CodeHostUnsupported('forgejo', 'createPr with draft: true')
@@ -787,19 +796,34 @@ export class ForgejoCodeHost implements CodeHost {
         hint: 'Use the open pull request, or close it and try again.',
       })
     }
+    if (res.status === 404) {
+      throw new FailureError({
+        ...this.statusFailure(res.status, res.body),
+        message: `Forgejo at ${this.host} found no repository ${this.owner}/${this.repo}, no head ${head} or no base ${base}, or the token cannot see them.`,
+        hint: `Check that the head branch ${head} is pushed and that the base ${base} exists.`,
+      })
+    }
     if (res.status < 200 || res.status >= 300) {
       throw new FailureError(this.statusFailure(res.status, res.body))
     }
+    // The host accepted the request, so the PR may exist even when its answer cannot be read.
+    const unusable = (): FailureError<CodeHostFailure> =>
+      new FailureError({
+        ...this.unreadable(),
+        status: res.status,
+        detail: statusDetail(res.status, res.body),
+        hint: 'The pull request may have been opened. Look for it before you try again.',
+      })
     let pr: RawPr | null
     try {
       pr = JSON.parse(res.body) as RawPr | null
     } catch {
-      throw new FailureError(this.unreadable())
+      throw unusable()
     }
     const number = pr?.number
     const url = str(pr?.html_url)
     if (typeof number !== 'number' || !Number.isSafeInteger(number) || number <= 0 || !url) {
-      throw new FailureError(this.unreadable())
+      throw unusable()
     }
     return { number, url }
   }

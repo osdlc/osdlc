@@ -617,6 +617,7 @@ describe('ForgejoCodeHost.createPr', () => {
     expect(calls).toHaveLength(1)
     const argv = calls[0]!
     expect(argv[argv.indexOf('-X') + 1]).toBe('POST')
+    expect(argv[argv.indexOf('-H') + 1]).toBe('Content-Type: application/json')
     expect(argv.at(-1)).toBe('https://git.example.com/api/v1/repos/o/r/pulls')
     expect(JSON.parse(argv[argv.indexOf('-d') + 1]!)).toEqual(INPUT)
   })
@@ -648,14 +649,27 @@ describe('ForgejoCodeHost.createPr', () => {
     expect(e.failure.detail).toContain('already exists')
   })
 
+  test('a 404 names the repository, head and base, and hints that the head may not be pushed', () => {
+    const { runner } = answering(curlOk(404, { message: 'GetRepoBranch' }))
+    const e = thrown(() => codeHost(runner).createPr(INPUT))
+    expect(e.failure).toMatchObject({
+      kind: 'not-found',
+      status: 404,
+      host: 'forgejo',
+      detail: 'HTTP 404: {"message":"GetRepoBranch"}',
+      hint: 'Check that the head branch task/T-1 is pushed and that the base main exists.',
+    })
+    expect(e.message).toBe(
+      'Forgejo at git.example.com found no repository o/r, no head task/T-1 or no base main, or the token cannot see them.',
+    )
+  })
+
   test('another error status throws the classified failure', () => {
     const e422 = thrown(() => codeHost(answering(curlOk(422, {})).runner).createPr(INPUT))
     expect(e422.failure).toMatchObject({ kind: 'http', status: 422 })
-    const e404 = thrown(() => codeHost(answering(curlOk(404, {})).runner).createPr(INPUT))
-    expect(e404.failure).toMatchObject({ kind: 'not-found', status: 404 })
   })
 
-  test('a 2xx answer with no number or URL throws unreadable, never a PR numbered 0', () => {
+  test('a 2xx answer with no number or URL throws unreadable with the status and body, never a PR numbered 0', () => {
     for (const body of [
       {},
       { number: 77 },
@@ -665,15 +679,35 @@ describe('ForgejoCodeHost.createPr', () => {
       null,
     ]) {
       const e = thrown(() => codeHost(answering(curlOk(201, body)).runner).createPr(INPUT))
-      expect(e.failure).toMatchObject({ kind: 'unreadable', host: 'forgejo' })
+      expect(e.failure).toMatchObject({
+        kind: 'unreadable',
+        host: 'forgejo',
+        status: 201,
+        detail: `HTTP 201: ${JSON.stringify(body)}`,
+        hint: 'The pull request may have been opened. Look for it before you try again.',
+      })
     }
     const raw = answering({ exitCode: 0, stdout: 'not json\nHTTPSTATUS:201', stderr: '' })
-    expect(thrown(() => codeHost(raw.runner).createPr(INPUT)).failure.kind).toBe('unreadable')
+    expect(thrown(() => codeHost(raw.runner).createPr(INPUT)).failure).toMatchObject({
+      kind: 'unreadable',
+      status: 201,
+      detail: 'HTTP 201: not json',
+    })
+    // The body in `detail` is cut to its first 300 characters, as for an error status.
+    const long = answering({
+      exitCode: 0,
+      stdout: `${'x'.repeat(400)}\nHTTPSTATUS:201`,
+      stderr: '',
+    })
+    expect(thrown(() => codeHost(long.runner).createPr(INPUT)).failure.detail).toBe(
+      `HTTP 201: ${'x'.repeat(300)}`,
+    )
   })
 
-  test('a failed curl throws the classified failure', () => {
+  test('a failed curl throws the classified failure with the curl failure as its cause', () => {
     const e = thrown(() => codeHost(answering(curlFail()).runner).createPr(INPUT))
-    expect(e.failure.host).toBe('forgejo')
+    expect(e.failure).toMatchObject({ kind: 'exit', host: 'forgejo' })
+    expect(e.failure.cause).toMatchObject({ kind: 'exit', exitCode: 1 })
   })
 
   test('draft: true throws CodeHostUnsupported before any request', () => {
