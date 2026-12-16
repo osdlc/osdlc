@@ -166,7 +166,23 @@ function wordStyle(style: Style, word: string): (text: string) => string {
   return style.keep
 }
 
-/** One repository's rows, indented under its header. `all` shows `keep` rows too. */
+/**
+ * A `keep` worktree that holds work removing it would lose: one kept for its
+ * open PR with dirty files or unlanded commits. Shown without `all`, so the
+ * work is not out of sight until the PR closes.
+ */
+function keptWithWork(row: Row): boolean {
+  return (
+    row.kind === 'worktree' &&
+    row.verdict === 'keep' &&
+    row.risks.some((r) => r === 'discard-changes' || r === 'abandon-unmerged')
+  )
+}
+
+/**
+ * One repository's rows, indented under its header. `all` shows every `keep`
+ * row too; without it only those {@link keptWithWork}.
+ */
 export function renderRepo(sweep: RepoSweep, opts: { all?: boolean; style?: Style } = {}): string {
   const style = opts.style ?? PLAIN
   const lines = [style.strong(repoHeader(sweep)), ...noteLines(sweep, style)]
@@ -175,7 +191,9 @@ export function renderRepo(sweep: RepoSweep, opts: { all?: boolean; style?: Styl
     return lines.join('\n')
   }
 
-  const shown = sortRows(sweep.rows).filter((r) => opts.all === true || r.verdict !== 'keep')
+  const shown = sortRows(sweep.rows).filter(
+    (r) => opts.all === true || r.verdict !== 'keep' || keptWithWork(r),
+  )
   if (shown.length === 0) {
     lines.push('  nothing to clean up')
     return lines.join('\n')

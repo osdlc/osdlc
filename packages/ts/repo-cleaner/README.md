@@ -424,7 +424,7 @@ repo-cleaner dev                                                   run a develop
 | | `--dry-run` | Check and show the steps; delete nothing. |
 | | `--receipt <file>` | Where the receipt goes. Default: beside a `--plan` file, else none. |
 | output | `--format <text\|json\|summary\|commands>` | `status`: default `text`; `commands` is only the safe delete commands, for a script. `clean`: `text` or `json`. |
-| | `--all-rows` | `status` also shows `keep` rows. |
+| | `--all-rows` | `status` also shows `keep` rows. A worktree kept for its open PR that holds work is shown without it. |
 | | `--sizes` | `status` only. Read each worktree's size on disk, list rows largest first within each verdict, and total what the `delete` and `review` rows would free. Slower. |
 | | `--no-progress` | No progress on stderr: no status line on a terminal, no progress lines elsewhere. |
 | | `-o, --out <file>` | `plan`: where the plan goes; `-` (the default) is stdout, and the totals go to stderr. |
@@ -738,6 +738,20 @@ which is not none: `evidence.aheadUnknown` is set, the reason names what did
 not resolve, and the row carries `abandon-unmerged`. Untracked files are counted
 even where `status.showUntrackedFiles=no` would hide them: the sweep runs `git
 status --untracked-files=normal`, since `git worktree remove` deletes them.
+
+A worktree whose branch has an open pull request is `keep` even when it
+holds work: the work is in flight, not left behind, so it stays out of the
+`review` pile. Its reason says what it holds (`open PR #7; holds 1 dirty
+file`), and `status` shows it without `--all-rows`, so the work stays in
+sight; a clean one is hidden as before. Its notes name the dirty files and
+the commits not yet landed, and say when the PR's head is not the worktree's
+HEAD. Its risks are the same as a `review` row's plus `confirm-open-pr`, so
+`clean` removes it only when it is picked and every one of them is allowed:
+`--pick ../wt-topic --allow discard-changes` skips it as `not-allowed (needs
+confirm-open-pr)`. A blocker still makes it `blocked`. The rule is for a
+worktree still on disk: one whose directory is gone has nothing in flight
+there, only its record and git dir, so its prune is judged as above whatever
+its PR.
 
 A clean worktree whose HEAD is merged by ancestry alone, with no merged PR
 or patch match, needs one more sign, because a worktree that `git worktree

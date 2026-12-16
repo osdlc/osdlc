@@ -25,6 +25,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 
 import type { Git, GitSyncCallOptions } from '@osdlc/typed-git'
 
+import { porcelainPath } from './porcelain.ts'
 import type { SubmoduleEvidence } from './types.ts'
 import { errorText, isDir, plural } from './util.ts'
 
@@ -77,6 +78,8 @@ export interface SubmoduleReport {
    * when its directory is gone.
    */
   worktreeDirtyFiles: number
+  /** Those lines themselves, the {@link worktreeDirtyFiles} counted. */
+  worktreeDirtyLines: string[]
   /**
    * Every submodule whose directory is missing (see {@link missingSubmodules}), a
    * nested one by its path from the worktree root. None is a dirty file.
@@ -279,7 +282,7 @@ export function inspectSubmodules(
   const onDisk = existsSync(join(worktree, '.git'))
   let gitDir = opts.gitDir ?? null
   let topError: string | null = null
-  let top = { dirtyFiles: 0, missing: [] as string[] }
+  let top = { dirtyFiles: 0, lines: [] as string[], missing: [] as string[] }
   const children: { path: string; entry: Submodule }[] = []
   if (onDisk) {
     const at = git.at(worktree)
@@ -323,6 +326,7 @@ export function inspectSubmodules(
   return {
     submodules: out,
     worktreeDirtyFiles: top.dirtyFiles,
+    worktreeDirtyLines: top.lines,
     missing: withNested(top.missing, children),
     forceRequired: out.some((s) => s.populated) || hasModules || top.missing.length > 0,
     dirty: out.filter((s) => s.dirtyFiles > 0),
@@ -376,7 +380,7 @@ function gitlinkChanges(
   at: Git,
   dir: string,
   children: readonly { path: string; entry: Submodule | null }[],
-): { missing: string[]; hollow: number } {
+): { missing: string[]; hollow: string[] } {
   const absent = new Set<string>()
   const hollow = new Set<string>()
   for (const { path, entry } of children) {
@@ -393,37 +397,41 @@ function gitlinkChanges(
       hollow.add(path)
     }
   }
-  if (absent.size === 0 && hollow.size === 0) return { missing: [], hollow: 0 }
+  if (absent.size === 0 && hollow.size === 0) return { missing: [], hollow: [] }
   const paths = [...absent, ...hollow].map((p) => `:(literal)${p}`)
   const entries = at.statusReport({ paths, untrackedFiles: 'no' }).entries
   const unchanged = entries.filter((e) => e.kind === 'changed' && e.x === '.')
   return {
     missing: unchanged.filter((e) => e.y === 'D' && absent.has(e.path)).map((e) => e.path),
-    hollow: unchanged.filter(
-      (e) =>
-        e.y === 'M' &&
-        hollow.has(e.path) &&
-        e.submodule !== null &&
-        !e.submodule.commitChanged &&
-        !e.submodule.untracked,
-    ).length,
+    hollow: unchanged
+      .filter(
+        (e) =>
+          e.y === 'M' &&
+          hollow.has(e.path) &&
+          e.submodule !== null &&
+          !e.submodule.commitChanged &&
+          !e.submodule.untracked,
+      )
+      .map((e) => e.path),
   }
 }
 
 /**
- * The checkout's `git status --porcelain` line count, less the lines of
- * submodules that hold no change to keep ({@link gitlinkChanges}), and the
- * submodules whose directory is missing.
+ * The checkout's `git status --porcelain` lines and their count, less the
+ * lines of submodules that hold no change to keep ({@link gitlinkChanges}),
+ * and the submodules whose directory is missing.
  */
 function readStatus(
   at: Git,
   dir: string,
   children: readonly { path: string; entry: Submodule | null }[],
-): { dirtyFiles: number; missing: string[] } {
-  const lines = at.statusPorcelain().length
-  if (lines === 0) return { dirtyFiles: 0, missing: [] }
+): { dirtyFiles: number; lines: string[]; missing: string[] } {
+  const all = at.statusPorcelain()
+  if (all.length === 0) return { dirtyFiles: 0, lines: [], missing: [] }
   const { missing, hollow } = gitlinkChanges(at, dir, children)
-  return { dirtyFiles: lines - missing.length - hollow, missing }
+  const skip = new Set([...missing, ...hollow])
+  const lines = skip.size === 0 ? all : all.filter((line) => !skip.has(porcelainPath(line)))
+  return { dirtyFiles: lines.length, lines, missing }
 }
 
 /** `submodule sub is not checked out`, or `submodules a, b are not checked out`. */
