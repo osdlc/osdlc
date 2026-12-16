@@ -73,9 +73,9 @@ function buildFixture(): Fixture {
   return { root, bare: pair.bare.dir, worktree: realpathSync(worktree) }
 }
 
-function run(argv: string[], cwd: string, deps: MainDeps = {}) {
+async function run(argv: string[], cwd: string, deps: MainDeps = {}) {
   const ctx = captureContext({ cwd })
-  const code = main(argv, ctx, { confirm: () => null, ...deps })
+  const code = await main(argv, ctx, { confirm: () => null, ...deps })
   return { code, out: ctx.io.out, err: ctx.io.err }
 }
 
@@ -91,9 +91,9 @@ const branches = (dir: string): string[] =>
 const PICK = ['--pick-review-older-than', '30d']
 
 describe('--pick-review-older-than', () => {
-  test('a dry run lists every review branch older than the duration, and no newer one', () => {
+  test('a dry run lists every review branch older than the duration, and no newer one', async () => {
     const fx = buildFixture()
-    const res = run(['clean', ...PICK, '--dry-run', '--format', 'json'], fx.root)
+    const res = await run(['clean', ...PICK, '--dry-run', '--format', 'json'], fx.root)
     expect(res.code).toBe(0)
     const out = JSON.parse(res.out) as DryRun
     expect(out.pickedByAge.map((p) => p.id).sort()).toEqual(['branch:old-a', 'branch:old-b'])
@@ -104,17 +104,17 @@ describe('--pick-review-older-than', () => {
     expect(dropped['branch:new-c']).toMatch(/^needs-pick: review/)
     expect(out.steps.map((s) => s.row)).toEqual(['branch:merged'])
 
-    const text = run(['clean', ...PICK, '--dry-run'], fx.root)
+    const text = await run(['clean', ...PICK, '--dry-run'], fx.root)
     expect(text.out).toMatch(/skip +branch:old-a\n.*\n +picked by age: last commit \d{4}-/)
   })
 
-  test('picked rows run only with --allow abandon-unmerged', () => {
+  test('picked rows run only with --allow abandon-unmerged', async () => {
     const fx = buildFixture()
-    const refused = run(['clean', ...PICK, '--yes'], fx.root)
+    const refused = await run(['clean', ...PICK, '--yes'], fx.root)
     expect(refused.code).toBe(0)
     expect(branches(fx.root)).toContain('old-a')
 
-    const res = run(['clean', ...PICK, '--allow', 'abandon-unmerged', '--yes'], fx.root)
+    const res = await run(['clean', ...PICK, '--allow', 'abandon-unmerged', '--yes'], fx.root)
     expect(res.code).toBe(0)
     const left = branches(fx.root)
     expect(left).not.toContain('old-a')
@@ -122,9 +122,9 @@ describe('--pick-review-older-than', () => {
     expect(left).toEqual(expect.arrayContaining(['main', 'new-c', 'old-wt']))
   })
 
-  test('a dirty worktree, and the branch it holds, are never picked by age', () => {
+  test('a dirty worktree, and the branch it holds, are never picked by age', async () => {
     const fx = buildFixture()
-    const res = run(
+    const res = await run(
       [
         'clean',
         ...PICK,
@@ -146,9 +146,9 @@ describe('--pick-review-older-than', () => {
     expect(existsSync(fx.worktree)).toBe(true)
   })
 
-  test('--spare removes a row from the age pick', () => {
+  test('--spare removes a row from the age pick', async () => {
     const fx = buildFixture()
-    const res = run(
+    const res = await run(
       ['clean', ...PICK, '--spare', 'old-a', '--allow', 'abandon-unmerged', '--yes'],
       fx.root,
     )
@@ -158,10 +158,10 @@ describe('--pick-review-older-than', () => {
     expect(left).not.toContain('old-b')
   })
 
-  test('with --archive, the picked work is archived before it is deleted', () => {
+  test('with --archive, the picked work is archived before it is deleted', async () => {
     const fx = buildFixture()
     const tips = ['old-a', 'old-b'].map((name) => sh(fx.root, ['rev-parse', name]))
-    const res = run(
+    const res = await run(
       ['clean', ...PICK, '--archive', '--allow', 'discard-archived', '--yes', '--format', 'json'],
       fx.root,
     )
@@ -180,15 +180,15 @@ describe('--pick-review-older-than', () => {
     expect(branches(fx.root)).not.toContain('old-a')
   })
 
-  test('works from a saved plan, which records each branch last commit', () => {
+  test('works from a saved plan, which records each branch last commit', async () => {
     const fx = buildFixture()
     const path = join(fx.root, 'plan.json')
-    expect(run(['plan', '-o', path], fx.root).code).toBe(0)
+    expect((await run(['plan', '-o', path], fx.root)).code).toBe(0)
     const saved = JSON.parse(readFileSync(path, 'utf-8')) as Plan
     const row = saved.repos[0]!.rows.find((r) => r.id === 'branch:old-a')!
     expect(Date.parse(row.lastCommit!)).toBeLessThan(Date.now() - 59 * DAY)
 
-    const res = run(
+    const res = await run(
       ['clean', '--plan', path, ...PICK, '--allow', 'abandon-unmerged', '--yes'],
       fx.root,
     )
@@ -197,18 +197,18 @@ describe('--pick-review-older-than', () => {
     expect(branches(fx.root)).toContain('new-c')
   })
 
-  test('a plan that records no commit dates is refused', () => {
+  test('a plan that records no commit dates is refused', async () => {
     const fx = buildFixture()
     const path = join(fx.root, 'plan.json')
-    run(['plan', '-o', path], fx.root)
+    await run(['plan', '-o', path], fx.root)
     const saved = JSON.parse(readFileSync(path, 'utf-8')) as Plan
     for (const r of saved.repos[0]!.rows) delete r.lastCommit
     writeFileSync(path, JSON.stringify(saved))
-    const res = run(['clean', '--plan', path, ...PICK, '--dry-run'], fx.root)
+    const res = await run(['clean', '--plan', path, ...PICK, '--dry-run'], fx.root)
     expect(res.code).toBe(1)
     expect(res.err).toContain('make a new plan')
     // A row spared or picked by name is not considered, so its date is not needed.
-    const spared = run(
+    const spared = await run(
       [
         'clean',
         '--plan',
@@ -225,39 +225,41 @@ describe('--pick-review-older-than', () => {
     )
     expect(spared.err).not.toContain('make a new plan')
     expect(
-      run(
-        [
-          'clean',
-          '--plan',
-          path,
-          ...PICK,
-          '--pick',
-          'old-a',
-          '--spare',
-          'old-b',
-          '--spare',
-          'new-c',
-          '--dry-run',
-        ],
-        fx.root,
+      (
+        await run(
+          [
+            'clean',
+            '--plan',
+            path,
+            ...PICK,
+            '--pick',
+            'old-a',
+            '--spare',
+            'old-b',
+            '--spare',
+            'new-c',
+            '--dry-run',
+          ],
+          fx.root,
+        )
       ).code,
     ).toBe(0)
   })
 
-  test('refused combinations', () => {
+  test('refused combinations', async () => {
     const fx = buildFixture()
-    const bad = run(['clean', '--pick-review-older-than', '30', '--dry-run'], fx.root)
+    const bad = await run(['clean', '--pick-review-older-than', '30', '--dry-run'], fx.root)
     expect(bad.code).toBe(2)
     expect(bad.err).toContain('bad duration')
     // Too long to be a date: refused, never read as "every review branch".
     for (const huge of ['99999999999d', `${'9'.repeat(400)}d`]) {
-      const res = run(['clean', '--pick-review-older-than', huge, '--dry-run'], fx.root)
+      const res = await run(['clean', '--pick-review-older-than', huge, '--dry-run'], fx.root)
       expect(res.code).toBe(2)
       expect(res.err).toContain('at most 100 years')
     }
-    const i = run(['clean', '-i', ...PICK], fx.root, { checklist: () => [] })
+    const i = await run(['clean', '-i', ...PICK], fx.root, { checklist: () => [] })
     expect(i.code).toBe(2)
-    const wt = run(['clean', '--worktrees', ...PICK, '--dry-run'], fx.root)
+    const wt = await run(['clean', '--worktrees', ...PICK, '--dry-run'], fx.root)
     expect(wt.code).toBe(2)
     expect(wt.err).toContain('picks local branches')
   })
