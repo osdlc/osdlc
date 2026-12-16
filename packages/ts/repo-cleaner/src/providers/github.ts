@@ -85,23 +85,6 @@ export function githubProvider(gh: Gh): PrProvider {
     if (!listings.has(at)) listings.set(at, listing(client, branch))
     return listings.get(at)!
   }
-  /** A client aimed at `target`'s repository, on its host when gh is signed in there. */
-  const clientFor = (root: string, target: ForgeTarget): Gh => {
-    let client = gh.at(root)
-    if (target.project !== null) {
-      client = client.withRepo(target.project)
-      if (target.host !== null) {
-        const named = client.withHostname(target.host)
-        let signedIn = known.get(target.host)
-        if (signedIn === undefined) {
-          signedIn = named.authenticated()
-          known.set(target.host, signedIn)
-        }
-        if (signedIn) client = named
-      }
-    }
-    return client
-  }
   return {
     name: 'github',
     words: { tool: 'gh', noun: 'PR', listing: 'gh pr list' },

@@ -49,6 +49,7 @@ import {
   risksFor,
   type Blocker,
   type BranchUse,
+  type PRInfo,
   type RepoInfo,
   type RowFields,
   type WorktreeEvidence,
