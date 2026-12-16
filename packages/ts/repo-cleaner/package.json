@@ -65,6 +65,7 @@
     "@osdlc/command-seam": "workspace:^",
     "@osdlc/file-lock": "workspace:^",
     "@osdlc/path-guard": "workspace:^",
+    "@osdlc/process-table": "workspace:^",
     "@osdlc/typed-gh": "workspace:^",
     "@osdlc/typed-git": "workspace:^",
     "@osdlc/ux": "workspace:^",

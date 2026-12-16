@@ -24,6 +24,7 @@ import {
 } from './landing.ts'
 import {
   busyHolders,
+  describeHolder,
   isIdleHolder,
   isOwnPruneHold,
   parseLockOwner,
@@ -245,7 +246,7 @@ function readBlockers(opts: {
         evidence.liveProcesses = busy
         out.push([
           'live-process',
-          `Running in the worktree: ${busy.map((h) => `${h.command} (pid ${h.pid})`).join(', ')}; stop them or wait for them to finish.`,
+          `Running in the worktree: ${busy.map(describeHolder).join(', ')}; stop them or wait for them to finish.`,
         ])
       }
     } catch (err) {
