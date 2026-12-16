@@ -74,13 +74,40 @@ A mutation (`postComment`, `updateBranch`, ...) throws on failure instead. It
 throws a `FailureError` carrying the same `CodeHostFailure`, or a
 `CommandFailed`. Both are `FailureError`s, so `@osdlc/cli-tool`'s `runMain`
 prints them the same way. Three throws are plain `Error`s instead:
-`setDraft`, `mergePr` and `createPr` throw `CodeHostUnsupported` on Forgejo,
-`updateComment` throws `CommentNotFoundError` when the comment is gone (HTTP
-404), and GitHub's `createPr` throws an `Error` when `gh` prints a URL naming
-no PR.
+`setDraft`, `mergePr` and a draft `createPr` throw `CodeHostUnsupported` on
+Forgejo, `updateComment` throws `CommentNotFoundError` when the comment is
+gone (HTTP 404), and GitHub's `createPr` throws an `Error` when `gh` prints a
+URL naming no PR.
 
 `selectCodeHost` returns a `Result<CodeHost, CodeHostFailure>` too (see
 [D-01](docs/planning/decisions/D-01-port-queries-return-a-result.md)).
+
+## Opening a pull request
+
+`createPr` opens a PR and returns its number and web URL. It throws on
+failure, like every mutation.
+
+```ts
+import type { CodeHostFailure } from '@osdlc/code-host'
+import { FailureError } from '@osdlc/result'
+
+try {
+  const pr = host.createPr({ head: 'task/T-1', base: 'main', title: 'Add x', body: 'Why x.' })
+  console.log(pr.number, pr.url)
+} catch (e) {
+  const failure = e instanceof FailureError ? (e.failure as CodeHostFailure) : null
+  if (failure?.status !== 409) throw e
+  // Forgejo: a PR from task/T-1 into main is already open.
+}
+```
+
+On Forgejo, `createPr` sends `head`, `base`, `title` and `body` to
+`POST /repos/{owner}/{repo}/pulls`. When a PR from `head` into `base` is
+already open, Forgejo answers HTTP 409, and the failure has `kind: 'http'` and
+`status: 409`. `prForBranch(head)` finds the open PR. Forgejo has no draft
+flag for a new PR, so `draft: true` throws `CodeHostUnsupported` and sends
+nothing. The adapter does not add Forgejo's `WIP:` title prefix in its place.
+On GitHub, `draft: true` passes `--draft` to `gh pr create`.
 
 ## Runtime and platform
 
@@ -121,8 +148,8 @@ platforms.
 
 The port has no write verbs beyond `postComment`, `updateBranch`, `createPr`,
 `setDraft`, `updateComment` and `mergePr`. The Forgejo adapter does not
-implement `createPr`, `setDraft` or `mergePr` yet. `editPrBody`, `postReview`
-and `replyToThread` are the next additions.
+implement `setDraft`, `mergePr` or a draft `createPr` yet. `editPrBody`,
+`postReview` and `replyToThread` are the next additions.
 
 ## When not to use
 

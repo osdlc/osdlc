@@ -760,9 +760,48 @@ export class ForgejoCodeHost implements CodeHost {
     throw new CodeHostUnsupported('forgejo', 'mergePr')
   }
 
-  /** Not supported yet. */
-  createPr(_input: CreatePrInput): { number: number; url: string } {
-    throw new CodeHostUnsupported('forgejo', 'createPr')
+  /**
+   * `POST repos/<owner>/<repo>/pulls` with Forgejo's `CreatePullRequestOption`
+   * fields `head`, `base`, `title` and `body`. Forgejo answers 201 with the PR.
+   *
+   * A PR already open from `head` into `base` is refused with HTTP 409. That
+   * throws a `FailureError` whose failure has `kind: 'http'` and
+   * `status: 409`. A 404 can also mean that `head` or `base` is not a branch.
+   *
+   * `draft: true` throws `CodeHostUnsupported` before any request. The option
+   * has no draft field, and Forgejo's `WIP:` title prefix is a different
+   * mechanism (see {@link setDraft}), so the title is never changed.
+   *
+   * A 2xx answer with no PR number or URL throws an `unreadable` failure. The
+   * PR may have been opened anyway: `prForBranch(head)` finds it.
+   */
+  createPr(input: CreatePrInput): { number: number; url: string } {
+    if (input.draft === true) throw new CodeHostUnsupported('forgejo', 'createPr with draft: true')
+    const { head, base, title, body } = input
+    const path = `repos/${this.owner}/${this.repo}/pulls`
+    const res = unwrap(this.request('POST', path, { head, base, title, body }))
+    if (res.status === 409) {
+      throw new FailureError({
+        ...this.statusFailure(res.status, res.body),
+        message: `Forgejo at ${this.host} already has an open pull request from ${head} into ${base}.`,
+        hint: 'Use the open pull request, or close it and try again.',
+      })
+    }
+    if (res.status < 200 || res.status >= 300) {
+      throw new FailureError(this.statusFailure(res.status, res.body))
+    }
+    let pr: RawPr | null
+    try {
+      pr = JSON.parse(res.body) as RawPr | null
+    } catch {
+      throw new FailureError(this.unreadable())
+    }
+    const number = pr?.number
+    const url = str(pr?.html_url)
+    if (typeof number !== 'number' || !Number.isSafeInteger(number) || number <= 0 || !url) {
+      throw new FailureError(this.unreadable())
+    }
+    return { number, url }
   }
 
   /**
