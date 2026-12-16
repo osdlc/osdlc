@@ -66,9 +66,13 @@ describe('a fork and its parent', () => {
 
 describe('the command line', () => {
   /** Run `argv` at `fx`, with `deps` answering whatever is asked. */
-  function cli(fx: { root: string; git: CommandRunner }, argv: string[], deps: MainDeps = {}) {
+  async function cli(
+    fx: { root: string; git: CommandRunner },
+    argv: string[],
+    deps: MainDeps = {},
+  ) {
     const ctx = captureContext({ cwd: fx.root })
-    const code = main(argv, ctx, {
+    const code = await main(argv, ctx, {
       confirm: () => null,
       runners: { git: fx.git, gh: cannedGh([]) },
       ...deps,
@@ -76,37 +80,37 @@ describe('the command line', () => {
     return { code, out: ctx.io.out, err: ctx.io.err }
   }
 
-  test('--remote=<name> judges that remote, and adds to a bare --remote', () => {
+  test('--remote=<name> judges that remote, and adds to a bare --remote', async () => {
     const fx = forkAndParent()
     fx.pushBranch('origin', 'feat/o')
     fx.pushBranch('upstream', 'feat/u')
-    const ids = (argv: string[]) => {
-      const res = cli(fx, ['status', ...argv, '--provider', 'none', '--format', 'json'])
+    const ids = async (argv: string[]) => {
+      const res = await cli(fx, ['status', ...argv, '--provider', 'none', '--format', 'json'])
       expect(res.code).toBe(0)
       const out = JSON.parse(res.out) as { repos: { rows: { id: string }[] }[] }
       return out.repos[0]!.rows.map((r) => r.id)
     }
-    const upstream = ids(['--remote=upstream'])
+    const upstream = await ids(['--remote=upstream'])
     expect(upstream).toContain('remote:upstream/feat/u')
     expect(upstream.some((id) => id.startsWith('remote:origin/') || id.startsWith('branch:'))).toBe(
       false,
     )
-    const both = ids(['--remote', '--remote=upstream'])
+    const both = await ids(['--remote', '--remote=upstream'])
     expect(both).toContain('remote:origin/feat/o')
     expect(both).toContain('remote:upstream/feat/u')
-    const every = ids(['--local', '--remote=*'])
+    const every = await ids(['--local', '--remote=*'])
     expect(every).toContain('branch:feat/o')
     expect(every).toContain('remote:upstream/feat/u')
   })
 
-  test("clean -i runs the ticked rows, and asks for each ticked row's risks", () => {
+  test("clean -i runs the ticked rows, and asks for each ticked row's risks", async () => {
     const fx = forkAndParent()
     fx.pushBranch('origin', 'feat/landed')
     land(fx.root, 'feat/landed', 'origin')
     fx.pushBranch('origin', 'feat/unsure')
     const shown: string[] = []
     const asked: string[] = []
-    const res = cli(fx, ['clean', '--branches', '-i', '-y'], {
+    const res = await cli(fx, ['clean', '--branches', '-i', '-y'], {
       checklist: (_q, items) => {
         shown.push(
           ...items.map((i) => `${i.checked === true ? 'x' : i.disabled ? '-' : ' '} ${i.label}`),
@@ -129,11 +133,11 @@ describe('the command line', () => {
     expect(left).not.toContain('feat/unsure')
   })
 
-  test('-i does not ask again for a risk already allowed by a bare name', () => {
+  test('-i does not ask again for a risk already allowed by a bare name', async () => {
     const fx = forkAndParent()
     fx.pushBranch('origin', 'feat/unsure')
     const asked: string[] = []
-    const res = cli(
+    const res = await cli(
       fx,
       ['clean', '--branches', '-i', '-y', '--allow', 'abandon-unmerged=feat/unsure'],
       {
@@ -150,19 +154,19 @@ describe('the command line', () => {
     expect(sh(fx.root, ['branch', '--format=%(refname:short)'])).not.toContain('feat/unsure')
   })
 
-  test('-i needs a terminal, and does not go with --pick', () => {
+  test('-i needs a terminal, and does not go with --pick', async () => {
     const fx = forkAndParent()
-    expect(cli(fx, ['clean', '-i', '-y']).err).toContain('-i needs a terminal')
-    const both = cli(fx, ['clean', '-i', '--pick', 'x'], { checklist: () => [] })
+    expect((await cli(fx, ['clean', '-i', '-y'])).err).toContain('-i needs a terminal')
+    const both = await cli(fx, ['clean', '-i', '--pick', 'x'], { checklist: () => [] })
     expect(both.code).toBe(2)
     expect(both.err).toContain('drop --pick')
   })
 
-  test('takes its runners from the caller', () => {
+  test('takes its runners from the caller', async () => {
     const fx = forkAndParent()
     const gh = cannedGh([])
     const ctx = captureContext({ cwd: fx.root })
-    const code = main(['status', '--remote', '--format', 'json', fx.root], ctx, {
+    const code = await main(['status', '--remote', '--format', 'json', fx.root], ctx, {
       runners: { git: fx.git, gh },
     })
     expect(code).toBe(0)

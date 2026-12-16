@@ -11,8 +11,9 @@
  * A worktree's uncommitted files go in a snapshot commit built in a temporary
  * index (`GIT_INDEX_FILE`), so the worktree's own index and files are not
  * touched. Left out of a snapshot: ignored files, secret-shaped files, files
- * matching `exclude`, and files over `maxFileBytes`. Not held at all:
- * submodule commits, files and stashes.
+ * matching `exclude`, and files over `maxFileBytes`. A submodule whose
+ * directory is missing stays as HEAD has it. Not held at all: submodule
+ * commits, files and stashes.
  */
 
 import { lstatSync, mkdtempSync, rmSync } from 'node:fs'
@@ -22,6 +23,7 @@ import { basename, join } from 'node:path'
 import type { Git } from '@osdlc/typed-git'
 
 import type { ArchiveRecord } from './receipt.ts'
+import { missingSubmodules } from './submodules.ts'
 import type { Risk, Row, RowId } from './types.ts'
 import { globRegExp } from './util.ts'
 
@@ -154,14 +156,19 @@ interface Held {
   leftOut: LeftOut[]
 }
 
-/** The tree of the worktree's files as a snapshot holds them, built in a temporary index. */
-function snapshotTree(git: Git, leftOut: readonly LeftOut[]): string {
+/**
+ * The tree of the worktree's files as a snapshot holds them, built in a
+ * temporary index. `missing` are its submodules whose directory is missing,
+ * which is no change to hold.
+ */
+function snapshotTree(git: Git, leftOut: readonly LeftOut[], missing: readonly string[]): string {
   const dir = mkdtempSync(join(tmpdir(), 'repo-cleaner-archive-'))
   try {
     const env = { GIT_INDEX_FILE: join(dir, 'index') }
     git.readTree('HEAD', { env })
     // An excluded pathspec leaves the file as HEAD has it.
-    git.add(['.', ...leftOut.map((f) => `:(exclude,literal)${f.path}`)], { all: true, env })
+    const kept = [...leftOut.map((f) => f.path), ...missing]
+    git.add(['.', ...kept.map((p) => `:(exclude,literal)${p}`)], { all: true, env })
     return git.writeTree({ env })
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -177,7 +184,9 @@ export function worktreeStamp(git: Git, opts: ArchiveOptions, files: boolean): s
   const head = git.resolveRef('HEAD')
   return stampOf(
     head,
-    files && head !== null ? snapshotTree(git, snapshotLeftOut(git, opts)) : null,
+    files && head !== null
+      ? snapshotTree(git, snapshotLeftOut(git, opts), missingSubmodules(git, git.cwd))
+      : null,
   )
 }
 
@@ -197,10 +206,12 @@ function snapshot(
   const head = git.resolveRef('HEAD')
   if (head === null) return { sha: null, leftOut: [], unheld: false, stamp: stampOf(null, null) }
   const leftOut = snapshotLeftOut(git, opts)
-  const tree = snapshotTree(git, leftOut)
+  const missing = missingSubmodules(git, git.cwd)
+  const tree = snapshotTree(git, leftOut, missing)
   const stamp = stampOf(head, tree)
   if (tree === git.resolveRef('HEAD^{tree}')) {
-    return { sha: null, leftOut, unheld: git.statusEntries().length > leftOut.length, stamp }
+    const changed = git.statusEntries().filter((e) => !missing.includes(e.path))
+    return { sha: null, leftOut, unheld: changed.length > leftOut.length, stamp }
   }
   const sha = git.commitTree(
     tree,

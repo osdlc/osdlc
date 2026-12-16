@@ -78,12 +78,12 @@ const argvOf = (line: string, fx: Remotes): string[] =>
           : w,
     )
 
-function run(fx: Remotes, argv: string[], deps: MainDeps = {}) {
+async function run(fx: Remotes, argv: string[], deps: MainDeps = {}) {
   const ctx = captureContext({
     cwd: fx.root,
     env: { ...process.env, REPO_CLEANER_CACHE_DIR: join(dirname(fx.root), 'cache') },
   })
-  const code = main(argv, ctx, {
+  const code = await main(argv, ctx, {
     confirm: () => true,
     checklist: (_q, items) => items.flatMap((item, i) => (item.checked === true ? [i] : [])),
     runners: {
@@ -111,12 +111,12 @@ describe('every README recipe runs as written', () => {
   for (const block of blocks) {
     test(
       block.map((c) => `repo-cleaner ${c}`.trim()).join(' && '),
-      () => {
+      async () => {
         const fx = recipeRepo()
         for (const line of block) {
           // `--branch HEAD` is the branch checked out here: be on one.
           if (line.includes('--branch HEAD')) sh(fx.root, ['checkout', '-q', 'staging'])
-          const res = run(fx, argvOf(line, fx))
+          const res = await run(fx, argvOf(line, fx))
           // The bare command explains the phases and exits 2; every other runs.
           expect({ line, code: res.code, err: res.err }).toEqual({
             line,
@@ -131,45 +131,45 @@ describe('every README recipe runs as written', () => {
 })
 
 describe('what the recipes do', () => {
-  test('clean -y deletes the landed local branches and nothing else', () => {
+  test('clean -y deletes the landed local branches and nothing else', async () => {
     const fx = recipeRepo()
-    expect(run(fx, ['clean', '-y']).code).toBe(0)
+    expect((await run(fx, ['clean', '-y'])).code).toBe(0)
     const left = heads(fx.root)
     expect(left).not.toContain('feat/login')
     expect(left).toContain('feat/spike')
     expect(heads(fx.bare['origin']!)).toContain('feat/login')
   })
 
-  test('--remote=upstream cleans upstream only', () => {
+  test('--remote=upstream cleans upstream only', async () => {
     const fx = recipeRepo()
-    expect(run(fx, ['clean', '--remote=upstream', '-y']).code).toBe(0)
+    expect((await run(fx, ['clean', '--remote=upstream', '-y'])).code).toBe(0)
     expect(heads(fx.bare['upstream']!)).not.toContain('feat/theirs')
     expect(heads(fx.bare['origin']!)).toContain('feat/login')
   })
 
-  test("--against upstream cleans the fork's branches that landed upstream", () => {
+  test("--against upstream cleans the fork's branches that landed upstream", async () => {
     const fx = recipeRepo()
-    expect(run(fx, ['clean', '--remote', '-y']).code).toBe(0)
+    expect((await run(fx, ['clean', '--remote', '-y'])).code).toBe(0)
     expect(heads(fx.bare['origin']!)).toContain('feat/up')
-    expect(run(fx, ['clean', '--remote', '--against', 'upstream', '-y']).code).toBe(0)
+    expect((await run(fx, ['clean', '--remote', '--against', 'upstream', '-y'])).code).toBe(0)
     expect(heads(fx.bare['origin']!)).not.toContain('feat/up')
     expect(heads(fx.bare['origin']!)).toContain('main')
   })
 
-  test('--pick with --allow deletes an unlanded branch', () => {
+  test('--pick with --allow deletes an unlanded branch', async () => {
     const fx = recipeRepo()
-    expect(run(fx, ['clean', '--pick', 'feat/spike', '-y']).code).toBe(0)
+    expect((await run(fx, ['clean', '--pick', 'feat/spike', '-y'])).code).toBe(0)
     expect(heads(fx.root)).toContain('feat/spike')
     expect(
-      run(fx, ['clean', '--pick', 'feat/spike', '--allow', 'abandon-unmerged', '-y']).code,
+      (await run(fx, ['clean', '--pick', 'feat/spike', '--allow', 'abandon-unmerged', '-y'])).code,
     ).toBe(0)
     expect(heads(fx.root)).not.toContain('feat/spike')
   })
 
-  test('--spare keeps what it names, by glob or by name', () => {
+  test('--spare keeps what it names, by glob or by name', async () => {
     const fx = recipeRepo()
     const argv = ['clean', '--all', '--spare', 'release/*', '--spare', 'staging', '-y']
-    expect(run(fx, argv).code).toBe(0)
+    expect((await run(fx, argv)).code).toBe(0)
     for (const dir of [fx.root, fx.bare['origin']!]) {
       expect(heads(dir)).toContain('release/1')
       expect(heads(dir)).toContain('staging')
