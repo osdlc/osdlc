@@ -31,6 +31,8 @@ import {
 } from './processes.ts'
 import {
   inspectSubmodules,
+  missingSubmodulesNote,
+  missingSubmodulesPhrase,
   readIndexHazards,
   submoduleFacts,
   unpushedPhrase,
@@ -51,6 +53,7 @@ import {
   type WorktreeEvidence,
   type WorktreeRow,
 } from './types.ts'
+import { porcelainPath } from './porcelain.ts'
 import { isDir, plural } from './util.ts'
 
 /** What {@link workPhrase} words. */
@@ -109,46 +112,6 @@ function listed(items: readonly string[], sep = ', '): string {
 /** `text` as a code span, fenced with two backticks when it holds one. */
 function codeSpan(text: string): string {
   return text.includes('`') ? `\`\` ${text} \`\`` : `\`${text}\``
-}
-
-/**
- * The path of one `git status --porcelain` (v1) line: the destination of a
- * rename or copy, and a path git quoted (a space, a non-ASCII byte) unquoted.
- */
-export function porcelainPath(line: string): string {
-  const [first, rest] = readPorcelainPath(line.slice(3))
-  const renamed = /^[RC]/.test(line) && rest.startsWith(' -> ')
-  return renamed ? readPorcelainPath(rest.slice(4))[0] : first
-}
-
-const UTF8 = new TextEncoder()
-
-/** One path at the start of `text`, unquoted, and what follows it. */
-function readPorcelainPath(text: string): [string, string] {
-  if (!text.startsWith('"')) {
-    const arrow = text.indexOf(' -> ')
-    return arrow < 0 ? [text, ''] : [text.slice(0, arrow), text.slice(arrow)]
-  }
-  // A C-style string: `\ooo` octal bytes, which together spell UTF-8, and
-  // the usual single-letter escapes.
-  const ESCAPES: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13 }
-  const bytes: number[] = []
-  let i = 1
-  while (i < text.length && text[i] !== '"') {
-    if (text[i] !== '\\') {
-      const c = String.fromCodePoint(text.codePointAt(i)!)
-      bytes.push(...UTF8.encode(c))
-      i += c.length
-    } else if (/^[0-7]{3}$/.test(text.slice(i + 1, i + 4))) {
-      bytes.push(parseInt(text.slice(i + 1, i + 4), 8))
-      i += 4
-    } else {
-      const e = text[i + 1] ?? ''
-      bytes.push(ESCAPES[e] ?? e.charCodeAt(0))
-      i += 2
-    }
-  }
-  return [new TextDecoder().decode(new Uint8Array(bytes)), text.slice(i + 1)]
 }
 
 /**
@@ -456,8 +419,12 @@ function classifyWorktree(opts: {
     detached: isDetached,
     primary: isPrimary,
   }
-  const row = (r: RowFields<WorktreeRow>): WorktreeRow =>
-    makeRow<WorktreeRow>({ kind: 'worktree', name: path, evidence, ...r })
+  const row = (r: RowFields<WorktreeRow>): WorktreeRow => {
+    // Here, not in each branch: the note goes with whatever verdict the row gets.
+    const missing = evidence.missingSubmodules
+    const notes = missing ? [...(r.notes ?? []), missingSubmodulesNote(missing)] : (r.notes ?? [])
+    return makeRow<WorktreeRow>({ kind: 'worktree', name: path, evidence, ...r, notes })
+  }
   const pinned = (why: string): WorktreeRow => row({ verdict: 'keep', action: null, why })
 
   if (isPrimary) return pinned('primary worktree (repo root)')
@@ -494,12 +461,16 @@ function classifyWorktree(opts: {
   // makes again just before it removes.
   if (onDisk && submodules.forceRequired) evidence.forcedForSubmodules = true
 
-  let dirtyFiles: string[] = []
+  let dirtyFiles = 0
+  /** The worktree's own status lines that count as dirty, for the notes. */
+  let dirtyLines: string[] = []
   let unpushed: string[] = []
   /** What did not resolve when the commits ahead could not be counted. */
   let unresolved: string | undefined
   if (onDisk) {
-    dirtyFiles = git.at(path).statusPorcelain()
+    dirtyFiles = submodules.worktreeDirtyFiles
+    dirtyLines = submodules.worktreeDirtyLines
+    if (submodules.missing.length > 0) evidence.missingSubmodules = submodules.missing
 
     let compareAgainst = ''
     if (branch) {
@@ -523,7 +494,7 @@ function classifyWorktree(opts: {
     }
     evidence.compareAgainst = compareAgainst
   }
-  evidence.dirtyFiles = dirtyFiles.length
+  evidence.dirtyFiles = dirtyFiles
   evidence.unpushedCommits = unpushed.length
 
   const branchExists = !!branch && git.at(repo.root).resolveRef(branch) !== null
@@ -554,7 +525,7 @@ function classifyWorktree(opts: {
       ancestor: git.at(repo.root).soft.isAncestor(head, landedOn),
     })
   }
-  const dirty = dirtyFiles.length > 0 || submoduleDirty > 0
+  const dirty = dirtyFiles > 0 || submoduleDirty > 0
   // A submodule's git dir lives in the worktree's own git dir, so removing
   // the worktree, or pruning it once its directory is gone, deletes the
   // submodule's commits and stashes with it. The same risk as the worktree's
@@ -603,10 +574,13 @@ function classifyWorktree(opts: {
   const removes = worktreeCommands(repo.root, evidence, 'remove')
   const pruneOnly = worktreeCommands(repo.root, evidence, 'prune')
   // Said in the reason of a row whose remove is forced for its submodules.
+  // With none checked out, the force is for a missing submodule directory.
   const forced =
-    evidence.forcedForSubmodules === true
-      ? '; its submodules are clean and pushed, so the remove is forced'
-      : ''
+    evidence.forcedForSubmodules !== true
+      ? ''
+      : submodules.missing.length > 0 && !submodules.submodules.some((s) => s.populated)
+        ? `; ${missingSubmodulesPhrase(submodules.missing)}, so the remove is forced`
+        : '; its submodules are clean and pushed, so the remove is forced'
   if (blockers.length > 0) {
     const kinds = blockers.map(([kind]) => kind)
     return row({
@@ -678,7 +652,7 @@ function classifyWorktree(opts: {
   }
 
   const held: HeldWork = {
-    dirtyFiles: dirtyFiles.length,
+    dirtyFiles,
     submoduleDirtyFiles: submoduleDirty,
     dirtySubmodules: submodules.dirty.map((s) => s.path),
     ahead: unpushed.length,
@@ -690,8 +664,8 @@ function classifyWorktree(opts: {
   // What a worktree holding work has, said the same way whatever its verdict.
   const heldNotes = [
     `Branch: ${branch || '(detached)'}.`,
-    ...(dirtyFiles.length > 0
-      ? [`Uncommitted: ${listed(dirtyFiles.map((line) => codeSpan(porcelainPath(line))))}.`]
+    ...(dirtyLines.length > 0
+      ? [`Uncommitted: ${listed(dirtyLines.map((line) => codeSpan(porcelainPath(line))))}.`]
       : []),
     ...(unlanded && unpushed.length > 0
       ? [`Ahead of ${held.against}: ${listed(unpushed, '; ')}.`]

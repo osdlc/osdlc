@@ -17,7 +17,7 @@ import { renderRepo } from '../src/render.ts'
 import type { ProcessProbe } from '../src/processes.ts'
 import { sweep, type SweepOptions } from '../src/sweep.ts'
 import type { WorktreeRow } from '../src/types.ts'
-import { porcelainPath } from '../src/worktrees.ts'
+import { porcelainPath } from '../src/porcelain.ts'
 
 const cleanups: Array<() => void> = []
 afterEach(() => {
