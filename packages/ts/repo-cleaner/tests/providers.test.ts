@@ -134,7 +134,7 @@ describe('chooseProvider', () => {
 describe('the GitLab provider', () => {
   test('maps merge requests to PRs and drops a fork', () => {
     const glab = cannedGlab([
-      { iid: 4, state: 'merged', source_branch: 'feat/a', sha: 'aaa' },
+      { iid: 4, state: 'merged', source_branch: 'feat/a', sha: 'aaa', author: { username: 'ann' } },
       { iid: 5, state: 'opened', source_branch: 'feat/b', sha: 'bbb', target_branch: 'dev' },
       { iid: 6, state: 'merged', source_branch: 'feat/c', sha: 'ccc', source_project_id: 99 },
     ])
@@ -149,8 +149,9 @@ describe('the GitLab provider', () => {
       baseRef: 'main',
       title: 'MR 4',
       url: 'https://gitlab.example.invalid/-/merge_requests/4',
+      author: 'ann',
     })
-    expect(prs.get('feat/b')).toMatchObject({ state: 'OPEN', baseRef: 'dev' })
+    expect(prs.get('feat/b')).toMatchObject({ state: 'OPEN', baseRef: 'dev', author: null })
   })
 
   test('asks the host and the full project path the remote names', () => {
@@ -624,9 +625,9 @@ describe('a sweep of a GitLab checkout', () => {
     expect(glab.calls).toHaveLength(asked)
   })
 
-  test('a plan records the provider choice in its options, and a plan without one is refused', () => {
+  test('a plan records the provider choice in its options, and a plan without one is refused', async () => {
     const ctx = captureContext({ cwd: checkout })
-    const code = main(
+    const code = await main(
       ['plan', '--remote', '--offline', '--provider', 'gitlab', '--no-progress'],
       ctx,
       {},
@@ -642,11 +643,11 @@ describe('a sweep of a GitLab checkout', () => {
     )
   })
 
-  test('without --remote the plan records the provider choice, and its fingerprints the PR', () => {
+  test('without --remote the plan records the provider choice, and its fingerprints the PR', async () => {
     const glab = cannedGlab([{ iid: 12, state: 'merged', source_branch: 'feat', sha: tip }])
     const runners = { git: gitlabUrlGit, glab }
     const ctx = captureContext({ cwd: checkout })
-    expect(main(['plan', '--no-progress'], ctx, { runners })).toBe(0)
+    expect(await main(['plan', '--no-progress'], ctx, { runners })).toBe(0)
     const plan = parsePlan(ctx.io.out, 'stdout')
     expect(plan.options.remotes).toEqual([])
     expect(plan.options.provider).toBe('auto')
@@ -661,7 +662,7 @@ describe('a sweep of a GitLab checkout', () => {
 
     // With none, the fingerprint carries no PR, since none was looked up.
     const none = captureContext({ cwd: checkout })
-    expect(main(['plan', '--provider', 'none', '--no-progress'], none, { runners })).toBe(0)
+    expect(await main(['plan', '--provider', 'none', '--no-progress'], none, { runners })).toBe(0)
     const unlooked = parsePlan(none.io.out, 'stdout')
     expect(unlooked.options.provider).toBe('none')
     expect(unlooked.repos[0]?.rows.find((r) => r.id === 'branch:feat')?.fingerprint).toMatchObject({
@@ -670,9 +671,9 @@ describe('a sweep of a GitLab checkout', () => {
     })
   })
 
-  test('--no-gh is gone: --provider none does the same', () => {
+  test('--no-gh is gone: --provider none does the same', async () => {
     const ctx = captureContext({ cwd: checkout })
-    const code = main(['status', '--no-gh'], ctx, { confirm: () => null })
+    const code = await main(['status', '--no-gh'], ctx, { confirm: () => null })
     expect(code).toBe(2)
     expect(ctx.io.err).toContain("unknown option '--no-gh'")
   })

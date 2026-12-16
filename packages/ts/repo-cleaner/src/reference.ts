@@ -1,7 +1,8 @@
 /**
  * The full reference `--help --extended` prints: what every option means,
- * the words the report uses, and which combinations are refused. The README
- * says the same in its own layout; keep the two in step.
+ * the words the report uses, which combinations are refused, and what each
+ * exit code means. The README says the same in its own layout; keep the two
+ * in step.
  */
 
 const TARGETS = `Targets
@@ -28,6 +29,16 @@ const SWEEP = `What to look at (status, plan and clean)
                           --local --remote=upstream.
   --worktrees             Only worktrees, of the local rows.
   --branches              Only local branches, of the local rows.
+  --mine                  With remote rows: only your own remote branches. Yours is
+                          one whose pull request your signed-in gh or glab account
+                          opened, or whose tip you authored or committed, by email
+                          (git config user.email, or one the forge lists for the
+                          account). Local rows, each remote's default branch, and a
+                          branch whose owner cannot be told (a note says why) are
+                          not filtered; the totals count the branches left out.
+  --author <login|email>  With remote rows: only this person's remote branches, as
+                          --mine does for yours. An email holds an @. Repeatable;
+                          with --mine, theirs and yours.
   --max-depth <n>         How many levels below a directory target a checkout may
                           sit and still be found. Default 3, a whole number, 1 or
                           more. A search that stops short says how many directories
@@ -41,6 +52,12 @@ How sure
                           refs already on disk. Tips can be stale; clean asks the
                           remote before deleting on it. Pull requests are still
                           looked up; add --provider none for no network at all.
+  --fetch-timeout <s>     How long one repository's fetch, or one ls-remote, may
+                          take, in seconds. Default 180, a whole number, 1 or more.
+                          Past it git is stopped and that repository fails with
+                          timeout. Nothing prompts: a remote that needs a credential
+                          git or ssh cannot get without asking fails at once with
+                          auth.
   --against <remote>      Judge every row against this remote's default branch, as
                           a fork against its parent. Without it, a remote's branches
                           are judged against its own default branch, and local rows
@@ -53,7 +70,9 @@ How sure
                           the target. Never a default branch.
 
 What is shown
-  --no-progress           No progress line on stderr.`
+  --no-progress           No progress on stderr. On a terminal it is one line that
+                          updates in place; elsewhere, a plain line as the sweep
+                          starts each repository and each step in it.`
 
 const STATUS = `repo-cleaner status [target...]
   Deletes nothing. Lists each row with its verdict, why, the risks it carries,
@@ -172,7 +191,7 @@ const CONFLICTS = `Refused before anything is deleted (exit 2)
     --yes with --dry-run
     --receipt with --dry-run
     --fetch with --offline; --fetch with remote rows only
-    --offline without remote rows
+    --offline, --mine or --author without remote rows
     a remote URL target with --worktrees or --branches, with --offline, or mixed
       with checkout targets
     --all-rows with any --format but text
@@ -195,18 +214,45 @@ Allowed, because nothing contradicts
     picking a blocked or keep row: it is skipped and shown with the reason
     a --spare glob that matches nothing`
 
-const EXIT = `Exit codes
-  0    looked or saved; or clean ran, was declined, or had nothing to do
-  1    failed against the state it found: an unreadable plan, a row not in it
-  2    cannot run as typed: no phase named, an unknown flag, a malformed row, a
-       refused combination
-  10   no target named a repository
-  11   clean had a failed step; the receipt says which, and which steps it skipped`
-
-/** The extended help for each command: its own options, then the shared vocabulary. */
+/**
+ * The extended help for each command: its own options, then the shared
+ * vocabulary. Shown as the command's long description.
+ */
 export const REFERENCE = {
-  status: [TARGETS, SWEEP, STATUS, WORDS, CONFLICTS, EXIT].join('\n\n'),
-  plan: [TARGETS, SWEEP, PLAN, WORDS, EXIT].join('\n\n'),
-  clean: [TARGETS, SWEEP, CLEAN, WORDS, CONFLICTS, EXIT].join('\n\n'),
+  status: [TARGETS, SWEEP, STATUS, WORDS, CONFLICTS].join('\n\n'),
+  plan: [TARGETS, SWEEP, PLAN, WORDS].join('\n\n'),
+  clean: [TARGETS, SWEEP, CLEAN, WORDS, CONFLICTS].join('\n\n'),
   cache: CACHE,
 } as const
+
+/** Exit 2 for `status`, `plan` and `cache`; `clean` adds its own causes. */
+const USAGE = 'cannot run as typed: an unknown flag, a refused combination; fix the command line'
+const NOTHING = 'no target named a repository'
+
+/**
+ * What each command's exit codes mean, shown under "exit codes" in
+ * `--help --extended`. Codes not listed keep their shared meaning: see
+ * `UNIVERSAL_EXITS` in `@osdlc/cli-tool/command`.
+ */
+export const EXITS = {
+  status: { 0: 'looked: the report is on stdout', 2: USAGE, 10: NOTHING },
+  plan: {
+    0: 'saved the plan',
+    1: 'a repository could not be read; the plan holds the rest, or any other failure',
+    2: USAGE,
+    10: NOTHING,
+  },
+  clean: {
+    0: 'clean ran, was declined, or had nothing to do',
+    1: 'failed against the state it found: an unreadable plan, a row not in it, or any other failure',
+    2:
+      'cannot run as typed: an unknown flag, a malformed row, a refused combination, or no ' +
+      'terminal to ask on; fix the command line',
+    10: NOTHING,
+    11: 'a step failed; the receipt says which, and which steps it skipped',
+  },
+  cache: {
+    1: 'a URL has no clone, or a clone could not be removed, or any other failure',
+    2: USAGE,
+  },
+} as const satisfies Record<string, Readonly<Record<number, string>>>

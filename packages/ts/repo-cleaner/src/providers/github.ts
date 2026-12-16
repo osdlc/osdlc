@@ -4,7 +4,7 @@ import type { Gh, PullRequest } from '@osdlc/typed-gh'
 
 import type { PRInfo } from '../types.ts'
 import { errorText } from '../util.ts'
-import type { PrProvider } from './types.ts'
+import type { ForgeTarget, ForgeUser, PrProvider } from './types.ts'
 
 /** The fields classification consults. Asking for more costs latency. */
 const FIELDS = [
@@ -18,6 +18,7 @@ const FIELDS = [
   'headRepositoryOwner',
   'title',
   'url',
+  'author',
 ] as const
 
 /** The most PRs one listing of every state reads, newest first. */
@@ -64,6 +65,19 @@ export function githubProvider(gh: Gh): PrProvider {
     }
     return answer
   }
+  /**
+   * `gh` aimed at `target`'s repository, on its host when gh is signed in
+   * there; otherwise gh's own host rules apply.
+   */
+  const clientFor = (root: string, target: ForgeTarget): Gh => {
+    let client = gh.at(root)
+    if (target.project !== null) client = client.withRepo(target.project)
+    if (target.project !== null && target.host !== null) {
+      const named = client.withHostname(target.host)
+      if (signedIn(named, target.host)) client = named
+    }
+    return client
+  }
   const listOnce = (client: Gh, key: string, branch: string | undefined): Listing | null => {
     const at = `${key}\0${branch ?? ''}`
     if (!listings.has(at)) listings.set(at, listing(client, branch))
@@ -81,15 +95,7 @@ export function githubProvider(gh: Gh): PrProvider {
       return at.installed() && signedIn(at.withHostname(host), host)
     },
     listPrs(root, target, branch) {
-      let client = gh.at(root)
-      if (target.project !== null) {
-        client = client.withRepo(target.project)
-        // Name the host only when gh holds credentials for it; otherwise gh's own host rules apply.
-        if (target.host !== null) {
-          const named = client.withHostname(target.host)
-          if (signedIn(named, target.host)) client = named
-        }
-      }
+      const client = clientFor(root, target)
       const host = target.host ?? ''
       const own = listOnce(client, `${host}/${target.project ?? root}`, branch)
       if (own === null) return null
@@ -147,9 +153,54 @@ export function githubProvider(gh: Gh): PrProvider {
           baseRef: row.baseRefName,
           title: row.title,
           url: row.url,
+          author: row.author?.login ?? null,
         }))
       return incomplete.length === 0 ? prs : { prs, incomplete: incomplete.join('; ') }
     },
+    whoami(root, target) {
+      return signedInUser(clientFor(root, target))
+    },
+  }
+}
+
+/**
+ * The account `gh` is signed in as (`gh api user`), with the emails GitHub
+ * tells: the public one, the verified ones when the token has the
+ * `user:email` scope (`gh api user/emails`), and the two no-reply addresses a
+ * commit made on the web carries, on the host that answered (read off the
+ * account's `html_url`, so an SSH alias that gh sends to github.com gets
+ * github.com's). Null when `gh` cannot say.
+ */
+function signedInUser(client: Gh): ForgeUser | null {
+  const user = client.api('user')
+  const body = user.body
+  if (!user.ok || typeof body !== 'object' || body === null) return null
+  const { login, id, email, html_url } = body as Record<string, unknown>
+  if (typeof login !== 'string' || login === '') return null
+  const emails = new Set<string>()
+  if (typeof email === 'string' && email !== '') emails.add(email.toLowerCase())
+  const site = typeof html_url === 'string' ? hostOf(html_url) : null
+  if (site !== null) {
+    const noreply = `users.noreply.${site}`
+    emails.add(`${login}@${noreply}`.toLowerCase())
+    if (typeof id === 'number') emails.add(`${id}+${login}@${noreply}`.toLowerCase())
+  }
+  const listed = client.api('user/emails')
+  if (listed.ok && Array.isArray(listed.body)) {
+    for (const entry of listed.body as unknown[]) {
+      const e = entry as { email?: unknown; verified?: unknown } | null
+      if (e?.verified === true && typeof e.email === 'string') emails.add(e.email.toLowerCase())
+    }
+  }
+  return { login, emails: [...emails] }
+}
+
+/** The host of `url`, lower-cased; null when it is not a URL. */
+function hostOf(url: string): string | null {
+  try {
+    return new URL(url).hostname.toLowerCase() || null
+  } catch {
+    return null
   }
 }
 
