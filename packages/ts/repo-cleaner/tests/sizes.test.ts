@@ -252,17 +252,19 @@ describe('listMirrors', () => {
 })
 
 describe('--sizes on the command line', () => {
-  test('adds reclaimableBytes to the JSON report; absent flag leaves it null', () => {
-    const run = (argv: string[]) => {
+  test('adds reclaimableBytes to the JSON report; absent flag leaves it null', async () => {
+    const run = async (argv: string[]) => {
       const ctx = captureContext({ cwd: root })
-      const code = main(argv, ctx, { confirm: () => null })
+      const code = await main(argv, ctx, { confirm: () => null })
       return { code, out: ctx.io.out }
     }
-    const on = JSON.parse(run(['status', '--sizes', '--format', 'json', '--no-progress']).out) as {
+    const on = JSON.parse(
+      (await run(['status', '--sizes', '--format', 'json', '--no-progress'])).out,
+    ) as {
       reclaimableBytes: { delete: number } | null
     }
     expect(on.reclaimableBytes?.delete).toBeGreaterThan(0)
-    const off = JSON.parse(run(['status', '--format', 'json', '--no-progress']).out) as {
+    const off = JSON.parse((await run(['status', '--format', 'json', '--no-progress'])).out) as {
       reclaimableBytes: unknown
     }
     expect(off.reclaimableBytes).toBeNull()
@@ -270,9 +272,9 @@ describe('--sizes on the command line', () => {
 })
 
 describe('--sizes belongs to status', () => {
-  test.each(['plan', 'clean'])('%s refuses it, naming status', (phase) => {
+  test.each(['plan', 'clean'])('%s refuses it, naming status', async (phase) => {
     const ctx = captureContext({ cwd: root })
-    const code = main([phase, '--sizes', '--no-progress'], ctx, { confirm: () => null })
+    const code = await main([phase, '--sizes', '--no-progress'], ctx, { confirm: () => null })
     expect(code).toBe(2)
     expect(ctx.io.err).toContain('--sizes is a status flag: run `repo-cleaner status --sizes`')
     expect(ctx.io.out).toBe('')
@@ -293,21 +295,21 @@ describe('clean reports the space it freed', () => {
     return { repo, paths }
   }
 
-  function clean(repo: string, du: CommandRunner, ...argv: string[]) {
+  async function clean(repo: string, du: CommandRunner, ...argv: string[]) {
     const ctx = captureContext({ cwd: repo })
-    const code = main(['clean', '--no-progress', ...argv], ctx, {
+    const code = await main(['clean', '--no-progress', ...argv], ctx, {
       confirm: () => null,
       runners: { du },
     })
     return { code, out: ctx.io.out, err: ctx.io.err }
   }
 
-  test('measures each removed worktree just before removing it, into its step and the summary', () => {
+  test('measures each removed worktree just before removing it, into its step and the summary', async () => {
     const { repo, paths } = merged('wt-one', 'wt-two')
     try {
       const { runner, calls } = fakeDu({ [paths[0]!]: 3000, [paths[1]!]: 1000 })
       const receiptPath = join(repo, 'receipt.json')
-      const r = clean(repo, runner, '-y', '--receipt', receiptPath)
+      const r = await clean(repo, runner, '-y', '--receipt', receiptPath)
       expect(r.code).toBe(0)
       expect(paths.every((p) => !existsSync(p))).toBe(true)
       expect(calls.map((c) => c.at(-1)).sort()).toEqual([...paths].sort())
@@ -330,11 +332,11 @@ describe('clean reports the space it freed', () => {
     }
   })
 
-  test('JSON carries freedBytes and unmeasured; a size that timed out is null and counted apart', () => {
+  test('JSON carries freedBytes and unmeasured; a size that timed out is null and counted apart', async () => {
     const { repo, paths } = merged('wt-one', 'wt-two')
     try {
       const { runner } = fakeDu({ [paths[0]!]: 2000, [paths[1]!]: 'timeout' })
-      const r = clean(repo, runner, '-y', '--format', 'json')
+      const r = await clean(repo, runner, '-y', '--format', 'json')
       expect(r.code).toBe(0)
       const json = JSON.parse(r.out) as {
         summary: { freedBytes: number; unmeasured: number }
@@ -353,16 +355,16 @@ describe('clean reports the space it freed', () => {
     }
   })
 
-  test('a dry run measures nothing and reports nothing freed', () => {
+  test('a dry run measures nothing and reports nothing freed', async () => {
     const { repo, paths } = merged('wt-one')
     try {
       const { runner, calls } = fakeDu({ [paths[0]!]: 3000 })
-      const text = clean(repo, runner, '--dry-run')
+      const text = await clean(repo, runner, '--dry-run')
       expect(text.code).toBe(0)
       expect(existsSync(paths[0]!)).toBe(true)
       expect(text.out).toContain('would delete: 1 worktree')
       expect(text.out).not.toMatch(/^freed:/m)
-      const json = JSON.parse(clean(repo, runner, '--dry-run', '--format', 'json').out) as {
+      const json = JSON.parse((await clean(repo, runner, '--dry-run', '--format', 'json')).out) as {
         summary: { freedBytes: number; unmeasured: number }
         steps: { freedBytes?: unknown }[]
       }
