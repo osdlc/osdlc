@@ -252,8 +252,11 @@ function optionFlags(name: string, decl: Exclude<FlagDecl, TristateFlag>): strin
   return `${short}--${long} <${value}>`
 }
 
-/** How a {@link ListFlag} with `valueAfterEquals` reads in the help. */
-function equalsTerm(name: string, decl: ListFlag): string {
+/**
+ * How a {@link ListFlag} with `valueAfterEquals` reads in the help.
+ * @internal
+ */
+export function equalsTerm(name: string, decl: ListFlag): string {
   return `--${kebab(name)}[=<${decl.valueName ?? 'value'}>]`
 }
 
