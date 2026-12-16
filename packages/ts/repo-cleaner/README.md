@@ -59,6 +59,23 @@ whole run underneath:
 A list taller than the terminal scrolls to keep the running step in view, and
 a failed step's error is printed in full under the list.
 
+Where stderr is not a terminal (a file, CI, an agent), the progress is plain
+lines instead: one as the sweep starts each repository, and one for each step
+in it. A long silence then points at the step and the repository it waits on.
+`--no-progress` turns both off.
+
+```console
+$ repo-cleaner status --all ~/work 2>progress.log
+$ cat progress.log
+repo-cleaner: finding repositories
+[1/2] reading the repository · ~/work/api
+[1/2] fetching · ~/work/api
+[1/2] checking worktrees · ~/work/api
+…
+[2/2] reading the repository · ~/work/web
+[2/2] fetching · ~/work/web
+```
+
 ## Install
 
 ```sh
@@ -393,6 +410,7 @@ repo-cleaner dev                                                   run a develop
 | | `--max-depth <n>` | How many levels below a directory target a checkout may sit and still be found. Default 3: `repos/<owner>/<repo>` from `~/dev`. A whole number, 1 or more. |
 | how sure | `--fetch` | Fetch the default remote before judging local rows. Off by default. |
 | | `--offline` | No fetch; judge from the refs on disk. Pull requests are still looked up; add `--provider none` for no network at all. |
+| | `--fetch-timeout <s>` | How long one repository's fetch, or one `ls-remote`, may take, in seconds, before it is stopped and that repository fails. Default 180. A whole number, 1 or more. See [A fetch that waits on a credential](#a-fetch-that-waits-on-a-credential). |
 | | `--against <remote>` | Judge every row against this remote's default branch. Without it, each remote's branches are judged against their own remote's default branch, and local rows against the default remote's. |
 | | `--provider <auto\|github\|gitlab\|none>` | Where pull requests come from. Default `auto`, by each remote's host. An explicit `github` or `gitlab` over remotes on different kinds of host is refused. |
 | | `--branch <name\|HEAD>` | One branch's rows: its worktree, local branch and remote branches. Never a default branch. |
@@ -408,7 +426,7 @@ repo-cleaner dev                                                   run a develop
 | output | `--format <text\|json\|summary\|commands>` | `status`: default `text`; `commands` is only the safe delete commands, for a script. `clean`: `text` or `json`. |
 | | `--all-rows` | `status` also shows `keep` rows. |
 | | `--sizes` | `status` only. Read each worktree's size on disk, list rows largest first within each verdict, and total what the `delete` and `review` rows would free. Slower. |
-| | `--no-progress` | No progress line on stderr. |
+| | `--no-progress` | No progress on stderr: no status line on a terminal, no progress lines elsewhere. |
 | | `-o, --out <file>` | `plan`: where the plan goes; `-` (the default) is stdout, and the totals go to stderr. |
 
 `status --format summary` counts rows per repository:
@@ -591,7 +609,7 @@ you approve them by name with `--allow`:
 
 | Risk | Meaning |
 | --- | --- |
-| `abandon-unmerged` | Commits not on the default branch and not captured by an exact-head merged PR, or a worktree's (or its submodules') commits and stashes that no remote has. `evidence.uniqueCommits` counts the commits. |
+| `abandon-unmerged` | Commits not on the default branch and not captured by an exact-head merged PR, or a worktree's (or its submodules') commits and stashes that no remote has. `evidence.uniqueCommits` counts the commits: on a branch row against `evidence.landedAgainst` (`origin/main`, not a local `main` that may be stale or missing), or against the local default branch named in `evidence.uniqueCommitsAgainst` when `origin/main` is missing; on a worktree row, the commits ahead of `evidence.compareAgainst`. It is null when they cannot be counted. |
 | `discard-changes` | Uncommitted or untracked files in the worktree or any of its submodules. |
 | `discard-archived` | With `--archive`, stands for `abandon-unmerged` and `discard-changes` on a row whose work the archive holds. See [Archive before delete](#archive-before-delete). |
 | `confirm-open-pr` | The branch has an open pull request, or open pull requests could not be checked (the CLI is missing or signed out, or the listing failed) so one cannot be ruled out; deleting the remote branch closes it. |
@@ -973,7 +991,52 @@ a failed fetch costs the whole repository.
 | `gh` / `glab` not installed or not signed in | The provider is never asked, so this is treated like a failed listing: every row is judged on git evidence, remote branches with no known PR need `--allow confirm-open-pr` to delete, and a note on the repository says why. Pass `--provider none` if the remote has no pull requests, so there is nothing to check. |
 | `git ls-remote`, after a fetch that worked | Remote branches are read from the refs that fetch just wrote. A note on the repository and on each remote row. |
 | `git ls-remote`, in `clean`'s re-check of an `--offline` plan | The run is refused before anything runs. The refs on disk are what the re-check is there to replace, and `clean` does not delete on a remote it cannot ask. |
-| `git fetch` | The repository is an error with no rows. Every row would otherwise be judged against an older default branch than the one you asked for. |
+| `git fetch` | The repository is an error with no rows. Every row would otherwise be judged against an older default branch than the one you asked for. The error names the remotes, and the cause when it is `auth`, `timeout` or `network`. |
+
+### A fetch that waits on a credential
+
+Nothing `repo-cleaner` runs may prompt. Every git call it makes runs with:
+
+| Variable | What it stops |
+| --- | --- |
+| `GIT_TERMINAL_PROMPT=0` | git asking for a username or password on the terminal |
+| `GCM_INTERACTIVE=never` | Git Credential Manager opening a prompt |
+| `SSH_ASKPASS_REQUIRE=force`, `SSH_ASKPASS=false` | ssh (OpenSSH 8.4 and later) asking for a key's passphrase, a password, or whether to trust a new host key: it asks `false`, which answers nothing |
+
+So a remote that needs a credential git or ssh cannot get without asking
+fails at once, with `auth`. Your `core.sshCommand`, `GIT_SSH_COMMAND`,
+`GIT_ASKPASS` and `core.askPass` are left alone, and so is ssh when
+`SSH_ASKPASS` is already set: each may be a script that answers.
+
+A credential helper can still block, waiting on a prompt nobody sees, so each
+repository's fetch has a time limit: three minutes, or `--fetch-timeout <s>`.
+Past it the fetch is stopped and that repository fails with `timeout`. Each
+`git ls-remote` has the same limit. Either way, the rest of the sweep is judged
+as usual.
+
+```console
+$ repo-cleaner status --all --fetch-timeout 60 ~/work
+~/work/api  (default main, origin, not fetched)
+  error: fetch of origin failed (timeout): no answer in 60s, so it was stopped; a credential helper may be waiting on a prompt, or the fetch needs a longer time limit.
+
+~/work/web  (default main, origin, not fetched)
+  error: fetch of origin failed (auth): could not read Username for 'https://github.com': terminal prompts disabled
+
+~/work/cli  (default main, origin)
+  branch  feat/flags  delete   fully merged into origin/main
+          git update-ref -d refs/heads/feat/flags 9c1e27aa…
+
+1 to delete, 0 to review, across 3 repositories (2 unreadable).
+```
+
+Which credential helper to use is yours to choose. With `gh` signed in,
+`gh auth setup-git` makes it the helper for GitHub.
+
+Only git itself is stopped at the time limit. The sweep runs git
+synchronously, and only an asynchronous run can stop a whole process group,
+so a credential helper, `git-remote-https` or `ssh` that git started can
+outlive it until it gives up. A later fetch of the same repository can then
+find a ref still locked.
 
 ### Example: a repository `gh` cannot see
 
@@ -1264,7 +1327,7 @@ const receipt = run(preview)
 
 | Export | What it does |
 | --- | --- |
-| `sweep(targets, opts?)` | Resolve the targets and judge every row. Options as on the command line: `only`, `remotes` (a name, `''` for the default remote, `*` for every remote), `fetch`, `offline`, `against`, `provider`, `branch`, `sizes`, plus `sizeTimeoutMs`, `cwd`, `cacheDir`, `annotate`, `onProgress`, `onWarn`, and the injectable `git`, `gh`, `glab`, `du` runners and `probe` |
+| `sweep(targets, opts?)` | Resolve the targets and judge every row. Options as on the command line: `only`, `remotes` (a name, `''` for the default remote, `*` for every remote), `fetch`, `offline`, `fetchTimeoutMs` (default `DEFAULT_FETCH_TIMEOUT_MS`, three minutes), `against`, `provider`, `branch`, `sizes`, plus `sizeTimeoutMs`, `cwd`, `cacheDir`, `annotate`, `onProgress`, `onWarn`, and the injectable `git`, `gh`, `glab`, `du` runners and `probe` |
 | `plan(sweep)` | Every row, fingerprinted, with the sweep's options |
 | `check(plan, approval, opts?)` | Resolve `{ select, pick, spare, allow }` against the plan, sweep again, and return a `Preview`: the steps, the rows dropped and why, the allows no row needed, and `notes`, what the re-check judged without. Deletes nothing |
 | `run(preview, opts?)` | Sweep once more and take the preview's steps, writing a `Receipt` (to `receiptPath` after every step, when given). `onNotes` hears what its own re-check judged without. Each worktree it removes is measured with `du` first, into the step's `freedBytes` |

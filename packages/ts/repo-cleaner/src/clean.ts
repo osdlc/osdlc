@@ -33,7 +33,7 @@ import { isAbsolute, join, resolve, sep } from 'node:path'
 import { failureOf } from '@osdlc/cli-tool'
 import { shellJoin } from '@osdlc/command-seam'
 import { nodeGuard } from '@osdlc/path-guard/node'
-import { Git, PUSH_REJECTIONS, type GitFailure, type PrunedWorktree } from '@osdlc/typed-git'
+import { PUSH_REJECTIONS, type Git, type GitFailure, type PrunedWorktree } from '@osdlc/typed-git'
 
 import {
   coverageOf,
@@ -54,6 +54,7 @@ import {
   type ResolvedApproval,
 } from './approval.ts'
 import { localDeleteCommand, remoteDeleteCommand } from './branches.ts'
+import { gitClient } from './git-client.ts'
 import type { Annotate } from './hooks.ts'
 import type { CleanCandidate } from './candidates.ts'
 import { fingerprint, runnable, sameFingerprint, type Plan, type PlanRepo } from './plan.ts'
@@ -106,6 +107,8 @@ interface Shared extends Runners {
   annotate?: Annotate | undefined
   /** Told what the re-sweep is doing, for a status line. */
   onProgress?: ((progress: SweepProgress) => void) | undefined
+  /** How long one repository's fetch in the re-sweep may take, in ms; as `SweepOptions.fetchTimeoutMs`. */
+  fetchTimeoutMs?: number | undefined
   /**
    * Archive unlanded work to the repository's remote before anything is
    * deleted, and let `discard-archived` stand for `abandon-unmerged` and
@@ -376,7 +379,7 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
       row,
       (risk) => allowed(approval.allow, s, risk),
       opts.archive,
-      (path) => new Git(path, { runner: opts.git }),
+      (path) => gitClient(path, opts.git),
     )
     if (judged.missing.length > 0) {
       drop('not-allowed', `needs ${judged.missing.join(', ')}`)
@@ -642,7 +645,7 @@ interface ArchiveJob {
 
 function planSteps(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Planned {
   const cwd = opts.cwd ?? process.cwd()
-  const git = new Git(cwd, { runner: opts.git })
+  const git = gitClient(cwd, opts.git)
   const rechecked = recheck(plan, approval, opts)
   const unique = onePerRemoteBranch(rechecked, git)
   const dropped = [...unique.dropped]
@@ -1328,7 +1331,7 @@ export function run(preview: Preview, opts: RunOptions = {}): Receipt {
 
   save()
   opts.onStart?.(receipt.steps)
-  const git = new Git(cwd, { runner: opts.git })
+  const git = gitClient(cwd, opts.git)
   const probe = opts.probe ?? defaultProcessProbe()
   const { removedHere } = planned
   const unlocked = new Set<string>()
@@ -1529,7 +1532,7 @@ function acceptCandidate(
       row,
       (risk) => allow.has(risk),
       archive,
-      (path) => new Git(path, { runner: opts.git }),
+      (path) => gitClient(path, opts.git),
     )
   } catch (err) {
     return no(`refused: ${candidate.id}: ${errorText(err)}`, { code: 'risks-unreadable' })
@@ -1606,7 +1609,7 @@ export function archiveCandidates(
   if (jobs.length === 0) return { ...made, record: null, stamps: new Map() }
   if (first.remote === null) throw new Error(noRemote(first.repo))
   const pushed = pushArchive(
-    new Git(opts.cwd ?? process.cwd(), { runner: opts.git }).at(first.repo),
+    gitClient(opts.cwd ?? process.cwd(), opts.git).at(first.repo),
     first.remote,
     first.landedRef,
     jobs,
@@ -1670,7 +1673,7 @@ export function archiveProblem(
   let now: string
   try {
     now = worktreeStamp(
-      new Git(row.name, { runner: opts.git }),
+      gitClient(row.name, opts.git),
       archived.options,
       row.risks.includes('discard-changes'),
     )
@@ -1741,7 +1744,7 @@ export function removeCandidate(
     steps.unshift([step, null])
   }
   const ctx: StepContext = {
-    git: new Git(opts.cwd ?? process.cwd(), { runner: opts.git }),
+    git: gitClient(opts.cwd ?? process.cwd(), opts.git),
     probe: opts.probe ?? defaultProcessProbe(),
     removedHere: new Set(row.kind === 'worktree' ? [resolve(row.name)] : []),
     keep: new Set((opts.inRun ?? []).map((p) => resolve(p))),

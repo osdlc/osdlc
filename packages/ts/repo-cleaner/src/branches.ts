@@ -42,7 +42,7 @@ import {
 } from './types.ts'
 import { prsUnchecked } from './prs.ts'
 import type { ProviderStatus } from './providers/types.ts'
-import { errorText } from './util.ts'
+import { errorText, plural } from './util.ts'
 
 /**
  * Five fields in one pass, so a repository costs one `for-each-ref`. The full
@@ -265,7 +265,16 @@ function classifyLocalBranch(opts: {
   const unmerged = !landed && !isAncestor && !landingConfirmed(patch)
   evidence.merged = mergedFact({ landed, ancestor: isAncestor, patchLanded })
   if (!landed && !isAncestor) {
-    evidence.uniqueCommits = git.at(repo.root).aheadBehind(repo.mainBranch, sha).ahead
+    // Against the ref the row is judged against, not a local default branch
+    // that may be stale or absent. Null ancestry: `compareRef` is missing.
+    let count = ancestor === null ? null : uniqueCommitsAgainst(git, repo.root, compareRef, sha)
+    // Without it, the local default branch still says roughly how much work
+    // a delete drops. The full ref, so nothing else of that name stands in.
+    if (count === null && against.remote !== null) {
+      count = uniqueCommitsAgainst(git, repo.root, `refs/heads/${repo.mainBranch}`, sha)
+      if (count !== null) evidence.uniqueCommitsAgainst = repo.mainBranch
+    }
+    evidence.uniqueCommits = count
   }
   const risks = branchRisks(unmerged, pr)
   const commands = [localDeleteCommand(name, sha)]
@@ -288,6 +297,11 @@ function classifyLocalBranch(opts: {
       ? `Remote default branch \`${compareRef}\` was not found, so ancestry is unknown.`
       : `Branch \`${name}\` is not an ancestor of \`${compareRef}\`.`
   const notes = [lead]
+  if (evidence.uniqueCommitsAgainst !== undefined) {
+    notes.push(
+      `Counted ${plural(evidence.uniqueCommits ?? 0, 'commit', 'commits')} not on the local \`${evidence.uniqueCommitsAgainst}\` instead, which may be behind or ahead of \`${compareRef}\`.`,
+    )
+  }
   notes.push(upstream ? `Tracks \`${upstream}\` (${track || 'in sync'}).` : 'Has no upstream.')
   notes.push(
     pr ? `Associated PR #${pr.number} is ${pr.state} (${pr.url}).` : noPrSentence(repo.provider),
@@ -304,6 +318,12 @@ function classifyLocalBranch(opts: {
     notes,
     risks,
   })
+}
+
+/** The commits on `sha` that `ref` lacks; null when either is missing from the clone. */
+function uniqueCommitsAgainst(git: Git, root: string, ref: string, sha: string): number | null {
+  const counted = git.at(root).try.aheadBehind(ref, sha)
+  return counted.ok ? counted.value.ahead : null
 }
 
 // ── remote branches ────────────────────────────────────────────────────────
@@ -342,6 +362,8 @@ export function gatherRemoteBranches(
     live: boolean
     strict?: boolean | undefined
     only?: string | undefined
+    /** How long the `ls-remote` may take, in ms. */
+    timeoutMs?: number | undefined
     tick?: ((done: number, total: number) => void) | undefined
   },
 ): RemoteBranches {
@@ -351,7 +373,9 @@ export function gatherRemoteBranches(
   let note: string | null = null
   if (opts.live) {
     const pattern = only === undefined ? undefined : `refs/heads/${only}`
-    const listed = git.at(repo.root).try.lsRemote(remote, pattern, { heads: true })
+    const listed = git
+      .at(repo.root)
+      .try.lsRemote(remote, pattern, { heads: true, timeoutMs: opts.timeoutMs })
     if (listed.ok) {
       tips = listed.value.flatMap(({ sha, ref }) =>
         ref.startsWith('refs/heads/') ? [{ name: ref.slice('refs/heads/'.length), sha }] : [],
@@ -469,8 +493,7 @@ function classifyRemoteBranch(opts: {
   evidence.merged = mergedFact({ landed, ancestor: isAncestor, patchLanded })
   if (!landed && !isAncestor) {
     // Unknown (null) when the clone lacks `sha` or `remoteMain`, as above.
-    const counted = git.at(repo.root).try.aheadBehind(remoteMain, sha)
-    evidence.uniqueCommits = counted.ok ? counted.value.ahead : null
+    evidence.uniqueCommits = uniqueCommitsAgainst(git, repo.root, remoteMain, sha)
   }
   const status = opts.remote.provider
   // `--provider none` is a choice that this remote has no forge; anything else
