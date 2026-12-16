@@ -926,13 +926,12 @@ function assertNoLiveProcess(path: string, probe: ProcessProbe): void {
  */
 function assertSafeToForce(path: string, git: Git, a: Accepted): void {
   const reasons: string[] = []
-  if (!a.discard) {
-    const status = git.at(path).statusPorcelain()
-    if (status.length > 0) {
-      reasons.push(`${path} has ${status.length} modified or untracked file(s) since the sweep`)
-    }
-  }
   const report = inspectSubmodules(git, path)
+  if (!a.discard && report.worktreeDirtyFiles > 0) {
+    reasons.push(
+      `${path} has ${report.worktreeDirtyFiles} modified or untracked file(s) since the sweep`,
+    )
+  }
   reasons.push(...submoduleHazards(report, { discard: a.discard, abandon: a.abandon }))
   if (reasons.length > 0) {
     throw new Refusal(`refused: ${reasons.join('; ')}`, { code: 'unsafe-force', path, reasons })

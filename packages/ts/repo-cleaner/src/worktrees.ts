@@ -31,6 +31,8 @@ import {
 } from './processes.ts'
 import {
   inspectSubmodules,
+  missingSubmodulesNote,
+  missingSubmodulesPhrase,
   readIndexHazards,
   submoduleFacts,
   unpushedPhrase,
@@ -402,8 +404,12 @@ function classifyWorktree(opts: {
     detached: isDetached,
     primary: isPrimary,
   }
-  const row = (r: RowFields<WorktreeRow>): WorktreeRow =>
-    makeRow<WorktreeRow>({ kind: 'worktree', name: path, evidence, ...r })
+  const row = (r: RowFields<WorktreeRow>): WorktreeRow => {
+    // Here, not in each branch: the note goes with whatever verdict the row gets.
+    const missing = evidence.missingSubmodules
+    const notes = missing ? [...(r.notes ?? []), missingSubmodulesNote(missing)] : (r.notes ?? [])
+    return makeRow<WorktreeRow>({ kind: 'worktree', name: path, evidence, ...r, notes })
+  }
   const pinned = (why: string): WorktreeRow => row({ verdict: 'keep', action: null, why })
 
   if (isPrimary) return pinned('primary worktree (repo root)')
@@ -440,12 +446,13 @@ function classifyWorktree(opts: {
   // makes again just before it removes.
   if (onDisk && submodules.forceRequired) evidence.forcedForSubmodules = true
 
-  let dirtyFiles: string[] = []
+  let dirtyFiles = 0
   let unpushed: string[] = []
   /** What did not resolve when the commits ahead could not be counted. */
   let unresolved: string | undefined
   if (onDisk) {
-    dirtyFiles = git.at(path).statusPorcelain()
+    dirtyFiles = submodules.worktreeDirtyFiles
+    if (submodules.missing.length > 0) evidence.missingSubmodules = submodules.missing
 
     let compareAgainst = ''
     if (branch) {
@@ -469,7 +476,7 @@ function classifyWorktree(opts: {
     }
     evidence.compareAgainst = compareAgainst
   }
-  evidence.dirtyFiles = dirtyFiles.length
+  evidence.dirtyFiles = dirtyFiles
   evidence.unpushedCommits = unpushed.length
 
   const branchExists = !!branch && git.at(repo.root).resolveRef(branch) !== null
@@ -500,7 +507,7 @@ function classifyWorktree(opts: {
       ancestor: git.at(repo.root).soft.isAncestor(head, landedOn),
     })
   }
-  const dirty = dirtyFiles.length > 0 || submoduleDirty > 0
+  const dirty = dirtyFiles > 0 || submoduleDirty > 0
   // A submodule's git dir lives in the worktree's own git dir, so removing
   // the worktree, or pruning it once its directory is gone, deletes the
   // submodule's commits and stashes with it. The same risk as the worktree's
@@ -549,10 +556,13 @@ function classifyWorktree(opts: {
   const removes = worktreeCommands(repo.root, evidence, 'remove')
   const pruneOnly = worktreeCommands(repo.root, evidence, 'prune')
   // Said in the reason of a row whose remove is forced for its submodules.
+  // With none checked out, the force is for a missing submodule directory.
   const forced =
-    evidence.forcedForSubmodules === true
-      ? '; its submodules are clean and pushed, so the remove is forced'
-      : ''
+    evidence.forcedForSubmodules !== true
+      ? ''
+      : submodules.missing.length > 0 && !submodules.submodules.some((s) => s.populated)
+        ? `; ${missingSubmodulesPhrase(submodules.missing)}, so the remove is forced`
+        : '; its submodules are clean and pushed, so the remove is forced'
   if (blockers.length > 0) {
     const kinds = blockers.map(([kind]) => kind)
     return row({
@@ -628,7 +638,7 @@ function classifyWorktree(opts: {
       verdict: 'review',
       action: 'remove',
       why: workPhrase({
-        dirtyFiles: dirtyFiles.length,
+        dirtyFiles,
         submoduleDirtyFiles: submoduleDirty,
         dirtySubmodules: submodules.dirty.map((s) => s.path),
         ahead: unpushed.length,
