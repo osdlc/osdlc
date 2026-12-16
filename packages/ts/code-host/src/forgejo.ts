@@ -781,15 +781,23 @@ export class ForgejoCodeHost implements CodeHost {
    * exactly, so a short sha is refused as a moved head. A blank `headSha`
    * would turn that check off, so it throws before any request.
    *
-   * Every refusal throws a `FailureError` whose message carries Forgejo's own
-   * reason when the answer has one. A 404 is `not-found`: no such PR, or a
-   * closed one. A PR merged already returns, as `gh pr merge` does: on a 405
-   * or 409 with no reason, this reads the PR and returns when it is merged.
-   * Otherwise a 405 or 409 is `http`: the PR cannot be merged now (a
-   * conflict, a mergeability check still running, a missing approval or
-   * check), or its head moved (409 "head out of date", or
-   * 405 while Forgejo checks the new head). The status alone does not tell
-   * these apart, so read the PR again with `getPr`.
+   * Every refusal throws a `FailureError`. Its message carries Forgejo's own
+   * reason when the answer has one. A merge conflict's answer has none: git's
+   * output is only in `detail`. A 404 is `not-found`: no such PR, or a closed
+   * one. A 405 or 409 is `http`: the PR cannot be merged now (a conflict, a
+   * mergeability check still running, a missing approval or check), or its
+   * head moved (409 "head out of date", or 405 while Forgejo checks the new
+   * head). The status alone does not tell these apart, so read the PR again
+   * with `getPr`.
+   *
+   * On a 405 or 409 with no reason (Forgejo's answer for a PR merged
+   * already) and on a 5xx (Forgejo can fail after the merge was pushed), this
+   * reads the PR. It returns when the PR is merged and its head is still
+   * `opts.headSha`. A PR merged with another head throws. That is stricter
+   * than `gh pr merge`, which succeeds on any merged PR. Forgejo reports a
+   * merged PR's head as its branch's tip now, so a push after the merge
+   * makes this throw too. A 5xx whose PR cannot be read throws with a hint
+   * that it may have been merged.
    */
   mergePr(number: number, opts: { headSha: string; method: MergeMethod }): void {
     if (opts.headSha.trim() === '') {
@@ -815,9 +823,28 @@ export class ForgejoCodeHost implements CodeHost {
     if (failure.kind !== 'http') throw new FailureError(failure)
     const reason = apiMessage(res.body)
     // Forgejo refuses a PR merged already with no reason (405, or 409 in a
-    // race). `gh pr merge` succeeds on one, so this does too.
-    if ((res.status === 405 || res.status === 409) && reason === null && this.isMerged(number)) {
-      return
+    // race), and can answer 5xx after the merge was pushed. So read the PR.
+    const mergedAlready = (res.status === 405 || res.status === 409) && reason === null
+    if (mergedAlready || res.status >= 500) {
+      const read = this.readMerged(number)
+      if (read?.merged === true && read.headSha === opts.headSha) return
+      if (read?.merged === true) {
+        const now = read.headSha ?? 'unknown'
+        throw new FailureError({
+          ...failure,
+          message: mergedAlready
+            ? `Forgejo at ${this.host} did not merge pull request #${number}: it is merged already, and its head reads ${now}, not ${opts.headSha}.`
+            : `Forgejo at ${this.host} answered HTTP ${res.status} to the merge of pull request #${number}, which reads merged with head ${now}, not ${opts.headSha}.`,
+          hint: 'Read it with getPr to see its state.',
+        })
+      }
+      if (read === null && res.status >= 500) {
+        throw new FailureError({
+          ...failure,
+          message: `Forgejo at ${this.host} answered HTTP ${res.status} to the merge of pull request #${number}${reason === null ? '.' : `: ${reason}`}`,
+          hint: 'The pull request may have been merged. Read it with getPr before you try again.',
+        })
+      }
     }
     if (res.status === 409 && reason === 'head out of date') {
       throw new FailureError({
@@ -836,15 +863,18 @@ export class ForgejoCodeHost implements CodeHost {
     })
   }
 
-  /** Whether PR `number` reads as merged. A failed or unreadable read is `false`. */
-  private isMerged(number: number): boolean {
+  /** Whether PR `number` reads as merged, and its head sha. `null` when it cannot be read. */
+  private readMerged(number: number): { merged: boolean; headSha: string | null } | null {
     const res = this.request('GET', `repos/${this.owner}/${this.repo}/pulls/${number}`)
-    if (!res.ok || res.value.status < 200 || res.value.status >= 300) return false
+    if (!res.ok || res.value.status < 200 || res.value.status >= 300) return null
+    let pr: RawPr | null
     try {
-      return (JSON.parse(res.value.body) as RawPr | null)?.merged === true
+      pr = JSON.parse(res.value.body) as RawPr | null
     } catch {
-      return false
+      return null
     }
+    if (pr === null || typeof pr !== 'object') return null
+    return { merged: pr.merged === true, headSha: str(pr.head?.sha) }
   }
 
   /**

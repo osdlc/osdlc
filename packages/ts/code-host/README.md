@@ -148,25 +148,43 @@ the full sha: Forgejo compares it exactly, so a short sha is refused as a
 moved head. An empty `headSha` throws before any request. `rebase` rebases,
 then fast-forwards, as GitHub's rebase merge does.
 
-Forgejo answers 200 once the merge is pushed and the PR is marked merged, so
-`getPr` right after reads `state: 'merged'`. Its failures:
+Forgejo marks the PR merged before it answers 200. On Forgejo, a merged PR's
+`headSha` is its head branch's tip now, not the head that was merged. The
+branch is kept, so a push after the merge changes what `getPr` reads.
 
-- **404:** no such PR, or a closed one. The failure has `kind: 'not-found'`.
+A refusal throws a `FailureError`. Its message carries Forgejo's own reason
+when the answer has one. The failures:
+
+- **404:** no such PR, or a closed one. The failure has `kind: 'not-found'`,
+  and the message is the adapter's own.
 - **405:** the PR cannot be merged now. Forgejo's reason is in the message:
   "Please try again later" (a conflict, or Forgejo is still checking), a
   missing approval or check, a work-in-progress PR, or a merge style the
   repository does not allow.
-- **A PR merged already:** Forgejo answers 405 with no reason (409 in a
-  race). The adapter then reads the PR, and returns when it is merged, as
-  `gh pr merge` does on GitHub.
 - **409:** the head moved ("head out of date"; the message names the
-  `headSha` you passed), the base moved during the merge, a conflict found
-  while merging, or a hook refused the push.
+  `headSha` you passed), the base moved during the merge ("merge push out of
+  date"), or a hook refused the push. A conflict found while merging
+  answers 409 with no reason: the message names only the status, and git's
+  output is in `detail`.
 - 405, 409 and any other error status, such as the 500 Forgejo gives for a
   PR blocked by an open dependency, have `kind: 'http'` and the status in
   `status`. A moved head can answer 405 too, while Forgejo checks the new
   head. The status alone does not tell the cases apart, so read the PR with
   `getPr`.
+
+Two answers can hide a merge, so the adapter reads the PR after them:
+
+- **A PR merged already:** Forgejo answers 405 with no reason (409 in a
+  race). `mergePr` returns when the PR is merged and its head still reads
+  `headSha`. Merged with another head, it throws and names both heads. This
+  is stricter than `gh pr merge`, which succeeds on any merged PR. With the
+  head read as the branch's tip, a push after the merge makes a second
+  `mergePr` throw.
+- **5xx:** Forgejo can fail after the merge was pushed. `mergePr` returns
+  when the PR reads merged at `headSha`, and says it did not merge when the
+  PR reads open. When the PR cannot be read, or reads merged with another
+  head, the message does not say it was not merged, and the hint says it may
+  have been: read it with `getPr` before you try again.
 
 ## Runtime and platform
 
