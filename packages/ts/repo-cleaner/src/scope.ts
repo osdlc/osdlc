@@ -7,9 +7,9 @@
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import { Git } from '@osdlc/typed-git'
-
+import { parseAuthors } from './authors.ts'
 import { resolveBranch } from './branches.ts'
+import { gitClient } from './git-client.ts'
 import { PROVIDER_CHOICES } from './providers/index.ts'
 import { isRemoteUrl } from './remote-mirror.ts'
 import { expandTilde } from './resolve.ts'
@@ -73,7 +73,7 @@ export function sweptWith(
   // target that names no directory but does name a remote of the checkout here.
   const loose = targets.filter((t, i) => !isUrl[i] && !exists(t))
   if (loose.length > 0) {
-    const listed = new Git(cwd, { runner: opts.git }).try.remotes()
+    const listed = gitClient(cwd, opts.git).try.remotes()
     const slip = listed.ok ? loose.find((t) => listed.value.includes(t)) : undefined
     if (slip !== undefined) conflict(`${slip} is a remote, not a directory: write --remote=${slip}`)
   }
@@ -112,6 +112,13 @@ export function sweptWith(
       '--offline has no effect without remote rows (--remote or --all): nothing is fetched anyway',
     )
   }
+  const authors = parseAuthors(opts.authors ?? [])
+  const byAuthor = opts.mine === true || authors.logins.size + authors.emails.size > 0
+  if (byAuthor && !remote) {
+    conflict(
+      `${opts.mine === true ? '--mine' : '--author'} has no effect without remote rows (--remote or --all): local rows are not filtered`,
+    )
+  }
   if (opts.provider !== undefined && !remote) {
     conflict(
       '--provider has no effect without remote rows (--remote or --all): pull requests are looked up only for them',
@@ -130,7 +137,7 @@ export function sweptWith(
   if (branch === 'HEAD') {
     const at = targets[0] === undefined ? cwd : resolve(cwd, expandTilde(targets[0]))
     try {
-      branch = resolveBranch('HEAD', new Git(at, { runner: opts.git }))
+      branch = resolveBranch('HEAD', gitClient(at, opts.git))
     } catch (err) {
       throw new RepoCleanerError('conflict', err instanceof Error ? err.message : String(err))
     }
@@ -146,6 +153,11 @@ export function sweptWith(
     against: opts.against ?? null,
     provider: remote ? (opts.provider ?? 'auto') : 'none',
     branch,
+    // Recorded only when given, so a plan without them reads as before.
+    ...(opts.mine === true ? { mine: true } : {}),
+    ...(authors.logins.size + authors.emails.size > 0
+      ? { authors: [...authors.logins, ...authors.emails] }
+      : {}),
     urls,
   }
 }
