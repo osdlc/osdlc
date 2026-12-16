@@ -158,6 +158,13 @@ const SWEEP_FLAGS = {
     valueName: 'name',
     help: 'with remote rows: where pull requests come from',
   },
+  mine: { kind: 'boolean', help: 'with remote rows: only your own remote branches' },
+  author: {
+    kind: 'list',
+    valueName: 'login|email',
+    commaSeparated: false,
+    help: "with remote rows: only this person's remote branches; repeatable",
+  },
   maxDepth: {
     kind: 'string',
     valueName: 'n',
@@ -507,6 +514,8 @@ function sweepOptions(
     ...(v.branch === undefined ? {} : { branch: v.branch }),
     ...(v.against === undefined ? {} : { against: v.against }),
     ...(v.provider === undefined ? {} : { provider: v.provider }),
+    ...(v.mine ? { mine: true } : {}),
+    ...(v.author === undefined ? {} : { authors: v.author }),
     ...(v.maxDepth === undefined ? {} : { maxDepth: maxDepthOf(v.maxDepth) }),
     fetchTimeoutMs: fetchTimeoutOf(v.fetchTimeout),
     cacheDir: defaultCacheDir(ctx.env),
