@@ -139,7 +139,7 @@ describe('chooseProvider', () => {
 describe('the GitLab provider', () => {
   test('maps merge requests to PRs and drops a fork', () => {
     const glab = cannedGlab([
-      { iid: 4, state: 'merged', source_branch: 'feat/a', sha: 'aaa' },
+      { iid: 4, state: 'merged', source_branch: 'feat/a', sha: 'aaa', author: { username: 'ann' } },
       { iid: 5, state: 'opened', source_branch: 'feat/b', sha: 'bbb', target_branch: 'dev' },
       { iid: 6, state: 'merged', source_branch: 'feat/c', sha: 'ccc', source_project_id: 99 },
     ])
@@ -154,8 +154,9 @@ describe('the GitLab provider', () => {
       baseRef: 'main',
       title: 'MR 4',
       url: 'https://gitlab.example.invalid/-/merge_requests/4',
+      author: 'ann',
     })
-    expect(prs.get('feat/b')).toMatchObject({ state: 'OPEN', baseRef: 'dev' })
+    expect(prs.get('feat/b')).toMatchObject({ state: 'OPEN', baseRef: 'dev', author: null })
   })
 
   test('asks the host and the full project path the remote names', () => {

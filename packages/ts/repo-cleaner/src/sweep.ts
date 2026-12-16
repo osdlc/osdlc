@@ -14,6 +14,7 @@ import type { CommandRunner } from '@osdlc/command-seam'
 import { checkoutRoot, type Git, type GitFailure } from '@osdlc/typed-git'
 import { Gh } from '@osdlc/typed-gh'
 
+import { ownerJudge, parseAuthors, type Owners } from './authors.ts'
 import { HELD_BY_WORKTREE, gatherLocalBranches, gatherRemoteBranches } from './branches.ts'
 import { discoverRepo, resolveRemoteDefaults } from './discover.ts'
 import { gitClient } from './git-client.ts'
@@ -21,7 +22,7 @@ import type { Annotate } from './hooks.ts'
 import { defaultProcessProbe, type ProcessProbe } from './processes.ts'
 import { lookupPrs, prsUnchecked } from './prs.ts'
 import { providers, type ProviderChoice } from './providers/index.ts'
-import type { ProviderStatus } from './providers/types.ts'
+import type { ForgeUser, ProviderStatus } from './providers/types.ts'
 import { defaultCacheDir, ensureMirror, redactUrl } from './remote-mirror.ts'
 import { sizeOf } from './size.ts'
 import { resolveEntries, type Resolution } from './resolve.ts'
@@ -102,6 +103,20 @@ export interface SweepOptions extends Runners {
    */
   branch?: string | undefined
   /**
+   * With remote rows: show only the remote branches of the signed-in forge
+   * account and `git config user.email`, as `isOwned` in authors.ts judges
+   * them. Local rows, each remote's default branch, and branches whose owner
+   * cannot be told are not filtered; the rest left out are counted in
+   * `othersLeftOut`.
+   */
+  mine?: boolean | undefined
+  /**
+   * With remote rows: show only these people's remote branches, as `mine`
+   * does for one's own. Each is a login, or an email when it holds an `@`.
+   * With `mine`, theirs and one's own.
+   */
+  authors?: readonly string[] | undefined
+  /**
    * Where the caller is standing: the base for relative targets, the target
    * when none is given, and a worktree that is never offered for removal.
    * Defaults to the process's cwd.
@@ -156,6 +171,15 @@ export function sweep(targets: readonly string[], opts: SweepOptions = {}): Swee
   const cwd = opts.cwd ?? process.cwd()
   const { urls, ...options } = sweptWith(targets, opts)
   const branch = options.branch ?? undefined
+  const owners: OwnersOption | undefined =
+    options.mine === true || options.authors !== undefined
+      ? {
+          mine: options.mine === true,
+          authors: parseAuthors(options.authors ?? []),
+          users: new Map(),
+          said: new Set(),
+        }
+      : undefined
 
   const failed: RepoSweep[] = []
   let entries: string[] = targets.length > 0 ? [...targets] : [cwd]
@@ -212,6 +236,7 @@ export function sweep(targets: readonly string[], opts: SweepOptions = {}): Swee
         fetch: options.offline ? [] : options.fetch ? 'local' : 'scope',
         branch,
         cwd,
+        owners,
         position: { index: i + 1, of },
       }),
     ),
@@ -223,6 +248,9 @@ export function sweep(targets: readonly string[], opts: SweepOptions = {}): Swee
     duplicates: findDuplicateCheckouts(repos.map((s) => s.repo)),
     counts: countRows(repos.flatMap((s) => s.rows)),
     reclaimableBytes: opts.sizes === true ? sumReclaimable(repos) : null,
+    ...(owners === undefined
+      ? {}
+      : { othersLeftOut: repos.reduce((n, r) => n + (r.othersLeftOut ?? 0), 0) }),
     options,
   }
 }
@@ -305,6 +333,16 @@ function errorSweep(path: string, err: unknown): RepoSweep {
   }
 }
 
+/** Whose remote branches to keep. */
+interface OwnersOption {
+  mine: boolean
+  authors: Owners
+  /** The signed-in account by provider and host, looked up once for every repository swept. */
+  users: Map<string, ForgeUser | null>
+  /** The notes already given this sweep (`said` in authors.ts), shared by every repository. */
+  said: Set<string>
+}
+
 /** What {@link sweepRepo} takes: a sweep's options, already resolved. */
 interface RepoSweepOptions extends Runners {
   only: readonly Kind[]
@@ -330,6 +368,8 @@ interface RepoSweepOptions extends Runners {
    */
   liveRemoteTips?: boolean | undefined
   branch?: string | undefined
+  /** Keep only these owners' remote branches; every remote branch when absent. */
+  owners?: OwnersOption | undefined
   /** Only the worktree at this path; for {@link inspectWorktree}. */
   worktree?: string | undefined
   cwd: string
@@ -538,6 +578,28 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
       if (kinds.has('branch')) rows.push(...localRows)
     }
 
+    // Whose remote branches to keep, judged before they are classified.
+    const owners = opts.owners
+    const judge =
+      owners === undefined || !kinds.has('remote')
+        ? undefined
+        : ownerJudge(
+            repo,
+            {
+              mine: owners.mine,
+              authors: owners.authors,
+              said: owners.said,
+              user: (remote) => {
+                const status = remote.provider!
+                const key = `${status.name}\0${status.host ?? ''}`
+                if (!owners.users.has(key)) {
+                  owners.users.set(key, known[status.name].whoami?.(root, status) ?? null)
+                }
+                return owners.users.get(key)!
+              },
+            },
+            git,
+          )
     if (kinds.has('remote')) {
       for (const remote of judgedRemotes(repo)) {
         const gathered = gatherRemoteBranches(
@@ -552,6 +614,7 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
             only,
             timeoutMs,
             tick: ticker('remote'),
+            owned: judge === undefined ? undefined : (tips) => judge.judge(remote, tips),
           },
         )
         rows.push(...gathered.rows)
@@ -563,6 +626,8 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
       opts.annotate === undefined
         ? rows
         : holdFreedBranches(opts.annotate(repo, rows).map(blockedHasNoAction), only !== undefined)
+    const judged = judge?.result()
+    if (judged !== undefined) notes.push(...judged.notes)
     return {
       path,
       repo,
@@ -570,6 +635,7 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
       counts: countRows(annotated),
       reclaimableBytes: opts.sizes === true ? reclaimableOf(annotated) : null,
       notes,
+      ...(judged === undefined ? {} : { othersLeftOut: judged.leftOut }),
       error: null,
     }
   } catch (err) {

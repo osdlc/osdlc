@@ -67,6 +67,10 @@ export const PlanSchema = z.object({
     against: z.string().nullable(),
     provider: z.enum(PROVIDER_CHOICES),
     branch: z.string().nullable(),
+    /** Only one's own remote branches were kept; absent when not asked. */
+    mine: z.boolean().optional(),
+    /** Only these people's remote branches were kept, logins and emails lower-cased; absent when none. */
+    authors: z.array(z.string()).optional(),
   }),
   repos: z.array(PlanRepoSchema),
 })
