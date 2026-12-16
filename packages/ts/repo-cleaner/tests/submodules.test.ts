@@ -291,6 +291,17 @@ describe('a submodule whose directory is missing', () => {
     expect(existsSync(fx.worktree)).toBe(false)
   })
 
+  test('with a stray file too, the notes list the file and not the submodule', () => {
+    const fx = buildFixture({ checkout: false, path: 'deps/café lib' })
+    rmdirSync(join(fx.worktree, 'deps', 'café lib'))
+    writeFileSync(join(fx.worktree, 'scratch.md'), 'a note\n', 'utf-8')
+    const row = worktreeRow(fx)
+    expect(row.evidence.dirtyFiles).toBe(1)
+    expect(row.evidence.missingSubmodules).toEqual(['deps/café lib'])
+    expect(row.notes).toContain('Uncommitted: `scratch.md`.')
+    expect(row.notes.filter((n) => n.startsWith('Uncommitted:'))).toHaveLength(1)
+  })
+
   test('a path git quotes in its status is matched too', () => {
     const fx = buildFixture({ checkout: false, path: 'deps/café lib' })
     rmdirSync(join(fx.worktree, 'deps', 'café lib'))
