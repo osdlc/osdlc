@@ -196,6 +196,7 @@ export interface CreatePrInput {
   base: string
   title: string
   body: string
+  /** Open the PR as a draft. Forgejo has no draft flag, so its adapter throws `CodeHostUnsupported` for `true`. */
   draft?: boolean | undefined
 }
 
@@ -258,7 +259,7 @@ export interface CodeHost {
   mergePr(number: number, opts: { headSha: string; method: MergeMethod }): void
   /**
    * Opens a PR. Throws on failure, like `postComment`, or `CodeHostUnsupported`
-   * when the code host cannot open one (Forgejo today).
+   * when the code host cannot open the PR asked for (a draft on Forgejo).
    */
   createPr(input: CreatePrInput): { number: number; url: string }
   /** `null` when `url` names no PR this code host recognizes. */
