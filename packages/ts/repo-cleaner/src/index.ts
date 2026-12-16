@@ -14,7 +14,13 @@
  * which is why every row carries its evidence and why `notes` is a list.
  */
 
-export { sweep, inspectWorktree, type Runners, type SweepOptions } from './sweep.ts'
+export {
+  sweep,
+  inspectWorktree,
+  DEFAULT_FETCH_TIMEOUT_MS,
+  type Runners,
+  type SweepOptions,
+} from './sweep.ts'
 export {
   PLAN_VERSION,
   PlanSchema,
