@@ -10,6 +10,7 @@
 import {
   parseJsonResult,
   runFailed,
+  runJson,
   stderrOrError,
   type CommandResult,
   type CommandRunner,
@@ -41,10 +42,11 @@ interface MergeRequest {
   title?: string
   source_project_id: number
   target_project_id: number
+  author?: { username?: unknown } | null
 }
 
 /** Absent, or of the given type (null counting where `nullable`). */
-function optional(value: unknown, type: 'string', nullable = false): boolean {
+function optional(value: unknown, type: 'string' | 'object', nullable = false): boolean {
   return value === undefined || (nullable && value === null) || typeof value === type
 }
 
@@ -56,6 +58,7 @@ function isMergeRequest(value: unknown): value is MergeRequest {
     optional(mr['merged_at'], 'string', true) &&
     optional(mr['web_url'], 'string') &&
     optional(mr['title'], 'string') &&
+    optional(mr['author'], 'object', true) &&
     typeof mr['iid'] === 'number' &&
     typeof mr['state'] === 'string' &&
     typeof mr['source_branch'] === 'string' &&
@@ -80,6 +83,7 @@ export function mergeRequestToPr(mr: MergeRequest): PRInfo | null {
     baseRef: mr.target_branch,
     title: mr.title ?? '',
     url: mr.web_url ?? '',
+    author: typeof mr.author?.username === 'string' ? mr.author.username : null,
   }
 }
 
@@ -125,6 +129,11 @@ export function gitlabProvider(glab: CommandRunner): PrProvider {
       throw new Error(`${what} is not a merge request list`)
     }
     return listed.value
+  }
+  /** `glab api <endpoint>` on `host`, parsed; null when it failed or is not JSON. */
+  const api = (root: string, host: string | null, endpoint: string): unknown => {
+    const parsed = runJson(glab, ['api', ...hostArgs(host), endpoint], { cwd: root })
+    return parsed.ok ? parsed.value : null
   }
   return {
     name: 'gitlab',
@@ -200,6 +209,28 @@ export function gitlabProvider(glab: CommandRunner): PrProvider {
         const pr = isMergeRequest(row) ? mergeRequestToPr(row) : null
         return pr === null ? [] : [pr]
       })
+    },
+    /**
+     * `glab api user`: the username, and the addresses GitLab shows the
+     * account itself; `glab api user/emails` adds the confirmed secondary ones.
+     */
+    whoami(root, target) {
+      const user = api(root, target.host, 'user') as Record<string, unknown> | null
+      const login = user?.['username']
+      if (typeof login !== 'string' || login === '') return null
+      const emails = new Set<string>()
+      for (const field of ['email', 'commit_email', 'public_email']) {
+        const email = user?.[field]
+        if (typeof email === 'string' && email !== '') emails.add(email.toLowerCase())
+      }
+      const listed = api(root, target.host, 'user/emails')
+      for (const entry of Array.isArray(listed) ? (listed as unknown[]) : []) {
+        const e = entry as { email?: unknown; confirmed_at?: unknown } | null
+        if (typeof e?.email === 'string' && typeof e.confirmed_at === 'string') {
+          emails.add(e.email.toLowerCase())
+        }
+      }
+      return { login, emails: [...emails] }
     },
   }
 }

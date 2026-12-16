@@ -25,6 +25,7 @@ import {
 } from './landing.ts'
 import {
   busyHolders,
+  describeHolder,
   isIdleHolder,
   isOwnPruneHold,
   parseLockOwner,
@@ -32,6 +33,8 @@ import {
 } from './processes.ts'
 import {
   inspectSubmodules,
+  missingSubmodulesNote,
+  missingSubmodulesPhrase,
   readIndexHazards,
   submoduleFacts,
   unpushedPhrase,
@@ -51,6 +54,7 @@ import {
   type WorktreeEvidence,
   type WorktreeRow,
 } from './types.ts'
+import { porcelainPath } from './porcelain.ts'
 import { isDir, plural } from './util.ts'
 
 /** What {@link workPhrase} words. */
@@ -95,6 +99,20 @@ export function workPhrase(w: HeldWork): string {
   if (w.submoduleWork === '') return said
   const work = `unpushed work in ${w.submoduleWork}`
   return said === '' ? work : `${said}; ${work}`
+}
+
+/** How many items {@link listed} names before it counts the rest. */
+const LISTED_MAX = 5
+
+/** The first {@link LISTED_MAX} of `items` joined with `sep`, and how many more there are. */
+function listed(items: readonly string[], sep = ', '): string {
+  const shown = items.slice(0, LISTED_MAX).join(sep)
+  return items.length > LISTED_MAX ? `${shown}${sep}and ${items.length - LISTED_MAX} more` : shown
+}
+
+/** `text` as a code span, fenced with two backticks when it holds one. */
+function codeSpan(text: string): string {
+  return text.includes('`') ? `\`\` ${text} \`\`` : `\`${text}\``
 }
 
 /**
@@ -243,7 +261,7 @@ function readBlockers(opts: {
         evidence.liveProcesses = busy
         out.push([
           'live-process',
-          `Running in the worktree: ${busy.map((h) => `${h.command} (pid ${h.pid})`).join(', ')}; stop them or wait for them to finish.`,
+          `Running in the worktree: ${busy.map(describeHolder).join(', ')}; stop them or wait for them to finish.`,
         ])
       }
     } catch (err) {
@@ -434,14 +452,16 @@ function judgeWorktree(opts: {
   const found = opts.found ?? (branch ? prs.byBranch(branch) : undefined)
   /** How the PR was found, when not by name: a note on every row that has one. */
   let foundNote: string | null = null
-  const row = (r: RowFields<WorktreeRow>): WorktreeRow =>
-    makeRow<WorktreeRow>({
-      kind: 'worktree',
-      name: path,
-      evidence,
-      ...r,
-      ...(foundNote === null ? {} : { notes: [...(r.notes ?? []), foundNote] }),
-    })
+  const row = (r: RowFields<WorktreeRow>): WorktreeRow => {
+    // Here, not in each branch: the notes go with whatever verdict the row gets.
+    const missing = evidence.missingSubmodules
+    const notes = [
+      ...(r.notes ?? []),
+      ...(missing ? [missingSubmodulesNote(missing)] : []),
+      ...(foundNote === null ? [] : [foundNote]),
+    ]
+    return makeRow<WorktreeRow>({ kind: 'worktree', name: path, evidence, ...r, notes })
+  }
   const pinned = (why: string): WorktreeRow => row({ verdict: 'keep', action: null, why })
 
   if (isPrimary) return pinned('primary worktree (repo root)')
@@ -478,12 +498,16 @@ function judgeWorktree(opts: {
   // makes again just before it removes.
   if (onDisk && submodules.forceRequired) evidence.forcedForSubmodules = true
 
-  let dirtyFiles: string[] = []
+  let dirtyFiles = 0
+  /** The worktree's own status lines that count as dirty, for the notes. */
+  let dirtyLines: string[] = []
   let unpushed: string[] = []
   /** What did not resolve when the commits ahead could not be counted. */
   let unresolved: string | undefined
   if (onDisk) {
-    dirtyFiles = git.at(path).statusPorcelain()
+    dirtyFiles = submodules.worktreeDirtyFiles
+    dirtyLines = submodules.worktreeDirtyLines
+    if (submodules.missing.length > 0) evidence.missingSubmodules = submodules.missing
 
     let compareAgainst = ''
     if (branch) {
@@ -507,7 +531,7 @@ function judgeWorktree(opts: {
     }
     evidence.compareAgainst = compareAgainst
   }
-  evidence.dirtyFiles = dirtyFiles.length
+  evidence.dirtyFiles = dirtyFiles
   evidence.unpushedCommits = unpushed.length
 
   const branchExists = !!branch && git.at(repo.root).resolveRef(branch) !== null
@@ -539,7 +563,7 @@ function judgeWorktree(opts: {
       ancestor: git.at(repo.root).soft.isAncestor(head, landedOn),
     })
   }
-  const dirty = dirtyFiles.length > 0 || submoduleDirty > 0
+  const dirty = dirtyFiles > 0 || submoduleDirty > 0
   // A submodule's git dir lives in the worktree's own git dir, so removing
   // the worktree, or pruning it once its directory is gone, deletes the
   // submodule's commits and stashes with it. The same risk as the worktree's
@@ -588,10 +612,13 @@ function judgeWorktree(opts: {
   const removes = worktreeCommands(repo.root, evidence, 'remove')
   const pruneOnly = worktreeCommands(repo.root, evidence, 'prune')
   // Said in the reason of a row whose remove is forced for its submodules.
+  // With none checked out, the force is for a missing submodule directory.
   const forced =
-    evidence.forcedForSubmodules === true
-      ? '; its submodules are clean and pushed, so the remove is forced'
-      : ''
+    evidence.forcedForSubmodules !== true
+      ? ''
+      : submodules.missing.length > 0 && !submodules.submodules.some((s) => s.populated)
+        ? `; ${missingSubmodulesPhrase(submodules.missing)}, so the remove is forced`
+        : '; its submodules are clean and pushed, so the remove is forced'
   if (blockers.length > 0) {
     const kinds = blockers.map(([kind]) => kind)
     return row({
@@ -662,42 +689,82 @@ function judgeWorktree(opts: {
     })
   }
 
-  if (dirty || unlanded || submoduleWork) {
+  const held: HeldWork = {
+    dirtyFiles,
+    submoduleDirtyFiles: submoduleDirty,
+    dirtySubmodules: submodules.dirty.map((s) => s.path),
+    ahead: unpushed.length,
+    unresolved,
+    against: evidence.compareAgainst ?? landedOn,
+    submoduleWork: submoduleWorkText,
+  }
+
+  // What a worktree holding work has, said the same way whatever its verdict.
+  const heldNotes = [
+    `Branch: ${branch || '(detached)'}.`,
+    ...(dirtyLines.length > 0
+      ? [`Uncommitted: ${listed(dirtyLines.map((line) => codeSpan(porcelainPath(line))))}.`]
+      : []),
+    ...(unlanded && unpushed.length > 0
+      ? [`Ahead of ${held.against}: ${listed(unpushed, '; ')}.`]
+      : []),
+    ...(submoduleWork
+      ? [
+          `Removing it also deletes the work in ${submoduleWorkText}, whose git dirs live in the worktree's own.`,
+        ]
+      : []),
+    ...(patchLanded && unlanded
+      ? [
+          `Its commits are patch-equivalent to commits on ${landedOn} (${patch.check}), but ${confirmationNote(patch)}.`,
+        ]
+      : []),
+    ...(remoteNote !== null ? [remoteNote] : []),
+    ...(unresolved === undefined
+      ? []
+      : [
+          unresolved === 'HEAD'
+            ? 'Its HEAD does not resolve, so its commits could not be counted.'
+            : `${unresolved} does not resolve, so its commits could not be counted; \`--fetch\` may make it resolve.`,
+        ]),
+  ]
+  const work = dirty || unlanded || submoduleWork
+  /** The row of a worktree kept for its open PR; `notes` say what it holds, if anything. */
+  const keepForOpenPr = (open: PRInfo, notes: string[] = []): WorktreeRow =>
+    row({
+      verdict: 'keep',
+      action: 'remove',
+      why: work ? `open PR #${open.number}; holds ${workPhrase(held)}` : `open PR #${open.number}`,
+      commands: removes,
+      risks,
+      notes,
+    })
+
+  // An open PR keeps its worktree whatever it holds, as it keeps its branch:
+  // the work is in flight, not left behind. Its risks still name what removing
+  // it would lose, so a pick has to allow each.
+  if (pr?.state === 'OPEN' && work) {
+    const tip = knownHead(head)
+    return keepForOpenPr(pr, [
+      `Worktree ${path} has open PR #${pr.number}, and holds ${workPhrase(held)}.`,
+      ...(pr.headOid !== null && tip !== null && pr.headOid !== tip
+        ? [
+            `PR #${pr.number}'s head is ${pr.headOid.slice(0, 12)}, not this HEAD ${tip.slice(0, 12)}, so the PR may not hold its latest commits.`,
+          ]
+        : []),
+      ...heldNotes,
+    ])
+  }
+
+  if (work) {
     return row({
       verdict: 'review',
       action: 'remove',
-      why: workPhrase({
-        dirtyFiles: dirtyFiles.length,
-        submoduleDirtyFiles: submoduleDirty,
-        dirtySubmodules: submodules.dirty.map((s) => s.path),
-        ahead: unpushed.length,
-        unresolved,
-        against: evidence.compareAgainst ?? landedOn,
-        submoduleWork: submoduleWorkText,
-      }),
+      why: workPhrase(held),
       commands: removes,
       risks,
       notes: [
         `Worktree ${path} has uncommitted work or unpushed commits.`,
-        `Branch: ${branch || '(detached)'}.`,
-        ...(submoduleWork
-          ? [
-              `Removing it also deletes the work in ${submoduleWorkText}, whose git dirs live in the worktree's own.`,
-            ]
-          : []),
-        ...(patchLanded && unlanded
-          ? [
-              `Its commits are patch-equivalent to commits on ${landedOn} (${patch.check}), but ${confirmationNote(patch)}.`,
-            ]
-          : []),
-        ...(remoteNote !== null ? [remoteNote] : []),
-        ...(unresolved === undefined
-          ? []
-          : [
-              unresolved === 'HEAD'
-                ? 'Its HEAD does not resolve, so its commits could not be counted.'
-                : `${unresolved} does not resolve, so its commits could not be counted; \`--fetch\` may make it resolve.`,
-            ]),
+        ...heldNotes,
         'Decide whether to preserve, push, or discard.',
       ],
     })
@@ -715,15 +782,7 @@ function judgeWorktree(opts: {
   if (branch && !branchExists) {
     return deletes(`branch \`${branch}\` no longer exists${forced}`)
   }
-  if (pr && pr.state === 'OPEN') {
-    return row({
-      verdict: 'keep',
-      action: 'remove',
-      why: `open PR #${pr.number}`,
-      commands: removes,
-      risks,
-    })
-  }
+  if (pr && pr.state === 'OPEN') return keepForOpenPr(pr)
 
   // Merged by ancestry alone: a worktree just made from the default branch is
   // merged that way too, so ancestry needs a sign the branch was worked on.
