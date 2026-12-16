@@ -659,7 +659,7 @@ What a command declares:
 |---|---|
 | `summary` | one line, for lists |
 | `description` | the long explanation, for `help --full`, wrapped at render time |
-| `flags`, `positionals` | as for `defineCli`. `json`, `output`, `help`, `all` and `version` are the app's |
+| `flags`, `positionals` | as for `defineCli`. `json`, `output`, `help` and `version` are the app's. A command may declare `all` as its own flag (a scope, say): `--all` is then the command's, and `--help --all` still shows the full help |
 | `output` | a `z.object`: the `--json` contract and the `schema` output. It may not declare `schemaVersion` or `kind` |
 | `kind`, `schemaVersion` | the document's `kind` (default: the path joined with `-`) and version (default 1) |
 | `run(input, ctx)` | returns the output, or `outcome(output, exit)` to print it and exit non-zero |
@@ -670,10 +670,13 @@ What a command declares:
 | `items: { field, kind }` | the array field `--output jsonl` prints one line per element of, and each line's `kind` |
 | `events: { schema, kind, text }` | the events a long-running command sends with `ctx.emit` |
 | `exposure`, `exposureOf(input)` | `all` (default) or `cli-only`: see [Exposure](#exposure) |
-| `interactive: true` | for a terminal UI or a server: no `output`, and `--json` is refused with exit 2 |
+| `foreignFlags` | flags the command does not take, each with the message to refuse it with in place of "unknown option": `{ '--sizes': '--sizes is a status flag' }`. Not listed in help or the schema |
+| `interactive: true` | for a terminal UI or a server: no `output`. It takes no `--json` or `--output`, and its help and schema do not list them; either, in any form, is refused with exit 2, as "is interactive and has no JSON form" |
 
 `input` holds `flags`, `globals` (typed by the kit), `positionals` and `rest`,
-the words after `--`. `ctx` is the `CliContext` plus `app` (the `App`),
+the words after `--`. Only a required positional still missing takes words
+from after `--`; a command whose arguments may start with a dash, such as
+paths, reads `[...positionals, ...rest]`. `ctx` is the `CliContext` plus `app` (the `App`),
 `path`, `globals` (the same values as `input.globals`), `json`, `output`, `surface` (`cli`, `mcp` or `http`), `signal`,
 `color`, `width`, `emit`, and `warn`/`note`, which write `<name>: ...` lines to
 stderr. A command writes nothing to stdout itself.
@@ -723,6 +726,10 @@ document on stdout, where a caller reads data:
 `code`, `not-interactive` for a `NotInteractiveError`, or else `error`.
 `ErrorDocumentSchema` is its Zod schema, and `App.call` and the HTTP adapter
 answer a failed call with the same fields.
+
+`fullHelpAlias: 'extended'` on the app makes `--help --extended` the same as
+`--help --all`, for a tool whose users already type that word. Every command
+takes it; on its own it is a usage error.
 
 `checkOutput: true` on the app checks each output against its schema before
 printing it. `runApp` in `@osdlc/cli-tool/testing` always checks a `--json` (or `--output json`)

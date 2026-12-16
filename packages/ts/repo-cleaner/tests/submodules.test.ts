@@ -11,7 +11,7 @@
  */
 
 import { afterEach, describe, expect, test } from 'vitest'
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, realpathSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -20,6 +20,7 @@ import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
 import { sh } from './helpers.ts'
 import type { Approval } from '../src/approval.ts'
+import { worktreeStamp } from '../src/archive.ts'
 import { check, run as runPreview, type RunOptions } from '../src/clean.ts'
 import { plan as makePlan, type Plan } from '../src/plan.ts'
 import type { Receipt } from '../src/receipt.ts'
@@ -51,7 +52,12 @@ function pushedRepo(): { worker: string; bare: string } {
   return { worker: realpathSync(pair.worker.dir), bare: realpathSync(pair.bare.dir) }
 }
 
-function buildFixture(opts: { nested?: boolean } = {}): Fixture {
+/**
+ * `checkout: false` leaves the worktree's submodules uninitialized, as
+ * `git worktree add` without `--recurse-submodules` does: an empty directory each.
+ * `path` is where the submodule goes, `sub` by default.
+ */
+function buildFixture(opts: { nested?: boolean; checkout?: boolean; path?: string } = {}): Fixture {
   const sub = pushedRepo()
   if (opts.nested === true) {
     const inner = pushedRepo()
@@ -61,14 +67,16 @@ function buildFixture(opts: { nested?: boolean } = {}): Fixture {
   }
   const top = pushedRepo()
   const root = top.worker
-  sh(root, [...FILE, 'submodule', 'add', '-q', sub.bare, 'sub'])
+  sh(root, [...FILE, 'submodule', 'add', '-q', sub.bare, opts.path ?? 'sub'])
   sh(root, ['commit', '-q', '-m', 'add sub'])
   sh(root, ['push', '-q', 'origin', 'main'])
 
   const worktree = join(root, '..', 'wt')
   sh(root, ['worktree', 'add', '-q', '-b', 'feat', worktree, 'main'])
   const wt = realpathSync(worktree)
-  sh(wt, [...FILE, 'submodule', 'update', '-q', '--init', '--recursive'])
+  if (opts.checkout !== false) {
+    sh(wt, [...FILE, 'submodule', 'update', '-q', '--init', '--recursive'])
+  }
   sh(wt, ['commit', '--allow-empty', '-m', 'feat: work'])
   sh(root, ['merge', '-q', '--no-ff', '-m', 'Merge feat', 'feat'])
   sh(root, ['push', '-q', 'origin', 'main'])
@@ -248,6 +256,127 @@ describe('sweeping a worktree with submodules', () => {
     expect(row.action).toBe('prune')
     expect(row.risks).toEqual(['abandon-unmerged'])
     expect(row.commands).toEqual([`git -C ${fx.root} worktree remove ${fx.worktree}`])
+  })
+})
+
+describe('a submodule whose directory is missing', () => {
+  /** The fixture with `sub` never checked out in the worktree, and its empty directory removed. */
+  function missingFixture(): Fixture {
+    const fx = buildFixture({ checkout: false })
+    rmdirSync(join(fx.worktree, 'sub'))
+    expect(new Git(fx.worktree).statusPorcelain()).toEqual([' D sub'])
+    return fx
+  }
+
+  test('is not a dirty file: the worktree is judged as clean, and a note names it', () => {
+    const fx = missingFixture()
+    const row = worktreeRow(fx)
+    expect(row.evidence.dirtyFiles).toBe(0)
+    expect(row.evidence.missingSubmodules).toEqual(['sub'])
+    expect(row.verdict).toBe('delete')
+    expect(row.why).toMatch(/; submodule sub is not checked out, so the remove is forced$/)
+    expect(row.risks).toEqual([])
+    expect(row.notes).toEqual([
+      'Submodule sub is not checked out (its directory is missing); not counted as a dirty file.',
+    ])
+    expect(new Git(fx.root).try.worktreeRemove(fx.worktree).ok).toBe(false)
+    expect(row.commands).toEqual([`git -C ${fx.root} worktree remove --force ${fx.worktree}`])
+  })
+
+  test('a run removes the worktree with no grant', () => {
+    const fx = missingFixture()
+    const { plan } = planOf(fx)
+    const receipt = run(fx, plan)
+    expect(receipt.status).toBe('complete')
+    expect(existsSync(fx.worktree)).toBe(false)
+  })
+
+  test('with a stray file too, the notes list the file and not the submodule', () => {
+    const fx = buildFixture({ checkout: false, path: 'deps/café lib' })
+    rmdirSync(join(fx.worktree, 'deps', 'café lib'))
+    writeFileSync(join(fx.worktree, 'scratch.md'), 'a note\n', 'utf-8')
+    const row = worktreeRow(fx)
+    expect(row.evidence.dirtyFiles).toBe(1)
+    expect(row.evidence.missingSubmodules).toEqual(['deps/café lib'])
+    expect(row.notes).toContain('Uncommitted: `scratch.md`.')
+    expect(row.notes.filter((n) => n.startsWith('Uncommitted:'))).toHaveLength(1)
+  })
+
+  test('a path git quotes in its status is matched too', () => {
+    const fx = buildFixture({ checkout: false, path: 'deps/café lib' })
+    rmdirSync(join(fx.worktree, 'deps', 'café lib'))
+    expect(new Git(fx.worktree).statusPorcelain()).toEqual([' D "deps/caf\\303\\251 lib"'])
+    const row = worktreeRow(fx)
+    expect(row.evidence.dirtyFiles).toBe(0)
+    expect(row.evidence.missingSubmodules).toEqual(['deps/café lib'])
+    expect(row.verdict).toBe('delete')
+  })
+
+  test('a nested one is not a dirty file of its parent submodule either', () => {
+    const fx = buildFixture({ nested: true })
+    rmSync(join(fx.worktree, 'sub', 'inner'), { recursive: true, force: true })
+    // The parent shows ` D inner`, and the worktree ` M sub`.
+    expect(new Git(fx.worktree).statusPorcelain()).toEqual([' M sub'])
+    const row = worktreeRow(fx)
+    expect(row.evidence.dirtyFiles).toBe(0)
+    expect(row.evidence.submoduleDirtyFiles).toBe(0)
+    expect(row.evidence.missingSubmodules).toEqual(['sub/inner'])
+    expect(row.verdict).toBe('delete')
+    expect(row.risks).toEqual([])
+    const receipt = run(fx, planOf(fx).plan)
+    expect(receipt.status).toBe('complete')
+    expect(existsSync(fx.worktree)).toBe(false)
+  })
+
+  test('a nested one beside a modified file still leaves its parent dirty', () => {
+    const fx = buildFixture({ nested: true })
+    rmSync(join(fx.worktree, 'sub', 'inner'), { recursive: true, force: true })
+    writeFileSync(join(fx.worktree, 'sub', 'scratch.txt'), 'wip\n')
+    const row = worktreeRow(fx)
+    expect(row.evidence.dirtyFiles).toBe(1)
+    expect(row.evidence.submoduleDirtyFiles).toBe(1)
+    expect(row.evidence.missingSubmodules).toEqual(['sub/inner'])
+    expect(row.risks).toEqual(['discard-changes'])
+  })
+
+  test('a directory removed after the plan drops the row, whose remove was not forced', () => {
+    const fx = buildFixture({ checkout: false })
+    const { plan, swept } = planOf(fx)
+    expect(swept.repos[0]!.rows.find((r) => r.id === wtId(fx))?.commands).toEqual([
+      `git -C ${fx.root} worktree remove ${fx.worktree}`,
+    ])
+    rmdirSync(join(fx.worktree, 'sub'))
+    const receipt = run(fx, plan)
+    expect(receipt.dropped).toMatchObject([{ row: wtId(fx), reason: 'changed' }])
+    expect(existsSync(fx.worktree)).toBe(true)
+  })
+
+  test('an archive snapshot keeps it as HEAD has it', () => {
+    const fx = missingFixture()
+    writeFileSync(join(fx.worktree, 'new.txt'), 'wip\n')
+    const tree = worktreeStamp(new Git(fx.worktree), {}, true).split(':')[1]!
+    expect(sh(fx.root, ['ls-tree', '--name-only', tree])).toBe('.gitmodules\nnew.txt\nsub')
+  })
+
+  test('a different commit staged for it is still dirty', () => {
+    const fx = missingFixture()
+    const other = sh(fx.root, ['-C', 'sub', 'commit-tree', '-m', 'other', 'HEAD^{tree}'])
+    sh(fx.worktree, ['update-index', '--cacheinfo', `160000,${other},sub`])
+    const row = worktreeRow(fx)
+    expect(row.evidence.dirtyFiles).toBe(1)
+    expect(row.evidence.missingSubmodules).toBeUndefined()
+    expect(row.verdict).toBe('review')
+    expect(row.risks).toEqual(['discard-changes'])
+  })
+
+  test('a directory replaced by a regular file is still dirty', () => {
+    const fx = missingFixture()
+    writeFileSync(join(fx.worktree, 'sub'), 'not a submodule\n')
+    const row = worktreeRow(fx)
+    expect(row.evidence.dirtyFiles).toBe(1)
+    expect(row.evidence.missingSubmodules).toBeUndefined()
+    expect(row.verdict).toBe('review')
+    expect(row.risks).toEqual(['discard-changes'])
   })
 })
 
