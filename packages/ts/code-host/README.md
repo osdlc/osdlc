@@ -155,7 +155,10 @@ Forgejo answers 200 once the merge is pushed and the PR is marked merged, so
 - **405:** the PR cannot be merged now. Forgejo's reason is in the message:
   "Please try again later" (a conflict, or Forgejo is still checking), a
   missing approval or check, a work-in-progress PR, or a merge style the
-  repository does not allow. A PR merged already answers 405 with no reason.
+  repository does not allow.
+- **A PR merged already:** Forgejo answers 405 with no reason (409 in a
+  race). The adapter then reads the PR, and returns when it is merged, as
+  `gh pr merge` does on GitHub.
 - **409:** the head moved ("head out of date"; the message names the
   `headSha` you passed), the base moved during the merge, a conflict found
   while merging, or a hook refused the push.

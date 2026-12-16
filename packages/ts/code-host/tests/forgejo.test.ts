@@ -799,15 +799,47 @@ describe('ForgejoCodeHost.mergePr', () => {
     }
   })
 
-  test('a 405 with an empty reason (a PR merged already) still names the status', () => {
-    const e = thrown(() =>
-      codeHost(answering(curlOk(405, apiError(''))).runner).mergePr(9, {
-        headSha: SHA,
-        method: 'merge',
-      }),
+  /** A runner that answers the merge with `merge` and the PR read with `pr`. */
+  function mergeThenRead(merge: CommandResult, pr: CommandResult) {
+    const calls: string[][] = []
+    const runner: CommandRunner = {
+      run: (argv) => {
+        calls.push([...argv])
+        return argv.at(-1)!.endsWith('/merge') ? merge : pr
+      },
+    }
+    return { runner, calls }
+  }
+
+  test('a 405 or 409 with no reason on a PR merged already returns, as gh pr merge does', () => {
+    for (const merge of [curlOk(405, apiError('')), curlOk(409, { ID: 3, HeadBranch: 'x' })]) {
+      const { runner, calls } = mergeThenRead(merge, curlOk(200, { ...BASE_PR, merged: true }))
+      expect(codeHost(runner).mergePr(9, { headSha: SHA, method: 'merge' })).toBeUndefined()
+      expect(calls).toHaveLength(2)
+      expect(calls[1]!.at(-1)).toBe('https://git.example.com/api/v1/repos/o/r/pulls/9')
+    }
+  })
+
+  test('a 405 with no reason on a PR not merged, or one that cannot be read, names the status', () => {
+    for (const pr of [curlOk(200, BASE_PR), curlOk(500, {}), curlFail()]) {
+      const e = thrown(() =>
+        codeHost(mergeThenRead(curlOk(405, apiError('')), pr).runner).mergePr(9, {
+          headSha: SHA,
+          method: 'merge',
+        }),
+      )
+      expect(e.failure).toMatchObject({ kind: 'http', status: 405 })
+      expect(e.message).toBe('Forgejo at git.example.com did not merge pull request #9 (HTTP 405).')
+    }
+  })
+
+  test('a 405 with a reason throws without reading the PR', () => {
+    const { runner, calls } = mergeThenRead(
+      curlOk(405, apiError('Please try again later')),
+      curlOk(200, { ...BASE_PR, merged: true }),
     )
-    expect(e.failure).toMatchObject({ kind: 'http', status: 405 })
-    expect(e.message).toBe('Forgejo at git.example.com did not merge pull request #9 (HTTP 405).')
+    thrown(() => codeHost(runner).mergePr(9, { headSha: SHA, method: 'merge' }))
+    expect(calls).toHaveLength(1)
   })
 
   test('a 409 merge conflict, whose body has no message, keeps the body in detail', () => {

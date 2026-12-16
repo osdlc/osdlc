@@ -783,9 +783,11 @@ export class ForgejoCodeHost implements CodeHost {
    *
    * Every refusal throws a `FailureError` whose message carries Forgejo's own
    * reason when the answer has one. A 404 is `not-found`: no such PR, or a
-   * closed one. A 405 or 409 is `http`: the PR cannot be merged now (a
+   * closed one. A PR merged already returns, as `gh pr merge` does: on a 405
+   * or 409 with no reason, this reads the PR and returns when it is merged.
+   * Otherwise a 405 or 409 is `http`: the PR cannot be merged now (a
    * conflict, a mergeability check still running, a missing approval or
-   * check), is merged already, or its head moved (409 "head out of date", or
+   * check), or its head moved (409 "head out of date", or
    * 405 while Forgejo checks the new head). The status alone does not tell
    * these apart, so read the PR again with `getPr`.
    */
@@ -812,6 +814,11 @@ export class ForgejoCodeHost implements CodeHost {
     }
     if (failure.kind !== 'http') throw new FailureError(failure)
     const reason = apiMessage(res.body)
+    // Forgejo refuses a PR merged already with no reason (405, or 409 in a
+    // race). `gh pr merge` succeeds on one, so this does too.
+    if ((res.status === 405 || res.status === 409) && reason === null && this.isMerged(number)) {
+      return
+    }
     if (res.status === 409 && reason === 'head out of date') {
       throw new FailureError({
         ...failure,
@@ -827,6 +834,17 @@ export class ForgejoCodeHost implements CodeHost {
           : `Forgejo at ${this.host} did not merge pull request #${number} (HTTP ${res.status}): ${reason}`,
       hint: 'Read the pull request with getPr to see its state, then try again.',
     })
+  }
+
+  /** Whether PR `number` reads as merged. A failed or unreadable read is `false`. */
+  private isMerged(number: number): boolean {
+    const res = this.request('GET', `repos/${this.owner}/${this.repo}/pulls/${number}`)
+    if (!res.ok || res.value.status < 200 || res.value.status >= 300) return false
+    try {
+      return (JSON.parse(res.value.body) as RawPr | null)?.merged === true
+    } catch {
+      return false
+    }
   }
 
   /**
