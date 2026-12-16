@@ -277,10 +277,10 @@ describe('remote branches judged once per repository', () => {
     expect(b?.notes).toEqual([])
   })
 
-  test('status --all prints each remote branch once', () => {
+  test('status --all prints each remote branch once', async () => {
     const fx = checkouts({ a: 'acme/new-name', b: 'acme/old-name' })
     const ctx = captureContext({ cwd: fx.parent })
-    const code = main(['status', '--all', fx.parent], ctx, {
+    const code = await main(['status', '--all', fx.parent], ctx, {
       confirm: () => null,
       runners: { git: fx.git, gh: cannedGh([], { renamed }) },
     })
