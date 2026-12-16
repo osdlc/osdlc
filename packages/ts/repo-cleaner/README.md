@@ -652,7 +652,7 @@ you approve them by name with `--allow`:
 
 | Risk | Meaning |
 | --- | --- |
-| `abandon-unmerged` | Commits not on the default branch and not captured by an exact-head merged PR, or a worktree's (or its submodules') commits and stashes that no remote has. `evidence.uniqueCommits` counts the commits. |
+| `abandon-unmerged` | Commits not on the default branch and not captured by an exact-head merged PR, or a worktree's (or its submodules') commits and stashes that no remote has. `evidence.uniqueCommits` counts the commits: on a branch row against `evidence.landedAgainst` (`origin/main`, not a local `main` that may be stale or missing), or against the local default branch named in `evidence.uniqueCommitsAgainst` when `origin/main` is missing; on a worktree row, the commits ahead of `evidence.compareAgainst`. It is null when they cannot be counted. |
 | `discard-changes` | Uncommitted or untracked files in the worktree or any of its submodules. |
 | `discard-archived` | With `--archive`, stands for `abandon-unmerged` and `discard-changes` on a row whose work the archive holds. See [Archive before delete](#archive-before-delete). |
 | `confirm-open-pr` | The branch has an open pull request, or open pull requests could not be checked (the CLI is missing or signed out, or the listing failed) so one cannot be ruled out; deleting the remote branch closes it. |
@@ -852,6 +852,20 @@ since git will not, and refuses the step if it would lose anything not allowed. 
 state is part of the plan fingerprint, so a submodule that moved since the plan
 drops the row first.
 
+A worktree added without `--recurse-submodules` has an empty directory for
+each submodule. Once that directory is removed, `git status` shows
+` D <path>`. That is no change to keep: the gitlink is in the commit. So a
+submodule whose directory is missing, while the index still records HEAD's
+commit for it, is not a dirty file, at any depth. A nested one is not a dirty
+file of its parent submodule, and a parent whose only change it is does not
+make the worktree dirty.
+`evidence.missingSubmodules` lists each, a note says it is not checked out,
+and the row is judged by the other rules. Plain `git worktree remove` still
+counts it as a change, so the remove is forced, and the reason says so. An
+archive snapshot keeps the submodule as HEAD has it. Any other change to a
+gitlink, such as a different commit staged or the directory replaced by a
+file, is dirty as before.
+
 A worktree whose directory is gone is read through its git dir: unpushed work
 in a left-over submodule git dir makes the prune row a `review` that carries
 `abandon-unmerged`.
@@ -976,12 +990,36 @@ reason, so a free-form reason such as `keep, build running` always blocks.
   idle only when it has no child processes; it is then listed in
   `evidence.idleShells` and does not block. A shell with a child, or whose
   children are unknown, counts as a live process.
+- Each process in `evidence.liveProcesses` and `evidence.idleShells` has its
+  `pid`, its `command` (the name `lsof` reports, cut to 15 characters on
+  macOS), and where they could be read its `args`, the command line cut to
+  120 characters, and its `app`, the app or terminal it runs in. The app is
+  the macOS app bundle that holds the process's program, unless the program
+  is the app's own; else the nearest process up its parent chain whose
+  program is an app bundle or a terminal or multiplexer such as `tmux` or
+  `kitty`. Only the program's path counts, not an argument that names a
+  bundle. The note names a process by `args` when its name says little by
+  itself (a version string, an interpreter such as `node` or `python3`, or a
+  shell), and adds the app:
+
+  ```
+  Running in the worktree: claude --resume (pid 58265, in iTerm), vim (pid 58301, in tmux); stop them or wait for them to finish.
+  ```
+
+  Where the process table cannot be read, a process is named by `command`
+  alone, as `2.1.337 (pid 58265)`. A shell the table does not list has
+  unknown children, so it counts as a live process, and a shell in a
+  worktree whose table cannot be read at all, or lists no process, holds the
+  worktree back as `process-probe-failed` with what `ps` said.
 
 Both questions go to a `ProcessProbe` (`alive(pid, startedAt?)` and
 `holders(path, { fresh? })`), passed as `probe` in the options of `sweep`,
 `check` and `run`. The default, `defaultProcessProbe()`, runs
-`ps -o lstart=`, `ps -A -o pid=,ppid=` and `lsof -d cwd` through
-`@osdlc/command-seam`, and needs `ps` and `lsof` on `PATH`. `alive` first asks
+`ps -o lstart=`, `lsof -d cwd`, and, once a directory has a process in it,
+`ps -A -ww -o pid=,ppid=,args=` (through
+[`@osdlc/process-table`](../process-table/README.md); on macOS also
+`ps -o comm=` for the program paths of those processes and their parents),
+all through `@osdlc/command-seam`, and needs `ps` and `lsof` on `PATH`. `alive` first asks
 `process.kill(pid, 0)`, so a gone pid costs no `ps`, and runs `ps` under
 `TZ=UTC` and `LC_ALL=C` so the start time is one instant (a DST fall-back
 cannot shift it). It reads the

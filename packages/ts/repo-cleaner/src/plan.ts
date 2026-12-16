@@ -98,6 +98,8 @@ export function fingerprint(row: Row): Record<string, unknown> {
       // must not turn a prune into a remove.
       onDisk: e.onDisk ?? null,
       submodules: e.submodules ?? null,
+      // A submodule directory removed after the plan makes plain `worktree remove` refuse.
+      missingSubmodules: e.missingSubmodules ?? null,
       recoverableFrom: e.recoverableFrom ?? null,
       landedAgainst: e.landedAgainst ?? null,
     }

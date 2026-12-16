@@ -1024,6 +1024,77 @@ describe('ancestry against the remote default branch', () => {
     expect(branch?.verdict).toBe('review')
     expect(branch?.evidence.ancestorOfRemoteMain).toBeNull()
     expect(branch?.notes[0]).toContain('was not found')
+    // Counted against the local `main` instead, and said so.
+    expect(branch?.evidence.uniqueCommits).toBe(1)
+    expect(branch?.evidence.uniqueCommitsAgainst).toBe('main')
+    expect(branch?.notes[1]).toBe(
+      'Counted 1 commit not on the local `main` instead, which may be behind or ahead of `origin/main`.',
+    )
+    expect(renderRepo(swept)).toContain('drops 1 commit')
+  })
+
+  test('with neither origin/main nor a local main, the count is null and the row is still judged (#1303)', () => {
+    const { checkout } = makeOriginAndCheckout({ parent })
+    branchOff(checkout.dir, 'orphaned')
+    git(['checkout', '-q', '--detach'], checkout.dir)
+    git(['branch', '-q', '-D', 'main'], checkout.dir)
+    git(['update-ref', '-d', 'refs/remotes/origin/main'], checkout.dir)
+    const swept = sweepOne(checkout.dir, { cwd: checkout.dir })
+    expect(swept.error).toBeNull()
+    const branch = rowsOf(swept.rows, 'branch').get('orphaned')
+    expect(branch?.verdict).toBe('review')
+    expect(branch?.evidence.uniqueCommits).toBeNull()
+    expect(branch?.evidence.uniqueCommitsAgainst).toBeUndefined()
+    expect(branch?.risks).toEqual(['abandon-unmerged'])
+  })
+
+  test('a tag named main does not stand in for the local main (#1303)', () => {
+    const { checkout } = makeOriginAndCheckout({ parent })
+    branchOff(checkout.dir, 'orphaned')
+    git(['update-ref', '-d', 'refs/remotes/origin/main'], checkout.dir)
+    // A bare `main` would resolve to this tag first, and count 0.
+    git(['tag', 'main', 'orphaned'], checkout.dir)
+    const swept = sweepOne(checkout.dir, { cwd: checkout.dir })
+    const branch = rowsOf(swept.rows, 'branch').get('orphaned')
+    expect(branch?.evidence.uniqueCommits).toBe(1)
+    expect(branch?.evidence.uniqueCommitsAgainst).toBe('main')
+  })
+
+  test('a clone with no local main counts unique commits against origin/main (#1303)', () => {
+    const { checkout } = makeOriginAndCheckout({ parent })
+    git(['checkout', '-q', '-b', 'feature', 'main'], checkout.dir)
+    commit(checkout.dir, 'feature: one')
+    commit(checkout.dir, 'feature: two')
+    // The primary checkout is on another branch, and `main` exists only as `origin/main`.
+    git(['checkout', '-q', '-b', 'current', 'origin/main'], checkout.dir)
+    git(['branch', '-q', '-D', 'main'], checkout.dir)
+    const swept = sweepOne(checkout.dir, { cwd: checkout.dir })
+    expect(swept.error).toBeNull()
+    expect(swept.repo?.mainBranch).toBe('main')
+    const feature = rowsOf(swept.rows, 'branch').get('feature')
+    expect(feature?.verdict).toBe('review')
+    expect(feature?.evidence.landedAgainst).toBe('origin/main')
+    expect(feature?.evidence.uniqueCommits).toBe(2)
+  })
+
+  test('a local main behind origin/main does not inflate the count (#1303)', () => {
+    const { origin, checkout } = makeOriginAndCheckout({ parent })
+    git(['checkout', '-q', '--detach'], origin.dir)
+    // origin/main moves on by one commit the local main never takes.
+    git(['checkout', '-q', '-b', 'upstream-work', 'main'], checkout.dir)
+    commit(checkout.dir, 'upstream: landed')
+    git(['push', '-q', 'origin', 'upstream-work:main'], checkout.dir)
+    // A branch with one commit of its own, on top of origin/main.
+    git(['checkout', '-q', '-b', 'feature', 'origin/main'], checkout.dir)
+    commit(checkout.dir, 'feature: work')
+    git(['checkout', '-q', 'main'], checkout.dir)
+    git(['branch', '-q', '-D', 'upstream-work'], checkout.dir)
+    const swept = sweepOne(checkout.dir, { cwd: checkout.dir })
+    const feature = rowsOf(swept.rows, 'branch').get('feature')
+    expect(feature?.verdict).toBe('review')
+    expect(feature?.evidence.landedAgainst).toBe('origin/main')
+    // Against the stale local main it would read 2.
+    expect(feature?.evidence.uniqueCommits).toBe(1)
   })
 
   test('a slashed default branch name is read whole', () => {
