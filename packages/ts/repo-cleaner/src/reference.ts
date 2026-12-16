@@ -1,7 +1,8 @@
 /**
  * The full reference `--help --extended` prints: what every option means,
- * the words the report uses, and which combinations are refused. The README
- * says the same in its own layout; keep the two in step.
+ * the words the report uses, which combinations are refused, and what each
+ * exit code means. The README says the same in its own layout; keep the two
+ * in step.
  */
 
 const TARGETS = `Targets
@@ -212,18 +213,45 @@ Allowed, because nothing contradicts
     picking a blocked or keep row: it is skipped and shown with the reason
     a --spare glob that matches nothing`
 
-const EXIT = `Exit codes
-  0    looked or saved; or clean ran, was declined, or had nothing to do
-  1    failed against the state it found: an unreadable plan, a row not in it
-  2    cannot run as typed: no phase named, an unknown flag, a malformed row, a
-       refused combination
-  10   no target named a repository
-  11   clean had a failed step; the receipt says which, and which steps it skipped`
-
-/** The extended help for each command: its own options, then the shared vocabulary. */
+/**
+ * The extended help for each command: its own options, then the shared
+ * vocabulary. Shown as the command's long description.
+ */
 export const REFERENCE = {
-  status: [TARGETS, SWEEP, STATUS, WORDS, CONFLICTS, EXIT].join('\n\n'),
-  plan: [TARGETS, SWEEP, PLAN, WORDS, EXIT].join('\n\n'),
-  clean: [TARGETS, SWEEP, CLEAN, WORDS, CONFLICTS, EXIT].join('\n\n'),
+  status: [TARGETS, SWEEP, STATUS, WORDS, CONFLICTS].join('\n\n'),
+  plan: [TARGETS, SWEEP, PLAN, WORDS].join('\n\n'),
+  clean: [TARGETS, SWEEP, CLEAN, WORDS, CONFLICTS].join('\n\n'),
   cache: CACHE,
 } as const
+
+/** Exit 2 for `status`, `plan` and `cache`; `clean` adds its own causes. */
+const USAGE = 'cannot run as typed: an unknown flag, a refused combination; fix the command line'
+const NOTHING = 'no target named a repository'
+
+/**
+ * What each command's exit codes mean, shown under "exit codes" in
+ * `--help --extended`. Codes not listed keep their shared meaning: see
+ * `UNIVERSAL_EXITS` in `@osdlc/cli-tool/command`.
+ */
+export const EXITS = {
+  status: { 0: 'looked: the report is on stdout', 2: USAGE, 10: NOTHING },
+  plan: {
+    0: 'saved the plan',
+    1: 'a repository could not be read; the plan holds the rest, or any other failure',
+    2: USAGE,
+    10: NOTHING,
+  },
+  clean: {
+    0: 'clean ran, was declined, or had nothing to do',
+    1: 'failed against the state it found: an unreadable plan, a row not in it, or any other failure',
+    2:
+      'cannot run as typed: an unknown flag, a malformed row, a refused combination, or no ' +
+      'terminal to ask on; fix the command line',
+    10: NOTHING,
+    11: 'a step failed; the receipt says which, and which steps it skipped',
+  },
+  cache: {
+    1: 'a URL has no clone, or a clone could not be removed, or any other failure',
+    2: USAGE,
+  },
+} as const satisfies Record<string, Readonly<Record<number, string>>>

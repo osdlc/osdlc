@@ -43,10 +43,10 @@ function tempDir(): string {
   return dir
 }
 
-function run(argv: string[], cwd: string, deps: MainDeps = {}) {
+async function run(argv: string[], cwd: string, deps: MainDeps = {}) {
   const ctx = captureContext({ cwd })
   // No terminal in a test: a run that would ask is refused unless a test answers.
-  const code = main(argv, ctx, { confirm: () => null, ...deps })
+  const code = await main(argv, ctx, { confirm: () => null, ...deps })
   return { code, out: ctx.io.out, err: ctx.io.err }
 }
 
@@ -101,9 +101,9 @@ const kindsOf = (plan: Plan): Kind[] =>
   plan.repos[0]!.rows.map((r) => r.id.slice(0, r.id.indexOf(':')) as Kind).sort()
 
 describe('arguments', () => {
-  test('the bare command explains the phases, runs nothing and exits 2', () => {
+  test('the bare command explains the phases, runs nothing and exits 2', async () => {
     const fx = buildFixture()
-    const res = run([], fx.root)
+    const res = await run([], fx.root)
     expect(res.code).toBe(2)
     expect(res.out).toBe('')
     expect(res.err).toContain('Nothing ran. Name a phase')
@@ -111,36 +111,36 @@ describe('arguments', () => {
       expect(res.err).toContain(`repo-cleaner ${verb}`)
     }
     expect(res.err).toContain('$ repo-cleaner clean -y')
-    const help = run(['--help'], fx.root)
-    expect(help.code).toBe(0)
-    expect(help.out).toContain('It works in phases')
   })
 
-  test('a word that is no phase is refused, a path included', () => {
+  test('a word that is no phase is refused, a path included', async () => {
     const fx = buildFixture()
-    const res = run([fx.root], fx.root)
+    const res = await run([fx.root], fx.root)
     expect(res.code).toBe(2)
-    expect(res.err).toContain('is not a phase')
+    expect(res.out).toBe('')
+    expect(res.err).toContain(`unknown command '${fx.root}'`)
+    const typo = await run(['stauts'], fx.root)
+    expect(typo.code).toBe(2)
+    expect(typo.err).toContain('did you mean status?')
   })
 
-  test('--help exits 0 and names every phase', () => {
-    const res = run(['status', '--help'], tempDir())
+  test('--help lists every phase, and each phase answers --help', async () => {
+    const res = await run(['--help'], tempDir())
     expect(res.code).toBe(0)
-    for (const verb of ['status', 'plan', 'clean', 'cache'])
-      expect(res.out).toContain(`repo-cleaner ${verb}`)
-    expect(run(['clean', '--help'], tempDir()).code).toBe(0)
-    expect(run(['plan', '--help'], tempDir()).code).toBe(0)
-    expect(run(['cache', '--help'], tempDir()).code).toBe(0)
+    for (const verb of ['status', 'plan', 'clean', 'cache']) {
+      expect(res.out).toMatch(new RegExp(`^  ${verb} `, 'm'))
+      expect((await run([verb, '--help'], tempDir())).code).toBe(0)
+    }
   })
 
-  test('with no target, a subdirectory of a checkout sweeps that checkout (#680)', () => {
+  test('with no target, a subdirectory of a checkout sweeps that checkout (#680)', async () => {
     const fx = buildFixture()
     const inner = join(fx.root, 'src', 'lib')
     mkdirSync(inner, { recursive: true })
     writeFileSync(join(inner, 'index.ts'), 'export {}\n')
     sh(fx.root, ['add', '-A'])
     sh(fx.root, ['commit', '-q', '-m', 'add src'])
-    const res = run(['status', '--format', 'json'], inner)
+    const res = await run(['status', '--format', 'json'], inner)
     expect(res.code).toBe(0)
     const out = JSON.parse(res.out) as {
       repos: { repo: { root: string } }[]
@@ -150,48 +150,50 @@ describe('arguments', () => {
     expect(out.unresolved).toEqual([])
   })
 
-  test('a malformed command exits 2', () => {
+  test('a malformed command exits 2', async () => {
     const fx = buildFixture()
     const cwd = tempDir()
-    expect(run(['status', '--bogus'], cwd).code).toBe(2)
-    expect(run(['status', '--only', 'nope'], cwd).code).toBe(2)
-    expect(run(['status', '--scope', 'worktree'], cwd).code).toBe(2)
+    expect((await run(['status', '--bogus'], cwd)).code).toBe(2)
+    expect((await run(['status', '--only', 'nope'], cwd)).code).toBe(2)
+    expect((await run(['status', '--scope', 'worktree'], cwd)).code).toBe(2)
     for (const n of ['0', '-1', '2.5', 'deep', '']) {
-      expect(run(['status', `--max-depth=${n}`], cwd).code).toBe(2)
+      expect((await run(['status', `--max-depth=${n}`], cwd)).code).toBe(2)
     }
-    expect(run(['status', '--branch', 'x', 'some/path', 'other/path'], cwd).code).toBe(2)
-    expect(run(['status', '--all-rows', '--format', 'json'], cwd).code).toBe(2)
-    expect(run(['status', '--write-plan'], cwd).code).toBe(2)
+    expect((await run(['status', '--branch', 'x', 'some/path', 'other/path'], cwd)).code).toBe(2)
+    expect((await run(['status', '--all-rows', '--format', 'json'], cwd)).code).toBe(2)
+    expect((await run(['status', '--write-plan'], cwd)).code).toBe(2)
     // A malformed row is only refused once there is a plan to hold it.
-    expect(run(['clean', '--pick', 'nope:x', '--yes'], fx.root).code).toBe(2)
-    expect(run(['clean', '--plan', 'p.json', '--allow', 'a=nope'], cwd).code).toBe(2)
-    expect(run(['clean', '--plan', 'p.json', '--authorize', 'abandon-unmerged'], cwd).code).toBe(2)
-    expect(run(['clean', '--plan', 'p.json', '--branch', 'x'], cwd).code).toBe(2)
-    expect(run(['clean', '--plan', 'p.json', 'some/path'], cwd).code).toBe(2)
+    expect((await run(['clean', '--pick', 'nope:x', '--yes'], fx.root)).code).toBe(2)
+    expect((await run(['clean', '--plan', 'p.json', '--allow', 'a=nope'], cwd)).code).toBe(2)
+    expect(
+      (await run(['clean', '--plan', 'p.json', '--authorize', 'abandon-unmerged'], cwd)).code,
+    ).toBe(2)
+    expect((await run(['clean', '--plan', 'p.json', '--branch', 'x'], cwd)).code).toBe(2)
+    expect((await run(['clean', '--plan', 'p.json', 'some/path'], cwd)).code).toBe(2)
     expect(branchRefs(fx.root)).toContain(BRANCH)
   })
 
-  test('--plan - needs --yes or --dry-run, because stdin cannot also answer', () => {
-    const res = run(['clean', '--plan', '-'], tempDir())
+  test('--plan - needs --yes or --dry-run, because stdin cannot also answer', async () => {
+    const res = await run(['clean', '--plan', '-'], tempDir())
     expect(res.code).toBe(2)
     expect(res.err).toContain('--yes')
   })
 
-  test('--branch HEAD outside a repository is refused', () => {
-    const res = run(['status', '--branch', 'HEAD'], tempDir())
+  test('--branch HEAD outside a repository is refused', async () => {
+    const res = await run(['status', '--branch', 'HEAD'], tempDir())
     expect(res.code).toBe(2)
     expect(res.err).toContain('repo-cleaner status:')
   })
 
-  test('nothing to sweep exits 10, for every command that sweeps', () => {
+  test('nothing to sweep exits 10, for every command that sweeps', async () => {
     const cwd = tempDir()
-    expect(run(['status'], cwd).code).toBe(10)
-    expect(run(['plan'], cwd).code).toBe(10)
-    expect(run(['clean'], cwd).code).toBe(10)
+    expect((await run(['status'], cwd)).code).toBe(10)
+    expect((await run(['plan'], cwd)).code).toBe(10)
+    expect((await run(['clean'], cwd)).code).toBe(10)
   })
 
-  test('an unreadable plan exits 1', () => {
-    const res = run(['clean', '--plan', 'missing.json', '--yes'], tempDir())
+  test('an unreadable plan exits 1', async () => {
+    const res = await run(['clean', '--plan', 'missing.json', '--yes'], tempDir())
     expect(res.code).toBe(1)
     expect(res.err).toContain('cannot read plan')
   })
@@ -202,45 +204,124 @@ describe('help', () => {
     ['status', ['status']],
     ['clean', ['clean']],
   ] as const) {
-    test(`${label}: --help is the short tier, ending with the pointer to --help --extended`, () => {
-      const res = run([...prefix, '--help'], tempDir())
+    test(`${label}: --help is the short tier, naming --extended`, async () => {
+      const res = await run([...prefix, '--help'], tempDir())
       expect(res.code).toBe(0)
-      expect(res.out.trimEnd()).toMatch(/Run with --help --extended for the full reference[^\n]*$/)
+      expect(res.out).toMatch(/^ {2}--extended +with --help: the same as --help --all$/m)
       expect(res.out).not.toContain('Refused before anything is deleted')
+      expect(res.out).not.toContain('exit codes:')
     })
 
-    test(`${label}: --help --extended prints the full reference`, () => {
-      const res = run([...prefix, '--help', '--extended'], tempDir())
+    test(`${label}: --help --extended prints the full reference`, async () => {
+      const res = await run([...prefix, '--help', '--extended'], tempDir())
       expect(res.code).toBe(0)
       expect(res.out).toContain('Refused before anything is deleted (exit 2)')
       expect(res.out).toContain('Refused after the sweep, before deleting (exit 1)')
       expect(res.out).toContain('Allowed, because nothing contradicts')
       expect(res.out).toContain('Verdicts')
-      expect(res.out).toContain('Exit codes')
+      expect(res.out).toMatch(/^exit codes:\n {2}0 /m)
+      expect(res.out).toMatch(/^ {2}10 +no target named a repository$/m)
+      // The same as the app's own `help <phase> --all`.
+      expect((await run(['help', ...prefix, '--all'], tempDir())).out).toBe(res.out)
     })
 
-    test(`${label}: --extended without --help exits 2`, () => {
-      const res = run([...prefix, '--extended'], tempDir())
+    test(`${label}: --extended without --help exits 2`, async () => {
+      const res = await run([...prefix, '--extended'], tempDir())
       expect(res.code).toBe(2)
       expect(res.err).toContain('--extended goes with --help')
       expect(res.out).toBe('')
     })
   }
 
-  test('each reference carries its own command', () => {
-    expect(run(['status', '--help', '--extended'], tempDir()).out).toContain('--format summary')
-    const clean = run(['clean', '--help', '--extended'], tempDir()).out
+  test('each reference carries its own command', async () => {
+    expect((await run(['status', '--help', '--extended'], tempDir())).out).toContain(
+      '--format summary',
+    )
+    const clean = (await run(['clean', '--help', '--extended'], tempDir())).out
     expect(clean).toContain('--spare <row|glob>')
     expect(clean).toContain('--allow <risk>=<row>')
+    expect(clean).toMatch(/^ {2}11 +a step failed/m)
+  })
+
+  test('--remote shows that its value comes after =', async () => {
+    const res = await run(['status', '--help'], tempDir())
+    expect(res.out).toMatch(/^ {2}--remote\[=<name>\] /m)
+    expect(res.out.match(/^ {2}--all /gm)).toHaveLength(1)
+  })
+
+  test('help --json and schema describe the phases', async () => {
+    const help = await run(['help', 'clean', '--json'], tempDir())
+    expect(help.code).toBe(0)
+    const doc = JSON.parse(help.out) as {
+      kind: string
+      help: { command: string; flags: { name: string }[] }
+    }
+    expect(doc.kind).toBe('help')
+    expect(doc.help.command).toBe('repo-cleaner clean')
+    expect(doc.help.flags.map((f) => f.name)).toEqual(
+      expect.arrayContaining(['all', 'pick', 'spare', 'allow', 'yes', 'dryRun']),
+    )
+    const schema = await run(['schema', 'status'], tempDir())
+    expect(schema.code).toBe(0)
+    const [status] = (
+      JSON.parse(schema.out) as {
+        commands: { path: string[]; interactive: boolean; readOnly?: boolean; input: unknown }[]
+      }
+    ).commands
+    expect(status).toMatchObject({ path: ['status'], interactive: true, readOnly: true })
+    expect(JSON.stringify(status!.input)).toContain('"maxDepth"')
+  })
+
+  test('--json and --output are refused: --format chooses the form', async () => {
+    for (const flag of [['--json'], ['--output', 'json'], ['--output', 'jsonl']]) {
+      const res = await run(['status', ...flag], tempDir())
+      expect(res.code, flag.join(' ')).toBe(2)
+      expect(res.err).toContain('has no JSON form')
+    }
+    const text = await run(['plan', '--output', 'text'], tempDir())
+    expect(text.code).toBe(2)
+    expect(text.err).toContain('has no JSON form')
+    const help = (await run(['status', '--help'], tempDir())).out
+    expect(help).not.toContain('--json')
+    expect(help).not.toContain('--output')
+  })
+
+  test('--help --extended is read where --help is, and answers as JSON when asked', async () => {
+    // `--branch` takes `--help` as its value: no help is asked for.
+    const valued = await run(['status', '--branch', '--help', '--extended'], tempDir())
+    expect(valued.code).toBe(2)
+    expect(valued.err).toContain('--extended goes with --help')
+    for (const json of [['--json'], ['--output', 'json'], ['--output=json']]) {
+      const res = await run(['status', '--help', '--extended', ...json], tempDir())
+      expect(res.code, json.join(' ')).toBe(0)
+      const doc = JSON.parse(res.out) as { help: { description?: string } }
+      expect(doc.help.description).toContain('Refused before anything is deleted (exit 2)')
+    }
+  })
+
+  test('--sizes is refused on plan and clean without being one of their options', async () => {
+    for (const phase of ['plan', 'clean']) {
+      const extended = (await run([phase, '--help', '--extended'], tempDir())).out
+      expect(extended, phase).not.toMatch(/^ {2}--sizes/m)
+      const schema = (await run(['schema', phase], tempDir())).out
+      expect(schema, phase).not.toContain('"sizes"')
+    }
+    expect((await run(['schema', 'status'], tempDir())).out).toContain('"sizes"')
+  })
+
+  test('--version prints the version', async () => {
+    const res = await run(['--version'], tempDir())
+    expect(res.code).toBe(0)
+    expect(res.out).toMatch(/^repo-cleaner \d+\.\d+\.\d+/)
   })
 })
 
 const branchRefs = (dir: string): string => sh(dir, ['for-each-ref', 'refs/heads/'])
 
 describe('status line', () => {
-  test('drawn on a terminal stderr, erased before the report, never on stdout', () => {
+  test('drawn on a terminal stderr, erased before the report, never on stdout', async () => {
     const fx = buildFixture()
-    const res = run(['status', '--format', 'summary', ...REMOTE], fx.root, {
+    const res = await run(['status', '--format', 'summary', ...REMOTE], fx.root, {
       stderrIsTerminal: true,
     })
     expect(res.code).toBe(0)
@@ -250,12 +331,16 @@ describe('status line', () => {
     expect(res.out).not.toContain('\x1b')
   })
 
-  test('a stderr that is not a terminal gets plain lines naming the repository and its step', () => {
+  test('a stderr that is not a terminal gets plain lines naming the repository and its step', async () => {
     const fx = buildFixture()
     // `--all` fetches, so the fetch step gets a line.
-    const piped = run(['status', '--format', 'summary', '--all', '--provider', 'none'], fx.root, {
-      stderrIsTerminal: false,
-    })
+    const piped = await run(
+      ['status', '--format', 'summary', '--all', '--provider', 'none'],
+      fx.root,
+      {
+        stderrIsTerminal: false,
+      },
+    )
     expect(piped.code).toBe(0)
     expect(piped.err).not.toContain('\x1b')
     expect(piped.err).not.toContain('\r')
@@ -265,36 +350,47 @@ describe('status line', () => {
     expect(lines.some((l) => l.startsWith('checking remote branches · '))).toBe(true)
   })
 
-  test('--no-progress writes no progress, on a terminal or not', () => {
+  test('--no-progress writes no progress, on a terminal or not', async () => {
     const fx = buildFixture()
     for (const stderrIsTerminal of [true, false]) {
-      const off = run(['status', '--format', 'summary', ...REMOTE, '--no-progress'], fx.root, {
-        stderrIsTerminal,
-      })
+      const off = await run(
+        ['status', '--format', 'summary', ...REMOTE, '--no-progress'],
+        fx.root,
+        {
+          stderrIsTerminal,
+        },
+      )
       expect(off.code).toBe(0)
       expect(off.err).toBe('')
     }
   })
 
-  test('--fetch-timeout takes whole seconds, and is allowed with --plan', () => {
+  test('--fetch-timeout takes whole seconds, and is allowed with --plan', async () => {
     const fx = buildFixture()
-    const bad = run(['status', ...REMOTE, '--fetch-timeout', '1.5'], fx.root)
+    const bad = await run(['status', ...REMOTE, '--fetch-timeout', '1.5'], fx.root)
     expect(bad.code).toBe(2)
     expect(bad.err).toContain('--fetch-timeout takes a whole number of seconds')
-    const ok = run(['status', '--format', 'summary', ...REMOTE, '--fetch-timeout', '30'], fx.root)
+    const ok = await run(
+      ['status', '--format', 'summary', ...REMOTE, '--fetch-timeout', '30'],
+      fx.root,
+    )
     expect(ok.code).toBe(0)
     const saved = join(fx.root, '..', 'timeout-plan.json')
-    expect(run(['plan', ...REMOTE, '-o', saved], fx.root).code).toBe(0)
-    const dry = run(['clean', '--plan', saved, '--dry-run', '--fetch-timeout', '30'], fx.root)
+    expect((await run(['plan', ...REMOTE, '-o', saved], fx.root)).code).toBe(0)
+    const dry = await run(['clean', '--plan', saved, '--dry-run', '--fetch-timeout', '30'], fx.root)
     expect(dry.err).not.toContain('--plan already fixed what is swept')
     expect(dry.code).toBe(0)
   })
 
-  test('clean shows the re-check and each step', () => {
+  test('clean shows the re-check and each step', async () => {
     const fx = buildFixture()
-    const res = run(['clean', '--branch', BRANCH, ...REMOTE, ...rowsOf(fx), '--yes'], fx.root, {
-      stderrIsTerminal: true,
-    })
+    const res = await run(
+      ['clean', '--branch', BRANCH, ...REMOTE, ...rowsOf(fx), '--yes'],
+      fx.root,
+      {
+        stderrIsTerminal: true,
+      },
+    )
     expect(res.code).toBe(0)
     expect(res.err).toContain('re-checking')
     expect(res.err).toMatch(/deleting [░█]+ 1\//)
@@ -302,9 +398,9 @@ describe('status line', () => {
 })
 
 describe('plan', () => {
-  test('writes the plan to stdout by default and the totals to stderr', () => {
+  test('writes the plan to stdout by default and the totals to stderr', async () => {
     const fx = buildFixture()
-    const res = run(['plan', '--branch', BRANCH, ...REMOTE], fx.root)
+    const res = await run(['plan', '--branch', BRANCH, ...REMOTE], fx.root)
     expect(res.code).toBe(0)
     const plan = JSON.parse(res.out) as Plan
     expect(plan.version).toBe(3)
@@ -312,19 +408,19 @@ describe('plan', () => {
     expect(res.err).toContain('to delete')
   })
 
-  test('-o writes a file and names it on stderr', () => {
+  test('-o writes a file and names it on stderr', async () => {
     const fx = buildFixture()
     const out = join(fx.root, '.plans', 'p.json')
-    const res = run(['plan', '--branch', BRANCH, ...REMOTE, '-o', out], fx.root)
+    const res = await run(['plan', '--branch', BRANCH, ...REMOTE, '-o', out], fx.root)
     expect(res.code).toBe(0)
     expect(res.out).toBe('')
     expect(res.err).toContain(`plan: ${out}`)
     expect(existsSync(out)).toBe(true)
   })
 
-  test('--only narrows the plan to the named kinds', () => {
+  test('--only narrows the plan to the named kinds', async () => {
     const fx = buildFixture()
-    const res = run(
+    const res = await run(
       ['plan', '--branch', BRANCH, '--provider', 'none', '--offline', '--remote'],
       fx.root,
     )
@@ -336,13 +432,13 @@ describe('plan', () => {
 })
 
 describe('--format summary', () => {
-  test('counts each kind, with how many are merged', () => {
+  test('counts each kind, with how many are merged', async () => {
     const fx = buildFixture()
     sh(fx.root, ['branch', 'stale-unmerged'])
     sh(fx.root, ['checkout', '-q', 'stale-unmerged'])
     sh(fx.root, ['commit', '-q', '--allow-empty', '-m', 'not merged'])
     sh(fx.root, ['checkout', '-q', 'main'])
-    const res = run(['status', '--format', 'json', ...REMOTE], fx.root)
+    const res = await run(['status', '--format', 'json', ...REMOTE], fx.root)
     expect(res.code).toBe(0)
     const out = JSON.parse(res.out) as {
       repos: Array<{ counts: Record<Kind, Bucket> }>
@@ -360,9 +456,9 @@ describe('--format summary', () => {
     expect(out.totals).toMatchObject({ total: 7, merged: 3 })
   })
 
-  test('text shows one table per repository and the closing totals line', () => {
+  test('text shows one table per repository and the closing totals line', async () => {
     const fx = buildFixture()
-    const res = run(['status', '--format', 'summary', ...REMOTE], fx.root)
+    const res = await run(['status', '--format', 'summary', ...REMOTE], fx.root)
     expect(res.code).toBe(0)
     expect(res.out).toMatch(/total\s+merged\s+delete\s+prune\s+review\s+blocked\s+keep/)
     expect(res.out).toMatch(/local branches\s+2\s+1\s/)
@@ -371,27 +467,27 @@ describe('--format summary', () => {
 })
 
 describe('remote branches are opt-in', () => {
-  test('by default only worktrees and local branches are swept, and the report says so', () => {
+  test('by default only worktrees and local branches are swept, and the report says so', async () => {
     const fx = buildFixture()
-    const res = run(['status', '--all-rows'], fx.root)
+    const res = await run(['status', '--all-rows'], fx.root)
     expect(res.code).toBe(0)
     expect(res.out).not.toMatch(/^ {2}remote {2}/m)
     expect(res.out).toMatch(/^ {2}branch {4}/m)
     expect(res.out).toContain(
       "remote branches not checked; --all adds the default remote's branches.",
     )
-    const json = JSON.parse(run(['plan', '--branch', BRANCH], fx.root).out) as Plan
+    const json = JSON.parse((await run(['plan', '--branch', BRANCH], fx.root)).out) as Plan
     expect(kindsOf(json)).toEqual(['branch', 'worktree'])
   })
 
-  test('--remote, --all and --branches --remote include them; the note goes away', () => {
+  test('--remote, --all and --branches --remote include them; the note goes away', async () => {
     const fx = buildFixture()
     for (const flags of [
       ['--remote', '--provider', 'none', '--offline'],
       ['--all', '--provider', 'none', '--offline'],
       ['--branches', '--remote', '--provider', 'none', '--offline'],
     ]) {
-      const res = run(['status', '--all-rows', ...flags], fx.root)
+      const res = await run(['status', '--all-rows', ...flags], fx.root)
       expect(res.code).toBe(0)
       expect(res.out).toContain(`origin/${BRANCH}`)
       expect(res.out).not.toContain('remote branches not checked')
@@ -400,7 +496,7 @@ describe('remote branches are opt-in', () => {
 })
 
 describe('local by default means offline', () => {
-  test('without --remote nothing is fetched and the plan records no provider', () => {
+  test('without --remote nothing is fetched and the plan records no provider', async () => {
     const fx = buildFixture()
     // A commit on the remote the worker has not fetched.
     const other = join(tempDir(), 'other')
@@ -409,41 +505,43 @@ describe('local by default means offline', () => {
     sh(other, ['push', '-q', 'origin', 'main'])
     const before = sh(fx.root, ['rev-parse', 'origin/main'])
 
-    const local = run(['status'], fx.root)
+    const local = await run(['status'], fx.root)
     expect(local.code).toBe(0)
     expect(local.out).toContain('not fetched')
     expect(local.out).toContain('Local only: nothing fetched, no pull requests looked up')
     expect(sh(fx.root, ['rev-parse', 'origin/main'])).toBe(before)
-    const plan = JSON.parse(run(['plan'], fx.root).out) as Plan
+    const plan = JSON.parse((await run(['plan'], fx.root)).out) as Plan
     expect(plan.options.provider).toBe('none')
     expect(plan.options.remotes).toEqual([])
     expect(plan.repos[0]!.fetched).toEqual([])
-    const fetched = JSON.parse(run(['plan', '--remote', '--provider', 'none'], fx.root).out) as Plan
+    const fetched = JSON.parse(
+      (await run(['plan', '--remote', '--provider', 'none'], fx.root)).out,
+    ) as Plan
     expect(fetched.repos[0]!.fetched).toEqual(['origin'])
 
-    const online = run(['status', '--remote', '--provider', 'none'], fx.root)
+    const online = await run(['status', '--remote', '--provider', 'none'], fx.root)
     expect(online.code).toBe(0)
     expect(online.out).not.toContain('not fetched')
     expect(sh(fx.root, ['rev-parse', 'origin/main'])).not.toBe(before)
   })
 
-  test('--against names the remote to measure against; --remotes is not a flag', () => {
+  test('--against names the remote to measure against; --remotes is not a flag', async () => {
     const fx = buildFixture()
-    const plan = JSON.parse(run(['plan', '--against', 'origin'], fx.root).out) as Plan
+    const plan = JSON.parse((await run(['plan', '--against', 'origin'], fx.root)).out) as Plan
     expect(plan.options.against).toBe('origin')
-    expect((JSON.parse(run(['plan'], fx.root).out) as Plan).options.against).toBeNull()
-    const typo = run(['status', '--remotes'], fx.root)
+    expect((JSON.parse((await run(['plan'], fx.root)).out) as Plan).options.against).toBeNull()
+    const typo = await run(['status', '--remotes'], fx.root)
     expect(typo.code).toBe(2)
     expect(typo.err).toContain("unknown option '--remotes'")
     expect(typo.err).toContain('Did you mean --remote?')
-    expect(run(['clean', '--plan', 'p.json', '--against', 'origin'], fx.root).err).toContain(
-      '--against',
-    )
+    expect(
+      (await run(['clean', '--plan', 'p.json', '--against', 'origin'], fx.root)).err,
+    ).toContain('--against')
   })
 })
 
 describe('color', () => {
-  function colorRun(
+  async function colorRun(
     argv: string[],
     cwd: string,
     env: Record<string, string | undefined>,
@@ -457,7 +555,7 @@ describe('color', () => {
       env: { ...base, ...env },
       terminal: { stdin: true, stdout: true, stderr: false },
     })
-    const code = main(argv, ctx, {
+    const code = await main(argv, ctx, {
       confirm: () => null,
       terminalSize: () => ({ width: 200, height: 40 }),
       ...deps,
@@ -465,19 +563,19 @@ describe('color', () => {
     return { code, out: ctx.io.out, err: ctx.io.err }
   }
 
-  test('a terminal gets colored verdict words; NO_COLOR and a pipe do not', () => {
+  test('a terminal gets colored verdict words; NO_COLOR and a pipe do not', async () => {
     const fx = buildFixture()
     sh(fx.root, ['branch', 'gone-already'])
-    const colored = colorRun(['status'], fx.root, {})
+    const colored = await colorRun(['status'], fx.root, {})
     expect(colored.out).toContain('\x1b[31mdelete')
     expect(colored.out).toContain('\x1b[1m')
-    expect(colorRun(['status'], fx.root, { NO_COLOR: '1' }).out).not.toContain('\x1b[')
-    expect(run(['status'], fx.root).out).not.toContain('\x1b[')
+    expect((await colorRun(['status'], fx.root, { NO_COLOR: '1' })).out).not.toContain('\x1b[')
+    expect((await run(['status'], fx.root)).out).not.toContain('\x1b[')
   })
 
-  test('on a terminal clean lists every step, then checks each off as it runs', () => {
+  test('on a terminal clean lists every step, then checks each off as it runs', async () => {
     const fx = buildFixture()
-    const res = colorRun(
+    const res = await colorRun(
       ['clean', '--branch', BRANCH, ...REMOTE, '--yes', ...rowsOf(fx)],
       fx.root,
       { NO_COLOR: '1' },
@@ -496,12 +594,12 @@ describe('color', () => {
     expect(branchRefs(fx.bare)).not.toContain(BRANCH)
   })
 
-  test('a live run that fails shows the cross on the board and the error in full', () => {
+  test('a live run that fails shows the cross on the board and the error in full', async () => {
     const fx = buildFixture()
     const hook = join(fx.bare, 'hooks', 'pre-receive')
     writeFileSync(hook, '#!/bin/sh\nexit 1\n')
     chmodSync(hook, 0o755)
-    const res = colorRun(
+    const res = await colorRun(
       ['clean', '--branch', BRANCH, ...REMOTE, '--yes', '--pick', `remote:origin/${BRANCH}`],
       fx.root,
       { NO_COLOR: '1' },
@@ -515,7 +613,7 @@ describe('color', () => {
   // Root writes into a read-only directory, so the receipt can always be saved there.
   test.skipIf(process.getuid?.() === 0)(
     "a live run keeps a failed step's error when the receipt then cannot be saved",
-    () => {
+    async () => {
       const fx = buildFixture()
       const receiptDir = join(tempDir(), 'receipts')
       mkdirSync(receiptDir)
@@ -524,7 +622,7 @@ describe('color', () => {
       const hook = join(fx.bare, 'hooks', 'pre-receive')
       writeFileSync(hook, `#!/bin/sh\nchmod 500 '${receiptDir}'\nexit 1\n`)
       chmodSync(hook, 0o755)
-      const res = colorRun(
+      const res = await colorRun(
         [
           'clean',
           '--branch',
@@ -546,9 +644,9 @@ describe('color', () => {
     },
   )
 
-  test('a live run names a row its own re-check dropped after the preview', () => {
+  test('a live run names a row its own re-check dropped after the preview', async () => {
     const fx = buildFixture()
-    const res = colorRun(
+    const res = await colorRun(
       ['clean', '--branch', BRANCH, ...REMOTE, ...rowsOf(fx)],
       fx.root,
       { NO_COLOR: '1' },
@@ -566,11 +664,11 @@ describe('color', () => {
     expect(branchRefs(fx.root)).toContain(BRANCH)
   })
 
-  test('the preview before the question is colored and summarized', () => {
+  test('the preview before the question is colored and summarized', async () => {
     const fx = buildFixture()
     looksFresh(fx)
     const asked: string[] = []
-    const res = colorRun(
+    const res = await colorRun(
       ['clean', '--branch', BRANCH, ...REMOTE],
       fx.root,
       {},
@@ -591,19 +689,21 @@ describe('color', () => {
 })
 
 describe('prune rows', () => {
-  test('a stale worktree link shows as prune in the report and the summary', () => {
+  test('a stale worktree link shows as prune in the report and the summary', async () => {
     const fx = buildFixture()
     rmSync(fx.worktree, { recursive: true, force: true })
-    const report = run(['status', ...REMOTE], fx.root)
+    const report = await run(['status', ...REMOTE], fx.root)
     expect(report.code).toBe(0)
     const row = report.out.split('\n').find((l) => l.includes('wt s'))!
     expect(row).toMatch(/worktree\s+\S.*\s+prune\s+worktree directory no longer on disk/)
     expect(report.out).toMatch(/\d+ to delete, 1 to prune, \d+ to review/)
 
-    const text = run(['status', '--format', 'summary', ...REMOTE], fx.root)
+    const text = await run(['status', '--format', 'summary', ...REMOTE], fx.root)
     // worktrees: total 2 (primary + stale), merged, delete 0 (prune is counted apart), prune 1.
     expect(text.out).toMatch(/worktrees\s+2\s+\d+\s+0\s+1\s/)
-    const json = JSON.parse(run(['status', '--format', 'json', ...REMOTE], fx.root).out) as {
+    const json = JSON.parse(
+      (await run(['status', '--format', 'json', ...REMOTE], fx.root)).out,
+    ) as {
       repos: Array<{ counts: Record<Kind, Bucket> }>
       totals: Bucket
     }
@@ -614,18 +714,18 @@ describe('prune rows', () => {
 
 describe('a remote URL target', () => {
   /** A run whose cache directory is a fresh temp dir, so the mirror is the test's own. */
-  function remoteRun(argv: string[], cwd: string, cache: string, deps: MainDeps = {}) {
+  async function remoteRun(argv: string[], cwd: string, cache: string, deps: MainDeps = {}) {
     const ctx = captureContext({ cwd, env: { ...process.env, REPO_CLEANER_CACHE_DIR: cache } })
-    const code = main(argv, ctx, { confirm: () => null, ...deps })
+    const code = await main(argv, ctx, { confirm: () => null, ...deps })
     return { code, out: ctx.io.out, err: ctx.io.err }
   }
   const NONE = ['--provider', 'none']
 
-  test('the report sweeps the remote branches of a URL with no checkout', () => {
+  test('the report sweeps the remote branches of a URL with no checkout', async () => {
     const fx = buildFixture()
     const cache = tempDir()
     const away = tempDir()
-    const res = remoteRun(['status', urlOf(fx.bare), ...NONE], away, cache)
+    const res = await remoteRun(['status', urlOf(fx.bare), ...NONE], away, cache)
     expect(res.code).toBe(0)
     expect(res.out).toMatch(/remote\s+origin\/feat\/s\s+delete/)
     expect(res.out).not.toContain('worktree')
@@ -637,56 +737,58 @@ describe('a remote URL target', () => {
     expect(mirrors).toHaveLength(1)
   })
 
-  test('clean deletes the branch on the remote, and the mirror is reused', () => {
+  test('clean deletes the branch on the remote, and the mirror is reused', async () => {
     const fx = buildFixture()
     const cache = tempDir()
     const away = tempDir()
-    const res = remoteRun(['clean', urlOf(fx.bare), ...NONE, '--yes'], away, cache)
+    const res = await remoteRun(['clean', urlOf(fx.bare), ...NONE, '--yes'], away, cache)
     expect(res.code).toBe(0)
     expect(branchRefs(fx.bare)).not.toContain(BRANCH)
     expect(branchRefs(fx.bare)).toContain('main')
 
     // A branch pushed since is found on the next run: the mirror is fetched, not re-cloned.
     sh(fx.root, ['push', '-q', 'origin', `main:refs/heads/feat/later`])
-    const again = remoteRun(['status', urlOf(fx.bare), ...NONE], away, cache)
+    const again = await remoteRun(['status', urlOf(fx.bare), ...NONE], away, cache)
     expect(again.code).toBe(0)
     expect(again.out).toMatch(/origin\/feat\/later\s+delete/)
   })
 
-  test('a plan written from a URL runs later from anywhere', () => {
+  test('a plan written from a URL runs later from anywhere', async () => {
     const fx = buildFixture()
     const cache = tempDir()
     const away = tempDir()
     const plan = join(away, 'p.json')
-    expect(remoteRun(['plan', urlOf(fx.bare), ...NONE, '-o', plan], away, cache).code).toBe(0)
-    const cleaned = remoteRun(['clean', '--plan', plan, '--yes'], tempDir(), cache)
+    expect((await remoteRun(['plan', urlOf(fx.bare), ...NONE, '-o', plan], away, cache)).code).toBe(
+      0,
+    )
+    const cleaned = await remoteRun(['clean', '--plan', plan, '--yes'], tempDir(), cache)
     expect(cleaned.code).toBe(0)
     expect(cleaned.out).toContain('deleted: 1 remote branch')
     expect(branchRefs(fx.bare)).not.toContain(BRANCH)
   })
 
-  test('refuses paths, --branch and other kinds, before cloning anything', () => {
+  test('refuses paths, --branch and other kinds, before cloning anything', async () => {
     const cache = tempDir()
     const cwd = tempDir()
     const url = 'https://example.invalid/u.git'
-    expect(remoteRun(['status', url, 'some/path'], cwd, cache).code).toBe(2)
-    expect(remoteRun(['status', url, '--branch', 'x'], cwd, cache).code).toBe(2)
-    expect(remoteRun(['status', url, '--worktrees'], cwd, cache).code).toBe(2)
-    expect(remoteRun(['status', url, '--branches'], cwd, cache).code).toBe(2)
-    expect(remoteRun(['status', url, '--offline'], cwd, cache).code).toBe(2)
+    expect((await remoteRun(['status', url, 'some/path'], cwd, cache)).code).toBe(2)
+    expect((await remoteRun(['status', url, '--branch', 'x'], cwd, cache)).code).toBe(2)
+    expect((await remoteRun(['status', url, '--worktrees'], cwd, cache)).code).toBe(2)
+    expect((await remoteRun(['status', url, '--branches'], cwd, cache)).code).toBe(2)
+    expect((await remoteRun(['status', url, '--offline'], cwd, cache)).code).toBe(2)
     expect(readdirSync(cache)).toEqual([])
   })
 
-  test('an empty target is refused, not dropped in favour of the checkout you are in', () => {
+  test('an empty target is refused, not dropped in favour of the checkout you are in', async () => {
     const fx = buildFixture()
-    const res = remoteRun(['clean', '', ...REMOTE, '--yes'], fx.root, tempDir())
+    const res = await remoteRun(['clean', '', ...REMOTE, '--yes'], fx.root, tempDir())
     expect(res.code).toBe(2)
     expect(res.err).toContain('a target is empty')
     expect(branchRefs(fx.root)).toContain(BRANCH)
   })
 
-  test('--plan fixes what is swept, so a URL target is refused with it', () => {
-    const res = remoteRun(
+  test('--plan fixes what is swept, so a URL target is refused with it', async () => {
+    const res = await remoteRun(
       ['clean', '--plan', 'p.json', 'https://example.invalid/u.git'],
       tempDir(),
       tempDir(),
@@ -695,30 +797,32 @@ describe('a remote URL target', () => {
     expect(res.err).toContain('targets')
   })
 
-  test('a mirror that pushes elsewhere is refused, swept or from a plan', () => {
+  test('a mirror that pushes elsewhere is refused, swept or from a plan', async () => {
     const fx = buildFixture()
     const cache = tempDir()
     const away = tempDir()
     const plan = join(away, 'p.json')
-    expect(remoteRun(['plan', urlOf(fx.bare), ...NONE, '-o', plan], away, cache).code).toBe(0)
+    expect((await remoteRun(['plan', urlOf(fx.bare), ...NONE, '-o', plan], away, cache)).code).toBe(
+      0,
+    )
     const mirror = (JSON.parse(readFileSync(plan, 'utf8')) as Plan).repos[0]!.root
     const elsewhere = makeBareAndWorker()
     cleanups.push(elsewhere.cleanup)
     sh(mirror, ['config', 'remote.origin.pushurl', elsewhere.bare.dir])
 
-    const swept = remoteRun(['plan', urlOf(fx.bare), ...NONE], away, cache)
+    const swept = await remoteRun(['plan', urlOf(fx.bare), ...NONE], away, cache)
     expect(swept.code).toBe(1)
     expect(swept.err).toContain('pushes somewhere other than')
-    const report = remoteRun(['status', urlOf(fx.bare), ...NONE], away, cache)
+    const report = await remoteRun(['status', urlOf(fx.bare), ...NONE], away, cache)
     expect(report.out).toContain('pushes somewhere other than')
-    const cleaned = remoteRun(['clean', '--plan', plan, '--yes'], away, cache)
+    const cleaned = await remoteRun(['clean', '--plan', plan, '--yes'], away, cache)
     expect(cleaned.code).toBe(1)
     expect(cleaned.err).toContain('refusing to run')
     expect(branchRefs(fx.bare)).toContain(BRANCH)
   })
 
-  test('a failed clone does not print the credentials in its URL', () => {
-    const res = remoteRun(
+  test('a failed clone does not print the credentials in its URL', async () => {
+    const res = await remoteRun(
       ['plan', 'https://me:SECRET@127.0.0.1:9/acme/repo.git?t=SECRET', ...NONE],
       tempDir(),
       tempDir(),
@@ -726,7 +830,7 @@ describe('a remote URL target', () => {
     expect(res.code).toBe(1)
     expect(res.err).toContain('cannot clone https://127.0.0.1:9/acme/repo.git')
     expect(res.out + res.err).not.toContain('SECRET')
-    const report = remoteRun(
+    const report = await remoteRun(
       ['status', 'https://me:SECRET@127.0.0.1:9/acme/repo.git?t=SECRET', ...NONE],
       tempDir(),
       tempDir(),
@@ -735,9 +839,9 @@ describe('a remote URL target', () => {
     expect(report.out + report.err).not.toContain('SECRET')
   })
 
-  test('a URL that cannot be cloned exits 1 and leaves nothing in the cache', () => {
+  test('a URL that cannot be cloned exits 1 and leaves nothing in the cache', async () => {
     const cache = tempDir()
-    const res = remoteRun(
+    const res = await remoteRun(
       ['plan', urlOf(join(tempDir(), 'missing.git')), ...NONE],
       tempDir(),
       cache,
@@ -750,56 +854,59 @@ describe('a remote URL target', () => {
   })
 
   describe('cache', () => {
-    test('list shows each clone with its URL, and remove drops one by URL', () => {
+    test('list shows each clone with its URL, and remove drops one by URL', async () => {
       const fx = buildFixture()
       const cache = tempDir()
       const away = tempDir()
       const url = urlOf(fx.bare)
-      expect(remoteRun(['cache'], away, cache).out).toMatch(/^no clones in /)
-      expect(remoteRun(['status', url, ...NONE], away, cache).code).toBe(0)
+      expect((await remoteRun(['cache'], away, cache)).out).toMatch(/^no clones in /)
+      expect((await remoteRun(['status', url, ...NONE], away, cache)).code).toBe(0)
 
-      const list = remoteRun(['cache', 'list'], away, cache)
+      const list = await remoteRun(['cache', 'list'], away, cache)
       expect(list.code).toBe(0)
       expect(list.out).toContain(url)
       expect(list.out).toMatch(/1 clone, [\d.]+ (B|KB|MB), in /)
-      const json = JSON.parse(remoteRun(['cache', '--format', 'json'], away, cache).out) as {
+      const json = JSON.parse(
+        (await remoteRun(['cache', '--format', 'json'], away, cache)).out,
+      ) as {
         mirrors: Array<{ dir: string; url: string; problem: string | null }>
       }
       expect(json.mirrors).toHaveLength(1)
       expect(json.mirrors[0]).toMatchObject({ url, problem: null })
 
-      const removed = remoteRun(['cache', 'remove', url], away, cache)
+      // A URL after -- is one of remove's URLs.
+      const removed = await remoteRun(['cache', 'remove', '--', url], away, cache)
       expect(removed.code).toBe(0)
       expect(existsSync(json.mirrors[0]!.dir)).toBe(false)
-      const again = remoteRun(['cache', 'remove', url], away, cache)
+      const again = await remoteRun(['cache', 'remove', url], away, cache)
       expect(again.code).toBe(1)
       expect(again.err).toContain('no clone of')
     })
 
-    test('remove --all removes every clone, a stopped clone included', () => {
+    test('remove --all removes every clone, a stopped clone included', async () => {
       const fx = buildFixture()
       const cache = tempDir()
       const away = tempDir()
-      expect(remoteRun(['status', urlOf(fx.bare), ...NONE], away, cache).code).toBe(0)
+      expect((await remoteRun(['status', urlOf(fx.bare), ...NONE], away, cache)).code).toBe(0)
       const dir = (
-        JSON.parse(remoteRun(['cache', '--format', 'json'], away, cache).out) as {
+        JSON.parse((await remoteRun(['cache', '--format', 'json'], away, cache)).out) as {
           cache: string
         }
       ).cache
       mkdirSync(join(dir, 'x-123.partial-99'))
       mkdirSync(join(dir, 'y\x1b[31m-1.partial-98'))
-      const listed = remoteRun(['cache'], away, cache).out
+      const listed = (await remoteRun(['cache'], away, cache)).out
       expect(listed).toContain('left by a stopped clone')
       expect(listed).not.toContain('\x1b')
-      const res = remoteRun(['cache', 'remove', '--all'], away, cache)
+      const res = await remoteRun(['cache', 'remove', '--all'], away, cache)
       expect(res.code).toBe(0)
       expect(readdirSync(dir)).toEqual([])
     })
 
-    test('remove --format json names the URLs with no clone', () => {
+    test('remove --format json names the URLs with no clone', async () => {
       const cache = tempDir()
       const away = tempDir()
-      const res = remoteRun(
+      const res = await remoteRun(
         ['cache', 'remove', 'https://u:TOKEN@host.example/a/b.git', '--format', 'json'],
         away,
         cache,
@@ -818,20 +925,22 @@ describe('a remote URL target', () => {
       expect(res.out + res.err).not.toContain('TOKEN')
     })
 
-    test('a clone that cannot be removed is reported, and the rest still go', () => {
+    test('a clone that cannot be removed is reported, and the rest still go', async () => {
       if (process.platform === 'win32' || process.getuid?.() === 0) return
       const fx = buildFixture()
       const cache = tempDir()
       const away = tempDir()
-      expect(remoteRun(['status', urlOf(fx.bare), ...NONE], away, cache).code).toBe(0)
+      expect((await remoteRun(['status', urlOf(fx.bare), ...NONE], away, cache)).code).toBe(0)
       const dir = (
-        JSON.parse(remoteRun(['cache', '--format', 'json'], away, cache).out) as { cache: string }
+        JSON.parse((await remoteRun(['cache', '--format', 'json'], away, cache)).out) as {
+          cache: string
+        }
       ).cache
       const stuck = join(dir, 'z-stuck.partial-97')
       mkdirSync(join(stuck, 'inner'), { recursive: true })
       chmodSync(stuck, 0o500)
       try {
-        const res = remoteRun(['cache', 'remove', '--all'], away, cache)
+        const res = await remoteRun(['cache', 'remove', '--all'], away, cache)
         expect(res.code).toBe(1)
         expect(res.err).toContain('cannot remove')
         expect(readdirSync(dir)).toEqual(['z-stuck.partial-97'])
@@ -840,24 +949,26 @@ describe('a remote URL target', () => {
       }
     })
 
-    test('remove needs URLs or --all, and list takes neither', () => {
+    test('remove needs URLs or --all, and list takes neither', async () => {
       const cache = tempDir()
       const away = tempDir()
-      expect(remoteRun(['cache', 'remove'], away, cache).code).toBe(2)
-      expect(remoteRun(['cache', 'remove', '--all', 'x'], away, cache).code).toBe(2)
-      expect(remoteRun(['cache', 'list', 'x'], away, cache).code).toBe(2)
-      expect(remoteRun(['cache', 'prune'], away, cache).err).toContain('use list or remove')
+      expect((await remoteRun(['cache', 'remove'], away, cache)).code).toBe(2)
+      expect((await remoteRun(['cache', 'remove', '--all', 'x'], away, cache)).code).toBe(2)
+      expect((await remoteRun(['cache', 'list', 'x'], away, cache)).code).toBe(2)
+      expect((await remoteRun(['cache', 'prune'], away, cache)).err).toContain('use list or remove')
     })
   })
 })
 
 describe('clean', () => {
-  test('from a plan file: deletes everywhere and writes the receipt beside the plan', () => {
+  test('from a plan file: deletes everywhere and writes the receipt beside the plan', async () => {
     const fx = buildFixture()
     const plan = join(fx.root, '.plans', 'p.json')
-    expect(run(['plan', '--branch', 'HEAD', ...REMOTE, '-o', plan], fx.worktree).code).toBe(0)
+    expect((await run(['plan', '--branch', 'HEAD', ...REMOTE, '-o', plan], fx.worktree)).code).toBe(
+      0,
+    )
 
-    const cleaned = run(
+    const cleaned = await run(
       ['clean', '--plan', plan, ...rowsOf(fx), '--yes', '--format', 'json'],
       fx.root,
     )
@@ -880,10 +991,28 @@ describe('clean', () => {
     expect(branchRefs(fx.bare)).not.toContain(BRANCH)
   })
 
-  test('without a plan: sweeps, shows the steps, and deletes on yes', () => {
+  test('a target after -- is the target, a name that starts with a dash included', async () => {
+    const fx = buildFixture()
+    // Run from elsewhere: a dropped target would sweep this directory instead.
+    const away = tempDir()
+    const res = await run(['clean', '-y', '--', fx.root], away)
+    expect(res.code).toBe(0)
+    expect(res.out).toContain('status: complete')
+    expect(existsSync(fx.worktree)).toBe(false)
+    expect(branchRefs(fx.root)).not.toContain(BRANCH)
+
+    const parent = tempDir()
+    sh(parent, ['clone', '-q', fx.bare, '--', '-odd'])
+    const odd = await run(['status', '--format', 'json', '--', './-odd'], parent)
+    expect(odd.code).toBe(0)
+    const report = JSON.parse(odd.out) as { repos: { repo: { root: string } | null }[] }
+    expect(report.repos.map((r) => r.repo?.root)).toEqual([join(parent, '-odd')])
+  })
+
+  test('without a plan: sweeps, shows the steps, and deletes on yes', async () => {
     const fx = buildFixture()
     const asked: string[] = []
-    const res = run(['clean', '--branch', BRANCH, ...REMOTE, ...rowsOf(fx)], fx.root, {
+    const res = await run(['clean', '--branch', BRANCH, ...REMOTE, ...rowsOf(fx)], fx.root, {
       confirm: (q) => {
         asked.push(q)
         return true
@@ -899,10 +1028,10 @@ describe('clean', () => {
     expect(branchRefs(fx.bare)).not.toContain(BRANCH)
   })
 
-  test('--spare leaves a remote branch, checks its tip, and deletes the rest', () => {
+  test('--spare leaves a remote branch, checks its tip, and deletes the rest', async () => {
     const fx = buildFixture()
     const spare = `remote:origin/${BRANCH}`
-    const res = run(
+    const res = await run(
       [
         'clean',
         '--branch',
@@ -925,7 +1054,7 @@ describe('clean', () => {
     )
     expect(branchRefs(fx.bare)).toContain(BRANCH)
     expect(branchRefs(fx.root)).not.toContain(BRANCH)
-    const both = run(
+    const both = await run(
       ['clean', '--branch', BRANCH, ...REMOTE, '--yes', '--spare', spare, '--pick', spare],
       fx.root,
     )
@@ -933,66 +1062,68 @@ describe('clean', () => {
     expect(both.err).toContain('both picked and spared')
   })
 
-  test('with no --pick a review row is dropped, not run', () => {
+  test('with no --pick a review row is dropped, not run', async () => {
     const fx = buildFixture()
     looksFresh(fx)
-    const res = run(['clean', '--branch', BRANCH, '--worktrees', '--yes'], fx.root)
+    const res = await run(['clean', '--branch', BRANCH, '--worktrees', '--yes'], fx.root)
     expect(res.code).toBe(0)
     expect(res.out).toContain('needs-pick')
     expect(existsSync(fx.worktree)).toBe(true)
   })
 
-  test('a repository the sweep cannot read fails the run instead of reading as empty', () => {
+  test('a repository the sweep cannot read fails the run instead of reading as empty', async () => {
     const fx = buildFixture()
     sh(fx.root, ['remote', 'set-url', 'origin', join(tempDir(), 'missing.git')])
-    const res = run(['clean', '--remote', '--provider', 'none', '--yes'], fx.root)
+    const res = await run(['clean', '--remote', '--provider', 'none', '--yes'], fx.root)
     expect(res.code).toBe(1)
     expect(res.err).toContain('fetch of origin failed')
-    const plan = run(['plan', '--remote', '--provider', 'none'], fx.root)
+    const plan = await run(['plan', '--remote', '--provider', 'none'], fx.root)
     expect(plan.code).toBe(1)
     expect(plan.err).toContain('fetch of origin failed')
   })
 
-  test('the receipt file records the rows the preview dropped', () => {
+  test('the receipt file records the rows the preview dropped', async () => {
     const fx = buildFixture()
     looksFresh(fx)
     const plan = join(fx.root, '.plans', 'p.json')
-    run(['plan', '--branch', BRANCH, ...REMOTE, '-o', plan], fx.root)
-    const res = run(['clean', '--plan', plan, '--yes', '--format', 'json'], fx.root)
+    await run(['plan', '--branch', BRANCH, ...REMOTE, '-o', plan], fx.root)
+    const res = await run(['clean', '--plan', plan, '--yes', '--format', 'json'], fx.root)
     const out = JSON.parse(res.out) as { receiptPath: string; receipt: Receipt }
     const saved = JSON.parse(readFileSync(out.receiptPath, 'utf-8')) as Receipt
     expect(saved.dropped.map((d) => d.reason)).toContain('needs-pick')
     expect(saved.dropped).toEqual(out.receipt.dropped)
   })
 
-  test('a run with no receipt file says so on stderr', () => {
+  test('a run with no receipt file says so on stderr', async () => {
     const fx = buildFixture()
-    const res = run(['clean', '--branch', BRANCH, ...REMOTE, ...rowsOf(fx), '--yes'], fx.root)
+    const res = await run(['clean', '--branch', BRANCH, ...REMOTE, ...rowsOf(fx), '--yes'], fx.root)
     expect(res.code).toBe(0)
     expect(res.err).toContain('no receipt written')
   })
 
-  test('an empty plan reports whether it was a dry run', () => {
+  test('an empty plan reports whether it was a dry run', async () => {
     const fx = buildFixture()
     const plan = join(fx.root, 'empty.json')
-    const made = JSON.parse(run(['plan'], fx.root).out) as Plan
+    const made = JSON.parse((await run(['plan'], fx.root)).out) as Plan
     writeFileSync(plan, JSON.stringify({ ...made, repos: [] }))
-    const real = run(['clean', '--plan', plan, '--yes', '--format', 'json'], fx.root)
+    const real = await run(['clean', '--plan', plan, '--yes', '--format', 'json'], fx.root)
     expect(real.code).toBe(0)
     expect(JSON.parse(real.out)).toMatchObject({ dryRun: false, steps: [], dropped: [] })
-    const dry = run(['clean', '--plan', plan, '--dry-run', '--format', 'json'], fx.root)
+    const dry = await run(['clean', '--plan', plan, '--dry-run', '--format', 'json'], fx.root)
     expect(dry.code).toBe(0)
     expect(JSON.parse(dry.out)).toMatchObject({ dryRun: true, steps: [], dropped: [] })
-    expect(run(['clean', '--plan', plan, '--yes'], fx.root).out).toMatch(/^would delete: nothing$/m)
+    expect((await run(['clean', '--plan', plan, '--yes'], fx.root)).out).toMatch(
+      /^would delete: nothing$/m,
+    )
   })
 
-  test('two clones of one remote: clean deletes each remote branch once', () => {
+  test('two clones of one remote: clean deletes each remote branch once', async () => {
     const fx = buildFixture()
     const parent = tempDir()
     sh(parent, ['clone', '-q', fx.bare, 'a'])
     sh(parent, ['clone', '-q', fx.bare, 'b'])
     sh(join(parent, 'a'), ['fetch', '-q'])
-    const res = run(
+    const res = await run(
       ['clean', '--provider', 'none', '--offline', '--remote', '--yes', 'a', 'b'],
       parent,
     )
@@ -1017,9 +1148,9 @@ describe('clean', () => {
 
   // `clean` asks the remote itself before deleting on it, so an offline plan's
   // stale tracking refs never decide a remote step.
-  test('offline, a remote branch the remote already deleted is skipped as gone, and the run goes on', () => {
+  test('offline, a remote branch the remote already deleted is skipped as gone, and the run goes on', async () => {
     const fx = buildGoneFixture()
-    const res = run(['clean', ...REMOTE_ONLY, '--yes', '--format', 'json'], fx.root)
+    const res = await run(['clean', ...REMOTE_ONLY, '--yes', '--format', 'json'], fx.root)
     expect(res.code).toBe(0)
     const out = JSON.parse(res.out) as { receipt: Receipt; summary: unknown }
     expect(out.receipt.status).toBe('complete')
@@ -1031,20 +1162,20 @@ describe('clean', () => {
     expect(out.summary).toMatchObject({ deleted: { remote: 1 }, gone: 0 })
   })
 
-  test('offline, the preview asks the remote too: a dry run shows the gone branch skipped', () => {
+  test('offline, the preview asks the remote too: a dry run shows the gone branch skipped', async () => {
     const fx = buildGoneFixture()
-    const res = run(['clean', ...REMOTE_ONLY, '--dry-run'], fx.root)
+    const res = await run(['clean', ...REMOTE_ONLY, '--dry-run'], fx.root)
     expect(res.code).toBe(0)
     expect(res.out).toMatch(new RegExp(`skip +remote:origin/${BRANCH}\\n +gone`))
     expect(res.out).toContain('would delete: 1 remote branch')
     expect(res.out).toContain('skipped 1, not deleted: 1 gone')
   })
 
-  test('offline, a remote that cannot be asked refuses even a dry run, naming the repository', () => {
+  test('offline, a remote that cannot be asked refuses even a dry run, naming the repository', async () => {
     const fx = buildGoneFixture()
     sh(fx.root, ['config', 'remote.origin.uploadpack', '/bin/false'])
     for (const mode of ['--dry-run', '--yes']) {
-      const res = run(['clean', ...REMOTE_ONLY, mode], fx.root)
+      const res = await run(['clean', ...REMOTE_ONLY, mode], fx.root)
       expect(res.code).not.toBe(0)
       expect(res.err).toContain(realpathSync(fx.root))
       expect(res.err).toMatch(/`git ls-remote origin` failed .*nothing was run/)
@@ -1052,7 +1183,7 @@ describe('clean', () => {
     expect(branchRefs(fx.bare)).toContain('feat/t')
   })
 
-  test('offline, a remote branch pushed to since the last fetch is skipped, and the run goes on', () => {
+  test('offline, a remote branch pushed to since the last fetch is skipped, and the run goes on', async () => {
     const fx = buildFixture()
     sh(fx.root, ['branch', 'feat/t', 'main'])
     sh(fx.root, ['push', '-q', 'origin', 'feat/t'])
@@ -1061,7 +1192,7 @@ describe('clean', () => {
     sh(dirname(other), ['clone', '-q', '-b', BRANCH, fx.bare, other])
     sh(other, ['commit', '-q', '--allow-empty', '-m', 'more'])
     sh(other, ['push', '-q', 'origin', BRANCH])
-    const res = run(['clean', ...REMOTE_ONLY, '--yes', '--format', 'json'], fx.root)
+    const res = await run(['clean', ...REMOTE_ONLY, '--yes', '--format', 'json'], fx.root)
     expect(res.code).toBe(0)
     const out = JSON.parse(res.out) as { receipt: Receipt }
     expect(out.receipt.status).toBe('complete')
@@ -1073,25 +1204,25 @@ describe('clean', () => {
   })
 
   for (const mode of ['offline', 'online'] as const) {
-    test(`${mode}, a spared remote branch that is gone at the run refuses it`, () => {
+    test(`${mode}, a spared remote branch that is gone at the run refuses it`, async () => {
       const fx = buildFixture()
       const spare = `remote:origin/${BRANCH}`
       const plan = join(tempDir(), 'p.json')
       const sweepFlags = mode === 'offline' ? REMOTE : ['--remote', '--provider', 'none']
-      expect(run(['plan', ...sweepFlags, '--remote', '-o', plan], fx.root).code).toBe(0)
+      expect((await run(['plan', ...sweepFlags, '--remote', '-o', plan], fx.root)).code).toBe(0)
       // The branch is deleted on the remote after the plan.
       sh(fx.bare, ['update-ref', '-d', `refs/heads/${BRANCH}`])
-      const res = run(['clean', '--plan', plan, '--yes', '--spare', spare], fx.root)
+      const res = await run(['clean', '--plan', plan, '--yes', '--spare', spare], fx.root)
       // The run's re-check asks the remote, so it sees the branch gone before any step.
       expect(res.code).not.toBe(0)
       expect(res.err).toContain(`spared ${spare} is no longer on the remote; refusing to run`)
     })
   }
 
-  test('a row that turns into a review row while the question waits is dropped, not run', () => {
+  test('a row that turns into a review row while the question waits is dropped, not run', async () => {
     const fx = buildFixture()
     sh(fx.root, ['branch', 'extra', 'main'])
-    const res = run(['clean', '--branches'], fx.root, {
+    const res = await run(['clean', '--branches'], fx.root, {
       confirm: () => {
         // Work lands on `extra` after the preview judged it merged.
         sh(fx.root, ['checkout', '-q', 'extra'])
@@ -1105,9 +1236,9 @@ describe('clean', () => {
     expect(branchRefs(fx.root)).toContain('refs/heads/extra')
   })
 
-  test('a no deletes nothing', () => {
+  test('a no deletes nothing', async () => {
     const fx = buildFixture()
-    const res = run(['clean', '--branch', BRANCH, ...REMOTE], fx.root, {
+    const res = await run(['clean', '--branch', BRANCH, ...REMOTE], fx.root, {
       confirm: () => false,
     })
     expect(res.code).toBe(0)
@@ -1116,10 +1247,10 @@ describe('clean', () => {
     expect(branchRefs(fx.root)).toContain(BRANCH)
   })
 
-  test('with no terminal and no --yes it refuses, after showing the steps', () => {
+  test('with no terminal and no --yes it refuses, after showing the steps', async () => {
     const fx = buildFixture()
     looksFresh(fx)
-    const res = run(['clean', '--branch', BRANCH, ...REMOTE], fx.root)
+    const res = await run(['clean', '--branch', BRANCH, ...REMOTE], fx.root)
     expect(res.code).toBe(2)
     expect(res.out).toContain(`delete  remote:origin/${BRANCH}`)
     // The branch goes only with its worktree, which needs --pick here.
@@ -1129,11 +1260,11 @@ describe('clean', () => {
     expect(existsSync(fx.worktree)).toBe(true)
   })
 
-  test('--dry-run deletes nothing and writes no receipt', () => {
+  test('--dry-run deletes nothing and writes no receipt', async () => {
     const fx = buildFixture()
     const plan = join(fx.root, '.plans', 'p.json')
-    run(['plan', '--branch', BRANCH, ...REMOTE, '-o', plan], fx.root)
-    const dry = run(['clean', '--plan', plan, '--dry-run', '--format', 'json'], fx.root)
+    await run(['plan', '--branch', BRANCH, ...REMOTE, '-o', plan], fx.root)
+    const dry = await run(['clean', '--plan', plan, '--dry-run', '--format', 'json'], fx.root)
     expect(dry.code).toBe(0)
     const out = JSON.parse(dry.out) as { dryRun: boolean; receiptPath?: unknown }
     expect(out.dryRun).toBe(true)
@@ -1142,10 +1273,10 @@ describe('clean', () => {
     expect(branchRefs(fx.root)).toContain(BRANCH)
   })
 
-  test('--plan - reads the plan from stdin', () => {
+  test('--plan - reads the plan from stdin', async () => {
     const fx = buildFixture()
-    const plan = run(['plan', '--branch', BRANCH, ...REMOTE], fx.root).out
-    const res = run(
+    const plan = (await run(['plan', '--branch', BRANCH, ...REMOTE], fx.root)).out
+    const res = await run(
       [
         'clean',
         '--plan',
@@ -1167,29 +1298,29 @@ describe('clean', () => {
     expect(existsSync(fx.worktree)).toBe(true)
   })
 
-  test('a row whose risk was not allowed is dropped, not deleted', () => {
+  test('a row whose risk was not allowed is dropped, not deleted', async () => {
     const fx = buildFixture()
     sh(fx.worktree, ['commit', '-q', '--allow-empty', '-m', 'unmerged'])
-    const res = run(['clean', '--branch', BRANCH, '--worktrees', '--yes'], fx.root)
+    const res = await run(['clean', '--branch', BRANCH, '--worktrees', '--yes'], fx.root)
     expect(res.code).toBe(0)
     expect(existsSync(fx.worktree)).toBe(true)
   })
 
-  test('a failed step exits 11 under text and json; --receipt names the file', () => {
+  test('a failed step exits 11 under text and json; --receipt names the file', async () => {
     const fx = buildFixture()
     const plan = join(fx.root, '.plans', 'p.json')
-    expect(run(['plan', '--branch', BRANCH, ...REMOTE, '-o', plan], fx.root).code).toBe(0)
+    expect((await run(['plan', '--branch', BRANCH, ...REMOTE, '-o', plan], fx.root)).code).toBe(0)
     const hook = join(fx.bare, 'hooks', 'pre-receive')
     writeFileSync(hook, '#!/bin/sh\nexit 1\n')
     chmodSync(hook, 0o755)
 
     const receipt = join(fx.root, 'r.json')
     const args = ['clean', '--plan', plan, '--yes', '--pick', `remote:origin/${BRANCH}`]
-    const text = run([...args, '--receipt', receipt], fx.root)
+    const text = await run([...args, '--receipt', receipt], fx.root)
     expect(text.code).toBe(11)
     expect(text.out).toContain('(failed)')
     expect((JSON.parse(readFileSync(receipt, 'utf-8')) as Receipt).status).toBe('failed')
-    const json = run([...args, '--format', 'json'], fx.root)
+    const json = await run([...args, '--format', 'json'], fx.root)
     expect(json.code).toBe(11)
     expect((JSON.parse(json.out) as { receipt: Receipt }).receipt.status).toBe('failed')
   })
@@ -1209,11 +1340,11 @@ describe('refused combinations', () => {
   }
 
   describe('exit 2, before anything is deleted', () => {
-    test('the same row in --pick and --spare', () => {
+    test('the same row in --pick and --spare', async () => {
       const fx = buildFixture()
       const row = `remote:origin/${BRANCH}`
       refused(
-        run(
+        await run(
           ['clean', '--branch', BRANCH, ...REMOTE, '--pick', row, '--spare', row, '--yes'],
           fx.root,
         ),
@@ -1222,7 +1353,7 @@ describe('refused combinations', () => {
       )
       // Named differently, it is still the same row.
       refused(
-        run(
+        await run(
           ['clean', ...REMOTE, '--pick', BRANCH, '--spare', `branch:${BRANCH}`, '--yes'],
           fx.root,
         ),
@@ -1232,10 +1363,10 @@ describe('refused combinations', () => {
       untouched(fx)
     })
 
-    test('--allow <risk>=<row> for a spared row', () => {
+    test('--allow <risk>=<row> for a spared row', async () => {
       const fx = buildFixture()
       refused(
-        run(
+        await run(
           [
             'clean',
             ...REMOTE,
@@ -1253,10 +1384,10 @@ describe('refused combinations', () => {
       untouched(fx)
     })
 
-    test('--allow <risk>=<row> for a spared row', () => {
+    test('--allow <risk>=<row> for a spared row', async () => {
       const fx = buildFixture()
       refused(
-        run(
+        await run(
           [
             'clean',
             ...REMOTE,
@@ -1274,25 +1405,25 @@ describe('refused combinations', () => {
       untouched(fx)
     })
 
-    test('a picked or spared row of a kind --only leaves out', () => {
+    test('a picked or spared row of a kind --only leaves out', async () => {
       const fx = buildFixture()
       refused(
-        run(['clean', '--worktrees', '--pick', `branch:${BRANCH}`, '--yes'], fx.root),
+        await run(['clean', '--worktrees', '--pick', `branch:${BRANCH}`, '--yes'], fx.root),
         2,
         'the sweep has no branch rows',
       )
       refused(
-        run(['clean', '--pick', `remote:origin/${BRANCH}`, '--yes'], fx.root),
+        await run(['clean', '--pick', `remote:origin/${BRANCH}`, '--yes'], fx.root),
         2,
         'the sweep has no remote rows',
       )
       refused(
-        run(['clean', '--branches', '--spare', `worktree:${fx.worktree}`, '--yes'], fx.root),
+        await run(['clean', '--branches', '--spare', `worktree:${fx.worktree}`, '--yes'], fx.root),
         2,
         'the sweep has no worktree rows',
       )
       refused(
-        run(
+        await run(
           ['clean', '--worktrees', '--allow', `abandon-unmerged=branch:${BRANCH}`, '--yes'],
           fx.root,
         ),
@@ -1302,16 +1433,19 @@ describe('refused combinations', () => {
       untouched(fx)
     })
 
-    test('a picked or spared row that is not one of --branch rows', () => {
+    test('a picked or spared row that is not one of --branch rows', async () => {
       const fx = buildFixture()
       sh(fx.root, ['branch', 'other', 'main'])
       refused(
-        run(['clean', '--branch', BRANCH, ...REMOTE, '--pick', 'branch:other', '--yes'], fx.root),
+        await run(
+          ['clean', '--branch', BRANCH, ...REMOTE, '--pick', 'branch:other', '--yes'],
+          fx.root,
+        ),
         2,
         `is not a row of --branch ${BRANCH}`,
       )
       refused(
-        run(
+        await run(
           ['clean', '--branch', BRANCH, ...REMOTE, '--spare', 'remote:origin/other', '--yes'],
           fx.root,
         ),
@@ -1322,29 +1456,33 @@ describe('refused combinations', () => {
       expect(branchRefs(fx.root)).toContain('refs/heads/other')
     })
 
-    test('--branch with more than one target, a remote URL, or the default branch', () => {
+    test('--branch with more than one target, a remote URL, or the default branch', async () => {
       const fx = buildFixture()
       const parent = tempDir()
       sh(parent, ['clone', '-q', fx.bare, 'a'])
       sh(parent, ['clone', '-q', fx.bare, 'b'])
-      refused(run(['status', '--branch', BRANCH, 'a', 'b'], parent), 2, 'one repository')
-      refused(run(['clean', '--branch', BRANCH, 'a', 'b', '--yes'], parent), 2, 'one repository')
-      // A directory that holds two checkouts is more than one target too.
-      refused(run(['status', '--branch', BRANCH], parent), 2, 'one repository')
+      refused(await run(['status', '--branch', BRANCH, 'a', 'b'], parent), 2, 'one repository')
       refused(
-        run(['status', '--branch', BRANCH, 'https://example.invalid/r.git'], tempDir()),
+        await run(['clean', '--branch', BRANCH, 'a', 'b', '--yes'], parent),
+        2,
+        'one repository',
+      )
+      // A directory that holds two checkouts is more than one target too.
+      refused(await run(['status', '--branch', BRANCH], parent), 2, 'one repository')
+      refused(
+        await run(['status', '--branch', BRANCH, 'https://example.invalid/r.git'], tempDir()),
         2,
         'remote URL',
       )
-      refused(run(['status', '--branch', 'main'], fx.root), 2, 'default branch')
-      refused(run(['clean', '--branch', 'main', '--yes'], fx.root), 2, 'default branch')
+      refused(await run(['status', '--branch', 'main'], fx.root), 2, 'default branch')
+      refused(await run(['clean', '--branch', 'main', '--yes'], fx.root), 2, 'default branch')
       untouched(fx)
     })
 
-    test('--plan with targets or sweep options', () => {
+    test('--plan with targets or sweep options', async () => {
       const fx = buildFixture()
       const plan = join(tempDir(), 'p.json')
-      expect(run(['plan', '-o', plan], fx.root).code).toBe(0)
+      expect((await run(['plan', '-o', plan], fx.root)).code).toBe(0)
       for (const extra of [
         [fx.root],
         ['--worktrees'],
@@ -1355,7 +1493,7 @@ describe('refused combinations', () => {
         ['--provider', 'none'],
       ]) {
         refused(
-          run(['clean', '--plan', plan, ...extra, '--yes'], fx.root),
+          await run(['clean', '--plan', plan, ...extra, '--yes'], fx.root),
           2,
           '--plan already fixed what is swept',
         )
@@ -1363,35 +1501,35 @@ describe('refused combinations', () => {
       untouched(fx)
     })
 
-    test('--plan - without --yes or --dry-run', () => {
+    test('--plan - without --yes or --dry-run', async () => {
       const fx = buildFixture()
-      const plan = run(['plan'], fx.root).out
-      refused(run(['clean', '--plan', '-'], fx.root, { readStdin: () => plan }), 2, '--yes')
+      const plan = (await run(['plan'], fx.root)).out
+      refused(await run(['clean', '--plan', '-'], fx.root, { readStdin: () => plan }), 2, '--yes')
       expect(
-        run(['clean', '--plan', '-', '--dry-run'], fx.root, { readStdin: () => plan }).code,
+        (await run(['clean', '--plan', '-', '--dry-run'], fx.root, { readStdin: () => plan })).code,
       ).toBe(0)
       untouched(fx)
     })
 
-    test('--yes with --dry-run, and --receipt with --dry-run', () => {
+    test('--yes with --dry-run, and --receipt with --dry-run', async () => {
       const fx = buildFixture()
-      refused(run(['clean', '--yes', '--dry-run'], fx.root), 2, 'contradict')
+      refused(await run(['clean', '--yes', '--dry-run'], fx.root), 2, 'contradict')
       const receipt = join(tempDir(), 'r.json')
-      refused(run(['clean', '--dry-run', '--receipt', receipt], fx.root), 2, '--receipt')
+      refused(await run(['clean', '--dry-run', '--receipt', receipt], fx.root), 2, '--receipt')
       expect(existsSync(receipt)).toBe(false)
       untouched(fx)
     })
 
-    test('--offline or --provider without --remote, for every command that sweeps', () => {
+    test('--offline or --provider without --remote, for every command that sweeps', async () => {
       const fx = buildFixture()
       for (const verb of [['status'], ['plan'], ['clean', '--yes']]) {
         refused(
-          run([...verb, '--offline'], fx.root),
+          await run([...verb, '--offline'], fx.root),
           2,
           '--offline has no effect without remote rows',
         )
         refused(
-          run([...verb, '--provider', 'none'], fx.root),
+          await run([...verb, '--provider', 'none'], fx.root),
           2,
           '--provider has no effect without remote rows',
         )
@@ -1399,17 +1537,21 @@ describe('refused combinations', () => {
       untouched(fx)
     })
 
-    test('--all with a named remote', () => {
+    test('--all with a named remote', async () => {
       const fx = buildFixture()
-      refused(run(['clean', '--all', '--remote=origin', '--yes'], fx.root), 2, 'write them out')
+      refused(
+        await run(['clean', '--all', '--remote=origin', '--yes'], fx.root),
+        2,
+        'write them out',
+      )
       untouched(fx)
     })
 
-    test('a target that is no directory but a remote: --remote with a space', () => {
+    test('a target that is no directory but a remote: --remote with a space', async () => {
       const fx = buildFixture()
       for (const verb of [['status'], ['clean', '--yes']]) {
         refused(
-          run([...verb, '--remote', 'origin'], fx.root),
+          await run([...verb, '--remote', 'origin'], fx.root),
           2,
           'origin is a remote, not a directory: write --remote=origin',
         )
@@ -1417,96 +1559,100 @@ describe('refused combinations', () => {
       untouched(fx)
     })
 
-    test('--fetch with --offline, or with remote rows only', () => {
+    test('--fetch with --offline, or with remote rows only', async () => {
       const fx = buildFixture()
-      refused(run(['status', '--fetch', '--all', '--offline'], fx.root), 2, 'contradict')
-      refused(run(['status', '--fetch', '--remote'], fx.root), 2, 'fetch their remotes anyway')
+      refused(await run(['status', '--fetch', '--all', '--offline'], fx.root), 2, 'contradict')
+      refused(
+        await run(['status', '--fetch', '--remote'], fx.root),
+        2,
+        'fetch their remotes anyway',
+      )
     })
 
-    test('a remote URL target with --only worktree or branch, --offline, or a checkout', () => {
+    test('a remote URL target with --only worktree or branch, --offline, or a checkout', async () => {
       const fx = buildFixture()
       const cache = tempDir()
       const env = { ...process.env, REPO_CLEANER_CACHE_DIR: cache }
-      const at = (argv: string[]) => {
+      const at = async (argv: string[]) => {
         const ctx = captureContext({ cwd: tempDir(), env })
-        return { code: main(argv, ctx, { confirm: () => null }), err: ctx.io.err }
+        return { code: await main(argv, ctx, { confirm: () => null }), err: ctx.io.err }
       }
       const url = urlOf(fx.bare)
-      refused(at(['clean', url, '--worktrees', '--yes']), 2, 'only remote branches')
-      refused(at(['clean', url, '--branches', '--yes']), 2, 'only remote branches')
-      refused(at(['clean', url, '--offline', '--yes']), 2, '--offline would have no effect')
-      refused(at(['clean', url, fx.root, '--yes']), 2, 'apart from checkouts')
+      refused(await at(['clean', url, '--worktrees', '--yes']), 2, 'only remote branches')
+      refused(await at(['clean', url, '--branches', '--yes']), 2, 'only remote branches')
+      refused(await at(['clean', url, '--offline', '--yes']), 2, '--offline would have no effect')
+      refused(await at(['clean', url, fx.root, '--yes']), 2, 'apart from checkouts')
       expect(readdirSync(cache)).toEqual([])
       untouched(fx)
     })
 
-    test('--all-rows with any --format but text', () => {
+    test('--all-rows with any --format but text', async () => {
       const fx = buildFixture()
       for (const format of ['json', 'summary', 'commands']) {
-        const res = run(['status', '--all-rows', '--format', format], fx.root)
+        const res = await run(['status', '--all-rows', '--format', format], fx.root)
         refused(res, 2, '--all-rows has no effect')
         expect(res.code).toBe(2)
       }
-      expect(run(['status', '--all-rows', '--format', 'text'], fx.root).code).toBe(0)
+      expect((await run(['status', '--all-rows', '--format', 'text'], fx.root)).code).toBe(0)
     })
   })
 
   describe('exit 1, after the sweep and before deleting', () => {
-    test('a picked, spared or allowed row the plan does not have', () => {
+    test('a picked, spared or allowed row the plan does not have', async () => {
       const fx = buildFixture()
       const plan = join(tempDir(), 'p.json')
-      expect(run(['plan', ...REMOTE, '-o', plan], fx.root).code).toBe(0)
+      expect((await run(['plan', ...REMOTE, '-o', plan], fx.root)).code).toBe(0)
       refused(
-        run(['clean', '--plan', plan, '--pick', 'branch:nope', '--yes'], fx.root),
+        await run(['clean', '--plan', plan, '--pick', 'branch:nope', '--yes'], fx.root),
         1,
         'no such row in the plan',
       )
       refused(
-        run(['clean', '--plan', plan, '--spare', 'remote:origin/nope', '--yes'], fx.root),
+        await run(['clean', '--plan', plan, '--spare', 'remote:origin/nope', '--yes'], fx.root),
         1,
         'no such row in the plan',
       )
       refused(
-        run(['clean', '--plan', plan, '--allow', 'abandon-unmerged=nope', '--yes'], fx.root),
+        await run(['clean', '--plan', plan, '--allow', 'abandon-unmerged=nope', '--yes'], fx.root),
         1,
         'no such row in the plan',
       )
       // Swept now rather than planned: the same.
       refused(
-        run(['clean', ...REMOTE, '--pick', 'branch:nope', '--yes'], fx.root),
+        await run(['clean', ...REMOTE, '--pick', 'branch:nope', '--yes'], fx.root),
         1,
         'no such row in the plan',
       )
       untouched(fx)
     })
 
-    test('a row name that matches rows in more than one repository', () => {
+    test('a row name that matches rows in more than one repository', async () => {
       const fx = buildFixture()
       const parent = tempDir()
       for (const name of ['a', 'b']) {
         sh(parent, ['clone', '-q', fx.bare, name])
         sh(join(parent, name), ['branch', 'dup', 'main'])
       }
-      refused(run(['clean', '--pick', 'dup', '--yes'], parent), 1, 'matches 2 rows')
+      refused(await run(['clean', '--pick', 'dup', '--yes'], parent), 1, 'matches 2 rows')
       expect(branchRefs(join(parent, 'a'))).toContain('refs/heads/dup')
       expect(branchRefs(join(parent, 'b'))).toContain('refs/heads/dup')
       // Named by its full id it is still in both; swept one repository at a time it is one row.
-      expect(run(['clean', 'a', '--pick', 'dup', '--yes'], parent).code).toBe(0)
+      expect((await run(['clean', 'a', '--pick', 'dup', '--yes'], parent)).code).toBe(0)
       expect(branchRefs(join(parent, 'a'))).not.toContain('refs/heads/dup')
       expect(branchRefs(join(parent, 'b'))).toContain('refs/heads/dup')
     })
 
-    test('a spared remote branch that moved since the plan stops the run', () => {
+    test('a spared remote branch that moved since the plan stops the run', async () => {
       const fx = buildFixture()
       const plan = join(tempDir(), 'p.json')
-      expect(run(['plan', '--branch', BRANCH, ...REMOTE, '-o', plan], fx.root).code).toBe(0)
+      expect((await run(['plan', '--branch', BRANCH, ...REMOTE, '-o', plan], fx.root)).code).toBe(0)
       const other = join(tempDir(), 'other')
       sh(tempDir(), ['clone', '-q', fx.bare, other])
       sh(other, ['checkout', '-q', BRANCH])
       sh(other, ['commit', '-q', '--allow-empty', '-m', 'moved'])
       sh(other, ['push', '-q', 'origin', BRANCH])
       sh(fx.root, ['fetch', '-q', 'origin'])
-      const res = run(
+      const res = await run(
         [
           'clean',
           '--plan',
@@ -1524,13 +1670,13 @@ describe('refused combinations', () => {
       expect(branchRefs(fx.root)).toContain(BRANCH)
     })
 
-    test('a version 1 plan', () => {
+    test('a version 1 plan', async () => {
       const fx = buildFixture()
       const plan = join(tempDir(), 'v1.json')
       writeFileSync(plan, JSON.stringify({ version: 1, created_at: 'x', repos: [] }))
-      refused(run(['clean', '--plan', plan, '--yes'], fx.root), 1, 'is version 1')
+      refused(await run(['clean', '--plan', plan, '--yes'], fx.root), 1, 'is version 1')
       refused(
-        run(['clean', '--plan', '-', '--yes'], fx.root, {
+        await run(['clean', '--plan', '-', '--yes'], fx.root, {
           readStdin: () => readFileSync(plan, 'utf8'),
         }),
         1,
@@ -1539,18 +1685,18 @@ describe('refused combinations', () => {
       untouched(fx)
     })
     // A plan where nothing could run still has its --spare and --allow rows checked.
-    test('a spared or allowed row the plan does not have, when no plan row could run', () => {
+    test('a spared or allowed row the plan does not have, when no plan row could run', async () => {
       const fx = buildFixture()
       // The fixture's only local branch besides main is held by its worktree: nothing could run.
-      const plan = JSON.parse(run(['plan', '--branches'], fx.root).out) as Plan
+      const plan = JSON.parse((await run(['plan', '--branches'], fx.root)).out) as Plan
       expect(plan.repos[0]!.rows.every((r) => r.action === null)).toBe(true)
       refused(
-        run(['clean', '--branches', '--spare', 'branch:nope', '--yes'], fx.root),
+        await run(['clean', '--branches', '--spare', 'branch:nope', '--yes'], fx.root),
         1,
         'no such row in the plan',
       )
       refused(
-        run(['clean', '--branches', '--allow', 'abandon-unmerged=nope', '--yes'], fx.root),
+        await run(['clean', '--branches', '--allow', 'abandon-unmerged=nope', '--yes'], fx.root),
         1,
         'no such row in the plan',
       )
@@ -1558,10 +1704,10 @@ describe('refused combinations', () => {
   })
 
   describe('allowed, because nothing contradicts', () => {
-    test('the same row picked twice runs once', () => {
+    test('the same row picked twice runs once', async () => {
       const fx = buildFixture()
       sh(fx.root, ['branch', 'extra', 'main'])
-      const res = run(
+      const res = await run(
         [
           'clean',
           '--branches',
@@ -1584,11 +1730,11 @@ describe('refused combinations', () => {
       expect(branchRefs(fx.root)).not.toContain('refs/heads/extra')
     })
 
-    test('--allow <risk> with --allow <risk>=<row>: the broader one covers it', () => {
+    test('--allow <risk> with --allow <risk>=<row>: the broader one covers it', async () => {
       const fx = buildFixture()
       sh(fx.worktree, ['commit', '-q', '--allow-empty', '-m', 'unmerged'])
       const row = `worktree:${fx.worktree}`
-      const res = run(
+      const res = await run(
         [
           'clean',
           '--worktrees',
@@ -1607,9 +1753,9 @@ describe('refused combinations', () => {
       expect(existsSync(fx.worktree)).toBe(false)
     })
 
-    test('--allow for a risk no row that runs carries: the preview lists it as unused', () => {
+    test('--allow for a risk no row that runs carries: the preview lists it as unused', async () => {
       const fx = buildFixture()
-      const res = run(
+      const res = await run(
         [
           'clean',
           '--branch',
@@ -1628,20 +1774,22 @@ describe('refused combinations', () => {
       expect(res.out).toContain('unused: --allow discard-changes (no row that runs carries it)')
       expect(res.out).toContain(`unused: --allow confirm-open-pr=branch:${BRANCH}`)
       const json = JSON.parse(
-        run(
-          [
-            'clean',
-            '--branch',
-            BRANCH,
-            ...REMOTE,
-            ...rowsOf(fx),
-            '--allow',
-            'discard-changes',
-            '--dry-run',
-            '--format',
-            'json',
-          ],
-          fx.root,
+        (
+          await run(
+            [
+              'clean',
+              '--branch',
+              BRANCH,
+              ...REMOTE,
+              ...rowsOf(fx),
+              '--allow',
+              'discard-changes',
+              '--dry-run',
+              '--format',
+              'json',
+            ],
+            fx.root,
+          )
         ).out,
       ) as { dryRun: boolean; unusedAllows: unknown }
       expect(json.dryRun).toBe(true)
@@ -1650,10 +1798,10 @@ describe('refused combinations', () => {
     })
 
     // A plan holds blocked and structural rows too, so a pick of one is skipped with its reason.
-    test('picking a blocked row: it is skipped and shown with the reason', () => {
+    test('picking a blocked row: it is skipped and shown with the reason', async () => {
       const fx = buildFixture()
       sh(fx.root, ['worktree', 'lock', fx.worktree])
-      const res = run(
+      const res = await run(
         ['clean', '--worktrees', '--pick', `worktree:${fx.worktree}`, '--dry-run'],
         fx.root,
       )
@@ -1662,23 +1810,25 @@ describe('refused combinations', () => {
       expect(existsSync(fx.worktree)).toBe(true)
     })
 
-    test('picking a keep row: it is skipped and shown with the reason', () => {
+    test('picking a keep row: it is skipped and shown with the reason', async () => {
       const fx = buildFixture()
-      const res = run(['clean', '--branches', '--pick', 'branch:main', '--dry-run'], fx.root)
+      const res = await run(['clean', '--branches', '--pick', 'branch:main', '--dry-run'], fx.root)
       expect(res.code).toBe(0)
       expect(res.out).toMatch(/skip +branch:main\n +keep: /)
       expect(branchRefs(fx.root)).toContain('refs/heads/main')
     })
 
-    test('--only remote without --remote: asking for remote branches implies the network', () => {
+    test('--only remote without --remote: asking for remote branches implies the network', async () => {
       const fx = buildFixture()
-      const res = run(
+      const res = await run(
         ['status', '--remote', '--provider', 'none', '--offline', '--all-rows'],
         fx.root,
       )
       expect(res.code).toBe(0)
       expect(res.out).toContain(`origin/${BRANCH}`)
-      const plan = JSON.parse(run(['plan', '--remote', '--provider', 'none'], fx.root).out) as Plan
+      const plan = JSON.parse(
+        (await run(['plan', '--remote', '--provider', 'none'], fx.root)).out,
+      ) as Plan
       expect(plan.options).toMatchObject({ only: ['remote'], remotes: [''] })
       expect(plan.repos[0]!.fetched).toEqual(['origin'])
     })
@@ -1693,20 +1843,20 @@ describe('branch mode', () => {
     expect(existsSync(fx.worktree)).toBe(false)
   })
 
-  test('--branch from a directory holding two checkouts is refused', () => {
+  test('--branch from a directory holding two checkouts is refused', async () => {
     const a = buildFixture()
     const b = buildFixture()
     const parent = tempDir()
     sh(parent, ['clone', '-q', a.bare, 'a'])
     sh(parent, ['clone', '-q', b.bare, 'b'])
-    const res = run(['status', '--branch', BRANCH], parent)
+    const res = await run(['status', '--branch', BRANCH], parent)
     expect(res.code).toBe(2)
     expect(res.err).toContain('one repository')
   })
 
-  test('--branch on the default branch is refused', () => {
+  test('--branch on the default branch is refused', async () => {
     const fx = buildFixture()
-    const res = run(['status', '--branch', 'main'], fx.root)
+    const res = await run(['status', '--branch', 'main'], fx.root)
     expect(res.code).toBe(2)
     expect(res.err).toContain('default branch')
   })
@@ -1729,20 +1879,20 @@ describe('a pull request listing that fails (#653)', () => {
     )
     expect(sh(fx.root, ['ls-remote', '--heads', 'origin', BRANCH])).not.toBe('')
   }
-  /** Put `script` on PATH as `gh` for the duration of `fn`. */
-  function withGh<T>(script: string, fn: () => T): T {
+  /** Put `script` on PATH as `gh` until `fn` settles. */
+  async function withGh<T>(script: string, fn: () => Promise<T>): Promise<T> {
     const bin = tempDir()
     writeFileSync(join(bin, 'gh'), script)
     chmodSync(join(bin, 'gh'), 0o755)
     vi.stubEnv('PATH', `${bin}:${process.env['PATH'] ?? ''}`)
     try {
-      return fn()
+      return await fn()
     } finally {
       vi.unstubAllEnvs()
     }
   }
   /** A `gh` that is installed and signed in, but whose every listing fails with `stderr`. */
-  const withFailingGh = <T>(stderr: string, fn: () => T): T =>
+  const withFailingGh = <T>(stderr: string, fn: () => Promise<T>): Promise<T> =>
     withGh(
       `#!/bin/sh\ncase "$1" in --version|auth) exit 0;; esac\nprintf '%b' '${stderr}' >&2\nexit 1\n`,
       fn,
@@ -1751,10 +1901,10 @@ describe('a pull request listing that fails (#653)', () => {
   // An escape sequence in the provider's output must not reach the terminal.
   const STDERR = '\\033[31mboom: no such repository\\n'
 
-  test('every output names the failure, with terminal controls stripped', () => {
+  test('every output names the failure, with terminal controls stripped', async () => {
     const fx = buildFixture()
-    withFailingGh(STDERR, () => {
-      const commands = run(['status', ...GH, '--format', 'commands'], fx.root)
+    await withFailingGh(STDERR, async () => {
+      const commands = await run(['status', ...GH, '--format', 'commands'], fx.root)
       expect(commands.code).toBe(0)
       expect(commands.err).toMatch(
         // The sweep names the repository by its real path (macOS: /var is /private/var).
@@ -1765,17 +1915,17 @@ describe('a pull request listing that fails (#653)', () => {
       )
       expect(commands.err).not.toContain('\x1b')
 
-      const summary = run(['status', ...GH, '--format', 'summary'], fx.root)
+      const summary = await run(['status', ...GH, '--format', 'summary'], fx.root)
       expect(summary.out).toContain('note: Listing PRs with `gh pr list` failed')
 
       const planFile = join(tempDir(), 'p.json')
-      const plan = run(['plan', ...GH, '-o', planFile], fx.root)
+      const plan = await run(['plan', ...GH, '-o', planFile], fx.root)
       expect(plan.code).toBe(0)
       expect(plan.err).toContain('repo-cleaner plan: ')
       expect(plan.err).toContain('Listing PRs with `gh pr list` failed')
 
       // A saved plan's re-check sweeps again, and says what it judged without.
-      const dry = run(['clean', '--plan', planFile, '--dry-run'], fx.root)
+      const dry = await run(['clean', '--plan', planFile, '--dry-run'], fx.root)
       expect(dry.code).toBe(0)
       expect(dry.err).toContain('repo-cleaner clean: ')
       expect(dry.err).toContain('Listing PRs with `gh pr list` failed')
@@ -1783,7 +1933,7 @@ describe('a pull request listing that fails (#653)', () => {
     })
   })
 
-  test('clean reports every swept repository, one with nothing to run included', () => {
+  test('clean reports every swept repository, one with nothing to run included', async () => {
     const fx = buildFixture()
     // A second repository with only its default branch: nothing in it is selected.
     const pair = makeBareAndWorker()
@@ -1791,8 +1941,11 @@ describe('a pull request listing that fails (#653)', () => {
     const bare = pair.worker.dir
     sh(bare, ['commit', '--allow-empty', '-m', 'initial'])
     sh(bare, ['push', '-q', '-u', 'origin', 'main'])
-    withFailingGh(STDERR, () => {
-      const res = run(['clean', ...GH, '--dry-run', '--format', 'json', fx.root, bare], fx.root)
+    await withFailingGh(STDERR, async () => {
+      const res = await run(
+        ['clean', ...GH, '--dry-run', '--format', 'json', fx.root, bare],
+        fx.root,
+      )
       expect(res.code).toBe(0)
       const out = JSON.parse(res.out) as { notes: { repo: string; note: string }[] }
       expect(out.notes.map((n) => n.repo).sort()).toEqual(
@@ -1808,7 +1961,7 @@ describe('a pull request listing that fails (#653)', () => {
     })
   })
 
-  test("a listing failure that only the run's own re-check meets is printed, and drops the row", () => {
+  test("a listing failure that only the run's own re-check meets is printed, and drops the row", async () => {
     const fx = buildFixture()
     // A gh whose first listing (the sweep's) answers and every later one fails.
     const script = (count: string): string =>
@@ -1822,8 +1975,8 @@ describe('a pull request listing that fails (#653)', () => {
         '',
       ].join('\n')
     const count = join(tempDir(), 'listings')
-    withGh(script(count), () => {
-      const res = run(['clean', ...GH, '--yes', '--format', 'json'], fx.root)
+    await withGh(script(count), async () => {
+      const res = await run(['clean', ...GH, '--yes', '--format', 'json'], fx.root)
       expect(res.code).toBe(0)
       expect(Number(readFileSync(count, 'utf-8'))).toBeGreaterThan(1)
       const lines = res.err.split('\n').filter((l) => l.includes('Listing PRs'))
@@ -1835,11 +1988,11 @@ describe('a pull request listing that fails (#653)', () => {
     })
   })
 
-  test('with gh signed out, a remote branch is not deleted without confirm-open-pr', () => {
+  test('with gh signed out, a remote branch is not deleted without confirm-open-pr', async () => {
     const fx = buildFixture()
     // Installed, but every other call, `auth status` included, fails.
-    withGh('#!/bin/sh\ncase "$1" in --version) exit 0;; esac\nexit 1\n', () => {
-      const res = run(['clean', ...GH, '--yes', '--format', 'json'], fx.root)
+    await withGh('#!/bin/sh\ncase "$1" in --version) exit 0;; esac\nexit 1\n', async () => {
+      const res = await run(['clean', ...GH, '--yes', '--format', 'json'], fx.root)
       expect(res.code).toBe(0)
       expect(res.err).toContain('Could not check for open PRs: `gh` is not signed in')
       const out = JSON.parse(res.out) as { receipt: Receipt }
@@ -1847,10 +2000,10 @@ describe('a pull request listing that fails (#653)', () => {
     })
   })
 
-  test('a remote branch with no known PR is not deleted without confirm-open-pr', () => {
+  test('a remote branch with no known PR is not deleted without confirm-open-pr', async () => {
     const fx = buildFixture()
-    withFailingGh(STDERR, () => {
-      const res = run(['clean', ...GH, '--yes', '--format', 'json'], fx.root)
+    await withFailingGh(STDERR, async () => {
+      const res = await run(['clean', ...GH, '--yes', '--format', 'json'], fx.root)
       expect(res.code).toBe(0)
       // The preview and the run both re-check and both find the listing failed;
       // the note is printed once.

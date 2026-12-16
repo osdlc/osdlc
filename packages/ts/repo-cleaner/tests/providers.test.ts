@@ -633,9 +633,9 @@ describe('a sweep of a GitLab checkout', () => {
     expect(glab.calls).toEqual([])
   })
 
-  test('a plan records the provider choice in its options, and a plan without one is refused', () => {
+  test('a plan records the provider choice in its options, and a plan without one is refused', async () => {
     const ctx = captureContext({ cwd: checkout })
-    const code = main(
+    const code = await main(
       ['plan', '--remote', '--offline', '--provider', 'gitlab', '--no-progress'],
       ctx,
       {},
@@ -651,9 +651,9 @@ describe('a sweep of a GitLab checkout', () => {
     )
   })
 
-  test('without --remote the plan records that no provider was asked', () => {
+  test('without --remote the plan records that no provider was asked', async () => {
     const ctx = captureContext({ cwd: checkout })
-    expect(main(['plan', '--no-progress'], ctx, {})).toBe(0)
+    expect(await main(['plan', '--no-progress'], ctx, {})).toBe(0)
     const plan = parsePlan(ctx.io.out, 'stdout')
     expect(plan.options.remotes).toEqual([])
     expect(plan.options.provider).toBe('none')
@@ -668,13 +668,13 @@ describe('a sweep of a GitLab checkout', () => {
     })
 
     const refused = captureContext({ cwd: checkout })
-    expect(main(['plan', '--provider', 'gitlab', '--no-progress'], refused, {})).toBe(2)
+    expect(await main(['plan', '--provider', 'gitlab', '--no-progress'], refused, {})).toBe(2)
     expect(refused.io.err).toContain('--provider has no effect without remote rows')
   })
 
-  test('--no-gh is gone: --provider none does the same', () => {
+  test('--no-gh is gone: --provider none does the same', async () => {
     const ctx = captureContext({ cwd: checkout })
-    const code = main(['status', '--no-gh'], ctx, { confirm: () => null })
+    const code = await main(['status', '--no-gh'], ctx, { confirm: () => null })
     expect(code).toBe(2)
     expect(ctx.io.err).toContain("unknown option '--no-gh'")
   })

@@ -70,14 +70,14 @@ function sweepOne(fx: { root: string; git: CommandRunner }, opts: SweepOptions):
 const remoteIds = (s: RepoSweep): string[] =>
   s.rows.filter((r) => r.kind === 'remote').map((r) => r.id)
 
-function cli(fx: { root: string; git: CommandRunner }, argv: string[], deps: MainDeps = {}) {
+async function cli(fx: { root: string; git: CommandRunner }, argv: string[], deps: MainDeps = {}) {
   const ctx = captureContext({ cwd: fx.root })
-  const code = main(argv, ctx, { confirm: () => null, runners: { git: fx.git }, ...deps })
+  const code = await main(argv, ctx, { confirm: () => null, runners: { git: fx.git }, ...deps })
   return { code, out: ctx.io.out, err: ctx.io.err }
 }
 
 describe('--mine', () => {
-  test("lists a merged branch whose PR the signed-in user opened, and leaves out another user's", () => {
+  test("lists a merged branch whose PR the signed-in user opened, and leaves out another user's", async () => {
     const fx = repo()
     const mine = fx.pushBranch('origin', 'feat/mine')
     const theirs = pushAs(fx.root, 'feat/theirs', 'them@example.invalid')
@@ -86,7 +86,7 @@ describe('--mine', () => {
       [merged(1, 'feat/mine', mine, 'me'), merged(2, 'feat/theirs', theirs, 'them')],
       { user: { login: 'me', id: 7 } },
     )
-    const res = cli(fx, ['status', '--remote', '--mine', '--format', 'json'], {
+    const res = await cli(fx, ['status', '--remote', '--mine', '--format', 'json'], {
       runners: { git: fx.git, gh },
     })
     expect(res.code).toBe(0)
@@ -251,7 +251,7 @@ describe('--mine', () => {
     expect(gh.calls.filter((c) => c.at(-1) === 'user')).toHaveLength(1)
   })
 
-  test('clean --remote --mine deletes only the rows the filter kept', () => {
+  test('clean --remote --mine deletes only the rows the filter kept', async () => {
     const fx = repo()
     const mine = fx.pushBranch('origin', 'feat/mine')
     const theirs = pushAs(fx.root, 'feat/theirs', 'them@example.invalid')
@@ -260,18 +260,20 @@ describe('--mine', () => {
       [merged(1, 'feat/mine', mine, 'me'), merged(2, 'feat/theirs', theirs, 'them')],
       { user: { login: 'me' } },
     )
-    const res = cli(fx, ['clean', '--remote', '--mine', '-y'], { runners: { git: fx.git, gh } })
+    const res = await cli(fx, ['clean', '--remote', '--mine', '-y'], {
+      runners: { git: fx.git, gh },
+    })
     expect(res.code).toBe(0)
     const left = sh(fx.bare['origin']!, ['branch', '--format=%(refname:short)'])
     expect(left).not.toContain('feat/mine')
     expect(left).toContain('feat/theirs')
   })
 
-  test('plan --mine holds only the rows the filter kept', () => {
+  test('plan --mine holds only the rows the filter kept', async () => {
     const fx = repo()
     pushAs(fx.root, 'feat/mine', ME)
     pushAs(fx.root, 'feat/theirs', 'them@example.invalid')
-    const res = cli(fx, ['plan', '--remote', '--mine', '--provider', 'none'])
+    const res = await cli(fx, ['plan', '--remote', '--mine', '--provider', 'none'])
     expect(res.code).toBe(0)
     const ids = (JSON.parse(res.out) as { repos: { rows: { id: string }[] }[] }).repos[0]!.rows.map(
       (r) => r.id,
@@ -284,22 +286,22 @@ describe('--mine', () => {
     expect(plan.options.authors).toBeUndefined()
   })
 
-  test('is refused without remote rows, and with --plan', () => {
+  test('is refused without remote rows, and with --plan', async () => {
     const fx = repo()
-    const local = cli(fx, ['status', '--mine'])
+    const local = await cli(fx, ['status', '--mine'])
     expect(local.code).toBe(2)
     expect(local.err).toContain('--mine has no effect without remote rows')
-    const author = cli(fx, ['status', '--local', '--author', 'me'])
+    const author = await cli(fx, ['status', '--local', '--author', 'me'])
     expect(author.code).toBe(2)
     expect(author.err).toContain('--author has no effect without remote rows')
-    const planned = cli(fx, ['clean', '--plan', 'p.json', '--mine', '-y'])
+    const planned = await cli(fx, ['clean', '--plan', 'p.json', '--mine', '-y'])
     expect(planned.code).toBe(2)
     expect(planned.err).toContain('drop --mine')
   })
 })
 
 describe('--author', () => {
-  test('takes a login or an email, and is repeatable', () => {
+  test('takes a login or an email, and is repeatable', async () => {
     const fx = repo()
     const byPr = fx.pushBranch('origin', 'feat/by-pr')
     // Bob is named by email, and his branch has a PR: the tip's email still counts.
@@ -309,7 +311,7 @@ describe('--author', () => {
       merged(4, 'feat/by-pr', byPr, 'Alice'),
       merged(5, 'feat/by-email', byEmail, 'bob'),
     ])
-    const res = cli(
+    const res = await cli(
       fx,
       [
         'status',
