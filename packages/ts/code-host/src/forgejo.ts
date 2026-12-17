@@ -141,13 +141,20 @@ interface RawReviewComment {
   created_at?: unknown
   updated_at?: unknown
 }
+/** One `CommitStatus`. Its state is in `status`; it has no `state`. */
 interface RawStatus {
-  state?: unknown
+  id?: unknown
+  status?: unknown
   context?: unknown
   target_url?: unknown
 }
+/**
+ * One page of a `CombinedStatus`. Its own `state` and `total_count` are not
+ * read: on Forgejo 7 to 16 they describe only the page. `statuses` is `null`
+ * on a page past the end there.
+ */
 interface RawCombinedStatus {
-  statuses?: RawStatus[]
+  statuses?: RawStatus[] | null
 }
 
 function str(v: unknown): string | null {
@@ -169,26 +176,33 @@ function toActor(login: string | null): Actor | null {
 }
 
 /**
- * Maps the combined-status `state` values (`pending|success|error|failure|
- * warning|skipped`, per the Forgejo API docs) to verdicts for the shared
- * `rollupChecks`. A missing state reads as pending; `warning`, `skipped` and
- * any unknown state count as a pass.
+ * Maps each commit status's state to verdicts for the shared `rollupChecks`,
+ * failing closed. Forgejo's `CommitStatusState` values are `pending`,
+ * `success`, `error`, `failure`, `warning` and `skipped`. `success`,
+ * `warning` and `skipped` pass; `failure` and `error` fail. Anything else is
+ * pending: `pending`, a missing or empty value, and an unknown one such as
+ * Gitea's `running`. Forgejo stores a posted state unchecked, so `""` and
+ * other values do reach this.
+ *
+ * One `CommitStatus` carries its state in `status` (Forgejo's and Gitea's
+ * `modules/structs/status.go`). Only the `CombinedStatus` around the list,
+ * and `CreateStatusOption`, name it `state`, so `state` is never read here.
  */
 function checksSummaryFrom(statuses: readonly RawStatus[]): CheckSummary {
   // Forgejo documents no billing block like GitHub Actions' "job was not
   // started", so `blocked` is always empty.
   return rollupChecks(
     statuses.map((s): CheckEntry => {
-      const state = str(s.state) ?? 'pending'
+      const state = str(s.status)
       const name = str(s.context)
       return {
         name: name ?? 'unknown',
         verdict:
           state === 'failure' || state === 'error'
             ? 'failure'
-            : state === 'pending'
-              ? 'pending'
-              : 'success',
+            : state === 'success' || state === 'warning' || state === 'skipped'
+              ? 'success'
+              : 'pending',
         // A failing status with no context is listed by name only, never with a URL.
         url: name === null ? null : str(s.target_url),
       }
@@ -689,14 +703,58 @@ export class ForgejoCodeHost implements CodeHost {
     }
 
     const headSha = str(pr.head?.sha)
-    let combined: RawCombinedStatus = { statuses: [] }
+    let statuses: RawStatus[] = []
     if (headSha !== null) {
-      const status = this.getJson(`repos/${this.owner}/${this.repo}/commits/${headSha}/status`)
-      if (!status.ok) return status
-      combined = status.value as RawCombinedStatus
+      const read = this.listStatuses(headSha)
+      if (!read.ok) return read
+      statuses = read.value
     }
 
-    return ok(forgejoPrFrom(pr, comments, reviews, reviewComments, combined.statuses ?? []))
+    return ok(forgejoPrFrom(pr, comments, reviews, reviewComments, statuses))
+  }
+
+  /**
+   * Every commit status of `sha`, read page after page from the combined
+   * status endpoint. Forgejo answers at most `limit` statuses a page (30 by
+   * default, 50 at most), newest context first, so one page can leave out a
+   * failing status. The read stops at a page with no statuses (`[]`, or
+   * `null` on Forgejo 7 to 16) or with none it has not seen, as from a server
+   * that ignores `page`, as {@link listRawPrs} does. A status is keyed by its
+   * `id`, so a repeat from pages shifting under a new status is read once. A
+   * context that is on two pages with two ids counts twice: any failure of
+   * either fails the rollup, else any pending makes it pending. One gap
+   * stays: a context on a page not read yet that gets a new status moves to
+   * page 1, which was read, so this read misses it.
+   */
+  private listStatuses(sha: string): Result<RawStatus[], CodeHostFailure> {
+    const out: RawStatus[] = []
+    const seen = new Set<unknown>()
+    for (let page = 1; ; page++) {
+      const res = this.getJson(
+        `repos/${this.owner}/${this.repo}/commits/${sha}/status?page=${page}&limit=${PAGE_SIZE}`,
+      )
+      if (!res.ok) return res
+      const body = res.value as RawCombinedStatus | null
+      if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+        return err(this.unreadable())
+      }
+      const rows = body.statuses
+      if (rows === undefined || rows === null) break
+      if (!Array.isArray(rows)) return err(this.unreadable())
+      let fresh = 0
+      for (const s of rows as unknown[]) {
+        if (s === null || typeof s !== 'object') return err(this.unreadable())
+        const row = s as RawStatus
+        const key =
+          typeof row.id === 'number' || typeof row.id === 'string' ? row.id : JSON.stringify(row)
+        if (seen.has(key)) continue
+        seen.add(key)
+        fresh++
+        out.push(row)
+      }
+      if (fresh === 0) break
+    }
+    return ok(out)
   }
 
   postComment(number: number, body: string): { id: string; createdAt: string } {

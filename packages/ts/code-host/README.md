@@ -53,6 +53,13 @@ exist, and `prForBranch` of a branch with no PR, return
 call inside `getPr` fails, `getPr` returns a failure, never a PR with no
 checks or no reviews.
 
+On Forgejo, `getPr`'s `checks` come from the head commit's combined status,
+read page after page until a page has no statuses: Forgejo answers at most
+50 a page. Each commit status carries its state in `status`, which is the
+only field read. `success`, `warning` and `skipped` pass, `failure` and
+`error` fail, and anything else is pending: `pending`, a missing or empty
+value, or one Forgejo does not define, such as Gitea's `running`.
+
 | `kind` | Means | `hint` |
 | --- | --- | --- |
 | `not-installed` | `gh` or `curl` is not on `PATH` | GitHub: install `gh` and run `gh auth login`; Forgejo: "Install curl." |
