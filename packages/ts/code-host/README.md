@@ -53,6 +53,13 @@ exist, and `prForBranch` of a branch with no PR, return
 call inside `getPr` fails, `getPr` returns a failure, never a PR with no
 checks or no reviews.
 
+On Forgejo, `getPr`'s `checks` come from the head commit's combined status.
+Each commit status carries its state in `status`; only the combined answer
+around them calls it `state`. The adapter reads `status`, falls back to
+`state` for a server that sends that name, and reads a status with neither
+as pending. `failure` and `error` fail, `pending` waits, and `success`,
+`warning`, `skipped` or any other value passes.
+
 | `kind` | Means | `hint` |
 | --- | --- | --- |
 | `not-installed` | `gh` or `curl` is not on `PATH` | GitHub: install `gh` and run `gh auth login`; Forgejo: "Install curl." |

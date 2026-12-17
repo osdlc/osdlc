@@ -141,11 +141,15 @@ interface RawReviewComment {
   created_at?: unknown
   updated_at?: unknown
 }
+/** One `CommitStatus`: its state is in `status`, not `state`. */
 interface RawStatus {
+  status?: unknown
+  /** Not in Forgejo's or Gitea's `CommitStatus`; read only when `status` is absent. */
   state?: unknown
   context?: unknown
   target_url?: unknown
 }
+/** A `CombinedStatus`: its own `state` is the rollup, and each entry is a `CommitStatus`. */
 interface RawCombinedStatus {
   statuses?: RawStatus[]
 }
@@ -169,17 +173,22 @@ function toActor(login: string | null): Actor | null {
 }
 
 /**
- * Maps the combined-status `state` values (`pending|success|error|failure|
- * warning|skipped`, per the Forgejo API docs) to verdicts for the shared
- * `rollupChecks`. A missing state reads as pending; `warning`, `skipped` and
- * any unknown state count as a pass.
+ * Maps each commit status's state (`pending|success|error|failure|warning|
+ * skipped`, Forgejo's `CommitStatusState`) to verdicts for the shared
+ * `rollupChecks`. `warning`, `skipped` and any unknown state count as a pass.
+ *
+ * One `CommitStatus` carries its state in `status`. Only the `CombinedStatus`
+ * around the list, and `CreateStatusOption`, name it `state` (Forgejo's and
+ * Gitea's `modules/structs/status.go`). This reads `status`, and falls back
+ * to `state` when `status` is absent, for a server that sends the other
+ * name; nothing is lost by it. With neither, the status reads as pending.
  */
 function checksSummaryFrom(statuses: readonly RawStatus[]): CheckSummary {
   // Forgejo documents no billing block like GitHub Actions' "job was not
   // started", so `blocked` is always empty.
   return rollupChecks(
     statuses.map((s): CheckEntry => {
-      const state = str(s.state) ?? 'pending'
+      const state = str(s.status) ?? str(s.state) ?? 'pending'
       const name = str(s.context)
       return {
         name: name ?? 'unknown',

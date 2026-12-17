@@ -284,8 +284,8 @@ describe('ForgejoCodeHost.getPr', () => {
     const failing = fakeGh({
       pr: BASE_PR,
       statuses: [
-        { state: 'success', context: 'a' },
-        { state: 'failure', context: 'b', target_url: 'https://x/b' },
+        { status: 'success', context: 'a' },
+        { status: 'failure', context: 'b', target_url: 'https://x/b' },
       ],
     }).runner
     const r1 = unwrap(codeHost(failing).getPr(42, { since: null }))!
@@ -293,14 +293,60 @@ describe('ForgejoCodeHost.getPr', () => {
     expect(r1.checks.failing).toEqual(['b'])
     expect(r1.checks.failingUrls).toEqual([{ name: 'b', url: 'https://x/b' }])
 
-    const pending = fakeGh({ pr: BASE_PR, statuses: [{ state: 'pending', context: 'a' }] }).runner
+    const pending = fakeGh({ pr: BASE_PR, statuses: [{ status: 'pending', context: 'a' }] }).runner
     expect(unwrap(codeHost(pending).getPr(42, { since: null }))!.checks.rollup).toBe('pending')
 
     const none = fakeGh({ pr: BASE_PR, statuses: [] }).runner
     expect(unwrap(codeHost(none).getPr(42, { since: null }))!.checks.rollup).toBe('none')
 
-    const success = fakeGh({ pr: BASE_PR, statuses: [{ state: 'success', context: 'a' }] }).runner
+    const success = fakeGh({ pr: BASE_PR, statuses: [{ status: 'success', context: 'a' }] }).runner
     expect(unwrap(codeHost(success).getPr(42, { since: null }))!.checks.rollup).toBe('success')
+  })
+
+  test('a status read in the shape Forgejo sends: each state in status, the rollup in state', () => {
+    // A real `commits/{ref}/status` answer: the outer `state` is the combined
+    // rollup; each entry is a `CommitStatus`, whose state is `status`.
+    const combined = {
+      state: 'failure',
+      sha: 'sha1',
+      total_count: 2,
+      statuses: [
+        { id: 1, status: 'success', context: 'build', target_url: 'https://ci/1' },
+        { id: 2, status: 'failure', context: 'test', target_url: 'https://ci/2' },
+      ],
+    }
+    const runner: CommandRunner = {
+      run(argv, opts) {
+        const url = argv[argv.length - 1]!
+        if (/\/commits\/.+\/status$/.test(url)) return curlOk(200, combined)
+        return fakeGh({ pr: BASE_PR }).runner.run(argv, opts)
+      },
+    }
+    const checks = unwrap(codeHost(runner).getPr(42, { since: null }))!.checks
+    expect(checks).toEqual({
+      rollup: 'failure',
+      failing: ['test'],
+      failingUrls: [{ name: 'test', url: 'https://ci/2' }],
+      blocked: [],
+    })
+  })
+
+  test('a status with only state still reads; one with neither reads as pending', () => {
+    const stateOnly = fakeGh({ pr: BASE_PR, statuses: [{ state: 'failure', context: 'old' }] })
+    expect(unwrap(codeHost(stateOnly.runner).getPr(42, { since: null }))!.checks).toMatchObject({
+      rollup: 'failure',
+      failing: ['old'],
+    })
+    // `status` wins when both are present.
+    const both = fakeGh({
+      pr: BASE_PR,
+      statuses: [{ status: 'success', state: 'failure', context: 'a' }],
+    })
+    expect(unwrap(codeHost(both.runner).getPr(42, { since: null }))!.checks.rollup).toBe('success')
+    const neither = fakeGh({ pr: BASE_PR, statuses: [{ context: 'a' }] })
+    expect(unwrap(codeHost(neither.runner).getPr(42, { since: null }))!.checks.rollup).toBe(
+      'pending',
+    )
   })
 
   test('a failed pr fetch is a failure, not an absent PR', () => {
@@ -330,7 +376,7 @@ describe('ForgejoCodeHost.getPr', () => {
       const { runner: base } = fakeGh({
         pr: BASE_PR,
         reviews: [{ id: 9, user: { login: 'a' }, state: 'COMMENT', submitted_at: '2026-01-01' }],
-        statuses: [{ state: 'failure', context: 'ci' }],
+        statuses: [{ status: 'failure', context: 'ci' }],
       })
       const mixed: CommandRunner = {
         run(argv, opts) {
