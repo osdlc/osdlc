@@ -1,5 +1,12 @@
 # @osdlc/pr-update
 
+## 0.21.4
+
+### Patch Changes
+
+- Updated dependencies [6cec984]
+  - @osdlc/code-host@0.9.0
+
 ## 0.21.3
 
 ### Patch Changes
