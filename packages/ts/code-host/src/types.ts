@@ -253,8 +253,8 @@ export interface CodeHost {
   /**
    * Merges the PR. `opts.headSha` is the head the caller checked. The code host
    * refuses, and this throws, when the head has moved since, so a push nobody
-   * reviewed is not merged. The head branch is left in place. Throws
-   * `CodeHostUnsupported` when the code host cannot merge (Forgejo today).
+   * reviewed is not merged. Pass the full sha: Forgejo compares it exactly.
+   * The head branch is left in place. Throws on failure, like `postComment`.
    */
   mergePr(number: number, opts: { headSha: string; method: MergeMethod }): void
   /**
