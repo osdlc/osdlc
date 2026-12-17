@@ -37,6 +37,9 @@ describe('parseCurlResponse', () => {
   })
 })
 
+/** The combined status endpoint, with or without its query. */
+const STATUS_URL = /\/commits\/[^/?]+\/status(\?|$)/
+
 const BASE_PR = {
   number: 42,
   html_url: 'https://git.example.com/o/r/pulls/42',
@@ -79,8 +82,11 @@ function fakeGh(opts: {
         if (/\/issues\/\d+\/comments$/.test(url)) return curlOk(200, opts.comments ?? [])
         if (/\/reviews\/\d+\/comments$/.test(url)) return curlOk(200, opts.reviewComments ?? [])
         if (/\/pulls\/\d+\/reviews$/.test(url)) return curlOk(200, opts.reviews ?? [])
-        if (/\/commits\/.+\/status$/.test(url))
-          return curlOk(200, { statuses: opts.statuses ?? [] })
+        if (STATUS_URL.test(url)) {
+          // Page 1 holds every status; the page after it is empty.
+          const page = Number(/[?&]page=(\d+)/.exec(url)?.[1] ?? '1')
+          return curlOk(200, { statuses: page === 1 ? (opts.statuses ?? []) : [] })
+        }
         return curlOk(200, {})
       },
     },
@@ -303,6 +309,27 @@ describe('ForgejoCodeHost.getPr', () => {
     expect(unwrap(codeHost(success).getPr(42, { since: null }))!.checks.rollup).toBe('success')
   })
 
+  /** A runner for `getPr` whose combined status answers page N with `pages[N - 1]`. */
+  function statusPages(pages: readonly unknown[]): { runner: CommandRunner; queries: string[] } {
+    const queries: string[] = []
+    const base = fakeGh({ pr: BASE_PR }).runner
+    return {
+      queries,
+      runner: {
+        run(argv, opts) {
+          const url = argv[argv.length - 1]!
+          if (!STATUS_URL.test(url)) return base.run(argv, opts)
+          const query = url.slice(url.indexOf('?'))
+          queries.push(query)
+          const page = Number(/[?&]page=(\d+)/.exec(query)?.[1])
+          return curlOk(200, pages[page - 1] ?? { statuses: [] })
+        },
+      },
+    }
+  }
+  const checksOf = (runner: CommandRunner) =>
+    unwrap(codeHost(runner).getPr(42, { since: null }))!.checks
+
   test('a status read in the shape Forgejo sends: each state in status, the rollup in state', () => {
     // A real `commits/{ref}/status` answer: the outer `state` is the combined
     // rollup; each entry is a `CommitStatus`, whose state is `status`.
@@ -315,15 +342,7 @@ describe('ForgejoCodeHost.getPr', () => {
         { id: 2, status: 'failure', context: 'test', target_url: 'https://ci/2' },
       ],
     }
-    const runner: CommandRunner = {
-      run(argv, opts) {
-        const url = argv[argv.length - 1]!
-        if (/\/commits\/.+\/status$/.test(url)) return curlOk(200, combined)
-        return fakeGh({ pr: BASE_PR }).runner.run(argv, opts)
-      },
-    }
-    const checks = unwrap(codeHost(runner).getPr(42, { since: null }))!.checks
-    expect(checks).toEqual({
+    expect(checksOf(statusPages([combined]).runner)).toEqual({
       rollup: 'failure',
       failing: ['test'],
       failingUrls: [{ name: 'test', url: 'https://ci/2' }],
@@ -331,22 +350,97 @@ describe('ForgejoCodeHost.getPr', () => {
     })
   })
 
-  test('a status with only state still reads; one with neither reads as pending', () => {
-    const stateOnly = fakeGh({ pr: BASE_PR, statuses: [{ state: 'failure', context: 'old' }] })
-    expect(unwrap(codeHost(stateOnly.runner).getPr(42, { since: null }))!.checks).toMatchObject({
-      rollup: 'failure',
-      failing: ['old'],
-    })
-    // `status` wins when both are present.
-    const both = fakeGh({
-      pr: BASE_PR,
-      statuses: [{ status: 'success', state: 'failure', context: 'a' }],
-    })
-    expect(unwrap(codeHost(both.runner).getPr(42, { since: null }))!.checks.rollup).toBe('success')
-    const neither = fakeGh({ pr: BASE_PR, statuses: [{ context: 'a' }] })
-    expect(unwrap(codeHost(neither.runner).getPr(42, { since: null }))!.checks.rollup).toBe(
-      'pending',
-    )
+  test('success, warning and skipped pass; failure and error fail', () => {
+    for (const status of ['success', 'warning', 'skipped']) {
+      const { runner } = fakeGh({ pr: BASE_PR, statuses: [{ status, context: 'a' }] })
+      expect(checksOf(runner).rollup).toBe('success')
+    }
+    for (const status of ['failure', 'error']) {
+      const { runner } = fakeGh({ pr: BASE_PR, statuses: [{ status, context: 'a' }] })
+      expect(checksOf(runner)).toMatchObject({ rollup: 'failure', failing: ['a'] })
+    }
+  })
+
+  test('an empty, unknown, missing or state-only value is pending, never a pass', () => {
+    for (const entry of [
+      { status: '', context: 'a' },
+      { status: 'running', context: 'a' },
+      { status: 'FAILURE', context: 'a' },
+      { status: null, context: 'a' },
+      { context: 'a' },
+      // `state` is the combined answer's name, never a `CommitStatus` field.
+      { state: 'failure', context: 'a' },
+      { state: 'success', context: 'a' },
+      { status: '', state: 'failure', context: 'a' },
+    ]) {
+      const { runner } = fakeGh({ pr: BASE_PR, statuses: [entry] })
+      expect(checksOf(runner), JSON.stringify(entry)).toEqual({
+        rollup: 'pending',
+        failing: [],
+        failingUrls: [],
+        blocked: [],
+      })
+    }
+  })
+
+  test('every page is read: a failing status on page 2 fails the rollup', () => {
+    const passing = Array.from({ length: 50 }, (_, i) => ({
+      id: i + 1,
+      status: 'success',
+      context: `job-${i + 1}`,
+    }))
+    const { runner, queries } = statusPages([
+      { state: 'success', total_count: 51, statuses: passing },
+      {
+        state: 'failure',
+        total_count: 51,
+        statuses: [{ id: 51, status: 'failure', context: 'lint' }],
+      },
+      { state: '', statuses: [] },
+    ])
+    expect(checksOf(runner)).toMatchObject({ rollup: 'failure', failing: ['lint'] })
+    expect(queries).toEqual(['?page=1&limit=50', '?page=2&limit=50', '?page=3&limit=50'])
+  })
+
+  test('a page past the end answering statuses: null (Forgejo 7 to 16) ends the read', () => {
+    const { runner, queries } = statusPages([
+      { state: 'pending', statuses: [{ id: 1, status: 'pending', context: 'a' }] },
+      { state: '', statuses: null },
+    ])
+    expect(checksOf(runner).rollup).toBe('pending')
+    expect(queries).toHaveLength(2)
+    // No statuses at all: Forgejo 7 to 16 answer `{}` for page 1.
+    const empty = statusPages([{}])
+    expect(checksOf(empty.runner).rollup).toBe('none')
+    expect(empty.queries).toHaveLength(1)
+  })
+
+  test('a status repeated on the next page is read once, and a page of repeats ends the read', () => {
+    const one = { id: 7, status: 'success', context: 'a' }
+    // A server that ignores `page` answers page 1 again and again.
+    const { runner, queries } = statusPages([
+      { statuses: [one] },
+      { statuses: [one] },
+      { statuses: [one] },
+    ])
+    expect(checksOf(runner)).toMatchObject({ rollup: 'success' })
+    expect(queries).toHaveLength(2)
+    // The same context with two ids (a new status between two pages) counts
+    // twice: the failing one fails the rollup.
+    const moved = statusPages([
+      { statuses: [{ id: 9, status: 'success', context: 'a' }] },
+      { statuses: [{ id: 3, status: 'failure', context: 'a' }] },
+    ])
+    expect(checksOf(moved.runner)).toMatchObject({ rollup: 'failure', failing: ['a'] })
+  })
+
+  test('a status page that is not an object with a list is unreadable', () => {
+    for (const page of [[], 'x', { statuses: 'x' }, { statuses: [null] }, { statuses: ['x'] }]) {
+      expect(codeHost(statusPages([page]).runner).getPr(42, { since: null })).toMatchObject({
+        ok: false,
+        error: { kind: 'unreadable', host: 'forgejo' },
+      })
+    }
   })
 
   test('a failed pr fetch is a failure, not an absent PR', () => {
@@ -368,7 +462,7 @@ describe('ForgejoCodeHost.getPr', () => {
     ['comments', /\/issues\/\d+\/comments$/],
     ['reviews', /\/pulls\/\d+\/reviews$/],
     ['review comments', /\/reviews\/\d+\/comments$/],
-    ['combined status', /\/commits\/.+\/status$/],
+    ['combined status', STATUS_URL],
   ])(
     'a failing %s call is the getPr failure, never an empty list or "no checks"',
     (_n, failing) => {
