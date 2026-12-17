@@ -1,5 +1,12 @@
 # @osdlc/wayfinder
 
+## 0.13.13
+
+### Patch Changes
+
+- Updated dependencies [323f422]
+  - @osdlc/cli-tool@0.25.0
+
 ## 0.13.12
 
 ### Patch Changes
