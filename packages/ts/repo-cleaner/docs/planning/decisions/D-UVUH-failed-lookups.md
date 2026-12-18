@@ -41,7 +41,8 @@ Accepted 2026-11-07, in [#656](https://github.com/osdlc/osdlc/pull/656) (issues
 ## Why
 
 A lookup only adds evidence. Losing it should not cost the worktrees and
-local branches, which need no network. A host sweeping many repositories
+local branches, which need no network (since #1305 they use a pull request
+listing when one answers, and are judged on git alone when it does not). A host sweeping many repositories
 otherwise has to catch the error and sweep that repository again with
 `provider: 'none'`.
 

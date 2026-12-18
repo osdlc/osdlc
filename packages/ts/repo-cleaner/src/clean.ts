@@ -58,6 +58,7 @@ import { gitClient } from './git-client.ts'
 import type { Annotate } from './hooks.ts'
 import type { CleanCandidate } from './candidates.ts'
 import { fingerprint, runnable, sameFingerprint, type Plan, type PlanRepo } from './plan.ts'
+import { prsUnchecked } from './prs.ts'
 import {
   busyHolders,
   defaultProcessProbe,
@@ -317,6 +318,21 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
   }
   const planned = (s: Resolved) => plannedRows.get(keyOf(s))!
   const current = (s: Resolved): Row | undefined => currentRows.get(keyOf(s))
+  // A row the plan judged on a pull request the re-check could not look up
+  // is not run on git evidence alone; the drop says which lookup it missed.
+  const prLost = (s: Resolved, row: Row): string => {
+    const number = planned(s).fingerprint['prNumber']
+    if (typeof number !== 'number' || row.evidence.pr !== undefined) return ''
+    const info = infos.get(s.repo)
+    const provider =
+      row.kind === 'remote'
+        ? (info?.remotes.find((r) => r.name === row.evidence.remote)?.provider ?? null)
+        : (info?.provider ?? null)
+    const why = provider === null ? 'no provider was asked' : prsUnchecked(provider)?.why
+    return why === undefined
+      ? ''
+      : `; PR #${number}, which the plan judged it on, could not be looked up again (${why})`
+  }
   // A refusal ends the check before its notes are shown, so it carries them.
   const alsoNoted = (root: string): string => {
     const said = notes.filter((n) => n.repo === root).map((n) => n.note)
@@ -367,13 +383,13 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
       continue
     }
     if (mustDelete(s) && row.verdict !== 'delete') {
-      drop('needs-pick', `${row.verdict}: ${row.why}; pick it to run it`)
+      drop('needs-pick', `${row.verdict}: ${row.why}${prLost(s, row)}; pick it to run it`)
       continue
     }
     const now = fingerprint(row)
     const was = planned(s).fingerprint
     if (!sameFingerprint(was, now)) {
-      drop('changed', `planned ${JSON.stringify(was)}, now ${JSON.stringify(now)}`)
+      drop('changed', `planned ${JSON.stringify(was)}, now ${JSON.stringify(now)}${prLost(s, row)}`)
       continue
     }
     const judged = judgeRisks(

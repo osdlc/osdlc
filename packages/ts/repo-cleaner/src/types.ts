@@ -365,8 +365,11 @@ export interface RepoInfo {
   currentBranch: string
   /**
    * The default remote's provider, asked for the local rows' pull requests,
-   * and what its probe found. Null when none was asked (`provider: 'none'`,
-   * or a sweep without remote branches).
+   * and what its probe found. Null when none was asked: `provider: 'none'`;
+   * or, under `auto`, no default remote, one whose URL names no host, or, in a
+   * sweep with no remote rows, a host other than github.com and gitlab.com
+   * that the provider's CLI is not signed in to. An explicit `github` or
+   * `gitlab` is asked even with no default remote.
    */
   provider: ProviderStatus | null
   /** Every remote the sweep fetched before classifying, the `against` remote included. */

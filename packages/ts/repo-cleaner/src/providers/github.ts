@@ -57,6 +57,14 @@ export function githubProvider(gh: Gh): PrProvider {
   // Whether gh is signed in to a host, per host. A remote's host can be an SSH
   // alias (`git@github-work:acme/app.git`) that gh maps to the real host itself.
   const known = new Map<string, boolean>()
+  const signedIn = (named: Gh, host: string): boolean => {
+    let answer = known.get(host)
+    if (answer === undefined) {
+      answer = named.authenticated()
+      known.set(host, answer)
+    }
+    return answer
+  }
   /**
    * `gh` aimed at `target`'s repository, on its host when gh is signed in
    * there; otherwise gh's own host rules apply.
@@ -66,12 +74,7 @@ export function githubProvider(gh: Gh): PrProvider {
     if (target.project !== null) client = client.withRepo(target.project)
     if (target.project !== null && target.host !== null) {
       const named = client.withHostname(target.host)
-      let signedIn = known.get(target.host)
-      if (signedIn === undefined) {
-        signedIn = named.authenticated()
-        known.set(target.host, signedIn)
-      }
-      if (signedIn) client = named
+      if (signedIn(named, target.host)) client = named
     }
     return client
   }
@@ -86,6 +89,10 @@ export function githubProvider(gh: Gh): PrProvider {
     probe(root) {
       const available = gh.at(root).installed()
       return { available, authenticated: available && gh.at(root).authenticated() }
+    },
+    signedInTo(root, host) {
+      const at = gh.at(root)
+      return at.installed() && signedIn(at.withHostname(host), host)
     },
     listPrs(root, target, branch) {
       const client = clientFor(root, target)
