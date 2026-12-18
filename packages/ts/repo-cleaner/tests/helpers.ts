@@ -63,7 +63,9 @@ export interface CannedPr {
  * fork. `byRepo` and `forks` answer per repository, keyed `owner/name`: a
  * `pr list --repo <owner/name>` lists `byRepo`'s rows for it, and `api
  * repos/<owner/name>` reports `forks`' parent for it; a repository in neither
- * falls back to `prs` and `fork`. `calls` records every argv.
+ * falls back to `prs` and `fork`. `api repos/<owner/name>` reports the
+ * repository's `full_name` and `html_url` under its name, or the one
+ * `renamed` maps it to. `calls` records every argv.
  */
 export function cannedGh(
   prs: CannedPr[],
@@ -82,6 +84,8 @@ export function cannedGh(
     byRepo?: Record<string, CannedPr[]>
     /** `api repos/<owner/name>` reports this parent instead of `fork`. */
     forks?: Record<string, string>
+    /** `api repos/<owner/name>` answers with the new name of a renamed repository. */
+    renamed?: Record<string, string>
     /** `api user` answers with this account; absent, it fails. */
     user?: { login: string; id?: number; email?: string | null; html_url?: string }
     /** `api user/emails` answers with these; absent, it fails as without the `user:email` scope. */
@@ -136,11 +140,20 @@ export function cannedGh(
         if (opts.apiFails === true) return fail('HTTP 403: rate limit')
         if (opts.forkWithoutParent === true) return ok('{"fork":true}')
         const endpoint = argv.find((a) => a.startsWith('repos/'))
-        const parent = opts.forks?.[endpoint?.slice('repos/'.length) ?? ''] ?? opts.fork
+        const named = endpoint?.slice('repos/'.length) ?? ''
+        const parent = opts.forks?.[named] ?? opts.fork
+        const fullName = opts.renamed?.[named] ?? named
+        const host = argv.includes('--hostname')
+          ? argv[argv.indexOf('--hostname') + 1]
+          : 'github.com'
         return ok(
-          JSON.stringify(
-            parent === undefined ? { fork: false } : { fork: true, parent: { full_name: parent } },
-          ),
+          JSON.stringify({
+            full_name: fullName,
+            html_url: `https://${host}/${fullName}`,
+            ...(parent === undefined
+              ? { fork: false }
+              : { fork: true, parent: { full_name: parent } }),
+          }),
         )
       }
       return { exitCode: 1, stdout: '', stderr: 'not canned' }

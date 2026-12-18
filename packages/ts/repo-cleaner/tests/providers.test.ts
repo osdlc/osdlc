@@ -264,6 +264,31 @@ describe('the GitLab provider', () => {
     }
   })
 
+  test("GitHub's canonical name follows a rename, on the host gh asked", () => {
+    const target = { host: 'github.com', project: 'acme/old-name' }
+    const canned = cannedGh([], { renamed: { 'acme/old-name': 'acme/new-name' } })
+    const github = githubProvider(new Gh('/srv/proj', { runner: canned }))
+    expect(github.canonicalName?.('/srv/proj', target)).toEqual({
+      host: 'github.com',
+      project: 'acme/new-name',
+    })
+    // The fork probe reads the same answer: one call for both.
+    lookupPrs(repoWith({ ...GITHUB, ...target }), github)
+    expect(canned.calls.filter((argv) => argv[0] === 'api')).toHaveLength(1)
+    expect(github.canonicalName?.('/srv/proj', { ...target, project: null })).toBeNull()
+    // An SSH alias gh holds no credentials for is asked of gh's own host.
+    const alias = cannedGh([], { signedInHosts: ['github.com'] })
+    const aliased = githubProvider(new Gh('/srv/proj', { runner: alias }))
+    expect(aliased.canonicalName?.('/srv/proj', { ...target, host: 'github-work' })).toEqual({
+      host: 'github.com',
+      project: 'acme/old-name',
+    })
+    const failing = githubProvider(
+      new Gh('/srv/proj', { runner: cannedGh([], { apiFails: true }) }),
+    )
+    expect(failing.canonicalName?.('/srv/proj', target)).toBeNull()
+  })
+
   test('a repository with no project in its URL is listed as gh would, with no --repo', () => {
     const canned = cannedGh([])
     lookupPrs(
