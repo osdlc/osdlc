@@ -220,9 +220,16 @@ export interface WorktreeEvidence extends LandingEvidence {
   missingSubmodules?: string[]
   /**
    * Remote-tracking branches (`origin/feature`) of the fetched remote whose history holds HEAD,
-   * the default branch excluded. Set only for a clean, used worktree of a fetched sweep.
+   * the default branch excluded. Set only for a clean worktree, used or detached, of a fetched sweep.
    */
   recoverableFrom?: string[]
+  /**
+   * For a clean detached worktree that the default branch or a fetched remote
+   * branch holds: when its HEAD last moved (ISO 8601), from its HEAD reflog.
+   * Null when the reflog has no entry. It must be `DETACHED_IDLE_DAYS` old for
+   * the row to be a `delete`.
+   */
+  headMovedAt?: string | null
   /** Its submodules make plain `git worktree remove` refuse, so the remove is forced. */
   forcedForSubmodules?: boolean
   /**

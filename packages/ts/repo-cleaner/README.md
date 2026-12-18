@@ -831,6 +831,20 @@ lists the remote branches (`origin/topic`) and is part of the plan's
 fingerprint. If a run also deletes every branch in that list, the worktree
 needs `--allow abandon-unmerged`, since the run would remove the last copy.
 
+A clean worktree with a detached HEAD can go once a ref keeps its commit and
+its HEAD has sat still. Tools make these on purpose, as read-only snapshots of
+a repository at a commit. One whose HEAD is on the default branch, or on a
+branch of a remote the sweep fetched (named in `evidence.recoverableFrom`), is
+`delete` once its HEAD has not moved for 7 days: "clean; detached at a commit
+on origin/main, and HEAD has not moved for 12 days". The wait is there because
+`git worktree add ../x origin/main` also makes a detached worktree, for work
+about to start, and removing it would lose its ignored files.
+`evidence.headMovedAt` is the time of the newest entry in the worktree's HEAD
+reflog. A younger one, or one with no HEAD reflog (`null`), stays `review`, and
+a note says why. One whose HEAD no ref holds stays `review` with
+`abandon-unmerged`; a dirty one stays `review` with `discard-changes`; a lock
+or a running process still blocks it.
+
 Some worktrees are held back whatever their branch says and whatever is
 allowed. Each lands in `row.blockers`, the row's verdict is `blocked`, and it
 carries no command and no action:
