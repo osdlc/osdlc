@@ -22,11 +22,14 @@
  * "not confirmed". A git call that fails, output that cannot be read, a
  * shallow clone, a missing merge base, a commit that is not on the landed ref
  * and a patch that is empty all end the same way: no evidence.
+ *
+ * When no patch check passes, a weaker check compares commit subjects and
+ * authors ({@link subjectsLanded}); a full match never drops `abandon-unmerged`.
  */
 
 import type { Git, GitSyncCallOptions } from '@osdlc/typed-git'
 
-import type { LandingEvidence, PRInfo, PrEvidenceGap } from './types.ts'
+import type { LandingEvidence, PRInfo, PrEvidenceGap, SubjectsLanded } from './types.ts'
 
 /** Where a tip is judged: the repository's root, and the ref its work must be on (`origin/main`). */
 export interface Onto {
@@ -63,6 +66,8 @@ export type Landing =
        * diverged branch does not list every commit it has.
        */
       unmatched: string[]
+      /** The subject check ({@link subjectsLanded}), absent when it had nothing to compare or could not run. */
+      subjects?: SubjectsLanded
     }
 
 /** Cap on {@link Landing} `unmatched`. */
@@ -195,6 +200,15 @@ function assess(onto: Onto, tip: string, git: Git, prHead: string | null): Verdi
   const tipSha = at.resolveRef(`${tip}^{commit}`, CALL)
   if (landed === null || tipSha === null) return none
 
+  const verdict = assessPatches(at, landed, tipSha, prHead)
+  if (verdict.check !== null) return verdict
+  const subjects = subjectsLanded(at, onto.root, landed, tipSha)
+  return subjects === null ? verdict : { ...verdict, subjects }
+}
+
+/** The three patch checks of {@link assess}, on resolved shas. */
+function assessPatches(at: Git, landed: string, tipSha: string, prHead: string | null): Verdict {
+  const none: Verdict = { check: null, unmatched: [] }
   const whole = compareRange(at, landed, tipSha, null)
   if (whole.all) return { check: 'per-commit' }
   if (squashedMatches(at, landed, tipSha)) return { check: 'squashed' }
@@ -324,8 +338,9 @@ export function recordLanding(evidence: LandingEvidence, landing: Landing): void
     evidence.landing = 'patch-equivalent'
     evidence.landingCheck = landing.check
     evidence.landingContentConfirmed = landing.confirmed
-  } else if (landing.unmatched.length > 0) {
-    evidence.unmatchedCommits = landing.unmatched
+  } else {
+    if (landing.unmatched.length > 0) evidence.unmatchedCommits = landing.unmatched
+    if (landing.subjects !== undefined) evidence.subjectsLanded = landing.subjects
   }
 }
 
@@ -343,4 +358,212 @@ export function confirmationNote(landing: Extract<Landing, { check: LandingCheck
 export function unmatchedSentence(landing: Landing, ref: string): string | null {
   if (landing.check !== null || landing.unmatched.length === 0) return null
   return `Part of the work is on \`${ref}\`, but these commits are not (no patch-equivalent commit): ${landing.unmatched.join('; ')}.`
+}
+
+// ── the subject check ──────────────────────────────────────────────────────
+
+/** Fewer words than this make a subject too generic to match. */
+const MIN_SUBJECT_WORDS = 3
+
+/** Subjects that say nothing about the change: work in progress, autosquash markers, merges. */
+const GENERIC_SUBJECT = /^(wip\b|fixup!|squash!|amend!|merge(\s|$))/i
+
+/**
+ * True when `subject` is too generic to say two commits are the same work.
+ * Only words with a letter count, so `Fix #12 crash` has two.
+ */
+export function genericSubject(subject: string): boolean {
+  const trimmed = subject.trim()
+  const words = trimmed.split(/\s+/).filter((w) => /\p{L}/u.test(w))
+  return GENERIC_SUBJECT.test(trimmed) || words.length < MIN_SUBJECT_WORDS
+}
+
+/** One commit as the subject check reads it. */
+interface SubjectCommit {
+  short: string
+  merge: boolean
+  /** Author name, email and subject, joined: what two commits must share. */
+  key: string
+  subject: string
+}
+
+const FIELD = '\x1f'
+/** `%aN` and `%aE` apply the repository's mailmap, so one person under two addresses is one author. */
+const SUBJECT_FORMAT = ['%H', '%h', '%P', '%aN', '%aE', '%s'].join('%x1f')
+
+/** The commits in `range`, newest first unless `reverse`. A line that cannot be read throws. */
+function subjectCommits(
+  at: Git,
+  range: string,
+  opts: { reverse?: boolean; noMerges?: boolean } = {},
+): SubjectCommit[] {
+  return at.logLines({ range, format: SUBJECT_FORMAT, ...opts, ...CALL }).map((line) => {
+    const parts = line.split(FIELD)
+    if (parts.length !== 6 || !/^[0-9a-f]{40,64}$/.test(parts[0]!)) {
+      throw new Error(`unreadable log line: ${line}`)
+    }
+    const [, short, parents, name, email, raw] = parts as [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+    ]
+    const subject = raw.trim()
+    return {
+      short,
+      merge: parents.trim().split(/\s+/).length > 1,
+      key: [name, email, subject].join(FIELD),
+      subject,
+    }
+  })
+}
+
+/** Cap on {@link subjectPools}; a sweep of one repository needs a few entries. */
+const POOLS_KEPT = 64
+
+/**
+ * The landed commits' keys since a merge base, counted, by `<root> <landed>
+ * <base>`. Commits do not change, so rows that share a merge base share the
+ * read.
+ */
+const subjectPools = new Map<string, Map<string, number>>()
+
+/** The non-generic, non-merge commits in `base..landed`, counted by key. */
+function subjectPool(at: Git, root: string, landed: string, base: string): Map<string, number> {
+  const cacheKey = [root, landed, base].join(FIELD)
+  const cached = subjectPools.get(cacheKey)
+  if (cached !== undefined) return cached
+  const pool = new Map<string, number>()
+  for (const c of subjectCommits(at, `${base}..${landed}`, { noMerges: true })) {
+    if (genericSubject(c.subject)) continue
+    pool.set(c.key, (pool.get(c.key) ?? 0) + 1)
+  }
+  if (subjectPools.size >= POOLS_KEPT) subjectPools.clear()
+  subjectPools.set(cacheKey, pool)
+  return pool
+}
+
+/**
+ * Whether each commit in `landed..tipSha` has a commit with the same subject
+ * and author on the landed ref, among the commits since their merge base.
+ *
+ * A rebase with a conflict resolved, or a cherry-pick edited afterwards,
+ * changes a commit's patch id but keeps its subject and author. Two commits
+ * can share a subject and not a change, so a merge commit, or a subject that
+ * is too generic ({@link genericSubject}), never matches, and each landed
+ * commit matches at most one commit of the branch. When every commit matches,
+ * {@link changesPresent} also reads the content, so a new commit that only
+ * shares a subject (`Update the lockfile`) does not pass.
+ *
+ * Null when there is nothing to compare (no commits of its own), a missing
+ * merge base, or any error.
+ */
+function subjectsLanded(
+  at: Git,
+  root: string,
+  landed: string,
+  tipSha: string,
+): SubjectsLanded | null {
+  try {
+    const base = at.mergeBase(landed, tipSha, CALL)
+    if (base === null) return null
+    const own = subjectCommits(at, `${landed}..${tipSha}`, { reverse: true })
+    if (own.length === 0) return null
+    const pool = new Map(subjectPool(at, root, landed, base))
+    const unmatched: string[] = []
+    // The pool holds no generic subject, so a generic commit finds no entry.
+    // Oldest first: when a subject repeats more often on the branch than
+    // landed, the newest copies are the unmatched ones.
+    for (const c of own) {
+      const left = pool.get(c.key) ?? 0
+      if (!c.merge && left > 0) pool.set(c.key, left - 1)
+      else unmatched.push(`${c.short} ${c.subject}`.trim())
+    }
+    const out: SubjectsLanded = {
+      matched: own.length - unmatched.length,
+      total: own.length,
+      unmatched: unmatched.slice(0, UNMATCHED_SHOWN),
+    }
+    if (unmatched.length === 0) out.changesPresent = changesPresent(at, base, tipSha, landed)
+    return out
+  } catch {
+    return null
+  }
+}
+
+/** How often each line occurs in `text`; null for content that is not text. */
+function lineCounts(text: string | null): Map<string, number> | null {
+  const counts = new Map<string, number>()
+  if (text === null) return counts
+  if (text.includes('\0') || text.includes('�')) return null
+  for (const line of text.split('\n')) counts.set(line, (counts.get(line) ?? 0) + 1)
+  return counts
+}
+
+/**
+ * True when every change from `base` to `tip` is also in `landed`, line by
+ * line and file by file: each line the branch adds occurs in the landed file
+ * at least as often as in the tip's, and each line it removes occurs there no
+ * more often than in the tip's. Where the line sits is not compared, so a
+ * conflict resolved by keeping both sides passes, and a branch line that the
+ * landed ref never got does not. A file that is not text passes only when the
+ * landed copy is the same as the tip's.
+ */
+function changesPresent(at: Git, base: string, tip: string, landed: string): boolean {
+  const paths = at.diffNameOnly({ rangeArgs: [base, tip], noRenames: true, ...CALL })
+  for (const path of paths) {
+    const tipText = at.showAtRev(tip, path, CALL)
+    const landedText = at.showAtRev(landed, path, CALL)
+    if (tipText === landedText && (tipText === null || !tipText.includes('�'))) continue
+    const before = lineCounts(at.showAtRev(base, path, CALL))
+    const after = lineCounts(tipText)
+    const there = lineCounts(landedText)
+    if (before === null || after === null || there === null) return false
+    const lines = new Set([...before.keys(), ...after.keys()])
+    for (const line of lines) {
+      const was = before.get(line) ?? 0
+      const now = after.get(line) ?? 0
+      const has = there.get(line) ?? 0
+      if (now > was && has < now) return false
+      if (now < was && has > now) return false
+    }
+  }
+  return true
+}
+
+/** The subject check carried by a verdict, or null. */
+export function subjectsOf(landing: Landing | null): SubjectsLanded | null {
+  return landing === null || landing.check !== null ? null : (landing.subjects ?? null)
+}
+
+/** True when every commit matched by subject and its changes are on the landed ref. */
+export function subjectsAllLanded(subjects: SubjectsLanded | null): subjects is SubjectsLanded {
+  return (
+    subjects !== null && subjects.matched === subjects.total && subjects.changesPresent === true
+  )
+}
+
+/** The part of a row's reason for a branch that {@link subjectsAllLanded} accepts. */
+export function subjectsReason(subjects: SubjectsLanded, ref: string): string {
+  return `every commit's subject and author are on ${ref} (${subjects.matched} of ${subjects.total} subjects) and its changes are there, but not its patch, so abandon-unmerged is required`
+}
+
+/** One sentence on a branch whose commits matched by subject, wholly or partly, or null. */
+function subjectsSentence(subjects: SubjectsLanded | null, ref: string): string | null {
+  if (subjects === null || subjects.matched === 0) return null
+  if (subjects.matched < subjects.total) {
+    return `${subjects.matched} of ${subjects.total} commit subjects are on \`${ref}\` (by subject and author); these are not: ${subjects.unmatched.join('; ')}.`
+  }
+  return subjects.changesPresent === true
+    ? `Every commit's subject and author are on \`${ref}\` and its changes are there, but not its patch.`
+    : `Every commit's subject and author are on \`${ref}\`, but some of its changes are not, so it does not count.`
+}
+
+/** The notes on what of a branch is on the landed ref: the patch check's, then the subject check's. */
+export function landingNotes(landing: Landing | null, ref: string): string[] {
+  if (landing === null) return []
+  const notes = [unmatchedSentence(landing, ref), subjectsSentence(subjectsOf(landing), ref)]
+  return notes.filter((n): n is string => n !== null)
 }
