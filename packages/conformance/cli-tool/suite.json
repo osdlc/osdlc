@@ -1,0 +1,1899 @@
+{
+  "family": "cli-tool",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "failure_table": {
+      "description": "The class and exit code of a failure kind. `class` names a key of the TypeScript `EXIT_FAILURE` (`missingTool`, `service`, `repository`, `unreachable`), or is null for a kind not in the table, which exits 1. In Rust, `FailureClass::of_kind` and `exit_code`.",
+      "cases": [
+        {
+          "name": "not-installed is in the table",
+          "input": {
+            "kind": "not-installed"
+          },
+          "expect": {
+            "class": "missingTool",
+            "exit": 22
+          }
+        },
+        {
+          "name": "not-executable is in the table",
+          "input": {
+            "kind": "not-executable"
+          },
+          "expect": {
+            "class": "missingTool",
+            "exit": 22
+          }
+        },
+        {
+          "name": "not-authenticated is in the table",
+          "input": {
+            "kind": "not-authenticated"
+          },
+          "expect": {
+            "class": "service",
+            "exit": 23
+          }
+        },
+        {
+          "name": "missing-token is in the table",
+          "input": {
+            "kind": "missing-token"
+          },
+          "expect": {
+            "class": "service",
+            "exit": 23
+          }
+        },
+        {
+          "name": "not-found is in the table",
+          "input": {
+            "kind": "not-found"
+          },
+          "expect": {
+            "class": "service",
+            "exit": 23
+          }
+        },
+        {
+          "name": "tls is in the table",
+          "input": {
+            "kind": "tls"
+          },
+          "expect": {
+            "class": "service",
+            "exit": 23
+          }
+        },
+        {
+          "name": "http is in the table",
+          "input": {
+            "kind": "http"
+          },
+          "expect": {
+            "class": "service",
+            "exit": 23
+          }
+        },
+        {
+          "name": "unreadable is in the table",
+          "input": {
+            "kind": "unreadable"
+          },
+          "expect": {
+            "class": "service",
+            "exit": 23
+          }
+        },
+        {
+          "name": "unsupported is in the table",
+          "input": {
+            "kind": "unsupported"
+          },
+          "expect": {
+            "class": "service",
+            "exit": 23
+          }
+        },
+        {
+          "name": "not-a-repo is in the table",
+          "input": {
+            "kind": "not-a-repo"
+          },
+          "expect": {
+            "class": "repository",
+            "exit": 24
+          }
+        },
+        {
+          "name": "no-remote is in the table",
+          "input": {
+            "kind": "no-remote"
+          },
+          "expect": {
+            "class": "repository",
+            "exit": 24
+          }
+        },
+        {
+          "name": "bad-remote is in the table",
+          "input": {
+            "kind": "bad-remote"
+          },
+          "expect": {
+            "class": "repository",
+            "exit": 24
+          }
+        },
+        {
+          "name": "bad-cwd is in the table",
+          "input": {
+            "kind": "bad-cwd"
+          },
+          "expect": {
+            "class": "repository",
+            "exit": 24
+          }
+        },
+        {
+          "name": "network is in the table",
+          "input": {
+            "kind": "network"
+          },
+          "expect": {
+            "class": "unreachable",
+            "exit": 25
+          }
+        },
+        {
+          "name": "remote-unreachable is in the table",
+          "input": {
+            "kind": "remote-unreachable"
+          },
+          "expect": {
+            "class": "unreachable",
+            "exit": 25
+          }
+        },
+        {
+          "name": "timeout is in the table",
+          "input": {
+            "kind": "timeout"
+          },
+          "expect": {
+            "class": "unreachable",
+            "exit": 25
+          }
+        },
+        {
+          "name": "rate-limited is in the table",
+          "input": {
+            "kind": "rate-limited"
+          },
+          "expect": {
+            "class": "unreachable",
+            "exit": 25
+          }
+        },
+        {
+          "name": "an ordinary failed run is not in the table",
+          "input": {
+            "kind": "exit"
+          },
+          "expect": {
+            "class": null,
+            "exit": 1
+          }
+        },
+        {
+          "name": "a spawn failure is not in the table",
+          "input": {
+            "kind": "spawn"
+          },
+          "expect": {
+            "class": null,
+            "exit": 1
+          }
+        },
+        {
+          "name": "a signal is not in the table",
+          "input": {
+            "kind": "signal"
+          },
+          "expect": {
+            "class": null,
+            "exit": 1
+          }
+        },
+        {
+          "name": "an abort is not in the table",
+          "input": {
+            "kind": "aborted"
+          },
+          "expect": {
+            "class": null,
+            "exit": 1
+          }
+        },
+        {
+          "name": "an output cap is not in the table",
+          "input": {
+            "kind": "output-cap"
+          },
+          "expect": {
+            "class": null,
+            "exit": 1
+          }
+        },
+        {
+          "name": "an io failure is not in the table",
+          "input": {
+            "kind": "io"
+          },
+          "expect": {
+            "class": null,
+            "exit": 1
+          }
+        },
+        {
+          "name": "an unknown kind is not in the table",
+          "input": {
+            "kind": "something-new"
+          },
+          "expect": {
+            "class": null,
+            "exit": 1
+          }
+        },
+        {
+          "name": "an empty kind is not in the table",
+          "input": {
+            "kind": ""
+          },
+          "expect": {
+            "class": null,
+            "exit": 1
+          }
+        },
+        {
+          "name": "a kind in another case is not in the table",
+          "input": {
+            "kind": "NOT-INSTALLED"
+          },
+          "expect": {
+            "class": null,
+            "exit": 1
+          }
+        },
+        {
+          "name": "a name an object has: toString is not in the table",
+          "input": {
+            "kind": "toString"
+          },
+          "expect": {
+            "class": null,
+            "exit": 1
+          }
+        },
+        {
+          "name": "a name an object has: constructor is not in the table",
+          "input": {
+            "kind": "constructor"
+          },
+          "expect": {
+            "class": null,
+            "exit": 1
+          }
+        },
+        {
+          "name": "a name an object has: __proto__ is not in the table",
+          "input": {
+            "kind": "__proto__"
+          },
+          "expect": {
+            "class": null,
+            "exit": 1
+          }
+        },
+        {
+          "name": "a name an object has: hasOwnProperty is not in the table",
+          "input": {
+            "kind": "hasOwnProperty"
+          },
+          "expect": {
+            "class": null,
+            "exit": 1
+          }
+        }
+      ]
+    },
+    "safe": {
+      "description": "`safe`: terminal controls removed, line feeds and tabs kept.",
+      "cases": [
+        {
+          "name": "plain ASCII stays",
+          "input": {
+            "text": "hello, world"
+          },
+          "expect": {
+            "text": "hello, world"
+          }
+        },
+        {
+          "name": "plain Unicode stays: accents, CJK, emoji and a flag",
+          "input": {
+            "text": "héllo wörld 日本語 👨‍👩‍👧 🇯🇵 ❤️"
+          },
+          "expect": {
+            "text": "héllo wörld 日本語 👨‍👩‍👧 🇯🇵 ❤️"
+          }
+        },
+        {
+          "name": "an empty text",
+          "input": {
+            "text": ""
+          },
+          "expect": {
+            "text": ""
+          }
+        },
+        {
+          "name": "a 7-bit CSI color goes",
+          "input": {
+            "text": "\u001b[1;31mred\u001b[0m"
+          },
+          "expect": {
+            "text": "red"
+          }
+        },
+        {
+          "name": "7-bit CSI cursor moves and erases go",
+          "input": {
+            "text": "a\u001b[2J\u001b[10;20Hb\u001b[?1049h"
+          },
+          "expect": {
+            "text": "ab"
+          }
+        },
+        {
+          "name": "an 8-bit CSI goes",
+          "input": {
+            "text": "a31mb"
+          },
+          "expect": {
+            "text": "ab"
+          }
+        },
+        {
+          "name": "a space is a CSI intermediate",
+          "input": {
+            "text": "a\u001b[2 qb"
+          },
+          "expect": {
+            "text": "ab"
+          }
+        },
+        {
+          "name": "an unfinished CSI at the end goes to the end",
+          "input": {
+            "text": "a\u001b[31"
+          },
+          "expect": {
+            "text": "a"
+          }
+        },
+        {
+          "name": "an unfinished CSI stops at a line feed",
+          "input": {
+            "text": "a\u001b[31\nb"
+          },
+          "expect": {
+            "text": "a\nb"
+          }
+        },
+        {
+          "name": "an unfinished 8-bit CSI stops at a line feed",
+          "input": {
+            "text": "a31\n\tb"
+          },
+          "expect": {
+            "text": "a\n\tb"
+          }
+        },
+        {
+          "name": "a tab ends a CSI and is kept",
+          "input": {
+            "text": "a\u001b[31\tb"
+          },
+          "expect": {
+            "text": "a\tb"
+          }
+        },
+        {
+          "name": "BEL ends a CSI and is removed",
+          "input": {
+            "text": "a\u001b[3\u0007b"
+          },
+          "expect": {
+            "text": "ab"
+          }
+        },
+        {
+          "name": "U+001F ends a CSI and is removed",
+          "input": {
+            "text": "a\u001b[3\u001fb"
+          },
+          "expect": {
+            "text": "ab"
+          }
+        },
+        {
+          "name": "DEL ends a CSI and is removed",
+          "input": {
+            "text": "a\u001b[3b"
+          },
+          "expect": {
+            "text": "ab"
+          }
+        },
+        {
+          "name": "a character above U+007E ends a CSI and is kept",
+          "input": {
+            "text": "a\u001b[3éb"
+          },
+          "expect": {
+            "text": "aéb"
+          }
+        },
+        {
+          "name": "an escape ends a CSI and starts its own",
+          "input": {
+            "text": "a\u001b[3\u001b[1mb"
+          },
+          "expect": {
+            "text": "ab"
+          }
+        },
+        {
+          "name": "an OSC title ended by BEL goes",
+          "input": {
+            "text": "no \u001b]0;pwned\u0007x."
+          },
+          "expect": {
+            "text": "no x."
+          }
+        },
+        {
+          "name": "an OSC title ended by ESC backslash goes",
+          "input": {
+            "text": "a\u001b]0;t\u001b\\b"
+          },
+          "expect": {
+            "text": "ab"
+          }
+        },
+        {
+          "name": "an OSC ended by the 8-bit ST goes",
+          "input": {
+            "text": "a\u001b]2;pwnedb"
+          },
+          "expect": {
+            "text": "ab"
+          }
+        },
+        {
+          "name": "an OSC 52 clipboard write goes",
+          "input": {
+            "text": "a\u001b]52;c;cm0gLXJmIH4=\u0007b"
+          },
+          "expect": {
+            "text": "ab"
+          }
+        },
+        {
+          "name": "an OSC 8 hyperlink goes and its text stays",
+          "input": {
+            "text": "\u001b]8;;https://x.test\u001b\\link\u001b]8;;\u001b\\"
+          },
+          "expect": {
+            "text": "link"
+          }
+        },
+        {
+          "name": "an 8-bit OSC ended by BEL goes",
+          "input": {
+            "text": "a52;c;eA==\u0007b"
+          },
+          "expect": {
+            "text": "ab"
+          }
+        },
+        {
+          "name": "an 8-bit OSC ended by the 8-bit ST goes",
+          "input": {
+            "text": "a0;pwnedb"
+          },
+          "expect": {
+            "text": "ab"
+          }
+        },
+        {
+          "name": "an unfinished OSC at the end goes to the end",
+          "input": {
+            "text": "a\u001b]0;title"
+          },
+          "expect": {
+            "text": "a"
+          }
+        },
+        {
+          "name": "an unfinished OSC stops at a line feed",
+          "input": {
+            "text": "a\u001b]0;title\nb"
+          },
+          "expect": {
+            "text": "a\nb"
+          }
+        },
+        {
+          "name": "an unfinished 8-bit OSC stops at a line feed",
+          "input": {
+            "text": "atitle\nb\u0007c"
+          },
+          "expect": {
+            "text": "a\nbc"
+          }
+        },
+        {
+          "name": "a tab does not end an OSC",
+          "input": {
+            "text": "a\u001b]0;x\ty\u0007b"
+          },
+          "expect": {
+            "text": "ab"
+          }
+        },
+        {
+          "name": "an escape inside an OSC ends it and starts its own",
+          "input": {
+            "text": "a\u001b]0;t\u001b[31mb"
+          },
+          "expect": {
+            "text": "ab"
+          }
+        },
+        {
+          "name": "a 7-bit DCS string goes",
+          "input": {
+            "text": "a\u001bPq#0;2;0;0;0\u001b\\b"
+          },
+          "expect": {
+            "text": "ab"
+          }
+        },
+        {
+          "name": "7-bit APC, PM and SOS strings go",
+          "input": {
+            "text": "a\u001b_x\u001b\\b\u001b^y\u001b\\c\u001bXz\u001b\\d"
+          },
+          "expect": {
+            "text": "abcd"
+          }
+        },
+        {
+          "name": "8-bit DCS and APC strings go",
+          "input": {
+            "text": "axbyc"
+          },
+          "expect": {
+            "text": "abc"
+          }
+        },
+        {
+          "name": "8-bit SOS and PM strings go",
+          "input": {
+            "text": "axbyc"
+          },
+          "expect": {
+            "text": "abc"
+          }
+        },
+        {
+          "name": "an escape before a line feed goes alone",
+          "input": {
+            "text": "line1 \u001b\nline2"
+          },
+          "expect": {
+            "text": "line1 \nline2"
+          }
+        },
+        {
+          "name": "an escape before a tab goes alone",
+          "input": {
+            "text": "a\u001b\tb"
+          },
+          "expect": {
+            "text": "a\tb"
+          }
+        },
+        {
+          "name": "an escape before an escape goes alone",
+          "input": {
+            "text": "a\u001b\u001b[31mb"
+          },
+          "expect": {
+            "text": "ab"
+          }
+        },
+        {
+          "name": "an escape before an 8-bit CSI goes alone",
+          "input": {
+            "text": "a\u001b31mb"
+          },
+          "expect": {
+            "text": "ab"
+          }
+        },
+        {
+          "name": "an escape before BEL goes alone",
+          "input": {
+            "text": "a\u001b\u0007b"
+          },
+          "expect": {
+            "text": "ab"
+          }
+        },
+        {
+          "name": "an escape before DEL goes alone",
+          "input": {
+            "text": "a\u001bb"
+          },
+          "expect": {
+            "text": "ab"
+          }
+        },
+        {
+          "name": "an escape before a character above U+007E goes alone",
+          "input": {
+            "text": "a\u001béb"
+          },
+          "expect": {
+            "text": "aéb"
+          }
+        },
+        {
+          "name": "a lone escape at the end goes",
+          "input": {
+            "text": "a\u001b"
+          },
+          "expect": {
+            "text": "a"
+          }
+        },
+        {
+          "name": "two-character escapes go whole",
+          "input": {
+            "text": "a\u001bcb\u001b7c\u001b8d\u001b=e"
+          },
+          "expect": {
+            "text": "abcde"
+          }
+        },
+        {
+          "name": "escapes with intermediates go whole",
+          "input": {
+            "text": "a\u001b(Bb\u001b#8c\u001b Fd"
+          },
+          "expect": {
+            "text": "abcd"
+          }
+        },
+        {
+          "name": "an escape with an intermediate and no final stops at a line feed",
+          "input": {
+            "text": "a\u001b(\nb"
+          },
+          "expect": {
+            "text": "a\nb"
+          }
+        },
+        {
+          "name": "an escape with an intermediate at the end goes",
+          "input": {
+            "text": "a\u001b("
+          },
+          "expect": {
+            "text": "a"
+          }
+        },
+        {
+          "name": "a character above U+007E is not a final and is kept",
+          "input": {
+            "text": "a\u001b(éb"
+          },
+          "expect": {
+            "text": "aéb"
+          }
+        },
+        {
+          "name": "other C1 controls go",
+          "input": {
+            "text": "abcd"
+          },
+          "expect": {
+            "text": "abcd"
+          }
+        },
+        {
+          "name": "C0 controls, CR and DEL go",
+          "input": {
+            "text": "a\u0000b\bc\u000bd\ref"
+          },
+          "expect": {
+            "text": "abcdef"
+          }
+        },
+        {
+          "name": "tabs and line feeds stay",
+          "input": {
+            "text": "a\tb\nc"
+          },
+          "expect": {
+            "text": "a\tb\nc"
+          }
+        },
+        {
+          "name": "a CR before a line feed goes",
+          "input": {
+            "text": "a\r\nb"
+          },
+          "expect": {
+            "text": "a\nb"
+          }
+        },
+        {
+          "name": "bidi overrides, embeddings and isolates go",
+          "input": {
+            "text": "a‮b⁦c⁩d‪e‫f⁧g⁨h"
+          },
+          "expect": {
+            "text": "abcdefgh"
+          }
+        },
+        {
+          "name": "bidi marks ALM, LRM and RLM go",
+          "input": {
+            "text": "a؜b‎c‏d"
+          },
+          "expect": {
+            "text": "abcd"
+          }
+        },
+        {
+          "name": "zero-width characters stay",
+          "input": {
+            "text": "a​b‌c‍d⁠e﻿f"
+          },
+          "expect": {
+            "text": "a​b‌c‍d⁠e﻿f"
+          }
+        },
+        {
+          "name": "line and paragraph separators stay",
+          "input": {
+            "text": "a b c"
+          },
+          "expect": {
+            "text": "a b c"
+          }
+        },
+        {
+          "name": "tag characters stay",
+          "input": {
+            "text": "a󠁁󠁿b"
+          },
+          "expect": {
+            "text": "a󠁁󠁿b"
+          }
+        }
+      ]
+    },
+    "safe_line": {
+      "description": "`safeLine` / `safe_line`: `safe`, then line feeds and tabs shown as `\\n` and `\\t`.",
+      "cases": [
+        {
+          "name": "plain text stays",
+          "input": {
+            "text": "one line"
+          },
+          "expect": {
+            "text": "one line"
+          }
+        },
+        {
+          "name": "line feeds and tabs show escaped",
+          "input": {
+            "text": "a\nb\tc"
+          },
+          "expect": {
+            "text": "a\\nb\\tc"
+          }
+        },
+        {
+          "name": "controls go and line feeds and tabs show escaped",
+          "input": {
+            "text": "a\nb\tc\u001b[1m"
+          },
+          "expect": {
+            "text": "a\\nb\\tc"
+          }
+        },
+        {
+          "name": "an unfinished CSI keeps the line feed it stops at",
+          "input": {
+            "text": "a\u001b[31\nb"
+          },
+          "expect": {
+            "text": "a\\nb"
+          }
+        },
+        {
+          "name": "an unfinished 8-bit CSI keeps the tab it stops at",
+          "input": {
+            "text": "a31\tb"
+          },
+          "expect": {
+            "text": "a\\tb"
+          }
+        },
+        {
+          "name": "an unfinished OSC keeps the line feed it stops at",
+          "input": {
+            "text": "a\u001b]0;t\nb"
+          },
+          "expect": {
+            "text": "a\\nb"
+          }
+        },
+        {
+          "name": "an escape before a line feed or tab goes alone",
+          "input": {
+            "text": "a\u001b\nb\u001b\tc"
+          },
+          "expect": {
+            "text": "a\\nb\\tc"
+          }
+        },
+        {
+          "name": "a CR goes",
+          "input": {
+            "text": "a\r\nb"
+          },
+          "expect": {
+            "text": "a\\nb"
+          }
+        },
+        {
+          "name": "a backslash stays",
+          "input": {
+            "text": "a\\nb"
+          },
+          "expect": {
+            "text": "a\\nb"
+          }
+        },
+        {
+          "name": "bidi controls go",
+          "input": {
+            "text": "a‮b"
+          },
+          "expect": {
+            "text": "ab"
+          }
+        }
+      ]
+    },
+    "render_error": {
+      "description": "`renderError` / `render_error`: the line printed for an error, with an optional tool name. Each part is made safe by itself. A name that is empty once made safe is left out.",
+      "cases": [
+        {
+          "name": "the name comes first",
+          "input": {
+            "message": "bad thing",
+            "name": "tooly"
+          },
+          "expect": {
+            "line": "tooly: bad thing\n"
+          }
+        },
+        {
+          "name": "no name",
+          "input": {
+            "message": "bad thing"
+          },
+          "expect": {
+            "line": "bad thing\n"
+          }
+        },
+        {
+          "name": "an empty name is left out",
+          "input": {
+            "message": "bad thing",
+            "name": ""
+          },
+          "expect": {
+            "line": "bad thing\n"
+          }
+        },
+        {
+          "name": "controls go, tabs and line feeds stay",
+          "input": {
+            "message": "a\u001b[2Jb31mc\td\ne",
+            "name": "tooly"
+          },
+          "expect": {
+            "line": "tooly: abc\td\ne\n"
+          }
+        },
+        {
+          "name": "an unfinished OSC in the message keeps the line end",
+          "input": {
+            "message": "bad\u001b]0;pwned",
+            "name": "tooly"
+          },
+          "expect": {
+            "line": "tooly: bad\n"
+          }
+        },
+        {
+          "name": "a lone escape at the end of the message",
+          "input": {
+            "message": "bad\u001b",
+            "name": "tooly"
+          },
+          "expect": {
+            "line": "tooly: bad\n"
+          }
+        },
+        {
+          "name": "an unfinished 8-bit CSI in the message",
+          "input": {
+            "message": "bad31",
+            "name": "tooly"
+          },
+          "expect": {
+            "line": "tooly: bad\n"
+          }
+        },
+        {
+          "name": "an unfinished OSC with no name",
+          "input": {
+            "message": "bad\u001b]0;pwned"
+          },
+          "expect": {
+            "line": "bad\n"
+          }
+        },
+        {
+          "name": "an unfinished OSC in the name takes nothing from the message",
+          "input": {
+            "message": "bad",
+            "name": "tool"
+          },
+          "expect": {
+            "line": "to: bad\n"
+          }
+        },
+        {
+          "name": "bidi controls go from the message",
+          "input": {
+            "message": "file ‮txt.exe",
+            "name": "tooly"
+          },
+          "expect": {
+            "line": "tooly: file txt.exe\n"
+          }
+        },
+        {
+          "name": "a name of controls alone is left out",
+          "input": {
+            "message": "boom",
+            "name": "\u001b[31m"
+          },
+          "expect": {
+            "line": "boom\n"
+          }
+        }
+      ]
+    },
+    "render_failure": {
+      "description": "`renderFailure` / `Failure::render`: the line printed for a failure of `kind` with `message` and an optional `hint`, with an optional tool name. A name or hint that is empty once made safe is left out.",
+      "cases": [
+        {
+          "name": "the message, then the hint",
+          "input": {
+            "kind": "network",
+            "message": "network happened.",
+            "hint": "Check your network.",
+            "name": "tooly"
+          },
+          "expect": {
+            "line": "tooly: network happened. Check your network.\n"
+          }
+        },
+        {
+          "name": "no hint",
+          "input": {
+            "kind": "exit",
+            "message": "exit happened."
+          },
+          "expect": {
+            "line": "exit happened.\n"
+          }
+        },
+        {
+          "name": "an empty hint is left out",
+          "input": {
+            "kind": "exit",
+            "message": "exit happened.",
+            "hint": "",
+            "name": "tooly"
+          },
+          "expect": {
+            "line": "tooly: exit happened.\n"
+          }
+        },
+        {
+          "name": "an empty name is left out",
+          "input": {
+            "kind": "exit",
+            "message": "exit happened.",
+            "hint": "Try again.",
+            "name": ""
+          },
+          "expect": {
+            "line": "exit happened. Try again.\n"
+          }
+        },
+        {
+          "name": "controls go from the message and the hint",
+          "input": {
+            "kind": "not-found",
+            "message": "no \u001b]0;pwned\u0007x.",
+            "hint": "Check 2Jit.",
+            "name": "tooly"
+          },
+          "expect": {
+            "line": "tooly: no x. Check it.\n"
+          }
+        },
+        {
+          "name": "an unfinished OSC in the message takes nothing from the hint",
+          "input": {
+            "kind": "not-found",
+            "message": "bad\u001b]0;pwned",
+            "hint": "Check it.",
+            "name": "tooly"
+          },
+          "expect": {
+            "line": "tooly: bad Check it.\n"
+          }
+        },
+        {
+          "name": "a lone escape in the message takes nothing from the hint",
+          "input": {
+            "kind": "not-found",
+            "message": "bad\u001b",
+            "hint": "Check it."
+          },
+          "expect": {
+            "line": "bad Check it.\n"
+          }
+        },
+        {
+          "name": "an unfinished 8-bit CSI in the message takes nothing from the hint",
+          "input": {
+            "kind": "not-found",
+            "message": "bad31",
+            "hint": "Check it.",
+            "name": "tooly"
+          },
+          "expect": {
+            "line": "tooly: bad Check it.\n"
+          }
+        },
+        {
+          "name": "an unfinished OSC in the hint keeps the line end",
+          "input": {
+            "kind": "not-found",
+            "message": "bad",
+            "hint": "Check\u001b]0;x",
+            "name": "tooly"
+          },
+          "expect": {
+            "line": "tooly: bad Check\n"
+          }
+        },
+        {
+          "name": "an unfinished OSC in the name takes nothing from the message",
+          "input": {
+            "kind": "not-found",
+            "message": "bad",
+            "hint": "Check it.",
+            "name": "tool"
+          },
+          "expect": {
+            "line": "to: bad Check it.\n"
+          }
+        },
+        {
+          "name": "a name of controls alone is left out",
+          "input": {
+            "kind": "not-found",
+            "message": "boom",
+            "hint": "Check it.",
+            "name": "\u001b]0;t\u0007‮"
+          },
+          "expect": {
+            "line": "boom Check it.\n"
+          }
+        },
+        {
+          "name": "a hint of controls alone is left out",
+          "input": {
+            "kind": "not-found",
+            "message": "boom",
+            "hint": "\u001b[31m",
+            "name": "tool"
+          },
+          "expect": {
+            "line": "tool: boom\n"
+          }
+        }
+      ]
+    },
+    "error_document": {
+      "description": "`errorDocument` / `ErrorDocument::new`, written as two-space JSON (`JSON.stringify(doc, null, 2)` / `to_json`) without a trailing newline.",
+      "cases": [
+        {
+          "name": "a failure with a hint",
+          "input": {
+            "code": "not-installed",
+            "message": "gh is missing.",
+            "exit": 22,
+            "hint": "Install it.\n"
+          },
+          "expect": {
+            "json": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"error\",\n  \"code\": \"not-installed\",\n  \"message\": \"gh is missing.\",\n  \"exit\": 22,\n  \"hint\": \"Install it.\"\n}"
+          }
+        },
+        {
+          "name": "no hint",
+          "input": {
+            "code": "error",
+            "message": "boom",
+            "exit": 1
+          },
+          "expect": {
+            "json": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"error\",\n  \"code\": \"error\",\n  \"message\": \"boom\",\n  \"exit\": 1\n}"
+          }
+        },
+        {
+          "name": "an empty hint is left out",
+          "input": {
+            "code": "error",
+            "message": "boom",
+            "exit": 1,
+            "hint": ""
+          },
+          "expect": {
+            "json": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"error\",\n  \"code\": \"error\",\n  \"message\": \"boom\",\n  \"exit\": 1\n}"
+          }
+        },
+        {
+          "name": "a blank hint is left out",
+          "input": {
+            "code": "error",
+            "message": "boom",
+            "exit": 1,
+            "hint": "  \n"
+          },
+          "expect": {
+            "json": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"error\",\n  \"code\": \"error\",\n  \"message\": \"boom\",\n  \"exit\": 1\n}"
+          }
+        },
+        {
+          "name": "a hint is trimmed",
+          "input": {
+            "code": "usage",
+            "message": "unknown flag --x",
+            "exit": 2,
+            "hint": " \tRun tooly --help.\n "
+          },
+          "expect": {
+            "json": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"error\",\n  \"code\": \"usage\",\n  \"message\": \"unknown flag --x\",\n  \"exit\": 2,\n  \"hint\": \"Run tooly --help.\"\n}"
+          }
+        },
+        {
+          "name": "U+FEFF is trimmed from a hint",
+          "input": {
+            "code": "error",
+            "message": "boom",
+            "exit": 1,
+            "hint": "﻿Check it.﻿"
+          },
+          "expect": {
+            "json": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"error\",\n  \"code\": \"error\",\n  \"message\": \"boom\",\n  \"exit\": 1,\n  \"hint\": \"Check it.\"\n}"
+          }
+        },
+        {
+          "name": "a hint of U+FEFF only is left out",
+          "input": {
+            "code": "error",
+            "message": "boom",
+            "exit": 1,
+            "hint": "﻿"
+          },
+          "expect": {
+            "json": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"error\",\n  \"code\": \"error\",\n  \"message\": \"boom\",\n  \"exit\": 1\n}"
+          }
+        },
+        {
+          "name": "controls go from the message and the hint",
+          "input": {
+            "code": "e",
+            "message": "a2Jb",
+            "exit": 1,
+            "hint": "c\u001b[1md"
+          },
+          "expect": {
+            "json": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"error\",\n  \"code\": \"e\",\n  \"message\": \"ab\",\n  \"exit\": 1,\n  \"hint\": \"cd\"\n}"
+          }
+        },
+        {
+          "name": "a hint that is only controls is left out",
+          "input": {
+            "code": "e",
+            "message": "boom",
+            "exit": 1,
+            "hint": "\u001b[1m"
+          },
+          "expect": {
+            "json": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"error\",\n  \"code\": \"e\",\n  \"message\": \"boom\",\n  \"exit\": 1\n}"
+          }
+        },
+        {
+          "name": "line feeds and tabs stay in the message",
+          "input": {
+            "code": "error",
+            "message": "line one\nline\ttwo",
+            "exit": 1
+          },
+          "expect": {
+            "json": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"error\",\n  \"code\": \"error\",\n  \"message\": \"line one\\nline\\ttwo\",\n  \"exit\": 1\n}"
+          }
+        },
+        {
+          "name": "quotes and backslashes are escaped by JSON",
+          "input": {
+            "code": "error",
+            "message": "say \"hi\" \\ now",
+            "exit": 1
+          },
+          "expect": {
+            "json": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"error\",\n  \"code\": \"error\",\n  \"message\": \"say \\\"hi\\\" \\\\ now\",\n  \"exit\": 1\n}"
+          }
+        },
+        {
+          "name": "non-ASCII text stays and bidi controls go",
+          "input": {
+            "code": "error",
+            "message": "café ‮exe.txt",
+            "exit": 1
+          },
+          "expect": {
+            "json": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"error\",\n  \"code\": \"error\",\n  \"message\": \"café exe.txt\",\n  \"exit\": 1\n}"
+          }
+        },
+        {
+          "name": "a tool's own exit code",
+          "input": {
+            "code": "nothing-to-do",
+            "message": "nothing to do",
+            "exit": 10
+          },
+          "expect": {
+            "json": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"error\",\n  \"code\": \"nothing-to-do\",\n  \"message\": \"nothing to do\",\n  \"exit\": 10\n}"
+          }
+        }
+      ]
+    },
+    "reveal": {
+      "description": "`reveal`: every C0, DEL, C1, bidirectional, zero-width, invisible format or filler, line or paragraph separator and tag character shown as `\\u{XXXX}`, its code point in uppercase hex, at least four digits. Line feeds and tabs stay. Nothing is removed.",
+      "cases": [
+        {
+          "name": "plain ASCII stays",
+          "input": {
+            "text": "hello, world"
+          },
+          "expect": {
+            "text": "hello, world"
+          }
+        },
+        {
+          "name": "an empty text",
+          "input": {
+            "text": ""
+          },
+          "expect": {
+            "text": ""
+          }
+        },
+        {
+          "name": "plain Unicode stays: accents, CJK, a flag and a heart",
+          "input": {
+            "text": "héllo wörld 日本語 🇯🇵 ❤️"
+          },
+          "expect": {
+            "text": "héllo wörld 日本語 🇯🇵 ❤️"
+          }
+        },
+        {
+          "name": "a backslash stays as it is",
+          "input": {
+            "text": "C:\\path\\u{0041}"
+          },
+          "expect": {
+            "text": "C:\\path\\u{0041}"
+          }
+        },
+        {
+          "name": "a CSI color shows its escape and keeps the rest",
+          "input": {
+            "text": "\u001b[1;31mred\u001b[0m"
+          },
+          "expect": {
+            "text": "\\u{001B}[1;31mred\\u{001B}[0m"
+          }
+        },
+        {
+          "name": "an OSC title shows its escape and BEL",
+          "input": {
+            "text": "no \u001b]0;pwned\u0007x."
+          },
+          "expect": {
+            "text": "no \\u{001B}]0;pwned\\u{0007}x."
+          }
+        },
+        {
+          "name": "an OSC ended by ESC backslash",
+          "input": {
+            "text": "a\u001b]0;t\u001b\\b"
+          },
+          "expect": {
+            "text": "a\\u{001B}]0;t\\u{001B}\\b"
+          }
+        },
+        {
+          "name": "an 8-bit CSI and an 8-bit OSC",
+          "input": {
+            "text": "a31mb0;tc"
+          },
+          "expect": {
+            "text": "a\\u{009B}31mb\\u{009D}0;t\\u{009C}c"
+          }
+        },
+        {
+          "name": "NUL, BEL, backspace, VT, FF and U+001F",
+          "input": {
+            "text": "a\u0000b\u0007c\bd\u000be\ff\u001fg"
+          },
+          "expect": {
+            "text": "a\\u{0000}b\\u{0007}c\\u{0008}d\\u{000B}e\\u{000C}f\\u{001F}g"
+          }
+        },
+        {
+          "name": "a carriage return",
+          "input": {
+            "text": "a\rb"
+          },
+          "expect": {
+            "text": "a\\u{000D}b"
+          }
+        },
+        {
+          "name": "a line feed and a tab",
+          "input": {
+            "text": "a\nb\tc"
+          },
+          "expect": {
+            "text": "a\nb\tc"
+          }
+        },
+        {
+          "name": "CR LF",
+          "input": {
+            "text": "a\r\nb"
+          },
+          "expect": {
+            "text": "a\\u{000D}\nb"
+          }
+        },
+        {
+          "name": "DEL",
+          "input": {
+            "text": "ab"
+          },
+          "expect": {
+            "text": "a\\u{007F}b"
+          }
+        },
+        {
+          "name": "C1 controls at both ends of the range",
+          "input": {
+            "text": "abcd"
+          },
+          "expect": {
+            "text": "a\\u{0080}b\\u{0085}c\\u{009F}d"
+          }
+        },
+        {
+          "name": "U+00A0 is not a control and stays",
+          "input": {
+            "text": "a b"
+          },
+          "expect": {
+            "text": "a b"
+          }
+        },
+        {
+          "name": "bidi marks ALM, LRM and RLM",
+          "input": {
+            "text": "a؜b‎c‏d"
+          },
+          "expect": {
+            "text": "a\\u{061C}b\\u{200E}c\\u{200F}d"
+          }
+        },
+        {
+          "name": "bidi embeddings and overrides",
+          "input": {
+            "text": "a‪b‫c‬d‭e‮f"
+          },
+          "expect": {
+            "text": "a\\u{202A}b\\u{202B}c\\u{202C}d\\u{202D}e\\u{202E}f"
+          }
+        },
+        {
+          "name": "bidi isolates",
+          "input": {
+            "text": "a⁦b⁧c⁨d⁩e"
+          },
+          "expect": {
+            "text": "a\\u{2066}b\\u{2067}c\\u{2068}d\\u{2069}e"
+          }
+        },
+        {
+          "name": "a Trojan Source line",
+          "input": {
+            "text": "/* ‮ } ⁦if (isAdmin)⁩ ⁦ begin admins only */"
+          },
+          "expect": {
+            "text": "/* \\u{202E} } \\u{2066}if (isAdmin)\\u{2069} \\u{2066} begin admins only */"
+          }
+        },
+        {
+          "name": "zero-width space, non-joiner and joiner",
+          "input": {
+            "text": "a​b‌c‍d"
+          },
+          "expect": {
+            "text": "a\\u{200B}b\\u{200C}c\\u{200D}d"
+          }
+        },
+        {
+          "name": "word joiner and byte order mark",
+          "input": {
+            "text": "﻿a⁠b"
+          },
+          "expect": {
+            "text": "\\u{FEFF}a\\u{2060}b"
+          }
+        },
+        {
+          "name": "line and paragraph separators",
+          "input": {
+            "text": "a b c"
+          },
+          "expect": {
+            "text": "a\\u{2028}b\\u{2029}c"
+          }
+        },
+        {
+          "name": "tag characters at both ends of the range",
+          "input": {
+            "text": "a󠀀b󠁁c󠁿d"
+          },
+          "expect": {
+            "text": "a\\u{E0000}b\\u{E0041}c\\u{E007F}d"
+          }
+        },
+        {
+          "name": "a character just past the tag range stays",
+          "input": {
+            "text": "a󠂀b"
+          },
+          "expect": {
+            "text": "a󠂀b"
+          }
+        },
+        {
+          "name": "an emoji joined by U+200D shows its parts",
+          "input": {
+            "text": "👨‍👩‍👧"
+          },
+          "expect": {
+            "text": "👨\\u{200D}👩\\u{200D}👧"
+          }
+        },
+        {
+          "name": "a subdivision flag shows its tag characters",
+          "input": {
+            "text": "🏴󠁧󠁢󠁥󠁮󠁧󠁿"
+          },
+          "expect": {
+            "text": "🏴\\u{E0067}\\u{E0062}\\u{E0065}\\u{E006E}\\u{E0067}\\u{E007F}"
+          }
+        },
+        {
+          "name": "characters next to the listed ones stay",
+          "input": {
+            "text": "a b‧c d⁥e⁪f؛g"
+          },
+          "expect": {
+            "text": "a b‧c d⁥e⁪f؛g"
+          }
+        },
+        {
+          "name": "invisible format and filler characters",
+          "input": {
+            "text": "a­b᠎c⁡d⁢e⁣f⁤gᅟhᅠiㅤjﾠk￹l￺m￻n"
+          },
+          "expect": {
+            "text": "a\\u{00AD}b\\u{180E}c\\u{2061}d\\u{2062}e\\u{2063}f\\u{2064}g\\u{115F}h\\u{1160}i\\u{3164}j\\u{FFA0}k\\u{FFF9}l\\u{FFFA}m\\u{FFFB}n"
+          }
+        },
+        {
+          "name": "a soft hyphen inside a word",
+          "input": {
+            "text": "pass­word"
+          },
+          "expect": {
+            "text": "pass\\u{00AD}word"
+          }
+        },
+        {
+          "name": "variation selectors stay, so emoji still render",
+          "input": {
+            "text": "❤️ 👍︎ 辻󠄀"
+          },
+          "expect": {
+            "text": "❤️ 👍︎ 辻󠄀"
+          }
+        },
+        {
+          "name": "characters next to the invisible format and filler characters stay",
+          "input": {
+            "text": "a¬b®c᠍d᠏e⁥fㅥgﾡh￸i￼j"
+          },
+          "expect": {
+            "text": "a¬b®c᠍d᠏e⁥fㅥgﾡh￸i￼j"
+          }
+        }
+      ]
+    },
+    "reveal_line": {
+      "description": "`revealLine` / `reveal_line`: `reveal`, with line feed, tab and carriage return shown as `\\n`, `\\t` and `\\r`.",
+      "cases": [
+        {
+          "name": "plain ASCII stays",
+          "input": {
+            "text": "hello, world"
+          },
+          "expect": {
+            "text": "hello, world"
+          }
+        },
+        {
+          "name": "an empty text",
+          "input": {
+            "text": ""
+          },
+          "expect": {
+            "text": ""
+          }
+        },
+        {
+          "name": "plain Unicode stays: accents, CJK, a flag and a heart",
+          "input": {
+            "text": "héllo wörld 日本語 🇯🇵 ❤️"
+          },
+          "expect": {
+            "text": "héllo wörld 日本語 🇯🇵 ❤️"
+          }
+        },
+        {
+          "name": "a backslash stays as it is",
+          "input": {
+            "text": "C:\\path\\u{0041}"
+          },
+          "expect": {
+            "text": "C:\\path\\u{0041}"
+          }
+        },
+        {
+          "name": "a CSI color shows its escape and keeps the rest",
+          "input": {
+            "text": "\u001b[1;31mred\u001b[0m"
+          },
+          "expect": {
+            "text": "\\u{001B}[1;31mred\\u{001B}[0m"
+          }
+        },
+        {
+          "name": "an OSC title shows its escape and BEL",
+          "input": {
+            "text": "no \u001b]0;pwned\u0007x."
+          },
+          "expect": {
+            "text": "no \\u{001B}]0;pwned\\u{0007}x."
+          }
+        },
+        {
+          "name": "an OSC ended by ESC backslash",
+          "input": {
+            "text": "a\u001b]0;t\u001b\\b"
+          },
+          "expect": {
+            "text": "a\\u{001B}]0;t\\u{001B}\\b"
+          }
+        },
+        {
+          "name": "an 8-bit CSI and an 8-bit OSC",
+          "input": {
+            "text": "a31mb0;tc"
+          },
+          "expect": {
+            "text": "a\\u{009B}31mb\\u{009D}0;t\\u{009C}c"
+          }
+        },
+        {
+          "name": "NUL, BEL, backspace, VT, FF and U+001F",
+          "input": {
+            "text": "a\u0000b\u0007c\bd\u000be\ff\u001fg"
+          },
+          "expect": {
+            "text": "a\\u{0000}b\\u{0007}c\\u{0008}d\\u{000B}e\\u{000C}f\\u{001F}g"
+          }
+        },
+        {
+          "name": "a carriage return",
+          "input": {
+            "text": "a\rb"
+          },
+          "expect": {
+            "text": "a\\rb"
+          }
+        },
+        {
+          "name": "a line feed and a tab",
+          "input": {
+            "text": "a\nb\tc"
+          },
+          "expect": {
+            "text": "a\\nb\\tc"
+          }
+        },
+        {
+          "name": "CR LF",
+          "input": {
+            "text": "a\r\nb"
+          },
+          "expect": {
+            "text": "a\\r\\nb"
+          }
+        },
+        {
+          "name": "DEL",
+          "input": {
+            "text": "ab"
+          },
+          "expect": {
+            "text": "a\\u{007F}b"
+          }
+        },
+        {
+          "name": "C1 controls at both ends of the range",
+          "input": {
+            "text": "abcd"
+          },
+          "expect": {
+            "text": "a\\u{0080}b\\u{0085}c\\u{009F}d"
+          }
+        },
+        {
+          "name": "U+00A0 is not a control and stays",
+          "input": {
+            "text": "a b"
+          },
+          "expect": {
+            "text": "a b"
+          }
+        },
+        {
+          "name": "bidi marks ALM, LRM and RLM",
+          "input": {
+            "text": "a؜b‎c‏d"
+          },
+          "expect": {
+            "text": "a\\u{061C}b\\u{200E}c\\u{200F}d"
+          }
+        },
+        {
+          "name": "bidi embeddings and overrides",
+          "input": {
+            "text": "a‪b‫c‬d‭e‮f"
+          },
+          "expect": {
+            "text": "a\\u{202A}b\\u{202B}c\\u{202C}d\\u{202D}e\\u{202E}f"
+          }
+        },
+        {
+          "name": "bidi isolates",
+          "input": {
+            "text": "a⁦b⁧c⁨d⁩e"
+          },
+          "expect": {
+            "text": "a\\u{2066}b\\u{2067}c\\u{2068}d\\u{2069}e"
+          }
+        },
+        {
+          "name": "a Trojan Source line",
+          "input": {
+            "text": "/* ‮ } ⁦if (isAdmin)⁩ ⁦ begin admins only */"
+          },
+          "expect": {
+            "text": "/* \\u{202E} } \\u{2066}if (isAdmin)\\u{2069} \\u{2066} begin admins only */"
+          }
+        },
+        {
+          "name": "zero-width space, non-joiner and joiner",
+          "input": {
+            "text": "a​b‌c‍d"
+          },
+          "expect": {
+            "text": "a\\u{200B}b\\u{200C}c\\u{200D}d"
+          }
+        },
+        {
+          "name": "word joiner and byte order mark",
+          "input": {
+            "text": "﻿a⁠b"
+          },
+          "expect": {
+            "text": "\\u{FEFF}a\\u{2060}b"
+          }
+        },
+        {
+          "name": "line and paragraph separators",
+          "input": {
+            "text": "a b c"
+          },
+          "expect": {
+            "text": "a\\u{2028}b\\u{2029}c"
+          }
+        },
+        {
+          "name": "tag characters at both ends of the range",
+          "input": {
+            "text": "a󠀀b󠁁c󠁿d"
+          },
+          "expect": {
+            "text": "a\\u{E0000}b\\u{E0041}c\\u{E007F}d"
+          }
+        },
+        {
+          "name": "a character just past the tag range stays",
+          "input": {
+            "text": "a󠂀b"
+          },
+          "expect": {
+            "text": "a󠂀b"
+          }
+        },
+        {
+          "name": "an emoji joined by U+200D shows its parts",
+          "input": {
+            "text": "👨‍👩‍👧"
+          },
+          "expect": {
+            "text": "👨\\u{200D}👩\\u{200D}👧"
+          }
+        },
+        {
+          "name": "a subdivision flag shows its tag characters",
+          "input": {
+            "text": "🏴󠁧󠁢󠁥󠁮󠁧󠁿"
+          },
+          "expect": {
+            "text": "🏴\\u{E0067}\\u{E0062}\\u{E0065}\\u{E006E}\\u{E0067}\\u{E007F}"
+          }
+        },
+        {
+          "name": "characters next to the listed ones stay",
+          "input": {
+            "text": "a b‧c d⁥e⁪f؛g"
+          },
+          "expect": {
+            "text": "a b‧c d⁥e⁪f؛g"
+          }
+        },
+        {
+          "name": "invisible format and filler characters",
+          "input": {
+            "text": "a­b᠎c⁡d⁢e⁣f⁤gᅟhᅠiㅤjﾠk￹l￺m￻n"
+          },
+          "expect": {
+            "text": "a\\u{00AD}b\\u{180E}c\\u{2061}d\\u{2062}e\\u{2063}f\\u{2064}g\\u{115F}h\\u{1160}i\\u{3164}j\\u{FFA0}k\\u{FFF9}l\\u{FFFA}m\\u{FFFB}n"
+          }
+        },
+        {
+          "name": "a soft hyphen inside a word",
+          "input": {
+            "text": "pass­word"
+          },
+          "expect": {
+            "text": "pass\\u{00AD}word"
+          }
+        },
+        {
+          "name": "variation selectors stay, so emoji still render",
+          "input": {
+            "text": "❤️ 👍︎ 辻󠄀"
+          },
+          "expect": {
+            "text": "❤️ 👍︎ 辻󠄀"
+          }
+        },
+        {
+          "name": "characters next to the invisible format and filler characters stay",
+          "input": {
+            "text": "a¬b®c᠍d᠏e⁥fㅥgﾡh￸i￼j"
+          },
+          "expect": {
+            "text": "a¬b®c᠍d᠏e⁥fㅥgﾡh￸i￼j"
+          }
+        },
+        {
+          "name": "an unfinished CSI before a line feed",
+          "input": {
+            "text": "a\u001b[31\nb"
+          },
+          "expect": {
+            "text": "a\\u{001B}[31\\nb"
+          }
+        },
+        {
+          "name": "several lines stay on one",
+          "input": {
+            "text": "one\ntwo\r\nthree\tfour"
+          },
+          "expect": {
+            "text": "one\\ntwo\\r\\nthree\\tfour"
+          }
+        }
+      ]
+    }
+  }
+}

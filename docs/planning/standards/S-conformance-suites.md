@@ -245,7 +245,7 @@ and points here.
 | agent-call           | TS, Rust `osdlc-agent-call` | moved: `conformance/agent-call/`, one file per section                              | TS        |
 | agent-observe        | TS, Rust `agent-observe`    | moved: `conformance/agent-observe/suite.json`                                       | TS        |
 | agent-router         | TS, Rust                    | moved: `conformance/agent-router/`, one file per section                            | TS        |
-| cli-tool             | TS, Rust `osdlc-cli-tool`   | `rust/osdlc-cli-tool/tests/fixtures/parity.json`                                    | TS        |
+| cli-tool             | TS, Rust `osdlc-cli-tool`   | moved: `conformance/cli-tool/suite.json`                                            | TS        |
 | code-host            | TS, Rust                    | `rust/code-host/tests/fixtures/parity.json`                                         | TS        |
 | color                | TS, Rust `srgb-color`       | `rust/srgb-color/tests/fixtures/parity.json`                                        | TS        |
 | command-seam         | TS, Rust                    | `rust/command-seam/tests/fixtures/parity.json`                                      | TS        |

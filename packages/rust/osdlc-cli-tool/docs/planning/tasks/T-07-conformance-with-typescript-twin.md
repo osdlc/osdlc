@@ -1,7 +1,7 @@
 ---
 id: T-07
 type: task
-state: open
+state: done
 created: 2026-11-28
 ---
 
@@ -25,4 +25,9 @@ catching up.
 
 ## Acceptance criteria
 
-- [ ] `pnpm run check:conformance` covers the family; the README lists the gaps.
+- [x] `pnpm run check:conformance` covers the family; the README lists the gaps.
+
+## Done
+
+The suite is in [`packages/conformance/cli-tool/`](../../../../../conformance/cli-tool/README.md).
+What it found and fixed is in the [CHANGELOG](../../../CHANGELOG.md)'s 0.25.0 entry.

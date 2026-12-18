@@ -26,6 +26,8 @@ import {
   helpWidth,
   MAX_WIDTH,
   wrapText,
+  reveal,
+  revealLine,
   defineCli,
   DOMAIN_EXIT_MAX,
   DOMAIN_EXIT_MIN,
@@ -377,6 +379,14 @@ test('re-exported helpers: close matches and per-OS directories', () => {
   expect(noHome).toThrow(expect.objectContaining({ code: 'MISSING_BASE_DIR' }))
   // The home they are built on, for a `~` that must mean the same one.
   expect(homeDir({ platform: 'linux', env: { HOME: '/home/ada' } })).toBe('/home/ada')
+})
+
+test('untrusted text shows its hidden characters', () => {
+  // Nothing is removed: each hidden character shows as \u{XXXX}.
+  expect(reveal('red \x1b[31mtext\x1b[0m\nnext line')).toBe(
+    'red \\u{001B}[31mtext\\u{001B}[0m\nnext line',
+  )
+  expect(revealLine('file\u202etxt.exe\tsize\r\n')).toBe('file\\u{202E}txt.exe\\tsize\\r\\n')
 })
 
 test('help text is wrapped when it is rendered', () => {
