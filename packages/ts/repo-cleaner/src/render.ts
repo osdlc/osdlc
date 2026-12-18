@@ -9,6 +9,7 @@
 
 import { ansiColors, paint, stripControls } from '@osdlc/ux'
 
+import { keyOf } from './approval.ts'
 import type { Preview } from './clean.ts'
 import type { Dropped, Receipt, Step } from './receipt.ts'
 import {
@@ -23,6 +24,7 @@ import {
   type Kind,
   type RepoSweep,
   type Row,
+  type RowId,
   type Sweep,
 } from './types.ts'
 import { formatBytes } from './size.ts'
@@ -580,10 +582,17 @@ function shownRow(id: string): string {
  * approved.
  */
 export function renderPreview(
-  p: Pick<Preview, 'steps' | 'dropped'> & Partial<Pick<Preview, 'unusedAllows'>>,
+  p: Pick<Preview, 'steps' | 'dropped'> & Partial<Pick<Preview, 'unusedAllows' | 'approval'>>,
   style: Style = PLAIN,
 ): string {
   const repos = [...new Set([...p.steps.map((s) => s.repo), ...p.dropped.map((d) => d.repo)])]
+  const agedLastCommit = new Map((p.approval?.aged ?? []).map((a) => [keyOf(a), a.lastCommit]))
+  const byAge = (repo: string, row: RowId): string[] => {
+    const at = agedLastCommit.get(keyOf({ repo, id: row }))
+    return at === undefined
+      ? []
+      : [`          ${style.muted(`picked by age: last commit ${stripControls(at)}`)}`]
+  }
   const blocks: string[] = []
   for (const repo of repos) {
     const lines = [style.strong(stripControls(repo))]
@@ -592,10 +601,12 @@ export function renderPreview(
       const color = wordStyle(style, verb === 'unlock' || verb === 'verify' ? 'review' : verb)
       lines.push(`  ${color(pad(verb, 6))}  ${shownRow(s.row)}`)
       lines.push(`          ${style.muted(stripControls(s.command))}`)
+      if (s.action === 'delete-branch') lines.push(...byAge(repo, s.row))
     }
     for (const d of p.dropped.filter((d) => d.repo === repo)) {
       lines.push(`  ${style.review(pad('skip', 6))}  ${shownRow(d.row)}`)
       lines.push(`          ${d.reason}: ${stripControls(d.detail)}`)
+      lines.push(...byAge(repo, d.row))
     }
     blocks.push(lines.join('\n'))
   }

@@ -274,18 +274,20 @@ interface Rechecked {
  * Re-sweep, then split the selection into rows to run and rows dropped: the
  * selected rows, or every row that could run, and the picked rows, less the
  * spared. A row no one picked or selected by name runs only while the
- * re-sweep judges it `delete`.
+ * re-sweep judges it `delete`, or `review` when it was picked by age.
  */
 function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Rechecked {
   const chosen = new Set([...(approval.select ?? []), ...approval.pick].map(keyOf))
   const mustDelete = (s: Resolved): boolean => !chosen.has(keyOf(s))
+  const aged = approval.aged ?? []
+  const byAge = new Set(aged.map(keyOf))
   const spared = new Set([...approval.spare, ...approval.spareMatched].map(keyOf))
   // By default every row that could run: a plan also holds the blocked and
   // structural rows, so a pick of one can be skipped with its reason.
   const base: Resolved[] =
     approval.select ??
     plan.repos.flatMap((r) => r.rows.filter(runnable).map((row) => ({ repo: r.root, id: row.id })))
-  const selected = uniq([...base, ...approval.pick]).filter((s) => !spared.has(keyOf(s)))
+  const selected = uniq([...base, ...approval.pick, ...aged]).filter((s) => !spared.has(keyOf(s)))
   const all = [...selected, ...approval.spare]
   const plannedRows = new Map(
     plan.repos.flatMap((r) => r.rows.map((row) => [keyOf({ repo: r.root, id: row.id }), row])),
@@ -366,7 +368,8 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
       drop(row.verdict === 'blocked' ? 'blocked' : 'keep', row.why)
       continue
     }
-    if (mustDelete(s) && row.verdict !== 'delete') {
+    const agedReview = byAge.has(keyOf(s)) && row.verdict === 'review'
+    if (mustDelete(s) && row.verdict !== 'delete' && !agedReview) {
       drop('needs-pick', `${row.verdict}: ${row.why}; pick it to run it`)
       continue
     }
@@ -1297,6 +1300,9 @@ export function run(preview: Preview, opts: RunOptions = {}): Receipt {
   const approval: ResolvedApproval = {
     select: null,
     pick: shown.filter((s) => named.has(keyOf(s))),
+    aged: (preview.approval.aged ?? []).filter(
+      (a) => shownKeys.has(keyOf(a)) && !named.has(keyOf(a)),
+    ),
     spare: preview.approval.spare,
     spareMatched: uniq([...preview.approval.spareMatched, ...unshown]),
     allow: preview.approval.allow.filter(

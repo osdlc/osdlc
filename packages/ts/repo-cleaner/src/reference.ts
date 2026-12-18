@@ -104,6 +104,12 @@ const CLEAN = `repo-cleaner clean [target...]
                           action (an open pull request), never runs otherwise. A
                           picked row still needs --allow for its risks. A blocked
                           row is skipped. Repeatable.
+  --pick-review-older-than <duration>
+                          Also run every review local branch whose last commit is
+                          older than this, measured from now: 12h, 30d, 6w (at
+                          most 100 years). Risks still need --allow, --spare
+                          leaves a row out, and --archive archives each first.
+                          Worktrees and remote branches are never picked by age.
   --spare <row|glob>      Leave this row, or every row the glob matches, alone. A
                           glob matches row names, and a remote branch's name
                           without its remote; * stays within a /, ** does not. A
@@ -181,7 +187,8 @@ const CONFLICTS = `Refused before anything is deleted (exit 2)
     --all with --remote=<name>
     the same row in --pick and --spare
     --allow <risk>=<row> for a spared row
-    -i with --pick, or with --plan -
+    -i with --pick or --pick-review-older-than, or with --plan -
+    --pick-review-older-than with a scope that has no local branches
     a picked or spared row of a kind the scope leaves out
     a picked or spared row that is not one of --branch's rows
     --branch with more than one target, or with a remote URL, or a default branch
@@ -200,6 +207,7 @@ Refused after the sweep, before deleting (exit 1)
     a picked, spared or allowed row the plan does not have
     a row name that matches rows in more than one repository
     a spared remote branch that moved since the plan, or that the re-check no longer finds
+    --pick-review-older-than with a plan that does not record commit dates
 
 A repository that cannot be read is an error row, and the rest are swept
     a remote it does not have, or several remotes and none of them the default

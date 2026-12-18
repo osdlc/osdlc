@@ -38,6 +38,12 @@ export const PlanRowSchema = z.object({
   action: z.enum(ACTIONS).nullable(),
   risks: z.array(z.enum(RISKS)),
   fingerprint: z.record(z.string(), z.unknown()),
+  /**
+   * A local branch's last commit date (ISO 8601), for a pick by age. Not part
+   * of the fingerprint: the sha already fixes it. Absent for other rows, and
+   * in a plan made before it was recorded.
+   */
+  lastCommit: z.string().optional(),
 })
 
 export type PlanRow = z.infer<typeof PlanRowSchema>
@@ -134,6 +140,7 @@ function planRows(rows: readonly Row[]): PlanRow[] {
     action: row.action,
     risks: row.risks,
     fingerprint: fingerprint(row),
+    ...(row.kind === 'branch' ? { lastCommit: row.evidence.lastCommit } : {}),
   }))
 }
 

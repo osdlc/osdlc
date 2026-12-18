@@ -366,6 +366,19 @@ carries a named risk, and is skipped until that risk is allowed; see
 [Pick and spare](#pick-and-spare) and [Rows, verdicts and
 risks](#rows-verdicts-and-risks).
 
+**"Delete the old branches I never came back to."**
+
+```console
+$ repo-cleaner clean --pick-review-older-than 30d --dry-run
+$ repo-cleaner clean --pick-review-older-than 30d --allow abandon-unmerged -y
+```
+
+Picks every `review` local branch whose last commit is more than 30 days old,
+as if each were named with `--pick`. Each still needs its risks allowed, and
+`--spare` leaves a row out. Add `--archive --allow discard-archived` to push
+the work to an archive branch before deleting it. See [Pick by
+age](#pick-by-age).
+
 **"Never touch these."**
 
 ```console
@@ -469,6 +482,7 @@ form. `--json` and `--output`, in any form, are refused with exit 2.
 | | `--provider <auto\|github\|gitlab\|none>` | Where pull requests come from. Default `auto`, by each remote's host. An explicit `github` or `gitlab` over remotes on different kinds of host is refused. |
 | | `--branch <name\|HEAD>` | One branch's rows: its worktree, local branch and remote branches. Never a default branch. |
 | which | `--pick <row>` | Also run this `review` row. Repeatable. |
+| | `--pick-review-older-than <duration>` | Also run every `review` local branch whose last commit is older than this: `12h`, `30d`, `6w`. |
 | | `--spare <row\|glob>` | Leave these rows alone. Repeatable. |
 | | `--allow <risk>[=<row>]` | Accept a risk, for every row or one. Repeatable. |
 | | `--archive` | Push unlanded work to an archive branch before deleting. |
@@ -627,6 +641,31 @@ the branch on the remote as a backup.
 - Sparing a worktree also spares its branch, which was only free to delete
   because the worktree was going.
 
+#### Pick by age
+
+**`--pick-review-older-than <duration>`** picks every `review` local branch
+whose last commit is older than the duration, so a long tail of old
+unfinished branches need not be named one by one. The duration is a whole
+number, 1 or more, and `h`, `d` or `w`: `12h`, `30d`, `6w`. It is at most 100
+years (`36500d`); a longer one is refused.
+
+- It picks local branches only. A worktree, a remote branch, and a `keep` or
+  `blocked` row are never picked by age; name them with `--pick`. A branch
+  with an open pull request, or one checked out in a worktree, is `keep`, so
+  a dirty worktree or one with a live process is never touched by it.
+- A picked row still needs `--allow` for its risks, usually
+  `abandon-unmerged`. The preview shows each one with its last commit.
+- `--spare` leaves a row out of the pick.
+- With `--archive`, the work of each picked row is pushed to an archive branch
+  before it is deleted.
+- With `--plan`, the last commit is read from the plan, which records it for
+  each local branch. The age is measured from when `clean` runs, not from when
+  the plan was made, as without `--plan`: `30d` means 30 days old now. The
+  preview shows what that picks and asks first. A plan made before it recorded
+  the date is refused; make a new one. A row spared or picked by name needs no
+  date.
+- A row picked by age runs only while the re-check still judges it `review`.
+
 ### Rows, verdicts and risks
 
 A **row** is one thing that could be deleted, named `<kind>:<name>`. A bare
@@ -697,7 +736,8 @@ anything is swept; a row named two ways (a bare name and its id), and an
 | `--all` with `--remote=<name>` | `--all` is the default remote; write `--local --remote=<name>` |
 | The same row in `--pick` and `--spare` | Asks for the row to be deleted and kept |
 | `--allow <risk>=<row>` for a spared row | Approves deleting something that will not be deleted |
-| `-i` with `--pick`, or with `--plan -`; `-i` without a terminal | The checklist chooses the rows, on the terminal |
+| `-i` with `--pick` or `--pick-review-older-than`, or with `--plan -`; `-i` without a terminal | The checklist chooses the rows, on the terminal |
+| `--pick-review-older-than` with a scope that has no local branches (`--worktrees`, `--remote`) | It picks local branches only |
 | A picked or spared row of a kind the scope leaves out | The row cannot be in the run |
 | A picked or spared row that is not one of `--branch`'s rows | The same |
 | `--branch` with more than one target, with a remote URL, or naming a default branch | `--branch` means one branch of one checkout, and a default branch is never a candidate |
@@ -724,7 +764,9 @@ Refused after the sweep, before deleting, with exit 1:
   only the repository it is in (a bare name can also be given as its full id,
   when the matches are of different kinds);
 - a spared remote branch that moved since the plan, or that the re-check no
-  longer finds.
+  longer finds;
+- `--pick-review-older-than` with a plan that does not record when its
+  branches were last committed to.
 
 Allowed, because nothing contradicts:
 
@@ -1422,7 +1464,8 @@ const receipt = run(preview)
 | --- | --- |
 | `sweep(targets, opts?)` | Resolve the targets and judge every row. Options as on the command line: `only`, `remotes` (a name, `''` for the default remote, `*` for every remote), `fetch`, `offline`, `fetchTimeoutMs` (default `DEFAULT_FETCH_TIMEOUT_MS`, three minutes), `against`, `provider`, `branch`, `mine`, `authors`, `sizes`, plus `sizeTimeoutMs`, `cwd`, `cacheDir`, `annotate`, `onProgress`, `onWarn`, and the injectable `git`, `gh`, `glab`, `du` runners and `probe` |
 | `plan(sweep)` | Every row, fingerprinted, with the sweep's options |
-| `check(plan, approval, opts?)` | Resolve `{ select, pick, spare, allow }` against the plan, sweep again, and return a `Preview`: the steps, the rows dropped and why, the allows no row needed, and `notes`, what the re-check judged without. Deletes nothing |
+| `check(plan, approval, opts?)` | Resolve `{ select, pick, spare, allow, pickReviewBefore }` against the plan, sweep again, and return a `Preview`: the steps, the rows dropped and why, the allows no row needed, and `notes`, what the re-check judged without. `pickReviewBefore`, a `Date`, picks every `review` local branch last committed to before it; the preview's `approval.aged` lists them with their last commit. Deletes nothing |
+| `pickedByAge(plan, before)`, `parseAge(text)` | The rows `pickReviewBefore` picks; a duration such as `30d` in milliseconds |
 | `run(preview, opts?)` | Sweep once more and take the preview's steps, writing a `Receipt` (to `receiptPath` after every step, when given). `onNotes` hears what its own re-check judged without. Each worktree it removes is measured with `du` first, into the step's `freedBytes` |
 | `inspectWorktree(path, opts?)` | One worktree judged as a sweep judges it, submodules included |
 | `candidatesOf(sweep)` | The sweep's deletable or objecting rows as plain data (`CleanCandidate`): id, kind, path, evidence, fingerprint, `requires`, blockers, risks, and the row's `notes` (on a blocked row, one per blocker) |
