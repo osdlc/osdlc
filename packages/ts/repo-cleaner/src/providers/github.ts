@@ -47,6 +47,11 @@ export const OPEN_PR_LIMIT = 1000
  * or is capped leaves the listing incomplete, as does a fork whose parent
  * cannot be named. A listing `gh` fails, such as one for
  * a repository the signed-in account cannot see, throws with `gh`'s reason.
+ *
+ * By commit it asks `gh api repos/<owner>/<name>/commits/<sha>/pulls`, its
+ * first 100 PRs, and keeps those whose head repository is their base
+ * repository. A 422, or GitHub's "No commit found", is a commit GitHub does
+ * not have, which has none.
  */
 export function githubProvider(gh: Gh): PrProvider {
   // Fork status per repository: it does not change between one listing and the next.
@@ -150,9 +155,76 @@ export function githubProvider(gh: Gh): PrProvider {
         }))
       return incomplete.length === 0 ? prs : { prs, incomplete: incomplete.join('; ') }
     },
+    prsForCommit(root, target, sha) {
+      // With the headers, for the status: GitHub answers 422 for a commit it does not have.
+      const answer = clientFor(root, target).api(
+        `repos/{owner}/{repo}/commits/${sha}/pulls?per_page=100`,
+        { includeHeaders: true },
+      )
+      // A commit GitHub does not have, such as one never pushed, has no PRs.
+      if (!answer.ok && (answer.status === 422 || /^No commit found/i.test(answer.message ?? ''))) {
+        return []
+      }
+      if (!answer.ok) {
+        throw new Error(answer.message ?? (answer.stderr || answer.error || 'gh api failed'))
+      }
+      if (!Array.isArray(answer.body)) throw new Error('the answer is not a pull request list')
+      return answer.body.flatMap((row) => {
+        const pr = restPr(row)
+        return pr === null ? [] : [pr]
+      })
+    },
     whoami(root, target) {
       return signedInUser(clientFor(root, target))
     },
+  }
+}
+
+/** The fields of a REST pull request this reads. */
+interface RestPr {
+  number: number
+  state: string
+  merged_at?: string | null
+  title?: string
+  html_url?: string
+  head: { ref: string; sha?: string | null; repo: { full_name: string } | null }
+  base: { ref: string; repo: { full_name: string } | null }
+}
+
+function isRestPr(value: unknown): value is RestPr {
+  if (typeof value !== 'object' || value === null) return false
+  const pr = value as Record<string, unknown>
+  const side = (v: unknown): v is { ref: unknown; repo: unknown } =>
+    typeof v === 'object' && v !== null && typeof (v as { ref?: unknown }).ref === 'string'
+  return (
+    typeof pr['number'] === 'number' &&
+    typeof pr['state'] === 'string' &&
+    side(pr['head']) &&
+    side(pr['base'])
+  )
+}
+
+/**
+ * One REST pull request as a {@link PRInfo}, or null for a fork's. A PR whose
+ * head repository is not its base repository, or is gone, is a fork's.
+ */
+export function restPr(value: unknown): PRInfo | null {
+  if (!isRestPr(value)) return null
+  const head = value.head.repo?.full_name
+  const base = value.base.repo?.full_name
+  if (typeof head !== 'string' || typeof base !== 'string') return null
+  if (head.toLowerCase() !== base.toLowerCase() || value.head.ref === '') return null
+  const mergedAt =
+    typeof value.merged_at === 'string' && value.merged_at !== '' ? value.merged_at : null
+  return {
+    number: value.number,
+    state: mergedAt !== null ? 'MERGED' : value.state.toLowerCase() === 'open' ? 'OPEN' : 'CLOSED',
+    mergedAt,
+    headRef: value.head.ref,
+    headOid: typeof value.head.sha === 'string' && value.head.sha !== '' ? value.head.sha : null,
+    baseRef: value.base.ref,
+    title: typeof value.title === 'string' ? value.title : '',
+    url: typeof value.html_url === 'string' ? value.html_url : '',
   }
 }
 

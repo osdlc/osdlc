@@ -14,6 +14,7 @@ import { nodeGuard } from '@osdlc/path-guard/node'
 import type { Git } from '@osdlc/typed-git'
 
 import { gapSentence, mergedFact, recordPr } from './branches.ts'
+import type { FoundPr, PrFinder } from './prs.ts'
 import {
   confirmationNote,
   judgeLanding,
@@ -326,7 +327,7 @@ function readBlockers(opts: {
  */
 export function gatherWorktrees(
   repo: RepoInfo,
-  prs: Map<string, PRInfo>,
+  prs: PrFinder,
   cwd: string,
   git: Git,
   only: { branch?: string | undefined; path?: string | undefined },
@@ -388,7 +389,34 @@ export function gatherWorktrees(
   return [items, new Set(pathsByBranch.keys())]
 }
 
-function classifyWorktree(opts: {
+/**
+ * A worktree, judged. When nothing settled it, not even a PR found by its
+ * branch's name or upstream, and a PR could, the PR that holds its HEAD
+ * commit is asked for, and the worktree is judged again with it.
+ */
+function classifyWorktree(opts: Parameters<typeof judgeWorktree>[0]): WorktreeRow {
+  const row = judgeWorktree(opts)
+  if (row.verdict !== 'review' || row.evidence.pr !== undefined || opts.head === null) return row
+  if (!prCouldSettle(row.evidence)) return row
+  const found = opts.prs.byCommit(opts.head, opts.branch)
+  return found === undefined ? row : judgeWorktree({ ...opts, found })
+}
+
+/**
+ * Whether a PR could change a worktree's verdict: it is on disk, and holds no
+ * uncommitted file and no submodule work, which a PR never accounts for.
+ */
+function prCouldSettle(evidence: WorktreeEvidence): boolean {
+  return (
+    evidence.onDisk === true &&
+    evidence.dirtyFiles === 0 &&
+    (evidence.submodules ?? []).every(
+      (s) => s.dirtyFiles === 0 && s.unpushedCommits === 0 && s.stashes === 0,
+    )
+  )
+}
+
+function judgeWorktree(opts: {
   path: string
   branch: string
   /** The worktree's HEAD commit; null when git reported none. */
@@ -401,7 +429,9 @@ function classifyWorktree(opts: {
   /** Other worktrees with the same branch checked out. */
   otherWorktrees: string[]
   repo: RepoInfo
-  prs: Map<string, PRInfo>
+  prs: PrFinder
+  /** The PR found by HEAD's commit, after a first pass left the row for review. */
+  found?: FoundPr | undefined
   cwd: string
   git: Git
   /** Answers lock-owner and working-directory questions. One per sweep: it caches the process table. */
@@ -420,10 +450,17 @@ function classifyWorktree(opts: {
     detached: isDetached,
     primary: isPrimary,
   }
+  const found = opts.found ?? (branch ? prs.byBranch(branch) : undefined)
+  /** How the PR was found, when not by name: a note on every row that has one. */
+  let foundNote: string | null = null
   const row = (r: RowFields<WorktreeRow>): WorktreeRow => {
-    // Here, not in each branch: the note goes with whatever verdict the row gets.
+    // Here, not in each branch: the notes go with whatever verdict the row gets.
     const missing = evidence.missingSubmodules
-    const notes = missing ? [...(r.notes ?? []), missingSubmodulesNote(missing)] : (r.notes ?? [])
+    const notes = [
+      ...(r.notes ?? []),
+      ...(missing ? [missingSubmodulesNote(missing)] : []),
+      ...(foundNote === null ? [] : [foundNote]),
+    ]
     return makeRow<WorktreeRow>({ kind: 'worktree', name: path, evidence, ...r, notes })
   }
   const pinned = (why: string): WorktreeRow => row({ verdict: 'keep', action: null, why })
@@ -501,8 +538,9 @@ function classifyWorktree(opts: {
   const branchExists = !!branch && git.at(repo.root).resolveRef(branch) !== null
   evidence.branchExists = branchExists
 
-  const pr = branch ? prs.get(branch) : undefined
-  const { landed, gap } = recordPr(evidence, pr, head ?? '', against)
+  const pr = found?.pr
+  const { landed, gap, note } = recordPr(evidence, found, head ?? '', against)
+  foundNote = note
   if (unpushed.length > 0) evidence.uniqueCommits = unpushed.length
   // A merged PR at HEAD lands every commit, even ones the fallback
   // `compareAgainst` (a squash merge, a deleted upstream) counts as ahead.

@@ -41,7 +41,7 @@ import {
   type RowFields,
 } from './types.ts'
 import { UNJUDGED, type Tip } from './authors.ts'
-import { prsUnchecked } from './prs.ts'
+import { foundSentence, prsUnchecked, type FoundPr, type PrFinder } from './prs.ts'
 import type { ProviderStatus } from './providers/types.ts'
 import { errorText, plural } from './util.ts'
 
@@ -64,23 +64,29 @@ function prCapturesTip(pr: PRInfo, tip: string, against: LandedAgainst): true | 
 }
 
 /**
- * `evidence.pr`, plus `proof` for a merged PR: `exact-head` when it proves
- * `tip` landed, otherwise the gap. Returns whether it counts as landing proof.
+ * `evidence.pr`, with how it was found, plus `proof` for a merged PR:
+ * `exact-head` when it proves `tip` landed, otherwise the gap. Returns whether
+ * it counts as landing proof, and the row's note on how it was found (null
+ * when by name).
  */
 export function recordPr(
   evidence: LandingEvidence,
-  pr: PRInfo | undefined,
+  found: FoundPr | undefined,
   tip: string,
   against: LandedAgainst,
-): { landed: boolean; gap: PrEvidenceGap | null } {
-  if (pr === undefined) return { landed: false, gap: null }
+): { landed: boolean; gap: PrEvidenceGap | null; note: string | null } {
+  if (found === undefined) return { landed: false, gap: null, note: null }
+  const { pr, foundBy } = found
+  const note = foundSentence(found)
   const { headRef: _, ...rest } = pr
-  const out: PrEvidence = rest
+  const out: PrEvidence = { ...rest, foundBy }
   evidence.pr = out
-  if (pr.state !== 'MERGED') return { landed: false, gap: null }
+  if (pr.state !== 'MERGED') return { landed: false, gap: null, note }
   const verdict = prCapturesTip(pr, tip, against)
   out.proof = verdict === true ? 'exact-head' : verdict
-  return verdict === true ? { landed: true, gap: null } : { landed: false, gap: verdict }
+  return verdict === true
+    ? { landed: true, gap: null, note }
+    : { landed: false, gap: verdict, note }
 }
 
 /** Why a branch has no PR, naming where the sweep looked, or why it could not. */
@@ -163,7 +169,7 @@ export function remoteDeleteCommand(remote: string, name: string, sha: string): 
 
 export function gatherLocalBranches(
   repo: RepoInfo,
-  prs: Map<string, PRInfo>,
+  prs: PrFinder,
   worktreeBranches: ReadonlySet<string>,
   git: Git,
   only?: string,
@@ -207,11 +213,14 @@ function classifyLocalBranch(opts: {
   lastCommit: string
   sha: string
   repo: RepoInfo
-  prs: Map<string, PRInfo>
+  prs: PrFinder
   worktreeBranches: ReadonlySet<string>
   git: Git
 }): BranchRow {
   const { name, upstream, track, lastCommit, sha, repo, prs, worktreeBranches, git } = opts
+  let found = prs.byBranch(name)
+  /** How the PR was found, when not by name: a note on every row that has one. */
+  let foundNote: string | null = null
   const evidence: BranchEvidence = {
     branch: name,
     upstream: upstream || null,
@@ -220,7 +229,13 @@ function classifyLocalBranch(opts: {
     sha,
   }
   const row = (r: RowFields<BranchRow>): BranchRow =>
-    makeRow<BranchRow>({ kind: 'branch', name, evidence, ...r })
+    makeRow<BranchRow>({
+      kind: 'branch',
+      name,
+      evidence,
+      ...r,
+      ...(foundNote === null ? {} : { notes: [...(r.notes ?? []), foundNote] }),
+    })
   const pinned = (why: string): BranchRow => row({ verdict: 'keep', action: null, why })
 
   if (name === repo.mainBranch) return pinned('default branch')
@@ -237,11 +252,11 @@ function classifyLocalBranch(opts: {
     // Never deletable here, but still counted as merged or not: by ancestry or
     // an exact-head merged PR, without the patch checks a deletable row gets.
     // `soft`: a missing default ref reads as not merged.
-    const pr = prs.get(name)
-    const { landed } = recordPr(evidence, pr, sha, against)
+    const recorded = recordPr(evidence, found, sha, against)
+    foundNote = recorded.note
     evidence.landedAgainst = compareRef
     evidence.merged = mergedFact({
-      landed,
+      landed: recorded.landed,
       ancestor: git.at(repo.root).soft.isAncestor(sha, compareRef),
       patchLanded: false,
     })
@@ -256,11 +271,25 @@ function classifyLocalBranch(opts: {
   evidence.ancestorOfRemoteMain = ancestor
   const isAncestor = ancestor === true
 
-  const pr = prs.get(name)
-  const { landed, gap } = recordPr(evidence, pr, sha, against)
+  let { landed, gap, note } = recordPr(evidence, found, sha, against)
   // Rebase merges, cherry-picks and squash merges leave the tip off the default
   // branch; the patches say whether the work is there anyway.
-  const patch: Landing | null = landed || isAncestor ? null : judgeLanding(onto, sha, pr, gap, git)
+  const first: Landing | null =
+    landed || isAncestor ? null : judgeLanding(onto, sha, found?.pr, gap, git)
+  // Nothing settled it, not even a PR by name or upstream: ask which PR holds its tip.
+  if (found === undefined && first !== null && first.check === null) {
+    found = prs.byCommit(sha, name)
+    if (found !== undefined) ({ landed, gap, note } = recordPr(evidence, found, sha, against))
+  }
+  // A PR found that way settles the tip when it merged there; when it merged
+  // at an earlier head, the patch check is made again from that head.
+  const patch: Landing | null = landed
+    ? null
+    : found?.foundBy === 'commit' && gap === 'head-moved'
+      ? judgeLanding(onto, sha, found.pr, gap, git)
+      : first
+  foundNote = note
+  const pr = found?.pr
   if (patch !== null) recordLanding(evidence, patch)
   const patchLanded = patch !== null && patch.check !== null
   const unmerged = !landed && !isAncestor && !landingConfirmed(patch)
@@ -494,7 +523,12 @@ function classifyRemoteBranch(opts: {
   evidence.ancestorOfRemoteMain = isAncestor
 
   const pr = prs.get(branch)
-  const { landed, gap } = recordPr(evidence, pr, sha, against)
+  const { landed, gap } = recordPr(
+    evidence,
+    pr === undefined ? undefined : { pr, foundBy: 'name' },
+    sha,
+    against,
+  )
   // A `sha` from `ls-remote` may not be in this clone; the check then finds
   // nothing and the branch stays unlanded.
   const patch: Landing | null =

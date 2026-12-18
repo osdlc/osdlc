@@ -782,6 +782,48 @@ default branch is used.
 A merged PR that fails the head or base check is kept in `evidence.pr` with
 `proof` set to `head-moved` or `other-base`. Fork PRs are ignored.
 
+### Finding a branch's pull request
+
+A local branch or a worktree finds its PR in three ways, in order. The first
+that finds a PR from this repository wins, and `evidence.pr.foundBy` says
+which:
+
+| `foundBy` | The PR whose head is |
+| --- | --- |
+| `name` | The local branch's name |
+| `upstream` | The name of the branch's upstream (`origin/feature/x` → `feature/x`), on the remote whose PRs were listed. It counts when the remote branch is gone too. |
+| `commit` | Asked by the tip commit: `gh api repos/<owner>/<name>/commits/<sha>/pulls`, or GitLab's `projects/<path>/repository/commits/<sha>/merge_requests` |
+
+The upstream covers a branch pushed under another name (`git push origin
+local:feature/x`) and a branch a tool made for a PR under a name of its own.
+The commit covers a branch with no upstream. A row found by upstream or commit
+has a note that says so:
+
+```text
+PR #412 was found by the branch's upstream `origin/feature/x`, not its own name.
+```
+
+The commit lookup is one call per row, so it is made only for a row that
+nothing else settled, which would be `review` without it, and that a PR could
+settle: not a worktree with uncommitted files or submodule work. It is made
+for at most 50 commits per repository, and a repository past that cap has a
+note that says how many rows were not looked up. The first lookup that fails
+stops the rest, since a rate limit or a network that is down would fail them
+all; the repository has a note with the reason and the count. A commit the
+forge does not have, such as one never pushed, has no PRs: GitHub answers it
+with a 422.
+
+Several PRs can hold one commit. A merged PR whose head is the tip comes
+first, even when an open PR stacked on the branch holds it too, since it shows
+the work landed. Then a PR whose head is the branch's name or its upstream's,
+then the most live (open, merged, closed). A PR found by commit is judged as
+any other: it is landing proof only when it merged into the default branch at
+the exact tip, and an open one keeps the branch. Remote branches use their
+name alone, which is already the PR's head.
+
+A `--branch` sweep lists only that branch's PRs, so an upstream with another
+name is listed on its own; when that listing fails, the repository has a note.
+
 Everything else is held back. A branch that is neither merged nor an ancestor
 is `review` with the reasons spelled out, not a guess. A worktree
 holding uncommitted or unpushed work is never proposed for removal whatever
@@ -1081,6 +1123,7 @@ a failed fetch costs the whole repository.
 | What failed | What you get |
 | --- | --- |
 | `gh pr list` / `glab api` (the PR listing) | Every row is judged on git evidence. Remote branches with no known PR need `--allow confirm-open-pr` to delete. One note on the repository. |
+| The PR lookup by tip commit (`gh api …/commits/<sha>/pulls`) | The row is judged as if no PR had been found for it, and no other row is looked up by commit. One note on the repository, with the reason and the count. Not asked when the listing failed. |
 | `gh` / `glab` not installed or not signed in | The provider is never asked, so this is treated like a failed listing: every row is judged on git evidence, remote branches with no known PR need `--allow confirm-open-pr` to delete, and a note on the repository says why. Pass `--provider none` if the remote has no pull requests, so there is nothing to check. |
 | `git ls-remote`, after a fetch that worked | Remote branches are read from the refs that fetch just wrote. A note on the repository and on each remote row. |
 | `git ls-remote`, in `clean`'s re-check of an `--offline` plan | The run is refused before anything runs. The refs on disk are what the re-check is there to replace, and `clean` does not delete on a remote it cannot ask. |
@@ -1504,7 +1547,9 @@ per repository, before the host deletes anything, pass its candidates to
 
 Pull request evidence comes from a provider. Classification reads the same
 fields whichever one answered: number, state, head branch, head commit, target
-branch. `--mine` and `--author` read the author's login too, and `--mine` asks
+branch. A provider can also look PRs up by commit (`prsForCommit`), for
+[a branch whose name finds none](#finding-a-branchs-pull-request).
+`--mine` and `--author` read the author's login too, and `--mine` asks
 the provider which account it is signed in as, once per host: `gh api user`
 and `gh api user/emails`, or `glab api user` and `glab api user/emails`. A
 provider of your own can leave `whoami` out; `--mine` then goes by email.
