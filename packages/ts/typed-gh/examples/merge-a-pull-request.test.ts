@@ -1,7 +1,8 @@
 /**
  * Merge a pull request only if its head is still the commit you checked, and
  * check its review threads first. The branch is not deleted. That is up to
- * you.
+ * you. `prMerge` does what `gh pr merge --match-head-commit` does in gh's
+ * current release, on every gh from 2.4.0.
  */
 
 import { FailureError } from '@osdlc/result'
@@ -14,6 +15,7 @@ import {
   type PrMergeMethod,
   type ReviewThread,
 } from '@osdlc/typed-gh'
+import { fakeGitHub, prRow } from '@osdlc/typed-gh/testing'
 
 /** A runner that records each call's argv and answers every call with `result`. */
 function answering(result: CommandResult) {
@@ -28,20 +30,45 @@ function answering(result: CommandResult) {
 }
 
 test('merge, pinned to the head commit that was judged', () => {
-  const { runner, calls } = answering({ exitCode: 0, stdout: '', stderr: '' })
+  const github = fakeGitHub({ prs: [prRow({ number: 9, headRefOid: 'abc1234' })] })
   const method: PrMergeMethod = 'squash'
 
-  new Gh('/repo', { runner }).prMerge(9, { method, headSha: 'abc1234' })
+  new Gh('/repo', { runner: github.runner }).prMerge(9, { method, headSha: 'abc1234' })
 
-  expect(calls).toEqual([['pr', 'merge', '9', '--squash', '--match-head-commit', 'abc1234']])
+  // GitHub merges only while the head is still the commit given.
+  expect(github.writes().map((c) => [c.operation, c.variables])).toEqual([
+    ['PullRequestMerge', { id: 'PR_9', method: 'SQUASH', head: 'abc1234' }],
+  ])
+  expect(github.prs()[0]?.state).toBe('MERGED')
 })
 
 test('GitHub refuses the merge when the head moved, and that throws', () => {
-  const { runner } = answering({ exitCode: 1, stdout: '', stderr: 'head commit changed' })
+  const github = fakeGitHub({ prs: [prRow({ number: 9, headRefOid: 'def5678' })] })
 
-  expect(() => new Gh('/repo', { runner }).prMerge(9, { method: 'merge', headSha: 'abc' })).toThrow(
-    FailureError,
+  expect(() =>
+    new Gh('/repo', { runner: github.runner }).prMerge(9, { method: 'merge', headSha: 'abc' }),
+  ).toThrow(FailureError)
+})
+
+test("a PR the base branch's rules block is not sent to GitHub, as gh does", () => {
+  const github = fakeGitHub({ prs: [prRow({ number: 9, mergeStateStatus: 'BLOCKED' })] })
+  const gh = new Gh('/repo', { runner: github.runner })
+
+  expect(() => gh.prMerge(9, { method: 'squash', headSha: 'abc' })).toThrow(
+    'Pull request octo-org/hello-world#9 is not mergeable: the base branch policy prohibits the merge.',
   )
+  expect(github.writes()).toEqual([])
+})
+
+test('a merge-queue repository gets the PR queued instead', () => {
+  const github = fakeGitHub({
+    prs: [prRow({ number: 9, headRefOid: 'abc1234', mergeStateStatus: 'BLOCKED' })],
+    mergeQueue: ['octo-org/hello-world'],
+  })
+
+  new Gh('/repo', { runner: github.runner }).prMerge(9, { method: 'squash', headSha: 'abc1234' })
+
+  expect(github.writes()[0]?.argv.at(-1)).toContain('enablePullRequestAutoMerge')
 })
 
 const threadsReply = JSON.stringify({

@@ -3,7 +3,8 @@
  * verb carries: its `env` (the host, as `GH_HOST`), its `input` (a review's
  * payload on stdin), its timeout and its checked contract. Calling
  * `verb.parse(runner.run(verb.argv))` yourself drops `env` and `input`
- * without an error. `runVerbAsync` is the same for an `AsyncCommandRunner`.
+ * without an error, and cannot run a call of several runs (`GhSteps`) at
+ * all. `runVerbAsync` is the same for an `AsyncCommandRunner`.
  */
 
 import { expect, test } from 'vitest'
@@ -22,7 +23,8 @@ import {
 // A plain `(binary, argv, opts) => result` function becomes a runner like this.
 const exec = (_binary: string, _argv: string[], _opts: CommandRunOptions) => ({
   exitCode: 0,
-  stdout: '[]',
+  // GitHub knows no such owner, so it has no repositories.
+  stdout: '{"data":{"repositoryOwner":null}}',
   stderr: '',
 })
 const runner: CommandRunner = { run: (argv, opts) => exec('gh', argv, opts ?? {}) }

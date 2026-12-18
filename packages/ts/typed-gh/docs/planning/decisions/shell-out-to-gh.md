@@ -6,6 +6,11 @@ created: 2026-10-19
 
 # Shell out to `gh`
 
+Amended by [The same calls on every gh](same-calls-on-every-gh.md): the pull
+request, repository, label and search calls read GitHub's REST and GraphQL
+answers through `gh api`, not `--json` field lists. They still run `gh` and
+read no token.
+
 ## Decision
 
 - Every GitHub call runs the `gh` CLI. The package does not speak REST or

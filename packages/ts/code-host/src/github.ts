@@ -1,9 +1,10 @@
 /**
  * `GithubCodeHost`: the `CodeHost` port over `@osdlc/typed-gh`'s `Gh` client.
  *
- * `getPr` reads the PR through `Gh.prViewSettled`, which asks `gh pr view`
- * again while mergeability is `UNKNOWN`, and its activity through
- * `Gh.prActivity`.
+ * `getPr` reads the PR through `Gh.prViewSettled`, which asks GitHub again
+ * while mergeability is `UNKNOWN`, and its activity through `Gh.prActivity`.
+ * Every call goes through `gh api`, so the adapter works the same on every gh
+ * release `@osdlc/typed-gh` is tested against (2.4.0 on).
  */
 
 import {
@@ -44,7 +45,7 @@ import type {
   ReviewThreadState,
 } from './types.ts'
 
-/** The `gh pr view` fields `getPr` reads. Comments and reviews come from `prActivity` instead. */
+/** The PR fields `getPr` reads. Comments and reviews come from `prActivity` instead. */
 const PR_FIELDS = PR_VIEW_FIELDS.filter((f) => f !== 'comments' && f !== 'reviews')
 
 function checksSummaryFrom(checks: readonly CheckRun[]): CheckSummary {
@@ -57,7 +58,7 @@ function checksSummaryFrom(checks: readonly CheckRun[]): CheckSummary {
 /**
  * A GitHub Actions check run's numeric REST id, read from its `detailsUrl`
  * (`.../actions/runs/<runId>/job/<jobId>`). The URL is the only place it
- * appears, because `gh pr view --json statusCheckRollup` never includes
+ * appears, because typed-gh's checks (`statusCheckRollup`) carry no
  * `databaseId`. For an Actions check the job id in that URL is the check
  * run's REST id (checked against `gh api repos/{o}/{r}/commits/{sha}/check-runs`
  * on a real failing PR). A check whose URL is not an Actions job link (a
@@ -416,8 +417,7 @@ export class GithubCodeHost implements CodeHost {
   }
 
   updateBranch(number: number, style: 'merge' | 'rebase'): void {
-    // `--rebase` for rebase is inferred from the design doc. It has not been
-    // checked against a real `gh` install.
+    // As `gh pr update-branch [--rebase]`: a branch already up to date is left alone.
     this.gh.prUpdateBranch(number, style)
   }
 
@@ -432,7 +432,7 @@ export class GithubCodeHost implements CodeHost {
   createPr(input: CreatePrInput): { number: number; url: string } {
     const url = this.gh.createPr(input)
     const ref = ghParsePrUrl(url)
-    if (ref === null) throw new Error(`gh pr create printed a URL naming no PR: ${url}`)
+    if (ref === null) throw new Error(`GitHub answered a pull request URL naming no PR: ${url}`)
     return { number: ref.number, url }
   }
 
