@@ -53,15 +53,22 @@ exist, and `prForBranch` of a branch with no PR, return
 call inside `getPr` fails, `getPr` returns a failure, never a PR with no
 checks or no reviews.
 
+On Forgejo, `getPr`'s `checks` come from the head commit's combined status,
+read page after page until a page has no statuses: Forgejo answers at most
+50 a page. Each commit status carries its state in `status`, which is the
+only field read. `success`, `warning` and `skipped` pass, `failure` and
+`error` fail, and anything else is pending: `pending`, a missing or empty
+value, or one Forgejo does not define, such as Gitea's `running`.
+
 | `kind` | Means | `hint` |
 | --- | --- | --- |
 | `not-installed` | `gh` or `curl` is not on `PATH` | GitHub: install `gh` and run `gh auth login`; Forgejo: "Install curl." |
 | `not-authenticated` | `gh` is signed out, or Forgejo answered 401 or 403 | "Run `gh auth login`." / "Set `FORGEJO_TOKEN` to a valid token." (the variable `forgejoTokenEnv` names) |
 | `network` | the host could not be reached (DNS, connect, TLS) | "Check your network connection ..." |
-| `not-found` | no such repository, or hidden from this account (404) | "Check the repository name ..." |
+| `not-found` | no such repository, or hidden from this account (404); for Forgejo's `mergePr`, also a closed PR | "Check the repository name ..." |
 | `rate-limited` | the API limit was reached (429) | "Wait a few minutes and try again." |
 | `timeout` | the tool or request ran out of time | |
-| `http` | any other HTTP error status; the status is in `status` and `detail` | |
+| `http` | any other HTTP error status; the status is in `status` and `detail`. Forgejo's `mergePr` refusals are 405 and 409 | |
 | `unreadable` | the host answered, but the answer could not be read | |
 | `unsupported` | the host has no such feature (`reviewThreads` on Forgejo) | |
 | `no-remote`, `bad-remote`, `missing-token` | `selectCodeHost` could not build a Forgejo adapter | |
@@ -73,14 +80,118 @@ it is `@osdlc/command-seam`'s `CommandFailure` for a curl that failed.
 A mutation (`postComment`, `updateBranch`, ...) throws on failure instead. It
 throws a `FailureError` carrying the same `CodeHostFailure`, or a
 `CommandFailed`. Both are `FailureError`s, so `@osdlc/cli-tool`'s `runMain`
-prints them the same way. Three throws are plain `Error`s instead:
-`setDraft`, `mergePr` and `createPr` throw `CodeHostUnsupported` on Forgejo,
+prints them the same way. Four throws are plain `Error`s instead:
+`setDraft` and a draft `createPr` throw `CodeHostUnsupported` on Forgejo,
 `updateComment` throws `CommentNotFoundError` when the comment is gone (HTTP
-404), and GitHub's `createPr` throws an `Error` when `gh` prints a URL naming
-no PR.
+404), GitHub's `createPr` throws an `Error` when `gh` prints a URL naming no
+PR, and Forgejo's `mergePr` throws an `Error` for an empty `headSha`.
 
 `selectCodeHost` returns a `Result<CodeHost, CodeHostFailure>` too (see
 [D-01](docs/planning/decisions/D-01-port-queries-return-a-result.md)).
+
+## Opening a pull request
+
+`createPr` opens a PR and returns its number and web URL. It throws on
+failure, like every mutation.
+
+```ts
+import type { CodeHostFailure } from '@osdlc/code-host'
+import { FailureError } from '@osdlc/result'
+
+try {
+  const pr = host.createPr({ head: 'task/T-1', base: 'main', title: 'Add x', body: 'Why x.' })
+  console.log(pr.number, pr.url)
+} catch (e) {
+  const failure = e instanceof FailureError ? (e.failure as CodeHostFailure) : null
+  if (failure?.status !== 409) throw e
+  // Forgejo: a PR from task/T-1 into main is already open.
+}
+```
+
+On Forgejo, `createPr` sends `head`, `base`, `title` and `body` to
+`POST /repos/{owner}/{repo}/pulls`. Its failures:
+
+- **409:** a PR from `head` into `base` is already open. The failure has
+  `kind: 'http'` and `status: 409`.
+- **404:** the repository, the head or the base was not found. The failure
+  has `kind: 'not-found'`, names `head` and `base`, and its hint says to check
+  that the head branch is pushed.
+- **A 2xx answer with no PR number or URL:** the failure has
+  `kind: 'unreadable'`, the status, and the start of the body in `detail`.
+  The PR may have been opened, so look for it before you try again.
+
+To find a PR that is already open: for a head that is a branch of this
+repository with one open PR, `prForBranch(head)` finds it. For a fork head
+(`owner:branch`), or a head open into more than one base, it does not. List
+the open PRs and match head and base instead.
+
+Forgejo has no draft flag for a new PR, so `draft: true` throws
+`CodeHostUnsupported` and sends nothing. The adapter does not add Forgejo's
+`WIP:` title prefix in its place. On GitHub, `draft: true` passes `--draft`
+to `gh pr create`.
+
+## Merging a pull request
+
+`mergePr` merges a PR with `squash`, `merge` or `rebase`. `headSha` is the
+head you checked: the host refuses the merge when the head has moved since.
+The head branch is not deleted. It throws on failure, like every mutation.
+
+```ts
+// `headSha` is the full sha of the head you checked, as `getPr` read it.
+try {
+  host.mergePr(42, { headSha, method: 'squash' })
+} catch (e) {
+  console.error(e instanceof Error ? e.message : e) // why the merge failed
+}
+// Read the PR again to see where it stands: `state`, `mergedAt`, `headSha`.
+const after = host.getPr(42, { since: null })
+```
+
+On Forgejo, `mergePr` sends `Do` (the method), `head_commit_id` (the
+`headSha`) and `delete_branch_after_merge: false` to
+`POST /repos/{owner}/{repo}/pulls/{index}/merge`. Forgejo checks the head in
+the same request, so there is no gap between the check and the merge. Pass
+the full sha: Forgejo compares it exactly, so a short sha is refused as a
+moved head. An empty `headSha` throws before any request. `rebase` rebases,
+then fast-forwards, as GitHub's rebase merge does.
+
+Forgejo marks the PR merged before it answers 200. On Forgejo, a merged PR's
+`headSha` is its head branch's tip now, not the head that was merged. The
+branch is kept, so a push after the merge changes what `getPr` reads.
+
+A refusal throws a `FailureError`. Its message carries Forgejo's own reason
+when the answer has one. The failures:
+
+- **404:** no such PR, or a closed one. The failure has `kind: 'not-found'`,
+  and the message is the adapter's own.
+- **405:** the PR cannot be merged now. Forgejo's reason is in the message:
+  "Please try again later" (a conflict, or Forgejo is still checking), a
+  missing approval or check, a work-in-progress PR, or a merge style the
+  repository does not allow.
+- **409:** the head moved ("head out of date"; the message names the
+  `headSha` you passed), the base moved during the merge ("merge push out of
+  date"), or a hook refused the push. A conflict found while merging
+  answers 409 with no reason: the message names only the status, and git's
+  output is in `detail`.
+- 405, 409 and any other error status, such as the 500 Forgejo gives for a
+  PR blocked by an open dependency, have `kind: 'http'` and the status in
+  `status`. A moved head can answer 405 too, while Forgejo checks the new
+  head. The status alone does not tell the cases apart, so read the PR with
+  `getPr`.
+
+Two answers can hide a merge, so the adapter reads the PR after them:
+
+- **A PR merged already:** Forgejo answers 405 with no reason (409 in a
+  race). `mergePr` returns when the PR is merged and its head still reads
+  `headSha`. Merged with another head, it throws and names both heads. This
+  is stricter than `gh pr merge`, which succeeds on any merged PR. With the
+  head read as the branch's tip, a push after the merge makes a second
+  `mergePr` throw.
+- **5xx:** Forgejo can fail after the merge was pushed. `mergePr` returns
+  when the PR reads merged at `headSha`, and says it did not merge when the
+  PR reads open. When the PR cannot be read, or reads merged with another
+  head, the message does not say it was not merged, and the hint says it may
+  have been: read it with `getPr` before you try again.
 
 ## Runtime and platform
 
@@ -121,8 +232,8 @@ platforms.
 
 The port has no write verbs beyond `postComment`, `updateBranch`, `createPr`,
 `setDraft`, `updateComment` and `mergePr`. The Forgejo adapter does not
-implement `createPr`, `setDraft` or `mergePr` yet. `editPrBody`, `postReview`
-and `replyToThread` are the next additions.
+implement `setDraft` or a draft `createPr` yet. `editPrBody`,
+`postReview` and `replyToThread` are the next additions.
 
 ## When not to use
 

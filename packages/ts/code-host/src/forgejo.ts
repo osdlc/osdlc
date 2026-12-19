@@ -72,6 +72,22 @@ export function parseCurlResponse(stdout: string): { status: number; body: strin
   return { status, body: stdout.slice(0, at) }
 }
 
+/** A failure's `detail` for an answer: the status and the start of the body. */
+function statusDetail(status: number, body: string): string {
+  const snippet = body.trim().slice(0, 300)
+  return snippet === '' ? `HTTP ${status}` : `HTTP ${status}: ${snippet}`
+}
+
+/** The `message` of a Forgejo `APIError` body, or `null` when the body has none. */
+function apiMessage(body: string): string | null {
+  try {
+    const message = (JSON.parse(body) as { message?: unknown } | null)?.message
+    return typeof message === 'string' && message.trim() !== '' ? message.trim() : null
+  } catch {
+    return null
+  }
+}
+
 /** Raw shapes of Forgejo's REST responses, with only the fields this adapter reads. */
 interface RawUser {
   login?: unknown
@@ -125,13 +141,20 @@ interface RawReviewComment {
   created_at?: unknown
   updated_at?: unknown
 }
+/** One `CommitStatus`. Its state is in `status`; it has no `state`. */
 interface RawStatus {
-  state?: unknown
+  id?: unknown
+  status?: unknown
   context?: unknown
   target_url?: unknown
 }
+/**
+ * One page of a `CombinedStatus`. Its own `state` and `total_count` are not
+ * read: on Forgejo 7 to 16 they describe only the page. `statuses` is `null`
+ * on a page past the end there.
+ */
 interface RawCombinedStatus {
-  statuses?: RawStatus[]
+  statuses?: RawStatus[] | null
 }
 
 function str(v: unknown): string | null {
@@ -153,26 +176,33 @@ function toActor(login: string | null): Actor | null {
 }
 
 /**
- * Maps the combined-status `state` values (`pending|success|error|failure|
- * warning|skipped`, per the Forgejo API docs) to verdicts for the shared
- * `rollupChecks`. A missing state reads as pending; `warning`, `skipped` and
- * any unknown state count as a pass.
+ * Maps each commit status's state to verdicts for the shared `rollupChecks`,
+ * failing closed. Forgejo's `CommitStatusState` values are `pending`,
+ * `success`, `error`, `failure`, `warning` and `skipped`. `success`,
+ * `warning` and `skipped` pass; `failure` and `error` fail. Anything else is
+ * pending: `pending`, a missing or empty value, and an unknown one such as
+ * Gitea's `running`. Forgejo stores a posted state unchecked, so `""` and
+ * other values do reach this.
+ *
+ * One `CommitStatus` carries its state in `status` (Forgejo's and Gitea's
+ * `modules/structs/status.go`). Only the `CombinedStatus` around the list,
+ * and `CreateStatusOption`, name it `state`, so `state` is never read here.
  */
 function checksSummaryFrom(statuses: readonly RawStatus[]): CheckSummary {
   // Forgejo documents no billing block like GitHub Actions' "job was not
   // started", so `blocked` is always empty.
   return rollupChecks(
     statuses.map((s): CheckEntry => {
-      const state = str(s.state) ?? 'pending'
+      const state = str(s.status)
       const name = str(s.context)
       return {
         name: name ?? 'unknown',
         verdict:
           state === 'failure' || state === 'error'
             ? 'failure'
-            : state === 'pending'
-              ? 'pending'
-              : 'success',
+            : state === 'success' || state === 'warning' || state === 'skipped'
+              ? 'success'
+              : 'pending',
         // A failing status with no context is listed by name only, never with a URL.
         url: name === null ? null : str(s.target_url),
       }
@@ -458,9 +488,7 @@ export class ForgejoCodeHost implements CodeHost {
 
   /** The failure for an HTTP error status the host answered. */
   private statusFailure(status: number, body: string): CodeHostFailure {
-    const snippet = body.trim().slice(0, 300)
-    const detail = snippet === '' ? `HTTP ${status}` : `HTTP ${status}: ${snippet}`
-    const base = { host: 'forgejo' as const, status, detail }
+    const base = { host: 'forgejo' as const, status, detail: statusDetail(status, body) }
     if (status === 401 || status === 403) {
       return {
         kind: 'not-authenticated',
@@ -675,14 +703,58 @@ export class ForgejoCodeHost implements CodeHost {
     }
 
     const headSha = str(pr.head?.sha)
-    let combined: RawCombinedStatus = { statuses: [] }
+    let statuses: RawStatus[] = []
     if (headSha !== null) {
-      const status = this.getJson(`repos/${this.owner}/${this.repo}/commits/${headSha}/status`)
-      if (!status.ok) return status
-      combined = status.value as RawCombinedStatus
+      const read = this.listStatuses(headSha)
+      if (!read.ok) return read
+      statuses = read.value
     }
 
-    return ok(forgejoPrFrom(pr, comments, reviews, reviewComments, combined.statuses ?? []))
+    return ok(forgejoPrFrom(pr, comments, reviews, reviewComments, statuses))
+  }
+
+  /**
+   * Every commit status of `sha`, read page after page from the combined
+   * status endpoint. Forgejo answers at most `limit` statuses a page (30 by
+   * default, 50 at most), newest context first, so one page can leave out a
+   * failing status. The read stops at a page with no statuses (`[]`, or
+   * `null` on Forgejo 7 to 16) or with none it has not seen, as from a server
+   * that ignores `page`, as {@link listRawPrs} does. A status is keyed by its
+   * `id`, so a repeat from pages shifting under a new status is read once. A
+   * context that is on two pages with two ids counts twice: any failure of
+   * either fails the rollup, else any pending makes it pending. One gap
+   * stays: a context on a page not read yet that gets a new status moves to
+   * page 1, which was read, so this read misses it.
+   */
+  private listStatuses(sha: string): Result<RawStatus[], CodeHostFailure> {
+    const out: RawStatus[] = []
+    const seen = new Set<unknown>()
+    for (let page = 1; ; page++) {
+      const res = this.getJson(
+        `repos/${this.owner}/${this.repo}/commits/${sha}/status?page=${page}&limit=${PAGE_SIZE}`,
+      )
+      if (!res.ok) return res
+      const body = res.value as RawCombinedStatus | null
+      if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+        return err(this.unreadable())
+      }
+      const rows = body.statuses
+      if (rows === undefined || rows === null) break
+      if (!Array.isArray(rows)) return err(this.unreadable())
+      let fresh = 0
+      for (const s of rows as unknown[]) {
+        if (s === null || typeof s !== 'object') return err(this.unreadable())
+        const row = s as RawStatus
+        const key =
+          typeof row.id === 'number' || typeof row.id === 'string' ? row.id : JSON.stringify(row)
+        if (seen.has(key)) continue
+        seen.add(key)
+        fresh++
+        out.push(row)
+      }
+      if (fresh === 0) break
+    }
+    return ok(out)
   }
 
   postComment(number: number, body: string): { id: string; createdAt: string } {
@@ -755,14 +827,176 @@ export class ForgejoCodeHost implements CodeHost {
     })
   }
 
-  /** Not supported yet. */
-  mergePr(_number: number, _opts: { headSha: string; method: MergeMethod }): void {
-    throw new CodeHostUnsupported('forgejo', 'mergePr')
+  /**
+   * `POST repos/<owner>/<repo>/pulls/<n>/merge` with Forgejo's
+   * `MergePullRequestOption` fields `Do` (the merge style), `head_commit_id`
+   * and `delete_branch_after_merge: false`. `squash`, `merge` and `rebase` are
+   * Forgejo's styles of the same names: `rebase` rebases, then fast-forwards.
+   * Forgejo answers 200 once the merge is pushed and the PR is marked merged.
+   *
+   * `head_commit_id` makes Forgejo refuse the merge in the same request when
+   * the head is no longer `opts.headSha`. Forgejo compares the full sha
+   * exactly, so a short sha is refused as a moved head. A blank `headSha`
+   * would turn that check off, so it throws before any request.
+   *
+   * Every refusal throws a `FailureError`. Its message carries Forgejo's own
+   * reason when the answer has one. A merge conflict's answer has none: git's
+   * output is only in `detail`. A 404 is `not-found`: no such PR, or a closed
+   * one. A 405 or 409 is `http`: the PR cannot be merged now (a conflict, a
+   * mergeability check still running, a missing approval or check), or its
+   * head moved (409 "head out of date", or 405 while Forgejo checks the new
+   * head). The status alone does not tell these apart, so read the PR again
+   * with `getPr`.
+   *
+   * On a 405 or 409 with no reason (Forgejo's answer for a PR merged
+   * already) and on a 5xx (Forgejo can fail after the merge was pushed), this
+   * reads the PR. It returns when the PR is merged and its head is still
+   * `opts.headSha`. A PR merged with another head throws. That is stricter
+   * than `gh pr merge`, which succeeds on any merged PR. Forgejo reports a
+   * merged PR's head as its branch's tip now, so a push after the merge
+   * makes this throw too. A 5xx whose PR cannot be read throws with a hint
+   * that it may have been merged.
+   */
+  mergePr(number: number, opts: { headSha: string; method: MergeMethod }): void {
+    if (opts.headSha.trim() === '') {
+      throw new Error('mergePr needs the head sha the caller checked; it was empty.')
+    }
+    const path = `repos/${this.owner}/${this.repo}/pulls/${number}/merge`
+    const res = unwrap(
+      this.request('POST', path, {
+        Do: opts.method,
+        head_commit_id: opts.headSha,
+        delete_branch_after_merge: false,
+      }),
+    )
+    if (res.status >= 200 && res.status < 300) return
+    const failure = this.statusFailure(res.status, res.body)
+    if (res.status === 404) {
+      throw new FailureError({
+        ...failure,
+        message: `Forgejo at ${this.host} found no open pull request #${number} in ${this.owner}/${this.repo}, or the token cannot see it.`,
+        hint: 'A closed pull request answers 404 too. Read it with getPr to see its state.',
+      })
+    }
+    if (failure.kind !== 'http') throw new FailureError(failure)
+    const reason = apiMessage(res.body)
+    // Forgejo refuses a PR merged already with no reason (405, or 409 in a
+    // race), and can answer 5xx after the merge was pushed. So read the PR.
+    const mergedAlready = (res.status === 405 || res.status === 409) && reason === null
+    if (mergedAlready || res.status >= 500) {
+      const read = this.readMerged(number)
+      if (read?.merged === true && read.headSha === opts.headSha) return
+      if (read?.merged === true) {
+        const now = read.headSha ?? 'unknown'
+        throw new FailureError({
+          ...failure,
+          message: mergedAlready
+            ? `Forgejo at ${this.host} did not merge pull request #${number}: it is merged already, and its head reads ${now}, not ${opts.headSha}.`
+            : `Forgejo at ${this.host} answered HTTP ${res.status} to the merge of pull request #${number}, which reads merged with head ${now}, not ${opts.headSha}.`,
+          hint: 'Read it with getPr to see its state.',
+        })
+      }
+      if (read === null && res.status >= 500) {
+        throw new FailureError({
+          ...failure,
+          message: `Forgejo at ${this.host} answered HTTP ${res.status} to the merge of pull request #${number}${reason === null ? '.' : `: ${reason}`}`,
+          hint: 'The pull request may have been merged. Read it with getPr before you try again.',
+        })
+      }
+    }
+    if (res.status === 409 && reason === 'head out of date') {
+      throw new FailureError({
+        ...failure,
+        message: `Forgejo at ${this.host} did not merge pull request #${number}: its head is no longer ${opts.headSha}.`,
+        hint: 'Check the new head, then merge again.',
+      })
+    }
+    throw new FailureError({
+      ...failure,
+      message:
+        reason === null
+          ? `Forgejo at ${this.host} did not merge pull request #${number} (HTTP ${res.status}).`
+          : `Forgejo at ${this.host} did not merge pull request #${number} (HTTP ${res.status}): ${reason}`,
+      hint: 'Read the pull request with getPr to see its state, then try again.',
+    })
   }
 
-  /** Not supported yet. */
-  createPr(_input: CreatePrInput): { number: number; url: string } {
-    throw new CodeHostUnsupported('forgejo', 'createPr')
+  /** Whether PR `number` reads as merged, and its head sha. `null` when it cannot be read. */
+  private readMerged(number: number): { merged: boolean; headSha: string | null } | null {
+    const res = this.request('GET', `repos/${this.owner}/${this.repo}/pulls/${number}`)
+    if (!res.ok || res.value.status < 200 || res.value.status >= 300) return null
+    let pr: RawPr | null
+    try {
+      pr = JSON.parse(res.value.body) as RawPr | null
+    } catch {
+      return null
+    }
+    if (pr === null || typeof pr !== 'object') return null
+    return { merged: pr.merged === true, headSha: str(pr.head?.sha) }
+  }
+
+  /**
+   * `POST repos/<owner>/<repo>/pulls` with Forgejo's `CreatePullRequestOption`
+   * fields `head`, `base`, `title` and `body`. Forgejo answers 201 with the PR.
+   *
+   * A PR already open from `head` into `base` is refused with HTTP 409. That
+   * throws a `FailureError` whose failure has `kind: 'http'` and
+   * `status: 409`. A 404 (`not-found`) means the repository, the head or the
+   * base was not found: most often a head branch that is not pushed.
+   *
+   * `draft: true` throws `CodeHostUnsupported` before any request. The option
+   * has no draft field, and Forgejo's `WIP:` title prefix is a different
+   * mechanism (see {@link setDraft}), so the title is never changed.
+   *
+   * A 2xx answer with no PR number or URL throws an `unreadable` failure with
+   * the status and the start of the body. The PR may have been opened anyway.
+   * For a head that is a branch of this repository with one open PR,
+   * `prForBranch(head)` finds it. For a fork head (`owner:branch`), or a head
+   * open into more than one base, it does not: list the open PRs and match
+   * head and base.
+   */
+  createPr(input: CreatePrInput): { number: number; url: string } {
+    if (input.draft === true) throw new CodeHostUnsupported('forgejo', 'createPr with draft: true')
+    const { head, base, title, body } = input
+    const path = `repos/${this.owner}/${this.repo}/pulls`
+    const res = unwrap(this.request('POST', path, { head, base, title, body }))
+    if (res.status === 409) {
+      throw new FailureError({
+        ...this.statusFailure(res.status, res.body),
+        message: `Forgejo at ${this.host} already has an open pull request from ${head} into ${base}.`,
+        hint: 'Use the open pull request, or close it and try again.',
+      })
+    }
+    if (res.status === 404) {
+      throw new FailureError({
+        ...this.statusFailure(res.status, res.body),
+        message: `Forgejo at ${this.host} found no repository ${this.owner}/${this.repo}, no head ${head} or no base ${base}, or the token cannot see them.`,
+        hint: `Check that the head branch ${head} is pushed and that the base ${base} exists.`,
+      })
+    }
+    if (res.status < 200 || res.status >= 300) {
+      throw new FailureError(this.statusFailure(res.status, res.body))
+    }
+    // The host accepted the request, so the PR may exist even when its answer cannot be read.
+    const unusable = (): FailureError<CodeHostFailure> =>
+      new FailureError({
+        ...this.unreadable(),
+        status: res.status,
+        detail: statusDetail(res.status, res.body),
+        hint: 'The pull request may have been opened. Look for it before you try again.',
+      })
+    let pr: RawPr | null
+    try {
+      pr = JSON.parse(res.body) as RawPr | null
+    } catch {
+      throw unusable()
+    }
+    const number = pr?.number
+    const url = str(pr?.html_url)
+    if (typeof number !== 'number' || !Number.isSafeInteger(number) || number <= 0 || !url) {
+      throw unusable()
+    }
+    return { number, url }
   }
 
   /**

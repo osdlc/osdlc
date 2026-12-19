@@ -59,6 +59,23 @@ whole run underneath:
 A list taller than the terminal scrolls to keep the running step in view, and
 a failed step's error is printed in full under the list.
 
+Where stderr is not a terminal (a file, CI, an agent), the progress is plain
+lines instead: one as the sweep starts each repository, and one for each step
+in it. A long silence then points at the step and the repository it waits on.
+`--no-progress` turns both off.
+
+```console
+$ repo-cleaner status --all ~/work 2>progress.log
+$ cat progress.log
+repo-cleaner: finding repositories
+[1/2] reading the repository · ~/work/api
+[1/2] fetching · ~/work/api
+[1/2] checking worktrees · ~/work/api
+…
+[2/2] reading the repository · ~/work/web
+[2/2] fetching · ~/work/web
+```
+
 ## Install
 
 ```sh
@@ -104,9 +121,9 @@ working fails the build.
 $ repo-cleaner
 ```
 
-Explains the phases and exits 2: nothing ran. `repo-cleaner --help` shows the
-same and exits 0; `repo-cleaner <phase> --help` shows a phase's options, and
-`--help --extended` the full reference.
+Explains the phases and exits 2: nothing ran. `repo-cleaner --help` lists the
+phases and exits 0; `repo-cleaner <phase> --help` shows a phase's options, and
+`--help --extended` the full reference, with what each exit code means.
 
 ### Looking
 
@@ -283,6 +300,47 @@ against its own default branch. Where remotes are separate homes (a GitHub
 `origin` and a company GitLab `internal`, each merging its own branches), a
 branch merged into `internal/main` is `delete` without any flag.
 
+**"Only my own remote branches."**
+
+```console
+$ repo-cleaner status --remote --mine
+$ repo-cleaner clean --remote --mine -y
+$ repo-cleaner clean --remote --author alice --author bob@example.com -y
+```
+
+In a shared repository most remote branches are other people's. `--mine`
+keeps only the remote branches that are yours, which is either of:
+
+- a branch whose pull request your signed-in `gh` or `glab` account opened;
+- a branch whose tip commit you authored or committed. Your emails are
+  `git config user.email` and the ones the forge lists for the account: on
+  GitHub the public one, the verified ones when the token has the `user:email`
+  scope, and the two `users.noreply` addresses of the host that answered.
+
+`--author <login|email>` does the same for someone else, such as a lead
+cleaning up after a team. A value with an `@` is an email, any other a login.
+It is repeatable, and with `--mine` keeps theirs and yours. A login is
+compared with the pull request's author, and an email with the tip's author
+and committer, so `--author alice --author bob@example.com` keeps a branch
+whose PR alice opened and one whose tip bob wrote.
+
+Nothing whose owner cannot be told is hidden. A branch with no pull request
+author to compare when no email is known, or whose tip is not in the clone
+(a single-branch clone, a narrowed refspec), is shown, with a note on the row
+and one on the repository saying how many and why. Local rows are not
+filtered, and each remote's default branch is still shown.
+
+A branch is judged by author before it is classified, so one left out costs no
+landing check, and a host's `annotate` never sees it.
+
+The remote branches left out are counted, not dropped silently: the totals end
+with `1,640 remote branches by others not shown.`, and `--format json` has
+`othersLeftOut` per repository and for the sweep. The sweep's options, and so
+a plan, record `mine` and `authors`. When `--mine` cannot read the signed-in
+account (no provider, or the CLI is missing or signed out), one note says so
+for the sweep, and those branches count as yours by email alone. `clean`
+deletes only the rows the filter kept, and a plan holds only those.
+
 ### Deciding the unclear ones
 
 **"Let me choose."**
@@ -379,9 +437,20 @@ repo-cleaner status  [target...] [what] [how sure] [output]        look
 repo-cleaner plan    [target...] [what] [how sure] -o <file>       save a plan
 repo-cleaner clean   [target...] [what] [how sure] [which] [go]    delete
 repo-cleaner clean   --plan <file|-> [which] [go]                  delete what a plan saved
-repo-cleaner cache   [list | remove <url>...]                      the clone cache
+repo-cleaner cache   [list | remove <url>... | remove --all]       the clone cache
+repo-cleaner help    [phase] [--all] [--json]                      help, as text or JSON
+repo-cleaner schema  [phase]                                       each phase's flags, as JSON Schema
 repo-cleaner dev                                                   run a development checkout
 ```
+
+The phases are commands of one [`@osdlc/cli-tool`](../cli-tool/README.md)
+app, so their help is generated from the flags they declare.
+`repo-cleaner <phase> --help --extended` is the same as
+`repo-cleaner help <phase> --all`: the reference below, every option, and the
+exit codes, as JSON with `--json`. A word that names no phase is refused with
+exit 2, and a near miss is named (`did you mean status?`). The phases take no
+`--json` or `--output`: each writes its own output, and `--format` chooses its
+form. `--json` and `--output`, in any form, are refused with exit 2.
 
 | Group | Flag | Meaning |
 |---|---|---|
@@ -390,9 +459,12 @@ repo-cleaner dev                                                   run a develop
 | | `--remote=<name>` | Branches on this remote; `*` is every remote. Repeatable, and combines with a bare `--remote`. |
 | | `--all` | `--local` and `--remote`. |
 | | `--worktrees`, `--branches` | Only worktrees, or only local branches. |
+| | `--mine` | With remote rows: only your own remote branches, by the pull request's author or the tip's email. |
+| | `--author <login\|email>` | With remote rows: only this person's remote branches. Repeatable. |
 | | `--max-depth <n>` | How many levels below a directory target a checkout may sit and still be found. Default 3: `repos/<owner>/<repo>` from `~/dev`. A whole number, 1 or more. |
 | how sure | `--fetch` | Fetch the default remote before judging local rows. Off by default. |
 | | `--offline` | No fetch; judge from the refs on disk. Pull requests are still looked up; add `--provider none` for no network at all. |
+| | `--fetch-timeout <s>` | How long one repository's fetch, or one `ls-remote`, may take, in seconds, before it is stopped and that repository fails. Default 180. A whole number, 1 or more. See [A fetch that waits on a credential](#a-fetch-that-waits-on-a-credential). |
 | | `--against <remote>` | Judge every row against this remote's default branch. Without it, each remote's branches are judged against their own remote's default branch, and local rows against the default remote's. |
 | | `--provider <auto\|github\|gitlab\|none>` | Where pull requests come from. Default `auto`, by each remote's host. An explicit `github` or `gitlab` over remotes on different kinds of host is refused. |
 | | `--branch <name\|HEAD>` | One branch's rows: its worktree, local branch and remote branches. Never a default branch. |
@@ -406,9 +478,9 @@ repo-cleaner dev                                                   run a develop
 | | `--dry-run` | Check and show the steps; delete nothing. |
 | | `--receipt <file>` | Where the receipt goes. Default: beside a `--plan` file, else none. |
 | output | `--format <text\|json\|summary\|commands>` | `status`: default `text`; `commands` is only the safe delete commands, for a script. `clean`: `text` or `json`. |
-| | `--all-rows` | `status` also shows `keep` rows. |
+| | `--all-rows` | `status` also shows `keep` rows. A worktree kept for its open PR that holds work is shown without it. |
 | | `--sizes` | `status` only. Read each worktree's size on disk, list rows largest first within each verdict, and total what the `delete` and `review` rows would free. Slower. |
-| | `--no-progress` | No progress line on stderr. |
+| | `--no-progress` | No progress on stderr: no status line on a terminal, no progress lines elsewhere. |
 | | `-o, --out <file>` | `plan`: where the plan goes; `-` (the default) is stdout, and the totals go to stderr. |
 
 `status --format summary` counts rows per repository:
@@ -591,7 +663,7 @@ you approve them by name with `--allow`:
 
 | Risk | Meaning |
 | --- | --- |
-| `abandon-unmerged` | Commits not on the default branch and not captured by an exact-head merged PR, or a worktree's (or its submodules') commits and stashes that no remote has. `evidence.uniqueCommits` counts the commits. |
+| `abandon-unmerged` | Commits not on the default branch and not captured by an exact-head merged PR, or a worktree's (or its submodules') commits and stashes that no remote has. `evidence.uniqueCommits` counts the commits: on a branch row against `evidence.landedAgainst` (`origin/main`, not a local `main` that may be stale or missing), or against the local default branch named in `evidence.uniqueCommitsAgainst` when `origin/main` is missing; on a worktree row, the commits ahead of `evidence.compareAgainst`. It is null when they cannot be counted. |
 | `discard-changes` | Uncommitted or untracked files in the worktree or any of its submodules. |
 | `discard-archived` | With `--archive`, stands for `abandon-unmerged` and `discard-changes` on a row whose work the archive holds. See [Archive before delete](#archive-before-delete). |
 | `confirm-open-pr` | The branch has an open pull request, or open pull requests could not be checked (the CLI is missing or signed out, or the listing failed) so one cannot be ruled out; deleting the remote branch closes it. |
@@ -636,6 +708,7 @@ anything is swept; a row named two ways (a bare name and its id), and an
 | `--archive-exclude` without `--archive`, or `--allow discard-archived` without `--archive` | There is no archive for them to act on |
 | `--fetch` with `--offline`, or with remote rows only | They contradict, or remote rows fetch anyway |
 | `--offline` or `--provider` without remote rows | Nothing is fetched or looked up without them |
+| `--mine` or `--author` without remote rows | Local rows are not filtered |
 | A remote URL target with `--local`, `--worktrees` or `--branches`, with `--offline`, or mixed with checkout targets | A remote URL has only remote branches, and it is fetched to be swept |
 | `--all-rows` with any `--format` but `text` | `--all-rows` shows keep rows in the text report only |
 
@@ -721,6 +794,20 @@ not resolve, and the row carries `abandon-unmerged`. Untracked files are counted
 even where `status.showUntrackedFiles=no` would hide them: the sweep runs `git
 status --untracked-files=normal`, since `git worktree remove` deletes them.
 
+A worktree whose branch has an open pull request is `keep` even when it
+holds work: the work is in flight, not left behind, so it stays out of the
+`review` pile. Its reason says what it holds (`open PR #7; holds 1 dirty
+file`), and `status` shows it without `--all-rows`, so the work stays in
+sight; a clean one is hidden as before. Its notes name the dirty files and
+the commits not yet landed, and say when the PR's head is not the worktree's
+HEAD. Its risks are the same as a `review` row's plus `confirm-open-pr`, so
+`clean` removes it only when it is picked and every one of them is allowed:
+`--pick ../wt-topic --allow discard-changes` skips it as `not-allowed (needs
+confirm-open-pr)`. A blocker still makes it `blocked`. The rule is for a
+worktree still on disk: one whose directory is gone has nothing in flight
+there, only its record and git dir, so its prune is judged as above whatever
+its PR.
+
 A clean worktree whose HEAD is merged by ancestry alone, with no merged PR
 or patch match, needs one more sign, because a worktree that `git worktree
 add -b` just made from the default branch is merged that way too, and
@@ -789,6 +876,20 @@ remove, `clean` checks the worktree's own files and every submodule again,
 since git will not, and refuses the step if it would lose anything not allowed. A submodule's
 state is part of the plan fingerprint, so a submodule that moved since the plan
 drops the row first.
+
+A worktree added without `--recurse-submodules` has an empty directory for
+each submodule. Once that directory is removed, `git status` shows
+` D <path>`. That is no change to keep: the gitlink is in the commit. So a
+submodule whose directory is missing, while the index still records HEAD's
+commit for it, is not a dirty file, at any depth. A nested one is not a dirty
+file of its parent submodule, and a parent whose only change it is does not
+make the worktree dirty.
+`evidence.missingSubmodules` lists each, a note says it is not checked out,
+and the row is judged by the other rules. Plain `git worktree remove` still
+counts it as a change, so the remove is forced, and the reason says so. An
+archive snapshot keeps the submodule as HEAD has it. Any other change to a
+gitlink, such as a different commit staged or the directory replaced by a
+file, is dirty as before.
 
 A worktree whose directory is gone is read through its git dir: unpushed work
 in a left-over submodule git dir makes the prune row a `review` that carries
@@ -914,12 +1015,36 @@ reason, so a free-form reason such as `keep, build running` always blocks.
   idle only when it has no child processes; it is then listed in
   `evidence.idleShells` and does not block. A shell with a child, or whose
   children are unknown, counts as a live process.
+- Each process in `evidence.liveProcesses` and `evidence.idleShells` has its
+  `pid`, its `command` (the name `lsof` reports, cut to 15 characters on
+  macOS), and where they could be read its `args`, the command line cut to
+  120 characters, and its `app`, the app or terminal it runs in. The app is
+  the macOS app bundle that holds the process's program, unless the program
+  is the app's own; else the nearest process up its parent chain whose
+  program is an app bundle or a terminal or multiplexer such as `tmux` or
+  `kitty`. Only the program's path counts, not an argument that names a
+  bundle. The note names a process by `args` when its name says little by
+  itself (a version string, an interpreter such as `node` or `python3`, or a
+  shell), and adds the app:
+
+  ```
+  Running in the worktree: claude --resume (pid 58265, in iTerm), vim (pid 58301, in tmux); stop them or wait for them to finish.
+  ```
+
+  Where the process table cannot be read, a process is named by `command`
+  alone, as `2.1.337 (pid 58265)`. A shell the table does not list has
+  unknown children, so it counts as a live process, and a shell in a
+  worktree whose table cannot be read at all, or lists no process, holds the
+  worktree back as `process-probe-failed` with what `ps` said.
 
 Both questions go to a `ProcessProbe` (`alive(pid, startedAt?)` and
 `holders(path, { fresh? })`), passed as `probe` in the options of `sweep`,
 `check` and `run`. The default, `defaultProcessProbe()`, runs
-`ps -o lstart=`, `ps -A -o pid=,ppid=` and `lsof -d cwd` through
-`@osdlc/command-seam`, and needs `ps` and `lsof` on `PATH`. `alive` first asks
+`ps -o lstart=`, `lsof -d cwd`, and, once a directory has a process in it,
+`ps -A -ww -o pid=,ppid=,args=` (through
+[`@osdlc/process-table`](../process-table/README.md); on macOS also
+`ps -o comm=` for the program paths of those processes and their parents),
+all through `@osdlc/command-seam`, and needs `ps` and `lsof` on `PATH`. `alive` first asks
 `process.kill(pid, 0)`, so a gone pid costs no `ps`, and runs `ps` under
 `TZ=UTC` and `LC_ALL=C` so the start time is one instant (a DST fall-back
 cannot shift it). It reads the
@@ -959,7 +1084,52 @@ a failed fetch costs the whole repository.
 | `gh` / `glab` not installed or not signed in | The provider is never asked, so this is treated like a failed listing: every row is judged on git evidence, remote branches with no known PR need `--allow confirm-open-pr` to delete, and a note on the repository says why. Pass `--provider none` if the remote has no pull requests, so there is nothing to check. |
 | `git ls-remote`, after a fetch that worked | Remote branches are read from the refs that fetch just wrote. A note on the repository and on each remote row. |
 | `git ls-remote`, in `clean`'s re-check of an `--offline` plan | The run is refused before anything runs. The refs on disk are what the re-check is there to replace, and `clean` does not delete on a remote it cannot ask. |
-| `git fetch` | The repository is an error with no rows. Every row would otherwise be judged against an older default branch than the one you asked for. |
+| `git fetch` | The repository is an error with no rows. Every row would otherwise be judged against an older default branch than the one you asked for. The error names the remotes, and the cause when it is `auth`, `timeout` or `network`. |
+
+### A fetch that waits on a credential
+
+Nothing `repo-cleaner` runs may prompt. Every git call it makes runs with:
+
+| Variable | What it stops |
+| --- | --- |
+| `GIT_TERMINAL_PROMPT=0` | git asking for a username or password on the terminal |
+| `GCM_INTERACTIVE=never` | Git Credential Manager opening a prompt |
+| `SSH_ASKPASS_REQUIRE=force`, `SSH_ASKPASS=false` | ssh (OpenSSH 8.4 and later) asking for a key's passphrase, a password, or whether to trust a new host key: it asks `false`, which answers nothing |
+
+So a remote that needs a credential git or ssh cannot get without asking
+fails at once, with `auth`. Your `core.sshCommand`, `GIT_SSH_COMMAND`,
+`GIT_ASKPASS` and `core.askPass` are left alone, and so is ssh when
+`SSH_ASKPASS` is already set: each may be a script that answers.
+
+A credential helper can still block, waiting on a prompt nobody sees, so each
+repository's fetch has a time limit: three minutes, or `--fetch-timeout <s>`.
+Past it the fetch is stopped and that repository fails with `timeout`. Each
+`git ls-remote` has the same limit. Either way, the rest of the sweep is judged
+as usual.
+
+```console
+$ repo-cleaner status --all --fetch-timeout 60 ~/work
+~/work/api  (default main, origin, not fetched)
+  error: fetch of origin failed (timeout): no answer in 60s, so it was stopped; a credential helper may be waiting on a prompt, or the fetch needs a longer time limit.
+
+~/work/web  (default main, origin, not fetched)
+  error: fetch of origin failed (auth): could not read Username for 'https://github.com': terminal prompts disabled
+
+~/work/cli  (default main, origin)
+  branch  feat/flags  delete   fully merged into origin/main
+          git update-ref -d refs/heads/feat/flags 9c1e27aa…
+
+1 to delete, 0 to review, across 3 repositories (2 unreadable).
+```
+
+Which credential helper to use is yours to choose. With `gh` signed in,
+`gh auth setup-git` makes it the helper for GitHub.
+
+Only git itself is stopped at the time limit. The sweep runs git
+synchronously, and only an asynchronous run can stop a whole process group,
+so a credential helper, `git-remote-https` or `ssh` that git started can
+outlive it until it gives up. A later fetch of the same repository can then
+find a ref still locked.
 
 ### Example: a repository `gh` cannot see
 
@@ -1250,7 +1420,7 @@ const receipt = run(preview)
 
 | Export | What it does |
 | --- | --- |
-| `sweep(targets, opts?)` | Resolve the targets and judge every row. Options as on the command line: `only`, `remotes` (a name, `''` for the default remote, `*` for every remote), `fetch`, `offline`, `against`, `provider`, `branch`, `sizes`, plus `sizeTimeoutMs`, `cwd`, `cacheDir`, `annotate`, `onProgress`, `onWarn`, and the injectable `git`, `gh`, `glab`, `du` runners and `probe` |
+| `sweep(targets, opts?)` | Resolve the targets and judge every row. Options as on the command line: `only`, `remotes` (a name, `''` for the default remote, `*` for every remote), `fetch`, `offline`, `fetchTimeoutMs` (default `DEFAULT_FETCH_TIMEOUT_MS`, three minutes), `against`, `provider`, `branch`, `mine`, `authors`, `sizes`, plus `sizeTimeoutMs`, `cwd`, `cacheDir`, `annotate`, `onProgress`, `onWarn`, and the injectable `git`, `gh`, `glab`, `du` runners and `probe` |
 | `plan(sweep)` | Every row, fingerprinted, with the sweep's options |
 | `check(plan, approval, opts?)` | Resolve `{ select, pick, spare, allow }` against the plan, sweep again, and return a `Preview`: the steps, the rows dropped and why, the allows no row needed, and `notes`, what the re-check judged without. Deletes nothing |
 | `run(preview, opts?)` | Sweep once more and take the preview's steps, writing a `Receipt` (to `receiptPath` after every step, when given). `onNotes` hears what its own re-check judged without. Each worktree it removes is measured with `du` first, into the step's `freedBytes` |
@@ -1334,7 +1504,10 @@ per repository, before the host deletes anything, pass its candidates to
 
 Pull request evidence comes from a provider. Classification reads the same
 fields whichever one answered: number, state, head branch, head commit, target
-branch.
+branch. `--mine` and `--author` read the author's login too, and `--mine` asks
+the provider which account it is signed in as, once per host: `gh api user`
+and `gh api user/emails`, or `glab api user` and `glab api user/emails`. A
+provider of your own can leave `whoami` out; `--mine` then goes by email.
 
 | Provider | CLI | Listing |
 | --- | --- | --- |
