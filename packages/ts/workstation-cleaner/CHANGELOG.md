@@ -1,5 +1,44 @@
 # @osdlc/workstation-cleaner
 
+## 0.10.3
+
+### Patch Changes
+
+- Updated dependencies [323f422]
+- Updated dependencies [323f422]
+  - @osdlc/cli-tool@0.25.0
+  - @osdlc/repo-cleaner@0.29.0
+
+## 0.10.2
+
+### Patch Changes
+
+- Updated dependencies [4181df2]
+- Updated dependencies [cfdc6ca]
+- Updated dependencies [e1fbcc4]
+- Updated dependencies [6a1d1a5]
+- Updated dependencies [c1fef6e]
+- Updated dependencies [4181df2]
+- Updated dependencies [fa664d1]
+  - @osdlc/repo-cleaner@0.28.0
+
+## 0.10.1
+
+### Patch Changes
+
+- 0e9386e: `pnpm run demo:home` builds its demo repositories through `@osdlc/typed-git` instead of running git by hand. The demo home it makes is the same: the same branches, worktrees, upstream settings and reflogs, and git still sees none of the caller's environment.
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+  - @osdlc/repo-cleaner@0.27.2
+  - @osdlc/typed-git@0.25.0
+
 ## 0.10.0
 
 ### Minor Changes

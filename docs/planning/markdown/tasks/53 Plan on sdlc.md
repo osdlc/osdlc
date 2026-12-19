@@ -11,11 +11,11 @@ after:
   - "[79 Markdown after the move](79%20Markdown%20after%20the%20move.md)"
 ---
 
-This plan, `docs/planning/markdown/`, is the first remote consumer of the sdlc profile and the starter
-corpus. It installs `@osdlc/corpus-profile-sdlc` and `@osdlc/corpus-sdlc-starter` from npm. Its
-root file names the profile under `extends` with the prefix `sdlc` and takes the sdlc types. The
-explorer's own fields, such as `phase`, `beeline`, `prs`, `detail` and `order`, go in local
-schemas that build on the profile's types with `x-extends: sdlc/tasks`, `x-extends:
+This plan, `docs/planning/markdown/`, is the first remote consumer of the sdlc profile and the
+starter corpus. It installs `@osdlc/corpus-profile-sdlc` and `@osdlc/corpus-sdlc-starter` from npm.
+Its root file names the profile under `extends` with the prefix `sdlc` and takes the sdlc types. The
+explorer's own fields, such as `phase`, `beeline`, `prs`, `detail` and `order`, go in local schemas.
+These schemas build on the profile's types with `x-extends: sdlc/tasks`, `x-extends:
 sdlc/milestones` and so on. The root file names the starter under `references` with the prefix
 `osdlc`. `corpus-schema sync` writes `_references/osdlc/`, and a record cites `P-0002`.
 

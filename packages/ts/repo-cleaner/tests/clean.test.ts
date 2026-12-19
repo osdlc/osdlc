@@ -1817,6 +1817,17 @@ describe('candidatesOf and removeCandidate', () => {
         path: fx.worktree,
         processes: [{ command: 'node', pid: 42 }],
       })
+      const named = {
+        alive: () => false,
+        holders: () => [{ pid: 43, command: '2.1.337', args: 'claude', app: 'iTerm' }],
+      } as never
+      const refused = removeCandidate(c, { cwd: fx.root, probe: named })
+      expect(refused.reason).toEqual({
+        code: 'live-process',
+        path: fx.worktree,
+        processes: [{ command: '2.1.337', pid: 43, args: 'claude', app: 'iTerm' }],
+      })
+      expect(refused.error).toContain('claude (pid 43, in iTerm)')
       const blind = {
         alive: () => false,
         holders: () => {

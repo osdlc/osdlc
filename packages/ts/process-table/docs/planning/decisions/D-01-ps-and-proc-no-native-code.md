@@ -64,7 +64,9 @@ created: 2026-12-06
   number, `node:ffi`, or a small Rust helper shipped through
   `@osdlc/npm-binary`. R-01 records what was tried. Each adds something to
   rely on, so none is in this version. `ProcessArgv.argv` is null on macOS
-  until one is, and is the place the answer will go.
+  until one is, and is the place the answer will go. The `node:ffi` route is
+  now its own package, `@osdlc/macos-procargs`; this package does not call it
+  yet.
 - **A read of every process's details.** `details`, `cwds` and `argv` take
   pids. `observe` reads every environment and `repo-cleaner` every working
   folder; when they move here, a call with no pids can mean the whole

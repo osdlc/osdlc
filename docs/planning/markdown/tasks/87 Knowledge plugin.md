@@ -11,9 +11,7 @@ A proposal, not yet decided: a new plugin, `knowledge`, beside `craft` and `sdlc
 marketplace. It holds the skills for building and keeping a knowledge corpus: a data model backed
 by the claims research behind it.
 
-The first skill comes from [86 Evidence locators](86%20Evidence%20locators.md): given a claims
-corpus, find the study results that do not lead to their source, open each source, and record the
-document, the locator and the excerpt. It reads and writes the corpus through
+The first skill comes from [86 Evidence locators](86%20Evidence%20locators.md). Given a claims corpus, it finds the study results that do not lead to their source. It opens each source and records the document, the locator and the excerpt. It reads and writes the corpus through
 `@osdlc/corpus-query` and checks its work with `corpus-schema validate`.
 
 Skills that may follow, each when a real corpus needs it:

@@ -268,10 +268,19 @@ Developed here, in this repository:
 - `packages/ts/agent-seat` (`@osdlc/agent-seat` on npm, opens an interactive
   coding-agent session in the terminal app, multiplexer or editor a person
   already uses, behind one host contract in optional parts)
+- `packages/ts/review-state` (`@osdlc/review-state` on npm once published,
+  the review state of a pull request as JSON on a git ref with
+  compare-and-swap writes, shared by the agent that reviews and the one that
+  answers, plus the `review-state` command that also posts reviews, replies
+  and comments through `gh`)
 - `packages/ts/process-table` (`@osdlc/process-table` on npm, reads the
   process table on macOS and Linux: every process with its parent and command
   line, and per process the terminal, start time, environment, working folder
   and exact arguments; read-only, used by `agent-seat`)
+- `packages/ts/macos-procargs` (`@osdlc/macos-procargs` on npm, reads how a macOS
+  process was started: every argument apart and whole, the executable path and
+  the starting environment, from the kernel through Node.js's `node:ffi`;
+  TypeScript only, reads on Node.js 26.1 or later and returns null elsewhere)
 - `packages/ts/observe` (`@osdlc/observe` on npm, a JSONL log envelope with
   correlation ids, a secret redactor in front of the writer, one envelope for
   agent hook payloads, agent session records, a process scan and reconcile)

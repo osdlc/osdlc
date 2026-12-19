@@ -7,9 +7,14 @@ type: functional
 milestone: "[m-model-layer](../milestones/m-model-layer.md)"
 ---
 
-Build a corpus of foods from USDA FoodData Central that an app can optionally ingest, with its builder in the package, and a standard for any corpus with a builder. The plan is the food corpus plan, `docs/planning/food-corpus.md`, in [pull request 866](https://github.com/osdlc/osdlc/pull/866).
+Build a corpus of foods from USDA FoodData Central that an app can optionally ingest, with its builder in the package. Also write a standard for any corpus with a builder. The plan is the food corpus plan, `docs/planning/food-corpus.md`, in [pull request 866](https://github.com/osdlc/osdlc/pull/866).
 
-Decided by the owner: all SR Legacy and Foundation foods with a `whole-foods` tag; osdlc owns the `food-nutrients` catalogue, seeded from determined's notes; the standard is a convention doc plus a package-checks mode, and harness-reference renames `src/compile` to `src/build`. Still open: three corpora or two.
+The owner decided these points:
+
+- The corpus holds all SR Legacy and Foundation foods, with a `whole-foods` tag.
+- osdlc owns the `food-nutrients` catalogue, seeded from determined's notes.
+- The standard is a convention doc plus a package-checks mode.
+- harness-reference renames `src/compile` to `src/build`. Still open: three corpora or two.
 
 The phases, each its own task and pull request:
 

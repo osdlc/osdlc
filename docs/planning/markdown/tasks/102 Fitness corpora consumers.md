@@ -9,7 +9,7 @@ after:
   - "[99 Fitness vocab corpus](99%20Fitness%20vocab%20corpus.md)"
 ---
 
-In sksizer/dev, plan how the dashboard's pack tool and documents adopt the corpora: `measurement_profile` in place of `log_kind`, and the session and segment shape of the plan's section 5. A plan first; building it is a later task.
+In sksizer/dev, plan how the dashboard's pack tool and documents adopt the corpora. The plan uses `measurement_profile` in place of `log_kind`, and the session and segment shape of the plan's section 5. A plan first; building it is a later task.
 
 Done when the owner has approved a dashboard plan that covers migration of existing sets and activities.
 
