@@ -592,8 +592,6 @@ const branches = gh.api('repos/{owner}/{repo}/branches', { paginate: true }).bod
 gh asks for 100 rows a page, the most GitHub gives, when the endpoint names no `per_page`, in
 every gh release tested.
 
-The `typed-gh` crate is this package's Rust twin, for part of its ground.
-
 Paging needs no recent gh. The calls pass `--paginate` and not `--slurp` (gh 2.48), and the library
 reads the pages gh prints one after another, which Debian's and Ubuntu's gh packages do too. When
 you run `gh api --paginate` yourself, `parseJsonPages` reads that output:
@@ -951,6 +949,15 @@ a verb before running it. Each verb takes an optional `GhTarget` last, except `r
 - `CommandFailed`: re-exported from `@osdlc/command-seam`. A failed call throws a `FailureError` whose `failure.cause` is the `CommandFailed`, which carries the argv and the result.
 - `CommandRunner`, `AsyncCommandRunner`, `CommandResult` and `CommandRunOptions`: the runner types
   that appear in signatures.
+
+## The Rust twin
+
+The `typed-gh` crate is this package's Rust twin, for part of its ground. Both run one conformance
+suite, `packages/conformance/typed-gh/suite.json` in the repository, of which this package is the
+reference: the command lines of `api` and `graphql`, the reading of their answers and of paged output
+(`parseJsonPages`), `classifyGhFailure`, the `PullRequest` that `prView` reads, and the branch rule of
+`parsePrRef`. The suite's README lists what is in this package only, and where the two do not agree
+yet. `pnpm run conformance:write` writes the suite's expected values from this package.
 
 ## Stability
 

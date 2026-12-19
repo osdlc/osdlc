@@ -270,7 +270,7 @@ and points here.
 | system-model         | TS, Rust                    | `rust/system-model/tests/fixtures/parity.json`                                      | TS        |
 | tiered-dirs          | TS, Rust                    | moved: `conformance/tiered-dirs/suite.json`                                         | TS        |
 | trust-repo           | TS, Rust                    | `rust/trust-repo/tests/fixtures/parity.json`                                        | TS        |
-| typed-gh             | TS, Rust                    | `rust/typed-gh/tests/fixtures/parity.json`                                          | TS        |
+| typed-gh             | TS, Rust                    | moved: `conformance/typed-gh/suite.json`                                            | TS        |
 | typed-git            | TS, Rust                    | moved: `conformance/typed-git/`, one file per section                               | TS        |
 | yaml-splice          | Rust, TS                    | moved: `conformance/yaml-splice/`, one file per section, two imported               | Rust      |
 
