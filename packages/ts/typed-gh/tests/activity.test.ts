@@ -203,9 +203,9 @@ describe('the prActivity verb', () => {
   })
 
   test('names the target repository and host', () => {
-    const argv = prActivity(7, {}, { repo: 'acme/widgets', hostname: 'github.acme.com' }).argv
-    expect(argv.slice(2, 4)).toEqual(['--hostname', 'github.acme.com'])
-    expect(variables(argv)).toMatchObject({ owner: 'acme', name: 'widgets' })
+    const verb = prActivity(7, {}, { repo: 'acme/widgets', hostname: 'github.acme.com' })
+    expect(verb.env).toEqual({ GH_HOST: 'github.acme.com' })
+    expect(variables(verb.argv)).toMatchObject({ owner: 'acme', name: 'widgets' })
   })
 
   test('sends since in UTC', () => {

@@ -1,6 +1,7 @@
 /**
  * Work out which repository, pull request and branch you are talking about.
- * These helpers read text you give them. None of them runs `gh`.
+ * The helpers read text you give them, and none of them runs `gh`. A client
+ * aimed at a repository sends every call there.
  */
 
 import { expect, test } from 'vitest'
@@ -22,6 +23,7 @@ import {
   type OwnerRepo,
   type PullRequestRef,
 } from '@osdlc/typed-gh'
+import { fakeGitHub, prRow, repoRow } from '@osdlc/typed-gh/testing'
 
 test('owner and repo from any remote URL shape', () => {
   const gh = new Gh('/repo')
@@ -61,15 +63,16 @@ test("pick the exact branch from gh's prefix search", () => {
 })
 
 test('a client aimed at a repository, with no clone', () => {
-  const calls: string[][] = []
-  const runner: CommandRunner = {
-    run(argv) {
-      calls.push([...argv])
-      return { exitCode: 0, stdout: '{"number":9}', stderr: '' }
+  const porcelain: string[][] = []
+  const github = fakeGitHub(
+    { repo: repoRow({ nameWithOwner: 'acme/widgets' }), prs: [prRow({ number: 9 })] },
+    (argv) => {
+      porcelain.push([...argv])
+      return { exitCode: 0, stdout: '', stderr: '' }
     },
-  }
+  )
   const target: GhTarget = { repo: 'acme/widgets', hostname: 'github.acme.com' }
-  const options: GhOptions = { runner, ...target }
+  const options: GhOptions = { runner: github.runner, ...target }
   const gh = new Gh(process.cwd(), options)
 
   gh.prView(9, { fields: ['number'] })
@@ -77,10 +80,18 @@ test('a client aimed at a repository, with no clone', () => {
   gh.api('repos/{owner}/{repo}/branches')
   gh.withHostname('github.example.com').prBody(9)
 
-  expect(calls).toEqual([
-    ['pr', 'view', '9', '--repo', 'github.acme.com/acme/widgets', '--json', 'number'],
+  // A call through GitHub's API names the repository in its request or path,
+  // and the host as GH_HOST. One through gh's own commands names both in --repo.
+  expect(github.calls[0]?.variables).toEqual({ owner: 'acme', name: 'widgets', number: 9 })
+  expect(github.calls.map((c) => c.env?.['GH_HOST'])).toEqual([
+    'github.acme.com',
+    undefined,
+    'github.acme.com',
+    undefined,
+  ])
+  expect(porcelain).toEqual([
     ['pr', 'view', '9', '--repo', 'github.acme.com/acme/gadgets', '--json', 'body', '-q', '.body'],
-    ['api', '--hostname', 'github.acme.com', 'repos/acme/widgets/branches'],
+    ['api', 'repos/acme/widgets/branches'],
     [
       'pr',
       'view',
@@ -98,10 +109,11 @@ test('a client aimed at a repository, with no clone', () => {
 
 test('a repository and no directory', () => {
   const calls: { argv: string[]; cwd: string }[] = []
+  const github = fakeGitHub({ repo: repoRow({ nameWithOwner: 'acme/widgets' }) })
   const runner: CommandRunner = {
     run(argv, opts) {
       calls.push({ argv: [...argv], cwd: opts.cwd })
-      return { exitCode: 0, stdout: '[]', stderr: '' }
+      return github.answer(argv) ?? { exitCode: 0, stdout: '[]', stderr: '' }
     },
   }
   // `repo` is required in this form. `new Gh({})` does not typecheck.
@@ -113,7 +125,7 @@ test('a repository and no directory', () => {
 
   expect(calls).toEqual([
     {
-      argv: expect.arrayContaining(['pr', 'list', '--repo', 'acme/widgets']),
+      argv: expect.arrayContaining(['api', 'graphql', 'owner=acme', 'name=widgets']),
       cwd: process.cwd(),
     },
     {
@@ -137,10 +149,11 @@ test('the async client takes the same target', () => {
 
 test('the same client, rooted at another directory', () => {
   const cwds: (string | undefined)[] = []
+  const github = fakeGitHub()
   const runner: CommandRunner = {
-    run(_argv, opts) {
+    run(argv, opts) {
       cwds.push(opts.cwd)
-      return { exitCode: 0, stdout: '[]', stderr: '' }
+      return github.answer(argv)!
     },
   }
   const gh = new Gh('/repo', { runner })
@@ -148,5 +161,6 @@ test('the same client, rooted at another directory', () => {
   gh.at('/other-checkout').prList()
 
   expect(gh.cwd).toBe('/repo')
-  expect(cwds).toEqual(['/other-checkout'])
+  // gh is asked which repository that clone is, then GitHub for its PRs.
+  expect(cwds).toEqual(['/other-checkout', '/other-checkout'])
 })

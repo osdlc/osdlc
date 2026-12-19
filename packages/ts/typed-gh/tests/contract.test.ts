@@ -15,35 +15,50 @@ import {
   type GhFailure,
   Gh,
   anyCheckFailed,
+  isSteps,
   parsePullRequest,
+  prBody,
   prView,
   type AsyncCommandRunner,
   type CommandResult,
   type CommandRunner,
 } from '../src/index.ts'
 import { parseActor, parseCheckRun } from '../src/parse.ts'
+import { fakeGitHub, prRow } from '../src/testing.ts'
 import { needsMergeStateRetry } from '../src/verbs.ts'
+import { client } from './github.ts'
 
-/** A `Gh` and an `AsyncGh` on fake runners that replay `results` (the last one repeats). */
-function clients(results: CommandResult[]) {
+/**
+ * A `Gh` and an `AsyncGh` on fake runners that replay `results` (the last
+ * one repeats), or answer each argv with `results(argv)`. With `repo`, the
+ * clients name it, so no call asks gh which repository the clone is.
+ */
+function clients(results: CommandResult[] | ((argv: string[]) => CommandResult), repo?: string) {
   const seen: { argv: string[]; opts: Record<string, unknown> }[] = []
   let next = 0
-  const pick = () => results[Math.min(next++, results.length - 1)]!
+  const pick = (argv: string[]) =>
+    typeof results === 'function' ? results(argv) : results[Math.min(next++, results.length - 1)]!
   const syncRunner: CommandRunner = {
     run(argv, opts) {
       seen.push({ argv: [...argv], opts: { ...opts } })
-      return pick()
+      return pick(argv)
     },
   }
   const asyncRunner: AsyncCommandRunner = {
     async run(argv, opts) {
       seen.push({ argv: [...argv], opts: { ...opts } })
-      return pick()
+      return pick(argv)
     },
   }
   return {
-    gh: new Gh('/repo', { runner: syncRunner }),
-    agh: new AsyncGh('/repo', { runner: asyncRunner }),
+    gh:
+      repo === undefined
+        ? new Gh('/repo', { runner: syncRunner })
+        : new Gh({ repo, runner: syncRunner }),
+    agh:
+      repo === undefined
+        ? new AsyncGh('/repo', { runner: asyncRunner })
+        : new AsyncGh({ repo, runner: asyncRunner }),
     seen,
   }
 }
@@ -55,7 +70,7 @@ const FAIL: CommandResult = { exitCode: 1, stdout: '', stderr: 'gh: not authenti
 describe('README: the plain door throws on a failure; soft answers null; try answers a Result', () => {
   test('a failed query throws, so "no rows" and "could not ask" differ', async () => {
     const failed = clients([FAIL])
-    const empty = clients([json([])])
+    const empty = client({}, () => json([]))
 
     for (const call of [
       (c: Gh | AsyncGh) => c.prList(),
@@ -97,7 +112,7 @@ describe('README: the plain door throws on a failure; soft answers null; try ans
   })
 
   test('try is a Result: a value on success, a GhFailure on failure, on both clients', async () => {
-    const good = clients([json([])])
+    const good = client()
     expect(good.gh.try.prList()).toEqual({ ok: true, value: { rows: [], truncated: false } })
     expect(await good.agh.try.prList()).toEqual({ ok: true, value: { rows: [], truncated: false } })
 
@@ -111,14 +126,17 @@ describe('README: the plain door throws on a failure; soft answers null; try ans
   })
 
   test('a query for one thing answers null when GitHub says there is no such thing', async () => {
-    const gone = clients([
-      {
-        exitCode: 1,
-        stdout: '',
-        stderr:
-          'GraphQL: Could not resolve to a PullRequest with the number of 99. (repository.pullRequest)',
-      },
-    ])
+    const gone = clients(
+      [
+        {
+          exitCode: 1,
+          stdout: '',
+          stderr:
+            'GraphQL: Could not resolve to a PullRequest with the number of 99. (repository.pullRequest)',
+        },
+      ],
+      'o/r',
+    )
     expect(gone.gh.prView(99)).toBeNull()
     expect(await gone.agh.prView(99)).toBeNull()
     expect(gone.gh.try.prView(99)).toEqual({ ok: true, value: null })
@@ -157,13 +175,16 @@ describe('README: the plain door throws on a failure; soft answers null; try ans
   })
 
   test('the absence test reads stdout as the classifier does', () => {
-    const gone = clients([
-      {
-        exitCode: 1,
-        stdout: 'GraphQL: Could not resolve to a PullRequest with the number of 99.',
-        stderr: '',
-      },
-    ])
+    const gone = clients(
+      [
+        {
+          exitCode: 1,
+          stdout: 'GraphQL: Could not resolve to a PullRequest with the number of 99.',
+          stderr: '',
+        },
+      ],
+      'o/r',
+    )
     expect(gone.gh.prView(99)).toBeNull()
   })
 
@@ -238,16 +259,19 @@ describe('README: raw(argv) hands back the raw CommandResult', () => {
 
 describe("README: authentication is gh's", () => {
   test('no token is read, stored, or forwarded: a call carries a directory, never credentials', async () => {
-    const f = clients([ok('[]')])
+    const github = fakeGitHub()
+    const f = clients((argv) => github.answer(argv)!)
     f.gh.prList()
     await f.agh.prList()
+    expect(f.seen).toHaveLength(4)
     for (const call of f.seen) {
       expect(Object.keys(call.opts).sort()).toEqual(['cwd', 'env'])
-      expect(Object.keys(call.opts.env ?? {}).sort()).toEqual([
-        'CLICOLOR_FORCE',
-        'GH_FORCE_TTY',
-        'NO_COLOR',
-      ])
+      // GH_HOST names the host, which is not a credential.
+      expect(
+        Object.keys(call.opts.env ?? {})
+          .filter((k) => k !== 'GH_HOST')
+          .sort(),
+      ).toEqual(['CLICOLOR_FORCE', 'GH_FORCE_TTY', 'NO_COLOR'])
       expect(call.argv.join(' ')).not.toMatch(/token|GITHUB_TOKEN|Authorization/i)
     }
   })
@@ -302,10 +326,12 @@ describe('README: a check still running is pending, never success', () => {
 })
 
 describe('README: UNKNOWN is a legitimate final verdict', () => {
-  const unknown = json({ number: 1, mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' })
+  const github = fakeGitHub({
+    prs: [prRow({ number: 1, mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' })],
+  })
 
   test('prViewSettled re-asks, then returns UNKNOWN when it never settles', async () => {
-    const f = clients([unknown])
+    const f = clients((argv) => github.answer(argv)!, 'octo-org/hello-world')
     const fromSync = f.gh.prViewSettled(1, { attempts: 3, sleep: () => {} })
     const fromAsync = await f.agh.prViewSettled(1, { attempts: 3, sleep: async () => {} })
     expect(fromSync?.mergeable).toBe('UNKNOWN')
@@ -326,10 +352,22 @@ describe('README: UNKNOWN is a legitimate final verdict', () => {
 
 describe('README: the pure halves drive any runner', () => {
   test('a verb is data: argv and a parser, with no spawn until a runner runs it', () => {
-    const verb = prView(1491)
+    const verb = prBody(1491)
     expect(verb.argv.slice(0, 3)).toEqual(['pr', 'view', '1491'])
-    const pr = verb.parse(json({ number: 1491, title: 't' }))
-    expect(pr?.number).toBe(1491)
+    expect(verb.parse(ok('the body\n'))).toBe('the body')
+  })
+
+  test('a call of several runs is data too: steps that yield verbs, and take back their answers', () => {
+    const call = prView(1491, ['number', 'title'], { repo: 'o/r' })
+    expect(isSteps(call)).toBe(true)
+    const steps = call.steps()
+    const first = steps.next()
+    if (first.done === true) throw new Error('expected a verb')
+    expect(first.value.argv.slice(0, 2)).toEqual(['api', 'graphql'])
+    const answer = json({ data: { repository: { pullRequest: { number: 1491, title: 't' } } } })
+    const last = steps.next(first.value.parse(answer))
+    expect(last.done).toBe(true)
+    expect(last.value).toMatchObject({ number: 1491, title: 't' })
   })
 })
 

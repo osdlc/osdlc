@@ -1,5 +1,5 @@
 /**
- * The `Gh` client: how it builds argv, its three call styles, and the
+ * The `Gh` client: the calls it sends, its three call styles, and the
  * merge-state retry, the one behaviour it adds on top of `gh`.
  *
  * Every test runs offline against a fake `CommandRunner`, so the suite does
@@ -18,9 +18,12 @@ import {
   pickPrForBranch,
   parsePullRequest,
   PR_LIST_FIELDS,
+  runVerb,
   type CommandResult,
   type CommandRunner,
 } from '../src/index.ts'
+import { fakeGitHub, labelRow, prRow } from '../src/testing.ts'
+import { apiCalls, client, documentOf, inTurn, operations } from './github.ts'
 
 /** Records argv and replays a queue of canned results (the last one repeats). */
 function recorder(results: CommandResult[] = [{ exitCode: 0, stdout: '', stderr: '' }]) {
@@ -126,87 +129,85 @@ describe('Gh — review replies', () => {
 
 describe('Gh — argv', () => {
   test('prList defaults to open, the light field set, and a bounded limit', () => {
-    const { runner, calls } = recorder([json([])])
-    new Gh('/repo', { runner }).prList()
-    expect(calls[0]).toEqual([
-      'pr',
-      'list',
-      '--state',
-      'open',
-      '--json',
-      PR_LIST_FIELDS.join(','),
-      '--limit',
-      '101',
-    ])
+    const { gh, github } = client()
+    gh.prList()
+    const list = apiCalls(github)[0]!
+    expect(operations(github)).toEqual(['PullRequestList'])
+    expect(list.variables).toEqual({ owner: 'octo-org', name: 'hello-world', first: 100 })
+    const document = documentOf(list)
+    expect(document).toContain('states:[OPEN]')
+    for (const f of PR_LIST_FIELDS) expect(document).toMatch(new RegExp(`[{ ]${f}[ {}(]`))
+    expect(document).not.toContain('statusCheckRollup')
   })
 
   test('prList asks for number even when fields leaves it out, so rows are not dropped', () => {
-    const { runner, calls } = recorder([json([{ number: 3, title: 'a', url: 'u' }])])
-    const result = new Gh('/repo', { runner }).prList({ fields: ['title', 'url'] })
-    expect(calls[0]).toContain('number,title,url')
-    expect(result?.rows).toHaveLength(1)
-    expect(result?.rows[0]?.number).toBe(3)
+    const { gh, github } = client({ prs: [prRow({ number: 3 })] })
+    const result = gh.prList({ fields: ['title', 'url'] })
+    expect(documentOf(apiCalls(github)[0])).toContain('nodes{number title url}')
+    expect(result.rows).toHaveLength(1)
+    expect(result.rows[0]?.number).toBe(3)
   })
 
   test('truncated stays correct when fields leaves out number', () => {
-    const rows = [
-      { number: 1, title: 'a' },
-      { number: 2, title: 'b' },
-    ]
-    const { runner } = recorder([json(rows)])
-    const result = new Gh('/repo', { runner }).prList({ fields: ['title'], limit: 1 })
-    expect(result?.truncated).toBe(true)
-    expect(result?.rows).toHaveLength(1)
+    const { gh } = client({ prs: [prRow({ number: 1 }), prRow({ number: 2 })] })
+    const result = gh.prList({ fields: ['title'], limit: 1 })
+    expect(result.truncated).toBe(true)
+    expect(result.rows).toHaveLength(1)
   })
 
-  test("a head filter becomes gh's exact --head, base becomes an exact flag", () => {
-    const { runner, calls } = recorder([json([])])
-    new Gh('/repo', { runner }).prList({ head: 'feature/x', base: 'main', limit: 5 })
-    expect(calls[0]).toEqual([
-      'pr',
-      'list',
-      '--state',
-      'open',
-      '--base',
-      'main',
-      '--head',
-      'feature/x',
-      '--json',
-      PR_LIST_FIELDS.join(','),
-      '--limit',
-      '6',
-    ])
+  test('a field PullRequest does not read throws RangeError, before gh runs', () => {
+    const { gh, github } = client()
+    expect(() => gh.prList({ fields: ['assignees'] })).toThrow(RangeError)
+    expect(() => gh.prView(1, { fields: ['files'] })).toThrow(RangeError)
+    expect(github.calls).toEqual([])
+  })
+
+  test('a head filter is an exact headRefName, and base an exact baseRefName', () => {
+    const { gh, github } = client({
+      prs: [
+        prRow({ number: 1, headRefName: 'feature/x-2' }),
+        prRow({ number: 2, headRefName: 'feature/x', baseRefName: 'dev' }),
+        prRow({ number: 3, headRefName: 'feature/x' }),
+      ],
+    })
+    const result = gh.prList({ head: 'feature/x', base: 'main', limit: 5 })
+    expect(result.rows.map((pr) => pr.number)).toEqual([3])
+    expect(apiCalls(github)[0]?.variables).toMatchObject({
+      first: 6,
+      base: 'main',
+      head: 'feature/x',
+    })
   })
 
   test('prView asks for the heavy fields; a subset can be named', () => {
-    const { runner, calls } = recorder([json({ number: 1 })])
-    const gh = new Gh('/repo', { runner })
+    const { gh, github } = client({ prs: [prRow({ number: 12 })] })
     gh.prView(12, { fields: ['number', 'mergeable'] })
-    expect(calls[0]).toEqual(['pr', 'view', '12', '--json', 'number,mergeable'])
+    gh.prView(12)
+    const [subset, full] = apiCalls(github)
+    expect(subset?.variables).toEqual({ owner: 'octo-org', name: 'hello-world', number: 12 })
+    expect(documentOf(subset)).toContain('pullRequest(number:$number){id number mergeable}')
+    expect(documentOf(full)).toContain('statusCheckRollup')
+    expect(documentOf(full)).toContain('comments(first:100)')
   })
 
   test('prView always asks for number, or a field subset would parse as "no such PR"', () => {
-    const { runner, calls } = recorder([json({ number: 12, headRefOid: 'abc' })])
-    const pr = new Gh('/repo', { runner }).prView(12, { fields: ['headRefOid'] })
-    expect(calls[0]).toEqual(['pr', 'view', '12', '--json', 'number,headRefOid'])
+    const { gh, github } = client({ prs: [prRow({ number: 12, headRefOid: 'abc' })] })
+    const pr = gh.prView(12, { fields: ['headRefOid'] })
+    expect(documentOf(apiCalls(github)[0])).toContain('{id number headRefOid}')
     expect(pr?.headRefOid).toBe('abc')
   })
 
-  test('prView can request baseRefOid, and it is null when not asked', () => {
-    const { runner, calls } = recorder([
-      json({ number: 12, baseRefOid: 'def' }),
-      json({ number: 12 }),
-    ])
-    const gh = new Gh('/repo', { runner })
+  test('prView reads baseRefOid, on any gh, and it is null when not asked', () => {
+    const { gh } = client({ prs: [prRow({ number: 12, baseRefOid: 'def' })] })
     expect(gh.prView(12, { fields: ['baseRefOid'] })?.baseRefOid).toBe('def')
-    expect(calls[0]).toEqual(['pr', 'view', '12', '--json', 'number,baseRefOid'])
+    expect(gh.prView(12)?.baseRefOid).toBe('def')
     expect(gh.prView(12, { fields: ['number'] })?.baseRefOid).toBeNull()
   })
 
   test('prView names each field once', () => {
-    const { runner, calls } = recorder([json({ number: 12 })])
-    new Gh('/repo', { runner }).prView(12, { fields: ['number', 'number', 'title'] })
-    expect(calls[0]).toEqual(['pr', 'view', '12', '--json', 'number,title'])
+    const { gh, github } = client({ prs: [prRow({ number: 12 })] })
+    gh.prView(12, { fields: ['number', 'number', 'title'] })
+    expect(documentOf(apiCalls(github)[0])).toContain('{id number title}')
   })
 
   test('prBody trims a trailing CRLF as well as a trailing LF', () => {
@@ -221,43 +222,53 @@ describe('Gh — argv', () => {
     expect(calls[0]).toEqual(['pr', 'edit', '3', '--body', 'new body'])
   })
 
-  test('labelList asks for name, color, description with a generous --limit', () => {
-    const { runner, calls } = recorder([json([])])
-    new Gh('/repo', { runner }).labelList()
-    expect(calls[0]).toEqual([
-      'label',
-      'list',
-      '--json',
-      'name,color,description',
-      '--limit',
-      '1001',
+  test('labelList reads name, color and description, oldest first, 100 a page', () => {
+    const { gh, github } = client()
+    gh.labelList()
+    const [list] = apiCalls(github)
+    expect(list?.operation).toBe('LabelList')
+    expect(list?.variables).toMatchObject({ first: 100 })
+    expect(documentOf(list)).toContain(
+      'labels(first:$first,after:$after,orderBy:{field:CREATED_AT,direction:ASC}){nodes{name color description}',
+    )
+  })
+
+  test('createLabel sets an existing label instead, so it is safe to repeat', () => {
+    const { gh, github } = client({ labels: [labelRow({ name: 'status:triage' })] })
+    gh.createLabel({ name: 'status:triage', color: '#1f6feb', description: 'Triage stage' })
+    gh.createLabel({ name: 'status:define', color: '0e8a16', description: '' })
+    expect(github.writes().map((c) => [c.operation, c.variables])).toEqual([
+      [
+        'POST repos/octo-org/hello-world/labels',
+        { name: 'status:triage', description: 'Triage stage', color: '1f6feb' },
+      ],
+      [
+        'PATCH repos/octo-org/hello-world/labels/status%3Atriage',
+        { description: 'Triage stage', color: '1f6feb' },
+      ],
+      [
+        'POST repos/octo-org/hello-world/labels',
+        { name: 'status:define', description: '', color: '0e8a16' },
+      ],
     ])
   })
 
-  test('createLabel always forces the write', () => {
-    const { runner, calls } = recorder()
-    new Gh('/repo', { runner }).createLabel({
-      name: 'status:triage',
-      color: '1f6feb',
-      description: 'Triage stage',
-    })
-    expect(calls[0]).toEqual([
-      'label',
-      'create',
-      'status:triage',
-      '--color',
-      '1f6feb',
-      '--description',
-      'Triage stage',
-      '--force',
-    ])
-  })
-
-  test('editLabel omits a flag that was not given', () => {
-    const { runner, calls } = recorder()
-    const gh = new Gh('/repo', { runner })
+  test('editLabel sends only what was given', () => {
+    const { gh, github } = client({ labels: [labelRow({ name: 'auto:triage' })] })
     gh.editLabel('auto:triage', { color: 'f0883e' })
-    expect(calls[0]).toEqual(['label', 'edit', 'auto:triage', '--color', 'f0883e'])
+    gh.editLabel('auto:triage', { color: '', description: 'd' })
+    expect(github.writes().map((c) => c.variables)).toEqual([
+      { color: 'f0883e' },
+      { description: 'd' },
+    ])
+    expect(github.labels()[0]).toMatchObject({ color: 'f0883e', description: 'd' })
+  })
+
+  test('editLabel with nothing to change throws RangeError, before gh runs', () => {
+    const { gh, github } = client()
+    expect(() => gh.editLabel('x', {})).toThrow(RangeError)
+    expect(() => gh.editLabel('x', { color: '', description: '' })).toThrow(RangeError)
+    expect(github.calls).toEqual([])
   })
 
   test('issueList asks for number,title,body,labels,state with a 200 cap', () => {
@@ -359,8 +370,7 @@ describe('Gh — the three doors', () => {
       FailureError,
     )
 
-    const empty = new Gh('/repo', { runner: recorder([json([])]).runner })
-    expect(empty.prList()).toEqual({ rows: [], truncated: false })
+    expect(client().gh.prList()).toEqual({ rows: [], truncated: false })
   })
 
   test('malformed JSON throws an unreadable failure, and soft is null', () => {
@@ -379,23 +389,19 @@ describe('Gh — the three doors', () => {
       FailureError,
     )
     expect(new Gh('/repo', { runner: recorder([FAIL]).runner }).soft.labelList()).toBeNull()
-    expect(new Gh('/repo', { runner: recorder([json([])]).runner }).labelList()).toEqual({
-      rows: [],
-      truncated: false,
-    })
+    expect(client().gh.labelList()).toEqual({ rows: [], truncated: false })
   })
 
   test('labelList parses the full row and is unreadable on malformed JSON', () => {
-    const runner = recorder([
-      json([{ name: 'status:triage', color: '1f6feb', description: 'Triage stage' }]),
-    ]).runner
-    expect(new Gh('/repo', { runner }).labelList().rows).toEqual([
-      { name: 'status:triage', color: '1f6feb', description: 'Triage stage' },
+    const labels = [labelRow({ name: 'status:triage', color: '1f6feb', description: 'Triage' })]
+    expect(client({ labels }).gh.labelList().rows).toEqual([
+      { name: 'status:triage', color: '1f6feb', description: 'Triage' },
     ])
 
-    const bad = recorder([{ exitCode: 0, stdout: 'not json', stderr: '' }]).runner
-    expect(new Gh('/repo', { runner: bad }).soft.labelList()).toBeNull()
-    expect(() => new Gh('/repo', { runner: bad }).labelList()).toThrow(/could not be read/)
+    const runner = { run: () => ({ exitCode: 0, stdout: 'not json', stderr: '' }) }
+    const bad = new Gh({ repo: 'o/r', runner })
+    expect(bad.soft.labelList()).toBeNull()
+    expect(() => bad.labelList()).toThrow(/could not be read/)
   })
 
   test('createLabel/editLabel throw on a non-zero exit', () => {
@@ -407,66 +413,66 @@ describe('Gh — the three doors', () => {
     expect(() => gh2.editLabel('x', { color: '000000' })).toThrow(FailureError)
   })
 
-  test('createPr returns the URL line gh printed', () => {
-    const runner = recorder([
-      {
-        exitCode: 0,
-        stdout: '\nCreating pull request…\nhttps://github.com/o/r/pull/9\n',
-        stderr: '',
-      },
-    ]).runner
-    const url = new Gh('/repo', { runner }).createPr({
-      head: 'h',
+  test('createPr opens the PR through the API and returns its URL', () => {
+    const { gh, github } = client({ prs: [prRow({ number: 8 })] })
+    const url = gh.createPr({ head: 'h', base: 'main', title: 't', body: 'b', draft: true })
+    expect(url).toBe('https://github.com/octo-org/hello-world/pull/9')
+    expect(operations(github)).toEqual(['RepositoryId', 'PullRequestCreate'])
+    expect(github.writes()[0]?.variables).toEqual({
+      repo: 'R_octo-org/hello-world',
       base: 'main',
+      head: 'h',
       title: 't',
       body: 'b',
+      draft: true,
     })
-    expect(url).toBe('https://github.com/o/r/pull/9')
+    expect(documentOf(github.writes()[0])).toContain('maintainerCanModify:true')
   })
 
-  test('createPr skips a trailing line that is not a URL, such as a tip', () => {
-    const runner = recorder([
-      { exitCode: 0, stdout: 'https://github.com/o/r/pull/9\n! a tip\n', stderr: '' },
-    ]).runner
-    const opts = { head: 'h', base: 'main', title: 't', body: 'b' }
-    expect(new Gh('/repo', { runner }).createPr(opts)).toBe('https://github.com/o/r/pull/9')
-  })
-
-  test("createPr returns '' when gh printed no URL, as prComment does", () => {
-    const opts = { head: 'h', base: 'main', title: 't', body: 'b' }
-    for (const stdout of ['', 'Creating pull request…\n', '\r\n! a tip\r\n']) {
-      const runner = recorder([{ exitCode: 0, stdout, stderr: '' }]).runner
-      expect(new Gh('/repo', { runner }).createPr(opts)).toBe('')
+  test("createPr returns '' when GitHub sent no URL, as prComment does", () => {
+    const github = fakeGitHub()
+    const runner: CommandRunner = {
+      run: (argv) =>
+        argv.some((a) => a.startsWith('query=mutation'))
+          ? json({ data: { createPullRequest: { pullRequest: null } } })
+          : github.answer(argv)!,
     }
+    const opts = { head: 'h', base: 'main', title: 't', body: 'b' }
+    expect(new Gh('/repo', { runner }).createPr(opts)).toBe('')
   })
 })
 
 describe('Gh — the merge-state retry', () => {
-  const unknown = json({ number: 1, mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' })
-  const settled = json({ number: 1, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN' })
+  const unknown = fakeGitHub({
+    prs: [prRow({ mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' })],
+  })
+  const settled = fakeGitHub({ prs: [prRow()] })
 
   test('re-asks while GitHub is still computing, then returns the settled answer', () => {
-    const { runner, calls } = recorder([unknown, unknown, settled])
+    const { runner, calls } = inTurn(unknown, unknown, settled)
     const slept: number[] = []
     const pr = new Gh('/repo', { runner }).prViewSettled(1, {
       sleep: (ms) => slept.push(ms),
     })
     expect(pr?.mergeable).toBe('MERGEABLE')
-    expect(calls).toHaveLength(3)
+    // The clone is looked up once for each ask.
+    expect(calls.filter((c) => c[0] === 'api')).toHaveLength(3)
     expect(slept).toHaveLength(2)
   })
 
   test('does not re-ask when the first answer already settled', () => {
-    const { runner, calls } = recorder([settled])
+    const { runner, calls } = inTurn(settled)
     const slept: number[] = []
-    new Gh('/repo', { runner }).prViewSettled(1, { sleep: (ms) => slept.push(ms) })
+    new Gh({ repo: 'octo-org/hello-world', runner }).prViewSettled(1, {
+      sleep: (ms) => slept.push(ms),
+    })
     expect(calls).toHaveLength(1)
     expect(slept).toEqual([])
   })
 
   test('gives up after `attempts` and returns UNKNOWN — a legitimate verdict', () => {
-    const { runner, calls } = recorder([unknown])
-    const pr = new Gh('/repo', { runner }).prViewSettled(1, {
+    const { runner, calls } = inTurn(unknown)
+    const pr = new Gh({ repo: 'octo-org/hello-world', runner }).prViewSettled(1, {
       attempts: 2,
       sleep: () => {},
     })
@@ -496,15 +502,13 @@ describe('branch matching and owner/repo', () => {
   })
 
   test("takes openPrsForBranch's ListResult without unwrapping it", () => {
-    const verb = openPrsForBranch('feature/foo')
-    const result = verb.parse({
-      exitCode: 0,
-      stdout: JSON.stringify([
-        { number: 1, headRefName: 'feature/foo-2' },
-        { number: 2, headRefName: 'feature/foo' },
-      ]),
-      stderr: '',
+    const { github } = client({
+      prs: [
+        prRow({ number: 1, headRefName: 'feature/foo-2' }),
+        prRow({ number: 2, headRefName: 'feature/foo' }),
+      ],
     })
+    const result = runVerb(openPrsForBranch('feature/foo'), github.runner, { cwd: '/repo' })
     expect(pickPrForBranch(result, 'feature/foo')?.number).toBe(2)
     expect(pickPrForBranch({ rows: [], truncated: false }, 'feature/foo')).toBeNull()
   })
@@ -561,9 +565,20 @@ describe('branch matching and owner/repo', () => {
 
 describe('prMerge and prReviewThreads', () => {
   test('prMerge pins the merge to the judged head', () => {
-    const { runner, calls } = recorder()
-    new Gh('/repo', { runner }).prMerge(7, { method: 'squash', headSha: 'abc1234' })
-    expect(calls).toEqual([['pr', 'merge', '7', '--squash', '--match-head-commit', 'abc1234']])
+    const { gh, github } = client({ prs: [prRow({ number: 7, headRefOid: 'abc1234' })] })
+    gh.prMerge(7, { method: 'squash', headSha: 'abc1234' })
+    const [merge] = github.writes()
+    expect(merge?.variables).toEqual({ id: 'PR_7', method: 'SQUASH', head: 'abc1234' })
+    expect(documentOf(merge)).toContain('mergePullRequest(input:')
+    expect(documentOf(merge)).toContain('expectedHeadOid:$head')
+    expect(github.prs()[0]?.state).toBe('MERGED')
+  })
+
+  test('prMerge throws when the head moved, and GitHub refuses', () => {
+    const { gh } = client({ prs: [prRow({ number: 7, headRefOid: 'moved' })] })
+    expect(() => gh.prMerge(7, { method: 'merge', headSha: 'abc1234' })).toThrow(
+      /Head branch was modified/,
+    )
   })
 
   test('prMerge throws when gh refuses', () => {
