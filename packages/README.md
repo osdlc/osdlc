@@ -336,6 +336,9 @@ Developed here, in this repository:
 - `packages/ts/spec-query` (`@osdlc/spec-query` on npm, minimal diffs against a
   defaults object and a readable query string over them, so view state can
   live in a URL)
+- `packages/ts/panes` (`@osdlc/panes` on npm, a Vue 3 pane-layout primitive:
+  resizable, collapsible and hideable regions in a row or column, themed
+  through `--pane-*` variables)
 - `packages/ts/detect-harness` (`@osdlc/detect-harness` on npm, finds the
   coding-agent harnesses on a machine and in a project and reads what each has
   configured; read-only, with secrets redacted)
