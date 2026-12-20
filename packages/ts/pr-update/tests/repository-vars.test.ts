@@ -14,7 +14,7 @@ import { spawnRunner, type CommandResult, type CommandRunner } from '@osdlc/comm
 import { makeGitFixture } from '@osdlc/typed-git/testing'
 
 import { main, type CliSeams } from '../src/cli.ts'
-import { allToolsInstalled, isolatedEnv } from './support.ts'
+import { allToolsInstalled, isolatedEnv, listingGh } from './support.ts'
 
 let scratch: string
 let project: string
@@ -44,26 +44,20 @@ afterEach(() => {
 })
 
 /** A `gh` that lists one PR, #7 `topic` into `main`. */
-const gh: CommandRunner = {
-  run: (argv) => {
-    asked.push([...argv])
-    return {
-      exitCode: 0,
-      stderr: '',
-      stdout: JSON.stringify([
-        {
-          number: 7,
-          state: 'OPEN',
-          title: 'topic',
-          url: 'https://github.com/o/r/pull/7',
-          baseRefName: 'main',
-          headRefName: 'topic',
-          headRefOid: topic,
-        },
-      ]),
-    }
-  },
-}
+const gh = listingGh(
+  () => [
+    {
+      number: 7,
+      state: 'OPEN',
+      title: 'topic',
+      url: 'https://github.com/o/r/pull/7',
+      baseRefName: 'main',
+      headRefName: 'topic',
+      headRefOid: topic,
+    },
+  ],
+  { record: (argv) => asked.push([...argv]) },
+)
 
 /** Run the CLI in `cwd` with `vars` set in the environment git inherits. */
 function runIn(

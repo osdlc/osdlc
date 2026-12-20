@@ -13,6 +13,7 @@ import { DEFAULT_THRESHOLDS, runPrep } from '../src/prep/run.ts'
 import { spawnRunner } from '@osdlc/command-seam'
 import { Git } from '@osdlc/typed-git'
 import { body, branchRepo, cleanupFixtures, prep } from './prep-helpers.ts'
+import { prGh } from './repo-fixture.ts'
 
 afterEach(cleanupFixtures)
 
@@ -226,18 +227,11 @@ describe('manifest and CLI', () => {
 describe('a PR', () => {
   test('whose commits are not in the checkout is an error that says how to get them', () => {
     const { fx } = branchRepo({}, { 'a.ts': 'export const a = 1\n' })
-    const gh = {
-      binary: 'gh',
-      run: () => ({
-        exitCode: 0,
-        stdout: JSON.stringify({
-          number: 7,
-          baseRefOid: 'a'.repeat(40),
-          headRefOid: 'b'.repeat(40),
-        }),
-        stderr: '',
-      }),
-    }
+    const { runner: gh } = prGh({
+      number: 7,
+      baseRefOid: 'a'.repeat(40),
+      headRefOid: 'b'.repeat(40),
+    })
     expect(() =>
       runPrep({ cwd: fx.dir, pr: 7, base: null }, { git: spawnRunner('git'), gh }),
     ).toThrow(/PR #7 are not in this checkout; run `gh pr checkout 7`/)

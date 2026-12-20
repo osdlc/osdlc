@@ -21,13 +21,13 @@ import { spawnRunner, type CommandResult, type CommandRunner } from '@osdlc/comm
 
 import { softSync, triedSync, type Soft, type TriedSync } from './doors.ts'
 import { runVerb } from './run.ts'
-import * as v from './verbs.ts'
+import * as v from './calls.ts'
 import type {
   ApiOptions,
   ApiResponse,
   AuthStatus,
   GhTarget,
-  GhVerb,
+  GhCall,
   IssueListOptions,
   ListResult,
   PrListOptions,
@@ -81,18 +81,18 @@ export interface GhRepoOptions extends GhOptions {
  * and optionally to one host.
  *
  * `new Gh(cwd, options?)` runs every call in `cwd`. With `repo`, every call
- * names that repository (`--repo`, or the `{owner}/{repo}` of an `api`
- * endpoint), so no clone is needed. Without it, gh uses the repository of
- * the clone at `cwd`.
+ * names that repository (`--repo`, the `{owner}/{repo}` of an `api`
+ * endpoint, or the owner and name in a query to GitHub's API), so no clone
+ * is needed. Without it, gh uses the repository of the clone at `cwd`: a
+ * call through GitHub's API first asks gh which repository that is.
  *
  * `new Gh({ repo, hostname?, runner? })` names a repository and no
  * directory. Each call runs in `process.cwd()`, read when the call is made,
  * because a runner needs a directory. No typed verb depends on it: each one
  * names `repo`, and the host-only verbs (`repoList`, `searchPrs`) read no
- * clone. Two escape hatches do: `raw` and `rawChecked` add no `--repo`, and
- * an `api` endpoint's `{branch}` is filled by gh from the directory's
- * checkout. `repo` is required in this form, so `new Gh({})` does not
- * typecheck and throws `TypeError`.
+ * clone. The escape hatches do: `raw` and `rawChecked` add no `--repo`.
+ * `repo` is required in this form, so `new Gh({})` does not typecheck and
+ * throws `TypeError`.
  *
  * With `hostname`, every call goes to that GitHub host. An invalid `repo` or
  * `hostname` throws `RangeError`.
@@ -212,12 +212,12 @@ export class Gh {
   }
 
   /** Run one verb from the table, checked or unchecked as the verb says. */
-  private exec<T>(verb: GhVerb<T>, timeoutMs?: number | undefined): T {
+  private exec<T>(verb: GhCall<T>, timeoutMs?: number | undefined): T {
     return runVerb(verb, this.runner, { cwd: this.cwd, timeoutMs })
   }
 
   /** {@link exec} for a verb that never returns `null` as a value. A failed or unreadable run throws. */
-  private read<T>(verb: GhVerb<T | null>, timeoutMs?: number | undefined): T {
+  private read<T>(verb: GhCall<T | null>, timeoutMs?: number | undefined): T {
     return this.exec(verb, timeoutMs) as T
   }
 
@@ -328,7 +328,9 @@ export class Gh {
 
   /**
    * A REST GET through `gh api`. Never throws for a failed call, in any call
-   * style. Failure is `ok: false` on the returned {@link ApiResponse}.
+   * style. Failure is `ok: false` on the returned {@link ApiResponse}. An
+   * endpoint or options the `api` verb will not send throw `RangeError` before
+   * gh runs.
    */
   api(endpoint: string, opts: ApiOptions & { timeoutMs?: number | undefined } = {}): ApiResponse {
     return this.exec(v.api(endpoint, opts, this.target), opts.timeoutMs)
