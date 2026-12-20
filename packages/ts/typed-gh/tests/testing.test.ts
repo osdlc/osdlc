@@ -1,7 +1,7 @@
 /**
  * `@osdlc/typed-gh/testing`: each builder's rows, default and overridden,
  * survive the real parser and read back as the expected value, and
- * `ghResult` drives a `Gh` client end to end through a fake runner.
+ * `fakeGitHub` drives a `Gh` client end to end through a fake runner.
  */
 
 import { readdirSync, readFileSync } from 'node:fs'
@@ -10,25 +10,20 @@ import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 
 import {
+  AsyncGh,
   Gh,
   issueList,
   issueView,
-  labelList,
   openPrsForBranch,
   parsePullRequest,
-  prList,
-  prView,
-  repoView,
   runVerb,
-  searchPrs,
-  type CommandResult,
-  type CommandRunner,
 } from '../src/index.ts'
 import { parseCheckRun, parseLabels, parsePrSearchHit, parseRepository } from '../src/parse.ts'
 import * as testing from '../src/testing.ts'
 import {
   checkRunRow,
   commentRow,
+  fakeGitHub,
   ghResult,
   issueRow,
   labelRow,
@@ -41,24 +36,22 @@ import {
 
 const SRC = join(import.meta.dirname, '..', 'src')
 
-/** A runner that answers every call with `answer(argv)` and records the argv. */
-function fake(answer: (argv: string[]) => CommandResult) {
-  const calls: string[][] = []
-  const runner: CommandRunner = {
-    run(argv) {
-      calls.push([...argv])
-      return answer([...argv])
-    },
-  }
-  return { gh: new Gh('/repo', { runner }), calls }
+/** A `Gh` client on a fake GitHub holding `data`, for `octo-org/hello-world`. */
+function fake(
+  data: Parameters<typeof fakeGitHub>[0] = {},
+  fallback?: Parameters<typeof fakeGitHub>[1],
+) {
+  const github = fakeGitHub(data, fallback)
+  return { gh: new Gh('/repo', { runner: github.runner }), github }
 }
 
 describe('the testing entry point', () => {
-  test('exports exactly the builders and ghResult', () => {
+  test('exports exactly the builders, ghResult and fakeGitHub', () => {
     expect(Object.keys(testing).sort()).toEqual(
       [
         'checkRunRow',
         'commentRow',
+        'fakeGitHub',
         'ghResult',
         'issueRow',
         'labelRow',
@@ -71,11 +64,16 @@ describe('the testing entry point', () => {
     )
   })
 
-  test('no other source file imports it', () => {
-    const importers = readdirSync(SRC)
-      .filter((f) => f.endsWith('.ts') && f !== 'testing.ts')
-      .filter((f) => /from '\.\/testing(\.ts)?'/.test(readFileSync(join(SRC, f), 'utf8')))
-    expect(importers).toEqual([])
+  test('no other source file imports it, but the fake it exports', () => {
+    const importers = (name: string) =>
+      readdirSync(SRC)
+        .filter((f) => f.endsWith('.ts') && f !== `${name}.ts`)
+        .filter((f) =>
+          new RegExp(`from '\\./${name}(\\.ts)?'`).test(readFileSync(join(SRC, f), 'utf8')),
+        )
+    // The fake reads only the row types.
+    expect(importers('testing')).toEqual(['fake-github.ts'])
+    expect(importers('fake-github')).toEqual(['testing.ts'])
   })
 })
 
@@ -99,10 +97,8 @@ describe('overrides', () => {
     expect('number' in row).toBe(false)
     expect(parsePullRequest(row)).toBeNull()
     expect(
-      prList()
-        .parse(ghResult([row, prRow({ number: 2 })]))
-        ?.rows.map((r) => r.number),
-    ).toEqual([2])
+      issueList().parse(ghResult([issueRow({ number: undefined }), issueRow({ number: 2 })])),
+    ).toMatchObject({ rows: [{ number: 2 }] })
   })
 
   test('do not leak between calls', () => {
@@ -193,9 +189,24 @@ describe('prRow', () => {
     ])
   })
 
-  test('survives prList and prView', () => {
-    expect(prList().parse(ghResult([prRow(), prRow({ number: 2 })]))?.rows).toHaveLength(2)
-    expect(prView(7).parse(ghResult(prRow({ number: 7 })))?.number).toBe(7)
+  test('survives prList and prView through the fake, every field intact', () => {
+    const row = prRow({
+      number: 7,
+      author: { is_bot: true, login: 'app/dependabot' },
+      labels: [labelRow()],
+      comments: [commentRow({ author: { login: 'renovate[bot]' } })],
+      reviews: [reviewRow()],
+      statusCheckRollup: [checkRunRow(), statusContextRow()],
+      reviewDecision: 'APPROVED',
+    })
+    const { gh } = fake({ prs: [row, prRow({ number: 2 })] })
+    expect(gh.prList({ state: 'all' }).rows).toHaveLength(2)
+    const direct = parsePullRequest(row)
+    const read = gh.prView(7)
+    // A comment's author is a bot by its type, where gh's own export left
+    // a bot comment author unmarked unless its login said so.
+    expect(read).toEqual(direct)
+    expect(read?.comments[0]?.author).toEqual({ login: 'renovate', isBot: true })
   })
 })
 
@@ -260,10 +271,8 @@ describe('labelRow', () => {
   })
 
   test('overrides parse through labelList', () => {
-    const result = labelList().parse(
-      ghResult([labelRow(), labelRow({ name: 'p2', color: '0e8a16' })]),
-    )
-    expect(result?.rows.map((l) => [l.name, l.color])).toEqual([
+    const { gh } = fake({ labels: [labelRow(), labelRow({ name: 'p2', color: '0e8a16' })] })
+    expect(gh.labelList().rows.map((l) => [l.name, l.color])).toEqual([
       ['bug', 'd73a4a'],
       ['p2', '0e8a16'],
     ])
@@ -285,17 +294,17 @@ describe('repoRow', () => {
   })
 
   test('overrides parse through repoView, and the url follows nameWithOwner', () => {
-    const repo = repoView('acme/widgets').parse(
-      ghResult(
+    const { gh } = fake({
+      repos: [
         repoRow({
           nameWithOwner: 'acme/widgets',
           defaultBranchRef: null,
           visibility: 'PRIVATE',
           isArchived: true,
         }),
-      ),
-    )
-    expect(repo).toMatchObject({
+      ],
+    })
+    expect(gh.repoView('acme/widgets')).toMatchObject({
       owner: 'acme',
       name: 'widgets',
       defaultBranch: null,
@@ -331,16 +340,17 @@ describe('searchPrRow', () => {
   })
 
   test('overrides parse through searchPrs, and the url follows number and repository', () => {
-    const result = searchPrs('is:open').parse(
-      ghResult([
+    const { gh } = fake({
+      searchHits: [
         searchPrRow({
           number: 5,
           state: 'merged',
+          closedAt: '2024-02-01T10:00:00Z',
           repository: { name: 'widgets', nameWithOwner: 'acme/widgets' },
         }),
-      ]),
-    )
-    expect(result?.rows[0]).toMatchObject({
+      ],
+    })
+    expect(gh.searchPrs('is:closed').rows[0]).toMatchObject({
       number: 5,
       state: 'MERGED',
       url: 'https://github.com/acme/widgets/pull/5',
@@ -349,45 +359,104 @@ describe('searchPrRow', () => {
   })
 })
 
-describe('ghResult drives a Gh client', () => {
+describe('fakeGitHub drives a Gh client', () => {
   test('prList', () => {
-    const { gh, calls } = fake(() => ghResult([prRow({ number: 3 }), prRow({ number: 4 })]))
+    const { gh, github } = fake({ prs: [prRow({ number: 3 }), prRow({ number: 4 })] })
     expect(gh.prList().rows.map((pr) => pr.number)).toEqual([3, 4])
-    expect(calls[0]?.slice(0, 2)).toEqual(['pr', 'list'])
+    expect(github.calls.map((c) => c.operation)).toEqual([
+      // gh is asked which repository the clone is first.
+      undefined,
+      'PullRequestList',
+    ])
   })
 
   test('repoList', () => {
-    const { gh } = fake(() =>
-      ghResult([repoRow({ nameWithOwner: 'acme/a' }), repoRow({ nameWithOwner: 'acme/b' })]),
-    )
+    const { gh } = fake({
+      repos: [repoRow({ nameWithOwner: 'acme/a' }), repoRow({ nameWithOwner: 'acme/b' })],
+    })
     expect(gh.repoList('acme').rows.map((r) => r.name)).toEqual(['a', 'b'])
+    expect(gh.repoList('nobody').rows).toEqual([])
   })
 
   test('openPrsForBranch and openPrFor keep only rows whose head is exactly the branch', () => {
-    const rows = [
-      prRow({ number: 1, headRefName: 'task/foo-2' }),
-      prRow({ number: 2, headRefName: 'task/foo' }),
-    ]
-    const { gh, calls } = fake(() => ghResult(rows))
-    const runner: CommandRunner = { run: () => ghResult(rows) }
-    const found = runVerb(openPrsForBranch('task/foo'), runner, { cwd: '/repo' })
-    expect(found?.rows.map((pr) => pr.number)).toEqual([2])
+    const { gh, github } = fake({
+      prs: [
+        prRow({ number: 1, headRefName: 'task/foo-2' }),
+        prRow({ number: 2, headRefName: 'task/foo' }),
+      ],
+    })
+    const found = runVerb(openPrsForBranch('task/foo'), github.runner, { cwd: '/repo' })
+    expect(found.rows.map((pr) => pr.number)).toEqual([2])
     expect(gh.openPrFor('task/foo')?.number).toBe(2)
-    expect(calls[0]).toContain('--head')
+    expect(github.calls.at(-1)?.variables).toMatchObject({ head: 'task/foo' })
   })
 
-  test('prView with checks, then issueList and labelList', () => {
-    const { gh } = fake((argv) => {
-      if (argv[0] === 'pr') {
-        return ghResult(
-          prRow({ number: 8, statusCheckRollup: [checkRunRow({ conclusion: 'FAILURE' })] }),
-        )
-      }
-      if (argv[0] === 'issue') return ghResult([issueRow({ number: 11 })])
-      return ghResult([labelRow()])
-    })
+  test('prView with checks, then issueList through the fallback, and labelList', () => {
+    const { gh } = fake(
+      {
+        prs: [prRow({ number: 8, statusCheckRollup: [checkRunRow({ conclusion: 'FAILURE' })] })],
+        labels: [labelRow()],
+      },
+      (argv) => (argv[0] === 'issue' ? ghResult([issueRow({ number: 11 })]) : undefined),
+    )
     expect(gh.prView(8)?.checks[0]?.verdict).toBe('failure')
     expect(gh.issueList().rows[0]?.number).toBe(11)
     expect(gh.labelList().rows[0]?.name).toBe('bug')
+  })
+
+  test('a call it does not answer, with no fallback, fails and names the call', () => {
+    const { gh } = fake()
+    expect(() => gh.issueList()).toThrow(/no answer for gh issue list/)
+  })
+
+  test('a repository other than its own is not found, as GitHub says it', () => {
+    const github = fakeGitHub()
+    const gh = new Gh({ repo: 'acme/other', runner: github.runner })
+    expect(gh.repoView()).toBeNull()
+    expect(() => gh.prView(1)).toThrow(/no such pull request, issue or repository/)
+    expect(() => gh.prList()).toThrow(/no such pull request, issue or repository/)
+  })
+
+  test('the clone is its repository, and calls carry the host the client names', () => {
+    const github = fakeGitHub({ prs: [prRow({ number: 2 })] })
+    const gh = new Gh('/repo', { runner: github.runner, hostname: 'ghe.example.com' })
+    expect(gh.prView(2)?.number).toBe(2)
+    expect(github.calls.map((c) => [c.operation, c.env?.['GH_HOST']])).toEqual([
+      [undefined, undefined],
+      ['PullRequestByNumber', 'github.com'],
+    ])
+  })
+
+  test('writes change its copy of the rows, and are recorded', async () => {
+    const row = prRow({ number: 5, isDraft: true, mergeStateStatus: 'BEHIND' })
+    const github = fakeGitHub({ prs: [row], labels: [labelRow()] })
+    const gh = new AsyncGh('/repo', { runner: github.asyncRunner })
+    await gh.prSetDraft(5, false)
+    await gh.prUpdateBranch(5)
+    await gh.prMerge(5, { method: 'squash', headSha: row.headRefOid })
+    await gh.createLabel({ name: 'bug', color: '#000000', description: '' })
+    await gh.createLabel({ name: 'p1', color: 'ff0000', description: 'urgent' })
+    const url = await gh.createPr({ head: 'b', base: 'main', title: 't', body: '' })
+    expect(url).toBe('https://github.com/octo-org/hello-world/pull/6')
+    expect(row.isDraft).toBe(true)
+    expect(
+      github.prs().map((pr) => [pr.number, pr.state, pr.isDraft, pr.mergeStateStatus]),
+    ).toEqual([
+      [6, 'OPEN', false, 'CLEAN'],
+      [5, 'MERGED', false, 'CLEAN'],
+    ])
+    expect(github.labels().map((l) => [l.name, l.color])).toEqual([
+      ['bug', '000000'],
+      ['p1', 'ff0000'],
+    ])
+    expect(github.writes().map((c) => c.operation)).toEqual([
+      'PullRequestDraft',
+      'PullRequestUpdateBranch',
+      'PullRequestMerge',
+      'POST repos/octo-org/hello-world/labels',
+      'PATCH repos/octo-org/hello-world/labels/bug',
+      'POST repos/octo-org/hello-world/labels',
+      'PullRequestCreate',
+    ])
   })
 })
