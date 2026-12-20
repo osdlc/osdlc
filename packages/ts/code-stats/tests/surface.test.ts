@@ -135,13 +135,15 @@ function importedByExamples(): Map<string, Set<string>> {
 const IMPORTED = importedByExamples()
 
 test('examples/ imports the package name only', () => {
-  // `@osdlc/command-seam` supplies the command runners `runPrep` takes, and `typescript` the
-  // compiler module the complexity analyzer takes.
+  // `@osdlc/command-seam` supplies the command runners `runPrep` takes, `typescript` the
+  // compiler module the complexity analyzer takes, and `@osdlc/typed-gh/testing` the fake
+  // GitHub a `gh` runner can answer from in a test.
   const allowed = new Set<string>([
     ...ENTRIES.map((e) => e.specifier),
     'vitest',
     '@osdlc/command-seam',
     'typescript',
+    '@osdlc/typed-gh/testing',
   ])
   const stray = [...IMPORTED.keys()].filter((s) => !allowed.has(s) && !s.startsWith('node:'))
   expect(stray).toEqual([])

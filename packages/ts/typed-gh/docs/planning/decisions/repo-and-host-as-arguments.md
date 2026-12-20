@@ -6,6 +6,11 @@ created: 2026-10-20
 
 # The client names its repo and host in the argv
 
+Amended by [The same calls on every gh](same-calls-on-every-gh.md): a call
+through GitHub's API names its repository in the path or query and its host in
+`GH_HOST`, and a client that names no `repo` looks up the clone's repository
+with `gh repo view` first. The rest below still holds for gh's own commands.
+
 ## Decision
 
 - `Gh` and `AsyncGh` take two optional options: `repo` (`owner/name`) and

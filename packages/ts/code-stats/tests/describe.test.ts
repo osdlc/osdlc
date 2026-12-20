@@ -1,6 +1,5 @@
 import { captureContext } from '@osdlc/cli-tool'
 import { spawnRunner, type CommandRunner } from '@osdlc/command-seam'
-import { fakeRunner } from '@osdlc/command-seam/testing'
 import { MANIFEST_FILES } from '@osdlc/system-model/build'
 import { describe, expect, test } from 'vitest'
 
@@ -11,7 +10,7 @@ import { describeChange, spliceDescription } from '../src/measure.ts'
 import { buildDiffReport } from '../src/report/diff.ts'
 import type { Change } from '../src/types.ts'
 import { diff } from './helpers.ts'
-import { testRepo } from './repo-fixture.ts'
+import { prGh, testRepo } from './repo-fixture.ts'
 
 const CHANGE: Change = { kind: 'range', label: 'a..b', pr: null, base: null, head: null }
 const report = (d: string) => buildDiffReport(CHANGE, d, null)
@@ -321,25 +320,13 @@ describe('code-stats describe', () => {
     const r = twoPackages()
     const base = r.git('rev-parse', 'main')
     const head = r.git('rev-parse', 'feature')
-    let body = ''
-    const gh = fakeRunner((argv) => {
-      if (argv.join(' ') === 'pr view 8 --json number,baseRefOid,headRefOid') {
-        return { stdout: JSON.stringify({ number: 8, baseRefOid: base, headRefOid: head }) }
-      }
-      if (argv[0] === 'pr' && argv[1] === 'view')
-        return { stdout: JSON.stringify({ number: 8, body }) }
-      if (argv[0] === 'pr' && argv[1] === 'edit') {
-        body = argv[argv.indexOf('--body') + 1] ?? ''
-        return { stdout: '' }
-      }
-      return undefined
-    })
+    const gh = prGh({ number: 8, baseRefOid: base, headRefOid: head, body: '' })
     const main = createMain({ gh: gh.runner })
     const ctx = captureContext({ cwd: r.dir })
     expect(await main(['describe', '8', '--write'], ctx)).toBe(0)
     expect(ctx.io.out).toContain('## Packages')
     expect(ctx.io.err).toContain('wrote the description into PR #8')
-    expect(body).toBe(ctx.io.out)
+    expect(gh.edits).toEqual([ctx.io.out])
     const again = captureContext({ cwd: r.dir })
     expect(await main(['describe', '#8', '--write'], again)).toBe(0)
     expect(again.io.err).toContain('PR #8 already holds this description')

@@ -2445,7 +2445,7 @@ checksum = "6af6ae20167a9ece4bcb41af5b80f8a1f1df981f6391189ce00fd257af04126a"
 
 [[package]]
 name = "typed-gh"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "command-seam",
  "serde",

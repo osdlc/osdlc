@@ -1,8 +1,8 @@
 /**
  * `AsyncGh` and its verbs. The tests run offline. A fake
- * `AsyncCommandRunner` records argv and replays canned results. One block
- * checks that `Gh` and `AsyncGh` build the same argv from the shared verb
- * table.
+ * `AsyncCommandRunner` records argv and replays canned results, or answers
+ * from a fake GitHub. One block checks that `Gh` and `AsyncGh` send the same
+ * calls from the shared verb table.
  */
 
 import { FailureError } from '@osdlc/result'
@@ -17,6 +17,8 @@ import {
   type CommandRunner,
 } from '../src/index.ts'
 import { asAsync } from '@osdlc/command-seam'
+import { fakeGitHub, prRow } from '../src/testing.ts'
+import { client, inTurn } from './github.ts'
 
 function recorder(results: CommandResult[] = [{ exitCode: 0, stdout: '', stderr: '' }]) {
   const calls: string[][] = []
@@ -80,25 +82,24 @@ describe('AsyncGh — the three doors', () => {
   })
 
   test('openPrFor discards a prefix-only match', async () => {
-    const rows = [
-      { number: 2, state: 'OPEN', headRefName: 'feature/foo-2', url: 'u2' },
-      { number: 1, state: 'OPEN', headRefName: 'feature/foo', url: 'u1' },
-    ]
-    const { runner } = recorder([ok(JSON.stringify(rows))])
-    const pr = await new AsyncGh('/repo', { runner }).openPrFor('feature/foo')
-    expect(pr?.number).toBe(1)
+    const { agh } = client({
+      prs: [
+        prRow({ number: 2, headRefName: 'feature/foo-2' }),
+        prRow({ number: 1, headRefName: 'feature/foo' }),
+      ],
+    })
+    expect((await agh.openPrFor('feature/foo'))?.number).toBe(1)
   })
 
   test('prViewSettled re-asks while the merge state is UNKNOWN', async () => {
-    const unknown = ok(JSON.stringify({ number: 1, mergeable: 'UNKNOWN' }))
-    const settled = ok(
-      JSON.stringify({ number: 1, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN' }),
-    )
-    const { runner, calls } = recorder([unknown, settled])
+    const unknown = fakeGitHub({ prs: [prRow({ mergeable: 'UNKNOWN' })] })
+    const settled = fakeGitHub({ prs: [prRow()] })
+    const { runner, calls } = inTurn(unknown, settled)
     const sleeps: number[] = []
-    const pr = await new AsyncGh('/repo', { runner }).prViewSettled(1, {
-      sleep: async (ms) => void sleeps.push(ms),
-    })
+    const pr = await new AsyncGh({
+      repo: 'octo-org/hello-world',
+      runner: asAsync(runner),
+    }).prViewSettled(1, { sleep: async (ms) => void sleeps.push(ms) })
     expect(pr?.mergeable).toBe('MERGEABLE')
     expect(calls).toHaveLength(2)
     expect(sleeps).toHaveLength(1)
@@ -124,17 +125,25 @@ describe('Gh and AsyncGh share one verb table', () => {
     expect(methods(AsyncGh)).toEqual(methods(Gh))
   })
 
-  test('identical argv for the same calls', async () => {
+  test('identical calls for the same calls', async () => {
     const s = { calls: [] as string[][] }
+    const sync = fakeGitHub({ prs: [prRow({ number: 7, mergeStateStatus: 'BEHIND' })] })
+    const async = fakeGitHub({ prs: [prRow({ number: 7, mergeStateStatus: 'BEHIND' })] })
     const syncRunner: CommandRunner = {
-      run(argv) {
+      run(argv, opts) {
         s.calls.push([...argv])
-        return ok('[]')
+        return sync.answer(argv, opts.input) ?? ok('[]')
       },
     }
-    const a = recorder([ok('[]')])
+    const a = { calls: [] as string[][] }
+    const asyncRunner: AsyncCommandRunner = {
+      async run(argv, opts) {
+        a.calls.push([...argv])
+        return async.answer(argv, opts.input) ?? ok('[]')
+      },
+    }
     const g = new Gh('/repo', { runner: syncRunner })
-    const ag = new AsyncGh('/repo', { runner: a.runner })
+    const ag = new AsyncGh('/repo', { runner: asyncRunner })
     g.prList({ head: 'b', limit: 3 })
     await ag.prList({ head: 'b', limit: 3 })
     g.prBody(7)
@@ -154,21 +163,40 @@ describe('Gh and AsyncGh share one verb table', () => {
 })
 
 describe('new verbs — argv', () => {
-  test('prBody, editPrBody, prComment, prUpdateBranch', async () => {
+  test('prBody, editPrBody, prComment', async () => {
     const { runner, calls } = recorder([ok('body\n\n')])
     const gh = new AsyncGh('/repo', { runner })
     expect(await gh.prBody(9)).toBe('body')
     await gh.editPrBody(9, 'new')
     await gh.prComment(9, 'hi')
-    await gh.prUpdateBranch(9)
-    await gh.prUpdateBranch(9, 'rebase')
     expect(calls).toEqual([
       ['pr', 'view', '9', '--json', 'body', '-q', '.body'],
       ['pr', 'edit', '9', '--body', 'new'],
       ['pr', 'comment', '9', '--body', 'hi'],
-      ['pr', 'update-branch', '9'],
-      ['pr', 'update-branch', '9', '--rebase'],
     ])
+  })
+
+  test('prUpdateBranch merges or rebases a head that is behind, and leaves one that is not', async () => {
+    const { agh, github } = client({
+      prs: [prRow({ number: 9, mergeStateStatus: 'BEHIND', headRefOid: 'h9' })],
+    })
+    await agh.prUpdateBranch(9)
+    // Now up to date: GitHub says it is not behind, so nothing is sent.
+    await agh.prUpdateBranch(9, 'rebase')
+    expect(github.writes().map((c) => c.variables)).toEqual([
+      { id: 'PR_9', head: 'h9', method: 'MERGE' },
+    ])
+    const behind = client({ prs: [prRow({ number: 9, mergeStateStatus: 'BEHIND' })] })
+    await behind.agh.prUpdateBranch(9, 'rebase')
+    expect(behind.github.writes()[0]?.variables['method']).toBe('REBASE')
+  })
+
+  test("prUpdateBranch throws gh's conflict message for a conflicting PR", async () => {
+    const { agh, github } = client({
+      prs: [prRow({ number: 9, mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })],
+    })
+    await expect(agh.prUpdateBranch(9)).rejects.toThrow(/Cannot update PR branch due to conflicts/)
+    expect(github.writes()).toEqual([])
   })
 
   test('api without headers is a plain GET with parsed JSON', async () => {

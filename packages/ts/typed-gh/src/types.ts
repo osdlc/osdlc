@@ -196,8 +196,8 @@ export interface OwnerRepo {
 export type RepositoryVisibility = 'PUBLIC' | 'PRIVATE' | 'INTERNAL' | (string & {})
 
 /**
- * A repository, from `gh repo list`/`gh repo view --json`. A field not asked
- * for comes back at its "not known" value. `nameWithOwner` is the only field
+ * A repository, as `repoView` and `repoList` read it. A field not asked for
+ * comes back at its "not known" value. `nameWithOwner` is the only field
  * without one: a row without it is dropped.
  */
 export interface Repository {
@@ -219,7 +219,8 @@ export interface Repository {
 }
 
 /**
- * One pull request found by `gh search prs`. Search has its own field set.
+ * One pull request found by `searchPrs`, through GitHub search as gh's
+ * `search prs` finds it. Search has its own field set.
  * It names the repository but carries no head or base branch, so this is not
  * a {@link PullRequest}. `state` is upper-cased to match `PullRequest`.
  */
