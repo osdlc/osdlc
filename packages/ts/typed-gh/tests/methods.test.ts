@@ -24,6 +24,8 @@ import {
   type CommandResult,
   type CommandRunner,
 } from '../src/index.ts'
+import { labelRow, prRow, type FakeGitHubData } from '../src/testing.ts'
+import { apiCalls, client, documentOf, operations } from './github.ts'
 
 interface Call {
   argv: string[]
@@ -119,17 +121,37 @@ describe('ownerRepo', () => {
 
 describe('prSetDraft', () => {
   test.each([
-    ['to a draft', true, ['pr', 'ready', '7', '--undo']],
-    ['to ready for review', false, ['pr', 'ready', '7']],
-  ] as const)('%s builds gh pr ready', async (_name, draft, argv) => {
-    const f = clients([ok()])
-    f.gh.prSetDraft(7, draft)
-    await f.agh.prSetDraft(7, draft)
-    expect(f.ghCalls.map((c) => c.argv)).toEqual([[...argv]])
-    expect(f.aghCalls.map((c) => c.argv)).toEqual([[...argv]])
+    ['to a draft', true, false, 'convertPullRequestToDraft'],
+    ['to ready for review', false, true, 'markPullRequestReadyForReview'],
+  ] as const)('%s sends its mutation, on both clients', async (_name, draft, from, mutation) => {
+    for (const make of [
+      (f: ReturnType<typeof client>) => f.gh.prSetDraft(7, draft),
+      (f: ReturnType<typeof client>) => f.agh.prSetDraft(7, draft),
+    ]) {
+      const f = client({ prs: [prRow({ number: 7, isDraft: from })] })
+      await make(f)
+      expect(operations(f.github)).toEqual(['PullRequestForChange', 'PullRequestDraft'])
+      expect(documentOf(f.github.writes()[0])).toContain(`{${mutation}(input:{pullRequestId:$id})`)
+      expect(f.github.prs()[0]?.isDraft).toBe(draft)
+    }
   })
 
-  test('throws when gh refuses', async () => {
+  test('a PR already in that state is left as it is', async () => {
+    const f = client({ prs: [prRow({ number: 7, isDraft: true })] })
+    f.gh.prSetDraft(7, true)
+    await f.agh.prSetDraft(7, true)
+    expect(f.github.writes()).toEqual([])
+  })
+
+  test("a closed PR throws gh's message, and sends no mutation", async () => {
+    const f = client({ prs: [prRow({ number: 7, state: 'CLOSED' })] })
+    const message = /Pull request octo-org\/hello-world#7 is closed/
+    expect(() => f.gh.prSetDraft(7, true)).toThrow(message)
+    await expect(f.agh.prSetDraft(7, false)).rejects.toThrow(message)
+    expect(f.github.writes()).toEqual([])
+  })
+
+  test('throws when gh fails', async () => {
     const f = clients([FAIL])
     expect(() => f.gh.prSetDraft(7, true)).toThrow(FailureError)
     await expect(f.agh.prSetDraft(7, true)).rejects.toBeInstanceOf(FailureError)
@@ -158,36 +180,33 @@ describe('openPrsForBranch and PR_REF_FIELDS', () => {
   })
 
   test('openPrsForBranch filters on the exact head with the identity fields and a small limit', () => {
-    expect(openPrsForBranch('feature/foo').argv).toEqual([
-      'pr',
-      'list',
-      '--state',
-      'open',
-      '--head',
-      'feature/foo',
-      '--json',
-      PR_REF_FIELDS.join(','),
-      '--limit',
-      '6',
-    ])
-    expect(openPrsForBranch('feature/foo', 20).argv.slice(-2)).toEqual(['--limit', '21'])
+    const f = client({
+      prs: [
+        prRow({ number: 3, headRefName: 'feature/foo' }),
+        prRow({ number: 4, headRefName: 'feature/foo', state: 'CLOSED' }),
+      ],
+    })
+    expect(f.gh.openPrFor('feature/foo')?.number).toBe(3)
+    f.gh.openPrFor('feature/foo', { limit: 20 })
+    const [first, second] = apiCalls(f.github)
+    expect(first?.variables).toMatchObject({ head: 'feature/foo', first: 6 })
+    expect(second?.variables).toMatchObject({ first: 21 })
+    expect(documentOf(first)).toContain('states:[OPEN]')
+    expect(documentOf(first)).toContain(`nodes{${PR_REF_FIELDS.join(' ')}}`)
   })
 
-  test('openPrsForBranch parses rows, and is null when gh failed', () => {
-    const verb = openPrsForBranch('feature/foo')
-    expect(verb.checked).toBe(false)
-    expect(verb.parse(FAIL)).toBeNull()
-    const rows = verb.parse(json([{ number: 3, state: 'OPEN', headRefName: 'feature/foo' }]))
-    expect(rows?.rows.map((pr) => pr.number)).toEqual([3])
+  test('openPrsForBranch is a read, and throws when gh failed', () => {
+    expect(openPrsForBranch('feature/foo').readOnly).toBe(true)
+    expect(() => clients([FAIL]).gh.openPrFor('feature/foo')).toThrow(FailureError)
   })
 
   test('openPrFor asks for PR_REF_FIELDS unless told otherwise, on both clients', async () => {
-    const f = clients([json([])])
+    const f = client()
     f.gh.openPrFor('feature/foo')
-    await f.agh.openPrFor('feature/foo')
-    const fields = PR_REF_FIELDS.join(',')
-    expect(f.ghCalls[0]!.argv).toContain(fields)
-    expect(f.aghCalls[0]!.argv).toContain(fields)
+    await f.agh.openPrFor('feature/foo', { fields: ['number', 'title'] })
+    const [sync, async] = apiCalls(f.github)
+    expect(documentOf(sync)).toContain(`nodes{${PR_REF_FIELDS.join(' ')}}`)
+    expect(documentOf(async)).toContain('nodes{headRefName number title}')
   })
 })
 
@@ -230,70 +249,11 @@ describe('AsyncGh forms agree with Gh', () => {
     ],
     ['ready', (c) => c.ready(), [ok()], [['--version'], ['auth', 'status']], true],
     [
-      'createPr',
-      (c) => c.createPr({ head: 'h', base: 'main', title: 't', body: 'b', draft: true }),
-      [ok('Creating pull request\nhttps://github.com/acme/widgets/pull/9\n')],
-      [['pr', 'create', '--head', 'h', '--base', 'main', '--draft', '--title', 't', '--body', 'b']],
-      'https://github.com/acme/widgets/pull/9',
-    ],
-    [
-      'prMerge',
-      (c) => c.prMerge(7, { method: 'rebase', headSha: 'abc1234' }),
-      [ok()],
-      [['pr', 'merge', '7', '--rebase', '--match-head-commit', 'abc1234']],
-      undefined,
-    ],
-    [
       'prReviewThreads',
       (c) => c.prReviewThreads(5),
       [json(threads)],
       [prReviewThreads(5).argv],
       [{ isResolved: false, isOutdated: false, lastCommentAuthor: null }],
-    ],
-    [
-      'openPrFor',
-      (c) => c.openPrFor('feature/foo', { limit: 2, fields: ['number', 'headRefName'] }),
-      [
-        json([
-          { number: 4, headRefName: 'feature/foo-2' },
-          { number: 3, headRefName: 'feature/foo' },
-        ]),
-      ],
-      [
-        [
-          'pr',
-          'list',
-          '--state',
-          'open',
-          '--head',
-          'feature/foo',
-          '--json',
-          'number,headRefName',
-          '--limit',
-          '3',
-        ],
-      ],
-      parsePullRequest({ number: 3, headRefName: 'feature/foo' }),
-    ],
-    [
-      'openPrFor with undefined options',
-      (c) => c.openPrFor('feature/foo', { limit: undefined, fields: undefined }),
-      [json([])],
-      [
-        [
-          'pr',
-          'list',
-          '--state',
-          'open',
-          '--head',
-          'feature/foo',
-          '--json',
-          PR_REF_FIELDS.join(','),
-          '--limit',
-          '6',
-        ],
-      ],
-      null,
     ],
     [
       'issueList',
@@ -319,45 +279,6 @@ describe('AsyncGh forms agree with Gh', () => {
       [json([])],
       [['issue', 'list', '--json', 'number,title,body,labels,state', '--limit', '21']],
       { rows: [], truncated: false },
-    ],
-    [
-      'labelList',
-      (c) => c.labelList(),
-      [json([label])],
-      [['label', 'list', '--json', 'name,color,description', '--limit', '1001']],
-      { rows: [label], truncated: false },
-    ],
-    [
-      'labelList with a limit',
-      (c) => c.labelList({ limit: 50 }),
-      [json([])],
-      [['label', 'list', '--json', 'name,color,description', '--limit', '51']],
-      { rows: [], truncated: false },
-    ],
-    [
-      'createLabel',
-      (c) => c.createLabel(label),
-      [ok()],
-      [
-        [
-          'label',
-          'create',
-          'bug',
-          '--color',
-          'd73a4a',
-          '--description',
-          'Something is wrong',
-          '--force',
-        ],
-      ],
-      undefined,
-    ],
-    [
-      'editLabel',
-      (c) => c.editLabel('bug', { color: 'ffffff' }),
-      [ok()],
-      [['label', 'edit', 'bug', '--color', 'ffffff']],
-      undefined,
     ],
     [
       'issueCommentEdit',
@@ -390,6 +311,83 @@ describe('AsyncGh forms agree with Gh', () => {
     const fromAsync = await call(f.agh)
     expect(f.ghCalls.map((c) => c.argv)).toEqual(argvs)
     expect(f.aghCalls.map((c) => c.argv)).toEqual(argvs)
+    expect(fromAsync).toEqual(expected)
+    expect(fromSync).toEqual(expected)
+  })
+
+  // The calls through the API: each client on its own fake GitHub, which
+  // must see the same calls and give the same answer.
+  const API: [string, (c: Gh | AsyncGh) => unknown, FakeGitHubData, string[], unknown][] = [
+    [
+      'createPr',
+      (c) => c.createPr({ head: 'h', base: 'main', title: 't', body: 'b', draft: true }),
+      {},
+      ['RepositoryId', 'PullRequestCreate'],
+      'https://github.com/octo-org/hello-world/pull/1',
+    ],
+    [
+      'prMerge',
+      (c) => c.prMerge(7, { method: 'rebase', headSha: 'abc1234' }),
+      { prs: [prRow({ number: 7, headRefOid: 'abc1234' })] },
+      ['PullRequestForChange', 'PullRequestForChange', 'PullRequestMerge'],
+      undefined,
+    ],
+    [
+      'openPrFor',
+      (c) => c.openPrFor('feature/foo', { limit: 2, fields: ['number', 'headRefName'] }),
+      {
+        prs: [
+          prRow({ number: 4, headRefName: 'feature/foo-2' }),
+          prRow({ number: 3, headRefName: 'feature/foo' }),
+        ],
+      },
+      ['PullRequestList'],
+      parsePullRequest({ number: 3, headRefName: 'feature/foo' }),
+    ],
+    [
+      'openPrFor with undefined options',
+      (c) => c.openPrFor('feature/foo', { limit: undefined, fields: undefined }),
+      {},
+      ['PullRequestList'],
+      null,
+    ],
+    [
+      'labelList',
+      (c) => c.labelList(),
+      { labels: [label] },
+      ['LabelList'],
+      { rows: [label], truncated: false },
+    ],
+    [
+      'labelList with a limit',
+      (c) => c.labelList({ limit: 50 }),
+      {},
+      ['LabelList'],
+      { rows: [], truncated: false },
+    ],
+    [
+      'createLabel',
+      (c) => c.createLabel(label),
+      {},
+      ['POST repos/octo-org/hello-world/labels'],
+      undefined,
+    ],
+    [
+      'editLabel',
+      (c) => c.editLabel('bug', { color: 'ffffff' }),
+      { labels: [labelRow()] },
+      ['PATCH repos/octo-org/hello-world/labels/bug'],
+      undefined,
+    ],
+  ]
+
+  test.each(API)('%s', async (_name, call, data, expectedOperations, expected) => {
+    const sync = client(data)
+    const async = client(data)
+    const fromSync = await call(sync.gh)
+    const fromAsync = await call(async.agh)
+    expect(sync.github.calls).toEqual(async.github.calls)
+    expect(operations(sync.github)).toEqual(expectedOperations)
     expect(fromAsync).toEqual(expected)
     expect(fromSync).toEqual(expected)
   })

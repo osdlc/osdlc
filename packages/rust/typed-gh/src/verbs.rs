@@ -17,11 +17,11 @@ use serde_json::Value;
 use crate::error::GhError;
 use crate::model::{
     CheckRollup, Comment, Commit, DESCRIPTION_LIMIT, Listing, NewStatus, Nodes, PR_COMMITS_LIMIT,
-    PrHead, PullRequest, RawCheck, RawComment, RawCommit, RawPrHead, RawPullRequest, RawReview,
-    RawThread, RepoOwner, Repository, Review, ReviewThread,
+    PrField, PrHead, PullRequest, RawCheck, RawComment, RawCommit, RawPrHead, RawPullRequest,
+    RawReview, RawThread, RepoOwner, Repository, Review, ReviewThread,
 };
 use crate::pages::read_pages;
-use crate::repo::{RepoSlug, Target};
+use crate::repo::{RepoSlug, Target, gh_placeholder};
 
 type Parse<T> = Box<dyn Fn(&[u8]) -> Result<T, String> + Send + Sync>;
 
@@ -82,7 +82,9 @@ impl<T> Verb<T> {
             .collect())
     }
 
-    /// The command line as an error shows it, a GraphQL query as `query=...`.
+    /// The command line as an error shows it: the variables the call sets
+    /// first, as a shell writes them, then `gh` and its arguments, a GraphQL
+    /// query as `query=...`.
     pub fn command_line(&self) -> String {
         let words: Vec<&str> = std::iter::once("gh")
             .chain(self.args.iter().map(|arg| {
@@ -93,7 +95,11 @@ impl<T> Verb<T> {
                 }
             }))
             .collect();
-        shell_join(&words)
+        let set = self
+            .env
+            .iter()
+            .map(|(name, value)| format!("{name}={} ", shell_join(&[value.as_str()])));
+        set.chain(std::iter::once(shell_join(&words))).collect()
     }
 
     /// What is written to gh's stdin.
@@ -107,8 +113,8 @@ impl<T> Verb<T> {
         self
     }
 
-    /// Variables the call sets on gh: `GH_HOST` where gh has no flag for the
-    /// host.
+    /// Variables the call sets on gh: `GH_HOST`, which names the host for
+    /// `gh api` and for a command given no `--repo`.
     pub fn env(&self) -> &[(&'static str, String)] {
         &self.env
     }
@@ -159,7 +165,8 @@ where
     })
 }
 
-/// `gh api [--hostname h]`, then `middle`, then the endpoint and `after`.
+/// `gh api`, then `middle`, then the endpoint and `after`, sent to the
+/// target's host (see [`on_host`]).
 fn api_call<T>(
     target: &Target,
     middle: &[&str],
@@ -168,24 +175,36 @@ fn api_call<T>(
     parse: impl Fn(&[u8]) -> Result<T, String> + Send + Sync + 'static,
 ) -> Verb<T> {
     let mut args = words(&["api"]);
-    if let Some(host) = &target.hostname {
-        args.extend(words(&["--hostname", host]));
-    }
     args.extend(words(middle));
-    args.push(target.fill(endpoint));
+    let filled = target.fill(endpoint);
+    let from_clone = gh_placeholder(&filled).map(|left| {
+        format!("gh would fill '{left}' from the clone; write its value into the endpoint")
+    });
+    args.push(filled);
     args.extend(words(after));
     let flag = endpoint
         .starts_with('-')
         .then(|| format!("the endpoint must not start with '-', got '{endpoint}'"));
     let unnamed = endpoint.contains("{owner}") || endpoint.contains("{repo}");
-    Verb::new(args, parse)
+    on_host(Verb::new(args, parse), target)
         .refuse_if(target.problem())
         .refuse_if(flag)
         .refuse_if(if unnamed { no_repository(target) } else { None })
+        .refuse_if(from_clone)
 }
 
-/// Why a call about a repository cannot be made without one: gh would take it
-/// from the clone, but `gh api` would still ask its default host.
+/// `gh api` sends the call to the target's host, named in `GH_HOST`. Not
+/// `--hostname`, which refuses a host with a port in every gh release, where
+/// `GH_HOST` takes one.
+fn on_host<T>(mut verb: Verb<T>, target: &Target) -> Verb<T> {
+    if let Some(host) = &target.hostname {
+        verb.env.push(("GH_HOST", host.clone()));
+    }
+    verb
+}
+
+/// Why a call about a repository cannot be made without one named: gh would
+/// take the repository from the clone, whatever host is named.
 fn no_repository(target: &Target) -> Option<String> {
     target
         .repo
@@ -195,13 +214,20 @@ fn no_repository(target: &Target) -> Option<String> {
 
 /// `gh api <endpoint>`: a GET against the REST API, its body read as `T`.
 /// `{owner}` and `{repo}` are filled from the target's repository, and refused
-/// when it has none. A list endpoint gives its first page only.
+/// when it has none. Any other placeholder gh fills from the clone, `{branch}`
+/// or gh's older `:owner`, `:repo` and `:branch`, is refused: write its value
+/// into the endpoint. A list endpoint gives its first page only.
 pub fn api<T: DeserializeOwned + 'static>(target: &Target, endpoint: &str) -> Verb<T> {
     api_call(target, &[], endpoint, &[], json)
 }
 
 /// `gh api --paginate <endpoint>`: the items of every page of a REST list. A
-/// page that is not a list is unreadable.
+/// page that is not a list is unreadable. The endpoint is filled as for
+/// [`api`].
+///
+/// An endpoint with no `per_page` is read 100 rows a page, the most GitHub
+/// gives: gh adds `per_page=100` to the first request, in every release
+/// tested, and follows GitHub's links for the rest.
 pub fn api_paginate<T: DeserializeOwned + 'static>(
     target: &Target,
     endpoint: &str,
@@ -217,7 +243,7 @@ pub fn api_paginate<T: DeserializeOwned + 'static>(
 
 /// `gh api --method <method> <endpoint> --input -`: a write, its body sent as
 /// JSON on stdin and the answer read as `T`. An empty answer, as a 204 gives,
-/// is read as JSON `null`.
+/// is read as JSON `null`. The endpoint is filled as for [`api`].
 ///
 /// An [`Unreadable`](crate::GhFailureKind::Unreadable) error, or a stopped run,
 /// after a write does not mean nothing was written: look before trying again.
@@ -293,8 +319,20 @@ pub fn graphql<T: DeserializeOwned + 'static>(
 ///
 /// The query takes `$endCursor: String` and selects
 /// `pageInfo { hasNextPage endCursor }` on the one connection it pages
-/// through; without them it is refused. A last page that says there is a next
-/// one fails the call. Otherwise as [`graphql`].
+/// through; without them it is refused. gh pages that connection alone, so a
+/// nested one, inside a list, must fit in one page. A last page that says any
+/// connection has a next one fails the call, naming it. Otherwise as
+/// [`graphql`].
+///
+/// gh pages by the first `pageInfo` in each answer, and an answer lists its
+/// fields in the order the query selects them. So select the paged
+/// connection's `pageInfo` before any other `pageInfo` in the query, nested
+/// in its `nodes` or not: `reviewThreads(first: 100, after: $endCursor) {
+/// pageInfo { hasNextPage endCursor } nodes { comments(first: 10) { pageInfo
+/// { hasNextPage } } } }`. With `nodes` first, gh can take a nested
+/// connection's cursor for the paged one's, and the pages it reads are wrong
+/// with no error. This is not checked: telling which connection a `pageInfo`
+/// belongs to needs the whole GraphQL document parsed, fragments included.
 pub fn graphql_paginate<T: DeserializeOwned + 'static>(
     target: &Target,
     query: &str,
@@ -306,23 +344,57 @@ pub fn graphql_paginate<T: DeserializeOwned + 'static>(
         .map(|needed| format!("a paged query has {needed}"));
     graphql_call(target, &["--paginate"], query, variables, |stdout| {
         let pages = read_pages(stdout)?;
-        if pages.last().is_some_and(has_next_page) {
-            return Err("gh stopped before the last page".to_owned());
+        if let Some(problem) = pages.last().and_then(unread_page) {
+            return Err(problem);
         }
         pages.into_iter().map(page_data).collect()
     })
     .refuse_if(unpaged)
 }
 
-/// Whether any `pageInfo` in `value` says there is more to read.
-fn has_next_page(value: &Value) -> bool {
+/// Why the last page is not the end, if a connection in it has a next page.
+/// gh pages one connection, by the one `$endCursor`. A connection inside a
+/// list has a cursor per item, so it is named as nested.
+fn unread_page(page: &Value) -> Option<String> {
+    let mut unread = Vec::new();
+    more_pages(page.get("data").unwrap_or(page), "", false, &mut unread);
+    // An outer connection first.
+    let (path, nested) = unread.into_iter().min_by_key(|(_, nested)| *nested)?;
+    Some(if nested {
+        format!(
+            "the nested connection {path} has another page, and gh pages only the \
+             outer one: read it with a query of its own"
+        )
+    } else {
+        format!("gh did not read the next page of {path}")
+    })
+}
+
+/// Each connection in `value` whose `pageInfo` says there is more to read:
+/// its path, such as `repository.pullRequests.nodes[3].comments`, and whether
+/// it is inside a list.
+fn more_pages(value: &Value, path: &str, nested: bool, out: &mut Vec<(String, bool)>) {
     match value {
-        Value::Object(fields) => fields.iter().any(|(name, field)| {
-            (name == "pageInfo" && field.get("hasNextPage") == Some(&Value::Bool(true)))
-                || has_next_page(field)
-        }),
-        Value::Array(items) => items.iter().any(has_next_page),
-        _ => false,
+        Value::Object(fields) => {
+            for (name, field) in fields {
+                if name == "pageInfo" && field.get("hasNextPage") == Some(&Value::Bool(true)) {
+                    let at = if path.is_empty() { "the root" } else { path };
+                    out.push((at.to_owned(), nested));
+                }
+                let inner = if path.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{path}.{name}")
+                };
+                more_pages(field, &inner, nested, out);
+            }
+        }
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                more_pages(item, &format!("{path}[{index}]"), true, out);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -334,9 +406,6 @@ fn graphql_call<T>(
     parse: impl Fn(&[u8]) -> Result<T, String> + Send + Sync + 'static,
 ) -> Verb<T> {
     let mut args = words(&["api", "graphql"]);
-    if let Some(host) = &target.hostname {
-        args.extend(words(&["--hostname", host]));
-    }
     args.extend(words(flags));
     let mut refusal = target.problem();
     if writes_or_streams(query) {
@@ -364,7 +433,7 @@ fn graphql_call<T>(
         args.extend([flag.to_owned(), format!("{name}={value}")]);
     }
     args.extend(["-f".to_owned(), format!("query={query}")]);
-    Verb::new(args, parse).refuse_if(refusal)
+    on_host(Verb::new(args, parse), target).refuse_if(refusal)
 }
 
 fn page_data<T: DeserializeOwned>(mut page: Value) -> Result<T, String> {
@@ -564,24 +633,54 @@ struct PrRepository<T> {
     pull_request: T,
 }
 
-const PR_VIEW_QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) {
-    pullRequest(number: $number) {
-      number title state isDraft url
+/// The fields every pull request read selects.
+const PR_VIEW_FIELDS: &str = "number title state isDraft url
       author { __typename login }
       labels(first: 100) { totalCount nodes { name } }
       isCrossRepository headRepository { name } headRepositoryOwner { login }
-      baseRefName baseRefOid headRefName headRefOid
+      baseRefName baseRefOid headRefName headRefOid";
+
+/// The query of a pull request read, with `extra` selected too.
+fn pr_view_query(extra: &[PrField]) -> String {
+    let mut fields = PR_VIEW_FIELDS.to_owned();
+    for field in PrField::ALL.iter().filter(|field| extra.contains(field)) {
+        fields.push(' ');
+        fields.push_str(field.name());
     }
-  }
-}";
+    format!(
+        "query($owner: String!, $name: String!, $number: Int!) {{
+  repository(owner: $owner, name: $name) {{
+    pullRequest(number: $number) {{
+      {fields}
+    }}
+  }}
+}}"
+    )
+}
 
 /// The pull request, open, closed or merged, over GraphQL. One with more
-/// labels than the 100 read is unreadable.
+/// labels than the 100 read is unreadable. The fields of [`PrField`] are
+/// `None`: [`pr_view_with`] reads them.
 ///
 /// It asks gh's default host unless the target or `GH_HOST` names one.
 pub fn pr_view(target: &Target, number: u64) -> Verb<PullRequest> {
-    let verb = graphql::<PrData<RawPullRequest>>(target, PR_VIEW_QUERY, &pr_variables(number));
+    pr_view_with(target, number, &[])
+}
+
+/// [`pr_view`], with the `fields` asked for read too, in the same one query.
+/// A field not in `fields` is `None`.
+///
+/// ```
+/// use typed_gh::{PrField, RepoSlug, Target, verbs};
+///
+/// let target = Target::repo(RepoSlug::parse("o/r").unwrap());
+/// let verb = verbs::pr_view_with(&target, 7, PrField::ALL);
+/// assert!(verb.args()?.iter().any(|arg| arg.contains("mergeStateStatus")));
+/// # Ok::<(), typed_gh::GhError>(())
+/// ```
+pub fn pr_view_with(target: &Target, number: u64, fields: &[PrField]) -> Verb<PullRequest> {
+    let query = pr_view_query(fields);
+    let verb = graphql::<PrData<RawPullRequest>>(target, &query, &pr_variables(number));
     then(verb, |data| data.repository.pull_request.try_into())
 }
 
@@ -723,12 +822,16 @@ pub fn open_prs_for_branch(target: &Target, branch: &str, limit: u32) -> Verb<Li
         .refuse_if((limit == 0).then(|| "the limit must be at least 1".to_owned()))
 }
 
+/// Every page of a REST list under the target repository, 100 rows a page,
+/// the most GitHub gives. gh's `--paginate` would add `per_page=100` itself;
+/// naming it keeps the page size in the command line, not in gh.
 fn rest_list<R, T>(target: &Target, path: String) -> Verb<Vec<T>>
 where
     R: DeserializeOwned + Into<T> + 'static,
     T: 'static,
 {
-    let pages = api_paginate::<R>(target, &format!("repos/{{owner}}/{{repo}}/{path}"));
+    let endpoint = format!("repos/{{owner}}/{{repo}}/{path}?per_page=100");
+    let pages = api_paginate::<R>(target, &endpoint);
     then(pages, |rows| Ok(converted(rows)))
 }
 
@@ -811,7 +914,8 @@ fn comment(stdout: &[u8]) -> Result<Comment, String> {
 }
 
 /// Posts a conversation comment on an issue or pull request; gives it as
-/// GitHub stored it.
+/// GitHub stored it. An error after gh ran does not mean nothing was written:
+/// the comment may have been posted, so look before posting it again.
 pub fn issue_comment_create(target: &Target, number: u64, body: &str) -> Verb<Comment> {
     write(
         target,

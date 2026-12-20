@@ -23,7 +23,7 @@ import { IDENTITY, makeBareAndWorker, makeGitFixture } from '@osdlc/typed-git/te
 import { prUpdateConfigSchema, type PrUpdateConfig } from '../src/config.ts'
 import type { Ports } from '../src/ports.ts'
 import { renderUpdateText, runUpdate, type UpdateArgs } from '../src/update.ts'
-import { homeUnder } from './support.ts'
+import { homeUnder, listingGh } from './support.ts'
 
 const ARGS: UpdateArgs = {
   repo: ['o/r'],
@@ -47,21 +47,19 @@ describe('update --keep-failed', () => {
   const git: CommandRunner = {
     run: (argv, opts) => real.run(argv, { ...opts, env: { ...IDENTITY, ...opts.env } }),
   }
-  const gh: CommandRunner = {
-    run: () => {
-      fx.worker.git.fetch('origin')
-      const prs = ['topic'].map((head, i) => ({
-        number: i + 1,
-        state: 'OPEN',
-        title: head,
-        url: `https://github.com/o/r/pull/${i + 1}`,
-        baseRefName: 'main',
-        headRefName: head,
-        headRefOid: fx.worker.git.resolveRef(`origin/${head}`),
-      }))
-      return { exitCode: 0, stdout: JSON.stringify(prs), stderr: '' }
-    },
-  }
+  const gh = listingGh(() => {
+    fx.worker.git.fetch('origin')
+    const prs = ['topic'].map((head, i) => ({
+      number: i + 1,
+      state: 'OPEN',
+      title: head,
+      url: `https://github.com/o/r/pull/${i + 1}`,
+      baseRefName: 'main',
+      headRefName: head,
+      headRefOid: fx.worker.git.resolveRef(`origin/${head}`),
+    }))
+    return prs
+  })
   const runVerb = (): CommandResult =>
     verifyOk
       ? { exitCode: 0, stdout: '', stderr: '' }
@@ -312,21 +310,19 @@ describe('update --keep-failed', () => {
         projectRoot: fx.worker.dir,
         dryRun: false,
         git,
-        gh: {
-          run: () => {
-            fx.worker.git.fetch('origin')
-            const prs = ['topic', 'second'].map((head, i) => ({
-              number: i + 1,
-              state: 'OPEN',
-              title: head,
-              url: `https://github.com/o/r/pull/${i + 1}`,
-              baseRefName: 'main',
-              headRefName: head,
-              headRefOid: fx.worker.git.resolveRef(`origin/${head}`),
-            }))
-            return { exitCode: 0, stdout: JSON.stringify(prs), stderr: '' }
-          },
-        },
+        gh: listingGh(() => {
+          fx.worker.git.fetch('origin')
+          const prs = ['topic', 'second'].map((head, i) => ({
+            number: i + 1,
+            state: 'OPEN',
+            title: head,
+            url: `https://github.com/o/r/pull/${i + 1}`,
+            baseRefName: 'main',
+            headRefName: head,
+            headRefOid: fx.worker.git.resolveRef(`origin/${head}`),
+          }))
+          return prs
+        }),
         cfg: {
           ...prUpdateConfigSchema.parse({}),
           verify: 'check',
@@ -393,21 +389,19 @@ describe('update --keep-failed', () => {
         projectRoot: fx.worker.dir,
         dryRun: false,
         git,
-        gh: {
-          run: () => {
-            fx.worker.git.fetch('origin')
-            const prs = ['topic', 'second'].map((head, i) => ({
-              number: i + 1,
-              state: 'OPEN',
-              title: head,
-              url: `https://github.com/o/r/pull/${i + 1}`,
-              baseRefName: 'main',
-              headRefName: head,
-              headRefOid: fx.worker.git.resolveRef(`origin/${head}`),
-            }))
-            return { exitCode: 0, stdout: JSON.stringify(prs), stderr: '' }
-          },
-        },
+        gh: listingGh(() => {
+          fx.worker.git.fetch('origin')
+          const prs = ['topic', 'second'].map((head, i) => ({
+            number: i + 1,
+            state: 'OPEN',
+            title: head,
+            url: `https://github.com/o/r/pull/${i + 1}`,
+            baseRefName: 'main',
+            headRefName: head,
+            headRefOid: fx.worker.git.resolveRef(`origin/${head}`),
+          }))
+          return prs
+        }),
         cfg: {
           ...prUpdateConfigSchema.parse({}),
           verify: 'check',
@@ -448,23 +442,21 @@ describe('a forged kept record', () => {
   const git: CommandRunner = {
     run: (argv, opts) => real.run(argv, { ...opts, env: { ...IDENTITY, ...opts.env } }),
   }
-  const gh: CommandRunner = {
-    run: () => {
-      fx.worker.git.fetch('origin')
-      const prs = [
-        {
-          number: 1,
-          state: 'OPEN',
-          title: 'topic',
-          url: 'https://github.com/o/r/pull/1',
-          baseRefName: 'main',
-          headRefName: 'topic',
-          headRefOid: fx.worker.git.resolveRef('origin/topic'),
-        },
-      ]
-      return { exitCode: 0, stdout: JSON.stringify(prs), stderr: '' }
-    },
-  }
+  const gh = listingGh(() => {
+    fx.worker.git.fetch('origin')
+    const prs = [
+      {
+        number: 1,
+        state: 'OPEN',
+        title: 'topic',
+        url: 'https://github.com/o/r/pull/1',
+        baseRefName: 'main',
+        headRefName: 'topic',
+        headRefOid: fx.worker.git.resolveRef('origin/topic'),
+      },
+    ]
+    return prs
+  })
   const update = (patch: Partial<UpdateArgs> = {}) =>
     runUpdate(
       { ...ARGS, ...patch },
