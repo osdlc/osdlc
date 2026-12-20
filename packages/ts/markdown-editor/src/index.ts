@@ -26,7 +26,7 @@ export {
   setMode,
 } from './state.ts'
 export { DEFAULT_SOURCE_MODE_THRESHOLD, utf8ByteLength } from './limits.ts'
-export { type MutableOptions, setOptions } from './options.ts'
+export { getOptions, type MutableOptions, setOptions } from './options.ts'
 export { insertAttachments } from './plugins/attachments.ts'
 export { activeCellEditor, type TableEditing } from './plugins/table-cell-editor.ts'
 export type { TablePadding } from './plugins/table-writes.ts'

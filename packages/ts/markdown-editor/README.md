@@ -29,7 +29,7 @@ npm install @osdlc/markdown-editor @codemirror/state @codemirror/view @codemirro
 `@codemirror/state`, `@codemirror/view`, `@codemirror/language` and `@lezer/common` are peer
 dependencies, so the app and the editor share one copy of each (two copies break `instanceof`
 checks inside CodeMirror). Add `vue` (`^3.5`) to use the `/vue` entry. `katex` and `mermaid` are
-optional peers: install them to render math and diagrams, as for `@osdlc/markdown-render`.
+optional peers that `@osdlc/markdown-render` also declares and loads for this package; install them to render math and diagrams. They are listed here so a package manager resolves one copy for the app.
 
 Node `>=22`. This is a browser editor, and Node is for headless use: building an `EditorState`
 and calling commands and tree helpers works without a DOM. The test suite runs on Linux, macOS
@@ -615,7 +615,7 @@ version and is marked **Breaking** in the changelog:
 
 **Experimental** is every other export. Each carries an `@experimental` tag in its doc comment,
 and one may change or go in any release. A test compares the tags with this list. The decoration
-builders, the block-widget field, the redraw effect, the options reader, the structural keymap,
+builders, the block-widget field, the redraw effect, the structural keymap,
 the table cell-editor probes, the findings line probe and the plugin facet are not exported at
 all.
 

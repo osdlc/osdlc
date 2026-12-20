@@ -53,7 +53,11 @@ export const mutableOptionsFacet = Facet.define<MutableOptions, MutableOptions>(
  */
 export const optionsCompartment = new Compartment()
 
-/** The current mutable options. */
+/**
+ * The current mutable options of `state`, as last set by {@link setOptions}.
+ *
+ * @experimental
+ */
 export function getOptions(state: EditorState): MutableOptions {
   return state.facet(mutableOptionsFacet)
 }
