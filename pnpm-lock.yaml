@@ -1791,6 +1791,9 @@ importers:
       '@osdlc/tsconfig':
         specifier: workspace:^
         version: link:../tsconfig
+      '@osdlc/typed-gh':
+        specifier: workspace:^
+        version: link:../typed-gh
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.5

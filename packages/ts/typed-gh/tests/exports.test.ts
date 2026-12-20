@@ -31,6 +31,7 @@ const FUNCTIONS = [
   'fromTarget',
   'graphql',
   'installed',
+  'isSteps',
   'issueCommentEdit',
   'issueList',
   'issueView',
@@ -71,6 +72,7 @@ const CLASSES = ['AsyncGh', 'CommandFailed', 'Gh']
 const CONSTANTS = ['NO_COLOUR_ENV']
 
 const FIELD_LISTS = [
+  'PR_FIELDS',
   'PR_LIST_FIELDS',
   'PR_REF_FIELDS',
   'PR_VIEW_FIELDS',
