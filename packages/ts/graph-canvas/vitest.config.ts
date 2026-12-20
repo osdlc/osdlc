@@ -27,6 +27,7 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    setupFiles: ['./tests/setup.ts'],
     // The examples import the package by name; run them on the source, so a
     // fresh checkout needs no build first.
     alias: [
