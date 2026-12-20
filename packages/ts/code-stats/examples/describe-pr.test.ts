@@ -24,6 +24,7 @@ import {
   writePrBody,
   type Runners,
 } from '@osdlc/code-stats'
+import { fakeGitHub, prRow } from '@osdlc/typed-gh/testing'
 
 const made: string[] = []
 afterEach(() => {
@@ -70,20 +71,22 @@ function workspace() {
   return dir
 }
 
-/** A `gh` that holds one PR body: `pr view` reads it, `pr edit --body` replaces it. */
+/**
+ * A `gh` that holds one PR, #4, with `body`. typed-gh's `fakeGitHub` answers
+ * the read; `pr edit --body` replaces the body.
+ */
 function fakeGh(body: string) {
   const state = { body, edits: 0 }
   const runner: NonNullable<Runners['gh']> = {
     binary: 'gh',
     run: (argv) => {
-      if (argv[0] === 'pr' && argv[1] === 'view') {
-        return { exitCode: 0, stdout: JSON.stringify({ number: 4, body: state.body }), stderr: '' }
-      }
       if (argv[0] === 'pr' && argv[1] === 'edit') {
         state.body = argv[argv.indexOf('--body') + 1] ?? ''
         state.edits += 1
+        return { exitCode: 0, stdout: '', stderr: '' }
       }
-      return { exitCode: 0, stdout: '', stderr: '' }
+      const github = fakeGitHub({ prs: [prRow({ number: 4, body: state.body })] })
+      return github.answer(argv) ?? { exitCode: 1, stdout: '', stderr: 'not a call to answer' }
     },
   }
   return { state, runners: { gh: runner } satisfies Runners }
