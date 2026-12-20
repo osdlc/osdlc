@@ -1,8 +1,8 @@
-# @osdlc/graph-canvas
+# @osdlc/graph-canvas-vue
 
 ## 0.3.0
 
-First public release. `@osdlc/graph-canvas` is a Vue 3 component that draws a force-directed graph in
+First public release. `@osdlc/graph-canvas-vue` is a Vue 3 component that draws a force-directed graph in
 2D (canvas) or 3D (three.js) from pre-resolved node and edge styles, plus a graph palette read from
 `--d-viz-*` custom properties with validated literals as the fallback.
 
@@ -13,7 +13,7 @@ First public release. `@osdlc/graph-canvas` is a Vue 3 component that draws a fo
 - Types for its inputs and handle: `GraphCanvasNode`, `GraphCanvasEdge`, `GraphCanvasLayout`,
   `ResolvedNodeStyle`, `ResolvedEdgeStyle`, `GraphCanvasHandle`.
 - The palette: `categorical`, `neutral`, `surface`, `ink`, `link`, `recencyColor`,
-  `assignCategorical`, also importable alone from `@osdlc/graph-canvas/palette`.
+  `assignCategorical`, also importable alone from `@osdlc/graph-canvas-vue/palette`.
 - `Mode` (`'light' | 'dark'`) is exported, since the palette signatures use it.
 - `dagError` event: `layout.dagMode` is on but the graph has a cycle. Each cycle is reported once
   per dagMode and edge set, and the renderer lays out what it can instead of throwing.
@@ -26,7 +26,7 @@ First public release. `@osdlc/graph-canvas` is a Vue 3 component that draws a fo
 ### Changed
 
 - The package ships compiled `dist/` with declarations and supports Node 22 or later and evergreen
-  browsers. The built JavaScript does not import CSS: import `@osdlc/graph-canvas/style.css` once.
+  browsers. The built JavaScript does not import CSS: import `@osdlc/graph-canvas-vue/style.css` once.
 - The licence is `MIT OR Apache-2.0`.
 
 ### Fixed

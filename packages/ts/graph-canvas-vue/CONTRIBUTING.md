@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in `@osdlc/graph-canvas`.
+Thanks for your interest in `@osdlc/graph-canvas-vue`.
 
 ## Issues
 
@@ -13,7 +13,7 @@ graph and steps that show the problem. Report security problems privately. See
 ## Pull requests
 
 This package lives in [osdlc/osdlc](https://github.com/osdlc/osdlc) under
-`packages/ts/graph-canvas`. Open pull requests there. They are reviewed and
+`packages/ts/graph-canvas-vue`. Open pull requests there. They are reviewed and
 merged there.
 
 ## Running the tests
@@ -26,7 +26,7 @@ WebGL.
 
 ```sh
 pnpm install
-cd packages/ts/graph-canvas
+cd packages/ts/graph-canvas-vue
 pnpm test
 ```
 

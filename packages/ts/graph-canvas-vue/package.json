@@ -1,5 +1,5 @@
 {
-  "name": "@osdlc/graph-canvas",
+  "name": "@osdlc/graph-canvas-vue",
   "version": "0.3.0",
   "description": "Vue 3 component that draws a force-directed graph in 2D (canvas) or 3D (three.js), with a graph palette read from CSS custom properties",
   "license": "MIT OR Apache-2.0",
@@ -7,9 +7,9 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/osdlc/osdlc.git",
-    "directory": "packages/ts/graph-canvas"
+    "directory": "packages/ts/graph-canvas-vue"
   },
-  "homepage": "https://github.com/osdlc/osdlc/tree/main/packages/ts/graph-canvas#readme",
+  "homepage": "https://github.com/osdlc/osdlc/tree/main/packages/ts/graph-canvas-vue#readme",
   "bugs": "https://github.com/osdlc/osdlc/issues",
   "keywords": [
     "vue",

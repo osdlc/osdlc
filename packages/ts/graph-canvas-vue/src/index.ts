@@ -7,7 +7,7 @@
  * `nodes`, `edges`, `nodeStyles`, `edgeStyles`, `mode`, `layout`,
  * `hoverHighlight`, `background`, `theme` and `focusRequest`. Emits
  * `nodeClick`, `nodeDblclick`, `nodeHover`, `backgroundClick` and `dagError`.
- * Exposes the `GraphCanvasHandle` methods. Import `@osdlc/graph-canvas/style.css`
+ * Exposes the `GraphCanvasHandle` methods. Import `@osdlc/graph-canvas-vue/style.css`
  * once.
  */
 export { default as GraphCanvas } from './GraphCanvas.vue'

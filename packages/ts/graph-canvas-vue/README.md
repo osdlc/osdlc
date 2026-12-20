@@ -1,4 +1,4 @@
-# @osdlc/graph-canvas
+# @osdlc/graph-canvas-vue
 
 A Vue 3 component that draws a force-directed graph, in 2D on a canvas or in
 3D with three.js. You pass the nodes and edges and how each one should look.
@@ -35,10 +35,10 @@ When not to use it:
 ## Install
 
 ```sh
-npm install @osdlc/graph-canvas
+npm install @osdlc/graph-canvas-vue
 ```
 
-`pnpm add @osdlc/graph-canvas` and `yarn add @osdlc/graph-canvas` work too.
+`pnpm add @osdlc/graph-canvas-vue` and `yarn add @osdlc/graph-canvas-vue` work too.
 Vue `^3.5.0` is a peer dependency. The package depends on `force-graph`,
 `3d-force-graph` and `three`.
 
@@ -52,7 +52,7 @@ The built JavaScript does not import CSS. Import the stylesheet once, where
 your app starts:
 
 ```ts
-import '@osdlc/graph-canvas/style.css'
+import '@osdlc/graph-canvas-vue/style.css'
 ```
 
 ## Quick start
@@ -61,8 +61,8 @@ The component fills its parent, which must be positioned and have a size.
 
 ```vue
 <script setup lang="ts">
-import { GraphCanvas, surface, type GraphCanvasEdge } from '@osdlc/graph-canvas'
-import '@osdlc/graph-canvas/style.css'
+import { GraphCanvas, surface, type GraphCanvasEdge } from '@osdlc/graph-canvas-vue'
+import '@osdlc/graph-canvas-vue/style.css'
 
 const nodes = [
   { id: 'a', path: 'notes/a.md', title: 'A', type: 'note' },
@@ -138,9 +138,9 @@ field the 3D renderer cannot honour says so in its TSDoc (`shape`, `icon`,
 ## The palette
 
 ```ts
-import { categorical, neutral, recencyColor, assignCategorical } from '@osdlc/graph-canvas'
+import { categorical, neutral, recencyColor, assignCategorical } from '@osdlc/graph-canvas-vue'
 // or, without loading the component, from the subpath:
-import { surface } from '@osdlc/graph-canvas/palette'
+import { surface } from '@osdlc/graph-canvas-vue/palette'
 ```
 
 | Function | Returns |
@@ -215,11 +215,11 @@ export is stable or experimental. A breaking change to a stable export is
 listed in the CHANGELOG under "Breaking". Any release may change or remove an
 experimental export.
 
-The experimental exports of `@osdlc/graph-canvas`:
+The experimental exports of `@osdlc/graph-canvas-vue`:
 
 `GraphCanvasNode`, `GraphCanvasEdge`, `link`
 
-The experimental exports of `@osdlc/graph-canvas/palette`:
+The experimental exports of `@osdlc/graph-canvas-vue/palette`:
 
 `link`
 

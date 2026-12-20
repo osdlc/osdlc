@@ -7,7 +7,7 @@ import {
   neutral,
   recencyColor,
   surface,
-} from '@osdlc/graph-canvas'
+} from '@osdlc/graph-canvas-vue'
 import type {
   GraphCanvasEdge,
   GraphCanvasHandle,
@@ -15,7 +15,7 @@ import type {
   GraphCanvasNode,
   ResolvedEdgeStyle,
   ResolvedNodeStyle,
-} from '@osdlc/graph-canvas'
+} from '@osdlc/graph-canvas-vue'
 import { expect, test, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 

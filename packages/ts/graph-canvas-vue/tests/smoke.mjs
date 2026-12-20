@@ -9,8 +9,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-const entry = await import('@osdlc/graph-canvas')
-const palette = await import('@osdlc/graph-canvas/palette')
+const entry = await import('@osdlc/graph-canvas-vue')
+const palette = await import('@osdlc/graph-canvas-vue/palette')
 
 // The component is compiled: an object with a render or setup function.
 assert.equal(typeof entry.GraphCanvas, 'object', 'GraphCanvas is exported')
@@ -25,7 +25,7 @@ assert.match(palette.recencyColor(0.5, 'light'), /^rgb\(/)
 
 // The stylesheet is its own export.
 const stylesheet = readFileSync(
-  fileURLToPath(import.meta.resolve('@osdlc/graph-canvas/style.css')),
+  fileURLToPath(import.meta.resolve('@osdlc/graph-canvas-vue/style.css')),
   'utf8',
 )
 assert.match(stylesheet, /\.graph-canvas/)

@@ -1,6 +1,6 @@
 # graph-canvas planning
 
-Why `@osdlc/graph-canvas` has the shape it has. The [README](../../README.md) says how to use the
+Why `@osdlc/graph-canvas-vue` has the shape it has. The [README](../../README.md) says how to use the
 package.
 
 These files are maintained in [osdlc/osdlc](https://github.com/osdlc/osdlc). Open an issue or a

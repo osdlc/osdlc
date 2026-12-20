@@ -8,7 +8,7 @@ import {
   surface,
   type CategoricalAssignment,
   type Mode,
-} from '@osdlc/graph-canvas/palette'
+} from '@osdlc/graph-canvas-vue/palette'
 import { expect, test } from 'vitest'
 
 test('read the palette: with no --d-viz-* tokens set, the fallback literals answer', () => {
