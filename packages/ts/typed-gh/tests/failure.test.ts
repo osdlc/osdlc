@@ -22,7 +22,8 @@ import {
 const fail = (stderr: string, exitCode = 1): CommandResult => ({ exitCode, stdout: '', stderr })
 const tried = (result: CommandResult): GhFailure => {
   const runner: CommandRunner = { binary: 'gh', run: () => result }
-  const r = new Gh('/x', { runner }).try.prList()
+  // A named repository, so the first gh run is the query itself.
+  const r = new Gh({ repo: 'acme/widgets', runner }).try.prList()
   if (r.ok) throw new Error('expected a failure')
   return r.error
 }
@@ -140,7 +141,7 @@ suite('stderr patterns', () => {
   test.each(cases)('%s', (_name, result, kind, message, hint) => {
     const f = tried(result)
     expect(f).toMatchObject({ kind, message, hint, exitCode: result.exitCode, binary: 'gh' })
-    expect(f.argv[0]).toBe('pr')
+    expect(f.argv.slice(0, 2)).toEqual(['api', 'graphql'])
     expect(f.detail).toBe(result.stderr)
     expect(f.cause).toBeInstanceOf(CommandFailed)
   })

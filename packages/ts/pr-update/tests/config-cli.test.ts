@@ -13,11 +13,10 @@ import { join } from 'node:path'
 
 import { EXIT, captureContext } from '@osdlc/cli-tool'
 import { CONFIG_INVALID_EXIT, overlayPath } from '@osdlc/config-layers'
-import type { CommandRunner } from '@osdlc/command-seam'
 import { normalizeTrustPath } from '@osdlc/trust-repo'
 import { IDENTITY, makeBareAndWorker, makeGitFixture } from '@osdlc/typed-git/testing'
 
-import { FIXTURE_REMOTE, allToolsInstalled, fakeTools, isolatedEnv } from './support.ts'
+import { FIXTURE_REMOTE, allToolsInstalled, fakeTools, isolatedEnv, listingGh } from './support.ts'
 import { PR_UPDATE_CONFIG_FILE, main } from '../src/cli.ts'
 
 const PR_UPDATE_CONFIG_FILE_NAME = PR_UPDATE_CONFIG_FILE.name
@@ -231,23 +230,17 @@ describe('trust gate on update', () => {
       join(worker.dir, PR_UPDATE_CONFIG_FILE_NAME),
       `pr_update:\n  verify: test\n  test_command: touch '${marker}'\n`,
     )
-    const gh: CommandRunner = {
-      run: () => ({
-        exitCode: 0,
-        stderr: '',
-        stdout: JSON.stringify([
-          {
-            number: 1,
-            state: 'OPEN',
-            title: 'topic',
-            url: 'https://github.com/o/r/pull/1',
-            baseRefName: 'main',
-            headRefName: 'topic',
-            headRefOid: worker.git.resolveRef('origin/topic'),
-          },
-        ]),
-      }),
-    }
+    const gh = listingGh(() => [
+      {
+        number: 1,
+        state: 'OPEN',
+        title: 'topic',
+        url: 'https://github.com/o/r/pull/1',
+        baseRefName: 'main',
+        headRefName: 'topic',
+        headRefOid: worker.git.resolveRef('origin/topic'),
+      },
+    ])
     const env = { ...project().env, ...IDENTITY }
     const argv = ['update', '--apply', '--no-fetch', '--strategy', 'merge']
     const go = (...extra: string[]) => {

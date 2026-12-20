@@ -14,14 +14,14 @@ import { spawnRunner, type CommandResult, type CommandRunner } from '@osdlc/comm
 import { makeGitFixture } from '@osdlc/typed-git/testing'
 
 import { main, type CliSeams } from '../src/cli.ts'
-import { allToolsInstalled, isolatedEnv, worktreePaths } from './support.ts'
+import { allToolsInstalled, isolatedEnv, listingGh, namedRepo, worktreePaths } from './support.ts'
 
 let scratch: string
 let project: string
 let located: string
 let topic: string
 /** The argv of every `gh` call, and the `GH_HOST` it ran with. */
-let asked: { argv: string[]; host: string | undefined }[]
+let asked: { argv: string[]; repo: string | undefined; host: string | undefined }[]
 
 beforeEach(() => {
   asked = []
@@ -48,30 +48,26 @@ beforeEach(() => {
 afterEach(() => rmSync(scratch, { recursive: true, force: true }))
 
 /** A `gh` that lists one PR, #7 `topic` into `main`, for acme/api and none elsewhere. */
-const gh: CommandRunner = {
-  run: (argv, opts) => {
-    asked.push({ argv: [...argv], host: opts?.env?.['GH_HOST'] })
-    return {
-      exitCode: 0,
-      stderr: '',
-      stdout: JSON.stringify(
-        argv.some((a) => a.endsWith('acme/api'))
-          ? [
-              {
-                number: 7,
-                state: 'OPEN',
-                title: 'topic',
-                url: 'https://github.com/acme/api/pull/7',
-                baseRefName: 'main',
-                headRefName: 'topic',
-                headRefOid: topic,
-              },
-            ]
-          : [],
-      ),
-    }
+const gh = listingGh(
+  (repo) =>
+    repo === 'acme/api'
+      ? [
+          {
+            number: 7,
+            state: 'OPEN',
+            title: 'topic',
+            url: 'https://github.com/acme/api/pull/7',
+            baseRefName: 'main',
+            headRefName: 'topic',
+            headRefOid: topic,
+          },
+        ]
+      : [],
+  {
+    record: (argv, opts) =>
+      asked.push({ argv: [...argv], repo: namedRepo(argv), host: opts?.env?.['GH_HOST'] }),
   },
-}
+)
 
 async function runWith(
   seams: CliSeams,
@@ -220,7 +216,7 @@ describe('updating a located checkout', () => {
     expect(out.results).toMatchObject([
       { repo: 'acme/api', number: 7, status: 'updated', pushed: true },
     ])
-    expect(asked.find((c) => c.argv.includes('acme/api'))?.host).toBe('ghe.example:8443')
+    expect(asked.find((c) => c.repo === 'acme/api')?.host).toBe('ghe.example:8443')
     // Rebased onto main and pushed to the origin it was found by.
     const pushed = git(bare, 'rev-parse', 'refs/heads/topic')
     expect(pushed).not.toBe(topic)
@@ -426,7 +422,7 @@ describe('the host of a bare owner/name', () => {
     const out = JSON.parse(r.out)
     // Found on that host, listed there, and reported by owner/name.
     expect(out.repos[0]).toMatchObject({ repo: 'acme/api', checkout: { path: located } })
-    const listing = asked.find((c) => c.argv.includes('acme/api'))
+    const listing = asked.find((c) => c.repo === 'acme/api')
     expect(listing?.host).toBe('github.acme.com')
     expect(out.prs[0]).toMatchObject({ repo: 'acme/api', number: 7 })
     expect(r.err).toContain('github.acme.com/acme/gone: no checkout under')
@@ -453,7 +449,7 @@ describe('the host of a bare owner/name', () => {
         expect(r.err).toContain('github.com/acme/gone: no checkout under')
         expect(r.err).not.toContain('git.example.com/acme/gone')
         expect(curled).toBe(0)
-        const listing = asked.find((c) => c.argv.includes('acme/gone'))
+        const listing = asked.find((c) => c.repo === 'acme/gone')
         expect(listing?.host).toBe('github.com')
       } finally {
         vi.unstubAllEnvs()
@@ -468,7 +464,7 @@ describe('the host a target is listed on', () => {
     try {
       const r = await run('survey', '--repo', 'github.com/acme/api', '--no-fetch', '--json')
       expect(r.code).toBe(EXIT.ok)
-      const listing = asked.find((c) => c.argv.includes('acme/api'))
+      const listing = asked.find((c) => c.repo === 'acme/api')
       expect(listing?.host).toBe('github.com')
     } finally {
       vi.unstubAllEnvs()
@@ -497,7 +493,7 @@ describe('the host a target is listed on', () => {
       )
       expect(r.code).toBe(EXIT.ok)
       expect(JSON.parse(r.out).repos[0]).toMatchObject({ checkout: { path: located } })
-      expect(asked.some((c) => c.argv.includes('acme/api'))).toBe(false)
+      expect(asked.some((c) => c.repo === 'acme/api')).toBe(false)
       expect(urls.some((u) => u.includes('git.example.com') && u.includes('acme/api'))).toBe(true)
     } finally {
       vi.unstubAllEnvs()
@@ -554,7 +550,7 @@ describe("the project root's host", () => {
       expect(r.code).toBe(EXIT.ok)
       // Listed through the project root's Forgejo, not gh.
       expect(calls.some((c) => c.includes('forgejo.local:3000') && c.includes('x/y'))).toBe(true)
-      expect(asked.some((c) => c.argv.includes('x/y'))).toBe(false)
+      expect(asked.some((c) => c.repo === 'x/y')).toBe(false)
     } finally {
       vi.unstubAllEnvs()
     }
@@ -569,7 +565,7 @@ describe("the project root's host", () => {
     expect(aliases).toEqual(['github-work'])
     // The bare owner/name means github.com: found there, and listed there.
     expect(JSON.parse(r.out).repos[0]).toMatchObject({ checkout: { path: located } })
-    expect(asked.find((c) => c.argv.includes('acme/api'))?.host).toBe('github.com')
+    expect(asked.find((c) => c.repo === 'acme/api')?.host).toBe('github.com')
   })
 
   test('behind an SSH config alias ssh cannot resolve is read as written, with a note', async () => {
@@ -580,7 +576,7 @@ describe("the project root's host", () => {
     expect(r.code).toBe(EXIT.ok)
     expect(r.err).toContain('ssh -G github-work failed, so the host github-work is read as written')
     expect(r.err).toContain('github-work/acme/api: no checkout under')
-    expect(asked.find((c) => c.argv.includes('acme/api'))?.host).toBe('github-work')
+    expect(asked.find((c) => c.repo === 'acme/api')?.host).toBe('github-work')
   })
 
   test("is origin's, which the code host is picked from, whatever --remote names", async () => {
@@ -603,7 +599,7 @@ describe("the project root's host", () => {
       // A bare owner/name on a Forgejo origin means github.com, listed by gh, not Forgejo.
       expect(JSON.parse(r.out).repos[0]).toMatchObject({ checkout: { path: located } })
       expect(calls).toEqual([])
-      expect(asked.find((c) => c.argv.includes('acme/api'))?.host).toBe('github.com')
+      expect(asked.find((c) => c.repo === 'acme/api')?.host).toBe('github.com')
     } finally {
       vi.unstubAllEnvs()
     }
