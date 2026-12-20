@@ -1,4 +1,4 @@
-# @osdlc/panes
+# @osdlc/panes-vue
 
 ## 0.4.0
 
@@ -13,9 +13,9 @@ through a `--pane-*` CSS variable contract.
   `PaneGroupOptions`, `PaneMode` and `PaneAxis` types.
 - Collapsed-pane indicators as a registry: `spine`, `tab`, `peek` and `rail` built in,
   `createPaneIndicatorRegistry`, `createPaneIndicatorPreference` and the matching types.
-- `@osdlc/panes/tokens.css`, the default values for the `--pane-*` variables, and
-  `@osdlc/panes/style.css`, the component styles.
-- `@osdlc/panes/testing/headlessRenderer`: `mountHeadless`, `waitFor` and `StubNode`, for mounting a
+- `@osdlc/panes-vue/tokens.css`, the default values for the `--pane-*` variables, and
+  `@osdlc/panes-vue/style.css`, the component styles.
+- `@osdlc/panes-vue/testing/headlessRenderer`: `mountHeadless`, `waitFor` and `StubNode`, for mounting a
   group in a test without a DOM.
 - `axis: 'row' | 'column'` on `PaneGroup`, with a horizontal divider that resizes with ArrowUp and
   ArrowDown.

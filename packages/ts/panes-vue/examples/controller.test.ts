@@ -3,7 +3,7 @@ import {
   DEFAULT_FIXED_WIDTH,
   type PaneConfig,
   type PaneGroupController,
-} from '@osdlc/panes'
+} from '@osdlc/panes-vue'
 import { expect, test } from 'vitest'
 
 const panes: PaneConfig[] = [

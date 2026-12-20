@@ -1,4 +1,4 @@
-# @osdlc/panes
+# @osdlc/panes-vue
 
 A Vue 3 **pane-layout primitive**: N configurable regions in a flex row or column with
 drag-resize, collapse to an indicator strip, hidden panes and viewport clamping.
@@ -20,27 +20,27 @@ ARIA value semantics (see Alternatives).
 ## Install
 
 ```sh
-npm install @osdlc/panes vue
+npm install @osdlc/panes-vue vue
 ```
 
 Vue 3.5.2 or later is a peer dependency. The package is ESM only and ships compiled JavaScript with
 declarations. It supports evergreen browsers. The test helper
-`@osdlc/panes/testing/headlessRenderer` also runs under Node 22 or later.
+`@osdlc/panes-vue/testing/headlessRenderer` also runs under Node 22 or later.
 
 Import the component styles once, and either the default tokens or your own mapping:
 
 ```ts
-import '@osdlc/panes/style.css'
-import '@osdlc/panes/tokens.css' // or map --pane-* onto your own tokens
+import '@osdlc/panes-vue/style.css'
+import '@osdlc/panes-vue/tokens.css' // or map --pane-* onto your own tokens
 ```
 
 ## Usage
 
 ```vue
 <script setup lang="ts">
-import { PaneGroup, type PaneConfig } from '@osdlc/panes'
-import '@osdlc/panes/style.css'
-import '@osdlc/panes/tokens.css' // or map --pane-* onto your own tokens
+import { PaneGroup, type PaneConfig } from '@osdlc/panes-vue'
+import '@osdlc/panes-vue/style.css'
+import '@osdlc/panes-vue/tokens.css' // or map --pane-* onto your own tokens
 
 const panes: PaneConfig[] = [
   { id: 'rail', mode: 'fixed', width: 200, collapsible: true, title: 'Experiences' },
@@ -232,7 +232,7 @@ package draws its own expand button (`data-pane-expand`) beside it.
 ### Theming
 
 Set the `--pane-*` variables anywhere above the group. Importing
-`@osdlc/panes/tokens.css` gives a neutral light/dark default. To ride an
+`@osdlc/panes-vue/tokens.css` gives a neutral light/dark default. To ride an
 existing design system, map instead:
 
 ```css
@@ -277,14 +277,14 @@ The package is 0.x, so any minor release may break the API. Within that, each ex
 experimental. A breaking change to a stable export is listed in the CHANGELOG under "Breaking". Any
 release may change or remove an experimental export.
 
-The experimental exports of `@osdlc/panes`:
+The experimental exports of `@osdlc/panes-vue`:
 
 `providePaneGroup`, `usePaneGroup`, `PaneGroupKey`, `DEFAULT_FIXED_WIDTH`,
 `createPaneIndicatorRegistry`, `BUILT_IN_PANE_INDICATORS`, `DEFAULT_PANE_INDICATOR`,
 `SPINE_INDICATOR`, `TAB_INDICATOR`, `PEEK_INDICATOR`, `RAIL_INDICATOR`, `PaneIndicatorDefinition`,
 `PaneIndicatorMenuRequest`, `PaneIndicatorRegistry`
 
-The experimental exports of `@osdlc/panes/testing/headlessRenderer`:
+The experimental exports of `@osdlc/panes-vue/testing/headlessRenderer`:
 
 `mountHeadless`, `waitFor`, `StubNode`
 
@@ -295,11 +295,11 @@ need it.
 
 ## Testing in your application
 
-`@osdlc/panes/testing/headlessRenderer` mounts a component into a plain-object tree, so a suite can
+`@osdlc/panes-vue/testing/headlessRenderer` mounts a component into a plain-object tree, so a suite can
 mount a `PaneGroup` and assert on emitted events and structure without a DOM:
 
 ```ts
-import { mountHeadless, waitFor } from '@osdlc/panes/testing/headlessRenderer'
+import { mountHeadless, waitFor } from '@osdlc/panes-vue/testing/headlessRenderer'
 ```
 
 Runnable versions of every snippet are in [`examples/`](./examples/); the test suite runs them.
@@ -327,8 +327,8 @@ The repository is a pnpm workspace. See [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ```sh
 pnpm install
-pnpm --filter @osdlc/panes run build
-pnpm --filter @osdlc/panes test
+pnpm --filter @osdlc/panes-vue run build
+pnpm --filter @osdlc/panes-vue test
 ```
 
 ## Licence

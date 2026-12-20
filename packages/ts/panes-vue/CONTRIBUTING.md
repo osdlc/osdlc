@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in `@osdlc/panes`.
+Thanks for your interest in `@osdlc/panes-vue`.
 
 ## Issues
 
@@ -13,7 +13,7 @@ pane configuration and steps that show the problem. Report security problems pri
 ## Pull requests
 
 This package lives in [osdlc/osdlc](https://github.com/osdlc/osdlc) under
-`packages/ts/panes`. Open pull requests there. They are reviewed and
+`packages/ts/panes-vue`. Open pull requests there. They are reviewed and
 merged there.
 
 ## Running the tests
@@ -24,7 +24,7 @@ or later and need no network or build. The typecheck needs no build either.
 
 ```sh
 pnpm install
-cd packages/ts/panes
+cd packages/ts/panes-vue
 pnpm test
 ```
 

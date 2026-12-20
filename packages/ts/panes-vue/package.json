@@ -1,5 +1,5 @@
 {
-  "name": "@osdlc/panes",
+  "name": "@osdlc/panes-vue",
   "version": "0.4.0",
   "description": "Vue 3 pane-layout primitive: N configurable regions in a row or column with drag-resize, collapse to an indicator, hidden panes and viewport clamping, themed through a --pane-* CSS variable contract.",
   "license": "MIT OR Apache-2.0",
@@ -7,9 +7,9 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/osdlc/osdlc.git",
-    "directory": "packages/ts/panes"
+    "directory": "packages/ts/panes-vue"
   },
-  "homepage": "https://github.com/osdlc/osdlc/tree/main/packages/ts/panes#readme",
+  "homepage": "https://github.com/osdlc/osdlc/tree/main/packages/ts/panes-vue#readme",
   "bugs": "https://github.com/osdlc/osdlc/issues",
   "keywords": [
     "vue",

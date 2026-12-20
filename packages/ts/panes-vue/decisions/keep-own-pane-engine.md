@@ -2,7 +2,7 @@
 
 ## Decision
 
-`@osdlc/panes` continues as its own library. It does not wrap or adopt the Splitter of `reka-ui`.
+`@osdlc/panes-vue` continues as its own library. It does not wrap or adopt the Splitter of `reka-ui`.
 
 ## Why
 

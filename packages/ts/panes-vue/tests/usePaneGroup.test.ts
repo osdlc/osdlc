@@ -320,7 +320,7 @@ describe('reservations follow the render rule, not the raw collapsed flag', () =
 
 describe('the package barrel', () => {
   // PaneConfig.width's doc points a consumer at DEFAULT_FIXED_WIDTH, so
-  // `@osdlc/panes` — whose `exports` entry is src/index.ts — has to hand it
+  // `@osdlc/panes-vue` — whose `exports` entry is src/index.ts — has to hand it
   // over rather than leaving it importable only by deep path.
   test('re-exports DEFAULT_FIXED_WIDTH, and it is the width a fixed pane defaults to', async () => {
     const { DEFAULT_FIXED_WIDTH } = await import('../src/index.ts')

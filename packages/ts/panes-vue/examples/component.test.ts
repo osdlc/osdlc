@@ -5,8 +5,8 @@ import {
   providePaneGroup,
   usePaneGroup,
   type PaneConfig,
-} from '@osdlc/panes'
-import { mountHeadless, waitFor, type StubNode } from '@osdlc/panes/testing/headlessRenderer'
+} from '@osdlc/panes-vue'
+import { mountHeadless, waitFor, type StubNode } from '@osdlc/panes-vue/testing/headlessRenderer'
 import { defineComponent, h, inject } from 'vue'
 import { beforeAll, expect, test } from 'vitest'
 

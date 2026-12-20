@@ -9,7 +9,7 @@ import {
   SPINE_INDICATOR,
   TAB_INDICATOR,
   type PaneConfig,
-} from '@osdlc/panes'
+} from '@osdlc/panes-vue'
 import { expect, test } from 'vitest'
 
 const panes: PaneConfig[] = [
