@@ -607,11 +607,11 @@ The package is 0.x. Within it, an item is **stable** or **experimental**.
 version and is marked **Breaking** in the changelog:
 
 `markdownEditorExtensions`, `MarkdownEditorOptions`, `EditorMode`, `LinkResolution`,
-`NoteSearchResult`, `TagSearchResult`, `OutlineEntry`, `NoteSearchStatus`, `scrollLineToTop`,
-`vimModeListener`, `DEFAULT_SOURCE_MODE_THRESHOLD`, `utf8ByteLength`, `EditorPlugin`,
-`defineEditorPlugin`, `compilePlugins`, `BUILTIN_PLUGINS`, `EditorCommand`, `CommandState`,
-`toChordRows`, `toCodeMirrorKey`, `enclosing`, `setLinkAt`, `removeLinkAt`, `anchorContext`,
-`readAnchors`, `AnchorContext`, `EditorAnchors`, `useMarkdownEditor`.
+`WikilinkResolver`, `NoteSearchResult`, `TagSearchResult`, `OutlineEntry`, `NoteSearchStatus`,
+`scrollLineToTop`, `vimModeListener`, `DEFAULT_SOURCE_MODE_THRESHOLD`, `utf8ByteLength`,
+`EditorPlugin`, `defineEditorPlugin`, `compilePlugins`, `BUILTIN_PLUGINS`, `EditorCommand`,
+`CommandState`, `toChordRows`, `toCodeMirrorKey`, `enclosing`, `setLinkAt`, `removeLinkAt`,
+`anchorContext`, `readAnchors`, `AnchorContext`, `EditorAnchors`, `useMarkdownEditor`.
 
 **Experimental** is every other export. Each carries an `@experimental` tag in its doc comment,
 and one may change or go in any release. A test compares the tags with this list. The decoration
