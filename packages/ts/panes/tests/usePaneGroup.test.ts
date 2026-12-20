@@ -331,7 +331,7 @@ describe('the package barrel', () => {
   })
 })
 
-// T-LR5B AC-4: the `hidden` pane state claims zero width and renders neither
+// The `hidden` pane state claims zero width and renders neither
 // the pane nor its collapsed slot.
 describe('the hidden pane state', () => {
   test('reserves no space at all — distinct from collapse, which still reserves its indicator width', () => {
