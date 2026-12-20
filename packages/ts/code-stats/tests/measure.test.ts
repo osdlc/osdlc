@@ -15,7 +15,7 @@ import {
 import { STATS_SECTION } from '../src/report/splice.ts'
 import { compareReportSchema, countReportSchema, diffReportSchema } from '../src/report/schema.ts'
 import { fakeRunner } from '@osdlc/command-seam/testing'
-import { testRepo } from './repo-fixture.ts'
+import { prGh, testRepo } from './repo-fixture.ts'
 
 const MOVED = 'export const configuration = loadConfiguration()'
 
@@ -102,18 +102,8 @@ describe('writePrBody', () => {
   test('splices the block into the body once', () => {
     const { r } = sampleRepo()
     const block = `${STATS_SECTION.start}\ntable\n${STATS_SECTION.end}`
-    const edits: string[] = []
-    const gh = fakeRunner((argv) => {
-      if (argv[0] === 'pr' && argv[1] === 'view') {
-        const body = edits.at(-1) ?? 'Summary\n'
-        return { stdout: JSON.stringify({ number: 4, body }) }
-      }
-      if (argv[0] === 'pr' && argv[1] === 'edit') {
-        edits.push(argv[argv.indexOf('--body') + 1] ?? '')
-        return { stdout: '' }
-      }
-      return undefined
-    })
+    const gh = prGh({ number: 4, body: 'Summary\n' })
+    const { edits } = gh
     const options = { cwd: r.dir, runners: { gh: gh.runner } }
     expect(writePrBody(4, block, options)).toBe(true)
     expect(edits).toEqual([`Summary\n\n## Change statistics\n\n${block}\n`])
