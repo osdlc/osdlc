@@ -21,7 +21,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, normalize, sep } from 'node:path'
 
 import { EXIT, captureContext } from '@osdlc/cli-tool'
-import { spawnRunner, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
+import { spawnRunner, type CommandRunner } from '@osdlc/command-seam'
 import { osdlcDirs } from '@osdlc/ecosystem'
 import { Git } from '@osdlc/typed-git'
 import { IDENTITY, makeBareAndWorker } from '@osdlc/typed-git/testing'
@@ -45,7 +45,13 @@ import {
 import { findKept, listKept } from '../src/update/kept.ts'
 import { refBranchLease } from '../src/update/lease.ts'
 import { refAttemptStore } from '../src/update/ref-attempts.ts'
-import { allToolsInstalled, canDenyAccess, isolatedEnv, worktreePaths } from './support.ts'
+import {
+  allToolsInstalled,
+  canDenyAccess,
+  isolatedEnv,
+  listingGh,
+  worktreePaths,
+} from './support.ts'
 
 const ARGS: UpdateArgs = {
   repo: ['acme/api'],
@@ -100,33 +106,33 @@ function prOf(fx: ReturnType<typeof makeBareAndWorker>, repo: string, fetch = tr
   }
 }
 
-const gh: CommandRunner = {
-  run: (argv): CommandResult => {
-    const prs = argv.includes('acme/api')
-      ? [
-          prOf(api, 'acme/api'),
-          ...(apiPr2
-            ? [
-                {
-                  ...prOf(api, 'acme/api', false),
-                  number: 2,
-                  url: 'https://github.com/acme/api/pull/2',
-                  headRefName: 'topic2',
-                  headRefOid: api.worker.git.resolveRef('origin/topic2'),
-                },
-              ]
-            : []),
-        ]
-      : argv.includes('acme/web')
-        ? web === undefined
-          ? []
-          : [prOf(web, 'acme/web')]
-        : rootIsTarget
-          ? [prOf(root, 'acme/root', false)]
-          : []
-    return { exitCode: 0, stdout: JSON.stringify(prs), stderr: '' }
-  },
+/** The open PRs of `repo`, as `gh` lists them. The project root is a clone of acme/root. */
+function rowsFor(repo: string): object[] {
+  return repo === 'acme/api'
+    ? [
+        prOf(api, 'acme/api'),
+        ...(apiPr2
+          ? [
+              {
+                ...prOf(api, 'acme/api', false),
+                number: 2,
+                url: 'https://github.com/acme/api/pull/2',
+                headRefName: 'topic2',
+                headRefOid: api.worker.git.resolveRef('origin/topic2'),
+              },
+            ]
+          : []),
+      ]
+    : repo === 'acme/web'
+      ? web === undefined
+        ? []
+        : [prOf(web, 'acme/web')]
+      : rootIsTarget
+        ? [prOf(root, 'acme/root', false)]
+        : []
 }
+
+const gh = listingGh(rowsFor, { clone: 'acme/root' })
 
 /** A bare origin and a checkout of it, whose `topic` is one commit behind `main`. */
 function behindRepo(name: string): ReturnType<typeof makeBareAndWorker> {
@@ -1435,12 +1441,9 @@ describe('the attempt record of each target', () => {
 describe("a run started with GIT_DIR set to the project root's .git", () => {
   /** A `gh` that lists what `gh` above lists now, without running git while the run goes on. */
   function listedNow(): CommandRunner {
-    const api = gh.run(['pr', 'list', '--repo', 'acme/api'], { cwd: scratch }).stdout
-    // The project root is listed without `--repo`.
-    const own = gh.run(['pr', 'list'], { cwd: scratch }).stdout
-    return {
-      run: (argv) => ({ exitCode: 0, stderr: '', stdout: argv.includes('acme/api') ? api : own }),
-    }
+    const api = rowsFor('acme/api')
+    const own = rowsFor('acme/root')
+    return listingGh((repo) => (repo === 'acme/api' ? api : own), { clone: 'acme/root' })
   }
 
   /** The verify command: what GIT_DIR it saw, and the repository git found from its directory. */
@@ -1636,21 +1639,23 @@ describe("errors from a target's own record and lease, during the run", () => {
     api.worker.commit('topic2 work', { 'two.txt': '2\n' })
     sh(api.worker.dir, 'push', '-q', 'origin', 'topic2')
     sh(api.worker.dir, 'checkout', '-q', 'main')
-    const stacked: CommandRunner = {
-      run: (argv, opts) => {
-        const listed = gh.run(argv, opts)
-        if (!argv.includes('acme/api')) return listed
-        const child = {
-          ...prOf(api, 'acme/api', false),
-          number: 2,
-          url: 'https://github.com/acme/api/pull/2',
-          baseRefName: 'topic',
-          headRefName: 'topic2',
-          headRefOid: api.worker.git.resolveRef('origin/topic2'),
-        }
-        return { ...listed, stdout: JSON.stringify([...JSON.parse(listed.stdout), child]) }
-      },
-    }
+    const stacked = listingGh(
+      (repo) =>
+        repo === 'acme/api'
+          ? [
+              ...rowsFor(repo),
+              {
+                ...prOf(api, 'acme/api', false),
+                number: 2,
+                url: 'https://github.com/acme/api/pull/2',
+                baseRefName: 'topic',
+                headRefName: 'topic2',
+                headRefOid: api.worker.git.resolveRef('origin/topic2'),
+              },
+            ]
+          : rowsFor(repo),
+      { clone: 'acme/root' },
+    )
     const topic = api.worker.git.resolveRef('origin/topic')
     // Only the child's key on its parent's new head fails.
     const attempts: AttemptStore = {
@@ -1793,21 +1798,23 @@ describe.skipIf(process.platform === 'win32')('a kept tree in a folder others ca
     api.worker.commit('topic2 work', { 'two.txt': '2\n' })
     sh(api.worker.dir, 'push', '-q', 'origin', 'topic2')
     sh(api.worker.dir, 'checkout', '-q', 'main')
-    const stacked: CommandRunner = {
-      run: (argv, opts) => {
-        const listed = gh.run(argv, opts)
-        if (!argv.includes('acme/api')) return listed
-        const child = {
-          ...prOf(api, 'acme/api', false),
-          number: 2,
-          url: 'https://github.com/acme/api/pull/2',
-          baseRefName: 'topic',
-          headRefName: 'topic2',
-          headRefOid: api.worker.git.resolveRef('origin/topic2'),
-        }
-        return { ...listed, stdout: JSON.stringify([...JSON.parse(listed.stdout), child]) }
-      },
-    }
+    const stacked = listingGh(
+      (repo) =>
+        repo === 'acme/api'
+          ? [
+              ...rowsFor(repo),
+              {
+                ...prOf(api, 'acme/api', false),
+                number: 2,
+                url: 'https://github.com/acme/api/pull/2',
+                baseRefName: 'topic',
+                headRefName: 'topic2',
+                headRefOid: api.worker.git.resolveRef('origin/topic2'),
+              },
+            ]
+          : rowsFor(repo),
+      { clone: 'acme/root' },
+    )
     const runVerb: Ports['runVerb'] = (_verb, cwd) =>
       existsSync(join(cwd, 'two.txt'))
         ? { exitCode: 3, stdout: '', stderr: 'FAIL widget\n' }

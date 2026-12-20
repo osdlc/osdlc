@@ -6,26 +6,29 @@
 import { expect, test } from 'vitest'
 
 import { Gh, type CommandRunner, type MergeStateStatus } from '@osdlc/typed-gh'
+import { fakeGitHub, prRow, type FakeGitHub } from '@osdlc/typed-gh/testing'
 
-/** A runner that gives each call the next canned body. The last body repeats. */
-function replaying(bodies: object[]) {
+/** A runner that answers each ask from the next fake GitHub. The last one repeats. */
+function replaying(states: FakeGitHub[]) {
   let asked = 0
   const runner: CommandRunner = {
-    run() {
-      const body = bodies[Math.min(asked, bodies.length - 1)]
+    run(argv) {
+      const github = states[Math.min(asked, states.length - 1)]!
       asked += 1
-      return { exitCode: 0, stdout: JSON.stringify(body), stderr: '' }
+      return github.answer(argv)!
     },
   }
   return { runner, asked: () => asked }
 }
 
-const computing = { number: 7, mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' }
-const settled = { number: 7, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN' }
+const computing = fakeGitHub({
+  prs: [prRow({ number: 7, mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' })],
+})
+const settled = fakeGitHub({ prs: [prRow({ number: 7 })] })
 
 test('ask again while GitHub is still computing', () => {
   const { runner, asked } = replaying([computing, settled])
-  const gh = new Gh('/repo', { runner })
+  const gh = new Gh({ repo: 'octo-org/hello-world', runner })
 
   const pr = gh.prViewSettled(7, { attempts: 3, sleep: () => {} })
 
@@ -36,7 +39,7 @@ test('ask again while GitHub is still computing', () => {
 
 test('UNKNOWN can still be the final answer, so handle it', () => {
   const { runner, asked } = replaying([computing])
-  const gh = new Gh('/repo', { runner })
+  const gh = new Gh({ repo: 'octo-org/hello-world', runner })
 
   const pr = gh.prViewSettled(7, { attempts: 2, sleep: () => {} })
 

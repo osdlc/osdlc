@@ -1,8 +1,8 @@
 /**
  * Tests for `GithubCodeHost` (`../src/github.ts`): the mapping from `@osdlc/typed-gh`'s
- * `PullRequest` shape to `CodeHostPr` and `PrFacts`, and the REST calls the adapter
- * makes through `gh api`. All calls go through a fake `CommandRunner`, so nothing
- * touches the network.
+ * `PullRequest` shape to `CodeHostPr` and `PrFacts`, and the calls the adapter makes
+ * through `gh api`. All calls go through a fake `CommandRunner` (most through typed-gh's
+ * `fakeGitHub`), so nothing touches the network.
  */
 
 import { describe, expect, test } from 'vitest'
@@ -10,6 +10,18 @@ import { describe, expect, test } from 'vitest'
 import { actionsJobId, detectBlockedChecks, codeHostPrFrom, GithubCodeHost } from '../src/github.ts'
 import { CommentNotFoundError } from '../src/types.ts'
 import { Gh } from '@osdlc/typed-gh'
+import {
+  checkRunRow,
+  fakeGitHub,
+  labelRow,
+  prRow,
+  repoRow,
+  reviewRow,
+  type FakeGitHub,
+  type FakeGitHubCall,
+  type GhPrJson,
+  type GhRepoJson,
+} from '@osdlc/typed-gh/testing'
 import { FailureError, unwrap } from '@osdlc/result'
 import type { CommandResult, CommandRunner } from '@osdlc/command-seam'
 import type { PullRequest } from '@osdlc/typed-gh'
@@ -37,73 +49,73 @@ function activityPage(nodes: unknown[], threads: unknown[] = []) {
 }
 
 /**
- * Scripts `pr view` and `pr list` from fixed payloads, and `prActivity`'s GraphQL call from
- * `activity` (no activity by default). Any other `api` call reads `restResponses`, shifted in
- * call order.
+ * A `gh` in a clone of a fake GitHub (typed-gh's `fakeGitHub`) holding `prs`, in `repo`
+ * (`octo-org/hello-world` by default). The fake answers the PR reads and writes. The calls it
+ * does not answer go on here: `prActivity`'s and `prReviewThreads`' GraphQL reads `activity`
+ * (no activity by default), and any other `api` call (a check run's annotations, a comment
+ * write) reads `restResponses`, shifted in call order. `instead` maps an operation the fake
+ * answers (`PullRequestByNumber`, …) to what gh gives instead.
  */
 function fakeGh(opts: {
-  view?: Record<string, unknown> | null
-  list?: Record<string, unknown>[] | null
+  prs?: GhPrJson[]
+  repo?: GhRepoJson
   activity?: CommandResult
   restResponses?: CommandResult[]
-}): { runner: CommandRunner; calls: string[][] } {
+  instead?: Record<string, CommandResult>
+}): { runner: CommandRunner; calls: string[][]; github: FakeGitHub } {
   const calls: string[][] = []
   let restIdx = 0
   const restResponses = opts.restResponses ?? [ok('[]')]
   const activity = opts.activity ?? ok(JSON.stringify(activityPage([])))
+  const github = fakeGitHub({ prs: opts.prs, repo: opts.repo }, (argv) => {
+    if (argv[0] !== 'api') return undefined
+    if (argv[1] === 'graphql') return activity
+    const r = restResponses[Math.min(restIdx, restResponses.length - 1)]!
+    restIdx += 1
+    return r
+  })
   return {
     calls,
+    github,
     runner: {
-      run(argv) {
+      run(argv, runOpts) {
         calls.push([...argv])
-        if (argv[0] === 'pr' && argv[1] === 'view') {
-          return opts.view === undefined || opts.view === null
-            ? fail('not found')
-            : ok(JSON.stringify(opts.view))
-        }
-        if (argv[0] === 'pr' && argv[1] === 'list') {
-          return opts.list === undefined || opts.list === null
-            ? fail()
-            : ok(JSON.stringify(opts.list))
-        }
-        if (argv[0] === 'api' && argv[1] === 'graphql') return activity
-        if (argv[0] === 'api') {
-          const r = restResponses[Math.min(restIdx, restResponses.length - 1)]!
-          restIdx += 1
-          return r
-        }
-        return ok('')
+        const result = github.runner.run(argv, runOpts)
+        const operation = github.calls.at(-1)?.operation
+        return (operation === undefined ? undefined : opts.instead?.[operation]) ?? result
       },
     },
   }
 }
 
-const BASE_PR = {
+/** The call `github` was given for `operation`. */
+function callFor(github: FakeGitHub, operation: string): FakeGitHubCall {
+  const call = github.calls.find((c) => c.operation === operation)
+  if (call === undefined) throw new Error(`no ${operation} call`)
+  return call
+}
+
+/** The GraphQL document a call sent. */
+function documentOf(call: FakeGitHubCall): string {
+  return call.argv.find((a) => a.startsWith('query='))?.slice('query='.length) ?? ''
+}
+
+/** Whether a GraphQL document selects `field`. */
+function selects(document: string, field: string): boolean {
+  return new RegExp(`[{ ]${field}[ {(}]`).test(document)
+}
+
+const BASE_PR = prRow({
   number: 42,
-  state: 'OPEN',
   title: 't',
-  url: 'https://github.com/o/r/pull/42',
-  isDraft: false,
-  baseRefName: 'main',
   headRefName: 'task/x',
   headRefOid: 'sha1',
-  isCrossRepository: false,
-  mergeable: 'MERGEABLE',
-  mergeStateStatus: 'CLEAN',
-  reviewDecision: '',
   author: { login: 'author-one' },
-  labels: [],
-  statusCheckRollup: [],
-  comments: [],
-  reviews: [],
-  mergedAt: null,
-  createdAt: null,
-  updatedAt: null,
-}
+})
 
 describe('GithubCodeHost.getPr', () => {
   test('maps a settled PR and its activity to CodeHostPr', () => {
-    const { runner, calls } = fakeGh({ view: BASE_PR })
+    const { runner, github } = fakeGh({ prs: [BASE_PR] })
     const pr = unwrap(new GithubCodeHost('/repo', { runner }).getPr(42, { since: null }))
 
     expect(pr).not.toBeNull()
@@ -114,10 +126,21 @@ describe('GithubCodeHost.getPr', () => {
     expect(pr!.headRef).toBe('task/x')
     expect(pr!.headSha).toBe('sha1')
     expect(pr!.activity).toEqual([])
-    expect(calls[0]).toEqual(['pr', 'view', '42', '--json', expect.anything()])
-    // Comments and reviews come from `prActivity`, not `pr view`.
-    expect(calls[0]![4]!.split(',')).not.toContain('comments')
-    expect(calls[1]!.slice(0, 2)).toEqual(['api', 'graphql'])
+    // Comments and reviews come from `prActivity`, not the PR read.
+    const read = documentOf(callFor(github, 'PullRequestByNumber'))
+    expect(selects(read, 'headRefOid')).toBe(true)
+    expect(selects(read, 'comments')).toBe(false)
+    expect(selects(read, 'reviews')).toBe(false)
+    expect(github.calls.at(-1)!.argv.slice(0, 2)).toEqual(['api', 'graphql'])
+    expect(github.calls.at(-1)!.operation).toBeUndefined()
+  })
+
+  test('a PR that does not exist is absent', () => {
+    const { runner } = fakeGh({})
+    expect(new GithubCodeHost('/repo', { runner }).getPr(42, { since: null })).toEqual({
+      ok: true,
+      value: null,
+    })
   })
 
   test('activity: comments and reviews keep node ids; an inline comment takes REST ids', () => {
@@ -181,7 +204,7 @@ describe('GithubCodeHost.getPr', () => {
       comments: { totalCount: 2, nodes: [{ ...inline, pullRequestReview: review }, reply] },
     }
     const { runner } = fakeGh({
-      view: BASE_PR,
+      prs: [BASE_PR],
       activity: ok(JSON.stringify(activityPage([review, commit, comment], [thread]))),
     })
     const pr = unwrap(new GithubCodeHost('/repo', { runner }).getPr(42, { since: null }))!
@@ -211,7 +234,7 @@ describe('GithubCodeHost.getPr', () => {
   })
 
   test('activity that cannot be read is a failure, never less activity', () => {
-    const { runner } = fakeGh({ view: BASE_PR, activity: ok(JSON.stringify({ data: {} })) })
+    const { runner } = fakeGh({ prs: [BASE_PR], activity: ok(JSON.stringify({ data: {} })) })
     expect(new GithubCodeHost('/repo', { runner }).getPr(42, { since: null })).toMatchObject({
       ok: false,
       error: { kind: 'unreadable', host: 'github' },
@@ -219,7 +242,7 @@ describe('GithubCodeHost.getPr', () => {
   })
 
   test('a failed activity call is a failure', () => {
-    const { runner } = fakeGh({ view: BASE_PR, activity: fail('HTTP 502') })
+    const { runner } = fakeGh({ prs: [BASE_PR], activity: fail('HTTP 502') })
     expect(new GithubCodeHost('/repo', { runner }).getPr(42, { since: null })).toMatchObject({
       ok: false,
       error: { host: 'github' },
@@ -228,7 +251,7 @@ describe('GithubCodeHost.getPr', () => {
 
   test('a PR gone by the time its activity is read is absent', () => {
     const { runner } = fakeGh({
-      view: BASE_PR,
+      prs: [BASE_PR],
       activity: fail('gh: Could not resolve to a PullRequest with the number of 42.'),
     })
     expect(new GithubCodeHost('/repo', { runner }).getPr(42, { since: null })).toEqual({
@@ -239,14 +262,17 @@ describe('GithubCodeHost.getPr', () => {
 
   test('mergeStateStatus DIRTY maps to conflicting even when mergeable alone would not', () => {
     const { runner } = fakeGh({
-      view: { ...BASE_PR, mergeable: 'UNKNOWN', mergeStateStatus: 'DIRTY' },
+      prs: [{ ...BASE_PR, mergeable: 'UNKNOWN', mergeStateStatus: 'DIRTY' }],
     })
     const codeHost = new GithubCodeHost('/repo', { runner })
     expect(unwrap(codeHost.getPr(42, { since: null }))!.mergeable).toBe('conflicting')
   })
 
   test('a failed gh is a failure, not an absent PR', () => {
-    const { runner } = fakeGh({ view: null })
+    const { runner } = fakeGh({
+      prs: [BASE_PR],
+      instead: { PullRequestByNumber: fail('something odd happened') },
+    })
     const codeHost = new GithubCodeHost('/repo', { runner })
     expect(codeHost.getPr(42, { since: null })).toMatchObject({
       ok: false,
@@ -256,62 +282,74 @@ describe('GithubCodeHost.getPr', () => {
 
   test('checks rollup: any failure wins, else any pending, else none/success', () => {
     const failing = fakeGh({
-      view: {
-        ...BASE_PR,
-        statusCheckRollup: [
-          { name: 'a', conclusion: 'SUCCESS' },
-          { name: 'b', conclusion: 'FAILURE' },
-        ],
-      },
+      prs: [
+        {
+          ...BASE_PR,
+          statusCheckRollup: [
+            checkRunRow({ name: 'a' }),
+            checkRunRow({ name: 'b', conclusion: 'FAILURE' }),
+          ],
+        },
+      ],
     }).runner
     const pr1 = unwrap(new GithubCodeHost('/repo', { runner: failing }).getPr(42, { since: null }))!
     expect(pr1.checks.rollup).toBe('failure')
     expect(pr1.checks.failing).toEqual(['b'])
 
     const pending = fakeGh({
-      view: {
-        ...BASE_PR,
-        statusCheckRollup: [{ name: 'a', status: 'IN_PROGRESS', conclusion: null }],
-      },
+      prs: [
+        {
+          ...BASE_PR,
+          statusCheckRollup: [checkRunRow({ name: 'a', status: 'IN_PROGRESS', conclusion: '' })],
+        },
+      ],
     }).runner
     const pr2 = unwrap(new GithubCodeHost('/repo', { runner: pending }).getPr(42, { since: null }))!
     expect(pr2.checks.rollup).toBe('pending')
 
-    const none = fakeGh({ view: { ...BASE_PR, statusCheckRollup: [] } }).runner
+    const none = fakeGh({ prs: [{ ...BASE_PR, statusCheckRollup: [] }] }).runner
     const pr3 = unwrap(new GithubCodeHost('/repo', { runner: none }).getPr(42, { since: null }))!
     expect(pr3.checks.rollup).toBe('none')
   })
 
   test('a failing check with a detailsUrl surfaces in failingUrls', () => {
-    const { runner } = fakeGh({
-      view: {
-        ...BASE_PR,
-        statusCheckRollup: [
-          { name: 'build', conclusion: 'FAILURE', detailsUrl: 'https://x/build' },
-        ],
-      },
+    const { runner, calls } = fakeGh({
+      prs: [
+        {
+          ...BASE_PR,
+          statusCheckRollup: [
+            checkRunRow({ name: 'build', conclusion: 'FAILURE', detailsUrl: 'https://x/build' }),
+          ],
+        },
+      ],
     })
     const pr = unwrap(new GithubCodeHost('/repo', { runner }).getPr(42, { since: null }))!
     // The URL is not an Actions job link, so there is no id and no
     // annotations call is made. `blocked` stays empty.
     expect(pr.checks.failingUrls).toEqual([{ name: 'build', url: 'https://x/build' }])
     expect(pr.checks.blocked).toEqual([])
+    expect(calls.filter((c) => c.some((a) => a.includes('check-runs')))).toEqual([])
   })
 
-  test('no failing checks: never fetches annotations (only the activity call runs)', () => {
-    const { runner, calls } = fakeGh({ view: BASE_PR })
+  test('no failing checks: never fetches annotations (no REST call runs)', () => {
+    const { runner, calls } = fakeGh({ prs: [BASE_PR] })
     const pr = unwrap(new GithubCodeHost('/repo', { runner }).getPr(42, { since: null }))!
     expect(pr.checks.blocked).toEqual([])
-    expect(calls.filter((c) => c[0] === 'api')).toHaveLength(1) // the activity fetch only
+    // The PR read and the activity fetch only.
+    expect(calls.filter((c) => c[0] === 'api' && c[1] !== 'graphql')).toEqual([])
   })
 
   test('a billing/spending-limit-blocked check is classified into `checks.blocked`, not silently dropped', () => {
     const jobUrl = 'https://github.com/o/r/actions/runs/999/job/12345'
     const { runner, calls } = fakeGh({
-      view: {
-        ...BASE_PR,
-        statusCheckRollup: [{ name: 'ci', conclusion: 'FAILURE', detailsUrl: jobUrl }],
-      },
+      prs: [
+        {
+          ...BASE_PR,
+          statusCheckRollup: [
+            checkRunRow({ name: 'ci', conclusion: 'FAILURE', detailsUrl: jobUrl }),
+          ],
+        },
+      ],
       restResponses: [
         // The shape GitHub sends for this system annotation, copied from a
         // real blocked check run (`gh api repos/<owner>/<repo>/check-runs/<id>/annotations`).
@@ -342,10 +380,14 @@ describe('GithubCodeHost.getPr', () => {
     // `annotation_level` and `path` checks each reject it.
     const jobUrl = 'https://github.com/o/r/actions/runs/999/job/12345'
     const { runner } = fakeGh({
-      view: {
-        ...BASE_PR,
-        statusCheckRollup: [{ name: 'e2e', conclusion: 'FAILURE', detailsUrl: jobUrl }],
-      },
+      prs: [
+        {
+          ...BASE_PR,
+          statusCheckRollup: [
+            checkRunRow({ name: 'e2e', conclusion: 'FAILURE', detailsUrl: jobUrl }),
+          ],
+        },
+      ],
       restResponses: [
         ok(
           JSON.stringify([
@@ -365,10 +407,14 @@ describe('GithubCodeHost.getPr', () => {
   test('a genuinely failing check (no "was not started" annotation) is NOT blocked', () => {
     const jobUrl = 'https://github.com/o/r/actions/runs/999/job/12345'
     const { runner } = fakeGh({
-      view: {
-        ...BASE_PR,
-        statusCheckRollup: [{ name: 'ci', conclusion: 'FAILURE', detailsUrl: jobUrl }],
-      },
+      prs: [
+        {
+          ...BASE_PR,
+          statusCheckRollup: [
+            checkRunRow({ name: 'ci', conclusion: 'FAILURE', detailsUrl: jobUrl }),
+          ],
+        },
+      ],
       restResponses: [ok(JSON.stringify([{ message: 'Process completed with exit code 1.' }]))],
     })
     const pr = unwrap(new GithubCodeHost('/repo', { runner }).getPr(42, { since: null }))!
@@ -378,10 +424,14 @@ describe('GithubCodeHost.getPr', () => {
   test('a failed annotations fetch degrades to not-blocked, not a throw', () => {
     const jobUrl = 'https://github.com/o/r/actions/runs/999/job/12345'
     const { runner } = fakeGh({
-      view: {
-        ...BASE_PR,
-        statusCheckRollup: [{ name: 'ci', conclusion: 'FAILURE', detailsUrl: jobUrl }],
-      },
+      prs: [
+        {
+          ...BASE_PR,
+          statusCheckRollup: [
+            checkRunRow({ name: 'ci', conclusion: 'FAILURE', detailsUrl: jobUrl }),
+          ],
+        },
+      ],
       restResponses: [fail('rate limited')],
     })
     const pr = unwrap(new GithubCodeHost('/repo', { runner }).getPr(42, { since: null }))!
@@ -421,17 +471,24 @@ describe('detectBlockedChecks', () => {
 
 describe('GithubCodeHost.listPrs', () => {
   test('maps the cheap listing fields, including isDraft and updatedAt', () => {
-    const { runner, calls } = fakeGh({
-      list: [
-        {
+    const { runner, github } = fakeGh({
+      prs: [
+        prRow({
           number: 1,
           headRefName: 'a',
           author: { login: 'x' },
-          labels: [{ name: 'l1' }],
+          labels: [labelRow({ name: 'l1' })],
           isDraft: true,
           updatedAt: '2026-01-02T03:04:05Z',
-        },
-        { number: 2, headRefName: 'b', author: null, labels: [], isDraft: false },
+        }),
+        prRow({
+          number: 2,
+          headRefName: 'b',
+          author: null,
+          labels: [],
+          isDraft: false,
+          updatedAt: '2026-01-01T00:00:00Z',
+        }),
       ],
     })
     const rows = new GithubCodeHost('/repo', { runner }).listPrs({ state: 'open' })
@@ -444,43 +501,49 @@ describe('GithubCodeHost.listPrs', () => {
         isDraft: true,
         updatedAt: '2026-01-02T03:04:05Z',
       },
-      { number: 2, headRef: 'b', author: null, labels: [], isDraft: false, updatedAt: null },
+      {
+        number: 2,
+        headRef: 'b',
+        author: null,
+        labels: [],
+        isDraft: false,
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
     ])
-    // `fakeGh` returns the same `pr list` payload whatever `--json` fields
-    // were asked for, but the real `gh` returns only the fields it was asked
-    // for. So the payload alone cannot catch a missing field. Check the argv.
-    const listCall = calls.find((c) => c[0] === 'pr' && c[1] === 'list')
-    const jsonFlagIdx = listCall?.indexOf('--json') ?? -1
-    const requested = jsonFlagIdx >= 0 ? listCall![jsonFlagIdx + 1] : undefined
-    expect(requested).toContain('author')
-    expect(requested).toContain('labels')
-    expect(requested).toContain('updatedAt')
-    expect(requested).toContain('isDraft')
+    // The fake answers every field, but GitHub answers only the fields the
+    // query selects. So the answer alone cannot catch a missing field: check
+    // the query. It leaves out the fields that make a listing expensive.
+    const query = documentOf(callFor(github, 'PullRequestList'))
+    for (const field of ['author', 'labels', 'updatedAt', 'isDraft']) {
+      expect(selects(query, field)).toBe(true)
+    }
+    expect(selects(query, 'mergeable')).toBe(false)
+    expect(selects(query, 'mergeStateStatus')).toBe(false)
   })
 
   test('null when gh fails', () => {
-    const { runner } = fakeGh({ list: null })
+    const { runner } = fakeGh({ instead: { PullRequestList: fail() } })
     expect(new GithubCodeHost('/repo', { runner }).listPrs({}).ok).toBe(false)
   })
 })
 
 describe('GithubCodeHost.listPrDetails', () => {
-  test('maps the survey fields and asks gh for reviews and --repo', () => {
-    const { runner, calls } = fakeGh({
-      list: [
-        {
-          ...BASE_PR,
+  test('maps the survey fields and asks GitHub for reviews, in the repository named', () => {
+    const { runner, github } = fakeGh({
+      repo: repoRow({ nameWithOwner: 'other/repo', url: 'https://github.com/other/repo' }),
+      prs: [
+        prRow({
           number: 5,
           title: 'T',
-          url: 'https://github.com/o/r/pull/5',
+          url: 'https://github.com/other/repo/pull/5',
           baseRefName: 'main',
           headRefName: 'feat',
           headRefOid: 'abc123',
           isDraft: true,
           isCrossRepository: true,
-          labels: [{ name: 'keep' }],
-          reviews: [{ state: 'APPROVED', author: { login: 'x' } }],
-        },
+          labels: [labelRow({ name: 'keep' })],
+          reviews: [reviewRow({ state: 'APPROVED' })],
+        }),
       ],
     })
     const rows = new GithubCodeHost('/repo', { runner }).listPrDetails({
@@ -491,7 +554,7 @@ describe('GithubCodeHost.listPrDetails', () => {
       {
         number: 5,
         title: 'T',
-        url: 'https://github.com/o/r/pull/5',
+        url: 'https://github.com/other/repo/pull/5',
         baseRef: 'main',
         headRef: 'feat',
         headSha: 'abc123',
@@ -501,15 +564,15 @@ describe('GithubCodeHost.listPrDetails', () => {
         isCrossRepository: true,
       },
     ])
-    const call = calls.find((c) => c[0] === 'pr' && c[1] === 'list')!
-    expect(call[call.indexOf('--repo') + 1]).toBe('other/repo')
-    expect(call[call.indexOf('--json') + 1]).toContain('reviews')
-    // One past the limit, so typed-gh can tell a full page from a cut-short one.
-    expect(call[call.indexOf('--limit') + 1]).toBe('8')
+    const call = callFor(github, 'PullRequestList')
+    expect(call.variables).toMatchObject({ owner: 'other', name: 'repo' })
+    expect(selects(documentOf(call), 'reviews')).toBe(true)
+    // A named repository needs no clone, so gh is never asked which one this is.
+    expect(github.calls.filter((c) => c.argv[0] === 'repo')).toEqual([])
   })
 
   test('null when gh fails', () => {
-    const { runner } = fakeGh({ list: null })
+    const { runner } = fakeGh({ instead: { PullRequestList: fail() } })
     expect(new GithubCodeHost('/repo', { runner }).listPrDetails({}).ok).toBe(false)
   })
 })
@@ -530,13 +593,13 @@ describe('GithubCodeHost.parsePrUrl / prForBranch', () => {
   })
 
   test('prForBranch resolves the exact-match open PR for a branch', () => {
-    const { runner } = fakeGh({ list: [{ ...BASE_PR, headRefName: 'task/x' }] })
+    const { runner } = fakeGh({ prs: [BASE_PR] })
     const codeHost = new GithubCodeHost('/repo', { runner })
     expect(unwrap(codeHost.prForBranch('task/x'))).toBe(42)
   })
 })
 
-/** A minimal parsed `PullRequest`, the `@osdlc/typed-gh` shape `codeHostPrFrom` takes. `BASE_PR` above is `gh`'s raw `--json` payload instead, for the `fakeGh` tests. */
+/** A minimal parsed `PullRequest`, the `@osdlc/typed-gh` shape `codeHostPrFrom` takes. `BASE_PR` above is a row the `fakeGh` tests' fake GitHub answers from instead. */
 const PARSED_PR: PullRequest = {
   number: 42,
   state: 'OPEN',
@@ -606,18 +669,32 @@ describe('codeHostPrFrom', () => {
 
 describe('GithubCodeHost.mergePr / reviewThreads', () => {
   test('mergePr pins the judged head sha', () => {
-    const { runner, calls } = fakeGh({})
+    const { runner, github } = fakeGh({ prs: [{ ...BASE_PR, headRefOid: 'abc1234' }] })
     new GithubCodeHost('/repo', { runner }).mergePr(42, { headSha: 'abc1234', method: 'squash' })
-    expect(calls[0]).toEqual(['pr', 'merge', '42', '--squash', '--match-head-commit', 'abc1234'])
+    expect(github.writes().map((c) => [c.operation, c.variables])).toEqual([
+      ['PullRequestMerge', expect.objectContaining({ method: 'SQUASH', head: 'abc1234' })],
+    ])
+    expect(github.prs()[0]!.state).toBe('MERGED')
   })
 
-  test('setDraft(false) marks ready; setDraft(true) converts back with --undo', () => {
-    const { runner, calls } = fakeGh({})
+  test('mergePr refuses a PR whose head moved since it was judged', () => {
+    const { runner, github } = fakeGh({ prs: [{ ...BASE_PR, headRefOid: 'pushed-since' }] })
+    expect(() =>
+      new GithubCodeHost('/repo', { runner }).mergePr(42, { headSha: 'abc1234', method: 'merge' }),
+    ).toThrow(FailureError)
+    expect(github.prs()[0]!.state).toBe('OPEN')
+  })
+
+  test('setDraft(false) marks ready; setDraft(true) converts back to a draft', () => {
+    const { runner, github } = fakeGh({ prs: [{ ...BASE_PR, isDraft: true }] })
     const host = new GithubCodeHost('/repo', { runner })
     host.setDraft(42, false)
+    expect(github.prs()[0]!.isDraft).toBe(false)
     host.setDraft(42, true)
-    expect(calls[0]).toEqual(['pr', 'ready', '42'])
-    expect(calls[1]).toEqual(['pr', 'ready', '42', '--undo'])
+    expect(github.prs()[0]!.isDraft).toBe(true)
+    const [ready, draft] = github.writes().map(documentOf)
+    expect(ready).toContain('markPullRequestReadyForReview')
+    expect(draft).toContain('convertPullRequestToDraft')
   })
 
   test('updateComment PATCHes the issue comment by id', () => {
@@ -698,13 +775,20 @@ describe('GithubCodeHost.mergePr / reviewThreads', () => {
     }
   })
 
-  test('updateBranch passes the style through: rebase adds --rebase, merge does not', () => {
-    const { runner, calls } = fakeGh({})
-    const host = new GithubCodeHost('/repo', { runner })
-    host.updateBranch(7, 'rebase')
-    host.updateBranch(7, 'merge')
-    expect(calls[0]).toEqual(['pr', 'update-branch', '7', '--rebase'])
-    expect(calls[1]).toEqual(['pr', 'update-branch', '7'])
+  test('updateBranch passes the style through as the update method', () => {
+    for (const [style, method] of [
+      ['rebase', 'REBASE'],
+      ['merge', 'MERGE'],
+    ] as const) {
+      const { runner, github } = fakeGh({
+        prs: [{ ...BASE_PR, number: 7, mergeStateStatus: 'BEHIND' }],
+      })
+      new GithubCodeHost('/repo', { runner }).updateBranch(7, style)
+      expect(github.writes().map((c) => [c.operation, c.variables])).toEqual([
+        ['PullRequestUpdateBranch', expect.objectContaining({ method })],
+      ])
+      expect(github.prs()[0]!.mergeStateStatus).toBe('CLEAN')
+    }
   })
 
   test('reviewThreads goes through the graphql client and is a failure when it fails', () => {
@@ -765,16 +849,8 @@ describe('GithubCodeHost.listComments', () => {
 })
 
 describe('GithubCodeHost.createPr', () => {
-  const URL = 'https://github.com/o/r/pull/77'
-
-  test('opens the PR and returns the number taken from the URL gh prints', () => {
-    const calls: string[][] = []
-    const runner: CommandRunner = {
-      run(argv) {
-        calls.push([...argv])
-        return ok(`Creating pull request\n${URL}\n`)
-      },
-    }
+  test('opens the PR and returns the number taken from its URL', () => {
+    const { runner, github } = fakeGh({})
     const out = new GithubCodeHost('/repo', { runner }).createPr({
       head: 'task/T-1',
       base: 'main',
@@ -782,24 +858,27 @@ describe('GithubCodeHost.createPr', () => {
       body: 'b',
       draft: true,
     })
-    expect(out).toEqual({ number: 77, url: URL })
-    expect(calls[0]).toEqual([
-      'pr',
-      'create',
-      '--head',
-      'task/T-1',
-      '--base',
-      'main',
-      '--draft',
-      '--title',
-      't',
-      '--body',
-      'b',
-    ])
+    const [created] = github.prs()
+    expect(out).toEqual({ number: created!.number, url: created!.url })
+    expect(callFor(github, 'PullRequestCreate').variables).toMatchObject({
+      head: 'task/T-1',
+      base: 'main',
+      title: 't',
+      body: 'b',
+      draft: true,
+    })
   })
 
-  test('throws when gh prints a URL that names no PR', () => {
-    const runner: CommandRunner = { run: () => ok('https://github.com/o/r\n') }
+  test('throws when GitHub answers a URL that names no PR', () => {
+    const { runner } = fakeGh({
+      instead: {
+        PullRequestCreate: ok(
+          JSON.stringify({
+            data: { createPullRequest: { pullRequest: { url: 'https://github.com/o/r' } } },
+          }),
+        ),
+      },
+    })
     expect(() =>
       new GithubCodeHost('/repo', { runner }).createPr({
         head: 'task/T-1',
