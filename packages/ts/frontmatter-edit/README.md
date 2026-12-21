@@ -76,6 +76,6 @@ The experimental exports of `@osdlc/frontmatter-edit`:
 
 A test compares this list with the `@experimental` tags in the source.
 
-## License
+## Licence
 
-MIT OR Apache-2.0
+`MIT OR Apache-2.0`, at your option. See [LICENSE-MIT](./LICENSE-MIT) and [LICENSE-APACHE](./LICENSE-APACHE).
