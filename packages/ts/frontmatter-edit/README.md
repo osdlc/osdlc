@@ -50,7 +50,7 @@ The tests run the examples in `examples/`.
 
 ## Behaviour
 
-- A key set to a value is printed on its own and replaces the lines of that key. The value uses the list style of the block (`- a` flush with the key, or indented) and its quote style.
+- A key set to a value is printed on its own and replaces the lines of that key. The value uses the list style of the block (`- a` flush with the key, or indented) and its quote style. The key itself is printed plain, so a quoted key loses its quotes. A flow mapping or list (`{x: 1}`, `[a, b]`) is printed again in block style.
 - `null` removes the key and its lines. `undefined` leaves the key alone.
 - A new key goes at the end of the block. A note with no frontmatter gets a block.
 - The comment lines above a removed key stay in place. A comment on the same line as a changed key goes with that line.

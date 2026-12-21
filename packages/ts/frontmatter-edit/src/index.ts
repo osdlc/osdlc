@@ -129,7 +129,13 @@ export function editFrontmatter(note: string, changes: FrontmatterChanges): stri
     const yaml = editYaml('', changes)
     if (!yaml) return note
     const eol = note.includes('\r\n') ? '\r\n' : '\n'
-    return `---${eol}${yaml}${eol}---${eol}${note}`
+    // A byte-order mark stays at the start of the file, before the new block.
+    const bom = note.startsWith('\uFEFF') ? '\uFEFF' : ''
+    return `${bom}---${eol}${yaml}${eol}---${eol}${note.slice(bom.length)}`
   }
-  return compose(editYaml(parts.yaml, changes), parts.body, parts.shape)
+  const yaml = editYaml(parts.yaml, changes)
+  // A block emptied of every key closes on the next line, with no blank line inside it.
+  if (yaml === '' || yaml === '\r')
+    return compose('', parts.body, { ...parts.shape, closeSep: false })
+  return compose(yaml, parts.body, parts.shape)
 }

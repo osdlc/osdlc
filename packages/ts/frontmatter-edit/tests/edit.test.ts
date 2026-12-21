@@ -117,3 +117,12 @@ describe('details', () => {
     expect(editYaml('a: |\n  one\n  two\nb: 1\n', { a: 'x' })).toBe('a: x\nb: 1\n')
   })
 })
+
+test('a byte-order mark stays at the start when a block is added', () => {
+  expect(editFrontmatter('﻿body\n', { title: 'b' })).toBe('﻿---\ntitle: b\n---\nbody\n')
+})
+
+test('removing every key leaves an empty block with no blank line', () => {
+  expect(editFrontmatter('---\na: 1\n---\nb\n', { a: null })).toBe('---\n---\nb\n')
+  expect(editFrontmatter('---\r\na: 1\r\n---\r\nb\r\n', { a: null })).toBe('---\r\n---\r\nb\r\n')
+})
