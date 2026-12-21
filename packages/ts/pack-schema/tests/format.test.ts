@@ -154,10 +154,7 @@ describe('loadPack', () => {
     expect(own.errors.map((e) => [e.path, e.message])).toEqual([
       ['pack', "the pack id 'schema' is reserved: @osdlc/pack-schema is this tool"],
     ])
-    const req = loadTree(
-      { 'a/pack.yaml': head('a', "requires:\n  schema: '^0.1.0'\n") },
-      'a',
-    )
+    const req = loadTree({ 'a/pack.yaml': head('a', "requires:\n  schema: '^0.1.0'\n") }, 'a')
     expect(req.errors.map((e) => e.message)).toContain(
       "the pack id 'schema' is reserved: @osdlc/pack-schema is this tool",
     )

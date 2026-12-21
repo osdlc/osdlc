@@ -1,12 +1,28 @@
 # @osdlc/pack-schema
 
-The pack harness. A model of a project is a graph: nodes of some **kinds** (a task, a package, a
-principle), each a record of properties, joined by **relations**. A **pack** is a versioned bundle
-of YAML that declares kinds, the records and enums they are built from, and the relations between
-them. One pack can require another and add properties to its kinds. This package reads packs,
-resolves a set of them into one IR, validates values against it, and emits TypeScript types, JSON
-Schema, zod schemas, the pack as JSON and a [corpus-schema profile](#corpus-schema-profile). It
-holds no kinds of its own.
+Data models drift when each tool keeps its own copy of them. A task has one set of fields in the
+types, another in the validator and a third in the JSON Schema. This package keeps the model in
+one place. You write it once as a **pack**, a versioned bundle of YAML files. The package reads
+the pack and emits TypeScript types, JSON Schema, zod schemas and a
+[corpus-schema](../corpus-schema/README.md) profile from it. It also validates values against the
+pack.
+
+It is for authors of a typed model, such as tasks, decisions or packages, who keep the values as
+Markdown notes or JSON and want one source for every check. A model is a graph: nodes of some
+**kinds**, each a record of properties, joined by **relations**. One pack can require another and
+add properties to its kinds. The package holds no kinds of its own.
+
+Do not use it for a single schema that you can write by hand in JSON Schema or zod. It does not
+read or write the notes, and it does not query the graph. [When to use it](#when-to-use-it) names
+the tools for other jobs.
+
+## Install
+
+```sh
+pnpm add @osdlc/pack-schema
+```
+
+Node.js 22 or later, ESM only. The package has a library and a `pack-schema` command.
 
 A small pack:
 
@@ -71,7 +87,7 @@ pack-schema corpus packs/acme --out profile --check    # report drift; exit 1 wh
 ## Pack format
 
 `pack.yaml` at the root of the pack directory. `tests/fixtures/base/pack.yaml` uses every key;
-`tests/fixtures/intent/pack.yaml` ports sdlc's principle and standard.
+`tests/fixtures/intent/pack.yaml` is a larger pack: a principle and a standard that share a base.
 
 | Key           | Holds                                                                                |
 | ------------- | ------------------------------------------------------------------------------------ |
@@ -252,14 +268,14 @@ a value after `validate`.
 
 `pack.json` holds declarations, not the flattened IR, because the IR depends on which packs are
 loaded together: a kind's flattened props include what other packs augment, and its strict check
-admits keys of packs that are absent. An engine loads the `pack.json` of every pack a project names
+admits keys of packs that are absent. A reader loads the `pack.json` of every pack a project names
 and calls `compile`, which is cheap.
 
 ## corpus-schema profile
 
 `emitCorpusProfile(ir, pack, options)` writes a pack as a profile for
-[corpus-schema](https://github.com/osdlc/markdown/blob/main/packages/conformance/corpus-schema/SPEC.md),
-the spec for a folder of markdown records: a corpus that holds types and no records. The pack is the
+[corpus-schema](https://github.com/osdlc/osdlc/blob/main/packages/conformance/corpus-schema/SPEC.md),
+the spec for a folder of Markdown records: a corpus that holds types and no records. The pack is the
 model; the document binding maps each kind to markdown; corpus-schema checks that store. So the
 profile carries only what corpus-schema can check, and the pack keeps the rest.
 
@@ -279,8 +295,7 @@ Not carried: defaults, relations and inverses, augments as such (their props are
 kind), rules past what JSON Schema holds, and body sections. corpus-schema places `x-ref` only on a
 top-level property and its `items`, and names types, so a ref in a map value, in a record a prop
 holds, in a rule's spec, to `'*'`, or to a kind with no document binding keeps its pattern and has
-no `x-ref`. The profile is for corpus-schema 0.3, as specified on
-[osdlc/markdown#12](https://github.com/osdlc/markdown/pull/12).
+no `x-ref`. The profile is for version 0 of the corpus-schema spec.
 
 | Option  | Means                                                                                       |
 | ------- | ------------------------------------------------------------------------------------------- |
@@ -288,8 +303,10 @@ no `x-ref`. The profile is for corpus-schema 0.3, as specified on
 | `links` | how refs are written, in place of each kind's `document.links`                              |
 | `parent` | the package name of a required pack's profile                                              |
 
-`pack-schema corpus <dir> --out <dir>` writes the profile. It owns the folder and removes files it
-did not write. `--check` writes nothing and exits 1 when the folder is out of date. `--inline`
+`pack-schema corpus <dir> --out <dir>` writes the profile. It removes a file it no longer emits
+only when the file name has the shape of one it writes: `<name>.corpus-schema.md`, `README.md` or
+`<type>/<type>.schema.json`. It leaves every other file in the folder. It refuses a folder that holds
+the pack, and a folder that holds files and no `<name>.corpus-schema.*` root file. `--check` writes nothing and exits 1 when the folder is out of date. `--inline`
 and `--links` are the options above.
 
 ## A pack package
@@ -341,10 +358,10 @@ with a check for undeclared keys that passes another pack's (see [Augment](#augm
 `foreign: 'reject'` a `z.strictObject`. zod reads `date-time` as `datetime({ offset: true })` beside
 the prop's pattern, and `uri` as `url()` (WHATWG).
 
-`zodNative: true` gives zod's own semantics instead, as a consumer that predates the harness reads:
+`zodNative: true` gives zod's own semantics instead, as a consumer that predates this package reads:
 patterns without `u` (zod quotes them in its messages), `datetime` in place of a `date-time`
 pattern, `z.object` stripping undeclared keys, rules skipped once a prop fails to parse, and
-constraints zod has no method for dropped. sdlc passes it.
+constraints zod has no method for dropped.
 
 | Option     | Means                                                                                                                                                                                            |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -357,12 +374,97 @@ constraints zod has no method for dropped. sdlc passes it.
 | `foreign`  | `ignore` (the default) or `reject` another pack's keys in a strict record                                                                                                                        |
 | `zodNative` | zod's own semantics, above                                                                                                                                                                      |
 
+## Reserved pack id
+
+A pack ships as `@osdlc/pack-<id>`. The id `schema` is reserved, because `@osdlc/pack-schema` is this
+package. A pack with `pack: schema`, or a `requires` entry named `schema`, is an error.
+[decisions/name-and-licence.md](./decisions/name-and-licence.md) gives the reason.
+
+## When to use it
+
+| Need                                                     | Use                                                                                                                                            |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| One model, many outputs, in TypeScript                   | This package. No other tool read a pack of kinds and relations into one model and emit types, JSON Schema, zod and a corpus profile from it.    |
+| Schemas in YAML, with generators for many languages      | [LinkML](https://linkml.io). Its tooling is Python first.                                                                                      |
+| TypeScript types from a JSON Schema you already have     | [json-schema-to-typescript](https://github.com/bcherny/json-schema-to-typescript) or [quicktype](https://quicktype.io), which also reads JSON samples. |
+| An API contract with many protocol emitters              | [TypeSpec](https://typespec.io).                                                                                                               |
+| Check a folder of notes against schemas and links        | [`@osdlc/corpus-schema`](../corpus-schema/README.md). This package writes the profile that it reads, and does not check notes.                 |
+
+## API
+
+Every export is listed here. The sections above explain what each does.
+
+Pack format types: `Pack`, `Spec`, `Prop`, `Constraints`, `Scalar`, `Where`, `Rule`, `RecordDecl`,
+`KindDecl`, `RelationDecl`, `EnumValue`, `DocumentSpec`, `Section`, `SchemaError`, `Links`.
+Constants: `ANY_KIND`, `BUILTIN_TYPES`.
+
+| Entry point | Export                                                                                         | Does                                                      |
+| ----------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `.`         | `loadPack(dir, options)`, `LoadOptions`, `LoadResult`                                          | read a pack and the packs it requires                     |
+| `.`         | `nodeResolver`, `Resolver`                                                                     | find a required pack by Node resolution                   |
+| `.`         | `compile(packs)`, `mustCompile(packs)`, `CompileResult`                                        | resolve packs into one `Ir`; the second throws on error   |
+| `.`         | `Ir`, `KindDef`, `RecordDef`, `AliasDef`, `EnumDef`, `RelationDef`                             | the resolved model                                        |
+| `.`         | `createValidator(ir, options)`, `ValidatorOptions`, `Validate`, `Result`, `Issue`              | validate a value against a kind                           |
+| `.`         | `checkValue(ir, spec, value)`                                                                  | check one value against one spec                          |
+| `.`         | `evaluateRule`, `ruleOf`, `ruleMessage`, `describeWhere`, `RuleBody`, `RuleFailure`, `RuleName` | evaluate and word one rule                                |
+| `.`         | `refPattern`, `refId`, `idPattern`, `idInner`, `wikilink`, `parseWikilink`, `RefPatternOptions` | build and read the stored form of a ref                   |
+| `.`         | `emitTypes(ir, pack)`                                                                          | TypeScript source                                         |
+| `.`         | `emitJsonSchema(ir, kind, options)`, `JsonSchema`, `JsonSchemaOptions`                         | JSON Schema 2020-12 for one kind                          |
+| `.`         | `emitCorpusProfile(ir, pack, options)`, `CorpusProfile`, `CorpusProfileOptions`, `CORPUS_SCHEMA_VERSION`, `folderOf` | the files of a corpus-schema profile            |
+| `.`         | `build(dir, options)`, `buildCorpus(dir, out, options)`, `BuildOptions`, `CorpusBuildOptions`, `BuildResult`, `BuildFile` | write or check the generated files        |
+| `.`         | `enumValues`, `findKind`, `fits`, `localName`, `refSpec`                                       | look things up in an `Ir`                                 |
+| `./ir`      | the same lookups and the model types                                                           | read names and refs with no compiler and no Node code     |
+| `./zod`     | `emitZod(ir, name, options)`, `ZodOptions`, `ZodMessages`, `PropOverlay`, `RuleCheck`, `MessageHelpers`, `ZodSpecIssue` | a zod object for a kind                  |
+
+The `./zod` types name zod's own types (`z.RefinementCtx` and `z.core.$ZodIssue`), so a consumer
+needs zod 4. The package lists zod as a dependency.
+
+## Stability
+
+The package is 0.x, so a minor release may break the API. Every export is experimental for 0.1:
+a release may change or remove it. The CHANGELOG lists each break.
+
+The experimental exports of `@osdlc/pack-schema`:
+
+`ANY_KIND`, `BUILTIN_TYPES`, `Constraints`, `DocumentSpec`, `EnumValue`, `KindDecl`, `Links`,
+`Pack`, `Prop`, `RecordDecl`, `RelationDecl`, `Rule`, `Scalar`, `SchemaError`, `Section`, `Spec`,
+`Where`, `AliasDef`, `EnumDef`, `Ir`, `KindDef`, `RecordDef`, `RelationDef`, `enumValues`,
+`findKind`, `fits`, `localName`, `refSpec`, `idInner`, `idPattern`, `parseWikilink`, `refId`,
+`refPattern`, `wikilink`, `RefPatternOptions`, `describeWhere`, `evaluateRule`, `ruleMessage`,
+`ruleOf`, `RuleBody`, `RuleFailure`, `RuleName`, `loadPack`, `nodeResolver`, `LoadOptions`,
+`LoadResult`, `Resolver`, `compile`, `mustCompile`, `CompileResult`, `createValidator`,
+`checkValue`, `Issue`, `Result`, `Validate`, `ValidatorOptions`, `emitTypes`, `emitJsonSchema`,
+`JsonSchema`, `JsonSchemaOptions`, `CORPUS_SCHEMA_VERSION`, `emitCorpusProfile`, `folderOf`,
+`CorpusProfile`, `CorpusProfileOptions`, `build`, `buildCorpus`, `BuildFile`, `BuildOptions`,
+`BuildResult`, `CorpusBuildOptions`
+
+The experimental exports of `@osdlc/pack-schema/ir`:
+
+`refSpec`, `findKind`, `Links`, `Ir`, `AliasDef`, `RecordDef`, `KindDef`, `EnumDef`,
+`RelationDef`, `fits`, `localName`, `enumValues`
+
+The experimental exports of `@osdlc/pack-schema/zod`:
+
+`emitZod`, `PropOverlay`, `RuleCheck`, `ZodSpecIssue`, `MessageHelpers`, `ZodMessages`,
+`ZodOptions`
+
+A test compares these lists with the `@experimental` tags in the source.
+
+## Runtimes and platforms
+
+Node.js 22 or later, ESM only. The `./ir` entry has no Node code. The tests run on Linux and macOS.
+Windows is not tested.
+
 ## Not yet
 
-| Gap                                                                                   | Why it waits                                                                       |
-| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `where` rules over defaulted props: the validator sees defaults, JSON Schema does not | a known trap, documented above; revisited with model checking                      |
-| `types.ts` writes required packs' types inline                                        | revisited when the engine passes values across packs                               |
-| Exports point at `.ts`, which Node will not strip under `node_modules`                | a publish step (build to JS, export conditions) comes before the first npm release |
+| Gap                                                                                   | Why it waits                                                  |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `where` rules over defaulted props: the validator sees defaults, JSON Schema does not | a known trap, described above; revisited with model checking  |
+| `types.ts` writes required packs' types inline                                        | revisited when values pass across packs                       |
 
-Also not here: pack packages themselves, markdown body checks, migrations, ops and the engine.
+Also not here: pack packages themselves, Markdown body checks, migrations and a query engine.
+
+## Licence
+
+`MIT OR Apache-2.0`, at your option. See [LICENSE-MIT](./LICENSE-MIT) and
+[LICENSE-APACHE](./LICENSE-APACHE).

@@ -2,12 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import {
-  compile,
-  createValidator,
-  emitJsonSchema,
-  loadPack,
-} from '../src/index.ts'
+import { compile, createValidator, emitJsonSchema, loadPack } from '../src/index.ts'
 import { generate } from '../src/build.ts'
 import { SPEC_CONSTRAINTS } from '../src/format.ts'
 import { CONSTRAINT_BASE } from '../src/pack.ts'
