@@ -602,7 +602,7 @@ describe('a local sweep looks up pull requests (#1305)', () => {
     // No remote rows unless asked, and the remote-tracking refs are as they were.
     expect(all.filter((r) => r.kind === 'remote')).toEqual([])
     expect(sh(fx.root, ['for-each-ref', 'refs/remotes'])).toBe(before)
-    expect(calls(gh, 'pr', 'list')).toBeGreaterThan(0)
+    expect(gh.listings.length).toBeGreaterThan(0)
 
     const text = await status()
     expect(text.code).toBe(0)
@@ -612,7 +612,7 @@ describe('a local sweep looks up pull requests (#1305)', () => {
   test('--provider none looks nothing up, and --provider github is accepted', async () => {
     const { gh, rows, status } = fixture()
     const none = await rows('--provider', 'none')
-    expect(calls(gh, 'pr', 'list')).toBe(0)
+    expect(gh.listings.length).toBe(0)
     expect(branch(none, 'merged')?.verdict).toBe('review')
     expect((await status('--provider', 'none')).out).toContain(
       `${LOCAL_ONLY} No pull requests looked up (--provider none).`,
@@ -637,7 +637,7 @@ describe('a local sweep looks up pull requests (#1305)', () => {
       const all = await rows()
       expect(branch(all, 'merged')?.verdict).toBe('review')
       expect(branch(all, 'open')?.verdict).toBe('review')
-      expect(calls(canned, 'pr', 'list')).toBe(0)
+      expect(canned.listings.length).toBe(0)
 
       const res = await status()
       expect(res.code).toBe(0)
@@ -661,7 +661,7 @@ describe('a local sweep looks up pull requests (#1305)', () => {
       expect(calls(gh, '--version')).toBe(1)
       // `auth status`, then `auth status --hostname github.com` before the
       // first listing: once each for the sweep, not once per checkout.
-      const listed = calls(gh, 'pr', 'list') > 0
+      const listed = gh.listings.length > 0
       expect(calls(gh, 'auth')).toBe(listed ? 2 : 0)
       if (listed) {
         expect(res.out).toContain('Pull requests looked up with `gh` for 2 of 2.')
@@ -673,18 +673,18 @@ describe('a local sweep looks up pull requests (#1305)', () => {
   })
 
   test('auto sends no other host to gh unless gh is signed in to it', async () => {
-    // Bitbucket: `gh pr list --repo acme/app` would read github.com's acme/app.
+    // Bitbucket: a listing of acme/app on gh's own host would read github.com's acme/app.
     const bitbucket = fixture({ signedInHosts: ['github.com'] }, 'git@bitbucket.org:acme/app.git')
     const swept = await bitbucket.swept()
     expect(swept.repo?.provider).toBeNull()
     expect(branch(swept.rows, 'open')?.verdict).toBe('review')
-    expect(calls(bitbucket.gh, 'pr', 'list')).toBe(0)
+    expect(bitbucket.gh.listings.length).toBe(0)
     expect((await bitbucket.status()).out).toContain(
       "Pull requests not looked up: no provider for the default remote's host.",
     )
     // Named, the provider is asked whatever the host.
     await bitbucket.rows('--provider', 'github')
-    expect(calls(bitbucket.gh, 'pr', 'list')).toBeGreaterThan(0)
+    expect(bitbucket.gh.listings.length).toBeGreaterThan(0)
 
     // A GitHub Enterprise host gh is signed in to is asked, by its own name.
     const enterprise = fixture(
@@ -692,16 +692,15 @@ describe('a local sweep looks up pull requests (#1305)', () => {
       'https://ghe.example.com/acme/app.git',
     )
     expect(branch(await enterprise.rows(), 'merged')?.why).toBe('PR #7 merged')
-    const listing = enterprise.gh.calls.find((c) => c[0] === 'pr' && c[1] === 'list')!
-    expect(listing[listing.indexOf('--repo') + 1]).toBe('ghe.example.com/acme/app')
+    expect(enterprise.gh.listings[0]).toMatchObject({ repo: 'acme/app', host: 'ghe.example.com' })
   })
 
   test('a listing that fails is not counted as looked up', async () => {
     const { status } = fixture({ listError: 'HTTP 502' })
     const res = await status()
-    expect(res.out).toContain('note: Listing PRs with `gh pr list` failed')
+    expect(res.out).toContain('note: Listing PRs with `gh api` failed')
     expect(res.out).toContain(
-      `${LOCAL_ONLY} Pull requests not looked up: \`gh pr list\` failed (see the note).`,
+      `${LOCAL_ONLY} Pull requests not looked up: \`gh api\` failed (see the note).`,
     )
   })
 
@@ -719,8 +718,8 @@ describe('a local sweep looks up pull requests (#1305)', () => {
     const failed = await run(['status', '--no-progress', '--provider', 'github'], fx.root, {
       runners: { git: fx.git, gh: cannedGh([], { listError: 'HTTP 502' }) },
     })
-    expect(failed.out).toContain('note: Listing PRs with `gh pr list` failed (HTTP 502)')
-    expect(failed.out).toContain('Pull requests not looked up: `gh pr list` failed (see the note).')
+    expect(failed.out).toContain('note: Listing PRs with `gh api` failed (HTTP 502)')
+    expect(failed.out).toContain('Pull requests not looked up: `gh api` failed (see the note).')
   })
 
   test("a plan's row judged on a PR is dropped, with the reason, when clean cannot look it up", async () => {
