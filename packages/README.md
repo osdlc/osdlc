@@ -346,6 +346,10 @@ Developed here, in this repository:
   tree that opens one level at a time over a paged node source, with branch
   caching, a multi-root scope that survives a failing item, reveal and a
   keyboard-navigable pane; themed through `--ds-*` variables)
+- `packages/ts/terminal-vue` (`@osdlc/terminal-vue`, not on npm yet: a Vue 3
+  front end for a PTY terminal session host, with the binary frame codec,
+  Tauri and WebSocket transports, an ack-paced client and an xterm 6 view,
+  themed through `--terminal-*` variables)
 - `packages/ts/detect-harness` (`@osdlc/detect-harness` on npm, finds the
   coding-agent harnesses on a machine and in a project and reads what each has
   configured; read-only, with secrets redacted)
