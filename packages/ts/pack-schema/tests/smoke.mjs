@@ -86,4 +86,5 @@ try {
   rmSync(dir, { recursive: true, force: true })
 }
 
+// oxlint-disable-next-line no-console
 console.log('pack-schema smoke: OK')
