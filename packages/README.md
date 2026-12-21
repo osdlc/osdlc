@@ -417,6 +417,9 @@ Developed here, in this repository:
 - `packages/ts/json-canvas-vue` (`@osdlc/json-canvas-vue` on npm, a Vue 3 board that draws and edits a JSON Canvas document on
   `@osdlc/json-canvas-core`, with undo, node components, a read-only mode and
   a sanitizing markdown seam)
+- `packages/ts/graph-canvas-vue` (`@osdlc/graph-canvas-vue`, not on npm yet: a Vue 3
+  component that draws a force-directed graph in 2D or 3D from pre-resolved
+  styles, with a palette read from `--d-viz-*` custom properties)
 
 The development repository will take each TypeScript library from npm, like
 any other consumer. Today it still keeps its own copies. Open issues and pull
