@@ -23,9 +23,16 @@ import type {
 /**
  * What the transports need of `fetch`: a plain call signature, not
  * `typeof fetch`, which under Bun's types also demands `fetch.preconnect`.
+ *
+ * @experimental
  */
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
+/**
+ * Options of `createWsTransport`: the fetch and WebSocket implementations to use.
+ *
+ * @experimental
+ */
 export interface WsTransportOptions {
   /** Default the global `fetch`. */
   fetch?: FetchLike
@@ -33,6 +40,11 @@ export interface WsTransportOptions {
   WebSocket?: typeof WebSocket
 }
 
+/**
+ * A failed HTTP call to the host: `status` is the response status and the message is the body's `error`.
+ *
+ * @experimental
+ */
 export class TerminalHttpError extends Error {
   constructor(
     readonly status: number,
@@ -47,6 +59,8 @@ export class TerminalHttpError extends Error {
  * `baseUrl` is the server's origin, e.g. `http://127.0.0.1:4801`. Without a
  * `token` nothing is sent but the page's cookies (cookie mode); the page must
  * then be same-origin with `baseUrl`.
+ *
+ * @experimental
  */
 export function createWsTransport(
   baseUrl: string,

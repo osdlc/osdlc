@@ -29,6 +29,11 @@ import {
   type PlatformChordAction,
 } from './keyPolicy.ts'
 
+/**
+ * What `createKeyHandler` needs from the host.
+ *
+ * @experimental
+ */
 export interface KeyHandlerDeps {
   commands(): readonly ChordCommand[]
   config(): KeyPolicyConfig
@@ -42,6 +47,11 @@ export interface KeyHandlerDeps {
   perform(action: PlatformChordAction): void
 }
 
+/**
+ * The handler for xterm's `attachCustomKeyEventHandler`, driven by `routeChord`.
+ *
+ * @experimental
+ */
 export function createKeyHandler(deps: KeyHandlerDeps): (event: KeyboardEvent) => boolean {
   return (event) => {
     if (event.isComposing) return true

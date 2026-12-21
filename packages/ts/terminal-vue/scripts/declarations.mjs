@@ -1,11 +1,12 @@
 // Makes the declarations in dist/ resolve the way Node resolves ES modules.
 //
-// vue-tsc writes each relative specifier as the source has it, and three kinds
+// vue-tsc writes each relative specifier as the source has it, and four kinds
 // do not resolve from dist/:
 //
-//   './frame.ts'                    -> './frame.js'
+//   './frame.ts'                       -> './frame.js'
 //   './components/TerminalView.vue'    -> './components/TerminalView.vue.js'
 //   import './index.css'               -> removed
+//   import '@xterm/xterm/css/xterm.css' -> removed
 //
 // TypeScript reads a `.js` specifier as the declaration beside it, so
 // `TerminalView.vue.js` finds the `TerminalView.vue.d.ts` that vue-tsc wrote. The stylesheet
@@ -17,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 
-const STYLESHEET_IMPORT = /^import '\.\/[^']+\.css';\n/gm
+const STYLESHEET_IMPORT = /^import '(?:\.\/|@xterm\/)[^']+\.css';\n/gm
 // A relative specifier that ends in `.ts` or `.vue`, after `from` or `import(`.
 const SPECIFIER = /(\bfrom |\bimport\()(['"])(\.\.?\/[^'"]+)\.(ts|vue)\2/g
 

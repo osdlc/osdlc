@@ -80,6 +80,8 @@ export function luminance([r, g, b]: [number, number, number]): number {
  * undefined when the token is not declared at `root`. A probe element is the
  * way to resolve it: `getPropertyValue` returns the token's source text, which
  * may be a `var()` chain or `color-mix()` rather than a colour.
+ *
+ * @experimental
  */
 export function resolveToken(root: HTMLElement, token: string): string | undefined {
   const declared = getComputedStyle(root).getPropertyValue(token).trim()
@@ -93,7 +95,11 @@ export function resolveToken(root: HTMLElement, token: string): string | undefin
   return resolved || undefined
 }
 
-/** The terminal theme for the cascade at `root` (default `<html>`). */
+/**
+ * The terminal theme for the cascade at `root` (default `<html>`).
+ *
+ * @experimental
+ */
 export function readTerminalTheme(root: HTMLElement = document.documentElement): ITheme {
   const background = resolveToken(root, CHROME_TOKENS.background)
   const foreground = resolveToken(root, CHROME_TOKENS.foreground)
@@ -117,7 +123,11 @@ export function readTerminalTheme(root: HTMLElement = document.documentElement):
 
 const WATCHED_ATTRIBUTES = ['class', 'data-theme', 'style']
 
-/** Calls `onChange` when the document's theme attributes change. Returns the unsubscribe. */
+/**
+ * Calls `onChange` when the document's theme attributes change. Returns the unsubscribe.
+ *
+ * @experimental
+ */
 export function observeTheme(
   onChange: () => void,
   root: HTMLElement = document.documentElement,

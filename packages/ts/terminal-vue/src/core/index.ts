@@ -18,22 +18,14 @@ export {
   type BrowserTransportOptions,
   type FetchLike,
 } from './browser-transport.ts'
-export {
-  TerminalClient,
-  type TerminalClientOptions,
-  type TerminalSink,
-} from './client.ts'
+export { TerminalClient, type TerminalClientOptions, type TerminalSink } from './client.ts'
 export {
   DEFAULT_FONT_FAMILY,
   createTerminalView,
   type TerminalViewHandle,
   type TerminalViewOptions,
 } from './view.ts'
-export {
-  type FlowStats,
-  type RendererKind,
-  type ViewMetrics,
-} from './metrics.ts'
+export { type FlowStats, type RendererKind, type ViewMetrics } from './metrics.ts'
 export { observeTheme, readTerminalTheme, resolveToken } from './theme.ts'
 export {
   DEFAULT_COMMANDS_TO_SKIP_SHELL,
@@ -48,6 +40,11 @@ export {
   type RouteInput,
 } from './keyPolicy.ts'
 export { createKeyHandler, type KeyHandlerDeps } from './keyHandler.ts'
+/**
+ * The panel's tabs and splits as plain, immutable data: add, split, close, focus, serialize and parse.
+ *
+ * @experimental
+ */
 export * as layout from './layout.ts'
 export {
   DEFAULT_SETTINGS,

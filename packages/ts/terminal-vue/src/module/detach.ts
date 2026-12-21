@@ -22,7 +22,11 @@ export const PANEL_INSTANCE = 'main'
 /** The state key under which the layout travels (the frame carries flat strings). */
 export const LAYOUT_PARAM = 'layout'
 
-/** The frame's `onWindowClose` policies. */
+/**
+ * The frame's `onWindowClose` policies.
+ *
+ * @experimental
+ */
 export type FrameClosePolicy = 'dock' | 'close'
 
 /**
@@ -31,19 +35,29 @@ export type FrameClosePolicy = 'dock' | 'close'
  *   redock      `dock`   closing the window returns the layout to the main window
  *   background  `close`  the state is discarded; the sessions keep running, unattached
  *   kill        `close`  the state is discarded; the module then ends the sessions
+ *
+ * @experimental
  */
 export function framePolicy(setting: DetachedClose): FrameClosePolicy {
   return setting === 'redock' ? 'dock' : 'close'
 }
 
-/** A tab's frame instance key. Layout ids carry no dot; this keeps that true for any id. */
+/**
+ * A tab's frame instance key. Layout ids carry no dot; this keeps that true for any id.
+ *
+ * @experimental
+ */
 export const tabInstanceKey = (tabId: string): string => tabId.replace(/[.\s]/g, '_')
 
 export function layoutParams(state: LayoutState): Record<string, string> {
   return { [LAYOUT_PARAM]: serializeLayout(state) }
 }
 
-/** The layout a serialized instance carries; empty for missing or mangled state. */
+/**
+ * The layout a serialized instance carries; empty for missing or mangled state.
+ *
+ * @experimental
+ */
 export function layoutFromParams(params: Record<string, string>): LayoutState {
   return parseLayout(params[LAYOUT_PARAM])
 }

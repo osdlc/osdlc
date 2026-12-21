@@ -19,7 +19,7 @@ import {
   type TerminalTransport,
   type TerminalViewHandle,
   type ViewMetrics,
-} from '../../src/core/index.ts'
+} from '../core/index.ts'
 
 const props = withDefaults(
   defineProps<{

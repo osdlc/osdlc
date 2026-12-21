@@ -1,10 +1,17 @@
 /**
  * View-side counters for the performance HUD: keydown to
  * echo latency, parse time per write and the active renderer.
+ *
+ * @experimental
  */
 
 export type RendererKind = 'webgl' | 'dom'
 
+/**
+ * A snapshot of the view's performance counters: renderer, echo latency and parse time.
+ *
+ * @experimental
+ */
 export interface ViewMetrics {
   renderer: RendererKind
   /** Writes handed to xterm and fully parsed. */
@@ -83,6 +90,8 @@ export class MetricsRecorder {
  * Where output spends its time between the transport and the parser, for
  * throughput work. Opt-in on `TerminalClient` (`instrument: true`): it
  * costs two `performance.now()` calls per frame, which the default path skips.
+ *
+ * @experimental
  */
 export interface FlowStats {
   /** `Output` frames handed to the sink. */

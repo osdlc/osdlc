@@ -16,18 +16,29 @@ import type {
 /**
  * The slice of `@tauri-apps/api/core` the transport uses. The host passes its
  * own `invoke` and `Channel`; this package never imports `@tauri-apps/api`.
+ *
+ * @experimental
  */
 export interface TauriApi {
   invoke<T>(cmd: string, args?: unknown, options?: { headers: Record<string, string> }): Promise<T>
   Channel: new <T>() => { onmessage: (response: T) => void }
 }
 
+/**
+ * The `invoke` and `Channel` of the host, and an optional error hook.
+ *
+ * @experimental
+ */
 export interface TauriTransportOptions extends TauriApi {
   /** Called when a fire-and-forget command (write, resize, ack), a detach or a frame decode fails. Default `console.warn`. */
   onError?(op: string, error: unknown): void
 }
 
-/** Whether this page runs inside a Tauri webview (it reads the `__TAURI_INTERNALS__` window global). */
+/**
+ * Whether this page runs inside a Tauri webview (it reads the `__TAURI_INTERNALS__` window global).
+ *
+ * @experimental
+ */
 export function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 }
@@ -41,6 +52,11 @@ function toBytes(data: ArrayBuffer | ArrayBufferView | number[]): Uint8Array {
 
 const command = (op: string) => `plugin:terminal|${op}`
 
+/**
+ * The desktop transport. The host passes its own `invoke` and `Channel` from `@tauri-apps/api/core`.
+ *
+ * @experimental
+ */
 export function createTauriTransport(options: TauriTransportOptions): TerminalTransport {
   const api: TauriApi = { invoke: options.invoke, Channel: options.Channel }
   // A failed write, ack or detach has no caller to throw to; the session's Exit frame tells the user.

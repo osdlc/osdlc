@@ -69,6 +69,11 @@ export interface ControllerOptions {
   isTabHidden?(tabId: string): boolean
 }
 
+/**
+ * The storage key prefix under which a window's layout is saved.
+ *
+ * @experimental
+ */
 export const LAYOUT_STORAGE_PREFIX = 'osdlc.terminal.layout.v1:'
 
 /** The prefix earlier releases wrote; read when the current key holds nothing. */
@@ -87,6 +92,11 @@ export function isNoSessionError(error: unknown): boolean {
   return text.startsWith('no session ')
 }
 
+/**
+ * The controller of the terminal panel.
+ *
+ * @experimental
+ */
 export interface TerminalController {
   readonly service: TerminalService
   readonly settings: SettingsStore
@@ -199,6 +209,11 @@ interface ClosedTab {
   index: number
 }
 
+/**
+ * The panel's state and logic: layout, sessions, settings, reattach and the service over them.
+ *
+ * @experimental
+ */
 export function createTerminalController(options: ControllerOptions): TerminalController {
   const { transport, settings } = options
   const storageKey = LAYOUT_STORAGE_PREFIX + options.windowKey

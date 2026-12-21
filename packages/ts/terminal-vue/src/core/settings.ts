@@ -4,9 +4,24 @@
  */
 import type { KeyPolicyConfig } from './keyPolicy.ts'
 
+/**
+ * What closing a detached window does: `redock`, `background` or `kill`.
+ *
+ * @experimental
+ */
 export type DetachedClose = 'redock' | 'background' | 'kill'
+/**
+ * How a link in the terminal opens: `modClick` or `click`.
+ *
+ * @experimental
+ */
 export type LinkActivation = 'modClick' | 'click'
 
+/**
+ * The terminal's settings: font, cursor, scrollback, renderer, keyboard policy, links and detach behaviour.
+ *
+ * @experimental
+ */
 export interface TerminalSettings extends KeyPolicyConfig {
   fontFamily: string
   fontSize: number
@@ -26,6 +41,11 @@ export interface TerminalSettings extends KeyPolicyConfig {
   detachedClose: DetachedClose
 }
 
+/**
+ * The terminal settings a new store starts with.
+ *
+ * @experimental
+ */
 export const DEFAULT_SETTINGS: TerminalSettings = {
   fontFamily: '',
   fontSize: 13,
@@ -45,7 +65,11 @@ const clampInt = (v: unknown, min: number, max: number, fallback: number): numbe
     ? Math.min(max, Math.max(min, Math.round(v)))
     : fallback
 
-/** Fill, coerce and clamp whatever was stored; unknown keys are dropped. */
+/**
+ * Fill, coerce and clamp whatever was stored; unknown keys are dropped.
+ *
+ * @experimental
+ */
 export function normalizeSettings(raw: unknown): TerminalSettings {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const d = DEFAULT_SETTINGS
@@ -77,6 +101,11 @@ export const SETTINGS_STORAGE_KEY = 'osdlc.terminal.settings.v1'
 /** The key earlier releases wrote; read when the current key holds nothing. */
 const LEGACY_SETTINGS_STORAGE_KEY = 'sdlc.terminal.settings.v1'
 
+/**
+ * A settings store: read, patch, reload and subscribe.
+ *
+ * @experimental
+ */
 export interface SettingsStore {
   get(): TerminalSettings
   set(patch: Partial<TerminalSettings>): void
@@ -88,7 +117,11 @@ export interface SettingsStore {
   subscribe(listener: (settings: TerminalSettings) => void): () => void
 }
 
-/** `storage` may be absent or throw (private windows); the store then lives in memory. */
+/**
+ * `storage` may be absent or throw (private windows); the store then lives in memory.
+ *
+ * @experimental
+ */
 export function createSettingsStore(storage?: Pick<Storage, 'getItem' | 'setItem'>): SettingsStore {
   /** What storage holds now, or undefined when it holds nothing readable. */
   const read = (): TerminalSettings | undefined => {

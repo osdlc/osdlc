@@ -17,7 +17,11 @@ import { FlowRecorder, type FlowStats } from './metrics.ts'
 /** Resizes within this window collapse into the last one. */
 export const RESIZE_DEBOUNCE_MS = 50
 
-/** What the client draws into. The xterm view implements it. */
+/**
+ * What the client draws into. The xterm view implements it.
+ *
+ * @experimental
+ */
 export interface TerminalSink {
   /** Parse `data`, then call `done`. Writes are processed in call order. */
   write(data: Uint8Array, done: () => void): void
@@ -43,6 +47,11 @@ export interface TerminalSink {
   exited?(info: ExitInfo): void
 }
 
+/**
+ * What a `TerminalClient` needs: the transport, the session id and the sink.
+ *
+ * @experimental
+ */
 export interface TerminalClientOptions {
   transport: TerminalTransport
   sessionId: string
@@ -54,6 +63,11 @@ export interface TerminalClientOptions {
   onClose?(): void
 }
 
+/**
+ * One window's client for one session: attach, stream output to a sink, send input and resizes, and acknowledge output.
+ *
+ * @experimental
+ */
 export class TerminalClient {
   private attachment: TransportAttachment | undefined
   /** Frames that arrived before the snapshot was handed to the sink. */

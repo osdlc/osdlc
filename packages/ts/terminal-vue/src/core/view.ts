@@ -56,9 +56,18 @@ export const xtermDeps: XtermDeps = {
   ImageAddon,
 }
 
-/** The font a view uses when none is set (the setting's empty value). */
+/**
+ * The font a view uses when none is set (the setting's empty value).
+ *
+ * @experimental
+ */
 export const DEFAULT_FONT_FAMILY = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 
+/**
+ * Options of `createTerminalView`.
+ *
+ * @experimental
+ */
 export interface TerminalViewOptions {
   fontFamily?: string
   fontSize?: number
@@ -91,6 +100,11 @@ export interface TerminalViewOptions {
 let liveWebglContexts = 0
 export const webglContextCount = (): number => liveWebglContexts
 
+/**
+ * The handle `createTerminalView` returns: write, fit, focus, theme and options, and dispose.
+ *
+ * @experimental
+ */
 export interface TerminalViewHandle extends TerminalSink {
   readonly term: Terminal
   readonly renderer: RendererKind
@@ -137,6 +151,11 @@ export interface TerminalViewHandle extends TerminalSink {
   dispose(): void
 }
 
+/**
+ * Create the xterm 6 view in `element`: WebGL renderer with a DOM fallback, addons and live theming.
+ *
+ * @experimental
+ */
 export function createTerminalView(
   el: HTMLElement,
   opts: TerminalViewOptions = {},

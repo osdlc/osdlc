@@ -5,6 +5,11 @@
 import type { SessionInfo } from '../core/transport.ts'
 import type { SplitDirection } from '../core/layout.ts'
 
+/**
+ * Options for opening a terminal through the service.
+ *
+ * @experimental
+ */
 export interface OpenTerminalOptions {
   /**
    * A host profile id. Default: the `defaultProfile` setting if the host lists it,
@@ -26,16 +31,31 @@ export interface OpenTerminalOptions {
   split?: SplitDirection
 }
 
+/**
+ * A terminal the service opened: its session id.
+ *
+ * @experimental
+ */
 export interface OpenedTerminal {
   sessionId: string
 }
 
+/**
+ * The event the service emits after it opens a terminal.
+ *
+ * @experimental
+ */
 export interface DidOpenEvent {
   sessionId: string
   cwd: string
   title: string
 }
 
+/**
+ * What other modules use to open, drive and find terminals.
+ *
+ * @experimental
+ */
 export interface TerminalService {
   open(options?: OpenTerminalOptions): Promise<OpenedTerminal>
   /**

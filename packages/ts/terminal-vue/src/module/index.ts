@@ -21,9 +21,4 @@ export {
   type TerminalController,
 } from './controller.ts'
 export { useTerminalRuntime } from './runtime.ts'
-export {
-  framePolicy,
-  layoutFromParams,
-  tabInstanceKey,
-  type FrameClosePolicy,
-} from './detach.ts'
+export { framePolicy, layoutFromParams, tabInstanceKey, type FrameClosePolicy } from './detach.ts'

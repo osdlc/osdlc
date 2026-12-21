@@ -26,6 +26,7 @@ export const kind = {
   Ack: 0x12,
 } as const
 
+/** The payload of a frame: `Output` to `Bell` come from the host, `Input`, `Resize` and `Ack` from the client. */
 export type FrameBody =
   | { type: 'Output'; data: Uint8Array }
   | { type: 'Exit'; code: number | null; signal: string | null }
@@ -39,6 +40,7 @@ export type FrameBody =
   | { type: 'Resize'; cols: number; rows: number }
   | { type: 'Ack'; bytes: bigint }
 
+/** One frame: the u64 stream offset `seq` and a typed body. */
 export interface Frame {
   seq: bigint
   body: FrameBody

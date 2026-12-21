@@ -18,7 +18,11 @@ export type { FetchLike }
 
 const defaultFetch: FetchLike = (...args) => globalThis.fetch(...args)
 
-/** The per-boot terminal token from the host's token endpoint. */
+/**
+ * The per-boot terminal token from the host's token endpoint.
+ *
+ * @experimental
+ */
 export async function fetchTerminalToken(
   base: string,
   doFetch: FetchLike = defaultFetch,
@@ -39,6 +43,8 @@ export async function fetchTerminalToken(
  * A transport that connects on first use and again after a 401: a 401 means
  * the host restarted and minted a new token, so the inner transport is dropped
  * and the call tried once more against a fresh one.
+ *
+ * @experimental
  */
 export function lazyTransport(connect: () => Promise<TerminalTransport>): TerminalTransport {
   let inner: Promise<TerminalTransport> | undefined
@@ -67,6 +73,11 @@ export function lazyTransport(connect: () => Promise<TerminalTransport>): Termin
   }
 }
 
+/**
+ * Options of `connectBrowserTransport`: the fetch and WebSocket implementations to use.
+ *
+ * @experimental
+ */
 export interface BrowserTransportOptions {
   /** Default the global `fetch`; also handed to the transport it builds. */
   fetch?: FetchLike
@@ -78,6 +89,8 @@ export interface BrowserTransportOptions {
  * The transport for the host at `origin`: token mode when its token endpoint
  * answers 200, cookie mode on 404, an error otherwise. Resolves once the mode is
  * known; the token mode transport itself stays lazy (it refetches on a 401).
+ *
+ * @experimental
  */
 export async function connectBrowserTransport(
   origin: string,

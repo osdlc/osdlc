@@ -257,4 +257,3 @@ describe('TerminalView', () => {
     expect(fake.views[0]!.written.join('')).toContain('connection closed')
   })
 })
-

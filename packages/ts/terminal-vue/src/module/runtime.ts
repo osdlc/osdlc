@@ -33,7 +33,11 @@ export function setTerminalRuntime(runtime: TerminalRuntime | undefined): void {
   current = runtime
 }
 
-/** The module's runtime; throws if the module is not running. */
+/**
+ * The module's runtime; throws if the module is not running.
+ *
+ * @experimental
+ */
 export function useTerminalRuntime(): TerminalRuntime {
   if (!current) throw new Error('the terminal module is not running')
   return current

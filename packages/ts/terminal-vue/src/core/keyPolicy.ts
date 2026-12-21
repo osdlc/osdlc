@@ -11,13 +11,22 @@
  * skip set; every other chord goes to the shell.
  */
 
-/** The slice of a frame command the policy reads. */
+/**
+ * The slice of a frame command the policy reads.
+ *
+ * @experimental
+ */
 export interface ChordCommand {
   id: string
   keybinding?: string
   when?: string
 }
 
+/**
+ * What `routeChord` reads: the skip-shell command list, the platform and the user's settings.
+ *
+ * @experimental
+ */
 export interface KeyPolicyConfig {
   /**
    * Command ids added to (or, with a `-` prefix, removed from) the default skip
@@ -28,7 +37,11 @@ export interface KeyPolicyConfig {
   sendKeybindingsToShell: boolean
 }
 
-/** The command palette's commands: the one thing `sendKeybindingsToShell` leaves. */
+/**
+ * The command palette's commands: the one thing `sendKeybindingsToShell` leaves.
+ *
+ * @experimental
+ */
 export const PALETTE_COMMANDS: readonly string[] = ['shell.commandPaletteCommands']
 
 /**
@@ -38,6 +51,8 @@ export const PALETTE_COMMANDS: readonly string[] = ['shell.commandPaletteCommand
  * `MAC_ONLY_SKIP_SHELL`): its desktop chord mod+w is cmd+w there, which no shell
  * uses, but ctrl+w on Windows and Linux is readline's delete-word. In a browser
  * the chord never reaches the page.
+ *
+ * @experimental
  */
 export const DEFAULT_COMMANDS_TO_SKIP_SHELL: readonly string[] = [
   ...PALETTE_COMMANDS,
@@ -65,7 +80,11 @@ function matchesPattern(id: string, pattern: string): boolean {
   return pattern.endsWith('*') ? id.startsWith(pattern.slice(0, -1)) : id === pattern
 }
 
-/** Is `commandId` in the effective skip set for this configuration on this OS? */
+/**
+ * Is `commandId` in the effective skip set for this configuration on this OS?
+ *
+ * @experimental
+ */
 export function isSkipShell(commandId: string, config: KeyPolicyConfig, mac: boolean): boolean {
   if (config.sendKeybindingsToShell) return PALETTE_COMMANDS.includes(commandId)
   let skipped =
@@ -79,6 +98,11 @@ export function isSkipShell(commandId: string, config: KeyPolicyConfig, mac: boo
   return skipped
 }
 
+/**
+ * Where a chord goes: to the app, to the shell, or nowhere in particular.
+ *
+ * @experimental
+ */
 export type ChordRoute =
   | { side: 'shell' }
   | {
@@ -93,6 +117,11 @@ export type ChordRoute =
       dispatcher: boolean
     }
 
+/**
+ * The input of `routeChord`: the key event and the command that would win the chord.
+ *
+ * @experimental
+ */
 export interface RouteInput {
   /** Every command in registration order (the dispatcher's list). */
   commands: readonly ChordCommand[]
@@ -113,6 +142,8 @@ const namesInputFocus = (when: string | undefined) =>
  * the dispatcher chooses: newest registration first, a command whose `when`
  * holds beats one with none. The chord is the app's only if that winner is in
  * the skip set.
+ *
+ * @experimental
  */
 export function routeChord(event: KeyboardEvent, input: RouteInput): ChordRoute {
   let fallback: ChordCommand | undefined
@@ -138,6 +169,11 @@ export interface PlatformChordContext {
   hasSelection: boolean
 }
 
+/**
+ * The platform-specific action of a chord, such as copy or paste.
+ *
+ * @experimental
+ */
 export type PlatformChordAction =
   | { kind: 'send'; data: string }
   | { kind: 'copy' }
@@ -152,6 +188,8 @@ export type PlatformChordAction =
  * ctrl+shift+c is always consumed: with nothing selected it does nothing,
  * because xterm would encode it as \x03 (an interrupt). cmd+c and cmd+v on
  * macOS are the browser's own and need no handling.
+ *
+ * @experimental
  */
 export function platformChord(
   event: KeyboardEvent,

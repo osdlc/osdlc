@@ -1,5 +1,5 @@
 /**
- * The terminal as a frame module 
+ * The terminal as a frame module
  *
  * `createTerminalModule` returns a plain manifest for `registerModule`. Everything
  * it needs from the frame comes in through `TerminalFrameHost` and the two
@@ -18,9 +18,23 @@ import { PANEL_INSTANCE, framePolicy, tabInstanceKey } from './detach.ts'
 import { setTerminalRuntime, type TerminalRuntime } from './runtime.ts'
 import type { OpenTerminalOptions, TerminalService } from './service.ts'
 
+/**
+ * The terminal module's id in the host frame.
+ *
+ * @experimental
+ */
 export const TERMINAL_MODULE_ID = 'terminal'
+/**
+ * The id of the terminal panel in the host frame.
+ *
+ * @experimental
+ */
 export const TERMINAL_PANEL_ID = 'terminal.panel'
-/** The context key this module owns: a terminal has keyboard focus. */
+/**
+ * The context key this module owns: a terminal has keyboard focus.
+ *
+ * @experimental
+ */
 export const TERMINAL_FOCUS_KEY = 'terminalFocus'
 /**
  * The frame's `APP_CHORDS_FOCUS_KEY` (`useTabSources.ts`): set with
@@ -33,25 +47,42 @@ export const TERMINAL_DETACHED_KEY = 'terminalDetachedWindow'
 /** The context-menu target type of a terminal tab; the subject is `{ tabId }`. */
 export const TERMINAL_TAB_TARGET = 'terminal-tab'
 
-/** The frame's `ServiceKey<T>`: a frozen `{ name }`, identified by the object. */
+/**
+ * The frame's `ServiceKey<T>`: a frozen `{ name }`, identified by the object.
+ *
+ * @experimental
+ */
 export interface ServiceKeyLike<T> {
   readonly name: string
   readonly __service?: T
 }
 
+/**
+ * The service keys the module provides and uses.
+ *
+ * @experimental
+ */
 export interface TerminalServiceKeys {
   service: ServiceKeyLike<TerminalService>
   /** Provided by the host (Tauri or WebSocket); the module waits for it. */
   transport: ServiceKeyLike<TerminalTransport>
 }
 
-/** A command as the frame lists it for this window. */
+/**
+ * A command as the frame lists it for this window.
+ *
+ * @experimental
+ */
 export interface HostCommand extends ChordCommand {
   /** Run from the terminal's key handler, so always reached by its chord. */
   run(via?: 'keybinding'): void | Promise<void>
 }
 
-/** What the module needs from the frame. The host application builds it. */
+/**
+ * What the module needs from the frame. The host application builds it.
+ *
+ * @experimental
+ */
 export interface TerminalFrameHost {
   /** The mounted bottom-panel region, or null when no layout has one. */
   panelRegion(): {
@@ -110,7 +141,11 @@ export interface TerminalTabSource {
 /** The shell-channel topic that says "the terminal settings in storage changed". */
 export const TERMINAL_SETTINGS_TOPIC = 'settings.terminal'
 
-/** What detach needs from the frame's view host (`useViewHost()`), for the terminal panel. */
+/**
+ * What detach needs from the frame's view host (`useViewHost()`), for the terminal panel.
+ *
+ * @experimental
+ */
 export interface TerminalDetachHost {
   /** This window is a detached view of the panel; undefined in the main window. */
   window(): { instanceKey: string } | undefined
@@ -121,6 +156,11 @@ export interface TerminalDetachHost {
   hidden(): readonly string[]
 }
 
+/**
+ * A context-menu target on which the module offers "Open in Terminal", and the directory it opens in.
+ *
+ * @experimental
+ */
 export interface OpenInTerminalTarget {
   /** The context-menu target type, e.g. a folder row. */
   targetType: string
@@ -132,7 +172,11 @@ export interface OpenInTerminalTarget {
 export type TerminalPermission = 'terminal'
 const REQUIRES: readonly TerminalPermission[] = ['terminal']
 
-/** The slice of the frame's `ModuleContext` the module uses. */
+/**
+ * The slice of the frame's `ModuleContext` the module uses.
+ *
+ * @experimental
+ */
 export interface TerminalModuleContext {
   effect(fn: () => void | (() => void)): () => void
   registerCommand(command: {
@@ -180,12 +224,17 @@ export interface TerminalModuleContext {
   use<T>(key: ServiceKeyLike<T>): T
 }
 
+/**
+ * Options of `createTerminalModule`: service keys, the host frame, the panel component and storage.
+ *
+ * @experimental
+ */
 export interface TerminalModuleOptions {
   keys: TerminalServiceKeys
   host: TerminalFrameHost
-  /** The panel body, `app/components/TerminalPanel.vue`. */
+  /** The panel body component, supplied by the host. */
   panel: unknown
-  /** The settings section body, `app/components/TerminalSettings.vue`. */
+  /** The settings section body component, supplied by the host. */
   settingsPanel?: unknown
   /** Per-device storage for settings and the layout. */
   storage?: Pick<Storage, 'getItem' | 'setItem'>
@@ -195,6 +244,11 @@ export interface TerminalModuleOptions {
   defaultCwd?(): string | undefined
 }
 
+/**
+ * The manifest `createTerminalModule` returns, structurally the host frame's module manifest.
+ *
+ * @experimental
+ */
 export interface TerminalModuleManifest {
   id: string
   title: string
@@ -209,6 +263,11 @@ export interface TerminalModuleManifest {
   setup(ctx: TerminalModuleContext): void
 }
 
+/**
+ * Build the terminal module for a host frame: panel, commands, settings and the `TerminalService`.
+ *
+ * @experimental
+ */
 export function createTerminalModule(options: TerminalModuleOptions): TerminalModuleManifest {
   const { keys, host } = options
   return {

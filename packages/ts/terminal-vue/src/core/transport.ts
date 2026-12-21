@@ -9,6 +9,7 @@ import type { AttachReply } from './frame.ts'
 
 export type { AttachReply }
 
+/** A shell the host can start. */
 export interface Profile {
   id: string
   name?: string
@@ -17,6 +18,7 @@ export interface Profile {
   [extra: string]: unknown
 }
 
+/** What `spawn` needs: a profile, a size and optionally a directory and environment. */
 export interface SpawnRequest {
   profile?: string
   command?: string
@@ -28,11 +30,13 @@ export interface SpawnRequest {
   title?: string
 }
 
+/** How a session ended: an exit code or a signal name. */
 export interface ExitInfo {
   code: number | null
   signal: string | null
 }
 
+/** A session the host runs: its id, process, directory, size and last command. */
 export interface SessionInfo {
   id: string
   pid: number
@@ -62,6 +66,7 @@ export interface TransportAttachment {
   detach(): Promise<void>
 }
 
+/** The callbacks a transport calls for an attachment: each frame, and the end of the stream. */
 export interface AttachHandlers {
   /** One frame per call, in stream order, after the attach reply. */
   onFrame(frame: Frame): void
@@ -69,6 +74,7 @@ export interface AttachHandlers {
   onClose?(): void
 }
 
+/** The host contract every transport implements: list profiles and sessions, spawn, kill and attach. */
 export interface TerminalTransport {
   profiles(): Promise<Profile[]>
   spawn(request: SpawnRequest): Promise<SessionInfo>

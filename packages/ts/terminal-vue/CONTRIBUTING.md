@@ -1,19 +1,19 @@
 # Contributing
 
-Thanks for your interest in `@osdlc/panes-vue`.
+Thanks for your interest in `@osdlc/terminal-vue`.
 
 ## Issues
 
 Report bugs and ask for features in the
 [issue tracker](https://github.com/osdlc/osdlc/issues). For a bug, include the
 library version, your browser and Vue versions, your operating system, and the
-pane configuration and steps that show the problem. Report security problems privately. See
+host and transport, and steps that show the problem. Report security problems privately. See
 [SECURITY.md](./SECURITY.md).
 
 ## Pull requests
 
 This package lives in [osdlc/osdlc](https://github.com/osdlc/osdlc) under
-`packages/ts/panes-vue`. Open pull requests there. They are reviewed and
+`packages/ts/terminal-vue`. Open pull requests there. They are reviewed and
 merged there.
 
 ## Running the tests
@@ -24,7 +24,7 @@ or later and need no network or build. The typecheck needs no build either.
 
 ```sh
 pnpm install
-cd packages/ts/panes-vue
+cd packages/ts/terminal-vue
 pnpm test
 ```
 
@@ -49,7 +49,7 @@ pnpm run format:check
 - Add a test for each behaviour change or bug fix.
 - A new export gets TSDoc and a use in `examples/`, which imports the package
   by name. A test fails if an export has no example. A component's TSDoc sits
-  on its `export` line in `src/index.ts`.
+  on its `export` line in `the entry file in `src``.
 - An experimental export or member carries `@experimental` and is listed in the
   README's Stability section. A test checks that the two agree.
 - For a change users can see, add a changeset: run `pnpm changeset` at the
