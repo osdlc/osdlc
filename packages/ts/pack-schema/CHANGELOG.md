@@ -1,4 +1,4 @@
-# Changelog
+# @osdlc/pack-schema
 
 All notable changes to this package are recorded here. The format follows Keep a Changelog.
 

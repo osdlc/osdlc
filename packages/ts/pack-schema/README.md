@@ -4,7 +4,7 @@ Data models drift when each tool keeps its own copy of them. A task has one set 
 types, another in the validator and a third in the JSON Schema. This package keeps the model in
 one place. You write it once as a **pack**, a versioned bundle of YAML files. The package reads
 the pack and emits TypeScript types, JSON Schema, zod schemas and a
-[corpus-schema](../corpus-schema/README.md) profile from it. It also validates values against the
+[corpus-schema](https://github.com/osdlc/osdlc/tree/main/packages/ts/corpus-schema#readme) profile from it. It also validates values against the
 pack.
 
 It is for authors of a typed model, such as tasks, decisions or packages, who keep the values as
@@ -19,10 +19,13 @@ the tools for other jobs.
 ## Install
 
 ```sh
-pnpm add @osdlc/pack-schema
+npm install @osdlc/pack-schema
 ```
 
-Node.js 22 or later, ESM only. The package has a library and a `pack-schema` command.
+`pnpm add @osdlc/pack-schema` and `yarn add @osdlc/pack-schema` work too. For the command line
+alone, `npx @osdlc/pack-schema build <dir>`.
+
+ESM only. Node.js 22 or later. The package has a library and a `pack-schema` command.
 
 A small pack:
 
@@ -378,7 +381,7 @@ constraints zod has no method for dropped.
 
 A pack ships as `@osdlc/pack-<id>`. The id `schema` is reserved, because `@osdlc/pack-schema` is this
 package. A pack with `pack: schema`, or a `requires` entry named `schema`, is an error.
-[decisions/name-and-licence.md](./decisions/name-and-licence.md) gives the reason.
+[decisions/name-and-licence.md](https://github.com/osdlc/osdlc/blob/main/packages/ts/pack-schema/decisions/name-and-licence.md) gives the reason.
 
 ## When to use it
 
@@ -388,7 +391,7 @@ package. A pack with `pack: schema`, or a `requires` entry named `schema`, is an
 | Schemas in YAML, with generators for many languages      | [LinkML](https://linkml.io). Its tooling is Python first.                                                                                      |
 | TypeScript types from a JSON Schema you already have     | [json-schema-to-typescript](https://github.com/bcherny/json-schema-to-typescript) or [quicktype](https://quicktype.io), which also reads JSON samples. |
 | An API contract with many protocol emitters              | [TypeSpec](https://typespec.io).                                                                                                               |
-| Check a folder of notes against schemas and links        | [`@osdlc/corpus-schema`](../corpus-schema/README.md). This package writes the profile that it reads, and does not check notes.                 |
+| Check a folder of notes against schemas and links        | [`@osdlc/corpus-schema`](https://github.com/osdlc/osdlc/tree/main/packages/ts/corpus-schema#readme). This package writes the profile that it reads, and does not check notes.                 |
 
 ## API
 
