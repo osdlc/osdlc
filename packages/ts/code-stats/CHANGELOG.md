@@ -1,5 +1,14 @@
 # @osdlc/code-stats
 
+## 0.3.6
+
+### Patch Changes
+
+- Updated dependencies [176da96]
+- Updated dependencies [60fdac3]
+- Updated dependencies [725a2fe]
+  - @osdlc/typed-gh@0.22.0
+
 ## 0.3.5
 
 ### Patch Changes
