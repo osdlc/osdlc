@@ -341,6 +341,37 @@ function sh(
   });
 }
 
+/**
+ * Print why a vitest run failed. The JSON reporter writes failures only to its
+ * report file, so without this a failed run shows nothing but its exit code.
+ */
+function reportVitestFailure(name: string, out: string): void {
+  if (!existsSync(out)) {
+    console.error(`perf gate: ${name}: vitest wrote no report`);
+    return;
+  }
+  const report = JSON.parse(readFileSync(out, "utf8")) as {
+    success?: boolean;
+    numFailedTests?: number;
+    numFailedTestSuites?: number;
+    testResults?: {
+      name?: string;
+      status?: string;
+      message?: string;
+      assertionResults?: { fullName?: string; status?: string; failureMessages?: string[] }[];
+    }[];
+  };
+  console.error(
+    `perf gate: ${name}: vitest failed (success ${report.success}, ${report.numFailedTests ?? 0} failed tests, ${report.numFailedTestSuites ?? 0} failed files)`,
+  );
+  for (const file of report.testResults ?? []) {
+    if (file.status === "failed" && file.message) console.error(`  ${file.name}: ${file.message}`);
+    for (const t of file.assertionResults ?? [])
+      if (t.status === "failed")
+        console.error(`  ${t.fullName}: ${(t.failureMessages ?? []).join("\n    ")}`);
+  }
+}
+
 /** Build what a package's benchmarks import, on one side. */
 function build(root: string, p: BenchPackage): void {
   if (p.lang === "ts")
@@ -371,19 +402,24 @@ function runPackage(
       scratch,
       `${p.name}-${Math.random().toString(36).slice(2)}.json`,
     );
-    sh(
-      "pnpm",
-      [
-        "exec",
-        "vitest",
-        "bench",
-        "--run",
-        "--reporter=json",
-        `--outputFile=${out}`,
-        ...(filter ? ["-t", filter] : []),
-      ],
-      join(root, "packages/ts", p.name),
-    );
+    try {
+      sh(
+        "pnpm",
+        [
+          "exec",
+          "vitest",
+          "bench",
+          "--run",
+          "--reporter=json",
+          `--outputFile=${out}`,
+          ...(filter ? ["-t", filter] : []),
+        ],
+        join(root, "packages/ts", p.name),
+      );
+    } catch (err) {
+      reportVitestFailure(p.name, out);
+      throw err;
+    }
     return parseVitest(p.name, JSON.parse(readFileSync(out, "utf8")));
   }
   const rustRoot = join(root, "packages/rust");
