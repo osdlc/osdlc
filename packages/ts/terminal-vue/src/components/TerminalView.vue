@@ -122,26 +122,55 @@ async function attach(sessionId: string) {
 
 onMounted(async () => {
   const el = host.value!
-  const v = await createTerminalView(el, {
+  // What the view is created with; props may change while xterm loads.
+  const initial = {
+    visible: props.visible,
     fontSize: props.fontSize,
-    ...(props.fontFamily ? { fontFamily: props.fontFamily } : {}),
+    fontFamily: props.fontFamily,
     scrollback: props.scrollback,
     cursorBlink: props.cursorBlink,
     macOptionIsMeta: props.macOptionIsMeta,
     linkActivation: props.linkActivation,
-    ...(props.keyHandler ? { keyHandler: props.keyHandler } : {}),
     gpu: props.gpu,
-    hidden: !props.visible,
-    theme: readTerminalTheme(el),
-    events: {
-      title: (t) => emit('title', t),
-      cwd: (p) => emit('cwd', p),
-      exited: (info) => emit('exit', info),
-    },
-    onMetrics: (m) => (metrics.value = m),
-  })
+  }
+  let v: TerminalViewHandle
+  try {
+    v = await createTerminalView(el, {
+      fontSize: props.fontSize,
+      ...(props.fontFamily ? { fontFamily: props.fontFamily } : {}),
+      scrollback: props.scrollback,
+      cursorBlink: props.cursorBlink,
+      macOptionIsMeta: props.macOptionIsMeta,
+      linkActivation: props.linkActivation,
+      ...(props.keyHandler ? { keyHandler: props.keyHandler } : {}),
+      gpu: props.gpu,
+      hidden: !props.visible,
+      theme: readTerminalTheme(el),
+      events: {
+        title: (t) => emit('title', t),
+        cwd: (p) => emit('cwd', p),
+        exited: (info) => emit('exit', info),
+      },
+      onMetrics: (m) => (metrics.value = m),
+    })
+  } catch (error) {
+    if (!unmounted) emit('error', error)
+    return
+  }
   // Unmounted while xterm was loading.
   if (unmounted) return v.dispose()
+  // Catch up with props that changed during the load.
+  if (props.visible !== initial.visible) v.setVisible(props.visible)
+  if (props.fontSize !== initial.fontSize) v.setOption('fontSize', props.fontSize)
+  if (props.fontFamily !== initial.fontFamily)
+    v.setOption('fontFamily', props.fontFamily || DEFAULT_FONT_FAMILY)
+  if (props.scrollback !== initial.scrollback) v.setOption('scrollback', props.scrollback)
+  if (props.cursorBlink !== initial.cursorBlink) v.setOption('cursorBlink', props.cursorBlink)
+  if (props.macOptionIsMeta !== initial.macOptionIsMeta)
+    v.setOption('macOptionIsMeta', props.macOptionIsMeta)
+  if (props.linkActivation !== initial.linkActivation)
+    v.setOption('linkActivation', props.linkActivation)
+  if (props.gpu !== initial.gpu) v.setOption('gpu', props.gpu)
   view.value = v
   metrics.value = v.metrics()
   background.value = readTerminalTheme(el).background

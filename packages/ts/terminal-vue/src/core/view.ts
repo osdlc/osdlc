@@ -87,7 +87,11 @@ export function loadXtermDeps(): Promise<XtermDeps> {
       ClipboardAddon: named(clipboard).ClipboardAddon,
       ImageAddon: named(image).ImageAddon,
     }
-  })()
+  })().catch((error: unknown) => {
+    // A failed load is not cached: a later view tries again.
+    loaded = undefined
+    throw error
+  })
   return loaded
 }
 
