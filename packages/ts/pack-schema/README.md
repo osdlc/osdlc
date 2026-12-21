@@ -1,0 +1,368 @@
+# @osdlc/pack-schema
+
+The pack harness. A model of a project is a graph: nodes of some **kinds** (a task, a package, a
+principle), each a record of properties, joined by **relations**. A **pack** is a versioned bundle
+of YAML that declares kinds, the records and enums they are built from, and the relations between
+them. One pack can require another and add properties to its kinds. This package reads packs,
+resolves a set of them into one IR, validates values against it, and emits TypeScript types, JSON
+Schema, zod schemas, the pack as JSON and a [corpus-schema profile](#corpus-schema-profile). It
+holds no kinds of its own.
+
+A small pack:
+
+```yaml
+pack: notes
+version: 0.1.0
+requires: { base: ^0.1.0 } # Document, a record, comes from base
+enums:
+  NoteState: [open, closed]
+kinds:
+  note:
+    version: '1'
+    extends: Document # its title, created and tags come first
+    strict: true # no keys beyond those declared
+    props:
+      id: { type: string, pattern: '^N-[0-9]{4}$', required: true }
+      state: { enum: NoteState, default: open }
+      about: { list: { ref: [note, package] }, default: [] } # an edge: notes.note.about
+      closed_on: { type: string, format: date }
+    rules: [{ requiredWhen: { prop: closed_on, where: { state: closed } } }]
+    document: { type: note, links: wikilink } # kept as markdown: type: note, refs as [[N-0001]]
+```
+
+| Term             | Means                                                                                                                                                                   |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| pack             | A versioned bundle of declarations: `pack.yaml` and the files it includes. Its id prefixes every name it declares: `base.Document`.                                     |
+| kind             | A node type of the graph: a record whose values the graph holds.                                                                                                        |
+| record           | A named set of properties, with rules, that kinds and other records extend or use as a property's type.                                                                 |
+| alias            | A named property spec (`IsoDate: { type: string, pattern: … }`), used as a type.                                                                                        |
+| enum             | A named list of string values.                                                                                                                                          |
+| ref              | A property whose value is the id of a node of given kinds (`ref: note`), or of any kind with an id (`ref: '*'`).                                                        |
+| relation         | An edge between kinds. A ref implies one; the `relations` block declares one not stored as a property.                                                                  |
+| augment          | Properties one pack adds to another pack's kind or record, keyed `<pack>.<prop>`.                                                                                       |
+| rule             | A check across properties: `requiredWhen`, `allowedWhen`, `forbiddenWhen`, `matchesWhen`, `contains`.                                                                   |
+| document binding | A kind's `document` key: how a value is kept as a markdown file, frontmatter and body. It names the document type, its folder, the file of a record kept in a folder, how refs are written, and the body's sections. |
+
+## Use
+
+```ts
+import { compile, createValidator, emitJsonSchema, emitTypes, loadPack } from '@osdlc/pack-schema'
+import { emitZod } from '@osdlc/pack-schema/zod'
+
+const { packs, errors } = loadPack('packs/acme') // acme and every pack it requires
+const { ir } = compile(packs) // errors are values: { file, path, message }
+const validate = createValidator(ir)
+validate('team', { id: 'team-core', title: 'Core', created: '2026-11-07' })
+// { ok: true, value: { ...with defaults }, issues: [] }
+emitTypes(ir, 'acme') // types.ts source
+emitJsonSchema(ir, 'acme.team') // JSON Schema 2020-12
+emitZod(ir, 'acme.team') // a z.ZodObject
+emitCorpusProfile(ir, 'acme') // { 'acme.corpus-schema.md': …, 'teams/teams.schema.json': …, … }
+```
+
+```sh
+pack-schema build packs/acme             # write packs/acme/generated/
+pack-schema check packs/acme             # report drift, write nothing; exit 1 when out of date
+pack-schema build packs/acme --pack base=packs/base   # where a required pack is
+pack-schema corpus packs/acme --out profile            # write its corpus-schema profile
+pack-schema corpus packs/acme --out profile --check    # report drift; exit 1 when out of date
+```
+
+## Pack format
+
+`pack.yaml` at the root of the pack directory. `tests/fixtures/base/pack.yaml` uses every key;
+`tests/fixtures/intent/pack.yaml` ports sdlc's principle and standard.
+
+| Key           | Holds                                                                                |
+| ------------- | ------------------------------------------------------------------------------------ |
+| `pack`        | the id: lowercase letters, digits, `-`                                               |
+| `version`     | semver                                                                               |
+| `description` | one line                                                                             |
+| `requires`    | other packs by id, each a semver range: `{ base: ^0.1.0 }`                           |
+| `include`     | globs of more files, relative to the pack; each holds the six keys below, merged in |
+| `records`     | named records: `props`, `extends`, `strict`, `rules`, `description`                  |
+| `aliases`     | named property specs                                                                 |
+| `enums`       | named value lists: `[a, b]` or `[{ value, description, meta }]`                      |
+| `kinds`       | the node types: records, plus the keys in [Kinds](#kinds)                            |
+| `relations`   | edges between kinds not stored as a property                                         |
+| `augment`     | properties added to another pack's kind or record                                    |
+
+Records and aliases share one namespace: a spec's `type` names either.
+
+### Property spec
+
+One shape for every property, list item and map value: exactly one form, then constraints.
+
+| Form    | Value                                                                                                 |
+| ------- | ----------------------------------------------------------------------------------------------------- |
+| `type`  | a built-in (`string`, `integer`, `number`, `boolean`), a record or an alias                           |
+| `enum`  | an enum's name, or an inline list                                                                     |
+| `const` | one scalar                                                                                            |
+| `list`  | the item spec                                                                                         |
+| `map`   | the value spec; keys are strings                                                                      |
+| `ref`   | a kind, a list of kinds, or `'*'` for any kind; the value is an id (see [Refs](#refs-and-relations)) |
+
+| Key                      | Applies to      | Means                                                             |
+| ------------------------ | --------------- | ----------------------------------------------------------------- |
+| `pattern`                | string          | an ECMAScript regex the value must match                          |
+| `minLength`, `maxLength` | string          | length in code points                                             |
+| `format`                 | string          | `date` or `date-time` (RFC 3339), `uri` (RFC 3986, with a scheme) |
+| `minimum`, `maximum`     | integer, number | inclusive bounds                                                  |
+| `minItems`, `maxItems`   | list            | length                                                            |
+| `unique`                 | list            | no two items equal                                                |
+| `relation`, `inverse`    | ref             | the relation the ref stores, and its name read backwards          |
+| `nullable`               | any             | `null` is a value too                                             |
+| `description`            | any             | carried into JSDoc, JSON Schema and zod                           |
+| `required`               | a property      | must be present, unless it has a default                          |
+| `default`                | a property      | filled in when absent; checked at compile                         |
+
+Dates are not built-ins: declare `IsoDate: { type: string, pattern: ... }` or use `format`.
+
+### Records
+
+| Key           | Means                                                             |
+| ------------- | ----------------------------------------------------------------- |
+| `props`       | named properties, in order                                        |
+| `extends`     | records mixed in first, in order                                  |
+| `strict`      | no properties beyond those declared (but see [Augment](#augment)) |
+| `rules`       | cross-field rules, below                                          |
+| `description` | one line                                                          |
+
+A record inherits everything from the records it extends: their props, in order, then its own; their
+rules, then its own; and `strict`, true when any base is strict. What it declares wins: a prop of
+the same name replaces the inherited one in place, keeping key order, and `strict` set on the record
+overrides what it inherits.
+
+### Kinds
+
+A kind takes every key of a record, and:
+
+| Key        | Means                                                                 |
+| ---------- | --------------------------------------------------------------------- |
+| `version`  | the version of the kind's shape, any string; a document may record it |
+| `meta`     | free-form; carried into the IR untouched                              |
+| `document` | the document binding, below                                           |
+
+The key is `document` because it binds the kind to one store, markdown files; another store would
+get a key of its own.
+
+| `document.` | Means                                                                                                                                                                                                                                                                                      |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `type`      | the value of the document's `type` key. Compile adds `type: { const: <type>, required: true }` as the first prop, with the description of a `type` the kind inherits. A kind may declare `type` itself, to make it optional, only as that const. A reader maps document type to kind by it |
+| `folder`    | the folder a corpus keeps these documents in: the type folder of the [corpus-schema profile](#corpus-schema-profile). Lowercase letters, digits, `-` and `_`. Default `type` |
+| `recordFile` | the file that holds a record kept in a folder of its own, such as `README.md` for `D-0001-a-slug/README.md`: corpus-schema's `x-record-file`. A file name ending `.md`, `.yaml` or `.json`. Unset, a record folder's file is named after the folder |
+| `links`     | how a ref is written: `id` (the default), the bare id, or `wikilink`, `[[<id>]]` or `[[<id>-<slug>]]`                                                                                                                                                                                      |
+| `body`      | `order` (`strict`: sections in declared order, or `none`), `allowUnknown` (whether other sections may appear) and `sections` (a name, or `{ name, optional, aliases }`). Carried, not checked                                                                                              |
+
+### Refs and relations
+
+A ref names its target kinds. In the model its value is an id; the document binding says how a
+markdown file writes it, and `src/wikilink.ts` holds everything about the `wikilink` form. The id
+alternates the target kinds' `id` patterns, or admits any id for `'*'` or a target that declares
+none. A kind a ref targets must give its `id` pattern as `^…$` with no other top-level `^`, `$` or
+`|` (`^(?:A|B)-\d+$`, not `^A-\d+$|^B-\d+$`). A ref takes no string constraints: its pattern is
+built.
+
+Every ref a kind holds, itself or as list items or map values, through aliases, implies a relation
+in `ir.relations`. It is named `<kind>.<prop>` (`base.note.about`), or `<pack>.<relation>` when the
+ref gives `relation:`; every kind that inherits that ref then shares the one relation. `inverse:`
+names it read from the target. Such a relation has `via`, the prop that stores it. Refs inside a
+record a prop holds (a list of `Source` records, say) imply none.
+
+One field per meaning. A field may point at several kinds when the meaning is the same for all of
+them: `depends_on` is "this can't start until that is finished", whether that is a task, a decision
+or a milestone. A different meaning gets its own field, because each field is one edge type with
+one inverse. `related` is the untyped "see also". What "finished" means for each target kind (a
+task closed done, a decision accepted, a milestone closed done) is for a checker over the graph,
+not the pack.
+
+Store an edge as a ref when the holder owns it and a document writes it, as `parent:` or
+`depends_on:` are. Declare it under `relations` when no document holds it, or when it carries its
+own properties:
+
+| Key                   | Means                             |
+| --------------------- | --------------------------------- |
+| `from`, `to`          | a kind, a list of kinds, or `'*'` |
+| `inverse`             | the name read from `to` to `from` |
+| `props`               | edge properties                   |
+| `description`, `meta` | as on a kind                      |
+
+Two refs naming one relation the `relations` block does not declare must store it in a prop of
+one name with the same targets and inverse. A ref may also name a declared relation, to store it
+and give it a description and `meta`: the holder must be in its `from` and the targets in its
+`to` (`'*'` admits any), the relation may have no `props`, and the ref gives no `inverse`. Each
+holder's ref may name its own targets, but all must use one prop name, which the relation's `via`
+records; each kind a specific `from` lists must hold it. A containment tree is one:
+`parent: { ref: [package, repo], relation: contained_by }` on each kind that can be contained,
+against `contained_by: { from: '*', to: '*', inverse: contains }`. A pack that requires that one
+joins its tree the same way, naming the relation qualified: `relation: system.contained_by`. A bare
+`contained_by` there is an error, not a second tree.
+
+### Augment
+
+`augment` adds properties to another pack's kind or record, one entry per target. Each is keyed
+`<pack>.<prop>` in the IR and in documents: acme's `owner` on `base.Document` is `acme.owner`. A
+declared prop's name has no `.`, so an augment never meets one, and adding to a record reaches every
+kind that extends it, in the record's place.
+
+A strict record admits a key `<pack>.<prop>` when `<pack>` is not loaded, and passes it through
+unchecked: it belongs to an augment this reader does not have. Every other undeclared key is an
+error, including one prefixed with a loaded pack, whose augments are known. So a file another pack
+has augmented still loads in a reader without that pack, and a strict kind stays strict for every
+pack the reader has.
+
+### Rules
+
+Each rule names one property. `where` maps properties to a value or a list of values (any of them);
+all must hold. `allowedWhen`, `forbiddenWhen` and `matchesWhen` test whether a property is present,
+so they may not name one with a default; a `matchesWhen` spec must be the same shape of value as the
+property it narrows.
+
+| Rule            | Keys                                           | Fails when                                                                    |
+| --------------- | ---------------------------------------------- | ----------------------------------------------------------------------------- |
+| `requiredWhen`  | `prop`, `where`, `message`                     | `where` holds and `prop` is absent                                            |
+| `allowedWhen`   | `prop`, `where`, `message`                     | `prop` is present and `where` does not hold                                   |
+| `forbiddenWhen` | `prop`, `where`, `message`                     | `prop` is present and `where` holds                                           |
+| `matchesWhen`   | `prop`, `where`, `spec`, `message`             | `prop` is present, `where` holds and the value fails `spec` (a property spec) |
+| `contains`      | `prop`, `pattern`, `min` (1), `max`, `message` | the list has fewer than `min` or more than `max` items matching `pattern`     |
+
+### Names
+
+Kinds and relations are `lower_snake`; records, aliases and enums are `PascalCase`. Within a pack,
+no two declarations may share a name in `types.ts`: a record, an alias, an enum, a kind's
+PascalCase, a relation's `<Name>Props`, or the `Kind`, `Kinds`, `Relation` and `Relations` it always
+declares. An unqualified name resolves in the declaring pack, then in the packs it requires
+directly; found in two of those, it is ambiguous. `base.Document` qualifies. Every name is qualified
+at load, so a later version of a required pack cannot change what a name means.
+
+## Outputs
+
+`pack-schema build <dir>` writes `<dir>/generated/`, which is committed:
+
+| File                        | Holds                                                                                                                                                                         |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pack.json`                 | the pack's own declarations, includes merged, shorthand expanded, names qualified (a `Pack`)                                                                                  |
+| `types.ts`                  | a type per kind, record, alias and enum; `Kind` and `Relation` unions; `Kinds` and `Relations` maps (of the declared relations no ref stores). Imports nothing: other packs' types are inline |
+| `schema/<kind>.schema.json` | JSON Schema 2020-12 for each kind, named types under `$defs`                                                                                                                  |
+| `packs.ts`                  | data only: `pack`, and `packs` (it and every pack it requires, imported from `@osdlc/pack-<id>/packs`)                                                                        |
+| `index.ts`                  | binds the pack: re-exports `pack` and `packs`, compiles `ir`, and makes a typed `validate` that resolves this pack's kind names first                                         |
+
+A type marks a property optional only when it is neither required nor defaulted: the types describe
+a value after `validate`.
+
+`pack.json` holds declarations, not the flattened IR, because the IR depends on which packs are
+loaded together: a kind's flattened props include what other packs augment, and its strict check
+admits keys of packs that are absent. An engine loads the `pack.json` of every pack a project names
+and calls `compile`, which is cheap.
+
+## corpus-schema profile
+
+`emitCorpusProfile(ir, pack, options)` writes a pack as a profile for
+[corpus-schema](https://github.com/osdlc/markdown/blob/main/packages/conformance/corpus-schema/SPEC.md),
+the spec for a folder of markdown records: a corpus that holds types and no records. The pack is the
+model; the document binding maps each kind to markdown; corpus-schema checks that store. So the
+profile carries only what corpus-schema can check, and the pack keeps the rest.
+
+| Pack                                    | Profile                                                                                           |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| a kind with `document.type`             | a type folder, `<folder>/<folder>.schema.json`; `<folder>` is `document.folder`, else `document.type` |
+| the kind's JSON Schema                  | the type's schema, without `default` or `description`                                             |
+| the kind's `id` pattern                 | `x-id-pattern`, as it is. corpus-schema takes the longest part of a file name it matches, ending before a `-`, as the id, so `<id>-<slug>.md` has the id `<id>` |
+| `document.recordFile`                   | `x-record-file`                                                                                   |
+| a ref, or a list of refs, through aliases | `x-ref` on the property or its `items`: the target's type, or a list of types for several; `x-ref-form` is `document.links` (`id` or `wikilink`). The pattern stays beside it |
+| a ref to a kind of a required pack      | `x-ref: <pack>/<folder>`                                                                          |
+| `requires`                              | `extends` in the root file: `<pack>: '@osdlc/corpus-profile-<pack>'` (`parent` names another package) |
+| `strict`                                | `additionalProperties: false`, with another pack's `<pack>.<prop>` keys still allowed            |
+| rules                                   | as the pack's JSON Schema holds them: `if`/`then`, and `contains` for a `contains` rule          |
+
+Not carried: defaults, relations and inverses, augments as such (their props are in the flattened
+kind), rules past what JSON Schema holds, and body sections. corpus-schema places `x-ref` only on a
+top-level property and its `items`, and names types, so a ref in a map value, in a record a prop
+holds, in a rule's spec, to `'*'`, or to a kind with no document binding keeps its pattern and has
+no `x-ref`. The profile is for corpus-schema 0.3, as specified on
+[osdlc/markdown#12](https://github.com/osdlc/markdown/pull/12).
+
+| Option  | Means                                                                                       |
+| ------- | ------------------------------------------------------------------------------------------- |
+| `inline` | hold the types of every pack the pack requires, at any depth, in place of `extends`        |
+| `links` | how refs are written, in place of each kind's `document.links`                              |
+| `parent` | the package name of a required pack's profile                                              |
+
+`pack-schema corpus <dir> --out <dir>` writes the profile. It owns the folder and removes files it
+did not write. `--check` writes nothing and exits 1 when the folder is out of date. `--inline`
+and `--links` are the options above.
+
+## A pack package
+
+A pack ships as `@osdlc/pack-<id>`, its `generated/` exported by subpath, so a consumer that wants
+only the types loads no code. `tests/fixtures/acme/package.json` is the example.
+
+| Export        | File                             | Holds                                                                         |
+| ------------- | -------------------------------- | ----------------------------------------------------------------------------- |
+| `./types`     | `generated/types.ts`             | types; no runtime code                                                        |
+| `./schema/*`  | `generated/schema/*.schema.json` | JSON Schema                                                                   |
+| `./pack.json` | `generated/pack.json`            | the declarations, for a reader in any language                                |
+| `./packs`     | `generated/packs.ts`             | the declarations of it and every pack it requires, as data; compiles nothing |
+| `./validate`  | `generated/index.ts`             | `ir`, those packs compiled, and `validate`, bound to this pack's kind names   |
+
+Import `./packs` to compile a pack with others (`compile([...a.packs, ...b.packs])`), and
+`./validate` to check values of one pack with what it requires.
+
+`loadPack` finds a required pack through `paths` (an id-to-directory map; the CLI's `--pack`), then
+by Node resolution of `@osdlc/pack-<id>/pack.json` from the requiring pack. How it was found does
+not change the output: a generated `packs.ts` always imports a required pack as
+`@osdlc/pack-<id>/packs`, which the package manager, or tsconfig `paths` in development, resolves.
+
+## Validation
+
+`createValidator(ir, { pack })` makes `validate`; a kind is named qualified or by its local name,
+which resolves in `pack` first, else in the one pack that declares it. `validate(kind, value)`
+returns `{ ok, value, issues }`. `value` is a copy with defaults filled in, declared properties
+first in declared order. Each issue is `{ path, message, rule }`: `path` is a JSON pointer, `rule`
+the constraint that failed (`required`, `pattern`, `contains`, … or `kind` for an unknown kind).
+
+The emitted JSON Schema accepts the same values (`tests/cases.ts` runs every case through both, the
+schema through ajv), with one difference: rules there see the value as written, while the
+validator's rules see it after defaults. A property with a default is never in the schema's
+`required`.
+
+`evaluateRule(rule, value, test)` is the one evaluation of a rule; the validator and the zod emitter
+call it and differ only in their wording (`ruleMessage` is the validator's) and in how `test` checks
+a `matchesWhen` spec.
+
+## zod
+
+`emitZod(ir, name, options)` from `@osdlc/pack-schema/zod` builds a `z.ZodObject` for a kind, or a
+record by qualified name. By default it reads values as the validator does (`tests/zod.test.ts` runs
+every case through both): patterns with the `u` flag, a non-strict record that keeps undeclared keys
+(`z.looseObject`), rules checked even when a prop fails, and a constraint zod has no method for (on
+a nullable alias, an enum, a `types` overlay) kept as a refinement. A strict record is a `z.object`
+with a check for undeclared keys that passes another pack's (see [Augment](#augment)), or with
+`foreign: 'reject'` a `z.strictObject`. zod reads `date-time` as `datetime({ offset: true })` beside
+the prop's pattern, and `uri` as `url()` (WHATWG).
+
+`zodNative: true` gives zod's own semantics instead, as a consumer that predates the harness reads:
+patterns without `u` (zod quotes them in its messages), `datetime` in place of a `date-time`
+pattern, `z.object` stripping undeclared keys, rules skipped once a prop fails to parse, and
+constraints zod has no method for dropped. sdlc passes it.
+
+| Option     | Means                                                                                                                                                                                            |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `links`    | how refs are written; default the kind's `document.links`, `id` for a record                                                                                                                     |
+| `capture`  | spell ref patterns with capture groups, `(A\|B)` and `(-slug)?`, for messages that quote them                                                                                                    |
+| `types`    | schemas in place of named types, by qualified name                                                                                                                                               |
+| `props`    | per prop: a function given the built base schema, whose result still takes the pack's `default`, `optional` and `description`; or `{ schema }`, given the whole built schema, to replace it as is |
+| `rules`    | checks in place of the built ones, keyed `<rule>:<prop>`; each must name exactly one rule                                                                                                        |
+| `messages` | per rule, a failure in the consumer's words, given the failure, the value and a `pattern(spec)` helper; and `unique(prop)`. A rule's own `message` wins                                          |
+| `foreign`  | `ignore` (the default) or `reject` another pack's keys in a strict record                                                                                                                        |
+| `zodNative` | zod's own semantics, above                                                                                                                                                                      |
+
+## Not yet
+
+| Gap                                                                                   | Why it waits                                                                       |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `where` rules over defaulted props: the validator sees defaults, JSON Schema does not | a known trap, documented above; revisited with model checking                      |
+| `types.ts` writes required packs' types inline                                        | revisited when the engine passes values across packs                               |
+| Exports point at `.ts`, which Node will not strip under `node_modules`                | a publish step (build to JS, export conditions) comes before the first npm release |
+
+Also not here: pack packages themselves, markdown body checks, migrations, ops and the engine.

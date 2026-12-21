@@ -1,0 +1,12 @@
+type: principle
+schema_version: '2'
+id: P-0001
+state: open/published
+title: Prefer a plain check over a judgement call when one will do
+created: 2026-01-10
+related: []
+tags:
+  - core
+  - automation
+  - principle/technical
+need_human_review: true
