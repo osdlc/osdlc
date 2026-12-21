@@ -29,7 +29,7 @@ npm install @osdlc/markdown-editor @codemirror/state @codemirror/view @codemirro
 `@codemirror/state`, `@codemirror/view`, `@codemirror/language` and `@lezer/common` are peer
 dependencies, so the app and the editor share one copy of each (two copies break `instanceof`
 checks inside CodeMirror). Add `vue` (`^3.5`) to use the `/vue` entry. `katex` and `mermaid` are
-optional peers that `@osdlc/markdown-render` also declares and loads for this package; install them to render math and diagrams. They are listed here so a package manager resolves one copy for the app.
+optional peers that `@osdlc/markdown-render` also declares and loads for this package. Install them to render math and diagrams. They are listed here so a package manager resolves one copy for the app.
 
 Node `>=22`. This is a browser editor, and Node is for headless use: building an `EditorState`
 and calling commands and tree helpers works without a DOM. The test suite runs on Linux, macOS
@@ -59,20 +59,18 @@ markdown parser in this package, and there must not be one. The only regexes tou
 are small cursor-context matches for autocomplete triggers and classification inside node slices the
 tree already found.
 
-**Swap writer** (the rule behind the byte-for-byte round trip): every command edits by replacing exact ranges the tree
-identified. Bytes outside a command's changed ranges are untouched — no
-re-serialization, no normalization. A matrix test dispatches every catalogue
-command across the corpus fixtures and asserts byte identity outside
-`tr.changes`.
+**Swap writer** (the rule behind the byte-for-byte round trip): every command edits by replacing
+exact ranges that the tree identified. Bytes outside the changed ranges of a command are untouched,
+with no re-serialization and no normalization. A matrix test dispatches every catalogue command
+across the corpus fixtures and asserts byte identity outside `tr.changes`.
 
-**Table padding** is the one exception, and it is off by default. With the
-`tablePadding` option on, a table the user edited is passed through
-`padTable` from `@osdlc/gfm-table` in the transaction that moves the cursor
-off its lines. The rewrite stays inside the table's lines: each row keeps its
-container prefix (`> `, a list indent), and only spaces, dashes and the outer
-pipes change. A table whose rows do not share one container prefix, such as
-a quoted table with a lazy row at column 0, is left unpadded. With the
-option off, edits splice only the bytes they write.
+**Table padding** is the one exception, and it is off by default. With the `tablePadding` option on,
+a table that the user edited is passed through `padTable` from `@osdlc/gfm-table`. This happens in
+the transaction that moves the cursor off its lines. The rewrite stays inside the table's lines:
+each row keeps its container prefix (`> `, a list indent), and only spaces, dashes and the outer
+pipes change. A table whose rows do not share one container prefix is left unpadded. An example is
+a quoted table with a lazy row at column 0. With the option off, edits splice only the bytes they
+write.
 
 ## The live-preview mechanic
 
@@ -174,14 +172,12 @@ const {
 })
 ```
 
-Two-way sync: user edits write `doc`; external `doc` writes replace the
-content only when the text differs, so there is no update loop. Saves are
-not debounced here — that is the app store's concern. The editor mounts
-when the host element appears and is destroyed on scope dispose. The
-wrapper detects the line separator on create and again on each external
-write. The vue entry re-exports the types the chrome layer needs
-(`EditorView`, `Extension`, `EditorCommand`, `CommandState`,
-`EditorAnchors`, `MutableOptions`, …) so the chrome layer can type against them
+Two-way sync: user edits write `doc`. External `doc` writes replace the content only when the text
+differs, so there is no update loop. Saves are not debounced here, because that is the concern of
+the app store. The editor mounts when the host element appears and is destroyed on scope dispose.
+The wrapper detects the line separator on create and again on each external write. The vue entry
+re-exports the types that the chrome layer needs (`EditorView`, `Extension`, `EditorCommand`,
+`CommandState`, `EditorAnchors`, `MutableOptions`, …), so the chrome layer can type against them
 without importing `@codemirror/*` itself.
 
 ## Plugins
@@ -277,30 +273,30 @@ chord; the mode chord belongs to the hosting chrome.
 
 ### Keybindings
 
-Chords live on the commands (`keybinding: 'mod+shift+k'`, app-frame
-spelling, such as `mod+b`). `toCodeMirrorKey` converts to CodeMirror spelling
-(`'Mod-Shift-k'`); `keymapFromCommands` derives the editor keymap from the
-catalogue. The structural keymap (Enter continues lists/tasks/quotes,
-Backspace deletes markup-aware and takes an empty list item's marker off
-whole, Tab/Shift-Tab indent list items) installs
-unconditionally — those are editing mechanics, not commands.
-`markdownKeymap` remains exported as a standalone convenience for hosts
-assembling their own stack; `markdownEditorExtensions` does not use it.
+Chords live on the commands (`keybinding: 'mod+shift+k'`, in app-frame spelling, such as
+`mod+b`). `toCodeMirrorKey` converts a chord to CodeMirror spelling (`'Mod-Shift-k'`).
+`keymapFromCommands` derives the editor keymap from the catalogue.
 
-`mod+shift+k` rather than `mod+k` is deliberate: hosts commonly claim
-`mod+k` for a palette or quick switcher, and an editor that takes it
-shadows the host's chord whenever a note has focus.
+The structural keymap installs unconditionally, because it holds editing mechanics, not commands:
+
+- Enter continues lists, tasks and quotes.
+- Backspace deletes markup-aware and takes an empty list item's marker off whole.
+- Tab/Shift-Tab indent list items.
+
+`markdownKeymap` remains exported as a standalone convenience for hosts that assemble their own
+stack. `markdownEditorExtensions` does not use it.
+
+`mod+shift+k` rather than `mod+k` is deliberate. Hosts commonly claim `mod+k` for a palette or a
+quick switcher. An editor that takes it shadows the host's chord whenever a note has focus.
 
 ### Clicks
 
-In live mode, a plain click on a wikilink or tag whose line is not being
-edited calls `onOpenLink` (`newTab` = mod/ctrl held); mod+click opens from
-anywhere. Clicks on a line you are editing position the cursor normally.
-Targets are recovered from the syntax tree at the clicked position, never
-from DOM text. Tag clicks synthesize
-`{ kind: 'external', path: '#<tag>', display: '#<tag>' }`, since
-`onOpenLink` is the single open callback. Host plugin click handlers fire
-whether or not `onOpenLink` is set.
+In live mode, a plain click on a wikilink or tag calls `onOpenLink` if its line is not being
+edited (`newTab` = mod/ctrl held). A mod+click opens from anywhere. A click on a line you are
+editing positions the cursor normally. The editor recovers targets from the syntax tree at the
+clicked position, never from DOM text. A tag click synthesizes
+`{ kind: 'external', path: '#<tag>', display: '#<tag>' }`, because `onOpenLink` is the single open
+callback. Host plugin click handlers fire whether or not `onOpenLink` is set.
 
 ## Autocomplete
 
@@ -353,19 +349,18 @@ next push; `clearNoteFindings` drops them.
 
 ## Widgets
 
-**Tables.** An inactive `Table` renders as a real table widget. With
-`tableEditing: 'source'`, putting the cursor inside shows the source with
-`cm-table-line` marks and clicking a rendered cell moves the cursor to that
-cell's source position. The default `'cell'` mode keeps the table rendered
-(see below). A row with
-fewer cells than the header shows padding cells; clicking one first appends
-the row's missing empty cells, in the row's own pipe and padding style, as
-one undo step. Inside a
-table, Tab/Shift-Tab move between cells, Enter moves down a row, and
-Mod-Enter inserts a row below; every binding declines outside a table. All
-geometry comes from the Lezer table nodes; edits rewrite only the table's
-own lines. A row added to a table in a blockquote, callout or list item
-repeats the container prefix (`> `, the indent) of the line it goes next to.
+**Tables.** An inactive `Table` renders as a real table widget. With `tableEditing: 'source'`, a
+cursor inside the table shows the source with `cm-table-line` marks. A click on a rendered cell
+moves the cursor to that cell's source position. The default `'cell'` mode keeps the table
+rendered (see below).
+
+A row with fewer cells than the header shows padding cells. A click on one first appends the row's
+missing empty cells, in the row's own pipe and padding style, as one undo step.
+
+Inside a table, Tab/Shift-Tab move between cells, Enter moves down a row, and Mod-Enter inserts a
+row below. Every binding declines outside a table. All geometry comes from the Lezer table nodes,
+and edits rewrite only the table's own lines. A row added to a table in a blockquote, callout or
+list item repeats the container prefix (`> `, the indent) of the line it goes next to.
 
 With `core.math` enabled, `$…$` in a cell renders with KaTeX; the cell shows
 the raw LaTeX until KaTeX loads. A `\|` inside such math is a literal `|`, as
@@ -388,30 +383,31 @@ so it never covers the next line), and are absent in read-only or non-editable e
 reserved padding. Style them through `.cm-table-add`, `.cm-table-add-column` and
 `.cm-table-add-row`; colors use the `--markdown-chrome-*` tokens.
 
-`tableEditing: 'cell'` (option or `setOptions`; the default, with
-`'source'` as the alternative) keeps an active table rendered. Clicking a cell mounts one
-nested `EditorView` in it holding the cell's text, with the markdown
-language and the inline live-preview marks (the cell's single line always
-holds the cursor, so hides stay off). Each inner change is dispatched to
-the outer document inside that cell's range, so bytes outside the cell are
-untouched; the range is mapped through every outer change and re-checked
-against the Lezer tree, and outer changes to it (undo, other edits) are
-pushed back into the cell. A keystroke in the cell renders nothing else:
-the other cells did not change, so the table is rendered again only when the
-cell closes or another edit reaches the table. Every outer transaction
-carrying a cell edit has the editor's own annotation (undo/redo
-run from a cell do not), as does every write to a cell range. See [the decision](decisions/table-cell-editing.md).
-An escaped pipe `\|` shows as `|`, and a typed
-`|` writes `\|`; a pipe typed after a trailing backslash also doubles that
-backslash (`\\\|`), so it never splits the cell. A cell text ending in an odd
-run of backslashes gets a space before a tight closing pipe (`|c\ |d|`), so
-the backslash never escapes that pipe; paste and typing over a range do the
-same. The outer selection
-mirrors the cell selection, so command states and anchors read it (anchor
-rects are measured in the cell). A read-only or non-editable view opens no
-cell editor, and one that becomes read-only closes its open cell; a drag
-still selects cells, and a range copies; cut copies without emptying, and
-delete, paste and typing change nothing.
+`tableEditing: 'cell'` (option or `setOptions`; the default, with `'source'` as the alternative)
+keeps an active table rendered. A click on a cell mounts one nested `EditorView` in it. The nested
+view holds the cell's text, with the markdown language and the inline live-preview marks. The
+cell's single line always holds the cursor, so hides stay off.
+
+Each inner change is dispatched to the outer document inside that cell's range, so bytes outside the
+cell are untouched. The range is mapped through every outer change and re-checked against the Lezer
+tree. Outer changes to it (undo, other edits) are pushed back into the cell. A keystroke in the cell
+renders nothing else: the other cells did not change, so the table is rendered again only when the
+cell closes or another edit reaches the table. Every outer transaction that carries a cell edit has
+the editor's own annotation (undo/redo run from a cell do not), as does every write to a cell
+range. See [the decision](decisions/table-cell-editing.md).
+
+An escaped pipe `\|` shows as `|`, and a typed `|` writes `\|`. A pipe typed after a trailing
+backslash also doubles that backslash (`\\\|`), so it never splits the cell. If a cell text ends in
+an odd run of backslashes, it gets a space before a tight closing pipe (`|c\ |d|`), so the
+backslash never escapes that pipe. Paste and typing over a range do the same.
+
+The outer selection mirrors the cell selection, so command states and anchors read it (anchor rects
+are measured in the cell). A read-only or non-editable view opens no cell editor, and a view that
+becomes read-only closes its open cell. In such a view:
+
+- A drag still selects cells, and a range copies.
+- Cut copies without emptying.
+- Delete, paste and typing change nothing.
 
 Keys in a cell route by scope:
 
@@ -426,22 +422,20 @@ Keys in a cell route by scope:
 | Chords of `scope: 'inline'` commands | the cell (`mod+b` wraps the cell selection) |
 | Every other outer binding (save, find, undo/redo, host plugin chords) | forwarded to the outer view, derived from its `keymap` facet |
 
-Leaving the table at the start or end of the document adds a line break to
-land on. The landing line is the blank line under the table, and GFM ends a
-table only at a blank line, so a pipe-less text line directly under the last
-row is a row. In live mode, text inserted on that empty or whitespace-only
-line (typing, paste, completion, drop) therefore gets a line break at the
-line start, which keeps a blank line between the table and the new
-paragraph. When a paragraph follows that line, a line break also goes at its
-end, so the two stay apart. Text starting with `|` is left alone, as is a
-table showing its source. IME composition is left alone too: text composed
-directly on that line joins the table as a row.
+Leaving the table at the start or end of the document adds a line break to land on. The landing
+line is the blank line under the table. GFM ends a table only at a blank line, so a text line
+without a pipe directly under the last row is a row.
 
-Keydown always bubbles to host chrome. While a cell is open,
-`'block'` commands report disabled. A cell is always in vim insert mode;
-leaving it by key puts the outer view in normal mode. There is no completion in
-a cell, find does not highlight inside rendered tables, and pasting or
-dropping files does not attach them.
+In live mode, text inserted on that empty or whitespace-only line (typing, paste, completion, drop)
+gets a line break at the line start. This keeps a blank line between the table and the new
+paragraph. When a paragraph follows that line, a line break also goes at its end, so the two stay
+apart. Text that starts with `|` is left alone, as is a table that shows its source. IME composition
+is left alone too: text composed directly on that line joins the table as a row.
+
+Keydown always bubbles to host chrome. While a cell is open, `'block'` commands report disabled. A
+cell is always in vim insert mode, and leaving it by key puts the outer view in normal mode. A cell
+has no completion. Find does not highlight inside rendered tables. Pasting or dropping files does
+not attach them.
 
 **Cell ranges** (both `tableEditing` modes). Dragging from one
 rendered cell into another selects the rectangle between them; a drag that
@@ -465,17 +459,20 @@ breaks as spaces) and `text/html` as a `<table>` of the shown text, each
 cell also carrying its markdown in `data-markdown-cell`. Cut copies, then
 empties the cells.
 
-Paste with a cell editor open or a range set reads the clipboard as a grid:
-an HTML `<table>` with no other text beside it (parsed with `DOMParser`,
-text only, never inserted into the page), else TSV (the same tab count on
-every line, and some line with two non-empty cells), else markdown table
-rows parsed by the Lezer markdown parser (a whole table, or rows that each
-start with a pipe). Tab-indented code and a shell pipeline stay text. The grid fills from the open
-cell or the range's top-left; a one-cell clipboard fills every cell of a
-larger range. When it overflows, the table grows through the row and column
-splices. The paste is one transaction and one undo step (`input.paste`), and the pasted block becomes the range. A plain paste in a
-cell editor stays a text paste, and a tabular paste outside a table is
-ordinary text.
+Paste with a cell editor open or a range set reads the clipboard as a grid. It tries three formats
+in this order:
+
+1. An HTML `<table>` with no other text beside it. It is parsed with `DOMParser`, as text only, and
+   is never inserted into the page.
+2. TSV: the same tab count on every line, and some line with two non-empty cells.
+3. Markdown table rows, parsed by the Lezer markdown parser: a whole table, or rows that each start
+   with a pipe.
+
+Tab-indented code and a shell pipeline stay text. The grid fills from the open cell or the top-left
+cell of the range. A one-cell clipboard fills every cell of a larger range. When the grid overflows,
+the table grows through the row and column splices. The paste is one transaction and one undo step
+(`input.paste`), and the pasted block becomes the range. A plain paste in a cell editor stays a text
+paste, and a tabular paste outside a table is ordinary text.
 
 **Math.** `mathSyntax` (a `MarkdownConfig` beside `markdownSyntax`) parses
 `$inline$` and `$$display$$`; KaTeX renders them. A display block that
@@ -509,9 +506,9 @@ batch stacks one embed per line. On reject the marker disappears.
 chrome's file-picker path. Without `saveAttachment`, paste/drop falls
 through to CodeMirror's defaults.
 
-Async widget renders coalesce through `requestRedraw(view)` behind bounded LRU caches (the
-rendered-table cache is also capped at 4 million characters); hosts can call `requestRedraw`
-themselves after invalidating external state the widgets read.
+Async widget renders coalesce through `requestRedraw(view)`, behind bounded LRU caches. The
+rendered-table cache is also capped at 4 million characters. A host can call `requestRedraw` after
+it invalidates external state that the widgets read.
 
 ## Large documents
 

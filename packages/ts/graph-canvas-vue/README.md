@@ -7,7 +7,7 @@ between 2D and 3D keeps every node where it was.
 
 It also ships a small palette: eight categorical colours, a neutral for the
 rest, a recency ramp, and the canvas ground, ink and link colours. The palette
-reads CSS custom properties from your page and falls back to literals that
+reads CSS custom properties from your page. It falls back to literals that
 were checked for contrast, so it works with no setup.
 
 ## Why
@@ -126,10 +126,11 @@ Events:
 | `backgroundClick` | none | The empty canvas was clicked. |
 | `dagError` | `loopIds: string[]` | `layout.dagMode` is on and the graph has a cycle. Each cycle is reported once. The renderer lays out what it can. |
 
-Put a ref on the component and type it `Ref<GraphCanvasHandle | null>`:
-`zoomToFit()` works in both modes. `zoomLevel()`, `zoomBy()`, `zoomTo()` and
-`centerAt()` are 2D only. `zoomLevel()` returns `null` in 3D, and the other
-three do nothing there.
+Put a ref on the component and type it `Ref<GraphCanvasHandle | null>`.
+
+- `zoomToFit()` works in both modes.
+- `zoomLevel()`, `zoomBy()`, `zoomTo()` and `centerAt()` are 2D only.
+- In 3D, `zoomLevel()` returns `null`, and the other three do nothing.
 
 The two renderers differ. Each `ResolvedNodeStyle` and `ResolvedEdgeStyle`
 field the 3D renderer cannot honour says so in its TSDoc (`shape`, `icon`,
