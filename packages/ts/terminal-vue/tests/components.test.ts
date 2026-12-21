@@ -185,7 +185,7 @@ function mountRender(render: () => ReturnType<typeof h>) {
 }
 
 describe('TerminalView', () => {
-  function mountView(extra: Record<string, unknown> = {}) {
+  async function mountView(extra: Record<string, unknown> = {}) {
     const host = fakeHost()
     const props = reactive<Record<string, unknown>>({
       transport: host.transport,
@@ -197,13 +197,15 @@ describe('TerminalView', () => {
     mountRender(() =>
       h(TerminalView, { ...props, onError: (e: unknown) => void events.push(e) } as never),
     )
+    // The view is created once xterm has loaded.
+    await until('the view was created', () => expect(fake.views).toHaveLength(1))
     return { host, props, events }
   }
   const attached = (host: ReturnType<typeof fakeHost>) =>
     until('the view attached', () => expect(host.attachments).toHaveLength(1))
 
   it('sends binary input (X10 mouse reports) to the PTY as raw bytes', async () => {
-    const { host } = mountView()
+    const { host } = await mountView()
     await attached(host)
     await nextTick()
     fake.views[0]!.binary(new Uint8Array([0x1b, 0x5b, 0x4d, 0x20, 0x25, 0x23]))
@@ -211,7 +213,7 @@ describe('TerminalView', () => {
   })
 
   it('applies the GPU and Option-is-Meta settings to an open terminal', async () => {
-    const { props } = mountView()
+    const { props } = await mountView()
     props.macOptionIsMeta = true
     props.gpu = false
     await nextTick()
@@ -221,7 +223,7 @@ describe('TerminalView', () => {
   })
 
   it('returns an open terminal to the default font when the family is cleared', async () => {
-    const { props } = mountView()
+    const { props } = await mountView()
     props.fontFamily = 'Courier New'
     await nextTick()
     props.fontFamily = ''
@@ -233,7 +235,7 @@ describe('TerminalView', () => {
   })
 
   it('hands its link activation to the view, and updates it live', async () => {
-    const { props } = mountView({ linkActivation: 'modClick' })
+    const { props } = await mountView({ linkActivation: 'modClick' })
     expect(fake.views[0]!.opts.linkActivation).toBe('modClick')
     props.linkActivation = 'click'
     await nextTick()
@@ -242,14 +244,14 @@ describe('TerminalView', () => {
     ])
   })
 
-  it('opens a link only on a mod-click by default, as the setting does', () => {
-    mountView()
+  it('opens a link only on a mod-click by default, as the setting does', async () => {
+    await mountView()
     expect(fake.views[0]!.opts.linkActivation).toBe('modClick')
     expect(DEFAULT_SETTINGS.linkActivation).toBe('modClick')
   })
 
   it('says so in the terminal when the connection closes after attach', async () => {
-    const { host, events } = mountView()
+    const { host, events } = await mountView()
     await attached(host)
     await nextTick()
     host.attachments[0]!.handlers.onClose?.()

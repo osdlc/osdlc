@@ -97,17 +97,17 @@ describe('routeChord', () => {
     expect(r(config({ commandsToSkipShell: ['shell.closeTab'] }), false).side).toBe('app')
   })
 
-  test('AC-2: a skip chord is the app command', () => {
+  test('a skip chord is the app command', () => {
     const r = route(press({ key: 'p', metaKey: true, shiftKey: true }))
     expect(r).toMatchObject({ side: 'app', command: { id: 'shell.commandPaletteCommands' } })
   })
 
-  test('AC-2: a chord with no app command, and one outside the skip set, is the shell', () => {
+  test('a chord with no app command, and one outside the skip set, is the shell', () => {
     expect(route(press({ key: 'c', ctrlKey: true })).side).toBe('shell')
     expect(route(press({ key: 's', metaKey: true })).side).toBe('shell')
   })
 
-  test('AC-2b: mod+k is terminal.clear while its clause holds, the palette (not skipped) otherwise', () => {
+  test('mod+k is terminal.clear while its clause holds, the palette (not skipped) otherwise', () => {
     const k = press({ key: 'k', metaKey: true })
     expect(route(k, config(), commands, true)).toMatchObject({
       side: 'app',
@@ -126,7 +126,7 @@ describe('routeChord', () => {
   })
 })
 
-describe('createKeyHandler: a keystroke reaches exactly one side (AC-3)', () => {
+describe('createKeyHandler: a keystroke reaches exactly one side', () => {
   function setup(c = config()) {
     const run = vi.fn()
     const perform = vi.fn()

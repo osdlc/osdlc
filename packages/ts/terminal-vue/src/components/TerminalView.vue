@@ -74,6 +74,7 @@ const metrics = ref<ViewMetrics>()
 const background = ref<string>()
 let stopTheme: (() => void) | undefined
 let generation = 0
+let unmounted = false
 
 /** Draw a red notice into the terminal, below what it shows. */
 function notice(v: TerminalViewHandle, text: string) {
@@ -119,9 +120,9 @@ async function attach(sessionId: string) {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
   const el = host.value!
-  const v = createTerminalView(el, {
+  const v = await createTerminalView(el, {
     fontSize: props.fontSize,
     ...(props.fontFamily ? { fontFamily: props.fontFamily } : {}),
     scrollback: props.scrollback,
@@ -139,6 +140,8 @@ onMounted(() => {
     },
     onMetrics: (m) => (metrics.value = m),
   })
+  // Unmounted while xterm was loading.
+  if (unmounted) return v.dispose()
   view.value = v
   metrics.value = v.metrics()
   background.value = readTerminalTheme(el).background
@@ -203,6 +206,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  unmounted = true
   generation += 1
   stopTheme?.()
   void client.value?.detach()

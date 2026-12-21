@@ -56,7 +56,7 @@ const transport = isTauri()
   : await connectBrowserTransport(window.location.origin)
 const { id } = await transport.spawn({ profile: 'zsh', cols: 120, rows: 40 })
 
-const view = createTerminalView(element)
+const view = await createTerminalView(element)
 const client = new TerminalClient({ transport, sessionId: id, sink: view })
 view.onData((data) => client.input(data))
 view.onResize(({ cols, rows }) => client.resize(cols, rows))
@@ -81,7 +81,8 @@ await client.attach()
   after 50 ms, and a size the host already has is not sent. The ack goes out from inside xterm's
   write callback, once per frame and for that frame's byte count, so a slow parser holds the host's
   `cat` back.
-- **View.** xterm 6 with the WebGL addon, and the DOM renderer after a context loss. A hidden view
+- **View.** `createTerminalView` resolves once xterm has loaded; xterm is imported on first use, so
+  importing the package never touches the DOM. xterm 6 with the WebGL addon, and the DOM renderer after a context loss. A hidden view
   (`setVisible(false)`) releases its WebGL context and takes one back when shown. Fit follows a
   `ResizeObserver`, one fit per frame. Search, unicode 11, web links, clipboard and image addons are
   loaded. `keyHandler` is the seam for the keyboard policy.
@@ -340,4 +341,4 @@ fakes. `tests/fixtures/frames.json` is copied from the `terminal-host` crate (se
 
 ## Licence
 
-`MIT OR Apache-2.0`, at your option. See `LICENSE-MIT` and `LICENSE-APACHE`.
+`MIT OR Apache-2.0`, at your option. See [LICENSE-MIT](./LICENSE-MIT) and [LICENSE-APACHE](./LICENSE-APACHE).

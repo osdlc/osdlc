@@ -167,26 +167,26 @@ afterEach(() => {
 const fit = () => (FakeTerminal.last.addons[0] as FakeFit).fits
 
 describe('renderer', () => {
-  it('starts on WebGL and counts its context', () => {
+  it('starts on WebGL and counts its context', async () => {
     const before = webglContextCount()
-    const view = createTerminalView(el, { deps })
+    const view = await createTerminalView(el, { deps })
     expect(view.renderer).toBe('webgl')
     expect(webglContextCount()).toBe(before + 1)
     view.dispose()
     expect(webglContextCount()).toBe(before)
   })
 
-  it('falls back to the DOM renderer when WebGL cannot start', () => {
+  it('falls back to the DOM renderer when WebGL cannot start', async () => {
     webglFails = true
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const view = createTerminalView(el, { deps })
+    const view = await createTerminalView(el, { deps })
     expect(view.renderer).toBe('dom')
     view.dispose()
   })
 
-  it('falls back to the DOM renderer, and frees the context, after a context loss', () => {
+  it('falls back to the DOM renderer, and frees the context, after a context loss', async () => {
     const before = webglContextCount()
-    const view = createTerminalView(el, { deps })
+    const view = await createTerminalView(el, { deps })
     FakeWebgl.instances[0]!.loseContext()
     expect(view.renderer).toBe('dom')
     expect(FakeWebgl.instances[0]!.disposed).toBe(true)
@@ -194,16 +194,16 @@ describe('renderer', () => {
     view.dispose()
   })
 
-  it('stays on the DOM renderer when gpu is off', () => {
-    const view = createTerminalView(el, { deps, gpu: false })
+  it('stays on the DOM renderer when gpu is off', async () => {
+    const view = await createTerminalView(el, { deps, gpu: false })
     expect(view.renderer).toBe('dom')
     expect(FakeWebgl.instances).toHaveLength(0)
     view.dispose()
   })
 
-  it('releases WebGL when hidden and takes a fresh context when shown', () => {
+  it('releases WebGL when hidden and takes a fresh context when shown', async () => {
     const before = webglContextCount()
-    const view = createTerminalView(el, { deps })
+    const view = await createTerminalView(el, { deps })
     view.setVisible(false)
     expect(view.renderer).toBe('dom')
     expect(webglContextCount()).toBe(before)
@@ -215,9 +215,9 @@ describe('renderer', () => {
     view.dispose()
   })
 
-  it('turns the GPU renderer off and on again while open', () => {
+  it('turns the GPU renderer off and on again while open', async () => {
     const before = webglContextCount()
-    const view = createTerminalView(el, { deps })
+    const view = await createTerminalView(el, { deps })
     view.setGpu(false)
     expect(view.renderer).toBe('dom')
     expect(FakeWebgl.instances[0]!.disposed).toBe(true)
@@ -233,16 +233,18 @@ describe('renderer', () => {
     view.dispose()
   })
 
-  it('opens hidden views without a context', () => {
+  it('opens hidden views without a context', async () => {
     const before = webglContextCount()
-    const view = createTerminalView(el, { deps, hidden: true })
+    const view = await createTerminalView(el, { deps, hidden: true })
     expect(webglContextCount()).toBe(before)
     view.dispose()
   })
 
-  it('keeps many hidden views under the browser limit', () => {
+  it('keeps many hidden views under the browser limit', async () => {
     const before = webglContextCount()
-    const views = Array.from({ length: 20 }, () => createTerminalView(el, { deps }))
+    const views = await Promise.all(
+      Array.from({ length: 20 }, () => createTerminalView(el, { deps })),
+    )
     for (const v of views.slice(1)) v.setVisible(false)
     expect(webglContextCount() - before).toBe(1)
     for (const v of views) v.dispose()
@@ -250,15 +252,15 @@ describe('renderer', () => {
 })
 
 describe('addons and options', () => {
-  it('loads unicode 11 and the proposed-API opt-in', () => {
-    const view = createTerminalView(el, { deps })
+  it('loads unicode 11 and the proposed-API opt-in', async () => {
+    const view = await createTerminalView(el, { deps })
     expect(FakeTerminal.last.options.allowProposedApi).toBe(true)
     expect(FakeTerminal.last.unicode.activeVersion).toBe('11')
     view.dispose()
   })
 
-  it('hands binary input (X10 mouse reports) over as raw latin1 bytes', () => {
-    const view = createTerminalView(el, { deps })
+  it('hands binary input (X10 mouse reports) over as raw latin1 bytes', async () => {
+    const view = await createTerminalView(el, { deps })
     const got: number[][] = []
     view.onBinary((bytes) => got.push([...bytes]))
     for (const l of FakeTerminal.last.binaryListeners) l('\x1b[M \xff#')
@@ -266,28 +268,28 @@ describe('addons and options', () => {
     view.dispose()
   })
 
-  it('applies macOptionIsMeta while open', () => {
-    const view = createTerminalView(el, { deps })
+  it('applies macOptionIsMeta while open', async () => {
+    const view = await createTerminalView(el, { deps })
     view.setOption('macOptionIsMeta', true)
     expect(FakeTerminal.last.options.macOptionIsMeta).toBe(true)
     view.dispose()
   })
 
-  it('passes the key handler to xterm', () => {
+  it('passes the key handler to xterm', async () => {
     const keyHandler = () => false
-    const view = createTerminalView(el, { deps, keyHandler })
+    const view = await createTerminalView(el, { deps, keyHandler })
     expect(FakeTerminal.last.keyHandler).toBe(keyHandler)
     view.dispose()
   })
 
-  it('searches through the search addon', () => {
-    const view = createTerminalView(el, { deps })
+  it('searches through the search addon', async () => {
+    const view = await createTerminalView(el, { deps })
     expect(view.findNext('needle')).toBe(true)
     view.dispose()
   })
 
-  it('applies a host resize and ignores one that changes nothing', () => {
-    const view = createTerminalView(el, { deps })
+  it('applies a host resize and ignores one that changes nothing', async () => {
+    const view = await createTerminalView(el, { deps })
     const resize = vi.spyOn(FakeTerminal.last, 'resize')
     view.resized?.(80, 24)
     expect(resize).not.toHaveBeenCalled()
@@ -308,9 +310,9 @@ describe('links', () => {
   const click = (init: MouseEventInit = {}) =>
     FakeLinks.handler(new MouseEvent('mouseup', init), 'https://example.com')
 
-  it('opens a link on mod-click only by default', () => {
+  it('opens a link on mod-click only by default', async () => {
     const onOpenLink = vi.fn()
-    const view = createTerminalView(el, { deps: linkDeps, onOpenLink })
+    const view = await createTerminalView(el, { deps: linkDeps, onOpenLink })
     click()
     expect(onOpenLink).not.toHaveBeenCalled()
     click({ metaKey: true })
@@ -319,9 +321,9 @@ describe('links', () => {
     view.dispose()
   })
 
-  it('opens a link on a plain click once activation is click', () => {
+  it('opens a link on a plain click once activation is click', async () => {
     const onOpenLink = vi.fn()
-    const view = createTerminalView(el, { deps: linkDeps, onOpenLink })
+    const view = await createTerminalView(el, { deps: linkDeps, onOpenLink })
     view.setOption('linkActivation', 'click')
     click()
     expect(onOpenLink).toHaveBeenCalledTimes(1)
@@ -333,9 +335,9 @@ describe('links', () => {
 })
 
 describe('live options', () => {
-  it('turns WebGL off and back on when gpu changes', () => {
+  it('turns WebGL off and back on when gpu changes', async () => {
     const before = webglContextCount()
-    const view = createTerminalView(el, { deps })
+    const view = await createTerminalView(el, { deps })
     view.setOption('gpu', false)
     expect(view.renderer).toBe('dom')
     expect(FakeWebgl.instances[0]!.disposed).toBe(true)
@@ -346,8 +348,8 @@ describe('live options', () => {
     view.dispose()
   })
 
-  it('applies macOptionIsMeta to xterm', () => {
-    const view = createTerminalView(el, { deps })
+  it('applies macOptionIsMeta to xterm', async () => {
+    const view = await createTerminalView(el, { deps })
     view.setOption('macOptionIsMeta', true)
     expect(FakeTerminal.last.options.macOptionIsMeta).toBe(true)
     view.dispose()
@@ -355,8 +357,8 @@ describe('live options', () => {
 })
 
 describe('following the host size', () => {
-  it('does not report the size it was told: only its own fitted size reaches onResize', () => {
-    const view = createTerminalView(el, { deps })
+  it('does not report the size it was told: only its own fitted size reaches onResize', async () => {
+    const view = await createTerminalView(el, { deps })
     const seen: string[] = []
     view.onResize(({ cols, rows }) => seen.push(`${cols}x${rows}`))
     // The host's size is adopted silently: echoing it would hide this view's real size.
@@ -371,8 +373,8 @@ describe('following the host size', () => {
 })
 
 describe('reporting the fitted size', () => {
-  it('reports the element size after adopting a host size that happens to equal it', () => {
-    const view = createTerminalView(el, { deps })
+  it('reports the element size after adopting a host size that happens to equal it', async () => {
+    const view = await createTerminalView(el, { deps })
     const f = FakeTerminal.last.addons[0] as FakeFit
     const seen: string[] = []
     view.onResize(({ cols, rows }) => seen.push(`${cols}x${rows}`))
@@ -395,8 +397,8 @@ describe('reporting the fitted size', () => {
     view.dispose()
   })
 
-  it('does not report merely because a host resize arrived', () => {
-    const view = createTerminalView(el, { deps })
+  it('does not report merely because a host resize arrived', async () => {
+    const view = await createTerminalView(el, { deps })
     const f = FakeTerminal.last.addons[0] as FakeFit
     const seen: string[] = []
     view.onResize(({ cols, rows }) => seen.push(`${cols}x${rows}`))
@@ -413,8 +415,8 @@ describe('reporting the fitted size', () => {
 })
 
 describe('holding the fit', () => {
-  it('counts overlapping holds: one attach releasing leaves the other held', () => {
-    const view = createTerminalView(el, { deps })
+  it('counts overlapping holds: one attach releasing leaves the other held', async () => {
+    const view = await createTerminalView(el, { deps })
     const before = fit()
     view.holdFit?.(true) // first attach
     view.holdFit?.(true) // a session switch starts a second
@@ -428,8 +430,8 @@ describe('holding the fit', () => {
     view.dispose()
   })
 
-  it('defers a fit asked for while held, and runs it once on release', () => {
-    const view = createTerminalView(el, { deps })
+  it('defers a fit asked for while held, and runs it once on release', async () => {
+    const view = await createTerminalView(el, { deps })
     const before = fit()
     view.holdFit?.(true)
     view.fit()
@@ -445,8 +447,8 @@ describe('holding the fit', () => {
 })
 
 describe('fit', () => {
-  it('fits once at open and once per frame however many resizes arrive', () => {
-    const view = createTerminalView(el, { deps })
+  it('fits once at open and once per frame however many resizes arrive', async () => {
+    const view = await createTerminalView(el, { deps })
     expect(fit()).toBe(1)
     for (let i = 0; i < 5; i++) resizeCallbacks[0]!()
     expect(fit()).toBe(1)
@@ -455,15 +457,15 @@ describe('fit', () => {
     view.dispose()
   })
 
-  it('does not fit an element with no size', () => {
+  it('does not fit an element with no size', async () => {
     const empty = document.createElement('div')
-    const view = createTerminalView(empty, { deps })
+    const view = await createTerminalView(empty, { deps })
     expect(fit()).toBe(0)
     view.dispose()
   })
 
-  it('does not fit after dispose, even for a frame already queued', () => {
-    const view = createTerminalView(el, { deps })
+  it('does not fit after dispose, even for a frame already queued', async () => {
+    const view = await createTerminalView(el, { deps })
     resizeCallbacks[0]!()
     view.dispose()
     runFrames()
@@ -472,8 +474,8 @@ describe('fit', () => {
 })
 
 describe('metrics', () => {
-  it('measures parse time per write from when the parser was free', () => {
-    const view = createTerminalView(el, { deps })
+  it('measures parse time per write from when the parser was free', async () => {
+    const view = await createTerminalView(el, { deps })
     const done = vi.fn()
     now = 100
     view.write(new Uint8Array(1000), done)
@@ -491,8 +493,8 @@ describe('metrics', () => {
     view.dispose()
   })
 
-  it('measures keydown to echo painted', () => {
-    const view = createTerminalView(el, { deps })
+  it('measures keydown to echo painted', async () => {
+    const view = await createTerminalView(el, { deps })
     now = 1000
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }))
     now = 1004
@@ -506,8 +508,8 @@ describe('metrics', () => {
     view.dispose()
   })
 
-  it('does not count a modifier press or stale output as an echo', () => {
-    const view = createTerminalView(el, { deps })
+  it('does not count a modifier press or stale output as an echo', async () => {
+    const view = await createTerminalView(el, { deps })
     now = 1000
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }))
     view.write(new Uint8Array(1), () => {})
@@ -521,9 +523,9 @@ describe('metrics', () => {
     view.dispose()
   })
 
-  it('reports the active renderer and coalesces notifications to one per frame', () => {
+  it('reports the active renderer and coalesces notifications to one per frame', async () => {
     const seen: string[] = []
-    const view = createTerminalView(el, { deps, onMetrics: (m) => seen.push(m.renderer) })
+    const view = await createTerminalView(el, { deps, onMetrics: (m) => seen.push(m.renderer) })
     runFrames()
     seen.length = 0
     FakeWebgl.instances[0]!.loseContext()

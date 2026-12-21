@@ -7,25 +7,32 @@
  * itself for the performance HUD: keydown to echo, parse time per write and
  * the active renderer.
  */
-import { BrowserClipboardProvider, ClipboardAddon } from '@xterm/addon-clipboard'
-import type { IClipboardProvider } from '@xterm/addon-clipboard'
-import { FitAddon } from '@xterm/addon-fit'
-import { ImageAddon } from '@xterm/addon-image'
-import { SearchAddon, type ISearchOptions } from '@xterm/addon-search'
-import { Unicode11Addon } from '@xterm/addon-unicode11'
-import { WebLinksAddon } from '@xterm/addon-web-links'
-import { WebglAddon } from '@xterm/addon-webgl'
-import { Terminal, type IDisposable, type ITheme } from '@xterm/xterm'
+import type { ClipboardAddon, IClipboardProvider } from '@xterm/addon-clipboard'
+import type { FitAddon } from '@xterm/addon-fit'
+import type { ImageAddon } from '@xterm/addon-image'
+import type { ISearchOptions, SearchAddon } from '@xterm/addon-search'
+import type { Unicode11Addon } from '@xterm/addon-unicode11'
+import type { WebLinksAddon } from '@xterm/addon-web-links'
+import type { WebglAddon } from '@xterm/addon-webgl'
+import type { Terminal, IDisposable, ITheme } from '@xterm/xterm'
 import type { TerminalSink } from './client.ts'
 import { MetricsRecorder, type RendererKind, type ViewMetrics } from './metrics.ts'
 import type { LinkActivation } from './settings.ts'
+
+/** The page's clipboard, for selection `c` only, as xterm's own browser provider does it. */
+const browserClipboard: IClipboardProvider = {
+  readText: async (selection) => (selection === 'c' ? navigator.clipboard.readText() : ''),
+  writeText: async (selection, text) => {
+    if (selection === 'c') await navigator.clipboard.writeText(text)
+  },
+}
 
 /**
  * OSC 52 from the PTY may set the clipboard but never read it back: a `cat` of
  * a hostile file must not be able to exfiltrate what the user copied.
  */
 export function writeOnlyClipboard(
-  inner: IClipboardProvider = new BrowserClipboardProvider(),
+  inner: IClipboardProvider = browserClipboard,
 ): IClipboardProvider {
   return {
     readText: () => '',
@@ -45,15 +52,43 @@ export interface XtermDeps {
   ImageAddon: typeof ImageAddon
 }
 
-export const xtermDeps: XtermDeps = {
-  Terminal,
-  FitAddon,
-  WebglAddon,
-  SearchAddon,
-  Unicode11Addon,
-  WebLinksAddon,
-  ClipboardAddon,
-  ImageAddon,
+let loaded: Promise<XtermDeps> | undefined
+
+/**
+ * The xterm classes, loaded on first use. xterm's packages touch `self` when they load, so
+ * they are not imported until a view is created; importing this package in Node stays safe.
+ *
+ * The packages ship UMD builds with no `exports` map. A bundler reads their ES module build; a
+ * runtime that reads the CommonJS one has no named exports, and the classes are on `default`.
+ */
+export function loadXtermDeps(): Promise<XtermDeps> {
+  const named = <T extends object>(namespace: T): T => {
+    const fallback = (namespace as { default?: unknown }).default
+    return typeof fallback === 'object' && fallback !== null ? (fallback as T) : namespace
+  }
+  loaded ??= (async () => {
+    const [xterm, fit, webgl, search, unicode11, webLinks, clipboard, image] = await Promise.all([
+      import('@xterm/xterm'),
+      import('@xterm/addon-fit'),
+      import('@xterm/addon-webgl'),
+      import('@xterm/addon-search'),
+      import('@xterm/addon-unicode11'),
+      import('@xterm/addon-web-links'),
+      import('@xterm/addon-clipboard'),
+      import('@xterm/addon-image'),
+    ])
+    return {
+      Terminal: named(xterm).Terminal,
+      FitAddon: named(fit).FitAddon,
+      WebglAddon: named(webgl).WebglAddon,
+      SearchAddon: named(search).SearchAddon,
+      Unicode11Addon: named(unicode11).Unicode11Addon,
+      WebLinksAddon: named(webLinks).WebLinksAddon,
+      ClipboardAddon: named(clipboard).ClipboardAddon,
+      ImageAddon: named(image).ImageAddon,
+    }
+  })()
+  return loaded
 }
 
 /**
@@ -153,14 +188,15 @@ export interface TerminalViewHandle extends TerminalSink {
 
 /**
  * Create the xterm 6 view in `element`: WebGL renderer with a DOM fallback, addons and live theming.
+ * Resolves once xterm has loaded.
  *
  * @experimental
  */
-export function createTerminalView(
+export async function createTerminalView(
   el: HTMLElement,
   opts: TerminalViewOptions = {},
-): TerminalViewHandle {
-  const x = opts.deps ?? xtermDeps
+): Promise<TerminalViewHandle> {
+  const x = opts.deps ?? (await loadXtermDeps())
   let gpu = opts.gpu ?? true
   let linkActivation = opts.linkActivation ?? 'modClick'
   const recorder = new MetricsRecorder()

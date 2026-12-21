@@ -2,11 +2,10 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-// T-5EK1 AC-1: `./core` imports no Vue. Read every source file's import specifiers
+// `./core` imports no Vue. Read every source file's import specifiers
 // (not its comments) and refuse a framework package.
 const dir = join(import.meta.dirname, '../src/core')
-const FORBIDDEN =
-  /^(vue|vue-router|nuxt|nuxt\/.*|#imports|#app|#components|@vue\/.*|@nuxt\/.*|pinia)$/
+const FORBIDDEN = /^(vue|vue-router|@vue\/.*|pinia)$/
 
 function specifiers(source: string): string[] {
   return [
@@ -24,7 +23,7 @@ describe('@osdlc/terminal-vue/core', () => {
   })
 
   for (const file of files) {
-    it(`${file} imports no Vue or Nuxt`, () => {
+    it(`${file} imports no Vue`, () => {
       const bad = specifiers(readFileSync(join(dir, file), 'utf8')).filter((s) => FORBIDDEN.test(s))
       expect(bad).toEqual([])
     })

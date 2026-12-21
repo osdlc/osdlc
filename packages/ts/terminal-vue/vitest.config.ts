@@ -25,7 +25,7 @@ export default defineConfig({
     },
     // xterm's JavaScript stays a dependency; its stylesheet is bundled into dist/style.css.
     rollupOptions: {
-      external: (id) => id === 'vue' || (/^@xterm\//.test(id) && !id.endsWith('.css')),
+      external: (id) => id === 'vue' || (id.startsWith('@xterm/') && !id.endsWith('.css')),
     },
     target: 'es2022',
     minify: false,

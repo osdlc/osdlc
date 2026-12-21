@@ -28,6 +28,8 @@ and a `<TerminalView>` component.
 
 - `createTauriTransport` takes `{ invoke, Channel }` from the host. The package does not import or
   depend on `@tauri-apps/api`. `isTauri()` is unchanged.
+- `createTerminalView` returns a `Promise`: xterm loads when the first view is created, so every entry
+  point imports under Node.
 - The theme and the view read `--terminal-*` custom properties (`--terminal-background`,
   `--terminal-foreground`, `--terminal-cursor` and the HUD's) in place of a design system's tokens.
 - Settings and layouts are stored under `osdlc.terminal.settings.v1` and

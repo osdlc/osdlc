@@ -49,7 +49,7 @@ afterEach(() => {
   created.length = 0
 })
 
-function mount(props: Record<string, unknown>) {
+async function mount(props: Record<string, unknown>) {
   const el = document.createElement('div')
   document.body.append(el)
   const app = createApp({ render: () => h(TerminalView as Component, props) })
@@ -58,13 +58,15 @@ function mount(props: Record<string, unknown>) {
     app.unmount()
     el.remove()
   }
+  // The view is created once xterm has loaded.
+  await vi.waitFor(() => expect(created).toHaveLength(1))
   return created[0]!
 }
 
 describe('TerminalView settings', () => {
   it('applies gpu and macOptionIsMeta to an open view when they change', async () => {
     const props = reactive({ transport, sessionId: 's1', gpu: true, macOptionIsMeta: false })
-    const view = mount(props)
+    const view = await mount(props)
     props.gpu = false
     props.macOptionIsMeta = true
     await vi.waitFor(() => {
@@ -75,7 +77,7 @@ describe('TerminalView settings', () => {
 
   it('opens the view with linkActivation and applies a change to it', async () => {
     const props = reactive({ transport, sessionId: 's1', linkActivation: 'modClick' })
-    const view = mount(props)
+    const view = await mount(props)
     expect(view.opts.linkActivation).toBe('modClick')
     props.linkActivation = 'click'
     await vi.waitFor(() => expect(view.setOption).toHaveBeenCalledWith('linkActivation', 'click'))

@@ -259,7 +259,7 @@ test('the internal items are not exported', () => {
   const core = [...readExports(join(PACKAGE_DIR, 'src/core/index.ts')).keys()]
   const module = [...readExports(join(PACKAGE_DIR, 'src/module/index.ts')).keys()]
   const hidden = [
-    'xtermDeps',
+    'loadXtermDeps',
     'XtermDeps',
     'webglContextCount',
     'MetricsRecorder',
