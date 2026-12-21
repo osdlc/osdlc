@@ -3,11 +3,20 @@
  * `generated/` directory. `pack-schema corpus` writes its corpus-schema profile. With `check`,
  * either compares instead and writes nothing.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { compile } from './compile.ts'
 import { emitCorpusProfile, type CorpusProfileOptions } from './emit/corpus.ts'
 import { emitJsonSchema } from './emit/json-schema.ts'
+import { GENERATED, GENERATED_MARK } from './names.ts'
 import { emitTypes } from './emit/types.ts'
 import { loadPack, type LoadOptions } from './load.ts'
 import type { Ir } from './ir.ts'
@@ -43,6 +52,8 @@ export interface BuildFile {
 export interface BuildResult {
   files: BuildFile[]
   errors: SchemaError[]
+  /** Files a build left alone because it did not write them, one line each. Absent when none. */
+  warnings?: string[]
 }
 
 /** Stable JSON: two-space indent and a final newline. */
@@ -62,7 +73,10 @@ export function generate(
     'generated/index.ts': emitIndex(pack),
   }
   for (const kind of Object.keys(pack.kinds))
-    files[`generated/schema/${kind}.schema.json`] = json(emitJsonSchema(ir, `${pack.pack}.${kind}`))
+    files[`generated/schema/${kind}.schema.json`] = json({
+      $comment: GENERATED,
+      ...emitJsonSchema(ir, `${pack.pack}.${kind}`),
+    })
   return { files, errors: [] }
 }
 
@@ -111,8 +125,9 @@ function emitIndex(pack: Pack): string {
 }
 
 /**
- * The paths a build may remove: each has the name of a file the build writes. A build never
- * removes any other file, so a note or a pack file that sits in an output folder is left alone.
+ * The paths a build may remove: each has the name of a file the build writes and carries the
+ * generated marker. A build never removes any other file, so a note or a hand-written schema
+ * that sits in an output folder is left alone.
  */
 const BUILD_OWNED = /^generated\/schema\/[^/]+\.schema\.json$/
 const PROFILE_OWNED = /^(?:[^/]+\.corpus-schema\.md|README\.md|[^/]+\/[^/]+\.schema\.json)$/
@@ -126,12 +141,12 @@ export function build(dir: string, options: BuildOptions = {}): BuildResult {
   const { files, errors } = generate(dir, options)
   if (errors.length) return { files: [], errors }
   const schemaDir = join(dir, 'generated', 'schema')
+  for (const d of [join(dir, 'generated'), schemaDir])
+    if (isSymlink(d)) return refusedAt(d, 'is a symbolic link, and a build would write through it')
   const old = existsSync(schemaDir)
-    ? readdirSync(schemaDir)
-        .map((f) => `generated/schema/${f}`)
-        .filter((f) => BUILD_OWNED.test(f))
+    ? readdirSync(schemaDir).map((f) => `generated/schema/${f}`)
     : []
-  return { files: writeFiles(dir, files, old, options.check), errors: [] }
+  return writeFiles(dir, files, old, BUILD_OWNED, options.check)
 }
 
 /**
@@ -155,10 +170,8 @@ export function buildCorpus(
   out: string,
   options: CorpusBuildOptions = {},
 ): BuildResult {
-  const refused = (message: string) => ({
-    files: [],
-    errors: [{ file: out, path: '', message }],
-  })
+  const refused = (message: string) => refusedAt(out, message)
+  if (isSymlink(out)) return refused('is a symbolic link, and a build would write through it')
   const inside = relative(resolve(out), resolve(dir))
   if (inside === '' || (inside !== '..' && !inside.startsWith('..' + sep) && !isAbsolute(inside)))
     return refused('the profile folder holds the pack, and a build would write into it')
@@ -169,30 +182,40 @@ export function buildCorpus(
     )
   const { ir, pack, errors } = load(dir, options)
   if (!ir || !pack) return { files: [], errors }
-  const old = present.filter((f) => PROFILE_OWNED.test(f))
   const files = emitCorpusProfile(ir, pack.pack, options)
-  return { files: writeFiles(out, files, old, options.check), errors: [] }
+  return writeFiles(out, files, present, PROFILE_OWNED, options.check)
 }
 
-/** Every file under `dir`, relative to it, with `/` between components. */
+const isSymlink = (path: string): boolean => existsSync(path) && lstatSync(path).isSymbolicLink()
+
+const refusedAt = (file: string, message: string): BuildResult => ({
+  files: [],
+  errors: [{ file, path: '', message }],
+})
+
+/** Every file under `dir`, relative to it, with `/` between components. Links are not followed or listed. */
 function walk(dir: string, prefix = ''): string[] {
   return readdirSync(join(dir, prefix), { withFileTypes: true }).flatMap((e) => {
     const rel = prefix ? `${prefix}/${e.name}` : e.name
+    if (e.isSymbolicLink()) return []
     return e.isDirectory() ? walk(dir, rel) : [rel]
   })
 }
 
 /**
- * Write `files` under `root`, or with `check` compare them, and remove (or report as stale)
- * each path of `old` that `files` does not hold. An emptied folder is removed too.
+ * Write `files` under `root`, or with `check` compare them. A path of `old` that `files` does
+ * not hold is removed (or reported as stale) only when it is a regular file, its name matches
+ * `owned` and it carries the generated marker. Any other file is left, with a warning.
  */
 function writeFiles(
   root: string,
   files: Record<string, string>,
   old: string[],
+  owned: RegExp,
   check = false,
-): BuildFile[] {
+): BuildResult {
   const out: BuildFile[] = []
+  const warnings: string[] = []
   for (const [rel, content] of Object.entries(files)) {
     const path = join(root, rel)
     const was = existsSync(path) ? readFileSync(path, 'utf8') : undefined
@@ -206,14 +229,24 @@ function writeFiles(
   }
   for (const rel of old) {
     if (Object.hasOwn(files, rel)) continue
+    const path = join(root, rel)
+    const mine =
+      owned.test(rel) &&
+      lstatSync(path).isFile() &&
+      readFileSync(path, 'utf8').includes(GENERATED_MARK)
+    if (!mine) {
+      if (owned.test(rel))
+        warnings.push(`${rel}: left alone, it does not carry the generated marker`)
+      continue
+    }
     if (!check) {
-      rmSync(join(root, rel))
-      const parent = dirname(join(root, rel))
+      rmSync(path)
+      const parent = dirname(path)
       if (parent !== root && readdirSync(parent).length === 0) rmSync(parent, { recursive: true })
     }
     out.push({ path: rel, status: check ? 'stale' : 'removed' })
   }
-  return out
+  return { files: out, errors: [], ...(warnings.length && { warnings }) }
 }
 
 /** Whether a check found the files out of date. */

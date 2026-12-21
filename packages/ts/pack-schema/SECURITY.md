@@ -18,9 +18,11 @@ Treat a pack that you do not trust with care:
 - A pack's `pattern` values are regular expressions. The validator and the emitted schemas run them
   on your data. A pattern that backtracks without limit can make a check slow.
 - `pack-schema build <dir>` writes under `<dir>/generated/`. It removes only
-  `generated/schema/*.schema.json` files that it no longer emits.
-- `pack-schema corpus <dir> --out <folder>` writes into `<folder>`. It removes only files whose
-  names have the shape of a file it writes, and it refuses a folder that holds the pack or a folder
+  `generated/schema/*.schema.json` files that it no longer emits and that carry the generated
+  marker. It refuses a `generated/` or `generated/schema/` that is a symbolic link.
+- `pack-schema corpus <dir> --out <folder>` writes into `<folder>`. It removes only files that
+  have the name shape and the generated marker of a file it writes, and it does not follow symbolic
+  links. It refuses a folder that is a symbolic link, a folder that holds the pack, and a folder
   that is not a profile.
 - A required pack is found by Node resolution of `@osdlc/pack-<id>/pack.json`, or by the `--pack`
   map. Install only packs that you trust.

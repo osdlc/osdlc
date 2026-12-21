@@ -16,6 +16,7 @@ const output = z.object({
   dir: z.string(),
   files: z.array(z.object({ path: z.string(), status: z.string() })),
   errors: z.array(z.object({ file: z.string(), path: z.string(), message: z.string() })),
+  warnings: z.array(z.string()).optional(),
 })
 
 /** `--pack id=dir` pairs as a path map. */
@@ -29,13 +30,16 @@ function paths(pairs: string[] | undefined, cwd: string): Record<string, string>
   return out
 }
 
+const warned = (o: z.infer<typeof output>) =>
+  (o.warnings ?? []).map((w) => `warning: ${w}\n`).join('')
+
 const text = (o: z.infer<typeof output>) =>
   o.errors.length
     ? o.errors.map((e) => `${e.file}: ${e.path || '(file)'}: ${e.message}\n`).join('')
     : o.files
         .filter((f) => f.status !== 'unchanged')
         .map((f) => `${f.status} ${f.path}\n`)
-        .join('') || `${o.dir}: up to date\n`
+        .join('') + warned(o) || `${o.dir}: up to date\n`
 
 const buildCommand = (check: boolean) =>
   command({
@@ -55,7 +59,7 @@ const buildCommand = (check: boolean) =>
     run: ({ flags, positionals }, ctx) => {
       const dir = resolve(ctx.cwd, positionals[0]!)
       const r = build(dir, { check, paths: paths(flags.pack, ctx.cwd) })
-      const out = { dir, files: r.files, errors: r.errors }
+      const out = { dir, files: r.files, errors: r.errors, warnings: r.warnings }
       return r.errors.length || (check && outOfDate(r)) ? outcome(out, 1) : out
     },
     text,
@@ -102,7 +106,7 @@ const corpusCommand = command({
       ...(flags.links !== undefined && { links: flags.links as Links }),
       paths: paths(flags.pack, ctx.cwd),
     })
-    const o = { dir: out, files: r.files, errors: r.errors }
+    const o = { dir: out, files: r.files, errors: r.errors, warnings: r.warnings }
     return r.errors.length || (flags.check && outOfDate(r)) ? outcome(o, 1) : o
   },
   text,
