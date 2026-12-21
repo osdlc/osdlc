@@ -136,11 +136,12 @@ A test checks that this list and the tags agree. The first exports to become sta
   current as files change. This package is a one-time scan. The two differ in known ways, listed
   below, and the family is in `packages/conformance/families.json` with these differences recorded.
   They are not fixed in this release. See [decisions/link-rules.md](./decisions/link-rules.md).
-  - **Walk.** This package skips dot entries, `node_modules` and `.trash`. It keeps folders that start
-    with an underscore. It ignores Obsidian's excluded-files setting. The crate applies those rules
-    through its walk policies.
+  - **Walk.** This package never reads `node_modules` or `.trash`, and it skips dot entries. It
+    keeps folders that start with an underscore. It ignores Obsidian's excluded-files setting. The
+    crate sets its walk rules in `LoadOptions` and its default link walk lists `node_modules`.
   - **Link resolution.** This package resolves with its own rules, in `createLinkResolver`. The crate
-    uses the `LinkIndex` of `markdown-link`.
+    uses the `LinkIndex` of `markdown-link`. A folder-qualified target with no file in that folder,
+    and a relative target that climbs out of the corpus, resolve differently.
   - **Symbolic links.** This package follows them, also out of the root. The crate can refuse them.
 - **`markdown-vault-fs` (Rust crate).** It walks files and applies Obsidian's hide rules. It parses
   nothing. This package walks and parses.

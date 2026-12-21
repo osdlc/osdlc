@@ -1343,6 +1343,7 @@ dependencies = [
  "frontmatter-lossless",
  "markdown-link",
  "markdown-vault-fs",
+ "serde_json",
  "slug-collate",
  "tempfile",
  "vfs-seam",
