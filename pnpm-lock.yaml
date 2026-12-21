@@ -36,6 +36,9 @@ catalogs:
     publint:
       specifier: 0.3.24
       version: 0.3.24
+    semver:
+      specifier: ^7.8.5
+      version: 7.8.6
     smol-toml:
       specifier: ^1.7.0
       version: 1.9.1
@@ -1302,6 +1305,46 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.6.7
+
+  packages/ts/markdown-corpus:
+    dependencies:
+      '@osdlc/frontmatter-lossless':
+        specifier: workspace:^
+        version: link:../frontmatter-lossless
+      '@osdlc/markdown-link':
+        specifier: workspace:^
+        version: link:../markdown-link
+      '@osdlc/markdown-tags':
+        specifier: workspace:^
+        version: link:../markdown-tags
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
+    devDependencies:
+      '@osdlc/prettier-config':
+        specifier: workspace:^
+        version: link:../prettier-config
+      '@osdlc/tsconfig':
+        specifier: workspace:^
+        version: link:../tsconfig
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.5
+      '@vitest/coverage-v8':
+        specifier: 'catalog:'
+        version: 5.0.5(vitest@5.0.5)
+      oxlint:
+        specifier: 'catalog:'
+        version: 1.88.0
+      prettier:
+        specifier: 'catalog:'
+        version: 3.9.6
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@types/node@26.6.5)(@vitest/coverage-v8@5.0.5)(happy-dom@20.14.6)(jsdom@29.1.1)(vite@8.3.7(@types/node@26.6.5)(esbuild@0.28.2)(yaml@2.9.1))
 
   packages/ts/markdown-editor:
     dependencies:
@@ -7502,7 +7545,7 @@ snapshots:
       '@changesets/types': 7.0.0
       import-meta-resolve: 4.2.0
       jsonc-parser: 3.3.1
-      semver: 7.8.5
+      semver: 7.8.6
 
   '@changesets/assemble-release-plan@7.0.0':
     dependencies:
@@ -7510,7 +7553,7 @@ snapshots:
       '@changesets/get-dependents-graph': 3.0.0
       '@changesets/should-skip-package': 1.0.0
       '@changesets/types': 7.0.0
-      semver: 7.8.5
+      semver: 7.8.6
 
   '@changesets/changelog-git@1.0.0':
     dependencies:
@@ -7558,7 +7601,7 @@ snapshots:
   '@changesets/get-dependents-graph@3.0.0':
     dependencies:
       '@changesets/types': 7.0.0
-      semver: 7.8.5
+      semver: 7.8.6
 
   '@changesets/git@4.0.1':
     dependencies:
