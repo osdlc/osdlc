@@ -15,11 +15,19 @@ if (!support.supported) {
 } else {
   // A prompt of several words, an empty argument, and a value that looks like two arguments.
   const args = ['--prompt', 'fix the  login bug', '', '--name=My App --verbose']
-  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', ...args], {
-    stdio: 'ignore',
-    env: { GREETING: 'hello world', PATHS: '/a b:/c' },
+  // The child says it is running once its script starts; `spawn` alone fires before that.
+  const child = spawn(
+    process.execPath,
+    // `--` ends Node's own options: Node 26 reads a `--prompt` after `-e` as one of them.
+    ['-e', "process.stdout.write('ready\\n'); setInterval(() => {}, 1000)", '--', ...args],
+    { stdio: ['ignore', 'pipe', 'inherit'], env: { GREETING: 'hello world', PATHS: '/a b:/c' } },
+  )
+  await new Promise<void>((resolve, reject) => {
+    child.stdout!.once('data', () => resolve())
+    child.once('exit', (code, signal) =>
+      reject(new Error(`the child exited before it was read (code ${code}, signal ${signal})`)),
+    )
   })
-  await new Promise((resolve) => child.once('spawn', resolve))
   const pid = child.pid!
 
   const joined = execFileSync('ps', ['-ww', '-o', 'args=', '-p', String(pid)], { encoding: 'utf8' })
