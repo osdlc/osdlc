@@ -1,19 +1,26 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
+import { cacheUntilRejected } from '../src/core/view.ts'
 
-afterEach(() => {
-  vi.doUnmock('@xterm/addon-fit')
-  vi.resetModules()
+it('a failed load is not cached: the next call tries again', async () => {
+  let calls = 0
+  const load = cacheUntilRejected(async () => {
+    calls += 1
+    if (calls === 1) throw new Error('import failed')
+    return 'loaded'
+  })
+  await expect(load()).rejects.toThrow('import failed')
+  await expect(load()).resolves.toBe('loaded')
+  expect(calls).toBe(2)
 })
 
-it('a failed xterm load is not cached: the next call tries again', async () => {
-  vi.resetModules()
-  vi.doMock('@xterm/addon-fit', () => {
-    throw new Error('import failed')
+it('a successful load is shared by every caller', async () => {
+  let calls = 0
+  const load = cacheUntilRejected(async () => {
+    calls += 1
+    return {}
   })
-  const { loadXtermDeps } = await import('../src/core/view.ts')
-  await expect(loadXtermDeps()).rejects.toThrow()
-
-  vi.doUnmock('@xterm/addon-fit')
-  const deps = await loadXtermDeps()
-  expect(typeof deps.FitAddon).toBe('function')
+  const [a, b] = await Promise.all([load(), load()])
+  expect(a).toBe(b)
+  await load()
+  expect(calls).toBe(1)
 })

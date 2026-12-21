@@ -52,7 +52,20 @@ export interface XtermDeps {
   ImageAddon: typeof ImageAddon
 }
 
-let loaded: Promise<XtermDeps> | undefined
+/**
+ * Wraps `load` so its result is shared by every caller, except a rejection: after a failed
+ * load, the next call loads again.
+ *
+ * @internal
+ */
+export function cacheUntilRejected<T>(load: () => Promise<T>): () => Promise<T> {
+  let pending: Promise<T> | undefined
+  return () =>
+    (pending ??= load().catch((error: unknown) => {
+      pending = undefined
+      throw error
+    }))
+}
 
 /**
  * The xterm classes, loaded on first use. xterm's packages touch `self` when they load, so
@@ -61,39 +74,32 @@ let loaded: Promise<XtermDeps> | undefined
  * The packages ship UMD builds with no `exports` map. A bundler reads their ES module build; a
  * runtime that reads the CommonJS one has no named exports, and the classes are on `default`.
  */
-export function loadXtermDeps(): Promise<XtermDeps> {
+export const loadXtermDeps: () => Promise<XtermDeps> = cacheUntilRejected(async () => {
   const named = <T extends object>(namespace: T): T => {
     const fallback = (namespace as { default?: unknown }).default
     return typeof fallback === 'object' && fallback !== null ? (fallback as T) : namespace
   }
-  loaded ??= (async () => {
-    const [xterm, fit, webgl, search, unicode11, webLinks, clipboard, image] = await Promise.all([
-      import('@xterm/xterm'),
-      import('@xterm/addon-fit'),
-      import('@xterm/addon-webgl'),
-      import('@xterm/addon-search'),
-      import('@xterm/addon-unicode11'),
-      import('@xterm/addon-web-links'),
-      import('@xterm/addon-clipboard'),
-      import('@xterm/addon-image'),
-    ])
-    return {
-      Terminal: named(xterm).Terminal,
-      FitAddon: named(fit).FitAddon,
-      WebglAddon: named(webgl).WebglAddon,
-      SearchAddon: named(search).SearchAddon,
-      Unicode11Addon: named(unicode11).Unicode11Addon,
-      WebLinksAddon: named(webLinks).WebLinksAddon,
-      ClipboardAddon: named(clipboard).ClipboardAddon,
-      ImageAddon: named(image).ImageAddon,
-    }
-  })().catch((error: unknown) => {
-    // A failed load is not cached: a later view tries again.
-    loaded = undefined
-    throw error
-  })
-  return loaded
-}
+  const [xterm, fit, webgl, search, unicode11, webLinks, clipboard, image] = await Promise.all([
+    import('@xterm/xterm'),
+    import('@xterm/addon-fit'),
+    import('@xterm/addon-webgl'),
+    import('@xterm/addon-search'),
+    import('@xterm/addon-unicode11'),
+    import('@xterm/addon-web-links'),
+    import('@xterm/addon-clipboard'),
+    import('@xterm/addon-image'),
+  ])
+  return {
+    Terminal: named(xterm).Terminal,
+    FitAddon: named(fit).FitAddon,
+    WebglAddon: named(webgl).WebglAddon,
+    SearchAddon: named(search).SearchAddon,
+    Unicode11Addon: named(unicode11).Unicode11Addon,
+    WebLinksAddon: named(webLinks).WebLinksAddon,
+    ClipboardAddon: named(clipboard).ClipboardAddon,
+    ImageAddon: named(image).ImageAddon,
+  }
+})
 
 /**
  * The font a view uses when none is set (the setting's empty value).
