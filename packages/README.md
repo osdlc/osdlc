@@ -333,6 +333,9 @@ Developed here, in this repository:
 - `packages/ts/intersect` (`@osdlc/intersect` on npm, a path-pattern overlap
   engine: do two globs share a path, with a witness path, a registry and an
   optional filesystem layer)
+- `packages/ts/markdown-editor` (`@osdlc/markdown-editor`, not on npm yet: an
+  Obsidian-style live-preview markdown editor for CodeMirror 6 with a Vue 3
+  wrapper; edits replace exact ranges, so a note round-trips byte for byte)
 - `packages/ts/spec-query` (`@osdlc/spec-query` on npm, minimal diffs against a
   defaults object and a readable query string over them, so view state can
   live in a URL)
