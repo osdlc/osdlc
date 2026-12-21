@@ -43,7 +43,9 @@ describe.skipIf(!process.features.typescript)('the example scripts', () => {
     const out = run('ps-versus-exact.ts')
     expect(out).toContain('--prompt fix the  login bug  --name=My App --verbose\n')
     expect(out).toContain('readProcArgs returns 8 arguments:\n')
-    expect(out).toContain('  "--"\n  "--prompt"\n  "fix the  login bug"\n  ""\n  "--name=My App --verbose"\n')
+    expect(out).toContain(
+      '  "--"\n  "--prompt"\n  "fix the  login bug"\n  ""\n  "--name=My App --verbose"\n',
+    )
     expect(out).toContain('  {"GREETING":"hello world","PATHS":"/a b:/c"}\n')
   })
 
