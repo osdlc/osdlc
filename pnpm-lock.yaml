@@ -36,9 +36,6 @@ catalogs:
     publint:
       specifier: 0.3.24
       version: 0.3.24
-    semver:
-      specifier: ^7.8.5
-      version: 7.8.5
     smol-toml:
       specifier: ^1.7.0
       version: 1.9.1
@@ -237,7 +234,7 @@ importers:
         version: 3.9.6
       semver:
         specifier: 'catalog:'
-        version: 7.8.5
+        version: 7.8.6
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
@@ -1728,7 +1725,7 @@ importers:
         version: 0.3.24
       semver:
         specifier: 'catalog:'
-        version: 7.8.5
+        version: 7.8.6
       smol-toml:
         specifier: 'catalog:'
         version: 1.9.1
@@ -2983,8 +2980,8 @@ packages:
   '@braintree/sanitize-url@7.1.2':
     resolution: {integrity: sha512-jigsZK+sMF/cuiB7sERuo9V7N9jx+dhmHHnQyDSVdpZwVutaBu7WvNYqMDLSgFgfB30n452TP3vjDAvFC973mA==}
 
-  '@bramus/specificity@2.4.5':
-    resolution: {integrity: sha512-TWjoxMCb5z1j19ZAVlGIkRkoq22F9F1+s+sTcJcw3GN+sEj/ZhWD+PPyol0feaRGZyajOA22FTCv95Ow26i6iA==}
+  '@bramus/specificity@2.4.6':
+    resolution: {integrity: sha512-ehaDN0FslKvgpagkz74OxIHfQoqsHTAUkU2UdJsk9b3nyMgmXAc0pVm5gtyHX+0ltpbrKFEBsFiXIuSairsttA==}
     hasBin: true
 
   '@bruits/satteri-android-arm64@0.11.7':
@@ -4331,6 +4328,7 @@ packages:
 
   '@vue-flow/core@1.48.2':
     resolution: {integrity: sha512-raxhgKWE+G/mcEvXJjGFUDYW9rAI3GOtiHR3ZkNpwBWuIaCC1EYiBmKGwJOoNzVFgwO7COgErnK7i08i287AFA==}
+    deprecated: This package moved to a new home. Please use @xyflow/vue from now on https://vueflow.dev/learn/troubleshooting/migrate-to-v2
     peerDependencies:
       vue: ^3.3.0
 
@@ -5283,6 +5281,7 @@ packages:
   glob@13.0.7:
     resolution: {integrity: sha512-wfsFgXQ8A3SEI9XGf7Nl3Y9l7ffSrGh7SUCT7vU/2CzYPep9kjxAn1S40F9OPKxAMGCVl7HtNlJhrCJUeUq83g==}
     engines: {node: 18 || 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   gopd@1.2.0:
     resolution: {integrity: sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==}
@@ -5638,8 +5637,8 @@ packages:
     resolution: {integrity: sha512-U4N8FgzmWxc8k1VH8Kr6lQg18U7Fjvby6wXHVRX/ZZ7IwWbRMgrRbP0Wrb5q5NVinryp4SQampHKdvtecItxUg==}
     engines: {node: 20 || >=22}
 
-  lru-cache@11.5.4:
-    resolution: {integrity: sha512-B8nJCTi8JuSaDBg0tBdnImV6j5O2CXaqKfdj24ZTCFbyivN8KZ2Z+RL3aHjwJAfLutD9cNnObG4SIgW4gMufiw==}
+  lru-cache@11.6.4:
+    resolution: {integrity: sha512-DGhmmNO2DWLt3F78HM4TyqPfT3sFdQMOwqKvDRqdLfBPBnPeyGrXi+haxlZqTEKiyHO0RPNnlJVs5DrqvTAg+w==}
     engines: {node: 20 || >=22}
 
   lru-cache@5.1.1:
@@ -5660,6 +5659,7 @@ packages:
   marked-terminal@7.3.0:
     resolution: {integrity: sha512-t4rBvPsHc57uE/2nJOLmMbZCQ4tgAccAED3ngXQqW6g+TxA488JzJ+FK3lQkzBQOI1mRV/r/Kq+1ZlJ4D0owQw==}
     engines: {node: '>=16.0.0'}
+    deprecated: Contains a bug, please upgrade to 7.3.1
     peerDependencies:
       marked: '>=1 <16'
 
@@ -6257,6 +6257,11 @@ packages:
     engines: {node: '>=10'}
     hasBin: true
 
+  semver@7.8.6:
+    resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
+    engines: {node: '>=10'}
+    hasBin: true
+
   send@1.2.1:
     resolution: {integrity: sha512-1gnZf7DFcoIcajTjTwjwuDjzuz4PPcY2StKPlsGAQ1+YH20IRVrBaXSWmdjowTJ6u8Rc01PoYOGHXfP1mYcZNQ==}
     engines: {node: '>= 18'}
@@ -6434,15 +6439,15 @@ packages:
   tldts-core@6.1.86:
     resolution: {integrity: sha512-Je6p7pkk+KMzMv2XXKmAE3McmolOQFdxkKw0R8EYNr7sELW46JqnNeTX8ybPiQgvg1ymCoF8LXs5fzFaZvJPTA==}
 
-  tldts-core@7.6.4:
-    resolution: {integrity: sha512-QywQ9lgQyZMuc3NVlqmuxHOhlwirSdvgD/vDLvX8dZYcYgy1cdri5rY/TXDHcF4J3VBSdJLcJNIJI6zGJ7jE+w==}
+  tldts-core@7.6.10:
+    resolution: {integrity: sha512-vzgx1/xfJPXPeq9CsQn1iWvAAlwRiMuy62EXUNo8Sxgb5T2BHKhSt0uFLmx0OCTIECZS5qwaRz1IdolM4UneRA==}
 
   tldts@6.1.86:
     resolution: {integrity: sha512-WMi/OQ2axVTf/ykqCQgXiIct+mSQDFdH2fkwhPwgEwvJ1kSzZRiinb0zF2Xb8u4+OqPChmyI6MEu4EezNJz+FQ==}
     hasBin: true
 
-  tldts@7.6.4:
-    resolution: {integrity: sha512-wp+ZdvQyov404xynNcjbXoJyeGM28W/aCwMmry/rJ+Y0SsObukJYkWwuxWGbNpIjeqMaEbNUtXPNtPPfI5cTFA==}
+  tldts@7.6.10:
+    resolution: {integrity: sha512-wtF8fVtodOhD/V/JmDIE9HrE1y6tTaLWlCQXHiJ3C7dMEMQqd6QPVMnY4zHlYaLwHZ27vrNSMkb2HAGgPobH7Q==}
     hasBin: true
 
   toidentifier@1.0.1:
@@ -6457,8 +6462,8 @@ packages:
     resolution: {integrity: sha512-FVDYdxtnj0G6Qm/DhNPSb8Ju59ULcup3tuJxkFb5K8Bv2pUXILbf0xZWU8PX8Ov19OXljbUyveOFwRMwkXzO+A==}
     engines: {node: '>=16'}
 
-  tough-cookie@6.1.0:
-    resolution: {integrity: sha512-FTxc8u8Kl2tz0Lat1u8ksvcy8bwHRyEMawwTWybo51JqaC6O7SvfuhAKg+Ld6VqyIe2QRJBzY9HA7y2WyFRT2w==}
+  tough-cookie@6.1.1:
+    resolution: {integrity: sha512-rc1lW5ADTz0l5vDXcz/9SU9ud2n5c3eNyDHOaQjf1Qxiu6F4s/DcyCDRsRQ1E2jrgxrS9ig3WhK50nZtuoQ0Dw==}
     engines: {node: '>=16'}
 
   tr46@5.1.1:
@@ -7092,7 +7097,7 @@ snapshots:
       commander: 10.0.1
       marked: 9.1.6
       marked-terminal: 7.3.0(marked@9.1.6)
-      semver: 7.8.5
+      semver: 7.8.6
 
   '@arethetypeswrong/core@0.18.5':
     dependencies:
@@ -7101,7 +7106,7 @@ snapshots:
       cjs-module-lexer: 1.4.3
       fflate: 0.8.3
       lru-cache: 11.5.3
-      semver: 7.8.5
+      semver: 7.8.6
       typescript: 5.6.1-rc
       validate-npm-package-name: 5.0.1
 
@@ -7442,7 +7447,7 @@ snapshots:
 
   '@braintree/sanitize-url@7.1.2': {}
 
-  '@bramus/specificity@2.4.5':
+  '@bramus/specificity@2.4.6':
     dependencies:
       css-tree: 3.2.1
     optional: true
@@ -9495,7 +9500,7 @@ snapshots:
       '@one-ini/wasm': 0.2.1
       commander: 14.0.3
       minimatch: 10.2.6
-      semver: 7.8.5
+      semver: 7.8.6
 
   ee-first@1.1.1: {}
 
@@ -10024,7 +10029,7 @@ snapshots:
     dependencies:
       '@asamuzakjp/css-color': 5.1.11
       '@asamuzakjp/dom-selector': 7.1.1
-      '@bramus/specificity': 2.4.5
+      '@bramus/specificity': 2.4.6
       '@csstools/css-syntax-patches-for-csstree': 1.1.17(css-tree@3.2.1)
       '@exodus/bytes': 1.16.0
       css-tree: 3.2.1
@@ -10032,11 +10037,11 @@ snapshots:
       decimal.js: 10.6.0
       html-encoding-sniffer: 6.0.0
       is-potential-custom-element-name: 1.0.1
-      lru-cache: 11.5.4
+      lru-cache: 11.6.4
       parse5: 8.1.1
       saxes: 6.0.0
       symbol-tree: 3.2.4
-      tough-cookie: 6.1.0
+      tough-cookie: 6.1.1
       undici: 7.30.5
       w3c-xmlserializer: 5.0.0
       webidl-conversions: 8.0.1
@@ -10139,7 +10144,7 @@ snapshots:
 
   lru-cache@11.5.3: {}
 
-  lru-cache@11.5.4:
+  lru-cache@11.6.4:
     optional: true
 
   lru-cache@5.1.1:
@@ -11035,6 +11040,8 @@ snapshots:
 
   semver@7.8.5: {}
 
+  semver@7.8.6: {}
+
   send@1.2.1:
     dependencies:
       debug: 4.4.3
@@ -11066,7 +11073,7 @@ snapshots:
     dependencies:
       '@img/colour': 1.1.0
       detect-libc: 2.1.2
-      semver: 7.8.5
+      semver: 7.8.6
     optionalDependencies:
       '@img/sharp-darwin-arm64': 0.35.5
       '@img/sharp-darwin-x64': 0.35.5
@@ -11270,16 +11277,16 @@ snapshots:
 
   tldts-core@6.1.86: {}
 
-  tldts-core@7.6.4:
+  tldts-core@7.6.10:
     optional: true
 
   tldts@6.1.86:
     dependencies:
       tldts-core: 6.1.86
 
-  tldts@7.6.4:
+  tldts@7.6.10:
     dependencies:
-      tldts-core: 7.6.4
+      tldts-core: 7.6.10
     optional: true
 
   toidentifier@1.0.1: {}
@@ -11290,9 +11297,9 @@ snapshots:
     dependencies:
       tldts: 6.1.86
 
-  tough-cookie@6.1.0:
+  tough-cookie@6.1.1:
     dependencies:
-      tldts: 7.6.4
+      tldts: 7.6.10
     optional: true
 
   tr46@5.1.1:
