@@ -564,8 +564,10 @@ export function layerManifestProblems(pkg: PackageJson, files: string[]): string
   return problems
 }
 
+// Test and story folders at the package root, and test or story files anywhere. A folder deeper
+// in the layer may be named `tests` or `stories` (a page or component folder) and still ship.
 const NOT_SHIPPED =
-  /(^|\/)(tests?|__tests__|stories|\.storybook)\/|\.(test|spec|stories)\.[mc]?[jt]sx?$|\.stories\.vue$/
+  /^(tests?|__tests__|stories|\.storybook)\/|(^|\/)__tests__\/|\.(test|spec|stories)\.[mc]?[jt]sx?$|\.stories\.vue$/
 
 /**
  * What is wrong with the tarball of a Nuxt layer. It ships source, so it

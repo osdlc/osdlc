@@ -82,6 +82,18 @@ test('the tarball carries no tests, stories or maps, and needs no dist', () => {
   ])
 })
 
+test('a folder named tests or stories deeper in a layer still ships', () => {
+  assert.deepEqual(
+    shapeTs.layerPackedProblems([
+      'nuxt.config.ts',
+      'app/pages/test/index.vue',
+      'app/components/stories/StoryCard.vue',
+    ]),
+    [],
+  )
+  assert.equal(shapeTs.layerPackedProblems(['nuxt.config.ts', 'app/__tests__/a.ts']).length, 1)
+})
+
 test('a named layer takes the layer rules, the others keep the library rules', () => {
   const input = {
     pkg: { ...pkg, scripts: { smoke: 'package-checks layer-smoke' } },
