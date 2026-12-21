@@ -1,5 +1,19 @@
 # @osdlc/repo-cleaner
 
+## 0.29.1
+
+### Patch Changes
+
+- 176da96: GitHub pull requests are listed through `@osdlc/typed-gh`'s `prList`, which
+  reads them through `gh api` and works with gh 2.4.0 and later. A report that
+  names the listing command says `gh api`, not `gh pr list`. A test fake of `gh`
+  must answer the `gh api` calls; `fakeGitHub` from `@osdlc/typed-gh/testing`
+  does.
+- Updated dependencies [176da96]
+- Updated dependencies [60fdac3]
+- Updated dependencies [725a2fe]
+  - @osdlc/typed-gh@0.22.0
+
 ## 0.29.0
 
 ### Minor Changes
