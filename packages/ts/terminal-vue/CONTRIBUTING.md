@@ -5,9 +5,15 @@ Thanks for your interest in `@osdlc/terminal-vue`.
 ## Issues
 
 Report bugs and ask for features in the
-[issue tracker](https://github.com/osdlc/osdlc/issues). For a bug, include the
-library version, your browser and Vue versions, your operating system, and the
-host and transport, and steps that show the problem. Report security problems privately. See
+[issue tracker](https://github.com/osdlc/osdlc/issues). For a bug, include these items:
+
+- The library version.
+- Your browser and Vue versions.
+- Your operating system.
+- The host and transport.
+- Steps that show the problem.
+
+ Report security problems privately. See
 [SECURITY.md](./SECURITY.md).
 
 ## Pull requests
@@ -49,7 +55,7 @@ pnpm run format:check
 - Add a test for each behaviour change or bug fix.
 - A new export gets TSDoc and a use in `examples/`, which imports the package
   by name. A test fails if an export has no example. A component's TSDoc sits
-  on its `export` line in `the entry file in `src``.
+  on its `export` line in the entry file in `src`.
 - An experimental export or member carries `@experimental` and is listed in the
   README's Stability section. A test checks that the two agree.
 - For a change users can see, add a changeset: run `pnpm changeset` at the

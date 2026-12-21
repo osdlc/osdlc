@@ -6,8 +6,12 @@ session that a host process (such as the Rust `terminal-host` crate) owns, and g
 keystrokes back.
 
 Use it when your application embeds a real shell (a desktop app on Tauri, or a web page served by
-the host) and you want the client half: output that a slow renderer can push back on, reattach to a
-running session by id, several windows on one session, and a theme that follows your page.
+the host) and you want the client half. It gives you these features:
+
+- Output that a slow renderer can push back on.
+- Reattach to a running session by id.
+- Several windows on one session.
+- A theme that follows your page.
 
 Do not use it for:
 
@@ -82,10 +86,10 @@ await client.attach()
   write callback, once per frame and for that frame's byte count, so a slow parser holds the host's
   `cat` back.
 - **View.** `createTerminalView` resolves once xterm has loaded; xterm is imported on first use, so
-  importing the package never touches the DOM. xterm 6 with the WebGL addon, and the DOM renderer after a context loss. A hidden view
-  (`setVisible(false)`) releases its WebGL context and takes one back when shown. Fit follows a
-  `ResizeObserver`, one fit per frame. Search, unicode 11, web links, clipboard and image addons are
-  loaded. `keyHandler` is the seam for the keyboard policy.
+  importing the package never touches the DOM. The view uses xterm 6 with the WebGL addon, and uses
+  the DOM renderer after a context loss. A hidden view (`setVisible(false)`) releases its WebGL
+  context and takes one back when it is shown. Fit follows a
+  `ResizeObserver`, one fit per frame. The view loads the search, unicode 11, web links, clipboard and image addons. `keyHandler` is the seam for the keyboard policy.
 - **Metrics** (`view.metrics()`). Keydown to echo painted (p50, p95), parse time per write, bytes
   parsed, the active renderer and the page's live WebGL contexts.
 - **Theme.** Background, foreground and cursor come from `--terminal-background`,
