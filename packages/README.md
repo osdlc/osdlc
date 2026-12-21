@@ -333,9 +333,15 @@ Developed here, in this repository:
 - `packages/ts/intersect` (`@osdlc/intersect` on npm, a path-pattern overlap
   engine: do two globs share a path, with a witness path, a registry and an
   optional filesystem layer)
+- `packages/ts/markdown-editor` (`@osdlc/markdown-editor`, not on npm yet: an
+  Obsidian-style live-preview markdown editor for CodeMirror 6 with a Vue 3
+  wrapper; edits replace exact ranges, so a note round-trips byte for byte)
 - `packages/ts/spec-query` (`@osdlc/spec-query` on npm, minimal diffs against a
   defaults object and a readable query string over them, so view state can
   live in a URL)
+- `packages/ts/panes-vue` (`@osdlc/panes-vue` on npm, a Vue 3 pane-layout primitive:
+  resizable, collapsible and hideable regions in a row or column, themed
+  through `--pane-*` variables)
 - `packages/ts/detect-harness` (`@osdlc/detect-harness` on npm, finds the
   coding-agent harnesses on a machine and in a project and reads what each has
   configured; read-only, with secrets redacted)
@@ -423,6 +429,9 @@ Developed here, in this repository:
 - `packages/ts/markdown-vault-query` (`@osdlc/markdown-vault-query` on npm once
   published, a tool and library that runs Obsidian Bases (`.base`) queries
   over a `@osdlc/markdown-vault` index, with no Obsidian app)
+- `packages/ts/graph-canvas-vue` (`@osdlc/graph-canvas-vue`, not on npm yet: a Vue 3
+  component that draws a force-directed graph in 2D or 3D from pre-resolved
+  styles, with a palette read from `--d-viz-*` custom properties)
 
 The development repository will take each TypeScript library from npm, like
 any other consumer. Today it still keeps its own copies. Open issues and pull

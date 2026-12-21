@@ -444,8 +444,13 @@ describe('the providers name the signed-in account', () => {
     const s = sweepOne(fx, { gh })
     const row = s.rows.find((r) => r.id === 'remote:origin/feat/a')
     expect(row?.evidence.pr?.author).toBe('alice')
-    const list = gh.calls.find((c) => c[0] === 'pr' && c[1] === 'list')!
-    expect(list[list.indexOf('--json') + 1]).toContain('author')
+    const list = gh.calls.find(
+      (c) =>
+        c[0] === 'api' &&
+        c[1] === 'graphql' &&
+        c.some((a) => a.startsWith('query=query PullRequestList')),
+    )!
+    expect(list.find((a) => a.startsWith('query='))).toMatch(/\bauthor\b/)
   })
 
   test('GitLab: the username, and the confirmed emails', () => {
