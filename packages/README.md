@@ -119,9 +119,9 @@ the standard.
   `agent-call`, `agent-install`, `agent-observe`, `agent-router`,
   `agent-seat`, `config-layers`, `corpus-schema`, `detect-harness`,
   `etag-write`, `file-lock`, `frontmatter-lossless`, `gfm-table`,
-  `harness-knowledge`, `intersect`, `markdown-contract`, `markdown-corpus`, `markdown-link`,
-  `markdown-tags`, `path-guard`, `ref-lease`, `typed-git` and `yaml-splice`
-  are there.
+  `harness-knowledge`, `intersect`, `markdown-contract`, `markdown-corpus`,
+  `markdown-link`, `markdown-tags`, `path-guard`, `ref-lease`, `typed-git` and
+  `yaml-splice` are there.
 - **Each language's idiom.** An implementation does not copy the other's names or
   signatures when that breaks its own language's habits. Rust uses
   snake_case, `Result`, traits and the standard library's words. TypeScript

@@ -24,7 +24,7 @@ The two implementations do not agree yet. Each case where they differ has a
 `skip.rust` that gives the reason. The crate does not run that case. A later
 release of one side removes the difference and the `skip` with it.
 
-Three cases are recorded:
+Three cases are recorded, one for the walk and two for link resolution:
 
 - **Walk.** The crate's default walk lists files under `node_modules`. The
   TypeScript package never reads them.
