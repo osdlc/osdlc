@@ -22,18 +22,32 @@ import { refPattern } from '../wikilink.ts'
  * and `nullable` applied) and returns the base to use; `default`, `optional` and
  * `description` are applied after it, so the pack's still hold. `{ schema }` is given the
  * whole built schema and returns the prop's schema as is.
+ *
+ * @experimental
  */
 export type PropOverlay =
   | ((base: z.ZodType, prop: Prop) => z.ZodType)
   | { schema: (built: z.ZodType, prop: Prop) => z.ZodType }
 
-/** A rule's check from the consumer, given the parsed value, zod's context and the rule. */
+/**
+ * A rule's check from the consumer, given the parsed value, zod's context and the rule.
+ *
+ * @experimental
+ */
 export type RuleCheck = (value: Record<string, unknown>, ctx: z.RefinementCtx, rule: Rule) => void
 
-/** What a `matchesWhen` spec's zod schema reported first. */
+/**
+ * What a `matchesWhen` spec's zod schema reported first.
+ *
+ * @experimental
+ */
 export type ZodSpecIssue = z.core.$ZodIssue
 
-/** Helpers a message function may use. */
+/**
+ * Helpers a message function may use.
+ *
+ * @experimental
+ */
 export interface MessageHelpers {
   /** A spec's pattern as this emitter spells it: a ref's built pattern, else its `pattern`. */
   pattern: (spec: Spec) => string | undefined
@@ -42,6 +56,8 @@ export interface MessageHelpers {
 /**
  * A rule's failure in the consumer's words, by rule. A rule's own `message` in the pack
  * wins over these; a rule with neither takes the validator's wording.
+ *
+ * @experimental
  */
 export type ZodMessages = {
   [N in RuleName]?: (
@@ -54,6 +70,11 @@ export type ZodMessages = {
   unique?: (prop: string) => string
 }
 
+/**
+ * Options for `emitZod`: messages, prop overlays and how rules are checked.
+ *
+ * @experimental
+ */
 export interface ZodOptions {
   /** How refs are written. Default: the kind's `document.links`; `id` for a record. */
   links?: Links
@@ -82,7 +103,11 @@ export interface ZodOptions {
   zodNative?: boolean
 }
 
-/** A kind (qualified or local name) or a record (qualified) as a zod object schema. */
+/**
+ * A kind (qualified or local name) or a record (qualified) as a zod object schema.
+ *
+ * @experimental
+ */
 export function emitZod(ir: Ir, name: string, options: ZodOptions = {}): z.ZodObject {
   const kind = findKind(ir, name)
   const top = kind ?? ir.types[name]

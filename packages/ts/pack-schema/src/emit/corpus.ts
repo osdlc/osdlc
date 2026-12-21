@@ -13,12 +13,21 @@ import { ANY_KIND, type Links, type Spec } from '../pack.ts'
 import { idPattern } from '../wikilink.ts'
 import { emitJsonSchema, type JsonSchema } from './json-schema.ts'
 
-/** The corpus-schema version a profile's root file declares. */
+/**
+ * The corpus-schema version a profile's root file declares.
+ *
+ * @experimental
+ */
 export const CORPUS_SCHEMA_VERSION = 0
 
 /** The keyword beside `x-ref` that says how a ref names its record: `id` or `wikilink`. */
 export const REF_FORM = 'x-ref-form'
 
+/**
+ * Options for `emitCorpusProfile`: inline the required packs, or name each one's profile package.
+ *
+ * @experimental
+ */
 export interface CorpusProfileOptions {
   /** Hold the types of every pack the pack requires, at any depth, in place of `extends`. */
   inline?: boolean
@@ -28,13 +37,25 @@ export interface CorpusProfileOptions {
   parent?: (pack: string) => string
 }
 
-/** A profile's files, by path relative to its root. */
+/**
+ * A profile's files, by path relative to its root.
+ *
+ * @experimental
+ */
 export type CorpusProfile = Record<string, string>
 
-/** A kind's type folder: `document.folder`, else `document.type`. */
+/**
+ * A kind's type folder: `document.folder`, else `document.type`.
+ *
+ * @experimental
+ */
 export const folderOf = (k: KindDef): string | undefined => k.document.folder ?? k.document.type
 
-/** The profile of `pack`, which `ir` holds with the packs it requires. */
+/**
+ * The profile of `pack`, which `ir` holds with the packs it requires.
+ *
+ * @experimental
+ */
 export function emitCorpusProfile(
   ir: Ir,
   pack: string,

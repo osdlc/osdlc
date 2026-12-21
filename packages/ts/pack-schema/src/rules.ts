@@ -6,19 +6,35 @@
 import type { Rule, Spec, Where } from './pack.ts'
 import { regex } from './values.ts'
 
+/**
+ * The name of a rule: `requiredWhen`, `allowedWhen`, `forbiddenWhen`, `matchesWhen` or `contains`.
+ *
+ * @experimental
+ */
 export type RuleName = 'requiredWhen' | 'allowedWhen' | 'forbiddenWhen' | 'matchesWhen' | 'contains'
 
 /** Every rule body: the prop it constrains, the pack's message, and what its kind adds. */
 type Bodies = { [R in Rule as keyof R & string]: R[keyof R] }
+/**
+ * The body of the rule named `N`: the prop it constrains, the pack's message, and what that rule adds.
+ *
+ * @experimental
+ */
 export type RuleBody<N extends RuleName = RuleName> = Bodies[N]
 
-/** A rule's name and body: `{ requiredWhen: b }` is `['requiredWhen', b]`. */
+/**
+ * A rule's name and body: `{ requiredWhen: b }` is `['requiredWhen', b]`.
+ *
+ * @experimental
+ */
 export const ruleOf = (rule: Rule): [RuleName, RuleBody] =>
   Object.entries(rule)[0] as [RuleName, RuleBody]
 
 /**
  * How a rule failed. `I` is what the reader's spec test reports for a `matchesWhen`; it is
  * carried in `issue`.
+ *
+ * @experimental
  */
 export type RuleFailure<I = unknown> = {
   [N in RuleName]: {
@@ -37,7 +53,11 @@ const whereHolds = (value: Record<string, unknown>, where: Where): boolean =>
     Array.isArray(want) ? want.includes(value[k] as never) : value[k] === want,
   )
 
-/** `where` in words: `state is closed and kind is a or b`. */
+/**
+ * `where` in words: `state is closed and kind is a or b`.
+ *
+ * @experimental
+ */
 export const describeWhere = (where: Where): string =>
   Object.entries(where)
     .map(([k, v]) => `${k} is ${Array.isArray(v) ? v.join(' or ') : String(v)}`)
@@ -46,6 +66,8 @@ export const describeWhere = (where: Where): string =>
 /**
  * Evaluate one rule over a record's value, or undefined when it holds. `test` checks a
  * `matchesWhen` value against its spec and returns what failed, or undefined.
+ *
+ * @experimental
  */
 export function evaluateRule<I>(
   rule: Rule,
@@ -89,6 +111,8 @@ export function evaluateRule<I>(
 /**
  * The validator's wording of a failure, relative to the failing prop, when the rule gives no
  * `message`. A `matchesWhen` names what its spec reported.
+ *
+ * @experimental
  */
 export function ruleMessage(f: RuleFailure<{ message: string }>): string {
   switch (f.rule) {

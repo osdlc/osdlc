@@ -25,6 +25,11 @@ const literal = (v: unknown) =>
     : JSON.stringify(v)
 const union = (values: unknown[]) => values.map(literal).join(' | ')
 
+/**
+ * The TypeScript source for the kinds and records of one pack: an interface for each, and the maps `Kinds` and `Relations`.
+ *
+ * @experimental
+ */
 export function emitTypes(ir: Ir, pack: string): string {
   const own = (def: { pack: string }) => def.pack === pack
 

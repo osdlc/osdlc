@@ -24,6 +24,11 @@ import { checkValue } from './validate.ts'
 import { regex } from './values.ts'
 import { idInner, idPattern } from './wikilink.ts'
 
+/**
+ * What `compile` returns: the model and the errors found while resolving.
+ *
+ * @experimental
+ */
 export interface CompileResult {
   ir: Ir
   errors: SchemaError[]
@@ -33,6 +38,8 @@ export interface CompileResult {
  * Resolve `packs` into one IR. A pack listed twice at one version counts once; every pack a
  * pack requires must be in the list. Errors are returned, never thrown; each names the file
  * `loadPack` read the declaration from (see `originOf`).
+ *
+ * @experimental
  */
 export function compile(packs: readonly Pack[]): CompileResult {
   const errors: SchemaError[] = []
@@ -182,7 +189,11 @@ export function compile(packs: readonly Pack[]): CompileResult {
   return { ir, errors }
 }
 
-/** Compile, throwing when the packs have errors: for packs a build has already checked. */
+/**
+ * Compile, throwing when the packs have errors: for packs a build has already checked.
+ *
+ * @experimental
+ */
 export function mustCompile(packs: readonly Pack[]): Ir {
   const { ir, errors } = compile(packs)
   if (errors.length)

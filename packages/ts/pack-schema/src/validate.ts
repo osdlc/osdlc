@@ -2,14 +2,26 @@
  * The validator: checks a value against a kind of the IR and returns it with defaults
  * filled. Rules see the value after defaults.
  */
-import { enumValues, findKind, localName, type Ir, type KindDef, type Links, type RecordDef } from './ir.ts'
+import {
+  enumValues,
+  findKind,
+  localName,
+  type Ir,
+  type KindDef,
+  type Links,
+  type RecordDef,
+} from './ir.ts'
 import { foreignKey, isAlias } from './names.ts'
 import type { Rule, Spec } from './pack.ts'
 import { evaluateRule, ruleMessage, ruleOf } from './rules.ts'
 import { constraints, regex } from './values.ts'
 import { refPattern } from './wikilink.ts'
 
-/** One way a value fails. `rule` is the constraint that failed: `required`, `pattern`, `contains`, … */
+/**
+ * One way a value fails. `rule` is the constraint that failed: `required`, `pattern`, `contains`, …
+ *
+ * @experimental
+ */
 export interface Issue {
   /** A JSON pointer into the value: `/tags/0`. Empty for the value itself. */
   path: string
@@ -17,12 +29,26 @@ export interface Issue {
   rule: string
 }
 
+/**
+ * What a validator returns: the value with defaults filled when it is valid, else the issues.
+ *
+ * @experimental
+ */
 export type Result<T> =
   { ok: true; value: T; issues: [] } | { ok: false; value: unknown; issues: Issue[] }
 
-/** Checks a value of `kind`. Typed by a kind→type map, such as a pack's generated `Kinds`. */
+/**
+ * Checks a value of `kind`. Typed by a kind→type map, such as a pack's generated `Kinds`.
+ *
+ * @experimental
+ */
 export type Validate<K> = <N extends keyof K & string>(kind: N, value: unknown) => Result<K[N]>
 
+/**
+ * Options for `createValidator`.
+ *
+ * @experimental
+ */
 export interface ValidatorOptions {
   /** The pack whose local kind names win when another pack shares one. */
   pack?: string
@@ -31,6 +57,8 @@ export interface ValidatorOptions {
 /**
  * A validator over `ir`. A kind is named qualified (`intent.principle`) or by its local name:
  * one in `options.pack`, else one only one pack declares.
+ *
+ * @experimental
  */
 export function createValidator<K = Record<string, unknown>>(
   ir: Ir,
@@ -61,7 +89,11 @@ export function createValidator<K = Record<string, unknown>>(
   }
 }
 
-/** The issues of one value against one spec, refs encoded as `links` says. */
+/**
+ * The issues of one value against one spec, refs encoded as `links` says.
+ *
+ * @experimental
+ */
 export function checkValue(ir: Ir, spec: Spec, value: unknown, links: Links = 'id'): Issue[] {
   const ctx: Ctx = { ir, links, issues: [], memo: newMemo(ir) }
   check(ctx, spec, value, '')

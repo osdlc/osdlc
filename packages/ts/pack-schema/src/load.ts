@@ -21,9 +21,18 @@ import {
   setOrigin,
 } from './pack.ts'
 
-/** Finds a required pack: a pack directory or a `pack.json` path, or undefined. */
+/**
+ * Finds a required pack: a pack directory or a `pack.json` path, or undefined.
+ *
+ * @experimental
+ */
 export type Resolver = (id: string, range: string, from: string) => string | undefined
 
+/**
+ * Options for `loadPack`: where to find required packs.
+ *
+ * @experimental
+ */
 export interface LoadOptions {
   /** Pack directories or `pack.json` files by id, tried before `resolve`. */
   paths?: Record<string, string>
@@ -31,6 +40,11 @@ export interface LoadOptions {
   resolve?: Resolver
 }
 
+/**
+ * What `loadPack` returns: the pack, the packs it needs in load order, and the errors.
+ *
+ * @experimental
+ */
 export interface LoadResult {
   /** The pack asked for, when it loaded. */
   pack: Pack | undefined
@@ -39,7 +53,11 @@ export interface LoadResult {
   errors: SchemaError[]
 }
 
-/** Node resolution of `@osdlc/pack-<id>/pack.json` from the requiring pack's directory. */
+/**
+ * Node resolution of `@osdlc/pack-<id>/pack.json` from the requiring pack's directory.
+ *
+ * @experimental
+ */
 export const nodeResolver: Resolver = (id, _range, from) => {
   try {
     return createRequire(join(from, 'package.json')).resolve(`@osdlc/pack-${id}/pack.json`)
@@ -156,7 +174,11 @@ const isFile = (p: string) => {
   }
 }
 
-/** Load the pack in `dir` and the packs it requires. Errors are returned, not thrown. */
+/**
+ * Load the pack in `dir` and the packs it requires. Errors are returned, not thrown.
+ *
+ * @experimental
+ */
 export function loadPack(dir: string, options: LoadOptions = {}): LoadResult {
   const errors: SchemaError[] = []
   const loaded = new Map<string, Pack>()

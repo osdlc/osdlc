@@ -15,8 +15,18 @@ import {
   type Where,
 } from '../pack.ts'
 
+/**
+ * A JSON Schema document, as a plain object.
+ *
+ * @experimental
+ */
 export type JsonSchema = Record<string, unknown>
 
+/**
+ * Options for `emitJsonSchema`.
+ *
+ * @experimental
+ */
 export interface JsonSchemaOptions {
   /** How refs are written; default the kind's `document.links`. */
   links?: Links
@@ -31,6 +41,11 @@ const CONSTRAINTS = (Object.keys(CONSTRAINT_BASE) as (keyof typeof CONSTRAINT_BA
   (k) => k !== 'unique',
 )
 
+/**
+ * The JSON Schema 2020-12 for one kind or record, with the types it uses in `$defs`.
+ *
+ * @experimental
+ */
 export function emitJsonSchema(ir: Ir, kind: string, options: JsonSchemaOptions = {}): JsonSchema {
   const def = findKind(ir, kind)
   if (!def) throw new Error(`unknown kind '${kind}'`)

@@ -3,9 +3,25 @@
  * values against it, and emit TypeScript types, JSON Schema and the pack as JSON. The zod
  * emitter is the `./zod` subpath.
  */
-export type * from './pack.ts'
+export type {
+  Constraints,
+  DocumentSpec,
+  EnumValue,
+  KindDecl,
+  Links,
+  Pack,
+  Prop,
+  RecordDecl,
+  RelationDecl,
+  Rule,
+  Scalar,
+  SchemaError,
+  Section,
+  Spec,
+  Where,
+} from './pack.ts'
 export { ANY_KIND, BUILTIN_TYPES } from './pack.ts'
-export type * from './ir.ts'
+export type { AliasDef, EnumDef, Ir, KindDef, RecordDef, RelationDef } from './ir.ts'
 export { enumValues, findKind, fits, localName, refSpec } from './ir.ts'
 export {
   idInner,

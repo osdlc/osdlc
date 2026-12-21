@@ -9,18 +9,35 @@ export const PACK_ID_SOURCE = '[a-z][a-z0-9-]*'
 
 /** How a kind's refs are written: the bare id, or a wikilink. */
 export const LINKS = ['id', 'wikilink'] as const
+/**
+ * How a kind spells references to other documents: by bare `id` or as a `wikilink`.
+ *
+ * @experimental
+ */
 export type Links = (typeof LINKS)[number]
 
-/** The types every pack can use without declaring them. */
+/**
+ * The types every pack can use without declaring them.
+ *
+ * @experimental
+ */
 export const BUILTIN_TYPES = ['string', 'integer', 'number', 'boolean'] as const
 
 export const isBuiltin = (type: string): boolean =>
   (BUILTIN_TYPES as readonly string[]).includes(type)
 
-/** A value `const`, `default` and `where` compare against. */
+/**
+ * A value `const`, `default` and `where` compare against.
+ *
+ * @experimental
+ */
 export type Scalar = string | number | boolean | null
 
-/** The constraints a property spec may carry, each the JSON Schema keyword of the same name. */
+/**
+ * The constraints a property spec may carry, each the JSON Schema keyword of the same name.
+ *
+ * @experimental
+ */
 export interface Constraints {
   pattern?: string
   minLength?: number
@@ -48,7 +65,11 @@ export const CONSTRAINT_BASE = {
   unique: 'list',
 } as const satisfies Record<keyof Constraints, string>
 
-/** A ref's target, or a relation's end, that admits any kind. */
+/**
+ * A ref's target, or a relation's end, that admits any kind.
+ *
+ * @experimental
+ */
 export const ANY_KIND = '*'
 
 /**
@@ -56,6 +77,8 @@ export const ANY_KIND = '*'
  * constraints. `type` is a built-in (`string`, `integer`, `number`, `boolean`) or a
  * qualified record or alias name; `enum` is a qualified enum name or an inline list of
  * values; `ref` names the kinds the value points at, or is `['*']` for any kind.
+ *
+ * @experimental
  */
 export interface Spec extends Constraints {
   type?: string
@@ -76,16 +99,28 @@ export interface Spec extends Constraints {
   description?: string
 }
 
-/** A property of a record, kind or relation: a spec, whether it is required, its default. */
+/**
+ * A property of a record, kind or relation: a spec, whether it is required, its default.
+ *
+ * @experimental
+ */
 export interface Prop extends Spec {
   required?: boolean
   default?: unknown
 }
 
-/** Which properties a rule compares, and the value or values each must have. */
+/**
+ * Which properties a rule compares, and the value or values each must have.
+ *
+ * @experimental
+ */
 export type Where = Record<string, Scalar | Scalar[]>
 
-/** A cross-field rule. Each names the property it constrains. */
+/**
+ * A cross-field rule. Each names the property it constrains.
+ *
+ * @experimental
+ */
 export type Rule =
   | { requiredWhen: { prop: string; where: Where; message?: string } }
   | { allowedWhen: { prop: string; where: Where; message?: string } }
@@ -103,6 +138,8 @@ export function ruleSpec(rule: Rule): Spec | undefined {
 /**
  * A named record: properties in order, mixed in from `extends` first. Everything is
  * inherited: props, rules and `strict`, which a record may set to override its bases'.
+ *
+ * @experimental
  */
 export interface RecordDecl {
   description?: string
@@ -112,14 +149,22 @@ export interface RecordDecl {
   rules?: Rule[]
 }
 
-/** A body section a markdown document must or may carry. */
+/**
+ * A body section a markdown document must or may carry.
+ *
+ * @experimental
+ */
 export interface Section {
   name: string
   optional?: boolean
   aliases?: string[]
 }
 
-/** How a kind is kept as a markdown file. Carried into the IR; this package does not check bodies. */
+/**
+ * How a kind is kept as a markdown file. Carried into the IR; this package does not check bodies.
+ *
+ * @experimental
+ */
 export interface DocumentSpec {
   /** The value of the `type` key that names this kind in a document; compile adds the prop. */
   type?: string
@@ -140,7 +185,11 @@ export interface DocumentSpec {
   body?: { order: 'strict' | 'none'; allowUnknown: boolean; sections: Section[] }
 }
 
-/** A kind: a record that is also a node type of the graph. */
+/**
+ * A kind: a record that is also a node type of the graph.
+ *
+ * @experimental
+ */
 export interface KindDecl extends RecordDecl {
   /** The version of the kind's shape, which a document may record; any string. */
   version?: string
@@ -148,6 +197,11 @@ export interface KindDecl extends RecordDecl {
   document?: DocumentSpec
 }
 
+/**
+ * One value of an enum: the value, a description and free-form `meta`.
+ *
+ * @experimental
+ */
 export interface EnumValue {
   value: string
   description?: string
@@ -155,7 +209,11 @@ export interface EnumValue {
   meta?: Record<string, unknown>
 }
 
-/** A graph relation between kinds. */
+/**
+ * A graph relation between kinds.
+ *
+ * @experimental
+ */
 export interface RelationDecl {
   description?: string
   /** Kinds, or `['*']` for any kind. */
@@ -166,6 +224,11 @@ export interface RelationDecl {
   meta?: Record<string, unknown>
 }
 
+/**
+ * A pack as the loader reads it: its id and version, the packs it requires, and every declaration it makes.
+ *
+ * @experimental
+ */
 export interface Pack {
   pack: string
   version: string
@@ -185,7 +248,11 @@ export interface Pack {
   augment: Record<string, { props: Record<string, Prop> }>
 }
 
-/** A load or compile error: the file, the path inside it, and the reason. */
+/**
+ * A load or compile error: the file, the path inside it, and the reason.
+ *
+ * @experimental
+ */
 export interface SchemaError {
   /** The file, or `pack <id>` for a pack compile was given without one (not from `loadPack`). */
   file: string

@@ -14,7 +14,11 @@ const ANY_ID = '[^\\s\\[\\]|]+'
 /** The optional `-slug` after an id in a wikilink. */
 const SLUG = '-[a-z0-9]+(?:-[a-z0-9]+)*'
 
-/** A kind's `id` pattern, through aliases, or undefined when it declares none. */
+/**
+ * A kind's `id` pattern, through aliases, or undefined when it declares none.
+ *
+ * @experimental
+ */
 export function idPattern(ir: Ir, kind: KindDef | undefined): string | undefined {
   let spec: Spec | undefined = kind?.props.id
   while (spec?.type && !spec.pattern) {
@@ -29,6 +33,8 @@ export function idPattern(ir: Ir, kind: KindDef | undefined): string | undefined
  * The inside of an `id` pattern of the form `^…$` with no other top-level `^`, `$` or `|`,
  * which a ref can embed; undefined for any other form. Compile requires this form of every
  * kind a ref targets.
+ *
+ * @experimental
  */
 export function idInner(pattern: string): string | undefined {
   if (!pattern.startsWith('^') || !pattern.endsWith('$')) return undefined
@@ -47,6 +53,11 @@ export function idInner(pattern: string): string | undefined {
   return inner
 }
 
+/**
+ * Options for `refPattern`.
+ *
+ * @experimental
+ */
 export interface RefPatternOptions {
   /**
    * Spell the pattern's own groups (the id alternation, the slug) as capture groups `(…)`
@@ -71,6 +82,8 @@ function idSource(ir: Ir, targets: string[], open: string): string {
  * The pattern a ref to `targets` must match: the bare id, or `[[<id>(-slug)?]]` under
  * `wikilink`. The id alternates the target kinds' `id` patterns; each is `^…$` with no
  * top-level alternation (compile checks), so its inside embeds as is.
+ *
+ * @experimental
  */
 export function refPattern(
   ir: Ir,
@@ -86,19 +99,29 @@ export function refPattern(
 const refSource = (id: string, links: Links, open: string): string =>
   links === 'wikilink' ? `^\\[\\[${id}${open}${SLUG})?\\]\\]$` : `^${id}$`
 
-/** The text inside `[[…]]`, or undefined when `value` is not one wikilink. */
+/**
+ * The text inside `[[…]]`, or undefined when `value` is not one wikilink.
+ *
+ * @experimental
+ */
 export function parseWikilink(value: string): string | undefined {
   const m = /^\[\[([^[\]]+)\]\]$/.exec(value)
   return m?.[1]
 }
 
-/** Wraps a link target as a wikilink: `S-0001` is `[[S-0001]]`. */
+/**
+ * Wraps a link target as a wikilink: `S-0001` is `[[S-0001]]`.
+ *
+ * @experimental
+ */
 export const wikilink = (target: string): string => `[[${target}]]`
 
 /**
  * The id a stored ref value names, or undefined when it is not a ref to `targets`. Under
  * `wikilink` the slug is dropped: `[[S-0001-use-the-seam]]` names `S-0001`. A ref to `*`, or
  * to a kind without an `id` pattern, cannot tell an id from a slug and returns the whole target.
+ *
+ * @experimental
  */
 export function refId(ir: Ir, targets: string[], value: string, links: Links): string | undefined {
   const id = `(?<id>${idSource(ir, targets, '(?:')})`

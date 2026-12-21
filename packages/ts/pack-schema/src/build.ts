@@ -13,11 +13,21 @@ import { loadPack, type LoadOptions } from './load.ts'
 import type { Ir } from './ir.ts'
 import type { Pack, SchemaError } from './pack.ts'
 
+/**
+ * Options for `build` and `buildCorpus`: check without writing, and where required packs are.
+ *
+ * @experimental
+ */
 export interface BuildOptions extends LoadOptions {
   /** Compare the files with what a build would write, and write nothing. */
   check?: boolean
 }
 
+/**
+ * One file a build wrote or compared, with its path and status.
+ *
+ * @experimental
+ */
 export interface BuildFile {
   /** Relative to the pack directory: `generated/types.ts`. */
   path: string
@@ -25,6 +35,11 @@ export interface BuildFile {
   status: 'written' | 'unchanged' | 'drift' | 'missing' | 'stale' | 'removed'
 }
 
+/**
+ * What a build returns: the status of each file and the errors.
+ *
+ * @experimental
+ */
 export interface BuildResult {
   files: BuildFile[]
   errors: SchemaError[]
@@ -102,7 +117,11 @@ function emitIndex(pack: Pack): string {
 const BUILD_OWNED = /^generated\/schema\/[^/]+\.schema\.json$/
 const PROFILE_OWNED = /^(?:[^/]+\.corpus-schema\.md|README\.md|[^/]+\/[^/]+\.schema\.json)$/
 
-/** Build, or with `check` compare, the `generated/` directory of the pack in `dir`. */
+/**
+ * Build, or with `check` compare, the `generated/` directory of the pack in `dir`.
+ *
+ * @experimental
+ */
 export function build(dir: string, options: BuildOptions = {}): BuildResult {
   const { files, errors } = generate(dir, options)
   if (errors.length) return { files: [], errors }
@@ -115,6 +134,11 @@ export function build(dir: string, options: BuildOptions = {}): BuildResult {
   return { files: writeFiles(dir, files, old, options.check), errors: [] }
 }
 
+/**
+ * Options for `buildCorpus`.
+ *
+ * @experimental
+ */
 export interface CorpusBuildOptions extends BuildOptions, CorpusProfileOptions {}
 
 /**
@@ -123,6 +147,8 @@ export interface CorpusBuildOptions extends BuildOptions, CorpusProfileOptions {
  * the name has the shape of one it writes (`<name>.corpus-schema.md`, `README.md`,
  * `<type>/<type>.schema.json`) and leaves every other file. `out` must not hold the pack, and
  * a folder that is not empty must already be a profile, with a `<name>.corpus-schema.md` root file.
+ *
+ * @experimental
  */
 export function buildCorpus(
   dir: string,
