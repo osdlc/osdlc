@@ -11,6 +11,7 @@ at a repository's root.
 | [`claude-pr`](claude-pr/)     | Answers `@claude` on a pull request, reviews it with `@claude review`, or runs a `/skill` or an instruction with `--apply`. |
 | [`codex-pr`](codex-pr/)       | The same for `@codex`, with the Codex CLI.                                                                                  |
 | [`cursor-pr`](cursor-pr/)     | The same for `@cursor`, with the Cursor CLI.                                                                                |
+| [`code-stats`](code-stats/)   | Keeps one comment with a pull request's `@osdlc/code-stats` table, edited on each push.                                     |
 | [`pr-apply`](pr-apply/)       | The push half of `--apply`: checks the agent's patch and pushes it.                                                         |
 | [`pr-update`](pr-update/)     | Keeps open PRs up to date with their base using `@osdlc/pr-update`.                                                         |
 

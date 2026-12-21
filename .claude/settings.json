@@ -3,6 +3,7 @@
     "commit": "",
     "pr": "",
     "sessionUrl": false
+  },
   "enabledPlugins": {
     "craft@osdlc": true
   },
