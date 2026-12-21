@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.3](https://github.com/osdlc/osdlc/compare/finding-formats/v0.1.2...finding-formats/v0.1.3) - 2026-12-21
+
+### Other
+
+- update Cargo.toml dependencies
+
 ## [0.1.2](https://github.com/osdlc/osdlc/compare/finding-formats/v0.1.1...finding-formats/v0.1.2) - 2026-12-13
 
 ### Other
