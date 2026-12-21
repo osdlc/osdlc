@@ -88,29 +88,35 @@ bottom, so the collapse chevron (unless the pane is headerless), the hairline an
 face the other way.
 
 The horizontal divider drags like the vertical one. In a column group it is
-also a focusable `separator`: ArrowUp / ArrowDown move it 16px (Shift: 64px),
-stopping at the neighbour's minimum; arrows with Ctrl, Meta or Alt held are
-left alone for the app. There is no Home/End or Enter-to-collapse, and no
-`aria-valuenow`: a flex pane has no tracked size to report. That is the divider's own focus-local
-handling, not a global key registry. Row dividers remain pointer-only.
+also a focusable `separator`:
 
-Groups nest freely, and each one clamps against its own container along its own
-axis: a column group works as the `main` region of a row group. `axis` is read once when the group is created, like `panes`; the
-controller exposes it as `controller.axis`. The package persists nothing, so a
-host that saves sizes keys them by the group's axis and pane ids itself.
+- ArrowUp and ArrowDown move it 16px (Shift: 64px). It stops at the minimum size of the neighbour.
+- The divider leaves arrow keys with Ctrl, Meta or Alt held for the app.
+- There is no Home/End or Enter-to-collapse, and no `aria-valuenow`, because a flex pane has no
+  tracked size to report.
+
+This is the divider's own focus-local handling, not a global key registry. Row dividers remain
+pointer-only.
+
+Groups nest freely. Each group clamps against its own container along its own
+axis: a column group works as the `main` region of a row group. The group reads `axis` once when it
+is created, like `panes`. The controller exposes it as `controller.axis`. The package persists
+nothing, so a host that saves sizes keys them by the group's axis and pane ids itself.
 
 ### Keeping a hidden pane mounted
 
 `controller.hide(id)` withholds a pane: no DOM, no size, no divider. Its content
-unmounts, so anything stateful in it starts over on `show(id)`. Set
-`keepMounted: true` on the pane's config to keep its DOM instead. A hidden
-`keepMounted` pane gets `display: none` (and `data-pane-hidden`), which also
-drops it from the accessibility tree and the tab order; it still claims no size
-and has no divider beside it. Zero-size hazard: a hidden kept pane is `display: none`,
-so a `ResizeObserver` inside it fires with 0×0 and again with the real size on
-show. Content that fits itself on every callback (xterm's `FitAddon`,
-CodeMirror) should ignore zero-size entries. Default off. A shell sets it on
-its main region so that maximizing a panel does not remount the stage.
+unmounts, so anything stateful in it starts over on `show(id)`. To keep the DOM instead, set
+`keepMounted: true` on the pane's config. A hidden `keepMounted` pane gets `display: none` (and
+`data-pane-hidden`). This also drops it from the accessibility tree and the tab order. It still
+claims no size and has no divider beside it.
+
+Zero-size hazard: a hidden kept pane is `display: none`, so a `ResizeObserver` inside it fires with
+0×0 and again with the real size on show. Content that fits itself on every callback (xterm's
+`FitAddon`, CodeMirror) must ignore zero-size entries.
+
+Default off. A shell sets it on its main region so that maximizing a panel does not remount the
+stage.
 
 ```ts
 { id: 'content', mode: 'flex', keepMounted: true }
@@ -155,8 +161,8 @@ A collapsed pane leaves a narrow, clickable strip behind. Which strip is a
 | `peek`  | 8px   | hot edge — hover overlays the pane, click docks it  |
 | `rail`  | 44px  | icon + rotated label (honours `railWidth`)         |
 
-Peek is the one with behaviour: hovering the 8px edge floats the pane over its
-neighbour *absolutely*, so the group's geometry never moves; clicking docks it.
+Peek is the one with behaviour. When the user hovers the 8px edge, the pane floats *absolutely* over
+its neighbour, so the group's geometry never moves. A click docks it.
 
 \* Size along the group's axis: width in a row, height in a column. In a column
 the strip is a horizontal bar and the label is not rotated. An app-registered
