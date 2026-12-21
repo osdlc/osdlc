@@ -1,5 +1,6 @@
 //! The codec against the golden vectors in `tests/fixtures/frames.json`, which
 //! the TypeScript client also reads. Regenerate with `UPDATE_FIXTURES=1`.
+#![cfg(unix)]
 
 use serde::{Deserialize, Serialize};
 use terminal_host::frame::{Body, Frame, FrameError, from_hex, kind, to_hex};

@@ -15,6 +15,7 @@
 //! It binds `127.0.0.1` on an OS-assigned port and keeps the adapter's token-mode guard. Since
 //! the test page is served from another local port, it adds `cors` outside the guard; no
 //! application should mount that layer.
+#![cfg(unix)]
 
 use std::net::SocketAddr;
 use std::sync::Arc;

@@ -1,6 +1,6 @@
 //! The HTTP adapter: token- and guarded-mode refusals, a real WebSocket client driving a real
 //! PTY through `/api/terminal/<op>`, and sockets closed when a grant is withdrawn.
-
+#![cfg(unix)]
 #![cfg(feature = "http")]
 
 use std::net::SocketAddr;

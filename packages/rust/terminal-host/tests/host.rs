@@ -1,4 +1,5 @@
 //! Tests of `InProcessHost` against real PTYs: sessions spawn actual children.
+#![cfg(unix)]
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -17,6 +18,8 @@ struct Recorder {
     cv: Condvar,
     /// While set, `send` answers `Lagging` for output frames.
     lag: AtomicBool,
+    /// Output payload bytes received, kept apart so a poll does not copy every frame.
+    out_bytes: std::sync::atomic::AtomicU64,
 }
 
 impl FrameSink for Recorder {
@@ -24,13 +27,34 @@ impl FrameSink for Recorder {
         if self.lag.load(Ordering::SeqCst) && matches!(frame.body, Body::Output { .. }) {
             return Delivery::Lagging;
         }
-        self.frames.lock().unwrap().push(frame.clone());
+        let mut frames = self.frames.lock().unwrap();
+        if let Body::Output { data } = &frame.body {
+            self.out_bytes
+                .fetch_add(data.len() as u64, Ordering::SeqCst);
+        }
+        frames.push(frame.clone());
+        drop(frames);
         self.cv.notify_all();
         Delivery::Sent
     }
 }
 
 impl Recorder {
+    fn output_len(&self) -> u64 {
+        self.out_bytes.load(Ordering::SeqCst)
+    }
+
+    /// Waits until more than `n` output bytes have arrived, without copying the frames.
+    fn wait_output_over(&self, what: &str, n: u64) {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let mut g = self.frames.lock().unwrap();
+        while self.output_len() <= n {
+            let left = deadline.saturating_duration_since(Instant::now());
+            assert!(!left.is_zero(), "timed out waiting for {what}");
+            g = self.cv.wait_timeout(g, left).unwrap().0;
+        }
+    }
+
     fn wait_until(&self, what: &str, f: impl Fn(&[Frame]) -> bool) -> Vec<Frame> {
         let deadline = Instant::now() + Duration::from_secs(15);
         let mut g = self.frames.lock().unwrap();
@@ -418,11 +442,11 @@ fn flow_control_pauses_above_the_high_watermark_and_resumes_below_the_low() {
     let id = sh(&h, &format!("head -c {TOTAL} /dev/zero | tr '\\0' x"));
     let (info, rec) = attach(&h, &id);
     let me = info.attachment;
-    let received = || rec.output().len() as u64;
+    let received = || rec.output_len();
 
     // Never acking: output stalls a little past the high watermark (one
     // coalesced flush of overshoot) and the pause is counted.
-    rec.wait_until("pause", |f| output_of(f).len() as u64 > HIGH);
+    rec.wait_output_over("pause", HIGH);
     std::thread::sleep(Duration::from_millis(600));
     let stalled = received();
     assert!(stalled > HIGH, "paused too early at {stalled}");
@@ -441,7 +465,7 @@ fn flow_control_pauses_above_the_high_watermark_and_resumes_below_the_low() {
 
     // Below the low mark it resumes and then drains with acks.
     h.ack(&id, me, 20_000).unwrap();
-    rec.wait_until("resume", |f| output_of(f).len() as u64 > stalled);
+    rec.wait_output_over("resume", stalled);
     let mut acked = stalled - LOW + 10_000;
     loop {
         let got = received();

@@ -3,7 +3,7 @@
 //!
 //! Understood: OSC 0 and 2 (title), OSC 7 (cwd as a `file://` URL), OSC 133 and
 //! OSC 633 (`C` command started, `D;<exit>` command finished), OSC 633;E (the
-//! command line) and OSC 633;P;Cwd=<path>. BEL outside a sequence is a bell.
+//! command line) and OSC 633;P;Cwd=`<path>`. BEL outside a sequence is a bell.
 //! The parser keeps state between calls, so a sequence split across reads parses.
 
 use vte::{Parser, Perform};

@@ -30,7 +30,8 @@ missing_docs = "warn"
 # signed-request's verifying middleware is an async trait (`KeyResolver`).
 async-trait = "0.1"
 axum = { version = "0.8", default-features = false }
-base64 = "0.22"
+# 0.22.1 is what axum's `ws` feature (terminal-host) needs.
+base64 = "0.22.1"
 # cli-tool: the command-line parser it builds on, through clap's derive API. 4.5 is what
 # criterion (the benchmarks) needs.
 clap = { version = "4.5", features = ["derive"] }
@@ -40,8 +41,8 @@ comrak = { version = "=0.53.0", default-features = false }
 # terminal-host's `tauri` feature is the Tauri 2 plugin; `tauri-plugin` is its build script's
 # permission generator. Tauri 2's gtk dependencies need Rust 1.92, so only that feature
 # raises the floor above `rust-version`.
-tauri = { version = "2", default-features = false }
-tauri-plugin = { version = "2", features = ["build"] }
+tauri = { version = "2.8", default-features = false }
+tauri-plugin = { version = "2.4", features = ["build"] }
 # web-access's tests build a response stream that never ends.
 futures-util = { version = "0.3", default-features = false }
 # web-access mints its tokens from the OS random source with `getrandom::fill`,
@@ -55,8 +56,8 @@ hmac = "0.12"
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 # terminal-host's integration tests await a host's output and drive a WebSocket.
 futures = "0.3"
-# terminal-host's tests.
-anyhow = "1"
+# terminal-host's tests. 1.0.75 compiles portable-pty, which the direct-minimal-versions job resolves to this floor.
+anyhow = "1.0.75"
 tokio-tungstenite = "0.29"
 # terminal-host runs shells on a pseudo-terminal and reads their output through a VT parser
 # and a headless terminal model.
@@ -86,8 +87,8 @@ quick-xml = "0.41"
 # 1.8 is the first regex that reads the `\/` escape in a contract pattern, and
 # 1.9 the first that compiles agent-observe's redaction patterns within the
 # default size limit and reads the CRLF-aware line anchors (`(?R)`) of
-# detect-harness's front-matter patterns.
-regex = "1.9"
+# detect-harness's front-matter patterns. 1.10.5 is what urlpattern (tauri, for terminal-host) needs.
+regex = "1.10.5"
 # command-seam polls a child's pipes and signals its process group through
 # rustix's safe API; command-seam adds the `event` feature.
 rustix = { version = "1.1", features = ["process"] }
@@ -104,8 +105,9 @@ serde_json = "1.0.127"
 # detect-harness's frontmatter cases expect.
 serde_yaml = "0.9.13"
 # command-seam installs signal actions without `unsafe`, to forward SIGINT,
-# SIGTERM and SIGHUP to a child. 0.4.0 pins libc to =0.2.156, which rustix 1.1 does not accept.
-signal-hook = { version = "0.4.1", default-features = false }
+# SIGTERM and SIGHUP to a child. 0.4.0 pins libc to =0.2.156, which rustix 1.1 does not accept. 0.4.3 is what
+# alacritty_terminal 0.26 (terminal-host) needs.
+signal-hook = { version = "0.4.3", default-features = false }
 sha2 = "0.10"
 # web-access compares tokens in constant time.
 subtle = "2.5"
@@ -165,5 +167,5 @@ tiered-dirs = { path = "tiered-dirs", version = "0.3.10" }
 typed-git = { path = "typed-git", version = "0.25" }
 vfs-seam = { path = "vfs-seam", version = "0.3.1", default-features = false }
 vfs-walk = { path = "vfs-walk", version = "0.3.1" }
-web-access = { path = "web-access", version = "0.6.2" }
+web-access = { path = "web-access", version = "0.6.1" }
 yaml-splice = { path = "yaml-splice", version = "0.5.1" }

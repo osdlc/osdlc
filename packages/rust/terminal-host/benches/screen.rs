@@ -4,6 +4,7 @@
 //! `alacritty_feed` feeds the bytes that read produced (so the PTY's `\n` to `\r\n` rewrite is
 //! included) in 64 KiB flushes. The xterm.js parse rate is not
 //! measured here.
+#![cfg(unix)]
 
 use std::hint::black_box;
 use std::io::{Read, Write};
