@@ -1,5 +1,14 @@
 # @osdlc/review-state
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [176da96]
+- Updated dependencies [60fdac3]
+- Updated dependencies [725a2fe]
+  - @osdlc/typed-gh@0.22.0
+
 ## 0.1.0
 
 - First version. The review state of a pull request, kept as one JSON file on
