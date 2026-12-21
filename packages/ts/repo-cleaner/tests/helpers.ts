@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { type CommandResult, type CommandRunner, spawnRunner } from '@osdlc/command-seam'
-import { fakeGitHub, prRow, repoRow } from '@osdlc/typed-gh/testing'
+import { fakeGitHub, prRow, repoRow, type GhPrJson } from '@osdlc/typed-gh/testing'
 import { Git } from '@osdlc/typed-git'
 import { IDENTITY, makeGitFixture } from '@osdlc/typed-git/testing'
 
@@ -223,9 +223,7 @@ export function cannedGh(
 }
 
 /** A canned PR as GitHub's REST API spells it. */
-function restShape(
-  pr: CannedPr & { baseRefName: string; mergedAt: string | null; title: string; url: string },
-) {
+function restShape(pr: GhPrJson) {
   const own = { full_name: 'acme/app' }
   return {
     number: pr.number,

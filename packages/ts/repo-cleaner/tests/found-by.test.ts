@@ -422,11 +422,10 @@ describe('the providers by commit', () => {
     expect(provider.prsForCommit!('/', GITHUB, sha)).toEqual([])
     expect(gh.calls.at(-1)).toEqual([
       'api',
-      '--hostname',
-      'github.com',
       '-i',
       `repos/acme/app/commits/${sha}/pulls?per_page=100`,
     ])
+    expect(gh.hosts.at(-1)).toBe('github.com')
     // Known by its status, whatever the message says.
     for (const commitError of [`No commit found for SHA: ${sha}`, 'Unprocessable']) {
       const unknown = cannedGh([], { commitError, commitStatus: 422 })
