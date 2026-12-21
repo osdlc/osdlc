@@ -544,10 +544,7 @@ mod tests {
     fn dropping_the_guard_detaches_an_attachment_whose_upgrade_never_ran() {
         let host: Arc<dyn SessionHost> = Arc::new(InProcessHost::new(HostConfig::default()));
         let session = host
-            .spawn(SpawnRequest {
-                command: Some("/bin/cat".into()),
-                ..Default::default()
-            })
+            .spawn(SpawnRequest::default().with_command("/bin/cat"))
             .unwrap();
         let id = session.id;
         let info = host.attach(&id, Arc::new(Null)).unwrap();

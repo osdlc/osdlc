@@ -90,6 +90,8 @@ fn ends_mid_sequence(bytes: &[u8], open_before: bool) -> bool {
 }
 
 impl AlacrittyScreen {
+    /// A blank screen of `cols` by `rows`, with 10,000 lines of scrollback.
+    #[must_use]
     pub fn new(cols: u16, rows: u16) -> Self {
         let config = Config {
             scrolling_history: SCROLLBACK,

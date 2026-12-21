@@ -16,83 +16,137 @@ pub const HEADER_LEN: usize = 9;
 
 /// Type bytes. Server frames are `0x01..=0x0f`, client frames `0x10..=0x1f`.
 pub mod kind {
+    /// Server: bytes the shell wrote.
     pub const OUTPUT: u8 = 0x01;
+    /// Server: the child exited.
     pub const EXIT: u8 = 0x02;
+    /// Server: the PTY's size changed.
     pub const RESIZED: u8 = 0x03;
+    /// Server: the window title changed (OSC 0, 2).
     pub const TITLE: u8 = 0x04;
+    /// Server: the working directory changed (OSC 7, 633;P;Cwd=).
     pub const CWD: u8 = 0x05;
+    /// Server: a command started (OSC 133;C, 633;C).
     pub const COMMAND_STARTED: u8 = 0x06;
+    /// Server: a command finished (OSC 133;D, 633;D).
     pub const COMMAND_FINISHED: u8 = 0x07;
+    /// Server: BEL in the output.
     pub const BELL: u8 = 0x08;
+    /// Client: bytes for the shell's stdin.
     pub const INPUT: u8 = 0x10;
+    /// Client: the attachment's size.
     pub const RESIZE: u8 = 0x11;
+    /// Client: bytes processed since the last ack.
     pub const ACK: u8 = 0x12;
 }
 
 /// One frame: a stream position and what happened there.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Frame {
+    /// The stream offset; see the module docs.
     pub seq: u64,
+    /// What happened at `seq`.
     pub body: Body,
 }
 
 /// The payload of a frame. Serialised with a `type` tag for the golden file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
+#[non_exhaustive]
 pub enum Body {
     /// Bytes the shell wrote. Payload: the raw bytes.
     Output {
+        /// The raw output bytes.
         #[serde(with = "hex_bytes")]
         data: Vec<u8>,
     },
     /// The child exited. Payload: flags (`1` has code, `2` has signal), `i32`
     /// code (0 when absent), then the signal name as UTF-8 (empty when absent).
     Exit {
+        /// The exit code, when the child exited rather than died of a signal.
         code: Option<i32>,
+        /// The signal's name, when a signal ended the child.
         signal: Option<String>,
     },
     /// The PTY's size, set by its owning attachment. Payload: `u16` cols, `u16` rows.
-    Resized { cols: u16, rows: u16 },
+    Resized {
+        /// Columns.
+        cols: u16,
+        /// Rows.
+        rows: u16,
+    },
     /// OSC 0 or 2. Payload: UTF-8.
-    Title { title: String },
+    Title {
+        /// The new title.
+        title: String,
+    },
     /// OSC 7 or OSC 633;P;Cwd=. Payload: UTF-8 path.
-    Cwd { path: String },
+    Cwd {
+        /// The new working directory.
+        path: String,
+    },
     /// OSC 133;C or 633;C. No payload.
     CommandStarted,
     /// OSC 133;D or 633;D. Payload: flags (`1` has exit), `i32` exit (0 when absent).
-    CommandFinished { exit: Option<i32> },
+    CommandFinished {
+        /// The command's exit code, when the shell reported one.
+        exit: Option<i32>,
+    },
     /// BEL in the output. No payload.
     Bell,
     /// Client to host: bytes for the shell's stdin. Payload: the raw bytes.
     Input {
+        /// The raw input bytes.
         #[serde(with = "hex_bytes")]
         data: Vec<u8>,
     },
     /// Client to host: the attachment's size. Payload: `u16` cols, `u16` rows.
-    Resize { cols: u16, rows: u16 },
+    Resize {
+        /// Columns.
+        cols: u16,
+        /// Rows.
+        rows: u16,
+    },
     /// Client to host: bytes processed since the last ack. Payload: `u64`.
-    Ack { bytes: u64 },
+    Ack {
+        /// The count of bytes processed.
+        bytes: u64,
+    },
 }
 
 /// A frame that does not decode.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum FrameError {
+    /// Fewer bytes than the header; carries the length received.
     #[error("frame is {0} bytes; the header alone is {HEADER_LEN}")]
     Short(usize),
+    /// A type byte no frame uses.
     #[error("unknown frame type {0:#04x}")]
     UnknownType(u8),
+    /// A payload of the wrong length for its type.
     #[error("frame type {kind:#04x} payload is {got} bytes, expected {want}")]
-    PayloadLen { kind: u8, got: usize, want: usize },
+    PayloadLen {
+        /// The frame's type byte.
+        kind: u8,
+        /// The payload length received.
+        got: usize,
+        /// The payload length the type needs.
+        want: usize,
+    },
+    /// A text payload that is not UTF-8.
     #[error("frame type {0:#04x} payload is not UTF-8")]
     NotUtf8(u8),
 }
 
 impl Frame {
+    /// A frame at stream offset `seq`.
     pub fn new(seq: u64, body: Body) -> Self {
         Self { seq, body }
     }
 
     /// The wire bytes.
+    #[must_use]
     pub fn encode(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(HEADER_LEN + self.payload_hint());
         out.push(self.body.kind());
@@ -218,7 +272,8 @@ impl Frame {
 }
 
 impl Body {
-    /// The type byte.
+    /// The type byte, one of [`kind`]'s constants.
+    #[must_use]
     pub fn kind(&self) -> u8 {
         match self {
             Body::Output { .. } => kind::OUTPUT,
@@ -237,11 +292,13 @@ impl Body {
 }
 
 /// Lower-case hex, for the golden file's byte fields.
+#[doc(hidden)]
 pub fn to_hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// The inverse of [`to_hex`]; `None` on odd length or a non-hex digit.
+#[doc(hidden)]
 pub fn from_hex(s: &str) -> Option<Vec<u8>> {
     if !s.len().is_multiple_of(2) || !s.is_ascii() {
         return None;

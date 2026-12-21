@@ -18,18 +18,25 @@ use crate::{AttachInfo, ExitInfo};
 /// The JSON header of an attach reply: [`AttachInfo`] without the snapshot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct AttachReply {
+    /// The attachment's id.
     pub attachment_id: u64,
+    /// The stream offset the snapshot covers up to.
     pub seq: u64,
+    /// Columns.
     pub cols: u16,
+    /// Rows.
     pub rows: u16,
+    /// Set when the session ended before this attach.
     pub exit: Option<ExitInfo>,
 }
 
 /// The wire bytes of an attach reply.
+#[must_use]
 pub fn encode_attach_reply(info: &AttachInfo) -> Vec<u8> {
     let header = AttachReply {
-        attachment_id: info.attachment.0,
+        attachment_id: info.attachment.get(),
         seq: info.seq,
         cols: info.cols,
         rows: info.rows,
@@ -45,6 +52,7 @@ pub fn encode_attach_reply(info: &AttachInfo) -> Vec<u8> {
 
 /// Splits an attach reply into its header and snapshot; `None` when it is
 /// truncated or the header is not valid.
+#[must_use]
 pub fn decode_attach_reply(bytes: &[u8]) -> Option<(AttachReply, &[u8])> {
     let (len, rest) = bytes.split_first_chunk::<4>()?;
     let len = u32::from_be_bytes(*len) as usize;
@@ -60,7 +68,7 @@ mod tests {
     #[test]
     fn a_reply_round_trips_with_its_snapshot_untouched() {
         let info = AttachInfo {
-            attachment: AttachmentId(7),
+            attachment: AttachmentId::new(7),
             snapshot: vec![0x1b, b'c', 0, 255],
             seq: 42,
             cols: 80,

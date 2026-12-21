@@ -22,16 +22,19 @@ use crate::{
 /// Used when a request gives no size; a view sends its real size when it attaches.
 const DEFAULT_SIZE: (u16, u16) = (80, 24);
 
-/// Host-wide settings.
+/// Host-wide settings. Start from [`HostConfig::default`] and set what differs, with the
+/// `with_*` methods or by assigning the fields.
+#[non_exhaustive]
 pub struct HostConfig {
     /// `TERM_PROGRAM` in every child, unless the profile or request `env` sets it.
     pub term_program: String,
     /// How long a close waits after SIGHUP before SIGKILL.
     pub sigkill_timeout: Duration,
+    /// Filters each child's environment, last.
     pub env_policy: Arc<dyn EnvPolicy>,
+    /// Allows or refuses each spawn.
     pub spawn_policy: Arc<dyn SpawnPolicy>,
-    /// Added to the detected profiles (SDF `claude`, Zoo `lima`), replacing any
-    /// with the same id.
+    /// Added to the detected profiles, replacing any with the same id.
     pub extra_profiles: Vec<Profile>,
     /// Where a session starts when the request names no cwd; `$HOME` when
     /// `None`. A headless host sets it to its working folder.
@@ -40,10 +43,61 @@ pub struct HostConfig {
     pub screen: ScreenFactory,
 }
 
+impl HostConfig {
+    /// Sets `TERM_PROGRAM` for every child.
+    #[must_use]
+    pub fn with_term_program(mut self, name: impl Into<String>) -> Self {
+        self.term_program = name.into();
+        self
+    }
+
+    /// Sets how long a close waits after SIGHUP before SIGKILL.
+    #[must_use]
+    pub fn with_sigkill_timeout(mut self, timeout: Duration) -> Self {
+        self.sigkill_timeout = timeout;
+        self
+    }
+
+    /// Sets the environment filter.
+    #[must_use]
+    pub fn with_env_policy(mut self, policy: Arc<dyn EnvPolicy>) -> Self {
+        self.env_policy = policy;
+        self
+    }
+
+    /// Sets the spawn policy.
+    #[must_use]
+    pub fn with_spawn_policy(mut self, policy: Arc<dyn SpawnPolicy>) -> Self {
+        self.spawn_policy = policy;
+        self
+    }
+
+    /// Sets the profiles added to the detected ones.
+    #[must_use]
+    pub fn with_extra_profiles(mut self, profiles: Vec<Profile>) -> Self {
+        self.extra_profiles = profiles;
+        self
+    }
+
+    /// Sets where a session starts when its request names no directory.
+    #[must_use]
+    pub fn with_default_cwd(mut self, cwd: impl Into<PathBuf>) -> Self {
+        self.default_cwd = Some(cwd.into());
+        self
+    }
+
+    /// Sets the screen model factory.
+    #[must_use]
+    pub fn with_screen(mut self, screen: ScreenFactory) -> Self {
+        self.screen = screen;
+        self
+    }
+}
+
 impl Default for HostConfig {
     fn default() -> Self {
         Self {
-            term_program: "determined".into(),
+            term_program: "terminal-host".into(),
             sigkill_timeout: Duration::from_secs(2),
             env_policy: Arc::new(InheritEnv),
             spawn_policy: Arc::new(AllowAll),
@@ -63,6 +117,8 @@ pub struct InProcessHost {
 }
 
 impl InProcessHost {
+    /// A host with no sessions.
+    #[must_use]
     pub fn new(cfg: HostConfig) -> Self {
         Self {
             cfg,

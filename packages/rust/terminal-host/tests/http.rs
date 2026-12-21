@@ -614,10 +614,7 @@ async fn connect_guarded(
 async fn a_guarded_websocket_attaches_without_a_token_and_refuses_the_rest() {
     let host = host();
     let id = host
-        .spawn(terminal_host::SpawnRequest {
-            command: Some("/bin/cat".into()),
-            ..Default::default()
-        })
+        .spawn(terminal_host::SpawnRequest::default().with_command("/bin/cat"))
         .unwrap()
         .id;
     let addr = serve_guarded(Arc::clone(&host), Grant::Admin).await;
@@ -625,7 +622,7 @@ async fn a_guarded_websocket_attaches_without_a_token_and_refuses_the_rest() {
 
     // No Origin at all (a non-browser client), and the browser's same origin.
     for origin in [None, Some(same_origin.clone())] {
-        let mut ws = connect_guarded(addr, id.0.as_str(), origin).await.unwrap();
+        let mut ws = connect_guarded(addr, id.as_str(), origin).await.unwrap();
         let Some(Ok(Message::Binary(reply))) = ws.next().await else {
             panic!("expected the attach reply");
         };
@@ -633,14 +630,14 @@ async fn a_guarded_websocket_attaches_without_a_token_and_refuses_the_rest() {
     }
     // A foreign Origin is refused, so another site's page cannot use the visitor's cookie.
     assert!(
-        connect_guarded(addr, id.0.as_str(), Some("http://evil.example".into()))
+        connect_guarded(addr, id.as_str(), Some("http://evil.example".into()))
             .await
             .is_err()
     );
 
     let read_only = serve_guarded(Arc::clone(&host), Grant::Read).await;
     assert!(
-        connect_guarded(read_only, id.0.as_str(), None)
+        connect_guarded(read_only, id.as_str(), None)
             .await
             .is_err()
     );
@@ -721,13 +718,10 @@ async fn ends_within(ws: &mut Ws, within: Duration) -> bool {
 async fn withdrawing_a_grant_closes_its_open_terminal_within_a_second() {
     let host = host();
     let id = host
-        .spawn(terminal_host::SpawnRequest {
-            command: Some("/bin/cat".into()),
-            ..Default::default()
-        })
+        .spawn(terminal_host::SpawnRequest::default().with_command("/bin/cat"))
         .unwrap()
         .id;
-    let id = id.0.as_str().to_owned();
+    let id = id.as_str().to_owned();
     let dir = tempfile::tempdir().unwrap();
     let rt = {
         let host = Arc::clone(&host);
@@ -766,5 +760,5 @@ async fn withdrawing_a_grant_closes_its_open_terminal_within_a_second() {
     });
     assert!(ends_within(&mut full_ws, at_once).await, "sharing off");
     assert!(!stop.await.unwrap().unwrap().running);
-    host.kill(&terminal_host::SessionId(id), None).unwrap();
+    host.kill(&terminal_host::SessionId::from(id), None).unwrap();
 }

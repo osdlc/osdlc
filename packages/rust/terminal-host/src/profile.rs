@@ -12,10 +12,13 @@ use serde::{Deserialize, Serialize};
 pub struct Profile {
     /// Short unique name, the file name for a detected shell (`zsh`).
     pub id: String,
+    /// The name to show; the id for a detected shell.
     pub name: String,
+    /// The executable.
     pub path: PathBuf,
     /// Arguments after the program; `["-l"]` for every detected shell.
     pub args: Vec<String>,
+    /// Variables set for the child, over the host's and under the request's.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
     /// True for the login shell named by `$SHELL`.
@@ -31,6 +34,7 @@ pub struct Profile {
 const KNOWN: &[&str] = &["zsh", "bash", "fish", "sh", "nu", "pwsh"];
 
 /// Detects profiles from `$SHELL`, `/etc/shells` and `PATH`.
+#[must_use]
 pub fn detect_profiles() -> Vec<Profile> {
     detect_profiles_from(
         std::env::var("SHELL").ok().as_deref(),
@@ -41,6 +45,7 @@ pub fn detect_profiles() -> Vec<Profile> {
 
 /// [`detect_profiles`] with its inputs passed in. `$SHELL` comes first and is
 /// the default; a path whose id is taken, or that is not a file, is dropped.
+#[must_use]
 pub fn detect_profiles_from(
     shell_env: Option<&str>,
     etc_shells: &str,

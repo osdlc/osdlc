@@ -53,10 +53,7 @@ impl Recorder {
         frames
             .iter()
             .find_map(|f| match &f.body {
-                Body::Exit { code, signal } => Some(ExitInfo {
-                    code: *code,
-                    signal: signal.clone(),
-                }),
+                Body::Exit { code, signal } => Some(ExitInfo::new(*code, signal.clone())),
                 _ => None,
             })
             .unwrap()
@@ -89,14 +86,13 @@ fn host_with(cfg: HostConfig) -> InProcessHost {
 
 fn sh(h: &InProcessHost, script: &str) -> SessionId {
     let info = h
-        .spawn(SpawnRequest {
-            command: Some("/bin/sh".into()),
-            args: vec!["-c".into(), script.into()],
-            cwd: Some(std::env::temp_dir()),
-            cols: 80,
-            rows: 24,
-            ..Default::default()
-        })
+        .spawn(
+            SpawnRequest::default()
+                .with_command("/bin/sh")
+                .with_args(["-c", script])
+                .with_cwd(std::env::temp_dir())
+                .with_size(80, 24),
+        )
         .unwrap();
     info.id
 }
@@ -120,12 +116,11 @@ fn text_after_attach(info: &AttachInfo, rec: &Recorder) -> Vec<u8> {
 fn echo_through_a_real_pty() {
     let h = host();
     let id = h
-        .spawn(SpawnRequest {
-            command: Some("/bin/cat".into()),
-            cols: 80,
-            rows: 24,
-            ..Default::default()
-        })
+        .spawn(
+            SpawnRequest::default()
+                .with_command("/bin/cat")
+                .with_size(80, 24),
+        )
         .unwrap()
         .id;
     let (info, rec) = attach(&h, &id);
@@ -162,18 +157,17 @@ fn spawn_environment_follows_the_decision() {
 fn env_policy_and_spawn_policy_apply() {
     let allowed = tempfile::tempdir().unwrap();
     let other = tempfile::tempdir().unwrap();
-    let h = host_with(HostConfig {
-        env_policy: Arc::new(StripEnv(vec!["HOME".into()])),
-        spawn_policy: Arc::new(CwdAllowlist::new([allowed.path()])),
-        ..Default::default()
-    });
-    let req = |cwd: &std::path::Path| SpawnRequest {
-        command: Some("/bin/sh".into()),
-        args: vec!["-c".into(), "echo home=[$HOME]".into()],
-        cwd: Some(cwd.into()),
-        cols: 80,
-        rows: 24,
-        ..Default::default()
+    let h = host_with(
+        HostConfig::default()
+            .with_env_policy(Arc::new(StripEnv(vec!["HOME".into()])))
+            .with_spawn_policy(Arc::new(CwdAllowlist::new([allowed.path()]))),
+    );
+    let req = |cwd: &std::path::Path| {
+        SpawnRequest::default()
+            .with_command("/bin/sh")
+            .with_args(["-c", "echo home=[$HOME]"])
+            .with_cwd(cwd)
+            .with_size(80, 24)
     };
     assert!(matches!(
         h.spawn(req(other.path())),
@@ -188,18 +182,14 @@ fn env_policy_and_spawn_policy_apply() {
 #[test]
 fn a_request_without_a_cwd_starts_in_the_hosts_default_cwd() {
     let dir = tempfile::tempdir().unwrap();
-    let h = host_with(HostConfig {
-        default_cwd: Some(dir.path().to_path_buf()),
-        ..Default::default()
-    });
+    let h = host_with(HostConfig::default().with_default_cwd(dir.path().to_path_buf()));
     let id = h
-        .spawn(SpawnRequest {
-            command: Some("/bin/sh".into()),
-            args: vec!["-c".into(), "pwd -P".into()],
-            cols: 80,
-            rows: 24,
-            ..Default::default()
-        })
+        .spawn(
+            SpawnRequest::default()
+                .with_command("/bin/sh")
+                .with_args(["-c", "pwd -P"])
+                .with_size(80, 24),
+        )
         .unwrap()
         .id;
     let (info, rec) = attach(&h, &id);
@@ -230,18 +220,12 @@ fn spawn_policy_check_env_sees_the_request_env_and_refuses() {
             }
         }
     }
-    let h = host_with(HostConfig {
-        spawn_policy: Arc::new(NoEnv),
-        ..Default::default()
-    });
-    let req = |env: &[(&str, &str)]| SpawnRequest {
-        command: Some("/bin/sh".into()),
-        args: vec!["-c".into(), "true".into()],
-        env: env
-            .iter()
-            .map(|(k, v)| ((*k).into(), (*v).into()))
-            .collect(),
-        ..Default::default()
+    let h = host_with(HostConfig::default().with_spawn_policy(Arc::new(NoEnv)));
+    let req = |env: &[(&str, &str)]| {
+        SpawnRequest::default()
+            .with_command("/bin/sh")
+            .with_args(["-c", "true"])
+            .with_envs(env.iter().copied())
     };
     assert!(matches!(
         h.spawn(req(&[("DYLD_INSERT_LIBRARIES", "/x")])),
@@ -257,10 +241,7 @@ fn spawn_needs_a_profile_or_command_and_rejects_unknown_profile() {
         h.spawn(SpawnRequest::default()),
         Err(HostError::NothingToSpawn)
     ));
-    let r = SpawnRequest {
-        profile: Some("no-such-shell".into()),
-        ..Default::default()
-    };
+    let r = SpawnRequest::default().with_profile("no-such-shell");
     assert!(matches!(h.spawn(r), Err(HostError::NoProfile(_))));
 }
 
@@ -335,10 +316,7 @@ fn a_non_owner_reporting_another_size_is_told_the_ptys() {
 
 #[test]
 fn close_sends_sighup_to_the_process_group() {
-    let h = host_with(HostConfig {
-        sigkill_timeout: Duration::from_secs(10),
-        ..Default::default()
-    });
+    let h = host_with(HostConfig::default().with_sigkill_timeout(Duration::from_secs(10)));
     // sh -c with two commands stays a shell; sleep is a child in the group.
     let id = sh(&h, "echo ready; sleep 30; echo unreachable");
     let (info, rec) = attach(&h, &id);
@@ -363,10 +341,7 @@ fn close_sends_sighup_to_the_process_group() {
 #[test]
 fn close_escalates_to_sigkill_after_the_timeout() {
     let timeout = Duration::from_millis(400);
-    let h = host_with(HostConfig {
-        sigkill_timeout: timeout,
-        ..Default::default()
-    });
+    let h = host_with(HostConfig::default().with_sigkill_timeout(timeout));
     let id = sh(&h, "trap '' HUP; echo ready; while :; do sleep 0.05; done");
     let (info, rec) = attach(&h, &id);
     // The echo may land before the attach, then it is in the snapshot.
@@ -400,7 +375,8 @@ fn killing_an_exited_session_forgets_it() {
 }
 
 fn process_exists(pid: i32) -> bool {
-    rustix::process::Pid::from_raw(pid).is_some_and(|p| rustix::process::test_kill_process(p).is_ok())
+    rustix::process::Pid::from_raw(pid)
+        .is_some_and(|p| rustix::process::test_kill_process(p).is_ok())
 }
 
 #[test]
@@ -637,10 +613,7 @@ fn profiles_are_detected_and_extras_replace_by_id() {
         is_default: false,
         takes_args: false,
     };
-    let h = host_with(HostConfig {
-        extra_profiles: vec![extra],
-        ..Default::default()
-    });
+    let h = host_with(HostConfig::default().with_extra_profiles(vec![extra]));
     let sh: Vec<_> = h.profiles().into_iter().filter(|p| p.id == "sh").collect();
     assert_eq!(sh.len(), 1);
     assert_eq!(sh[0].name, "custom");
@@ -660,14 +633,13 @@ fn echo_profile(id: &str, takes_args: bool) -> terminal_host::Profile {
 
 fn echo_with(h: &InProcessHost, profile: &str, args: &[&str]) -> String {
     let id = h
-        .spawn(SpawnRequest {
-            profile: Some(profile.into()),
-            args: args.iter().map(|a| (*a).into()).collect(),
-            cwd: Some(std::env::temp_dir()),
-            cols: 80,
-            rows: 24,
-            ..Default::default()
-        })
+        .spawn(
+            SpawnRequest::default()
+                .with_profile(profile)
+                .with_args(args.iter().copied())
+                .with_cwd(std::env::temp_dir())
+                .with_size(80, 24),
+        )
         .unwrap()
         .id;
     let (info, rec) = attach(h, &id);
@@ -677,10 +649,10 @@ fn echo_with(h: &InProcessHost, profile: &str, args: &[&str]) -> String {
 
 #[test]
 fn request_args_are_appended_only_for_a_profile_that_takes_them() {
-    let h = host_with(HostConfig {
-        extra_profiles: vec![echo_profile("takes", true), echo_profile("fixed", false)],
-        ..Default::default()
-    });
+    let h = host_with(HostConfig::default().with_extra_profiles(vec![
+        echo_profile("takes", true),
+        echo_profile("fixed", false),
+    ]));
     let taken = echo_with(&h, "takes", &["--resume", "abc"]);
     assert!(contains(taken.as_bytes(), "base --resume abc"), "{taken:?}");
     let ignored = echo_with(&h, "fixed", &["--resume", "abc"]);
@@ -700,17 +672,15 @@ fn the_spawn_policy_sees_the_merged_args() {
             }
         }
     }
-    let h = host_with(HostConfig {
-        extra_profiles: vec![echo_profile("takes", true)],
-        spawn_policy: Arc::new(Deny),
-        ..Default::default()
-    });
-    let r = SpawnRequest {
-        profile: Some("takes".into()),
-        args: vec!["evil".into()],
-        cwd: Some(std::env::temp_dir()),
-        ..Default::default()
-    };
+    let h = host_with(
+        HostConfig::default()
+            .with_extra_profiles(vec![echo_profile("takes", true)])
+            .with_spawn_policy(Arc::new(Deny)),
+    );
+    let r = SpawnRequest::default()
+        .with_profile("takes")
+        .with_args(["evil"])
+        .with_cwd(std::env::temp_dir());
     assert!(matches!(h.spawn(r), Err(HostError::Refused(_))));
 }
 
@@ -873,11 +843,11 @@ fn a_query_a_view_receives_is_left_to_the_view() {
 fn a_spawn_with_no_size_starts_at_80_by_24() {
     let h = host();
     let info = h
-        .spawn(SpawnRequest {
-            command: Some("/bin/sh".into()),
-            args: vec!["-c".into(), "stty size".into()],
-            ..Default::default()
-        })
+        .spawn(
+            SpawnRequest::default()
+                .with_command("/bin/sh")
+                .with_args(["-c", "stty size"]),
+        )
         .unwrap();
     assert_eq!((info.cols, info.rows), (80, 24));
     wait_for_exit(&h, &info.id);

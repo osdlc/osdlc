@@ -23,6 +23,7 @@ pub(crate) struct Counters {
 /// A point-in-time copy of a session's counters, with the derived means.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Stats {
     /// Bytes read from the PTY.
     pub bytes_in: u64,
@@ -32,9 +33,11 @@ pub struct Stats {
     pub frames: u64,
     /// Payload bytes in those frames.
     pub frame_bytes: u64,
+    /// Mean payload bytes per output frame.
     pub mean_frame_size: f64,
     /// How long the oldest pending byte waited for its flush, averaged per flush.
     pub mean_coalesce_delay_us: f64,
+    /// The longest such wait, in microseconds.
     pub max_coalesce_delay_us: f64,
     /// Times reading paused for flow control.
     pub pauses: u64,

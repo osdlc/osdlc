@@ -6,14 +6,18 @@ use std::path::{Path, PathBuf};
 /// What is about to be spawned, after profile and request are merged.
 #[derive(Debug, Clone)]
 pub struct ResolvedSpawn {
+    /// The executable to run.
     pub program: PathBuf,
+    /// Its arguments, the profile's first.
     pub args: Vec<String>,
+    /// The directory it starts in.
     pub cwd: PathBuf,
 }
 
 /// Filters the environment a child starts with. Runs last, so it can also
 /// remove what the host set.
 pub trait EnvPolicy: Send + Sync {
+    /// Edits `env`, the variables the child will start with.
     fn filter(&self, env: &mut BTreeMap<String, String>);
 }
 
@@ -21,10 +25,18 @@ pub trait EnvPolicy: Send + Sync {
 pub trait SpawnPolicy: Send + Sync {
     /// `Err(reason)` refuses the spawn. The request's `env` is not visible
     /// here; a policy that must constrain it overrides [`check_env`](Self::check_env).
+    ///
+    /// # Errors
+    ///
+    /// The reason the spawn is refused.
     fn check(&self, spawn: &ResolvedSpawn) -> Result<(), String>;
 
     /// Checks `SpawnRequest::env` alone (not the profile's or the host's), after
     /// [`check`](Self::check); `Err(reason)` refuses the spawn. The default allows all.
+    ///
+    /// # Errors
+    ///
+    /// The reason the spawn is refused.
     fn check_env(&self, _env: &BTreeMap<String, String>) -> Result<(), String> {
         Ok(())
     }
@@ -70,6 +82,8 @@ pub struct CwdAllowlist {
 }
 
 impl CwdAllowlist {
+    /// An allowlist of `dirs`, each resolved through symlinks now.
+    #[must_use]
     pub fn new<I, P>(dirs: I) -> Self
     where
         I: IntoIterator<Item = P>,

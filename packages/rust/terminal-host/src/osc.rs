@@ -10,13 +10,19 @@ use vte::{Parser, Perform};
 
 /// Something the output stream announced.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Event {
+    /// The window title (OSC 0 or 2).
     Title(String),
+    /// The working directory (OSC 7 or OSC 633;P;Cwd=).
     Cwd(String),
+    /// A command started (OSC 133;C or 633;C).
     CommandStarted,
+    /// A command finished, with its exit code when the shell gave one (OSC 133;D or 633;D).
     CommandFinished(Option<i32>),
     /// The command line, from OSC 633;E.
     CommandLine(String),
+    /// BEL outside an escape sequence.
     Bell,
 }
 
@@ -32,6 +38,8 @@ impl Default for OscScanner {
 }
 
 impl OscScanner {
+    /// A scanner with no pending input.
+    #[must_use]
     pub fn new() -> Self {
         Self {
             parser: Parser::new(),
