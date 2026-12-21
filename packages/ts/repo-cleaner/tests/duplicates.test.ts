@@ -124,9 +124,10 @@ describe('a renamed repository', () => {
       'Duplicate checkouts\n  acme/new-name (renamed from acme/old-name)\n',
     )
     // The name comes from the call the fork probe makes anyway: one per
-    // checkout that lists PRs, none added for the name.
+    // checkout that lists PRs, none added for the name. The listings are
+    // `api graphql` calls of their own.
     const asked = gh.calls
-      .filter((c) => c[0] === 'api')
+      .filter((c) => c[0] === 'api' && c[1] !== 'graphql')
       .map((c) => c.find((a) => a.startsWith('repos/')))
     expect(asked.sort()).toEqual([
       'repos/acme/new-name',
