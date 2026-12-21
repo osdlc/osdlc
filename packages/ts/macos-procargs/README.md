@@ -163,11 +163,12 @@ apart, and prints both readings:
 
 ```text
 ps prints one line:
-  /opt/homebrew/Cellar/node/26.13.1/bin/node -e setInterval(() => {}, 1000) --prompt fix the  login bug  --name=My App --verbose
-readProcArgs returns 7 arguments:
+  /opt/homebrew/Cellar/node/26.13.1/bin/node -e process.stdout.write('ready\n'); setInterval(() => {}, 1000) -- --prompt fix the  login bug  --name=My App --verbose
+readProcArgs returns 8 arguments:
   "/opt/homebrew/Cellar/node/26.13.1/bin/node"
   "-e"
-  "setInterval(() => {}, 1000)"
+  "process.stdout.write('ready\\n'); setInterval(() => {}, 1000)"
+  "--"
   "--prompt"
   "fix the  login bug"
   ""

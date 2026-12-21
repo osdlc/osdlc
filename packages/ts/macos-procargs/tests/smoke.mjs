@@ -38,6 +38,7 @@ if (support.supported) {
   assert.equal(own, null)
 }
 
+// oxlint-disable-next-line no-console
 console.log(
   `macos-procargs smoke: OK (${support.supported ? 'read this process' : support.reason})`,
 )
