@@ -1,0 +1,73 @@
+/*
+ * The --pane-* theming contract.
+ *
+ * Every component reads these via var(--pane-*, <fallback>), so the library
+ * renders correctly even if this file is never imported. Importing it gives a
+ * neutral light/dark default; a host with a design system maps
+ * the variables onto its own tokens instead. See "Theming" in ../README.md.
+ */
+:root {
+  --pane-bg: #f9fafb;
+  --pane-fg: #111827;
+  --pane-surface: #ffffff;
+  --pane-border: #e5e7eb;
+  --pane-header-fg: #6b7280;
+  --pane-rail-fg: #6b7280;
+  --pane-accent: #3b82f6;
+  --pane-focus-ring: rgba(59, 130, 246, 0.5);
+  --pane-divider-hover: var(--pane-accent);
+  /* Corner radius of the pane surface. 0 by default, so nothing changes
+     until a host bridges it (e.g. from a rounded-corners theme choice). */
+  --pane-radius: 0;
+
+  /* Collapsed-indicator chrome. */
+  --pane-indicator-bg: #ececef;
+  --pane-indicator-bg-hover: #e0e0e5;
+  --pane-indicator-fg: #8e8e96;
+  --pane-indicator-fg-hover: var(--pane-fg);
+  --pane-indicator-label-fg: #9a9aa2;
+  --pane-indicator-grip: #c9c9d0;
+  --pane-peek-shadow: 16px 0 38px rgba(0, 0, 0, 0.16);
+  --pane-peek-shadow-end: -16px 0 38px rgba(0, 0, 0, 0.16);
+  --pane-menu-bg: var(--pane-surface);
+  --pane-menu-fg: var(--pane-fg);
+  --pane-menu-hover-bg: rgba(0, 0, 0, 0.06);
+  --pane-menu-shadow: 0 14px 44px rgba(0, 0, 0, 0.19), 0 2px 10px rgba(0, 0, 0, 0.1);
+  /* Stacking: indicators must sit ABOVE an app's edge-resize strips, which
+     otherwise steal the hover an 8–21px indicator depends on. The focus ring
+     sits above both, and above the pane's own content, so it stays visible. */
+  --pane-indicator-z: 70;
+  --pane-peek-z: 80;
+  --pane-focus-ring-z: 90;
+
+  /* Motion. A host bridges these onto its own motion tokens
+     (e.g. `--pane-motion-panel: var(--app-motion-panel)`).
+     `panel` drives the collapse slide (size, min-size, padding and
+     border-width on one curve, deliberately: splitting them looks like a bug),
+     `fade` the content cross-fade, `fade-out` its faster close, `label` the
+     indicator reveal, `fast` hover/press feedback. */
+  --pane-motion-panel: 0.32s cubic-bezier(0.32, 0, 0.12, 1);
+  --pane-motion-fast: 0.15s ease;
+  --pane-motion-label: 0.18s ease;
+  --pane-motion-fade: 0.16s ease;
+  --pane-motion-fade-out: 0.1s ease;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --pane-bg: #030712;
+    --pane-fg: #f3f4f6;
+    --pane-surface: #0b1220;
+    --pane-border: #1f2937;
+    --pane-header-fg: #9ca3af;
+    --pane-rail-fg: #9ca3af;
+    --pane-indicator-bg: #191a20;
+    --pane-indicator-bg-hover: #22232a;
+    --pane-indicator-fg: #9ca3af;
+    --pane-indicator-label-fg: #9ca3af;
+    --pane-indicator-grip: #4a4b54;
+    --pane-peek-shadow: 16px 0 38px rgba(0, 0, 0, 0.38);
+    --pane-peek-shadow-end: -16px 0 38px rgba(0, 0, 0, 0.38);
+    --pane-menu-hover-bg: rgba(255, 255, 255, 0.08);
+  }
+}
