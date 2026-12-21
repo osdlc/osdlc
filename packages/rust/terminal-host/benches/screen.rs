@@ -1,8 +1,8 @@
-//! Screen-model throughput against the PTY read rate (T-OJR4 AC-3; results in the task).
+//! Screen-model throughput against the PTY read rate.
 //!
 //! `pty_read` is the baseline: `cat` of a 100 MB log through a `portable-pty` pair, read to EOF.
 //! `alacritty_feed` feeds the bytes that read produced (so the PTY's `\n` to `\r\n` rewrite is
-//! included) in 64 KiB flushes. The bar, at least 2x the xterm.js parse rate (D-5C19), is not
+//! included) in 64 KiB flushes. The xterm.js parse rate is not
 //! measured here.
 
 use std::hint::black_box;

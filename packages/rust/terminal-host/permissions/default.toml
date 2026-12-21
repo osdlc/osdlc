@@ -1,7 +1,7 @@
 "$schema" = "schemas/schema.json"
 
 [default]
-description = "Lets a window run, attach to and control terminal sessions. Granted to the main, focus-* and surface-* windows by capabilities/terminal.json."
+description = "Lets a window run, attach to and control terminal sessions. `capabilities/terminal.json` is an example capability that grants it."
 permissions = [
   "allow-profiles",
   "allow-spawn",

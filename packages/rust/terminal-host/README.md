@@ -1,9 +1,85 @@
 # terminal-host
 
-The Rust core of the integrated terminal ([[D-5C19-integrated-terminal]]). It owns PTY sessions for
-Determined and SDF: a `SessionHost` trait, and `InProcessHost`, which runs the PTYs inside the app's
-process. The Tauri plugin and the axum router are separate adapters (features `tauri` and `http`);
-the daemon host comes later behind the same trait. Unix only for now.
+A PTY session host for an application that embeds a terminal. It runs shells and other programs on
+pseudo-terminals, keeps each session alive when a view goes away, lets several views attach to the
+same session at once, and hands each view the exact screen to start from. Output travels as
+coalesced binary frames with acknowledgement-based flow control, so a `cat` of a large file does
+not flood a slow client.
+
+It is for Rust applications that put a terminal in a window or a browser tab: a desktop shell, a
+web IDE, a remote-shell feature. `SessionHost` is the one set of operations; the host in this
+process is `InProcessHost`. Two optional adapters carry the same operations to a client: a Tauri 2
+plugin (feature `tauri`) and an axum router with a WebSocket per attachment (feature `http`).
+
+Not for you if you only need to run a child on a PTY and read its bytes: use
+[`portable-pty`](https://crates.io/crates/portable-pty), which this crate builds on. Not for you
+either if you only need a terminal screen model: use
+[`alacritty_terminal`](https://crates.io/crates/alacritty_terminal), which provides the default
+screen model here. A crate that covers the whole job (sessions, flow control, multi-attach
+snapshots, frame protocol, adapters) and not part of it was not found when this crate was written.
+[`pty-session`](https://crates.io/crates/pty-session) is the nearest by name and was not compared
+in depth.
+
+Unix only (Linux and macOS): the host signals each child's process group. On other targets the
+crate compiles to nothing.
+
+## Install
+
+```sh
+cargo add terminal-host
+cargo add terminal-host --features http   # the axum router
+cargo add terminal-host --features tauri  # the Tauri 2 plugin
+```
+
+Neither feature is on by default. The default features and `http` build on the Rust version in
+`rust-version`; the `tauri` feature needs Rust 1.92, because Tauri's gtk dependencies do.
+
+## Quick start
+
+```rust
+use std::sync::{Arc, Mutex};
+
+use terminal_host::{
+    Delivery, Frame, FrameSink, HostConfig, InProcessHost, SessionHost, SpawnRequest,
+};
+
+/// A sink that keeps every frame; a real one hands them to a channel or a socket queue.
+struct Collect(Mutex<Vec<Frame>>);
+
+impl FrameSink for Collect {
+    fn send(&self, frame: &Frame) -> Delivery {
+        self.0.lock().unwrap().push(frame.clone());
+        Delivery::Sent
+    }
+}
+
+let host = InProcessHost::new(HostConfig::default());
+let session = host.spawn(SpawnRequest::default().with_command("/bin/cat")).unwrap();
+
+let sink = Arc::new(Collect(Mutex::new(Vec::new())));
+let attached = host.attach(&session.id, sink.clone()).unwrap();
+assert_eq!((attached.cols, attached.rows), (80, 24));
+
+host.write(&session.id, Some(attached.attachment), b"hello\n").unwrap();
+host.kill(&session.id, None).unwrap();
+```
+
+## Stability
+
+The crate is 0.x. Each item has a tier. Stable items change only in a breaking release; the rest
+are experimental and may change in any minor release.
+
+| Tier | Items |
+|---|---|
+| Stable | `SessionHost`, `InProcessHost`, `HostConfig`, `SpawnRequest`, `SessionInfo` |
+| Experimental | everything else: `frame`, `osc`, `policy`, `profile`, `screen`, `stats`, `wire`, `FrameSink`, `Delivery`, `AttachInfo`, `ExitInfo`, `HostError`, `SessionId`, `AttachmentId`, and the `http` and `ipc` modules |
+
+The enums `HostError`, `Delivery`, `Body`, `Event` and `FrameError`, and the structs a host
+returns or takes as options, are `#[non_exhaustive]`, so a variant or field can be added in a minor
+release. Build a `HostConfig` or a `SpawnRequest` from its `Default` with the `with_*` methods.
+
+The `http` feature's public signatures name `web_access::{AccessContext, Grant}`, so this crate's
+major version follows `web-access`'s.
 
 ## What a session is
 
@@ -40,7 +116,7 @@ attaches: fish 4 waits 10 s for device attributes before its first prompt.
 
 ### Size ownership
 
-The attachment with the latest focus or input owns the PTY size (tmux `latest`); before any, the
+The attachment with the latest focus or input owns the PTY size (as tmux's `latest` setting does); before any, the
 earliest does. Others store the size they report; when one takes focus, its size is applied and the
 rest receive `Resized`. A non-owner reporting another size is sent `Resized` with the PTY's, so a
 second window renders at the owner's size. The owner is also the flow-control primary.
@@ -49,7 +125,7 @@ second window renders at the owner's size. The owner is also the flow-control pr
 
 Per attachment the host counts bytes handed to the sink (`sent`) and bytes acked. When the primary
 has more than 2 MiB unacked (`PAUSE_ABOVE_UNACKED`, about 32 full frames) the reader pauses; below
-512 KiB (`RESUME_BELOW_UNACKED`) it resumes. VS Code's 100,000 / 5,000 assume small uncoalesced
+512 KiB (`RESUME_BELOW_UNACKED`) it resumes. A window of 100,000 and 5,000 bytes assumes small uncoalesced
 messages: with 64 KiB frames that is about 1.5 frames in flight, and a `cat` ran at one ack round
 trip per frame. A session with no attachment never pauses. Nor does one that `kill` asked to close
 (`None`, SIGHUP, SIGINT, SIGQUIT, SIGTERM or SIGKILL) or that finished, so a child blocked on a full
@@ -67,8 +143,7 @@ SGR pen, scroll region, tab stops, the G0..G3 charsets and the active one (G0 or
 `ESC n`/`ESC o`), and the saved cursor. `Term` keeps the region, tab stops and active charset
 private, so a second parser over the same bytes mirrors them. Not restored: a pending wrap at the
 last column, origin mode, and a tab stop set inside an open `CSI ? 2026 h` synchronized update
-(`Term` buffers it, so the column is stale). The spike that chose it is in
-`docs/planning/tasks/T-OJR4-terminal-host-core.md`.
+(`Term` buffers it, so the column is stale).
 
 `cargo bench -p terminal-host --bench screen` times the PTY read rate (`cat` of 100 MB through
 `portable-pty`) next to the model's feed rate over the same bytes.
@@ -93,7 +168,7 @@ offset at which they were observed; client frames carry 0.
 | `0x11` | `Resize` | client | `u16` cols, `u16` rows |
 | `0x12` | `Ack` | client | `u64` bytes |
 
-`tests/fixtures/frames.json` holds golden vectors, shared with the TypeScript client. `hex` is the
+`tests/fixtures/frames.json` holds golden vectors, shared with clients in other languages. `hex` is the
 canonical encoding; `frame` describes it (read `seq` as a 64-bit integer, not a JS number).
 Regenerate with `UPDATE_FIXTURES=1 cargo test -p terminal-host --test frames`.
 
@@ -118,9 +193,9 @@ An error is the `HostError` text.
 bundles them as `terminal:default`. Keep the command list there and in `ipc::init` in step. Tauri
 takes the plugin name from `links = "tauri-plugin-terminal"` and resolves permissions from the app
 crate's dependency graph, so an app must list `terminal-host` in `src-tauri/Cargo.toml` before a
-capability may name `terminal:default`. `capabilities/terminal.json` is the canonical capability
-(`main`, `focus-*`, `surface-*`); `bun scripts/sync-tauri-capabilities.ts` copies it into every
-frame-mounting app that lists the dependency, and `--check` fails on drift.
+capability may name `terminal:default`. `capabilities/terminal.json`
+is an example: copy it into the application's own capabilities and set `windows` to the labels
+of the windows that may run terminals.
 
 ### Feature `http`
 
@@ -128,10 +203,10 @@ frame-mounting app that lists the dependency, and `--check` fails on drift.
 that has none yet. A `TerminalHttp` is built in one of two modes.
 
 - **Token mode**, `TerminalHttp::new(host, token)`: a loopback server with no web-access guard in
-  front (SDF's always-on loopback server, `platform-server --terminal` without a token). Mint the
+  front, for a server bound to loopback. Mint the
   token with `web_access::Token::mint()`. Checks below.
-- **Guarded mode**, `TerminalHttp::guarded(host, admit)`: the LAN web-access server (the Determined
-  and SDF sharing servers, `platform-server --terminal --token`). The guard has authenticated the
+- **Guarded mode**, `TerminalHttp::guarded(host, admit)`: a server that `web-access` guards and
+  shares on the local network. The guard has authenticated the
   request and stored its `AccessContext` and `Grant`; no terminal token, no loopback requirement.
   Mount the router inside the host policy so the `/api/terminal/*` rule applies. A request gets 403
   unless it carries both extensions (missing means mounted without the guard), `admit(context,
@@ -144,7 +219,7 @@ that has none yet. A `TerminalHttp` is built in one of two modes.
 |---|---|---|
 | `POST /api/terminal/profiles`, `list` | none | JSON |
 | `POST /api/terminal/spawn` | `SpawnRequest` JSON | `SessionInfo` |
-| `POST /api/terminal/resize`, `focus`, `ack`, `detach`, `kill`, `stats` | JSON as in the decision's table: `{id, attachmentId, ...}`, `kill` `{id, signal?}`, `stats` `{id}` | 204, or `stats` JSON |
+| `POST /api/terminal/resize`, `focus`, `ack`, `detach`, `kill`, `stats` | JSON: `{id, attachmentId, ...}`, `kill` `{id, signal?}`, `stats` `{id}` | 204, or `stats` JSON |
 | `POST /api/terminal/write?id=&attachment=` | raw stdin bytes | 204 |
 | `GET /api/terminal/attach?id=` | WebSocket upgrade | see below |
 | `GET /api/terminal/token` | none, and no token needed | `{"token": ...}`; mounted only in token mode after `TerminalHttp::expose_token(origins)`; an `Origin`, when sent, must be one of `origins` exactly |
@@ -164,16 +239,12 @@ In token mode every request must pass these checks, in order, before any handler
 
 `GET /api/terminal/token`, when exposed, passes checks 1 to 3 and needs no token.
 
-The routes exist only where a caller builds a `TerminalHttp`. Determined's `http_app` takes
-`Option<TerminalRoutes>`: its in-app web-access server passes guarded mode, `platform-server`
-either. SDF's `desktop_app` (the sharing server) takes guarded mode, its loopback
-`desktop_app_guarded` token mode, and its headless `serve.rs` none. Tests fail if Determined's LAN
-path mounts token mode or SDF's `serve.rs` names the terminal.
+The routes exist only where a caller builds a `TerminalHttp` and mounts its router.
 
 ### Dev server
 
 `cargo run -p terminal-host --features http --example dev_server` serves a real shell in token
-mode for `packages/ts/terminal`'s Playwright specs; see `examples/dev_server.rs`.
+mode for browser tests of a terminal client; see `examples/dev_server.rs`.
 
 ### Attach reply
 
@@ -183,8 +254,8 @@ One binary message: `u32` big-endian header length, a JSON header
 
 ### Measuring the Tauri channel
 
-Whether a `Channel` carries a 100 MB `cat` in WKWebView is the decision's open question; it needs
-a real webview, so no test runs it. Open an app that registers the plugin, then in its console:
+Whether a `Channel` carries a 100 MB `cat` in a macOS webview is open; it needs
+a real webview, so no test runs it. Open an application that registers the plugin, then in its console:
 
 ```js
 const { invoke, Channel } = window.__TAURI__.core
@@ -202,7 +273,7 @@ loopback WebSocket on desktop too.
 
 ## Not in this crate yet
 
-- Shell-integration script injection (the OSC scan already reads the 133 and 633 marks),
-  `resolve_paths` and `open_path`: [[T-SEGF-terminal-links-shell-integration]].
-- The `criterion` bench of the coalescer.
-- The daemon host.
+- Shell-integration script injection (the OSC scan already reads the 133 and 633 marks), and
+  `resolve_paths` and `open_path`.
+- A `criterion` bench of the coalescer.
+- A host in a separate daemon process behind the same trait.

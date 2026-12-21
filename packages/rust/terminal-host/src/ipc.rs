@@ -169,3 +169,43 @@ pub fn init<R: Runtime>(host: Arc<dyn SessionHost>) -> TauriPlugin<R> {
         })
         .build()
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    /// The names between the first `open` and the next `close` after it in `text`.
+    fn names_between(text: &str, open: &str, close: &str, quote: bool) -> BTreeSet<String> {
+        let start = text.find(open).expect("open marker") + open.len();
+        let end = start + text[start..].find(close).expect("close marker");
+        text[start..end]
+            .split(',')
+            .map(|n| n.trim().trim_matches('"').to_owned())
+            .filter(|n| !n.is_empty() && (!quote || !n.starts_with("//")))
+            .collect()
+    }
+
+    #[test]
+    fn the_registered_commands_match_the_permissions_and_the_build_script() {
+        let handler = names_between(include_str!("ipc.rs"), "generate_handler![", "]", false);
+        // `ipc.rs` names its own marker twice (code, then this test); the first is the code.
+        let build = names_between(
+            include_str!("../build.rs"),
+            "COMMANDS: &[&str] = &[",
+            "]",
+            true,
+        );
+        let granted: BTreeSet<String> = names_between(
+            include_str!("../permissions/default.toml"),
+            "permissions = [",
+            "]",
+            true,
+        )
+        .into_iter()
+        .map(|p| p.strip_prefix("allow-").expect("allow- prefix").to_owned())
+        .collect();
+        assert_eq!(handler, build, "ipc::init vs build.rs");
+        assert_eq!(handler, granted, "ipc::init vs permissions/default.toml");
+        assert_eq!(handler.len(), 11);
+    }
+}

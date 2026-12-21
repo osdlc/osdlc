@@ -636,11 +636,7 @@ async fn a_guarded_websocket_attaches_without_a_token_and_refuses_the_rest() {
     );
 
     let read_only = serve_guarded(Arc::clone(&host), Grant::Read).await;
-    assert!(
-        connect_guarded(read_only, id.as_str(), None)
-            .await
-            .is_err()
-    );
+    assert!(connect_guarded(read_only, id.as_str(), None).await.is_err());
     host.kill(&id, None).unwrap();
 }
 
@@ -712,8 +708,8 @@ async fn ends_within(ws: &mut Ws, within: Duration) -> bool {
     .is_ok()
 }
 
-/// Admin off, an admin token rotation and sharing off each close the withdrawn grant's socket
-/// (sksizer/dev#3838); the full grant's socket stays open until sharing goes off.
+/// Admin off, an admin token rotation and sharing off each close the withdrawn grant's socket;
+/// the full grant's socket stays open until sharing goes off.
 #[tokio::test]
 async fn withdrawing_a_grant_closes_its_open_terminal_within_a_second() {
     let host = host();
@@ -760,5 +756,6 @@ async fn withdrawing_a_grant_closes_its_open_terminal_within_a_second() {
     });
     assert!(ends_within(&mut full_ws, at_once).await, "sharing off");
     assert!(!stop.await.unwrap().unwrap().running);
-    host.kill(&terminal_host::SessionId::from(id), None).unwrap();
+    host.kill(&terminal_host::SessionId::from(id), None)
+        .unwrap();
 }

@@ -1,7 +1,7 @@
 //! A loopback terminal server for browser tests and local development.
 //!
-//! Serves a real shell through the `http` adapter, so the Playwright specs in
-//! `packages/ts/terminal` exercise a real PTY rather than a fake.
+//! Serves a real shell through the `http` adapter, so a browser test of a terminal client
+//! exercises a real PTY rather than a fake.
 //!
 //! ```text
 //! cargo run -p terminal-host --features http --example dev_server
@@ -13,8 +13,8 @@
 //! parent does not leave it behind.
 //!
 //! It binds `127.0.0.1` on an OS-assigned port and keeps the adapter's token-mode guard. Since
-//! the test page is served from another local port, it adds `cors` outside the guard; no app
-//! mounts that layer.
+//! the test page is served from another local port, it adds `cors` outside the guard; no
+//! application should mount that layer.
 
 use std::net::SocketAddr;
 use std::sync::Arc;

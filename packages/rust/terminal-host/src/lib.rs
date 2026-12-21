@@ -1,13 +1,18 @@
-//! PTY session host for an app's integrated terminal.
+//! PTY session host for an application's integrated terminal.
 //!
 //! [`SessionHost`] is the one set of operations both transports expose: Tauri
 //! IPC (feature `tauri`, module `ipc`) and HTTP plus WebSocket (feature `http`,
-//! module `http`). [`InProcessHost`] runs the PTYs inside the app's process.
+//! module `http`). [`InProcessHost`] runs the PTYs inside the application's process.
 //! The protocol is in the crate README, the wire format in [`frame`].
 //!
 //! Unix only (Linux and macOS): the host signals each child's process group. On other targets
 //! the crate compiles to nothing, so a workspace build on Windows still passes.
 #![cfg(unix)]
+
+/// The README's code, compiled as a doc-test.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
 
 mod error;
 pub mod frame;
@@ -111,6 +116,18 @@ impl fmt::Display for AttachmentId {
 }
 
 /// How to start a session. Name a `profile`, or give a `command`.
+///
+/// Start from [`Default`] and set what differs with the `with_*` methods.
+///
+/// ```
+/// use terminal_host::SpawnRequest;
+///
+/// let req = SpawnRequest::default()
+///     .with_command("/bin/sh")
+///     .with_args(["-c", "echo hi"])
+///     .with_size(100, 30);
+/// assert_eq!((req.cols, req.rows), (100, 30));
+/// ```
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 #[non_exhaustive]
@@ -152,6 +169,18 @@ impl ExitInfo {
 }
 
 /// A session as `spawn` and `list` report it.
+///
+/// ```
+/// use terminal_host::{HostConfig, InProcessHost, SessionHost, SpawnRequest};
+///
+/// let host = InProcessHost::new(HostConfig::default());
+/// let info = host
+///     .spawn(SpawnRequest::default().with_command("/bin/cat"))
+///     .unwrap();
+/// assert_eq!(host.list()[0].id, info.id);
+/// assert!(info.exit.is_none());
+/// host.kill(&info.id, None).unwrap();
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -293,6 +322,18 @@ pub trait FrameSink: Send + Sync {
 }
 
 /// The operations of the protocol, independent of transport.
+///
+/// [`InProcessHost`] is the implementation in this crate; the `tauri` and `http` adapters wrap
+/// any `Arc<dyn SessionHost>`.
+///
+/// ```
+/// use std::sync::Arc;
+/// use terminal_host::{HostConfig, InProcessHost, SessionHost};
+///
+/// let host: Arc<dyn SessionHost> = Arc::new(InProcessHost::new(HostConfig::default()));
+/// assert!(host.list().is_empty());
+/// assert!(!host.profiles().is_empty());
+/// ```
 ///
 /// # Errors
 ///

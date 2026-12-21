@@ -427,10 +427,10 @@
           "markdownDescription": "Denies the write command without any pre-configured scope."
         },
         {
-          "description": "Lets a window run, attach to and control terminal sessions. Granted to the main, focus-* and surface-* windows by capabilities/terminal.json.\n#### This default permission set includes:\n\n- `allow-profiles`\n- `allow-spawn`\n- `allow-attach`\n- `allow-write`\n- `allow-resize`\n- `allow-focus`\n- `allow-ack`\n- `allow-detach`\n- `allow-kill`\n- `allow-list`\n- `allow-stats`",
+          "description": "Lets a window run, attach to and control terminal sessions. `capabilities/terminal.json` is an example capability that grants it.\n#### This default permission set includes:\n\n- `allow-profiles`\n- `allow-spawn`\n- `allow-attach`\n- `allow-write`\n- `allow-resize`\n- `allow-focus`\n- `allow-ack`\n- `allow-detach`\n- `allow-kill`\n- `allow-list`\n- `allow-stats`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Lets a window run, attach to and control terminal sessions. Granted to the main, focus-* and surface-* windows by capabilities/terminal.json.\n#### This default permission set includes:\n\n- `allow-profiles`\n- `allow-spawn`\n- `allow-attach`\n- `allow-write`\n- `allow-resize`\n- `allow-focus`\n- `allow-ack`\n- `allow-detach`\n- `allow-kill`\n- `allow-list`\n- `allow-stats`"
+          "markdownDescription": "Lets a window run, attach to and control terminal sessions. `capabilities/terminal.json` is an example capability that grants it.\n#### This default permission set includes:\n\n- `allow-profiles`\n- `allow-spawn`\n- `allow-attach`\n- `allow-write`\n- `allow-resize`\n- `allow-focus`\n- `allow-ack`\n- `allow-detach`\n- `allow-kill`\n- `allow-list`\n- `allow-stats`"
         }
       ]
     }

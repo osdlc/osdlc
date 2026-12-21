@@ -1,4 +1,4 @@
-//! [`InProcessHost`]: PTYs inside the app's own process.
+//! [`InProcessHost`]: PTYs inside the embedding application's own process.
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::Read;
@@ -109,6 +109,16 @@ impl Default for HostConfig {
 }
 
 /// Runs sessions in this process. Dropping the host SIGKILLs every session.
+///
+/// ```
+/// use std::time::Duration;
+/// use terminal_host::{HostConfig, InProcessHost};
+///
+/// let config = HostConfig::default()
+///     .with_term_program("my-app")
+///     .with_sigkill_timeout(Duration::from_secs(1));
+/// let _host = InProcessHost::new(config);
+/// ```
 pub struct InProcessHost {
     cfg: HostConfig,
     sessions: Mutex<HashMap<SessionId, Arc<Session>>>,

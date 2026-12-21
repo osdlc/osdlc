@@ -1,6 +1,6 @@
 ## Default Permission
 
-Lets a window run, attach to and control terminal sessions. Granted to the main, focus-* and surface-* windows by capabilities/terminal.json.
+Lets a window run, attach to and control terminal sessions. `capabilities/terminal.json` is an example capability that grants it.
 
 #### This default permission set includes the following:
 
