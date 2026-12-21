@@ -5,9 +5,15 @@ Thanks for your interest in `@osdlc/graph-canvas-vue`.
 ## Issues
 
 Report bugs and ask for features in the
-[issue tracker](https://github.com/osdlc/osdlc/issues). For a bug, include the
-library version, your browser, whether it is 2D or 3D, and Vue versions, your operating system, and the
-graph and steps that show the problem. Report security problems privately. See
+[issue tracker](https://github.com/osdlc/osdlc/issues). For a bug, include:
+
+- The library version.
+- Your browser and your Vue version.
+- Whether it is 2D or 3D.
+- Your operating system.
+- The graph and the steps that show the problem.
+
+Report security problems privately. See
 [SECURITY.md](./SECURITY.md).
 
 ## Pull requests
@@ -30,7 +36,7 @@ cd packages/ts/graph-canvas-vue
 pnpm test
 ```
 
-Build before the smoke check:
+Build before you run the smoke check:
 
 ```sh
 pnpm run build
@@ -48,7 +54,7 @@ pnpm run lint
 pnpm run format:check
 ```
 
-`typecheck` and `build` run `vue-tsc`, which is heavy. Run one at a time.
+`typecheck` and `build` run `vue-tsc`, which is heavy. Run them one at a time.
 
 ## Code style
 
