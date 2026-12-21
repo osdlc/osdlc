@@ -341,6 +341,19 @@ function sh(
   });
 }
 
+/** The parts of vitest's JSON report that say what failed. */
+type Report = {
+  success?: boolean;
+  numFailedTests?: number;
+  numFailedTestSuites?: number;
+  testResults?: {
+    name?: string;
+    status?: string;
+    message?: string;
+    assertionResults?: { fullName?: string; status?: string; failureMessages?: string[] }[];
+  }[];
+};
+
 /**
  * Print why a vitest run failed. The JSON reporter writes failures only to its
  * report file, so without this a failed run shows nothing but its exit code.
@@ -350,17 +363,14 @@ function reportVitestFailure(name: string, out: string): void {
     console.error(`perf gate: ${name}: vitest wrote no report`);
     return;
   }
-  const report = JSON.parse(readFileSync(out, "utf8")) as {
-    success?: boolean;
-    numFailedTests?: number;
-    numFailedTestSuites?: number;
-    testResults?: {
-      name?: string;
-      status?: string;
-      message?: string;
-      assertionResults?: { fullName?: string; status?: string; failureMessages?: string[] }[];
-    }[];
-  };
+  let report: Report;
+  try {
+    report = JSON.parse(readFileSync(out, "utf8")) as Report;
+  } catch {
+    console.error(`perf gate: ${name}: vitest's report is unreadable: ${out}`);
+    return;
+  }
+
   console.error(
     `perf gate: ${name}: vitest failed (success ${report.success}, ${report.numFailedTests ?? 0} failed tests, ${report.numFailedTestSuites ?? 0} failed files)`,
   );
