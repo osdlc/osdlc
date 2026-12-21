@@ -23,9 +23,10 @@ Marketplace lists only an `action.yml` at a repository's root.
 
 1. A composite action in `packages/gh-actions/code-stats/`, the shape of `pr-update`: an
    `action.yml`, README, CHANGELOG, licences and a dry-run test. It runs
-   `npx @osdlc/code-stats@<code-stats-version> diff <pr> --json` and renders the table.
+   `npx @osdlc/code-stats@<code-stats-version> diff <base>...<head>` and posts the markdown it
+   prints. Done: [`packages/gh-actions/code-stats/`](../../../../../gh-actions/code-stats/).
 2. Output: the job summary always. On a pull request from the same repository, one comment
-   found by a hidden marker (`<!-- code-stats -->`) and edited, or created on the first run.
+   found by a hidden marker (`<!-- osdlc-code-stats-action -->`) and edited, or created on the first run.
    Never a second comment.
 3. Trigger `pull_request` only. A fork's token is read-only, so a fork PR gets the job summary
    and a log line saying why there is no comment. `pull_request_target` is refused: code-stats
