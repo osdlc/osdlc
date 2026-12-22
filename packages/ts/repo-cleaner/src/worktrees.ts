@@ -828,7 +828,7 @@ function remoteBranchesHolding(repo: RepoInfo, git: Git, head: string): string[]
  * The remote `name` (`origin/feat/x`) is a branch of: the longest remote name
  * it starts with, since git allows `/` in one (`origin/mirror`). Null for none.
  */
-function remoteOf(name: string, remotes: readonly string[]): string | null {
+export function remoteOf(name: string, remotes: readonly string[]): string | null {
   let found: string | null = null
   for (const r of remotes) {
     if (name.startsWith(`${r}/`) && (found === null || r.length > found.length)) found = r

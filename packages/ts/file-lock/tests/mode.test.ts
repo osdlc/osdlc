@@ -40,6 +40,14 @@ describe.skipIf(!POSIX)('mode', () => {
     expect(modeOf(lock)).toBe(0o666)
   })
 
+  test('the setuid bit is set too: writing the content does not clear it', () => {
+    // A write by anyone but root clears the bit, so as root this holds either way.
+    const token = claimed(claimLock(lock, { n: 1 }, { ...never, mode: 0o4600 }))
+    expect(modeOf(lock)).toBe(0o4600)
+    expect(updateLock<{ n: number }>(lock, token, (c) => ({ n: c.n + 1 }))).toBe(true)
+    expect(modeOf(lock)).toBe(0o4600)
+  })
+
   test('updateLock keeps the mode', () => {
     const token = claimed(claimLock(lock, { n: 1 }, { ...never, mode: 0o640 }))
     expect(updateLock<{ n: number }>(lock, token, (c) => ({ n: c.n + 1 }))).toBe(true)

@@ -4,7 +4,7 @@
  * `matchesWhen` spec.
  */
 import type { Rule, Spec, Where } from './pack.ts'
-import { regex } from './values.ts'
+import { read, regex } from './values.ts'
 
 /**
  * The name of a rule: `requiredWhen`, `allowedWhen`, `forbiddenWhen`, `matchesWhen` or `contains`.
@@ -50,7 +50,7 @@ export type RuleFailure<I = unknown> = {
 /** Whether every prop of `where` has its value, or one of its values. */
 const whereHolds = (value: Record<string, unknown>, where: Where): boolean =>
   Object.entries(where).every(([k, want]) =>
-    Array.isArray(want) ? want.includes(value[k] as never) : value[k] === want,
+    Array.isArray(want) ? want.includes(read(value, k) as never) : read(value, k) === want,
   )
 
 /**
@@ -75,7 +75,7 @@ export function evaluateRule<I>(
   test: (spec: Spec, v: unknown) => I | undefined,
 ): RuleFailure<I> | undefined {
   const [name, body] = ruleOf(rule)
-  const present = value[body.prop] !== undefined
+  const present = read(value, body.prop) !== undefined
   const fail = (more: { found?: number; issue?: I } = {}) =>
     ({ rule: name, body, ...more }) as RuleFailure<I>
   switch (name) {
@@ -99,7 +99,7 @@ export function evaluateRule<I>(
     }
     case 'contains': {
       const { pattern, min = 1, max } = body as RuleBody<'contains'>
-      const v = value[body.prop]
+      const v = read(value, body.prop)
       if (!Array.isArray(v)) return undefined
       const re = regex(pattern)
       const found = v.filter((x) => typeof x === 'string' && re.test(x)).length

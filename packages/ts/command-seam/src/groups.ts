@@ -69,10 +69,12 @@ let armed: { off: () => void } | undefined
  * host has no listener of its own for it). Cleared only by uninstall.
  */
 let forwarded: NodeJS.Signals | undefined
-/** Set while a graceful kill is waiting out its grace. */
-let killing = false
-/** A repeat signal already sent `SIGKILL`, so the graceful kill stops waiting. */
-let escalated = false
+/**
+ * The graceful kill waiting out its grace, if any. `escalated` is set once a
+ * repeat signal has sent `SIGKILL`, so the kill stops waiting. Each kill has
+ * its own, so an uninstall does not restart one that was escalated.
+ */
+let killing: { escalated: boolean } | undefined
 
 /**
  * Register a group leader. The returned function unregisters it. Call it once
@@ -237,11 +239,15 @@ function arm(): void {
   const handlers = signals.map((sig) => {
     const handler = () => {
       const code = 128 + signalNumber(sig)
-      if (forwarded !== undefined || killing) {
+      if (forwarded !== undefined || killing !== undefined) {
         // A repeat signal: stop waiting.
-        escalated = true
+        if (killing !== undefined) killing.escalated = true
         for (const pid of live.keys()) signalGroup(pid, 'SIGKILL')
-        if (!othersListen(sig)) exit(code)
+        if (othersListen(sig)) return
+        // The first signal may have been one a host listener owns. This one is
+        // ours, so the host is stopping from here on.
+        forwarded ??= sig
+        exit(code)
         return
       }
       // A host listener owns the exit and may keep running (a REPL cancelling
@@ -249,11 +255,11 @@ function arm(): void {
       // refuse later runs.
       const othersOwnExit = othersListen(sig)
       if (!othersOwnExit) forwarded = sig
-      killing = true
-      escalated = false
-      void killAll(graceMs).then(() => {
-        killing = false
-        if (!escalated && !othersOwnExit) exit(code)
+      const kill = { escalated: false }
+      killing = kill
+      void killAll(graceMs, kill).then(() => {
+        if (killing === kill) killing = undefined
+        if (!kill.escalated && !othersOwnExit) exit(code)
       })
     }
     // Added first, because Node and Bun remove a host's `process.once` wrapper
@@ -307,6 +313,8 @@ function othersListen(sig: NodeJS.Signals): boolean {
  * (`process.once` counts too), the groups still get `SIGTERM` at once and
  * `SIGKILL` after `graceMs` (or on `exit`, if sooner and the run is in
  * flight). But that listener keeps the exit, and later runs are not refused.
+ * A second signal during the grace that the host does not listen for ends it
+ * after all, and later runs are then refused.
  * Calling it again while installed does nothing and returns the same
  * uninstall function. `SIGKILL` of the host cannot be caught and still
  * orphans its groups. POSIX only. On Windows it does nothing.
@@ -330,8 +338,7 @@ function uninstall(): void {
   disarm()
   config = undefined
   forwarded = undefined
-  killing = false
-  escalated = false
+  killing = undefined
 }
 
 /**
@@ -347,19 +354,19 @@ function defaultExit(code: number): void {
 
 /**
  * `SIGTERM` every registered group, wait up to `graceMs` for them to go, then
- * `SIGKILL` those still registered. Stops early when `escalated` says a repeat
- * signal already did the kill.
+ * `SIGKILL` those still registered. Stops early when `kill.escalated` says a
+ * repeat signal already did the kill.
  */
-async function killAll(graceMs: number): Promise<void> {
+async function killAll(graceMs: number, kill: { escalated: boolean }): Promise<void> {
   // Drop entries whose group is already empty, so a stale pid is never signalled.
   for (const pid of liveProcessGroups()) if (!groupExists(pid)) live.delete(pid)
   for (const pid of liveProcessGroups()) signalGroup(pid, 'SIGTERM')
   const deadline = performance.now() + graceMs
-  while (!escalated && performance.now() < deadline) {
+  while (!kill.escalated && performance.now() < deadline) {
     if (!liveProcessGroups().some(groupExists)) return
     await new Promise((res) => setTimeout(res, POLL_MS))
   }
-  if (escalated) return
+  if (kill.escalated) return
   for (const pid of liveProcessGroups()) if (groupExists(pid)) signalGroup(pid, 'SIGKILL')
 }
 

@@ -8,8 +8,11 @@
  * description shows up in the scaffold file with no edit, so the two cannot
  * disagree.
  *
- * The emitted values equal `schema.parse({})`, so writing the file changes no
- * behavior. It only documents the config. Optional keys with no default are
+ * The file parses to what `schema.parse({})` gives, so writing it changes no
+ * behavior. It only documents the config. Two schemas cannot be written that
+ * way: an object whose `.default()` value leaves out a key that has its own
+ * default (zod fills that key once the object is present), and a `.default()`
+ * after a transform, whose value the file's side of the schema may refuse. Optional keys with no default are
  * emitted commented out. Option `version` adds a live `version: <n>` line,
  * which a versioned loader reads and strips before the schema sees the file.
  *
@@ -22,7 +25,7 @@
 import type { z } from 'zod'
 
 import { assertKnownCategories, readConfigMeta } from './meta.ts'
-import { enumValues, fieldInfo, kindOf, shapeOf, unwrapSchema } from './schema.ts'
+import { enumValues, fieldInfo, kindOf, outerDefault, shapeOf, unwrapSchema } from './schema.ts'
 import { isPlainObject } from './value.ts'
 
 const WRAP_COL = 78
@@ -36,10 +39,10 @@ export interface ScaffoldOptions {
    * Extra commented lines to append directly under a leaf key, keyed by that
    * key's name (e.g. `{ docs_site: ["see also: ..."] }` renders each as a
    * `# see also: ...` suggestion under `docs_site:`). A record-valued key also
-   * takes entries keyed `<key>.<name>` (`hooks.build`): each renders under
-   * the record as `#   <name>: detected — uncomment any to use:`, followed by
-   * its lines, in the order the keys appear. A tool uses this to offer values
-   * it detected.
+   * takes entries keyed `<key>.<name>` (`hooks.build`), also when the record
+   * itself is commented out: each renders under the record as
+   * `#   <name>: detected — uncomment any to use:`, followed by its lines, in
+   * the order the keys appear. A tool uses this to offer values it detected.
    */
   extraCommentsByKey?: Record<string, string[]>
   /**
@@ -93,17 +96,32 @@ function renderValue(v: unknown): string {
 }
 
 /**
- * Quote a YAML string only when bare would be ambiguous.
+ * Quote a YAML string only when bare would be ambiguous. One with a line break
+ * or another control character is double-quoted, the only style that keeps it.
  *
  * @experimental
  */
 function renderScalarString(s: string): string {
+  if (/[^\P{Cc}\t]|[\u2028\u2029\ufeff]/u.test(s)) {
+    // JSON's escapes are YAML's. It leaves the later control characters bare, so escape those too.
+    return JSON.stringify(s).replace(
+      /\p{Cc}|[\u2028\u2029\ufeff]/gu,
+      (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+    )
+  }
   const needsQuote =
     s === '' ||
     s !== s.trim() ||
-    /^(true|false|null|~|-|\+|\.|\d)/i.test(s) ||
+    /^(true|false|null|~|-|\+|\.|\?|\d)/i.test(s) ||
     /[:#{}\[\]&*!|>'"%@,`]/.test(s)
   return needsQuote ? `'${s.replace(/'/g, "''")}'` : s
+}
+
+/** A schema key as YAML: bare when it is a word YAML reads as text, otherwise by {@link renderScalarString}. */
+function renderKey(key: string): string {
+  return /^[a-z_][\w.-]*$/i.test(key) && !/^(null|true|false)$/i.test(key)
+    ? key
+    : renderScalarString(key)
 }
 
 /**
@@ -129,24 +147,29 @@ function commentLines(text: string, indent: string): string[] {
 }
 
 /**
- * The value an object field takes when its key is missing, or undefined when
- * it has no default. A zod 4 `.default(v)` returns `v` without running the
- * inner schema, so its children's own defaults do not apply; a `.prefault`
- * runs it. Parsing `undefined` gives the right value for both.
+ * What an enclosing object's default gives its keys. `runsInner` is true when
+ * zod still parses `value` with the object's schema (`.prefault()`), so a key
+ * it lacks takes its own default; a `.default()` value is final, so a key it
+ * lacks stays unset. Both hold the value as the file would, before a transform.
  */
-function objectDefault(
-  sub: z.ZodTypeAny,
-  defaultValue: unknown,
-): Record<string, unknown> | undefined {
-  if (defaultValue === undefined) return undefined
-  const parsed = sub.safeParse(undefined)
-  return parsed.success && isPlainObject(parsed.data) ? parsed.data : undefined
+interface GivenDefaults {
+  value: Record<string, unknown>
+  runsInner: boolean
+}
+
+/** The {@link GivenDefaults} an object field's own wrappers set, or undefined when none does. */
+function objectDefault(sub: z.ZodTypeAny): GivenDefaults | undefined {
+  const outer = outerDefault(sub)
+  return outer !== null && isPlainObject(outer.value)
+    ? { value: outer.value, runsInner: outer.runsInner }
+    : undefined
 }
 
 /**
- * Render `shape`'s keys. `defaults`, when given, is the parsed value of the
- * enclosing object: a key it holds renders that value, and a key it lacks
- * renders commented out, whatever the key's own schema default.
+ * Render `shape`'s keys. `defaults`, when given, is what the enclosing object's
+ * default gives them: a key it holds renders that value, whatever the key's own
+ * schema default. A key it lacks renders commented out, unless `runsInner` says
+ * the key's own default applies.
  */
 function renderShape(
   shape: Record<string, z.ZodTypeAny>,
@@ -154,7 +177,7 @@ function renderShape(
   lines: string[],
   opts: ScaffoldOptions,
   topLevel: boolean,
-  defaults?: Record<string, unknown>,
+  defaults?: GivenDefaults,
 ): void {
   let first = true
   for (const [key, sub] of Object.entries(shape)) {
@@ -168,23 +191,25 @@ function renderShape(
     // Optional with no default (e.g. a reserved section): the all-defaults
     // object has no such key, so the section renders commented out. An
     // uncommented `key: {}` would parse back as `{}`, not absent.
-    const own = fieldInfo(sub)
+    const holds = defaults !== undefined && Object.hasOwn(defaults.value, key)
+    const given = holds || (defaults !== undefined && !defaults.runsInner) ? defaults : undefined
     const unfield =
-      defaults === undefined
-        ? own
-        : { optional: true, defaultValue: Object.hasOwn(defaults, key) ? defaults[key] : undefined }
+      given === undefined
+        ? fieldInfo(sub)
+        : { optional: true, defaultValue: holds ? given.value[key] : undefined }
+    const name = renderKey(key)
     const absent = unfield.optional && unfield.defaultValue === undefined
     if (kind === 'object') {
       const subLines: string[] = []
       const childDefaults =
-        defaults === undefined
-          ? objectDefault(sub, unfield.defaultValue)
+        given === undefined
+          ? objectDefault(sub)
           : isPlainObject(unfield.defaultValue)
-            ? unfield.defaultValue
+            ? { value: unfield.defaultValue, runsInner: given.runsInner }
             : undefined
       renderShape(shapeOf(unwrapSchema(sub)), indent + '  ', subLines, opts, false, childDefaults)
       if (absent) {
-        lines.push(`${indent}# ${key}:`)
+        lines.push(`${indent}# ${name}:`)
         lines.push(...commentOutLines(subLines))
         continue
       }
@@ -196,17 +221,17 @@ function renderShape(
         const t = l.trim()
         return t !== '' && !t.startsWith('#')
       })
-      lines.push(hasContent ? `${indent}${key}:` : `${indent}${key}: {}`)
+      lines.push(hasContent ? `${indent}${name}:` : `${indent}${name}: {}`)
       lines.push(...subLines)
       continue
     }
 
     if (kind === 'record') {
-      if (absent) {
-        lines.push(`${indent}# ${key}:`)
-        continue
-      }
-      lines.push(`${indent}${key}: ${renderValue(unfield.defaultValue ?? {})}`)
+      lines.push(
+        absent
+          ? `${indent}# ${name}:`
+          : `${indent}${name}: ${renderValue(unfield.defaultValue ?? {})}`,
+      )
       for (const note of opts.recordNotes?.[key] ?? []) lines.push(`${indent}${note}`)
       const entryPrefix = `${key}.`
       for (const [extraKey, extra] of Object.entries(opts.extraCommentsByKey ?? {})) {
@@ -226,10 +251,10 @@ function renderShape(
     if (choices) lines.push(`${indent}# one of: ${choices.join(' | ')}`)
 
     if (unfield.defaultValue !== undefined) {
-      lines.push(`${indent}${key}: ${renderValue(unfield.defaultValue)}`)
+      lines.push(`${indent}${name}: ${renderValue(unfield.defaultValue)}`)
     } else {
       // Optional with no default: show it commented out, so a reader finds the key.
-      lines.push(`${indent}# ${key}:`)
+      lines.push(`${indent}# ${name}:`)
     }
 
     const extra = opts.extraCommentsByKey?.[key]
@@ -347,7 +372,7 @@ export function starterYaml(schema: z.ZodTypeAny, opts: StarterOptions): string 
       if (entries !== undefined) {
         const desc = String(sub.description ?? '').trim()
         if (desc !== '') lines.push(...commentLines(desc, ''))
-        lines.push(`${key}:`)
+        lines.push(`${renderKey(key)}:`)
         for (const [name, list] of Object.entries(entries)) {
           lines.push(`  ${renderScalarString(name)}:`)
           for (const v of list) lines.push(`    - ${renderScalarString(v)}`)
