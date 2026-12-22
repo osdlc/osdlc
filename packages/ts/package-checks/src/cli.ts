@@ -7,6 +7,8 @@
  *   package-checks semver <Cargo.toml> <base-rev>
  *                                            a breaking change to a published crate sets its version
  *   package-checks affected [base] [head]    pick the packages a CI run checks
+ *   package-checks affected-crates [base] [head]
+ *                                            pick the crates a CI run checks
  *   package-checks stage [--dry-run] [--workflow <file>] [--environment <name>] <package dir> ...
  *                                            publish a new package's placeholder and add its trusted publisher
  *   package-checks config <key>              print one setting, with the default filled in
@@ -19,7 +21,18 @@ import { appendFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
-import { affectedOutputs, changedFiles, pick, readFamilies, readWorkspace } from './affected.ts'
+import { crateOutputs, pickCrates, readCrates } from './affected-crates.ts'
+import {
+  affectedOutputs,
+  changedFiles,
+  fileAt,
+  LOCKFILE,
+  pick,
+  readFamilies,
+  readLockfileImporters,
+  readWorkspace,
+} from './affected.ts'
+import { changedLockedCrates, changedWorkspaceDependencies } from './cargo-workspace.ts'
 import { checkTsPackages } from './check-ts.ts'
 import { loadConfig } from './config.ts'
 import { layerSmoke } from './layer-smoke.ts'
@@ -32,6 +45,7 @@ const USAGE = `usage: package-checks ts [<package dir> ...]
        package-checks rust
        package-checks semver <path/to/Cargo.toml> <base-rev>
        package-checks affected [base] [head]
+       package-checks affected-crates [base] [head]
        package-checks stage [--dry-run] [--workflow <file>] [--environment <name>] <package dir> ...
        package-checks config <key>`
 
@@ -55,6 +69,8 @@ export async function main(argv: string[], root: string = process.cwd()): Promis
       }
       case 'affected':
         return affected(root, rest)
+      case 'affected-crates':
+        return affectedCrates(root, rest)
       case 'stage':
         return stageCommand(root, rest)
       case 'config':
@@ -99,28 +115,85 @@ function affected(root: string, rest: string[]): number {
   const event = process.env['EVENT']
   const manifests = readWorkspace(root, settings)
   const files = event === 'pull_request' ? changedFiles(root, base, head) : null
+  const lockfileImporters = lockfileChange(root, files, base, head)
   const packages = pick({
     event,
     files,
     manifests,
     families: readFamilies(root, settings),
     settings,
+    lockfileImporters,
   })
-  const outputs = affectedOutputs(packages, manifests)
   process.stdout.write(
     files === null ? 'checking every package\n' : `changed files: ${files.length}\n`,
   )
-  for (const [k, v] of Object.entries(outputs)) process.stdout.write(`${k}=${v}\n`)
-  const output = process.env['GITHUB_OUTPUT']
-  if (output) {
-    appendFileSync(
-      output,
-      Object.entries(outputs)
-        .map(([k, v]) => `${k}=${v}\n`)
-        .join(''),
-    )
-  }
+  writeOutputs(affectedOutputs(packages, manifests))
   return 0
+}
+
+function affectedCrates(root: string, rest: string[]): number {
+  if (rest.length > 2) return usage('affected-crates takes at most a base and a head')
+  const event = process.env['EVENT']
+  // Only a pull request has a base without being given one.
+  const [base = event === 'pull_request' ? 'HEAD^1' : undefined, head = 'HEAD'] = rest
+  const settings = loadConfig(root)
+  const files = base === undefined ? null : changedFiles(root, base, head)
+  const crates = readCrates(root, settings)
+  // A workspace file at both ends, when it changed and both can be read.
+  const ends = (name: string): [string, string] | null => {
+    const path = `${settings.rustWorkspace}/${name}`
+    if (base === undefined || files === null || !files.includes(path)) return null
+    const before = fileAt(root, base, path)
+    const after = fileAt(root, head, path)
+    return before === null || after === null ? null : [before, after]
+  }
+  const lock = ends('Cargo.lock')
+  const manifest = ends('Cargo.toml')
+  const names = [...crates.values()].map((c) => c.name)
+  const picked = pickCrates({
+    event,
+    files,
+    crates,
+    manifests: readWorkspace(root, settings),
+    families: readFamilies(root, settings),
+    settings,
+    lockfileImporters: base === undefined ? null : lockfileChange(root, files, base, head),
+    cargoLockCrates: lock && changedLockedCrates(...lock, names),
+    workspaceDependencies: manifest && changedWorkspaceDependencies(...manifest),
+  })
+  process.stdout.write(files === null ? 'no diff to read\n' : `changed files: ${files.length}\n`)
+  writeOutputs(crateOutputs(picked))
+  return 0
+}
+
+/**
+ * The workspace folders a changed lockfile touches, printed too; null when
+ * the lockfile did not change or the change cannot be narrowed.
+ */
+function lockfileChange(
+  root: string,
+  files: string[] | null,
+  base: string,
+  head: string,
+): string[] | null {
+  if (files === null || !files.includes(LOCKFILE)) return null
+  const importers = readLockfileImporters(root, base, head)
+  process.stdout.write(
+    importers === null
+      ? `${LOCKFILE} changed and cannot be narrowed\n`
+      : `${LOCKFILE} changes what these install: ${importers.join(' ') || 'none'}\n`,
+  )
+  return importers
+}
+
+/** Prints the outputs, and appends them to `$GITHUB_OUTPUT` when it is set. */
+function writeOutputs(outputs: Record<string, string>): void {
+  const lines = Object.entries(outputs)
+    .map(([k, v]) => `${k}=${v}\n`)
+    .join('')
+  process.stdout.write(lines)
+  const output = process.env['GITHUB_OUTPUT']
+  if (output) appendFileSync(output, lines)
 }
 
 /** Prints one setting: a string as it is, anything else as JSON. */

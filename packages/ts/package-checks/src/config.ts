@@ -45,6 +45,22 @@ export interface PackageChecksConfig {
   shared: string[]
   /** Rust crates whose TypeScript twin has another name: crate to package folder. */
   rustTwinNames: Record<string, string>
+  /**
+   * Regular expressions over repository paths. A change to a matching file
+   * makes `affected-crates` pick every crate.
+   */
+  rustShared: string[]
+  /**
+   * TypeScript packages, by folder name, that the crate checks run. A change
+   * to one, to a workspace package it depends on at run time, or to what the
+   * lockfile installs for either, makes `affected-crates` pick every crate.
+   */
+  rustTooling: string[]
+  /**
+   * Files outside a crate that its tests read: a path prefix from the
+   * repository root to the names of the crates that read under it.
+   */
+  rustReads: Record<string, string[]>
   /** The npm scope `stage` publishes in, such as `@osdlc`, or null for any. */
   scope: string | null
 }
@@ -64,6 +80,9 @@ export const OSDLC: PackageChecksConfig = {
   families: 'packages/conformance/families.json',
   shared: [],
   rustTwinNames: {},
+  rustShared: [],
+  rustTooling: [],
+  rustReads: {},
   scope: '@osdlc',
 }
 
@@ -76,6 +95,7 @@ export const CONFIG_FILE = 'package-checks.json'
  */
 export const DEFAULT_SHARED = [
   '^package\\.json$',
+  // Narrowed to the packages it changes when the two lockfiles can be compared.
   '^pnpm-lock\\.yaml$',
   '^pnpm-workspace\\.yaml$',
   '^\\.npmrc$',
@@ -90,6 +110,16 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 const isStrings = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((x) => typeof x === 'string')
 
+const isPatterns = (v: unknown): boolean => {
+  if (!isStrings(v)) return false
+  try {
+    for (const re of v) new RegExp(re)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Each key's check: true when the value has the right type. */
 const KEYS: Record<keyof PackageChecksConfig, (v: unknown) => boolean> = {
   license: (v) => typeof v === 'string' && v !== '',
@@ -103,16 +133,11 @@ const KEYS: Record<keyof PackageChecksConfig, (v: unknown) => boolean> = {
   rootLintConfig: (v) => v === null || (typeof v === 'string' && v !== ''),
   rustWorkspace: (v) => typeof v === 'string' && v !== '',
   families: (v) => typeof v === 'string' && v !== '',
-  shared: (v) => {
-    if (!isStrings(v)) return false
-    try {
-      for (const re of v) new RegExp(re)
-      return true
-    } catch {
-      return false
-    }
-  },
+  shared: isPatterns,
   rustTwinNames: (v) => isObject(v) && Object.values(v).every((x) => typeof x === 'string'),
+  rustShared: isPatterns,
+  rustTooling: isStrings,
+  rustReads: (v) => isObject(v) && Object.values(v).every(isStrings),
   scope: (v) => v === null || (typeof v === 'string' && /^@[a-z0-9-~][a-z0-9-._~]*$/.test(v)),
 }
 

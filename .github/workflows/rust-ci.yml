@@ -1,18 +1,32 @@
-# Checks the Cargo workspace under packages/rust/ on
-# every pull request and push to main. It also runs when the markdown-contract corpus changes,
-# because the markdown-contract crate's tests read it, and when a
-# conformance suite under packages/conformance/ changes, because the crates' tests read those. The
-# crate checks are @osdlc/package-checks, so it also runs when that package,
-# command-seam (which it runs commands through), typed-git (which it runs git
-# through), the root package-checks.json, package.json, lockfile or
-# pnpm-workspace.yaml changes.
+# Checks the Cargo workspace under packages/rust/ on every pull request and
+# push to main.
+#
+# The `changes` job picks the crates to check with `package-checks
+# affected-crates` (@osdlc/package-checks), whose README says what a change
+# picks. On a pull request: the crates it changed and the crates that depend
+# on them. A change to Cargo.lock, the workspace Cargo.toml or pnpm-lock.yaml
+# picks only the crates it reaches. A conformance suite under
+# packages/conformance/ picks the crates of its family. The root
+# package-checks.json lists the rest: the files that check every crate
+# (`rustShared`, this file among them), the packages the crate checks run
+# (`rustTooling`: @osdlc/package-checks and @osdlc/conformance-suites, with
+# what they depend on), and the folders outside a crate that its tests read
+# (`rustReads`). A push to main, or a manual run, checks every crate; a push
+# that changed none of the above checks none.
+#
+# The jobs read the pick. `core` and `minimal-versions` test the picked
+# crates, and `lint` documents them; `wasm` and `gh-releases` run when a crate
+# they build is picked, and so do the feature steps of `lint`. The other
+# checks run over the whole workspace when any crate is picked. A crate that
+# is not picked is not built, so a change that breaks it only through the
+# features another crate turns on shows on main, where every crate is built.
 #
 # The workflow always runs, so its final `rust` job always reports. That job
 # is the one to require in the "Protect main" ruleset. A workflow-level
 # `paths` filter would leave a required check pending forever on a pull
-# request that touches no Rust file. Instead the `changes` job decides, and
-# the other jobs skip when nothing under the Rust paths changed. `rust`
-# passes when every job it needs passed or was skipped.
+# request that touches no Rust file. Instead the other jobs skip when no
+# crate is picked. `rust` passes when every job it needs passed or was
+# skipped.
 #
 # The checks any Cargo workspace gets (the format check, clippy and the
 # tests on Linux, macOS and Windows, and the MSRV tests) are the `core` job,
@@ -57,54 +71,49 @@ defaults:
 jobs:
   changes:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
     outputs:
-      rust: ${{ steps.diff.outputs.rust }}
+      rust: ${{ steps.pick.outputs.any }}
+      crates: ${{ steps.pick.outputs.crates }}
+      packages: ${{ steps.pick.outputs.packages }}
     defaults:
       run:
         working-directory: .
     steps:
+      # A pull request checks out its merge commit. Depth 2 brings in its
+      # first parent, the base branch, which the pick diffs against. On a
+      # push it brings in the commit before, when the push was one commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 2
 
-      # A pull request lists its files through the API, with the old name of
-      # a renamed file. A push compares the pushed commit with the one before
-      # it, with renames split into a delete and an add. A manual run, a new branch, or
-      # a diff that fails, runs everything.
-      - name: Did a Rust path change?
-        id: diff
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      # The pick is the root's @osdlc/package-checks, a workspace package.
+      - name: Build the repo tooling
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts --filter 'sdlc-packages...'
+          pnpm run build:tooling
+
+      # A pull request picks from its diff. A push diffs the pushed commit
+      # with the one before it, and checks every crate or none. A manual run,
+      # a new branch, or a diff that fails, checks every crate.
+      - name: Pick the crates to check
+        id: pick
         env:
-          GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
-          PR: ${{ github.event.pull_request.number }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
         run: |
           set -euo pipefail
-          files=""
-          case "$EVENT" in
-            pull_request)
-              files="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR}/files" --jq '.[] | .filename, (.previous_filename // empty)')"
-              ;;
-            push)
-              if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
-                files="$(git diff --name-only --no-renames "$BEFORE" "$AFTER" 2>/dev/null || echo '*')"
-              else
-                files='*'
-              fi
-              ;;
-            *)
-              files='*'
-              ;;
-          esac
-          if [ "$files" = '*' ] || grep -qE '^(packages/rust/|packages/conformance/|packages/ts/conformance-suites/|packages/ts/markdown-contract/corpus/|\.github/workflows/(rust-ci|rust-ci-core|release-plz)\.yml$|\.github/actions/rust-|scripts/crates-io-|packages/ts/package-checks/|packages/ts/command-seam/|packages/ts/typed-git/|packages/ts/typed-gh/tests/gh-releases/|(package-checks\.json|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$)' <<<"$files"; then
-            echo "rust=true" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            pnpm exec package-checks affected-crates "$BEFORE" "$AFTER"
           else
-            echo "rust=false" >> "$GITHUB_OUTPUT"
+            pnpm exec package-checks affected-crates
           fi
 
   lint:
@@ -148,13 +157,19 @@ jobs:
         working-directory: .
         run: pnpm exec conformance-suites check --regenerate --reference rust
 
+      # $PACKAGES is several flags, so it is left unquoted.
       - name: Docs
         env:
           RUSTDOCFLAGS: -D warnings
-        run: cargo doc --workspace --no-deps --locked
+          PACKAGES: ${{ needs.changes.outputs.packages }}
+        run: |
+          # shellcheck disable=SC2086 # one flag per word
+          cargo doc $PACKAGES --no-deps --locked
 
-      # The other steps build with default features only.
+      # The other steps build with default features only. Each of the four
+      # steps below runs when a crate it names is picked.
       - name: yaml-splice without default features
+        if: contains(fromJSON(needs.changes.outputs.crates), 'yaml-splice')
         run: |
           cargo clippy -p yaml-splice --no-default-features --all-targets --locked -- -D warnings
           cargo test -p yaml-splice --no-default-features --locked
@@ -162,12 +177,18 @@ jobs:
 
       # Without `native`, these crates do no I/O through std::fs.
       - name: vfs-seam, vfs-walk, markdown-vault-fs and markdown-corpus without default features
+        if: >-
+          contains(fromJSON(needs.changes.outputs.crates), 'vfs-seam') ||
+          contains(fromJSON(needs.changes.outputs.crates), 'vfs-walk') ||
+          contains(fromJSON(needs.changes.outputs.crates), 'markdown-vault-fs') ||
+          contains(fromJSON(needs.changes.outputs.crates), 'markdown-corpus')
         run: |
           cargo clippy -p vfs-seam -p vfs-walk -p markdown-vault-fs -p markdown-corpus --no-default-features --all-targets --locked -- -D warnings
           cargo test -p vfs-seam -p vfs-walk -p markdown-vault-fs -p markdown-corpus --no-default-features --locked
 
       # Without `native`, the crate does no I/O; the corpus test still runs.
       - name: markdown-contract without default features
+        if: contains(fromJSON(needs.changes.outputs.crates), 'markdown-contract')
         run: |
           cargo clippy -p markdown-contract --no-default-features --all-targets --locked -- -D warnings
           cargo test -p markdown-contract --no-default-features --locked
@@ -176,6 +197,7 @@ jobs:
       # conformance suite still run, and the `fs_*` sections' test is reported
       # as ignored.
       - name: glob-intersect without default features
+        if: contains(fromJSON(needs.changes.outputs.crates), 'glob-intersect')
         run: |
           cargo clippy -p glob-intersect --no-default-features --all-targets --locked -- -D warnings
           cargo test -p glob-intersect --no-default-features --locked
@@ -184,7 +206,8 @@ jobs:
       # a crate's `include` list fails here and not on crates.io. Crates with
       # `publish = false` are left out: they never ship, and a crate held back
       # for a staged first release cannot be packaged while it depends on
-      # another held crate (see packages/README.md).
+      # another held crate (see packages/README.md). Every crate, picked or
+      # not: a crate is packaged against the others as they are now.
       - name: Package
         run: |
           set -euo pipefail
@@ -201,10 +224,11 @@ jobs:
       workspace: packages/rust
       os: ubuntu-latest macos-latest windows-latest
       msrv: 'true'
+      packages: ${{ needs.changes.outputs.packages }}
 
   # Resolves each crate's direct dependencies to the lowest versions its
-  # manifest allows, then tests. Catches a version requirement that is lower
-  # than what the code needs.
+  # manifest allows, then tests the picked crates. Catches a version
+  # requirement that is lower than what the code needs.
   minimal-versions:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
@@ -230,13 +254,20 @@ jobs:
         with:
           key: minimal-versions
 
+      # $PACKAGES is several flags, so it is left unquoted.
       - name: Test
-        run: cargo test --workspace --locked
+        env:
+          PACKAGES: ${{ needs.changes.outputs.packages }}
+        run: |
+          # shellcheck disable=SC2086 # one flag per word
+          cargo test $PACKAGES --locked
 
   # typed-gh's calls with gh 2.4.0 to a current release; see the header.
+  # typed-gh is picked when its own files change, or the fake's, which
+  # package-checks.json lists under `rustReads`.
   gh-releases:
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: contains(fromJSON(needs.changes.outputs.crates || '[]'), 'typed-gh')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -269,9 +300,15 @@ jobs:
   # Builds vfs-seam, vfs-walk, markdown-vault-fs, markdown-corpus and
   # markdown-contract for wasm32 without default features: the build a wasm
   # host reads a vault through. The other jobs build for the host target only.
+  # Runs when one of the five is picked.
   wasm:
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: >-
+      contains(fromJSON(needs.changes.outputs.crates || '[]'), 'vfs-seam') ||
+      contains(fromJSON(needs.changes.outputs.crates || '[]'), 'vfs-walk') ||
+      contains(fromJSON(needs.changes.outputs.crates || '[]'), 'markdown-vault-fs') ||
+      contains(fromJSON(needs.changes.outputs.crates || '[]'), 'markdown-corpus') ||
+      contains(fromJSON(needs.changes.outputs.crates || '[]'), 'markdown-contract')
     runs-on: ubuntu-latest
     defaults:
       run:

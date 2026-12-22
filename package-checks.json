@@ -15,5 +15,25 @@
   },
   "nuxtLayers": [
     "ui"
-  ]
+  ],
+  "rustShared": [
+    "^\\.github/workflows/(rust-ci|rust-ci-core|release-plz)\\.yml$",
+    "^\\.github/actions/rust-",
+    "^scripts/crates-io-",
+    "^package-checks\\.json$",
+    "^package\\.json$",
+    "^pnpm-workspace\\.yaml$"
+  ],
+  "rustTooling": [
+    "package-checks",
+    "conformance-suites"
+  ],
+  "rustReads": {
+    "packages/ts/typed-gh/tests/gh-releases/": [
+      "typed-gh"
+    ],
+    "packages/ts/harness-knowledge/data/": [
+      "harness-knowledge"
+    ]
+  }
 }

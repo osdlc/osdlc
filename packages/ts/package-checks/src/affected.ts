@@ -17,6 +17,11 @@
  * other event, when a shared file changed (see {@link sharedPatterns}), or
  * when the diff fails.
  *
+ * The lockfile is a shared file, but a change to it is narrowed when the two
+ * lockfiles can be compared (see {@link readLockfileImporters}): it counts as a
+ * change to each package whose installed dependencies differ, and checks
+ * every package only when the root's differ.
+ *
  * Outputs, written to `$GITHUB_OUTPUT` when it is set:
  *
  *   packages  JSON array of the package folders to check
@@ -32,6 +37,10 @@ import { dirname, join } from 'node:path'
 import { Git } from '@osdlc/typed-git'
 
 import { DEFAULT_SHARED, OSDLC, type PackageChecksConfig } from './config.ts'
+import { changedImporters } from './lockfile.ts'
+
+/** The pnpm lockfile, at the repository root. */
+export const LOCKFILE = 'pnpm-lock.yaml'
 
 /** Each family's implementation and reader folders, by family. */
 export type Families = Map<string, { implementations: string[]; readers: string[] }>
@@ -116,7 +125,9 @@ function dependencies(manifests: Manifests): Map<string, string[]> {
 
 /**
  * The package folders to check, sorted. `files` is the changed files, or null
- * when the diff failed.
+ * when the diff failed. `lockfileImporters` is the workspace folders a change
+ * to the lockfile touches (see {@link readLockfileImporters}); without it, or
+ * with null, a changed lockfile checks every package.
  */
 export function pick({
   event,
@@ -124,26 +135,32 @@ export function pick({
   manifests,
   families = new Map(),
   settings = OSDLC,
+  lockfileImporters = null,
 }: {
   event: string | undefined
   files: string[] | null
   manifests: Manifests
   families?: Families
   settings?: AffectedSettings
+  lockfileImporters?: string[] | null
 }): string[] {
   const shared = sharedPatterns(settings)
+  const every = () => [...manifests.keys()].sort()
+  if (event !== 'pull_request' || files === null) return every()
+  // The folders the lockfile change touches, when it changed and is narrowed.
+  const locked = files.includes(LOCKFILE) ? lockfileImporters : null
   if (
-    event !== 'pull_request' ||
-    files === null ||
-    files.some((f) => shared.some((re) => re.test(f)))
+    files.some((f) => !(f === LOCKFILE && locked !== null) && shared.some((re) => re.test(f))) ||
+    // The root's dependencies are the tools every package is checked with.
+    locked?.includes('.') === true
   ) {
-    return [...manifests.keys()].sort()
+    return every()
   }
   const suites = dirname(settings.families)
   const library = new RegExp(
     `^(${escape(settings.tsDir)}|${escape(settings.rustWorkspace)})/([^/]+)/`,
   )
-  const out = new Set<string>()
+  const out = new Set<string>((locked ?? []).filter((dir) => manifests.has(dir)))
   for (const file of files) {
     for (const [family, { implementations, readers }] of families) {
       if (
@@ -190,6 +207,26 @@ export function changedFiles(root: string, base: string, head: string): string[]
   try {
     // noRenames lists a moved file's old path too, so its old package counts.
     return new Git(root).diffNameOnly({ noRenames: true, rangeArgs: [base, head] })
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The workspace folders whose installed dependencies differ between the
+ * lockfiles at `base` and `head`, `.` for the root, or null when either is
+ * missing or the two cannot be compared; see {@link changedImporters}.
+ */
+export function readLockfileImporters(root: string, base: string, head: string): string[] | null {
+  const before = fileAt(root, base, LOCKFILE)
+  const after = fileAt(root, head, LOCKFILE)
+  return before === null || after === null ? null : changedImporters(before, after)
+}
+
+/** `path` at `rev`, or null when it is not there or git fails. */
+export function fileAt(root: string, rev: string, path: string): string | null {
+  try {
+    return new Git(root).showAtRev(rev, path)
   } catch {
     return null
   }
