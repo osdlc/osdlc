@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsPage` — the standard page container for experience pages: centered
 // column, page-level padding + gap. `width="default"` caps
 // the column at max-w-5xl for reading; `width="full"` spans the stage for

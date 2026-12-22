@@ -23,6 +23,8 @@
  *
  * Layer utils are auto-imported into every app that extends this layer, so
  * these names are unprefixed.
+ *
+ * @experimental
  */
 
 import { daysInMonth, fromZoned, offsetAt, zonedParts, type WallClock } from './zoned/wallClock'

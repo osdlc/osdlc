@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsPageHeader` — the page-title header for a page. Optional `UIcon` +
 // `<h1>` title on one row, right-aligned `#actions` slot, optional
 // subtitle line below. Callers pass literal `i-lucide-*` names for

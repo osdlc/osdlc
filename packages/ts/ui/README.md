@@ -93,15 +93,9 @@ Some modules need no Nuxt: chord parsing, the data-grid model, the schema-form h
 
 ## Stability
 
-The package is 0.x, so any minor release may break the API. A breaking change to a stable export is listed in the CHANGELOG under "Breaking". Any release may change or remove an experimental export.
+The package is 0.x, so any minor release may break the API. In this first release in osdlc, every public export is experimental: each component, composable, utility, type and the headless entry. Any release may change or remove one of them. A change is listed in the CHANGELOG under "Breaking" when it breaks a name or a prop.
 
-Everything is stable except the experimental files below. A component is named by its name. A composable or a utility is named by its file.
-
-The experimental exports of `@osdlc/ui`:
-
-`DsCommandPalette`, `DsDataGrid`, `DsDataGridCell`, `DsDataGridFile`, `DsDataGridViewSwitch`, `DsDataState`, `DsTable`, `DsSchemaForm`, `DsSchemaArray`, `DsSchemaIssues`, `DsSchemaMap`, `DsSchemaNode`, `DsSchemaObject`, `DsSchemaRaw`, `DsSchemaScalar`, `DsSchemaSection`, `DsSchemaUnion`, `DsPropertyEditor`, `DsPropertyInput`, `DsPropertyProblem`, `DsPropertyRow`, `useVizPalette`, `useSchemaHostField`, `useSchemaRowIds`, `useSchemaUnwritten`, `dataGrid`, `dataGridEdit`, `dataGridSources`, `schemaForm`, `jsonDraft`, `propertyDraft`, `propertyKind`, `propertyDate`, `paletteContribution`
-
-The headless entry and the test helpers in `src/testing/` are experimental too. A test compares this list with the `@experimental` tags in the source.
+Each source file carries `@experimental` in its header comment. A test checks that no file is missing the tag. A later release promotes an export to stable with a CHANGELOG entry.
 
 ## Moving from the old names
 
@@ -124,7 +118,16 @@ To rename your own code, run the codemod. It prints what it would change until y
 node node_modules/@osdlc/ui/scripts/migrate-ds.mjs --write --rename-files src
 ```
 
-Stored preferences moved from the old key prefix to `osdlc-ui.`. For one release a stored value under the old key is read once and copied to the new key.
+Stored preferences now live under the key prefix `osdlc-ui.`. The layer has no default for the old prefix. If your app saved preferences under another prefix, give it to the layer once, from a client plugin, before the first `useAppearance()` or `useDsConfirmPreference()` call:
+
+```ts
+// app/plugins/ui-storage.client.ts
+export default defineNuxtPlugin(() => {
+  setLegacyStoragePrefix('myapp.')
+})
+```
+
+From then on a value under `myapp.appearance` is read once and copied to `osdlc-ui.appearance`. The old key stays. With no prefix set, nothing migrates. `setLegacyStoragePrefix` is auto-imported, and `setLegacyStoragePrefix(null)` turns it off again.
 
 ## Alternatives
 

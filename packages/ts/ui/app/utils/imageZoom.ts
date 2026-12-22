@@ -3,6 +3,8 @@
  * the buttons and keys take, the scale a pinch or ⌘-wheel gives, and the
  * scroll that keeps the point under the pointer still while the scale
  * changes. Drag-to-pan is `panScroll.ts`.
+ *
+ * @experimental
  */
 
 export type ImageZoom = 'fit' | number

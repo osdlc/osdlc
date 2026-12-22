@@ -20,10 +20,12 @@
  * `useDsToast`/`useDsConfirm` are: this package runs identically under Nuxt
  * and under its own plain-Vite Storybook rig, which has no Nuxt runtime to
  * auto-import `useState`.
+ *
+ * @experimental
  */
 
 import { ref, type Ref } from 'vue'
-import { readWithLegacy, STORAGE_PREFIX } from '../utils/storage/legacyKeys'
+import { readWithLegacy, STORAGE_PREFIX } from '../utils/legacyStorage'
 
 const STORAGE_NAME = 'confirm-hidden'
 const STORAGE_KEY = STORAGE_PREFIX + STORAGE_NAME
@@ -64,7 +66,10 @@ function persist(keys: readonly string[]): void {
 // Module-scope: every `useDsConfirmPreference()` call site (a `DsConfirmDialog`
 // checking a box, a settings page listing/resetting keys) reads and writes
 // this one set.
-const hiddenKeys: Ref<string[]> = ref(load())
+// Loaded on the first call, not at import, so a host can set the legacy storage
+// prefix first.
+const hiddenKeys: Ref<string[]> = ref([])
+let loaded = false
 
 function isHidden(key: string): boolean {
   return hiddenKeys.value.includes(key)
@@ -89,5 +94,9 @@ function resetAll(): void {
 }
 
 export function useDsConfirmPreference() {
+  if (!loaded) {
+    loaded = true
+    hiddenKeys.value = load()
+  }
   return { hiddenKeys, isHidden, hide, show, resetAll }
 }

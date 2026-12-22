@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsButton` — the only general-purpose action button. Callers state what
 // the action MEANS via `intent`; visuals resolve in `dsSemantics`. Do NOT
 // use for icon-only actions (`DsIconButton`), selection chips, or menu rows.

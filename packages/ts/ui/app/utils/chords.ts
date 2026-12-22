@@ -9,6 +9,8 @@
  * Ctrl on windows and linux, by the `os` the caller passes, simplified: a chord string can't express
  * "don't care about shift", so every unlisted modifier means "must be
  * absent" (unlike tri-state modifiers).
+ *
+ * @experimental
  */
 
 import type { DsOs } from './os'

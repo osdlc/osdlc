@@ -12,6 +12,8 @@
  * their dark-mode support. This is for app chrome (theme pickers,
  * settings panes) and for handing `isDark` to canvas/SVG surfaces that
  * pick per-mode colors.
+ *
+ * @experimental
  */
 
 import { computed } from 'vue'

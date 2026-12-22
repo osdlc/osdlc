@@ -15,6 +15,8 @@
  *
  * `DsToast` is the only consumer that should render this state — other
  * call sites just call `show()`/`success()`/etc. and forget about it.
+ *
+ * @experimental
  */
 
 import { ref } from 'vue'

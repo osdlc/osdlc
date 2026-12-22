@@ -3,6 +3,8 @@
  * them in happy-dom. Inside a Nuxt app the real components are auto-imported; here each is a
  * plain element that keeps the props and events a test drives: a text box takes what is typed and
  * a choice takes what is picked.
+ *
+ * @experimental
  */
 import { defineComponent, h, renderSlot, type Component } from 'vue'
 

@@ -10,6 +10,8 @@
  *
  * Plain Vue `ref` (module-scope, not Nuxt's `useState`) for the reason spelled
  * out in `useDsToast`.
+ *
+ * @experimental
  */
 
 import { ref } from 'vue'

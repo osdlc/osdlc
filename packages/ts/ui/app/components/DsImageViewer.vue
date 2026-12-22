@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsImageViewer` — one image, centred in its box, with zoom: Fit (the
 // default; it never enlarges), Actual size (100%), zoom out and in, Centre, and the scale
 // shown on a small bar at the foot. ⌘ or Ctrl with the wheel, and a trackpad

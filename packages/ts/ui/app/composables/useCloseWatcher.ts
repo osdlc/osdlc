@@ -1,3 +1,4 @@
+/** @experimental */
 import { onScopeDispose, watch } from 'vue'
 
 /** The CloseWatcher API, not yet in every TypeScript DOM lib. */

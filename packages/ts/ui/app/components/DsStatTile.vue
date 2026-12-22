@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsStatTile` — dumb label + value (+ optional hint) widget for stat
 // grids and status summaries. Data comes in via props only — no fetching,
 // no formatting logic beyond stringifying `value`. Compose several inside

@@ -60,6 +60,8 @@
  * Components never call this — they consume `--ds-*` tokens, which IS their
  * appearance support. This is for app chrome (settings panes, quick
  * controls) and for the host's root setup.
+ *
+ * @experimental
  */
 
 import {
@@ -71,7 +73,7 @@ import {
   type WritableComputedRef,
 } from 'vue'
 import { useState } from '#imports'
-import { readWithLegacy, STORAGE_PREFIX } from '../utils/storage/legacyKeys'
+import { readWithLegacy, STORAGE_PREFIX } from '../utils/legacyStorage'
 import { useDsTheme, type DsThemePreference } from './useDsTheme'
 
 /** The themes this package ships. Apps register more (see {@link DsAppearanceApi.registerTheme}). */

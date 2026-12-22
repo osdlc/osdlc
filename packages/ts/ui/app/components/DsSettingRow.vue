@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsSettingRow` — a label + description + trailing control row, meant to
 // live inside `DsSurfaceSection` (primarily `layout="divided"`, where the
 // section owns the divider lines and outer chrome; also works standalone

@@ -6,6 +6,7 @@ export const DS_ROW_LIST_DIVIDED: InjectionKey<Readonly<Ref<boolean>>> = Symbol(
 </script>
 
 <script setup lang="ts">
+// @experimental
 // `DsRowList` — the container for a vertical stack of `DsListRow`s. It owns
 // only spacing/list semantics; the one thing it tells its rows is
 // `divided`, through `DS_ROW_LIST_DIVIDED`. Do NOT use for tabular data

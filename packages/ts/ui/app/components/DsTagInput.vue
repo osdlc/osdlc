@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsTagInput` — a free-text tag editor: type + Enter/comma to add, click
 // or Backspace-on-empty to remove, with an optional suggestion dropdown.
 // Use for freeform label/tag entry. Do NOT use for a fixed choice set —

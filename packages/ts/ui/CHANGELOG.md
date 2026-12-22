@@ -32,6 +32,7 @@ and type from semantic design tokens, so a theme is a token swap and not a compo
 
 ### Changed
 
+- Every public export is `@experimental` in this first release.
 - **Breaking:** the package is renamed to `@osdlc/ui`. Its public names move to the `Ds` prefix:
   components (`DsButton`), composables (`useDsTheme`), utilities (`dsSemantics`), constants
   (`DS_SCHEMA_FORM`), CSS variables (`--ds-*`), data attributes (`data-ds-*`), utility classes
@@ -43,8 +44,9 @@ and type from semantic design tokens, so a theme is a token swap and not a compo
 - **Breaking:** the Storybook entries and the stories are no longer part of the package.
 - **Breaking:** the product-specific components `DCaptureBar`, `DNotesDisclosure`, `DPathChange`,
   `DPathChangeTree`, `DAttachmentView` and `DFileSaveBanners` are not part of the package.
-- Stored appearance and confirmation preferences use the key prefix `osdlc-ui.`. For one release a
-  value under the old key is read once and copied.
+- Stored appearance and confirmation preferences use the key prefix `osdlc-ui.`. An app that saved
+  them under another prefix calls `setLegacyStoragePrefix('<old prefix>')` once, and a value under
+  the old key is then read once and copied. With no prefix set, nothing migrates.
 - `DsDialogBlur` `modelValue` is `unknown` and `update:modelValue` emits `false | null`. Stacking
   and safe-area padding changed for `DsDialogBlur`, `DsConfirmDialog`, `DsCommandPalette` and
   `DsToast`.

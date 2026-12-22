@@ -15,6 +15,8 @@
  *
  * Layer utils are auto-imported into every app that extends this layer, so
  * these names are unprefixed.
+ *
+ * @experimental
  */
 
 /** What the model stores. `count` and `rpe` are already canonical numbers. */

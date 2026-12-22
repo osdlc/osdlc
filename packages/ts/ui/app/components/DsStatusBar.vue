@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * DsStatusBar — the h-7 bottom chrome bar: dense,
  * muted, three-region layout for connection/status readouts. Pair its

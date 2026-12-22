@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsDateTimeInput` — a timestamp field that takes what people type: `-1d`,
 // `yesterday 7pm`, `19:30`, `2026-09-07T07:30`. It reads them in the
 // person's timezone and emits ISO8601 UTC, so a day boundary follows the

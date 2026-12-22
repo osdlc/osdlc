@@ -28,6 +28,7 @@ export interface DsMenuGroup {
 </script>
 
 <script setup lang="ts">
+// @experimental
 // `DsMenu` — a grouped, selectable list of `DsMenuRow` entries on the
 // `overlay` surface tier (shadowed, elevated). Use for dropdown menus,
 // popover option lists, and anywhere a flat `DsMenuItem[]` needs section

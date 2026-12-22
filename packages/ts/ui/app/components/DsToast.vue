@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsToast` — the floating, shadow-elevated notification stack
 // (docs/guide/notifications.md is the design). Mount this ONCE near the app
 // root; it renders whatever `useDsToast()` has queued from anywhere else

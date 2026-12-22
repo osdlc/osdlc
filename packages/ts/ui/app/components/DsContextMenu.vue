@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsContextMenu` — floating right-click surface: fixed-positioned at a
 // given `(x, y)`, rendered from typed `DsMenuGroup[]`, closes on outside
 // click, `Escape`, or selection.

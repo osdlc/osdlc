@@ -9,6 +9,8 @@
  * backup/sites family's convention). Collapsing them into one function would
  * silently change displayed text in whichever experience lost its
  * convention.
+ *
+ * @experimental
  */
 
 // ─── Media family: binary-prefixed units ──────────────────────────────

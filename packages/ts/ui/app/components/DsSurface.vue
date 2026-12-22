@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsSurface` — the generic surface-tier container (design-system.md §1.3,
 // §5). Wraps content in the flat/raised/headline/overlay treatment via
 // `surfaceClasses`.

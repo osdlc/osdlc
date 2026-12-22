@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsQuickPick` — the type-to-filter picker every quick-entry screen opens
 // with: a text field, rows ranked recent → frequent → alphabetical, `Enter`
 // on the top row, `Esc` to clear. Used for exercises, foods, activity kinds,

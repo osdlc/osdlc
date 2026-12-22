@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * DsStatusDot — a small filled circle indicating a `StatusKind`, sized for
  * dense chrome (status bars, sidebar rails, list rows). It carries no

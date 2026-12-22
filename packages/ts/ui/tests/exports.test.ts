@@ -39,29 +39,33 @@ describe('the layer manifest', () => {
   })
 })
 
-/** The files whose header comment carries `@experimental`, by the name the README uses. */
-function taggedExperimental(): string[] {
-  const found: string[] = []
-  const scan = (dir: string, ext: string) => {
-    for (const file of readdirSync(join(root, dir)).filter((f) => f.endsWith(ext))) {
-      const head = readFileSync(join(root, dir, file), 'utf8')
-        .split('\n')
-        .slice(0, 60)
-        .join('\n')
-      if (head.includes('@experimental')) found.push(file.slice(0, -ext.length))
-    }
+/** Every source file that holds a public export, as a path relative to the package. */
+function publicFiles(): string[] {
+  const files: string[] = []
+  const scan = (dir: string, keep: (f: string) => boolean) => {
+    for (const file of readdirSync(join(root, dir)).filter(keep)) files.push(`${dir}/${file}`)
   }
-  scan('app/components', '.vue')
-  scan('app/composables', '.ts')
-  scan('app/utils', '.ts')
-  return found.sort()
+  scan('app/components', (f) => f.endsWith('.vue'))
+  scan('app/composables', (f) => f.endsWith('.ts'))
+  scan('app/utils', (f) => f.endsWith('.ts'))
+  scan('src', (f) => f === 'index.ts')
+  scan('src/testing', (f) => f.endsWith('.ts'))
+  return files
 }
 
-describe('the stability list', () => {
-  test('the README lists exactly the files tagged @experimental', () => {
+describe('the stability tier', () => {
+  test('every public file is tagged @experimental', () => {
+    const files = publicFiles()
+    expect(files.length).toBeGreaterThan(80)
+    for (const file of files) {
+      expect(readFileSync(join(root, file), 'utf8'), file).toContain('@experimental')
+    }
+  })
+
+  test('the README says every export is experimental and lists no stable one', () => {
     const readme = readFileSync(join(root, 'README.md'), 'utf8')
-    const section = readme.split('The experimental exports of `@osdlc/ui`:')[1]!.split('\n\n')[1]!
-    const listed = [...section.matchAll(/`([A-Za-z]+)`/g)].map((m) => m[1]!).sort()
-    expect(listed).toEqual(taggedExperimental())
+    const section = readme.split('## Stability')[1]!.split('\n## ')[0]!
+    expect(section).toContain('every public export is experimental')
+    expect(section).not.toContain('The stable exports')
   })
 })

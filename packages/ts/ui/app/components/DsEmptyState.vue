@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsEmptyState` — centered icon + title + description block for "nothing
 // here yet" states inside a list, panel, or page section. Renders an
 // optional `action` slot below the copy for a single recovery affordance

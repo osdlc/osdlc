@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsBadge` — status chip for compact state labels (list rows, table
 // cells, headers). Callers state what the state MEANS via `status`;
 // visuals resolve in `dsSemantics`. Defaults its label to

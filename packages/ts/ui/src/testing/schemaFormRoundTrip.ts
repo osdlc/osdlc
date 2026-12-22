@@ -13,6 +13,8 @@
  * type, so only that edit may change the leaf's type. A leaf a raw JSON block draws is
  * edited through the block's text, by its JSON type: text gains a character, a number one, and
  * `true` and `false` swap.
+ *
+ * @experimental
  */
 import { createApp, h, nextTick, shallowReactive, type Component } from 'vue'
 

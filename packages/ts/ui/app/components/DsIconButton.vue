@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsIconButton` — a square, icon-only action button (toolbar buttons,
 // status-bar controls, row actions). Callers state what the action MEANS
 // via `intent`, and MUST supply `ariaLabel` since there is no visible

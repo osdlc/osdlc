@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsConfirmDialog` — the promise-based confirmation modal. Mount this ONCE near the app root; it renders
 // whatever `useDsConfirm()`'s `confirm()` call queued from anywhere else
 // in the app. Call sites never render this directly — they

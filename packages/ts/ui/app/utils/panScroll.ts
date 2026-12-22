@@ -1,4 +1,7 @@
-/** Drag-to-pan for any scroll box, as a pure function. */
+/** Drag-to-pan for any scroll box, as a pure function.
+ *
+ * @experimental
+ */
 
 export interface ScrollPos {
   left: number

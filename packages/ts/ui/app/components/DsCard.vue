@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsCard` — general-purpose content card: optional title/description
 // header, default body slot, optional footer slot. Use for a single
 // piece of grouped content (a summary block, a form section, a preview

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsKbd` — a keyboard-shortcut chip (command palette rows, tooltips,
 // menu trailing hints). Renders one physical key or symbol per instance;
 // compose multiple `DsKbd`s with a literal "+" between them for chords

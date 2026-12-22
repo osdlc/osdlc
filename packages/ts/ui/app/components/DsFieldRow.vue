@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsFieldRow` — a stacked form field: label (with an optional info
 // popover) above, the caller's control below at full width, helper text
 // last. For any entity-editing surface that shows a field backed by a

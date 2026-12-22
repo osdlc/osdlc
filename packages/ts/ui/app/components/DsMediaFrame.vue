@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsMediaFrame` — a fixed-ratio hairline box for one piece of media: a
 // video thumbnail, an embedded player, a diagram. It supplies the shape
 // (ratio, border, radius, clipping) and the stage behind it; the default

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsSelect` — compact single/multi option picker (settings rows, filter
 // bars, inline pickers). Only `xs` (default) and `sm` sizes are offered —
 // this is a compact tool, not a marketing form. Do NOT use for large

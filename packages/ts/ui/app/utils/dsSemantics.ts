@@ -7,6 +7,8 @@
  * never Nuxt UI `color`/`variant` literals, never raw palette classes.
  * All class strings route through the `--ds-*` tokens defined in
  * app/assets/css/tokens.css.
+ *
+ * @experimental
  */
 
 import type { ButtonProps } from '@nuxt/ui'

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsChipChoice` — a row of chips for a small closed set: set type, meal slot,
 // RPE 6–10, lap kind. The whole row is ONE tab stop; `←`/`→` move between
 // chips and `Space` (or `Enter`) toggles the focused one. Tabbing through

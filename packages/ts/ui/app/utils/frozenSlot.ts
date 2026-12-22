@@ -1,3 +1,4 @@
+/** @experimental */
 import { defineComponent, type VNode } from 'vue'
 
 /**

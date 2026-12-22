@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsDescriptionList` — a real `<dl>` for detail surfaces: a nutrient panel,
 // an observation's readings, an activity's summary. Term on the left,
 // value on the right, an optional muted note under the value.

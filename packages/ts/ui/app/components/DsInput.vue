@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsInput` — compact text input for pro-tool density (filter fields,
 // inline edits, settings forms). Only `xs` (default) and `sm` sizes are
 // offered — this is a compact tool, not a marketing form. Do NOT use for

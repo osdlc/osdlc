@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsListRow` — a single dense row inside a `DsRowList`: optional status dot
 // or leading icon, a title, optional secondary meta text, and a trailing
 // slot for actions/values. Use for flat scannable lists (queues, recent

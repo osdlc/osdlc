@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * DsAppShell — pure-structure composition of the app-chrome regions: titlebar + sidebar + navbar + main +
  * statusbar. It owns ONLY layout (flex/overflow), never fetching, state, or

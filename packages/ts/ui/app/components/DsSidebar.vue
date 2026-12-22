@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * DsSidebar — collapsible left navigation rail (w-64 expanded ⇄ w-14
  * collapsed). Structural chrome only: it owns

@@ -16,6 +16,8 @@
  * changes tokens ONLY. They MAY read `os` to resolve platform
  * conventions, e.g. which key `mod` means in a chord (chords.ts
  * `matchChord`).
+ *
+ * @experimental
  */
 
 import { computed, effectScope, toRaw, watch } from 'vue'

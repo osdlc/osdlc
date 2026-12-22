@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * DsNavbar — the h-12 top chrome bar. Three
  * regions: `leading` (sidebar toggle / breadcrumb), the default slot

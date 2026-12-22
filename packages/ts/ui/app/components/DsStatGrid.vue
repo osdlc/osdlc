@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsStatGrid` — auto-filling grid container for `DsStatTile`s:
 // responsive `minmax(180px,1fr)` columns, compact
 // gap. It owns only grid layout; tiles style themselves. Do NOT use for

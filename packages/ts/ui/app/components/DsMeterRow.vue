@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsMeterRow` — one labelled row with a value and a 0–1 bar: a muscle's
 // share of a session's volume, a macro against its target, a disk at 82%.
 // The caller formats `value` — this component owns the bar, not the

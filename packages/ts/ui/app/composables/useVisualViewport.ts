@@ -1,3 +1,4 @@
+/** @experimental */
 import { onScopeDispose, reactive, watch } from 'vue'
 
 /**

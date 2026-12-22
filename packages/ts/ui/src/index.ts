@@ -4,6 +4,8 @@
  * the other composables and the layer config are consumed through the package's other exports
  * (`./components/*`, `./composables/*`, `./nuxt.config.ts`); inside a Nuxt app the utils and the
  * composables are also auto-imported.
+ *
+ * @experimental
  */
 export * from '../app/utils/chords'
 export * from '../app/utils/compatD'
@@ -14,6 +16,7 @@ export * from '../app/utils/format'
 export * from '../app/utils/imageZoom'
 export * from '../app/utils/jsonDraft'
 export * from '../app/utils/keys'
+export * from '../app/utils/legacyStorage'
 export * from '../app/utils/os'
 export * from '../app/utils/panScroll'
 export * from '../app/utils/parseQuantity'

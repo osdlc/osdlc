@@ -17,6 +17,8 @@
  *
  * A catalog with no history at all degrades to plain alphabetical, which is
  * the last band of the same rule.
+ *
+ * @experimental
  */
 
 export interface QuickPickItem {

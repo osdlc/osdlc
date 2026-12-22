@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsToolbar` — compact horizontal chrome bar for view-level actions
 // (filters, search, view-mode toggles, primary action). Three slots lay
 // out along a single row: `leading` (left-aligned, e.g. title/breadcrumb),

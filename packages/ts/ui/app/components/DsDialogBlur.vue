@@ -7,6 +7,7 @@ export type DsDialogCloseReason = 'escape' | 'scrim' | 'back' | 'programmatic'
 </script>
 
 <script setup lang="ts">
+// @experimental
 // `DsDialogBlur` — a centred panel over a scrim that blurs the page behind
 // it. This is the ONE place `backdrop-filter` enters the package: the scrim
 // reads `--ds-scrim-bg` and `--ds-scrim-blur` (design-system.md §2b), which are

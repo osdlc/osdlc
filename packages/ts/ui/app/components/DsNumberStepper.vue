@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsNumberStepper` — a number field that shows the person's unit and emits
 // the model's. `modelValue` is always canonical (grams, metres, seconds, a
 // count, an RPE); `unit` is only what the field displays. A page never

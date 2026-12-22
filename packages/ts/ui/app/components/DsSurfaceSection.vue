@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsSurfaceSection` — "card with header strip" container. Groups related
 // controls under an uppercase eyebrow title + optional sub-description, with
 // a `flat` surface shell. Use for settings panels, grouped-control cards, or

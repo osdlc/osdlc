@@ -1,3 +1,4 @@
+/** @experimental */
 // The model behind a closable tab strip: which tabs are open, which is active,
 // what closing one does. Pure functions over plain arrays so a host keeps the
 // list wherever it likes (a ref, the route, a store) and `DsTabStrip` stays the

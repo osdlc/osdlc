@@ -6,6 +6,8 @@
  * Layer utils are auto-imported into every app that extends this layer, so
  * these names are unprefixed. Chord parsing and matching live in the sibling
  * `./chords.ts`.
+ *
+ * @experimental
  */
 
 /**

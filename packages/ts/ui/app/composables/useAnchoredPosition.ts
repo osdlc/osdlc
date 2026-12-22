@@ -47,6 +47,8 @@
  * would strip the `overlay` tier's elevation from everything inside it. The
  * element with the background, border and shadow is the one that scrolls;
  * this composable only decides where it is drawn.
+ *
+ * @experimental
  */
 import { computed, nextTick, ref, watch, type ComputedRef, type Ref } from 'vue'
 

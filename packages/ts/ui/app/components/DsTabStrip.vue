@@ -23,6 +23,7 @@ export interface DsTabStripTab {
 </script>
 
 <script setup lang="ts">
+// @experimental
 // `DsTabStrip` — a horizontal strip of closable document tabs for an
 // editor-shaped workspace (open notes, open files, open queries). Owns
 // only tab chrome: which tab looks active, how one is closed, how the row

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsConflictDialog` — the refusal/conflict modal for a write that could not
 // proceed (`ok: false` plus a reason): a CAS mismatch, a name or path
 // collision, a partial-failure report.
