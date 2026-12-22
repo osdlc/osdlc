@@ -33,7 +33,11 @@ export interface LockOptions {
 export class LockTimeoutError extends Error {
   /** The lock that stayed held. */
   readonly path: string
-  /** The holder seen last, or null when the lock kept changing. */
+  /**
+   * The holder the last attempt found, or null when that attempt could not
+   * settle the lock: it kept changing, or it is stale and another claimant's
+   * takeover is still in progress.
+   */
   readonly holder: HeldLock<SectionHolder> | null
 
   constructor(path: string, holder: HeldLock<SectionHolder> | null) {

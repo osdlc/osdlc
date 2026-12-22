@@ -166,11 +166,12 @@ export function processIdentity(pid: number, options: ProcessStartOptions = {}):
  * Whether `pid` still names the process that started at `startedAt`. False
  * when the pid is gone, a Linux identity names another boot or a later
  * start, the process started more than 2 s (or `toleranceMs`) after an
- * instant, or zoneless `ps` text matches its start in no time zone. A pid is reused only after its
- * holder exits, so a reuser always starts after the holder did; an instant
- * later than the real start still matches, so a writer that recorded when it
- * took the lock, rather than when it started, keeps its lock. True when
- * either side cannot be read: the owner cannot be ruled out. See D-03.
+ * instant, or zoneless `ps` text matches its start in no time zone. A pid is
+ * reused only after its holder exits, so a reuser always starts after the
+ * holder did; an instant later than the real start still matches, so a writer
+ * that recorded when it took the lock, rather than when it started, keeps its
+ * lock. True when either side cannot be read: the owner cannot be ruled out.
+ * See D-03, "A process is its pid and its start time".
  *
  * `startedAt` may be:
  * - what {@link processIdentity} returned, the most reliable form;
