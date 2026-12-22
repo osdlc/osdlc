@@ -118,6 +118,22 @@ suite('unwrap', () => {
     }
     expect(() => unwrap(err(7))).toThrow('unwrap on an Err: 7')
   })
+
+  test('throws an Error with the cause for an error that has no string form', () => {
+    const errors: unknown[] = [
+      Object.assign(Object.create(null) as object, { code: 1 }),
+      JSON.parse('{"toString":1,"valueOf":2}'),
+    ]
+    for (const error of errors) {
+      try {
+        unwrap(err(error))
+        expect.unreachable()
+      } catch (e) {
+        expect((e as Error).message).toBe('unwrap on an Err: [object Object]')
+        expect((e as Error).cause).toBe(error)
+      }
+    }
+  })
 })
 
 suite('attempt', () => {
