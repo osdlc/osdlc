@@ -348,6 +348,17 @@ Developed here, in this repository:
   versioned bundles of YAML files that declare kinds, records, enums and
   relations, and emits TypeScript types, JSON Schema, zod schemas and
   corpus-schema profiles; a library and a `pack-schema` command)
+- `packages/ts/pack-system` (`@osdlc/pack-system`, not on npm yet: the system
+  pack for pack-schema, the kinds and relations of a system model, with
+  TypeScript types, JSON Schema and a validator)
+- `packages/ts/system-model-contract` (`@osdlc/system-model-contract`, not on npm yet: the
+  contract of a system model, the kind and relation registry, the instance format and the
+  query, producer, resolver and store ports; the wire graph is `system-model`)
+- `packages/ts/system-model-views` (`@osdlc/system-model-views`, not on npm yet: view models
+  over the system-model query port, a client and a handler for a static read API; no UI
+  framework)
+- `packages/ts/system-model-views-vue` (`@osdlc/system-model-views-vue`, not on npm yet: Vue 3
+  components that draw those view models, a treemap SVG renderer and a custom element)
 - `packages/ts/panes-vue` (`@osdlc/panes-vue` on npm, a Vue 3 pane-layout primitive:
   resizable, collapsible and hideable regions in a row or column, themed
   through `--pane-*` variables)

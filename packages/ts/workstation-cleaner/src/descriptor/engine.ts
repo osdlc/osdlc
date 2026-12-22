@@ -39,7 +39,14 @@ import {
   SWEEP_AGAIN,
 } from '../explain.ts'
 import { COST_DESCRIPTIONS, type CostDescription } from '../cost.ts'
-import { DISCOVER_LIMIT_MS, errorText, realAbove, runFailure, yieldToLimit } from '../helpers.ts'
+import {
+  DISCOVER_LIMIT_MS,
+  atAccountHome,
+  errorText,
+  realAbove,
+  runFailure,
+  yieldToLimit,
+} from '../helpers.ts'
 import { containsIgnored, coveredBy } from '../ignore.ts'
 import { DEFAULT_IDLE_HOURS, idleHoursSetting, present, type Idle, type Kit } from '../kit.ts'
 import { containedIn, isLink, linkedCheckouts, realOr, rootProblem, within } from '../roots.ts'
@@ -649,7 +656,8 @@ interface EngineAt {
 
 /**
  * One of a descriptor's folders, resolved; trusted when a config value, or an
- * `XDG_*` folder the environment sets that passes the folder checks, gave it.
+ * `XDG_*` folder the environment sets that passes the folder checks, gave it,
+ * the latter only for the account's own home.
  */
 type Folder = { path: string; trusted: boolean }
 
@@ -698,8 +706,11 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
   /** Resolves the variables and fills the folders and locks with them; returns every variable's outcome. */
   const refresh = async (ctx: Ctx): Promise<Vars> => {
     const home = homeOf(ctx)
-    // The `XDG_*` the plugin was created with are its own home's, not another's.
-    const ownHome = ctx.home === undefined || resolve(ctx.home) === resolve(at.home)
+    // The `XDG_*` the plugin was created with are its own home's, not another's,
+    // and trusted only for the account's own home: a throwaway HOME inherits them.
+    const ownHome =
+      (ctx.home === undefined || resolve(ctx.home) === resolve(at.home)) &&
+      atAccountHome(home, ctx.accountHome)
     const vars = await resolveVars(d.vars ?? {}, {
       home,
       os: at.os,

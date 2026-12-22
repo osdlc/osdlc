@@ -746,6 +746,21 @@ git update-ref -d refs/pr-review/7`)
       expect(() => parseJsonArrays('[{')).toThrow()
     })
 
+    test('parseJsonArrays reads gh 2.45 spliced pages with an empty first page', () => {
+      expect(parseJsonArrays('[,{"id":1}]')).toEqual([{ id: 1 }])
+    })
+
+    test('parseJsonArrays refuses empty text, a non-list page and a non-object item', () => {
+      expect(() => parseJsonArrays('')).toThrow(/empty/)
+      expect(() => parseJsonArrays('  \n')).toThrow(/empty/)
+      expect(() => parseJsonArrays('{"message":"Not Found"}')).toThrow(/not a list/)
+      expect(() => parseJsonArrays('[{"id":1}]{"message":"Not Found"}')).toThrow(/not a list/)
+      expect(() => parseJsonArrays('null')).toThrow(/not a list/)
+      expect(() => parseJsonArrays('[1,2]')).toThrow(/not an object/)
+      expect(() => parseJsonArrays('[[{"id":1}],[null]]')).toThrow(/not an object/)
+      expect(() => parseJsonArrays('not json')).toThrow(/not the JSON/)
+    })
+
     test('from-pr subcommand prints the rebuild input, writes --out, and feeds rebuild', () => {
       const fx = fixture()
       const rf = join(fx.dir, 'reviews.json')

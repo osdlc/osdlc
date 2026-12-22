@@ -35,7 +35,7 @@ export interface TypedAnswer {
 
 export type Validated<T> = { ok: true; value: T } | { ok: false; errors: string[] }
 
-const isObj = (x: unknown): x is Record<string, unknown> =>
+export const isRecord = (x: unknown): x is Record<string, unknown> =>
   x !== null && typeof x === 'object' && !Array.isArray(x)
 const nonEmpty = (x: unknown): x is string => typeof x === 'string' && x.trim() !== ''
 
@@ -74,7 +74,8 @@ export function validateFindings(
   input: unknown,
   files: ReadonlySet<string>,
 ): Validated<TypedFinding[]> {
-  if (!isObj(input)) return { ok: false, errors: ['reply must be an object with a findings array'] }
+  if (!isRecord(input))
+    return { ok: false, errors: ['reply must be an object with a findings array'] }
   const errors = unknownKeys(input, ['findings'], 'reply')
   const list = input['findings']
   if (!Array.isArray(list)) {
@@ -83,7 +84,7 @@ export function validateFindings(
   const out: TypedFinding[] = []
   list.forEach((f: unknown, i) => {
     const at = `findings[${i}]`
-    if (!isObj(f)) {
+    if (!isRecord(f)) {
       errors.push(`${at}: must be an object`)
       return
     }
@@ -107,7 +108,8 @@ export function validateAnswers(
   input: unknown,
   itemIds: readonly string[],
 ): Validated<TypedAnswer[]> {
-  if (!isObj(input)) return { ok: false, errors: ['reply must be an object with an answers array'] }
+  if (!isRecord(input))
+    return { ok: false, errors: ['reply must be an object with an answers array'] }
   const errors = unknownKeys(input, ['answers'], 'reply')
   const list = input['answers']
   if (!Array.isArray(list)) {
@@ -118,7 +120,7 @@ export function validateAnswers(
   const out: TypedAnswer[] = []
   list.forEach((a: unknown, i) => {
     const at = `answers[${i}]`
-    if (!isObj(a)) {
+    if (!isRecord(a)) {
       errors.push(`${at}: must be an object`)
       return
     }
