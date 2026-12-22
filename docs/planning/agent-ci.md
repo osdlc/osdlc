@@ -293,9 +293,12 @@ or declined with a reason) in one PR comment. Then it moves out of draft.
    `agent-call run`, post, starting from #712's branch.
 4. Move `claude.yml` to the spec; then run the same spec on codex and
    cursor.
-5. Later: MCP and hooks through skillwright; move the actions to
-   `osdlc/actions` with a Marketplace listing once something outside osdlc
-   uses them.
+5. Later: MCP and hooks through skillwright; publish an action on the
+   Marketplace once something outside osdlc uses it. The Marketplace lists
+   only an `action.yml` at a repository's root, so each published action gets
+   a publish-only mirror of its own, `osdlc/<name>-action`, generated on
+   release (see code-stats
+   [T-06](../../packages/ts/code-stats/docs/planning/tasks/T-06-a-github-action-for-pull-request-stats.md)).
 
 ## Findings
 

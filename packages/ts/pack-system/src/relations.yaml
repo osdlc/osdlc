@@ -1,0 +1,333 @@
+relations:
+  contained_by:
+    description: Containment tree. Stored as the parent pointer, not an edge.
+    from: '*'
+    to: '*'
+    inverse: contains
+    meta:
+      aligns:
+        - {
+            std: archimate,
+            element: Aggregation,
+            fit: partial,
+            note: Composition may not survive ArchiMate 4. Export as Aggregation.,
+          }
+  realizes:
+    description: The built thing implements the intended thing. Joins concerns; drift is measured along it.
+    from: [component, service, package, module, symbol, workload]
+    to: [business_capability, capability, component, interface_contract, service]
+    inverse: realized_by
+    meta:
+      aligns:
+        - {
+            std: archimate,
+            element: Realization,
+            fit: equal,
+            note: Valid for package to component. The infrastructure hop exports as Assignment plus Serving.,
+          }
+        - { std: iso42010, element: correspondence, fit: partial }
+  serves:
+    description: Provides functionality to.
+    from: [service, component, interface]
+    to: [service, component, business_capability]
+    inverse: served_by
+    meta:
+      aligns:
+        - { std: archimate, element: Serving, fit: equal }
+  depends_on:
+    description: 'Declared dependency. Exists today as SystemEdge with prod, dev, peer, optional and
+      build kinds and the declared range. Next: the version the lockfile resolved, and direct versus
+      transitive.'
+    from: [package, library]
+    to: [package, library]
+    inverse: depended_on_by
+    props:
+      scope:
+        enum: DepScope
+        required: true
+      specifierKind:
+        enum: SpecifierKind
+        required: true
+      range:
+        type: string
+        required: true
+        description: The specifier as the manifest writes it.
+    meta:
+      aligns:
+        - {
+            std: archimate,
+            element: Serving (inverted),
+            fit: partial,
+            note: ArchiMate points provider to consumer. Flip on export.,
+          }
+        - { std: cyclonedx, element: dependencies, fit: equal }
+        - { std: purl, element: (identifies endpoints), fit: partial }
+  references:
+    description: A symbol occurrence refers to another symbol.
+    from: [symbol, module]
+    to: [symbol]
+    inverse: referenced_by
+    meta:
+      aligns:
+        - { std: scip, element: Occurrence, fit: equal }
+        - { std: kythe, element: ref, fit: equal }
+  calls:
+    description:
+      A call site. Symbol to symbol lives in the code index; the model holds the roll-up from
+      the package holding the caller to the package or library defining the callee, with the number
+      of call sites.
+    from: [symbol, package, repo]
+    to: [symbol, package, library]
+    inverse: called_by
+    props:
+      calls:
+        type: Count
+        required: true
+        description: Call sites.
+      modules:
+        type: Count
+        required: true
+        description: Modules of the caller with a call site.
+      version:
+        type: string
+        description: The version of a library the index resolved the callee in.
+    meta:
+      refines: references
+      aligns:
+        - {
+            std: archimate,
+            element: Serving / Flow,
+            fit: partial,
+            note: Rolled up to services. Synchronous calls are Serving; asynchronous are Flow.,
+          }
+        - { std: kythe, element: ref/call, fit: equal }
+  reads:
+    description: Reads data.
+    from: [symbol, service, workload]
+    to: [table, column, bucket, secret]
+    inverse: read_by
+    meta:
+      aligns:
+        - { std: archimate, element: Access (read), fit: equal }
+        - { std: openlineage, element: input dataset, fit: partial }
+  writes:
+    description: Writes data.
+    from: [symbol, service, workload]
+    to: [table, column, bucket]
+    inverse: written_by
+    meta:
+      aligns:
+        - { std: archimate, element: Access (write), fit: equal }
+        - { std: openlineage, element: output dataset, fit: partial }
+  migrates:
+    description: A migration defines or changes the table.
+    from: [package, module]
+    to: [table, column]
+    inverse: migrated_by
+    meta:
+      aligns: []
+  provides:
+    description: Implements an operation others call.
+    from: [service, symbol]
+    to: [interface]
+    inverse: provided_by
+    meta:
+      aligns:
+        - { std: archimate, element: Assignment (component to interface), fit: equal }
+        - {
+            std: backstage,
+            element: providesApi,
+            fit: partial,
+            note: 'Backstage links whole APIs, not single operations.',
+          }
+  consumes:
+    description: Calls an operation. Service-to-service edges are derived from provides and consumes.
+    from: [service, symbol]
+    to: [interface]
+    inverse: consumed_by
+    meta:
+      aligns:
+        - { std: archimate, element: Serving (interface to consumer), fit: equal }
+        - { std: backstage, element: consumesApi, fit: partial }
+        - { std: pact, element: consumer contract, fit: partial }
+  publishes:
+    description: Sends messages to a channel.
+    from: [service, symbol]
+    to: [topic]
+    inverse: published_by
+    meta:
+      aligns:
+        - { std: archimate, element: Flow + Access, fit: partial }
+        - { std: asyncapi, element: send operation, fit: equal }
+  subscribes:
+    description: Receives messages from a channel.
+    from: [service, symbol]
+    to: [topic]
+    inverse: subscribed_by
+    meta:
+      aligns:
+        - { std: archimate, element: Flow + Access, fit: partial }
+        - { std: asyncapi, element: receive operation, fit: equal }
+  deployed_as:
+    description: The service runs as this workload.
+    from: [service]
+    to: [workload, function]
+    inverse: deploys
+    meta:
+      aligns:
+        - { std: archimate, element: Assignment (Node to Artifact), fit: equal }
+  runs:
+    description: Runs this image.
+    from: [container, workload]
+    to: [image]
+    inverse: run_by
+    meta:
+      aligns: []
+  built_from:
+    description: The image was built from this package.
+    from: [image]
+    to: [package]
+    inverse: builds
+    meta:
+      aligns:
+        - { std: cyclonedx, element: formulation, fit: partial }
+  imports:
+    description: Code actually uses the package. Module to module lives in the code index; the model
+      holds the roll-up from the package or repo holding the modules, with how many modules and
+      sites import. Set against depends_on, it shows unused and undeclared dependencies.
+    from: [module, package, repo]
+    to: [module, library, package]
+    inverse: imported_by
+    props:
+      modules:
+        type: Count
+        required: true
+        description: Modules of the holder that import the target.
+      sites:
+        type: Count
+        required: true
+        description: Import sites.
+      typeOnly:
+        type: boolean
+        description: Set when every site imports types only.
+    meta:
+      aligns:
+        - { std: scip, element: Occurrence (external symbol), fit: partial }
+  uses_tool:
+    description: The repo or package is built, run or managed with the tool.
+    from: [repo, package]
+    to: [tool]
+    inverse: used_by
+    props:
+      roles:
+        list:
+          enum: ToolRole
+        required: true
+        description: What the tool does for this holder.
+    meta:
+      aligns:
+        - { std: archimate, element: Serving (inverted), fit: partial }
+  pins:
+    description: A tool manager fixes another tool's version (mise or proto pinning node).
+    from: [tool]
+    to: [tool]
+    inverse: pinned_by
+    meta:
+      aligns: []
+  defines:
+    description: The tool declares the task in its config.
+    from: [tool]
+    to: [task]
+    inverse: defined_by
+    meta:
+      aligns:
+        - { std: archimate, element: Assignment, fit: partial }
+  targets:
+    description: The task runs against this package or the whole repo.
+    from: [task]
+    to: [package, repo]
+    inverse: targeted_by
+    meta:
+      aligns: []
+  requires:
+    description: 'The task runs after another: moon deps, CI job needs.'
+    from: [task]
+    to: [task]
+    inverse: required_by
+    meta:
+      aligns:
+        - { std: archimate, element: Triggering (inverted), fit: partial }
+  deployed_in:
+    description: Placement.
+    from: [workload, function, datastore, resource]
+    to: [region, network, account, environment]
+    inverse: hosts
+    meta:
+      aligns:
+        - { std: archimate, element: Aggregation (Location or Network to Node), fit: partial }
+        - { std: tosca, element: HostedOn, fit: equal }
+  hosted_by:
+    description: A logical database lives on this datastore.
+    from: [database]
+    to: [datastore]
+    inverse: hosts_data
+    meta:
+      aligns:
+        - { std: tosca, element: HostedOn, fit: equal }
+  routes_to:
+    description: Traffic routing. Linkers collapse gateways so the graph is not a star.
+    from: [gateway, endpoint]
+    to: [service, workload, endpoint]
+    inverse: routed_from
+    meta:
+      aligns: []
+  runs_as:
+    description: Executes with this identity.
+    from: [workload, function]
+    to: [identity]
+    inverse: identity_of
+    meta:
+      aligns: []
+  owns:
+    description: Accountability.
+    from: [owner]
+    to: '*'
+    inverse: owned_by
+    meta:
+      aligns:
+        - {
+            std: archimate,
+            element: Association (Specialization=Ownership),
+            fit: partial,
+            note: 'Assignment means performs, not owns.',
+          }
+        - { std: backstage, element: ownedBy, fit: equal }
+  measured_by:
+    description: An objective applies to this element.
+    from: [service, interface]
+    to: [slo]
+    inverse: measures
+    meta:
+      aligns:
+        - { std: openslo, element: SLO service reference, fit: equal }
+  alias_of:
+    description: Two ids name one thing (repo, image, Helm release, DNS name, service.name). Carries evidence.
+    from: '*'
+    to: '*'
+    inverse: has_alias
+    props:
+      basis:
+        enum: AliasBasis
+        required: true
+        description: Why the two ids name one thing.
+    meta:
+      aligns: []
+  in_repo:
+    description: >-
+      The repo a node of a combined instance was walked in. Stored as the node's `repo`, not an
+      edge.
+    from: [package, module, task, capability]
+    to: [repo]
+    inverse: repo_of
+    meta:
+      aligns: []

@@ -87,6 +87,8 @@ import {
   type Terminal,
   type ResolveOptions,
   type TristateFlag,
+  type InstallKind,
+  type UpdateCheck,
   type VendorDirs,
 } from '@osdlc/cli-tool'
 
@@ -176,6 +178,44 @@ test('runMain turns a thrown error into one line on stderr and exit 1', async ()
     expect(process.exitCode).toBe(EXIT.error)
   } finally {
     // Bun 1.4.2 treats an undefined reset as unset and exits 1, so restore 0 instead.
+    process.exitCode = before ?? 0
+  }
+})
+
+test('runMain names a newer published version and prints a notice once a day', async () => {
+  // A person at a terminal: stdout and stderr are both terminals.
+  const terminal = { stdin: true, stdout: true, stderr: true }
+  const install: InstallKind = 'npm'
+  const update: UpdateCheck = {
+    package: '@acme/tooly',
+    install,
+    // In a real tool only `package` is given: the latest comes from the npm
+    // registry and the cache is in the tool's cache directory.
+    fetchLatest: async () => '0.27.1',
+    cacheDir: dir,
+    now: () => Date.UTC(2026, 0, 1),
+  }
+  const before = process.exitCode
+  try {
+    const version = captureContext({ env: {}, terminal })
+    await runMain(() => 0, {
+      name: 'tooly',
+      version: '0.20.5',
+      update,
+      context: version,
+      argv: ['--version'],
+    })
+    expect(version.io.out).toBe('tooly 0.20.5 (0.27.1 available: npm i -g @acme/tooly)\n')
+
+    const first = captureContext({ env: {}, terminal })
+    await runMain(() => 0, { name: 'tooly', version: '0.20.5', update, context: first, argv: [] })
+    expect(first.io.err).toContain('tooly: 0.27.1 is available; this is 0.20.5.')
+
+    // Once a day only, and never under CI or with OSDLC_NO_UPDATE_CHECK=1.
+    const again = captureContext({ env: {}, terminal })
+    await runMain(() => 0, { name: 'tooly', version: '0.20.5', update, context: again, argv: [] })
+    expect(again.io.err).toBe('')
+  } finally {
     process.exitCode = before ?? 0
   }
 })

@@ -1,0 +1,37 @@
+/*
+ * The --terminal-* theming contract.
+ *
+ * <TerminalView> and the xterm theme read these via var(--terminal-*, <fallback>), so the
+ * view renders correctly even if this file is never imported. Importing it gives a neutral
+ * light/dark default; a host with a design system maps the variables onto its own tokens
+ * instead. See "Theming" in ../README.md.
+ *
+ * The 16 ANSI colours are not tokens: programs expect red to be red, so the palette is a
+ * fixed pair chosen by whether the resolved background is dark.
+ */
+:root {
+  /* Terminal chrome: ground, text and cursor (the selection is the cursor at 30% alpha). */
+  --terminal-background: #ffffff;
+  --terminal-foreground: #1f2328;
+  --terminal-cursor: #3b82f6;
+
+  /* The performance HUD over the view. */
+  --terminal-font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --terminal-hud-foreground: #4b5563;
+  --terminal-hud-muted: #6b7280;
+  --terminal-hud-background: #f3f4f6;
+  --terminal-hud-border: #e5e7eb;
+  --terminal-hud-radius: 6px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --terminal-background: #1e1e1e;
+    --terminal-foreground: #d4d4d4;
+    --terminal-cursor: #60a5fa;
+    --terminal-hud-foreground: #d1d5db;
+    --terminal-hud-muted: #9ca3af;
+    --terminal-hud-background: #2a2a2a;
+    --terminal-hud-border: #3f3f46;
+  }
+}

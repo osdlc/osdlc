@@ -1,0 +1,181 @@
+[
+  {
+    "name": "output",
+    "frame": {
+      "seq": 0,
+      "body": {
+        "type": "Output",
+        "data": "68690d0a"
+      }
+    },
+    "hex": "01000000000000000068690d0a"
+  },
+  {
+    "name": "output-empty-high-seq",
+    "frame": {
+      "seq": 72623859790382856,
+      "body": {
+        "type": "Output",
+        "data": ""
+      }
+    },
+    "hex": "010102030405060708"
+  },
+  {
+    "name": "output-binary",
+    "frame": {
+      "seq": 5,
+      "body": {
+        "type": "Output",
+        "data": "001bff"
+      }
+    },
+    "hex": "010000000000000005001bff"
+  },
+  {
+    "name": "exit-code",
+    "frame": {
+      "seq": 42,
+      "body": {
+        "type": "Exit",
+        "code": 0,
+        "signal": null
+      }
+    },
+    "hex": "02000000000000002a0100000000"
+  },
+  {
+    "name": "exit-signal",
+    "frame": {
+      "seq": 42,
+      "body": {
+        "type": "Exit",
+        "code": 129,
+        "signal": "Hangup"
+      }
+    },
+    "hex": "02000000000000002a030000008148616e677570"
+  },
+  {
+    "name": "exit-unknown",
+    "frame": {
+      "seq": 1,
+      "body": {
+        "type": "Exit",
+        "code": null,
+        "signal": null
+      }
+    },
+    "hex": "0200000000000000010000000000"
+  },
+  {
+    "name": "resized",
+    "frame": {
+      "seq": 7,
+      "body": {
+        "type": "Resized",
+        "cols": 120,
+        "rows": 40
+      }
+    },
+    "hex": "03000000000000000700780028"
+  },
+  {
+    "name": "title",
+    "frame": {
+      "seq": 8,
+      "body": {
+        "type": "Title",
+        "title": "vim: café"
+      }
+    },
+    "hex": "04000000000000000876696d3a20636166c3a9"
+  },
+  {
+    "name": "cwd",
+    "frame": {
+      "seq": 9,
+      "body": {
+        "type": "Cwd",
+        "path": "/Users/a b/dir"
+      }
+    },
+    "hex": "0500000000000000092f55736572732f6120622f646972"
+  },
+  {
+    "name": "command-started",
+    "frame": {
+      "seq": 10,
+      "body": {
+        "type": "CommandStarted"
+      }
+    },
+    "hex": "06000000000000000a"
+  },
+  {
+    "name": "command-finished",
+    "frame": {
+      "seq": 11,
+      "body": {
+        "type": "CommandFinished",
+        "exit": -1
+      }
+    },
+    "hex": "07000000000000000b01ffffffff"
+  },
+  {
+    "name": "command-finished-unknown",
+    "frame": {
+      "seq": 11,
+      "body": {
+        "type": "CommandFinished",
+        "exit": null
+      }
+    },
+    "hex": "07000000000000000b0000000000"
+  },
+  {
+    "name": "bell",
+    "frame": {
+      "seq": 12,
+      "body": {
+        "type": "Bell"
+      }
+    },
+    "hex": "08000000000000000c"
+  },
+  {
+    "name": "input",
+    "frame": {
+      "seq": 0,
+      "body": {
+        "type": "Input",
+        "data": "6c730d"
+      }
+    },
+    "hex": "1000000000000000006c730d"
+  },
+  {
+    "name": "resize",
+    "frame": {
+      "seq": 0,
+      "body": {
+        "type": "Resize",
+        "cols": 80,
+        "rows": 24
+      }
+    },
+    "hex": "11000000000000000000500018"
+  },
+  {
+    "name": "ack",
+    "frame": {
+      "seq": 0,
+      "body": {
+        "type": "Ack",
+        "bytes": 5000
+      }
+    },
+    "hex": "1200000000000000000000000000001388"
+  }
+]
