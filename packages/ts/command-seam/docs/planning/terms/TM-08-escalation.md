@@ -13,7 +13,8 @@ A repeat signal during the [grace period](TM-07-grace-period.md) skips the
 rest of it: every registered group gets `SIGKILL` at once. When
 [signal forwarding](TM-05-signal-forwarding.md) is the
 [exit owner](TM-11-exit-owner.md), any later signal does the same, and the
-host exits at once.
+host exits at once. A host listener for only the later signal does not stop
+that exit.
 
 ## Contrast
 
