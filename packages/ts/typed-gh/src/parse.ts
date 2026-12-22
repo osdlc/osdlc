@@ -557,7 +557,9 @@ function placeReplies(
       index = out.findIndex((r) => r.id === reviewId) + 1
       while (out[index]?.kind === 'review-comment') index += 1
     } else {
-      const time = review.at === null ? Math.max(...comments.map(timeOf)) : timeOf(review)
+      // `reduce` skips a reply with no time, and gives NaN, so the end, when none has one.
+      const newest = comments.map(timeOf).reduce((a, b) => (a >= b || Number.isNaN(b) ? a : b))
+      const time = review.at === null ? newest : timeOf(review)
       index = out.findIndex((r) => r.kind !== 'review-comment' && timeOf(r) > time)
       if (index === -1) index = out.length
     }

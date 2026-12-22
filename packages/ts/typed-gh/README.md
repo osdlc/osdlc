@@ -447,7 +447,7 @@ It reads the pull request's GraphQL `timelineItems` and follows every page. The 
 GitHub's timeline order, and each review comes right before its inline comments. The timeline
 leaves out a review that only replies in an existing thread, so the same call also reads the pull
 request's review threads. Such a review, followed by its replies, goes into the list by the
-review's time. Up to 100 review
+review's time, or by its newest reply's while it is pending. Up to 100 review
 threads are read, and up to 100 inline comments per review or thread. When there are more,
 `truncated` is `true`. The method returns `null` when there is no such pull request, and throws,
 as `graphql` does, when a call fails or a page cannot be read whole.

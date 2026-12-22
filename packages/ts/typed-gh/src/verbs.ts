@@ -1422,7 +1422,8 @@ export interface PrActivityOptions {
  * followed by its inline comments. The timeline leaves out a review that
  * only replies in an existing thread. Such a review, followed by its
  * replies, is read from the PR's review threads and placed by the review's
- * time, before the first timeline row that is newer. `truncated` is true when
+ * time (its newest reply's while it is pending), before the first timeline
+ * row that is newer. `truncated` is true when
  * a review or a thread held more than 100 inline comments, or the PR has more
  * than 100 review threads: only the first 100 are read.
  *
@@ -1480,7 +1481,7 @@ export function prActivity(
 /**
  * `gh issue edit <n> [--remove-label <current>] --add-label <new>`: swap one
  * label for another on an issue in one `gh` run. gh sends GitHub the add and
- * the remove as two requests, in no fixed order. So the issue can briefly
+ * the remove, when there is one, as two requests, in no fixed order. So the issue can briefly
  * have both labels or neither, and stays that way when one request fails
  * (the call then throws).
  *

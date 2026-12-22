@@ -446,3 +446,51 @@ describe('issueCommentEdit takes only a numeric REST id', () => {
     expect(f.aghCalls[0]!.argv).toContain(path)
   })
 })
+
+describe('an error whose properties cannot be read', () => {
+  const revoked = (): object => {
+    const { proxy, revoke } = Proxy.revocable({}, {})
+    revoke()
+    return proxy
+  }
+  const getter = (): object => ({
+    get failure() {
+      throw new Error('cannot be read')
+    },
+  })
+
+  /** What `run` throws, or rejects with, in a box: a revoked proxy cannot be awaited. */
+  const thrown = async (run: () => unknown): Promise<unknown[]> => {
+    try {
+      await run()
+    } catch (error) {
+      return [error]
+    }
+    return []
+  }
+
+  test.each([
+    ['a revoked proxy', revoked],
+    ['a getter that throws', getter],
+  ])('%s is rethrown as it is, in every call style', async (_name, make) => {
+    const error = make()
+    const run = () => {
+      throw error
+    }
+    const gh = new Gh('/repo', { repo: 'o/r', runner: { run } })
+    const agh = new AsyncGh('/repo', { repo: 'o/r', runner: { run: async () => run() } })
+    for (const c of [gh, agh]) {
+      for (const call of [
+        () => c.prList(),
+        () => c.try.prList(),
+        () => c.soft.prList(),
+        () => c.prDiff(1),
+        () => c.try.prDiff(1),
+      ]) {
+        const [got] = await thrown(call)
+        // Not `toBe`, which reads the error to print it.
+        expect(got === error).toBe(true)
+      }
+    }
+  })
+})

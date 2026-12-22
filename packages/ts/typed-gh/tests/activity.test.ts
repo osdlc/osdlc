@@ -558,6 +558,33 @@ describe('reading the timeline', () => {
       })
     })
 
+    test('a reply with no time does not move its pending review to the end', () => {
+      const pending = { ...replyReview, state: 'PENDING', submittedAt: null }
+      const at = (id: string, createdAt: string | null) => ({
+        ...reply,
+        id,
+        createdAt,
+        pullRequestReview: pending,
+      })
+      const order = (...replies: unknown[]) =>
+        prActivity(7)
+          .parse(
+            paged([
+              page(
+                [review, commit],
+                [{ comments: { totalCount: replies.length, nodes: replies } }],
+              ),
+            ]),
+          )
+          ?.rows.map((r) => r.id)
+          .filter((id) => !id.startsWith('PRRC'))
+      const timed = at('PRRC_9', '2026-11-01T11:30:00Z')
+      const untimed = at('PRRC_10', null)
+      expect(order(timed, untimed)).toEqual(['PRR_1', 'PRR_2', 'PURC_1'])
+      expect(order(untimed, timed)).toEqual(['PRR_1', 'PRR_2', 'PURC_1'])
+      expect(order(untimed)).toEqual(['PRR_1', 'PURC_1', 'PRR_2'])
+    })
+
     test("a comment past a timeline review's first hundred goes after that review", () => {
       const more = {
         ...inline,

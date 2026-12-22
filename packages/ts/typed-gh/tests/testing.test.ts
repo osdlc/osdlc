@@ -484,9 +484,11 @@ describe('fakeGitHub drives a Gh client', () => {
       headRepositoryOwner: 'octo-org',
       headRefOid: expect.stringMatching(/^[0-9a-f]{40}$/),
     })
+    gh.createPr({ head: 'octo-org:task/own', base: 'main', title: 't', body: '' })
+    expect(gh.prView('task/own', { fields: PR_FIELDS })).toMatchObject({ isCrossRepository: false })
     gh.createPr({ head: 'forker:task/fork', base: 'main', title: 't', body: '' })
     expect(gh.prView('forker:task/fork', { fields: PR_FIELDS })).toMatchObject({
-      number: 7,
+      number: 8,
       headRefName: 'task/fork',
       isCrossRepository: true,
       headRepositoryOwner: 'forker',

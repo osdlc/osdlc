@@ -42,7 +42,8 @@ since a point in time, and asked whether the REST timeline under
   listed 6 inline comments and the timeline 3.) So the same query also
   reads `reviewThreads`, up to 100 threads of up to 100 comments, and
   adds each comment the timeline did not have, after its review. A review
-  that is missing too is placed by its own time. `truncated` covers these
+  that is missing too is placed by its own time, or by its newest reply's
+  while it is pending. `truncated` covers these
   limits too. Review threads take no `since`, so such a reply is kept when
   its own time, or its review's, is at or after `since`. GitHub dates a reply
   when it is drafted and a review when it is submitted, so a poll that went by
