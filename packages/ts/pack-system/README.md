@@ -27,7 +27,6 @@ Check a node. Give `validate` the kind name and the node's envelope and props to
 `kind`.
 
 ```ts
-import type { Package } from '@osdlc/pack-system/types'
 import { validate } from '@osdlc/pack-system/validate'
 
 const node = { id: 'pkg:npm/vue', label: 'vue', manifestKind: 'nope' }
