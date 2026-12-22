@@ -51,7 +51,7 @@ function click(el: Element) {
 
 const valueInput = (scope: Element) =>
   scope.querySelector('[data-property-input] input') as HTMLInputElement
-const problem = (scope: Element) => scope.querySelector('.dpe-problem')?.textContent?.trim() ?? ''
+const problem = (scope: Element) => scope.querySelector('.ds-pe-problem')?.textContent?.trim() ?? ''
 const notes = (scope: Element) => scope.querySelector('[data-property-notes]')?.textContent ?? ''
 
 describe('DsPropertyEditor: the kind of an open edit', () => {

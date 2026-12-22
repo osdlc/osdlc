@@ -1,6 +1,6 @@
 /**
  * dsSemantics — the single mapping from meaning to appearance for
- * @osdlc/ui (docs/design-system.md §6, the canonical contract).
+ * @osdlc/ui (docs/guide/design-system.md §6, the canonical contract).
  *
  * Components and apps may import ONLY the names exported here; additions
  * require a spec edit first. Call sites express intent/status/tier —
@@ -73,7 +73,7 @@ export function actionButtonProps(intent: ActionIntent, size: DsSize = 'sm'): Pa
 
 /**
  * StatusKind → Nuxt UI semantic color, for badges/dots/etc. Apps with
- * domain statuses (e.g. zoo VmStatus) map domain→StatusKind in the app,
+ * domain statuses (e.g. a VM status) map domain→StatusKind in the app,
  * not here.
  */
 export const STATUS_COLORS: Record<StatusKind, string> = {

@@ -2,7 +2,7 @@
  * The toast stack's two input rules: Esc dismisses the newest toast only when
  * nothing else on the page already took that Esc, and a toast's countdown stays
  * stopped while EITHER the pointer is over it OR focus is inside it. The holds
- * are tracked per source in `useDsToast` (docs/notifications.md § Timing), so a
+ * are tracked per source in `useDsToast` (docs/guide/notifications.md § Timing), so a
  * caller's own pause is a third, independent hold.
  *
  * Fake timers drive the countdown, so "the timer would have fired" is a clock

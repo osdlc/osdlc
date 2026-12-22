@@ -23,8 +23,8 @@
  * than being measured as the opaque black that `var(--typo)`'s
  * invalid-at-computed-value-time fallback rasterises to.
  *
- * Usage (run from packages/ts/ui; needs `bun install` at the repo root and
- * a cached Playwright Chromium — both already true in a set-up worktree):
+ * Usage (run from packages/ts/ui; needs `pnpm install` at the repo root, Bun to run
+ * the TypeScript, and a cached Playwright Chromium):
  *
  *   bun scripts/token-contrast-check.ts contrast <fgToken> <bgToken> [--large]
  *   bun scripts/token-contrast-check.ts surface <stateToken> <baseToken> <direction>
@@ -47,8 +47,8 @@
  * usable for asking whether a token exists at all.
  *
  * `run()` is the whole command, browser included, as one call returning the
- * exit code — so tests/e2e/token-contrast-check.e2e.ts can drive the real gate
- * against the real tokens.css instead of re-implementing its halves.
+ * exit code — so a browser test can drive the real gate against the real
+ * tokens.css instead of re-implementing its halves.
  */
 // `@playwright/test`, not `playwright`: this package declares only the former,
 // so a bare `playwright` import resolves to whatever hoisted copy is nearby —

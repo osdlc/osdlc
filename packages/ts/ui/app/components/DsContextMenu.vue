@@ -41,7 +41,7 @@ const { position, maxHeight } = useAnchoredPosition({
   anchor: () => ({ x: props.x, y: props.y }),
   open: () => props.modelValue,
   // The rows' content, not the array reference: a caller may fill a group's
-  // `items` in place (app-frame's `useContextMenu` swaps its "Loading…" row
+  // `items` in place (a context-menu composable swaps its "Loading…" row
   // for the resolved rows), and the grown menu has to be measured again.
   // Every field is serialized, since a hint, an intent or a label can each
   // change the menu's size. `DsMenuGroup` holds only strings and booleans.

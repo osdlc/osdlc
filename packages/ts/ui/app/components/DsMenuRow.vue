@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // `DsMenuRow` — a single selectable row inside a menu, popover, dropdown,
-// or command palette (docs/design-system.md §5). Renders as a full-width
+// or command palette (docs/guide/design-system.md §5). Renders as a full-width
 // button with leading/trailing adornment slots; selected/hover wash is
 // driven entirely by `--ds-*` tokens.
 //

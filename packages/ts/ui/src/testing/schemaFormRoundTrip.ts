@@ -2,7 +2,7 @@
  * The round trip a host runs over its own documents: `DsSchemaForm` mounted on one document in the
  * test's DOM and driven as a person drives it, through the nodes it marks with
  * `data-schema-pointer` and `data-schema-kind`. It reports what it found and asserts nothing; it
- * imports no test runner, so it runs under vitest and under `bun test`.
+ * imports no test runner, so it runs under any test runner.
  *
  * Each scalar leaf is edited in turn from the document, and the form is given the document back
  * between edits, as a host gives it a value from outside. A leaf is driven through its own node:

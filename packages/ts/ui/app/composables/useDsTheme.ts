@@ -1,6 +1,6 @@
 /**
  * useDsTheme — light/dark/system preference for @osdlc/ui apps
- * (docs/design-system.md §4).
+ * (docs/guide/design-system.md §4).
  *
  * Store-free composable over `@nuxtjs/color-mode` (bundled by @nuxt/ui,
  * `classSuffix: ''`), which owns persisting the preference and toggling

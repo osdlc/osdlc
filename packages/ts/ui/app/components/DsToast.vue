@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // `DsToast` — the floating, shadow-elevated notification stack
-// (docs/notifications.md is the design). Mount this ONCE near the app
+// (docs/guide/notifications.md is the design). Mount this ONCE near the app
 // root; it renders whatever `useDsToast()` has queued from anywhere else
 // in the app and needs no props.
 //
@@ -29,7 +29,7 @@ const { items, dismiss, dismissNewest, pause, resume } = useDsToast()
 
 // design-system.md §2c: the wash/ink pair a callout or banner paints for a
 // status ground. `neutral` has no wash token in the system, so it renders
-// as a bare `DsStatusDot` instead of an icon tile (docs/notifications.md §
+// as a bare `DsStatusDot` instead of an icon tile (docs/guide/notifications.md §
 // Status encoding).
 const STATUS_ICON: Partial<Record<StatusKind, string>> = {
   success: 'i-lucide-check-circle',
@@ -42,7 +42,7 @@ function roleFor(status: StatusKind): 'status' | 'alert' {
   return status === 'error' ? 'alert' : 'status'
 }
 
-// docs/notifications.md § Density: a toast with no description and at most
+// docs/guide/notifications.md § Density: a toast with no description and at most
 // one action collapses to a single row (icon, title, the action, dismiss)
 // instead of the two-row layout a description or a two-action pair needs.
 // Automatic, not a prop — it's fully derived from content already on the

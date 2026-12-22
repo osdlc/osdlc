@@ -1,6 +1,5 @@
 <script setup lang="ts">
-// `DsConfirmDialog` — the promise-based confirmation modal (agentpants
-// `ConfirmDialog` pattern). Mount this ONCE near the app root; it renders
+// `DsConfirmDialog` — the promise-based confirmation modal. Mount this ONCE near the app root; it renders
 // whatever `useDsConfirm()`'s `confirm()` call queued from anywhere else
 // in the app. Call sites never render this directly — they
 // `await confirm({ message, intent })` and branch on the boolean.

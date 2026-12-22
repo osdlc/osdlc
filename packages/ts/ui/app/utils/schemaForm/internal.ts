@@ -1,5 +1,5 @@
 // What `DsSchemaForm`'s own components and `schemaForm.ts` share and no host reads. It may change
-// with the components, so no export and no Nuxt auto-import reaches it (docs/schema-form.md,
+// with the components, so no export and no Nuxt auto-import reaches it (docs/guide/schema-form.md,
 // "Public surface").
 import type { DsSchema } from '../schemaForm'
 

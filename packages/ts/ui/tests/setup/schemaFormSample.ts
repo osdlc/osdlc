@@ -1,5 +1,5 @@
 // A made-up document, a recipe, and its JSON Schema, for the schema form's tests and stories. It
-// copies the shapes of Automator's job schema: a draft-7 root that is a `$ref` into `definitions`,
+// copies the shapes of a job-runner's schema: a draft-7 root that is a `$ref` into `definitions`,
 // unions as `anyOf`, a tag held as a `const`, `patternProperties` `{ "^x-": {} }` on every object
 // with `properties`, and the four unions with no tag. Every kind of node is here at least once.
 // `proof` is an object with no required key and a `default`, and the document does not have it.

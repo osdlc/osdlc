@@ -62,8 +62,8 @@ resetAll()                                // "Show confirmations again"
 
 A settings page lists `hiddenKeys` (or just offers one "Show confirmations
 again" button wired to `resetAll()`) to give hidden questions back. The set
-persists as JSON in `localStorage['determined.confirm-hidden']`, the same
-`determined.` prefix and defensive access (`useAppearance`'s
+persists as JSON in `localStorage['osdlc-ui.confirm-hidden']`, the same
+`osdlc-ui.` prefix and defensive access (`useAppearance`'s
 localStorage-backed store) the rest of the appearance system uses — a
 missing `window`, a full quota, or malformed JSON all degrade to an empty
 set rather than throwing.

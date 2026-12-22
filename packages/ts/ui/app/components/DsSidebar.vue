@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * DsSidebar — collapsible left navigation rail (w-64 expanded ⇄ w-14
- * collapsed), the zoo `AppSidebar` idiom. Structural chrome only: it owns
+ * collapsed). Structural chrome only: it owns
  * the collapse affordance and the frame, never the nav items themselves —
  * pass those through the default / `collapsed` slots.
  *

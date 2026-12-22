@@ -1,7 +1,5 @@
 <script setup lang="ts">
-// `DsPageHeader` — the page-title header for experience pages. Replaces
-// the `shell.css` bridge's `.page-head` block (emoji `<h1>` + `.muted`
-// tagline): optional `UIcon` +
+// `DsPageHeader` — the page-title header for a page. Optional `UIcon` +
 // `<h1>` title on one row, right-aligned `#actions` slot, optional
 // subtitle line below. Callers pass literal `i-lucide-*` names for
 // `icon` — matching the experience's registered icon. Exactly one per

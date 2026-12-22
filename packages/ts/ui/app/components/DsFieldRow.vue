@@ -20,8 +20,8 @@
 // ("Stored as `<key>`"). A caller needing its own sentence composes it
 // into `help` or `note` instead.
 //
-// `docHref` is a plain route string, not a `ShellHelpButton` import: this
-// package sits below `@sdlc/app-frame` in the layer stack and must not
+// `docHref` is a plain route string, not a help-button component import: this
+// package sits below any app frame in the layer stack and must not
 // learn the word "help" or the `/help?doc=` addressing scheme. A caller
 // that wants a deep link builds the address itself (`fieldSpec.ts`'s
 // `fieldRowProps` is agent-pants' own builder) and hands over the result.

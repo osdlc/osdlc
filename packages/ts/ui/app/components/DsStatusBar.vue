@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * DsStatusBar — the h-7 bottom chrome bar (zoo `StatusBar` idiom): dense,
+ * DsStatusBar — the h-7 bottom chrome bar: dense,
  * muted, three-region layout for connection/status readouts. Pair its
  * `start` / default / `end` regions with `DsStatusDot` for status
  * indicators — the bar itself renders no status logic.

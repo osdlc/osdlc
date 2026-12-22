@@ -16,7 +16,7 @@ import {
 
 /**
  * The capture grammar's copy of the same vocabulary, read rather than imported;
- * see `QUANTITY_UNITS` in app/utils/parseQuantity.ts for why (D-0035 §2).
+ * see `QUANTITY_UNITS` in app/utils/parseQuantity.ts for why.
  */
 const FIXTURE = `${import.meta.dirname}/../fixtures/quantities.json`
 

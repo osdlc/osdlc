@@ -3,7 +3,7 @@
 // grid, or the file's raw text. A two-option radiogroup with one tab stop:
 // the arrow keys move the pick, Home picks the first view and End the last,
 // and keys with Ctrl, Alt or Meta pass through. The views and labels are
-// `DGRID_FILE_VIEWS`, which Polish's note-pane switch also lists for a table.
+// `DGRID_FILE_VIEWS`.
 //
 // The host draws the view the model names; this only picks. `controls`
 // names the element each view shows, for `aria-controls`.

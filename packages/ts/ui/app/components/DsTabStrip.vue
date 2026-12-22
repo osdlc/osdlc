@@ -37,7 +37,7 @@ export interface DsTabStripTab {
 // Delete closes a closable, unpinned, clean tab; mod+shift+Left/Right reorder (never a
 // pinned tab, and never to or past one). The reorder chord exists because
 // drag-to-reorder alone fails WCAG 2.2 SC 2.5.7; consumers are expected to
-// surface it somewhere visible too (the notes experience puts Move left/right
+// surface it somewhere visible too (a host may put Move left/right
 // on the tab's context menu).
 //
 // The close button is a mouse-only affordance, hidden from the accessibility
@@ -182,7 +182,7 @@ function onAux(event: MouseEvent, tab: DsTabStripTab) {
 // The handler is bound on the strip's ROOT, which wraps the `#trailing` slot as
 // well as the tabs, so it first drops anything that came from that slot.
 // Without this, an Arrow/Home/End pressed on slotted trailing content (the
-// notes experience puts a back button there) bubbles up, changes the selection
+// a host may put a back button there) bubbles up, changes the selection
 // and has its default suppressed — from a control that is not a tab. Scoped to
 // the trailing region rather than "did not come from a tab", so a keystroke
 // that reaches the strip any other way — the root itself, focused by a

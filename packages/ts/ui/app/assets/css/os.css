@@ -1,5 +1,5 @@
 /**
- * @osdlc/ui — OS adaptation layer (docs/design-system.md §3).
+ * @osdlc/ui — OS adaptation layer (docs/guide/design-system.md §3).
  *
  * mac is the `:root` default in ./tokens.css (also what `linux` and an
  * absent attribute render with). The host app stamps `html[data-os]` — via the

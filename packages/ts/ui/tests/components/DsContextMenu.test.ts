@@ -1,6 +1,6 @@
 /**
  * The context menu re-places itself when its rows change, including when a
- * caller fills a group's `items` in place (app-frame's `useContextMenu` swaps a
+ * caller fills a group's `items` in place (a context-menu composable swaps a
  * "Loading…" row for the resolved rows on the same group object).
  *
  * happy-dom does no layout, so the menu box's height is stubbed as 40px per

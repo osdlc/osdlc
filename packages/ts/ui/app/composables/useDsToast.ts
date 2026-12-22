@@ -1,6 +1,6 @@
 /**
  * useDsToast — transient floating notifications for @osdlc/ui apps
- * (docs/notifications.md is the design; StatusKind is design-system.md §6).
+ * (docs/guide/notifications.md is the design; StatusKind is design-system.md §6).
  *
  * Store-free composable over a shared module-scope `ref`, mirroring
  * `useDsOs`'s cross-call-site sharing: any component that calls
@@ -131,7 +131,7 @@ function resume(id: string, source: DsToastPauseSource = 'caller') {
 
 function show(options: DsToastOptions): string {
   const id = nextId()
-  // docs/notifications.md § Timing: an error, or any item offering an
+  // docs/guide/notifications.md § Timing: an error, or any item offering an
   // action, cannot auto-dismiss out from under the user — sticky wins over
   // whatever `duration` the caller passed.
   const forcedSticky = options.status === 'error' || Boolean(options.action)

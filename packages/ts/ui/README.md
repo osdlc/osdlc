@@ -8,7 +8,7 @@ theming is a token swap rather than a component fork.
 ## Theme presets
 
 Built-in presets, picked with `appConfig.appearance.theme` (first paint) or the appearance
-settings (docs/theme-authoring.md). `rsh` is the family site's look: warm greys and its blue. The
+settings (docs/guide/theme-authoring.md). `rsh` is the family site's look: warm greys and its blue. The
 personal dashboard sets it, so its Nuxt UI classes (`text-default`, `bg-elevated`, `border-default`
 and the rest) take the family site's values; fitness sets `sequoia`.
 
@@ -24,7 +24,7 @@ Every app that extends the layer gets these from `app/assets/css/main.css` and `
   and `--ds-control-h-md` is 44px, and `DsButton`, `DsIconButton`, `DsInput` and `DsSelect` have a
   `min-h-9` floor (`app.config.ts`).
 - Overscroll is opt-in. A desktop window stamps `data-ds-overscroll="none"` on `<html>`
-  (`app.head.htmlAttrs` in its `nuxt.config.ts`; `@sdlc/app-frame` does it for every product) so the
+  (`app.head.htmlAttrs` in its `nuxt.config.ts`) so the
   window does not rubber-band. A web app leaves it off and keeps pull-to-refresh.
 - Not floored on touch: `DsTagInput` (its field text is 16px, its row height is not) and
   `DsPropertyEditor` (`--ds-pe-control-h: 22px` has no coarse override). A hand-made control needs its

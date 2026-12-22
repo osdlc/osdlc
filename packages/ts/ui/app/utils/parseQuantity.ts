@@ -13,7 +13,7 @@
  * kilometres for a distance and nothing at all for a mass. There is no shared
  * suffix table to disagree with itself.
  *
- * Layer utils are auto-imported through the shell > app-frame > ui chain, so
+ * Layer utils are auto-imported into every app that extends this layer, so
  * these names are unprefixed.
  */
 
@@ -25,13 +25,10 @@ export type CanonicalUnit = 'grams' | 'metres' | 'seconds' | 'count' | 'rpe'
  * canonical unit. Also the list a story or a doc quotes, so it stays one
  * table rather than a table plus a prose copy of it.
  *
- * The same table lives in
- * `solutions/determined/crates/determined-fitness/src/capture/fixtures/quantities.json`,
- * which the capture grammar reads. The two are asserted equal in
- * `parseQuantity.test.ts` rather than imported from one another: this is a
- * design-system package, it must not reach into a crate's source tree, and
- * Vite would refuse the path in dev. Edit one, the other's test fails
- * (D-0035 §2).
+ * The same table lives in `tests/fixtures/quantities.json`, the shared
+ * fixture of a capture grammar written in another language. The two are
+ * asserted equal in `parseQuantity.test.ts` rather than imported from one
+ * another. Edit one, the other's test fails.
  */
 export const QUANTITY_UNITS: Record<CanonicalUnit, Record<string, number>> = {
   grams: {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // `DsDataGrid` — a typed, sortable, resizable grid for tabular files and
-// queries: a CSV opened in Notes or Polish, a markdown table, a Bases view.
+// queries: a CSV file, a markdown table, a query result.
 // Presentational: it takes columns and rows already built by a source
 // adapter, and emits sort, width and edit changes. It never reads a file and
 // never writes one.
@@ -9,9 +9,8 @@
 // wants to sort and resize. For a short fixed list of records use `DsTable`.
 //
 // Rows are windowed past `virtualizeAt`: two spacers keep the mounted rows in
-// normal flow, the layout `virtual-lists.md` recommends, at a fixed row
-// height. This is a stand-in for `@sksizer/row-window` until that package
-// exists. Wrapped cells need measured heights, so `overflow="wrap"` applies
+// normal flow, the usual layout for a windowed list, at a fixed row
+// height. Wrapped cells need measured heights, so `overflow="wrap"` applies
 // only while the grid is not windowed.
 //
 // Keyboard: one cell is the tab stop. Arrows, Home/End and Page Up/Down move

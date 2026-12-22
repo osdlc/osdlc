@@ -1,6 +1,6 @@
 /**
  * `useDsOs()` is documented as a plain accessor and is called as one — including
- * from app-frame's global keydown handler, once per keystroke. So the OS
+ * from a global keydown handler, once per keystroke. So the OS
  * stamping it installs has to be a property of the app: one watcher per app, no
  * matter how many calls, and a fresh one for a second app in the same realm.
  */

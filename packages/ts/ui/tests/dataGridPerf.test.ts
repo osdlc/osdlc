@@ -1,14 +1,12 @@
 /**
  * Logic budgets for a table file in the grid: the data cost of a first
- * render, and of one cell or header edit, as a file host (Notes) runs them.
- * DOM rendering is budgeted separately by the perf stories
- * (`DsDataGridFile.perf.stories.ts`, measured by `tests/stories/dataGrid.perf.ts`).
+ * render, and of one cell or header edit, as a file host runs them.
+ * DOM rendering is not budgeted here.
  *
  * What runs where:
  * - Always, so in CI: the growth ratios (50k rows against 10k), which hold
  *   on any machine because both sizes run on the same one.
- * - With `PERF_ASSERT=1`, as `storybook:perf` asserts with `PW_PERF_ASSERT=1`:
- *   the absolute budgets in ms, which depend on the machine. `PERF_LOG=1`
+ * - With `PERF_ASSERT=1`, the absolute budgets in ms, which depend on the machine. `PERF_LOG=1`
  *   runs them too and prints the figures without asserting.
  * - Never asserted: the 100 ms interactive edit target, a `test.todo` with
  *   the figure in its name until the incremental edit path lands.

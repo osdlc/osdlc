@@ -210,10 +210,10 @@ describe('DsCommandPalette look', () => {
     const mounted = mountComponent(DsCommandPalette, {
       modelValue: true,
       groups: GROUPS,
-      look: 'polish',
+      look: 'plain',
     })
     const surface = mounted.host.querySelector('[data-palette-look]')
-    expect(surface?.getAttribute('data-palette-look')).toBe('polish')
+    expect(surface?.getAttribute('data-palette-look')).toBe('plain')
     expect(surface?.contains(mounted.host.querySelector('input'))).toBe(true)
     mounted.unmount()
   })

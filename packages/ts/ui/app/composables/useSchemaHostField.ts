@@ -1,7 +1,7 @@
 // `useSchemaHostField` — what every host's field for `DsSchemaForm` (`DsSchemaField`) wires the same
 // way: `controlAttrs` for its controls, and `update:held` emitted each time whether it holds
 // changes. The field draws its issues with `DsSchemaIssues` under `issuesId`, and its message, if
-// it has one, under `heldId`. Exported by `@osdlc/ui/headless`.
+// it has one, under `heldId`. Exported by `@osdlc/ui/src/index.ts`.
 import { computed, useId, watch, type ComputedRef } from 'vue'
 
 import type { DsSchemaFieldProps } from '../utils/schemaForm'

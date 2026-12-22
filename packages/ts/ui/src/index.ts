@@ -22,7 +22,7 @@ export * from '../app/utils/propertyDate'
 export * from '../app/utils/propertyDraft'
 export * from '../app/utils/propertyKind'
 export * from '../app/utils/rankQuickPick'
-// `DsSchemaForm`'s public surface: the names docs/schema-form.md ("Public surface") lists, and no
+// `DsSchemaForm`'s public surface: the names docs/guide/schema-form.md ("Public surface") lists, and no
 // other. The rest of `schemaForm.ts`, and all of `schemaForm/internal.ts`, are the components' own.
 export {
   useSchemaHostField,

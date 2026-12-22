@@ -1,7 +1,6 @@
 /**
- * Shared display-format helpers for the determined app ecosystem. Layer
- * utils are auto-imported into every consuming product via the
- * shell > app-frame > ui chain, so these names are unprefixed — this is the
+ * Shared display-format helpers. Layer utils are auto-imported into every
+ * app that extends this layer, so these names are unprefixed — this is the
  * one place they're defined.
  *
  * Two distinct byte-formatting conventions are kept as separate exports on

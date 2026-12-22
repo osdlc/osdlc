@@ -1,7 +1,6 @@
 <script setup lang="ts">
 /**
- * DsAppShell — pure-structure composition of the app-chrome regions (zoo
- * `layouts/default.vue` idiom): titlebar + sidebar + navbar + main +
+ * DsAppShell — pure-structure composition of the app-chrome regions: titlebar + sidebar + navbar + main +
  * statusbar. It owns ONLY layout (flex/overflow), never fetching, state, or
  * which components live in each region — pass `DsSidebar`, `DsNavbar`,
  * `DsStatusBar`, and page content in via slots.

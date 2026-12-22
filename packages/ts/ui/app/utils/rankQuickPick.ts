@@ -2,7 +2,7 @@
  * Ranking for the quick-entry pickers: recent, then frequent, then
  * alphabetical.
  *
- * Layer utils are auto-imported through the shell > app-frame > ui chain, so
+ * Layer utils are auto-imported into every app that extends this layer, so
  * these names are unprefixed. `DsQuickPick` is the only component that calls
  * this, but the rule is the picker's, not the component's: a page that ranks
  * its own rows before handing them over uses the same function and gets the

@@ -17,7 +17,7 @@ import type { AppConfigInput } from 'nuxt/schema'
 import appConfig from '../app/app.config'
 
 // Compile-time only. app.config.ts carries no type syntax of its own (see the
-// note there), so this is where `bun run typecheck` proves it still has the
+// note there), so this is where `pnpm run typecheck` proves it still has the
 // shape Nuxt accepts.
 const _shape: AppConfigInput = appConfig
 void _shape

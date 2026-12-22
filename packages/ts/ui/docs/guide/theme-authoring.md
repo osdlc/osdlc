@@ -1,6 +1,6 @@
 # Authoring a Theme (@osdlc/ui)
 
-How to add a theme to the Determined design language, from a solution, a product, or this package.
+How to add a theme to the `@osdlc/ui` design system, from an app, a theme layer, or this package.
 
 A theme is two things: a block of CSS custom properties keyed on `data-theme`, and a catalogue
 entry registered through `registerTheme()`. Nothing else. There is no component fork, no
@@ -8,10 +8,7 @@ entry registered through `registerTheme()`. Nothing else. There is no component 
 
 [design-system.md](./design-system.md) is the canonical spec and holds the normative rules —
 §2a–§2b for the seed names and their meaning, §2c for the derived tier, §2e for the cascade seam,
-§10 for the rules a preset block must follow. This guide is the procedure for following them. The
-laws are [D-DLNG](../../../../docs/planning/decisions/D-DLNG-design-language.md); the consumption
-rule for surfaces is
-[S-0010](../../../../docs/planning/standards/S-0010-design-language-consumption.md).
+§10 for the rules a preset block must follow. This guide is the procedure for following them. 
 
 ## Quick start
 
@@ -21,14 +18,13 @@ rule for surfaces is
    `@layer osdlc-ui-tokens`, in the theme-preset section before the
    `THE EXPLICIT USER AXES` divider. A consumer's stylesheet loads outside that layer (§3).
 4. `registerTheme({ id, label, description })` (§6).
-5. Open /lab and the settings picker, in both colour modes (§9).
+5. Open a theme matrix page and the settings picker, in both colour modes (§9).
 
 ## 1. The seed contract
 
 A theme covers 26 colour seeds per colour mode. They are the colour half of the bare `:root` block.
-Instrument and Carbide state all 26 in both modes, and their blocks run longer because each also
-carries its own Tier-2 exceptions (§3). Platinum and Platinum II state all but `--ds-text-muted`,
-`--ds-text-label` and `--ds-text-dim`, which they inherit from the shared AA seeds (§8).
+Graphite states all 26 in both modes, and a block that also carries Tier-2 exceptions (§3) runs
+longer. The default theme states all but nothing: it IS the shared seeds (§8).
 
 You must have a position on all 26. You need not state all 26. State a seed when you have an
 opinion about it and inherit it when you do not — a preset that restates values it does not care
@@ -118,8 +114,8 @@ preset with no opinion inherits it. It defaults to the default accent's own hue.
 mode-invariant, so a theme that states it states it once, in its light block, and nothing leaks
 into dark.
 
-Every built-in theme but Instrument inherits. Instrument states `--ds-viz-hue: 182` because its
-accent is teal rather than blue, which is the same move Flat-lo makes on `--ds-hue-chroma`. If your
+Every built-in theme inherits. A theme whose accent is teal rather than blue would state its own
+`--ds-viz-hue`, the same move Flat-lo makes on `--ds-hue-chroma`. If your
 theme has a genuine opinion about its charts, state the anchor and the whole ladder rotates with it.
 
 Chart chroma and lightness are not yours to set through the accent. They come from the projection,
@@ -134,7 +130,7 @@ A seed is covered either by a LITERAL or by a RELATIONSHIP that resolves to one.
 are literals is the author's choice, and it decides how much work the dark block has to do — only
 literals need restating in dark (§2).
 
-The sdf theme is the clearest case. Its light block states seventeen seed literals and derives the
+The `acme` theme below is the clearest case. Its light block states seventeen seed literals and derives the
 rest:
 
 ```css
@@ -155,10 +151,10 @@ because each reads a seed that has already switched.
 
 The status triad is semantic: a theme with no opinion about what "error" looks like should inherit
 `--ds-status-success`, `--ds-status-warning` and `--ds-status-error` rather than restyle them
-decoratively. sdf states them only because the package's light values fail AA on its ground or on
+decoratively. `acme` states them only because the package's light values fail AA on its ground or on
 their own washes, and its dark block restates the package's dark values verbatim so the light ones
 cannot leak (§2). It binds `--ds-status-info` to its own accent because the package's default mirrors
-info onto a blue that is not sdf's.
+info onto a blue that is not `acme`'s.
 
 Declaration counts are not a contract: a block's count includes Tier-2 overrides and shadow groups,
 so it moves with every edit. Count the seeds a block states, and check the rest in tokens.css.
@@ -211,11 +207,11 @@ the layer, so an explicit `data-shadow` or `data-contrast` choice beats the acti
 intent by source order, and a preset written after the axes would silently override the user.
 
 A consumer cannot use that position — its file is a separate stylesheet. It loads outside the layer
-instead, which puts it above the layer entirely and is what lets `[data-theme='sdf']` at (0,1,0)
+instead, which puts it above the layer entirely and is what lets `[data-theme='acme']` at (0,1,0)
 outrank the layered `.dark` block (§7).
 
-**Shadow is the one sanctioned exception**, and four themes take it: `contrast`, `flat` and `mono`
-declare all four shadow groups, `carbide` declares three. Those themes define their own depth. It
+**Shadow is the one sanctioned exception**, and three themes take it: `contrast`, `flat` and `mono`
+declare all four shadow groups. Those themes define their own depth. It
 stays safe because of specificity, not politeness: `.dark[data-theme='mono']` states shadow at
 (0,2,0), and the matching `.dark[data-shadow='x']` block is also (0,2,0) and later in source, so
 the explicit choice still wins. In light mode every theme's shadow block is (0,1,0) and earlier, so
@@ -228,12 +224,9 @@ genuinely breaks for the theme:
 |---|---|---|
 | `--ds-accent-lift` `--ds-accent-sink` `--ds-tile-lift` `--ds-tile-sink` `--ds-button-primary-border` | graphite, contrast, flat, mono — graphite also `--ds-button-primary-bg` | no gradients; the shaping weights are zeroed or flattened |
 | `--ds-icon-tile-bg` | mono (both modes), flat-lo | a mode-invariant dock tile, or a tile lifted off the accent |
-| `--ds-vault-offline` | platinum (both modes) | a flat palette grey, restated per mode |
-| `--ds-main-bg` | the machined family and Sequoia, dark only | the stage seam: sunk below the chrome for the family, lifted above it for Sequoia |
-| `--ds-hairline` | sequoia | the divider weight moves to the theme's own 10% ink, so a hairline and a border match |
-| `--ds-material-*` `--ds-scrim-blur` | sequoia | the one theme with a translucent chrome (design-system.md §2b) |
-| `--ds-warning-fill` | platinum, contrast, platinum-ii, instrument, carbide (both modes) | the warning button fill, picked in light so its `--ds-bg-base` label clears 4.5:1 and restated in dark so that value cannot leak (§2) |
-| `--ds-status-*-ink` | contrast, instrument and carbide dark (all four); carbide light (warning, error and info; success is inherited); only `-info-ink` in platinum and sequoia | status text at AA (§8) |
+| `--ds-main-bg` | the default, dark only | the stage seam: sunk below the chrome |
+| `--ds-warning-fill` | contrast (both modes) | the warning button fill, picked in light so its `--ds-bg-base` label clears 4.5:1 and restated in dark so that value cannot leak (§2) |
+| `--ds-status-*-ink` | contrast dark (all four) | status text at AA (§8) |
 
 Keep each to a few lines and comment why.
 
@@ -270,7 +263,7 @@ The rail axis derives both of its treatments — `washed` and `chassis` — from
 accent, ink and panel seeds, so a registered theme has all three rail values without writing any.
 Check them rather than assuming them. The generic derivation lands visibly wide for some seed sets,
 which is why Graphite carries a `washed` strength pin (its muted slate accent is a two-hex-step
-nudge at the shared 8/12%) and the machined family carries `chassis` pins. If a treatment reads
+nudge at the shared 8/12%) and a theme with a tinted rail may carry `chassis` pins. If a treatment reads
 wrong under your seeds, the fix is a pin at the axis, not an override in your preset.
 
 The Tier-2 block's selector is `:root, .dark, [data-theme]`, and the list is required.
@@ -284,21 +277,21 @@ Do not restate a derived value in your preset.
 ## 5. The default is absence
 
 `<html>` never carries the default theme's `data-theme`. `DS_APPEARANCE_DEFAULTS.theme` is
-`'platinum-ii'`, and `appearanceAttributes()` removes the attribute at the default value rather
+`'default'`, and `appearanceAttributes()` removes the attribute at the default value rather
 than stamping it. The bare `:root` and `.dark` blocks hold the default theme's values: every seed
-`[data-theme='platinum-ii']` states also appears in `:root` with a byte-identical value, and the
+`[data-theme='default']` states also appears in `:root` with a byte-identical value, and the
 same holds for the dark pair.
 
-The explicit `[data-theme='platinum-ii']` block is therefore a duplicate, and it is not redundant.
+The explicit `[data-theme='default']` block is therefore a duplicate, and it is not redundant.
 It is what a subtree opts back into. The failure it prevents:
 
 The user is on Graphite. The settings picker renders one card per theme, each a wrapper carrying
 `:data-theme="String(theme.id)"` and painting three real tokens — `--ds-bg-rail`, `--ds-bg-stage`,
-`--ds-icon-tile-bg`. The Platinum II card stamps `data-theme='platinum-ii'` on its wrapper. With no
+`--ds-icon-tile-bg`. The default card stamps `data-theme='default'` on its wrapper. With no
 block matching that selector, nothing re-points the wrapper's seeds, so it inherits the root's —
 Graphite's. The picker shows Graphite twice, and the user cannot find the default.
 
-The same applies to every cell in the /lab theme × density matrix, which is why `tokens.css` also
+The same applies to every cell in a theme × density matrix, which is why `tokens.css` also
 carries an explicit `[data-density='cozy']` block for the default density.
 
 The explicit block cannot match at `<html>`, where the attribute is never present, so it never
@@ -341,33 +334,33 @@ previews as the document root.
 
 `description` does double duty: it is the card's `title` tooltip in full, and the settings pane's
 `shortNote()` takes everything before the first em dash as the card's sub-label. An em dash is
-therefore optional and marks the cut point. Without one — as in graphite, contrast and rsh — the
+therefore optional and marks the cut point. Without one — as in graphite and contrast — the
 whole description becomes the sub-label, so keep it short either way. The built-ins are the voice:
 
 ```ts
 { id: 'graphite', label: 'Graphite',
   description: 'Desaturated pro-tool grays, muted accent, quieter chrome.' }
-{ id: 'instrument', label: 'Instrument',
-  description: 'Warm technical paper — drafting-table calm, one teal accent, sunken dark stage.' }
+{ id: 'mono', label: 'Mono',
+  description: 'Flat white/black — one surface color, hairline separations.' }
 ```
 
 The default's description opens with `The default — `.
 
-## 7. Worked example: the sdf theme
+## 7. Worked example: the acme theme
 
-`sdf` is the reference descendant theme — a consuming solution registering its own preset through
-this seam, in two files.
+`acme` is a descendant theme: a consuming app registering its own preset through this seam, in
+two files.
 
 ### The CSS
 
-`solutions/ontological/desktop/src-nuxt/app/assets/css/ds-tokens.css`, loaded as the last `css`
+`app/assets/css/ds-tokens.css` in the host app, loaded as the last `css`
 entry in `nuxt.config` and outside `@layer osdlc-ui-tokens`. That is the documented seam, and
-it is what lets `[data-theme='sdf']` at (0,1,0) outrank the layered `.dark` block for the values it
+it is what lets `[data-theme='acme']` at (0,1,0) outrank the layered `.dark` block for the values it
 states. Abridged, with the shape intact:
 
 ```css
 /* ── SDF, light ── literals first, then the relationships that cover the rest. */
-[data-theme='sdf'] {
+[data-theme='acme'] {
   --ds-bg-base:     #eaecf0;   /* the reflected ground                        */
   --ds-bg-surface:  #eef0f4;   /* holds its 1.034:1 step above the ground     */
   --ds-bg-elevated: #ffffff;   /* elevated / stage / control saturate at white */
@@ -406,7 +399,7 @@ states. Abridged, with the shape intact:
 }
 
 /* ── SDF, dark ── only literals. The relationships above re-resolve here. */
-.dark[data-theme='sdf'] {
+.dark[data-theme='acme'] {
   --ds-bg-base:     #0f1115;   /* shell / page background       */
   --ds-bg-surface:  #12151b;   /* sidebar, panels, rails        */
   --ds-bg-elevated: #1b1f27;   /* overlays, popovers            */
@@ -441,23 +434,23 @@ nothing.
 
 ### The registration
 
-`solutions/ontological/desktop/src-nuxt/app/plugins/appearance.client.ts`:
+`app/plugins/appearance.client.ts` in the host app:
 
 ```ts
 export default defineNuxtPlugin({
-  name: 'sdf-appearance',
+  name: 'acme-appearance',
   enforce: 'pre',
   setup() {
     const appearance = useAppearance()
 
     appearance.registerTheme({
-      id: 'sdf',
+      id: 'acme',
       label: 'SDF',
       description: 'Cool blue-grey control-plane chrome with a Tailwind-blue accent.',
     })
 
     if (appearance.theme.value === DS_APPEARANCE_DEFAULTS.theme) {
-      appearance.setTheme('sdf')
+      appearance.setTheme('acme')
     }
   },
 })
@@ -470,18 +463,18 @@ that is not configured for auto-import imports them from that package explicitly
 applied a frame late.
 
 The active-theme set is conditional. `useAppearance()` persists the user's axes, so a bare
-`setTheme('sdf')` on every boot would overwrite a deliberate choice on the next reload. Setting it
-only while the state still holds the package default makes `sdf` the host's default theme without
+`setTheme('acme')` on every boot would overwrite a deliberate choice on the next reload. Setting it
+only while the state still holds the package default makes `acme` the host's default theme without
 taking the picker away. The cost is real and accepted: a user who explicitly selects the package
-default is returned to `sdf` on the next load, because "chose the default" and "never chose" are
+default is returned to `acme` on the next load, because "chose the default" and "never chose" are
 the same persisted value.
 
-Registering the theme puts it in `useAppearance().themes`, which the settings theme picker and the
-/lab matrix both enumerate. Neither needs an edit.
+Registering the theme puts it in `useAppearance().themes`, which the settings theme picker and a
+theme matrix both enumerate. Neither needs an edit.
 
 ### Deriving the second mode
 
-Most themes start life in one colour mode. The sdf theme's header records the five rules it used to
+Most themes start life in one colour mode. The `acme` theme's header records the five rules it used to
 derive a light palette from dark seeds, and they generalise.
 
 1. **Ground: reflect.** Take `--ds-bg-base` into HSL, hold hue and saturation, and reflect lightness
@@ -489,20 +482,19 @@ derive a light palette from dark seeds, and they generalise.
    `#eaecf0`. The theme's cast survives the flip.
 2. **Surfaces: preserve the contrast RATIO, not the lightness delta.** Equal HSL steps are not
    equal perceptual steps across the range. Each surface tier keeps its WCAG ratio against the
-   ground rather than its ΔL — sdf's `--ds-bg-surface` sits 1.034:1 above the ground in dark and
+   ground rather than its ΔL — `acme`'s `--ds-bg-surface` sits 1.034:1 above the ground in dark and
    1.035:1 in light.
 3. **Where the ramp saturates, stop at or near white.** A light ground has about 1.19:1 of
    headroom above it where a dark ground has about 19:1, so the upper surface tiers converge
-   instead of stepping. Every built-in light theme does this, and how far it goes varies: Platinum
-   collapses elevated, control and stage onto `#ffffff`; Platinum II and Carbide take surface with
-   them; High contrast and Mono alias four tiers onto a white base; Graphite converges three onto
-   `#fbfbfc` and Instrument holds its warm paper stops just off white. Converge the top of the
+   instead of stepping. Every built-in light theme does this, and how far it goes varies: the default
+   collapses elevated, control and stage onto `#ffffff`; High contrast and Mono alias four tiers
+   onto a white base; Graphite converges three onto `#fbfbfc`. Converge the top of the
    ramp, and match the built-ins on how many tiers go.
 4. **State the hover washes as relationships, not literals.** An ink wash over the ground lightens
    on dark and darkens on light, so one declaration is correct in both modes.
 5. **Re-pick text; reflect the accent.** Choose text tiers on their own hue so each ratio against
-   the light ground matches its ratio against the dark ground (sdf: 13.73 → 13.81, 6.10 → 6.17).
-   A tier whose matched ratio falls under 4.5:1 is picked to clear AA instead — sdf's muted tier
+   the light ground matches its ratio against the dark ground (`acme`: 13.73 → 13.81, 6.10 → 6.17).
+   A tier whose matched ratio falls under 4.5:1 is picked to clear AA instead — `acme`'s muted tier
    matched at 3.1:1, so it was re-picked in both modes. Hold the accent's hue and saturation
    exactly and reflect its lightness (217° / 91%, 59.8% → 40.2%). That also flips the hover
    direction: a lift off the accent in dark, a deepening in light, matching every built-in light
@@ -536,73 +528,47 @@ conventional sense.
 
 A new theme that seeds its own text needs its own `[data-theme='x'][data-contrast='standard']` pin
 restating its mock values, and its AA values as its own seeds, only if its text seeds carry a hue
-the shared set would strip. Platinum II needs neither: its seeds sit on the same neutral-cool axis
-as the shared set, which measures 6.04 / 5.51 / 5.08 light and 4.96 / 4.96 / 4.61 dark on its own
-worst-case grounds. Instrument and Carbide do need them — warm paper and blue-slate. Themes with no
+the shared set would strip. The default needs neither: it IS the shared set. A theme on warm paper or blue-slate does need them. Themes with no
 text seeds of their own, Flat and Mono, need none. If your theme's text seeds carry a hue, measure
 the shared AA seeds against your grounds before deciding.
 
-For the accent: clear 4.5:1 against your own `--ds-bg-base`. The working precedent is the machined
-family, which holds its dark accents above 6.3:1 and states the measurement inline at the
-declaration:
+For the accent: clear 4.5:1 against your own `--ds-bg-base`. Hold dark accents above 6.3:1 and state
+the measurement inline at the declaration:
 
 ```css
---ds-accent: #6a9bff;   /* 6.34:1 on --ds-bg-base */  /* platinum-ii */
---ds-accent: #3fb3a4;   /* 6.51:1 on --ds-bg-base */  /* instrument  */
---ds-accent: #7c96ff;   /* 6.53:1 on --ds-bg-base */  /* carbide     */
---ds-accent: #0060f0;   /* 4.68:1 on --ds-bg-base */  /* sequoia, light */
+--ds-accent: #6a9bff;   /* 6.34:1 on --ds-bg-base */
 ```
 
 The bar binds in LIGHT mode too, and it is where a light-first mock is most likely to miss: a light
-ground gives an accent far less room than a dark one. Sequoia's source study states `#0a6cff`, which
-measures 4.00:1 on that theme's own ground; holding its hue and saturation and taking lightness from
-52% to 47.1% clears the bar and reads as the same blue. Re-tune and record the number, as the themes
-above did in the other mode.
+ground gives an accent far less room than a dark one. An accent that measures 4.00:1 on its own
+ground clears the bar by holding its hue and saturation and taking lightness from 52% to 47.1%,
+and it reads as the same blue. Re-tune and record the number.
 
 Do not hand-tune `--ds-accent-fg` or `--ds-accent-text`. Both derive.
 
 ## 9. Verification
 
-Run the suite:
+Run this package's suite:
 
 ```console
-moon run app-frame:test
+pnpm --filter @osdlc/ui run test
 ```
 
-It runs the package's `test` script, `vitest run`, in `packages/ts/app-frame`. Two files cover
-appearance: `tests/tokensCascade.test.ts` reads `tokens.css` as source text, and
-`tests/useAppearance.test.ts` exercises the pure `normalizeAppearance` / `appearanceAttributes`
-seam.
+`tests/appConfig.test.ts` and `tests/composables/useAppearance*.test.ts` cover the appearance
+seam: `normalizeAppearance`, `appearanceAttributes` and the persistence store. The default is
+expressed by absence, and every non-default built-in stamps `data-theme` with its id verbatim.
 
-What they assert:
+What the suite does not assert: nothing measures a preset against the seed set. A new theme with
+three seeds, no dark block and a failing accent passes it green. **The seed contract is
+documentation-enforced, not test-enforced.** `scripts/token-contrast-check.ts` measures contrast
+for the built-in themes in a real browser (it needs Bun and a Playwright Chromium); point it at a
+registered theme to measure that one.
 
-- The stage seam `--ds-main-bg` has exactly one theme-agnostic default, aliasing `--ds-bg-surface`.
-- Its re-points are theme-scoped and dark-only.
-- Theme presets precede the user-axis section in source, so an explicit axis choice beats a theme's
-  own intent.
-- The per-theme axis pins exist for the documented themes, sit after the shared axis blocks, and
-  each dark pin restates every property its light pin states.
-- The default is expressed by absence, and every non-default built-in stamps `data-theme` with its
-  id verbatim.
+So look at the theme. Render it in a host that extends this layer, set `data-theme` on `<html>`
+and on a subtree, and check both in light AND dark, with before and after screenshots when a
+change moves pixels.
 
-What they do not assert. The stage-seam tests are file-derived: they scan `tokens.css` for every
-`--ds-main-bg` declaration and map each to its enclosing selector, so a new theme that touches the
-seam anywhere WOULD fail them. Everything else is allowlist-derived, iterating a hard-coded id list
-(`MACHINED`, `ORIGINALS`, `NON_DEFAULT_BUILT_INS`), and nothing anywhere measures a preset against
-the seed set. A new theme with three seeds, no dark block and a failing accent passes both files
-green. **The seed contract is documentation-enforced, not test-enforced.**
-
-So look at the theme. Two surfaces render it directly:
-
-- `/lab` — the theme × density matrix. Each cell stamps its own attributes on a wrapper, and the
-  cells are built from `appearance.themes.value`, so a registered theme appears with no edit. There
-  is no dedicated task; boot a host that extends the frame and open the page, for example
-  `cd solutions/determined/products/polish && bun run dev`, then `http://localhost:15083/lab`.
-- Settings ▸ Appearance — the theme picker, whose cards are described in §5.
-
-Check both in light AND dark.
-[D-DLNG](../../../../docs/planning/decisions/D-DLNG-design-language.md) requires every
-pixel-changing PR to carry before/after screenshot pairs in both modes.
+Look at the theme in both colour modes, on real screens, before shipping it.
 
 ## 10. What static checking cannot catch
 
@@ -619,27 +585,23 @@ Look at the theme in both colour modes, on real screens, before shipping it.
 
 ## 11. Promoting a theme to the default
 
-Moving the default from one theme to another touches seven files. The steps, using Platinum II as
-the incoming default:
+Moving the default from one theme to another touches these files, using `x` as the incoming
+default:
 
 1. `tokens.css` — copy the incoming theme's 26 seeds into the bare `:root` and `.dark` blocks.
    Keep its `[data-theme='x']` and `.dark[data-theme='x']` blocks; they are the subtree opt-in
    (§5).
 2. `tokens.css` — give the outgoing default its own explicit `[data-theme='…']` block if it does
-   not have one, or the classic look is lost entirely.
+   not have one, or its look is lost entirely.
 3. `tokens.css` — move any Tier-2 exception the incoming theme carried in its own block to a
-   selector that also matches the default. Platinum II sinks the main pane in dark, so
-   `.dark[data-theme='platinum-ii'] { --ds-main-bg: var(--ds-bg-stage) }` gains a sibling
+   selector that also matches the default. A theme that sinks the main pane in dark has
+   `.dark[data-theme='x'] { --ds-main-bg: var(--ds-bg-stage) }`; it gains a sibling
    `.dark:not([data-theme]) { --ds-main-bg: var(--ds-bg-stage) }`. Use `:not([data-theme])` rather
    than a bare `.dark`, because the sunken stage is a property of this theme, not of dark mode
    (design-system.md §10).
 4. `useAppearance.ts` — point `DS_APPEARANCE_DEFAULTS.theme` at the new id, and update both
    descriptions: the new default's reads as the default, the old one stops claiming it.
-5. `app-frame/app/pages/lab.vue` — the theme axis control's `defaultValue`.
-6. `app-frame/tests/` — `tokensCascade.test.ts` and `useAppearance.test.ts` both encode which theme
-   is the default.
-7. `design-system.md` §10 — move the `*(absent)*` marker in the preset table.
-8. `app-frame/app/components/SettingsAppearanceSection.vue` — its docblock names the theme that
-   holds the default when it explains why the default needs an explicit block.
+5. The tests that encode which theme is the default.
+6. `design-system.md` §10 — move the `*(absent)*` marker in the preset table.
 
 Grep for the outgoing theme's id before you finish — its name reaches further than its value does.

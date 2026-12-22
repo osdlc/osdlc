@@ -1,7 +1,7 @@
 /**
  * @osdlc/ui — semantic token layer (`--ds-*`).
  *
- * Canonical definition per docs/design-system.md §2 (vocabulary), §4
+ * Canonical definition per docs/guide/design-system.md §2 (vocabulary), §4
  * (dark/light). Every D-component consumes these tokens exclusively —
  * never `--ui-*` directly, never raw palette hexes.
  *
@@ -12,7 +12,7 @@
  * `U*` components adopt the active theme automatically and never render off
  * Nuxt UI's default ramp. The derivation runs one way only — `--ui-* ← --ds-*`.
  *
- * Adding a token requires editing docs/design-system.md first.
+ * Adding a token requires editing docs/guide/design-system.md first.
  * OS-level overrides (windows skin) live in ./os.css — mac IS `:root`.
  *
  * ═════════════════════════════════════════════════════════════════════════
@@ -138,13 +138,12 @@
  * ─────────────────────────────────────────────────────────────────────────
  * APP-FRAME TOKEN CONTRACT
  * ─────────────────────────────────────────────────────────────────────────
- * `@osdlc/ui` is only ONE implementation of this token layer. The
- * `@sdlc/app-frame` layer names no design-system layer; the host
- * composes one in (determined does so in solutions/determined/packages/shell/nuxt.config.ts:
- * `extends: [app-frame, ui]`). The frame + its `D*` components therefore
- * depend on nothing determined-specific — only on the `--ds-*` custom
- * properties below. Any host DS layer that supplies these properties (mapped
- * against its own palette) plus the `D*` components satisfies the frame.
+ * `@osdlc/ui` is only ONE implementation of this token layer. An app frame
+ * (a shell with panes, tabs and a rail) can name no design-system layer; the
+ * host composes one in with `extends: [frame, ui]`. The frame and the `Ds*`
+ * components then depend on nothing but the `--ds-*` custom properties
+ * below. Any host layer that supplies these properties (mapped against its
+ * own palette) plus the `Ds*` components satisfies the frame.
  *
  * A host MUST define these 25 tokens (design-system.md §2a):
  *
@@ -161,10 +160,9 @@
  *
  * `--ds-warning-fill` (the warning button fill; text on it is --ds-bg-base) is
  * outside the 25: dsSemantics.ts reads it with a `--ds-status-warning` fallback.
- * `--ds-focus-ring-width` is outside the 25 too, but app-frame's focus outlines
- * (ScopeItemRail, ScopeItemPane, ShellDocumentTabs, …) read it with no
- * fallback, so a host that omits it loses those outlines. The VALUES below
- * are determined's; a host overrides values, not the token names.
+ * `--ds-focus-ring-width` is outside the 25 too, but a frame's focus outlines
+ * may read it with no fallback, so a host that omits it loses those
+ * outlines. A host overrides values, not the token names.
  *
  * ── APPEARANCE VOCABULARY (multi-vault UX) ───────────────────────────────
  * The tokens below EXTEND the 25 above. They are not part of the minimum a
@@ -263,8 +261,8 @@
  *                                     an added or removed line's tint, and
  *                                     the stronger tint on the changed words
  *                                     inside it. Every text diff reads these
- *                                     (Polish's compare, the code editor's
- *                                     codeDiffLines), so the suite has one look.
+ *                                     (a compare view, a code editor's
+ *                                     diff lines), so the suite has one look.
  *                                     Their weights,
  *                                     --ds-diff-{add,del}-{line,mark}-weight,
  *                                     are mode-dependent.
@@ -491,7 +489,7 @@
        0.75rem, and `rem` resolves against `<html>`, which nothing in this repo
        gives a font-size — so `text-xs` is 12px at the browser's 16px root and
        does NOT track `--ds-density-font` (that lands on `body` in
-       app-frame/app/assets/shell.css). Measured in the built Storybook:
+       a frame's stylesheet). Measured in a built app:
        html font-size 16px, a `text-xs` span 12px. 12px is therefore the
        look-neutral default; the `trim` value below is where the smaller
        caption lives. */
@@ -738,7 +736,7 @@
        AGAINST the page rather than sitting on it — badges, toasts, tooltips.
        Not a new idea: the NUXT UI BRIDGE below has painted exactly this
        pair since it was written (`--ui-bg-inverted` / `--ui-text-inverted`),
-       it just had no `--ds-*` name of its own, so a `D*`/pumice component
+       it just had no `--ds-*` name of its own, so a `Ds*` component
        could not consume it without reading `--ui-*` directly — the one
        thing §2 of design-system.md forbids. Same construction as
        `--ds-accent-fg`: the extreme end of the ground scale, so it inverts
@@ -809,7 +807,7 @@
        first — it seeds every wash, ring, gradient and solid selection, and
        its identity is correct as it stands, so it is deliberately NOT moved.
        But it is also painted as small TEXT (DsMenuRow selected, DsFilterChip
-       active, DsTagInput tags, the app-frame nav's active item), and at that
+       active, DsTagInput tags, an app frame's nav active item), and at that
        job it fails AA in the themes with a vivid or light accent: Graphite
        reaches only 4.02:1 on `--ds-bg-hover` and 3.68:1 on its own
        `bg-(--ds-accent)/15` wash; Flat-hi dark 3.99:1 on
@@ -947,9 +945,9 @@
     /* ── Scope-rail vocabulary — the surface the `data-rail` axis (end of
        this layer) re-points. The SCOPE PANE (the leftmost scope/vault
        column; DOM hook `[data-pane='scope']`) renders these instead of the
-       window tokens: the frame re-declares its pane contract and its
+       window tokens: an app frame re-declares its pane contract and its
        subtree's `--ds-text-*` / `--ds-border` / `--ds-bg-hover` onto this
-       group (packages/ts/app-frame/app/layouts/default.vue).
+       group.
 
        The defaults alias EXACTLY the tokens the pane consumed before the
        vocabulary existed, so the un-attributed rail (`data-rail` absent =
@@ -978,10 +976,10 @@
     --ds-scope-hover: var(--ds-bg-hover);
 
     /* ── Stage seam — the MAIN pane's ground (`[data-pane='main']`), the
-       scope-rail vocabulary's sibling for the center work area. The frame
-       consumes this for the main pane with a `--ds-bg-surface` fallback
-       (packages/ts/app-frame/app/layouts/default.vue), and the default IS
-       `--ds-bg-surface` — exactly what the frame always painted there — so
+       scope-rail vocabulary's sibling for the center work area. An app frame
+       consumes this for the main pane with a `--ds-bg-surface` fallback,
+       and the default IS `--ds-bg-surface` — exactly what a frame paints
+       there without it — so
        every theme that leaves this alone is pixel-unchanged by
        construction. A theme with a sunken work area (the machined family
        below, in dark) re-points it at its own `--ds-bg-stage` seed; cards,

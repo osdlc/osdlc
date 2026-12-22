@@ -1,16 +1,15 @@
 <script setup lang="ts">
-// `DsPropertyEditor` — a note's frontmatter as editable rows, shared by Notes
-// and Polish. Presentational: it shows rows, holds the draft of the one open
-// edit, and emits what the person asked for. The host saves. Notes writes
-// the whole block; Polish writes a batch with Undo, git and an etag.
+// `DsPropertyEditor` — a note's frontmatter as editable rows, for any note-like
+// editor. Presentational: it shows rows, holds the draft of the one open
+// edit, and emits what the person asked for. The host saves: it may write the
+// whole block, or a batch with undo.
 //
-// The look is Polish's properties header: a collapsible "Properties" bar with
+// The look is a properties header: a collapsible "Properties" bar with
 // the field count, rows split by hairlines, monospace values, row tools on
 // hover or focus, and bordered "Add property" and "Edit as text" buttons.
 // Surfaces, borders, sizes and focus rings come from the `--ds-pe-*` tokens
 // defined below; text, accent and status colours read `--ds-*` directly. A
-// host may point the `--ds-pe-*` tokens at its own, as the Polish story
-// `Polish/Note/Shared property editor` does with `--polish-*`.
+// host may point the `--ds-pe-*` tokens at its own.
 // App pieces come in through slots: `meta` (a blueprint chip, a line range),
 // `mark` or `row.label` (a "not in blueprint" label), `value`, `extra`,
 // `status`, `empty` and `footer`.
@@ -546,8 +545,8 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
 <template>
   <section
     ref="root"
-    class="dpe"
-    :class="{ 'dpe--folded': folded, 'dpe--readonly': readonly }"
+    class="ds-pe"
+    :class="{ 'ds-pe--folded': folded, 'ds-pe--readonly': readonly }"
     :aria-labelledby="`${id}-title`"
     :aria-describedby="readonly && readonlyReason ? `${id}-readonly` : undefined"
     data-property-editor
@@ -557,7 +556,7 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
     <component
       :is="collapsible ? 'button' : 'div'"
       :type="collapsible ? 'button' : undefined"
-      class="dpe-head"
+      class="ds-pe-head"
       :aria-expanded="collapsible ? !folded : undefined"
       data-property-fold
       @click="collapsible ? (folded = !folded) : undefined"
@@ -565,17 +564,17 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
       <UIcon
         v-if="collapsible"
         name="i-lucide-chevron-right"
-        class="dpe-head__chev"
-        :class="{ 'dpe-head__chev--open': !folded }"
+        class="ds-pe-head__chev"
+        :class="{ 'ds-pe-head__chev--open': !folded }"
       />
-      <span :id="`${id}-title`" class="dpe-head__title">{{ label }}</span>
-      <span v-if="folded" class="dpe-head__summary">{{ summary }}</span>
-      <span v-if="readonly" class="dpe-head__ro" data-property-readonly>
+      <span :id="`${id}-title`" class="ds-pe-head__title">{{ label }}</span>
+      <span v-if="folded" class="ds-pe-head__summary">{{ summary }}</span>
+      <span v-if="readonly" class="ds-pe-head__ro" data-property-readonly>
         <UIcon name="i-lucide-lock" aria-hidden="true" />
         Read only
       </span>
-      <span class="dpe-head__spacer" />
-      <span v-if="!folded" class="dpe-head__summary" data-property-summary>{{ summary }}</span>
+      <span class="ds-pe-head__spacer" />
+      <span v-if="!folded" class="ds-pe-head__summary" data-property-summary>{{ summary }}</span>
       <slot name="meta" />
     </component>
     <span class="sr-only" aria-live="polite">{{ status }}</span>
@@ -584,20 +583,20 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
       <p
         v-if="readonly && readonlyReason"
         :id="`${id}-readonly`"
-        class="dpe-reason"
+        class="ds-pe-reason"
         data-property-readonly-reason
       >
         {{ readonlyReason }}
       </p>
-      <div v-if="$slots.status" class="dpe-status"><slot name="status" /></div>
+      <div v-if="$slots.status" class="ds-pe-status"><slot name="status" /></div>
 
       <!-- The whole block as YAML. -->
-      <div v-if="edit?.mode === 'text'" class="dpe-textedit" data-property-text>
-        <label :for="`${id}-yaml`" class="dpe-textedit__label">Properties as YAML</label>
+      <div v-if="edit?.mode === 'text'" class="ds-pe-textedit" data-property-text>
+        <label :for="`${id}-yaml`" class="ds-pe-textedit__label">Properties as YAML</label>
         <textarea
           :id="`${id}-yaml`"
           v-model="draft as string"
-          class="dpe-field dpe-field--text"
+          class="ds-pe-field ds-pe-field--text"
           rows="8"
           spellcheck="false"
           :readonly="saving"
@@ -605,13 +604,13 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
           :aria-describedby="`${id}-yaml-hint${shown ? ` ${id}-problem` : ''}`"
           data-property-focus
         />
-        <p :id="`${id}-yaml-hint`" class="dpe-textedit__hint">
+        <p :id="`${id}-yaml-hint`" class="ds-pe-textedit__hint">
           ⌘Enter saves. Escape cancels. Leave out the --- lines.
         </p>
-        <div class="dpe-textedit__acts">
+        <div class="ds-pe-textedit__acts">
           <button
             type="button"
-            class="dpe-btn dpe-btn--primary"
+            class="ds-pe-btn ds-pe-btn--primary"
             :aria-disabled="saving ? 'true' : undefined"
             data-property-save
             @click="commit"
@@ -620,7 +619,7 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
           </button>
           <button
             type="button"
-            class="dpe-btn"
+            class="ds-pe-btn"
             :aria-disabled="saving ? 'true' : undefined"
             @click="cancel"
           >
@@ -636,10 +635,10 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
       </div>
 
       <template v-else>
-        <p v-if="rows.length === 0" class="dpe-empty">
+        <p v-if="rows.length === 0" class="ds-pe-empty">
           <slot name="empty">No properties yet.</slot>
         </p>
-        <ul v-else class="dpe-rows" :aria-label="label">
+        <ul v-else class="ds-pe-rows" :aria-label="label">
           <DsPropertyRow
             v-for="row in rows"
             :key="row.key"
@@ -679,16 +678,16 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
         <!-- Add a property: a row of its own under the others. -->
         <div
           v-if="edit?.mode === 'add'"
-          class="dpe-row dpe-row--edit dpe-row--add"
+          class="ds-pe-row ds-pe-row--edit ds-pe-row--add"
           data-property-add
         >
-          <div class="dpe-row__grid">
-            <span class="dpe-row__key">
-              <UIcon name="i-lucide-plus" class="dpe-row__icon" aria-hidden="true" />
+          <div class="ds-pe-row__grid">
+            <span class="ds-pe-row__key">
+              <UIcon name="i-lucide-plus" class="ds-pe-row__icon" aria-hidden="true" />
               <input
                 v-model="name"
                 type="text"
-                class="dpe-field"
+                class="ds-pe-field"
                 aria-label="Property name"
                 placeholder="name"
                 autocomplete="off"
@@ -698,7 +697,7 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
                 data-property-focus
               />
             </span>
-            <span class="dpe-row__val">
+            <span class="ds-pe-row__val">
               <DsPropertyInput
                 v-model="draft"
                 :kind="type === 'auto' ? 'text' : type"
@@ -709,7 +708,7 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
               <select
                 v-if="typePicker"
                 :value="type"
-                class="dpe-select"
+                class="ds-pe-select"
                 aria-label="Type"
                 :disabled="saving"
                 data-property-type
@@ -722,10 +721,10 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
                 </option>
               </select>
             </span>
-            <span class="dpe-row__mark">
+            <span class="ds-pe-row__mark">
               <button
                 type="button"
-                class="dpe-btn dpe-btn--primary"
+                class="ds-pe-btn ds-pe-btn--primary"
                 :aria-disabled="saving ? 'true' : undefined"
                 data-property-save
                 @click="commit"
@@ -734,7 +733,7 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
               </button>
               <button
                 type="button"
-                class="dpe-btn"
+                class="ds-pe-btn"
                 :aria-disabled="saving ? 'true' : undefined"
                 @click="cancel"
               >
@@ -742,35 +741,35 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
               </button>
             </span>
           </div>
-          <div v-if="addNotes.length" class="dpe-sub dpe-sub--notes" data-property-notes>
-            <p v-for="n in addNotes" :key="n" class="dpe-note">
-              <UIcon name="i-lucide-info" class="dpe-note__icon" aria-hidden="true" />
+          <div v-if="addNotes.length" class="ds-pe-sub ds-pe-sub--notes" data-property-notes>
+            <p v-for="n in addNotes" :key="n" class="ds-pe-note">
+              <UIcon name="i-lucide-info" class="ds-pe-note__icon" aria-hidden="true" />
               {{ n }}
             </p>
           </div>
           <DsPropertyProblem
             v-if="shown"
-            class="dpe-sub"
+            class="ds-pe-sub"
             :problem="shown"
             @reload="emit('reload')"
           />
         </div>
 
-        <div v-if="(editable && edit?.mode !== 'add') || $slots.footer" class="dpe-acts">
+        <div v-if="(editable && edit?.mode !== 'add') || $slots.footer" class="ds-pe-acts">
           <template v-if="editable && edit?.mode !== 'add'">
             <button
               type="button"
-              class="dpe-btn"
+              class="ds-pe-btn"
               data-property-add-open
               @click="open({ mode: 'add' })"
             >
-              <UIcon name="i-lucide-plus" class="dpe-btn__icon" />
+              <UIcon name="i-lucide-plus" class="ds-pe-btn__icon" />
               Add property
             </button>
             <button
               v-if="text !== undefined"
               type="button"
-              class="dpe-btn"
+              class="ds-pe-btn"
               data-property-text-open
               @click="open({ mode: 'text' })"
             >
@@ -786,13 +785,13 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
 
 <style>
 /*
- * The `--ds-pe-*` colour defaults use the same `color-mix()` values as Polish's
- * theme, so the editor's colours match Polish out of the box. The defaults sit
+ * The `--ds-pe-*` colour defaults use `color-mix()` values over the host's tokens,
+ * so the editor's colours follow the theme out of the box. The defaults sit
  * under `:where()`, so a host's own selector or an inline style on the editor
  * wins. Classes are prefixed
- * `dpe` and shared by `DsPropertyRow`, `DsPropertyInput` and `DsPropertyProblem`.
+ * `ds-pe` and shared by `DsPropertyRow`, `DsPropertyInput` and `DsPropertyProblem`.
  */
-:where(.dpe) {
+:where(.ds-pe) {
   --ds-pe-text-body: 13px;
   --ds-pe-text: 12px;
   --ds-pe-text-small: 11px;
@@ -813,8 +812,8 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
   --ds-pe-button-border: color-mix(in srgb, var(--ds-text-primary) 14%, transparent);
   --ds-pe-button-shadow: var(--ds-shadow-control);
 }
-.dpe {
-  container: dpe / inline-size;
+.ds-pe {
+  container: ds-pe / inline-size;
   border-radius: var(--ds-pe-radius-group);
   background: var(--ds-pe-bg);
   box-shadow: 0 0 0 0.5px var(--ds-pe-border);
@@ -823,7 +822,7 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
   font-size: var(--ds-pe-text-body);
   transition: background-color 160ms ease-out;
 }
-:where(.dark) :where(.dpe) {
+:where(.dark) :where(.ds-pe) {
   --ds-pe-bg: color-mix(
     in srgb,
     var(--ds-text-primary) 3%,
@@ -837,13 +836,13 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
   /* Lighter than light's 12%: the muted and error inks on the wash keep 4.5:1. */
   --ds-pe-select: color-mix(in srgb, var(--ds-accent) 7%, transparent);
 }
-.dpe--folded {
+.ds-pe--folded {
   background: transparent;
   box-shadow: none;
 }
 
 /* Header. */
-.dpe-head {
+.ds-pe-head {
   display: flex;
   width: 100%;
   min-width: 0;
@@ -857,42 +856,42 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
   text-align: left;
   cursor: default;
 }
-button.dpe-head:hover {
+button.ds-pe-head:hover {
   background: var(--ds-pe-hover);
 }
-.dpe-head:focus-visible {
+.ds-pe-head:focus-visible {
   outline: none;
   box-shadow: var(--ds-pe-focus-ring-inset);
 }
-.dpe--folded .dpe-head {
+.ds-pe--folded .ds-pe-head {
   border-radius: 0;
   box-shadow: inset 0 -0.5px 0 var(--ds-pe-rule);
 }
-.dpe-head__chev {
+.ds-pe-head__chev {
   width: 12px;
   height: 12px;
   flex: 0 0 auto;
   color: var(--ds-text-muted);
   transition: transform 160ms ease-out;
 }
-.dpe-head__chev--open {
+.ds-pe-head__chev--open {
   transform: rotate(90deg);
 }
-.dpe-head__title {
+.ds-pe-head__title {
   color: var(--ds-text-primary);
   font-weight: var(--ds-pe-weight-strong);
 }
-.dpe-head__summary {
+.ds-pe-head__summary {
   overflow: hidden;
   color: var(--ds-text-muted);
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dpe-head__spacer {
+.ds-pe-head__spacer {
   flex: 1 1 auto;
 }
-.dpe-head__ro {
+.ds-pe-head__ro {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -901,12 +900,12 @@ button.dpe-head:hover {
   font-size: var(--ds-pe-text-small);
   font-weight: 500;
 }
-.dpe-head__ro .iconify {
+.ds-pe-head__ro .iconify {
   width: 11px;
   height: 11px;
 }
 /* For a host's `meta` slot: a chip (a blueprint) and dim text (a line range). */
-.dpe-chip {
+.ds-pe-chip {
   flex: 0 0 auto;
   padding: 0 7px;
   border-radius: var(--ds-radius-pill);
@@ -915,38 +914,38 @@ button.dpe-head:hover {
   font-size: var(--ds-pe-text-small);
   line-height: 18px;
 }
-.dpe-dim {
+.ds-pe-dim {
   flex: 0 0 auto;
   color: var(--ds-text-dim);
   font-size: var(--ds-pe-text-small);
   font-variant-numeric: tabular-nums;
 }
-.dpe-reason,
-.dpe-status,
-.dpe-empty {
+.ds-pe-reason,
+.ds-pe-status,
+.ds-pe-empty {
   margin: 0;
   padding: 0 12px 6px 30px;
   color: var(--ds-text-secondary);
   font-size: var(--ds-pe-text-small);
 }
-.dpe-empty {
+.ds-pe-empty {
   padding-bottom: 8px;
   color: var(--ds-text-muted);
   font-size: var(--ds-pe-text);
 }
 
 /* Rows. */
-.dpe-rows {
+.ds-pe-rows {
   display: flex;
   flex-direction: column;
   margin: 0;
   padding: 0 0 6px;
   list-style: none;
 }
-.dpe-row + .dpe-row {
+.ds-pe-row + .ds-pe-row {
   box-shadow: inset 0 0.5px 0 var(--ds-pe-rule);
 }
-.dpe-row__grid {
+.ds-pe-row__grid {
   display: grid;
   min-height: 28px;
   grid-template-columns: 132px minmax(0, 1fr) auto;
@@ -954,17 +953,17 @@ button.dpe-head:hover {
   gap: 10px;
   padding: 0 12px 0 10px;
 }
-.dpe-row:not(.dpe-row--edit, .dpe-row--locked):hover {
+.ds-pe-row:not(.ds-pe-row--edit, .ds-pe-row--locked):hover {
   background: var(--ds-pe-hover);
 }
-.dpe-row--edit {
+.ds-pe-row--edit {
   background: var(--ds-pe-select);
 }
-.dpe-row--edit > .dpe-row__grid {
+.ds-pe-row--edit > .ds-pe-row__grid {
   min-height: 34px;
   padding-block: 3px;
 }
-.dpe-row__key {
+.ds-pe-row__key {
   display: inline-flex;
   min-width: 0;
   align-items: center;
@@ -973,32 +972,32 @@ button.dpe-head:hover {
   color: var(--ds-text-secondary);
   white-space: nowrap;
 }
-.dpe-row__name {
+.ds-pe-row__name {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.dpe-row__icon {
+.ds-pe-row__icon {
   width: 13px;
   height: 13px;
   flex: 0 0 auto;
   color: var(--ds-text-muted);
 }
-.dpe-row__lock {
+.ds-pe-row__lock {
   display: inline-flex;
   flex: 0 0 auto;
   color: var(--ds-text-muted);
 }
-.dpe-row__lock .iconify {
+.ds-pe-row__lock .iconify {
   width: 11px;
   height: 11px;
 }
-.dpe-row__val {
+.ds-pe-row__val {
   display: flex;
   min-width: 0;
   align-items: center;
   gap: 8px;
 }
-.dpe-row__value {
+.ds-pe-row__value {
   display: flex;
   min-width: 0;
   align-items: center;
@@ -1006,7 +1005,7 @@ button.dpe-head:hover {
   overflow: hidden;
   white-space: nowrap;
 }
-.dpe-mono {
+.ds-pe-mono {
   overflow: hidden;
   font-family: var(--ds-font-mono);
   font-size: var(--ds-pe-text);
@@ -1014,54 +1013,54 @@ button.dpe-head:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dpe-ghost {
+.ds-pe-ghost {
   color: var(--ds-text-dim);
   font-size: var(--ds-pe-text);
   font-style: italic;
 }
-.dpe-row--missing .dpe-row__key {
+.ds-pe-row--missing .ds-pe-row__key {
   color: var(--ds-text-muted);
 }
-.dpe-row--missing:not(.dpe-row--edit) .dpe-row__val {
+.ds-pe-row--missing:not(.ds-pe-row--edit) .ds-pe-row__val {
   align-self: stretch;
   margin: 4px 0;
   padding: 0 8px;
   border: 0.5px dashed color-mix(in srgb, var(--ds-text-primary) 22%, transparent);
   border-radius: var(--ds-pe-radius-control);
 }
-.dpe-row__kind,
-.dpe-row__was,
-.dpe-row__label {
+.ds-pe-row__kind,
+.ds-pe-row__was,
+.ds-pe-row__label {
   flex: 0 0 auto;
   color: var(--ds-text-muted);
   font-size: var(--ds-pe-text-small);
   white-space: nowrap;
 }
-.dpe-row__label {
+.ds-pe-row__label {
   color: var(--ds-text-dim);
 }
-.dpe-row__ask {
+.ds-pe-row__ask {
   color: var(--ds-text-primary);
 }
-.dpe-row__mark {
+.ds-pe-row__mark {
   display: inline-flex;
   min-width: 10px;
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
 }
-.dpe-row__tools {
+.ds-pe-row__tools {
   display: inline-flex;
   gap: 1px;
   opacity: 0;
   transition: opacity 120ms ease-out;
 }
-.dpe-row:hover .dpe-row__tools,
-.dpe-row:focus-within .dpe-row__tools {
+.ds-pe-row:hover .ds-pe-row__tools,
+.ds-pe-row:focus-within .ds-pe-row__tools {
   opacity: 1;
 }
 /* 24px: the least target size of WCAG 2.5.8. */
-.dpe-tool {
+.ds-pe-tool {
   display: inline-flex;
   width: 24px;
   height: 24px;
@@ -1070,39 +1069,39 @@ button.dpe-head:hover {
   border-radius: var(--ds-pe-radius-control);
   color: var(--ds-text-muted);
 }
-.dpe-tool:hover {
+.ds-pe-tool:hover {
   background: var(--ds-pe-hover);
   color: var(--ds-text-primary);
 }
-.dpe-tool:focus-visible {
+.ds-pe-tool:focus-visible {
   outline: none;
   box-shadow: var(--ds-pe-focus-ring);
 }
-.dpe-tool .iconify {
+.ds-pe-tool .iconify {
   width: 13px;
   height: 13px;
 }
-.dpe-sub {
+.ds-pe-sub {
   margin: 0;
   padding: 0 12px 8px 30px;
   font-size: var(--ds-pe-text-small);
 }
-.dpe-sub--hint {
+.ds-pe-sub--hint {
   color: var(--ds-text-muted);
 }
-.dpe-sub--notes {
+.ds-pe-sub--notes {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
-.dpe-note {
+.ds-pe-note {
   display: flex;
   align-items: center;
   gap: 6px;
   margin: 0;
   color: var(--ds-text-secondary);
 }
-.dpe-note__icon {
+.ds-pe-note__icon {
   width: 12px;
   height: 12px;
   flex: 0 0 auto;
@@ -1110,13 +1109,13 @@ button.dpe-head:hover {
 }
 
 /* Fields. */
-.dpe-input {
+.ds-pe-input {
   display: flex;
   min-width: 0;
   flex: 1 1 auto;
   flex-direction: column;
 }
-.dpe-field {
+.ds-pe-field {
   width: 100%;
   min-width: 0;
   height: 24px;
@@ -1129,24 +1128,24 @@ button.dpe-head:hover {
   font-family: var(--ds-font-mono);
   font-size: var(--ds-pe-text);
 }
-.dpe-field:focus-visible,
-.dpe-select:focus-visible {
+.ds-pe-field:focus-visible,
+.ds-pe-select:focus-visible {
   outline: none;
   box-shadow: var(--ds-pe-focus-ring);
 }
-.dpe-field--num {
+.ds-pe-field--num {
   width: 9em;
 }
-.dpe-field--date {
+.ds-pe-field--date {
   width: 11em;
 }
-.dpe-field--text {
+.ds-pe-field--text {
   height: auto;
   min-height: 120px;
   padding: 8px 10px;
   resize: vertical;
 }
-.dpe-select {
+.ds-pe-select {
   flex: 0 0 auto;
   height: var(--ds-pe-control-h);
   padding: 0 4px 0 6px;
@@ -1157,19 +1156,19 @@ button.dpe-head:hover {
   color: var(--ds-text-primary);
   font-size: var(--ds-pe-text-small);
 }
-.dpe-switch {
+.ds-pe-switch {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-.dpe-switch__text {
+.ds-pe-switch__text {
   color: var(--ds-text-secondary);
   font-family: var(--ds-font-mono);
   font-size: var(--ds-pe-text);
 }
 
 /* Buttons. */
-.dpe-btn {
+.ds-pe-btn {
   display: inline-flex;
   height: var(--ds-pe-control-h);
   flex: 0 0 auto;
@@ -1187,38 +1186,38 @@ button.dpe-head:hover {
   white-space: nowrap;
   cursor: default;
 }
-.dpe-btn:focus-visible {
+.ds-pe-btn:focus-visible {
   outline: none;
   box-shadow: var(--ds-pe-focus-ring);
 }
-.dpe-btn--primary {
+.ds-pe-btn--primary {
   border-color: transparent;
   background: var(--ds-accent);
   color: var(--ds-accent-fg);
   font-weight: 500;
 }
-.dpe-btn--primary:hover {
+.ds-pe-btn--primary:hover {
   background: var(--ds-accent-hover);
 }
 /* Solid, as a danger action is everywhere else: the error ink on a raised button misses
    4.5:1 in dark. */
-.dpe-btn--danger {
+.ds-pe-btn--danger {
   border-color: transparent;
   background: var(--ds-status-error);
   color: var(--ds-status-error-fg);
   font-weight: 500;
 }
-.dpe-btn--danger:hover {
+.ds-pe-btn--danger:hover {
   background: var(--ds-status-error-hover);
 }
-.dpe-btn[aria-disabled='true'] {
+.ds-pe-btn[aria-disabled='true'] {
   opacity: 0.5;
 }
-.dpe-btn__icon {
+.ds-pe-btn__icon {
   width: 12px;
   height: 12px;
 }
-.dpe-acts {
+.ds-pe-acts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1227,29 +1226,29 @@ button.dpe-head:hover {
 }
 
 /* Edit as text. */
-.dpe-textedit {
+.ds-pe-textedit {
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 8px 12px 10px 30px;
   background: var(--ds-pe-select);
 }
-.dpe-textedit__label,
-.dpe-textedit__hint {
+.ds-pe-textedit__label,
+.ds-pe-textedit__hint {
   margin: 0;
   color: var(--ds-text-secondary);
   font-size: var(--ds-pe-text-small);
 }
-.dpe-textedit__hint {
+.ds-pe-textedit__hint {
   color: var(--ds-text-muted);
 }
-.dpe-textedit__acts {
+.ds-pe-textedit__acts {
   display: flex;
   gap: 6px;
 }
 
 /* A save's problem. */
-.dpe-problem {
+.ds-pe-problem {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1258,27 +1257,27 @@ button.dpe-head:hover {
   color: var(--ds-text-secondary);
   font-size: var(--ds-pe-text);
 }
-.dpe-problem--error {
+.ds-pe-problem--error {
   color: var(--ds-status-error-ink);
 }
-.dpe-problem__icon {
+.ds-pe-problem__icon {
   width: 13px;
   height: 13px;
   flex: 0 0 auto;
 }
-.dpe-problem--conflict .dpe-problem__icon {
+.ds-pe-problem--conflict .ds-pe-problem__icon {
   color: var(--ds-status-warning-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dpe,
-  .dpe-head__chev,
-  .dpe-row__tools {
+  .ds-pe,
+  .ds-pe-head__chev,
+  .ds-pe-row__tools {
     transition: none;
   }
 }
-@container dpe (max-width: 560px) {
-  .dpe-row__grid {
+@container ds-pe (max-width: 560px) {
+  .ds-pe-row__grid {
     grid-template-columns: 104px minmax(0, 1fr) auto;
   }
 }

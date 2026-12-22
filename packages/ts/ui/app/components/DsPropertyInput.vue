@@ -3,7 +3,7 @@
 // number and date are compact monospace fields, a checkbox is a switch, a
 // date and time is `DsDateTimeInput`, a list is `DsTagInput` pills, and YAML is
 // a monospace text area. Used inside `DsPropertyEditor` only; its styles
-// (`.dpe-field`) live there.
+// (`.ds-pe-field`) live there.
 //
 // The model is the draft, not the stored value: number text stays text until
 // a save parses it, and a date and time is the ISO instant `DsDateTimeInput`
@@ -82,12 +82,12 @@ const field = computed(() => ({
 </script>
 
 <template>
-  <div class="dpe-input" data-property-input :data-kind="kind">
+  <div class="ds-pe-input" data-property-input :data-kind="kind">
     <input
       v-if="kind === 'text'"
       v-model="text"
       type="text"
-      class="dpe-field"
+      class="ds-pe-field"
       v-bind="field"
       @change="emit('commit')"
     />
@@ -96,7 +96,7 @@ const field = computed(() => ({
       v-model="text"
       type="text"
       inputmode="decimal"
-      class="dpe-field dpe-field--num"
+      class="ds-pe-field ds-pe-field--num"
       v-bind="field"
       @change="emit('commit')"
     />
@@ -104,11 +104,11 @@ const field = computed(() => ({
       v-else-if="kind === 'date'"
       v-model="text"
       type="date"
-      class="dpe-field dpe-field--date"
+      class="ds-pe-field ds-pe-field--date"
       v-bind="field"
       @change="emit('commit')"
     />
-    <span v-else-if="kind === 'checkbox'" class="dpe-switch">
+    <span v-else-if="kind === 'checkbox'" class="ds-pe-switch">
       <USwitch
         v-model="checked"
         size="xs"
@@ -116,7 +116,7 @@ const field = computed(() => ({
         :disabled="readonly"
         data-property-focus
       />
-      <span class="dpe-switch__text">{{ checked ? 'Yes' : 'No' }}</span>
+      <span class="ds-pe-switch__text">{{ checked ? 'Yes' : 'No' }}</span>
     </span>
     <DsDateTimeInput
       v-else-if="kind === 'datetime'"
@@ -136,6 +136,6 @@ const field = computed(() => ({
       :disabled="readonly"
       data-property-focus
     />
-    <textarea v-else v-model="text" class="dpe-field dpe-field--text" rows="5" v-bind="field" />
+    <textarea v-else v-model="text" class="ds-pe-field ds-pe-field--text" rows="5" v-bind="field" />
   </div>
 </template>

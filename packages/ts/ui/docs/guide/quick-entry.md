@@ -1,12 +1,10 @@
 # Quick entry — the capture primitives
 
 Five components and three helpers for forms people fill in many times a day:
-a training log, a food diary, a blood-pressure reading. They come from
-[D-0034](../../../../solutions/determined/docs/decisions/D-0034-quick-entry-is-context-derived-defaults.md),
-which sets the goal: the common case takes one keystroke, nothing needs the
+a training log, a food diary, a blood-pressure reading. Their goal: the common case takes one keystroke, nothing needs the
 mouse, and every list narrows as you type.
 
-They are shared UI, not fitness UI. Any form can use them.
+They are shared UI, not domain UI. Any form can use them.
 
 | Component | Use it for |
 |---|---|
@@ -24,7 +22,7 @@ control its accessible name through the `label` prop.
 
 The rules the components enforce live in three plain functions under
 `app/utils/`, so a page that needs one without a component gets the same
-answer. They are auto-imported through the shell > app-frame > ui chain.
+answer. They are auto-imported into every app that extends this layer.
 
 ## The keyboard contract
 
@@ -72,7 +70,7 @@ secondary text (muscle group, brand, unit) and optional history.
   owns error reporting.
 
 **Ranking is three bands** — the rule in `rankQuickPick`. The server's history
-searches lead with the same recent → frequent order (D-0034 §4):
+searches lead with the same recent → frequent order:
 
 1. Rows used before, most recent first.
 2. Rows with a use count but no recorded last use, most used first.

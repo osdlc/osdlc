@@ -3,7 +3,7 @@
  * a switcher binds `keydown` on an autofocused text field, and both of these
  * are about NOT taking a keystroke that belongs to the field.
  *
- * Layer utils are auto-imported through the shell > app-frame > ui chain, so
+ * Layer utils are auto-imported into every app that extends this layer, so
  * these names are unprefixed. Chord parsing and matching live in the sibling
  * `./chords.ts`.
  */

@@ -6,8 +6,7 @@
  * stands alone, pass `aria-label` at the call site for accessible meaning.
  *
  * Do NOT use this for status communication in body content — reach for
- * `DsBadge` there. This is the compact 6–10px dot idiom only (zoo StatusBar /
- * instance-list idiom).
+ * `DsBadge` there. This is the compact 6–10px dot idiom only (a status bar or an instance list).
  *
  * Consumes: `--ds-status-*` / `--ds-text-muted` tokens (design-system.md §2).
  */

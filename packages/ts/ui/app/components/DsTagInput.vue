@@ -1,7 +1,6 @@
 <script setup lang="ts">
 // `DsTagInput` — a free-text tag editor: type + Enter/comma to add, click
 // or Backspace-on-empty to remove, with an optional suggestion dropdown.
-// Ported from the pumice/agentpants `TagInput` idiom onto `--ds-*` tokens.
 // Use for freeform label/tag entry. Do NOT use for a fixed choice set —
 // reach for a `USelectMenu`/checkbox group instead.
 // Consumes: focusRing, focusRingCompact, isImeKeydown, `--ds-*` tokens.

@@ -6,11 +6,8 @@ union's branch is read from the value, not by checking the value against a schem
 its own fields in place of the generated ones.
 
 The component is `DsSchemaForm`, auto-imported in an app that extends the layer. Its types and the
-pointer helpers come from `@osdlc/ui/headless` ("Public surface" below); the test helper from
-`@osdlc/ui/testing/schema-form`.
-
-Every story of the form, in light and dark, is in the
-[screenshot gallery](screenshots/schema-form/index.html).
+pointer helpers come from `@osdlc/ui/src/index.ts` ("Public surface" below); the test helper from
+`@osdlc/ui/src/testing/schemaFormRoundTrip.ts`.
 
 ## Mounting it
 
@@ -111,7 +108,7 @@ focus the button pressed, as in Safari, a press in the node holds the wait until
 the click on the leaf's "Remove" lands.
 
 ```ts
-import type { DsSchemaField } from '@osdlc/ui/headless'
+import type { DsSchemaField } from '@osdlc/ui/src/index.ts'
 
 export const FIELDS: DsSchemaField[] = [
   {
@@ -131,7 +128,7 @@ The component takes `DsSchemaFieldProps` and emits `DsSchemaFieldEmits`, declare
 
 ```vue
 <script setup lang="ts">
-import type { DsSchemaFieldEmits, DsSchemaFieldProps } from '@osdlc/ui/headless'
+import type { DsSchemaFieldEmits, DsSchemaFieldProps } from '@osdlc/ui/src/index.ts'
 
 const props = defineProps<DsSchemaFieldProps>()
 const emit = defineEmits<DsSchemaFieldEmits<string>>()
@@ -172,7 +169,7 @@ import {
   useSchemaHostField,
   type DsSchemaFieldEmits,
   type DsSchemaFieldProps,
-} from '@osdlc/ui/headless'
+} from '@osdlc/ui/src/index.ts'
 import { ref } from 'vue'
 
 const props = defineProps<DsSchemaFieldProps>()
@@ -228,7 +225,7 @@ Tests, `at` and a host's own checks find the form's parts by these.
 
 ## Public surface
 
-`@osdlc/ui/headless` exports these names of the form, and no other. Each works without Nuxt;
+`@osdlc/ui/src/index.ts` exports these names of the form, and no other. Each works without Nuxt;
 `useSchemaHostField` needs Vue.
 
 - `DS_SCHEMA_FORM` and `DsSchemaFormContext`: the context the form provides to every node under it.
@@ -257,17 +254,17 @@ definition): neither the package's `exports` nor Nuxt's auto-imports reach it. T
 `app/utils/schemaForm.ts` the package's `exports` do not reach either, but Nuxt auto-imports them
 into an app that extends the layer, as it does every util at the top of `app/utils/`; use only the
 names above.
-`jsonDraft`'s half-typed JSON rule is exported by `@osdlc/ui/headless` too.
+`jsonDraft`'s half-typed JSON rule is exported by `@osdlc/ui/src/index.ts` too.
 
-## Testing: `@osdlc/ui/testing/schema-form`
+## Testing: `@osdlc/ui/src/testing/schemaFormRoundTrip.ts`
 
 `schemaFormRoundTrip(schema, document, { fields, components })` mounts the form on one document in
 the test's DOM, drives it as a person does, and reports. It asserts nothing and imports no test
-runner, so it runs under vitest and `bun test`. `components` are the host's own, registered over
+runner, so it runs under any test runner. `components` are the host's own, registered over
 `FORM_STUBS`, the stand-ins for the Nuxt UI controls the form renders, which the entry exports too.
 
 ```ts
-import { FORM_STUBS, schemaFormRoundTrip } from '@osdlc/ui/testing/schema-form'
+import { FORM_STUBS, schemaFormRoundTrip } from '@osdlc/ui/src/testing/schemaFormRoundTrip'
 
 const trip = await schemaFormRoundTrip(SCHEMA, document, { fields: FIELDS, components })
 expect(trip.unchanged).toBe(true)

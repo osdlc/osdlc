@@ -9,3 +9,4 @@ components.d.ts
 # Test coverage (`pnpm run coverage`).
 coverage/
 test-results/
+dist/

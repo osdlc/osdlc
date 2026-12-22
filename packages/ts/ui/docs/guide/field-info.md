@@ -29,8 +29,7 @@ Top to bottom:
    - the `note` line, if given — for a field that is local configuration
      rather than shared/published data;
    - a "Learn more" link to `docHref`, if given — a plain `NuxtLink`, not
-     a `ShellHelpButton` import (this package does not depend on
-     `@sdlc/app-frame`). Clicking it closes the popover.
+     a help-button component import (this package does not depend on an app frame). Clicking it closes the popover.
 4. **The control**, full width, from the default slot.
 5. **Description**, `text-(--ds-text-secondary)`, `text-xs`, always visible
    (not gated behind the popover) — the ApFieldRow field this was promoted

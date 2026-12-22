@@ -1,6 +1,5 @@
 <script setup lang="ts">
-// `DsFilterChip` — a toggleable filter/selection pill (pumice `FilterChip`
-// idiom). Caller owns the `selected` set and toggles it on `@click`; this
+// `DsFilterChip` — a toggleable filter/selection pill. Caller owns the `selected` set and toggles it on `@click`; this
 // component only renders the on/off visual. Do NOT use for destructive or
 // navigational actions — reach for `DsButton` (intent-driven) instead; a
 // filter chip's only "intent" is selected vs. unselected.

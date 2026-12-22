@@ -1,6 +1,6 @@
 /**
  * useDsOs — OS adaptation for @osdlc/ui apps
- * (docs/design-system.md §3).
+ * (docs/guide/design-system.md §3).
  *
  * Detects the host platform from `navigator` and stamps
  * `html[data-os="mac" | "windows" | "linux"]`. app/assets/css/os.css keys
@@ -96,7 +96,7 @@ export function useDsOs() {
   // browser wins.
   //
   // Installed once per app, in a detached scope. `useDsOs()` is called as a
-  // plain accessor — app-frame's `useKeybindings` reads `os` inside a global
+  // plain accessor — a keybinding dispatcher reads `os` inside a global
   // keydown handler — and a `watch()` created outside a component's setup has
   // no owning scope to release it, so a per-call watcher would accumulate one
   // live effect per keystroke. Detached so the stamping outlives whichever component

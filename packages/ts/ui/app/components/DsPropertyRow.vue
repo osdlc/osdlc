@@ -4,7 +4,7 @@
 // tools (edit, rename, delete), which show on hover or focus. It renders the
 // row's view or its open edit (a value, a rename, a delete to confirm). The
 // editor owns the drafts and the save; this row lays them out and reports
-// intent. Styles (`.dpe-*`) live in `DsPropertyEditor`.
+// intent. Styles (`.ds-pe-*`) live in `DsPropertyEditor`.
 //
 // Values read in monospace. A locked row, or any row of a read-only editor,
 // has no tools and no widgets: its value is text, a checkbox reads Yes or No.
@@ -144,22 +144,22 @@ function openValue() {
 
 <template>
   <li
-    class="dpe-row"
+    class="ds-pe-row"
     :class="{
-      'dpe-row--edit': !!mode,
-      'dpe-row--missing': row.missing,
-      'dpe-row--locked': locked,
+      'ds-pe-row--edit': !!mode,
+      'ds-pe-row--missing': row.missing,
+      'ds-pe-row--locked': locked,
     }"
     :data-property-key="row.key"
     :data-property-mode="mode ?? undefined"
     :aria-label="row.key"
   >
-    <div class="dpe-row__grid">
+    <div class="ds-pe-row__grid">
       <!-- Key, with the kind as an icon and a label, never colour alone. -->
-      <span class="dpe-row__key">
+      <span class="ds-pe-row__key">
         <UIcon
           :name="PROPERTY_KIND_ICON[kind]"
-          class="dpe-row__icon"
+          class="ds-pe-row__icon"
           :aria-label="kindLabel"
           role="img"
         />
@@ -167,7 +167,7 @@ function openValue() {
           v-if="mode === 'rename'"
           v-model="name"
           type="text"
-          class="dpe-field"
+          class="ds-pe-field"
           :aria-label="`New name for ${row.key}`"
           :aria-invalid="problem?.kind === 'error' ? 'true' : undefined"
           :aria-describedby="describedBy"
@@ -176,15 +176,15 @@ function openValue() {
           spellcheck="false"
           data-property-focus
         />
-        <span v-else class="dpe-row__name" :title="row.key">{{ row.key }}</span>
-        <span v-if="rowLocked" class="dpe-row__lock" :title="lockReason" data-property-locked>
+        <span v-else class="ds-pe-row__name" :title="row.key">{{ row.key }}</span>
+        <span v-if="rowLocked" class="ds-pe-row__lock" :title="lockReason" data-property-locked>
           <UIcon name="i-lucide-lock" aria-hidden="true" />
           <span class="sr-only">Locked. {{ lockReason }}</span>
         </span>
       </span>
 
       <!-- Value. -->
-      <span class="dpe-row__val" @dblclick="openValue">
+      <span class="ds-pe-row__val" @dblclick="openValue">
         <template v-if="mode === 'value' || (atRest && !locked && !mode)">
           <DsPropertyInput
             v-model="draft"
@@ -200,7 +200,7 @@ function openValue() {
           <select
             v-if="mode === 'value' && types.length"
             v-model="type"
-            class="dpe-select"
+            class="ds-pe-select"
             :aria-label="`Type of ${row.key}`"
             :aria-describedby="describedBy"
             :disabled="busy"
@@ -208,34 +208,34 @@ function openValue() {
           >
             <option v-for="t in types" :key="t.value" :value="t.value">{{ t.label }}</option>
           </select>
-          <span v-else-if="mode === 'value'" class="dpe-row__kind" data-property-kind>
+          <span v-else-if="mode === 'value'" class="ds-pe-row__kind" data-property-kind>
             {{ kindLabel }}
           </span>
         </template>
-        <span v-else-if="mode === 'rename'" class="dpe-row__was">was {{ row.key }}</span>
-        <span v-else-if="mode === 'delete'" class="dpe-row__ask">{{ `Delete ${row.key}?` }}</span>
+        <span v-else-if="mode === 'rename'" class="ds-pe-row__was">was {{ row.key }}</span>
+        <span v-else-if="mode === 'delete'" class="ds-pe-row__ask">{{ `Delete ${row.key}?` }}</span>
         <span
           v-else
-          class="dpe-row__value"
+          class="ds-pe-row__value"
           :title="rowLocked ? lockReason : undefined"
           data-property-value
         >
           <slot name="value" :row="row" :kind="kind">
-            <span v-if="row.missing" class="dpe-ghost">Not set</span>
-            <span v-else-if="empty" class="dpe-ghost">Empty</span>
-            <span v-else class="dpe-mono">{{ shown }}</span>
+            <span v-if="row.missing" class="ds-pe-ghost">Not set</span>
+            <span v-else-if="empty" class="ds-pe-ghost">Empty</span>
+            <span v-else class="ds-pe-mono">{{ shown }}</span>
           </slot>
         </span>
         <slot name="extra" :row="row" />
       </span>
 
       <!-- Mark: the host's label, then the row's tools or its open edit's buttons. -->
-      <span class="dpe-row__mark">
+      <span class="ds-pe-row__mark">
         <template v-if="mode">
           <button
             type="button"
-            class="dpe-btn"
-            :class="mode === 'delete' ? 'dpe-btn--danger' : 'dpe-btn--primary'"
+            class="ds-pe-btn"
+            :class="mode === 'delete' ? 'ds-pe-btn--danger' : 'ds-pe-btn--primary'"
             :aria-disabled="busy ? 'true' : undefined"
             :data-property-focus="mode === 'delete' ? '' : undefined"
             data-property-save
@@ -245,7 +245,7 @@ function openValue() {
           </button>
           <button
             type="button"
-            class="dpe-btn"
+            class="ds-pe-btn"
             :aria-disabled="busy ? 'true' : undefined"
             data-property-cancel
             @click="act(() => emit('cancel'))"
@@ -255,12 +255,12 @@ function openValue() {
         </template>
         <template v-else>
           <slot name="mark" :row="row">
-            <span v-if="row.label" class="dpe-row__label">{{ row.label }}</span>
+            <span v-if="row.label" class="ds-pe-row__label">{{ row.label }}</span>
           </slot>
-          <span v-if="!locked" class="dpe-row__tools">
+          <span v-if="!locked" class="ds-pe-row__tools">
             <button
               type="button"
-              class="dpe-tool"
+              class="ds-pe-tool"
               :aria-label="`Edit ${row.key}`"
               :title="kind === 'yaml' ? 'Edit as YAML' : 'Edit value'"
               data-property-edit
@@ -271,7 +271,7 @@ function openValue() {
             <template v-if="!row.missing">
               <button
                 type="button"
-                class="dpe-tool"
+                class="ds-pe-tool"
                 :aria-label="`Rename ${row.key}`"
                 title="Rename"
                 data-property-rename
@@ -281,7 +281,7 @@ function openValue() {
               </button>
               <button
                 type="button"
-                class="dpe-tool"
+                class="ds-pe-tool"
                 :aria-label="`Delete ${row.key}`"
                 title="Delete"
                 data-property-delete
@@ -295,10 +295,10 @@ function openValue() {
       </span>
     </div>
 
-    <p v-if="row.hint" :id="`${id}-hint`" class="dpe-sub dpe-sub--hint">{{ row.hint }}</p>
-    <div v-if="notes.length" :id="`${id}-notes`" class="dpe-sub dpe-sub--notes" data-property-notes>
-      <p v-for="n in notes" :key="n" class="dpe-note">
-        <UIcon name="i-lucide-info" class="dpe-note__icon" aria-hidden="true" />
+    <p v-if="row.hint" :id="`${id}-hint`" class="ds-pe-sub ds-pe-sub--hint">{{ row.hint }}</p>
+    <div v-if="notes.length" :id="`${id}-notes`" class="ds-pe-sub ds-pe-sub--notes" data-property-notes>
+      <p v-for="n in notes" :key="n" class="ds-pe-note">
+        <UIcon name="i-lucide-info" class="ds-pe-note__icon" aria-hidden="true" />
         {{ n }}
       </p>
     </div>
@@ -306,7 +306,7 @@ function openValue() {
       v-if="problem"
       :id="`${id}-problem`"
       :problem="problem"
-      class="dpe-sub"
+      class="ds-pe-sub"
       @reload="emit('reload')"
     />
   </li>

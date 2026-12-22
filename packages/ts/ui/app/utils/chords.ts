@@ -1,17 +1,14 @@
 /**
  * Portable keyboard-chord parsing, matching and display. This lives in
- * `@osdlc/ui` because ui is the lowest layer: `markdown-ui` and
- * `@sdlc/app-frame` both consume it, so the palette and the markdown
+ * `@osdlc/ui` because ui is the lowest layer: an app frame and a
+ * markdown surface can both consume it, so the palette and the markdown
  * surface bind chords without a dependency on the frame. Layer utils are
  * auto-imported, so consumers use these names unprefixed.
  *
  * A chord is a string like `'mod+shift+n'` — `mod` resolves to ⌘ on mac /
- * Ctrl on windows and linux, by the `os` the caller passes, matching the agentpants
- * `matchesKeybinding` idiom this file ports
- * (apps/agentpants/src-nuxt/app/config/keybindings.ts +
- * composables/useKeybinding.ts), simplified: a chord string can't express
+ * Ctrl on windows and linux, by the `os` the caller passes, simplified: a chord string can't express
  * "don't care about shift", so every unlisted modifier means "must be
- * absent" (unlike agentpants' tri-state modifiers).
+ * absent" (unlike tri-state modifiers).
  */
 
 import type { DsOs } from './os'
@@ -119,11 +116,9 @@ export function isEditableEvent(e: KeyboardEvent): boolean {
  * cross-platform modifier key must also be false, so an accidental extra
  * modifier doesn't over-match a chord that didn't ask for it.
  *
- * By default (mirrors agentpants' `matchesKeybinding` skipInInput block) a
- * typing user, per `isEditableTarget`, never matches, regardless of whether the
+ * By default a typing user, per `isEditableTarget`, never matches, regardless of whether the
  * modifiers/key otherwise match. The keybinding dispatcher passes
- * `allowEditable` and makes that call per command in `pickBinding`
- * (app-frame's `utils/keybindingPick.ts`).
+ * `allowEditable` and makes that call per command.
  */
 export function matchChord(
   e: KeyboardEvent,
@@ -186,8 +181,8 @@ const TEXT_EDITING_KEYS = new Set([
  * the chords text controls use for editing (select all, clipboard, undo/redo,
  * and caret/word moves). Ctrl on a letter does not count: on macOS ctrl+a/e/k
  * are the text fields' own line-editing keys. Ctrl on a symbol or digit
- * (`ctrl+\``) has no such meaning. How the dispatcher uses this is
- * `pickBinding` in app-frame's `utils/keybindingPick.ts`.
+ * (`ctrl+\``) has no such meaning. A binding picker
+ * uses this to choose between chords.
  */
 export function isAppChord(chord: string): boolean {
   const parsed = parseChord(chord)

@@ -21,7 +21,7 @@
  * programming error (the zone comes from stored person data, not from the
  * field), so it surfaces rather than degrading to UTC.
  *
- * Layer utils are auto-imported through the shell > app-frame > ui chain, so
+ * Layer utils are auto-imported into every app that extends this layer, so
  * these names are unprefixed.
  */
 

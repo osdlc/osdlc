@@ -91,8 +91,7 @@ whichever intent its slot implies — `intent="primary"` if it came from
 ## Placement
 
 Fixed to the bottom-end corner of the viewport, teleported to `body`,
-`z-50`. This is where the frame already puts it — `@sdlc/app-frame` and
-`solutions/determined/packages/shell` both mount `<DsToast />` bare in
+`z-50`. This is where an app frame already puts it: a frame mounts `<DsToast />` bare in
 `app.vue` with no positioning override, so `DsToast` has always owned its own
 corner. New toasts stack outward from that corner with the newest closest to
 the edge; each item keeps its natural document flow so the stack reflows
@@ -152,10 +151,8 @@ component's own transition classes.
 ## Accessibility
 
 - `role="status"` for `success` / `warning` / `info` / `neutral` (polite announcement);
-  `role="alert"` for `error` (assertive) — the same split
-  `solutions/determined/apps/pumice`'s `PToast` already draws with its `role` prop, generalized
-  from a per-call-site prop to a per-status default here since `DsToast`
-  already knows the status.
+  `role="alert"` for `error` (assertive) — the split is a per-status default,
+  since `DsToast` already knows the status.
 - The dismiss control and both actions are real `<button>`s (via
   `DsIconButton`/`DsButton`), so they're keyboard-reachable by Tab in DOM
   order and activate on Enter/Space with no extra wiring.

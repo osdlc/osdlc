@@ -1,6 +1,6 @@
 /**
- * useDsConfirm — promise-based confirmation dialog for @osdlc/ui apps
- * (agentpants `useConfirmDialog` pattern, generalized onto `ActionIntent`).
+ * useDsConfirm — promise-based confirmation dialog for @osdlc/ui apps,
+ * generalized onto `ActionIntent`.
  *
  * Store-free composable over a shared module-scope `ref`, mirroring
  * `useDsToast`. `confirm()` resolves `true`/`false` once the user answers;
@@ -21,7 +21,7 @@ export interface DsConfirmOptions {
   confirmLabel?: string
   cancelLabel?: string
   /**
-   * Confirm-button intent; defaults to 'danger' (agentpants' delete-confirm default).
+   * Confirm-button intent; defaults to 'danger'.
    * 'warning' is for an action that overwrites something recoverable: amber, not red.
    * For 'warning' and 'danger' the dialog focuses Cancel, not the confirm button.
    */

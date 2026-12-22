@@ -6,7 +6,7 @@
 // on top for a play badge or a caption strip.
 //
 // It fetches nothing, plays nothing and knows no provider. A component
-// that picks between an embed and a thumbnail (fitness's `FitnessVideo`)
+// that picks between an embed and a thumbnail (a video component)
 // composes this and keeps that decision.
 //
 // Do NOT use as a general card (`DsCard`) or to frame text — the ratio is

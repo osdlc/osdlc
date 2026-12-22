@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * DsNavbar — the h-12 top chrome bar (zoo `AppNavbar` idiom). Three
+ * DsNavbar — the h-12 top chrome bar. Three
  * regions: `leading` (sidebar toggle / breadcrumb), the default slot
  * (title / page context — pass a string via the `title` prop for the
  * common case), and `trailing` (page-level actions).

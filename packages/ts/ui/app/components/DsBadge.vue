@@ -3,7 +3,7 @@
 // cells, headers). Callers state what the state MEANS via `status`;
 // visuals resolve in `dsSemantics`. Defaults its label to
 // `STATUS_LABELS[status]` — pass a default slot to override with a
-// domain-specific label (e.g. zoo's `VmStatus` strings) while keeping
+// domain-specific label (e.g. a VM status string) while keeping
 // the color mapped through `status`. Do NOT use for a live/blinking
 // indicator with no text (`DsStatusDot`) or for action buttons.
 // Consumes: STATUS_COLORS, STATUS_LABELS.

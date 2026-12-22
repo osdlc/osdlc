@@ -1,8 +1,7 @@
 /**
- * Generated CSV fixtures for the data grid's perf budgets (S-0019 rule 10:
- * generated in code, the same on every run, never committed). Shared by the
- * logic budgets (`tests/dataGridPerf.test.ts`) and the perf stories
- * (`DDataGridFile.perf.stories.ts`).
+ * Generated CSV fixtures for the data grid's perf budgets, generated in code, the same on
+ * every run, never committed. The logic budgets in `tests/dataGridPerf.test.ts`
+ * use them.
  *
  * Columns of every type the grid infers: id (number), title (text, some
  * quoted around a comma), started (date), done (checkbox, yes/no), amount

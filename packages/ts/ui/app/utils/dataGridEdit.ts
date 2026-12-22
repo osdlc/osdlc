@@ -1,6 +1,6 @@
 /**
  * Write a grid edit into a delimited file's text: the one splice every file
- * host makes (Notes' table view, the `DsDataGridFile` stories). Only the
+ * host makes (a table view, the `DsDataGridFile` component). Only the
  * edited field's bytes change, so the delimiter, the line endings, the BOM
  * and the quoting of every other field stay as the file wrote them.
  *

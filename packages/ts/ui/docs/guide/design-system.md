@@ -10,15 +10,9 @@ component is wrong. When this document and `app/assets/css/tokens.css`
 disagree, that is a defect: the two are maintained together, and **adding or
 changing a token requires editing this spec in the same change**.
 
-This package is the reference implementation of the **Determined design
-language** — the suite-wide language defined in
-[D-DLNG](../../../../docs/planning/decisions/D-DLNG-design-language.md).
-The division of authority: this spec owns the token *vocabulary* (names,
-tiers, meaning); `tokens.css` owns the *values*; the design-language decision
-owns the laws that bind consumers outside this package.
-
-Provenance: semantic-intent discipline from `solutions/determined/apps/pumice`; token-layer shape
-from `apps/agentpants`; status vocabulary from `apps/zoo`.
+This spec owns the token *vocabulary* (names, tiers, meaning). `tokens.css`
+owns the *values*. A host that builds on this package owns the laws that bind
+its own consumers.
 
 ## 1. Principles
 
@@ -74,7 +68,7 @@ dimensions, icon scale, chrome radius, shadows) owned by the appearance axes
 
 ### 2a. The contract tokens (25)
 
-The subset `@sdlc/app-frame` + the `D*` components require of any host
+The subset an app frame and the `Ds*` components require of any host
 (§13). A design-system layer that supplies these renders the frame.
 
 | Group | Tokens |
@@ -89,8 +83,8 @@ The subset `@sdlc/app-frame` + the `D*` components require of any host
 | Fonts | `--ds-font-sans` `--ds-font-mono` |
 | Focus | `--ds-focus-ring-color` |
 
-`--ds-focus-ring-width` is outside the contract, but `@sdlc/app-frame`'s focus
-outlines read it with no fallback, so a host that omits it loses them. The
+`--ds-focus-ring-width` is outside the contract, but an app frame's focus
+outlines may read it with no fallback, so a host that omits it loses them. The
 font stacks are system-first and webfont-free:
 sans `-apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', sans-serif`;
 mono `ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, monospace`.
@@ -111,7 +105,7 @@ chrome. A host that ships only the 25 still satisfies the frame.
 | Wallpaper | `--ds-wallpaper` | desktop ground behind windows; per-theme art, not derivable |
 | Materials | `--ds-material-sidebar` `--ds-material-titlebar` `--ds-material-popover` `--ds-material-blur` | the translucent ground a chrome region paints when the host turns materials on — sidebar · titlebar · popover — and the blur radius the three share |
 | Scrim | `--ds-scrim-bg` `--ds-scrim-media-bg` `--ds-scrim-blur` | the ground and the blur behind a centred dialog; the darker ground behind a viewer |
-| Focus | `--ds-pane-focus-ring-color` | the pane package's ring colour (`--pane-focus-ring`): the divider's `:focus-visible` outline. The shell draws no focused-pane overlay (every layout pane is `focusRing: false`). Subdued relative to `--ds-focus-ring-color`, which stays full accent strength for every native focus-visible ring. `@sdlc/app-frame`'s pane bridge falls back to `--ds-focus-ring-color` when absent, so a 25-token host still renders |
+| Focus | `--ds-pane-focus-ring-color` | the pane package's ring colour (`--pane-focus-ring`): the divider's `:focus-visible` outline. Subdued relative to `--ds-focus-ring-color`, which stays full accent strength for every native focus-visible ring. An app frame's pane bridge falls back to `--ds-focus-ring-color` when absent, so a 25-token host still renders |
 
 The vault tokens are aliases, and they still belong in Tier 1: `--ds-vault-chroma`
 is restated per theme (Flat-lo desaturates the ramp), so a theme writes it as a
@@ -153,15 +147,14 @@ never moves, because it also grounds the browse tree and the collapsed-pane
 indicators. The frame re-declares its pane contract on `[data-pane='scope']`
 and re-points that subtree's window tokens onto this group; scope cards keep
 the window's own card grounds and ink whatever the rail wears (the
-white-cards-on-dark-chassis idiom — see the layout's pane bridge in
-`@sdlc/app-frame`).
+white-cards-on-dark-chassis idiom — see an app frame's pane bridge).
 
 The **stage seam** (`--ds-main-bg`) is the MAIN pane's ground — the center
 work area, DOM hook `[data-pane='main']`. Its default aliases
 `--ds-bg-surface`, exactly what the frame always painted there, so every
 theme that leaves it alone is pixel-unchanged. A theme that sinks its work
 area re-points it in its `.dark` block at its own `--ds-bg-stage` seed — the
-Obsidian-style sunken stage the three machined themes wear in dark (§10).
+sunken stage the default theme wears in dark (§10).
 Cards, popovers and the side panes keep their own tokens, which is what
 makes them read as furniture lifted off the sunk stage. The frame consumes
 the token for `[data-pane='main']` with a `--ds-bg-surface` fallback, so a
@@ -175,7 +168,7 @@ radii are `0px`. A theme that states none of them therefore renders exactly as
 it did before the group existed. `--ds-scrim-bg` is the ink mixed at 24% over
 `transparent`, so a dialog dims its ground by the same amount in both modes
 without a per-mode literal. A theme with a translucent thesis re-points the
-group in its own preset block, the way the machined family re-points the stage
+group in its own preset block, the way the default re-points the stage
 seam: mix its own grounds down over `transparent` and give the pair a blur
 radius.
 
@@ -218,9 +211,8 @@ theme and both color modes. Painting a fixed pale hex instead is what
 stranded adopting apps in light mode. Two more tokens round out the group:
 
 - **`--ds-status-error-fg`** is the label on a solid `--ds-status-error` fill
-  (pumice admin's entity delete button), built as `--ds-accent-fg` is.
-  Clears 4.5:1 in every theme and mode; the binding case is Carbide light at
-  4.98:1. It is the only status `-fg` token: the warning button's fill,
+  (a delete button, for one), built as `--ds-accent-fg` is.
+  Clears 4.5:1 in every theme and mode; the binding case is the default theme. It is the only status `-fg` token: the warning button's fill,
   `--ds-warning-fill`, takes `--ds-bg-base` as its label (§6).
 - **`--ds-status-{success,warning,error,info}-hover`** are hover states for a
   status-coloured surface — `--ds-accent-hover`'s job for the status seeds,
@@ -230,7 +222,7 @@ stranded adopting apps in light mode. Two more tokens round out the group:
   themes' literal seeds.
 
 All four groups are measured, not eyeballed —
-`packages/ts/ui/scripts/token-contrast-check.ts` loads the real `tokens.css`
+`scripts/token-contrast-check.ts` loads the real `tokens.css`
 in headless Chromium, stamps each theme × mode combination on `<html>`, and
 reads `getComputedStyle` (rasterized through a 1×1 canvas, which forces the
 browser's own sRGB gamut mapping) to compute WCAG ratios and luminance
@@ -328,7 +320,7 @@ resolves where it is declared.
 `tokens.css` and renders exactly as a product with no identity of its own.
 
 Declaring a hue does not by itself paint chrome. What paints is
-`@sdlc/app-frame`'s chrome-tint seam, and a tint published with no hue
+an app frame's chrome-tint seam, and a tint published with no hue
 takes whatever identity hue is in scope — so a product wears its own with
 `useChromeTint().value = { reach: 'window' }`. Same channel a focused vault
 uses; only the owner of the hue differs.
@@ -353,7 +345,7 @@ constant in the product's own CSS, not state in `useAppearance`.
 
 ```ts
 appConfig: {
-  appearance: { theme: 'sequoia', density: 'trim', radius: 'crisp' },
+  appearance: { theme: 'graphite', density: 'trim', radius: 'crisp' },
 }
 ```
 
@@ -370,8 +362,8 @@ else. `reset()` comes back here rather than to the package constants, which is
 what makes "Default" in a settings pane true for both the product and the
 package.
 
-The frame reads it once and hands it to `setAppearanceDefaults()` (§11) from
-`app-frame/app/plugins/appearance.client.ts`. A declared default is still
+The host reads it once and hands it to `setAppearanceDefaults()` (§11) from a
+client plugin. A declared default is still
 STAMPED — absence means the bare `:root` block and nothing else, so a product on
 `density: 'trim'` carries `data-density='trim'` on `<html>`.
 
@@ -417,8 +409,7 @@ component radii and two control heights stop tracking the `data-radius` /
 ## 5. Component API Conventions
 
 - **Naming:** `D` prefix, PascalCase, flat in `app/components/`
-  (`DsButton.vue`, `DsSurface.vue`). Auto-imported by Nuxt convention;
-  stories import explicitly.
+  (`DsButton.vue`, `DsSurface.vue`). Auto-imported by Nuxt convention.
 - **Dumb, prop-only, intent-driven.** Props express meaning through the
   shared unions exported from `app/utils/dsSemantics.ts`:
 
@@ -545,7 +536,7 @@ export const STATUS_COLORS: Record<StatusKind, /* Nuxt UI color */ string>
 // success→'success' warning→'warning' error→'error' info→'info' neutral→'neutral'
 export const STATUS_LABELS: Record<StatusKind, string>
 // 'Success' / 'Warning' / 'Error' / 'Info' / 'Neutral' — apps with domain
-// statuses (e.g. zoo VmStatus) map domain→StatusKind in the app, not here.
+// statuses (e.g. a VM status) map domain→StatusKind in the app, not here.
 export const STATUS_INK: Record<StatusKind, /* --ds-status-*-ink token, text-safe; neutral is --ds-text-muted */ string>
 export const STATUS_FILL: Record<StatusKind, /* raw --ds-status-* token, fills and dots */ string>
 export const STATUS_WASH: Partial<Record<StatusKind, /* --ds-status-*-wash token */ string>>
@@ -577,69 +568,39 @@ Code outside that boundary — a Storybook `preview.ts`, a Vitest file, an app
 util barrel — needs a real specifier, and the `exports` map in
 `package.json` names what that may be:
 
-| Specifier | Resolves to |
+A layer has no `exports` map, so Nuxt can load every file of it by path. Import by
+package path:
+
+| Specifier | What it is |
 |---|---|
 | `@osdlc/ui` | `nuxt.config.ts` — the layer itself, what `extends` resolves |
-| `@osdlc/ui/nuxt.config` (and `…/nuxt.config.ts`) | the same file, by name |
-| `@osdlc/ui/app.config` | `app/app.config.ts` |
-| `@osdlc/ui/semantics` | `app/utils/dsSemantics.ts` — the contract above |
-| `@osdlc/ui/headless` | `src/index.ts` — the framework-free `app/utils/` modules, importable without Nuxt |
-| `@osdlc/ui/components/*` | `app/components/*` (e.g. `…/components/DsCard.vue`) |
-| `@osdlc/ui/composables/*` | `app/composables/*.ts` (e.g. `…/composables/useVizPalette`) |
-| `@osdlc/ui/utils/<name>` | `app/utils/<name>.ts`, for the names the map lists (e.g. `…/utils/chords`): the files other packages import. `schemaForm`, `schemaForm/internal` and `jsonDraft` are not among them: a host reaches the form's surface through `…/headless` |
-| `@osdlc/ui/css/*` | `app/assets/css/*` (e.g. `…/css/main.css`) |
-| `@osdlc/ui/app/components/*`, `…/app/composables/*`, `…/app/utils/<name>` | the same three directories, by source path; `…/app/utils/<name>` for the same names as `…/utils/<name>` |
-| `@osdlc/ui/storybook/factory`, `…/main`, `…/preview`, `…/app-decorator` | `src/storybook/*.ts` |
+| `@osdlc/ui/app/app.config` | `app/app.config.ts` |
+| `@osdlc/ui/app/utils/dsSemantics` | the contract above |
+| `@osdlc/ui/src/index.ts` | the framework-free `app/utils/` modules, importable without Nuxt |
+| `@osdlc/ui/app/components/DsCard.vue` | one component, by source path |
+| `@osdlc/ui/app/composables/useVizPalette` | one composable, by source path |
+| `@osdlc/ui/app/assets/css/main.css` | the layer's stylesheets |
 | `@osdlc/ui/package.json` | `package.json` |
 
-Import through the named subpaths. They are the stable surface: the source
-path behind each one may move. The `app/*` entries mirror the source tree;
-they are a compatibility path rather than part of the contract, and code
-that relies on them can break on an internal file move. A path the map does
-not name does not resolve.
+The source tree is the surface: a file that moves is a breaking change, and a release lists it.
+Import the headless entry (`src/index.ts`) for the framework-free names, and let auto-import do the
+rest inside a Nuxt app. The entry ships as TypeScript, so a bundler or a runtime that reads
+TypeScript loads it.
 
-An `exports` target gets no extension substitution, so the `composables/*`
-and `utils/<name>` targets (and their `app/` twins) carry the `.ts` extension
-themselves; the specifier omits it. A file of `app/utils/` another package
-starts to import is added to both lists by name.
+The layer's own CSS reaches a consuming app without any of this. The `css:` entry in
+`nuxt.config.ts` is an absolute filesystem path.
 
-The layer's own CSS reaches a consuming app without any of this. The
-`css:` entry in `nuxt.config.ts` is an absolute filesystem path, and Node's
-exports resolution applies only to bare specifiers.
-
-`app/utils/format.ts`, `app/utils/keys.ts` and `app/utils/chords.ts` reach the
-layer's own components by auto-import. Code outside the layer imports them
-through `@osdlc/ui/utils/<name>` (`@osdlc/ui/utils/chords`), or through
-`@osdlc/ui/headless` where there is no Nuxt.
+`app/utils/format.ts`, `app/utils/keys.ts` and `app/utils/chords.ts` reach the layer's own
+components by auto-import. Code outside the layer imports them through
+`@osdlc/ui/app/utils/chords`, or through the headless entry where there is no Nuxt.
 
 ## 7. Story Conventions
 
-- CSF3 TypeScript, co-located as `<Component>.stories.ts`, with
-  `tags: ['autodocs']`.
-- **Explicit imports** of the component under test AND every Nuxt UI
-  component used, from its package path
-  (`import UButton from '@nuxt/ui/components/Button.vue'`; `#components` is a
-  Nuxt build alias Storybook does not have) — auto-import does not reach a
-  story's template.
-- Every component ships at minimum: one story per intent/status/tier value,
-  and a matrix story rendering intents × sizes in a single grid.
-- Dark/light via the toolbar global named `theme` (toggles `.dark` on the
-  canvas html); OS via the toolbar global named `os` (stamps
-  `data-os="mac" | "windows"`). Stories never hardcode either — the
-  decorators in `.storybook/preview.ts` own both.
-- Title hierarchy: `Components/<DName>` for canonical components;
-  explorations under `Explorations/` (§8).
+This package ships no stories. A host that renders these components in Storybook imports each component and every Nuxt UI component it uses explicitly, because auto-import does not reach a story's template, and toggles `.dark` and `data-os` from toolbar globals.
 
 ## 8. Explorations
 
-Non-canonical visual experiments (alternate palettes, density studies) live
-behind `html[data-exploration="…"]` attribute scopes in
-`app/assets/css/explorations.css`, overriding tokens only. Their stories sit
-under the `Explorations/` title namespace. Exploration themes are NOT for
-production use, carry no compatibility guarantees, and may be deleted
-without notice. Components never reference `data-exploration`. A candidate
-that graduates becomes a registered theme preset (§10), never a component
-fork.
+This package ships no exploration themes. A theme under test belongs in the host, behind its own attribute scope, overriding tokens only. See theme-authoring.md.
 
 ## 9. Page Layout
 
@@ -698,64 +659,29 @@ page content sits on flat sections, not stacked cards.
 ## 10. Theme Presets
 
 The built-in themes ship, keyed on `data-theme`. **The default is absence**:
-`<html>` never carries `data-theme="platinum-ii"`; the bare `:root` / `.dark`
-blocks are Platinum II. Every preset, the default included, also keeps an
-explicit `[data-theme='<id>']` block, which cannot match at the root and
-exists so a subtree (settings theme card, /lab matrix cell) can opt into that
-theme. The mechanism and the failure it prevents are in
+`<html>` never carries `data-theme="default"`; the bare `:root` / `.dark`
+blocks are the default theme, a neutral zinc ramp with a cobalt accent. The
+generic presets below are opt-in. Each keeps an explicit `[data-theme='<id>']`
+block, which can match a subtree (settings theme card, a theme matrix cell) as
+well as the root. The mechanism and the failure it prevents are in
 [theme-authoring.md](./theme-authoring.md) §5.
 
-One Tier-2 exception rides with the default: in dark, Platinum II sinks the
-MAIN pane (`--ds-main-bg: var(--ds-bg-stage)`), so a `.dark:not([data-theme])`
-rule carries it at the root. It is scoped to the default rather than to
-`.dark` because the sunken stage belongs to this theme, not to dark mode —
-Platinum, Graphite, Mono, Flat and High contrast keep the flat stage.
+One Tier-2 exception rides with the default: in dark, the default theme sinks
+the MAIN pane (`--ds-main-bg: var(--ds-bg-stage)`), so a
+`.dark:not([data-theme])` rule carries it at the root. It is scoped to the
+default rather than to `.dark` because the sunken stage belongs to this theme,
+not to dark mode: Graphite, Mono, Flat and High contrast keep the flat stage.
 
 | id | Label | Thesis | Accent light / dark |
 |---|---|---|---|
-| `platinum` | Platinum | the original macOS-light look — soft gradients, cool grays | `#0a60ff` / `#4f95ff` |
+| *(absent)* / `default` | Default | **the default** — neutral zinc grays, a cobalt accent and a sunken dark stage | `#1d59d8` / `#6a9bff` |
 | `graphite` | Graphite | desaturated pro-tool grays, muted accent, quieter chrome | `#5f6b7a` / `#8b97a6` |
 | `contrast` | High contrast | hard borders (ink-ratio mixes), no shadows, maximum text contrast; one ground per mode | `#0033cc` / `#66aaff` |
 | `flat` | Stylish flat | no gradients, no shadows — color does the talking; sub-axis `data-flat="hi\|lo"` | hi `#4443d6` / `#8b8aee`; lo `#3c4652` / `#9aa4b0` |
 | `mono` | Mono | one surface literal + seven aliases, hairline separations mixed from ink; vault dots are the only color | `#1d1d1f` / `#f0f0f2` |
-| *(absent)* / `platinum-ii` | Platinum II | **the default** — the same machine, better machined — Platinum's construction with the lavender cast taken out of the grays, one step more text contrast, deeper cobalt accent | `#1d59d8` / `#6a9bff` |
-| `instrument` | Instrument | warm technical paper, warm ink, one calm teal accent; success leans olive to stay apart from the teal | `#0c6e62` / `#3fb3a4` |
-| `carbide` | Carbide | dark-first cold graphite — hairline depth (controls and cards drop their shadows; the window keeps its own), periwinkle accent | `#3d55cc` / `#7c96ff` |
-| `sequoia` | Sequoia | the current macOS look — near-white stage under cool-neutral chrome, hairlines mixed from ink at 10%, translucent materials where the host allows | `#0060f0` / `#5aa1ff` |
-| `rsh` | Family site | warm greys and one blue from the family site's design tokens; the personal dashboard's look; white page, warm-grey dark | `#1c70c8` / `#58a0ea` |
 
-Platinum II, Instrument and Carbide are the **machined family**: bright-light
-primary view — a white-adjacent stage and cards, structure carried by
-hairlines and a slight tint on the chrome
-rails rather than by gray background steps — and an Obsidian-style **sunken
-dark stage**: each re-points the stage seam `--ds-main-bg` (§2c) at its own
-`--ds-bg-stage` in its `.dark` block, dropping the center work area below
-the rail/panel chrome that frames it.
-
-Sequoia shares the bright-light half and takes the same seam the other way. Its
-dark `--ds-bg-stage` sits ABOVE the chrome rather than below it, so re-pointing
-`--ds-main-bg` at that seed LIFTS the work area — the macOS treatment, where the
-sidebar is the darker surface and the content area the lighter one. It is also
-the only preset that states the material group (§2b), which is what makes its
-chrome translucent when the host turns materials on.
-
-Every preset, rendered from the shipped roster and captured by
-`scripts/capture-theme-gallery-screenshots.ts`. Each cell is its own
-`data-theme` subtree: the chrome strip is rail · panel · the stage seam, the
-second strip is the three materials and the scrim over that theme's own
-wallpaper, and the values under it are read back off the cell. The full set,
-with the data-viz gallery beside it, is at
-[screenshots/theme-presets/index.html](screenshots/theme-presets/index.html).
-
-![Theme presets, light](screenshots/theme-presets/presets-light.png)
-
-![Theme presets, dark](screenshots/theme-presets/presets-dark.png)
-
-Where a theme's dark values diverge from the source mocks (Graphite's and
-Contrast's and Flat's dark accents were re-tuned for contrast), the
-divergence is documented at the declaration in `tokens.css`. That is the
-rule: divergences from source are recorded where they live. The machined
-family carries no divergences — its evaluated seeds shipped verbatim.
+A host adds its own looks with `registerTheme()` and a `[data-theme='<id>']`
+block. [theme-authoring.md](./theme-authoring.md) shows how.
 
 ### Writing a theme
 
@@ -775,8 +701,8 @@ Rules for preset blocks:
 
 - **Color seeds only, with shadow the one sanctioned exception.** Radius,
   density, motion, fonts and the icon scale ride their own axes; a theme
-  block must not silently own another axis. Four themes (High contrast,
-  Flat, Mono, Carbide) do state shadow, where depth is part of the thesis —
+  block must not silently own another axis. Three themes (High contrast,
+  Flat, Mono) do state shadow, where depth is part of the thesis —
   safe because `[data-shadow]` sits later in the layer, so an explicit user
   choice still wins.
 - **Both modes.** Any color the light block states is restated in the
@@ -811,7 +737,7 @@ removed at its default value). `mode` is the twelfth axis, delegated to
 | Axis | Values (default first) | Attribute | Consumer |
 |---|---|---|---|
 | mode | `system` → resolves light/dark | `.dark` class | tokens (§4) |
-| theme | `platinum-ii` \| `platinum` \| `graphite` \| `contrast` \| `flat` \| `mono` \| `instrument` \| `carbide` \| `sequoia` \| `rsh` \| registered | `data-theme` | token presets (§10) |
+| theme | `default` \| `graphite` \| `contrast` \| `flat` \| `mono` \| registered | `data-theme` | token presets (§10) |
 | flatColor | `hi` \| `lo` — Flat only; present-with-value while Flat is active | `data-flat` | token presets |
 | density | `cozy` \| `comfy` \| `compact` \| `trim` | `data-density` | tokens: titlebar 46/52/37/46px, statusbar 28/31/24/28, spacing 15/18/10/15, font 13.5/13.5/12.5/13, caption 12/12/12/11, micro 11/11/11/10, control heights |
 | radius | `soft` \| `sharp` \| `round` \| `crisp` | `data-radius` | tokens: the six chrome radii only (§2d) |
@@ -858,9 +784,6 @@ and each density block states it where it states the caption. One utility
 reads it, `.ds-text-micro` (§15a), in place of an arbitrary `text-[11px]` or
 `text-[10px]`.
 
-Screenshots of both values, beside the same stories at the defaults:
-[screenshots/axes-trim-crisp/index.html](screenshots/axes-trim-crisp/index.html).
-
 The contrast axis deserves its own note: **`aa` is the default**, and
 `standard` opts into the design mocks verbatim, which were never
 contrast-audited — the three quiet text tiers sit below WCAG AA in every theme
@@ -889,7 +812,7 @@ API surface (`app/composables/useAppearance.ts`): `useAppearance()`, `DS_APPEARA
 `normalizeAppearance()`, `appearanceAttributes()` (returns `null` for the PACKAGE default = remove
 the attribute), `registerTheme()` / the icon-rendering registry, the persistence seam
 `setAppearanceStore()` / `createLocalStorageAppearanceStore()` (default: one JSON blob under
-`determined.appearance` holding only the axes the person chose; `mode` is deliberately excluded —
+`osdlc-ui.appearance` holding only the axes the person chose; `mode` is deliberately excluded —
 color-mode owns it), and the product-defaults seam `setAppearanceDefaults()` /
 `appearanceDefaults()`. Components never call this — they consume tokens; the composable is for app
 chrome and host root setup.
@@ -933,7 +856,7 @@ numeric neutral/status ramps, `--ui-header-height`, `--ui-container`.
 
 `app/app.config.ts` still declares Nuxt UI color *names*
 (`primary: 'indigo'`, `neutral: 'zinc'`, …). Those names exist so Nuxt UI's
-variant machinery and the Storybook token generator have aliases to chew on;
+variant machinery and a token generator have aliases to chew on;
 the *painted* values come from this bridge. Do not read the names as the
 palette.
 
@@ -949,29 +872,13 @@ aren't covered; this repo doesn't use either yet.
 
 ## 13. App-Frame Token Contract
 
-`@sdlc/app-frame` names no design-system layer; the host composes one in
-(`extends: ['@sdlc/app-frame', '@osdlc/ui']`). The frame + `D*`
-components depend on nothing determined-specific — only the 25 contract
-tokens (§2a). Any host DS layer that supplies those tokens (mapped against
-its own palette) plus the `D*` components satisfies the frame; because the
-bridge (§12) rests on contract tokens with appearance-vocabulary fallbacks,
-a 25-token host also gets a themed Nuxt UI for free.
+An app frame (a shell with panes, tabs and a rail) names no design-system layer; the host composes one in with `extends: ['<frame>', '@osdlc/ui']`. The frame and the `Ds*` components depend only on the 25 contract tokens (§2a). Any host layer that supplies those tokens (mapped against its own palette) plus the `Ds*` components satisfies the frame. Because the bridge (§12) rests on contract tokens with appearance-vocabulary fallbacks, a 25-token host also gets a themed Nuxt UI for free.
 
-This layer is rendering-mode-neutral: its `nuxt.config.ts` declares no `ssr`,
-so the consuming app declares its own.
+This layer is rendering-mode-neutral: its `nuxt.config.ts` declares no `ssr`, so the consuming app declares its own.
 
-This layer's `main.css` already imports `tailwindcss` and `@nuxt/ui`, so a
-consuming app must not import either again. A second import ships Tailwind's
-preflight/base layer twice in the built CSS.
+This layer's `main.css` already imports `tailwindcss` and `@nuxt/ui`, so a consuming app must not import either again. A second import ships Tailwind's preflight/base layer twice in the built CSS.
 
-The values in this package are Determined's; a host overrides **values,
-never token names**. The appearance vocabulary (§2b–§2d) is the optional
-extension the multi-vault workbench chrome consumes. The frame's two pane
-seams — the scope-rail group and the stage seam `--ds-main-bg` (§2c) —
-consume vocabulary tokens through contract-token fallbacks, so a 25-token
-host renders both panes exactly as before either seam existed. The
-identity-hue family is vocabulary, not contract, so a 25-token host that
-declares `--ds-hue` (§2g) gets nothing until it also supplies that family.
+A host overrides **values, never token names**. The appearance vocabulary (§2b–§2d) is the optional extension that multi-pane workbench chrome consumes. The frame's two pane seams, the scope-rail group and the stage seam `--ds-main-bg` (§2c), consume vocabulary tokens through contract-token fallbacks, so a 25-token host renders both panes exactly as before either seam existed.
 
 ## 14. Projections
 
@@ -1003,8 +910,8 @@ It sits **outside the per-theme colour-seed contract**, exactly like the
 vault group and for the same reason: `--ds-vault-hue` is Tier 1 but carries
 per-vault identity rather than theme identity, so a preset with no opinion
 inherits it. `--ds-viz-hue` carries data-viz identity. It defaults to the
-default accent's own hue (263); every built-in theme but Instrument inherits
-that and states nothing. Instrument states 182 because its accent is teal, the
+default accent's own hue (263); every built-in theme inherits
+that and states nothing. A theme with a distant accent hue states its own, the
 same move Flat-lo makes on `--ds-hue-chroma`. A hue number is mode-invariant,
 so a theme states it once.
 
@@ -1020,9 +927,8 @@ be readable.
 
 **What this is: a default palette plus a per-theme override hook.** The
 categorical steps depend on the anchor and on nothing else that varies by
-theme, and only Instrument moves the anchor. So every built-in theme except Instrument
-renders a byte-identical categorical ladder, and Instrument renders
-that ladder rotated 81°.
+theme, and a theme can move the anchor. Every built-in theme renders a byte-identical
+categorical ladder; a theme that states `--ds-viz-hue` rotates it.
 
 That is the intent. Chart marks carry data and should not chase the chrome; a
 series color that shifts when the user changes theme costs the reader the one
@@ -1036,7 +942,7 @@ ground it is drawn on.
 
 | Token | Derivation |
 |---|---|
-| `--ds-viz-hue` | **Tier 1, outside the seed contract.** Unitless oklch hue angle. 263 default, 182 for Instrument. |
+| `--ds-viz-hue` | **Tier 1, outside the seed contract.** Unitless oklch hue angle. 263 default. |
 | `--ds-viz-l` | Ladder lightness. `0.585` light, `0.755` dark. |
 | `--ds-viz-c-1`…`-8` | Per-step chroma, tuned for the two shipped anchors and capped at 0.15 light / 0.155 dark. A theme with a distant anchor overrides these alongside `--ds-viz-hue`. |
 | `--ds-viz-cat-1`…`-8` | `oklch(var(--ds-viz-l) var(--ds-viz-c-N) calc(var(--ds-viz-hue) + Δ))`, Δ = 0° 180° 45° 225° 90° 270° 135° 315°. |
@@ -1126,14 +1032,10 @@ which resolves slot by slot. The fallback values live in one named constant in
 the composable and are regenerated when the region's lightness, chroma table
 or chrome derivations change.
 
-`@sdlc/graph-canvas` reads the same custom properties directly, without
+A canvas library can read the same custom properties directly, without
 depending on this package: it uses the projection where the host supplies it
-and keeps its validated literal palette as the fallback where the host does
+and keeps its own validated literal palette as the fallback where the host does
 not.
-
-![Data-viz projection, light](screenshots/viz-projection-gallery-light.png)
-
-![Data-viz projection, dark](screenshots/viz-projection-gallery-dark.png)
 
 ### 14b. Doc sites
 
@@ -1210,44 +1112,17 @@ one token, two properties that have to move together.
 BEM class names and `:deep()` are not this package's idiom, and a `<style>`
 block is legitimate only for a reason on the §15e list.
 
-### 15b. `@sdlc/app-frame` — BEM plus `<style scoped>`
+### 15b. App-frame chrome — BEM plus `<style scoped>`
 
-Chrome components name their parts (`shell-titlebar`,
-`shell-titlebar__actions`) and style them in a `<style scoped>` block that
-reads `var(--ds-…)` directly. Every style block in the package is scoped; none
-is global. Token utilities appear in layouts, not in chrome components.
-
-This is a choice, not a toolchain limit. Tailwind and `@nuxt/ui` are
-dependencies of the package, `@nuxt/ui` is in the `nuxt.config.ts` module list,
-and `app/layouts/default.vue` uses token utilities today. Two reasons keep the
-named-class form in chrome:
-
-- **Provenance stays auditable.** The chrome is a pixel-faithful port of an
-  HTML/CSS mock, and each rule keeps the mock's original selector in a comment
-  above it (`ShellTitlebar.vue`, `ShellScopeDots.vue`). A named class can carry
-  that note; a utility string erases it.
-- **Some fixes are cascade fixes.** `app/assets/shell.css` restores
-  `user-select: text` on controls because `user-select` inherits and Vue's
-  `scoped` scopes the selector, not inheritance. A utility cannot state a rule
-  about what a component's unknown children inherit.
+A chrome component that names its parts in BEM classes and styles them in a `<style scoped>` block that reads `var(--ds-…)` directly is the idiom of an app frame, not of this package. Code moved into this package is restyled to token utilities (§15h).
 
 ### 15c. Experiences — the `@osdlc/ui` idiom
 
-An experience is application surface, not chrome. It writes token utilities and
-`dsSemantics` helpers, the same as `@osdlc/ui`, under the same exception
-list (§15e). Scoped CSS carrying `var(--ds-…)` throughout a component is what an
-experience looks like before it has been restyled, not a second sanctioned
-idiom. `solutions/determined/experiences/agent-chat` is the standing example:
-it consumes the design language correctly and still styles all of its
-components the app-frame way.
+An application surface that is not chrome writes token utilities and `dsSemantics` helpers, as this package does, under the exception list in §15e. Scoped CSS that carries `var(--ds-…)` throughout a component is what a surface looks like before it is restyled, not a second sanctioned idiom.
 
 ### 15d. Products — no styling
 
-`solutions/determined/products/` holds no `.vue` files. A product is a `nuxt.config.ts`, a
-`product.ts`, a `package.json`, and `src-tauri/`. It composes layers, declares identity (`--ds-hue`,
-§2g) and appearance defaults (`appConfig.appearance`, §2g.1), and writes no component styling at
-all. A style rule appearing in a product means the component belongs in an experience or in
-`@osdlc/ui`.
+A product that only composes layers holds no component styling. A style rule in a product means the component belongs in an application surface or in `@osdlc/ui`.
 
 ### 15e. When a `<style scoped>` block is legitimate
 
@@ -1257,15 +1132,14 @@ The list is the same in every layer, and it is short:
    form (`DsToast.vue`).
 2. **`:deep()` into markup the component does not write** — a child's
    internals, a third-party widget, or backend-emitted HTML
-   (`VimEditor.vue` for CodeMirror; the notes search page for `:deep(mark)`).
+   (a CodeMirror editor, or backend-emitted `<mark>` tags).
    A layer styling the same internals for every host reaches them from its own
    global sheet instead, and needs no `:deep()` at all —
-   `markdown-ui/app/assets/css/markdown-ui.css`'s `.md-editor .cm-*` block is
-   the worked example.
+   an editor layer's `.md-editor .cm-*` block is the worked example.
 3. **Cascade and inheritance fixes** that `scoped` cannot express
-   (`app-frame/app/assets/shell.css`).
+   (a frame's global stylesheet).
 4. **A shape with no utility** — a `color-mix()` ring, a sub-pixel inset shadow
-   (`ShellScopeDots.vue`).
+   (a scope-dots component).
 
 Anything else is a utility string that has not been written yet. A block that
 does qualify still reads tokens: a literal color inside `<style>` violates §2
@@ -1288,7 +1162,7 @@ Never a literal color. `:style="{ color: '#c33' }"` is the violation
 One gotcha for the custom-property form: an element that sets only
 `--ds-vault-hue` keeps painting the hue declared at `:root`, because a
 `var()`-composed custom property resolves where it is declared. Restate
-`--ds-vault-color` next to the hue on the same element (`ShellScopeDots.vue`).
+`--ds-vault-color` next to the hue on the same element (a scope-dots component).
 
 ### 15g. Standalone `.css` files — theming what you do not own
 
@@ -1305,19 +1179,12 @@ otherwise be utilities.
 
 ### 15h. Moving code between layers
 
-**Code moved between layers is restyled to the destination's idiom as part of
-the move.** A chrome component promoted into `@osdlc/ui` drops its BEM
-block and its `<style scoped>` and comes out as token utilities plus
-`dsSemantics`. A component pushed down into `@sdlc/app-frame` chrome takes a
-named class and a scoped block. Carrying the source idiom along is the drift
-this section prevents: it is how one package ends up with two ways to write the
-same paint, neither of them wrong locally.
+**Code moved between layers is restyled to the destination's idiom as part of the move.** A chrome component promoted into `@osdlc/ui` drops its BEM block and its `<style scoped>` and comes out as token utilities plus `dsSemantics`. A component pushed down into an app frame takes a named class and a scoped block. Carrying the source idiom along is the drift this section prevents.
 
 ## 16. Entry Primitives
 
 Five components carry data capture: a picker, a number field, a chip row, a
-timestamp field and a description list. They are shared UI, not domain UI —
-the fitness quick-entry screens are their first consumer, and any form can
+timestamp field and a description list. They are shared UI, not domain UI: any form can
 use them. Full reference: [quick-entry.md](./quick-entry.md).
 
 | Component | What it is | Model |
@@ -1340,85 +1207,5 @@ beside it. There is no `DTextarea`; multi-line text still reaches for
 
 ## 17. The Capture Surface
 
-Four components carry a free-text capture surface — the dialog it opens in,
-the field it is typed into, the meter a result is read back on, and the frame
-media sits in. They are shared UI, not domain UI: the fitness ⌘K surface is
-their first consumer, and any host with a sentence to take can use them. Full
-reference: [capture-surface.md](./capture-surface.md).
+The capture surface (a capture bar, a notes disclosure and path-change views) is not part of this package. It stays with the application that owns the capture grammar.
 
-| Component | What it is | Model |
-|---|---|---|
-| `DsDialogBlur` | Centred panel over a scrim that blurs the page behind it; `sm \| md \| lg` panel widths, `changes` asks before discarding, `bare` for viewers, `close` carries `escape \| scrim \| back \| programmatic` | `boolean`, or the item shown (open) |
-| `DCaptureBar` | Text field with a `#proposal` slot, `DsKbd` hints and a confidence readout; `⏎` `⌘⏎` `⇥` `↑`/`↓` `⎋` leave as events | `string` |
-| `DsMeterRow` | Label, value and a 0–1 bar; `null` is an empty track, `status` picks the fill token | — |
-| `DsMediaFrame` | Fixed-ratio hairline box with `#overlay` and `#empty` slots | — |
-
-`DsCommandPalette` has a `#lead` slot for the same family: a strip above the
-filter input where a mode chip or a breadcrumb goes.
-
-It also takes `#field-lead` (a token in the field row, dropped on
-`@backspace-empty`), `#item-lead="{ item }"` (a mark column at the start of
-every row), `#foot` (a line under the list), `DsMenuItem.trailingText` (a
-plain-text hint beside the `trailingHint` chord) and `look` (lands as
-`data-palette-look` on the modal content). Its parts carry
-`ds-command-palette__*` classes so a consumer restyles the surface from its
-own stylesheet. None of these changes a palette that does not use them.
-
-For a palette over server-ranked records it also takes, all opt-in:
-
-| Prop / event | What it does |
-|---|---|
-| `filter="none"` | Shows `groups` as given, with no local filter (Nuxt UI's `ignoreFilter`, cmdk's `shouldFilter={false}`). Default `local`. |
-| `loading`, `error` | `loading` sets `aria-busy` on the list and shows "Searching…" when there are no rows; `error` is a message shown above the rows (`role="alert"`) in place of "No matches". |
-| `DsMenuItem.secondary`, `DsMenuItem.icon` | A muted second line under the label, and an icon name in the lead column. `#item-lead` still wins over `icon`. |
-| live region | A polite `role="status"` region announces "N results" or "No matches" 400 ms after the count settles, and nothing while `loading` or on `error` (which has its own alert). With `filter="none"` the active row returns to the top hit when the rows or query change. |
-| `select(key, modifiers)` | The second argument is `{ meta, ctrl, shift, alt }`, so ⌘↵ can open a new tab. Existing one-argument listeners are unaffected. |
-| `presentation="sheet"` | Below `sm`, docks to the bottom with an 85dvh sheet and 44px rows. Default `modal`. |
-| `scopes`, `v-model:scope` | The caller's chip list (`{ key, label, prefix? }`), shown under the field as a labelled group of toggle buttons with a roving tabindex: Tab moves from the field to the active chip and on out, arrows and Home/End move between chips and select, and a click picks one. `scope` always holds the shown key (a null becomes the first chip's on mount). A `prefix` (`>`, `/`) typed as the first character of an empty field selects its chip and is not inserted; paste, IME composition and a prefix whose chip is already active type as text. ⌫ in an empty field returns to the first chip. The palette does not filter by scope: the caller reads `scope` and supplies the `groups`. `scopesLabel` names the group. |
-
-The ⌘K, `/` and ⌘⇧P key bindings stay the host's job: it sets `scope` before it opens the palette.
-
-### The palette contribution registry
-
-What a page adds to a palette while it is mounted lives in `utils/paletteContribution.ts`
-(`@osdlc/ui/utils/paletteContribution`), not in any shell. It is framework-free beyond Vue: no
-Nuxt, no window. A host mounts one palette per string key and reads that key's claims; a page
-claims under the key while its effect scope lives.
-
-| Export | What it does |
-|---|---|
-| `contributePaletteIn(key, source)` | Hold a claim under `key` that follows `source` (a getter, ref or object) until the scope is disposed or the returned disposer runs. Claims stack; the newest non-empty one wins. |
-| `paletteContributionFor(key)`, `usePaletteContributionFor(key)` | Read side for the host palette: the winning contribution, plain or as a computed. |
-| `resolvePaletteContribution(c)` | The contribution's static `groups` as `DsCommandPalette` rows, plus `runners` and `leads` maps by row key (`contributedItemKey`). |
-| `createPaletteSourceRunner()` | Asks the contribution's `sources` for rows. `run(sources, query, scope)` resolves `{ rows, failed }`, or `null` when a later run superseded it; `cancel()` on close. |
-| `CommandPaletteContribution` | `fieldIcon`, `token`, `placeholder`, `groups`, `sources`, `foot`, `look`. |
-
-A `PaletteSource` is `{ id, label?, minChars?, scopes?, search(query, { scope, signal }) }` and
-`search` returns `PaletteItem[]`. **Newest request wins**: starting a run aborts the previous
-run's `signal` and drops its rows even if `search` ignores the signal, so pass `signal` to `fetch`
-and do not debounce by hand. A source asks only when the query has at least `minChars` characters
-(default 1) and the active scope is in `scopes` (omitted means every scope). A source that throws
-sets `failed` and the other sources still answer; an `AbortError` is not a failure. `DsQuickPick`'s
-`source(query)` is the single-field version of the same idea.
-
-Used with `DsCommandPalette filter="none"`, `loading` while a run is in flight and `error` from
-`failed`. An app that extends `@osdlc/ui` and not app-frame (the dashboard) calls
-`contributePaletteIn('dashboard', ...)` and mounts its own palette over the same key. In
-app-frame the key is the shell window id: `useCommandPaletteContribution.ts` is the window
-adapter and re-exports the core under its old names, so `ShellPalette` and the experiences
-change nothing.
-
-**`DsDialogBlur` is the only component that may read a blur token.**
-`--ds-scrim-blur` is one of the two tokens `backdrop-filter` is allowed to read
-(§2b), and this is where the dialog half of that rule lives. A second surface
-that wants a blurred ground composes this component or states its case for a
-new token — it does not write a radius of its own.
-
-Its `size` is the one prop in the package whose scale is not `DsSize` (§5).
-`sm | md | lg` are panel widths — 28, 36 and 48rem — because a dialog is
-furniture rather than a control, and the compact control scale has nothing to
-say about how wide a centred panel should be.
-
-`DsMeterRow` takes `status`, not an intent. The fill means "how is this
-going", which is the `StatusKind` vocabulary (§6); `ActionIntent` describes
-what a button does and has no bar to paint.
