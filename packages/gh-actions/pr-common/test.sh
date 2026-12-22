@@ -306,6 +306,19 @@ check "claude: skill call" grep -q -- 'by running the /craft:code-review skill w
 check "claude: focus passed" grep -q 'Focus requested by the reviewer: the error paths' "$FAKE_DIR/args"
 check "claude: edit tools disallowed" grep -q -- '--disallowedTools Edit,MultiEdit,Write' "$FAKE_DIR/args"
 check "claude: max turns" grep -q -- '--max-turns 60' "$FAKE_DIR/args"
+check "claude: no model flag by default" bash -c "! grep -q -- '--model' '$FAKE_DIR/args'"
+MODEL=claude-fable-5-2 run claude review good "@claude review"
+check "claude: model flag" grep -q -- '--model claude-fable-5-2' "$FAKE_DIR/args"
+MODEL=claude-fable-5-2 run claude review good "@claude review --model claude-opus-4.1 the error paths"
+check "claude: comment flag overrides model" grep -q -- '--model claude-opus-4.1' "$FAKE_DIR/args"
+check "claude: comment flag not in focus" bash -c "! grep -q -- '--model' '$FAKE_DIR/prompt' && grep -q 'Focus requested by the reviewer: the error paths' '$FAKE_DIR/prompt'"
+run claude answer good "@claude why? --model claude-fable-5-2"
+check "claude: comment flag in answer mode" grep -q -- '--model claude-fable-5-2' "$FAKE_DIR/args"
+check "claude: comment flag stripped from answer" bash -c "! grep -q -- '--model claude-fable' '$FAKE_DIR/prompt'"
+run claude review good "@claude review --model claude-x;rm"
+check "claude: invalid id refused" bash -c "[ \"\$(cat '$FAKE_DIR/status')\" != 0 ] && [ ! -e '$FAKE_DIR/args' ]"
+run claude review good "@claude review --model gpt-5"
+check "claude: non-claude id refused" bash -c "[ ! -e '$FAKE_DIR/args' ]"
 
 run codex review good "@codex review"
 check "codex: skill call" grep -q -F 'by running the $craft:code-review skill with base origin/main' "$FAKE_DIR/stdin"
@@ -318,6 +331,8 @@ run codex answer good
 check "codex: no model flag by default" bash -c "! grep -q -- ' -m ' '$FAKE_DIR/args'"
 MODEL=gpt-x run codex answer good
 check "codex: model flag" grep -q -- '-m gpt-x' "$FAKE_DIR/args"
+run codex answer good "@codex hi --model gpt-y"
+check "codex: comment flag" grep -q -- '-m gpt-y' "$FAKE_DIR/args"
 
 run cursor review good "@cursor review"
 check "cursor: skill text inlined" grep -q 'code-review — the review itself' "$FAKE_DIR/stdin"
