@@ -1,9 +1,11 @@
 /**
  * The emitter for the bytes an edit writes: what `stringify` of the npm `yaml`
- * package, version 2, writes at line width 0, with two departures the Rust
- * crate's `render.rs` makes too (a string that starts with U+FEFF is double
- * quoted, and U+FEFF inside a double-quoted string is escaped), so a value
- * read back is the value written.
+ * package, version 2, writes at line width 0, with departures the Rust crate's
+ * `render.rs` makes too. Two are there so a value read back is the value
+ * written: a string that starts with U+FEFF is double quoted, and U+FEFF inside
+ * a double-quoted string is escaped. The third is a known gap in the family's
+ * SPEC.md: whether a double-quoted string is long enough to break at its line
+ * breaks counts code points, where `yaml` counts UTF-16 units.
  *
  * It is a port of `render.rs`, not a call into `yaml`'s own `stringify`: the
  * splice renders a value under a key or item it already has, at a column it
@@ -63,7 +65,12 @@ export function assignment(value: YamlValue, keyIndent: string): string {
   return out
 }
 
-/** A value in flow style on one line, as written inside `{...}` or `[...]`. */
+/**
+ * A value in flow style, as written inside `{...}` or `[...]`: on one line, but
+ * for a long string with a line break in it. That is written over several lines
+ * from column 0, which the check of the result refuses (`InvalidResult`), a
+ * known gap in the family's SPEC.md.
+ */
 export const flowText = (value: YamlValue): string => flow(value, flowCtx(false))
 
 /** A key in flow style: quoted where a flow context needs it. */
