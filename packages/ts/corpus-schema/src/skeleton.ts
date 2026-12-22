@@ -134,8 +134,9 @@ function fits(value: unknown, schema: Data): boolean {
 
 /**
  * The value the rules of a chain of types, nearest first, ask for: the nearest `const`, else the
- * nearest `default`, that fits the rules of every type. Else a placeholder for the nearest `enum`,
- * or an empty value of the type the nearest one names, of several the first that every type allows.
+ * nearest `default`, that fits the rules of every type. Else a placeholder for the nearest `enum`
+ * with a value that fits, or an empty value: of the first `type` that every type allows, those the
+ * nearest one names first and `null` last, else of the one it names.
  * So a type that only requires, describes or narrows a field leaves its value to the types it
  * builds on. An object holds the required fields of every type, with each `default` over them.
  */
@@ -148,12 +149,17 @@ function build(rules: Rules[], depth: number): unknown {
       if (value === undefined || !binding.every((b) => fits(value, b))) continue
       return key === 'default' && plain(value) ? object(rules, depth) : structuredClone(value)
     }
-  const values = everywhere.find((s) => Array.isArray(s['enum']))?.['enum']
-  if (values !== undefined) return placeholder(values as unknown[])
+  for (const { enum: values } of everywhere)
+    if (Array.isArray(values) && values.some((v) => binding.every((b) => fits(v, b))))
+      return placeholder(values)
+  const types = (schemas: Data[]): unknown[] => {
+    const all = schemas.flatMap((s) => s['type'] ?? [])
+    return [...all.filter((t) => t !== 'null'), ...all.filter((t) => t === 'null')]
+  }
   for (const { schemas } of rules) {
-    const declared = schemas.flatMap((p) => (Array.isArray(p['type']) ? p['type'] : [p['type']]))
-    const named = declared.filter((t) => t !== undefined && t !== 'null')
-    const type = named.find((t) => binding.every((b) => allows(b, t))) ?? named[0] ?? declared[0]
+    const named = types(schemas)
+    const allowed = [...named, ...types(everywhere)].find((t) => binding.every((b) => allows(b, t)))
+    const type = named.length === 0 ? undefined : (allowed ?? named[0])
     if (type === 'object' || schemas.some((p) => 'properties' in p || 'required' in p))
       return object(rules, depth)
     if (type === 'array') {

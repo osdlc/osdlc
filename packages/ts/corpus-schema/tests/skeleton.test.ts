@@ -250,7 +250,7 @@ properties:
     assert.deepEqual(report('c').errors, [])
   })
 
-  test('a type that narrows a field drops a const or default its rules refuse', () => {
+  test('a type that narrows a field drops a const, default, enum or type its rules refuse', () => {
     root('c')
     put(
       'c/_schema/a/a.schema.yaml',
@@ -263,12 +263,15 @@ properties:
   count: { type: integer }
   list: { type: array, default: [a, b], items: { type: string } }
   kind: { const: z }
+  level: { anyOf: [{ enum: [low, high] }, { type: integer }] }
+  size: { type: integer }
+  none: { type: [integer, "null"] }
 `,
     )
     put(
       'c/_schema/b/b.schema.yaml',
       `x-extends: a
-required: [owner, n, tags, name, short, count, list, kind]
+required: [owner, n, tags, name, short, count, list, kind, level, size, none]
 properties:
   owner: { type: string }
   n: { minimum: 5 }
@@ -278,6 +281,9 @@ properties:
   count: { type: [string, integer] }
   list: { maxItems: 1 }
   kind: { anyOf: [{ const: q }, { type: string }] }
+  level: { type: integer }
+  size: { anyOf: [{ type: string }, { type: integer }] }
+  none: { type: [string, "null"] }
 `,
     )
     const want = {
@@ -289,6 +295,9 @@ properties:
       count: 0,
       list: [],
       kind: 'z',
+      level: 0,
+      size: 0,
+      none: null,
     }
     assert.deepEqual(recordSkeleton(at('c'), 'b'), want)
     newRecord(at('c'), 'b', 'X', { values: {} })
