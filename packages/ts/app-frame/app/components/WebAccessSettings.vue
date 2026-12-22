@@ -317,7 +317,9 @@ onMounted(load)
       </template>
 
       <div class="px-4 py-3 text-xs" data-testid="wa-status">
-        <span :class="status?.error ? 'text-(--ds-status-error-ink)' : 'text-(--ds-text-secondary)'">
+        <span
+          :class="status?.error ? 'text-(--ds-status-error-ink)' : 'text-(--ds-text-secondary)'"
+        >
           {{ statusLine }}
         </span>
       </div>

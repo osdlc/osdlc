@@ -13,7 +13,6 @@ import {
 import { useTransport, type SettingsTransport } from './useTransport'
 
 export {
-  branchKey,
   compareKindThenLabel,
   defineNodeSource,
   defineStaticSource,

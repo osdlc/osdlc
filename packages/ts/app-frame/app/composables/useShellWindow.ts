@@ -146,7 +146,7 @@ export function shellWindowUrl(
   path = '/',
   extra?: Record<string, string>,
 ): string {
-  const params: Record<string, string> = { ...(extra ?? {}) }
+  const params: Record<string, string> = { ...extra }
   if (mode !== 'workbench' && item) {
     params[SHELL_WINDOW_QUERY.mode] = mode
     params[SHELL_WINDOW_QUERY.item] = item

@@ -65,7 +65,6 @@ import {
   openShellWindow,
   shellWindowId,
   shellWindowUrl,
-  useShellWindow,
   type OpenShellWindowResult,
   type ShellWindowContext,
 } from './useShellWindow'

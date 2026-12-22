@@ -151,7 +151,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   color: var(--ds-text-primary);
   background: linear-gradient(
     color-mix(in srgb, var(--ds-vault-color) var(--ds-vault-wash-strength), var(--ds-bg-surface)),
-    color-mix(in srgb, var(--ds-vault-color) var(--ds-vault-wash-strength-soft), var(--ds-bg-surface))
+    color-mix(
+      in srgb,
+      var(--ds-vault-color) var(--ds-vault-wash-strength-soft),
+      var(--ds-bg-surface)
+    )
   );
   border-bottom: 1px solid
     color-mix(in srgb, var(--ds-vault-color) var(--ds-vault-edge-strength), var(--ds-border));

@@ -16,7 +16,7 @@
  * # The six gates and their vocabulary
  *
  * The words come from the direction study —
- * 
+ *
  * one prop per direction — so a picked direction is spelled here exactly as it
  * was spelled on the contact sheet it was picked from.
  *

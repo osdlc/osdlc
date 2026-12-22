@@ -84,12 +84,10 @@ const groups = computed(() =>
     ...contributed.value.groups,
     {
       label: 'Go to',
-      items: [
-        ...nav.value.map((item) => ({
-          key: `nav:${item.to}`,
-          label: `Go to ${item.label}`,
-        })),
-      ],
+      items: nav.value.map((item) => ({
+        key: `nav:${item.to}`,
+        label: `Go to ${item.label}`,
+      })),
     },
     {
       label: 'Commands',

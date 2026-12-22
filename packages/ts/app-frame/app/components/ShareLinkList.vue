@@ -20,7 +20,12 @@ defineEmits<{ copy: [url: string] }>()
         <code class="block break-all text-xs text-(--ds-text-primary)" data-wa-url>
           {{ url }}
         </code>
-        <DsButton size="xs" class="mt-1" :data-testid="`wa-copy-${url}`" @click="$emit('copy', url)">
+        <DsButton
+          size="xs"
+          class="mt-1"
+          :data-testid="`wa-copy-${url}`"
+          @click="$emit('copy', url)"
+        >
           {{ copied === url ? 'Copied' : 'Copy' }}
         </DsButton>
       </div>

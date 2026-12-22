@@ -61,7 +61,8 @@ export function useChromeTint() {
 export function chromeTintStyle(tint: ChromeTint | null): CSSProperties | undefined {
   if (tint === null) return undefined
   const style: Record<string, string> = {
-    '--ds-vault-color': 'oklch(var(--ds-vault-lightness) var(--ds-vault-chroma) var(--ds-vault-hue))',
+    '--ds-vault-color':
+      'oklch(var(--ds-vault-lightness) var(--ds-vault-chroma) var(--ds-vault-hue))',
   }
   if (tint.hue !== undefined) style['--ds-vault-hue'] = String(tint.hue)
   return style as CSSProperties

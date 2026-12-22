@@ -334,7 +334,12 @@ const cellSurfaces = [
   '--ds-bg-panel',
   '--ds-bg-chip',
 ]
-const cellTextTiers = ['--ds-text-primary', '--ds-text-secondary', '--ds-text-muted', '--ds-text-dim']
+const cellTextTiers = [
+  '--ds-text-primary',
+  '--ds-text-secondary',
+  '--ds-text-muted',
+  '--ds-text-dim',
+]
 // Three hues, so "Mono keeps the vault colour" and "Flat-lo desaturates it"
 // are both visible rather than asserted.
 const cellVaultHues = ['254.1', '150.5', '76.9']
@@ -349,7 +354,8 @@ const cellVaultHues = ['254.1', '150.5', '76.9']
 function vaultDotStyle(hue: string) {
   return {
     '--ds-vault-hue': hue,
-    '--ds-vault-color': 'oklch(var(--ds-vault-lightness) var(--ds-vault-chroma) var(--ds-vault-hue))',
+    '--ds-vault-color':
+      'oklch(var(--ds-vault-lightness) var(--ds-vault-chroma) var(--ds-vault-hue))',
     background: 'var(--ds-vault-color)',
   }
 }
@@ -455,7 +461,12 @@ const chromeBarTokens = [
 // section's only other bare length, and a colour swatch cannot express it.
 const chromeScalarTokens = ['--ds-density-sp', '--ds-density-font', '--ds-focus-ring-width']
 
-const motionTokens = ['--ds-motion-panel', '--ds-motion-fast', '--ds-motion-label', '--ds-motion-fade']
+const motionTokens = [
+  '--ds-motion-panel',
+  '--ds-motion-fast',
+  '--ds-motion-label',
+  '--ds-motion-fade',
+]
 
 // The four sample hues from the mocks, as OKLCH angles — the mocks' HSL hues
 // 212/142/38/276 restated in the ramp's own space so the demo keeps showing the
@@ -1843,7 +1854,9 @@ const labSearchSubmitted = ref('none')
               class="h-16 w-full border border-(--ds-border) bg-(--ds-bg-hover)"
               :style="{ borderRadius: `var(${token})` }"
             />
-            <code class="lab-mono truncate text-[11px] text-(--ds-text-secondary)">{{ token }}</code>
+            <code class="lab-mono truncate text-[11px] text-(--ds-text-secondary)">
+              {{ token }}
+            </code>
             <code
               data-lab-value
               :title="tokenValue(token)"
@@ -1874,7 +1887,9 @@ const labSearchSubmitted = ref('none')
               class="h-16 w-full rounded-(--ds-radius-md) bg-(--ds-bg-elevated)"
               :style="{ boxShadow: `var(${token})` }"
             />
-            <code class="lab-mono truncate text-[11px] text-(--ds-text-secondary)">{{ token }}</code>
+            <code class="lab-mono truncate text-[11px] text-(--ds-text-secondary)">
+              {{ token }}
+            </code>
             <code
               data-lab-value
               :title="tokenValue(token)"
@@ -2064,7 +2079,9 @@ const labSearchSubmitted = ref('none')
         </div>
 
         <div data-lab-component="DsBadge" class="flex flex-col gap-2">
-          <p class="text-xs font-medium text-(--ds-text-secondary)">DsBadge / DsStatusDot / DsKbd</p>
+          <p class="text-xs font-medium text-(--ds-text-secondary)">
+            DsBadge / DsStatusDot / DsKbd
+          </p>
           <div class="flex flex-wrap items-center gap-2">
             <DsBadge v-for="status in statuses" :key="status" :status="status" />
           </div>

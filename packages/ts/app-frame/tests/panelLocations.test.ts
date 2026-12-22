@@ -440,7 +440,7 @@ describe('move targets and stale state', () => {
     demo()
     useViewCommands()
     const hidden = ref(true)
-    const { left, scope } = harness(hidden)
+    const { scope } = harness(hidden)
     scope.run(() => useViewDetachKey())
     await nextTick()
     expect(currentPanelTarget()).toBeUndefined()

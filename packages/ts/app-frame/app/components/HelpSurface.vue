@@ -165,7 +165,7 @@ watch(
 )
 
 function open(target: string): void {
-  emit('update:query', { ...(props.query ?? {}), doc: target })
+  emit('update:query', { ...props.query, doc: target })
 }
 
 /**

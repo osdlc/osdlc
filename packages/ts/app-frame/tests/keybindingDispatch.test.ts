@@ -4,8 +4,6 @@
  */
 import { computed, effectScope, nextTick, ref, watch, watchEffect } from 'vue'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 
 // `useKeybindings` mounts its listener from `onMounted`; run it immediately.
 vi.mock('vue', async (importOriginal) => ({

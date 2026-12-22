@@ -7,9 +7,7 @@ import {
 
 describe('stripDeepLinkPrefix', () => {
   test('strips the host-supplied scheme form', () => {
-    expect(stripDeepLinkPrefix('myapp://notes/note/abc', 'myapp://')).toBe(
-      'notes/note/abc',
-    )
+    expect(stripDeepLinkPrefix('myapp://notes/note/abc', 'myapp://')).toBe('notes/note/abc')
   })
 
   test('leaves a scheme unstripped when no scheme is configured', () => {
@@ -29,9 +27,7 @@ describe('stripDeepLinkPrefix', () => {
   })
 
   test('strips a trailing hash', () => {
-    expect(stripDeepLinkPrefix('myapp://notes/note/abc#section', 'myapp://')).toBe(
-      'notes/note/abc',
-    )
+    expect(stripDeepLinkPrefix('myapp://notes/note/abc#section', 'myapp://')).toBe('notes/note/abc')
   })
 })
 

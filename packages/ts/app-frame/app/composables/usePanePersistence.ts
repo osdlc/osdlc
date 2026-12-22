@@ -33,7 +33,6 @@ export interface PanePersistenceStore {
   set(key: string, snapshot: PaneSnapshot): void
 }
 
-
 /** Structural guard — reject anything that isn't a plain snapshot object. */
 function isSnapshot(value: unknown): value is PaneSnapshot {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -45,9 +44,7 @@ function isSnapshot(value: unknown): value is PaneSnapshot {
  * `ssr: false` — every access is guarded and every failure (no window, quota,
  * malformed JSON) degrades to a no-op / `null` rather than throwing.
  */
-export function createLocalStoragePaneStore(
-  prefix = storageKey('panes.'),
-): PanePersistenceStore {
+export function createLocalStoragePaneStore(prefix = storageKey('panes.')): PanePersistenceStore {
   const storage = (): Storage | null => {
     try {
       return typeof window !== 'undefined' ? window.localStorage : null

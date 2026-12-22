@@ -2,7 +2,7 @@
  * The shell selection contract — what this window is currently pointing at.
  *
  * `h-perspective-dock.html` (mocks in
- * 
+ *
  * names this as the thing the dock implies: *"a selection contract
  * (`{vault, path} | null` broadcast per window)"*. The frame
  * says **scope item**, never a domain noun, so the same contract here is

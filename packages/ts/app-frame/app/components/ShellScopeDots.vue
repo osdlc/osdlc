@@ -38,7 +38,8 @@ function dotStyle(dot: PathSegmentDot, index: number) {
   const style: Record<string, string> = {
     width: `${props.size}px`,
     height: `${props.size}px`,
-    '--ds-vault-color': 'oklch(var(--ds-vault-lightness) var(--ds-vault-chroma) var(--ds-vault-hue))',
+    '--ds-vault-color':
+      'oklch(var(--ds-vault-lightness) var(--ds-vault-chroma) var(--ds-vault-hue))',
   }
   if (dot.hue !== undefined) style['--ds-vault-hue'] = String(dot.hue)
   if (index > 0) style.marginLeft = `-${props.overlap}px`

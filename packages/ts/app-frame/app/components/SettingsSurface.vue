@@ -43,7 +43,7 @@ const activeId = computed(() => {
 const active = computed(() => sections.value.find((section) => section.id === activeId.value))
 
 function open(id: string) {
-  emit('update:query', { ...(props.query ?? {}), section: id })
+  emit('update:query', { ...props.query, section: id })
 }
 </script>
 
