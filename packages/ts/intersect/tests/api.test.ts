@@ -113,6 +113,37 @@ describe('IntersectError', () => {
       expect(thrown(() => root.parse(v)).code).toBe('INVALID_ARGUMENT')
     }
   })
+
+  test('index() given something other than entries throws INVALID_ARGUMENT, not a TypeError', () => {
+    for (const value of [undefined, null, 123, {}, [null], ['a'], [{ id: 'a' }]]) {
+      expect(thrown(() => index(value as never)).code, `index(${JSON.stringify(value)})`).toBe(
+        'INVALID_ARGUMENT',
+      )
+    }
+    // Any iterable of entries still works.
+    expect(index(new Set([{ id: 'x', patterns: 'a' }])).matching('a')).toEqual(['x'])
+  })
+
+  test('the ./segments functions throw INVALID_ARGUMENT, not a TypeError', () => {
+    // A glob string is what the root functions of the same names take.
+    for (const value of ['src/**', undefined, null, 123, [1], ['a', 2]]) {
+      const v = value as never
+      for (const call of [segments.intersects, segments.matches, segments.witness]) {
+        const what = `${call.name}(${JSON.stringify(value)})`
+        expect(thrown(() => call(v, ['a'])).code, what).toBe('INVALID_ARGUMENT')
+        expect(thrown(() => call(['a'], v)).code, what).toBe('INVALID_ARGUMENT')
+      }
+    }
+  })
+
+  test('the message for an array of strings does not blame a non-string element', () => {
+    expect(thrown(() => matches(['a'] as never, 'a')).message).toBe(
+      'expected a path string, got an array of strings',
+    )
+    expect(thrown(() => intersects(['a', 2] as never, 'a')).message).toBe(
+      'expected a pattern string or an array of pattern strings, got an array with a non-string element',
+    )
+  })
 })
 
 describe('./fs compiles the patterns before it walks', () => {

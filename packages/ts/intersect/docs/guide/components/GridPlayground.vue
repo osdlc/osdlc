@@ -69,7 +69,8 @@ const detail = computed(() => {
       path,
       pattern,
       ok,
-      witness: ok ? witness(pattern, path, opts.value) : null,
+      // The path itself is the common path. `witness` would read it as a glob.
+      witness: ok ? path : null,
       all: whichMatch(path, patterns.value, opts.value),
       error: null,
     }
@@ -265,6 +266,9 @@ const inB = (p) => overlap.value.bInA.includes(p)
         <span v-if="overlap.witness">
           shared path:
           <code>{{ overlap.witness }}</code>
+        </span>
+        <span v-else-if="overlap.any" class="muted">
+          every shared path ends in an empty segment
         </span>
         <span v-else-if="!overlap.error" class="muted">no shared path</span>
       </div>

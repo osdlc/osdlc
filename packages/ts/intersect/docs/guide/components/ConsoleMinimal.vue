@@ -102,7 +102,10 @@ const flags = [
           <span class="val">{{ result.ok }}</span>
         </div>
         <div class="note">
-          <template v-if="result.ok">
+          <template v-if="result.ok && result.witness === null">
+            <span class="dim">no witness — every common path ends in an empty segment</span>
+          </template>
+          <template v-else-if="result.ok">
             <span class="k">witness</span>
             <code class="w">{{ result.witness }}</code>
           </template>

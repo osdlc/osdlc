@@ -13,7 +13,7 @@ import { resolve } from 'node:path'
 
 import { describe, expect, test } from 'vitest'
 
-import { importsGlobber, reachableBareImports } from './import-graph.ts'
+import { importsGlobber, reachableBareImports, specifiersOf } from './import-graph.ts'
 
 const pkgDir = resolve(import.meta.dirname, '..')
 const entry = (rel: string): string => resolve(pkgDir, rel)
@@ -61,6 +61,18 @@ describe('package exports', () => {
       expect(sourceOf(condition['types'])).toBe(sourceOf(condition['default']))
     })
   }
+})
+
+describe('specifiersOf', () => {
+  test('finds each import form, on one line or over several', () => {
+    expect(specifiersOf("import { a } from 'one'")).toEqual(['one'])
+    expect(specifiersOf("import {\n  a,\n  type B,\n} from 'many'")).toEqual(['many'])
+    expect(specifiersOf("export {\n  a as $b,\n} from 'again'")).toEqual(['again'])
+    expect(specifiersOf("export * from 'star'")).toEqual(['star'])
+    expect(specifiersOf("import 'effect'")).toEqual(['effect'])
+    expect(specifiersOf("await import('dynamic')")).toEqual(['dynamic'])
+    expect(specifiersOf("export type A = string\nimport { b } from 'next'")).toEqual(['next'])
+  })
 })
 
 describe('dependency isolation', () => {

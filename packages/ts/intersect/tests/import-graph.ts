@@ -15,7 +15,8 @@ import { dirname, resolve } from 'node:path'
 export function specifiersOf(src: string): string[] {
   const specs: string[] = []
   const patterns = [
-    /\b(?:import|export)\b[^;\n]*?\bfrom\s*["']([^"']+)["']/g, // import/export ... from "x"
+    // import/export ... from "x". The names may span lines.
+    /\b(?:import|export)\b[\w$\s{},*]*?\bfrom\s*["']([^"']+)["']/g,
     /\bimport\s*["']([^"']+)["']/g, // side-effect: import "x"
     /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g, // dynamic: import("x")
     /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g, // require("x")

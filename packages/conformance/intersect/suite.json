@@ -2102,6 +2102,67 @@
             "src/.hidden.ts",
             "src/a.ts"
           ]
+        },
+        {
+          "name": "filesInScope: a directory whose name holds a line break is walked",
+          "input": {
+            "tree": [
+              "a\nb/c.ts",
+              "a\nb/sub/d.ts",
+              "\r/e.ts",
+              "i.ts"
+            ],
+            "patterns": [
+              "**"
+            ]
+          },
+          "expect": [
+            "\r/e.ts",
+            "a\nb/c.ts",
+            "a\nb/sub/d.ts",
+            "i.ts"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "filesInScope: a cwd with a backslash in its name is that directory",
+          "input": {
+            "tree": [
+              "x\\y/right.ts",
+              "x/y/wrong.ts"
+            ],
+            "cwd": "x\\y",
+            "patterns": [
+              "**"
+            ]
+          },
+          "expect": [
+            "right.ts"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "filesInScope: onlyFiles:false with dot:true does not list cwd itself",
+          "input": {
+            "tree": [
+              "src/a.ts"
+            ],
+            "patterns": [
+              "**"
+            ],
+            "opts": {
+              "onlyFiles": false,
+              "dot": true
+            }
+          },
+          "expect": [
+            "src",
+            "src/a.ts"
+          ]
         }
       ]
     },

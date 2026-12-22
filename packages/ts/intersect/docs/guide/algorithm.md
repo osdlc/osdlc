@@ -22,9 +22,8 @@ So `intersects` and `witness` run the same search. `intersects` checks the resul
 `witness` returns it. The witness costs nothing extra: it is the path the search already found.
 
 One difference appears when the path API turns a witness into a string. `search` works on segment
-arrays. A path string cannot end in an empty segment, because `parse` drops one trailing separator
-(`"src/"` → `["src"]`). So an array like `["src", ""]` cannot be written as a path, and the path
-API's `witness` does not return it. It keeps searching for a longer common path whose last segment
+arrays. `parse` drops one trailing separator (`"src/"` → `["src"]`). So an array like `["src", ""]`,
+joined with `/`, would read back as `["src"]`, and the path API's `witness` does not return it. It keeps searching for a longer common path whose last segment
 is not empty. It returns `null` only when no such path exists, while `intersects`, which works on
 arrays, still says `true`. That last case needs the empty segment to be the only common path, which
 takes an empty brace branch (`a/{,x}` against `a/{,y}`).
@@ -158,7 +157,7 @@ makes the witness a real path that matches both sides.
 
 ## Dotfiles: the leading-dot rule
 
-By default a `*` or `**` wildcard does not match a segment that begins with `.`. Both parts of the
+By default a `*`, `?`, `[...]` or `**` does not match a leading `.`. Both parts of the
 rule are stored on the edges. A simple "the first edge excludes a dot" rule is not enough, because
 a `*` can match nothing and leave the first character to the next token.
 
@@ -202,7 +201,7 @@ Three options change the search. All are off by default except `globstarMatchesZ
 | Option | Where it acts | Effect |
 |---|---|---|
 | `caseInsensitive` | `commonChar` / `testChar` | Compares characters ignoring ASCII case. |
-| `dot` | edge `dotAtStart` / `excludeDot` | Lets `*`/`**` match a leading-dot segment. |
+| `dot` | edge `dotAtStart` / `excludeDot` | Lets `*`, `?`, `[...]` and `**` match a leading `.`. |
 | `globstarMatchesZero` | `buildSeqNFA` `**` edges | Lets `**` match zero segments. |
 
 ## Why comparing two patterns is polynomial

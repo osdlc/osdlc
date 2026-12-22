@@ -18,9 +18,9 @@
  * not narrow it. Symbolic links are neither followed nor listed. Anything the
  * walk cannot read throws an `IntersectError` with code `IO_ERROR`.
  *
- * Only this file imports `tinyglobby`. The other entries (`./index`,
- * `./segments`, `./parse`, `./registry`) never do, so they have no
- * dependencies.
+ * Only this file imports `tinyglobby`. The other modules (`./index`,
+ * `./segments`, `./parse`, `./registry`) never do, so the other two entries
+ * have no dependencies.
  *
  * @module fs
  */
@@ -49,6 +49,14 @@ export interface FsOptions extends Options {
   /** Return absolute paths, `resolve(cwd, path)`, also when `cwd` is relative. Default `false`. */
   absolute?: boolean
 }
+
+/**
+ * The tinyglobby pattern that lists everything: any run of characters and
+ * separators. `**` is not enough, because picomatch compiles it to a `.` that
+ * matches no line break, so tinyglobby would skip a directory named `a\nb` and
+ * everything in it, with no error.
+ */
+const EVERY_PATH = '([^/]|/)+'
 
 /** Order strings by code point, which is also UTF-8 byte order. (`Array.sort` orders by UTF-16 unit.) */
 function byCodePoint(a: string, b: string): number {
@@ -80,21 +88,25 @@ async function filesMatching(
   opts: FsOptions | undefined,
   also?: Matcher,
 ): Promise<string[]> {
-  const cwd = opts?.cwd ?? process.cwd()
+  const cwd = resolve(opts?.cwd ?? process.cwd())
   // Compile first: a bad pattern or argument must fail before the walk starts.
   const include = compile(patterns, opts)
   const ignore = opts?.ignore?.length ? compile(opts.ignore, opts) : null
-  // tinyglobby ignores read errors. Record them from its `readdir` and throw
-  // once the walk is done.
+  // Two jobs for the `readdir` given to tinyglobby. It ignores read errors, so
+  // record them and throw once the walk is done. And it turns each `\` of `cwd`
+  // into `/`, on POSIX too, where `\` is part of a name, so put the real `cwd`
+  // back in front (it has the same length), or it would read another directory.
   const failures: { path: string; error: NodeJS.ErrnoException }[] = []
-  const found = await glob('**/*', {
+  const found = await glob(EVERY_PATH, {
     cwd,
     dot: true,
+    expandDirectories: false,
     followSymbolicLinks: false,
     onlyFiles: opts?.onlyFiles ?? true,
     absolute: false,
     fs: {
-      readdir: ((path: string, options: object, callback: (...args: unknown[]) => void) => {
+      readdir: ((walked: string, options: object, callback: (...args: unknown[]) => void) => {
+        const path = cwd + walked.slice(cwd.length)
         readdir(path, options, (error, entries) => {
           if (error) failures.push({ path, error })
           callback(error, entries)
@@ -110,9 +122,12 @@ async function filesMatching(
       { cause: first.error },
     )
   }
-  // Under `onlyFiles: false`, tinyglobby returns directories with a trailing
-  // separator (`src/api/`). Strip it, so every returned path is a plain path.
-  const entries = found.map((rel) => (rel.endsWith('/') ? rel.slice(0, -1) : rel))
+  // Under `onlyFiles: false`, tinyglobby returns `cwd` itself as `.`, which is
+  // not an entry under it, and directories with a trailing separator
+  // (`src/api/`). Strip that, so every returned path is a plain path.
+  const entries = found
+    .filter((rel) => rel !== '.')
+    .map((rel) => (rel.endsWith('/') ? rel.slice(0, -1) : rel))
   // `matches` reads each name literally, so a file called `[id].vue` is that name.
   const survivors = entries.filter((rel) => {
     if (!include.matches(rel)) return false
