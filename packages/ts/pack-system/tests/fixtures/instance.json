@@ -1,0 +1,3088 @@
+{
+  "schema": "system-model-instance/0",
+  "root": "",
+  "revision": "fixture",
+  "producedAt": "2026-11-03T23:43:57.982Z",
+  "producers": [],
+  "nodes": [
+    {
+      "id": "repo:github.com/acme/monorepo",
+      "kind": "repo",
+      "label": "dev",
+      "dir": "",
+      "props": {
+        "revision": "6e9d85c413fa1fe209697bda81dfb421e2448d1f",
+        "url": "https://github.com/acme/monorepo",
+        "loc": {
+          "own": {
+            "files": 154,
+            "logic": 20485,
+            "boilerplate": 5433,
+            "comment": 1876,
+            "doc": 4898,
+            "blank": 2900,
+            "byLanguage": [
+              {
+                "language": "TypeScript",
+                "logic": 17272
+              },
+              {
+                "language": "Shell",
+                "logic": 1572
+              },
+              {
+                "language": "HTML",
+                "logic": 1260
+              },
+              {
+                "language": "Just",
+                "logic": 122
+              },
+              {
+                "language": "JavaScript",
+                "logic": 100
+              },
+              {
+                "language": "Python",
+                "logic": 52
+              },
+              {
+                "language": "BASH",
+                "logic": 45
+              },
+              {
+                "language": "Go Template",
+                "logic": 12
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 5,
+                "lines": 15002
+              },
+              {
+                "role": "vendored",
+                "files": 25,
+                "lines": 366
+              },
+              {
+                "role": "instructions",
+                "files": 18,
+                "lines": 1564
+              },
+              {
+                "role": "docs",
+                "files": 3276,
+                "lines": 600886
+              },
+              {
+                "role": "tests",
+                "files": 64,
+                "lines": 11081
+              },
+              {
+                "role": "config",
+                "files": 54,
+                "lines": 6629
+              },
+              {
+                "role": "data",
+                "files": 29,
+                "lines": 3003
+              },
+              {
+                "role": "source",
+                "files": 90,
+                "lines": 24511
+              },
+              {
+                "role": "other",
+                "files": 5,
+                "lines": 307
+              }
+            ]
+          },
+          "total": {
+            "files": 8542,
+            "logic": 1018625,
+            "boilerplate": 256783,
+            "comment": 71513,
+            "doc": 175929,
+            "blank": 143852,
+            "byLanguage": [
+              {
+                "language": "TypeScript",
+                "logic": 536770
+              },
+              {
+                "language": "Rust",
+                "logic": 239660
+              },
+              {
+                "language": "Vue",
+                "logic": 200724
+              },
+              {
+                "language": "JavaScript",
+                "logic": 14129
+              },
+              {
+                "language": "CSS",
+                "logic": 8176
+              },
+              {
+                "language": "HTML",
+                "logic": 7953
+              },
+              {
+                "language": "Shell",
+                "logic": 3642
+              },
+              {
+                "language": "Astro",
+                "logic": 2624
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 2020,
+                "lines": 480716
+              },
+              {
+                "role": "vendored",
+                "files": 358,
+                "lines": 9560
+              },
+              {
+                "role": "instructions",
+                "files": 93,
+                "lines": 13785
+              },
+              {
+                "role": "docs",
+                "files": 10692,
+                "lines": 1221642
+              },
+              {
+                "role": "tests",
+                "files": 2352,
+                "lines": 476755
+              },
+              {
+                "role": "config",
+                "files": 1119,
+                "lines": 37092
+              },
+              {
+                "role": "data",
+                "files": 609,
+                "lines": 228901
+              },
+              {
+                "role": "source",
+                "files": 6190,
+                "lines": 1189947
+              },
+              {
+                "role": "other",
+                "files": 62,
+                "lines": 4132
+              }
+            ]
+          }
+        },
+        "builtinImports": 305,
+        "codeIndex": {
+          "file": "/index/github.com_sksizer_dev@6e9d85c413fa.sqlite",
+          "imports": {
+            "file": 20573,
+            "package": 6044,
+            "builtin": 5178,
+            "virtual": 28,
+            "unresolved": 27
+          },
+          "calls": 25440
+        }
+      },
+      "aspects": [
+        {
+          "id": "lang:typescript",
+          "evidence": [
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "Cargo.toml, package.json",
+              "found": "detect language rule: typescript"
+            }
+          ]
+        },
+        {
+          "id": "lang:rust",
+          "evidence": [
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "Cargo.toml, package.json",
+              "found": "detect language rule: rust"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pkg:cargo/Rust workspace?repo=github.com/acme/monorepo",
+      "kind": "package",
+      "label": "Rust workspace",
+      "parent": "repo:github.com/acme/monorepo",
+      "dir": "",
+      "aspects": [
+        {
+          "id": "lang:rust",
+          "evidence": [
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "Cargo.toml",
+              "found": "[package]"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "ecosystem": "rust",
+        "manifestKind": "crate",
+        "description": null,
+        "private": false,
+        "hasBin": false,
+        "nuxtLayer": false,
+        "error": null,
+        "loc": {
+          "own": {
+            "files": 154,
+            "logic": 20485,
+            "boilerplate": 5433,
+            "comment": 1876,
+            "doc": 4898,
+            "blank": 2900,
+            "byLanguage": [
+              {
+                "language": "TypeScript",
+                "logic": 17272
+              },
+              {
+                "language": "Shell",
+                "logic": 1572
+              },
+              {
+                "language": "HTML",
+                "logic": 1260
+              },
+              {
+                "language": "Just",
+                "logic": 122
+              },
+              {
+                "language": "JavaScript",
+                "logic": 100
+              },
+              {
+                "language": "Python",
+                "logic": 52
+              },
+              {
+                "language": "BASH",
+                "logic": 45
+              },
+              {
+                "language": "Go Template",
+                "logic": 12
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 5,
+                "lines": 15002
+              },
+              {
+                "role": "vendored",
+                "files": 25,
+                "lines": 366
+              },
+              {
+                "role": "instructions",
+                "files": 18,
+                "lines": 1564
+              },
+              {
+                "role": "docs",
+                "files": 3276,
+                "lines": 600886
+              },
+              {
+                "role": "tests",
+                "files": 64,
+                "lines": 11081
+              },
+              {
+                "role": "config",
+                "files": 54,
+                "lines": 6629
+              },
+              {
+                "role": "data",
+                "files": 29,
+                "lines": 3003
+              },
+              {
+                "role": "source",
+                "files": 90,
+                "lines": 24511
+              },
+              {
+                "role": "other",
+                "files": 5,
+                "lines": 307
+              }
+            ]
+          },
+          "total": {
+            "files": 8542,
+            "logic": 1018625,
+            "boilerplate": 256783,
+            "comment": 71513,
+            "doc": 175929,
+            "blank": 143852,
+            "byLanguage": [
+              {
+                "language": "TypeScript",
+                "logic": 536770
+              },
+              {
+                "language": "Rust",
+                "logic": 239660
+              },
+              {
+                "language": "Vue",
+                "logic": 200724
+              },
+              {
+                "language": "JavaScript",
+                "logic": 14129
+              },
+              {
+                "language": "CSS",
+                "logic": 8176
+              },
+              {
+                "language": "HTML",
+                "logic": 7953
+              },
+              {
+                "language": "Shell",
+                "logic": 3642
+              },
+              {
+                "language": "Astro",
+                "logic": 2624
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 2020,
+                "lines": 480716
+              },
+              {
+                "role": "vendored",
+                "files": 358,
+                "lines": 9560
+              },
+              {
+                "role": "instructions",
+                "files": 93,
+                "lines": 13785
+              },
+              {
+                "role": "docs",
+                "files": 10692,
+                "lines": 1221642
+              },
+              {
+                "role": "tests",
+                "files": 2352,
+                "lines": 476755
+              },
+              {
+                "role": "config",
+                "files": 1119,
+                "lines": 37092
+              },
+              {
+                "role": "data",
+                "files": 609,
+                "lines": 228901
+              },
+              {
+                "role": "source",
+                "files": 6190,
+                "lines": 1189947
+              },
+              {
+                "role": "other",
+                "files": 62,
+                "lines": 4132
+              }
+            ]
+          }
+        },
+        "repo": "repo:github.com/acme/monorepo"
+      }
+    },
+    {
+      "id": "pkg:npm/3d-force-graph",
+      "kind": "library",
+      "label": "3d-force-graph",
+      "props": {
+        "ecosystem": "node"
+      }
+    },
+    {
+      "id": "pkg:npm/@astrojs/check",
+      "kind": "library",
+      "label": "@astrojs/check",
+      "props": {
+        "ecosystem": "node"
+      }
+    },
+    {
+      "id": "tool:moon",
+      "kind": "tool",
+      "label": "moon",
+      "props": {
+        "roles": ["runner"]
+      }
+    },
+    {
+      "id": "tool:proto",
+      "kind": "tool",
+      "label": "proto",
+      "props": {
+        "roles": ["toolManager"]
+      }
+    },
+    {
+      "id": "pkg:pypi/fitness-pipeline?repo=github.com/acme/monorepo",
+      "kind": "package",
+      "label": "fitness-pipeline",
+      "parent": "pkg:npm/@acme/vault-fitness?repo=github.com/acme/monorepo",
+      "dir": "solutions/determined/vaults/fitness/pipeline",
+      "props": {
+        "ecosystem": "python",
+        "manifestKind": "detect",
+        "manifests": ["solutions/determined/vaults/fitness/pipeline/pyproject.toml"],
+        "loc": {
+          "own": {
+            "files": 8,
+            "logic": 617,
+            "boilerplate": 135,
+            "comment": 26,
+            "doc": 99,
+            "blank": 160,
+            "byLanguage": [
+              {
+                "language": "Python",
+                "logic": 617
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 1,
+                "lines": 79
+              },
+              {
+                "role": "docs",
+                "files": 1,
+                "lines": 51
+              },
+              {
+                "role": "tests",
+                "files": 1,
+                "lines": 323
+              },
+              {
+                "role": "config",
+                "files": 2,
+                "lines": 23
+              },
+              {
+                "role": "source",
+                "files": 7,
+                "lines": 714
+              }
+            ]
+          },
+          "total": {
+            "files": 8,
+            "logic": 617,
+            "boilerplate": 135,
+            "comment": 26,
+            "doc": 99,
+            "blank": 160,
+            "byLanguage": [
+              {
+                "language": "Python",
+                "logic": 617
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 1,
+                "lines": 79
+              },
+              {
+                "role": "docs",
+                "files": 1,
+                "lines": 51
+              },
+              {
+                "role": "tests",
+                "files": 1,
+                "lines": 323
+              },
+              {
+                "role": "config",
+                "files": 2,
+                "lines": 23
+              },
+              {
+                "role": "source",
+                "files": 7,
+                "lines": 714
+              }
+            ]
+          }
+        },
+        "repo": "repo:github.com/acme/monorepo"
+      },
+      "aspects": [
+        {
+          "id": "lang:python",
+          "evidence": [
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "solutions/determined/vaults/fitness/pipeline/pyproject.toml",
+              "found": "detect language rule: python"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pkg:npm/@acme/vault-fitness?repo=github.com/acme/monorepo",
+      "kind": "package",
+      "label": "@acme/vault-fitness",
+      "parent": "repo:github.com/acme/monorepo",
+      "dir": "solutions/determined/vaults/fitness",
+      "aspects": [
+        {
+          "id": "lang:javascript",
+          "evidence": [
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "solutions/determined/vaults/fitness/package.json",
+              "found": "detect language rule: javascript"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "ecosystem": "node",
+        "manifestKind": "package",
+        "description": "The fitness corpus as an Obsidian vault: muscles, groups, exercises, movement families, variant axes, foods and the evidence behind every claim. Authored data, not code \u2014 `determined-fitness` compiles it into its SQLite query index at build time.",
+        "private": true,
+        "hasBin": false,
+        "nuxtLayer": false,
+        "error": null,
+        "loc": {
+          "own": {
+            "files": 2,
+            "logic": 2069,
+            "boilerplate": 145,
+            "comment": 97,
+            "doc": 151,
+            "blank": 211,
+            "byLanguage": [
+              {
+                "language": "JavaScript",
+                "logic": 2069
+              }
+            ],
+            "byRole": [
+              {
+                "role": "docs",
+                "files": 5054,
+                "lines": 203125
+              },
+              {
+                "role": "config",
+                "files": 2,
+                "lines": 72
+              },
+              {
+                "role": "data",
+                "files": 60,
+                "lines": 90041
+              },
+              {
+                "role": "source",
+                "files": 2,
+                "lines": 2673
+              }
+            ]
+          },
+          "total": {
+            "files": 10,
+            "logic": 2686,
+            "boilerplate": 280,
+            "comment": 123,
+            "doc": 250,
+            "blank": 371,
+            "byLanguage": [
+              {
+                "language": "JavaScript",
+                "logic": 2069
+              },
+              {
+                "language": "Python",
+                "logic": 617
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 1,
+                "lines": 79
+              },
+              {
+                "role": "docs",
+                "files": 5055,
+                "lines": 203176
+              },
+              {
+                "role": "tests",
+                "files": 1,
+                "lines": 323
+              },
+              {
+                "role": "config",
+                "files": 4,
+                "lines": 95
+              },
+              {
+                "role": "data",
+                "files": 60,
+                "lines": 90041
+              },
+              {
+                "role": "source",
+                "files": 9,
+                "lines": 3387
+              }
+            ]
+          }
+        },
+        "builtinImports": 6,
+        "repo": "repo:github.com/acme/monorepo"
+      }
+    },
+    {
+      "id": "cap:C-0001?repo=github.com/acme/monorepo",
+      "kind": "capability",
+      "label": "Executable Task",
+      "props": {
+        "capabilityKind": "system",
+        "state": "open/verified",
+        "locations": 1,
+        "page": "c-0001",
+        "repo": "repo:github.com/acme/monorepo"
+      }
+    },
+    {
+      "id": "cap:C-0002?repo=github.com/acme/monorepo",
+      "kind": "capability",
+      "label": "Task intake",
+      "props": {
+        "capabilityKind": "workflow",
+        "state": "open/verified",
+        "locations": 2,
+        "page": "c-0002",
+        "repo": "repo:github.com/acme/monorepo"
+      }
+    },
+    {
+      "id": "module:.claude/hooks/warn-skill-doc-drift.test.ts?repo=github.com/acme/monorepo",
+      "kind": "module",
+      "label": "warn-skill-doc-drift.test.ts",
+      "parent": "pkg:npm/@acme/dev-monorepo?repo=github.com/acme/monorepo",
+      "props": {
+        "path": ".claude/hooks/warn-skill-doc-drift.test.ts",
+        "language": "TypeScript",
+        "role": "tests",
+        "lines": 89,
+        "logic": 50,
+        "boilerplate": 15,
+        "comment": 13,
+        "imports": 5,
+        "packages": ["@osdlc/typed-git"],
+        "repo": "repo:github.com/acme/monorepo"
+      }
+    },
+    {
+      "id": "pkg:npm/@acme/dev-monorepo?repo=github.com/acme/monorepo",
+      "kind": "package",
+      "label": "@acme/dev-monorepo",
+      "parent": "repo:github.com/acme/monorepo",
+      "dir": "",
+      "aspects": [
+        {
+          "id": "test",
+          "evidence": [
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.vitest",
+              "found": "dev ^5.0.5"
+            },
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.@playwright/test",
+              "found": "dev ^1.61.1"
+            }
+          ]
+        },
+        {
+          "id": "lang:typescript",
+          "evidence": [
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.typescript",
+              "found": "dev ~6.0.3"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "ecosystem": "node",
+        "manifestKind": "package",
+        "description": "Monorepo workspace root. The `@sdlc/cli` package lives at solutions/ontological/ (see [[D-0001]]).",
+        "private": true,
+        "hasBin": false,
+        "nuxtLayer": false,
+        "error": null,
+        "loc": {
+          "own": {
+            "files": 154,
+            "logic": 20485,
+            "boilerplate": 5433,
+            "comment": 1876,
+            "doc": 4898,
+            "blank": 2900,
+            "byLanguage": [
+              {
+                "language": "TypeScript",
+                "logic": 17272
+              },
+              {
+                "language": "Shell",
+                "logic": 1572
+              },
+              {
+                "language": "HTML",
+                "logic": 1260
+              },
+              {
+                "language": "Just",
+                "logic": 122
+              },
+              {
+                "language": "JavaScript",
+                "logic": 100
+              },
+              {
+                "language": "Python",
+                "logic": 52
+              },
+              {
+                "language": "BASH",
+                "logic": 45
+              },
+              {
+                "language": "Go Template",
+                "logic": 12
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 5,
+                "lines": 15002
+              },
+              {
+                "role": "vendored",
+                "files": 25,
+                "lines": 366
+              },
+              {
+                "role": "instructions",
+                "files": 18,
+                "lines": 1564
+              },
+              {
+                "role": "docs",
+                "files": 3276,
+                "lines": 600886
+              },
+              {
+                "role": "tests",
+                "files": 64,
+                "lines": 11081
+              },
+              {
+                "role": "config",
+                "files": 54,
+                "lines": 6629
+              },
+              {
+                "role": "data",
+                "files": 29,
+                "lines": 3003
+              },
+              {
+                "role": "source",
+                "files": 90,
+                "lines": 24511
+              },
+              {
+                "role": "other",
+                "files": 5,
+                "lines": 307
+              }
+            ]
+          },
+          "total": {
+            "files": 8542,
+            "logic": 1018625,
+            "boilerplate": 256783,
+            "comment": 71513,
+            "doc": 175929,
+            "blank": 143852,
+            "byLanguage": [
+              {
+                "language": "TypeScript",
+                "logic": 536770
+              },
+              {
+                "language": "Rust",
+                "logic": 239660
+              },
+              {
+                "language": "Vue",
+                "logic": 200724
+              },
+              {
+                "language": "JavaScript",
+                "logic": 14129
+              },
+              {
+                "language": "CSS",
+                "logic": 8176
+              },
+              {
+                "language": "HTML",
+                "logic": 7953
+              },
+              {
+                "language": "Shell",
+                "logic": 3642
+              },
+              {
+                "language": "Astro",
+                "logic": 2624
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 2020,
+                "lines": 480716
+              },
+              {
+                "role": "vendored",
+                "files": 358,
+                "lines": 9560
+              },
+              {
+                "role": "instructions",
+                "files": 93,
+                "lines": 13785
+              },
+              {
+                "role": "docs",
+                "files": 10692,
+                "lines": 1221642
+              },
+              {
+                "role": "tests",
+                "files": 2352,
+                "lines": 476755
+              },
+              {
+                "role": "config",
+                "files": 1119,
+                "lines": 37092
+              },
+              {
+                "role": "data",
+                "files": 609,
+                "lines": 228901
+              },
+              {
+                "role": "source",
+                "files": 6190,
+                "lines": 1189947
+              },
+              {
+                "role": "other",
+                "files": 62,
+                "lines": 4132
+              }
+            ]
+          }
+        },
+        "repo": "repo:github.com/acme/monorepo"
+      }
+    },
+    {
+      "id": "module:.claude/hooks/warn-skill-doc-drift.ts?repo=github.com/acme/monorepo",
+      "kind": "module",
+      "label": "warn-skill-doc-drift.ts",
+      "parent": "pkg:npm/@acme/dev-monorepo?repo=github.com/acme/monorepo",
+      "props": {
+        "path": ".claude/hooks/warn-skill-doc-drift.ts",
+        "language": "TypeScript",
+        "role": "source",
+        "lines": 119,
+        "logic": 55,
+        "boilerplate": 19,
+        "comment": 33,
+        "imports": 3,
+        "packages": ["@osdlc/typed-git"],
+        "repo": "repo:github.com/acme/monorepo"
+      }
+    },
+    {
+      "id": "repo:github.com/osdlc/osdlc",
+      "kind": "repo",
+      "label": "osdlc",
+      "dir": "",
+      "props": {
+        "revision": "4f764b7e187153388a9f9f7c86b8d080ba2af590",
+        "url": "https://github.com/osdlc/osdlc",
+        "loc": {
+          "own": {
+            "files": 32,
+            "logic": 6437,
+            "boilerplate": 1503,
+            "comment": 623,
+            "doc": 577,
+            "blank": 699,
+            "byLanguage": [
+              {
+                "language": "JavaScript",
+                "logic": 3915
+              },
+              {
+                "language": "TypeScript",
+                "logic": 2522
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 70,
+                "lines": 96667
+              },
+              {
+                "role": "instructions",
+                "files": 1,
+                "lines": 143
+              },
+              {
+                "role": "docs",
+                "files": 104,
+                "lines": 17664
+              },
+              {
+                "role": "tests",
+                "files": 7,
+                "lines": 1319
+              },
+              {
+                "role": "config",
+                "files": 18,
+                "lines": 1740
+              },
+              {
+                "role": "data",
+                "files": 55,
+                "lines": 21016
+              },
+              {
+                "role": "source",
+                "files": 25,
+                "lines": 8520
+              },
+              {
+                "role": "other",
+                "files": 1,
+                "lines": 5
+              }
+            ]
+          },
+          "total": {
+            "files": 1978,
+            "logic": 223231,
+            "boilerplate": 66595,
+            "comment": 13123,
+            "doc": 61450,
+            "blank": 31633,
+            "byLanguage": [
+              {
+                "language": "TypeScript",
+                "logic": 168387
+              },
+              {
+                "language": "Rust",
+                "logic": 34659
+              },
+              {
+                "language": "JavaScript",
+                "logic": 10312
+              },
+              {
+                "language": "CSS",
+                "logic": 1106
+              },
+              {
+                "language": "BASH",
+                "logic": 412
+              },
+              {
+                "language": "Shell",
+                "logic": 352
+              },
+              {
+                "language": "HTML",
+                "logic": 108
+              },
+              {
+                "language": "Makefile",
+                "logic": 9
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 444,
+                "lines": 195599
+              },
+              {
+                "role": "vendored",
+                "files": 333,
+                "lines": 24725
+              },
+              {
+                "role": "instructions",
+                "files": 5,
+                "lines": 1291
+              },
+              {
+                "role": "docs",
+                "files": 964,
+                "lines": 105485
+              },
+              {
+                "role": "tests",
+                "files": 730,
+                "lines": 143472
+              },
+              {
+                "role": "config",
+                "files": 277,
+                "lines": 7166
+              },
+              {
+                "role": "data",
+                "files": 380,
+                "lines": 29640
+              },
+              {
+                "role": "source",
+                "files": 1248,
+                "lines": 252560
+              },
+              {
+                "role": "other",
+                "files": 77,
+                "lines": 4181
+              }
+            ]
+          }
+        },
+        "builtinImports": 97,
+        "codeIndex": {
+          "file": "/index/github.com_osdlc_osdlc@4f764b7e1871.sqlite",
+          "imports": {
+            "file": 3421,
+            "package": 2946,
+            "builtin": 1302,
+            "virtual": 0,
+            "unresolved": 17
+          },
+          "calls": 19898
+        }
+      },
+      "aspects": [
+        {
+          "id": "lang:typescript",
+          "evidence": [
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "package.json",
+              "found": "detect language rule: typescript"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pkg:npm/@augment/augmented_web?repo=github.com/acme/monorepo",
+      "kind": "package",
+      "label": "@augment/augmented_web",
+      "parent": "repo:github.com/acme/monorepo",
+      "dir": "solutions/determined/augmented/apps/augmented_web",
+      "aspects": [
+        {
+          "id": "framework:nuxt",
+          "evidence": [
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.nuxt",
+              "found": "prod ~4.4.8"
+            }
+          ]
+        },
+        {
+          "id": "test",
+          "evidence": [
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.vitest",
+              "found": "dev ^3.2.4"
+            },
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.@playwright/test",
+              "found": "dev ^1.62.0"
+            }
+          ]
+        },
+        {
+          "id": "lang:typescript",
+          "evidence": [
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.typescript",
+              "found": "dev ^5.9.3"
+            },
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "solutions/determined/augmented/apps/augmented_web/package.json",
+              "found": "detect language rule: typescript"
+            }
+          ]
+        },
+        {
+          "id": "framework:vue",
+          "evidence": [
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.vue",
+              "found": "prod ^3.5.25"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "ecosystem": "node",
+        "manifestKind": "package",
+        "description": null,
+        "private": true,
+        "hasBin": false,
+        "nuxtLayer": false,
+        "error": null,
+        "loc": {
+          "own": {
+            "files": 177,
+            "logic": 21865,
+            "boilerplate": 4332,
+            "comment": 1229,
+            "doc": 293,
+            "blank": 3984,
+            "byLanguage": [
+              {
+                "language": "Vue",
+                "logic": 17021
+              },
+              {
+                "language": "TypeScript",
+                "logic": 4735
+              },
+              {
+                "language": "CSS",
+                "logic": 83
+              }
+            ],
+            "byRole": [
+              {
+                "role": "instructions",
+                "files": 1,
+                "lines": 117
+              },
+              {
+                "role": "docs",
+                "files": 28,
+                "lines": 6741
+              },
+              {
+                "role": "tests",
+                "files": 16,
+                "lines": 1094
+              },
+              {
+                "role": "config",
+                "files": 12,
+                "lines": 402
+              },
+              {
+                "role": "source",
+                "files": 161,
+                "lines": 30609
+              }
+            ]
+          },
+          "total": {
+            "files": 177,
+            "logic": 21865,
+            "boilerplate": 4332,
+            "comment": 1229,
+            "doc": 293,
+            "blank": 3984,
+            "byLanguage": [
+              {
+                "language": "Vue",
+                "logic": 17021
+              },
+              {
+                "language": "TypeScript",
+                "logic": 4735
+              },
+              {
+                "language": "CSS",
+                "logic": 83
+              }
+            ],
+            "byRole": [
+              {
+                "role": "instructions",
+                "files": 1,
+                "lines": 117
+              },
+              {
+                "role": "docs",
+                "files": 28,
+                "lines": 6741
+              },
+              {
+                "role": "tests",
+                "files": 16,
+                "lines": 1094
+              },
+              {
+                "role": "config",
+                "files": 12,
+                "lines": 402
+              },
+              {
+                "role": "source",
+                "files": 161,
+                "lines": 30609
+              }
+            ]
+          }
+        },
+        "builtinImports": 26,
+        "repo": "repo:github.com/acme/monorepo"
+      }
+    },
+    {
+      "id": "pkg:npm/@augmented/utils?repo=github.com/acme/monorepo",
+      "kind": "package",
+      "label": "@augmented/utils",
+      "parent": "repo:github.com/acme/monorepo",
+      "dir": "solutions/determined/augmented/packages/ts/utils",
+      "aspects": [
+        {
+          "id": "lang:typescript",
+          "evidence": [
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "package.json#main",
+              "found": "./src/index.ts"
+            },
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "package.json#types",
+              "found": "./src/index.ts"
+            },
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.typescript",
+              "found": "dev ^5.8.3"
+            },
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "solutions/determined/augmented/packages/ts/utils/package.json",
+              "found": "detect language rule: typescript"
+            }
+          ]
+        },
+        {
+          "id": "test",
+          "evidence": [
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.vitest",
+              "found": "dev ^4.0.16"
+            }
+          ]
+        },
+        {
+          "id": "framework:vue",
+          "evidence": [
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.vue",
+              "found": "dev ^3.5.25"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "ecosystem": "node",
+        "manifestKind": "package",
+        "description": "Miscellaneous utility functions for Augmented Books",
+        "private": false,
+        "hasBin": false,
+        "nuxtLayer": false,
+        "error": null,
+        "loc": {
+          "own": {
+            "files": 10,
+            "logic": 33,
+            "boilerplate": 20,
+            "comment": 4,
+            "doc": 22,
+            "blank": 13,
+            "byLanguage": [
+              {
+                "language": "TypeScript",
+                "logic": 33
+              }
+            ],
+            "byRole": [
+              {
+                "role": "docs",
+                "files": 1,
+                "lines": 3
+              },
+              {
+                "role": "tests",
+                "files": 1,
+                "lines": 6
+              },
+              {
+                "role": "config",
+                "files": 5,
+                "lines": 148
+              },
+              {
+                "role": "source",
+                "files": 9,
+                "lines": 86
+              }
+            ]
+          },
+          "total": {
+            "files": 10,
+            "logic": 33,
+            "boilerplate": 20,
+            "comment": 4,
+            "doc": 22,
+            "blank": 13,
+            "byLanguage": [
+              {
+                "language": "TypeScript",
+                "logic": 33
+              }
+            ],
+            "byRole": [
+              {
+                "role": "docs",
+                "files": 1,
+                "lines": 3
+              },
+              {
+                "role": "tests",
+                "files": 1,
+                "lines": 6
+              },
+              {
+                "role": "config",
+                "files": 5,
+                "lines": 148
+              },
+              {
+                "role": "source",
+                "files": 9,
+                "lines": 86
+              }
+            ]
+          }
+        },
+        "builtinImports": 3,
+        "repo": "repo:github.com/acme/monorepo"
+      }
+    },
+    {
+      "id": "pkg:npm/@determined/ui?repo=github.com/acme/monorepo",
+      "kind": "package",
+      "label": "@determined/ui",
+      "parent": "repo:github.com/acme/monorepo",
+      "dir": "packages/ts/ui",
+      "aspects": [
+        {
+          "id": "framework:nuxt",
+          "evidence": [
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "package.json#main",
+              "found": "nuxt.config.ts"
+            },
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.nuxt",
+              "found": "prod ~4.4.8"
+            }
+          ]
+        },
+        {
+          "id": "lang:typescript",
+          "evidence": [
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "package.json#main",
+              "found": "./nuxt.config.ts"
+            },
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.typescript",
+              "found": "dev ^5.9.3"
+            },
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "packages/ts/ui/package.json",
+              "found": "detect language rule: typescript"
+            }
+          ]
+        },
+        {
+          "id": "test",
+          "evidence": [
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.@playwright/test",
+              "found": "dev ^1.62.0"
+            }
+          ]
+        },
+        {
+          "id": "framework:vue",
+          "evidence": [
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.vue",
+              "found": "prod ^3.5.35"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "ecosystem": "node",
+        "manifestKind": "package",
+        "description": "Shared UI component library for the determined app ecosystem, as a Nuxt layer: D-prefixed, intent-driven components routed through semantic design tokens.",
+        "private": true,
+        "hasBin": false,
+        "nuxtLayer": true,
+        "error": null,
+        "loc": {
+          "own": {
+            "files": 224,
+            "logic": 19842,
+            "boilerplate": 4318,
+            "comment": 3548,
+            "doc": 3039,
+            "blank": 3107,
+            "byLanguage": [
+              {
+                "language": "TypeScript",
+                "logic": 13122
+              },
+              {
+                "language": "Vue",
+                "logic": 5300
+              },
+              {
+                "language": "CSS",
+                "logic": 1201
+              },
+              {
+                "language": "JavaScript",
+                "logic": 140
+              },
+              {
+                "language": "Swift",
+                "logic": 72
+              },
+              {
+                "language": "HTML",
+                "logic": 7
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 1,
+                "lines": 199
+              },
+              {
+                "role": "docs",
+                "files": 25,
+                "lines": 10804
+              },
+              {
+                "role": "tests",
+                "files": 53,
+                "lines": 9217
+              },
+              {
+                "role": "config",
+                "files": 10,
+                "lines": 560
+              },
+              {
+                "role": "source",
+                "files": 171,
+                "lines": 24637
+              }
+            ]
+          },
+          "total": {
+            "files": 224,
+            "logic": 19842,
+            "boilerplate": 4318,
+            "comment": 3548,
+            "doc": 3039,
+            "blank": 3107,
+            "byLanguage": [
+              {
+                "language": "TypeScript",
+                "logic": 13122
+              },
+              {
+                "language": "Vue",
+                "logic": 5300
+              },
+              {
+                "language": "CSS",
+                "logic": 1201
+              },
+              {
+                "language": "JavaScript",
+                "logic": 140
+              },
+              {
+                "language": "Swift",
+                "logic": 72
+              },
+              {
+                "language": "HTML",
+                "logic": 7
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 1,
+                "lines": 199
+              },
+              {
+                "role": "docs",
+                "files": 25,
+                "lines": 10804
+              },
+              {
+                "role": "tests",
+                "files": 53,
+                "lines": 9217
+              },
+              {
+                "role": "config",
+                "files": 10,
+                "lines": 560
+              },
+              {
+                "role": "source",
+                "files": 171,
+                "lines": 24637
+              }
+            ]
+          }
+        },
+        "builtinImports": 51,
+        "repo": "repo:github.com/acme/monorepo"
+      }
+    },
+    {
+      "id": "pkg:cargo/dir-aspect?repo=github.com/acme/monorepo",
+      "kind": "package",
+      "label": "dir-aspect",
+      "parent": "repo:github.com/acme/monorepo",
+      "dir": "packages/rust/dir-aspect",
+      "aspects": [
+        {
+          "id": "lang:rust",
+          "evidence": [
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "Cargo.toml",
+              "found": "[package]"
+            },
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "packages/rust/dir-aspect/Cargo.toml",
+              "found": "detect language rule: rust"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "ecosystem": "rust",
+        "manifestKind": "crate",
+        "description": "Detect what kind of application folder a directory is (Git, Obsidian, etc.)",
+        "private": false,
+        "hasBin": false,
+        "nuxtLayer": false,
+        "error": null,
+        "loc": {
+          "own": {
+            "files": 1,
+            "logic": 76,
+            "boilerplate": 23,
+            "comment": 9,
+            "doc": 30,
+            "blank": 20,
+            "byLanguage": [
+              {
+                "language": "Rust",
+                "logic": 76
+              }
+            ],
+            "byRole": [
+              {
+                "role": "docs",
+                "files": 3,
+                "lines": 127
+              },
+              {
+                "role": "config",
+                "files": 3,
+                "lines": 125
+              },
+              {
+                "role": "source",
+                "files": 1,
+                "lines": 158
+              }
+            ]
+          },
+          "total": {
+            "files": 1,
+            "logic": 76,
+            "boilerplate": 23,
+            "comment": 9,
+            "doc": 30,
+            "blank": 20,
+            "byLanguage": [
+              {
+                "language": "Rust",
+                "logic": 76
+              }
+            ],
+            "byRole": [
+              {
+                "role": "docs",
+                "files": 3,
+                "lines": 127
+              },
+              {
+                "role": "config",
+                "files": 3,
+                "lines": 125
+              },
+              {
+                "role": "source",
+                "files": 1,
+                "lines": 158
+              }
+            ]
+          }
+        },
+        "repo": "repo:github.com/acme/monorepo"
+      }
+    },
+    {
+      "id": "cap:C-0046?repo=github.com/acme/monorepo",
+      "kind": "capability",
+      "label": "Directory aspect detection",
+      "props": {
+        "capabilityKind": "module",
+        "state": "open/verified",
+        "locations": 4,
+        "page": "directory-aspect-detection",
+        "repo": "repo:github.com/acme/monorepo"
+      }
+    },
+    {
+      "id": "pkg:cargo/fleet?repo=github.com/acme/monorepo",
+      "kind": "package",
+      "label": "fleet",
+      "parent": "repo:github.com/acme/monorepo",
+      "dir": "packages/rust/fleet",
+      "aspects": [
+        {
+          "id": "lang:rust",
+          "evidence": [
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "Cargo.toml",
+              "found": "[package]"
+            },
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "packages/rust/fleet/Cargo.toml",
+              "found": "detect language rule: rust"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "ecosystem": "rust",
+        "manifestKind": "crate",
+        "description": "This repo's wrapper over tiered-dirs: fixes the vendor (com.sizerllc) and the FLEET_* override variables, and keeps the Fleet API every in-repo caller uses.",
+        "private": true,
+        "hasBin": false,
+        "nuxtLayer": false,
+        "error": null,
+        "loc": {
+          "own": {
+            "files": 1,
+            "logic": 79,
+            "boilerplate": 33,
+            "comment": 1,
+            "doc": 68,
+            "blank": 22,
+            "byLanguage": [
+              {
+                "language": "Rust",
+                "logic": 79
+              }
+            ],
+            "byRole": [
+              {
+                "role": "docs",
+                "files": 2,
+                "lines": 94
+              },
+              {
+                "role": "config",
+                "files": 2,
+                "lines": 30
+              },
+              {
+                "role": "source",
+                "files": 1,
+                "lines": 203
+              }
+            ]
+          },
+          "total": {
+            "files": 1,
+            "logic": 79,
+            "boilerplate": 33,
+            "comment": 1,
+            "doc": 68,
+            "blank": 22,
+            "byLanguage": [
+              {
+                "language": "Rust",
+                "logic": 79
+              }
+            ],
+            "byRole": [
+              {
+                "role": "docs",
+                "files": 2,
+                "lines": 94
+              },
+              {
+                "role": "config",
+                "files": 2,
+                "lines": 30
+              },
+              {
+                "role": "source",
+                "files": 1,
+                "lines": 203
+              }
+            ]
+          }
+        },
+        "repo": "repo:github.com/acme/monorepo"
+      }
+    },
+    {
+      "id": "cap:C-0023?repo=github.com/acme/monorepo",
+      "kind": "capability",
+      "label": "Fleet state-location resolution",
+      "props": {
+        "capabilityKind": "module",
+        "state": "open/verified",
+        "locations": 2,
+        "page": "fleet-state-location-resolution",
+        "repo": "repo:github.com/acme/monorepo"
+      }
+    },
+    {
+      "id": "pkg:npm/@osdlc/typed-git",
+      "kind": "library",
+      "label": "@osdlc/typed-git",
+      "props": {
+        "ecosystem": "node"
+      }
+    },
+    {
+      "id": "pkg:npm/agentpants-directory?repo=github.com/acme/monorepo",
+      "kind": "package",
+      "label": "agentpants-directory",
+      "parent": "pkg:npm/agentpants?repo=github.com/acme/monorepo",
+      "dir": "apps/agentpants/src-directory",
+      "aspects": [
+        {
+          "id": "lang:typescript",
+          "evidence": [
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "apps/agentpants/src-directory/package.json",
+              "found": "detect language rule: typescript"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "ecosystem": "node",
+        "manifestKind": "package",
+        "description": null,
+        "private": true,
+        "hasBin": false,
+        "nuxtLayer": false,
+        "error": null,
+        "loc": {
+          "own": {
+            "files": 20,
+            "logic": 1157,
+            "boilerplate": 156,
+            "comment": 36,
+            "doc": 22,
+            "blank": 174,
+            "byLanguage": [
+              {
+                "language": "Astro",
+                "logic": 693
+              },
+              {
+                "language": "TypeScript",
+                "logic": 392
+              },
+              {
+                "language": "SQL",
+                "logic": 72
+              }
+            ],
+            "byRole": [
+              {
+                "role": "vendored",
+                "files": 1,
+                "lines": 11
+              },
+              {
+                "role": "config",
+                "files": 5,
+                "lines": 121
+              },
+              {
+                "role": "source",
+                "files": 20,
+                "lines": 1545
+              }
+            ]
+          },
+          "total": {
+            "files": 20,
+            "logic": 1157,
+            "boilerplate": 156,
+            "comment": 36,
+            "doc": 22,
+            "blank": 174,
+            "byLanguage": [
+              {
+                "language": "Astro",
+                "logic": 693
+              },
+              {
+                "language": "TypeScript",
+                "logic": 392
+              },
+              {
+                "language": "SQL",
+                "logic": 72
+              }
+            ],
+            "byRole": [
+              {
+                "role": "vendored",
+                "files": 1,
+                "lines": 11
+              },
+              {
+                "role": "config",
+                "files": 5,
+                "lines": 121
+              },
+              {
+                "role": "source",
+                "files": 20,
+                "lines": 1545
+              }
+            ]
+          }
+        },
+        "repo": "repo:github.com/acme/monorepo"
+      }
+    },
+    {
+      "id": "pkg:npm/agentpants?repo=github.com/acme/monorepo",
+      "kind": "package",
+      "label": "agentpants",
+      "parent": "repo:github.com/acme/monorepo",
+      "dir": "apps/agentpants",
+      "aspects": [
+        {
+          "id": "lang:javascript",
+          "evidence": [
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "apps/agentpants/package.json",
+              "found": "detect language rule: javascript"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "ecosystem": "node",
+        "manifestKind": "package",
+        "description": null,
+        "private": true,
+        "hasBin": false,
+        "nuxtLayer": false,
+        "error": null,
+        "loc": {
+          "own": {
+            "files": 5,
+            "logic": 2367,
+            "boilerplate": 361,
+            "comment": 169,
+            "doc": 34,
+            "blank": 400,
+            "byLanguage": [
+              {
+                "language": "Rust",
+                "logic": 1918
+              },
+              {
+                "language": "Shell",
+                "logic": 313
+              },
+              {
+                "language": "BASH",
+                "logic": 136
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 1,
+                "lines": 4383
+              },
+              {
+                "role": "instructions",
+                "files": 32,
+                "lines": 1272
+              },
+              {
+                "role": "docs",
+                "files": 17,
+                "lines": 7877
+              },
+              {
+                "role": "config",
+                "files": 13,
+                "lines": 623
+              },
+              {
+                "role": "data",
+                "files": 2,
+                "lines": 24
+              },
+              {
+                "role": "source",
+                "files": 5,
+                "lines": 3331
+              },
+              {
+                "role": "other",
+                "files": 3,
+                "lines": 3
+              }
+            ]
+          },
+          "total": {
+            "files": 260,
+            "logic": 32394,
+            "boilerplate": 6578,
+            "comment": 1385,
+            "doc": 1500,
+            "blank": 4528,
+            "byLanguage": [
+              {
+                "language": "Rust",
+                "logic": 12085
+              },
+              {
+                "language": "Vue",
+                "logic": 10273
+              },
+              {
+                "language": "TypeScript",
+                "logic": 8264
+              },
+              {
+                "language": "Astro",
+                "logic": 693
+              },
+              {
+                "language": "SQL",
+                "logic": 628
+              },
+              {
+                "language": "Shell",
+                "logic": 313
+              },
+              {
+                "language": "BASH",
+                "logic": 136
+              },
+              {
+                "language": "CSS",
+                "logic": 2
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 8,
+                "lines": 14002
+              },
+              {
+                "role": "vendored",
+                "files": 1,
+                "lines": 11
+              },
+              {
+                "role": "instructions",
+                "files": 34,
+                "lines": 1282
+              },
+              {
+                "role": "docs",
+                "files": 28,
+                "lines": 8720
+              },
+              {
+                "role": "tests",
+                "files": 14,
+                "lines": 1853
+              },
+              {
+                "role": "config",
+                "files": 33,
+                "lines": 1127
+              },
+              {
+                "role": "data",
+                "files": 4,
+                "lines": 73
+              },
+              {
+                "role": "source",
+                "files": 246,
+                "lines": 44532
+              },
+              {
+                "role": "other",
+                "files": 3,
+                "lines": 3
+              }
+            ]
+          }
+        },
+        "repo": "repo:github.com/acme/monorepo"
+      }
+    },
+    {
+      "id": "pkg:npm/astro",
+      "kind": "library",
+      "label": "astro",
+      "props": {
+        "ecosystem": "node"
+      }
+    },
+    {
+      "id": "pkg:npm/@acme/markdown-ui?repo=github.com/acme/monorepo",
+      "kind": "package",
+      "label": "@acme/markdown-ui",
+      "parent": "repo:github.com/acme/monorepo",
+      "dir": "packages/ts/markdown-ui",
+      "aspects": [
+        {
+          "id": "framework:nuxt",
+          "evidence": [
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "package.json#main",
+              "found": "nuxt.config.ts"
+            },
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.nuxt",
+              "found": "prod ~4.4.8"
+            }
+          ]
+        },
+        {
+          "id": "lang:typescript",
+          "evidence": [
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "package.json#main",
+              "found": "./nuxt.config.ts"
+            },
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.typescript",
+              "found": "dev ^5.9.3"
+            },
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "packages/ts/markdown-ui/package.json",
+              "found": "detect language rule: typescript"
+            }
+          ]
+        },
+        {
+          "id": "framework:vue",
+          "evidence": [
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.vue",
+              "found": "prod ^3.5.35"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "ecosystem": "node",
+        "manifestKind": "package",
+        "description": "Markdown viewing and editing chrome as a Nuxt layer over @determined/ui: MdSurface (read/live/source over @osdlc/markdown-editor and @osdlc/markdown-render), MdViewer, MdModeToggle, and the plugin environment products extend.",
+        "private": true,
+        "hasBin": false,
+        "nuxtLayer": true,
+        "error": null,
+        "loc": {
+          "own": {
+            "files": 85,
+            "logic": 6364,
+            "boilerplate": 1751,
+            "comment": 1074,
+            "doc": 1539,
+            "blank": 1037,
+            "byLanguage": [
+              {
+                "language": "TypeScript",
+                "logic": 4372
+              },
+              {
+                "language": "Vue",
+                "logic": 1553
+              },
+              {
+                "language": "CSS",
+                "logic": 299
+              },
+              {
+                "language": "JavaScript",
+                "logic": 140
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 1,
+                "lines": 199
+              },
+              {
+                "role": "vendored",
+                "files": 1,
+                "lines": 7
+              },
+              {
+                "role": "docs",
+                "files": 5,
+                "lines": 1281
+              },
+              {
+                "role": "tests",
+                "files": 26,
+                "lines": 3800
+              },
+              {
+                "role": "config",
+                "files": 8,
+                "lines": 295
+              },
+              {
+                "role": "source",
+                "files": 59,
+                "lines": 7965
+              }
+            ]
+          },
+          "total": {
+            "files": 124,
+            "logic": 8495,
+            "boilerplate": 2164,
+            "comment": 1360,
+            "doc": 2047,
+            "blank": 1428,
+            "byLanguage": [
+              {
+                "language": "TypeScript",
+                "logic": 6025
+              },
+              {
+                "language": "Vue",
+                "logic": 1950
+              },
+              {
+                "language": "CSS",
+                "logic": 299
+              },
+              {
+                "language": "JavaScript",
+                "logic": 140
+              },
+              {
+                "language": "Shell",
+                "logic": 81
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 1,
+                "lines": 199
+              },
+              {
+                "role": "vendored",
+                "files": 1,
+                "lines": 7
+              },
+              {
+                "role": "docs",
+                "files": 25,
+                "lines": 1963
+              },
+              {
+                "role": "tests",
+                "files": 47,
+                "lines": 6630
+              },
+              {
+                "role": "config",
+                "files": 17,
+                "lines": 623
+              },
+              {
+                "role": "source",
+                "files": 77,
+                "lines": 8864
+              }
+            ]
+          }
+        },
+        "builtinImports": 11,
+        "repo": "repo:github.com/acme/monorepo"
+      }
+    },
+    {
+      "id": "pkg:npm/src-indexer?repo=github.com/acme/monorepo",
+      "kind": "package",
+      "label": "src-indexer",
+      "parent": "pkg:npm/agentpants?repo=github.com/acme/monorepo",
+      "dir": "apps/agentpants/src-indexer",
+      "aspects": [
+        {
+          "id": "test",
+          "evidence": [
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.vitest",
+              "found": "dev ^4.1.6"
+            }
+          ]
+        },
+        {
+          "id": "lang:typescript",
+          "evidence": [
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.typescript",
+              "found": "dev ^5.9.3"
+            },
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "apps/agentpants/src-indexer/package.json",
+              "found": "detect language rule: typescript"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "ecosystem": "node",
+        "manifestKind": "package",
+        "description": null,
+        "private": true,
+        "hasBin": false,
+        "nuxtLayer": false,
+        "error": null,
+        "loc": {
+          "own": {
+            "files": 20,
+            "logic": 1241,
+            "boilerplate": 388,
+            "comment": 92,
+            "doc": 195,
+            "blank": 298,
+            "byLanguage": [
+              {
+                "language": "TypeScript",
+                "logic": 1241
+              }
+            ],
+            "byRole": [
+              {
+                "role": "tests",
+                "files": 6,
+                "lines": 1092
+              },
+              {
+                "role": "config",
+                "files": 4,
+                "lines": 92
+              },
+              {
+                "role": "source",
+                "files": 14,
+                "lines": 1122
+              }
+            ]
+          },
+          "total": {
+            "files": 20,
+            "logic": 1241,
+            "boilerplate": 388,
+            "comment": 92,
+            "doc": 195,
+            "blank": 298,
+            "byLanguage": [
+              {
+                "language": "TypeScript",
+                "logic": 1241
+              }
+            ],
+            "byRole": [
+              {
+                "role": "tests",
+                "files": 6,
+                "lines": 1092
+              },
+              {
+                "role": "config",
+                "files": 4,
+                "lines": 92
+              },
+              {
+                "role": "source",
+                "files": 14,
+                "lines": 1122
+              }
+            ]
+          }
+        },
+        "builtinImports": 1,
+        "repo": "repo:github.com/acme/monorepo"
+      }
+    },
+    {
+      "id": "pkg:npm/vitest",
+      "kind": "library",
+      "label": "vitest",
+      "props": {
+        "ecosystem": "node"
+      }
+    },
+    {
+      "id": "pkg:npm/@osdlc/agent-dev?repo=github.com/acme/monorepo",
+      "kind": "package",
+      "label": "@osdlc/agent-dev",
+      "parent": "repo:github.com/acme/monorepo",
+      "dir": "packages/ts/agent-dev",
+      "aspects": [
+        {
+          "id": "lang:typescript",
+          "evidence": [
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.typescript",
+              "found": "dev ~6.0.3"
+            },
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "packages/ts/agent-dev/package.json",
+              "found": "detect language rule: typescript"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "ecosystem": "node",
+        "manifestKind": "package",
+        "description": "Check a code change against the rule files whose path scope covers it, one agent judgement per rule file, and run a folder of scoped script checks.",
+        "private": false,
+        "hasBin": true,
+        "nuxtLayer": false,
+        "error": null,
+        "loc": {
+          "own": {
+            "files": 45,
+            "logic": 4537,
+            "boilerplate": 1436,
+            "comment": 265,
+            "doc": 833,
+            "blank": 930,
+            "byLanguage": [
+              {
+                "language": "TypeScript",
+                "logic": 4537
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 1,
+                "lines": 4
+              },
+              {
+                "role": "vendored",
+                "files": 11,
+                "lines": 36
+              },
+              {
+                "role": "docs",
+                "files": 7,
+                "lines": 785
+              },
+              {
+                "role": "tests",
+                "files": 27,
+                "lines": 4890
+              },
+              {
+                "role": "config",
+                "files": 7,
+                "lines": 150
+              },
+              {
+                "role": "source",
+                "files": 18,
+                "lines": 3111
+              }
+            ]
+          },
+          "total": {
+            "files": 45,
+            "logic": 4537,
+            "boilerplate": 1436,
+            "comment": 265,
+            "doc": 833,
+            "blank": 930,
+            "byLanguage": [
+              {
+                "language": "TypeScript",
+                "logic": 4537
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 1,
+                "lines": 4
+              },
+              {
+                "role": "vendored",
+                "files": 11,
+                "lines": 36
+              },
+              {
+                "role": "docs",
+                "files": 7,
+                "lines": 785
+              },
+              {
+                "role": "tests",
+                "files": 27,
+                "lines": 4890
+              },
+              {
+                "role": "config",
+                "files": 7,
+                "lines": 150
+              },
+              {
+                "role": "source",
+                "files": 18,
+                "lines": 3111
+              }
+            ]
+          }
+        },
+        "builtinImports": 33,
+        "repo": "repo:github.com/acme/monorepo"
+      }
+    },
+    {
+      "id": "pkg:npm/@osdlc/agent-dev",
+      "kind": "library",
+      "label": "@osdlc/agent-dev",
+      "props": {
+        "ecosystem": "node"
+      }
+    },
+    {
+      "id": "pkg:npm/@osdlc/diffkit?repo=github.com/acme/monorepo",
+      "kind": "package",
+      "label": "@osdlc/diffkit",
+      "parent": "repo:github.com/acme/monorepo",
+      "dir": "packages/ts/diffkit",
+      "aspects": [
+        {
+          "id": "lang:typescript",
+          "evidence": [
+            {
+              "kind": "dependency",
+              "tier": 2,
+              "source": "dependencies.typescript",
+              "found": "dev ~6.0.3"
+            },
+            {
+              "kind": "manifest",
+              "tier": 1,
+              "source": "packages/ts/diffkit/package.json",
+              "found": "detect language rule: typescript"
+            }
+          ]
+        }
+      ],
+      "props": {
+        "ecosystem": "node",
+        "manifestKind": "package",
+        "description": "Descriptive statistics for a pull request or branch diff: lines added and removed by code, comments, blank and prose; change categories; public API delta; cyclomatic-complexity movers. Deterministic, no LLM. A library plus a standalone `diffkit` CLI: `stats` can write the table into the PR body, `prep` prints a manifest of kept and dropped files and review groups.",
+        "private": true,
+        "hasBin": true,
+        "nuxtLayer": false,
+        "error": null,
+        "loc": {
+          "own": {
+            "files": 47,
+            "logic": 3383,
+            "boilerplate": 1032,
+            "comment": 74,
+            "doc": 565,
+            "blank": 410,
+            "byLanguage": [
+              {
+                "language": "TypeScript",
+                "logic": 3382
+              },
+              {
+                "language": "JavaScript",
+                "logic": 1
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 1,
+                "lines": 4
+              },
+              {
+                "role": "docs",
+                "files": 3,
+                "lines": 341
+              },
+              {
+                "role": "tests",
+                "files": 14,
+                "lines": 1978
+              },
+              {
+                "role": "config",
+                "files": 5,
+                "lines": 162
+              },
+              {
+                "role": "source",
+                "files": 33,
+                "lines": 3486
+              }
+            ]
+          },
+          "total": {
+            "files": 47,
+            "logic": 3383,
+            "boilerplate": 1032,
+            "comment": 74,
+            "doc": 565,
+            "blank": 410,
+            "byLanguage": [
+              {
+                "language": "TypeScript",
+                "logic": 3382
+              },
+              {
+                "language": "JavaScript",
+                "logic": 1
+              }
+            ],
+            "byRole": [
+              {
+                "role": "generated",
+                "files": 1,
+                "lines": 4
+              },
+              {
+                "role": "docs",
+                "files": 3,
+                "lines": 341
+              },
+              {
+                "role": "tests",
+                "files": 14,
+                "lines": 1978
+              },
+              {
+                "role": "config",
+                "files": 5,
+                "lines": 162
+              },
+              {
+                "role": "source",
+                "files": 33,
+                "lines": 3486
+              }
+            ]
+          }
+        },
+        "builtinImports": 23,
+        "repo": "repo:github.com/acme/monorepo"
+      }
+    },
+    {
+      "id": "pkg:npm/@osdlc/diffkit",
+      "kind": "library",
+      "label": "@osdlc/diffkit",
+      "props": {
+        "ecosystem": "node"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "repo:github.com/acme/monorepo",
+      "to": "pkg:cargo/Rust workspace?repo=github.com/acme/monorepo",
+      "rel": "contains",
+      "evidence": []
+    },
+    {
+      "from": "repo:github.com/acme/monorepo",
+      "to": "pkg:npm/@acme/dev-monorepo?repo=github.com/acme/monorepo",
+      "rel": "contains",
+      "evidence": []
+    },
+    {
+      "from": "pkg:npm/@augment/augmented_web?repo=github.com/acme/monorepo",
+      "to": "pkg:npm/@augmented/utils?repo=github.com/acme/monorepo",
+      "rel": "depends_on",
+      "props": {
+        "scope": "prod",
+        "specifierKind": "workspace",
+        "range": "workspace:*"
+      },
+      "evidence": [
+        {
+          "kind": "manifest",
+          "tier": 1,
+          "source": "dependencies.@augmented/utils",
+          "found": "prod workspace:*"
+        }
+      ]
+    },
+    {
+      "from": "pkg:npm/@augment/augmented_web?repo=github.com/acme/monorepo",
+      "to": "pkg:npm/@determined/ui?repo=github.com/acme/monorepo",
+      "rel": "depends_on",
+      "props": {
+        "scope": "prod",
+        "specifierKind": "workspace",
+        "range": "workspace:*"
+      },
+      "evidence": [
+        {
+          "kind": "manifest",
+          "tier": 1,
+          "source": "dependencies.@determined/ui",
+          "found": "prod workspace:*"
+        }
+      ]
+    },
+    {
+      "from": "repo:github.com/acme/monorepo",
+      "to": "tool:moon",
+      "rel": "uses_tool",
+      "props": {
+        "roles": ["runner"]
+      },
+      "evidence": [
+        {
+          "kind": "files",
+          "tier": 3,
+          "source": ".moon/workspace.yml",
+          "found": "/.moon/workspace.yml"
+        }
+      ]
+    },
+    {
+      "from": "repo:github.com/acme/monorepo",
+      "to": "tool:proto",
+      "rel": "uses_tool",
+      "props": {
+        "roles": ["toolManager"]
+      },
+      "evidence": [
+        {
+          "kind": "files",
+          "tier": 3,
+          "source": ".prototools",
+          "found": "/.prototools"
+        }
+      ]
+    },
+    {
+      "from": "pkg:cargo/dir-aspect?repo=github.com/acme/monorepo",
+      "to": "cap:C-0046?repo=github.com/acme/monorepo",
+      "rel": "realizes",
+      "evidence": [
+        {
+          "kind": "asserted",
+          "tier": 5,
+          "source": "docs/planning/capabilities/C-0046",
+          "found": "location under this package"
+        }
+      ]
+    },
+    {
+      "from": "pkg:cargo/fleet?repo=github.com/acme/monorepo",
+      "to": "cap:C-0023?repo=github.com/acme/monorepo",
+      "rel": "realizes",
+      "evidence": [
+        {
+          "kind": "asserted",
+          "tier": 5,
+          "source": "docs/planning/capabilities/C-0023",
+          "found": "location under this package"
+        }
+      ]
+    },
+    {
+      "from": "repo:github.com/acme/monorepo",
+      "to": "pkg:npm/@osdlc/typed-git",
+      "rel": "imports",
+      "props": {
+        "modules": 31,
+        "sites": 35
+      },
+      "evidence": [
+        {
+          "kind": "syntactic",
+          "tier": 2,
+          "source": ".claude/hooks/warn-skill-doc-drift.test.ts:15",
+          "found": "import"
+        },
+        {
+          "kind": "syntactic",
+          "tier": 2,
+          "source": ".claude/hooks/warn-skill-doc-drift.ts:62",
+          "found": "import"
+        },
+        {
+          "kind": "syntactic",
+          "tier": 2,
+          "source": "scripts/_git.ts:7",
+          "found": "import"
+        }
+      ]
+    },
+    {
+      "from": "pkg:npm/agentpants-directory?repo=github.com/acme/monorepo",
+      "to": "pkg:npm/astro",
+      "rel": "imports",
+      "props": {
+        "modules": 2,
+        "sites": 2,
+        "typeOnly": true
+      },
+      "evidence": [
+        {
+          "kind": "syntactic",
+          "tier": 2,
+          "source": "apps/agentpants/src-directory/src/pages/api/search.ts:1",
+          "found": "import"
+        },
+        {
+          "kind": "syntactic",
+          "tier": 2,
+          "source": "apps/agentpants/src-directory/src/pages/api/skills/[id].ts:1",
+          "found": "import"
+        }
+      ]
+    },
+    {
+      "from": "pkg:npm/@acme/markdown-ui?repo=github.com/acme/monorepo",
+      "to": "repo:github.com/acme/monorepo",
+      "rel": "imports",
+      "props": {
+        "modules": 1,
+        "sites": 1
+      },
+      "evidence": [
+        {
+          "kind": "syntactic",
+          "tier": 2,
+          "source": "packages/ts/markdown-ui/.storybook/stubs/imports.mjs:15",
+          "found": "import"
+        }
+      ]
+    },
+    {
+      "from": "pkg:npm/@determined/ui?repo=github.com/acme/monorepo",
+      "to": "repo:github.com/acme/monorepo",
+      "rel": "imports",
+      "props": {
+        "modules": 1,
+        "sites": 1
+      },
+      "evidence": [
+        {
+          "kind": "syntactic",
+          "tier": 2,
+          "source": "packages/ts/ui/.storybook/stubs/imports.mjs:15",
+          "found": "import"
+        }
+      ]
+    },
+    {
+      "from": "pkg:npm/src-indexer?repo=github.com/acme/monorepo",
+      "to": "pkg:npm/vitest",
+      "rel": "calls",
+      "props": {
+        "calls": 9,
+        "modules": 3,
+        "version": "5.0.5"
+      },
+      "evidence": [
+        {
+          "kind": "index",
+          "tier": 1,
+          "source": "scip-typescript",
+          "found": "9 call sites"
+        }
+      ]
+    },
+    {
+      "from": "pkg:npm/@osdlc/agent-dev?repo=github.com/acme/monorepo",
+      "to": "pkg:npm/@osdlc/typed-git",
+      "rel": "calls",
+      "props": {
+        "calls": 30,
+        "modules": 7,
+        "version": "0.12.0"
+      },
+      "evidence": [
+        {
+          "kind": "index",
+          "tier": 1,
+          "source": "scip-typescript",
+          "found": "30 call sites"
+        }
+      ]
+    },
+    {
+      "from": "pkg:npm/@osdlc/agent-dev?repo=github.com/acme/monorepo",
+      "to": "pkg:npm/@osdlc/agent-dev",
+      "rel": "alias_of",
+      "props": {
+        "basis": "consumed"
+      },
+      "evidence": [
+        {
+          "kind": "derived",
+          "tier": 1,
+          "source": "combine",
+          "found": "package id pkg:npm/@osdlc/agent-dev in repo:github.com/acme/monorepo"
+        }
+      ]
+    },
+    {
+      "from": "pkg:npm/@osdlc/diffkit?repo=github.com/acme/monorepo",
+      "to": "pkg:npm/@osdlc/diffkit",
+      "rel": "alias_of",
+      "props": {
+        "basis": "consumed"
+      },
+      "evidence": [
+        {
+          "kind": "derived",
+          "tier": 1,
+          "source": "combine",
+          "found": "package id pkg:npm/@osdlc/diffkit in repo:github.com/acme/monorepo"
+        }
+      ]
+    }
+  ]
+}

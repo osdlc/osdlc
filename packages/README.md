@@ -348,6 +348,9 @@ Developed here, in this repository:
   versioned bundles of YAML files that declare kinds, records, enums and
   relations, and emits TypeScript types, JSON Schema, zod schemas and
   corpus-schema profiles; a library and a `pack-schema` command)
+- `packages/ts/pack-system` (`@osdlc/pack-system`, not on npm yet: the system
+  pack for pack-schema, the kinds and relations of a system model, with
+  TypeScript types, JSON Schema and a validator)
 - `packages/ts/panes-vue` (`@osdlc/panes-vue` on npm, a Vue 3 pane-layout primitive:
   resizable, collapsible and hideable regions in a row or column, themed
   through `--pane-*` variables)
