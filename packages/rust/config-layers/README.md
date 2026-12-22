@@ -186,6 +186,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   folder. `remove` of a key, a parent or a file that is not there writes
   nothing, and so does a `set` to the value already there. Keys match
   exactly, as `load` reads them, and a `.` always splits the key.
+- **A linked file is edited where it lives.** When the file is a symbolic
+  link, such as one into a dotfiles repository, `set` and `remove` edit the
+  file it points to, and the link stays a link.
 - **A file `set` cannot edit is left as it is.** A file that is not a YAML
   mapping, an alias or a merge key on the key's path, several documents, or
   a scalar where the key needs a mapping is `FileProblem::Malformed`, and the
@@ -215,12 +218,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   `serde_json::Error` when `read_strict` reads an empty file into a `T` with
   a field that has no default. From `set` and `remove` it is the
   `yaml_splice::EditError`, or a plain message for a bad key. For
-  `Unwritable` it is the `etag_write::WriteError`. The `Display` text names the file only, so a
-  reporter that walks the chain prints the cause once. No file contents are
-  quoted in an error. Downcast the source to `std::io::Error`,
-  `serde_saphyr::Error` or `serde_json::Error` to look closer. The
-  `serde-saphyr` one makes your crate depend on `serde-saphyr`. The
-  not-a-mapping case carries only a message.
+  `Unwritable` it is the `etag_write::WriteError`. The `Display` text names
+  the file only, so a reporter that walks the chain prints the cause once.
+  No file contents are quoted in an error. Downcast the source to
+  `std::io::Error`, `serde_saphyr::Error`, `serde_json::Error`,
+  `yaml_splice::EditError` or `etag_write::WriteError` to look closer. Each
+  of the last four makes your crate depend on that crate. The not-a-mapping
+  case and a bad key carry only a message.
 - **Numbers and keys.** An integer beyond `u64` reads as a lossy float, with
   no error. A null key (`~: x`) is an error.
 - **Non-finite numbers and merge keys.** `.inf`, `-.inf`, `.nan` and numbers
@@ -267,6 +271,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | `set` and `remove` keep comments and the other keys, and match keys exactly | `set_keeps_a_comment_and_other_keys`, `remove_keeps_the_rest_of_the_file`, `keys_match_exactly` |
 | `set` makes a missing file; an edit that changes nothing writes nothing | `set_makes_a_missing_file`, `set_with_no_change_writes_nothing`, `remove_of_a_missing_parent_writes_nothing` |
 | A file `set` cannot edit, and a bad key, are `Malformed` and the file is left as it is | `set_refuses_a_list`, `set_refuses_an_alias`, `set_refuses_several_documents`, `a_key_with_an_empty_segment_is_malformed` |
+| A linked file is edited through the link, and the link stays | `set_writes_through_a_link` |
 | A change on disk between the read and the write is read again; a second is `Unwritable` | `a_change_between_read_and_write_is_read_again`, `a_file_that_appears_after_the_read_is_read_again`, `a_second_change_is_unwritable` |
 
 Coverage is not measured.

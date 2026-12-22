@@ -309,6 +309,9 @@ impl<T: DeserializeOwned + Default> MachineConfigFile<T> {
     /// A `.` always splits the key, so a key with a `.` in its name cannot
     /// be set.
     ///
+    /// When the file is a symbolic link, such as one into a dotfiles
+    /// repository, the file it points to is edited and the link stays.
+    ///
     /// ```
     /// use config_layers::machine::MachineConfigFile;
     /// use config_layers::serde_json::{Value, json};
@@ -341,7 +344,7 @@ impl<T: DeserializeOwned + Default> MachineConfigFile<T> {
     /// - [`FileProblem::Unwritable`] when the file or its folder cannot be
     ///   written, or the file changed on disk a second time.
     pub fn set(&self, key: &str, value: serde_json::Value) -> Result<(), FileProblem> {
-        self.set_at(&self.path(), key, &value)
+        self.edit_with(&self.path(), key, Some(&value), |_| {})
     }
 
     /// Remove the setting at a dotted `key` from the file in force, so it
@@ -357,27 +360,18 @@ impl<T: DeserializeOwned + Default> MachineConfigFile<T> {
     /// As [`set`](MachineConfigFile::set), except that a missing parent is
     /// no error.
     pub fn remove(&self, key: &str) -> Result<(), FileProblem> {
-        self.remove_at(&self.path(), key)
-    }
-
-    fn set_at(&self, path: &Path, key: &str, value: &serde_json::Value) -> Result<(), FileProblem> {
-        self.edit_with(path, key, Some(value), etag_write::write_cas)
-    }
-
-    fn remove_at(&self, path: &Path, key: &str) -> Result<(), FileProblem> {
-        self.edit_with(path, key, None, etag_write::write_cas)
+        self.edit_with(&self.path(), key, None, |_| {})
     }
 
     /// Set (`value` is `Some`) or remove the setting at `key` in the file at
-    /// `path`, writing through `write`. `write` is
-    /// [`etag_write::write_cas`] outside the tests, which pass one that
-    /// changes the file first.
+    /// `path`. `before_write` runs on the file to be written just before each
+    /// write; it does nothing outside the tests, which change the file there.
     fn edit_with(
         &self,
         path: &Path,
         key: &str,
         value: Option<&serde_json::Value>,
-        mut write: impl FnMut(&Path, &[u8], Option<&str>) -> Result<String, WriteError>,
+        mut before_write: impl FnMut(&Path),
     ) -> Result<(), FileProblem> {
         let segments = key_segments(key).map_err(|err| FileProblem::malformed(path, err))?;
         let edit = match value {
@@ -387,15 +381,25 @@ impl<T: DeserializeOwned + Default> MachineConfigFile<T> {
             },
             None => FieldEdit::RemovePath { path: segments },
         };
+        // A link is followed, so the file it points to gets the edit and the
+        // link stays. The atomic write would otherwise replace the link with
+        // a regular file.
+        let is_link = std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_symlink());
+        let target = if is_link {
+            std::fs::canonicalize(path).map_err(|err| FileProblem::unreadable(path, err))?
+        } else {
+            path.to_path_buf()
+        };
         let mut read_again = true;
         loop {
-            let current = read_bytes(path)?;
+            let current = read_bytes(&target)?;
             let Some(bytes) = edited(path, current.as_deref(), &edit)? else {
                 self.clear_cache();
                 return Ok(());
             };
             let tag = current.as_deref().map(etag_write::etag);
-            match write(path, &bytes, tag.as_deref()) {
+            before_write(&target);
+            match etag_write::write_cas(&target, &bytes, tag.as_deref()) {
                 Ok(_) => {
                     self.clear_cache();
                     return Ok(());
@@ -813,27 +817,30 @@ mod tests {
         fn with_env_moves_the_file_at() {
             let tmp = tempfile::tempdir().unwrap();
             let folder = tmp.path().join("app");
-            let m = app(&folder).with_env("APP_CONFIG");
-            assert_eq!(m.env(), "APP_CONFIG");
-
-            // The path the variable gives when it is set.
-            let moved = m.path_with(Some(tmp.path().join("elsewhere.yaml").into()));
-            assert_eq!(moved, tmp.path().join("elsewhere.yaml"));
-
-            m.set_at(&moved, "library.path", &json!("/books")).unwrap();
-            assert_eq!(
-                fs::read_to_string(&moved).unwrap(),
-                "library:\n  path: /books\n"
-            );
-            assert!(!folder.exists(), "the folder's file is left alone");
-
             fs::create_dir_all(&folder).unwrap();
             fs::write(folder.join("config.yaml"), "library:\n  path: /mine\n").unwrap();
-            m.remove_at(&moved, "library.path").unwrap();
-            assert_eq!(fs::read_to_string(&moved).unwrap(), "library: {}\n");
+
+            // Cargo sets this variable for the test, to the crate's folder,
+            // so `set` and `remove` must aim at that path. A folder cannot be
+            // read as a file, so each stops at the read and writes nothing
+            // there.
+            let m = app(&folder).with_env("CARGO_MANIFEST_DIR");
+            let moved = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+            assert_eq!(m.path(), moved);
+            for err in [
+                m.set("library.path", json!("/books")).unwrap_err(),
+                m.remove("library.path").unwrap_err(),
+            ] {
+                match err {
+                    FileProblem::Unreadable { path, .. } => assert_eq!(path, moved),
+                    other => panic!("expected Unreadable, got {other:?}"),
+                }
+            }
+            assert!(!moved.join("library").exists());
             assert_eq!(
                 fs::read_to_string(folder.join("config.yaml")).unwrap(),
-                "library:\n  path: /mine\n"
+                "library:\n  path: /mine\n",
+                "the folder's file is left alone"
             );
         }
 
@@ -1000,19 +1007,13 @@ mod tests {
             fs::write(&path, "library:\n  path: /old\n").unwrap();
 
             let mut calls = 0;
-            m.edit_with(
-                &path,
-                "library.path",
-                Some(&json!("/new")),
-                |p, bytes, tag| {
-                    calls += 1;
-                    if calls == 1 {
-                        // A person saves the file after the read.
-                        fs::write(p, "library:\n  path: /old\ntheme: dark\n").unwrap();
-                    }
-                    etag_write::write_cas(p, bytes, tag)
-                },
-            )
+            m.edit_with(&path, "library.path", Some(&json!("/new")), |p| {
+                calls += 1;
+                if calls == 1 {
+                    // A person saves the file after the read.
+                    fs::write(p, "library:\n  path: /old\ntheme: dark\n").unwrap();
+                }
+            })
             .unwrap();
 
             assert_eq!(calls, 2);
@@ -1031,20 +1032,16 @@ mod tests {
 
             let mut calls = 0;
             let err = m
-                .edit_with(
-                    &path,
-                    "library.path",
-                    Some(&json!("/new")),
-                    |p, bytes, tag| {
-                        calls += 1;
-                        fs::write(p, format!("library:\n  path: /old\nedit: {calls}\n")).unwrap();
-                        etag_write::write_cas(p, bytes, tag)
-                    },
-                )
+                .edit_with(&path, "library.path", Some(&json!("/new")), |p| {
+                    calls += 1;
+                    fs::write(p, format!("library:\n  path: /old\nedit: {calls}\n")).unwrap();
+                })
                 .unwrap_err();
 
             assert_eq!(calls, 2);
             assert!(matches!(err, FileProblem::Unwritable { .. }), "{err:?}");
+            // The message names the file and quotes none of its contents.
+            assert_eq!(err.to_string(), format!("cannot write {}", path.display()));
             let source = std::error::Error::source(&err).unwrap();
             assert!(matches!(
                 source.downcast_ref::<WriteError>(),
@@ -1063,24 +1060,46 @@ mod tests {
             let path = m.path();
 
             let mut calls = 0;
-            m.edit_with(
-                &path,
-                "library.path",
-                Some(&json!("/new")),
-                |p, bytes, tag| {
-                    calls += 1;
-                    if calls == 1 {
-                        fs::write(p, "# made by hand\ntheme: dark\n").unwrap();
-                    }
-                    etag_write::write_cas(p, bytes, tag)
-                },
-            )
+            m.edit_with(&path, "library.path", Some(&json!("/new")), |p| {
+                calls += 1;
+                if calls == 1 {
+                    fs::write(p, "# made by hand\ntheme: dark\n").unwrap();
+                }
+            })
             .unwrap();
 
             assert_eq!(calls, 2);
             assert_eq!(
                 fs::read_to_string(&path).unwrap(),
                 "# made by hand\ntheme: dark\nlibrary:\n  path: /new\n"
+            );
+        }
+
+        // Making a link on Windows needs a privilege CI may not have.
+        #[cfg(unix)]
+        #[test]
+        fn set_writes_through_a_link() {
+            let tmp = tempfile::tempdir().unwrap();
+            let dotfiles = tmp.path().join("dotfiles");
+            fs::create_dir_all(&dotfiles).unwrap();
+            let target = dotfiles.join("app.yaml");
+            fs::write(&target, "# mine\nlibrary:\n  path: /old\n").unwrap();
+            let folder = tmp.path().join("app");
+            fs::create_dir_all(&folder).unwrap();
+            let m = app(&folder);
+            std::os::unix::fs::symlink(&target, m.path()).unwrap();
+
+            m.set("library.path", json!("/new")).unwrap();
+            assert!(fs::symlink_metadata(m.path()).unwrap().is_symlink());
+            assert_eq!(
+                fs::read_to_string(&target).unwrap(),
+                "# mine\nlibrary:\n  path: /new\n"
+            );
+            m.remove("library.path").unwrap();
+            assert!(fs::symlink_metadata(m.path()).unwrap().is_symlink());
+            assert_eq!(
+                fs::read_to_string(&target).unwrap(),
+                "# mine\nlibrary: {}\n"
             );
         }
     }
