@@ -22,7 +22,7 @@ claude --model opus --effort high
 That works until it doesn't:
 
 - **Codex is not signed in today.** The workflow should fall back to another tool, not fail.
-- **A new Opus ships.** `opus` should follow it, but a pinned `opus-5.5` should not.
+- **A new Opus ships.** `opus` should follow it, but a pinned `claude-opus-5-5` should not.
 - **The review must not be done by the tool that wrote the change.** If Claude Code wrote it,
   Codex reviews, and the other way round.
 - **Someone types `claude/opus@ultra`.** Nobody should find out an hour later, when the launch
@@ -59,7 +59,7 @@ Three ideas carry the whole library:
 
 A reference reads `tool/model[qualifiers]@effort`. The model part can be a **tier** (`fast`,
 `standard`, `max`), a **family** (`opus`, which follows new releases) or an **exact model**
-(`opus-5.5`, which does not).
+(`claude-opus-5-5`, which does not).
 
 ```ts
 import { parseRef } from '@osdlc/agent-router'
@@ -83,8 +83,8 @@ parseRef('claude/opus@ultra')
 // { ok: false, error: { kind: 'unknown-effort', … } }   (the levels run none … max)
 ```
 
-Every result in the library has this shape, the `Result` type from `@osdlc/result`: check `ok`,
-then read `value` or `error`.
+Every function that can fail on its input returns this shape, the `Result` type from
+`@osdlc/result`: check `ok`, then read `value` or `error`.
 
 ## Step 2: resolve it against the catalogue
 
@@ -111,7 +111,7 @@ Here is what the resolver catches before launch:
 | --- | --- | --- |
 | `codex/sonnet` | error `provider-not-served`, hint `claude/sonnet` | Codex does not serve Anthropic models |
 | `nope/max` | error `unknown-tool`, with the known tools listed | the catalogue has no tool `nope` |
-| `antigravity@xhigh` | ok, effort **`high`**, `effortAdjusted: { requested: 'xhigh', direction: 'down' }` | one step off is moved, and the move is recorded |
+| `antigravity@xhigh` | ok, effort **`high`**, `effortAdjusted: { requested: 'xhigh', direction: 'down', used: 'high' }` | one step off is moved, and the move is recorded |
 | `antigravity@max` | error `unsupported-effort` | two steps from `high` is too far to guess |
 
 The one-step rule is deliberate. Asking for `xhigh` on a tool whose top level is `high` almost
@@ -144,7 +144,7 @@ choice.trace
 //   'claude/opus@high: taken' ]
 ```
 
-The **trace** has one line per entry, saying why it was taken or skipped. It is meant to be shown
+The **trace** says why each entry was taken or skipped, after any warnings about them. It is meant to be shown
 as is in a run log or a UI, so a person can see why the run picked what it picked. The same skips
 come as data in `choice.skipped` (`{ ref, reason }`) if you want to count them.
 
@@ -252,7 +252,7 @@ profiles:
   author:
     order: [claude/standard, codex/standard]
     context: 1m # every entry must reach 1,000,000 tokens of context
-  reviewer: [codex/max, claude/opus-5.5@high]
+  reviewer: [codex/max, claude/claude-opus-5-5@high]
 ```
 
 ```ts
@@ -316,9 +316,10 @@ const catalogue = queryCatalogue(layerCatalogue([SNAPSHOT_LAYER, mine]), {
 })
 ```
 
-Higher layers override lower ones field by field. A row that is missing something it needs, or
-that points at an unknown tool or model, is left out and listed in `catalogue.problems` rather
-than failing silently. Show those to the person who wrote the config.
+Higher layers override lower ones field by field. A row that is missing something it needs is left
+out, and one that points at an unknown tool, provider or model stays. Both are listed in `problems`
+on the merged catalogue (`catalogue.catalogue.problems` here) rather than failing silently. Show
+those to the person who wrote the config.
 
 ## What the router does not do
 

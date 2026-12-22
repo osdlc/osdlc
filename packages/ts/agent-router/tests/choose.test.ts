@@ -13,6 +13,7 @@ import { parseRef } from '../src/ref.ts'
 import { layerCatalogue } from '../src/catalogue/layers.ts'
 import { queryCatalogue } from '../src/catalogue/query.ts'
 import { BUILTIN_QUERY, SNAPSHOT_LAYER } from '../src/catalogue/snapshot.ts'
+import type { CatalogueLayer } from '../src/catalogue/types.ts'
 import type { Resolved } from '../src/resolve.ts'
 import { expandWildcard } from '../src/wildcard.ts'
 import { deepFreeze } from '../src/freeze.ts'
@@ -680,6 +681,84 @@ describe('context as a requirement', () => {
     const c = chooseFromProfile(profile(['claude/opus']), cat())
     expect(c.kind === 'chosen' && c.resolved.context).toBeUndefined()
     expect(c.kind === 'chosen' && c.resolved.contextUnchecked).toBe(false)
+  })
+})
+
+describe('author rule step 3 keeps what the entry asked for', () => {
+  // The held model, then the next in the tier, which offers less context.
+  const query = (next: NonNullable<CatalogueLayer['models']>[string]) =>
+    queryCatalogue(
+      layerCatalogue([
+        {
+          source: 'config',
+          observed_at: '2026-10-09',
+          providers: { corp: { kind: 'openai-compatible' } },
+          tools: { runner: { serves: ['corp'], openness: 'closed', modes: ['headless'] } },
+          models: {
+            'corp/big-2': {
+              family: 'big',
+              traits: ['agent'],
+              release_date: '2026-02-01',
+              context: { max: 1_000_000 },
+            },
+            'corp/big-1': {
+              family: 'big',
+              traits: ['agent'],
+              release_date: '2026-01-01',
+              ...next,
+            },
+          },
+        },
+      ]),
+      { classify: [{ provider: 'corp', families: { big: 'max' } }] },
+    )
+  const choose3 = (
+    text: string,
+    next: Parameters<typeof query>[0],
+    extra: { context?: number } = {},
+  ) =>
+    chooseFromProfile(profile([text], { notTheAuthor: true, ...extra }), {
+      catalogue: query(next),
+      isAvailable: () => ({ ok: true }),
+      author: { tool: 'runner', model: 'big-2' },
+    })
+
+  test("ctx=max is the next model's own largest size, not the held model's", () => {
+    const c = choose3('runner/max[ctx=max]', { context: { max: 200_000 } })
+    expect(c).toMatchObject({
+      kind: 'chosen',
+      authorStep: 3,
+      resolved: { model: 'big-1', context: 200_000, contextUnchecked: false },
+    })
+  })
+
+  test('ctx=max on a next model of unknown size is reported as unchecked', () => {
+    const c = choose3('runner/max[ctx=max]', {})
+    expect(c).toMatchObject({
+      kind: 'chosen',
+      authorStep: 3,
+      resolved: { model: 'big-1', contextUnchecked: true },
+      warnings: ['context is not checked: the catalogue knows no context size for the model'],
+    })
+  })
+
+  test.each([
+    ['a size', 'runner/max[ctx=500k]', {}],
+    ["the profile's context", 'runner/max', { context: 500_000 }],
+    ["ctx=max under the profile's context", 'runner/max[ctx=max]', { context: 500_000 }],
+  ])('%s the next model cannot reach passes it over (step 4)', (_name, text, extra) => {
+    const c = choose3(text, { context: { max: 200_000 } }, extra)
+    expect(c).toMatchObject({ kind: 'chosen', authorStep: 4, resolved: { model: 'big-2' } })
+  })
+
+  test('a moved effort and an unchecked context of the next model are traced', () => {
+    const c = choose3('runner/max[ctx=max]@xhigh', { efforts: ['low', 'medium', 'high'] })
+    const text = 'author rule step 3: runner/big-1@xhigh'
+    expect(c.trace.slice(-3)).toEqual([
+      `${text}: effort 'xhigh' is not supported; using 'high', one step down`,
+      `${text}: warning: context is not checked: the catalogue knows no context size for the model`,
+      `${text}: taken, next max model on runner`,
+    ])
   })
 })
 
