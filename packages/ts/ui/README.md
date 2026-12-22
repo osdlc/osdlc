@@ -69,7 +69,7 @@ The built-in themes are `default`, `graphite`, `contrast`, `flat` and `mono`.
 
 ### Reading styles
 
-`app/assets/css/reading.css` styles rendered markdown under a `.md-reading` element. It is plain CSS and needs only the `--ds-*` tokens. Import it with `@import '@osdlc/ui/app/assets/css/reading.css';`.
+`app/assets/css/reading.css` styles rendered markdown. Wrap the renderer: `<div class="md-reading"><MarkdownRender /></div>`. Every rule matches `.markdown-render` inside `.md-reading`, so both classes on one element match nothing. The file adds to `@osdlc/markdown-render/theme.css`, which you import as well. It is plain CSS and reads `--ds-*` tokens, each with a fallback. Set `--md-font-size` (default `14px`) and `--md-measure` (default `46rem`) to change the text size and line width. KaTeX's stylesheet is not included: import `katex/dist/katex.min.css` for math. Import this file with `@import '@osdlc/ui/app/assets/css/reading.css';`.
 
 ### Phone rules
 
@@ -96,7 +96,7 @@ Use `useDsConfirm().confirm(...)` in place of `window.confirm`.
 `DsCaptureBar` is a free-text field for a short sentence that your app interprets. It never reads the text. Every key it claims leaves as an event, so your app decides what the sentence meant.
 
 - `v-model` is the text. `busy` shows a spinner. `confidence` (0 to 1) shows as `unsure`, `likely` or `sure`.
-- Events: `submit` (Enter), `submit-stay` (Cmd or Ctrl and Enter), `escape`, `cycle` (unmodified arrow keys, `1` or `-1`) and `tab`.
+- Events: `submit` (Enter), `submit-stay` (Cmd or Ctrl and Enter), `escape`, `cycle` (unmodified Up and Down arrows, `1` or `-1`) and `tab`.
 - `Tab` is taken only when you pass a `#proposal` slot. Use that slot for the parsed result under the field.
 - `hints` sets the row of key hints. The default is `DEFAULT_CAPTURE_HINTS`. Pass `[]` for none.
 - Call `focus()` on the component to put the caret back after a commit.

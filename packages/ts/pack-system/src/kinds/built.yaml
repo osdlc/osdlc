@@ -1,0 +1,560 @@
+kinds:
+  datastore:
+    description: A database server, cluster or managed database service.
+    extends: Node
+    meta:
+      label: Datastore
+      layer: data
+      origin: observed
+      aligns:
+        - {
+            std: archimate,
+            element: System Software + Node,
+            fit: refines,
+            note: The engine is System Software; a managed instance is a Node.,
+          }
+        - { std: cartography, element: Database, fit: equal }
+        - { std: otel, element: db.system.name, fit: partial }
+  database:
+    description: A named database within a datastore.
+    extends: Node
+    meta:
+      label: Database
+      layer: data
+      origin: observed
+      aligns:
+        - { std: archimate, element: Data Object, fit: refines, note: Aggregates its tables. }
+        - { std: openlineage, element: namespace, fit: partial }
+        - { std: otel, element: db.namespace, fit: equal }
+    props:
+      parent:
+        ref: [datastore]
+        relation: contained_by
+  schema:
+    description: A namespace of tables within a database.
+    extends: Node
+    meta:
+      label: Schema
+      layer: data
+      origin: observed
+      aligns:
+        - { std: openmetadata, element: DatabaseSchema, fit: equal }
+    props:
+      parent:
+        ref: [database]
+        relation: contained_by
+  table:
+    description: A table, view or collection.
+    extends: Node
+    meta:
+      label: Table
+      layer: data
+      origin: observed
+      aligns:
+        - {
+            std: archimate,
+            element: Data Object,
+            fit: refines,
+            note: Aggregated by the database; realized by the migration Artifact.,
+          }
+        - { std: openlineage, element: Dataset, fit: equal }
+        - { std: otel, element: db.collection.name, fit: equal }
+    props:
+      parent:
+        ref: [schema, database]
+        relation: contained_by
+  column:
+    description: A column or field of a table.
+    extends: Node
+    meta:
+      label: Column
+      layer: data
+      origin: observed
+      aligns:
+        - { std: openlineage, element: SchemaDatasetFacet field / ColumnLineage, fit: equal }
+        - { std: openmetadata, element: Column, fit: equal }
+    props:
+      parent:
+        ref: [table]
+        relation: contained_by
+  topic:
+    description: 'A message channel: a Kafka topic, an SQS queue, a RabbitMQ exchange.'
+    extends: Node
+    meta:
+      label: Topic or queue
+      layer: data
+      origin: observed
+      aligns:
+        - {
+            std: archimate,
+            element: Data Object + Flow,
+            fit: partial,
+            note: No clean fit. The payload is a Data Object; the channel becomes Flow between components.,
+          }
+        - { std: otel, element: messaging.destination.name, fit: equal }
+        - { std: asyncapi, element: Channel, fit: equal }
+        - { std: openlineage, element: Dataset (kafka), fit: partial }
+  bucket:
+    description: An object-storage container.
+    extends: Node
+    meta:
+      label: Bucket
+      layer: data
+      origin: observed
+      aligns:
+        - { std: archimate, element: Node + Technology Service, fit: partial }
+        - { std: cartography, element: ObjectStorage, fit: equal }
+        - { std: openlineage, element: 'Dataset (s3, gs)', fit: partial }
+  module:
+    description: A source file or language module.
+    extends: Node
+    meta:
+      label: Module or file
+      layer: code
+      origin: observed
+      aligns:
+        - {
+            std: archimate,
+            element: Artifact,
+            fit: partial,
+            note: Modules have no behavioural meaning in ArchiMate.,
+          }
+        - { std: scip, element: Document, fit: equal }
+    props:
+      id:
+        type: string
+        pattern: ^module:[^?]+(?:\?repo=[^\s?#]+)?$
+        required: true
+        description: module:<root-relative path>.
+      parent:
+        ref: [package, module]
+        relation: contained_by
+      path:
+        type: string
+        required: true
+        description: Root-relative.
+      language:
+        type: string
+        required: true
+        description: 'As @osdlc/code-classify names it: TypeScript, Rust, Vue, …'
+      role:
+        enum: ModuleRole
+        required: true
+      lines:
+        type: Count
+        required: true
+      logic:
+        type: Count
+        required: true
+      boilerplate:
+        type: Count
+        required: true
+      comment:
+        type: Count
+        required: true
+        description: Comment and doc-comment lines.
+      imports:
+        type: Count
+        description: Import sites, when the code index ran.
+      packages:
+        list:
+          type: string
+        description: Names of the packages it imports, sorted.
+      repo:
+        ref: repo
+        relation: in_repo
+        description: The repo a combined instance walked it in.
+  symbol:
+    description: A function, type, field or constant.
+    extends: Node
+    meta:
+      label: Symbol
+      layer: code
+      origin: observed
+      aligns:
+        - { std: scip, element: Symbol, fit: equal }
+        - { std: kythe, element: semantic node, fit: equal }
+    props:
+      parent:
+        ref: [module, symbol]
+        relation: contained_by
+  repo:
+    description: A source repository checkout. Exists today as the containment root.
+    extends: Node
+    meta:
+      label: Repo
+      layer: package
+      origin: observed
+      aligns:
+        - { std: backstage, element: Location, fit: partial }
+    props:
+      id:
+        type: string
+        pattern: ^repo:[^\s?#]+$
+        required: true
+        description: 'repo:<host>/<path>, from the remote: repo:github.com/osdlc/osdlc.'
+      revision:
+        type: string
+        description: The commit walked.
+      url:
+        type: string
+        format: uri
+        description: The remote, as a web URL.
+      root:
+        type: string
+        description: The checkout walked, by absolute path; set in a combined instance.
+      loc:
+        type: Loc
+      builtinImports:
+        type: Count
+        description: Imports of the language runtime’s own modules (node:fs).
+      codeIndex:
+        type: CodeIndexFile
+  package:
+    description: 'A unit with a manifest: an npm package, a crate, a Maven module. Exists today.'
+    extends: Node
+    meta:
+      label: Package
+      layer: package
+      origin: observed
+      aligns:
+        - {
+            std: archimate,
+            element: Artifact,
+            fit: refines,
+            note: Artifact realizes Application Component is the canonical code-to-component link.,
+          }
+        - { std: purl, element: package URL, fit: equal }
+        - { std: cyclonedx, element: component, fit: equal }
+    props:
+      id:
+        type: string
+        pattern: ^pkg:[a-z]+/[^?]+(?:\?repo=[^\s?#]+)?$
+        required: true
+        description:
+          'A purl without version, its name as the manifest gives it, then #<dir> when two
+          packages share a name; in a combined instance, ?repo=<repo>.'
+      parent:
+        ref: [repo, package]
+        relation: contained_by
+      ecosystem:
+        type: string
+        nullable: true
+        description: node, rust, python, jvm, …; null when detect names none.
+      manifestKind:
+        enum: ManifestKind
+        required: true
+      description:
+        type: string
+        nullable: true
+      private:
+        type: boolean
+      hasBin:
+        type: boolean
+      nuxtLayer:
+        type: boolean
+      error:
+        type: string
+        nullable: true
+        description: Why the manifest could not be read.
+      manifests:
+        list:
+          type: string
+        description: The manifest files detect read, for a detect package.
+      loc:
+        type: Loc
+      builtinImports:
+        type: Count
+      repo:
+        ref: repo
+        relation: in_repo
+        description: The repo a combined instance walked it in.
+  library:
+    description: A third-party package the project consumes, named by a manifest and resolved by a
+      lockfile. Identified by purl without version; versions live on the dependency edge.
+    extends: Node
+    meta:
+      label: Library
+      layer: package
+      origin: observed
+      aligns:
+        - { std: archimate, element: Artifact, fit: refines, note: Externally sourced. }
+        - { std: purl, element: package URL, fit: equal }
+        - { std: cyclonedx, element: 'component (type: library)', fit: equal }
+        - { std: spdx, element: Package, fit: equal, provisional: true }
+    props:
+      id:
+        type: string
+        pattern: ^pkg:[a-z]+/[^\s?#]+$
+        required: true
+        description: 'A purl without version: pkg:npm/vue. Global: one node however many repos use it.'
+      ecosystem:
+        type: string
+        nullable: true
+  tool:
+    description: 'A build, run or dev tool the project uses: a package manager, task runner, tool
+      manager, hook manager or CI system (pnpm, sbt, moon, mise, GitHub Actions). Has a role and,
+      when pinned, a version.'
+    extends: Node
+    meta:
+      label: Tool
+      layer: package
+      origin: observed
+      aligns:
+        - { std: archimate, element: System Software, fit: refines }
+        - { std: cyclonedx, element: formulation (tools), fit: partial }
+    props:
+      id:
+        type: string
+        pattern: ^tool:[^\s?#]+$
+        required: true
+        description: 'tool:<name>: tool:moon. Global.'
+      roles:
+        list:
+          enum: ToolRole
+        default: []
+        description: What the tool does for the repos that use it.
+      ecosystem:
+        type: string
+        nullable: true
+  task:
+    description:
+      "A runnable target a tool defines: a moon task, an npm script, an sbt command, a make
+      target, a CI job. Read from the tool's own config when asked, never copied into the model."
+    extends: Node
+    meta:
+      label: Task
+      layer: package
+      origin: observed
+      materialize: on_demand
+      aligns:
+        - { std: archimate, element: Technology Process, fit: partial }
+        - { std: cyclonedx, element: formulation (workflow task), fit: partial }
+    props:
+      id:
+        type: string
+        pattern: ^task:[^?]+(?:\?repo=[^\s?#]+)?$
+        required: true
+        description: task:<runner id>, as the detect engine ids a task.
+      runner:
+        type: string
+        required: true
+        description: The tool, or a synthesized runner group, that owns it.
+      path:
+        list:
+          type: string
+        required: true
+        description: The display chain, runner first.
+      display:
+        type: string
+        required: true
+        description: The command as shown; may hold parameter placeholders.
+      detail:
+        type: string
+        description: What it executes, when that differs from display.
+      argv:
+        list:
+          type: string
+        required: true
+      source:
+        type: string
+        required: true
+        description: The file that declares it.
+      doc:
+        type: string
+      persistent:
+        type: Persistence
+        required: true
+      executes:
+        enum: TaskTarget
+        required: true
+      parameters:
+        list:
+          type: string
+        required: true
+        description: Parameter names, in order.
+      repo:
+        ref: repo
+        relation: in_repo
+        description: The repo a combined instance walked it in.
+  service:
+    description: A deployable unit that provides or consumes interfaces.
+    extends: Node
+    meta:
+      label: Service
+      layer: service
+      origin: observed
+      aligns:
+        - {
+            std: archimate,
+            element: Application Component,
+            fit: refines,
+            note:
+              Same element type as an intended component. Intended and observed are separate nodes joined by
+              realizes.,
+          }
+        - { std: backstage, element: 'Component (type: service)', fit: equal }
+        - { std: otel, element: service.name, fit: equal }
+        - { std: c4, element: Container, fit: equal }
+  interface:
+    description:
+      'One operation: an HTTP route, a gRPC method, a topic operation, a GraphQL field. The
+      join point between services.'
+    extends: Node
+    meta:
+      label: Interface
+      layer: service
+      origin: observed
+      aligns:
+        - {
+            std: archimate,
+            element: Application Interface + Application Service,
+            fit: refines,
+            note: One Application Service per operation.,
+          }
+        - { std: asyncapi, element: Operation, fit: equal }
+        - { std: cyclonedx, element: service endpoint, fit: partial }
+    props:
+      parent:
+        ref: [interface_contract]
+        relation: contained_by
+  workload:
+    description: 'A running deployment: a Kubernetes Deployment, a compose service, a Helm release.'
+    extends: Node
+    meta:
+      label: Workload
+      layer: deployment
+      origin: observed
+      aligns:
+        - {
+            std: archimate,
+            element: Node,
+            fit: refines,
+            note: Node is assigned the image Artifact.,
+          }
+        - { std: otel, element: k8s.deployment.name, fit: partial }
+        - { std: cartography, element: ComputeService, fit: partial }
+        - { std: tosca, element: Compute, fit: partial }
+  container:
+    description: A container specification within a workload.
+    extends: Node
+    meta:
+      label: Container
+      layer: deployment
+      origin: observed
+      aligns:
+        - { std: archimate, element: System Software, fit: partial }
+        - { std: otel, element: container.*, fit: equal }
+    props:
+      parent:
+        ref: [workload]
+        relation: contained_by
+  image:
+    description: A built image, identified by digest. The strong link from code to deployment.
+    extends: Node
+    meta:
+      label: Image
+      layer: deployment
+      origin: observed
+      aligns:
+        - { std: archimate, element: Artifact, fit: refines }
+        - { std: otel, element: container.image.*, fit: equal }
+  function:
+    description: A serverless function.
+    extends: Node
+    meta:
+      label: Function
+      layer: deployment
+      origin: observed
+      aligns:
+        - { std: otel, element: faas.*, fit: equal }
+        - { std: cartography, element: Function, fit: equal }
+  endpoint:
+    description: 'A reachable address: a DNS name, a Kubernetes Service, a URL base.'
+    extends: Node
+    meta:
+      label: Endpoint
+      layer: network
+      origin: observed
+      aligns:
+        - { std: archimate, element: Technology Interface, fit: partial }
+        - { std: cartography, element: DNSRecord, fit: partial }
+  gateway:
+    description: An API gateway, ingress or load balancer that routes to services.
+    extends: Node
+    meta:
+      label: Gateway
+      layer: network
+      origin: observed
+      aligns:
+        - { std: archimate, element: Node + Technology Interface, fit: partial }
+        - { std: cartography, element: LoadBalancer, fit: partial }
+  account:
+    description: A cloud account, project or subscription.
+    extends: Node
+    meta:
+      label: Account or project
+      layer: infra
+      origin: observed
+      aligns:
+        - { std: otel, element: cloud.account.id, fit: equal }
+  region:
+    description: A cloud region or zone.
+    extends: Node
+    meta:
+      label: Region
+      layer: infra
+      origin: observed
+      aligns:
+        - { std: archimate, element: Location, fit: refines, note: Aggregates its nodes. }
+        - { std: otel, element: cloud.region, fit: equal }
+    props:
+      parent:
+        ref: [account]
+        relation: contained_by
+  network:
+    description: A VPC, virtual network or subnet.
+    extends: Node
+    meta:
+      label: Network
+      layer: infra
+      origin: observed
+      aligns:
+        - { std: archimate, element: Communication Network, fit: refines }
+        - { std: cartography, element: VirtualNetwork, fit: equal }
+    props:
+      parent:
+        ref: [region, network]
+        relation: contained_by
+  resource:
+    description: Any other cloud resource; providers refine it.
+    extends: Node
+    meta:
+      label: Managed resource
+      layer: infra
+      origin: observed
+      aligns:
+        - { std: archimate, element: Node, fit: partial }
+        - { std: tosca, element: Root node type, fit: equal }
+    props:
+      parent:
+        ref: [account, region, network]
+        relation: contained_by
+  identity:
+    description: A role, service account or principal a workload runs as.
+    extends: Node
+    meta:
+      label: Identity
+      layer: infra
+      origin: observed
+      aligns:
+        - { std: cartography, element: ServiceAccount, fit: equal }
+  secret:
+    description: A stored secret a workload reads.
+    extends: Node
+    meta:
+      label: Secret
+      layer: infra
+      origin: observed
+      aligns:
+        - { std: cartography, element: Secret, fit: equal }

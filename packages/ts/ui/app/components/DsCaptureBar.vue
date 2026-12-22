@@ -177,7 +177,7 @@ function onKeydown(event: KeyboardEvent): void {
   } else if (event.key === 'ArrowUp' && isUnmodifiedKey(event)) {
     event.preventDefault()
     emit('cycle', -1)
-  } else if (event.key === 'Tab' && !event.shiftKey && hasProposal()) {
+  } else if (event.key === 'Tab' && isUnmodifiedKey(event) && hasProposal()) {
     // Prevented so the host moves focus itself: the fields are its markup,
     // and the browser's next tab stop is whatever follows this component.
     // Forward Tab only — `tab` carries no direction, so taking ⇧Tab too would
@@ -227,7 +227,7 @@ function onKeydown(event: KeyboardEvent): void {
       <slot name="proposal" />
     </div>
 
-    <!-- A grid, not a wrapping row. Six hints do not fit one line at the
+    <!-- A grid, not a wrapping row. The hints do not fit one line at the
          surface's width, and a wrapped flex row leaves a short ragged
          remainder under a full one. Auto-fit columns put the overflow in a
          second row that lines up with the first, and drop to two columns

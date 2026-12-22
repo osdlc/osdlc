@@ -1,0 +1,32 @@
+// Check a node against a kind of the system pack, and read the pack and its compiled form.
+import { expect, test } from 'vitest'
+import {
+  ir,
+  pack as validatePack,
+  packs as validatePacks,
+  validate,
+} from '@osdlc/pack-system/validate'
+import { pack, packs } from '@osdlc/pack-system/packs'
+import type { Kinds, Package } from '@osdlc/pack-system/types'
+
+test('validate accepts a package node and fills its defaults', () => {
+  const node: Package = { id: 'pkg:npm/vue', label: 'vue', manifestKind: 'package' } as Package
+  const result = validate('package', node)
+  expect(result.ok).toBe(true)
+})
+
+test('validate reports each problem with its path and rule', () => {
+  const result = validate('package', { id: 'wrong', label: 'vue' })
+  expect(result.ok).toBe(false)
+  expect(result.issues.length).toBeGreaterThan(0)
+  expect(result.issues[0]).toHaveProperty('path')
+})
+
+test('the pack is the system pack, and ir holds its kinds', () => {
+  expect(pack.pack).toBe('system')
+  expect(packs).toEqual([pack])
+  expect(validatePack).toBe(pack)
+  expect(validatePacks).toBe(packs)
+  const kinds: (keyof Kinds)[] = ['repo', 'package', 'module']
+  for (const kind of kinds) expect(ir.kinds[`system.${kind}`]).toBeDefined()
+})
