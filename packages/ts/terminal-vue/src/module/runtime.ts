@@ -29,6 +29,12 @@ export interface TerminalRuntime {
 
 let current: TerminalRuntime | undefined
 
+/**
+ * Set the runtime that {@link useTerminalRuntime} returns, or clear it with `undefined`. The
+ * module sets it while it runs; a test sets a fake one to mount a component on its own.
+ *
+ * @experimental
+ */
 export function setTerminalRuntime(runtime: TerminalRuntime | undefined): void {
   current = runtime
 }

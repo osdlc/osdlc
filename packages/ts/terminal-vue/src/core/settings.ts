@@ -96,6 +96,11 @@ export function normalizeSettings(raw: unknown): TerminalSettings {
   }
 }
 
+/**
+ * The storage key the settings store reads and writes.
+ *
+ * @experimental
+ */
 export const SETTINGS_STORAGE_KEY = 'osdlc.terminal.settings.v1'
 
 /** The key earlier releases wrote; read when the current key holds nothing. */
