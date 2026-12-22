@@ -84,19 +84,13 @@ pub fn plan_missed(
             let run = !late || (catch_up == CatchUp::Once && age <= grace);
             vec![Due {
                 scheduled_for: newest,
-                stands_for: count(&occ),
+                stands_for: u32::try_from(occ.len()).unwrap_or(u32::MAX),
                 run,
                 late,
             }]
         }
     };
     Plan { due, next }
-}
-
-/// How many items, saturating at `u32::MAX`. A fold, so there is no cast and no fallback call
-/// that a no-panic grep would match.
-fn count<T>(items: &[T]) -> u32 {
-    items.iter().fold(0_u32, |n, _| n.saturating_add(1))
 }
 
 #[cfg(test)]

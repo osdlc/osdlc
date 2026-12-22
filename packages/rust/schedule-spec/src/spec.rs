@@ -130,7 +130,7 @@ impl Spec {
                     return Some(anchor);
                 }
                 let n = (t - anchor).num_seconds() / secs + 1;
-                anchor.checked_add_signed(Duration::seconds(n.checked_mul(secs)?))
+                anchor.checked_add_signed(Duration::try_seconds(n.checked_mul(secs)?)?)
             }
             Self::Once { at } => (*at > t).then_some(*at),
         }
@@ -317,6 +317,24 @@ mod tests {
         assert_eq!(
             a.next_after(utc(2026, 7, 10, 0, 0)),
             Some(utc(2026, 7, 10, 23, 30))
+        );
+    }
+
+    #[test]
+    fn a_huge_every_interval_has_no_next_occurrence_and_does_not_panic() {
+        let s = Spec::Every {
+            secs: 10_000_000_000_000_000,
+            anchor: Some(utc(2026, 1, 1, 0, 0)),
+        };
+        assert_eq!(s.next_after(utc(2026, 1, 2, 0, 0)), None);
+    }
+
+    #[test]
+    fn paraguay_stays_on_utc_minus_3_all_year() {
+        let s = cron("0 9 * * *", "America/Asuncion");
+        assert_eq!(
+            s.next_after(utc(2027, 7, 1, 0, 0)),
+            Some(utc(2027, 7, 1, 12, 0))
         );
     }
 
