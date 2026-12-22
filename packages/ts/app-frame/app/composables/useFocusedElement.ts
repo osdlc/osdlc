@@ -43,6 +43,8 @@ function install(): void {
 /**
  * The focused element, as a ref. Starts the listeners on first use. Call it
  * from setup, not from inside a computed: it may correct the ref.
+ *
+ * @experimental
  */
 export function useFocusedElement(): Readonly<ShallowRef<Element | null>> {
   install()
@@ -54,6 +56,8 @@ export function useFocusedElement(): Readonly<ShallowRef<Element | null>> {
  * otherwise. The key is removed when the calling scope (a component) is
  * disposed, or by the returned function. A module uses `ctx.registerFocusKey`,
  * which also owns the key.
+ *
+ * @experimental
  */
 export function registerFocusKey(key: string, predicate: (el: Element) => boolean): () => void {
   const keys = useContextKeys()
@@ -70,6 +74,8 @@ export function registerFocusKey(key: string, predicate: (el: Element) => boolea
  * Call `set` with whether focus is in an element `predicate` accepts, now and
  * on every focus move, until the returned function stops it and calls
  * `release`. The shared body of `registerFocusKey` and `ctx.registerFocusKey`.
+ *
+ * @experimental
  */
 export function followFocusKey(
   predicate: (el: Element) => boolean,

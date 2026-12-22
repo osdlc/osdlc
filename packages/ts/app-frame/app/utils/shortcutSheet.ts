@@ -13,6 +13,9 @@ import {
 import { chordIdentity, pickBinding } from './keybindingPick'
 import { parseWhen, type ContextValue, type WhenExpression } from './when'
 
+/**
+ * @experimental
+ */
 export interface SheetRow {
   /** Stable across rebuilds: a command id or `<module>/<row id>`. */
   key: string
@@ -24,11 +27,17 @@ export interface SheetRow {
   otherRuntime?: { runtime: KeybindingRuntime; chord: string }
 }
 
+/**
+ * @experimental
+ */
 export interface SheetGroup {
   label: string
   rows: SheetRow[]
 }
 
+/**
+ * @experimental
+ */
 export interface ShortcutSheet {
   /** What a press would run right now, one row per chord, grouped by where it works. */
   active: SheetGroup[]
@@ -36,7 +45,11 @@ export interface ShortcutSheet {
   elsewhere: SheetGroup[]
 }
 
-/** Names the panel shows for a clause's context. Each answers `undefined` when it does not know. */
+/**
+ * Names the panel shows for a clause's context. Each answers `undefined` when it does not know.
+ *
+ * @experimental
+ */
 export interface ContextNames {
   module(id: string): string | undefined
   /** The id of the module that owns a context key. */
@@ -44,8 +57,17 @@ export interface ContextNames {
   panel(id: string): string | undefined
 }
 
+/**
+ * @experimental
+ */
 export const OTHER = 'Other'
+/**
+ * @experimental
+ */
 export const GLOBAL = 'Global'
+/**
+ * @experimental
+ */
 export const TABS = 'Tabs'
 
 /** The frame's own tab-source keys (`tabSource`, `tabSource.close`, …), which no module owns. */
@@ -58,6 +80,8 @@ const ACTIVE_MODULE = /\bactiveModule\s*==\s*(['"])(.*?)\1|(['"])(.*?)\3\s*==\s*
  * names, else the panel a `panelFocus.<id>` key names, else the module that
  * owns a key the clause reads (`terminalFocus` is the terminal's), else "Tabs"
  * for the frame's `tabSource` keys.
+ *
+ * @experimental
  */
 export function clauseContext(clause: WhenExpression, names: ContextNames): string | undefined {
   const match = ACTIVE_MODULE.exec(clause.source)
@@ -79,7 +103,11 @@ export function clauseContext(clause: WhenExpression, names: ContextNames): stri
   return undefined
 }
 
-/** A clause in words: `!a && b` → `not a and b`. */
+/**
+ * A clause in words: `!a && b` → `not a and b`.
+ *
+ * @experimental
+ */
 export function readableClause(source: string): string {
   return source
     .replace(/&&/g, ' and ')
@@ -89,6 +117,9 @@ export function readableClause(source: string): string {
     .trim()
 }
 
+/**
+ * @experimental
+ */
 export interface SheetInput {
   /** This window's commands, in registration order, chords resolved for `env`. */
   commands: readonly WindowCommand[]
@@ -110,6 +141,9 @@ function toGroups(groups: Map<string, SheetRow[]>): SheetGroup[] {
     .sort((a, b) => rank(a.label) - rank(b.label) || a.label.localeCompare(b.label))
 }
 
+/**
+ * @experimental
+ */
 export function buildShortcutSheet(input: SheetInput): ShortcutSheet {
   const other = otherRuntime(input.env.runtime)
   const otherChord = (command: WindowCommand): SheetRow['otherRuntime'] => {
@@ -234,7 +268,11 @@ export function buildShortcutSheet(input: SheetInput): ShortcutSheet {
   return { active: toGroups(active), elsewhere: toGroups(elsewhere) }
 }
 
-/** Rows whose title, chord hint or group matches `query`, case-insensitively. Empty groups drop out. */
+/**
+ * Rows whose title, chord hint or group matches `query`, case-insensitively. Empty groups drop out.
+ *
+ * @experimental
+ */
 export function filterSheet(
   sheet: ShortcutSheet,
   query: string,
@@ -261,6 +299,8 @@ export function filterSheet(
  * The values of every key the commands' and display-only rows' clauses read, plus `inputFocus`. Taken
  * before the panel opens, because opening it moves focus and so changes
  * `inputFocus` and `panelFocus.*`.
+ *
+ * @experimental
  */
 export function snapshotContext(
   commands: readonly { when?: string }[],

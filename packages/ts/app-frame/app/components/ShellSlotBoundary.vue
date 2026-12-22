@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * Containment for a provider-supplied component rendered inside frame chrome.
  *

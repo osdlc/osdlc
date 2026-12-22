@@ -61,12 +61,23 @@ import {
  * the two roles against an in-memory bus in one realm.
  */
 
-/** How long an unacknowledged detach is kept before it is rolled back. */
+/**
+ * How long an unacknowledged detach is kept before it is rolled back.
+ *
+ * @experimental
+ */
 export const DETACH_ACK_TIMEOUT_MS = 10_000
 
-/** `opening` the window is not acknowledged; `detached` it is. */
+/**
+ * `opening` the window is not acknowledged; `detached` it is.
+ *
+ * @experimental
+ */
 export type ViewStatus = 'opening' | 'detached'
 
+/**
+ * @experimental
+ */
 export interface ViewEntry extends DetachedViewRef {
   windowId: string
   status: ViewStatus
@@ -77,6 +88,8 @@ export interface ViewEntry extends DetachedViewRef {
 /**
  * One detach's time, as the detach budget defines it: `ms = firstPaintAt - t0`.
  * `docs/detach-metrics.md` defines both ends and records the numbers.
+ *
+ * @experimental
  */
 export interface DetachMeasurement extends DetachedViewRef {
   t0: number
@@ -88,9 +101,14 @@ export interface DetachMeasurement extends DetachedViewRef {
  * What `detach` did. `opened` covers raising a window as well as opening one:
  * the panel's own window when it is already out, or a window for this view
  * left open by an earlier main window, which the host raises but does not track.
+ *
+ * @experimental
  */
 export type DetachResult = 'opened' | 'failed' | 'unavailable'
 
+/**
+ * @experimental
+ */
 export interface ViewHostDeps {
   bus: FrameBus
   /** Every registered panel, detached or not. */
@@ -103,6 +121,9 @@ export interface ViewHostDeps {
   onMeasurement?: (measurement: DetachMeasurement) => void
 }
 
+/**
+ * @experimental
+ */
 export interface ViewHost {
   readonly entries: Readonly<Record<string, ViewEntry>>
   /**
@@ -129,6 +150,9 @@ function panelNamed(host: ViewHostDeps, id: string): PanelContribution | undefin
   return host.panels().find((panel) => panel.id === id)
 }
 
+/**
+ * @experimental
+ */
 export function createViewHost(deps: ViewHostDeps): ViewHost {
   const now = deps.now ?? Date.now
   const ackTimeout = deps.ackTimeoutMs ?? DETACH_ACK_TIMEOUT_MS
@@ -335,6 +359,9 @@ export function createViewHost(deps: ViewHostDeps): ViewHost {
 
 // ── The detached window's half ──────────────────────────────────────────────
 
+/**
+ * @experimental
+ */
 export interface DetachedViewDeps {
   bus: FrameBus
   panels: () => readonly PanelContribution[]
@@ -360,6 +387,9 @@ export interface DetachedViewDeps {
   detachedAt?: string
 }
 
+/**
+ * @experimental
+ */
 export interface DetachedView {
   readonly panel: PanelContribution | undefined
   /**
@@ -386,6 +416,9 @@ export interface DetachedView {
   unload(): void
 }
 
+/**
+ * @experimental
+ */
 export function createDetachedView(deps: DetachedViewDeps): DetachedView {
   const now = deps.now ?? Date.now
   const findPanel = () => deps.panels().find((candidate) => candidate.id === deps.view.contribution)
@@ -499,6 +532,8 @@ let openWindowOverride: ViewHostDeps['openWindow'] | null = null
  * `null`. For a host whose windows are not served at `/` (a Storybook static
  * build addresses its stories by `iframe.html?id=`), and for tests. Releases the
  * current host so the next {@link useViewHost} picks it up.
+ *
+ * @experimental
  */
 export function setViewWindowOpener(opener: ViewHostDeps['openWindow'] | null): void {
   openWindowOverride = opener
@@ -509,6 +544,8 @@ export function setViewWindowOpener(opener: ViewHostDeps['openWindow'] | null): 
  * This window's view host: the main window's half of the protocol. Created on
  * first use and released with the page (`pagehide`), which is the main window's
  * unload cleanup: the bus channel closes and no ack timer outlives it.
+ *
+ * @experimental
  */
 export function useViewHost(): ViewHost {
   if (host) return host
@@ -537,7 +574,11 @@ function releaseViewHost(which: ViewHost): void {
   if (host === which) host = null
 }
 
-/** Release the host and its bus. For tests and {@link setViewWindowOpener}. */
+/**
+ * Release the host and its bus. For tests and {@link setViewWindowOpener}.
+ *
+ * @experimental
+ */
 export function resetViewHost(): void {
   if (host) releaseViewHost(host)
 }
@@ -547,6 +588,8 @@ let detached: DetachedView | null = null
 /**
  * The detached window's half, for the view this window IS. Created once per
  * window from its boot identity; `pagehide` runs the unload cleanup.
+ *
+ * @experimental
  */
 export function useDetachedView(input: {
   windowId: string
@@ -585,12 +628,20 @@ function windowSessionStorage(): Storage | undefined {
   }
 }
 
-/** The view this window is, once its route has created it; null in a workbench window. */
+/**
+ * The view this window is, once its route has created it; null in a workbench window.
+ *
+ * @experimental
+ */
 export function currentDetachedView(): DetachedView | null {
   return detached
 }
 
-/** Forget the detached view without reporting. Test-only. */
+/**
+ * Forget the detached view without reporting. Test-only.
+ *
+ * @experimental
+ */
 export function resetDetachedView(): void {
   detached = null
 }

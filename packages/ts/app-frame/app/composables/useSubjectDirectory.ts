@@ -10,12 +10,20 @@ import { can } from './useAccess'
 import { useActiveScope, useScopeFallbackItem } from './useActiveScope'
 import { isQuerySelection, useShellSelection, type ScopeItemSelection } from './useShellSelection'
 
-/** The absolute host path of a scope item's root, or undefined when it has none. */
+/**
+ * The absolute host path of a scope item's root, or undefined when it has none.
+ *
+ * @experimental
+ */
 export type ScopeItemRootProvider = (scopeItem: string) => string | undefined
 
 const provider = shallowRef<ScopeItemRootProvider | null>(null)
 
-/** Register (or clear, with `null`) the host's root provider. Returns the unregister. */
+/**
+ * Register (or clear, with `null`) the host's root provider. Returns the unregister.
+ *
+ * @experimental
+ */
 export function registerScopeItemRoot(next: ScopeItemRootProvider | null): () => void {
   provider.value = next
   return () => {
@@ -23,7 +31,11 @@ export function registerScopeItemRoot(next: ScopeItemRootProvider | null): () =>
   }
 }
 
-/** An address the rule can place: a scope item, or a file inside it. */
+/**
+ * An address the rule can place: a scope item, or a file inside it.
+ *
+ * @experimental
+ */
 export type DirectorySubject = ScopeItemSelection
 
 const isWindowsRoot = (root: string) => /^[A-Za-z]:[\\/]/.test(root) || root.startsWith('\\\\')
@@ -32,6 +44,8 @@ const isWindowsRoot = (root: string) => /^[A-Za-z]:[\\/]/.test(root) || root.sta
  * `relative` under the absolute `root`, in the root's own separator. A Windows
  * root also splits `relative` on `\`. Undefined when it holds a `.` or `..`
  * segment.
+ *
+ * @experimental
  */
 export function joinHostPath(root: string, relative: string): string | undefined {
   const parts = relative.split(isWindowsRoot(root) ? /[\\/]/ : '/').filter((p) => p !== '')
@@ -42,7 +56,11 @@ export function joinHostPath(root: string, relative: string): string | undefined
   return [base, ...parts].join(sep)
 }
 
-/** The directory for `subject` under `rootOf`, by the rule on `subjectDirectory`. */
+/**
+ * The directory for `subject` under `rootOf`, by the rule on `subjectDirectory`.
+ *
+ * @experimental
+ */
 export function directoryFor(
   subject: DirectorySubject,
   rootOf: ScopeItemRootProvider | null = provider.value,
@@ -62,6 +80,8 @@ export function directoryFor(
  * - nothing selected, or a query: the root of the one item in scope, else of
  *   the host's fallback item;
  * - no provider, no root, or a viewer without `hostPaths`: undefined.
+ *
+ * @experimental
  */
 export function subjectDirectory(): string | undefined {
   if (!provider.value || !can('hostPaths')) return undefined

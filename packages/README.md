@@ -367,6 +367,11 @@ Developed here, in this repository:
   read, live and source modes and the toolbar, find, outline and link chrome
   around it; built on `@osdlc/ui`, `@osdlc/markdown-editor` and
   `@osdlc/markdown-render`; it ships as source, in the Nuxt layer shape)
+- `packages/ts/app-frame` (`@osdlc/app-frame`, not on npm yet: a Nuxt layer for
+  the frame of a desktop-style app, with a sidebar, title bar, command palette
+  and panes, and registries that modules fill in for commands, panels,
+  settings, context menus and deep links; built on `@osdlc/ui`; it ships as
+  source, in the Nuxt layer shape)
 - `packages/ts/terminal-vue` (`@osdlc/terminal-vue`, not on npm yet: a Vue 3
   front end for a PTY terminal session host, with the binary frame codec,
   Tauri and WebSocket transports, an ack-paced client and an xterm 6 view,

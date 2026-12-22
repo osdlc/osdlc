@@ -9,13 +9,22 @@
 
 import { isDesktopRuntime } from '../utils/runtime'
 
+/**
+ * @experimental
+ */
 export type NotifyLevel = 'success' | 'warning' | 'error' | 'info'
 
+/**
+ * @experimental
+ */
 export interface NotifyAction {
   label: string
   run: () => void
 }
 
+/**
+ * @experimental
+ */
 export interface NotifyOptions {
   level: NotifyLevel
   title: string
@@ -30,11 +39,17 @@ export interface NotifyOptions {
   actions?: NotifyAction[]
 }
 
+/**
+ * @experimental
+ */
 export interface NotifyToastAction {
   label: string
   onSelect: () => void
 }
 
+/**
+ * @experimental
+ */
 export interface NotifyDeps {
   toastShow: (opts: {
     status: NotifyLevel
@@ -51,6 +66,8 @@ export interface NotifyDeps {
 /**
  * Pure master+per-source gate: an explicit `false` disables; anything else
  * (including absent) defaults ON.
+ *
+ * @experimental
  */
 export function resolveNotifyGate(values: Record<string, unknown>, source: string): boolean {
   if (values['notify.os'] === false) return false
@@ -64,6 +81,8 @@ export function resolveNotifyGate(values: Record<string, unknown>, source: strin
  * the settings gate allows it for this source. Toast fires BEFORE any
  * `await`, so a slow/failing OS-notification path never delays the toast a
  * user is actually looking at.
+ *
+ * @experimental
  */
 export async function notifyWithDeps(
   source: string,
@@ -105,6 +124,8 @@ async function osNotifyEnabled(source: string): Promise<boolean> {
  * Show a notification: always an in-app toast, and (on desktop, gated by
  * the `shell` namespace's `notify.os`/`notify.<source>.os` settings) also a
  * real OS notification via `@tauri-apps/plugin-notification`.
+ *
+ * @experimental
  */
 export async function notify(source: string, opts: NotifyOptions): Promise<void> {
   return notifyWithDeps(source, opts, {

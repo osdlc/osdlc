@@ -6,19 +6,31 @@
  */
 import { isDesktopRuntime } from '../utils/runtime'
 
-/** Result of reading one settings namespace. Host clients return a superset. */
+/**
+ * Result of reading one settings namespace. Host clients return a superset.
+ *
+ * @experimental
+ */
 export interface SettingsGetResult {
   /** JSON blob of the namespace's values; absent/empty = no settings yet. */
   values_json?: string
 }
 
-/** Input for writing one settings namespace. */
+/**
+ * Input for writing one settings namespace.
+ *
+ * @experimental
+ */
 export interface SettingsSetInput {
   namespace: string
   values_json: string
 }
 
-/** Result of a settings write. Host clients return a superset. */
+/**
+ * Result of a settings write. Host clients return a superset.
+ *
+ * @experimental
+ */
 export interface SettingsSetResult {
   ok?: boolean
 }
@@ -27,13 +39,19 @@ export interface SettingsSetResult {
  * The only transport surface the frame consumes. A host's full generated
  * client (e.g. a generated `Transport`) satisfies this structurally,
  * so injecting the full client requires no adapter.
+ *
+ * @experimental
  */
 export interface SettingsTransport {
   settingGetNamespace(namespace: string): Promise<SettingsGetResult>
   settingSetNamespace(input: SettingsSetInput): Promise<SettingsSetResult>
 }
 
-/** Back-compat alias for callers that referenced the old `Transport` name. */
+/**
+ * Back-compat alias for callers that referenced the old `Transport` name.
+ *
+ * @experimental
+ */
 export type Transport = SettingsTransport
 
 /**
@@ -41,6 +59,8 @@ export type Transport = SettingsTransport
  * {@link provideTransport} with its Tauri detector (optional; the frame has a
  * sensible default) and the two concrete transport factories. Keeping the
  * env-switch in the frame means the host only supplies clients, not routing.
+ *
+ * @experimental
  */
 export interface TransportProvider {
   /** Override Tauri detection; defaults to {@link isDesktopRuntime}. */
@@ -71,6 +91,8 @@ let cached: SettingsTransport | null = null
 /**
  * Host injection point. Call once from a host boot plugin. Resets any cached
  * client so a later re-provide (tests, hot-swap) takes effect.
+ *
+ * @experimental
  */
 export function provideTransport(next: TransportProvider): void {
   provider = next
@@ -106,6 +128,8 @@ export function provideTransport(next: TransportProvider): void {
  * host makes is bounded by the contract the frame actually relies on: a host that
  * passes a client lacking the two settings methods gets a compile error rather
  * than a runtime one.
+ *
+ * @experimental
  */
 export function useTransport<T extends SettingsTransport = SettingsTransport>(): T {
   return resolveTransport() as T

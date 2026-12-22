@@ -13,11 +13,21 @@ import { storageKey } from '../utils/storagePrefix'
  * location its contribution names drops the entry.
  */
 
+/**
+ * @experimental
+ */
 export type PanelLocation = PanelContribution['location']
 
+/**
+ * @experimental
+ */
 export const PANEL_LOCATIONS: readonly PanelLocation[] = ['left', 'right', 'bottom']
 
-/** localStorage key of the `{ [panelId]: location }` map of moved panels. */
+/**
+ * localStorage key of the `{ [panelId]: location }` map of moved panels.
+ *
+ * @experimental
+ */
 export function panelLocationStoreKey(): string {
   return storageKey('panel-locations')
 }
@@ -54,7 +64,11 @@ function write(moved: Record<string, PanelLocation>): void {
 /** Panels the user moved off their default, by id. Module-level: one per window. */
 const moved = ref<Record<string, PanelLocation>>(read())
 
-/** Where a panel sits now: the user's move if any, else its contribution's default. */
+/**
+ * Where a panel sits now: the user's move if any, else its contribution's default.
+ *
+ * @experimental
+ */
 export function effectiveLocation(
   panel: Pick<PanelContribution, 'id' | 'location'>,
 ): PanelLocation {
@@ -64,6 +78,8 @@ export function effectiveLocation(
 /**
  * The location of a permitted panel by id, or undefined when none has that id. A panel the
  * viewer may not see answers like an unknown id.
+ *
+ * @experimental
  */
 export function panelLocationOf(panelId: string): PanelLocation | undefined {
   const panel = permittedPanels().find((p) => p.id === panelId)
@@ -73,6 +89,8 @@ export function panelLocationOf(panelId: string): PanelLocation | undefined {
 /**
  * Move a permitted panel to a region and persist it. False, with nothing written, when the id
  * is not contributed or the viewer may not see it.
+ *
+ * @experimental
  */
 export function movePanel(panelId: string, location: PanelLocation): boolean {
   const panel = permittedPanels().find((p) => p.id === panelId)
@@ -85,12 +103,20 @@ export function movePanel(panelId: string, location: PanelLocation): boolean {
   return true
 }
 
-/** Re-read the persisted moves, as a reload would. For tests. */
+/**
+ * Re-read the persisted moves, as a reload would. For tests.
+ *
+ * @experimental
+ */
 export function reloadPanelLocations(): void {
   moved.value = read()
 }
 
-/** Forget every move and the stored copy; for tests, which share this module-level state. */
+/**
+ * Forget every move and the stored copy; for tests, which share this module-level state.
+ *
+ * @experimental
+ */
 export function resetPanelLocations(): void {
   moved.value = {}
   try {

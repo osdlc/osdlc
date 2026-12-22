@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The expanded scope-item pane: one card per scope item.
  *

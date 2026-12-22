@@ -26,7 +26,11 @@ import type { ScopeItem } from './useScopeSelection'
 import { useActiveSubFunction } from './useSubFunction'
 import { resolveViewScopeItem, useViewScopeItem } from './useViewScopeItem'
 
-/** What a view branches on. Nothing here is a claim — every field is resolved. */
+/**
+ * What a view branches on. Nothing here is a claim — every field is resolved.
+ *
+ * @experimental
+ */
 export interface ViewScope {
   /** The effective arity, after the probe narrowed the claim. */
   arity: ScopeArity
@@ -49,6 +53,9 @@ export interface ViewScope {
   readsHostDefault: boolean
 }
 
+/**
+ * @experimental
+ */
 export interface UseViewScopeOptions {
   /** The module to resolve for. Absent = the route's module. */
   moduleId?: () => string | undefined
@@ -70,6 +77,8 @@ export interface UseViewScopeOptions {
  * `scopeNoticeSource` selects the banner's host paragraph on, so the banner
  * and a view branching on this cannot disagree. Not an every-read-incapable
  * test; `scopeNoticeSource` says why.
+ *
+ * @experimental
  */
 export function resolveViewScope(
   capability: ScopeCapability,
@@ -93,6 +102,8 @@ export function resolveViewScope(
  * reader, with the pure `resolveViewScopeItem` the shared rule underneath both.
  * Safe off an experience route: no module resolves to an empty capability,
  * which projects as `exactly-one` over whatever items were handed in.
+ *
+ * @experimental
  */
 export function useViewScope(options?: UseViewScopeOptions): ComputedRef<ViewScope> {
   const stage = useActiveSubFunction()

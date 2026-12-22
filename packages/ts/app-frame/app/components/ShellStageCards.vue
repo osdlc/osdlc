@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The stage-card renderer — the frame COMPOSING a `one-tiled` view.
  *

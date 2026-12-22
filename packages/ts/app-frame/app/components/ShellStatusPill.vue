@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The title bar's health pill: one dot and a few plain words, as a button.
  *

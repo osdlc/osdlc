@@ -10,13 +10,19 @@ import { storageKey } from '../utils/storagePrefix'
  * The persistable subset of a pane region's runtime state: its width and
  * collapsed flag only. Focus and the transient constraint-clamped width are
  * deliberately not persisted.
+ *
+ * @experimental
  */
 export interface PaneRegionSnapshot {
   width?: number
   collapsed?: boolean
 }
 
-/** A per-region snapshot, keyed by pane id (e.g. `secondary` / `main` / `aux`). */
+/**
+ * A per-region snapshot, keyed by pane id (e.g. `secondary` / `main` / `aux`).
+ *
+ * @experimental
+ */
 export type PaneSnapshot = Record<string, PaneRegionSnapshot>
 
 /**
@@ -25,6 +31,8 @@ export type PaneSnapshot = Record<string, PaneRegionSnapshot>
  * inject it into {@link usePanePersistence} without touching `@osdlc/panes-vue`
  * or the composable internals — the composable only ever calls
  * `get`/`set`.
+ *
+ * @experimental
  */
 export interface PanePersistenceStore {
   /** Return the snapshot saved under `key`, or `null` if none/unreadable. */
@@ -43,6 +51,8 @@ function isSnapshot(value: unknown): value is PaneSnapshot {
  * by `prefix`. Defensive about SSR / absent storage even though the shell runs
  * `ssr: false` — every access is guarded and every failure (no window, quota,
  * malformed JSON) degrades to a no-op / `null` rather than throwing.
+ *
+ * @experimental
  */
 export function createLocalStoragePaneStore(prefix = storageKey('panes.')): PanePersistenceStore {
   const storage = (): Storage | null => {
@@ -84,6 +94,8 @@ export function createLocalStoragePaneStore(prefix = storageKey('panes.')): Pane
  * `width` (for resizable panes) and `collapsed` (for collapsible panes) are
  * overlaid — mode, minWidth, title, etc. always come from `base`. A `null`
  * snapshot returns clones of `base` unchanged.
+ *
+ * @experimental
  */
 export function hydratePaneConfigs(
   base: PaneConfig[],
@@ -109,6 +121,8 @@ export function hydratePaneConfigs(
  * Width is read from `preferredWidth` — the user's intended size, unaffected by
  * transient constraint clamping — and only for resizable panes; `collapsed`
  * only for collapsible panes.
+ *
+ * @experimental
  */
 export function snapshotFromState(
   order: string[],
@@ -137,6 +151,8 @@ export function snapshotFromState(
  * saved layout. Shell routes outside `/apps` (`/settings`) key by their
  * top-level segment; the root path keys as `home`, so an experience id must
  * never be `home`.
+ *
+ * @experimental
  */
 export function experienceKeyFromPath(path: string): string {
   const segments = path.split('/').filter(Boolean)
@@ -186,6 +202,9 @@ function applySnapshot(
   }
 }
 
+/**
+ * @experimental
+ */
 export interface UsePanePersistenceOptions {
   /** Debounce window for write-back, in ms. Defaults to 300. */
   debounceMs?: number
@@ -198,6 +217,9 @@ export interface UsePanePersistenceOptions {
   exclude?: readonly string[]
 }
 
+/**
+ * @experimental
+ */
 export interface PanePersistence {
   /**
    * Build the hydrated initial `PaneConfig[]` for the current experience by
@@ -236,6 +258,8 @@ export interface PanePersistence {
  *        applies the incoming experience's saved snapshot to the live
  *        controller via `resize`/`collapse`/`expand` — so scoping is correct
  *        even without a remount.
+ *
+ * @experimental
  */
 export function usePanePersistence(
   controller: MaybeRefOrGetter<PaneGroupController | null | undefined>,

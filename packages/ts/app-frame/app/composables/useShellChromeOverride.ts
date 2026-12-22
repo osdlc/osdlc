@@ -21,6 +21,9 @@ import {
 } from 'vue'
 import { activeModuleId, findModule, moduleLayout, type ModuleLayout } from './useContributions'
 
+/**
+ * @experimental
+ */
 export interface ShellChromeOverride {
   /** The scope column. */
   hideScope?: boolean
@@ -46,9 +49,16 @@ export interface ShellChromeOverride {
   hidePanels?: boolean
 }
 
+/**
+ * @experimental
+ */
 export type ShellChromeOverrideClaims = Record<string, ShellChromeOverride>
 
-/** Nothing claimed: every region as the host configured it. */
+/**
+ * Nothing claimed: every region as the host configured it.
+ *
+ * @experimental
+ */
 export const NO_SHELL_CHROME_OVERRIDE: Readonly<Required<ShellChromeOverride>> = Object.freeze({
   hideScope: false,
   hideBrowse: false,
@@ -65,7 +75,11 @@ const SHELL_CHROME_OVERRIDE_KEYS = Object.keys(
   NO_SHELL_CHROME_OVERRIDE,
 ) as (keyof ShellChromeOverride)[]
 
-/** OR of every active claim; all false when there are none. */
+/**
+ * OR of every active claim; all false when there are none.
+ *
+ * @experimental
+ */
 export function mergeShellChromeOverrides(
   claims: Iterable<ShellChromeOverride>,
 ): Required<ShellChromeOverride> {
@@ -76,19 +90,31 @@ export function mergeShellChromeOverrides(
   return merged
 }
 
-/** What the frame hands to a module that declares `layout: 'own'`. */
+/**
+ * What the frame hands to a module that declares `layout: 'own'`.
+ *
+ * @experimental
+ */
 export const OWN_LAYOUT_OVERRIDE: Readonly<ShellChromeOverride> = Object.freeze({
   hideScope: true,
   hideBrowse: true,
   hideStrip: true,
 })
 
-/** The claim a module's layout makes: none for `shell`. */
+/**
+ * The claim a module's layout makes: none for `shell`.
+ *
+ * @experimental
+ */
 export function layoutChromeOverride(layout: ModuleLayout): ShellChromeOverride {
   return layout === 'own' ? OWN_LAYOUT_OVERRIDE : {}
 }
 
-/** The claim the module that owns `path` makes through its layout. */
+/**
+ * The claim the module that owns `path` makes through its layout.
+ *
+ * @experimental
+ */
 export function routeLayoutOverride(path: string): ShellChromeOverride {
   return layoutChromeOverride(moduleLayout(findModule(activeModuleId(path))))
 }
@@ -98,6 +124,8 @@ let nextClaimId = 0
 /**
  * Hold a claim in `claims` that tracks `source` until the current effect
  * scope is disposed. The Nuxt-free core of {@link claimShellChromeOverride}.
+ *
+ * @experimental
  */
 export function claimShellChromeOverrideIn(
   claims: Ref<ShellChromeOverrideClaims>,
@@ -123,6 +151,8 @@ function useClaims(): Ref<ShellChromeOverrideClaims> {
 /**
  * Read side, for the layout: the merged active override, the active module's
  * layout included (all false when nobody claims).
+ *
+ * @experimental
  */
 export function useShellChromeOverride(): ComputedRef<Required<ShellChromeOverride>> {
   const claims = useClaims()
@@ -132,7 +162,11 @@ export function useShellChromeOverride(): ComputedRef<Required<ShellChromeOverri
   )
 }
 
-/** Write side, for a page: claim while `source` says so; released on scope dispose. */
+/**
+ * Write side, for a page: claim while `source` says so; released on scope dispose.
+ *
+ * @experimental
+ */
 export function claimShellChromeOverride(source: MaybeRefOrGetter<ShellChromeOverride>): void {
   claimShellChromeOverrideIn(useClaims(), source)
 }

@@ -22,6 +22,8 @@ const state = reactive<SettingsState>({
  * invariant then requires a `get` trap to return the exact target value.
  * Vue's reactive proxy returns a wrapped object instead, so any
  * `schema._def` read (zodToFields) throws a TypeError mid-render.
+ *
+ * @experimental
  */
 export function registerSettings(section: SettingsSectionDecl): () => void {
   if (state.sections.some((s) => s.id === section.id)) {
@@ -46,6 +48,9 @@ export function registerSettings(section: SettingsSectionDecl): () => void {
   }
 }
 
+/**
+ * @experimental
+ */
 export function useSettings() {
   return state
 }
@@ -57,6 +62,8 @@ export function useSettings() {
  * section ids that do nothing in that product and are left out of the page.
  * The sections stay registered, so a product that lists none shows them all and
  * an id that names nothing is ignored.
+ *
+ * @experimental
  */
 export function useSettingsSections(hidden?: MaybeRefOrGetter<readonly string[] | undefined>) {
   return computed(() => {

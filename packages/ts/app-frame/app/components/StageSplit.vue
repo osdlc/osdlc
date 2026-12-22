@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The centre stage, in as many stages as the layout tree holds.
  *

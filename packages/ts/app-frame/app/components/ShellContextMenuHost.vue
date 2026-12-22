@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // Mounted ONCE (in layouts/default.vue), renders the single `DsContextMenu`
 // bound to `useContextMenu()`'s shared open-state. `DsContextMenu` already
 // Teleports its rendered output to `body` internally, so this host does

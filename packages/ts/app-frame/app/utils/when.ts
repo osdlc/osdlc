@@ -27,9 +27,16 @@
  * rather than read as `!(a == 'x')`; write the parentheses.
  */
 
-/** A value a context key can hold. */
+/**
+ * A value a context key can hold.
+ *
+ * @experimental
+ */
 export type ContextValue = boolean | string | number
 
+/**
+ * @experimental
+ */
 export class WhenSyntaxError extends Error {
   constructor(
     message: string,
@@ -48,7 +55,11 @@ type Node =
   | { kind: 'and' | 'or'; left: Node; right: Node }
   | { kind: 'eq' | 'ne'; left: Operand; right: Operand }
 
-/** A parsed clause: evaluate it against any key lookup. */
+/**
+ * A parsed clause: evaluate it against any key lookup.
+ *
+ * @experimental
+ */
 export interface WhenExpression {
   readonly source: string
   /** Every context key the clause reads. */
@@ -217,7 +228,11 @@ function run(node: Node, lookup: Lookup): boolean {
 
 const cache = new Map<string, WhenExpression>()
 
-/** Parse a clause, throwing {@link WhenSyntaxError} on anything outside the grammar. Cached by source. */
+/**
+ * Parse a clause, throwing {@link WhenSyntaxError} on anything outside the grammar. Cached by source.
+ *
+ * @experimental
+ */
 export function parseWhen(source: string): WhenExpression {
   const hit = cache.get(source)
   if (hit) return hit

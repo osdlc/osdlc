@@ -6,6 +6,9 @@
 
 import { schemaFormWords } from '@osdlc/ui/src/index.ts'
 
+/**
+ * @experimental
+ */
 export type FieldSpec = {
   key: string
   label: string
@@ -40,6 +43,8 @@ const PLAIN_KEY = /^[A-Za-z][A-Za-z0-9]*(?:[_-][A-Za-z0-9]+)*$/
  * The keys of `shape` whose title would be the key's own words, such as 'Notify.os':
  * not a plain identifier word, and with no entry in `labels`. A settings section
  * lists none of them. Exported because the settings-section test uses it as its guard.
+ *
+ * @experimental
  */
 export function unlabeledKeys(shape: any, labels: Readonly<Record<string, string>> = {}): string[] {
   return zodToFields(shape, labels)
@@ -47,6 +52,9 @@ export function unlabeledKeys(shape: any, labels: Readonly<Record<string, string
     .filter((key) => !(key in labels) && !PLAIN_KEY.test(key))
 }
 
+/**
+ * @experimental
+ */
 export function zodToFields(
   shape: any,
   labels: Readonly<Record<string, string>> = {},

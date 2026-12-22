@@ -12,6 +12,8 @@ import { useContextKeys } from './useContextKeys'
  * "the surface is open in command mode". Writing `true` opens command mode;
  * `false` dismisses it — which returns to the capture bar when command mode
  * was reached from there, and closes the surface otherwise.
+ *
+ * @experimental
  */
 export function useCommandPaletteOpen(): WritableComputedRef<boolean> {
   const capture = useCapture()
@@ -41,6 +43,8 @@ export function useCommandPaletteOpen(): WritableComputedRef<boolean> {
  * A chord is an affordance like any other: a command that does not exist in
  * this window must not be reachable from its keyboard either, or "off by
  * construction" would mean "off in the menus".
+ *
+ * @experimental
  */
 export function useKeybindings() {
   const commands = useWindowCommands()

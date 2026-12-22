@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The capture half of the ⌘K surface: a `DsDialogBlur` holding a
  * `DsCaptureBar`, with the active module's `shell:capture` contribution

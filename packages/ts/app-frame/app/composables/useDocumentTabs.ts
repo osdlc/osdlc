@@ -76,7 +76,11 @@ import {
   type StageNode,
 } from '../utils/stageTree'
 
-/** One open document. `key` is derived once and is the tab's identity. */
+/**
+ * One open document. `key` is derived once and is the tab's identity.
+ *
+ * @experimental
+ */
 export interface DocumentTab {
   /** Stable identity: scope item + address. Opaque — built here, never parsed. */
   key: string
@@ -104,6 +108,8 @@ export interface DocumentTab {
  * every such site spread the field conditionally to satisfy
  * `exactOptionalPropertyTypes` buys nothing. `openDocument` normalises — a tab
  * either carries a field or does not.
+ *
+ * @experimental
  */
 export interface OpenDocumentInput {
   scopeItem: string
@@ -118,6 +124,8 @@ export interface OpenDocumentInput {
 /**
  * Tab identity. Same control-character device as `scopeSignature`: neither half
  * can contain it, so two different documents can never collide into one tab.
+ *
+ * @experimental
  */
 export function documentKey(scopeItem: string, path: string): string {
   return `${scopeItem}\u0000${path}`
@@ -231,6 +239,8 @@ function collapseIfEmpty(stage: StageId): void {
  * document already open in another stage stays there and is activated where it
  * is, because yanking it back across a divider is not a fresher answer, it is
  * a lost place.
+ *
+ * @experimental
  */
 export function openDocument(input: OpenDocumentInput): DocumentTab {
   const key = documentKey(input.scopeItem, input.path)
@@ -259,6 +269,8 @@ export function openDocument(input: OpenDocumentInput): DocumentTab {
 /**
  * Make an already-open document the active one in its own stage, and point the
  * window at that stage. A key nobody opened is a no-op.
+ *
+ * @experimental
  */
 export function activateDocument(key: string): void {
   const tab = state.tabs.find((entry) => entry.key === key)
@@ -273,6 +285,8 @@ export function activateDocument(key: string): void {
  * right takes over (falling back to the left). Closing the last document in a
  * stage other than the routed root collapses that stage and promotes its
  * sibling; closing the last document anywhere clears the selection.
+ *
+ * @experimental
  */
 export function closeDocument(key: string): void {
   const index = state.tabs.findIndex((tab) => tab.key === key)
@@ -292,7 +306,11 @@ export function closeDocument(key: string): void {
   republish()
 }
 
-/** Close every document, collapse the layout, and clear the selection. */
+/**
+ * Close every document, collapse the layout, and clear the selection.
+ *
+ * @experimental
+ */
 export function closeAllDocuments(): void {
   state.tabs.splice(0, state.tabs.length)
   for (const id of Object.keys(state.active)) delete state.active[id]
@@ -320,6 +338,8 @@ export function closeAllDocuments(): void {
  * Reports whether anything moved. A document dropped on the stage it is
  * already in, with no tab to land before, has not been asked to go anywhere —
  * shuffling it to the end of its own strip is not what that gesture meant.
+ *
+ * @experimental
  */
 export function moveToStage(key: string, stage: StageId, before?: string): boolean {
   if (key === before) return false
@@ -357,6 +377,8 @@ export function moveToStage(key: string, stage: StageId, before?: string): boole
  * Reorder one stage's strip: the tab at `from` lands at `to`, both indexes
  * into that stage's own order. The other stages' tabs keep their slots in the
  * one list. Reports whether anything moved.
+ *
+ * @experimental
  */
 export function reorderDocument(stage: StageId, from: number, to: number): boolean {
   const own = column(stage)
@@ -372,6 +394,8 @@ export function reorderDocument(stage: StageId, from: number, to: number): boole
  * One stage's strip as a tab source (`useTabSources.ts`), for `StageColumn` to
  * register. `main`: with focus outside every strip, the most recently active
  * stage takes the tab commands.
+ *
+ * @experimental
  */
 export function documentTabSource(
   stage: StageId,
@@ -413,6 +437,8 @@ function vacatedBy(tab: DocumentTab): StageId | undefined {
  * zone has always had here: a gesture the layout cannot honour is never
  * offered, so a drop that lands anyway reads as a move into the stage rather
  * than a split that silently did nothing.
+ *
+ * @experimental
  */
 export function canSplitFrom(key: string, target: StageId): boolean {
   const tab = state.tabs.find((entry) => entry.key === key)
@@ -427,6 +453,8 @@ export function canSplitFrom(key: string, target: StageId): boolean {
  *
  * Reports whether the layout took the gesture, so a caller can tell a refusal
  * from a move.
+ *
+ * @experimental
  */
 export function splitToStage(key: string, target: StageId, edge: DropEdge): boolean {
   const plan = splitForEdge(edge)
@@ -452,12 +480,20 @@ export function splitToStage(key: string, target: StageId, edge: DropEdge): bool
   return true
 }
 
-/** Move one divider, as a share of its split's axis. See `setSplitRatio`. */
+/**
+ * Move one divider, as a share of its split's axis. See `setSplitRatio`.
+ *
+ * @experimental
+ */
 export function resizeSplit(splitId: string, ratio: number): void {
   state.layout = setSplitRatio(state.layout, splitId, ratio)
 }
 
-/** Every stage and divider, with the share of the frame each occupies. */
+/**
+ * Every stage and divider, with the share of the frame each occupies.
+ *
+ * @experimental
+ */
 export function useStageLayout(): ComputedRef<StageLayout> {
   return computed(() => flattenLayout(state.layout))
 }
@@ -470,6 +506,8 @@ export function useStageLayout(): ComputedRef<StageLayout> {
  * guard is what keeps a click inside the stage you are already in from
  * overwriting a selection something else made; the second is why an empty
  * routed stage cannot take the dock away from a document that is on screen.
+ *
+ * @experimental
  */
 export function focusStage(stage: StageId): void {
   if (state.focus === stage) return
@@ -486,6 +524,8 @@ export function focusStage(stage: StageId): void {
  * is state rather than a computed, so it has to be told. Deliberately explicit
  * — the frame does not know whether a host's scope change means "gone" or
  * "temporarily filtered".
+ *
+ * @experimental
  */
 export function pruneDocuments(scopeItemIds: readonly string[]): void {
   const live = new Set(scopeItemIds)
@@ -507,6 +547,8 @@ const drag = reactive<{ key: string | null }>({ key: null })
 /**
  * The type a tab drag carries. Private on purpose: a file dropped from the OS,
  * or a selection dragged out of the page, must not be read as a tab.
+ *
+ * @experimental
  */
 export const DOCUMENT_TAB_MIME = 'application/x-shell-document-tab'
 
@@ -515,27 +557,44 @@ export const DOCUMENT_TAB_MIME = 'application/x-shell-document-tab'
  * drag in flight. The fallback is load-bearing — a `dataTransfer` read can come
  * back empty when the drag crossed a boundary the engine treats as protected,
  * and the gesture is still the one this window started.
+ *
+ * @experimental
  */
 export function droppedDocumentKey(event: DragEvent): string | null {
   const carried = event.dataTransfer?.getData(DOCUMENT_TAB_MIME)
   return carried !== undefined && carried !== '' ? carried : drag.key
 }
 
-/** A tab strip announcing that one of its tabs is being dragged. */
+/**
+ * A tab strip announcing that one of its tabs is being dragged.
+ *
+ * @experimental
+ */
 export function beginTabDrag(key: string): void {
   drag.key = key
 }
 
-/** The gesture is over, landed or not. */
+/**
+ * The gesture is over, landed or not.
+ *
+ * @experimental
+ */
 export function endTabDrag(): void {
   drag.key = null
 }
 
-/** The document being dragged, for a drop target that has to draw itself. */
+/**
+ * The document being dragged, for a drop target that has to draw itself.
+ *
+ * @experimental
+ */
 export function useTabDrag(): ComputedRef<string | null> {
   return computed(() => drag.key)
 }
 
+/**
+ * @experimental
+ */
 export interface UseDocumentTabs {
   tabs: ComputedRef<readonly DocumentTab[]>
   /** The active tab, or `undefined` when nothing is open. */
@@ -552,6 +611,8 @@ export interface UseDocumentTabs {
  * active document, which is what a single tab strip renders. Without one,
  * every tab, and `active` is the FOCUSED stage's — the document the window is
  * pointing at, which is what it meant when there was only one stage.
+ *
+ * @experimental
  */
 export function useDocumentTabs(stage?: StageId): UseDocumentTabs {
   const activeKey = computed(() => state.active[stage ?? state.focus] ?? null)

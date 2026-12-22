@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * One stage of the split layout: a tab strip over a document, plus the drop
  * target that reshapes the layout around it.

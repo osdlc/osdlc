@@ -4,6 +4,9 @@
 // both render it from this one declaration.
 import { z } from 'zod'
 
+/**
+ * @experimental
+ */
 export const shellNotifySchema = z.object({
   'notify.os': z
     .boolean()
@@ -11,7 +14,14 @@ export const shellNotifySchema = z.object({
     .describe('Also show notifications from your operating system, not only inside the app.'),
 })
 
+/**
+ * @experimental
+ */
 export const shellNotifyLabels = { 'notify.os': 'Desktop notifications' } as const
 
-/** Native notifications exist only in the desktop app. */
+/**
+ * Native notifications exist only in the desktop app.
+ *
+ * @experimental
+ */
 export const shellNotifyRequires = { 'notify.os': ['osNotifications'] } as const

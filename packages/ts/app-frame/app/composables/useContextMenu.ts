@@ -93,6 +93,8 @@ function rowKey(groupId: string, rowId: string): string {
  * Imperative registration escape hatch, mirroring `registerSettings`. Returns a
  * disposer that withdraws exactly these rows, by identity, so a module's
  * unregister takes back what it added and nothing else.
+ *
+ * @experimental
  */
 export function registerContextMenu(targetType: string, items: ContextMenuItemDecl[]): () => void {
   registry[targetType] ??= []
@@ -104,7 +106,11 @@ export function registerContextMenu(targetType: string, items: ContextMenuItemDe
   }
 }
 
-/** The same, for groups whose rows are resolved per open. */
+/**
+ * The same, for groups whose rows are resolved per open.
+ *
+ * @experimental
+ */
 export function registerContextMenuGroup(
   targetType: string,
   groups: ContextMenuGroupDecl[],
@@ -118,18 +124,29 @@ export function registerContextMenuGroup(
   }
 }
 
+/**
+ * @experimental
+ */
 export function useContextMenu() {
   return { state, registerContextMenu, registerContextMenuGroup, openFor, dispatch }
 }
 
-/** The static rows registered for `targetType` that `subject` and the viewer are eligible for. */
+/**
+ * The static rows registered for `targetType` that `subject` and the viewer are eligible for.
+ *
+ * @experimental
+ */
 export function contextMenuItemsFor(targetType: string, subject: unknown): ContextMenuItemDecl[] {
   return (registry[targetType] ?? [])
     .filter((item) => permitted(item.requires) && (item.when ? item.when(subject) : true))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
 }
 
-/** The dynamic groups registered for `targetType` that `subject` and the viewer are eligible for. */
+/**
+ * The dynamic groups registered for `targetType` that `subject` and the viewer are eligible for.
+ *
+ * @experimental
+ */
 export function contextMenuGroupsFor(targetType: string, subject: unknown): ContextMenuGroupDecl[] {
   return (groupRegistry[targetType] ?? [])
     .filter((group) => permitted(group.requires) && (group.when ? group.when(subject) : true))
@@ -140,6 +157,8 @@ export function contextMenuGroupsFor(targetType: string, subject: unknown): Cont
  * What one group answers for `subject`. A rejection is the empty list: the
  * menu renders absence and failure the same way, which is the honest reading
  * of both — `useOpenIn`'s `listOpenIn` takes the same position.
+ *
+ * @experimental
  */
 export async function resolveContextMenuGroup(
   group: ContextMenuGroupDecl,

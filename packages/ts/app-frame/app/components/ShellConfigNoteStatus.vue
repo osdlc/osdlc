@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // Save-outcome strip for a config-note editor (the ShellConfigNoteForm
 // sibling): an etag conflict offers a reload, validation errors mean the
 // write was rejected and nothing hit disk, a successful save flashes

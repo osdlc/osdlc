@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The "Web access" settings section, driving a host-supplied
  * {@link WebAccessClient}: each change goes through client.set and the draft is

@@ -11,7 +11,11 @@ import { computed, reactive, ref, type ComputedRef, type Ref } from 'vue'
 import type { ShortcutDecl } from './useContributions'
 import type { ContextValue } from '../utils/when'
 
-/** A row plus the module it came from. */
+/**
+ * A row plus the module it came from.
+ *
+ * @experimental
+ */
 export interface RegisteredShortcut extends ShortcutDecl {
   from: string
 }
@@ -19,7 +23,11 @@ export interface RegisteredShortcut extends ShortcutDecl {
 // SPA-only singleton (`ssr: false` everywhere), mirroring useDocs.ts.
 const state = reactive<{ rows: RegisteredShortcut[] }>({ rows: [] })
 
-/** Register display-only rows for `from`. Returns a disposer that removes them. */
+/**
+ * Register display-only rows for `from`. Returns a disposer that removes them.
+ *
+ * @experimental
+ */
 export function registerShortcuts(from: string, rows: readonly ShortcutDecl[]): () => void {
   const added: RegisteredShortcut[] = []
   for (const row of rows) {
@@ -39,23 +47,39 @@ export function registerShortcuts(from: string, rows: readonly ShortcutDecl[]): 
   }
 }
 
-/** Every registered display-only row, in registration order. */
+/**
+ * Every registered display-only row, in registration order.
+ *
+ * @experimental
+ */
 export function useShortcuts(): ComputedRef<readonly RegisteredShortcut[]> {
   return computed(() => state.rows)
 }
 
-/** Drop every row. Test-only. */
+/**
+ * Drop every row. Test-only.
+ *
+ * @experimental
+ */
 export function resetShortcuts(): void {
   state.rows.splice(0)
 }
 
-/** Context keys as they stood when the panel opened. */
+/**
+ * Context keys as they stood when the panel opened.
+ *
+ * @experimental
+ */
 export type ContextSnapshot = ReadonlyMap<string, ContextValue>
 
 const open = ref(false)
 const snapshot = ref<ContextSnapshot>(new Map())
 
-/** The shortcuts panel's open state and the context it was opened in. */
+/**
+ * The shortcuts panel's open state and the context it was opened in.
+ *
+ * @experimental
+ */
 export function useShortcutsPanel(): { open: Ref<boolean>; snapshot: Ref<ContextSnapshot> } {
   return { open, snapshot }
 }
@@ -65,6 +89,8 @@ export function useShortcutsPanel(): { open: Ref<boolean>; snapshot: Ref<Context
  * was. `take` reads the context keys now. Run from the ⌘K palette, focus is in
  * the palette's input, so `surface` (the context taken as the surface opened)
  * stands in when given.
+ *
+ * @experimental
  */
 export function toggleShortcutsPanel(
   take: () => ContextSnapshot,

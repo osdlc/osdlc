@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // Page-side of the pane registry. Placed inside a routed page's default region;
 // registers its default slot's render function into the registry entry for
 // `region` on mount and clears it on unmount (navigating away). Renders nothing

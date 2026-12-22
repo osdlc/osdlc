@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The experience rail — `m5-rail.html`'s `.xrail`, the VS Code-style
  * placement of the same axis the titlebar strip carries.

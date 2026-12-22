@@ -10,9 +10,14 @@ import type { Grant } from './access'
 /**
  * Where the web server listens: loopback only, every interface, or the IPs in
  * `interfaces`. The crate's serde form of its `Listen` enum.
+ *
+ * @experimental
  */
 export type WebAccessListen = 'loopback' | 'allInterfaces' | { interfaces: string[] }
 
+/**
+ * @experimental
+ */
 export interface WebAccessShareUrls {
   read: string[]
   full: string[]
@@ -20,6 +25,9 @@ export interface WebAccessShareUrls {
   admin: string[]
 }
 
+/**
+ * @experimental
+ */
 export interface WebAccessStatus {
   /** The user's switch: whether web access is turned on. */
   enabled: boolean
@@ -38,13 +46,20 @@ export interface WebAccessStatus {
   error?: string
 }
 
+/**
+ * @experimental
+ */
 export interface WebAccessInterface {
   name: string
   ip: string
   isLoopback: boolean
 }
 
-/** What `set` accepts: the settings the user controls. */
+/**
+ * What `set` accepts: the settings the user controls.
+ *
+ * @experimental
+ */
 export interface WebAccessConfig {
   enabled: boolean
   listen: WebAccessListen
@@ -53,6 +68,9 @@ export interface WebAccessConfig {
   admin: boolean
 }
 
+/**
+ * @experimental
+ */
 export interface WebAccessClient {
   status(): Promise<WebAccessStatus>
   interfaces(): Promise<WebAccessInterface[]>
@@ -62,12 +80,23 @@ export interface WebAccessClient {
   rotateToken(grant: Grant): Promise<WebAccessStatus>
 }
 
-/** Tauri's `invoke`, or any function with its shape. */
+/**
+ * Tauri's `invoke`, or any function with its shape.
+ *
+ * @experimental
+ */
 export type WebAccessInvoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>
 
-/** The slice of `fetch` the HTTP client uses. */
+/**
+ * The slice of `fetch` the HTTP client uses.
+ *
+ * @experimental
+ */
 export type WebAccessFetch = (path: string) => Promise<Pick<Response, 'ok' | 'status' | 'json'>>
 
+/**
+ * @experimental
+ */
 export interface CreateWebAccessClientOptions {
   /** Present on the desktop: the client drives the `web_access_*` IPC commands. */
   invoke?: WebAccessInvoke
@@ -80,6 +109,8 @@ export interface CreateWebAccessClientOptions {
  * given, otherwise read-only over HTTP (changing anything is refused there, and
  * the status carries no share links). Both speak the `web-access` crate's wire
  * shapes, so values pass through unchanged.
+ *
+ * @experimental
  */
 export function createWebAccessClient(options: CreateWebAccessClientOptions): WebAccessClient {
   const { invoke, fetch: fetchJson } = options

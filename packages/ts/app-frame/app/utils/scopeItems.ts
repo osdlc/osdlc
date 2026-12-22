@@ -47,6 +47,8 @@ import { isScopeItemAvailable, type ScopeItem } from '../composables/useScopeSel
  * under it is the identity. The alternative (deconflicting against the current
  * roster) would make an item's colour change when an unrelated item is added,
  * which breaks the one property this function exists to provide.
+ *
+ * @experimental
  */
 export const SCOPE_ITEM_HUES: readonly number[] = Array.from(
   { length: 24 },
@@ -68,6 +70,8 @@ export const SCOPE_ITEM_HUES: readonly number[] = Array.from(
  *
  * This is the single implementation of "a stable colour for a scope item"; it
  * lives in the frame so every host can reach it rather than carry its own.
+ *
+ * @experimental
  */
 export function scopeItemHue(id: string): number {
   let hash = 0x811c9dc5
@@ -94,6 +98,8 @@ export function scopeItemHue(id: string): number {
  * `--ds-vault-offline`, a flat palette grey off the ramp entirely. That is a
  * different STATE, not a quieter version of the same one, and the ramp has no
  * stop that reads as "this is not here".
+ *
+ * @experimental
  */
 export function scopeItemHueStyle(item: ScopeItem): CSSProperties {
   return scopeHueStyle(item.hue, isScopeItemAvailable(item))
@@ -106,6 +112,8 @@ export function scopeItemHueStyle(item: ScopeItem): CSSProperties {
  * Split out of {@link scopeItemHueStyle} rather than copied so the two share
  * one spelling of the `oklch()` restatement: a drifted copy would keep
  * painting the root's hue with no visible error.
+ *
+ * @experimental
  */
 export function scopeHueStyle(hue?: string | number, available = true): CSSProperties {
   const style: Record<string, string> = {
@@ -117,7 +125,11 @@ export function scopeHueStyle(hue?: string | number, available = true): CSSPrope
   return style as CSSProperties
 }
 
-/** Default tile glyph: the label's first two characters, upper-cased. */
+/**
+ * Default tile glyph: the label's first two characters, upper-cased.
+ *
+ * @experimental
+ */
 export function scopeItemInitials(item: ScopeItem): string {
   return item.label.slice(0, 2).toUpperCase()
 }
@@ -126,6 +138,8 @@ export function scopeItemInitials(item: ScopeItem): string {
  * How long a scope card or tile holds a click before it counts as a single
  * click. Desktop double-click intervals run to about 500ms; 300ms covers a
  * normal double-click without making a single click feel slow.
+ *
+ * @experimental
  */
 export const SCOPE_DOUBLE_CLICK_MS = 300
 
@@ -150,6 +164,8 @@ export const SCOPE_DOUBLE_CLICK_MS = 300
  * before the next action, so that action reads the props the first one
  * produced. Call `cancelAll` when the state the click would act on was changed
  * from outside.
+ *
+ * @experimental
  */
 export function createSingleClickGate(windowMs = SCOPE_DOUBLE_CLICK_MS) {
   const pending = new Map<string, { timer: ReturnType<typeof setTimeout>; run: () => void }>()

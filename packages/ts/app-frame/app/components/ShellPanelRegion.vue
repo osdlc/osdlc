@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The content of a panel region (bottom, left or right): a tab row over the contributed
  * panels. Presentational on purpose — it takes the panels and the selection as

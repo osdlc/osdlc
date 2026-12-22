@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The titlebar command deck — `m8-chrome.html`'s `.utitle`.
  *

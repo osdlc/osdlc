@@ -76,6 +76,8 @@ import {
  * `plugins/surfaces.client.ts` through this same public call, so a host or an
  * experience that wants its own detached surface is not a special case being
  * tolerated beside the real one — it is the same kind of thing.
+ *
+ * @experimental
  */
 export interface SurfaceDecl {
   /** Stable id. Also the `item` half of the window's identity and its label. */
@@ -105,6 +107,8 @@ const state = reactive<SurfaceState>({ surfaces: [] })
  *
  * `component` is `markRaw`'d: it is an opaque foreign object that must not be
  * deep-wrapped when pushed into a reactive registry.
+ *
+ * @experimental
  */
 export function registerSurface(surface: SurfaceDecl): () => void {
   if (state.surfaces.some((entry) => entry.id === surface.id)) {
@@ -122,12 +126,20 @@ export function registerSurface(surface: SurfaceDecl): () => void {
   }
 }
 
-/** Every registered surface, as data. */
+/**
+ * Every registered surface, as data.
+ *
+ * @experimental
+ */
 export function useSurfaces(): ComputedRef<readonly SurfaceDecl[]> {
   return computed(() => state.surfaces)
 }
 
-/** The surface with this id, or undefined. */
+/**
+ * The surface with this id, or undefined.
+ *
+ * @experimental
+ */
 export function findSurface(id: string | undefined): SurfaceDecl | undefined {
   if (!id) return undefined
   return state.surfaces.find((surface) => surface.id === id)
@@ -139,13 +151,19 @@ export function findSurface(id: string | undefined): SurfaceDecl | undefined {
  * Compared with `samePath`, not `===`: the built SPA serves `/settings/` where
  * every registration says `/settings`, and a bare equality here would leave the
  * whole mechanism inert in the shipped app while passing in dev.
+ *
+ * @experimental
  */
 export function findSurfaceForPath(path: string | undefined): SurfaceDecl | undefined {
   if (!path) return undefined
   return state.surfaces.find((surface) => samePath(surface.path, path))
 }
 
-/** Empty the registry. Test-only. */
+/**
+ * Empty the registry. Test-only.
+ *
+ * @experimental
+ */
 export function resetSurfaces(): void {
   state.surfaces.splice(0, state.surfaces.length)
   dismissSurfaceOverlay()
@@ -153,9 +171,16 @@ export function resetSurfaces(): void {
 
 // ── The presentation decision ───────────────────────────────────────────────
 
-/** Which container a surface is presented in. See the header for each. */
+/**
+ * Which container a surface is presented in. See the header for each.
+ *
+ * @experimental
+ */
 export type SurfacePresentation = 'page' | 'window' | 'overlay' | 'standalone'
 
+/**
+ * @experimental
+ */
 export interface SurfacePresentationInput {
   /** The surface being addressed. */
   surface: SurfaceDecl
@@ -177,6 +202,8 @@ export interface SurfacePresentationInput {
  * the RULE is unit-tested for all four outcomes and only the browser half is
  * driven end to end. A decision buried in a component would leave the desktop
  * branch asserted by nobody.
+ *
+ * @experimental
  */
 export function resolveSurfacePresentation(input: SurfacePresentationInput): SurfacePresentation {
   const own = input.window.mode === 'surface' && input.window.item === input.surface.id
@@ -193,6 +220,8 @@ export function resolveSurfacePresentation(input: SurfacePresentationInput): Sur
  * the same "this window is one thing, and a stale link lands back on it"
  * closure `window-scope.global.ts` applies to a focused window. On the desktop
  * a different surface is the exception: it opens in its own OS window.
+ *
+ * @experimental
  */
 export function ownSurface(context: ShellWindowContext): SurfaceDecl | undefined {
   if (context.mode !== 'surface') return undefined
@@ -216,6 +245,8 @@ function detachedViewSurface(item: string | undefined): SurfaceDecl | undefined 
 /**
  * The channel topic that hands an already-open surface window the query a
  * re-request carried: `{ id: <window id>, query }`.
+ *
+ * @experimental
  */
 export const SURFACE_QUERY_TOPIC = 'shell.surfaceQuery'
 
@@ -241,6 +272,8 @@ export const SURFACE_QUERY_TOPIC = 'shell.surfaceQuery'
  * yet (a second request racing the first one's window creation) has no
  * subscriber, so the message is lost and the window lands on the query of the
  * request that created it.
+ *
+ * @experimental
  */
 export async function openSurfaceWindow(
   surface: SurfaceDecl,
@@ -269,6 +302,8 @@ export async function openSurfaceWindow(
  * that query. A message naming another window, or a window that is no surface,
  * is ignored. `context` is read per message, so a ref follows a replaced
  * identity. Returns the disposer.
+ *
+ * @experimental
  */
 export function followSurfaceQuery(
   context: MaybeRefOrGetter<ShellWindowContext>,
@@ -317,7 +352,11 @@ const overlay = reactive<SurfaceOverlayState>({
  */
 let invoker: HTMLElement | null = null
 
-/** The modal's state. Read by `ShellSurfaceModal`. */
+/**
+ * The modal's state. Read by `ShellSurfaceModal`.
+ *
+ * @experimental
+ */
 export function useSurfaceOverlay() {
   return overlay
 }
@@ -330,6 +369,8 @@ export function useSurfaceOverlay() {
  * clicked link is still the active element, which is exactly what makes
  * "focus returns to the invoker on close" possible without every call site
  * passing one in.
+ *
+ * @experimental
  */
 export function openSurfaceOverlay(
   surface: SurfaceDecl,
@@ -349,6 +390,8 @@ export function openSurfaceOverlay(
  * Take the modal down without touching focus. What a NAVIGATION does: leaving
  * the route the modal was presented over dismisses it, and the thing that
  * opened it is not where focus should land afterwards.
+ *
+ * @experimental
  */
 export function dismissSurfaceOverlay(): void {
   overlay.surface = null
@@ -366,6 +409,8 @@ export function dismissSurfaceOverlay(): void {
  * focused element to an unmount moves focus to `<body>` — which would land
  * AFTER a synchronous `.focus()` here and quietly undo it. A timeout runs after
  * the patch, so the invoker wins.
+ *
+ * @experimental
  */
 export function closeSurfaceOverlay(): void {
   const target = invoker

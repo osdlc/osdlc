@@ -31,6 +31,8 @@ import { computed, reactive, toRaw, type ComputedRef } from 'vue'
  * nuxt.config.ts), so it cannot import `DsPathStyle` from `@osdlc/ui`. It
  * matches the `DsPathStyle` that `types/design-system.d.ts` declares for the
  * host-supplied `useAppearance().path`.
+ *
+ * @experimental
  */
 export type PathVariant = 'crumb' | 'chips' | 'fused'
 
@@ -39,6 +41,8 @@ export type PathVariant = 'crumb' | 'chips' | 'fused'
  *
  * `hue` is a bare OKLCH hue angle for `--ds-vault-hue` — the same contract
  * `ScopeItem.hue` uses, so a host hands its scope items straight over.
+ *
+ * @experimental
  */
 export interface PathSegmentDot {
   id: string
@@ -49,9 +53,14 @@ export interface PathSegmentDot {
 /**
  * What a segment IS, for styling and for test hooks. Open (`string & {}`) —
  * the frame renders any kind, and only `app` carries a weight of its own.
+ *
+ * @experimental
  */
 export type PathSegmentKind = 'app' | 'scope' | 'pin' | 'experience' | 'leaf' | (string & {})
 
+/**
+ * @experimental
+ */
 export interface PathSegment {
   /** Unique within the composed path; also the `data-shell-path-segment` value. */
   id: string
@@ -73,6 +82,9 @@ export interface PathSegment {
   attrs?: Record<string, string>
 }
 
+/**
+ * @experimental
+ */
 export interface PathSegmentProvider {
   /** Unique; re-registering the same id REPLACES (so a remount cannot double up). */
   id: string
@@ -86,6 +98,8 @@ export interface PathSegmentProvider {
  * The conventional slots of the mock's chain, as numbers rather than an enum,
  * so a host can land a provider between any two without the frame knowing it
  * exists.
+ *
+ * @experimental
  */
 export const PATH_SEGMENT_ORDER = Object.freeze({
   app: 0,
@@ -109,6 +123,8 @@ let sequence = 0
  * unregister function, so a component can register in `setup` and drop it on
  * `onScopeDispose` without tracking the id. The returned function removes only
  * this registration: once a later registration replaces it, it does nothing.
+ *
+ * @experimental
  */
 export function registerPathSegments(provider: PathSegmentProvider): () => void {
   const existing = providers.findIndex((p) => p.id === provider.id)
@@ -127,12 +143,19 @@ export function registerPathSegments(provider: PathSegmentProvider): () => void 
   }
 }
 
+/**
+ * @experimental
+ */
 export function unregisterPathSegments(id: string): void {
   const index = providers.findIndex((p) => p.id === id)
   if (index !== -1) providers.splice(index, 1)
 }
 
-/** The registered providers, in composition order. Read-only to callers. */
+/**
+ * The registered providers, in composition order. Read-only to callers.
+ *
+ * @experimental
+ */
 export function usePathSegmentProviders(): ComputedRef<readonly PathSegmentProvider[]> {
   return computed(() =>
     [...providers].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.seq - b.seq),
@@ -143,6 +166,8 @@ export function usePathSegmentProviders(): ComputedRef<readonly PathSegmentProvi
  * The composed path. A provider that throws is skipped rather than blanking
  * the whole titlebar — chrome that disappears because one contribution
  * misbehaved is worse than chrome with a gap in it.
+ *
+ * @experimental
  */
 export function useContextPath(): ComputedRef<PathSegment[]> {
   const ordered = usePathSegmentProviders()
@@ -173,13 +198,19 @@ export function useContextPath(): ComputedRef<PathSegment[]> {
  * its own scope source. One provider, one answer: the two clusters cannot
  * disagree, and a host that never registers a scope provider gets no dots in
  * either place rather than dots in one.
+ *
+ * @experimental
  */
 export function useScopeDots(): ComputedRef<readonly PathSegmentDot[]> {
   const path = useContextPath()
   return computed(() => path.value.find((segment) => segment.kind === 'scope')?.dots ?? [])
 }
 
-/** Test seam: drop every provider. Not used by app code. */
+/**
+ * Test seam: drop every provider. Not used by app code.
+ *
+ * @experimental
+ */
 export function resetPathSegments(): void {
   providers.splice(0, providers.length)
   sequence = 0

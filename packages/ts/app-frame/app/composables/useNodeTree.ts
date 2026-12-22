@@ -42,13 +42,20 @@ export {
   type UseNodeTree,
 } from '@osdlc/node-tree-vue'
 
-/** The frame's options: `transport` optional, defaulting to the injected one. */
+/**
+ * The frame's options: `transport` optional, defaulting to the injected one.
+ *
+ * @experimental
+ */
 export interface UseNodeTreeOptions<T> {
   transport?: T
   immediate?: boolean
   sections?: boolean | 'auto' | 'always'
 }
 
+/**
+ * @experimental
+ */
 export function useNodeTree<Item extends ScopeTarget = ScopeTarget, T = SettingsTransport>(
   source: NodeSource<Item, T>,
   scope: MaybeRefOrGetter<readonly Item[]>,

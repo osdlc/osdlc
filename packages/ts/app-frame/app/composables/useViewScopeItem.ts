@@ -30,19 +30,33 @@ import { computed, type ComputedRef } from 'vue'
 import { useActiveScope } from './useActiveScope'
 import type { ScopeItem } from './useScopeSelection'
 
-/** The query key a view's narrowing is mirrored into. */
+/**
+ * The query key a view's narrowing is mirrored into.
+ *
+ * @experimental
+ */
 export const SCOPE_ITEM_QUERY = 'scopeItem'
 
-/** A route query in vue-router's own shape, without importing vue-router. */
+/**
+ * A route query in vue-router's own shape, without importing vue-router.
+ *
+ * @experimental
+ */
 export type ViewScopeQuery = Record<string, string | null | (string | null)[]>
 
-/** A `?scopeItem=` value in every shape a route query hands one over in. */
+/**
+ * A `?scopeItem=` value in every shape a route query hands one over in.
+ *
+ * @experimental
+ */
 export type RequestedScopeItem = string | null | undefined | (string | null)[]
 
 /**
  * Generic over the item type so a host's own richer item — one that kept the
  * domain object it was projected from — survives the resolution instead of
  * being flattened to `{ id, label }` at the call site.
+ *
+ * @experimental
  */
 export interface ViewScopeItem<T extends ScopeItem = ScopeItem> {
   /** The list the narrowing resolved against, in the host's own order. */
@@ -67,6 +81,8 @@ function firstValue(requested: RequestedScopeItem): string | undefined {
  * Pure and exported because more than the picker needs the answer: chrome
  * reporting what a view is pointed at must reach the same item the view drew,
  * and the only way to guarantee that is for both to call this.
+ *
+ * @experimental
  */
 export function resolveViewScopeItem<T extends ScopeItem>(
   requested: RequestedScopeItem,
@@ -83,6 +99,8 @@ export function resolveViewScopeItem<T extends ScopeItem>(
  * Selecting the DEFAULT deletes the key rather than writing it. The common URL
  * stays clean, and a shared link then means "the first item in scope" instead
  * of pinning whichever item happened to be first when the sharer copied it.
+ *
+ * @experimental
  */
 export function scopeItemQuery(
   id: string,
@@ -102,6 +120,8 @@ export function scopeItemQuery(
  * view resolves against a list of its own — a fixture mode whose ids the host's
  * registry has never heard of still narrows correctly, because the resolution
  * consults nothing but the list it was handed.
+ *
+ * @experimental
  */
 export function useViewScopeItem<T extends ScopeItem = ScopeItem>(
   items?: () => readonly T[],
@@ -126,6 +146,8 @@ export function useViewScopeItem<T extends ScopeItem = ScopeItem>(
  * `replace`, not `push`, and for the same reason `?fn=`'s own select gives:
  * narrowing inside one view is not a navigation a user expects the back button
  * to unwind one step at a time.
+ *
+ * @experimental
  */
 export function useViewScopeItemNavigation(items?: () => readonly ScopeItem[]) {
   const route = useRoute()

@@ -61,17 +61,36 @@ import {
  * user chose.
  */
 
-/** The ids of the two panes of the bottom region's column group. */
+/**
+ * The ids of the two panes of the bottom region's column group.
+ *
+ * @experimental
+ */
 export const PANEL_MAIN = 'content'
+/**
+ * @experimental
+ */
 export const PANEL_PANE = 'panel'
 
-/** The layout's centre pane, which a side region maximizes over. */
+/**
+ * The layout's centre pane, which a side region maximizes over.
+ *
+ * @experimental
+ */
 export const STAGE_MAIN = 'main'
 
-/** Storage key of the bottom region's `{ panel: { width, collapsed } }` snapshot. */
+/**
+ * Storage key of the bottom region's `{ panel: { width, collapsed } }` snapshot.
+ *
+ * @experimental
+ */
 export const PANEL_REGION_STORE_KEY = 'panel-region'
 
-/** The bottom region's panes: the host's main content above, the tabbed panel below. */
+/**
+ * The bottom region's panes: the host's main content above, the tabbed panel below.
+ *
+ * @experimental
+ */
 export const PANEL_REGION_PANES: readonly PaneConfig[] = Object.freeze([
   // `keepMounted`: maximize hides this pane, and the stage inside it must keep
   // its state (a routed page's scroll, an editor's buffer) across the restore.
@@ -93,7 +112,11 @@ export const PANEL_REGION_PANES: readonly PaneConfig[] = Object.freeze([
   },
 ])
 
-/** The side regions' panes, declared statically in the layout's row group. */
+/**
+ * The side regions' panes, declared statically in the layout's row group.
+ *
+ * @experimental
+ */
 export const PANEL_SIDE_PANES: Readonly<Record<'left' | 'right', PaneConfig>> = Object.freeze({
   left: {
     id: 'panel-left',
@@ -135,9 +158,19 @@ interface RegionGeometry {
   label: string
 }
 
-/** The context keys the frame sets for the bottom region, for `when` clauses. */
+/**
+ * The context keys the frame sets for the bottom region, for `when` clauses.
+ *
+ * @experimental
+ */
 export const PANEL_KEY_AVAILABLE = 'panelsAvailable'
+/**
+ * @experimental
+ */
 export const PANEL_KEY_VISIBLE = 'panelsVisible'
+/**
+ * @experimental
+ */
 export const PANEL_KEY_MAXIMIZED = 'panelsMaximized'
 
 const GEOMETRY: Record<PanelLocation, RegionGeometry> = {
@@ -179,16 +212,27 @@ const GEOMETRY: Record<PanelLocation, RegionGeometry> = {
   },
 }
 
-/** The DOM id of a panel's tab button in `ShellPanelRegion`. */
+/**
+ * The DOM id of a panel's tab button in `ShellPanelRegion`.
+ *
+ * @experimental
+ */
 export function panelTabId(panelId: string): string {
   return `panel-tab-${panelId}`
 }
 
-/** The geometry of a location: its pane id, storage key and context keys. */
+/**
+ * The geometry of a location: its pane id, storage key and context keys.
+ *
+ * @experimental
+ */
 export function panelRegionGeometry(location: PanelLocation): Readonly<RegionGeometry> {
   return GEOMETRY[location]
 }
 
+/**
+ * @experimental
+ */
 export interface PanelRegionOptions {
   /** Which region this is. Defaults to `bottom`. */
   location?: PanelLocation
@@ -204,6 +248,9 @@ export interface PanelRegionOptions {
   debounceMs?: number
 }
 
+/**
+ * @experimental
+ */
 export interface PanelRegion {
   readonly location: PanelLocation
   /** The panels sitting at this location now, ordered. */
@@ -233,7 +280,11 @@ const activeRegions: Record<PanelLocation, ShallowRef<PanelRegion | null>> = {
   right: shallowRef(null),
 }
 
-/** The mounted layout's region at a location (default `bottom`), or null. */
+/**
+ * The mounted layout's region at a location (default `bottom`), or null.
+ *
+ * @experimental
+ */
 export function useActivePanelRegion(location: PanelLocation = 'bottom') {
   return activeRegions[location]
 }
@@ -245,21 +296,36 @@ const selectedIds: Record<PanelLocation, Ref<string | undefined>> = {
   right: ref(),
 }
 
-/** Forget the remembered tabs; for tests, which share this module-level state. */
+/**
+ * Forget the remembered tabs; for tests, which share this module-level state.
+ *
+ * @experimental
+ */
 export function resetPanelSelection(): void {
   for (const id of Object.values(selectedIds)) id.value = undefined
 }
 
-/** Drop the remembered tab at a location if it is this panel, e.g. once it moved away. */
+/**
+ * Drop the remembered tab at a location if it is this panel, e.g. once it moved away.
+ *
+ * @experimental
+ */
 export function forgetPanelSelection(location: PanelLocation, panelId: string): void {
   if (selectedIds[location].value === panelId) selectedIds[location].value = undefined
 }
 
-/** Show a panel's tab at a location, e.g. right after a move into it. */
+/**
+ * Show a panel's tab at a location, e.g. right after a move into it.
+ *
+ * @experimental
+ */
 export function selectPanelAt(location: PanelLocation, panelId: string): void {
   selectedIds[location].value = panelId
 }
 
+/**
+ * @experimental
+ */
 export function usePanelRegion(
   controller: MaybeRefOrGetter<PaneGroupController | null | undefined>,
   options: PanelRegionOptions = {},
@@ -524,6 +590,8 @@ let commandsRegistered = false
 /**
  * Push the region's commands into the platform registry once per session, like
  * the pane commands. They drive whichever region the mounted layout holds.
+ *
+ * @experimental
  */
 export function usePanelCommands(): void {
   if (commandsRegistered) return
@@ -544,5 +612,9 @@ export function usePanelCommands(): void {
   }
 }
 
-/** The command ids, for tests and menus. */
+/**
+ * The command ids, for tests and menus.
+ *
+ * @experimental
+ */
 export const PANEL_COMMAND_IDS = PANEL_COMMANDS.map((c) => c.id)

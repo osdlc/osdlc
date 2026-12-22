@@ -41,6 +41,8 @@ const activeController = shallowRef<PaneGroupController | null>(null)
  *
  * Read-only by contract: callers toggle through the controller's own methods,
  * they do not reassign this ref (`usePaneCommands` owns the binding).
+ *
+ * @experimental
  */
 export function useActivePaneController() {
   return activeController
@@ -100,6 +102,8 @@ let registered = false
  * @param controller The layout-hosted `<PaneGroup>` controller (its exposed
  * `controller`), as a ref/getter that resolves to null before mount / after
  * unmount. Pass e.g. `computed(() => paneGroupRef.value?.controller ?? null)`.
+ *
+ * @experimental
  */
 export function usePaneCommands(
   controller: MaybeRefOrGetter<PaneGroupController | null | undefined>,

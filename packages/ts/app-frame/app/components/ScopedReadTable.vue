@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * A view built on `useScopedRead` and nothing else.
  *
@@ -34,7 +35,11 @@
  */
 import { useScopedRead, type ScopedCommand, type ScopeTarget } from '../composables/useScopedRead'
 
-/** A scope target that can also say what to call itself on a row tag. */
+/**
+ * A scope target that can also say what to call itself on a row tag.
+ *
+ * @experimental
+ */
 export type LabelledScopeTarget = ScopeTarget & { label?: string }
 
 const props = withDefaults(

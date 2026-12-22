@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The keyboard-shortcuts panel, opened by `shell.showShortcuts` (⌘/, from
  * `plugins/shortcuts.client.ts`). Mounted once from `layouts/default.vue`

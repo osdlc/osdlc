@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The BROWSER container for a detached surface.
  *

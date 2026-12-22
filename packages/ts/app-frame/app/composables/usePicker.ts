@@ -26,6 +26,9 @@
 
 import { isDesktopRuntime } from '../utils/runtime'
 
+/**
+ * @experimental
+ */
 export interface PickDirectoryOptions {
   /** Dialog title. Defaults to the host's own wording when omitted. */
   title?: string
@@ -33,22 +36,35 @@ export interface PickDirectoryOptions {
   defaultPath?: string
 }
 
+/**
+ * @experimental
+ */
 export interface PickerDeps {
   isTauri: boolean
   openDirectoryDialog: (opts: PickDirectoryOptions) => Promise<string | null>
 }
 
-/** One entry of a file picker's type filter: a label and bare extensions. */
+/**
+ * One entry of a file picker's type filter: a label and bare extensions.
+ *
+ * @experimental
+ */
 export interface PickFileFilter {
   name: string
   extensions: string[]
 }
 
+/**
+ * @experimental
+ */
 export interface PickFileOptions extends PickDirectoryOptions {
   /** Restrict the picker to these types. No filter shows every file. */
   filters?: PickFileFilter[]
 }
 
+/**
+ * @experimental
+ */
 export interface FilePickerDeps {
   isTauri: boolean
   openFileDialog: (opts: PickFileOptions) => Promise<string | null>
@@ -63,6 +79,8 @@ export interface FilePickerDeps {
  * into one value would let a web build silently render a Browse button that
  * quietly does nothing every time it is pressed — the exact failure this
  * composable exists to make impossible.
+ *
+ * @experimental
  */
 export class PickerUnavailableError extends Error {
   constructor() {
@@ -75,6 +93,8 @@ export class PickerUnavailableError extends Error {
  * Pure picker core. Resolves to the chosen absolute path, or `null` if the
  * user dismissed the dialog. Throws {@link PickerUnavailableError} when the
  * host has no picker at all.
+ *
+ * @experimental
  */
 export async function pickDirectoryWithDeps(
   opts: PickDirectoryOptions,
@@ -88,6 +108,8 @@ export async function pickDirectoryWithDeps(
  * Pure file-picker core, the same contract as {@link pickDirectoryWithDeps}:
  * the chosen absolute path, `null` on cancel, {@link PickerUnavailableError}
  * on a host without a picker.
+ *
+ * @experimental
  */
 export async function pickFileWithDeps(
   opts: PickFileOptions,
@@ -102,6 +124,8 @@ export async function pickFileWithDeps(
  *
  * Gate every Browse-style affordance on this. It is a plain boolean rather
  * than a promise so it can be used directly in a `v-if`.
+ *
+ * @experimental
  */
 export function pickerAvailable(): boolean {
   // This checks only the runtime, so it relies on the product granting
@@ -117,6 +141,8 @@ export function pickerAvailable(): boolean {
  *
  * Throws {@link PickerUnavailableError} on a host without one, so check
  * {@link pickerAvailable} before offering the affordance.
+ *
+ * @experimental
  */
 export async function pickDirectory(opts: PickDirectoryOptions = {}): Promise<string | null> {
   return pickDirectoryWithDeps(opts, {
@@ -136,6 +162,8 @@ export async function pickDirectory(opts: PickDirectoryOptions = {}): Promise<st
  * Open a native file picker, resolving to the chosen absolute path or `null`
  * if the user cancelled. Gate on {@link pickerAvailable} first, as with
  * {@link pickDirectory}.
+ *
+ * @experimental
  */
 export async function pickFile(opts: PickFileOptions = {}): Promise<string | null> {
   return pickFileWithDeps(opts, {

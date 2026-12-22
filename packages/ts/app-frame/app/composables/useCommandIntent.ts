@@ -18,9 +18,16 @@
  */
 import { getCurrentScope, onScopeDispose } from 'vue'
 
-/** How long an intent waits for a handler to mount. */
+/**
+ * How long an intent waits for a handler to mount.
+ *
+ * @experimental
+ */
 export const INTENT_TTL_MS = 5000
 
+/**
+ * @experimental
+ */
 export type IntentHandler = (payload?: unknown) => void | Promise<void>
 
 interface Pending {
@@ -37,6 +44,8 @@ let clock: () => number = () => Date.now()
  * Raise an intent. The newest claimed handler for `id` runs now; with none
  * mounted, the intent waits for one. Returns whether a handler took it now.
  * Only the latest unclaimed intent is kept.
+ *
+ * @experimental
  */
 export function requestIntent(id: string, payload?: unknown): boolean {
   const list = handlers.get(id)
@@ -53,6 +62,8 @@ export function requestIntent(id: string, payload?: unknown): boolean {
 /**
  * Claim `id` until the current effect scope is disposed (or the returned
  * disposer runs). A fresh intent already waiting for `id` runs right away.
+ *
+ * @experimental
  */
 export function registerIntentHandler(id: string, handler: IntentHandler): () => void {
   const list = handlers.get(id) ?? []
@@ -74,7 +85,11 @@ export function registerIntentHandler(id: string, handler: IntentHandler): () =>
   return dispose
 }
 
-/** Drop every handler and waiting intent, and optionally set the clock. Test-only. */
+/**
+ * Drop every handler and waiting intent, and optionally set the clock. Test-only.
+ *
+ * @experimental
+ */
 export function resetCommandIntents(now?: () => number): void {
   handlers.clear()
   pending = null

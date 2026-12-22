@@ -12,19 +12,33 @@
  * Normalising here rather than at each call site keeps the rule in one place:
  * a path equals another when they differ only by a trailing slash. The root is
  * left alone — `'/'` must not normalise to `''`.
+ *
+ * @experimental
  */
 export function normalizeRoutePath(path: string | undefined | null): string {
   if (!path) return ''
   return path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path
 }
 
-/** Whether two route paths name the same route, ignoring a trailing slash. */
+/**
+ * Whether two route paths name the same route, ignoring a trailing slash.
+ *
+ * @experimental
+ */
 export function samePath(a: string | undefined | null, b: string | undefined | null): boolean {
   return normalizeRoutePath(a) === normalizeRoutePath(b)
 }
 
-/** The Activity (Jobs) experience's page. */
+/**
+ * The Activity (Jobs) experience's page.
+ *
+ * @experimental
+ */
 export const JOBS_ROUTE = '/apps/jobs'
 
-/** The Settings page. The title bar's settings button and the layout control both open it. */
+/**
+ * The Settings page. The title bar's settings button and the layout control both open it.
+ *
+ * @experimental
+ */
 export const SETTINGS_ROUTE = '/settings'

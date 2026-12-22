@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // Registrant-side of the pane SECTION registry, and the exact analogue of
 // <PaneContent>: it registers its default slot's render function as one named,
 // collapsible section of `region` on mount and gives it up on unmount. It

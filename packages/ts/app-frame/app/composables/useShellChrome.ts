@@ -51,21 +51,56 @@
  */
 import { computed, onMounted, onUnmounted, ref, type ComputedRef, type Ref } from 'vue'
 
-/** The OS title row above the command deck, or one row with the traffic lights in it. */
+/**
+ * The OS title row above the command deck, or one row with the traffic lights in it.
+ *
+ * @experimental
+ */
 export type ShellTitlebarChrome = 'stacked' | 'merged'
-/** The experience axis alone, or a source list beside it. */
+/**
+ * The experience axis alone, or a source list beside it.
+ *
+ * @experimental
+ */
 export type ShellSidebarChrome = 'rail' | 'source-list'
-/** The trailing pane's header: folder tabs, or a segmented control. */
+/**
+ * The trailing pane's header: folder tabs, or a segmented control.
+ *
+ * @experimental
+ */
 export type ShellAuxChrome = 'dock' | 'inspector'
-/** How loudly the window reports itself: a bar, a titlebar cluster, nothing. */
+/**
+ * How loudly the window reports itself: a bar, a titlebar cluster, nothing.
+ *
+ * @experimental
+ */
 export type ShellStatusbarChrome = 'full' | 'quiet' | 'off'
-/** The centre stage flush to the chrome, or floated on the window ground. */
+/**
+ * The centre stage flush to the chrome, or floated on the window ground.
+ *
+ * @experimental
+ */
 export type ShellStageChrome = 'flat' | 'inset'
 
+/**
+ * @experimental
+ */
 export const SHELL_TITLEBAR_CHROME: readonly ShellTitlebarChrome[] = ['stacked', 'merged']
+/**
+ * @experimental
+ */
 export const SHELL_SIDEBAR_CHROME: readonly ShellSidebarChrome[] = ['rail', 'source-list']
+/**
+ * @experimental
+ */
 export const SHELL_AUX_CHROME: readonly ShellAuxChrome[] = ['dock', 'inspector']
+/**
+ * @experimental
+ */
 export const SHELL_STATUSBAR_CHROME: readonly ShellStatusbarChrome[] = ['full', 'quiet', 'off']
+/**
+ * @experimental
+ */
 export const SHELL_STAGE_CHROME: readonly ShellStageChrome[] = ['flat', 'inset']
 
 /**
@@ -74,6 +109,8 @@ export const SHELL_STAGE_CHROME: readonly ShellStageChrome[] = ['flat', 'inset']
  * the stage's sub-function tab row, `layoutControl` the title bar's layout
  * control and `scopeDots` the dots beside the path and the search ghost; the
  * rest are title bar regions.
+ *
+ * @experimental
  */
 export type ShellRegion =
   | 'leading'
@@ -98,6 +135,8 @@ export type ShellRegion =
  * control, scope dots, the Browse column and the vault chooser. Its status bar
  * defaults to off unless the product declares one. The preset leaves
  * `titlebar` to each product.
+ *
+ * @experimental
  */
 export interface ShellProfile {
   preset?: 'workbench' | 'single-experience'
@@ -109,6 +148,8 @@ export interface ShellProfile {
  * Today's rendering, field by field. Every one of these is the shape the frame
  * had before the gates existed, so a host that declares nothing changes
  * nothing.
+ *
+ * @experimental
  */
 export const SHELL_CHROME_DEFAULTS: Required<ShellChromeConfig> = {
   titlebar: 'stacked',
@@ -121,6 +162,9 @@ export const SHELL_CHROME_DEFAULTS: Required<ShellChromeConfig> = {
 
 type ShellPreset = NonNullable<ShellProfile['preset']>
 
+/**
+ * @experimental
+ */
 export const SHELL_PROFILE_PRESETS: readonly ShellPreset[] = ['workbench', 'single-experience']
 
 /** What each preset turns on and off, and the status bar it defaults to. */
@@ -169,10 +213,18 @@ function presetOf(profile: ShellProfile | undefined) {
   return PRESETS[pick(profile?.preset, SHELL_PROFILE_PRESETS, 'workbench')]
 }
 
-/** What a host may put in `appConfig.shell.chrome`: the six gates plus the window-region profile. */
+/**
+ * What a host may put in `appConfig.shell.chrome`: the six gates plus the window-region profile.
+ *
+ * @experimental
+ */
 export type ShellChromeDeclared = ShellChromeConfig & { profile?: ShellProfile }
 
-/** The six gates a host may put in `appConfig.shell.chrome`. Every field is optional. */
+/**
+ * The six gates a host may put in `appConfig.shell.chrome`. Every field is optional.
+ *
+ * @experimental
+ */
 export interface ShellChromeConfig {
   titlebar?: ShellTitlebarChrome
   sidebar?: ShellSidebarChrome
@@ -201,6 +253,8 @@ function flag(value: unknown, fallback: boolean): boolean {
  *
  * Exported so the layout's behaviour is testable without a Nuxt app: the
  * composable below is this function plus one `useAppConfig()` read.
+ *
+ * @experimental
  */
 export function resolveShellChrome(
   declared: ShellChromeDeclared | undefined,
@@ -220,6 +274,8 @@ export function resolveShellChrome(
 /**
  * A declared profile resolved to one boolean per window region. An unknown preset
  * falls back to `workbench`; a non-boolean region override is ignored.
+ *
+ * @experimental
  */
 export function resolveShellRegions(
   declared: ShellProfile | undefined,
@@ -232,14 +288,22 @@ export function resolveShellRegions(
   return out
 }
 
-/** This host's window regions, from `appConfig.shell.chrome.profile`. */
+/**
+ * This host's window regions, from `appConfig.shell.chrome.profile`.
+ *
+ * @experimental
+ */
 export function useShellRegions(): ComputedRef<Record<ShellRegion, boolean>> {
   return computed(() =>
     resolveShellRegions((useAppConfig() as ShellChromeAppConfig).shell?.chrome?.profile),
   )
 }
 
-/** This host's chrome, every field resolved. */
+/**
+ * This host's chrome, every field resolved.
+ *
+ * @experimental
+ */
 export function useShellChrome(): ComputedRef<Required<ShellChromeConfig>> {
   return computed(() => resolveShellChrome((useAppConfig() as ShellChromeAppConfig).shell?.chrome))
 }
@@ -255,6 +319,8 @@ export function useShellChrome(): ComputedRef<Required<ShellChromeConfig>> {
  * `enabled` is the gate's own flag, constant for the life of the layout: a
  * product that never asks for a source list wires no listener and reads a
  * permanent `true`.
+ *
+ * @experimental
  */
 export function useWindowActive(enabled: boolean): Ref<boolean> {
   const active = ref(true)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The body of an "Open in…" menu: a list of apps, plus whatever rows the host
  * wants above them, rendered as ONE `DsMenu` card.

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * Centre-stage sub-function tabs — `m6-subfunctions.html`'s `.etabs`.
  *

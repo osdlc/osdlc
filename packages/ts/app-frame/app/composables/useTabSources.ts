@@ -45,6 +45,8 @@ import type { CommandContribution, CommandVia } from './useContributions'
  *   tabSource.move     it has two tabs and can reorder them
  *
  * Indexes are into the source's own order, left to right.
+ *
+ * @experimental
  */
 export interface TabSource {
   /** Published as the `tabSource` context key. */
@@ -182,6 +184,8 @@ function install(): void {
 /**
  * Register a tab source. Withdrawn when the calling scope (a component, a
  * module's `ctx.effect`) is disposed, or by the returned function.
+ *
+ * @experimental
  */
 export function registerTabSource(source: TabSource): () => void {
   if (source.when !== undefined) parseWhen(source.when)
@@ -216,17 +220,26 @@ export function registerTabSource(source: TabSource): () => void {
   return dispose
 }
 
-/** The source the tab commands act on now, or undefined. */
+/**
+ * The source the tab commands act on now, or undefined.
+ *
+ * @experimental
+ */
 export function useActiveTabSource(): ComputedRef<TabSource | undefined> {
   return computed(() => active.value?.source)
 }
 
+/**
+ * @experimental
+ */
 export type TabVerb = 'next' | 'previous' | 'close' | 'reopen' | 'moveLeft' | 'moveRight'
 
 /**
  * Run a verb on the target source. Next and previous wrap at the ends; a move
  * does not, since a tab shoved off one end reappearing at the other is a move
  * nobody asked for.
+ *
+ * @experimental
  */
 export function runTabVerb(verb: TabVerb): unknown {
   const entry = active.value
@@ -275,6 +288,8 @@ async function closeTabOrWindow(via?: CommandVia): Promise<void> {
  * A context key an input sets while it has focus when it does not edit text and
  * hands the app's chords to the app, as a terminal does. The move commands then
  * run from it, though their arrow chords would select text in a text control.
+ *
+ * @experimental
  */
 export const APP_CHORDS_FOCUS_KEY = 'appChordsFocus'
 
@@ -294,6 +309,8 @@ const MOVE_WHEN = `tabSource.move && (!inputFocus || ${APP_CHORDS_FOCUS_KEY})`
  * event, so the move commands act only when focus is elsewhere. In a text
  * control those chords select text, so the move commands skip it, unless the
  * control sets {@link APP_CHORDS_FOCUS_KEY}.
+ *
+ * @experimental
  */
 export const TAB_COMMANDS: readonly CommandContribution[] = [
   {
@@ -341,7 +358,11 @@ export const TAB_COMMANDS: readonly CommandContribution[] = [
   },
 ]
 
-/** Drop every source. Test-only. */
+/**
+ * Drop every source. Test-only.
+ *
+ * @experimental
+ */
 export function resetTabSources(): void {
   for (const entry of entries) {
     entry.scope.stop()

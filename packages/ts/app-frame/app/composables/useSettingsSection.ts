@@ -53,7 +53,11 @@
 // section's form gets written into another section's namespace.
 import { getCurrentScope, onScopeDispose, toValue, watch, type MaybeRefOrGetter } from 'vue'
 
-/** The channel topic one namespace's values travel on. */
+/**
+ * The channel topic one namespace's values travel on.
+ *
+ * @experimental
+ */
 export function settingsTopic(namespace: string): string {
   return `settings.${namespace}`
 }
@@ -61,6 +65,8 @@ export function settingsTopic(namespace: string): string {
 /**
  * The channel topic that names a namespace another window saved. Outside the
  * `settings.` prefix, so no namespace's own topic can collide with it.
+ *
+ * @experimental
  */
 export const SETTINGS_SAVED_TOPIC = 'shell.settingsSaved'
 
@@ -75,6 +81,8 @@ function callSettingsSaved(nuxtApp: { callHook: unknown }, namespace: string): P
 /**
  * Turn every other window's save into this window's `settings:saved` hook.
  * Called once per realm from the frame's boot plugin; returns the disposer.
+ *
+ * @experimental
  */
 export function relaySettingsSaved(nuxtApp: { callHook: unknown }): () => void {
   return subscribeShell(SETTINGS_SAVED_TOPIC, (namespace) => {
@@ -82,6 +90,9 @@ export function relaySettingsSaved(nuxtApp: { callHook: unknown }): () => void {
   })
 }
 
+/**
+ * @experimental
+ */
 export function useSettingsSection(namespace: MaybeRefOrGetter<string>) {
   const transport = useTransport()
   // Captured during setup, NOT read at the call sites. `useNuxtApp()` resolves

@@ -32,7 +32,11 @@ import {
 import type { PaneRegion, PaneRenderFn, PaneToken } from './usePaneRegistry'
 import { storageKey } from '../utils/storagePrefix'
 
-/** One registered section of a region. */
+/**
+ * One registered section of a region.
+ *
+ * @experimental
+ */
 export interface PaneSectionEntry {
   /** Stable, caller-chosen id. Unique within its region. */
   id: string
@@ -46,7 +50,11 @@ export interface PaneSectionEntry {
   render: PaneRenderFn
 }
 
-/** Reactive map from region id to that region's sections, kept in sort order. */
+/**
+ * Reactive map from region id to that region's sections, kept in sort order.
+ *
+ * @experimental
+ */
 export type PaneSectionRegistry = Record<PaneRegion, PaneSectionEntry[]>
 
 /**
@@ -55,15 +63,27 @@ export type PaneSectionRegistry = Record<PaneRegion, PaneSectionEntry[]>
  * Kept apart from the entry list because the two have different lifetimes: an
  * entry lives as long as the component that registered it, while a collapsed
  * flag has to outlive it — across a navigation, and across a reload.
+ *
+ * @experimental
  */
 export type PaneSectionCollapse = Record<PaneRegion, Record<string, boolean>>
 
+/**
+ * @experimental
+ */
 export const PaneSectionRegistryKey: InjectionKey<PaneSectionRegistry> =
   Symbol('pane-section-registry')
+/**
+ * @experimental
+ */
 export const PaneSectionCollapseKey: InjectionKey<PaneSectionCollapse> =
   Symbol('pane-section-collapse')
 
-/** The pair provided to descendants: the sections, and their collapsed flags. */
+/**
+ * The pair provided to descendants: the sections, and their collapsed flags.
+ *
+ * @experimental
+ */
 export interface ProvidedPaneSections {
   /** Region → its ordered sections. */
   sections: PaneSectionRegistry
@@ -75,6 +95,8 @@ export interface ProvidedPaneSections {
  * The swappable persistence seam for collapsed flags, mirroring
  * `PanePersistenceStore` in `usePanePersistence`. One blob for every region,
  * because the map is tiny and a section id means nothing outside its region.
+ *
+ * @experimental
  */
 export interface PaneSectionStore {
   /** The saved collapse map, or `null` when there is none / it is unreadable. */
@@ -97,6 +119,8 @@ function isCollapseMap(value: unknown): value is PaneSectionCollapse {
  * The default {@link PaneSectionStore}: JSON in `localStorage`. Defensive about
  * SSR and locked-down storage the same way `createLocalStoragePaneStore` is —
  * every failure degrades to a no-op or `null` rather than throwing.
+ *
+ * @experimental
  */
 export function createLocalStorageSectionStore(
   key = storageKey('panes.sections'),
@@ -137,12 +161,18 @@ export function createLocalStorageSectionStore(
  * Create an empty reactive section registry. Kept separate from
  * {@link providePaneSections} so the mechanism is unit-testable without a
  * component instance (mirrors `createPaneRegistry`).
+ *
+ * @experimental
  */
 export function createPaneSectionRegistry(): PaneSectionRegistry {
   return reactive<PaneSectionRegistry>({})
 }
 
-/** Create a reactive collapse map, seeded from `initial`. */
+/**
+ * Create a reactive collapse map, seeded from `initial`.
+ *
+ * @experimental
+ */
 export function createPaneSectionCollapse(
   initial: PaneSectionCollapse | null = null,
 ): PaneSectionCollapse {
@@ -155,6 +185,8 @@ export function createPaneSectionCollapse(
  * component instance. Synchronous on purpose: the map is a handful of booleans
  * a person toggles by hand, so there is nothing to debounce, and a reload that
  * follows a click immediately still restores what the click did.
+ *
+ * @experimental
  */
 export function bindPaneSectionStore(
   collapse: PaneSectionCollapse,
@@ -180,6 +212,8 @@ export function bindPaneSectionStore(
  * reader who folded Browse away has folded it away everywhere it appears.
  * Pane widths persist per experience (`usePanePersistence`) because a pane id
  * is shared by every experience and means something different in each.
+ *
+ * @experimental
  */
 export function providePaneSections(
   store: PaneSectionStore = createLocalStorageSectionStore(),
@@ -192,7 +226,11 @@ export function providePaneSections(
   return { sections, collapse }
 }
 
-/** Inject the pair provided by an ancestor that called {@link providePaneSections}. */
+/**
+ * Inject the pair provided by an ancestor that called {@link providePaneSections}.
+ *
+ * @experimental
+ */
 export function usePaneSections(): ProvidedPaneSections {
   const sections = inject(PaneSectionRegistryKey)
   const collapse = inject(PaneSectionCollapseKey)
@@ -204,7 +242,11 @@ export function usePaneSections(): ProvidedPaneSections {
   return { sections, collapse }
 }
 
-/** A fresh registration identity. One per `<PaneSection>` instance. */
+/**
+ * A fresh registration identity. One per `<PaneSection>` instance.
+ *
+ * @experimental
+ */
 export function createPaneSectionToken(): PaneToken {
   return Symbol('pane-section')
 }
@@ -239,7 +281,11 @@ function bySortKey(a: PaneSectionEntry, b: PaneSectionEntry): number {
   return a.order - b.order || a.id.localeCompare(b.id)
 }
 
-/** A region's sections in sort order — `[]` for a region nobody registered. */
+/**
+ * A region's sections in sort order — `[]` for a region nobody registered.
+ *
+ * @experimental
+ */
 export function sectionsOf(
   registry: PaneSectionRegistry,
   region: PaneRegion,
@@ -254,6 +300,8 @@ export function sectionsOf(
  * showing — and replaces any entry already registered under that id, so a
  * navigation between two pages that both register `agent-manager` leaves one
  * section, not two.
+ *
+ * @experimental
  */
 export function claimPaneSection(
   registry: PaneSectionRegistry,
@@ -277,6 +325,8 @@ export function claimPaneSection(
  * Give a section up, if `token` still owns it. An outgoing instance whose
  * successor has already claimed the same id does nothing at all — the same
  * mount-before-unmount race `releasePaneRegion` guards.
+ *
+ * @experimental
  */
 export function releasePaneSection(
   registry: PaneSectionRegistry,
@@ -294,7 +344,11 @@ export function releasePaneSection(
   if (list.length === 0) delete registry[region]
 }
 
-/** Whether `id` is folded away in `region`. Unregistered flags read expanded. */
+/**
+ * Whether `id` is folded away in `region`. Unregistered flags read expanded.
+ *
+ * @experimental
+ */
 export function isSectionCollapsed(
   collapse: PaneSectionCollapse,
   region: PaneRegion,
@@ -303,7 +357,11 @@ export function isSectionCollapsed(
   return collapse[region]?.[id] === true
 }
 
-/** Fold `id` away, or open it. */
+/**
+ * Fold `id` away, or open it.
+ *
+ * @experimental
+ */
 export function setSectionCollapsed(
   collapse: PaneSectionCollapse,
   region: PaneRegion,
@@ -317,7 +375,11 @@ export function setSectionCollapsed(
   collapse[region]![id] = collapsed
 }
 
-/** Flip one section's collapsed flag, leaving every other section's alone. */
+/**
+ * Flip one section's collapsed flag, leaving every other section's alone.
+ *
+ * @experimental
+ */
 export function toggleSectionCollapsed(
   collapse: PaneSectionCollapse,
   region: PaneRegion,

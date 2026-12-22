@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // Card for a long-running backend job: state badge, run/refresh actions,
 // progress bar, and a collapsible log tail. Presentational — the experience
 // owns the transport and passes job state down.

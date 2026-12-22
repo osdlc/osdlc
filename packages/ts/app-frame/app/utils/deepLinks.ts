@@ -4,7 +4,11 @@
  * (`useDeepLinks.ts`) wires these into `navigateTo`/imperative handlers.
  */
 
-/** Params captured from a matched deep-link pattern. */
+/**
+ * Params captured from a matched deep-link pattern.
+ *
+ * @experimental
+ */
 export type DeepLinkParams = Record<string, string>
 
 const WEB_PREFIX = '/deeplink/'
@@ -19,6 +23,8 @@ const WEB_PREFIX = '/deeplink/'
  * (`useDeepLinks.ts`) reads it from config (e.g. `myapp://`) and threads
  * it in. An empty/absent `scheme` means "no custom scheme" — only the web
  * prefix is stripped (the neutral frame default).
+ *
+ * @experimental
  */
 export function stripDeepLinkPrefix(url: string, scheme = ''): string {
   let path = url
@@ -44,6 +50,8 @@ export function stripDeepLinkPrefix(url: string, scheme = ''): string {
  * the OS hands us whatever the link said — so an undecodable segment is treated
  * as a non-match rather than allowed to abort `useDeepLinks.resolve`'s walk over
  * every other registered pattern.
+ *
+ * @experimental
  */
 export function matchDeepLinkPattern(pattern: string, path: string): DeepLinkParams | null {
   const patternSegments = pattern.replace(/^\/+/, '').replace(/\/+$/, '').split('/')
@@ -75,6 +83,8 @@ export function matchDeepLinkPattern(pattern: string, path: string): DeepLinkPar
  * the matching param, URI-encoded. A token with no matching param is left
  * as-is (an authoring bug in the decl, not something to throw over at
  * runtime).
+ *
+ * @experimental
  */
 export function fillDeepLinkTemplate(to: string, params: DeepLinkParams): string {
   return to.replace(/:([a-zA-Z0-9_]+)/g, (match, name: string) => {

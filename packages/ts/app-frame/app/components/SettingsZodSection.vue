@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // Declarative/zod-mode settings section body: wires useSettingsSection's
 // load/save lifecycle through DsDataState (error branch + retry) and renders
 // the model through zodToFields + ShellConfigNoteForm.

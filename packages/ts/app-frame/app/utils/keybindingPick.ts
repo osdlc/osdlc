@@ -1,12 +1,20 @@
 import { parseWhen, type ContextValue } from './when'
 
-/** The slice of a resolved command (`WindowCommand`) the pick reads. */
+/**
+ * The slice of a resolved command (`WindowCommand`) the pick reads.
+ *
+ * @experimental
+ */
 export interface BoundCommand {
   keybinding?: string
   when?: string
 }
 
-/** What a key press is judged against. */
+/**
+ * What a key press is judged against.
+ *
+ * @experimental
+ */
 export interface PressContext {
   /** The press started in a text control. */
   editable: boolean
@@ -26,6 +34,8 @@ export interface PressContext {
  *   did not handle.
  * - A command whose `when` holds beats one with no `when`; among equals the
  *   later registration wins.
+ *
+ * @experimental
  */
 export function pickBinding<C extends BoundCommand>(
   candidates: readonly C[],
@@ -49,7 +59,11 @@ export function pickBinding<C extends BoundCommand>(
   return fallback
 }
 
-/** One spelling per chord, so `shift+mod+k` and `mod+shift+k` compare equal. */
+/**
+ * One spelling per chord, so `shift+mod+k` and `mod+shift+k` compare equal.
+ *
+ * @experimental
+ */
 export function chordIdentity(chord: string): string {
   const p = parseChord(chord)
   return `${p.mod ? 'mod+' : ''}${p.ctrl ? 'ctrl+' : ''}${p.shift ? 'shift+' : ''}${p.alt ? 'alt+' : ''}${p.key}`

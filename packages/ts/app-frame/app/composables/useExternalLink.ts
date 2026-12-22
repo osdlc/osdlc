@@ -15,6 +15,9 @@ import { isDesktopRuntime } from '../utils/runtime'
 /** Schemes a link may carry. Anything else is refused before it is opened. */
 const SAFE = /^https?:\/\//i
 
+/**
+ * @experimental
+ */
 export interface ExternalLinkDeps {
   isTauri: boolean
   /** The opener plugin's `openUrl`. */
@@ -27,6 +30,8 @@ export interface ExternalLinkDeps {
  * `false` means nothing opened: a refused scheme, a blocked popup, or a
  * denied opener. Warns to the console with the URL on that path, so a call
  * site that discards the returned promise still surfaces the failure.
+ *
+ * @experimental
  */
 export async function openExternalWithDeps(url: string, deps: ExternalLinkDeps): Promise<boolean> {
   const opened = await tryOpen(url, deps)
@@ -49,6 +54,8 @@ async function tryOpen(url: string, deps: ExternalLinkDeps): Promise<boolean> {
  * Open an http(s) `url` in the system browser. Resolves `false` when nothing
  * opened. Pair it with a real `href` so the link can still be copied:
  * `<a :href="url" target="_blank" rel="noopener" @click.prevent="openExternal(url)">`.
+ *
+ * @experimental
  */
 export function openExternal(url: string): Promise<boolean> {
   return openExternalWithDeps(url, {

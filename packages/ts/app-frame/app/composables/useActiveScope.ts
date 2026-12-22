@@ -17,7 +17,11 @@
 import { computed, reactive, type ComputedRef } from 'vue'
 import type { ScopeItem } from './useScopeSelection'
 
-/** Returns the items currently in scope, in the host's own order. */
+/**
+ * Returns the items currently in scope, in the host's own order.
+ *
+ * @experimental
+ */
 export type ActiveScopeProvider = () => readonly ScopeItem[]
 
 /**
@@ -28,6 +32,8 @@ export type ActiveScopeProvider = () => readonly ScopeItem[]
  * actually reaches, which need not be in that roster at all. Chrome that has to
  * say which item a view is really showing needs both, and cannot derive either
  * from the other.
+ *
+ * @experimental
  */
 export type ScopeFallbackItemProvider = () => ScopeItem | null
 
@@ -39,6 +45,8 @@ const state = reactive<{
 /**
  * Register (or clear, with `null`) the host's active-scope provider. Returns
  * the unregister function, matching `registerPathSegments`.
+ *
+ * @experimental
  */
 export function registerActiveScope(provider: ActiveScopeProvider | null): () => void {
   state.provider = provider
@@ -47,7 +55,11 @@ export function registerActiveScope(provider: ActiveScopeProvider | null): () =>
   }
 }
 
-/** The items currently in scope. Empty when no host registered a provider. */
+/**
+ * The items currently in scope. Empty when no host registered a provider.
+ *
+ * @experimental
+ */
 export function useActiveScope(): ComputedRef<readonly ScopeItem[]> {
   return computed(() => state.provider?.() ?? [])
 }
@@ -55,6 +67,8 @@ export function useActiveScope(): ComputedRef<readonly ScopeItem[]> {
 /**
  * Register (or clear, with `null`) the host's fallback-item provider. Returns
  * the unregister function, matching {@link registerActiveScope}.
+ *
+ * @experimental
  */
 export function registerScopeFallbackItem(provider: ScopeFallbackItemProvider | null): () => void {
   state.fallbackItem = provider
@@ -70,6 +84,8 @@ export function registerScopeFallbackItem(provider: ScopeFallbackItemProvider | 
  * registers nothing gets chrome that names no item. Adopting the provider
  * upgrades that chrome from "one item, and not one of the N in scope" to naming
  * the item — it is never a prerequisite.
+ *
+ * @experimental
  */
 export function useScopeFallbackItem(): ComputedRef<ScopeItem | null> {
   return computed(() => state.fallbackItem?.() ?? null)

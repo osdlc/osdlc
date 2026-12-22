@@ -35,7 +35,11 @@ import {
 } from './useContributions'
 import type { ViewScopeQuery } from './useViewScopeItem'
 
-/** The query key a sub-function selection is mirrored into. */
+/**
+ * The query key a sub-function selection is mirrored into.
+ *
+ * @experimental
+ */
 export const SUB_FUNCTION_QUERY = 'fn'
 
 /**
@@ -50,6 +54,8 @@ export const SUB_FUNCTION_QUERY = 'fn'
  * A pure read of the route, so a destination built from it carries values the
  * route already had and cannot invent a different one. An array-valued key
  * keeps its first entry; a valueless one (`?flag`) keeps its presence.
+ *
+ * @experimental
  */
 export function carriedModuleQuery(route: { query: ViewScopeQuery }): Record<string, string> {
   const out: Record<string, string> = {}
@@ -62,6 +68,9 @@ export function carriedModuleQuery(route: { query: ViewScopeQuery }): Record<str
   return out
 }
 
+/**
+ * @experimental
+ */
 export interface ActiveSubFunction {
   /** The module owning the current route, if any. */
   module: ModuleManifest | undefined
@@ -79,6 +88,8 @@ export interface ActiveSubFunction {
  * Resolves the module from the route through the frame's existing
  * `activeModuleId`, so a module that declared an explicit `baseRoute` works
  * without this file knowing about it.
+ *
+ * @experimental
  */
 export function useActiveSubFunction(): ComputedRef<ActiveSubFunction> {
   const route = useRoute()
@@ -104,6 +115,8 @@ export function useActiveSubFunction(): ComputedRef<ActiveSubFunction> {
  *
  * `replace`, not `push`: tab switching inside one experience is not a
  * navigation a user expects the back button to unwind one step at a time.
+ *
+ * @experimental
  */
 export function useSubFunctionNavigation() {
   const route = useRoute()

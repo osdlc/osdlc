@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The ◫ layout control — the mock's `.layoutctl` + `.lfly`.
  *

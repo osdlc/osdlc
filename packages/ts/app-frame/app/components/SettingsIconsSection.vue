@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * Settings ▸ Icons — the mock's `setSec === 'icons'` pane (`m7`–`m9`).
  *

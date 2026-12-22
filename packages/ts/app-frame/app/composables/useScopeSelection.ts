@@ -32,6 +32,8 @@ import { computed, ref, toValue, type ComputedRef, type MaybeRefOrGetter, type R
  * chroma and lightness stops belong to the theme, so an item contributes
  * exactly one number and inherits the ramp. Omit it and the item inherits
  * whatever hue is in scope on its ancestor.
+ *
+ * @experimental
  */
 export interface ScopeItem {
   id: string
@@ -41,7 +43,11 @@ export interface ScopeItem {
   available?: boolean
 }
 
-/** Availability with the default applied. Absent `available` means available. */
+/**
+ * Availability with the default applied. Absent `available` means available.
+ *
+ * @experimental
+ */
 export function isScopeItemAvailable(item: ScopeItem): boolean {
   return item.available !== false
 }
@@ -52,6 +58,8 @@ export function isScopeItemAvailable(item: ScopeItem): boolean {
  * `allowEmpty: false` (the default, and the mock's behaviour) refuses the last
  * removal rather than dropping to an empty scope — a shell whose scope can go
  * empty has to grow an "everything is filtered out" state everywhere downstream.
+ *
+ * @experimental
  */
 export function nextScope(
   current: readonly string[],
@@ -63,6 +71,9 @@ export function nextScope(
   return current.filter((entry) => entry !== id)
 }
 
+/**
+ * @experimental
+ */
 export interface ScopeSelectionOptions {
   /** The item roster. Only read to compute `effectiveScope`'s availability filter. */
   items?: MaybeRefOrGetter<readonly ScopeItem[]>
@@ -71,6 +82,9 @@ export interface ScopeSelectionOptions {
   allowEmpty?: boolean
 }
 
+/**
+ * @experimental
+ */
 export interface ScopeSelection {
   scope: Ref<string[]>
   focused: Ref<string | null>
@@ -84,6 +98,9 @@ export interface ScopeSelection {
   effectiveScope: ComputedRef<string[]>
 }
 
+/**
+ * @experimental
+ */
 export function useScopeSelection(options: ScopeSelectionOptions = {}): ScopeSelection {
   const scope = ref<string[]>([...(options.scope ?? [])])
   const focused = ref<string | null>(options.focused ?? null)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The product's identity at the title bar's leading edge, for a one-experience
  * product (`profile.preset: 'single-experience'`): an optional mark and the

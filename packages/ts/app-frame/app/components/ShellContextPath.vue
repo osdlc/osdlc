@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The context path — the titlebar's breadcrumb, rendered from whatever the
  * path-segment registry composed (`useContextPath`).

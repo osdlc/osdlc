@@ -18,12 +18,23 @@ import { computed, reactive, shallowRef, watch, type ComputedRef } from 'vue'
 
 import { activeModuleId, useExtensionPoint, type ExtensionContribution } from './useContributions'
 
-/** The extension point a module contributes its capture surface into. */
+/**
+ * The extension point a module contributes its capture surface into.
+ *
+ * @experimental
+ */
 export const CAPTURE_EXTENSION_POINT = 'shell:capture'
 
-/** Which half of the surface is on screen. */
+/**
+ * Which half of the surface is on screen.
+ *
+ * @experimental
+ */
 export type CaptureMode = 'capture' | 'commands'
 
+/**
+ * @experimental
+ */
 export interface CaptureState {
   /** The surface is on screen, in `mode`. */
   open: boolean
@@ -52,6 +63,9 @@ const state = reactive<CaptureState>({
   query: null,
 })
 
+/**
+ * @experimental
+ */
 export interface CaptureOpenOptions {
   /** Starting text for the bar. */
   text?: string
@@ -66,6 +80,8 @@ export interface CaptureOpenOptions {
  * lowest `order` first. Only the owning module's contributions count: capture
  * is about what the person is looking at, so a module contributing a surface
  * cannot answer for a route that is not its own.
+ *
+ * @experimental
  */
 export function captureProvidersFor(path: string): ExtensionContribution[] {
   const owner = activeModuleId(path)
@@ -73,7 +89,11 @@ export function captureProvidersFor(path: string): ExtensionContribution[] {
   return useExtensionPoint(CAPTURE_EXTENSION_POINT).value.filter((c) => c.from === owner)
 }
 
-/** The mode `⌘K` opens on `path`: capture where that route's module offers it. */
+/**
+ * The mode `⌘K` opens on `path`: capture where that route's module offers it.
+ *
+ * @experimental
+ */
 export function arbitrateMode(path: string): CaptureMode {
   return captureProvidersFor(path).length > 0 ? 'capture' : 'commands'
 }
@@ -83,6 +103,8 @@ export function arbitrateMode(path: string): CaptureMode {
  * route. The first contribution by order wins — a surface is one field and one
  * proposal, so a second contribution from the same module is a mistake the
  * frame resolves rather than stacks.
+ *
+ * @experimental
  */
 export function useCaptureProvider(): ComputedRef<ExtensionContribution | undefined> {
   const route = useRoute()
@@ -207,7 +229,11 @@ function setText(value: string): void {
 
 // ── The `shell:capture` contract (docs/shell-capture.md) ──
 
-/** What a provider tells the bar to show about itself, as the `status` event. */
+/**
+ * What a provider tells the bar to show about itself, as the `status` event.
+ *
+ * @experimental
+ */
 export interface CaptureStatus {
   /** A request is in flight: the bar shows a spinner instead of the readout. */
   busy?: boolean
@@ -215,7 +241,11 @@ export interface CaptureStatus {
   confidence?: number | null
 }
 
-/** What a provider emits when it has committed, as the `commit` event. */
+/**
+ * What a provider emits when it has committed, as the `commit` event.
+ *
+ * @experimental
+ */
 export interface CaptureCommit {
   /** Keep the surface open with the bar cleared, for a run of entries (⌘⏎). */
   stay?: boolean
@@ -227,6 +257,8 @@ export interface CaptureCommit {
  * What a provider exposes (`defineExpose`) for the bar's keys to reach. Every
  * member is optional: the shell calls what is there and does nothing for what
  * is not, so a provider with no fields and no alternatives is still valid.
+ *
+ * @experimental
  */
 export interface CaptureProviderExpose {
   /** ⏎ (`stay: false`) and ⌘⏎ (`stay: true`). */
@@ -242,6 +274,8 @@ export interface CaptureProviderExpose {
  *
  * `open({ text })` is the seam a page uses to start a capture with something
  * already typed — the catalog's "Log this".
+ *
+ * @experimental
  */
 export function useCapture() {
   return {
@@ -262,6 +296,8 @@ export function useCapture() {
  * Take a value as the ⌘K surface opens, before the surface moves focus.
  * `current()` is what was taken while the surface is open, `null` once it
  * closes. It is reactive, so a computed over it follows the surface.
+ *
+ * @experimental
  */
 export function trackSurfaceOpen<T>(take: () => T): {
   current: () => T | null
@@ -278,7 +314,11 @@ export function trackSurfaceOpen<T>(take: () => T): {
   return { current: () => (state.open ? held.value : null), stop }
 }
 
-/** Test-only: put the surface back to its boot state between suites. */
+/**
+ * Test-only: put the surface back to its boot state between suites.
+ *
+ * @experimental
+ */
 export function resetCapture(): void {
   close()
 }

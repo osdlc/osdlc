@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // Renders whatever other experiences contributed into a named extension
 // point. In the composite product the outlet fills up; in a standalone
 // product it may render nothing — same code, both shapes.

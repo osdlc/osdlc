@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The info button: opens the manual, optionally at a named page.
  *

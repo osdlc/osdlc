@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // Layout-side of the pane registry. Rendered by the layout inside a pane
 // region; displays whatever content a descendant page registered for `region`,
 // or nothing when the region is empty. The registered function is rendered as a

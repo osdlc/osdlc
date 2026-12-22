@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The frame's binding of `@osdlc/node-tree-vue`'s pane: the package component
  * with the frame's icon system (`UIcon`) plugged into its `iconComponent`

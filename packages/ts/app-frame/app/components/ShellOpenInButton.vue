@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * An icon button that opens an "Open in" menu for one address: a path inside
  * a scope item. Renders nothing when the host registered no provider

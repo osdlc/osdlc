@@ -80,9 +80,14 @@ import { parseWhen } from '../utils/when'
  *   OS-decorated window instead of moving the workbench, and that window has
  *   no stage, no panes and none of the workbench's verbs. `item` carries the
  *   surface's id, exactly as it carries the scope item's for `focused`.
+ *
+ * @experimental
  */
 export type ShellWindowMode = 'workbench' | 'focused' | 'surface'
 
+/**
+ * @experimental
+ */
 export interface ShellWindowContext {
   /** Stable per-window id. Also the Tauri window label. */
   id: string
@@ -95,13 +100,21 @@ export interface ShellWindowContext {
   item?: string
 }
 
-/** Query keys carrying the window's identity. Public: a host builds URLs with them. */
+/**
+ * Query keys carrying the window's identity. Public: a host builds URLs with them.
+ *
+ * @experimental
+ */
 export const SHELL_WINDOW_QUERY = {
   mode: 'win',
   item: 'item',
 } as const
 
-/** The workbench window's id — Tauri's own default label for the first window. */
+/**
+ * The workbench window's id — Tauri's own default label for the first window.
+ *
+ * @experimental
+ */
 export const MAIN_SHELL_WINDOW_ID = 'main'
 
 /**
@@ -119,6 +132,8 @@ const labelSafe = (item: string) => item.replace(/[^a-zA-Z0-9\-/:_]/g, '_')
  * second call finds the first window instead of stacking a duplicate. That is
  * what makes a settings window single-instance, and it is the SAME mechanism
  * that makes a focused window single-instance — one derivation, two modes.
+ *
+ * @experimental
  */
 export function shellWindowId(mode: ShellWindowMode, item?: string): string {
   if (mode === 'workbench' || !item) return MAIN_SHELL_WINDOW_ID
@@ -139,6 +154,8 @@ export function shellWindowId(mode: ShellWindowMode, item?: string): string {
  * `extra` rides along so a deep link's own query survives the trip into a new
  * window — `/settings?section=effects` opening a settings window must land on
  * Effects, not on whatever was open last.
+ *
+ * @experimental
  */
 export function shellWindowUrl(
   mode: ShellWindowMode,
@@ -162,6 +179,8 @@ export function shellWindowUrl(
  * too: a window that cannot say WHICH thing it is is not one of those windows,
  * and degrading to the full shell is strictly better than rendering a shell
  * with an empty identity.
+ *
+ * @experimental
  */
 export function parseShellWindowContext(search: string): ShellWindowContext {
   const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
@@ -181,6 +200,8 @@ export function parseShellWindowContext(search: string): ShellWindowContext {
  * is open (a client-side navigation may drop the query before the global
  * middleware stamps it back, which must NOT turn a focused window back into a
  * workbench).
+ *
+ * @experimental
  */
 export function useShellWindow() {
   return useState<ShellWindowContext>('shell.window', () =>
@@ -190,7 +211,11 @@ export function useShellWindow() {
   )
 }
 
-/** True in a window that IS one detached surface — the settings window. */
+/**
+ * True in a window that IS one detached surface — the settings window.
+ *
+ * @experimental
+ */
 export function useIsSurfaceWindow(): ComputedRef<boolean> {
   const ctx = useShellWindow()
   return computed(() => ctx.value.mode === 'surface')
@@ -214,6 +239,8 @@ const windowCommands = reactive<Record<string, CommandContribution[]>>({})
  * Returns its disposer, so a page (or a window that is closing) can take back
  * what it added — the same shape `registerCapability` and `registerPathSegments`
  * return, for the same reason.
+ *
+ * @experimental
  */
 export function registerWindowCommand(windowId: string, command: CommandContribution): () => void {
   if (command.when !== undefined) parseWhen(command.when)
@@ -244,6 +271,8 @@ export function registerWindowCommand(windowId: string, command: CommandContribu
  * resolve from mount to unmount, so a shortcut that needs a component's own
  * state is a command (palette, chord hint, one dispatcher) and not a `window`
  * listener. Scope a chord to the component's state with `when` over context keys.
+ *
+ * @experimental
  */
 export function useComponentCommands(commands: readonly CommandContribution[]): void {
   const windowId = useShellWindow().value.id
@@ -257,7 +286,11 @@ export function useComponentCommands(commands: readonly CommandContribution[]): 
   })
 }
 
-/** Commands registered against one window id, as data. */
+/**
+ * Commands registered against one window id, as data.
+ *
+ * @experimental
+ */
 export function windowScopedCommands(windowId: string): readonly CommandContribution[] {
   return windowCommands[windowId] ?? []
 }
@@ -268,6 +301,8 @@ export function windowScopedCommands(windowId: string): readonly CommandContribu
  * Absence is "every mode", so an existing registration that says nothing keeps
  * behaving exactly as it did — the same defaults-by-absence rule the scope
  * claim, the sub-function strip and the pane indicators all follow.
+ *
+ * @experimental
  */
 export function commandVisibleInWindow(
   command: CommandContribution,
@@ -276,7 +311,11 @@ export function commandVisibleInWindow(
   return command.windows === undefined || command.windows.includes(mode)
 }
 
-/** A command with its chord resolved for `env`. A plain-string binding passes through as is. */
+/**
+ * A command with its chord resolved for `env`. A plain-string binding passes through as is.
+ *
+ * @experimental
+ */
 export function resolveCommandKeybinding(
   command: CommandContribution,
   env: KeybindingEnv,
@@ -293,6 +332,8 @@ export function resolveCommandKeybinding(
  * window's own, all filtered to what the viewer is permitted, each with its
  * chord resolved for `env`. Pure over its inputs, so the two-windows-in-one-realm
  * case is a unit test rather than a manual exercise.
+ *
+ * @experimental
  */
 export function resolveWindowCommands(
   global: readonly CommandContribution[],
@@ -313,6 +354,8 @@ export function resolveWindowCommands(
  * prevent: it would put a workbench-only verb on a focused window's ⌘K, and a
  * focused window's own verb on the workbench's. It is also the one place a chord is
  * resolved for this runtime and OS, so every surface reads the same string.
+ *
+ * @experimental
  */
 export function useWindowCommands(): ComputedRef<WindowCommand[]> {
   const platform = useContributions()
@@ -323,7 +366,11 @@ export function useWindowCommands(): ComputedRef<WindowCommand[]> {
   )
 }
 
-/** Empty every window-local registry. Test-only. */
+/**
+ * Empty every window-local registry. Test-only.
+ *
+ * @experimental
+ */
 export function resetWindowCommands(): void {
   for (const id of Object.keys(windowCommands)) delete windowCommands[id]
 }
@@ -336,12 +383,20 @@ export function resetWindowCommands(): void {
 // lifetime, so reading it once outside the computed is not a reactivity bug —
 // nothing can change it short of opening a different window.
 
-/** Nav rows that exist in THIS window. The sidebar's and the palette's source. */
+/**
+ * Nav rows that exist in THIS window. The sidebar's and the palette's source.
+ *
+ * @experimental
+ */
 export function useWindowNav() {
   return useNav(useShellWindow().value.mode)
 }
 
-/** Owned nav rows that exist in THIS window. The experience strip's source. */
+/**
+ * Owned nav rows that exist in THIS window. The experience strip's source.
+ *
+ * @experimental
+ */
 export function useWindowOwnedNav() {
   return useOwnedNav(useShellWindow().value.mode)
 }
@@ -353,6 +408,8 @@ export function useWindowOwnedNav() {
  * which is what is REGISTERED. In a focused window the two differ by exactly
  * the modules the window does not have, so a count of the registry would
  * disagree with the strip beside it.
+ *
+ * @experimental
  */
 export function useWindowModules() {
   const platform = useContributions()
@@ -366,9 +423,16 @@ export function useWindowModules() {
 
 // ── Opening a window ──
 
-/** What {@link openShellWindow} did. */
+/**
+ * What {@link openShellWindow} did.
+ *
+ * @experimental
+ */
 export type OpenShellWindowResult = 'created' | 'focused' | 'failed'
 
+/**
+ * @experimental
+ */
 export interface OpenShellWindowOptions {
   /** Window id / Tauri label. Reused: opening the same id twice focuses it. */
   id: string
@@ -386,6 +450,8 @@ const browserWindows = new Map<string, Window>()
 /**
  * Close a window {@link openShellWindow} opened: the webview on desktop, the
  * `window.open` handle in a browser. A window that is already gone is not an error.
+ *
+ * @experimental
  */
 export async function closeShellWindow(id: string): Promise<void> {
   if (typeof window === 'undefined') return
@@ -418,6 +484,8 @@ export async function closeShellWindow(id: string): Promise<void> {
  *     duplicate, which is what makes the affordance drivable in Playwright: the
  *     new page arrives on the context as a real second page running the same
  *     bundle, so palette isolation is asserted across two live windows.
+ *
+ * @experimental
  */
 export async function openShellWindow(
   options: OpenShellWindowOptions,
@@ -475,6 +543,8 @@ export async function openShellWindow(
  * taskbar entry. A focused window titled with its item's name is therefore
  * findable without the app being in front. Outside Tauri only `document.title`
  * is set, since that is the only title there is.
+ *
+ * @experimental
  */
 export async function setShellWindowTitle(title: string): Promise<void> {
   if (typeof window === 'undefined') return

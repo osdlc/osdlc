@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * How many experiences THIS window has — the status bar's leading readout.
  *

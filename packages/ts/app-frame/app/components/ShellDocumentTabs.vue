@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The document-tab row — `m6-subfunctions.html`'s `.etabs` carrying open files.
  *

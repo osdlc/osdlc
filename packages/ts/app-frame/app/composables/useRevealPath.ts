@@ -14,19 +14,29 @@
 
 import { isDesktopRuntime } from '../utils/runtime'
 
+/**
+ * @experimental
+ */
 export interface RevealPathDeps {
   isTauri: boolean
   /** The opener plugin's `revealItemInDir`. */
   reveal: (path: string) => Promise<void>
 }
 
+/**
+ * @experimental
+ */
 export interface OpenFolderDeps {
   isTauri: boolean
   /** The opener plugin's `openPath`. */
   open: (path: string) => Promise<void>
 }
 
-/** `false` means nothing was shown: no host, an empty path, or a refused call. */
+/**
+ * `false` means nothing was shown: no host, an empty path, or a refused call.
+ *
+ * @experimental
+ */
 export async function revealPathWithDeps(path: string, deps: RevealPathDeps): Promise<boolean> {
   if (!deps.isTauri || path === '') return false
   try {
@@ -37,7 +47,11 @@ export async function revealPathWithDeps(path: string, deps: RevealPathDeps): Pr
   }
 }
 
-/** `false` means nothing was opened: no host, an empty path, or a refused call. */
+/**
+ * `false` means nothing was opened: no host, an empty path, or a refused call.
+ *
+ * @experimental
+ */
 export async function openFolderWithDeps(path: string, deps: OpenFolderDeps): Promise<boolean> {
   if (!deps.isTauri || path === '') return false
   try {
@@ -48,12 +62,20 @@ export async function openFolderWithDeps(path: string, deps: OpenFolderDeps): Pr
   }
 }
 
-/** Whether a desktop host is present; the product must still grant opener permission. */
+/**
+ * Whether a desktop host is present; the product must still grant opener permission.
+ *
+ * @experimental
+ */
 export function revealAvailable(): boolean {
   return isDesktopRuntime()
 }
 
-/** Show the absolute `path` selected in the file manager. */
+/**
+ * Show the absolute `path` selected in the file manager.
+ *
+ * @experimental
+ */
 export function revealPath(path: string): Promise<boolean> {
   return revealPathWithDeps(path, {
     isTauri: isDesktopRuntime(),
@@ -64,7 +86,11 @@ export function revealPath(path: string): Promise<boolean> {
   })
 }
 
-/** Open the absolute folder `path` in the file manager, showing its contents. */
+/**
+ * Open the absolute folder `path` in the file manager, showing its contents.
+ *
+ * @experimental
+ */
 export function openFolder(path: string): Promise<boolean> {
   return openFolderWithDeps(path, {
     isTauri: isDesktopRuntime(),

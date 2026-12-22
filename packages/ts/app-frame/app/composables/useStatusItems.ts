@@ -11,9 +11,16 @@ import { computed, reactive, type ComputedRef, type Ref } from 'vue'
  * reads are torn down with it.
  */
 
-/** How the health pill reads: dot colour and wording follow it. */
+/**
+ * How the health pill reads: dot colour and wording follow it.
+ *
+ * @experimental
+ */
 export type ShellStatusLevel = 'ok' | 'busy' | 'warn' | 'error' | 'idle'
 
+/**
+ * @experimental
+ */
 export interface ShellStatusItem {
   level: ShellStatusLevel
   /**
@@ -31,6 +38,9 @@ export interface ShellStatusItem {
 
 type Live<T> = Ref<T> | ComputedRef<T>
 
+/**
+ * @experimental
+ */
 export interface StatusItemDecl {
   id: string
   /** Higher wins when several contribute; the title bar shows one. */
@@ -39,6 +49,9 @@ export interface StatusItemDecl {
   useStatus: () => Live<ShellStatusItem>
 }
 
+/**
+ * @experimental
+ */
 export interface ShellActivityItem {
   /** Jobs running now. 0 is idle. */
   running: number
@@ -48,6 +61,9 @@ export interface ShellActivityItem {
   problem?: boolean
 }
 
+/**
+ * @experimental
+ */
 export interface ActivityItemDecl {
   id: string
   useActivity: () => Live<ShellActivityItem>
@@ -73,15 +89,25 @@ function register<T extends { id: string }>(list: T[], decl: T, what: string): (
   }
 }
 
+/**
+ * @experimental
+ */
 export function registerStatusItem(decl: StatusItemDecl): () => void {
   return register(state.status, decl, 'status')
 }
 
+/**
+ * @experimental
+ */
 export function registerActivityItem(decl: ActivityItemDecl): () => void {
   return register(state.activity, decl, 'activity')
 }
 
-/** The winning health declaration (highest priority, first registered on a tie), or null. */
+/**
+ * The winning health declaration (highest priority, first registered on a tie), or null.
+ *
+ * @experimental
+ */
 export function useStatusDecl(): ComputedRef<StatusItemDecl | null> {
   return computed(() => {
     let best: StatusItemDecl | null = null
@@ -90,7 +116,11 @@ export function useStatusDecl(): ComputedRef<StatusItemDecl | null> {
   })
 }
 
-/** The first registered activity declaration, or null. */
+/**
+ * The first registered activity declaration, or null.
+ *
+ * @experimental
+ */
 export function useActivityDecl(): ComputedRef<ActivityItemDecl | null> {
   return computed(() => state.activity[0] ?? null)
 }

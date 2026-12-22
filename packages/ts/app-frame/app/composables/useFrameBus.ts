@@ -28,12 +28,23 @@ import { MAIN_SHELL_WINDOW_ID } from './useShellWindow'
  * same-origin but is not trusted to be well formed.
  */
 
-/** The Tauri event name. */
+/**
+ * The Tauri event name.
+ *
+ * @experimental
+ */
 export const FRAME_BUS_EVENT = 'frame-bus'
 
-/** The BroadcastChannel name. */
+/**
+ * The BroadcastChannel name.
+ *
+ * @experimental
+ */
 export const FRAME_BUS_CHANNEL = 'osdlc.frame-bus'
 
+/**
+ * @experimental
+ */
 export interface FrameBus {
   readonly transport: FrameBusTransport
   send(message: FrameMessage): void
@@ -43,12 +54,19 @@ export interface FrameBus {
   close(): void
 }
 
-/** The slice of `@tauri-apps/api` the bus uses, injectable so a test needs no desktop. */
+/**
+ * The slice of `@tauri-apps/api` the bus uses, injectable so a test needs no desktop.
+ *
+ * @experimental
+ */
 export interface TauriEventApi {
   emitTo(target: string, event: string, payload: unknown): Promise<void>
   listen(event: string, handler: (event: { payload: unknown }) => void): Promise<() => void>
 }
 
+/**
+ * @experimental
+ */
 export interface FrameBusOptions {
   /** Defaults to {@link isDesktopRuntime}. */
   desktop?: boolean
@@ -72,6 +90,9 @@ async function importTauri(): Promise<TauriEventApi> {
   }
 }
 
+/**
+ * @experimental
+ */
 export function createFrameBus(options: FrameBusOptions = {}): FrameBus {
   const Channel =
     options.broadcastChannel === undefined

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // Layout-side of the pane SECTION registry, and the stacking analogue of
 // <PaneOutlet>: it renders every section registered for `region`, in order,
 // each with its own heading and its own collapse. Each registered function is

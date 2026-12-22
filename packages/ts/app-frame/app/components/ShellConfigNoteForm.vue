@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // Schema-driven config form: renders one @nuxt/ui field per FieldSpec (see
 // utils/zodFields.ts) and edits the record immutably via update:modelValue.
 // Presentational — persistence lives with the caller ('submit'). Styled by

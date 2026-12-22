@@ -13,7 +13,11 @@
 import { computed, reactive, type ComputedRef } from 'vue'
 import type { DocPageDecl } from './useContributions'
 
-/** A page plus the module it came from. What the registry stores. */
+/**
+ * A page plus the module it came from. What the registry stores.
+ *
+ * @experimental
+ */
 export interface RegisteredDoc extends DocPageDecl {
   /** Contributing module's id. Stamped at registration; never self-declared. */
   from: string
@@ -34,6 +38,8 @@ const state = reactive<DocsState>({ docs: [] })
  * `from` is a parameter rather than a field on the declaration for the reason
  * every other contribution stamps it: a module may only speak for itself, and
  * a declaration that could name its own origin could name someone else's.
+ *
+ * @experimental
  */
 export function registerDoc(from: string, fromTitle: string, page: DocPageDecl): () => void {
   if (state.docs.some((doc) => doc.from === from && doc.id === page.id)) {
@@ -48,7 +54,11 @@ export function registerDoc(from: string, fromTitle: string, page: DocPageDecl):
   }
 }
 
-/** Every registered page, in chapter then page order. */
+/**
+ * Every registered page, in chapter then page order.
+ *
+ * @experimental
+ */
 export function useDocs(): ComputedRef<readonly RegisteredDoc[]> {
   return computed(() => sortDocs(state.docs))
 }
@@ -60,6 +70,8 @@ export function useDocs(): ComputedRef<readonly RegisteredDoc[]> {
  * plugins in the reverse of a product's `extends` list, so the experience named
  * last registers first and leads the manual. A module that waits on `inject`
  * registers its pages once its keys are provided.
+ *
+ * @experimental
  */
 export function useDocChapters(): ComputedRef<readonly DocChapter[]> {
   return computed(() => {
@@ -76,14 +88,22 @@ export function useDocChapters(): ComputedRef<readonly DocChapter[]> {
   })
 }
 
-/** One module's pages. */
+/**
+ * One module's pages.
+ *
+ * @experimental
+ */
 export interface DocChapter {
   from: string
   title: string
   pages: RegisteredDoc[]
 }
 
-/** The page this address names, or undefined. */
+/**
+ * The page this address names, or undefined.
+ *
+ * @experimental
+ */
 export function findDoc(address: string | undefined): RegisteredDoc | undefined {
   if (!address) return undefined
   const [from, ...rest] = address.split('/')
@@ -97,17 +117,27 @@ export function findDoc(address: string | undefined): RegisteredDoc | undefined 
  * Module-qualified because ids are only unique within a module, and two
  * experiences both shipping `getting-started` is the expected case, not a
  * collision to design away.
+ *
+ * @experimental
  */
 export function docAddress(doc: Pick<RegisteredDoc, 'from' | 'id'>): string {
   return `${doc.from}/${doc.id}`
 }
 
-/** The first page of the first chapter — what `/help` opens with. */
+/**
+ * The first page of the first chapter — what `/help` opens with.
+ *
+ * @experimental
+ */
 export function firstDoc(): RegisteredDoc | undefined {
   return sortDocs(state.docs)[0]
 }
 
-/** Empty the registry. Test-only. */
+/**
+ * Empty the registry. Test-only.
+ *
+ * @experimental
+ */
 export function resetDocs(): void {
   state.docs.splice(0, state.docs.length)
 }

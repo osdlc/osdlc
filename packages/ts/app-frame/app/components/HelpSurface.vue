@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The manual — one implementation, mounted by both surface containers.
  *

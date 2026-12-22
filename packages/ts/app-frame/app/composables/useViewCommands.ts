@@ -36,14 +36,29 @@ import { useShellWindow } from './useShellWindow'
  * (`panelFocus.<id>`), else the showing tab of the bottom, left, then right region.
  */
 
-/** Context keys for `when` clauses. */
+/**
+ * Context keys for `when` clauses.
+ *
+ * @experimental
+ */
 export const VIEW_KEY_DETACHABLE = 'viewDetachable'
+/**
+ * @experimental
+ */
 export const VIEW_KEY_DETACHED = 'viewDetached'
 
-/** The context menu target type the region's tabs open. The subject is the panel id. */
+/**
+ * The context menu target type the region's tabs open. The subject is the panel id.
+ *
+ * @experimental
+ */
 export const PANEL_TAB_TARGET = 'panel-tab'
 
-/** Context keys, one per destination: the target panel exists and is not already there. */
+/**
+ * Context keys, one per destination: the target panel exists and is not already there.
+ *
+ * @experimental
+ */
 export const VIEW_KEY_MOVABLE: Record<PanelLocation, string> = {
   left: 'viewMovableToLeft',
   right: 'viewMovableToRight',
@@ -60,6 +75,9 @@ const MOVE_COMMANDS: Record<PanelLocation, { id: string; title: string; label: s
   },
 }
 
+/**
+ * @experimental
+ */
 export const VIEW_COMMAND_IDS = [
   'view.detach',
   'view.dock',
@@ -69,7 +87,11 @@ export const VIEW_COMMAND_IDS = [
 /** Region precedence when no panel has focus. */
 const TARGET_ORDER: readonly PanelLocation[] = ['bottom', 'left', 'right']
 
-/** The panel the palette's view commands act on, or undefined when no region shows one. */
+/**
+ * The panel the palette's view commands act on, or undefined when no region shows one.
+ *
+ * @experimental
+ */
 export function currentPanelTarget(): string | undefined {
   const keys = useContextKeys()
   const showing = TARGET_ORDER.flatMap((l) => {
@@ -95,7 +117,11 @@ async function moveAndReveal(panelId: string, location: PanelLocation): Promise<
 
 let registered = false
 
-/** Register the commands and the tab menu row once per session, like `usePanelCommands`. */
+/**
+ * Register the commands and the tab menu row once per session, like `usePanelCommands`.
+ *
+ * @experimental
+ */
 export function useViewCommands(): void {
   if (registered) return
   registered = true
@@ -158,6 +184,8 @@ export function useViewCommands(): void {
  * Keep `viewDetachable` and the `viewMovableTo*` keys true while the target
  * panel can leave the window or move to that region. Call it from the layout
  * that owns the regions, inside its scope.
+ *
+ * @experimental
  */
 export function useViewDetachKey(): void {
   const keys = useContextKeys()

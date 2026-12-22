@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The focus band — the whole focus stereotype in one component.
  *

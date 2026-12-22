@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * Settings ▸ Appearance — the mock's `setSec === 'theme'` pane (`m7`–`m9`).
  *

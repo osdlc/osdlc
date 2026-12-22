@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // Wraps a slot with a `contextmenu` listener that opens the shared
 // context-menu host for a given `type` + `subject`. `tag` makes this component
 // BE the element it wraps (e.g. `tag="li"` inside a `<ul>`) rather than adding

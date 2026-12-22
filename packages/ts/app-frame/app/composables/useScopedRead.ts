@@ -29,12 +29,19 @@ export {
   type UseScopedRead,
 } from '@osdlc/node-tree-vue'
 
-/** The frame's options: `transport` optional, defaulting to the injected one. */
+/**
+ * The frame's options: `transport` optional, defaulting to the injected one.
+ *
+ * @experimental
+ */
 export interface UseScopedReadOptions<T> {
   transport?: T
   immediate?: boolean
 }
 
+/**
+ * @experimental
+ */
 export function useScopedRead<Row, Item extends ScopeTarget = ScopeTarget, T = SettingsTransport>(
   command: ScopedCommand<Row, Item, T>,
   scope: MaybeRefOrGetter<readonly Item[]>,

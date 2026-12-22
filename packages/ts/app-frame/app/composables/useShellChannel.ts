@@ -55,7 +55,11 @@
 import { getCurrentScope, onScopeDispose, watch, type WatchStopHandle } from 'vue'
 import { isDesktopRuntime } from '../utils/runtime'
 
-/** One message on the wire. */
+/**
+ * One message on the wire.
+ *
+ * @experimental
+ */
 export interface ShellMessage {
   /** What changed. Subscribers match on this exactly. */
   topic: string
@@ -69,6 +73,8 @@ export interface ShellMessage {
  * The transport seam. A host implements this against whatever it has and
  * installs it with {@link setShellChannelBackend}; the bus only ever calls
  * `publish`/`subscribe`.
+ *
+ * @experimental
  */
 export interface ShellChannelBackend {
   publish(message: ShellMessage): void
@@ -78,12 +84,18 @@ export interface ShellChannelBackend {
   close?(): void
 }
 
-/** The Tauri event name and the `BroadcastChannel` name. One string, two backends. */
+/**
+ * The Tauri event name and the `BroadcastChannel` name. One string, two backends.
+ *
+ * @experimental
+ */
 export const SHELL_CHANNEL_NAME = 'shell-channel'
 
 /**
  * This realm's id — minted once per window, never persisted, never rendered.
  * Its only job is telling this realm's own messages apart from everyone else's.
+ *
+ * @experimental
  */
 export const shellRealmId: string = mintRealmId()
 
@@ -111,6 +123,8 @@ function mintRealmId(): string {
  * exists. A test that needs a second realm supplies its own backend and
  * delivers a message bearing a foreign origin; that is the only way to have two
  * realms, because a realm is exactly what a module singleton is one of.
+ *
+ * @experimental
  */
 export function createMemoryBackend(): ShellChannelBackend {
   const handlers = new Set<(message: ShellMessage) => void>()
@@ -128,7 +142,11 @@ export function createMemoryBackend(): ShellChannelBackend {
   }
 }
 
-/** Same-origin windows and tabs, natively. The browser backend. */
+/**
+ * Same-origin windows and tabs, natively. The browser backend.
+ *
+ * @experimental
+ */
 export function createBroadcastChannelBackend(name = SHELL_CHANNEL_NAME): ShellChannelBackend {
   const channel = new BroadcastChannel(name)
   const handlers = new Set<(message: ShellMessage) => void>()
@@ -167,6 +185,8 @@ export function createBroadcastChannelBackend(name = SHELL_CHANNEL_NAME): ShellC
  * in a browser) and therefore async, so the backend is returned ready and fills
  * in behind: publishes made before the listener attaches are queued and flushed
  * in order rather than dropped. Nothing upstream has to await a channel.
+ *
+ * @experimental
  */
 export function createTauriEventBackend(event = SHELL_CHANNEL_NAME): ShellChannelBackend {
   const handlers = new Set<(message: ShellMessage) => void>()
@@ -225,6 +245,8 @@ export function createTauriEventBackend(event = SHELL_CHANNEL_NAME): ShellChanne
  * The backend this runtime gets. Desktop first, because a desktop runtime also
  * HAS `BroadcastChannel` and picking it there would be silently inert: it would
  * construct, publish and deliver nothing, which is the worst of the three.
+ *
+ * @experimental
  */
 export function defaultShellChannelBackend(): ShellChannelBackend {
   if (isDesktopRuntime()) return createTauriEventBackend()
@@ -285,6 +307,8 @@ function receive(message: ShellMessage): void {
  * Existing topic subscriptions survive the swap — they are held here, not in
  * the backend — so a host installing its own channel late does not silently
  * unsubscribe everything registered before it.
+ *
+ * @experimental
  */
 export function setShellChannelBackend(next: ShellChannelBackend | null): void {
   detach?.()
@@ -294,7 +318,11 @@ export function setShellChannelBackend(next: ShellChannelBackend | null): void {
   if (backend) detach = backend.subscribe(receive)
 }
 
-/** The backend in use, resolving the default if none has been installed. */
+/**
+ * The backend in use, resolving the default if none has been installed.
+ *
+ * @experimental
+ */
 export function useShellChannel(): ShellChannelBackend {
   return activeBackend()
 }
@@ -338,6 +366,8 @@ function snapshot(value: unknown): unknown {
  * message when the backend, not the sender, owns the truth.
  *
  * Values must be JSON-serializable — see {@link snapshot}.
+ *
+ * @experimental
  */
 export function publishShell(topic: string, value?: unknown): void {
   activeBackend().publish({ topic, value: snapshot(value), origin: shellRealmId })
@@ -351,6 +381,8 @@ export function publishShell(topic: string, value?: unknown): void {
  * it runs twice. By the second call the topic's set may belong to a later
  * subscriber, so the empty-topic cleanup only fires while this subscription's
  * own set is still the registered one.
+ *
+ * @experimental
  */
 export function subscribeShell(topic: string, handler: TopicHandler): () => void {
   activeBackend()
@@ -374,6 +406,8 @@ export function subscribeShell(topic: string, handler: TopicHandler): () => void
  *
  * The declarative form of the bus, and the one nearly every caller wants: say
  * how to read it and how to apply it, and the two directions are wired for you.
+ *
+ * @experimental
  */
 export interface SharedShellState<T> {
   /** Topic id. Namespaced by convention — `shell.appearance`, `settings.<ns>`. */
@@ -390,6 +424,8 @@ export interface SharedShellState<T> {
  * Returns a disposer that stops both directions. Call it from a plugin (app
  * lifetime) or a scope that owns the state; a component that registers and
  * never disposes leaks a sync watcher for the life of the realm.
+ *
+ * @experimental
  */
 export function registerSharedState<T>(slice: SharedShellState<T>): () => void {
   let applying = false
@@ -434,6 +470,8 @@ export function registerSharedState<T>(slice: SharedShellState<T>): () => void {
 /**
  * Drop every subscription and backend. Test-only, mirroring `resetSurfaces` /
  * `resetWindowCommands`.
+ *
+ * @experimental
  */
 export function resetShellChannel(): void {
   topics.clear()

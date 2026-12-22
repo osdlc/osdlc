@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The context dock — `h-perspective-dock.html`'s right dock, rendered from
  * `k-capability-system.html`'s resolution.

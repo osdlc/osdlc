@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The Settings surface: a 170px nav of section rows beside a scrolling pane
  * holding one section (`m7`'s `.setbody` = `.setnav` + `.setpane`).

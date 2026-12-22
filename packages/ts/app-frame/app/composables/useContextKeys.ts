@@ -18,6 +18,9 @@ import type { ContextValue } from '../utils/when'
  */
 const keys = shallowReactive(new Map<string, ContextValue>())
 
+/**
+ * @experimental
+ */
 export interface ContextKeys {
   /** Set a key. `undefined` removes it. */
   set(key: string, value: ContextValue | undefined): void
@@ -35,11 +38,18 @@ const store: ContextKeys = {
   read: (key) => computed(() => keys.get(key)),
 }
 
+/**
+ * @experimental
+ */
 export function useContextKeys(): ContextKeys {
   return store
 }
 
-/** Drop every key. Test-only. */
+/**
+ * Drop every key. Test-only.
+ *
+ * @experimental
+ */
 export function resetContextKeys(): void {
   keys.clear()
 }

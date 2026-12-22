@@ -33,7 +33,11 @@ import { followFocusKey } from './useFocusedElement'
  * structurally satisfy {@link ModuleManifest}.
  */
 
-/** A sidebar/home navigation entry contributed by a module. */
+/**
+ * A sidebar/home navigation entry contributed by a module.
+ *
+ * @experimental
+ */
 export interface NavContribution {
   label: string
   /** Route path, e.g. `/apps/notes`. A module owns its base-route prefix. */
@@ -43,10 +47,18 @@ export interface NavContribution {
   order?: number
 }
 
-/** How a command was reached: its chord, a native menu row, or a palette pick. */
+/**
+ * How a command was reached: its chord, a native menu row, or a palette pick.
+ *
+ * @experimental
+ */
 export type CommandVia = 'keybinding' | 'menu' | 'palette'
 
-/** A command-palette entry. `run` is lazy — nothing loads until invoked. */
+/**
+ * A command-palette entry. `run` is lazy — nothing loads until invoked.
+ *
+ * @experimental
+ */
 export interface CommandContribution {
   id: string
   title: string
@@ -96,6 +108,8 @@ export interface CommandContribution {
  * A command as `useWindowCommands()` hands it out: its chord resolved for this
  * runtime and OS. `keybindingMap` keeps the declared map, so the shortcuts
  * panel can show the other runtime's chord.
+ *
+ * @experimental
  */
 export type WindowCommand = Omit<CommandContribution, 'keybinding'> & {
   keybinding?: string
@@ -105,6 +119,8 @@ export type WindowCommand = Omit<CommandContribution, 'keybinding'> & {
 /**
  * Does the viewer hold every permission in `requires`? Absent = yes. The one
  * rule every resolver filters through.
+ *
+ * @experimental
  */
 export function permitted(requires: readonly Permission[] | undefined): boolean {
   return requires === undefined || requires.every(can)
@@ -115,6 +131,8 @@ export function permitted(requires: readonly Permission[] | undefined): boolean 
  * Generic over the subject type the row is shown for; defaults to
  * `unknown` since the frame stays domain-free and doesn't know any
  * module's domain types.
+ *
+ * @experimental
  */
 export interface ContextMenuItemDecl<S = unknown> {
   id: string
@@ -129,7 +147,11 @@ export interface ContextMenuItemDecl<S = unknown> {
   run: (s: S) => void | Promise<void>
 }
 
-/** One row of a {@link ContextMenuGroupDecl}, as the host resolved it. */
+/**
+ * One row of a {@link ContextMenuGroupDecl}, as the host resolved it.
+ *
+ * @experimental
+ */
 export interface ContextMenuRow {
   /** Unique within its group; namespaced by the group's id in the menu. */
   id: string
@@ -152,6 +174,8 @@ export interface ContextMenuRow {
  * A `list` that rejects renders as {@link ContextMenuGroupDecl.emptyLabel},
  * the same as one that answers nothing: a menu has nothing useful to say
  * about the difference.
+ *
+ * @experimental
  */
 export interface ContextMenuGroupDecl<S = unknown> {
   /** Unique within the target type, conventionally `<module>.<name>`. */
@@ -174,6 +198,8 @@ export interface ContextMenuGroupDecl<S = unknown> {
  * A component contributed into a named extension point. The component is
  * opaque to the frame (in practice a Vue component, usually
  * `defineAsyncComponent(() => import('./Widget.vue'))` so it stays lazy).
+ *
+ * @experimental
  */
 export interface ExtensionContribution {
   /** Unique within the point, conventionally `<module>.<name>`. */
@@ -192,6 +218,8 @@ export interface ExtensionContribution {
  * frame mounts it once and keeps it mounted while another tab is showing, so a
  * panel keeps its state (a terminal keeps its scrollback). The panel's root
  * carries `data-panel-id`, which is what sets the `panelFocus.<id>` context key.
+ *
+ * @experimental
  */
 export interface PanelContribution {
   /** Unique across the frame, conventionally `<module>.<name>`. It names the `panelFocus.<id>` context key. */
@@ -256,7 +284,11 @@ export interface PanelContribution {
   ready?: (instanceKey: string) => Promise<void>
 }
 
-/** Declaration of an extension point a module opens to the others. */
+/**
+ * Declaration of an extension point a module opens to the others.
+ *
+ * @experimental
+ */
 export interface ExtensionPointDecl {
   id: string
   description?: string
@@ -271,6 +303,8 @@ export interface ExtensionPointDecl {
  * - **Declarative/zod mode**: `namespace` + `schema` describe a settings
  *   bundle persisted via the settings transport; `schema` is typed `unknown`
  *   because the frame stays framework-free (no zod import).
+ *
+ * @experimental
  */
 export interface SettingsSectionDecl {
   id: string
@@ -300,6 +334,8 @@ export interface SettingsSectionDecl {
 /**
  * One page of a module's manual, assembled into the help surface. The registry
  * that holds them lives in `useDocs.ts`.
+ *
+ * @experimental
  */
 export interface DocPageDecl {
   /**
@@ -335,6 +371,8 @@ export interface DocPageDecl {
  * A chord handled outside the keydown dispatcher (an editor keymap, a widget's
  * own keys), declared so the shortcuts panel can list it. It is not a command:
  * the palette and the dispatcher never see it. The registry is `useShortcuts.ts`.
+ *
+ * @experimental
  */
 export interface ShortcutDecl {
   /** Unique within the contributing module. */
@@ -352,6 +390,9 @@ export interface ShortcutDecl {
   when?: string
 }
 
+/**
+ * @experimental
+ */
 export interface DeepLinkDecl {
   pattern: string
   to: string
@@ -369,16 +410,24 @@ export interface DeepLinkDecl {
  * see `deriveScopeArity` in `useScopeCapability.ts` — and then narrowed by the
  * host's probe, under the rule `useScopeCapability.ts` rests on: reality
  * narrows a claim, a claim never widens reality.
+ *
+ * @experimental
  */
 export type ScopeArity = 'exactly-one' | 'one-tiled' | 'any'
 
-/** Narrowest first, which is what makes {@link narrowerArity} an index compare. */
+/**
+ * Narrowest first, which is what makes {@link narrowerArity} an index compare.
+ *
+ * @experimental
+ */
 export const SCOPE_ARITIES: readonly ScopeArity[] = ['exactly-one', 'one-tiled', 'any']
 
 /**
  * The narrower of two arities. Every place that narrows calls this, so
  * "reality narrows a claim, a claim never widens reality" cannot be spelled
  * two ways.
+ *
+ * @experimental
  */
 export function narrowerArity(a: ScopeArity, b: ScopeArity): ScopeArity {
   return SCOPE_ARITIES.indexOf(a) <= SCOPE_ARITIES.indexOf(b) ? a : b
@@ -401,6 +450,8 @@ export function narrowerArity(a: ScopeArity, b: ScopeArity): ScopeArity {
  *
  * The last two are silent for opposite reasons — one is off the axis, the
  * other owns it — so they stay two values and not one `unscoped`.
+ *
+ * @experimental
  */
 export type ScopeKind = 'scoped' | 'independent' | 'manages'
 
@@ -414,6 +465,8 @@ export type ScopeKind = 'scoped' | 'independent' | 'manages'
  * the probe whether that read can carry a scope, and compares the answer with
  * the module's claim. A declaration with no `reads` is unverifiable, and
  * reports itself as such rather than passing silently.
+ *
+ * @experimental
  */
 export interface ScopeDecl {
   /**
@@ -447,6 +500,8 @@ export interface ScopeDecl {
  * A module with no `subFunctions` is a single-view module and grows no tab
  * strip — the absence IS the declaration, matching every other
  * defaults-by-absence surface in the frame.
+ *
+ * @experimental
  */
 export interface SubFunctionDecl {
   /** Unique within the module; also the `?fn=` query value and the test hook. */
@@ -470,7 +525,11 @@ export interface SubFunctionDecl {
   scope?: ScopeDecl
 }
 
-/** An external prerequisite the host must provide (checked, not installed). */
+/**
+ * An external prerequisite the host must provide (checked, not installed).
+ *
+ * @experimental
+ */
 export interface RequirementDecl {
   id: string
   title: string
@@ -490,6 +549,8 @@ export interface RequirementDecl {
  * compatible or optional here, so host manifests (e.g. the host's
  * `ExperienceManifest`, which derives from this type) remain assignable to
  * it.
+ *
+ * @experimental
  */
 export interface ModuleManifest {
   /** Short unique id; also the default route/API prefix (`/apps/<id>`). */
@@ -603,10 +664,16 @@ export interface ModuleManifest {
  * `own` hides them while the module's route is active, so the module draws its
  * own navigation; the titlebar, aux column and status bar stay unless the
  * module's page claims them too (`claimShellChromeOverride`).
+ *
+ * @experimental
  */
 export type ModuleLayout = 'shell' | 'own'
 
-/** A module's layout, `shell` when it declares none. */
+/**
+ * A module's layout, `shell` when it declares none.
+ *
+ * @experimental
+ */
 export function moduleLayout(manifest: ModuleManifest | undefined): ModuleLayout {
   return manifest?.layout ?? 'shell'
 }
@@ -615,6 +682,8 @@ export function moduleLayout(manifest: ModuleManifest | undefined): ModuleLayout
  * Identity helper for module authors — gives completion + type checking.
  * Neutral (no host-domain validation); a host may keep its own stricter
  * `defineExperience`-style helper and still register through this frame.
+ *
+ * @experimental
  */
 export function defineModule(manifest: ModuleManifest): ModuleManifest {
   return manifest
@@ -622,12 +691,20 @@ export function defineModule(manifest: ModuleManifest): ModuleManifest {
 
 // ── Base-route / active-context resolver ──
 
-/** The default base route the frame assigns a module lacking an explicit one. */
+/**
+ * The default base route the frame assigns a module lacking an explicit one.
+ *
+ * @experimental
+ */
 export function defaultBaseRoute(id: string): string {
   return `/apps/${id}`
 }
 
-/** A module's effective base route: its explicit `baseRoute`, else `/apps/<id>`. */
+/**
+ * A module's effective base route: its explicit `baseRoute`, else `/apps/<id>`.
+ *
+ * @experimental
+ */
 export function moduleBaseRoute(manifest: ModuleManifest): string {
   return manifest.baseRoute ?? defaultBaseRoute(manifest.id)
 }
@@ -639,6 +716,8 @@ export function moduleBaseRoute(manifest: ModuleManifest): string {
  * parameter is phantom: it exists only so `ctx.use(key)` returns `T`. Identity
  * is the key object itself, not its name, so two keys with the same name never
  * collide. Services are not a security boundary.
+ *
+ * @experimental
  */
 export interface ServiceKey<T> {
   readonly name: string
@@ -646,7 +725,11 @@ export interface ServiceKey<T> {
   readonly __service?: T
 }
 
-/** Mint a service key. Keep the result in a module-level constant and share it. */
+/**
+ * Mint a service key. Keep the result in a module-level constant and share it.
+ *
+ * @experimental
+ */
 export function defineServiceKey<T>(name: string): ServiceKey<T> {
   return Object.freeze({ name })
 }
@@ -661,10 +744,16 @@ export function defineServiceKey<T>(name: string): ServiceKey<T> {
  * Manifest contributions (nav, commands, extensions) are declarative and land
  * when `LOADING` starts, before `setup` runs, so an async `setup` contributes
  * while still `LOADING`.
+ *
+ * @experimental
  */
 export type ModuleState = 'PENDING' | 'LOADING' | 'ACTIVE' | 'UNLOADING' | 'DISPOSED' | 'FAILED'
 
-/** One module's state as {@link useModuleStates} reports it. */
+/**
+ * One module's state as {@link useModuleStates} reports it.
+ *
+ * @experimental
+ */
 export interface ModuleStateInfo {
   id: string
   title: string
@@ -675,7 +764,11 @@ export interface ModuleStateInfo {
   waitingOn: string[]
 }
 
-/** What `registerModule` hands back. */
+/**
+ * What `registerModule` hands back.
+ *
+ * @experimental
+ */
 export interface ModuleHandle {
   readonly id: string
   /** The module's current state; `DISPOSED` once it is gone. */
@@ -684,7 +777,11 @@ export interface ModuleHandle {
   unregister(): void
 }
 
-/** A context key owned by a module; see {@link ModuleContext.registerContextKey}. */
+/**
+ * A context key owned by a module; see {@link ModuleContext.registerContextKey}.
+ *
+ * @experimental
+ */
 export interface ContextKeyHandle {
   set(value: ContextValue): void
   dispose(): void
@@ -695,6 +792,8 @@ export interface ContextKeyHandle {
  * unregistering (or restarting) it withdraws everything in reverse order. A call
  * after the module has unloaded throws: a late callback must not leak into a
  * module that is gone.
+ *
+ * @experimental
  */
 export interface ModuleContext {
   readonly id: string
@@ -791,7 +890,11 @@ function removeItem<T>(list: T[], item: T): void {
 /** Context keys a module owns, by key. A second owner is refused, so one module's dispose cannot delete another's key. */
 const contextKeyOwners = new Map<string, string>()
 
-/** The id of the module that owns a context key, if one does. */
+/**
+ * The id of the module that owns a context key, if one does.
+ *
+ * @experimental
+ */
 export function contextKeyOwner(key: string): string | undefined {
   return contextKeyOwners.get(key)
 }
@@ -1085,6 +1188,8 @@ function handleFor(id: string): ModuleHandle {
  * registries are complete; a module with no `inject` and a synchronous `setup`
  * is `ACTIVE` when this returns. Everything is reactive and reversible, so a
  * runtime loader can call it after boot and {@link unregisterModule} later.
+ *
+ * @experimental
  */
 export function registerModule(manifest: ModuleManifest): ModuleHandle {
   if (fibers.has(manifest.id)) {
@@ -1123,6 +1228,8 @@ export function registerModule(manifest: ModuleManifest): ModuleHandle {
  * Withdraws a module: runs its recorded disposers newest first, drops its
  * contributions, and restarts nothing but the modules that injected a service
  * it provided (they go back to `PENDING`). Returns false for an unknown id.
+ *
+ * @experimental
  */
 export function unregisterModule(id: string): boolean {
   const fiber = fibers.get(id)
@@ -1131,12 +1238,20 @@ export function unregisterModule(id: string): boolean {
   return true
 }
 
-/** Unregister every module, last registered first. For shutdown and for tests' teardown. */
+/**
+ * Unregister every module, last registered first. For shutdown and for tests' teardown.
+ *
+ * @experimental
+ */
 export function disposeModules(): void {
   for (const id of [...fibers.keys()].reverse()) unregisterModule(id)
 }
 
-/** Every registered module's state, in registration order. */
+/**
+ * Every registered module's state, in registration order.
+ *
+ * @experimental
+ */
 export function useModuleStates() {
   return computed<ModuleStateInfo[]>(() =>
     Object.values(moduleInfo).map((info) => {
@@ -1159,11 +1274,18 @@ function withModuleRequires<T extends { requires?: readonly Permission[] }>(
     : contribution
 }
 
+/**
+ * @experimental
+ */
 export function useContributions() {
   return state
 }
 
-/** Back-compat alias for internal/host callers of `usePlatform()`. */
+/**
+ * Back-compat alias for internal/host callers of `usePlatform()`.
+ *
+ * @experimental
+ */
 export const usePlatform = useContributions
 
 /**
@@ -1178,7 +1300,11 @@ function contributorPermitted(from: string | undefined): boolean {
   return fiber !== undefined && modulePermitted(fiber.manifest)
 }
 
-/** Contributions for one extension point the viewer may see, stably ordered. */
+/**
+ * Contributions for one extension point the viewer may see, stably ordered.
+ *
+ * @experimental
+ */
 export function useExtensionPoint(point: string) {
   return computed(() =>
     (state.extensions[point] ?? [])
@@ -1187,7 +1313,11 @@ export function useExtensionPoint(point: string) {
   )
 }
 
-/** Every panel the viewer may see, in registration order. */
+/**
+ * Every panel the viewer may see, in registration order.
+ *
+ * @experimental
+ */
 export function permittedPanels(): PanelContribution[] {
   return state.panels.filter((panel) => contributorPermitted(panel.from))
 }
@@ -1196,6 +1326,8 @@ export function permittedPanels(): PanelContribution[] {
  * Panels for one region the viewer may see, ordered by `order` and then registration.
  * `locationOf` names where a panel sits now; it defaults to the location the contribution
  * declared, and the regions pass the user-aware one (`effectiveLocation`).
+ *
+ * @experimental
  */
 export function usePanels(
   location: PanelContribution['location'],
@@ -1211,12 +1343,18 @@ export function usePanels(
 /**
  * Does this module exist in this window mode? Pure, and the one rule both the
  * nav accessors and the frame's route guard consult.
+ *
+ * @experimental
  */
 export function moduleVisibleInWindow(manifest: ModuleManifest, mode: ShellWindowMode): boolean {
   return manifest.windows === undefined || manifest.windows.includes(mode)
 }
 
-/** Does the viewer hold what this module requires? Reactive via `can`. */
+/**
+ * Does the viewer hold what this module requires? Reactive via `can`.
+ *
+ * @experimental
+ */
 export function modulePermitted(manifest: ModuleManifest): boolean {
   return permitted(manifest.requiresPermissions)
 }
@@ -1228,6 +1366,8 @@ export function modulePermitted(manifest: ModuleManifest): boolean {
  * it skips that filter. Rendering call sites go through
  * `useWindowNav()` (in `useShellWindow.ts`) rather than passing the mode by
  * hand.
+ *
+ * @experimental
  */
 export function useNav(mode?: ShellWindowMode) {
   return computed(() =>
@@ -1244,6 +1384,8 @@ export function useNav(mode?: ShellWindowMode) {
  * experience strip needs to find a module's sub-functions and scope claim.
  * A separate accessor so `useNav`'s row type, which every host renders, stays
  * unchanged.
+ *
+ * @experimental
  */
 export function useOwnedNav(mode?: ShellWindowMode) {
   return computed(() =>
@@ -1261,13 +1403,21 @@ export function useOwnedNav(mode?: ShellWindowMode) {
   )
 }
 
-/** A loaded (`LOADING` or `ACTIVE`) module by id, or undefined. */
+/**
+ * A loaded (`LOADING` or `ACTIVE`) module by id, or undefined.
+ *
+ * @experimental
+ */
 export function findModule(id: string | undefined): ModuleManifest | undefined {
   if (!id) return undefined
   return state.experiences.find((module) => module.id === id)
 }
 
-/** A module's sub-functions, stably ordered. Empty for a single-view module. */
+/**
+ * A module's sub-functions, stably ordered. Empty for a single-view module.
+ *
+ * @experimental
+ */
 export function moduleSubFunctions(module: ModuleManifest | undefined): SubFunctionDecl[] {
   if (!module?.subFunctions?.length) return []
   return [...module.subFunctions].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
@@ -1280,6 +1430,8 @@ export function moduleSubFunctions(module: ModuleManifest | undefined): SubFunct
  * click does not silently re-point the stage at another scope item. Applied
  * through `withQuery`, so an explicit `to` that already carries a query gets
  * the right separator instead of a second hand-rolled one.
+ *
+ * @experimental
  */
 export function subFunctionRoute(
   module: ModuleManifest,
@@ -1295,6 +1447,8 @@ export function subFunctionRoute(
  * defaulted) base route is a segment-wise prefix of `path`. When several
  * match, the longest base wins (nested modules disambiguate). A module with no
  * explicit `baseRoute` resolves under `/apps/<id>` (see {@link defaultBaseRoute}).
+ *
+ * @experimental
  */
 export function activeModuleId(path: string): string | undefined {
   let best: { id: string; base: string } | undefined

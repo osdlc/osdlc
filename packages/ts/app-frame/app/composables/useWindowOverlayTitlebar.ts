@@ -14,6 +14,9 @@ import { useOverlayTitlebar } from './useExperienceStrip'
 import { useShellChrome } from './useShellChrome'
 import { MAIN_SHELL_WINDOW_ID, useShellWindow } from './useShellWindow'
 
+/**
+ * @experimental
+ */
 export function useWindowOverlayTitlebar(): ComputedRef<boolean> {
   const overlay = useOverlayTitlebar()
   const chrome = useShellChrome()

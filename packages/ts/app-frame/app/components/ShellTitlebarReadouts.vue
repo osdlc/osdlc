@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The one-experience title bar's right-hand readouts: the health pill, the
  * activity indicator and the settings button, each gated by

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The scope-honesty notice.
  *

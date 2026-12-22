@@ -26,6 +26,8 @@ const entries: DeepLinkEntry[] = []
  * is first-registered-wins — patterns aren't expected to overlap in
  * practice; this is an honest, simple tie-break, not a real
  * conflict-resolution policy.
+ *
+ * @experimental
  */
 export function registerDeepLink(pattern: string, target: string | DeepLinkHandler): () => void {
   const entry: DeepLinkEntry =
@@ -58,6 +60,9 @@ async function resolve(url: string): Promise<void> {
   console.debug(`[deep-links] no pattern matched: ${url}`)
 }
 
+/**
+ * @experimental
+ */
 export function useDeepLinks() {
   return { registerDeepLink, resolve }
 }

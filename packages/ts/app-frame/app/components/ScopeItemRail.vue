@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The collapsed scope-item mini-rail: one hue tile per item, ~56px wide.
  *

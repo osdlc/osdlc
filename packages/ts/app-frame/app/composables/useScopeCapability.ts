@@ -98,6 +98,8 @@ import { useActiveSubFunction } from './useSubFunction'
 /**
  * Can this read carry a scope? `undefined` means the probe cannot tell — see
  * the module docs on why that is a third answer and not a `false`.
+ *
+ * @experimental
  */
 export type ScopeProbe = (readId: string) => boolean | undefined
 
@@ -112,19 +114,29 @@ const probeState = reactive<{ probe: ScopeProbe | null }>({ probe: null })
  * capability reports `verified: false`, and the claimed arity stands. A host
  * that never installs one gets exactly the hand-maintained-tag behaviour — and
  * `useScopeCapabilityAudit()` will say so.
+ *
+ * @experimental
  */
 export function setScopeProbe(probe: ScopeProbe | null): void {
   probeState.probe = probe
 }
 
-/** The probe's verdict on one read id. */
+/**
+ * The probe's verdict on one read id.
+ *
+ * @experimental
+ */
 export interface ScopeReadVerdict {
   readId: string
   /** `true` capable · `false` incapable · `undefined` undecidable. */
   capable: boolean | undefined
 }
 
-/** The resolved truth about one module (or one of its sub-functions). */
+/**
+ * The resolved truth about one module (or one of its sub-functions).
+ *
+ * @experimental
+ */
 export interface ScopeCapability {
   moduleId: string
   /** Present when the capability was resolved for a specific sub-function. */
@@ -193,6 +205,8 @@ export interface ScopeCapability {
  * Deriving through them would let a runtime `registerCapability` widen a
  * module's declared reach from outside the manifest that made it.
  * `resolveCapabilities` renders; `provides` declares.
+ *
+ * @experimental
  */
 export function deriveScopeArity(
   decl: ScopeDecl | undefined,
@@ -210,6 +224,8 @@ export function deriveScopeArity(
 /**
  * Resolve one declaration against the probe. Pure — exported so the rule can
  * be tested without a module registry, and reused by a host's own tooling.
+ *
+ * @experimental
  */
 export function resolveScopeDecl(
   decl: ScopeDecl | undefined,
@@ -289,6 +305,8 @@ export function resolveScopeDecl(
  * a dimension at all is a fact about the EXPERIENCE, not about one of its
  * tabs, so the module's word wins when it speaks and a tab declaring its own
  * arity cannot silently drop it.
+ *
+ * @experimental
  */
 export function effectiveScopeDecl(
   module: ModuleManifest | undefined,
@@ -302,7 +320,11 @@ export function effectiveScopeDecl(
   return module.scope?.kind ? { ...own, kind: module.scope.kind } : own
 }
 
-/** Resolve a module's (or sub-function's) capability against the live probe. */
+/**
+ * Resolve a module's (or sub-function's) capability against the live probe.
+ *
+ * @experimental
+ */
 export function resolveScopeCapability(
   module: ModuleManifest | undefined,
   subFunctionId?: string,
@@ -321,6 +343,8 @@ export function resolveScopeCapability(
  *
  * Off an experience route there is no module, and the capability resolves with
  * an empty `moduleId`. Chrome that must not render there tests exactly that.
+ *
+ * @experimental
  */
 export function useStageScopeCapability(): ComputedRef<ScopeCapability> {
   const state = useActiveSubFunction()
@@ -330,6 +354,8 @@ export function useStageScopeCapability(): ComputedRef<ScopeCapability> {
 /**
  * Every capability in the registry — module level plus one row per declared
  * sub-function.
+ *
+ * @experimental
  */
 export function useScopeCapabilityAudit(): ComputedRef<ScopeCapability[]> {
   const contributions = useContributions()
@@ -353,6 +379,8 @@ export function useScopeCapabilityAudit(): ComputedRef<ScopeCapability[]> {
  * An experience that claims `any` over reads that cannot take a scope is a BUG
  * the system can point at, not a lie the UI has to repeat. A host wires this to whatever it uses to notice bugs —
  * a failing test, a dev-mode console warning, a row on a diagnostics page.
+ *
+ * @experimental
  */
 export function useScopeCapabilityViolations(): ComputedRef<ScopeCapability[]> {
   const audit = useScopeCapabilityAudit()
@@ -367,6 +395,8 @@ export function useScopeCapabilityViolations(): ComputedRef<ScopeCapability[]> {
  * {@link useScopeCapabilityViolations}: an over-claim and a contradiction are
  * different defects with different fixes, and a host reporting them has
  * different things to say about each.
+ *
+ * @experimental
  */
 export function useScopeKindContradictions(): ComputedRef<ScopeCapability[]> {
   const audit = useScopeCapabilityAudit()
@@ -382,12 +412,18 @@ export function useScopeKindContradictions(): ComputedRef<ScopeCapability[]> {
  *
  * Judged on `arity`, the narrower of what was claimed and what the reads
  * permit.
+ *
+ * @experimental
  */
 export function scopeIsHonoured(capability: ScopeCapability, size: number): boolean {
   return size <= 1 || capability.arity !== 'exactly-one'
 }
 
-/** Which statement a scope notice can honestly make — see {@link scopeNoticeSource}. */
+/**
+ * Which statement a scope notice can honestly make — see {@link scopeNoticeSource}.
+ *
+ * @experimental
+ */
 export type ScopeNoticeSource = 'narrowed' | 'host' | 'unknown'
 
 /**
@@ -414,6 +450,8 @@ export type ScopeNoticeSource = 'narrowed' | 'host' | 'unknown'
  *   - `unknown` — something blocks and no host registered a fallback item, so
  *     the notice names none. Absence is safe: this is the statement a host that
  *     adopts nothing keeps getting.
+ *
+ * @experimental
  */
 export function scopeNoticeSource(
   capability: ScopeCapability,

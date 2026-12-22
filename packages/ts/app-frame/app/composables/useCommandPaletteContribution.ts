@@ -37,23 +37,43 @@ export {
   type ResolvedPaletteRow,
 } from '@osdlc/ui/app/utils/paletteContribution'
 
-/** The contribution one window shows: its most recent non-empty claim. */
+/**
+ * The contribution one window shows: its most recent non-empty claim.
+ *
+ * @experimental
+ */
 export const commandPaletteContributionFor = paletteContributionFor
 
-/** The Nuxt-free core of {@link contributeCommandPalette}: claim for `windowId`. */
+/**
+ * The Nuxt-free core of {@link contributeCommandPalette}: claim for `windowId`.
+ *
+ * @experimental
+ */
 export const contributeCommandPaletteIn = contributePaletteIn
 
-/** Empty every window's claims. Test-only, mirroring `resetWindowCommands`. */
+/**
+ * Empty every window's claims. Test-only, mirroring `resetWindowCommands`.
+ *
+ * @experimental
+ */
 export const resetCommandPaletteContributions = resetPaletteContributions
 
-/** Write side, for an experience: contribute to THIS window's palette while mounted. */
+/**
+ * Write side, for an experience: contribute to THIS window's palette while mounted.
+ *
+ * @experimental
+ */
 export function contributeCommandPalette(
   source: MaybeRefOrGetter<CommandPaletteContribution | null | undefined>,
 ): () => void {
   return contributePaletteIn(useShellWindow().value.id, source)
 }
 
-/** Read side, for `ShellPalette`: this window's contribution, or `null`. */
+/**
+ * Read side, for `ShellPalette`: this window's contribution, or `null`.
+ *
+ * @experimental
+ */
 export function useCommandPaletteContribution(): ComputedRef<CommandPaletteContribution | null> {
   const ctx = useShellWindow()
   return usePaletteContributionFor(() => ctx.value.id)

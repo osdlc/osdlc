@@ -65,10 +65,16 @@ import {
  * {@link LENS_CAPABILITY_SLOT} — and the type stays open so a host can define
  * and query its own (`action`). Name a slot through its constant, never a
  * re-spelt literal.
+ *
+ * @experimental
  */
 export type CapabilitySlot = 'panel' | (string & {})
 
-/** The frame's default slot — the dock. */
+/**
+ * The frame's default slot — the dock.
+ *
+ * @experimental
+ */
 export const DEFAULT_CAPABILITY_SLOT: CapabilitySlot = 'panel'
 
 /**
@@ -84,6 +90,8 @@ export const DEFAULT_CAPABILITY_SLOT: CapabilitySlot = 'panel'
  * mirror of it from `a-host-transport-package`, because an experience package
  * depends on that and deliberately not on `@osdlc/app-frame`. Neither side
  * re-spells the string.
+ *
+ * @experimental
  */
 export const STAGE_CARD_CAPABILITY_SLOT: CapabilitySlot = 'stage-card'
 
@@ -97,16 +105,26 @@ export const STAGE_CARD_CAPABILITY_SLOT: CapabilitySlot = 'stage-card'
  * experience own what its own documents look like on a stage the experience
  * does not own — without the frame learning a single word of what is inside
  * one.
+ *
+ * @experimental
  */
 export const LENS_CAPABILITY_SLOT: CapabilitySlot = 'lens'
 
-/** Which view the shell is in: the active module, and its active sub-function. */
+/**
+ * Which view the shell is in: the active module, and its active sub-function.
+ *
+ * @experimental
+ */
 export interface ViewRef {
   moduleId?: string
   subFunctionId?: string
 }
 
-/** Everything a capability is told about what it is being asked to describe. */
+/**
+ * Everything a capability is told about what it is being asked to describe.
+ *
+ * @experimental
+ */
 export interface CapabilityContext {
   /** The subject shape resolution ran against. */
   subject: Subject
@@ -118,10 +136,18 @@ export interface CapabilityContext {
   view: ViewRef
 }
 
-/** What a tab may carry beside its title. `null`/`undefined` renders nothing. */
+/**
+ * What a tab may carry beside its title. `null`/`undefined` renders nothing.
+ *
+ * @experimental
+ */
 export type CapabilityBadge = string | number | null | undefined
 
-/** A capability a module offers: "I can serve these subject shapes, here". */
+/**
+ * A capability a module offers: "I can serve these subject shapes, here".
+ *
+ * @experimental
+ */
 export interface CapabilityDecl {
   /** Unique within the slot. Conventionally `<module>.<name>`. */
   id: string
@@ -160,7 +186,11 @@ export interface CapabilityDecl {
   badge?: (context: CapabilityContext) => CapabilityBadge
 }
 
-/** A registered capability, with its slot resolved and its owner stamped. */
+/**
+ * A registered capability, with its slot resolved and its owner stamped.
+ *
+ * @experimental
+ */
 export interface RegisteredCapability extends CapabilityDecl {
   slot: CapabilitySlot
   /**
@@ -182,6 +212,8 @@ const state = reactive<{ capabilities: RegisteredCapability[] }>({ capabilities:
  * panel over its own vault registry. A module manifest's `provides` does NOT
  * go through this function — {@link allCapabilities} reads `provides` directly
  * off the manifest instead — but the two sources land in the same resolution.
+ *
+ * @experimental
  */
 export function registerCapability(decl: CapabilityDecl, from?: string): () => void {
   const slot = decl.slot ?? DEFAULT_CAPABILITY_SLOT
@@ -197,7 +229,11 @@ export function registerCapability(decl: CapabilityDecl, from?: string): () => v
   }
 }
 
-/** Drop every imperatively-registered capability. Test-only. */
+/**
+ * Drop every imperatively-registered capability. Test-only.
+ *
+ * @experimental
+ */
 export function resetCapabilities(): void {
   state.capabilities.splice(0, state.capabilities.length)
 }
@@ -205,6 +241,8 @@ export function resetCapabilities(): void {
 /**
  * Does this declaration apply in this view? Absent `views` = everywhere;
  * `'checks'` = any of checks's functions; `'checks:lint'` = that one function.
+ *
+ * @experimental
  */
 export function capabilityMatchesView(decl: Pick<CapabilityDecl, 'views'>, view: ViewRef): boolean {
   if (!decl.views || decl.views.length === 0) return true
@@ -226,6 +264,8 @@ export function capabilityMatchesView(decl: Pick<CapabilityDecl, 'views'>, view:
  * and reading it here means unregistering a module (or resetting the module
  * registry in a test) takes its capabilities with it, with no second store to
  * keep in step.
+ *
+ * @experimental
  */
 export function allCapabilities(): RegisteredCapability[] {
   const contributions = useContributions()
@@ -247,6 +287,8 @@ export function allCapabilities(): RegisteredCapability[] {
  * Pure with respect to Vue: it reads two reactive registries, so calling it
  * inside a computed tracks them, and calling it outside one is a plain
  * snapshot — which is what makes it testable without a component instance.
+ *
+ * @experimental
  */
 export function resolveCapabilities(
   subject: Subject,
@@ -276,6 +318,8 @@ export function resolveCapabilities(
  * This is a RENDER query, not the arity derivation — that is `deriveScopeArity`
  * in `useScopeCapability.ts`, over a module's own `provides`. So this may
  * legitimately return an imperatively-registered card.
+ *
+ * @experimental
  */
 export function resolveStageCards(view: ViewRef = {}): RegisteredCapability[] {
   return resolveCapabilities('scopeItem', STAGE_CARD_CAPABILITY_SLOT, view)
@@ -306,6 +350,8 @@ export function resolveStageCards(view: ViewRef = {}): RegisteredCapability[] {
  * earlier-registered one wins (`.find()` returns the first match). The
  * `<module>.<name>` id convention is what keeps that from happening in
  * practice, not an enforced guarantee.
+ *
+ * @experimental
  */
 export function resolveLens(view: string | undefined): RegisteredCapability | undefined {
   if (view === undefined) return undefined
@@ -321,6 +367,8 @@ export function resolveLens(view: string | undefined): RegisteredCapability | un
  * `'scopeItem'`: that function exists so there is exactly one copy of the
  * selection-to-subject rule, and a tile is not the place for a second. No new
  * type either — `ScopeItemSelection` already names exactly one item.
+ *
+ * @experimental
  */
 export function stageCardContext(
   item: ScopeItem,
@@ -340,6 +388,8 @@ export function stageCardContext(
  * break the render that asks. Every typed field counts, scope items' labels,
  * hues and availability included; an absent optional field (`path`, `hue`, a
  * view's ids) is kept apart from an empty one.
+ *
+ * @experimental
  */
 export function capabilityContextKey(context: CapabilityContext): string {
   const { subject, selection, scope, view } = context
@@ -359,6 +409,8 @@ export function capabilityContextKey(context: CapabilityContext): string {
 /**
  * The live context: subject and selection from the shell selection contract,
  * scope from the host's provider, view from the route.
+ *
+ * @experimental
  */
 export function useCapabilityContext(): ComputedRef<CapabilityContext> {
   const selection = useShellSelection()
@@ -389,6 +441,8 @@ export function useCapabilityContext(): ComputedRef<CapabilityContext> {
  *
  * `scope` and `view` still come from the live context: they describe where in
  * the app this is, which is the same question for every stage.
+ *
+ * @experimental
  */
 export function useDocumentCapabilityContext(
   document: () => { scopeItem: string; path: string } | undefined,
@@ -402,7 +456,11 @@ export function useDocumentCapabilityContext(
   })
 }
 
-/** The capabilities that resolve right now for a slot. Reactive. */
+/**
+ * The capabilities that resolve right now for a slot. Reactive.
+ *
+ * @experimental
+ */
 export function useCapabilityResolution(
   slot: CapabilitySlot = DEFAULT_CAPABILITY_SLOT,
 ): ComputedRef<RegisteredCapability[]> {
@@ -414,6 +472,8 @@ export function useCapabilityResolution(
  * The stage cards that resolve right now for the view the route is on.
  * Reactive, and the view axis is the only one it reads — the subject is
  * {@link resolveStageCards}' own.
+ *
+ * @experimental
  */
 export function useStageCards(): ComputedRef<RegisteredCapability[]> {
   const context = useCapabilityContext()

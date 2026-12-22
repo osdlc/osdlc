@@ -14,6 +14,9 @@
 // surface without a page reload.
 import { computed, getCurrentScope, onScopeDispose } from 'vue'
 
+/**
+ * @experimental
+ */
 export const EDITOR_SETTINGS_NAMESPACE = 'editor'
 
 const EDITOR_SETTINGS_DEFAULTS = {
@@ -21,6 +24,9 @@ const EDITOR_SETTINGS_DEFAULTS = {
   showToolbar: true,
 } as const
 
+/**
+ * @experimental
+ */
 export function useEditorSettings() {
   const { model, load } = useSettingsSection(EDITOR_SETTINGS_NAMESPACE)
 

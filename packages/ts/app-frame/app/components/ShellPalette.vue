@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // Adapter over `DsCommandPalette` — keeps the layout's `v-model:open`
 // contract stable while delegating filtering + keyboard nav to the D
 // component. Builds `DsMenuGroup[]` from the nav/command registries and

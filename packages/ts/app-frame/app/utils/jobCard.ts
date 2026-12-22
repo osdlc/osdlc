@@ -1,3 +1,6 @@
+/**
+ * @experimental
+ */
 export interface JobCardProgress {
   done: number
   total: number | null
@@ -10,6 +13,8 @@ export interface JobCardProgress {
  * dependency on a host package; a real `JobStatus` satisfies it without
  * either side importing the other. Field names and nullability mirror
  * `JobStatus`.
+ *
+ * @experimental
  */
 export interface JobCardSource {
   state: string
@@ -23,9 +28,14 @@ export interface JobCardSource {
 /**
  * `cancelled` is a terminal state like `ok` and `error`, not a transient one:
  * the platform writes it only once a job asked to stop has actually ended.
+ *
+ * @experimental
  */
 export type JobCardState = 'idle' | 'running' | 'ok' | 'error' | 'cancelled'
 
+/**
+ * @experimental
+ */
 export interface JobCardInfo {
   state: JobCardState
   startedAt?: string
@@ -35,7 +45,11 @@ export interface JobCardInfo {
   progress?: JobCardProgress
 }
 
-/** JobStatus → the shape ShellJobCard's `job` prop wants. */
+/**
+ * JobStatus → the shape ShellJobCard's `job` prop wants.
+ *
+ * @experimental
+ */
 export function toJobCardInfo(j: JobCardSource | null | undefined): JobCardInfo | undefined {
   if (!j) return undefined
   // Unrecognised states fold to `idle`, so a state the backend adds renders as

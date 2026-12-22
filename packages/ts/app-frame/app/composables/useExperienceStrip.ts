@@ -55,17 +55,32 @@ import type { ShellChromeConfig } from './useShellChrome'
 import { carriedModuleQuery } from './useSubFunction'
 import { storageKey } from '../utils/storagePrefix'
 
-/** Across the titlebar (`top`) or a leftmost icon rail (`rail`). */
+/**
+ * Across the titlebar (`top`) or a leftmost icon rail (`rail`).
+ *
+ * @experimental
+ */
 export type ExperienceStripPosition = 'top' | 'rail'
 
+/**
+ * @experimental
+ */
 export const EXPERIENCE_STRIP_DEFAULT: ExperienceStripPosition = 'top'
 
-/** The context-menu `targetType` the placement rows are registered against. */
+/**
+ * The context-menu `targetType` the placement rows are registered against.
+ *
+ * @experimental
+ */
 export const EXPERIENCE_STRIP_MENU = 'shell.experience-strip'
 
 // ── Persistence ──────────────────────────────────────────────────────────
 
-/** The two operations the strip needs from a store. Mirrors the appearance store. */
+/**
+ * The two operations the strip needs from a store. Mirrors the appearance store.
+ *
+ * @experimental
+ */
 export interface ExperienceStripStore {
   get(key: string): string | null
   set(key: string, value: string): void
@@ -75,6 +90,8 @@ export interface ExperienceStripStore {
  * Storage key for one window. `windowId` is a real window id
  * (`ShellWindowContext.id`) — `'main'` is the workbench's, so it is the
  * default here for the same reason it is `MAIN_SHELL_WINDOW_ID` there.
+ *
+ * @experimental
  */
 export function experienceStripKey(windowId = 'main'): string {
   return storageKey(`shell.strip.${windowId}`)
@@ -99,7 +116,11 @@ const localStorageStore: ExperienceStripStore = {
 
 let store: ExperienceStripStore = localStorageStore
 
-/** Swap the persistence backend (extension contract §2b.4). */
+/**
+ * Swap the persistence backend (extension contract §2b.4).
+ *
+ * @experimental
+ */
 export function setExperienceStripStore(next: ExperienceStripStore | null): void {
   store = next ?? localStorageStore
 }
@@ -119,6 +140,8 @@ function isPosition(value: unknown): value is ExperienceStripPosition {
  * workbench's slot and a focused window's move to the rail would follow the
  * workbench home. The parameter is for a host that wants to read another
  * window's placement.
+ *
+ * @experimental
  */
 export function useExperienceStrip(windowId?: string): Ref<ExperienceStripPosition> {
   // Resolved once: the in-memory slot and the stored value must key off the
@@ -149,10 +172,18 @@ const wired = new Set<string>()
 
 // ── Adoption ─────────────────────────────────────────────────────────────
 
-/** Which level of the experience axis the strip carries. */
+/**
+ * Which level of the experience axis the strip carries.
+ *
+ * @experimental
+ */
 export type ExperienceStripLevel = 'experiences' | 'sub-functions'
 
-/** What a host may put in `appConfig.shell.experienceStrip`. */
+/**
+ * What a host may put in `appConfig.shell.experienceStrip`.
+ *
+ * @experimental
+ */
 export type ExperienceStripSetting = boolean | ExperienceStripLevel
 
 interface ShellAppConfig {
@@ -208,6 +239,8 @@ function stripSetting(): ExperienceStripSetting | undefined {
  *
  * Absence ⇒ `false` ⇒ the 256px sidebar. Any of
  * `true` / `'experiences'` / `'sub-functions'` ⇒ the strip.
+ *
+ * @experimental
  */
 export function useExperienceStripEnabled(): ComputedRef<boolean> {
   return computed(() => stripSetting() !== undefined && stripSetting() !== false)
@@ -215,6 +248,8 @@ export function useExperienceStripEnabled(): ComputedRef<boolean> {
 
 /**
  * Which level the strip carries. `true` is `'experiences'`.
+ *
+ * @experimental
  */
 export function useExperienceStripLevel(): ComputedRef<ExperienceStripLevel> {
   return computed(() => (stripSetting() === 'sub-functions' ? 'sub-functions' : 'experiences'))
@@ -226,6 +261,8 @@ export function useExperienceStripLevel(): ComputedRef<ExperienceStripLevel> {
  * Not a route: a MODULE ID, so the frame resolves the route through
  * `moduleBaseRoute` and a module that declares its own `baseRoute` is followed
  * rather than guessed at.
+ *
+ * @experimental
  */
 export function useHomeExperience(): ComputedRef<ModuleManifest | undefined> {
   return computed(() => findModule((useAppConfig() as ShellAppConfig).shell?.homeExperience))
@@ -237,6 +274,8 @@ export function useHomeExperience(): ComputedRef<ModuleManifest | undefined> {
  * Opt-in via `appConfig.shell.overlayTitlebar`, the same idiom as
  * {@link useExperienceStripEnabled}; see that field's doc above for why it's
  * a separate flag from the window's own `tauri.conf.json`.
+ *
+ * @experimental
  */
 export function useOverlayTitlebar(): ComputedRef<boolean> {
   return computed(() => (useAppConfig() as ShellAppConfig).shell?.overlayTitlebar === true)
@@ -245,6 +284,8 @@ export function useOverlayTitlebar(): ComputedRef<boolean> {
 /**
  * The settings section ids this host leaves out of its Settings page
  * (`appConfig.shell.hiddenSettings`). Empty when none are listed.
+ *
+ * @experimental
  */
 export function useHiddenSettings(): ComputedRef<readonly string[]> {
   return computed(() => (useAppConfig() as ShellAppConfig).shell?.hiddenSettings ?? [])
@@ -252,7 +293,11 @@ export function useHiddenSettings(): ComputedRef<readonly string[]> {
 
 // ── Entries ──────────────────────────────────────────────────────────────
 
-/** One entry on the strip: an experience, with its sub-functions attached. */
+/**
+ * One entry on the strip: an experience, with its sub-functions attached.
+ *
+ * @experimental
+ */
 export interface ExperienceStripEntry {
   /** The nav row's route — also the entry's identity on the strip. */
   to: string
@@ -286,6 +331,8 @@ export interface ExperienceStripEntry {
  * Total: with none of the three it returns `undefined` and the strip falls
  * back to the experience level, which is a visibly wrong-looking axis rather
  * than an empty titlebar.
+ *
+ * @experimental
  */
 export function resolveStripModule(
   entries: readonly { moduleId: string; module: ModuleManifest | undefined }[],
@@ -308,6 +355,8 @@ export function resolveStripModule(
  * the extras and make the strip a lossy replacement for the thing it replaces.
  * Sub-functions attach to the row that IS the module's base route, so a module
  * with several rows does not grow several tab strips.
+ *
+ * @experimental
  */
 export function useExperienceStripEntries(): ComputedRef<ExperienceStripEntry[]> {
   const nav = useWindowOwnedNav()
@@ -350,7 +399,11 @@ export function useExperienceStripEntries(): ComputedRef<ExperienceStripEntry[]>
   })
 }
 
-/** The strip entry matching a route path; the longest matching `to` wins. */
+/**
+ * The strip entry matching a route path; the longest matching `to` wins.
+ *
+ * @experimental
+ */
 export function activeStripEntry(
   entries: readonly ExperienceStripEntry[],
   path: string,

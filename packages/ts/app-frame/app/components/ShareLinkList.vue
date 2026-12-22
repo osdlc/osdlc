@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /** Share URLs, each with its QR code and a Copy button. Copying is the parent's. */
 defineProps<{
   urls: readonly string[]

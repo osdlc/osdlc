@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The stacked identity-dot cluster — the shell's one answer to "which items
  * are we looking at?".

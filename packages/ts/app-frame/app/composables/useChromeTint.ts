@@ -23,6 +23,9 @@
  */
 import type { CSSProperties } from 'vue'
 
+/**
+ * @experimental
+ */
 export interface ChromeTint {
   /**
    * A bare OKLCH hue angle (0–360) for `--ds-vault-hue`. Omit it to tint with
@@ -44,7 +47,11 @@ export interface ChromeTint {
   reach?: 'stack' | 'window'
 }
 
-/** The active chrome tint, or `null` for untinted (the normal state). */
+/**
+ * The active chrome tint, or `null` for untinted (the normal state).
+ *
+ * @experimental
+ */
 export function useChromeTint() {
   return useState<ChromeTint | null>('shell.chrome.tint', () => null)
 }
@@ -57,6 +64,8 @@ export function useChromeTint() {
  * where it is DECLARED, so an element that sets only `--ds-vault-hue` keeps
  * painting the hue declared at `:root`. This is the convention the token
  * contract documents.
+ *
+ * @experimental
  */
 export function chromeTintStyle(tint: ChromeTint | null): CSSProperties | undefined {
   if (tint === null) return undefined
@@ -68,7 +77,11 @@ export function chromeTintStyle(tint: ChromeTint | null): CSSProperties | undefi
   return style as CSSProperties
 }
 
-/** Does this tint reach the window's own chrome (the titlebar)? */
+/**
+ * Does this tint reach the window's own chrome (the titlebar)?
+ *
+ * @experimental
+ */
 export function chromeTintReachesWindow(tint: ChromeTint | null): boolean {
   return tint !== null && tint.reach === 'window'
 }

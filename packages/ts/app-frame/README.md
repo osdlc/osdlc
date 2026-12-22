@@ -1,141 +1,127 @@
 # @osdlc/app-frame
 
-The neutral app frame, as a Nuxt layer: generic chrome (sidebar, topbar,
-command palette, panes), the contribution/command/settings/context-menu/
-deep-link registries, keybindings, and boot plugins. Hosts extend this layer
-and compose a design-system layer in beside it; the frame names none (see
-`nuxt.config.ts` and `types/design-system.d.ts`).
+A Nuxt layer for the frame of a desktop-style app. It gives you a sidebar, a title bar, a command palette and resizable panes. It also gives you registries that your modules fill in: commands, panels, settings, context menus and deep links. A module is a plain object. You register it, and the frame draws its parts.
 
-A few default storage keys still carry the determined prefix: the pane layout
-(`determined.panes.*`), panel locations (`determined.panel-locations`) and the
-experience strip (`determined.shell.strip`).
+Use it when you build an app out of several modules and want one shell for all of them. Do not use it for a single page. Do not use it as a design system. The look comes from [`@osdlc/ui`](https://github.com/osdlc/osdlc/tree/main/packages/ts/ui), which the layer extends.
 
-## Panels
+The layer reads data only through a transport that your app provides. It knows no backend.
 
-A module contributes a tool panel with `contributes.panels` (or `ctx.registerPanel` in
-`setup`): `{ id, title, icon?, location: 'left' | 'right' | 'bottom', component, order? }`. The
-`location` is the panel's default region. There are three regions, each a strip of tabs with its own
-toggle, size and maximize. `bottom` is the lower pane of a column `PaneGroup` nested inside `main`.
-`left` and `right` are panes of their own in the layout's row group, between `secondary` and `main`
-and between `main` and `aux`; they share no space with those two and never stack into them. A region
-with no panel is hidden.
+## Install
 
-- **Moving.** The user can move a panel with `view.moveToLeft`, `view.moveToRight` and
-  `view.moveToBottom` (palette, and rows of the tab's context menu; each is offered only while the
-  panel is not already there). The move persists in `usePanelLocations.ts` apart from the
-  contribution, and a detached panel keeps it, so docking returns the panel to the region it left.
-- **Toggle and maximize.** `mod+j` shows or hides the bottom region and `mod+shift+j` maximizes it
-  over the main area and restores it; the side regions have `shell.togglePanelsLeft`,
-  `shell.maximizePanelsLeft` and the `Right` pair, without chords. Each command carries a `when`
-  clause over the context keys the frame sets for its region: `panelsAvailable` (a panel is at this
-  location and no page hid the regions), `panelsVisible` and `panelsMaximized`, and
-  `panelsLeftAvailable`, `panelsRightVisible` and so on for the side regions. `panelFocus.<id>` is
-  set at every location.
-- **Size.** Dragging the divider sets the size. The size and the collapsed state persist under one
-  `localStorage` key per location (`determined.panes.panel-region` for the bottom, with `-left`
-  and `-right` for the sides), not per experience. A maximized size is never saved.
-- **Hiding it.** A page claims `hidePanels` through `claimShellChromeOverride`; all three regions
-  leave the layout and come back with the sizes they had.
-- **Focus.** Each panel's body carries `data-panel-id`, so `panelFocus.<id>` is set while focus is
-  inside it. Every panel stays mounted while another tab shows, so it keeps its state.
+```sh
+npm install @osdlc/app-frame
+```
 
-The region is `app/components/ShellPanelRegion.vue` (presentational) driven by
-`app/composables/usePanelRegion.ts`. Maximize hides the region's sibling panes; the stage's pane
-(`content` for the bottom region, `main` for a side one) is `keepMounted`, so the stage keeps its
-DOM and state across a maximize and restore. A region's pane is `header: false`: the tab row is its
-only header and carries the collapse and maximize buttons.
+The package is a Nuxt layer and ships TypeScript and Vue source. Nuxt compiles it in your app. It needs these peer dependencies:
 
-`bun run storybook` serves this package's own Storybook (config in `.storybook/`, stories in
-`stories/`) for components that need no Nuxt runtime. It is not wired into moon or CI, and
-`storybook-static/` is its ignored build output. The `storybook/` directory is not a Storybook: it
-holds stand-ins (`NodeTreePane`, `FrameIcon`) that the Polish and Backup Storybooks add to their
-component directories.
+| Peer          | Range     |
+| ------------- | --------- |
+| `nuxt`        | `^4.7.1`  |
+| `@nuxt/ui`    | `^4.13.3` |
+| `vue`         | `^3.5.2`  |
+| `tailwindcss` | `^4.1.0`  |
 
-### Detaching a panel
+The five `@tauri-apps/*` packages are optional peers: `api`, `plugin-deep-link`, `plugin-dialog`, `plugin-notification` and `plugin-opener`. Install them when your app runs in a Tauri 2 window. Without them the frame runs in a browser. It supports current browsers. Node 22 or later runs the tests.
 
-A panel that sets `detachable: true` supplies `serialize(instanceKey)` (flat string state) and
-`restore(params, instanceKey)`, and may set `onWindowClose: 'dock' | 'close'` (default `dock`).
-Registration throws if `detachable` lacks `serialize` or `restore`. `onWindowClose` may also be a
-function, read when the window closes (a setting). Optional hooks: `onWindowDiscard(instanceKey,
-params)` runs in the main window when a `close` policy discards the state, and `ready(instanceKey)`
-holds the detached window's `detached` report (3 s at most) until the view is really on screen.
+## Quick start
 
-A panel can also detach a sub-view under its own instance key (a terminal tab):
-`useViewHost().detach(panelId, key)`, `canDetach(panelId, key)` and `hiddenInstances(panelId)`. A
-sub-view window does not hide the panel (`isHidden` is for the default key only); the panel hides
-the sub-view itself.
+Extend the layer in `nuxt.config.ts`:
 
-- **Commands.** `view.detach` ("View: Move to New Window", `when: viewDetachable`, also the
-  "Move to New Window" row of a tab's context menu) opens the showing panel in its own window.
-  `view.dock` ("View: Move Back to Main Window", `when: viewDetached`) runs in that window, as does
-  its title bar button.
-- **The window.** A `surface` window with the item `view.<contributionId>.<instanceKey>`. It boots
-  at `/` with its serialized state in the query and walks to `/view/[contribution]`. On desktop it
-  is a `WebviewWindow`; in a browser it is a named `window.open`, never an overlay.
-- **The bus.** `FrameBus` (`useFrameBus.ts`) carries `detached`, `dock` and `closed` to the main
-  window: Tauri `emitTo` on desktop, `BroadcastChannel` in a browser.
-- **Ordering.** The main window drops the panel only when the new window reports `detached`
-  after its first paint. A window that never acknowledges is rolled back after 10 s.
-- **Closing the window.** `dock` returns the panel with its final state. `close` discards the
-  state, and the panel returns to the region rendered fresh (`restore` is not called).
-- **Closing the main window.** Detached windows stay open; nothing docks or closes them.
+```ts
+export default defineNuxtConfig({
+  extends: ['@osdlc/app-frame'],
+})
+```
 
-The measured detach time is in [Detach time](./docs/detach-metrics.md). The protocol is in
-`app/composables/useDetachedViews.ts`; `stories/DetachedView.stories.ts` runs both windows.
+The layer extends `@osdlc/ui` for you. It sets `ssr: false`, because the frame is a client app.
 
-## Keyboard shortcuts
+Register a module in a Nuxt plugin, for example `plugins/modules.client.ts`:
 
-`mod+/` (`shell.showShortcuts`, "Help: Keyboard shortcuts") opens a panel listing every chord.
-"Active here" is what a press would run where focus was when the panel opened, judged with the
-dispatcher's own precedence (`utils/keybindingPick.ts`). The rest are grouped by where they work:
-the module an `activeModule == 'x'` clause names, the panel a `panelFocus.<id>` key names, or the
-module that owns a key the clause reads.
+```ts
+import { defineModule, registerModule } from '@osdlc/app-frame/src/registry.ts'
 
-A `keybinding` is a portable chord (`'mod+k'`) or a map that varies by runtime and OS, such as
-`{ desktop: 'mod+w' }` or `{ default: 'mod+d', windows: 'ctrl+shift+5' }`. `resolveKeybinding`
-(`utils/keybinding.ts`) picks the most specific entry: `<runtime>.<os>`, `<runtime>`, `<os>`, then
-`default`. `useWindowCommands()` (`composables/useShellWindow.ts`) resolves every command once for
-the window, and every dispatch surface reads it. When the other runtime's chord differs, the
-panel shows it beside the row ("⌘W on desktop").
+const notes = defineModule({
+  id: 'notes',
+  title: 'Notes',
+  contributes: {
+    commands: [{ id: 'notes.new', title: 'New note', keybinding: 'mod+n', run: () => {} }],
+  },
+})
 
-A chord a keymap outside the dispatcher handles (an editor's, a widget's) is not a command. A module
-lists it with `ctx.registerShortcuts([{ id, title, keybinding, context, when }])`
-(`useShortcuts.ts`): the panel shows it under `context`, and the palette and the dispatcher never
-see it. The row is "Active here" while its `when` holds; a row with no `when` is always active, as a
-command with no `when` is.
+export default defineNuxtPlugin(() => {
+  registerModule(notes)
+})
+```
 
-A key that follows focus, such as "focus is in this editor", is `ctx.registerFocusKey(key,
-predicate)` in a module or `registerFocusKey` in a component (`useFocusedElement.ts`). Both share
-the frame's one focus listener, which also sets `inputFocus` and `panelFocus.<id>`.
+The new command shows in the command palette, and `mod+n` runs it.
 
-## Tab sources
+Set the product name in `app.config.ts`:
 
-A tab strip registers itself with `registerTabSource` (`app/composables/useTabSources.ts`) and the
-frame's peer-tab commands act on it: `shell.nextTab` (`mod+shift+]`) and `shell.previousTab`
-(`mod+shift+[`), which wrap; `shell.moveTabLeft` / `shell.moveTabRight` (`mod+shift+left/right`),
-which do not; and `shell.closeTab` (`mod+w`) and `shell.reopenClosedTab` (`mod+shift+t`), bound on
-the desktop only because the browser keeps those chords. On the desktop, `mod+w` with no tab to
-close closes the window. The target is the innermost source whose `element` holds focus, else the
-most recently active `main` source. While the ⌘K surface is open, the element focus was in as it
-opened stands in for focus, so a palette pick acts where the person was. The frame publishes the
-target as `tabSource` (its id), `tabSource.close`, `tabSource.reopen` and `tabSource.move`, which
-the commands' `when` clauses read. The document tabs (one source per stage) and the panel regions
-register their own. In a text control the move chords select text, so the move commands do not run
-there unless the focused input sets `appChordsFocus` (`APP_CHORDS_FOCUS_KEY`), as the terminal does.
-`app/utils/tabList.ts` holds the rules strips share: moving a tab, the neighbour that takes over
-after a close, and the bounded reopen stack.
+```ts
+export default defineAppConfig({
+  product: { name: 'My app' },
+})
+```
 
-## Docs
+Runnable versions of these snippets are in [`examples/`](./examples/). The test suite runs them.
 
-- The palette contribution registry (`useCommandPaletteContribution.ts`) is a window adapter over
-  `@osdlc/ui`'s `utils/paletteContribution`: the core is keyed by a string, the frame keys it
-  by shell window id. The core, `PaletteSource` and the design are in
-  [`@osdlc/ui` design-system.md](../ui/docs/design-system.md) section 17.
-- [`shell:capture`](./docs/shell-capture.md) — the extension point a module
-  contributes its ⌘K capture surface into, and the contract the frame calls it
-  through.
-- [Frame metrics baseline](./docs/metrics-baseline.md) — registry boot and keydown
-  dispatch numbers before and after the module-runtime and `when` changes, and how to
-  rerun them.
-- [Detach time](./docs/detach-metrics.md) — what `view.detach` to first paint measures, the
-  numbers, and how to rerun them.
+## What it does
+
+- **Module registry.** `registerModule` adds a module and `unregister()` on its handle removes it. A module can have `setup`, services that other modules inject, and a state that follows its dependencies.
+- **Commands and keybindings.** A command has a `keybinding` and a `when` clause over context keys such as `activeModule == 'notes'`. The frame picks one command per key press.
+- **Panes and panels.** A panel goes in the left, right or bottom region. The user can move it, resize it and detach it into its own window. See [docs/panels.md](./docs/panels.md).
+- **Settings, context menus and deep links.** A module declares each. The frame draws the settings page and the menus and routes the links.
+- **Chrome.** A title bar, document tabs, a status strip, notifications, a help page and a shortcut sheet.
+- **Capture.** `ShellCapture` is a dialog with `DsCaptureBar` from `@osdlc/ui`. A module supplies the component that reads the sentence. See [docs/shell-capture.md](./docs/shell-capture.md).
+
+## Host settings
+
+The frame reads `appConfig.shell`:
+
+| Key                | What it does                                                                |
+| ------------------ | --------------------------------------------------------------------------- |
+| `storagePrefix`    | The prefix of every `localStorage` key. The default is `frame`.             |
+| `experienceStrip`  | Shows the strip of modules. `true` or a level.                              |
+| `homeExperience`   | The one module a single-module app is about.                                |
+| `hiddenSettings`   | Settings section ids to leave out.                                          |
+| `chrome`           | The shape of the five regions.                                              |
+| `overlayTitlebar`  | `true` when your Tauri window draws a macOS overlay title bar.              |
+
+An app that stored layouts under another prefix sets `storagePrefix` to it, and the saved layouts load as before.
+
+## Exports
+
+A layer has no `exports` map. Import by path. Nuxt also auto-imports the composables and utils inside your app.
+
+| Path                  | Holds                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------ |
+| `src/registry.ts`     | `defineModule`, `registerModule`, `can`, `useContextKeys`, `useWindowCommands` and the manifest types |
+| `src/index.ts`        | A Nuxt-free entry with the pure helpers: deep links, job cards, routes, scope items, stage trees, `withQuery` and `zodFields` |
+| `app/composables/`    | The registries and window state, one file per concern, such as `useContributions`, `useKeybindings`, `useSettings`, `useShellWindow` and `usePaneRegistry` |
+| `app/utils/`          | Pure helpers, such as `keybinding`, `when`, `access`, `tabList` and `storagePrefix`        |
+| `app/components/`     | `Shell*`, `Pane*`, `Stage*`, `Scope*` and `Settings*` components and `HelpSurface`         |
+| `nuxt.config.ts`      | The layer config                                                                           |
+| `capabilities/`       | `shell-windows.json`, the Tauri capability that lets the frame open windows                |
+
+The web access settings (`WebAccessSettings`, `ShareLinkList` and `app/utils/web-access.ts`) let a person share the app over the network. They are experimental, like everything else, and have had no security review. Read [SECURITY.md](./SECURITY.md) before you use them.
+
+## Stability
+
+This is a first release, and every public export is experimental. Each exported name in a `.ts` file carries `@experimental` in its doc comment, and each Vue file carries it in its first comment. A test checks both. A minor release in 0.x may break an experimental export, and the CHANGELOG lists it. The registry core is the likeliest to be promoted first: `defineModule`, `registerModule`, `ModuleManifest`, `can`, `useContextKeys` and `useWindowCommands`.
+
+## Alternatives
+
+Checked on 2026-12-21.
+
+| Package                             | What it is                                | Why it is not enough here                                    |
+| ----------------------------------- | ----------------------------------------- | ------------------------------------------------------------ |
+| Nuxt UI dashboard templates         | Starter layouts for a dashboard           | A starting point to copy, with no module registry            |
+| `UCommandPalette` (Nuxt UI)         | A command palette component               | One part of the frame, with no registry behind it            |
+| `dockview`                          | Dockable panels                           | Panels only, and no commands, settings or deep links         |
+| `tinykeys`, VueUse `useMagicKeys`   | Keyboard shortcut binding                 | No `when` clauses, and no link to commands or the palette    |
+
+None of them is a Nuxt layer with a module registry, panes, commands with `when` clauses, detachable panels and a settings and deep-link registry together.
+
+## Decisions
+
+The notes in [decisions/](./decisions/) say why the package has this shape.

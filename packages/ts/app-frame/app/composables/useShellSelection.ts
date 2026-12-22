@@ -63,13 +63,23 @@ import { useActiveScope } from './useActiveScope'
  * frame's existing word — see `useScopeSelection.ts`) and the whole set is
  * `scope`. `search` keeps the
  * plan's spelling rather than the mock's `results`.
+ *
+ * @experimental
  */
 export type Subject = 'file' | 'scopeItem' | 'scope' | 'search'
 
-/** Every subject shape, for anything that enumerates them (lab pages, audits). */
+/**
+ * Every subject shape, for anything that enumerates them (lab pages, audits).
+ *
+ * @experimental
+ */
 export const SUBJECTS: readonly Subject[] = ['file', 'scopeItem', 'scope', 'search']
 
-/** A selection inside the host's scope: one item, optionally one path within it. */
+/**
+ * A selection inside the host's scope: one item, optionally one path within it.
+ *
+ * @experimental
+ */
 export interface ScopeItemSelection {
   /** A `ScopeItem.id` — in a host, a minted registry id. */
   scopeItem: string
@@ -77,20 +87,36 @@ export interface ScopeItemSelection {
   path?: string
 }
 
-/** A selection that is a query rather than a place. */
+/**
+ * A selection that is a query rather than a place.
+ *
+ * @experimental
+ */
 export interface QuerySelection {
   query: string
 }
 
-/** What the window is pointing at. `null` = nothing drilled into. */
+/**
+ * What the window is pointing at. `null` = nothing drilled into.
+ *
+ * @experimental
+ */
 export type ShellSelection = ScopeItemSelection | QuerySelection | null
 
-/** Narrowing helper — a query selection carries no scope item. */
+/**
+ * Narrowing helper — a query selection carries no scope item.
+ *
+ * @experimental
+ */
 export function isQuerySelection(selection: ShellSelection): selection is QuerySelection {
   return selection !== null && 'query' in selection
 }
 
-/** Narrowing helper — an item selection names a scope item. */
+/**
+ * Narrowing helper — an item selection names a scope item.
+ *
+ * @experimental
+ */
 export function isScopeItemSelection(selection: ShellSelection): selection is ScopeItemSelection {
   return selection !== null && 'scopeItem' in selection
 }
@@ -98,6 +124,8 @@ export function isScopeItemSelection(selection: ShellSelection): selection is Sc
 /**
  * The subject shape a selection resolves to. Pure, so the rule can be tested
  * and reused without the store — and so there is exactly one copy of it.
+ *
+ * @experimental
  */
 export function subjectOf(selection: ShellSelection): Subject {
   if (selection === null) return 'scope'
@@ -113,6 +141,8 @@ const state = reactive<{ selection: ShellSelection }>({ selection: null })
 /**
  * Publish a selection. Copied on the way in, so a caller holding a reactive row
  * object cannot mutate the shell's selection out from under the dock.
+ *
+ * @experimental
  */
 export function setShellSelection(selection: ShellSelection): void {
   if (selection === null) state.selection = null
@@ -124,17 +154,29 @@ export function setShellSelection(selection: ShellSelection): void {
     }
 }
 
-/** Select one scope item, or a path inside it. The everyday call. */
+/**
+ * Select one scope item, or a path inside it. The everyday call.
+ *
+ * @experimental
+ */
 export function selectScopeItem(scopeItem: string, path?: string): void {
   setShellSelection({ scopeItem, ...(path === undefined ? {} : { path }) })
 }
 
-/** Select a query. */
+/**
+ * Select a query.
+ *
+ * @experimental
+ */
 export function selectQuery(query: string): void {
   setShellSelection({ query })
 }
 
-/** Back to no selection — the `scope` subject. */
+/**
+ * Back to no selection — the `scope` subject.
+ *
+ * @experimental
+ */
 export function clearShellSelection(): void {
   state.selection = null
 }
@@ -143,6 +185,8 @@ export function clearShellSelection(): void {
  * The raw published selection, before the staleness prune. Exported for tests
  * and for a host that wants to restore a selection when its item comes back;
  * chrome should read {@link useShellSelection} instead.
+ *
+ * @experimental
  */
 export function rawShellSelection(): ShellSelection {
   return state.selection
@@ -151,6 +195,8 @@ export function rawShellSelection(): ShellSelection {
 /**
  * The EFFECTIVE selection: what is published, minus an item that has left the
  * scope. See the module docs on why this is a computed rather than a watcher.
+ *
+ * @experimental
  */
 export function useShellSelection(): ComputedRef<ShellSelection> {
   const scope = useActiveScope()
@@ -164,7 +210,11 @@ export function useShellSelection(): ComputedRef<ShellSelection> {
   })
 }
 
-/** The subject shape in force — {@link subjectOf} over the effective selection. */
+/**
+ * The subject shape in force — {@link subjectOf} over the effective selection.
+ *
+ * @experimental
+ */
 export function useShellSubject(): ComputedRef<Subject> {
   const selection = useShellSelection()
   return computed(() => subjectOf(selection.value))

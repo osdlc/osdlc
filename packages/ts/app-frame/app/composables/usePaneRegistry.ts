@@ -16,13 +16,25 @@
  */
 import { provide, inject, reactive, type InjectionKey, type VNodeChild } from 'vue'
 
-/** Opaque, caller-chosen pane region id (e.g. 'secondary', 'main', 'aux'). */
+/**
+ * Opaque, caller-chosen pane region id (e.g. 'secondary', 'main', 'aux').
+ *
+ * @experimental
+ */
 export type PaneRegion = string
 
-/** A render function for a region's content — invoked as a functional component. */
+/**
+ * A render function for a region's content — invoked as a functional component.
+ *
+ * @experimental
+ */
 export type PaneRenderFn = () => VNodeChild
 
-/** Reactive map from region id to the content currently registered for it. */
+/**
+ * Reactive map from region id to the content currently registered for it.
+ *
+ * @experimental
+ */
 export type PaneRegistry = Record<PaneRegion, PaneRenderFn>
 
 /**
@@ -30,13 +42,25 @@ export type PaneRegistry = Record<PaneRegion, PaneRenderFn>
  * pane header/rail. A page sets it via `<PaneContent title="…">`; the layout
  * reads it to drive the pane chrome, falling back to the pane's base title
  * (e.g. 'Navigation') when a region has no override registered.
+ *
+ * @experimental
  */
 export type PaneTitleRegistry = Record<PaneRegion, string>
 
+/**
+ * @experimental
+ */
 export const PaneRegistryKey: InjectionKey<PaneRegistry> = Symbol('pane-registry')
+/**
+ * @experimental
+ */
 export const PaneTitleRegistryKey: InjectionKey<PaneTitleRegistry> = Symbol('pane-title-registry')
 
-/** The pair provided to descendants: content render fns + per-view title overrides. */
+/**
+ * The pair provided to descendants: content render fns + per-view title overrides.
+ *
+ * @experimental
+ */
 export interface ProvidedPaneRegistry {
   /** Region → content render fn. */
   content: PaneRegistry
@@ -48,12 +72,18 @@ export interface ProvidedPaneRegistry {
  * Create an empty reactive registry. Kept separate from {@link providePaneRegistry}
  * so the registry mechanism is unit-testable without a component instance
  * (mirrors `createPaneGroup` in `@osdlc/panes-vue`).
+ *
+ * @experimental
  */
 export function createPaneRegistry(): PaneRegistry {
   return reactive<PaneRegistry>({})
 }
 
-/** Create an empty reactive title registry (see {@link createPaneRegistry}). */
+/**
+ * Create an empty reactive title registry (see {@link createPaneRegistry}).
+ *
+ * @experimental
+ */
 export function createPaneTitleRegistry(): PaneTitleRegistry {
   return reactive<PaneTitleRegistry>({})
 }
@@ -62,6 +92,8 @@ export function createPaneTitleRegistry(): PaneTitleRegistry {
  * Create the content + title registries and provide them to descendants. Call
  * once from the layout (the ancestor of `<NuxtPage>`); returns both for any
  * local use.
+ *
+ * @experimental
  */
 export function providePaneRegistry(): ProvidedPaneRegistry {
   const content = createPaneRegistry()
@@ -71,7 +103,11 @@ export function providePaneRegistry(): ProvidedPaneRegistry {
   return { content, titles }
 }
 
-/** Inject the content registry provided by an ancestor that called {@link providePaneRegistry}. */
+/**
+ * Inject the content registry provided by an ancestor that called {@link providePaneRegistry}.
+ *
+ * @experimental
+ */
 export function usePaneRegistry(): PaneRegistry {
   const registry = inject(PaneRegistryKey)
   if (!registry) {
@@ -95,10 +131,16 @@ export function usePaneRegistry(): PaneRegistry {
  * indistinguishable, and the outgoing instance would delete the incoming one's
  * title because it matched. An opaque per-instance token is the identity a
  * string does not have.
+ *
+ * @experimental
  */
 export type PaneToken = symbol
 
-/** A fresh registration identity. One per `<PaneContent>` instance. */
+/**
+ * A fresh registration identity. One per `<PaneContent>` instance.
+ *
+ * @experimental
+ */
 export function createPaneToken(): PaneToken {
   return Symbol('pane-content')
 }
@@ -130,6 +172,8 @@ function ownersOf(registry: PaneRegistry): Record<PaneRegion, PaneToken> {
  * Claiming is unconditional — the newest mount is the one the layout should be
  * showing. A claim with no title clears any title the previous owner left, so
  * a region never renders one view's content under another view's heading.
+ *
+ * @experimental
  */
 export function claimPaneRegion(
   registry: PaneRegistry,
@@ -148,6 +192,8 @@ export function claimPaneRegion(
  * Retitle a region — for a `title` prop that changes without a remount (the
  * entity browser switching `:type` on one component). A no-op for a token that
  * no longer owns the region.
+ *
+ * @experimental
  */
 export function setPaneTitle(
   registry: PaneRegistry,
@@ -164,6 +210,8 @@ export function setPaneTitle(
 /**
  * Give `region` up, if `token` still owns it. An outgoing instance whose
  * successor has already claimed the region does nothing at all.
+ *
+ * @experimental
  */
 export function releasePaneRegion(
   registry: PaneRegistry,
@@ -178,7 +226,11 @@ export function releasePaneRegion(
   delete titles[region]
 }
 
-/** Inject the title registry provided by an ancestor that called {@link providePaneRegistry}. */
+/**
+ * Inject the title registry provided by an ancestor that called {@link providePaneRegistry}.
+ *
+ * @experimental
+ */
 export function usePaneTitleRegistry(): PaneTitleRegistry {
   const titles = inject(PaneTitleRegistryKey)
   if (!titles) {

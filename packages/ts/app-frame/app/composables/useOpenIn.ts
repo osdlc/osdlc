@@ -33,6 +33,8 @@ import type { ContextMenuGroupDecl } from './useContributions'
  * Deliberately three plain fields: an id to name it by, something to render,
  * and whether the host resolved it as the one that would be used if nobody
  * chose. The frame never looks at anything else about an app.
+ *
+ * @experimental
  */
 export interface OpenInApp {
   /** Stable id, opaque here — minted by the host and handed straight back. */
@@ -43,7 +45,11 @@ export interface OpenInApp {
   isDefault?: boolean
 }
 
-/** What a host supplies to make "Open in…" real. */
+/**
+ * What a host supplies to make "Open in…" real.
+ *
+ * @experimental
+ */
 export interface OpenInProvider {
   /**
    * The apps offered for `path` inside `scopeItem`, the host's own order,
@@ -71,6 +77,8 @@ const provider = shallowRef<OpenInProvider | null>(null)
 /**
  * Register (or clear, with `null`) the host's open-in provider. Returns the
  * unregister function, matching `registerActiveScope`.
+ *
+ * @experimental
  */
 export function registerOpenIn(next: OpenInProvider | null): () => void {
   provider.value = next
@@ -79,12 +87,20 @@ export function registerOpenIn(next: OpenInProvider | null): () => void {
   }
 }
 
-/** Whether this host can open an address in an app, and the viewer may launch apps. */
+/**
+ * Whether this host can open an address in an app, and the viewer may launch apps.
+ *
+ * @experimental
+ */
 export function canOpenIn(): boolean {
   return provider.value !== null && can('launchApps')
 }
 
-/** Reactive {@link canOpenIn}, for a `v-if` that must follow registration. */
+/**
+ * Reactive {@link canOpenIn}, for a `v-if` that must follow registration.
+ *
+ * @experimental
+ */
 export function useOpenInAvailable(): ComputedRef<boolean> {
   return computed(canOpenIn)
 }
@@ -95,6 +111,8 @@ export function useOpenInAvailable(): ComputedRef<boolean> {
  * Empty on no provider AND on a provider that failed: a menu has nothing
  * useful to say about the difference, and its "no apps" line is the honest
  * rendering of both.
+ *
+ * @experimental
  */
 export async function listOpenIn(scopeItem: string, path: string): Promise<OpenInApp[]> {
   const host = provider.value
@@ -109,6 +127,8 @@ export async function listOpenIn(scopeItem: string, path: string): Promise<OpenI
 /**
  * Open `path` inside `scopeItem`, in `appId` or the host's resolved default.
  * `null` on success, else a message to render.
+ *
+ * @experimental
  */
 export async function openIn(
   scopeItem: string,
@@ -124,7 +144,11 @@ export async function openIn(
   }
 }
 
-/** A context-menu subject that names one address: a path inside a scope item. */
+/**
+ * A context-menu subject that names one address: a path inside a scope item.
+ *
+ * @experimental
+ */
 export interface OpenInSubject {
   scopeItem: string
   path: string
@@ -136,6 +160,8 @@ export interface OpenInSubject {
  * on {@link canOpenIn}, so a host with no provider draws no group.
  * `onFailure` renders the host's refusal; it is a parameter because toasts
  * belong to the `ui` layer, not this module.
+ *
+ * @experimental
  */
 export function openInContextMenuGroup(
   id: string,
@@ -164,7 +190,11 @@ export function openInContextMenuGroup(
   }
 }
 
-/** State and verbs for one "Open in" popover. See {@link useOpenInMenu}. */
+/**
+ * State and verbs for one "Open in" popover. See {@link useOpenInMenu}.
+ *
+ * @experimental
+ */
 export interface OpenInMenu {
   isOpen: Ref<boolean>
   apps: Ref<OpenInApp[]>
@@ -180,6 +210,8 @@ export interface OpenInMenu {
  * menu opens, so a pick opens the file the list was made for even if the
  * caller's selection moved on meanwhile. A list that settles after the menu
  * closed or reopened is dropped.
+ *
+ * @experimental
  */
 export function useOpenInMenu(): OpenInMenu {
   const isOpen = ref(false)

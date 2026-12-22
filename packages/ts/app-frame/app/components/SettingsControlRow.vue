@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * One Settings row — the mock's `.setrow` + `.tgroup` (`m7`–`m9`).
  *
@@ -14,6 +15,8 @@
  * An option can be `disabled` with a `note`, for a value that exists but cannot
  * be chosen; `SettingsIconsSection.vue` says why such values are shown rather
  * than hidden.
+ *
+ * @experimental
  */
 export interface SettingsRowOption {
   value: string

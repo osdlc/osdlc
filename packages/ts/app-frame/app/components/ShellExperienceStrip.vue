@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The titlebar experience strip — `m5-rail.html` / `m6-subfunctions.html`'s
  * `.ttabs`.

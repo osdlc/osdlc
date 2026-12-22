@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The status bar's trailing controls: open the command palette, and flip the
  * colour mode.

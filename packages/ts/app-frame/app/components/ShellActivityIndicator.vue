@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The title bar's activity indicator: a quiet icon while nothing runs, and an
  * accent spinner with a count while jobs do. A button that opens the Activity

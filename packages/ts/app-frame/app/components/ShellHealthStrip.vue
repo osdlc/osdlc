@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // Row of status pills, one per subsystem. Presentational only.
 //
 // Uses inline hex colors plus a local scoped `.dot` class rather than the

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * What a detached frame's window shows: a slim title bar over the one
  * contributed view, with the way back to the main window.

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * The ghost search control — S3 in `lab-titlebar.html`, and M8's default.
  *
@@ -24,7 +25,11 @@
 import { getCurrentInstance } from 'vue'
 import type { PathSegmentDot } from '../composables/useContextPath'
 
-/** One row in the flyout's recent list. */
+/**
+ * One row in the flyout's recent list.
+ *
+ * @experimental
+ */
 export interface SearchRecent {
   id: string
   label: string

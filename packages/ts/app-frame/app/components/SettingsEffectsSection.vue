@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 /**
  * Settings ▸ Effects — the mock's third pane: `m9`'s five rows plus a rail row.
  * No local state: every row reads and writes `useAppearance()`.

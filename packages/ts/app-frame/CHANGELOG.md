@@ -25,6 +25,16 @@ command palette, keybindings, and registries for modules, settings, context menu
 
 ### Changed
 
+- The package is `@osdlc/app-frame`, and the layer extends `@osdlc/ui`. The components, composables
+  and tokens use the `Ds` and `--ds-*` names of that layer.
+- Every public export is `@experimental` in this first release. `src/registry.ts` is a new entry
+  for the registry core, and the layer has no `exports` map, because a Nuxt layer is loaded by
+  path.
+- The `localStorage` keys start with `frame` by default. A host sets `appConfig.shell.storagePrefix`
+  to keep the keys it already has. `PANEL_LOCATION_STORE_KEY` is now `panelLocationStoreKey()`.
+- The tree and scoped-read bindings use `@osdlc/node-tree-vue`. The `branchKey` re-export is gone.
+- The `/api` dev proxy is no longer set by the layer. The Tauri plugins are optional peers.
+- `ShellCapture` uses `DsCaptureBar` from `@osdlc/ui`.
 - `useCommandPaletteContribution.ts` is now a window adapter over the design-system layer's
   `utils/paletteContribution`: claims are keyed by shell window id, and every name and type it
   exported still resolves. It also re-exports `PaletteSource`, `createPaletteSourceRunner` and

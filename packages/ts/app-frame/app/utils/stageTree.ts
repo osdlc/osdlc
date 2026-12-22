@@ -24,7 +24,11 @@
  *   nothing.
  */
 
-/** A stage's identity: the leaf that holds it. Opaque, minted by the caller. */
+/**
+ * A stage's identity: the leaf that holds it. Opaque, minted by the caller.
+ *
+ * @experimental
+ */
 export type StageId = string
 
 /**
@@ -33,6 +37,8 @@ export type StageId = string
  * Named rather than positional: once a leaf can be split in either direction
  * the routed stage is no longer "the first one", it is whichever leaf carries
  * this id.
+ *
+ * @experimental
  */
 export const ROOT_STAGE: StageId = 'stage-0'
 
@@ -40,10 +46,16 @@ export const ROOT_STAGE: StageId = 'stage-0'
  * How a split divides its space: `row` puts its children side by side, `column`
  * stacks them. The CSS flex-direction words, because that is what the layout
  * they describe is.
+ *
+ * @experimental
  */
 export type SplitDirection = 'row' | 'column'
 
-/** One tabbed stage. `id` is the {@link StageId} its documents name. */
+/**
+ * One tabbed stage. `id` is the {@link StageId} its documents name.
+ *
+ * @experimental
+ */
 export interface StageLeaf {
   kind: 'leaf'
   id: StageId
@@ -55,6 +67,8 @@ export interface StageLeaf {
  * `…Node`, not `StageSplit`, because `StageSplit.vue` is a component and both
  * names are auto-imported repo-wide: one word would mean the interface in a
  * script block and the component in a template.
+ *
+ * @experimental
  */
 export interface StageSplitNode {
   kind: 'split'
@@ -66,12 +80,17 @@ export interface StageSplitNode {
   ratio: number
 }
 
+/**
+ * @experimental
+ */
 export type StageNode = StageLeaf | StageSplitNode
 
 /**
  * How deep the splits may nest — the number of splits between the root and the
  * deepest stage. A lone stage is depth 0, so 3 allows a stage to be split, its
  * half split, and that quarter split again.
+ *
+ * @experimental
  */
 export const MAX_STAGE_DEPTH = 3
 
@@ -81,32 +100,54 @@ export const MAX_STAGE_DEPTH = 3
  * Below what {@link MAX_STAGE_DEPTH} alone would allow (8), and it is the
  * binding limit for most shapes. Four is where a 1440px stage stops being able
  * to show a document and starts showing a column of wrapped words.
+ *
+ * @experimental
  */
 export const MAX_STAGES = 4
 
-/** The least share of an axis a stage may be dragged down to. */
+/**
+ * The least share of an axis a stage may be dragged down to.
+ *
+ * @experimental
+ */
 export const MIN_STAGE_RATIO = 0.15
 
 /** An even division: the share a fresh split starts at. */
 const EVEN_RATIO = 0.5
 
-/** The tree a window starts with: one stage, the routed one. */
+/**
+ * The tree a window starts with: one stage, the routed one.
+ *
+ * @experimental
+ */
 export function rootLayout(): StageNode {
   return { kind: 'leaf', id: ROOT_STAGE }
 }
 
-/** Every stage in the tree, in the order the layout draws them. */
+/**
+ * Every stage in the tree, in the order the layout draws them.
+ *
+ * @experimental
+ */
 export function stageIds(node: StageNode): StageId[] {
   if (node.kind === 'leaf') return [node.id]
   return [...stageIds(node.children[0]), ...stageIds(node.children[1])]
 }
 
-/** Whether a stage is in the tree at all. */
+/**
+ * Whether a stage is in the tree at all.
+ *
+ * @experimental
+ */
 export function hasStage(node: StageNode, id: StageId): boolean {
   return stageIds(node).includes(id)
 }
 
-/** How many splits separate the deepest stage from the root. */
+/**
+ * How many splits separate the deepest stage from the root.
+ *
+ * @experimental
+ */
 export function layoutDepth(node: StageNode): number {
   if (node.kind === 'leaf') return 0
   return 1 + Math.max(layoutDepth(node.children[0]), layoutDepth(node.children[1]))
@@ -141,6 +182,8 @@ function depthOfStage(node: StageNode, id: StageId): number {
  * Splitting a stage with its own only document is refused outright: the new
  * stage would take the document, the old one would empty and collapse, and the
  * layout would be exactly what it was.
+ *
+ * @experimental
  */
 export function canSplitStage(node: StageNode, target: StageId, vacating?: StageId): boolean {
   if (!hasStage(node, target)) return false
@@ -151,7 +194,11 @@ export function canSplitStage(node: StageNode, target: StageId, vacating?: Stage
   return stageIds(node).length + 1 - (collapses ? 1 : 0) <= MAX_STAGES
 }
 
-/** Where a new stage goes relative to the one being split. */
+/**
+ * Where a new stage goes relative to the one being split.
+ *
+ * @experimental
+ */
 export type SplitPlacement = 'before' | 'after'
 
 /**
@@ -160,6 +207,8 @@ export type SplitPlacement = 'before' | 'after'
  * Returns the tree unchanged when {@link canSplitStage} refuses — callers that
  * need to tell the two apart ask first; the guard is repeated here so a tree
  * can never be reshaped past its limits by a caller that forgot.
+ *
+ * @experimental
  */
 export function splitStage(
   node: StageNode,
@@ -205,6 +254,8 @@ function replaceStage(
  * The root stage is never removed — it is the routed stage — so asking is a
  * no-op rather than an error, which is what a caller closing the last tab
  * anywhere wants.
+ *
+ * @experimental
  */
 export function removeStage(node: StageNode, id: StageId): StageNode {
   if (id === ROOT_STAGE) return node
@@ -215,12 +266,20 @@ export function removeStage(node: StageNode, id: StageId): StageNode {
   return { ...node, children: [removeStage(first, id), removeStage(second, id)] }
 }
 
-/** Clamp a divider's share to the band a stage stays usable in. */
+/**
+ * Clamp a divider's share to the band a stage stays usable in.
+ *
+ * @experimental
+ */
 export function clampRatio(ratio: number): number {
   return Math.min(1 - MIN_STAGE_RATIO, Math.max(MIN_STAGE_RATIO, ratio))
 }
 
-/** Move one divider. A split id nobody drew is a no-op. */
+/**
+ * Move one divider. A split id nobody drew is a no-op.
+ *
+ * @experimental
+ */
 export function setSplitRatio(node: StageNode, splitId: string, ratio: number): StageNode {
   if (node.kind === 'leaf') return node
   if (node.id === splitId) return { ...node, ratio: clampRatio(ratio) }
@@ -237,6 +296,8 @@ export function setSplitRatio(node: StageNode, splitId: string, ratio: number): 
  * An origin and an extent. Percentages of the frame throughout
  * {@link StageLayout}; pixels where the caller hands in a DOM rect
  * ({@link dropEdgeAt}), which is the same arithmetic either way.
+ *
+ * @experimental
  */
 export interface StageBox {
   left: number
@@ -245,13 +306,21 @@ export interface StageBox {
   height: number
 }
 
-/** One stage and the share of the frame it occupies. */
+/**
+ * One stage and the share of the frame it occupies.
+ *
+ * @experimental
+ */
 export interface StagePlacement {
   id: StageId
   box: StageBox
 }
 
-/** One divider, on the seam between the two halves of a split. */
+/**
+ * One divider, on the seam between the two halves of a split.
+ *
+ * @experimental
+ */
 export interface DividerPlacement {
   id: string
   direction: SplitDirection
@@ -268,6 +337,9 @@ export interface DividerPlacement {
   ratio: number
 }
 
+/**
+ * @experimental
+ */
 export interface StageLayout {
   stages: StagePlacement[]
   dividers: DividerPlacement[]
@@ -289,6 +361,8 @@ const WHOLE: StageBox = { left: 0, top: 0, width: 100, height: 100 }
  * renderer gives them their grab width. Halving a real thickness into the
  * boxes here would make the percentages depend on the frame's pixel size,
  * which this function does not know and should not need.
+ *
+ * @experimental
  */
 export function flattenLayout(node: StageNode, box: StageBox = WHOLE): StageLayout {
   if (node.kind === 'leaf') return { stages: [{ id: node.id, box }], dividers: [] }
@@ -328,6 +402,8 @@ export function flattenLayout(node: StageNode, box: StageBox = WHOLE): StageLayo
  *
  * `travel` and `extent` are in the same units — pixels off the axis the split
  * divides, and the frame's own size along it.
+ *
+ * @experimental
  */
 export function ratioFromDrag(startRatio: number, travel: number, extent: number): number {
   if (extent <= 0) return startRatio
@@ -339,6 +415,8 @@ export function ratioFromDrag(startRatio: number, travel: number, extent: number
  *
  * An edge splits the stage in that direction; the middle moves the document
  * into it.
+ *
+ * @experimental
  */
 export type DropEdge = 'left' | 'right' | 'top' | 'bottom' | 'centre'
 
@@ -351,6 +429,8 @@ const EDGE_BAND = 0.25
  * Whichever axis the pointer is nearest an edge on wins, so the corners go to
  * the side they are closest to rather than to a fifth answer. A stage with no
  * area has no edges — it is the middle, which is the safe reading.
+ *
+ * @experimental
  */
 export function dropEdgeAt(box: StageBox, x: number, y: number): DropEdge {
   if (box.width <= 0 || box.height <= 0) return 'centre'
@@ -363,7 +443,11 @@ export function dropEdgeAt(box: StageBox, x: number, y: number): DropEdge {
   return fy < 0.5 ? 'top' : 'bottom'
 }
 
-/** The split an edge drop asks for. `centre` asks for none. */
+/**
+ * The split an edge drop asks for. `centre` asks for none.
+ *
+ * @experimental
+ */
 export function splitForEdge(
   edge: DropEdge,
 ): { direction: SplitDirection; placement: SplitPlacement } | null {
@@ -381,7 +465,11 @@ export function splitForEdge(
   }
 }
 
-/** The box a drop hint paints to preview what an edge drop would do. */
+/**
+ * The box a drop hint paints to preview what an edge drop would do.
+ *
+ * @experimental
+ */
 export function hintBox(edge: DropEdge): StageBox {
   switch (edge) {
     case 'left':

@@ -29,6 +29,8 @@ const loaded = shallowRef<AccessState | null>(null)
 /**
  * Host injection point. Call once from a host boot plugin; resets any loaded
  * state so a later re-provide (tests, hot-swap) takes effect.
+ *
+ * @experimental
  */
 export function provideAccess(next: AccessProvider | null): void {
   // TODO: Readers that already evaluated never see a provider set or replaced after their first
@@ -57,11 +59,18 @@ function current(): AccessState {
   return loaded.value ?? DENIED
 }
 
-/** Does the viewer hold `permission`? Reactive; false until loaded. */
+/**
+ * Does the viewer hold `permission`? Reactive; false until loaded.
+ *
+ * @experimental
+ */
 export function can(permission: Permission): boolean {
   return current().permissions.includes(permission)
 }
 
+/**
+ * @experimental
+ */
 export interface Access {
   context: ComputedRef<AccessContext>
   grant: ComputedRef<Grant>
@@ -72,6 +81,9 @@ export interface Access {
   ready: ComputedRef<boolean>
 }
 
+/**
+ * @experimental
+ */
 export function useAccess(): Access {
   const ready = computed(() => {
     ensureLoaded()
@@ -86,7 +98,11 @@ export function useAccess(): Access {
   }
 }
 
-/** Test-only: forget the provider and anything loaded. */
+/**
+ * Test-only: forget the provider and anything loaded.
+ *
+ * @experimental
+ */
 export function resetAccess(): void {
   provideAccess(null)
 }
@@ -101,13 +117,20 @@ const REASONS: Record<Permission, string> = {
   terminal: 'Needs an admin link, or the computer running this app',
 }
 
+/**
+ * @experimental
+ */
 export interface Gate {
   allowed: ComputedRef<boolean>
   /** Why a control is disabled; undefined when allowed. */
   reason: ComputedRef<string | undefined>
 }
 
-/** Gate one control on `permission`: whether it is allowed, and the reason if not. */
+/**
+ * Gate one control on `permission`: whether it is allowed, and the reason if not.
+ *
+ * @experimental
+ */
 export function useGate(permission: Permission): Gate {
   const allowed = computed(() => can(permission))
   return { allowed, reason: computed(() => (allowed.value ? undefined : REASONS[permission])) }
