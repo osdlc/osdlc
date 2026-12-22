@@ -19,8 +19,8 @@ When not to use it:
 - You need a lock (see `@osdlc/file-lock`), or several files changed together
   as one transaction.
 - The file is on a network file system where `rename` is not atomic.
-- The file is large and rewritten often. Every write copies the whole file
-  and hashes it.
+- The file is large and rewritten often. Every write writes the whole file,
+  and `writeCas` also reads and hashes the old one and hashes the new one.
 - You only need atomic replace with no etag check. `write-file-atomic` or
   `atomically` do that, with more options.
 
@@ -71,7 +71,8 @@ sits in the same directory because a rename across file systems is not atomic.
 Its name is unique per write, so concurrent writers never share one, and it is
 created with the final mode, so its content is never more widely readable than
 `path`'s. Any failure before the rename removes the temp file, leaves `path` as
-it was, and rethrows the error. A temp name that is already taken fails the
+it was, and rethrows the error. If the temp file cannot be removed, it stays
+and the error is still the one that failed the write. A temp name that is already taken fails the
 write and is left alone, since it is another writer's. Parent directories the
 write created stay.
 
