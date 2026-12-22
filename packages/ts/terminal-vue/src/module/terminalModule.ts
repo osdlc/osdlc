@@ -138,7 +138,11 @@ export interface TerminalTabSource {
   subscribe(listener: () => void): () => void
 }
 
-/** The shell-channel topic that says "the terminal settings in storage changed". */
+/**
+ * The shell-channel topic that says "the terminal settings in storage changed".
+ *
+ * @experimental
+ */
 export const TERMINAL_SETTINGS_TOPIC = 'settings.terminal'
 
 /**
