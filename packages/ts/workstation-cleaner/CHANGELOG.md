@@ -6,6 +6,12 @@ All notable changes to `@osdlc/workstation-cleaner` are listed here. The format 
 
 ## [Unreleased]
 
+## [0.10.4] - 2026-12-22
+
+### Changed
+
+- Depends on `@osdlc/cli-tool` 0.26 and `@osdlc/repo-cleaner` 0.30.
+
 ## [0.10.3] - 2026-12-21
 
 ### Changed
