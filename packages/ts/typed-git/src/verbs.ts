@@ -383,8 +383,8 @@ export function positional(verb: string, param: string, value: string): string {
 }
 
 /**
- * A config key for the `config` reads: {@link positional}, plus a section and
- * a name.
+ * A config key for the `config` reads, {@link configAdd} and
+ * {@link configUnsetAll}: {@link positional}, plus a section and a name.
  *
  * git exits 1 for a key with no `.`, or one that starts or ends with `.`. That
  * is the code the reads take as "unset", so a typo would read as no value. The
@@ -1570,7 +1570,7 @@ export function lsFilesTagged(): GitVerb<TaggedFile[]> {
 
 /** One submodule the index records: a gitlink entry (`ls-files --stage`, mode `160000`). */
 export interface IndexSubmodule {
-  /** The submodule's path from the repository root, `/`-separated. */
+  /** The submodule's path from the client's cwd, `/`-separated. */
   path: string
   /** The commit the index records for it, which need not be the one checked out. */
   commit: string
@@ -1588,7 +1588,9 @@ const STAGE_ROW = /^(\d+) ([0-9a-f]+) ([0123])\t(.*)$/s
  * `.gitmodules` is not. It says nothing of whether a submodule is checked
  * out: its directory holds a `.git` when it is. Nested submodules belong to
  * the submodule's own index; ask a client at that path. A path in conflict
- * appears once, with the commit of its lowest stage.
+ * appears once, with the commit of its lowest stage. As `ls-files` does, it
+ * lists only what is at or below the client's cwd, so ask a client at
+ * {@link topLevel} for all of them.
  *
  * `absent: []` — a repository with no submodules is exit 0 and no gitlinks,
  * so `[]` means "none". Outside a repository git exits 128 and this throws.
@@ -3187,8 +3189,8 @@ export function configSet(key: string, value: string, opts: ConfigSetOptions = {
 /**
  * `git config --remove-section <name>`: true when removed, false when there was
  * no such section. `absent: [128]` also covers "not a repository", which git
- * spells the same way, so `false` can also mean git could not ask. It is a
- * mutation, so it has no `soft` form.
+ * spells the same way, so `false` can also mean git could not ask. It has no
+ * `soft` form.
  */
 export function configRemoveSection(name: string): GitVerb<boolean> {
   return {
@@ -3857,7 +3859,11 @@ export function worktreeRemove(
 
 /** Options for {@link worktreeMove}. */
 export interface WorktreeMoveOptions {
-  /** `--force` — move even when the worktree is dirty or locked. */
+  /**
+   * `--force` — move onto a path still registered to a worktree whose folder
+   * is gone. A dirty worktree moves without it. A locked one does not move
+   * even with it: call {@link worktreeUnlock} first.
+   */
   force?: boolean | undefined
 }
 
