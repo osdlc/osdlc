@@ -29,6 +29,21 @@ const fail = (kind: Kind, extra: Partial<Failure<Kind>> = {}): Failure<Kind> => 
   ...extra,
 })
 
+/** A Failure-shaped object that throws when `name` is read. */
+const throwingOn = (name: string): object =>
+  Object.defineProperty({ kind: 'k', message: 'm' }, name, {
+    get() {
+      throw new RangeError(`read ${name}`)
+    },
+  })
+
+/** An object that throws on every property read. */
+const revokedProxy = (): object => {
+  const { proxy, revoke } = Proxy.revocable({}, {})
+  revoke()
+  return proxy
+}
+
 suite('constructors and guards', () => {
   test('ok and err build plain objects', () => {
     expect(ok(1)).toEqual({ ok: true, value: 1 })
@@ -118,6 +133,42 @@ suite('unwrap', () => {
     }
     expect(() => unwrap(err(7))).toThrow('unwrap on an Err: 7')
   })
+
+  test('throws an Error with the cause for an error that has no string form', () => {
+    const errors: unknown[] = [
+      Object.assign(Object.create(null) as object, { code: 1 }),
+      JSON.parse('{"toString":1,"valueOf":2}'),
+    ]
+    for (const error of errors) {
+      try {
+        unwrap(err(error))
+        expect.unreachable()
+      } catch (e) {
+        expect((e as Error).message).toBe('unwrap on an Err: [object Object]')
+        expect((e as Error).cause).toBe(error)
+      }
+    }
+  })
+
+  test('throws an Error with the cause for an error whose properties cannot be read', () => {
+    for (const error of [
+      throwingOn('kind'),
+      throwingOn('message'),
+      throwingOn('cause'),
+      revokedProxy(),
+    ]) {
+      let thrown: unknown
+      try {
+        unwrap(err(error))
+      } catch (e) {
+        thrown = e
+      }
+      expect(thrown).toBeInstanceOf(Error)
+      expect((thrown as Error).message).toBe('unwrap on an Err: [object Object]')
+      // Compared here, since a failed `toBe` would print the error and so read it.
+      expect(Object.is((thrown as Error).cause, error)).toBe(true)
+    }
+  })
 })
 
 suite('attempt', () => {
@@ -176,6 +227,12 @@ suite('FailureError, isFailure, describe', () => {
     expect(isFailure('x')).toBe(false)
     // An Error has a message but no kind.
     expect(isFailure(new Error('x'))).toBe(false)
+  })
+
+  test('isFailure is false when reading kind or message throws', () => {
+    expect(isFailure(throwingOn('kind'))).toBe(false)
+    expect(isFailure(throwingOn('message'))).toBe(false)
+    expect(isFailure(revokedProxy())).toBe(false)
   })
 
   test('describe is the message, plus the hint when there is one', () => {

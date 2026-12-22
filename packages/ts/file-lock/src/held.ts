@@ -11,22 +11,33 @@
  *    blocking, and must be a regular file (see `lock-file.ts`). Anything else
  *    is not a lock this package wrote: a claim throws `NotALockError`, and the
  *    token calls answer false.
- *  - Takeover of a stale lock: the caller's rule judges a held lock. One it
- *    judges stale is hard-linked to a marker named from a hash of its content
- *    (the content can be longer than a file name may be), exclusively, so one
- *    reaper wins. The winner removes the lock only if its content is still
- *    what was judged, removes the marker, and claims again. A loser claims
- *    again too. A reaper killed mid-takeover leaves its marker behind. While
- *    the stale lock is still there, the next claimant removes a marker older
- *    than {@link MARKER_STALE_MS}. A marker left after its lock was removed
- *    matches no later lock, so it blocks nothing; it is litter, safe to delete.
+ *  - Takeover of a stale lock: the caller's rule judges a held lock. For one it
+ *    judges stale, the claimant creates a marker exclusively, so one reaper
+ *    wins: an empty file named from a hash of the lock's content (the content
+ *    can be longer than a file name may be). The winner removes the lock only
+ *    if its content and mtime are still what was judged, removes the marker,
+ *    and claims again. A loser claims again too. A reaper killed mid-takeover
+ *    leaves its marker behind. While the stale lock is still there, the next
+ *    claimant removes a marker older than {@link MARKER_STALE_MS}. A marker
+ *    left after its lock was removed matches no later lock, so it blocks
+ *    nothing; it is litter, safe to delete.
  *  - Release, touch and rewrite act only while the lock still holds this
- *    claim's token, so an owner whose lock was taken over never disturbs the
- *    taker's.
+ *    claim's token, so an owner whose lock was taken over leaves the taker's
+ *    alone. `updateLock` and `releaseLock` each note the instant they cannot
+ *    close.
  */
 
 import { createHash, randomUUID } from 'node:crypto'
-import { closeSync, futimesSync, linkSync, openSync, renameSync, rmSync, utimesSync } from 'node:fs'
+import {
+  closeSync,
+  futimesSync,
+  linkSync,
+  openSync,
+  renameSync,
+  rmSync,
+  unlinkSync,
+  utimesSync,
+} from 'node:fs'
 
 import {
   createLockFile,
@@ -51,7 +62,7 @@ export interface HeldLock<F extends object = Record<string, unknown>> {
   content: LockContent<F> | null
   /** When the lock was last written or touched. */
   mtimeMs: number
-  /** The file's text. A takeover removes the lock only while it still reads exactly this. */
+  /** The file's text. A takeover removes the lock only while it still reads exactly this, untouched since. */
   raw: string
 }
 
@@ -64,8 +75,10 @@ export interface ClaimOptions<F extends object = Record<string, unknown>> {
   isStale: StaleRule<F>
   /**
    * Permission bits for the lock file, such as `0o600`. Set exactly: the umask
-   * does not apply. The lock keeps them through `updateLock`, a takeover and a
-   * release. Default: `0o666` less the umask, as for any new file.
+   * does not apply (the system may still drop the setgid bit, for a file whose
+   * group this process is not in). The lock keeps them through `updateLock` and a release. A
+   * takeover makes a new lock, with the taker's `mode`. Default: `0o666` less
+   * the umask, as for any new file.
    */
   mode?: number | undefined
 }
@@ -142,7 +155,11 @@ export function markerFor(path: string, raw: string): string {
  * Something other than a regular file at `path` (a symlink, a directory, a
  * FIFO) throws `NotALockError`: it is never read, and `isStale` never sees it.
  * So does one at the takeover marker's name, which would otherwise block every
- * takeover of a stale lock. Any other error but "already held" is thrown too.
+ * takeover of a stale lock. Any other error but "already held" is thrown too,
+ * also when a takeover cannot create its marker or delete the stale lock: only
+ * its owner may delete a lock in a sticky directory such as `/tmp`, so another
+ * user's gives `EPERM`. On Windows, `EPERM` and `EBUSY` in a takeover mean a
+ * file in use, so the claim answers `holder: null` instead.
  */
 export function claimLock<F extends object>(
   path: string,
@@ -202,7 +219,12 @@ export function prepareClaim<F extends object>(
   }
 }
 
-/** Remove the stale lock so one of several takers can claim a new one. A loser just claims again. */
+/**
+ * Remove the stale lock so one of several takers can claim a new one. A loser
+ * just claims again. Throws when the marker cannot be created or a file cannot
+ * be removed: a retry would most likely be refused too, and the caller would
+ * never learn why.
+ */
 function takeOver(path: string, seen: HeldLock<object>): void {
   try {
     if (readLock(path).raw !== seen.raw) return // replaced since it was judged
@@ -217,18 +239,32 @@ function takeOver(path: string, seen: HeldLock<object>): void {
     // Another reaper holds the marker, or one died holding it. A marker that
     // old is cleared, and the caller's next attempt takes over.
     if ((err as NodeJS.ErrnoException).code === 'EEXIST') clearDeadMarker(marker)
+    else if (!isBusy(err)) throw err
     return
   }
   try {
-    // Still the very lock that was judged: the same bytes, and not touched since.
-    const now = readLock(path)
-    if (now.raw === seen.raw && now.mtimeMs === seen.mtimeMs) {
-      rmSync(path, { force: true })
+    let now: LockFile
+    try {
+      now = readLock(path)
+    } catch {
+      return // gone or replaced meanwhile: the next attempt sorts it out
     }
-  } catch {
-    // Gone or replaced meanwhile: the next attempt sorts it out.
+    // Still the very lock that was judged: the same bytes, and not touched since.
+    if (now.raw === seen.raw && now.mtimeMs === seen.mtimeMs) removeFile(path)
   } finally {
     rmSync(marker, { force: true })
+  }
+}
+
+/**
+ * Remove the file at `path`. One that is gone already, or that Windows cannot
+ * delete yet, is left to the next attempt. Any other error is thrown.
+ */
+function removeFile(path: string): void {
+  try {
+    unlinkSync(path)
+  } catch (err) {
+    if (!isGone(err) && !isBusy(err)) throw err
   }
 }
 
@@ -240,12 +276,9 @@ function takeOver(path: string, seen: HeldLock<object>): void {
 function clearDeadMarker(marker: string): void {
   try {
     // lstat: the marker's own mtime, never a symlink target's.
-    if (Date.now() - lstatRegular(marker).mtimeMs >= MARKER_STALE_MS) {
-      rmSync(marker, { force: true })
-    }
+    if (Date.now() - lstatRegular(marker).mtimeMs >= MARKER_STALE_MS) removeFile(marker)
   } catch (err) {
-    if (err instanceof NotALockError) throw err
-    // Gone meanwhile.
+    if (!isGone(err) && !isBusy(err)) throw err
   }
 }
 
@@ -257,6 +290,14 @@ function isGone(err: unknown): boolean {
 /** On Windows, a lock being deleted by a release cannot be opened (`EPERM`) until the delete completes. */
 function isDeletePending(err: unknown): boolean {
   return process.platform === 'win32' && (err as NodeJS.ErrnoException).code === 'EPERM'
+}
+
+/** On Windows, a file another process has open or is deleting cannot be created or deleted until it is done. */
+function isBusy(err: unknown): boolean {
+  return (
+    isDeletePending(err) ||
+    (process.platform === 'win32' && (err as NodeJS.ErrnoException).code === 'EBUSY')
+  )
 }
 
 /** True for an error that means "this is not your lock": gone, or not a lock file at all. */
@@ -337,8 +378,9 @@ export function updateLock<F extends object>(
  * The lock is renamed aside, which is atomic, and its token checked there, so
  * the file removed is exactly the file checked. The cheap check first means a
  * lock that is plainly someone else's is never moved. If it was taken over in
- * the instant between that check and the rename, it is linked back, unless a
- * new claim also landed in that instant.
+ * the instant between that check and the rename, it is put back, unless a new
+ * claim also landed in that instant. One the system will not hard-link, such
+ * as another user's, is renamed back, which can replace such a claim.
  */
 export function releaseLock(path: string, token: string): boolean {
   const aside = `${path}.release-${randomUUID()}`
@@ -349,17 +391,37 @@ export function releaseLock(path: string, token: string): boolean {
     if (isNotOurs(err)) return false // already released, or taken over and released
     throw err
   }
+  let ours: boolean
   try {
-    if (asideIsOurs(aside, token)) return true
-    linkSync(aside, path) // not ours: put the taker's lock back
-    return false
+    ours = asideIsOurs(aside, token)
   } catch (err) {
-    // EEXIST: a new claim landed while the lock was aside, and that claimant holds it now.
-    if ((err as NodeJS.ErrnoException).code === 'EEXIST') return false
+    putBack(aside, path) // unreadable, so not known to be ours
     throw err
-  } finally {
-    rmSync(aside, { force: true })
   }
+  if (ours) rmSync(aside, { force: true })
+  else putBack(aside, path)
+  return ours
+}
+
+/**
+ * Put what was renamed aside back at the lock path. A hard link never replaces
+ * a claim that landed meanwhile: that claimant holds the lock now, and the one
+ * aside is dropped. When the link is refused, it is renamed back instead: the
+ * system links no directory, and, where Linux sets `fs.protected_hardlinks`, no
+ * file of another user's that this process may not write. A claim that lands between
+ * the refused link and that rename is replaced: Node has no rename that refuses
+ * to replace, and dropping the lock aside would lose it every time.
+ */
+function putBack(aside: string, path: string): void {
+  try {
+    linkSync(aside, path)
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') {
+      renameSync(aside, path)
+      return
+    }
+  }
+  rmSync(aside, { force: true })
 }
 
 /** Whether the file renamed aside holds `token`. Something that is not a lock file holds no token. */

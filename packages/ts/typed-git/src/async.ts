@@ -1280,7 +1280,7 @@ export class AsyncGit {
    */
   async fileBytesAt(rev: string, path: string, opts: GitCallOptions = {}): Promise<Buffer | null> {
     const argv = fileBytesAtArgv(rev, path)
-    return fileBytesAtResult(await this.rawBytes(argv, opts), argv)
+    return fileBytesAtResult(await this.rawBytes(argv, opts), this.argv(argv, opts))
   }
 
   /** Commit only `paths`, read literally, and answer the sha. See {@link Git.commitOnly}. */

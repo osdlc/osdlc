@@ -2,7 +2,8 @@
  * Checks on the public surface as a whole: every export is used in
  * examples/, the README's experimental list matches the `@experimental`
  * tags, the README's code blocks run, the package has only its two runtime
- * dependencies, and the built CSS file is the exported string.
+ * dependencies, and the stylesheet is exported and built from `tokensCss`.
+ * `tests/smoke.mjs` compares the built file with the string.
  */
 
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

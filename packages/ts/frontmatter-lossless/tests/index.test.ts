@@ -10,8 +10,8 @@
  * it again against the built `dist/`. See
  * docs/planning/decisions/D-07-conformance-corpus.md.
  *
- * The tests after it are hand-written: ports of the Rust crate's own tests and
- * branches the suite's values cannot express.
+ * The tests after it are hand-written: ports of the Rust crate's own tests,
+ * suite cases checked field by field, and cases the suite does not have.
  */
 import { test, expect, describe } from 'vitest'
 
@@ -23,7 +23,7 @@ const BOM = '\uFEFF'
 
 runSuite(lib)
 
-describe('framing details (mirrors of the Rust hand-written tests)', () => {
+describe('framing details', () => {
   test('a BOM anywhere but index zero is ordinary content, not framing', () => {
     const s = split(`---\ntitle: a${BOM}b\n---\nbody\n`)
     expect(s.shape.bom).toBe(false)
@@ -121,6 +121,20 @@ describe('splitLenient indentation', () => {
   })
 })
 
+describe('a note with no block', () => {
+  test('its shape has LF fences even when the body is CRLF', () => {
+    const { shape } = split(`${BOM}just text\r\n`)
+    expect(shape).toEqual({ bom: true, openEol: '\n', closeEol: '\n', closeSep: true })
+  })
+
+  test('newShape adds a CRLF block to a CRLF note and keeps its BOM', () => {
+    const { body, shape } = split(`${BOM}just text\r\n`)
+    const out = compose('title: x\r', body, newShape({ eol: '\r\n', bom: shape.bom }))
+    expect(out).toBe(`${BOM}---\r\ntitle: x\r\n---\r\njust text\r\n`)
+    expect(split(out)).toMatchObject({ yaml: 'title: x\r', body: 'just text\r\n' })
+  })
+})
+
 describe('unterminated', () => {
   for (const [name, src] of [
     ['LF', '---\ntitle: A\nno closing fence\n'],
@@ -188,6 +202,14 @@ describe('newShape', () => {
       expect([back.yaml, back.body]).toEqual([yaml, body])
     })
   }
+
+  test('an empty CRLF block needs its blank line passed as `\\r`', () => {
+    const shape = newShape({ eol: '\r\n' })
+    const out = compose('\r', 'body\r\n', shape)
+    expect(out).toBe('---\r\n\r\n---\r\nbody\r\n')
+    expect(split(out)).toMatchObject({ yaml: '\r', body: 'body\r\n' })
+    expect(compose('', 'body\r\n', shape)).toBe('---\r\n\n---\r\nbody\r\n')
+  })
 
   test('a fresh object each call', () => {
     expect(newShape()).not.toBe(newShape())

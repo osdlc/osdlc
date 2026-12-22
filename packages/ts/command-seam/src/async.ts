@@ -18,6 +18,7 @@ import {
   settleGroup,
   spawnTrackedGroup,
 } from './groups.ts'
+import { thrownMessage } from './result.ts'
 import { planOptions } from './spawn-plan.ts'
 import {
   CommandFailed,
@@ -253,6 +254,17 @@ function capture(bytes: boolean) {
   }
 }
 
+/**
+ * The result of a child that passed the output cap and ended by itself. One
+ * that exited keeps its answer. One that died by a signal keeps
+ * `reason: 'signal'`, since `outputIncomplete` means it exited.
+ */
+function endedAtCap(
+  exited: Omit<CommandResult, 'stdout' | 'stderr'>,
+): Omit<CommandResult, 'stdout' | 'stderr'> {
+  return exited.neverExited === true ? exited : { ...exited, outputIncomplete: true }
+}
+
 /** The async capture runners' `run`; `bytes` keeps stdout as a `Buffer`. */
 function runAsync(
   binary: string,
@@ -344,8 +356,8 @@ function runAsync(
       // This timer outlives the settle on purpose. It is not unref'd, because
       // an unref'd timer does not always fire on every Bun version. It is
       // cleared when the child exits, or in group mode when the group is
-      // gone by then.
-      if (exited === undefined || (group && !groupGone())) {
+      // gone by then. A child that never started has no exit to clear it.
+      if (child.pid !== undefined && (exited === undefined || (group && !groupGone()))) {
         abortKillTimer = setTimeout(hardKill, ABORT_KILL_GRACE_MS)
       }
       if (exited !== undefined) finish(exited, stdinError?.message)
@@ -409,12 +421,11 @@ function runAsync(
       else err.write(fits)
       if (capOutcome !== undefined) return
       const message = `${name} passed maxOutputBytes (${cap} bytes)`
-      // A child that exited keeps its answer. One that died by a signal keeps
-      // `reason: 'signal'`, since `outputIncomplete` means it exited.
-      if (exited !== undefined && exited.neverExited !== true) {
-        capOutcome = { result: { ...exited, outputIncomplete: true }, message }
-      } else if (exited !== undefined) capOutcome = { result: exited, message }
-      else capOutcome = { result: { exitCode: 1, neverExited: true, reason: 'output' }, message }
+      const result =
+        exited === undefined
+          ? { exitCode: 1, neverExited: true, reason: 'output' as const }
+          : endedAtCap(exited)
+      capOutcome = { result, message }
       hardKill()
     }
     child.stdout?.on('data', (d: Buffer) => {
@@ -456,6 +467,12 @@ function runAsync(
     })
     child.on('exit', (code, signal) => {
       exited = fromExit(code, signal)
+      // It passed the cap but ended before the kill landed: the kill is a
+      // SIGKILL. `taskkill` ends a child with an exit code, so on that path the
+      // two cannot be told apart.
+      if (capOutcome?.result.reason === 'output' && signal !== 'SIGKILL' && !windowsTree) {
+        capOutcome.result = endedAtCap(exited)
+      }
       // A group can outlive its leader. Keep the SIGKILL follow-up while it does.
       if (abortKillTimer !== undefined && (!group || groupGone())) {
         clearTimeout(abortKillTimer)
@@ -501,8 +518,10 @@ function runAsync(
         // kill the child and settle, rather than reject and leave it running
         // untracked.
         hardKill()
-        const message = err instanceof Error ? err.message : String(err)
-        finish({ exitCode: 1, neverExited: true, reason: 'abort' }, `onSpawn threw: ${message}`)
+        finish(
+          { exitCode: 1, neverExited: true, reason: 'abort' },
+          `onSpawn threw: ${thrownMessage(err)}`,
+        )
       }
     }
     if (!settled) {

@@ -11,7 +11,7 @@
  *
  * 1. The `Host` header names a loopback address. A page on another site that
  *    rebinds its domain to 127.0.0.1 sends its own name, and is refused. With
- *    the `port` option, it names that port too.
+ *    the `port` option, it names that port too; no port means 80.
  * 2. An `Origin` header, when present, is this server's own origin, and
  *    `Sec-Fetch-Site` is not `cross-site` or `same-site`.
  * 3. `Authorization: Bearer <token>`, the scheme in any case. A header,
@@ -22,9 +22,11 @@
  * unauthenticated caller learns nothing about the routes. A body is read only
  * after the checks, and only up to the size limit.
  *
- * `cli-only` commands are refused (403). A mount may list some of them in
- * `confirm`; a call to one then answers 428 with a one-time nonce, and runs
- * only when the same request is sent again with `X-Confirm: <nonce>`.
+ * A command declared `cli-only` is not served, so a call to it answers 404. A
+ * call that a command's `exposureOf` makes `cli-only` is refused (403). A mount
+ * may list commands of either kind in `confirm`: a call to one that would be
+ * refused then answers 428 with a one-time nonce, and runs only when the same
+ * request is sent again with `X-Confirm: <nonce>`.
  */
 
 import {
@@ -69,8 +71,8 @@ export interface HttpApiOptions {
   maxBodyBytes?: number
   /**
    * The port the server listens on. When given, a `Host` header must name it
-   * too, so a request meant for another local server is refused. Default: any
-   * port.
+   * too, so a request meant for another local server is refused. A `Host` with
+   * no port names 80, which clients leave out. Default: any port.
    */
   port?: number
 }
@@ -203,8 +205,10 @@ function failureBody(result: Exclude<CallResult, { status: 'ok' }>): Record<stri
  * A command call answers its `--json` document with status 200 and its exit
  * code in `X-Exit-Code`. A failed call answers `{ schemaVersion, kind:
  * "error", code, exit, message, hint? }`, plus `refused` on a refusal and
- * `stderr` when the run wrote to stderr: 400 for wrong arguments, 422 for a failed run, 403 for a
- * `cli-only` command and 404 for no such command.
+ * `stderr` when the run wrote to stderr: 400 for wrong arguments, 422 for a
+ * failed run, 403 for a call that `exposureOf` makes `cli-only` or an
+ * `X-Confirm` that is not valid, and 404 for a command that does not exist or
+ * is not served.
  *
  * With `Accept: application/x-ndjson`, the answer streams: one JSON line per
  * event the command sends, then the document (or the error) as the last
@@ -237,7 +241,8 @@ export function createHttpApi(app: App, options: HttpApiOptions): HttpApi {
     if (host === null) return forbidden()
     const [, hostname = '', port] = /^(.*?)(?::(\d+))?$/.exec(host.toLowerCase()) ?? []
     if (!LOOPBACK.has(hostname)) return forbidden()
-    if (options.port !== undefined && port !== String(options.port)) return forbidden()
+    // Browsers and curl leave out the scheme's default port.
+    if (options.port !== undefined && (port ?? '80') !== String(options.port)) return forbidden()
     const origin = request.headers.get('origin')
     if (origin !== null && origin !== `http://${host.toLowerCase()}`) return forbidden()
     const site = request.headers.get('sec-fetch-site')

@@ -21,7 +21,7 @@ export interface CliIo {
   stdout: (text: string) => void
   stderr: (text: string) => void
   cwd: string
-  /** Aborted on SIGINT/SIGTERM so the agent's process group is killed. */
+  /** Aborted on SIGINT, SIGTERM or SIGHUP so the agent's process group is killed. */
   signal: AbortSignal
 }
 

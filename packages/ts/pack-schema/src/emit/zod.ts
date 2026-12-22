@@ -1,19 +1,21 @@
 /**
  * `@osdlc/pack-schema/zod`: a zod schema for one kind or record of the IR, for a consumer
  * that reads values through zod (`.safeParse`, `.shape`, `z.toJSONSchema`). By default it
- * accepts what the validator accepts, but for zod's own readings of `date-time`
- * (`datetime({ offset: true })`, beside any pattern) and `uri` (`url()`, WHATWG); rules see
- * the parsed value, defaults filled. `zodNative` gives zod's own semantics throughout.
+ * accepts what the validator accepts, but for zod's own readings of `integer` (`int()`, which
+ * admits only safe integers), `date-time` (`datetime({ offset: true })`, beside any pattern) and
+ * `uri` (`url()`, WHATWG); rules see the parsed value, defaults filled. `zodNative` gives zod's
+ * own semantics throughout.
  *
  * What the pack format cannot say a consumer adds as options: a prop's or a named type's
  * schema in place of the built one, a rule's check in place of the built one, and its own
  * wording of each rule's failure.
  */
 import { z } from 'zod'
-import { enumValues, findKind, type Ir, type Links, type RecordDef } from '../ir.ts'
+import { enumValues, findKind, type AliasDef, type Ir, type Links, type RecordDef } from '../ir.ts'
 import { foreignKey, isAlias } from '../names.ts'
 import { CONSTRAINT_BASE, type Prop, type Rule, type Spec } from '../pack.ts'
 import { evaluateRule, ruleMessage, ruleOf, type RuleFailure, type RuleName } from '../rules.ts'
+import { fillDefaults } from '../validate.ts'
 import { constraints, hasRepeats, regex } from '../values.ts'
 import { refPattern } from '../wikilink.ts'
 
@@ -122,6 +124,8 @@ export function emitZod(ir: Ir, name: string, options: ZodOptions = {}): z.ZodOb
   const re = native ? (source: string) => new RegExp(source) : regex
   // Named records by name, built once; one that contains itself is a z.lazy where it recurs.
   const named = new Map<string, z.ZodType | undefined>()
+  // Aliases being built, outermost first; one that contains itself is a z.lazy where it recurs.
+  const aliases = new Map<string, { schema?: z.ZodType }>()
 
   const keys = top.rules.map((r) => ruleKey(r))
   for (const k of Object.keys(options.props ?? {}))
@@ -165,7 +169,20 @@ export function emitZod(ir: Ir, name: string, options: ZodOptions = {}): z.ZodOb
   function prop(p: Prop, name: string, overlay: PropOverlay | undefined): z.ZodType {
     const built = spec(p, name)
     if (overlay && typeof overlay !== 'function') return overlay.schema(wrap(built, p), p)
-    return wrap(overlay ? overlay(built, p) : built, p)
+    return wrap(overlay ? overlay(built, p) : built, p, overlay === undefined)
+  }
+
+  /** `default`, else `optional` when not required, then `description`: the order zod reads them. */
+  function wrap(schema: z.ZodType, p: Prop, builtHere = false): z.ZodType {
+    let s = schema
+    if (p.default !== undefined) {
+      // zod does not parse a default, so the defaults of a record inside it are filled here, where
+      // the consumer has put no schema of its own in place of the pack's.
+      const fill = builtHere && !native && !holdsReplaced(p)
+      const value = fill ? fillDefaults(ir, p, p.default, links) : p.default
+      s = s.default(() => structuredClone(value) as never)
+    } else if (!p.required) s = s.optional()
+    return p.description === undefined ? s : s.describe(p.description)
   }
 
   function spec(s: Spec, name: string): z.ZodType {
@@ -178,7 +195,7 @@ export function emitZod(ir: Ir, name: string, options: ZodOptions = {}): z.ZodOb
       const own = options.types?.[s.type]
       if (own) return own
       const t = ir.types[s.type]
-      if (t) return isAlias(t) ? spec(t.spec, name) : namedRecord(t)
+      if (t) return isAlias(t) ? alias(t, name) : namedRecord(t)
       const builtin = BUILTIN[s.type]
       if (!builtin) throw new Error(`unknown type '${s.type}'`)
       return builtin()
@@ -188,6 +205,30 @@ export function emitZod(ir: Ir, name: string, options: ZodOptions = {}): z.ZodOb
     if (s.list) return z.array(spec(s.list, name))
     if (s.map) return z.record(z.string(), spec(s.map, name))
     return z.string().regex(re(pattern(s)!))
+  }
+
+  /** Whether a spec holds, at any depth, a named type `options.types` replaces. */
+  function holdsReplaced(s: Spec, seen = new Set<string>()): boolean {
+    const inner = s.list ?? s.map
+    if (inner) return holdsReplaced(inner, seen)
+    if (s.type === undefined || seen.has(s.type)) return false
+    if (options.types?.[s.type]) return true
+    seen.add(s.type)
+    const t = ir.types[s.type]
+    if (!t) return false
+    return isAlias(t)
+      ? holdsReplaced(t.spec, seen)
+      : Object.values(t.props).some((p) => holdsReplaced(p, seen))
+  }
+
+  function alias(def: AliasDef, name: string): z.ZodType {
+    const outer = aliases.get(def.name)
+    if (outer) return z.lazy(() => outer.schema!)
+    const here: { schema?: z.ZodType } = {}
+    aliases.set(def.name, here)
+    here.schema = spec(def.spec, name)
+    aliases.delete(def.name)
+    return here.schema
   }
 
   function namedRecord(def: RecordDef): z.ZodType {
@@ -281,12 +322,4 @@ const BUILTIN: Record<string, () => z.ZodType> = {
   integer: () => z.number().int(),
   number: () => z.number(),
   boolean: () => z.boolean(),
-}
-
-/** `default`, else `optional` when not required, then `description`: the order zod reads them. */
-function wrap(schema: z.ZodType, p: Prop): z.ZodType {
-  let s = schema
-  if (p.default !== undefined) s = s.default(structuredClone(p.default) as never)
-  else if (!p.required) s = s.optional()
-  return p.description === undefined ? s : s.describe(p.description)
 }

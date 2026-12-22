@@ -492,58 +492,78 @@ function activityOf(node: unknown): ActivityRead | null {
   return { items: [], truncated: false }
 }
 
+/** The comments of one review that the timeline left out, and the review itself when it was left out too. */
+type ReviewReplies = { review: PrActivityItem | null; comments: PrActivityItem[] }
+
+function timeOf(item: PrActivityItem): number {
+  return item.at === null ? Number.NaN : Date.parse(item.at)
+}
+
 /**
- * The groups the timeline left out: each review thread comment that is not
- * in `seen`, after its review when that review is not in `seen` either.
- * Those reviews only reply in an existing thread. A comment older than
- * `since` is dropped. Null when the threads cannot be read, or a comment has
- * no `id` or no review.
+ * What the timeline left out, by review id: each review thread comment that
+ * is not in `seen`, with its review when that is not in `seen` either. Those
+ * reviews only reply in an existing thread. A comment is dropped when both
+ * it and its review are older than `since`: a comment keeps the time it was
+ * drafted, which can be well before its review was submitted. Null when the
+ * threads cannot be read, or a comment has no `id` or no review.
  */
 function threadReplies(
   pr: Record<string, unknown>,
   seen: Set<string>,
   since: number | null,
-): { groups: PrActivityItem[][]; truncated: boolean } | null {
+): { replies: Map<string, ReviewReplies>; truncated: boolean } | null {
   const threads = connectionOf(pr['reviewThreads'])
   if (threads === null) return null
-  const groups: PrActivityItem[][] = []
+  const replies = new Map<string, ReviewReplies>()
   let truncated = threads.truncated
   for (const thread of threads.nodes) {
     const comments = connectionOf(isRecord(thread) ? thread['comments'] : null)
     if (comments === null) return null
     truncated ||= comments.truncated
     for (const c of comments.nodes) {
-      const review = isRecord(c) ? c['pullRequestReview'] : null
-      const reviewId = isRecord(review) ? strOrNull(review['id']) : null
+      const node = isRecord(c) ? c['pullRequestReview'] : null
+      const reviewId = isRecord(node) ? strOrNull(node['id']) : null
       const comment = reviewId === null ? null : reviewCommentOf(c, reviewId)
-      if (comment === null || !isRecord(review) || reviewId === null) return null
+      if (comment === null || !isRecord(node) || reviewId === null) return null
       if (seen.has(comment.id)) continue
-      const at = comment.at === null ? Number.NaN : Date.parse(comment.at)
-      if (since !== null && !(at >= since)) continue
-      const group: PrActivityItem[] = []
-      if (!seen.has(reviewId))
-        group.push(reviewOf(review, reviewId, graphqlActor(review['author'])))
-      group.push(comment)
-      for (const item of group) seen.add(item.id)
-      groups.push(group)
+      const review = reviewOf(node, reviewId, graphqlActor(node['author']))
+      if (since !== null && !(timeOf(comment) >= since || timeOf(review) >= since)) continue
+      seen.add(comment.id)
+      const group = replies.get(reviewId)
+      if (group !== undefined) group.comments.push(comment)
+      else {
+        replies.set(reviewId, { review: seen.has(reviewId) ? null : review, comments: [comment] })
+      }
     }
   }
-  return { groups, truncated }
+  return { replies, truncated }
 }
 
 /**
- * Puts each group before the first top-level row (not an inline comment)
- * that is newer than the group's last item, or at the end.
+ * `rows` with `replies` put in. Comments of a review that is in `rows` go
+ * after the comments it has there. A review that is not goes in with its
+ * comments after it, before the first top-level row (not an inline comment)
+ * that is newer than the review, or at the end. A pending review has no
+ * time, so its newest comment's is used.
  */
-function placeByTime(rows: PrActivityItem[], groups: PrActivityItem[][]): PrActivityItem[] {
+function placeReplies(
+  rows: PrActivityItem[],
+  replies: Map<string, ReviewReplies>,
+): PrActivityItem[] {
   const out = [...rows]
-  for (const group of groups) {
-    const at = group.at(-1)?.at
-    const time = at === null || at === undefined ? Number.NaN : Date.parse(at)
-    const index = out.findIndex(
-      (r) => r.kind !== 'review-comment' && r.at !== null && Date.parse(r.at) > time,
-    )
-    out.splice(index === -1 ? out.length : index, 0, ...group)
+  for (const [reviewId, { review, comments }] of replies) {
+    let index: number
+    if (review === null) {
+      index = out.findIndex((r) => r.id === reviewId) + 1
+      while (out[index]?.kind === 'review-comment') index += 1
+    } else {
+      // `reduce` skips a reply with no time, and gives NaN, so the end, when none has one.
+      const newest = comments.map(timeOf).reduce((a, b) => (a >= b || Number.isNaN(b) ? a : b))
+      const time = review.at === null ? newest : timeOf(review)
+      index = out.findIndex((r) => r.kind !== 'review-comment' && timeOf(r) > time)
+      if (index === -1) index = out.length
+    }
+    out.splice(index, 0, ...(review === null ? [] : [review]), ...comments)
   }
   return out
 }
@@ -579,9 +599,9 @@ export function parsePrActivity(
     }
   }
   if (first === null) return { rows, truncated }
-  const replies = threadReplies(first, new Set(rows.map((r) => r.id)), since)
-  if (replies === null) return null
-  return { rows: placeByTime(rows, replies.groups), truncated: truncated || replies.truncated }
+  const left = threadReplies(first, new Set(rows.map((r) => r.id)), since)
+  if (left === null) return null
+  return { rows: placeReplies(rows, left.replies), truncated: truncated || left.truncated }
 }
 
 /**

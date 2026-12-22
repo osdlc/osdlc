@@ -36,7 +36,8 @@ pnpm test
 `tests/smoke.mjs`, a short check of the built package under Node. Build first.
 It is not published.
 
-Other checks:
+Other checks. The typecheck reads the package's own types from `dist/`, so build
+before it too:
 
 ```sh
 pnpm run typecheck
@@ -50,9 +51,9 @@ pnpm run format:check
 suite, run by this package's `tests/conformance.test.ts` and by the Rust
 crate's `tests/conformance.rs`. This package is the family's reference. A new
 case goes into the suite first: write its `input` by hand, then run
-`pnpm run conformance:write` on Linux or macOS to write its expected value,
-and both packages' tests cover it. Neither package may add a case the other
-lacks.
+`pnpm run conformance:write` on Linux or macOS, under Node 22.18 or later, to
+write its expected value, and both packages' tests cover it. Neither package may
+add a case the other lacks.
 [S-conformance-suites](../../../docs/planning/standards/S-conformance-suites.md)
 is the standard.
 
@@ -64,7 +65,8 @@ is the standard.
 - Add a test for each behaviour change or bug fix.
 - A new export gets TSDoc, a use in `examples/`, which imports the package
   by name, and a mention in the README. It also goes into the list in
-  `tests/exports.test.ts`. A test fails if one of these is missing.
+  `tests/exports.test.ts`. A test fails if one of these is missing, the TSDoc
+  aside.
 - For a change users can see, add a changeset: run `pnpm changeset` at the
   repository root. Start a breaking change's summary with `**Breaking:**`.
   Do not edit `CHANGELOG.md` or `version` by hand; the release writes them.

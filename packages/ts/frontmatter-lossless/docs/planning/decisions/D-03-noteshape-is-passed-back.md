@@ -25,4 +25,5 @@ the docs keeps room to record more framing later without a major release.
 
 - Code that builds a `NoteShape` by hand may fail to compile after a minor
   release. That is documented, not a breaking change.
-- To write a new note with no source, call `split('')` and use its shape.
+- To write a new note with no source, take the shape from `newShape()`, added
+  in 1.1.0.

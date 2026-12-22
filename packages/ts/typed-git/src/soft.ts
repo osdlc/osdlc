@@ -5,7 +5,10 @@
  * It is typed against both `Git` and `AsyncGit`. Adding a verb that returns
  * a list, a nullable or a boolean to either client is a compile error here
  * until it is added, so the two clients cannot have different `soft` methods.
- * Mutations have no soft form, so `configRemoveSection` is not here.
+ * A mutation that returns nothing has no soft form, and `configRemoveSection`
+ * is left out by name. The four mutations here (`configUnsetAll`,
+ * `worktreePrune`, `revertOnly`, `pushUpstream`) fold a failed write into the
+ * value that means "nothing to do", so use `try` where that matters.
  */
 
 import type { AsyncGit } from './async.ts'

@@ -20,7 +20,8 @@ changing the code around it.
 
 Every capture runner shares one vocabulary:
 
-- `CommandRunOptions`: `cwd` (required), `timeoutMs`, `input` and `env`;
+- `CommandRunOptions`: `cwd` (required), `timeoutMs`, `input`, `env` and
+  `maxOutputBytes`;
 - `CommandResult`: `exitCode`, `stdout`, `stderr`, `neverExited`, `reason`,
   `signal`, `outputIncomplete` and `error`;
 - `CommandFailed`: the error that the checked calls throw.

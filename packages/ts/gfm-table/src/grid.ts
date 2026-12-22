@@ -19,10 +19,12 @@ export interface CellRect {
   right: number
 }
 
-/** Pad ragged rows to the widest; null for an empty grid. */
+/** Pad ragged rows to the widest; null for an empty grid (no rows, or no cells in any row). */
 export function rectangular(rows: string[][]): CellGrid | null {
-  const width = Math.max(0, ...rows.map((row) => row.length))
-  if (rows.length === 0 || width === 0) return null
+  // Not Math.max(...lengths): a grid of 100,000 or more rows can overflow the stack.
+  let width = 0
+  for (const row of rows) if (row.length > width) width = row.length
+  if (width === 0) return null
   return rows.map((row) => padRow(row, width))
 }
 
@@ -41,7 +43,7 @@ export function clipboardLines(text: string): string[] {
 /**
  * Tab-separated text: the same tab count on every line, and some line with
  * two non-empty cells. Tab-indented code (`\tfoo()`) has one non-empty cell
- * per line, so it stays text.
+ * per line, so it stays text. Cells are trimmed.
  */
 export function gridFromTsv(text: string): CellGrid | null {
   const lines = clipboardLines(text)

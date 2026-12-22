@@ -192,7 +192,8 @@ export interface ItemSpan {
 /**
  * The items of the block sequence that starts at event `seqIdx`, bounded like
  * {@link mapEntries}. `undefined` for a shape whose spans are not known: an
- * item with no value, or an empty block scalar.
+ * item with no value, an empty block scalar, or an item whose `-` is not
+ * found.
  */
 export function seqItems(
   events: readonly Ev[],

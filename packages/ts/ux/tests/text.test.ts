@@ -106,9 +106,54 @@ describe('displayWidth', () => {
     ['an East Asian ambiguous character', '±', 1],
     ['Hangul', '한국', 4],
     ['a tab counts 0', 'a\tb', 2],
+    ['halfwidth katakana with a voiced sound mark', '\uff76\uff9e', 2],
+    ['halfwidth katakana with a semi-voiced sound mark', '\uff8a\uff9f', 2],
+    ['Thai SARA AM after a consonant', '\u0e01\u0e33', 2],
+    ['Thai SARA AM after a tone mark', '\u0e19\u0e49\u0e33', 2],
+    ['Lao SARA AM', '\u0e81\u0eb3', 2],
+    ['Devanagari with a spacing vowel sign', '\u0915\u093e', 2],
+    ['a Devanagari conjunct', '\u0915\u094d\u0937', 2],
+    ['a Hindi word with nonspacing marks', '\u0928\u092e\u0938\u094d\u0924\u0947', 4],
+    ['a Tamil word', '\u0ba4\u0bae\u0bbf\u0bb4\u0bcd', 4],
+    ['a prepended letter', '\u0d4e\u0d15', 2],
+    ['a wide character with a sound mark', '\u65e5\uff9e', 3],
+    ['a Hangul syllable as jamo', '\u1100\u1161\u11a8', 2],
+    ['a Hangul syllable with a trailing jamo', '\uac00\u11a8', 2],
+    ['two leading jamo', '\u1100\u1100', 4],
+    ['an emoji with a skin tone', '\u{1f44d}\u{1f3fb}', 2],
+    ['a text symbol with a skin tone', '\u261d\u{1f3fb}', 2],
+    ['a skin tone after a letter', 'a\u{1f3fb}', 3],
+    ['a keycap', '1\ufe0f\u20e3', 2],
+    ['a text symbol without VS16', '\u2764', 1],
+    ['a flag with a ZWJ', '\u{1f3f4}\u200d\u2620\ufe0f', 2],
+    ['an emoji with a sound mark', '\u{1f44d}\uff9e', 3],
+    ['a conjunct with VS16', '\u0915\u094d\u0915\u094d\u0915\ufe0f', 3],
+    ['a sound mark on its own', '\uff9e', 1],
+    ['a sound mark after a lone combining mark', '\u0301\uff9e', 1],
+    ['a prepended format character before a wide character', '\u0600\u65e5', 3],
+    ['a soft hyphen', 'a\u00adb', 3],
+    ['two text symbols joined by a ZWJ', '\u26f9\u200d\u2642', 2],
+    ['a syllable of extended jamo', '\ua960\ud7b0\ud7cb', 2],
+    ['the flag of England', '\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}', 2],
   ])('%s', (_, text, width) => {
     expect(displayWidth(text)).toBe(width)
   })
+})
+
+test('displayWidth counts the format characters terminals draw, and no others', () => {
+  const drawn: number[] = []
+  for (let c = 0; c <= 0x10ffff; c++) {
+    const ch = String.fromCodePoint(c)
+    if (/\p{Cf}/u.test(ch) && displayWidth(ch) !== 0) drawn.push(c)
+  }
+  expect(drawn).toEqual([
+    0xad, 0x600, 0x601, 0x602, 0x603, 0x604, 0x605, 0x6dd, 0x70f, 0x890, 0x891, 0x8e2, 0x110bd,
+    0x110cd,
+  ])
+})
+
+test('displayWidth measures a very long run of combining marks', () => {
+  expect(displayWidth('\u0301'.repeat(5_000_000))).toBe(0)
 })
 
 describe('fitWidth', () => {
@@ -130,6 +175,16 @@ describe('fitWidth', () => {
 
   test('a combining mark stays with its letter', () => {
     expect(fitWidth('ééé', 2)).toBe('é…')
+  })
+
+  test('a character that joins a cluster and takes a column counts in the width', () => {
+    // Letters of two columns each, as a terminal draws them.
+    expect(fitWidth('\uff76\uff9e'.repeat(4), 5)).toBe('\uff76\uff9e\uff76\uff9e…')
+    expect(fitWidth('\u0915\u094d\u0937'.repeat(4), 4)).toBe('\u0915\u094d\u0937…')
+    expect(fitWidth('co\u00adop', 3)).toBe('co…')
+    expect(fitWidth('a\u65e5\uff9e', 3)).toBe('a…')
+    expect(fitWidth('\u0e01\u0e33', 1)).toBe('…')
+    expect(fitWidth('\u0e01\u0e33', 3, { pad: true })).toBe('\u0e01\u0e33 ')
   })
 
   test('a custom ellipsis, or none', () => {

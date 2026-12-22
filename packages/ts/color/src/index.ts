@@ -2,7 +2,7 @@
  * sRGB colour arithmetic.
  *
  * A colour is an {@link Rgba}: channels 0-255, alpha 0-1. Parsing accepts the
- * CSS syntaxes a browser reports. Mixing and compositing happen in
+ * CSS syntaxes a browser reports for an sRGB colour. Mixing and compositing happen in
  * gamma-encoded sRGB. Contrast is the WCAG 2 relative luminance ratio.
  *
  * Errors: a colour that cannot be parsed, and a pixel with fewer than 4
@@ -30,6 +30,9 @@ const FUNC_RE = /^rgba?\(([^)]*)\)$/i
 const COLOR_SRGB_RE = /^color\(srgb\s+([^)]*)\)$/i
 // A CSS number, optionally a percentage: `1`, `-2.5`, `.5`, `1e3`, `50%`.
 const NUMBER_RE = /^[+-]?(?:\d+|\d*\.\d+)(?:e[+-]?\d+)?%?$/i
+// Whitespace to JavaScript (`\s` and `trim()`) but not to CSS, which has only
+// space, tab, line feed, carriage return and form feed.
+const NON_CSS_SPACE_RE = /[^\S \t\n\r\f]/
 
 const clamp = (n: number, max: number) => Math.min(max, Math.max(0, n))
 
@@ -57,8 +60,8 @@ function readArg(part: string, css: string): Arg {
  * Split a function's arguments into three channels and an optional alpha.
  * The modern form is `r g b` or `r g b / a`. The legacy form, allowed only
  * when `commas` is set, is `r, g, b` or `r, g, b, a`, with the three channels
- * all numbers or all percentages. Anything else throws, as a browser rejects
- * it.
+ * all numbers or all percentages. Anything else throws, including some text a
+ * browser reads, such as `none`, a comment or `1+2`.
  */
 function readArgs(
   inner: string,
@@ -117,7 +120,7 @@ function alphaOf(arg: Arg | undefined): number {
  * (`rgb(1, 2, 3, 0.5)`), and `color(srgb r g b [/ a])`. The last is what
  * `getComputedStyle` reports for a colour resolved through
  * `color-mix(in srgb, …)`. Its channels are 0-1 numbers or percentages,
- * scaled here to 0-255. Leading and trailing whitespace is ignored.
+ * scaled here to 0-255. Leading and trailing CSS whitespace is ignored.
  *
  * Channels are clamped to 0-255 and alpha to 0-1. A browser clamps `rgb()` when
  * it computes the value. It keeps an out-of-range `color(srgb …)` as written,
@@ -125,11 +128,17 @@ function alphaOf(arg: Arg | undefined): number {
  *
  * @throws Error when the text is in another syntax or is malformed: a named
  * colour, `hsl()`, `none`, a hex of 5 or 7 digits, too few or too many
- * arguments, a non-numeric argument such as `12abc`, or commas mixed with
- * spaces or a slash. A colour the caller cannot resolve should fail, not
- * become a wrong number.
+ * arguments, a non-numeric argument such as `12abc`, commas mixed with space
+ * separators or a slash, numbers mixed with percentages in the comma form, or
+ * whitespace that is not CSS whitespace, such as a no-break space. A colour the
+ * caller cannot resolve should fail, not become a wrong number.
  */
 export function parseColor(css: string): Rgba {
+  const stray = NON_CSS_SPACE_RE.exec(css)
+  if (stray) {
+    const code = stray[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')
+    throw new Error(`color: unparseable colour '${css}': U+${code} is not CSS whitespace`)
+  }
   const text = css.trim()
   const hex = HEX_RE.exec(text)
   if (hex) {
@@ -171,7 +180,7 @@ export function parseColor(css: string): Rgba {
 /**
  * Format as `#rrggbb`, or `#rrggbbaa` when the alpha is below 1. Each channel,
  * and the alpha scaled to 0-255, is rounded to an integer and clamped to
- * 0-255. It does not throw.
+ * 0-255. It does not throw: a `NaN` field gives text that is not a colour.
  */
 export function formatHex(color: Rgba): string {
   const hex = (n: number) => clampChannel(n).toString(16).padStart(2, '0')
@@ -239,7 +248,7 @@ export function fromPixel(px: ArrayLike<number>): Rgba {
  * step per channel, because it also rounds the alpha to 8 bits and blends in
  * integers. A `src` whose alpha is exactly 1 is returned as is. A finite alpha
  * outside 0-1 is clamped first, as {@link withAlpha} clamps it, so 2 gives a
- * new object with `a: 1` and -1 gives the ground's channels.
+ * new object with `a: 1` and -1 gives the ground's channels, rounded.
  *
  * @throws RangeError when `ground.a` is below 1 or `NaN`. A translucent ground
  * shows what is under it, which this function does not know. Composite the

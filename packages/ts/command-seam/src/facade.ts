@@ -21,6 +21,11 @@ import { err, ok, type Result } from '@osdlc/result'
  * the proxy, so private state stays reachable, and a getter runs against the
  * client rather than recursing through the proxy.
  *
+ * The client may be frozen, before the call. An unfrozen client with a
+ * read-only, non-configurable method, a frozen function with methods, and a
+ * client frozen after the call are not supported: a proxy cannot wrap such a
+ * method, and reading it throws a `TypeError`.
+ *
  * The return type is `unknown`: the caller knows what `wrap` makes of each
  * method and casts to that type.
  *
@@ -42,17 +47,34 @@ export function methodFacade<C extends object>(
   client: C,
   wrap: (call: () => unknown, name: string) => unknown,
 ): unknown {
-  return new Proxy(client, {
-    get(target, prop) {
-      // Read from the target, not the proxy: a getter must run against the
+  return new Proxy(proxyTarget(client), {
+    get(_target, prop) {
+      // Read from the client, not the proxy: a getter must run against the
       // real client rather than recursing through the proxy.
-      const value: unknown = Reflect.get(target, prop)
+      const value: unknown = Reflect.get(client, prop)
       if (typeof value !== 'function') return value
       const method = value as (...a: unknown[]) => unknown
       const name = String(prop)
-      return (...args: unknown[]) => wrap(() => method.apply(target, args), name)
+      return (...args: unknown[]) => wrap(() => method.apply(client, args), name)
     },
   })
+}
+
+/**
+ * What the proxy stands on: the client, or for a frozen client with methods of
+ * its own a copy whose properties are configurable. A proxy must return a
+ * frozen property's own value, so a `get` that returns a wrapper would throw a
+ * `TypeError`. A frozen client never changes, so the copy stays right. A frozen
+ * function is not copied, since the copy could not be called.
+ */
+function proxyTarget(client: object): object {
+  if (!Object.isFrozen(client) || typeof client === 'function') return client
+  const properties: PropertyDescriptorMap = Object.getOwnPropertyDescriptors(client)
+  const own = Reflect.ownKeys(properties).map((key) => properties[key]!)
+  if (!own.some((p) => typeof p.value === 'function')) return client
+  for (const p of own) p.configurable = true
+  const copy = Object.create(Object.getPrototypeOf(client) as object | null, properties) as object
+  return Object.preventExtensions(copy)
 }
 
 /** Every method of `C`, returning `Result<R, F>` instead of `R`. */

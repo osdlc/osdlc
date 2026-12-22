@@ -9,14 +9,15 @@ created: 2026-10-19
 
 ## Decision
 
-- Node.js is the target. `engines.node` is `>=22`.
+- Node.js is the target. `engines.node` is
+  `^22.22.2 || ^24.15.0 || >=26.0.0`, the range of `@osdlc/typed-git`.
 - The package is ESM only and ships compiled JavaScript and `.d.ts` files
   under `dist/`. It has no CommonJS build and exports no source, so `exports`
   has no `bun` condition.
 - The package reads files and may run a program, so it needs Node. It does
   not claim to run in a browser.
-- Linux and macOS are supported and tested in CI, on Node 22 and 24. The
-  README says so.
+- Linux and macOS are supported and tested in CI, on Node 22, 24 and
+  26. The README says so.
 - Windows is handled in the code but is not tested. The `PATH` lookup tries
   the `PATHEXT` suffixes. The default system root is the `SystemDrive`, not
   `/`. The location table lets a path differ by platform. Windows has no

@@ -10,8 +10,9 @@ created: 2026-10-18
 ## Decision
 
 - `parseColor` is strict. It throws on extra arguments (`rgb(1 2 3 4 5)`), on
-  non-numeric text (`rgb(12abc 0 0)`), on commas mixed with spaces or a slash,
-  and on the comma form with numbers and percentages mixed.
+  non-numeric text (`rgb(12abc 0 0)`), on commas mixed with space separators or
+  a slash, on the comma form with numbers and percentages mixed, and on
+  whitespace that is not CSS whitespace, such as a no-break space.
 - It follows Chromium's grammar where Chromium rejects an input. It rejects
   `rgb(1 2 3 4)`, `rgb(100%, 0, 0)` and `color(srgb 1 0 0 0.5)`.
 - It clamps channels to 0-255 and alpha to 0-1, for `rgb()`, `rgba()` and

@@ -23,6 +23,8 @@ import { describe, expect, test, vi } from 'vitest'
 
 import {
   asAsync,
+  catchFailed,
+  isCommandFailed,
   managedProcessRunner,
   runShell,
   shellJoin,
@@ -407,6 +409,73 @@ describe('an onSpawn that throws', () => {
       reap(pid)
     }
   }, 10_000)
+})
+
+describe('an onSpawn that throws a value with no string form', () => {
+  test('resolves with a result like any other throw', async () => {
+    const r = await spawnRunnerAsync(NODE).run(['-e', 'setTimeout(() => {}, 30_000)'], {
+      cwd: process.cwd(),
+      onSpawn: () => {
+        throw Object.create(null)
+      },
+    })
+    expect(r).toMatchObject({ neverExited: true, reason: 'abort' })
+    expect(r.error).toBe('onSpawn threw: a value with no string form')
+  })
+})
+
+describe('an abort of a run that never started', () => {
+  test('leaves no SIGKILL timer to keep the host alive', async () => {
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+    try {
+      const r = await spawnRunnerAsync('definitely-not-a-real-binary-abort').run([], {
+        cwd: process.cwd(),
+        signal: AbortSignal.abort(),
+      })
+      expect(r.neverExited).toBe(true)
+      expect(timers.mock.calls.filter(([, ms]) => ms === 1000)).toEqual([])
+    } finally {
+      timers.mockRestore()
+    }
+  })
+})
+
+describe('an error that throws when it is read', () => {
+  const revoked = Proxy.revocable({}, {})
+  revoked.revoke()
+  const getter = Object.defineProperty(new Error('x'), 'failure', {
+    get: () => {
+      throw new Error('unreadable')
+    },
+  })
+
+  test.each([
+    ['a revoked proxy', revoked.proxy],
+    ['a failure getter that throws', getter],
+  ])('%s is no CommandFailed, and catchFailed throws it on', (_name, thrown) => {
+    expect(isCommandFailed(thrown)).toBe(false)
+    let seen: unknown
+    try {
+      catchFailed(
+        () => {
+          throw thrown
+        },
+        () => 'handled',
+      )
+    } catch (e) {
+      seen = e
+    }
+    // Not `toBe`, whose message would read the error.
+    expect(Object.is(seen, thrown)).toBe(true)
+  })
+})
+
+describe('a bad cwd holding a replacement pattern', () => {
+  test('is named as it is', () => {
+    const cwd = '/no-such-folder/$$x/$&y'
+    const r = spawnRunner(NODE).run([], { cwd })
+    expect(r.error).toContain(JSON.stringify(cwd))
+  })
 })
 
 describe('an async timeout says so', () => {

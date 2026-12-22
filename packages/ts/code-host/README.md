@@ -72,6 +72,15 @@ only field read. `success`, `warning` and `skipped` pass, `failure` and
 `error` fail, and anything else is pending: `pending`, a missing or empty
 value, or one Forgejo does not define, such as Gitea's `running`.
 
+Forgejo has no review decision, so `getPr` derives `reviewDecision` from every
+page of the PR's reviews. Each reviewer's latest approval, request for changes
+or open review request counts, and a later comment does not cancel it. A
+dismissed review never counts. After a push, a request for changes still
+stands, but an approval of the older head is not counted: with no other review
+the decision is `null`. A review request is
+not a review, and neither is a pending one: both are left out of `activity` and
+of `listPrDetails`' `reviewCount`.
+
 | `kind` | Means | `hint` |
 | --- | --- | --- |
 | `not-installed` | `gh` or `curl` is not on `PATH` | GitHub: install `gh` and run `gh auth login`; Forgejo: "Install curl." |
@@ -90,13 +99,15 @@ On GitHub the failure's `cause` is `@osdlc/typed-gh`'s `GhFailure`. On Forgejo
 it is `@osdlc/command-seam`'s `CommandFailure` for a curl that failed.
 
 A mutation (`postComment`, `updateBranch`, ...) throws on failure instead. It
-throws a `FailureError` carrying the same `CodeHostFailure`, or a
-`CommandFailed`. Both are `FailureError`s, so `@osdlc/cli-tool`'s `runMain`
-prints them the same way. Four throws are plain `Error`s instead:
+throws a `FailureError` carrying the same `CodeHostFailure`. GitHub's
+`setDraft`, `updateBranch`, `mergePr` and `createPr` throw one carrying the
+`GhFailure` itself, with the same kinds and no `host`. `@osdlc/cli-tool`'s
+`runMain` prints them the same way. Four throws are plain `Error`s instead:
 `setDraft` and a draft `createPr` throw `CodeHostUnsupported` on Forgejo,
 `updateComment` throws `CommentNotFoundError` when the comment is gone (HTTP
 404), GitHub's `createPr` throws an `Error` when GitHub answers a URL naming
-no PR, and Forgejo's `mergePr` throws an `Error` for an empty `headSha`.
+no PR, and Forgejo's `mergePr` throws an `Error` for an empty `headSha`. An
+argument typed-gh refuses, such as a PR number of 0, is a `RangeError`.
 
 `selectCodeHost` returns a `Result<CodeHost, CodeHostFailure>` too (see
 [D-01](docs/planning/decisions/D-01-port-queries-return-a-result.md)).
@@ -133,14 +144,15 @@ On Forgejo, `createPr` sends `head`, `base`, `title` and `body` to
   The PR may have been opened, so look for it before you try again.
 
 To find a PR that is already open: for a head that is a branch of this
-repository with one open PR, `prForBranch(head)` finds it. For a fork head
-(`owner:branch`), or a head open into more than one base, it does not. List
+repository with one open PR, `prForBranch(head)` finds it, even when a fork has
+a PR from a branch of the same name. For a fork head (`owner:branch`) it does
+not, and for a head open into more than one base it answers the newest. List
 the open PRs and match head and base instead.
 
 Forgejo has no draft flag for a new PR, so `draft: true` throws
 `CodeHostUnsupported` and sends nothing. The adapter does not add Forgejo's
-`WIP:` title prefix in its place. On GitHub, `draft: true` passes `--draft`
-to `gh pr create`.
+`WIP:` title prefix in its place. On GitHub, `draft: true` sends the flag
+to GitHub with the new PR.
 
 ## Merging a pull request
 
@@ -232,7 +244,7 @@ platforms.
 | `ForgejoCodeHost`, `forgejoPrFrom` | Forgejo adapter over `curl` and the Forgejo REST API. Reads its token from `FORGEJO_TOKEN` by default. `forgejoTokenEnv` names another variable |
 | `selectCodeHost`, `resolveCodeHost`, `codeHostNameForRemote` | Pick the adapter from the git remote. `selectCodeHost` returns a `Result` |
 | `githubAuthChecks`, `forgejoAuthChecks`, `authChecksFor` | The auth checks a doctor command runs |
-| `assemblePrFacts` | Adds local-git drift (`behind`/`ahead`) to a `CodeHostPr` |
+| `assemblePrFacts` | Adds local-git drift (`behind`/`ahead`) to a `CodeHostPr`. Both are `null`, "unknown", for a PR from a fork, whose branch `origin` does not hold |
 | `parsePrInput` | Parse a PR argument: a number, `#n`, `owner/repo#n`, or a URL (its `PrRef` keeps the URL's host) |
 
 ## Boundaries

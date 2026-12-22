@@ -4,7 +4,7 @@
  */
 // oxlint-disable unicorn/no-thenable -- JSON Schema's if/then keywords, not promises.
 import { enumValues, findKind, type Ir, type RecordDef } from '../ir.ts'
-import { foreignKeySource, isAlias } from '../names.ts'
+import { admitsNull, foreignKeySource, isAlias } from '../names.ts'
 import { refPattern } from '../wikilink.ts'
 import {
   CONSTRAINT_BASE,
@@ -42,7 +42,7 @@ const CONSTRAINTS = (Object.keys(CONSTRAINT_BASE) as (keyof typeof CONSTRAINT_BA
 )
 
 /**
- * The JSON Schema 2020-12 for one kind or record, with the types it uses in `$defs`.
+ * The JSON Schema 2020-12 for one kind, with the types it uses in `$defs`.
  *
  * @experimental
  */
@@ -107,11 +107,11 @@ export function emitJsonSchema(ir: Ir, kind: string, options: JsonSchemaOptions 
       properties: Object.fromEntries(props.map(([k, p]) => [k, prop(p)])),
       ...(required.length && { required }),
       ...(r.strict && { patternProperties: foreign, additionalProperties: false }),
-      ...(r.rules.length && { allOf: r.rules.map(rule) }),
+      ...(r.rules.length && { allOf: r.rules.map((x) => rule(x, r)) }),
     }
   }
 
-  function rule(r: Rule): JsonSchema {
+  function rule(r: Rule, of: RecordDef): JsonSchema {
     if ('requiredWhen' in r)
       return { if: whereSchema(r.requiredWhen.where), then: { required: [r.requiredWhen.prop] } }
     if ('allowedWhen' in r)
@@ -127,16 +127,15 @@ export function emitJsonSchema(ir: Ir, kind: string, options: JsonSchemaOptions 
         then: { properties: { [r.matchesWhen.prop]: spec(r.matchesWhen.spec) } },
       }
     const { prop, pattern, min = 1, max } = r.contains
-    return {
-      properties: {
-        [prop]: {
-          type: 'array',
-          contains: { type: 'string', pattern },
-          minContains: min,
-          ...(max !== undefined && { maxContains: max }),
-        },
-      },
+    const list = {
+      type: 'array',
+      contains: { type: 'string', pattern },
+      minContains: min,
+      ...(max !== undefined && { maxContains: max }),
     }
+    // A null has no items to count: the rule holds for it, as in the validator.
+    const nullable = admitsNull(ir, of.props[prop]!)
+    return { properties: { [prop]: nullable ? { anyOf: [list, { type: 'null' }] } : list } }
   }
 
   return {
