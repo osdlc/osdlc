@@ -5,8 +5,7 @@
  * Twelve orthogonal axes of runtime appearance state:
  *
  *   mode       light | dark | system      — delegated to `useDsTheme()`
- *   theme      platinum | graphite | contrast | flat | mono
- *              | platinum-ii | instrument | carbide | sequoia | rsh | <registered>
+ *   theme      default | graphite | contrast | flat | mono | <registered>
  *   flatColor  hi | lo                    — sub-axis of the `flat` theme only
  *   density    comfy | cozy | compact | trim
  *   radius     sharp | soft | round | crisp
@@ -72,20 +71,11 @@ import {
   type WritableComputedRef,
 } from 'vue'
 import { useState } from '#imports'
+import { readWithLegacy, STORAGE_PREFIX } from '../utils/storage/legacyKeys'
 import { useDsTheme, type DsThemePreference } from './useDsTheme'
 
 /** The themes this package ships. Apps register more (see {@link DsAppearanceApi.registerTheme}). */
-export type DsThemeBuiltIn =
-  | 'platinum'
-  | 'graphite'
-  | 'contrast'
-  | 'flat'
-  | 'mono'
-  | 'platinum-ii'
-  | 'instrument'
-  | 'carbide'
-  | 'sequoia'
-  | 'rsh'
+export type DsThemeBuiltIn = 'default' | 'graphite' | 'contrast' | 'flat' | 'mono'
 
 /**
  * A theme id. Built-ins autocomplete; any registered id is equally valid —
@@ -301,7 +291,7 @@ export interface DsAppearanceStore {
 
 /** The factory defaults. Every one of them is the ATTRIBUTE-ABSENT case (except `flatColor`, see the header). */
 export const DS_APPEARANCE_DEFAULTS: Readonly<DsAppearanceState> = Object.freeze({
-  theme: 'platinum-ii',
+  theme: 'default',
   flatColor: 'hi',
   density: 'cozy',
   radius: 'soft',
@@ -332,9 +322,10 @@ export type DsAppearanceDefaults = Partial<Pick<DsAppearanceState, DsAppearanceP
  */
 export const BUILT_IN_THEMES: readonly DsThemeDefinition[] = Object.freeze([
   {
-    id: 'platinum',
-    label: 'Platinum',
-    description: 'The original macOS-light look — soft gradients, cool grays.',
+    id: 'default',
+    label: 'Default',
+    description:
+      'The default — neutral zinc grays, a cobalt accent and a sunken dark stage. It sets no data-theme.',
   },
   {
     id: 'graphite',
@@ -356,34 +347,6 @@ export const BUILT_IN_THEMES: readonly DsThemeDefinition[] = Object.freeze([
     label: 'Mono',
     description:
       'Flat white/black — one surface color, hairline separations; vault dots are the only color.',
-  },
-  {
-    id: 'platinum-ii',
-    label: 'Platinum II',
-    description:
-      'The default — the same machine, better machined: neutral-cool grays, cobalt accent, sunken dark stage.',
-  },
-  {
-    id: 'instrument',
-    label: 'Instrument',
-    description: 'Warm technical paper — drafting-table calm, one teal accent, sunken dark stage.',
-  },
-  {
-    id: 'carbide',
-    label: 'Carbide',
-    description:
-      'Cold graphite instrument — hairline depth, periwinkle accent, near-black dark stage.',
-  },
-  {
-    id: 'sequoia',
-    label: 'Sequoia',
-    description:
-      'The current macOS look — near-white stage, cool-neutral chrome, translucent materials.',
-  },
-  {
-    id: 'rsh',
-    label: 'Family site',
-    description: 'Warm greys and the family site’s blue.',
   },
 ])
 
@@ -455,7 +418,7 @@ const ICONS_SEEDED_KEY = 'ds-appearance-icon-renderings-seeded'
 export const DS_APPEARANCE_STORAGE_KEY = 'appearance'
 
 /** Default namespace for the localStorage-backed store. */
-const DEFAULT_PREFIX = 'determined.'
+const DEFAULT_PREFIX = STORAGE_PREFIX
 
 /**
  * The default {@link DsAppearanceStore}: JSON in `localStorage`, namespaced by
@@ -477,7 +440,7 @@ export function createLocalStorageAppearanceStore(prefix = DEFAULT_PREFIX): DsAp
       const s = storage()
       if (!s) return null
       try {
-        const raw = s.getItem(prefix + key)
+        const raw = readWithLegacy(s, prefix, key)
         if (!raw) return null
         const parsed: unknown = JSON.parse(raw)
         return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)

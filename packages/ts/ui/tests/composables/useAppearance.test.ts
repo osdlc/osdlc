@@ -56,10 +56,10 @@ describe('setAppearanceStore', () => {
 
     // The documented late-install case: a client plugin installs the host's
     // store after something already touched useAppearance().
-    setAppearanceStore(storeOf({ theme: 'carbide', radius: 'round' }))
+    setAppearanceStore(storeOf({ theme: 'mono', radius: 'round' }))
 
     const appearance = useAppearance()
-    expect(appearance.state.value.theme).toBe('carbide')
+    expect(appearance.state.value.theme).toBe('mono')
     expect(appearance.state.value.radius).toBe('round')
   })
 
@@ -82,10 +82,10 @@ describe('setAppearanceStore', () => {
 
 describe('setAppearanceDefaults', () => {
   test('a product default stands where nothing is stored', () => {
-    setAppearanceDefaults({ theme: 'sequoia', density: 'trim', radius: 'crisp' })
+    setAppearanceDefaults({ theme: 'graphite', density: 'trim', radius: 'crisp' })
 
     const state = useAppearance().state.value
-    expect(state.theme).toBe('sequoia')
+    expect(state.theme).toBe('graphite')
     expect(state.density).toBe('trim')
     expect(state.radius).toBe('crisp')
     // Untouched axes stay on the package constants.
@@ -93,13 +93,13 @@ describe('setAppearanceDefaults', () => {
   })
 
   test("a person's stored choice wins over the product default", () => {
-    setAppearanceDefaults({ theme: 'sequoia', density: 'trim', radius: 'crisp' })
+    setAppearanceDefaults({ theme: 'graphite', density: 'trim', radius: 'crisp' })
     setAppearanceStore(storeOf({ density: 'compact' }))
 
     const state = useAppearance().state.value
     expect(state.density).toBe('compact')
     // The axes the store says nothing about still land on the product's.
-    expect(state.theme).toBe('sequoia')
+    expect(state.theme).toBe('graphite')
     expect(state.radius).toBe('crisp')
   })
 
@@ -127,7 +127,7 @@ describe('setAppearanceDefaults', () => {
   })
 
   test('reset() lands on the product default, not the package constant', () => {
-    setAppearanceDefaults({ theme: 'sequoia', density: 'trim' })
+    setAppearanceDefaults({ theme: 'graphite', density: 'trim' })
     const appearance = useAppearance()
     appearance.setDensity('compact')
     expect(appearance.state.value.density).toBe('compact')
@@ -135,7 +135,7 @@ describe('setAppearanceDefaults', () => {
     appearance.reset()
 
     expect(appearance.state.value.density).toBe('trim')
-    expect(appearance.state.value.theme).toBe('sequoia')
+    expect(appearance.state.value.theme).toBe('graphite')
   })
 
   test('a product default is STAMPED — absence means the package constant', () => {

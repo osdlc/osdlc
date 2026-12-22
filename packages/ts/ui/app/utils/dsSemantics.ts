@@ -47,8 +47,8 @@ const ACTION_BUTTON_VISUALS: Record<
   neutral: { color: 'neutral', variant: 'subtle' },
   // Text is the page ground (`--ds-bg-base`), not white. White on the dark-mode
   // amber is ~2:1. The fill is `--ds-warning-fill`, a darker amber than the
-  // status colour in light mode (#8f5600), so the label reaches AA: #f8f8fa on
-  // #8f5600 is 5.7:1 in light, and #1a1b20 on #e0af68 is 8.6:1 in dark. A theme
+  // status colour in light mode (#8f5600), so the label reaches AA: #fafafa on
+  // #8f5600 is 5.8:1 in light, and #18181b on #e0af68 is 8.9:1 in dark. A theme
   // without the token falls back to `--ds-status-warning`.
   warning: {
     color: 'warning',

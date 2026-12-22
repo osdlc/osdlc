@@ -9,8 +9,8 @@
  * again" a settings page offers; `show(key)` un-hides one key without
  * touching the rest.
  *
- * Persisted as JSON under `localStorage['determined.confirm-hidden']` — the
- * same `determined.` prefix and defensive access `useAppearance`'s
+ * Persisted as JSON under `localStorage['osdlc-ui.confirm-hidden']` — the
+ * same `osdlc-ui.` prefix and defensive access `useAppearance`'s
  * localStorage-backed store uses (no window, quota, or malformed-JSON
  * failure ever throws; each degrades to an empty set instead). Plain
  * `window.localStorage`, not `useAppearance`'s swappable `DsAppearanceStore`:
@@ -23,8 +23,10 @@
  */
 
 import { ref, type Ref } from 'vue'
+import { readWithLegacy, STORAGE_PREFIX } from '../utils/storage/legacyKeys'
 
-const STORAGE_KEY = 'determined.confirm-hidden'
+const STORAGE_NAME = 'confirm-hidden'
+const STORAGE_KEY = STORAGE_PREFIX + STORAGE_NAME
 
 function storage(): Storage | null {
   try {
@@ -39,7 +41,7 @@ function load(): string[] {
   const s = storage()
   if (!s) return []
   try {
-    const raw = s.getItem(STORAGE_KEY)
+    const raw = readWithLegacy(s, STORAGE_PREFIX, STORAGE_NAME)
     if (!raw) return []
     const parsed: unknown = JSON.parse(raw)
     return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === 'string') : []

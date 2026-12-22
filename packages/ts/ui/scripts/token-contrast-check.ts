@@ -71,11 +71,11 @@ type ThemeEntry = { id: string; theme?: DsThemeBuiltIn; flat?: 'hi' | 'lo' }
 // Derived from BUILT_IN_THEME_IDS (useAppearance.ts) rather than hand-kept
 // as a parallel array, so a theme added or renamed there is measured here
 // automatically instead of silently going unmeasured. 'flat' expands to its
-// two DsFlatColor sub-modes; 'platinum-ii' additionally stands in for the
+// two DsFlatColor sub-modes; 'default' additionally stands in for the
 // bare default (un-attributed, absent data-theme) placed first below, so its
 // entry is labelled "(explicit)" to distinguish the two.
 const THEMES: ThemeEntry[] = [
-  { id: 'default (platinum-ii, absent)' },
+  { id: 'default (absent)' },
   ...BUILT_IN_THEME_IDS.flatMap((id): ThemeEntry[] => {
     if (id === 'flat') {
       return [
@@ -83,8 +83,8 @@ const THEMES: ThemeEntry[] = [
         { id: 'flat-lo', theme: 'flat', flat: 'lo' },
       ]
     }
-    if (id === 'platinum-ii') {
-      return [{ id: 'platinum-ii (explicit)', theme: 'platinum-ii' }]
+    if (id === 'default') {
+      return [{ id: 'default (explicit)', theme: 'default' }]
     }
     return [{ id, theme: id }]
   }),

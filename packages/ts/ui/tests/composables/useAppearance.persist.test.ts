@@ -56,7 +56,7 @@ test('one edit persists that axis, not the product defaults around it', async ()
   const { setAppearanceStore, setAppearanceDefaults, useAppearance } = await freshModule()
   const mem = memoryStore()
   setAppearanceStore(mem.store)
-  setAppearanceDefaults({ theme: 'sequoia' })
+  setAppearanceDefaults({ theme: 'graphite' })
 
   useAppearance().setDensity('compact')
   await until(() => mem.saved()?.density === 'compact', 'the density edit was persisted')
@@ -65,8 +65,8 @@ test('one edit persists that axis, not the product defaults around it', async ()
 
   // Next boot, the product ships a new default theme. The person never chose
   // one, so they get it.
-  setAppearanceDefaults({ theme: 'carbide' })
-  expect(useAppearance().state.value.theme).toBe('carbide')
+  setAppearanceDefaults({ theme: 'mono' })
+  expect(useAppearance().state.value.theme).toBe('mono')
   expect(useAppearance().state.value.density).toBe('compact')
 })
 
@@ -74,7 +74,7 @@ test("reset() clears the person's choices rather than saving the defaults as the
   const { setAppearanceStore, setAppearanceDefaults, useAppearance } = await freshModule()
   const mem = memoryStore()
   setAppearanceStore(mem.store)
-  setAppearanceDefaults({ theme: 'sequoia' })
+  setAppearanceDefaults({ theme: 'graphite' })
 
   const appearance = useAppearance()
   appearance.setDensity('compact')
@@ -85,14 +85,14 @@ test("reset() clears the person's choices rather than saving the defaults as the
   await until(() => mem.writes() > before, 'reset() was persisted')
 
   expect(mem.saved()).toEqual({})
-  setAppearanceDefaults({ theme: 'carbide' })
-  expect(useAppearance().state.value.theme).toBe('carbide')
+  setAppearanceDefaults({ theme: 'mono' })
+  expect(useAppearance().state.value.theme).toBe('mono')
 })
 
 test('a saved choice survives a product default that happens to match it', async () => {
   const { setAppearanceStore, setAppearanceDefaults, useAppearance } = await freshModule()
   const mem = memoryStore()
-  mem.store.set('determined.appearance', { density: 'compact' })
+  mem.store.set('appearance', { density: 'compact' })
   setAppearanceStore(mem.store)
   // The product later ships the person's choice as its own default.
   setAppearanceDefaults({ density: 'compact' })
@@ -112,7 +112,7 @@ test('set() with a whole state records only the axes it changes', async () => {
   const { setAppearanceStore, setAppearanceDefaults, useAppearance } = await freshModule()
   const mem = memoryStore()
   setAppearanceStore(mem.store)
-  setAppearanceDefaults({ theme: 'sequoia' })
+  setAppearanceDefaults({ theme: 'graphite' })
 
   const appearance = useAppearance()
   appearance.set({ ...appearance.state.value, density: 'compact' })

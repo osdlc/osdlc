@@ -5,7 +5,7 @@
  * (dark/light). Every D-component consumes these tokens exclusively —
  * never `--ui-*` directly, never raw palette hexes.
  *
- * Colour tokens are bound to literal Platinum II palette stops and declare an
+ * Colour tokens are bound to literal neutral (zinc) palette stops and declare an
  * explicit `.dark` value for every one of them. `--ds-*` is the SINGLE source
  * of appearance for the whole app: the NUXT UI BRIDGE at the bottom of this
  * file re-points Nuxt UI's own `--ui-*` variables AT these tokens, so raw
@@ -172,7 +172,7 @@
  * multi-vault workbench chrome consumes. A host that ships only the 25 still
  * satisfies the frame contract.
  *
- * The un-attributed base is theme Platinum II, density Cozy, radius Soft,
+ * The un-attributed base is the default theme, density Cozy, radius Soft,
  * shadow Soft. Light/dark is a separate, orthogonal axis carried by the
  * `.dark` CLASS on <html> (owned by @nuxtjs/color-mode), never by
  * `data-theme`.
@@ -390,35 +390,35 @@
 
 @layer osdlc-ui-tokens {
   /* ═══════════════════════════════════════════════════════════════════════
-     TIER 1 · SEEDS — Platinum II, light. The un-attributed default.
+     TIER 1 · SEEDS — the default theme, light. The un-attributed default.
      ═══════════════════════════════════════════════════════════════════════ */
   :root {
     /* Background hierarchy: page < surface < elevated; hover is a wash */
-    --ds-bg-base: #f8f8fa;
+    --ds-bg-base: #fafafa;
     --ds-bg-surface: #ffffff;
     --ds-bg-elevated: #ffffff;
-    --ds-bg-hover: #ededf1;
+    --ds-bg-hover: #efeff1;
 
     /* Extended surface tiers (workbench chrome) */
-    --ds-bg-rail: #f4f4f7;
-    --ds-bg-panel: #f8f8fa;
+    --ds-bg-rail: #f4f4f5;
+    --ds-bg-panel: #fafafa;
     --ds-bg-stage: #ffffff;
     --ds-bg-control: #ffffff;
-    --ds-bg-control-hover: #f3f3f6;
-    --ds-bg-chip: #f1f1f5;
+    --ds-bg-control-hover: #f4f4f5;
+    --ds-bg-chip: #f4f4f5;
 
     /* Text hierarchy */
-    --ds-text-primary: #1a1a1c;
-    --ds-text-secondary: #45454b;
-    --ds-text-muted: #585860;
-    --ds-text-label: #5e5e65;
-    --ds-text-dim: #64636b;
+    --ds-text-primary: #18181b;
+    --ds-text-secondary: #3f3f46;
+    --ds-text-muted: #52525b;
+    --ds-text-label: #585861;
+    --ds-text-dim: #5f5f68;
 
     /* Borders */
-    --ds-border: #e0e0e6;
-    --ds-border-subtle: #ebebf0;
-    --ds-border-strong: #c9c9d1;
-    --ds-border-control: #d6d6de;
+    --ds-border: #e4e4e7;
+    --ds-border-subtle: #efeff1;
+    --ds-border-strong: #c9c9ce;
+    --ds-border-control: #d4d4d8;
 
     /* Accent */
     --ds-accent: #1d59d8;
@@ -447,10 +447,7 @@
     /* The desktop ground behind every window. Per-theme art: two colour
        pools over a diagonal ramp. Not derivable from any seed, so it is a
        seed of its own and every theme states it outright. */
-    --ds-wallpaper:
-      radial-gradient(1200px 700px at 20% 0%, #6e7d9455 0%, transparent 60%),
-      radial-gradient(1000px 800px at 85% 100%, #93897b40 0%, transparent 55%),
-      linear-gradient(160deg, #9ba4b3 0%, #aab1bd 30%, #bfbdc0 70%, #c9c5c6 100%);
+    --ds-wallpaper: linear-gradient(160deg, #d4d4d8 0%, #e4e4e7 100%);
 
     /* Radius scale (mac defaults; windows overrides in os.css) */
     --ds-radius-xs: 4px; /* chips, inline code            */
@@ -608,7 +605,7 @@
   }
 
   /*
-   * TIER 1 · SEEDS — Platinum II, dark. The un-attributed default.
+   * TIER 1 · SEEDS — the default theme, dark. The un-attributed default.
    *
    * Every colour token above is bound to a literal palette stop, so every
    * colour token is restated here — nothing "rides a bridge" into dark.
@@ -624,17 +621,17 @@
    */
   .dark {
     /* Backgrounds */
-    --ds-bg-base: #1a1b20;
-    --ds-bg-surface: #1d1e25;
-    --ds-bg-elevated: #24252d;
-    --ds-bg-hover: #31323c;
+    --ds-bg-base: #18181b;
+    --ds-bg-surface: #1c1c1f;
+    --ds-bg-elevated: #27272a;
+    --ds-bg-hover: #303034;
 
-    --ds-bg-rail: #1f2026;
-    --ds-bg-panel: #1c1d23;
-    --ds-bg-stage: #0e0f12;
-    --ds-bg-control: #2a2b34;
-    --ds-bg-control-hover: #34353f;
-    --ds-bg-chip: #262730;
+    --ds-bg-rail: #1e1e21;
+    --ds-bg-panel: #1b1b1e;
+    --ds-bg-stage: #0f0f11;
+    --ds-bg-control: #2a2a2e;
+    --ds-bg-control-hover: #343438;
+    --ds-bg-chip: #27272a;
 
     /* Text.
        `--ds-text-secondary` is the mock's own dark secondary ink — the value it
@@ -648,17 +645,17 @@
        separation. Against the darkest dark surface in the system
        (`--ds-bg-control-hover` under Flat, `#35363d`) it still measures 6.1:1,
        so restoring the hierarchy costs no compliance. */
-    --ds-text-primary: #eaeaee;
-    --ds-text-secondary: #bcbcc4;
-    --ds-text-muted: #a4a5ae;
-    --ds-text-label: #a4a5ae;
-    --ds-text-dim: #9d9fa8;
+    --ds-text-primary: #ececef;
+    --ds-text-secondary: #bdbdc4;
+    --ds-text-muted: #a6a6af;
+    --ds-text-label: #a6a6af;
+    --ds-text-dim: #a0a0a9;
 
     /* Borders */
-    --ds-border: #31323c;
-    --ds-border-subtle: #272831;
-    --ds-border-strong: #0b0b0f;
-    --ds-border-control: #3b3c46;
+    --ds-border: #313136;
+    --ds-border-subtle: #27272b;
+    --ds-border-strong: #09090b;
+    --ds-border-control: #3c3c42;
 
     /* Accent */
     --ds-accent: #6a9bff; /* 6.34:1 on --ds-bg-base */
@@ -677,10 +674,7 @@
     --ds-status-info-ink: #6ea0ff;
 
     /* Wallpaper — same construction, night pools. */
-    --ds-wallpaper:
-      radial-gradient(1200px 700px at 20% 0%, #313a4d55 0%, transparent 60%),
-      radial-gradient(1000px 800px at 85% 100%, #4a453e40 0%, transparent 55%),
-      linear-gradient(160deg, #24262e 0%, #272931 30%, #2e2f33 70%, #333338 100%);
+    --ds-wallpaper: linear-gradient(160deg, #27272a 0%, #18181b 100%);
 
     /* Shadows — controls lose their shadow entirely on dark surfaces; cards
        and windows deepen. The popover shadow does not diverge; it is restated
@@ -695,7 +689,7 @@
        stop like every other literal colour in this block. */
     --ds-hue-color: oklch(var(--ds-hue-lightness) var(--ds-hue-chroma) var(--ds-hue));
     --ds-vault-color: oklch(var(--ds-vault-lightness) var(--ds-vault-chroma) var(--ds-vault-hue));
-    --ds-vault-offline: #4a4b54;
+    --ds-vault-offline: #4a4a52;
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -709,7 +703,7 @@
      already-substituted value. A block declared only at `:root` therefore
      bakes in the root's seeds: a subtree carrying `data-theme='mono'` would
      get Mono's Tier-1 surfaces (those blocks match the subtree) but keep
-     Platinum's blue in every Tier-2 wash, ring and button gradient. Listing
+     the default's accent in every Tier-2 wash, ring and button gradient. Listing
      each axis carrier — `.dark` (Nuxt UI's dark variant is
      `&:where(.dark, .dark *)`) and `[data-theme]` (the only axis that moves a
      colour) — re-runs the substitution on that element against the seeds that
@@ -725,7 +719,7 @@
        no sibling for a pressed control, and the gap was not neutral: a
        mechanical `active:bg-(--ds-bg-control-hover)` conversion would have
        made a press read as a RELEASE, because `--ds-bg-control-hover` is
-       LIGHTER than `--ds-bg-hover` in light mode (`#f3f3f6` vs `#ededf1` under
+       LIGHTER than `--ds-bg-hover` in light mode (`#f4f4f5` vs `#efeff1` under
        the default theme).
 
        Built ON hover rather than as a sibling wash over the surface, so the
@@ -762,7 +756,7 @@
     --ds-wash-firm: 11%; /* .frow.cur/.xrail  — mock `1c` = 11.0% */
     --ds-wash-edge: 33%; /* rings + wash borders. The mock scales this with
                             how muted the accent is — `3a` 22.7% under
-                            Platinum's vivid blue, `55` 33.3% under
+                            a vivid blue, `55` 33.3% under
                             Graphite's slate, `66` 40% under Flat-hi. One
                             ratio cannot say that; 33% is the median and is
                             exact for Graphite's ring.                     */
@@ -816,10 +810,10 @@
        its identity is correct as it stands, so it is deliberately NOT moved.
        But it is also painted as small TEXT (DsMenuRow selected, DsFilterChip
        active, DsTagInput tags, the app-frame nav's active item), and at that
-       job it fails AA in the two themes with a vivid or light accent:
-       Platinum reaches only 4.02:1 on `--ds-bg-hover` and 3.48:1 on its own
-       `bg-(--ds-accent)/15` wash; Graphite 4.02:1 and 3.68:1; Flat-hi dark
-       3.99:1 on `--ds-bg-control-hover`.
+       job it fails AA in the themes with a vivid or light accent: Graphite
+       reaches only 4.02:1 on `--ds-bg-hover` and 3.68:1 on its own
+       `bg-(--ds-accent)/15` wash; Flat-hi dark 3.99:1 on
+       `--ds-bg-control-hover`.
 
        So the ink is a SEPARATE, DERIVED stop: the accent pushed 28% toward
        black in light and toward white in dark — the direction that increases
@@ -903,8 +897,7 @@
        read as ink on a dark ground), so the dark `--ds-bg-elevated` stop
        reads as dark text on a light fill, mirroring the light-mode white-
        on-dark-red pairing. Measured 4.5:1+ in every built-in theme, both modes —
-       the binding case is Carbide light at 4.98:1; the rest run 5.14:1 to
-       8.40:1 — see packages/ts/ui/scripts/token-contrast-check.ts. Only
+       the binding case is the default theme — see packages/ts/ui/scripts/token-contrast-check.ts. Only
        `error` has an `-fg` token; the warning fill (`--ds-warning-fill`)
        takes `--ds-bg-base` as its label. */
     --ds-status-error-fg: var(--ds-bg-elevated);
@@ -1008,7 +1001,7 @@
 
        A theme with a translucent thesis re-points them in its own preset
        block: mix its own grounds down over `transparent` and give the pair a
-       blur radius (Sequoia below is the one that does). These two blur tokens
+       blur radius. These two blur tokens
        are the only tokens `backdrop-filter` may read, so the radius is one
        number to tune rather than a literal at every blurred surface. */
     --ds-material-sidebar: var(--ds-bg-rail);
@@ -1060,116 +1053,22 @@
     --ds-status-info-hover: color-mix(in srgb, #ffffff 12%, var(--ds-status-info));
   }
 
-  /* The sunken stage, for the DEFAULT only — the mirror of the
-     `.dark[data-theme='platinum-ii']` block below, and needed for the same
-     reason.
-     The machined family sinks the MAIN pane in dark so cards and side panes
-     read as furniture lifted off it. Platinum II is the default, so an
-     un-attributed dark window needs the sunk stage too, or it renders the
-     flat `--ds-bg-surface` stage and loses the depth its seeds were chosen for.
-     `:not([data-theme])` because the stage belongs to this theme, not to dark
-     mode: Platinum, Graphite, Mono, Flat and High contrast deliberately leave
-     the seam alone and must keep the flat stage.
+  /* The sunken stage, for the DEFAULT only. Dark sinks the MAIN pane, so
+     cards and side panes read as furniture lifted off it: an un-attributed
+     dark window needs the sunk stage, or it renders the flat
+     `--ds-bg-surface` stage and loses the depth its seeds were chosen for.
+     `:not([data-theme])` because the stage belongs to the default, not to dark
+     mode: Graphite, Mono, Flat and High contrast deliberately leave the seam
+     alone and must keep the flat stage.
      Same specificity as a theme block, declared earlier, so any theme that
      states its own `--ds-main-bg` still wins. */
   .dark:not([data-theme]) {
     --ds-main-bg: var(--ds-bg-stage);
   }
 
-  /* ═══════════════════════════════════════════════════════════════════════
-     THEME PRESETS. Tier-1 seeds only, plus the rare Tier-2 exception.
-     `data-theme` is absent for Platinum II — the default is the base above.
-     Platinum keeps its own block below as an explicit opt-in: the classic look.
-     ═══════════════════════════════════════════════════════════════════════ */
-
-  /* ── PLATINUM ────────────────────────────────────────────────────────────
-     The classic look. Not the default (Platinum II is), so choosing it stamps
-     `data-theme='platinum'` like any other preset.
-
-     COLOUR SEEDS ONLY, deliberately. Radius, shadow, density, motion, fonts
-     and the icon scale ride their own attributes, and restating them here
-     would make a Platinum swatch stop tracking a `data-radius` choice made at
-     the root — a theme block must not silently own another axis. Same rule
-     every theme below follows. */
-  [data-theme='platinum'] {
-    --ds-bg-base: #f0f0f4;
-    --ds-bg-surface: #ebebef;
-    --ds-bg-elevated: #ffffff;
-    --ds-bg-hover: #e4e4ea;
-    --ds-bg-rail: #ebebef;
-    --ds-bg-panel: #f3f3f6;
-    --ds-bg-stage: #ffffff;
-    --ds-bg-control: #ffffff;
-    --ds-bg-control-hover: #f5f5f8;
-    --ds-bg-chip: #f2f2f5;
-
-    --ds-text-primary: #1d1d1f;
-    --ds-text-secondary: #4b4b50;
-
-    --ds-border: #dcdce1;
-    --ds-border-subtle: #e3e3e8;
-    --ds-border-strong: #c8c8cf;
-    --ds-border-control: #d5d5dc;
-
-    --ds-accent: #0a60ff;
-    --ds-accent-hover: #0a55e0;
-
-    --ds-status-success: #188a46;
-    --ds-status-warning: #b06a00;
-    --ds-warning-fill: #8f5600; /* darker: the label on it needs 4.5:1 */
-    --ds-status-error: #d70015;
-    --ds-status-info: #0a60ff;
-    --ds-status-info-ink: #004fee;
-
-    --ds-wallpaper:
-      radial-gradient(1200px 700px at 20% 0%, #5b7fb955 0%, transparent 60%),
-      radial-gradient(1000px 800px at 85% 100%, #b98a5b40 0%, transparent 55%),
-      linear-gradient(160deg, #8ba7cc 0%, #a5b8d4 30%, #cbb8a8 70%, #d9c1a4 100%);
-
-    --ds-vault-offline: #b6b6bd;
-  }
-
-  .dark[data-theme='platinum'] {
-    --ds-bg-base: #191a20;
-    --ds-bg-surface: #1d1e24;
-    --ds-bg-elevated: #22232a;
-    --ds-bg-hover: #33343d;
-    --ds-bg-rail: #1d1e24;
-    --ds-bg-panel: #1a1b21;
-    --ds-bg-stage: #15161c;
-    --ds-bg-control: #2a2b33;
-    --ds-bg-control-hover: #33343d;
-    --ds-bg-chip: #26272e;
-
-    --ds-text-primary: #e8e8ec;
-    --ds-text-secondary: #b8b8c0;
-
-    --ds-border: #30313a;
-    --ds-border-subtle: #26272e;
-    --ds-border-strong: #0e0e12;
-    --ds-border-control: #3a3b44;
-
-    --ds-accent: #4f95ff;
-    --ds-accent-hover: #6aa6ff;
-
-    --ds-status-success: #3fb27f;
-    --ds-status-warning: #e0af68;
-    --ds-warning-fill: #e0af68;
-    --ds-status-error: #f7768e;
-    --ds-status-info: #4f95ff;
-    --ds-status-info-ink: #579eff;
-
-    --ds-wallpaper:
-      radial-gradient(1200px 700px at 20% 0%, #2b3d6b55 0%, transparent 60%),
-      radial-gradient(1000px 800px at 85% 100%, #5b432b40 0%, transparent 55%),
-      linear-gradient(160deg, #23283a 0%, #262b3d 30%, #33302c 70%, #3a3229 100%);
-
-    --ds-vault-offline: #4a4b54;
-  }
-
   /* ── GRAPHITE ────────────────────────────────────────────────────────────
      "Desaturated pro-tool greys, muted accent, quieter chrome."
-     Platinum's greys carry a cool cast (#f0f0f4 — B above R); Graphite pulls
+     The default's greys are neutral; Graphite pulls
      the whole ramp onto the accent's own slate axis and drops the contrast
      between tiers, so the chrome recedes. Accent is the mock's `#5f6b7a`. */
   [data-theme='graphite'] {
@@ -1246,7 +1145,7 @@
     /* DIVERGENCE: the mock keeps #5f6b7a in dark, where it lands at 3.14:1
        against the window ground — below AA for anything, and the accent now
        seeds every wash, ring and focus ring. Lifted onto the same slate axis
-       at 5.74:1, matching Platinum dark's own 5.85:1. */
+       at 5.74:1. */
     --ds-accent: #8b97a6;
     --ds-accent-hover: #a3aebb;
   }
@@ -1518,493 +1417,6 @@
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
-     THE MACHINED FAMILY — Platinum II, Instrument, Carbide.
-     The seeds below are the owner-reviewed evaluation's values verbatim. The
-     family shares two theses the original five do not have:
-
-       BRIGHT LIGHT   the stage and cards sit at white-adjacent stops and
-                      structure is carried by hairlines and a slight tint on
-                      the chrome rails, not by gray background steps.
-       SUNKEN STAGE   in dark, the main/edit pane drops BELOW the chrome
-                      (Obsidian's editor-pane treatment): each dark block
-                      re-points the Tier-2 stage seam `--ds-main-bg` at its
-                      own `--ds-bg-stage` seed, while rail/panel/cards keep
-                      their own (lighter) stops and read as furniture around
-                      the sunk work area. Light mode leaves the seam alone.
-     ═══════════════════════════════════════════════════════════════════════ */
-
-  /* ── PLATINUM II ─────────────────────────────────────────────────────────
-     "The same machine, better machined." Platinum's construction with the
-     lavender cast machined out of the greys (neutral-cool, B barely above
-     R), one step more text contrast, and a deeper cobalt accent. */
-  [data-theme='platinum-ii'] {
-    --ds-bg-base: #f8f8fa;
-    --ds-bg-surface: #ffffff;
-    --ds-bg-elevated: #ffffff;
-    --ds-bg-hover: #ededf1;
-    --ds-bg-rail: #f4f4f7;
-    --ds-bg-panel: #f8f8fa;
-    --ds-bg-stage: #ffffff;
-    --ds-bg-control: #ffffff;
-    --ds-bg-control-hover: #f3f3f6;
-    --ds-bg-chip: #f1f1f5;
-
-    --ds-text-primary: #1a1a1c;
-    --ds-text-secondary: #45454b;
-
-    --ds-border: #e0e0e6;
-    --ds-border-subtle: #ebebf0;
-    --ds-border-strong: #c9c9d1;
-    --ds-border-control: #d6d6de;
-
-    --ds-accent: #1d59d8;
-    --ds-accent-hover: #1a4fbe;
-
-    --ds-status-success: #188a46;
-    --ds-status-warning: #b06a00;
-    --ds-warning-fill: #8f5600; /* darker: the label on it needs 4.5:1 */
-    --ds-status-error: #d70015;
-    --ds-status-info: #1d59d8; /* mirrors --ds-accent */
-
-    /* Platinum's construction, desaturated toward steel. */
-    --ds-wallpaper:
-      radial-gradient(1200px 700px at 20% 0%, #6e7d9455 0%, transparent 60%),
-      radial-gradient(1000px 800px at 85% 100%, #93897b40 0%, transparent 55%),
-      linear-gradient(160deg, #9ba4b3 0%, #aab1bd 30%, #bfbdc0 70%, #c9c5c6 100%);
-  }
-
-  .dark[data-theme='platinum-ii'] {
-    --ds-bg-base: #1a1b20;
-    --ds-bg-surface: #1d1e25;
-    --ds-bg-elevated: #24252d;
-    --ds-bg-hover: #31323c;
-    --ds-bg-rail: #1f2026;
-    --ds-bg-panel: #1c1d23;
-    --ds-bg-stage: #0e0f12;
-    --ds-bg-control: #2a2b34;
-    --ds-bg-control-hover: #34353f;
-    --ds-bg-chip: #262730;
-
-    --ds-text-primary: #eaeaee;
-    --ds-text-secondary: #bcbcc4;
-
-    --ds-border: #31323c;
-    --ds-border-subtle: #272831;
-    --ds-border-strong: #0b0b0f;
-    --ds-border-control: #3b3c46;
-
-    --ds-accent: #6a9bff; /* 6.34:1 on --ds-bg-base */
-    --ds-accent-hover: #85adff;
-
-    --ds-status-success: #3fb27f;
-    --ds-status-warning: #e0af68;
-    --ds-warning-fill: #e0af68;
-    --ds-status-error: #f7768e;
-    --ds-status-info: #6a9bff;
-
-    /* Same construction, night steel. */
-    --ds-wallpaper:
-      radial-gradient(1200px 700px at 20% 0%, #313a4d55 0%, transparent 60%),
-      radial-gradient(1000px 800px at 85% 100%, #4a453e40 0%, transparent 55%),
-      linear-gradient(160deg, #24262e 0%, #272931 30%, #2e2f33 70%, #333338 100%);
-
-    /* The sunken stage — see the family header. */
-    --ds-main-bg: var(--ds-bg-stage);
-  }
-
-  /* ── INSTRUMENT ──────────────────────────────────────────────────────────
-     Drafting-table instrument — warm technical paper, warm ink, one calm
-     teal accent. Success leans olive so it stays apart from the teal. In
-     dark the stage drops to the deepest umber while the rail/panel chrome
-     lifts a step above the base — furniture around a dark drafting
-     surface. */
-  [data-theme='instrument'] {
-    --ds-bg-base: #faf7f0;
-    --ds-bg-surface: #fffdf9;
-    --ds-bg-elevated: #ffffff;
-    --ds-bg-hover: #f0ece2;
-    --ds-bg-rail: #f5f1e8;
-    --ds-bg-panel: #faf7f0;
-    --ds-bg-stage: #fffefb;
-    --ds-bg-control: #fffdf9;
-    --ds-bg-control-hover: #f5f1e9;
-    --ds-bg-chip: #f3efe6;
-
-    --ds-text-primary: #21201c;
-    --ds-text-secondary: #4c4a43;
-    --ds-text-muted: #646055;
-    --ds-text-label: #69655b;
-    --ds-text-dim: #6f6b62;
-
-    --ds-border: #e2ddd0;
-    --ds-border-subtle: #ebe6da;
-    --ds-border-strong: #cdc7b8;
-    --ds-border-control: #d9d3c5;
-
-    --ds-accent: #0c6e62;
-    --ds-accent-hover: #0a5d53;
-
-    --ds-status-success: #4d7c0f; /* olive-leaning, kept apart from the teal */
-    --ds-status-warning: #a16207;
-    --ds-warning-fill: #8f5600; /* darker: the label on it needs 4.5:1 */
-    --ds-status-error: #c62828;
-    --ds-status-info: #3b5fc0;
-    --ds-status-success-ink: #457300;
-    --ds-status-warning-ink: #975800;
-    --ds-status-error-ink: #c42626;
-    --ds-status-info-ink: var(--ds-status-info);
-
-    /* Parchment → sage diagonal ramp. */
-    --ds-wallpaper: linear-gradient(160deg, #ddd6c2 0%, #cfcab4 45%, #a9b598 100%);
-  }
-
-  .dark[data-theme='instrument'] {
-    --ds-bg-base: #1f1e19;
-    --ds-bg-surface: #24231d;
-    --ds-bg-elevated: #2a2922;
-    --ds-bg-hover: #383731;
-    --ds-bg-rail: #24231d;
-    --ds-bg-panel: #21201b;
-    --ds-bg-stage: #14120e;
-    --ds-bg-control: #2d2c25;
-    --ds-bg-control-hover: #37362f;
-    --ds-bg-chip: #292820;
-
-    --ds-text-primary: #eceae4;
-    --ds-text-secondary: #c0bdb4;
-    --ds-text-muted: #a9a59a;
-    --ds-text-label: #a9a59a;
-    --ds-text-dim: #a39f94;
-
-    --ds-border: #383730;
-    --ds-border-subtle: #2c2b24;
-    --ds-border-strong: #0f0e0a;
-    --ds-border-control: #423f37;
-
-    --ds-accent: #3fb3a4; /* 6.51:1 on --ds-bg-base */
-    --ds-accent-hover: #5cc4b6;
-
-    --ds-status-success: #8fbf4d;
-    --ds-status-warning: #e0af68;
-    --ds-warning-fill: #e0af68;
-    --ds-status-error: #f28b82;
-    --ds-status-info: #6f8fe8;
-    --ds-status-success-ink: var(--ds-status-success);
-    --ds-status-warning-ink: var(--ds-status-warning);
-    --ds-status-error-ink: var(--ds-status-error);
-    --ds-status-info-ink: #7fa1fb;
-
-    /* Deep umber → moss. */
-    --ds-wallpaper: linear-gradient(160deg, #332a1f 0%, #2c2b1e 45%, #222b1d 100%);
-
-    /* The sunken stage — see the family header. */
-    --ds-main-bg: var(--ds-bg-stage);
-  }
-
-  /* ── CARBIDE ─────────────────────────────────────────────────────────────
-     Dark-first modern instrument — near-black chassis, hairline depth,
-     periwinkle accent. Dark is the HOME mode; the light block is its
-     daylight complement. In dark the home mode goes all in: the stage falls
-     to near-black under a lifted rail/panel chassis, the deepest sunk work
-     area of the family. */
-  [data-theme='carbide'] {
-    --ds-bg-base: #f7f8fb;
-    --ds-bg-surface: #ffffff;
-    --ds-bg-elevated: #ffffff;
-    --ds-bg-hover: #eaedf2;
-    --ds-bg-rail: #f2f4f8;
-    --ds-bg-panel: #f7f8fb;
-    --ds-bg-stage: #ffffff;
-    --ds-bg-control: #ffffff;
-    --ds-bg-control-hover: #f2f4f8;
-    --ds-bg-chip: #eff1f6;
-
-    --ds-text-primary: #1b1d24;
-    --ds-text-secondary: #474b57;
-    --ds-text-muted: #5b606d;
-    --ds-text-label: #626673;
-    --ds-text-dim: #686b79;
-
-    --ds-border: #dfe2ea;
-    --ds-border-subtle: #e9ecf2;
-    --ds-border-strong: #c8ccd6;
-    --ds-border-control: #d4d8e1;
-
-    --ds-accent: #3d55cc;
-    --ds-accent-hover: #3448ad;
-
-    --ds-status-success: #188a46;
-    --ds-status-warning: #a16207;
-    --ds-warning-fill: #8f5600; /* darker: the label on it needs 4.5:1 */
-    --ds-status-error: #d32f2f;
-    --ds-status-info: #3d55cc; /* mirrors --ds-accent */
-    --ds-status-warning-ink: #975800;
-    --ds-status-error-ink: #c82125;
-    --ds-status-info-ink: var(--ds-status-info);
-
-    /* Pale steel. */
-    --ds-wallpaper: linear-gradient(160deg, #a9b0bf 0%, #bfc4cf 50%, #d0d4dd 100%);
-
-    /* TIER-2 EXCEPTION (the thesis): hairline depth. Controls and cards drop
-       their shadows in both modes — the existing hairline borders carry the
-       card's ring, exactly Flat's card treatment — and the popover takes
-       Flat's shadow-to-ring pattern (ink-mixed, so dark inverts for free)
-       over a soft veil. The WINDOW deliberately keeps the base Soft shadow:
-       Carbide flattens the chrome, not the desktop. An explicit data-shadow
-       choice still wins — the axis sits later in the layer. */
-    --ds-shadow-control: none;
-    --ds-shadow-card: none;
-    --ds-shadow-popover:
-      0 0 0 1px color-mix(in srgb, var(--ds-text-primary) 13%, transparent), 0 14px 44px #00000030;
-  }
-
-  .dark[data-theme='carbide'] {
-    --ds-bg-base: #16171c;
-    --ds-bg-surface: #1b1c22;
-    --ds-bg-elevated: #22232b;
-    --ds-bg-hover: #2f313b;
-    --ds-bg-rail: #1b1c22;
-    --ds-bg-panel: #17181e;
-    --ds-bg-stage: #0a0b0e;
-    --ds-bg-control: #262833;
-    --ds-bg-control-hover: #303240;
-    --ds-bg-chip: #22242d;
-
-    --ds-text-primary: #e6e7ec;
-    --ds-text-secondary: #aeb1bc;
-    --ds-text-muted: #9ca0ad;
-    --ds-text-label: #9ca0ad;
-    --ds-text-dim: #969aa7;
-
-    --ds-border: #2b2d38;
-    --ds-border-subtle: #21232c;
-    --ds-border-strong: #06070a;
-    --ds-border-control: #363846;
-
-    --ds-accent: #7c96ff; /* 6.53:1 on --ds-bg-base */
-    --ds-accent-hover: #93a9ff;
-
-    --ds-status-success: #46c07f;
-    --ds-status-warning: #e6b45c;
-    --ds-warning-fill: #e6b45c;
-    --ds-status-error: #f27b8f;
-    --ds-status-info: #7c96ff;
-    --ds-status-success-ink: var(--ds-status-success);
-    --ds-status-warning-ink: var(--ds-status-warning);
-    --ds-status-error-ink: var(--ds-status-error);
-    --ds-status-info-ink: #7d98ff;
-
-    /* Near-black with faint blue radial pools. */
-    --ds-wallpaper:
-      radial-gradient(1100px 650px at 22% 0%, #26345248 0%, transparent 60%),
-      radial-gradient(900px 700px at 82% 100%, #1b264030 0%, transparent 55%),
-      linear-gradient(160deg, #0b0c10 0%, #0f1116 55%, #0c0d12 100%);
-
-    /* The two shadow `none`s in the light block are mode-invariant keywords
-       and the popover ring is ink-mixed, so nothing shadow-shaped needs
-       restating here; the window's real shadow stays the base `.dark` Soft
-       value. */
-
-    /* The sunken stage — see the family header. */
-    --ds-main-bg: var(--ds-bg-stage);
-  }
-
-  /* ── SEQUOIA ─────────────────────────────────────────────────────────────
-     The macOS Sequoia look: a near-white stage under cool-neutral chrome,
-     structure carried by hairlines mixed from the ink at 10% rather than by
-     grey background steps, and the system blue as the accent.
-
-     It shares the machined family's bright-light construction and takes the
-     same stage seam the other way round. Its dark `--ds-bg-stage` sits ABOVE
-     the chrome, so re-pointing `--ds-main-bg` at that seed LIFTS the work area
-     instead of sinking it — the macOS arrangement, where the sidebar is the
-     darker surface and the content area the lighter one.
-
-     It is also the one preset that states the material group: its chrome is
-     translucent wherever the host turns materials on. The grounds are the
-     theme's own, mixed down over `transparent` at 72%, so a material follows
-     the mode without a second literal.
-
-     Seeds are the fitness chrome workshop's `look: sequoia` study
-     (solutions/determined/experiences/fitness/stories/chrome/sequoia.css)
-     verbatim, except the light accent — see the measurement at its
-     declaration. The study's radius and type-scale numbers are NOT here: they
-     ride the radius and density axes and are not a preset's to own. */
-  [data-theme='sequoia'] {
-    --ds-bg-base: #eef0f3;
-    --ds-bg-surface: #ffffff;
-    --ds-bg-elevated: #ffffff;
-    --ds-bg-hover: #e8eaee;
-    --ds-bg-rail: #e9ebef;
-    --ds-bg-panel: #f4f5f7;
-    --ds-bg-stage: #fbfcfd;
-    --ds-bg-control: #ffffff;
-    --ds-bg-control-hover: #f1f2f5;
-    --ds-bg-chip: #e8eaee;
-
-    --ds-text-primary: #1b1d21;
-    --ds-text-secondary: #494e57;
-
-    /* DIVERGENCE from the study, which states #0a6cff (its hue 216° and
-       saturation 100% held, lightness 52% → 47.1%). #0a6cff measures 4.00:1
-       on this theme's own `--ds-bg-base`, under the 4.5:1 the accent owes
-       (theme-authoring.md §8) — the study's ground is darker than Platinum's,
-       where the same blue clears the bar. Re-tuning a dark-mock accent for
-       contrast is the documented move; Graphite, High contrast and Flat did
-       it in the other mode. */
-    --ds-accent: #0060f0; /* 4.68:1 on --ds-bg-base */
-    --ds-accent-hover: #0056d6;
-
-    /* Cool daylight over a city ground. */
-    --ds-wallpaper:
-      radial-gradient(1200px 700px at 20% 0%, #6f93c855 0%, transparent 60%),
-      radial-gradient(1000px 800px at 85% 100%, #8fb0d840 0%, transparent 55%),
-      linear-gradient(160deg, #aab8cc 0%, #b9c5d6 35%, #c8d0dd 70%, #d3d9e3 100%);
-
-    /* RELATIONSHIPS. Stated once, in the light block: each reads a seed that
-       has already switched by the time the dark block applies, so one
-       declaration is correct in both modes.
-
-       The hairlines are the thesis — separations are the ink at a low
-       percentage over `transparent`, never a grey literal, so they hold their
-       weight against whatever ground they land on and invert for free. */
-    --ds-border: color-mix(in srgb, var(--ds-text-primary) 10%, transparent);
-    --ds-border-subtle: color-mix(in srgb, var(--ds-text-primary) 6%, transparent);
-    --ds-border-strong: color-mix(in srgb, var(--ds-text-primary) 16%, transparent);
-    --ds-border-control: color-mix(in srgb, var(--ds-text-primary) 14%, transparent);
-    /* Info mirrors the accent, as the package default does for its own; the
-       other three status seeds are semantic and inherited unchanged. */
-    --ds-status-info: var(--ds-accent);
-    --ds-status-info-ink: #0056e6;
-
-    /* TIER-2 EXCEPTION (the thesis): the divider weight moves from the shared
-       7% to the 10% the borders above use, so a hairline and a border read as
-       one system rather than two. */
-    --ds-hairline: color-mix(in srgb, var(--ds-text-primary) 10%, transparent);
-
-    /* Materials (design-system.md §2b). 72% of the region's own ground over
-       transparent, one blur radius for the three, and a softer blur behind a
-       dialog than behind the chrome — the dialog is closer to the reader.
-       Relationships, so the dark block restates none of them. The scrim's
-       ground stays the shared 24% ink. */
-    --ds-material-sidebar: color-mix(in srgb, var(--ds-bg-rail) 72%, transparent);
-    --ds-material-titlebar: color-mix(in srgb, var(--ds-bg-panel) 72%, transparent);
-    --ds-material-popover: color-mix(in srgb, var(--ds-bg-elevated) 72%, transparent);
-    --ds-material-blur: 20px;
-    --ds-scrim-blur: 12px;
-  }
-
-  .dark[data-theme='sequoia'] {
-    --ds-bg-base: #16171a;
-    --ds-bg-surface: #1d1f23;
-    --ds-bg-elevated: #24262b;
-    --ds-bg-hover: #26282e;
-    --ds-bg-rail: #16171a;
-    --ds-bg-panel: #1c1e22;
-    --ds-bg-stage: #202227;
-    --ds-bg-control: #26282e;
-    --ds-bg-control-hover: #2e3037;
-    --ds-bg-chip: #26282e;
-
-    --ds-text-primary: #f1f2f5;
-    --ds-text-secondary: #b7bbc2;
-
-    --ds-accent: #5aa1ff; /* 6.81:1 on --ds-bg-base */
-    --ds-accent-hover: #7db6ff;
-    --ds-status-info-ink: #5ca3ff;
-
-    /* Night over the same city ground. */
-    --ds-wallpaper:
-      radial-gradient(1200px 700px at 20% 0%, #1e3a5f55 0%, transparent 60%),
-      radial-gradient(1000px 800px at 85% 100%, #14304a40 0%, transparent 55%),
-      linear-gradient(160deg, #101823 0%, #14202e 45%, #0e141c 100%);
-
-    /* The LIFTED stage — see the theme header. Same seam as the machined
-       family, opposite direction: this theme's `--ds-bg-stage` is above its
-       chrome, not below it. */
-    --ds-main-bg: var(--ds-bg-stage);
-  }
-
-  /* ═══════════════════════════════════════════════════════════════════════
-     RSH — the family site's look (the personal dashboard's).
-
-     Warm greys and one blue, taken from the shared design tokens the family
-     site imports (solutions/determined/packages/design-tokens/tokens.css:
-     `--rsh-text` rgb(55 53 47), `--rsh-bg-soft` rgb(247 246 243), `--rsh-blue`
-     rgb(35 131 226)) and from the dashboard's gray scale built on them. The
-     literals are copied, not imported: this package does not depend on a
-     solution's files.
-
-     Because the Nuxt UI bridge below reads these seeds, `text-default`,
-     `text-muted`, `bg-elevated`, `border-accented` and the rest resolve to the
-     values the dashboard's own semantic classes had, with two retunes for AA.
-     Light text is the dashboard's: primary 12.3:1, secondary 7.7:1 and muted
-     5.4:1 on white. The page is plain white in light and near-black warm in
-     dark; cards are warm off-white / lifted warm grey.
-
-     Two values are retuned from the family site's: `--ds-text-dim` (light
-     #6e6d68, dark #9d9c98, from #7d7c78 in both) and the dark `--ds-bg-hover`
-     (#35342f, from #4a4843). The site's values left dim, and dark muted and
-     the accent on a hover ground, under 4.5:1.
-
-     The accent is the AA step of the site's blue on light (the site's own blue
-     is 3.9:1 on white) and its 400 step on dark. Everything not stated here
-     (status inks, wallpaper, materials) is inherited.
-     ═══════════════════════════════════════════════════════════════════════ */
-  [data-theme='rsh'] {
-    --ds-bg-base: #ffffff;
-    --ds-bg-surface: #f7f6f3;
-    --ds-bg-elevated: #ffffff;
-    --ds-bg-hover: #f1f0ec;
-    --ds-bg-rail: #f7f6f3;
-    --ds-bg-panel: #f7f6f3;
-    --ds-bg-stage: #ffffff;
-    --ds-bg-control: #ffffff;
-    --ds-bg-control-hover: #f1f0ec;
-    --ds-bg-chip: #f1f0ec;
-
-    --ds-text-primary: #37352f;
-    --ds-text-secondary: #55534e;
-    --ds-text-muted: #6b6a65;
-    --ds-text-label: var(--ds-text-muted);
-    --ds-text-dim: #6e6d68;
-
-    --ds-border: #e9e8e4;
-    --ds-border-subtle: #f1f0ec;
-    --ds-border-strong: #dddbd6;
-    --ds-border-control: #dddbd6;
-
-    --ds-accent: #1c70c8; /* the site's blue, darkened for text: 5.0:1 on --ds-bg-base */
-    --ds-accent-hover: #1a6cc0;
-  }
-
-  .dark[data-theme='rsh'] {
-    --ds-bg-base: #191918;
-    --ds-bg-surface: #252421;
-    --ds-bg-elevated: #2f2e2a;
-    --ds-bg-hover: #35342f;
-    --ds-bg-rail: #191918;
-    --ds-bg-panel: #252421;
-    --ds-bg-stage: #191918;
-    --ds-bg-control: #2f2e2a;
-    --ds-bg-control-hover: #3c3b37;
-    --ds-bg-chip: #2f2e2a;
-
-    --ds-text-primary: #f1f0ec;
-    --ds-text-secondary: #dddbd6;
-    --ds-text-muted: #afaeac;
-    --ds-text-dim: #9d9c98;
-
-    --ds-border: #4a4843;
-    --ds-border-subtle: #4a4843;
-    --ds-border-strong: #65635e;
-    --ds-border-control: #65635e;
-
-    --ds-accent: #58a0ea;
-    --ds-accent-hover: #8fbff1;
-  }
-
-  /* ═══════════════════════════════════════════════════════════════════════
      THE EXPLICIT USER AXES. Last in the layer, so an explicit choice beats
      the active theme's own intent. At each axis's default the attribute is
      absent, no block matches, and the theme's intent stands.
@@ -2048,8 +1460,8 @@
     --ds-control-h-md: 29px;
   }
 
-  /* COZY, AS AN EXPLICIT OPT-IN — the density half of the subtree problem
-     `[data-theme='platinum-ii']` solves for the default theme. The default is
+  /* COZY, AS AN EXPLICIT OPT-IN — the density half of the subtree problem for
+     the default theme. The default is
      absence, so without this block a lab cell or a live preview stamping
      `data-density='cozy'` would have nothing to land on and follow the
      document root instead. Restated in full (Comfy leaves
@@ -2181,8 +1593,6 @@
      muted ink on the hover wash):
 
        aa (default)  muted  label  dim       standard  muted  label  dim
-       platinum L    5.57   5.08   4.69                2.85   2.57   2.21
-       platinum D    5.04   5.04   4.68                3.65   3.65   2.94
        graphite L    5.41   4.95   4.57                2.84   2.55   2.11
        graphite D    4.91   4.91   4.56                3.83   3.83   3.10
        flat     L    5.45   4.98   4.59                2.79   2.51   2.16
@@ -2190,14 +1600,6 @@
        mono     L    6.41   5.85   5.40                3.28   2.96   2.54
        mono     D    6.79   6.79   6.30                4.91   4.91   3.95
        contrast      8.94   8.94   7.18   (already AA — the axis is a NO-OP here)
-       plat-ii  L    6.04   5.51   5.08                3.59   3.18   2.71
-       plat-ii  D    4.96   4.96   4.61                3.78   3.78   3.06
-       instrum. L    5.32   4.93   4.50                3.39   3.08   2.60
-       instrum. D    4.85   4.85   4.52                3.60   3.60   2.87
-       carbide  L    5.36   4.88   4.51                3.27   3.01   2.61
-       carbide  D    4.86   4.86   4.52                3.35   3.35   2.64
-       sequoia  L    5.85   5.34   4.93                4.02   4.02   2.66
-       sequoia  D    5.38   5.38   4.99                4.16   4.16   2.72
 
      The AA values move OKLCH LIGHTNESS ONLY — every tier keeps the mock's own
      chroma and hue — and are built bottom up: the quietest tier (`dim`) is
@@ -2206,30 +1608,27 @@
      what pushing each independently to 4.5:1 would do. The ladder stays
      strictly ordered in both L and ratio.
 
-     WHY THE SHARED SEEDS LOOK "TOO DARK" FOR PLATINUM: Platinum, Platinum II,
-     Sequoia, Flat and Mono declare no AA text seeds of their own — they
+     WHY THE SHARED SEEDS LOOK "TOO DARK" FOR THE DEFAULT: the default, Flat and
+     Mono declare no AA text seeds of their own — they
      inherit `:root` / `.dark` — so ONE value per tier per mode has to satisfy
      all of them, and the binding case is FLAT, whose `--ds-bg-control-hover`
      is the darkest light surface (#e2e2e5) and the lightest dark surface
-     (#35363d) in the system. Tuning the shared set against Platinum alone
+     (#35363d) in the system. Tuning the shared set against the default alone
      would put Flat under AA.
 
      SPECIFICITY, and why the per-theme blocks below are not optional. This
      axis sits last in the layer like the others, so the shared `standard`
      block at (0,1,0) would otherwise beat a theme's own (0,1,0) text seeds by
      source order:
-       - graphite, instrument and carbide would silently get the shared mock
-         set instead of their own, which are tuned against their own hover
-         grounds (and, for the latter two, carry a hue the shared set strips).
+       - graphite would silently get the shared set instead of its own, which
+         is tuned against its own hover ground.
        - contrast  would be LOWERED from 8.94:1 to the shared mock's 2.79:1 —
          an accessibility axis making High Contrast worse.
-       - platinum and sequoia have no text seeds of their own, so their pins
-         carry the mock values that differ from the shared set.
      All are pinned by naming the theme alongside the axis, which lifts the
      block to (0,2,0) light / (0,3,0) dark and wins outright. High Contrast's
      pair restates its own values unchanged: choosing `standard` must never
-     take anything DOWN. Platinum II, Flat and Mono need no block — the shared
-     mock set IS their mock (Flat and Mono declare no text seeds).
+     take anything DOWN. Flat and Mono need no block — the shared set is
+     theirs (they declare no text seeds).
 
      The text-safe status inks (`--ds-status-*-ink`) ride the same axis: their
      AA values are seeds beside the status seeds, and the shared `standard`
@@ -2245,8 +1644,6 @@
      the left block is the default, the right is `standard` (the raw status):
 
      aa (default)  succ  warn  error info       standard  succ  warn  error info
-     platinum  L      4.66  4.62  4.68  4.53              3.20  3.10  3.74  3.69
-     platinum  D      4.76  5.76  4.76  4.55              4.60  5.76  4.66  4.16
      graphite  L      4.55  4.53  4.54  4.52              3.15  3.06  3.62  4.23
      graphite  D      4.54  5.49  4.55  4.52              4.39  5.49  4.44  4.31
      contrast  L      5.40  5.22  5.83  7.31              5.40  5.22  5.83  7.31
@@ -2257,14 +1654,6 @@
      flat lo   D      4.55  5.62  4.53  4.54              4.40  5.62  4.43  4.32
      mono      L      5.16  5.12  5.41  5.18              3.54  3.43  4.32  4.85
      mono      D      4.81  6.19  4.79  4.80              4.65  6.19  4.68  4.57
-     plat-ii   L      5.17  5.12  5.22  5.19              3.54  3.44  4.17  4.86
-     plat-ii   D      4.62  5.61  4.60  4.61              4.47  5.61  4.50  4.39
-     instrum.  L      4.53  4.52  4.53  4.68              3.99  3.93  4.43  4.68
-     instrum.  D      5.04  5.35  4.68  4.54              5.04  5.35  4.68  3.67
-     carbide   L      5.18  4.55  4.54  5.02              3.55  3.96  3.98  5.02
-     carbide   D      5.17  6.00  4.65  4.54              5.17  6.00  4.65  4.46
-     sequoia   L      4.83  4.79  4.87  4.54              3.31  3.21  3.88  4.01
-     sequoia   D      4.58  5.57  4.55  4.56              4.42  5.57  4.45  4.47 */
   [data-contrast='standard'] {
     --ds-text-muted: #7b7b83;
     --ds-text-label: #84848c;
@@ -2283,18 +1672,6 @@
     --ds-status-warning-ink: var(--ds-status-warning);
     --ds-status-error-ink: var(--ds-status-error);
     --ds-status-info-ink: var(--ds-status-info);
-  }
-
-  [data-theme='platinum'][data-contrast='standard'] {
-    --ds-text-muted: #86868e;
-    --ds-text-label: #8e8e96;
-    --ds-text-dim: #9a9aa2;
-  }
-
-  .dark[data-theme='platinum'][data-contrast='standard'] {
-    --ds-text-muted: #8a8b94;
-    --ds-text-label: #8a8b94;
-    --ds-text-dim: #7a7b84;
   }
 
   [data-theme='graphite'][data-contrast='standard'] {
@@ -2324,57 +1701,6 @@
     --ds-text-muted: #c6c6cc;
     --ds-text-label: #c6c6cc;
     --ds-text-dim: #b4b4ba;
-  }
-
-  /* The machined family and Sequoia. Instrument and Carbide carry a hue
-     (warm paper / blue-slate) the shared mock set would strip, exactly
-     Graphite's case. Sequoia's mock states two tiers and aliases the label to
-     the muted tier. */
-  [data-theme='instrument'][data-contrast='standard'] {
-    --ds-text-muted: #837f74;
-    --ds-text-label: #8a867b;
-    --ds-text-dim: #97938a;
-  }
-
-  .dark[data-theme='instrument'][data-contrast='standard'] {
-    --ds-text-muted: #918d82;
-    --ds-text-label: #918d82;
-    --ds-text-dim: #807c72;
-  }
-
-  [data-theme='carbide'][data-contrast='standard'] {
-    --ds-text-muted: #7d8290;
-    --ds-text-label: #848896;
-    --ds-text-dim: #8f93a1;
-  }
-
-  .dark[data-theme='carbide'][data-contrast='standard'] {
-    --ds-text-muted: #7f838f;
-    --ds-text-label: #7f838f;
-    --ds-text-dim: #6e727e;
-  }
-
-  [data-theme='sequoia'][data-contrast='standard'] {
-    --ds-text-muted: #6c727c;
-    --ds-text-label: var(--ds-text-muted);
-    --ds-text-dim: #8b9099;
-  }
-
-  .dark[data-theme='sequoia'][data-contrast='standard'] {
-    --ds-text-muted: #8c919a;
-    --ds-text-dim: #6c727c;
-  }
-
-  [data-theme='rsh'][data-contrast='standard'] {
-    --ds-text-muted: #7d7c78;
-    --ds-text-label: var(--ds-text-muted);
-    --ds-text-dim: #908f8b;
-  }
-
-  .dark[data-theme='rsh'][data-contrast='standard'] {
-    --ds-text-muted: #92908c;
-    --ds-text-label: var(--ds-text-muted);
-    --ds-text-dim: #7d7c78;
   }
 
   /* ── RAIL. Flat is the un-attributed default: no block, the scope-rail
@@ -2416,7 +1742,6 @@
      label, ≥ 4.5:1; it lands between 7.31 and 13.34):
 
        chassis L        ink   ink-2nd  muted  label  dim     rail
-       platinum        13.65    9.61   6.75   6.13   5.27   #1b253a
        graphite        12.28    8.79   6.28   5.73   4.98   #292e34
        contrast        17.52   11.68   7.69   6.86   5.73   #000618
        flat (hi)       13.84    9.72   6.81   6.18   5.31   #222235
@@ -2424,7 +1749,6 @@
        mono            14.37   10.01   6.94   6.28   5.37   #1d1d1f
 
        chassis D        ink   ink-2nd  muted  label  dim     rail
-       platinum        12.21    7.57   4.41   4.41   3.55   #1f2737
        graphite        11.85    7.46   4.53   4.53   3.66   #27292d
        contrast        18.96   13.34  11.15  11.15   9.19   #0a111a
        flat (hi)       12.04    7.46   4.34   4.34   3.50   #262736
@@ -2438,8 +1762,8 @@
      aliases read `--ds-text-*`.
 
      WASHED needs no ink table — the ink is the theme's own, and the wash
-     moves the ground by a few units (Platinum light #f3f3f6 → #e0e7f7;
-     dark #1a1b21 → #202a3c; primary ink measures 10.3–18.5:1 across the
+     moves the ground by a few units (the default light #f4f4f5 → #e0e7f7;
+     dark #18181b → #202a3c; primary ink measures 10.3–18.5:1 across the
      product). The one derivation that FAILS a theme is Graphite's: its
      accent is deliberately muted slate, and at the shared 8/12% the wash is
      a near-invisible two-hex-step nudge. Pinned below at a strength that
@@ -2463,13 +1787,8 @@
     --ds-rail-wash-strength: 18%;
   }
 
-  /* The machined family needs NO washed pin. The evaluation branch
-     hand-tuned a wash per candidate (accent 7–8% into the RAIL seed light,
-     10% dark); the generic derivation above (8/12% into the PANEL seed)
-     lands within one to three hex steps per channel of those evaluated
-     values everywhere except Instrument light, where it sits ≤8 steps
-     lighter on the same sage read — measured, and taken as within the
-     derivation's tolerance. */
+  /* The default needs NO washed pin: the generic derivation above (8/12%
+     into the PANEL seed) reads at its accent. */
 
   [data-rail='chassis'] {
     --ds-scope-bg: color-mix(in srgb, var(--ds-accent) 12%, var(--ds-text-primary));
@@ -2500,242 +1819,6 @@
     --ds-scope-ink-muted: var(--ds-text-muted);
     --ds-scope-ink-label: var(--ds-text-label);
     --ds-scope-ink-dim: var(--ds-text-dim);
-  }
-
-  /* ── The machined family pins chassis OUTRIGHT — evaluated values, not
-     derivation. The round-4 evaluation hand-tuned a chassis per candidate
-     and the owner reviewed those; the generic derivation above lands
-     visibly away from them on BOTH halves of the treatment:
-
-       the RAIL     generic light mixes toward the theme's near-black ink
-                    (platinum-ii #1a2233 vs the evaluated #262c38 — a
-                    lighter machined slate); generic dark casts toward the
-                    ACCENT, which turns Instrument's rail teal-green
-                    (#242f29) where the evaluated chassis is warm umber
-                    (#262218), and leaves Carbide's a full step lighter
-                    (#212535 vs #12141c) than its near-black thesis.
-       the INK      generic derives a near-white ladder (~13–14:1); the
-                    evaluated chassis ink is a quiet TONAL ladder
-                    (7.6–8.7:1 primary) — a deliberately calmer rail.
-
-     So each theme pins the evaluated block, the same per-theme-pin seam as
-     Graphite's wash strength — just with values instead of a weight. Light
-     pins are the full evaluated ladder; dark pins restate EVERY token the
-     light pin states (the layer's restate-in-dark rule — a theme+axis light
-     block outranks the shared `.dark[data-rail]` block), with the rail as
-     the evaluated literal and ink/border/hover as the theme's own dark
-     relationships, exactly what the evaluation rendered.
-
-     MEASURED (WCAG ratio of each pinned ink tier on its pinned rail,
-     resolved with getComputedStyle in the built app. The binding
-     requirement is ink-secondary, the pane's header label, ≥ 4.5:1; the
-     quiet tiers are the mock's, exactly as the generic dark table above;
-     the default AA tiers read higher):
-
-       chassis L        ink   ink-2nd  muted/label  dim     rail
-       platinum-ii     7.59    6.30       4.41      3.39   #262c38
-       instrument      8.44    6.37       4.26      3.21   #2f2c23
-       carbide         8.70    6.98       4.82      3.49   #14161c
-
-       chassis D        ink   ink-2nd  muted/label  dim     rail
-       platinum-ii    12.92    8.21       4.82      3.90   #20242f
-       instrument     13.18    8.44       4.78      3.81   #262218
-       carbide        14.88    8.59       4.85      3.83   #12141c */
-  [data-theme='platinum-ii'][data-rail='chassis'] {
-    --ds-scope-bg: #262c38; /* cool slate-navy chassis */
-    --ds-scope-ink: #b9bfcc;
-    --ds-scope-ink-secondary: #a8aebd;
-    --ds-scope-ink-muted: #8791a3;
-    --ds-scope-ink-label: #8791a3;
-    --ds-scope-ink-dim: #737d92;
-    --ds-scope-border: #3a4150;
-    --ds-scope-hover: #323947;
-  }
-
-  .dark[data-theme='platinum-ii'][data-rail='chassis'] {
-    --ds-scope-bg: #20242f; /* blue-cast, vs panel #1c1d23 / stage #0e0f12 */
-    --ds-scope-ink: var(--ds-text-primary);
-    --ds-scope-ink-secondary: var(--ds-text-secondary);
-    --ds-scope-ink-muted: var(--ds-text-muted);
-    --ds-scope-ink-label: var(--ds-text-label);
-    --ds-scope-ink-dim: var(--ds-text-dim);
-    --ds-scope-border: var(--ds-border);
-    --ds-scope-hover: var(--ds-bg-hover);
-  }
-
-  [data-theme='instrument'][data-rail='chassis'] {
-    --ds-scope-bg: #2f2c23; /* deep umber-olive chassis */
-    --ds-scope-ink: #cfc9b8;
-    --ds-scope-ink-secondary: #b5af9d;
-    --ds-scope-ink-muted: #948e7c;
-    --ds-scope-ink-label: #948e7c;
-    --ds-scope-ink-dim: #7f7968;
-    --ds-scope-border: #454033;
-    --ds-scope-hover: #3a362a;
-  }
-
-  .dark[data-theme='instrument'][data-rail='chassis'] {
-    --ds-scope-bg: #262218; /* umber-cast, vs panel #21201b / stage #14120e */
-    --ds-scope-ink: var(--ds-text-primary);
-    --ds-scope-ink-secondary: var(--ds-text-secondary);
-    --ds-scope-ink-muted: var(--ds-text-muted);
-    --ds-scope-ink-label: var(--ds-text-label);
-    --ds-scope-ink-dim: var(--ds-text-dim);
-    --ds-scope-border: var(--ds-border);
-    --ds-scope-hover: var(--ds-bg-hover);
-  }
-
-  [data-theme='carbide'][data-rail='chassis'] {
-    --ds-scope-bg: #14161c; /* near-black chassis, the thesis hue */
-    --ds-scope-ink: #aeb4c2;
-    --ds-scope-ink-secondary: #9aa1b1;
-    --ds-scope-ink-muted: #7d8494;
-    --ds-scope-ink-label: #7d8494;
-    --ds-scope-ink-dim: #666d7d;
-    --ds-scope-border: #2a2e3a;
-    --ds-scope-hover: #232732;
-  }
-
-  .dark[data-theme='carbide'][data-rail='chassis'] {
-    --ds-scope-bg: #12141c; /* blue-cast, vs panel #17181e / stage #0a0b0e */
-    --ds-scope-ink: var(--ds-text-primary);
-    --ds-scope-ink-secondary: var(--ds-text-secondary);
-    --ds-scope-ink-muted: var(--ds-text-muted);
-    --ds-scope-ink-label: var(--ds-text-label);
-    --ds-scope-ink-dim: var(--ds-text-dim);
-    --ds-scope-border: var(--ds-border);
-    --ds-scope-hover: var(--ds-bg-hover);
-  }
-
-  /* ═══════════════════════════════════════════════════════════════════════
-     DATA-VIZ PROJECTION — `--ds-viz-*`
-     ═══════════════════════════════════════════════════════════════════════
-     Charts are not chrome. A bar, a node or a heatmap cell carries DATA, so
-     it needs steps that stay apart from each other, not steps that match the
-     furniture. This region generates that set from one seed and reuses the
-     existing seeds for everything that is furniture.
-
-     Its own region at the tail of the layer rather than inside the Tier-2
-     block above: the projection is a self-contained family (one Tier-1
-     anchor, the per-theme anchors, the derivation, the mode restatement) and
-     reads better in one piece.
-
-     ── COLOUR SPACE: oklch, not hsl ───────────────────────────────────────
-     A ladder of hues at fixed saturation and lightness only reads as EVEN if
-     the space is perceptually uniform. In hsl it is not: `hsl(60 60% 50%)`
-     (yellow) is far lighter than `hsl(240 60% 50%)` (blue) at identical S and
-     L, so an hsl ladder crowds in the yellow-green region and the steps read
-     as a random set. oklch holds lightness and chroma to what the eye
-     actually sees, so eight hues at one L and one C read as eight members of
-     one family. The support floor is already set by this package's own
-     dependencies — Tailwind v4 and @nuxt/ui v4 emit oklch() throughout, and
-     both need `@property` and `color-mix()`, which are NEWER than oklch — so
-     every target that renders the rest of this file renders these tokens:
-     WKWebView, WebView2, WebKitGTK and the browser apps.
-
-     ── TIER 1: ONE SEED, AND IT IS NOT THE THEME'S ────────────────────────
-     CSS cannot take a hex apart into hue, saturation and lightness, so "the
-     accent, rotated" is not expressible as a derivation from `--ds-accent`.
-     The projection therefore takes ONE new Tier-1 seed: `--ds-viz-hue`, a
-     unitless oklch hue angle.
-
-     It is OUTSIDE the per-theme colour-seed contract, exactly like the vault
-     group above and for the same reason: `--ds-vault-hue` is Tier 1 but it
-     carries per-VAULT identity, not theme identity, so a preset that has no
-     opinion simply inherits it. `--ds-viz-hue` carries DATA-VIZ identity. A
-     theme is not obliged to state it, and every built-in theme but Instrument leaves it alone. Flat-lo
-     moving `--ds-hue-chroma` is the precedent for the one that does.
-
-     Its default is the default accent's own hue (#1d59d8 is oklch hue 262.6,
-     rounded to 263), so an un-themed chart reads as belonging to the
-     un-themed UI. A hue number is mode-invariant, so a theme states it once,
-     in a light-scoped selector, and nothing leaks into dark.
-
-     Inherited rather than restated has one consequence, shared with the
-     vault group: a `data-theme` SUBTREE draws the ROOT's anchor unless the
-     preset states its own. A Settings theme card rendered inside an
-     Instrument window shows the Instrument ladder. That is the same trade
-     the vault seeds already make, and the fix is the same — state the anchor
-     on the element, as per-vault code restates `--ds-vault-hue`.
-
-     ── CHROMA AND LIGHTNESS ARE NOT THE THEME'S ───────────────────────────
-     Chroma and lightness come from THIS block, never from `--ds-accent`.
-     Mono's accent is near-black in light and near-white in dark, and
-     Graphite's is a desaturated slate. Anchoring chroma on the accent would
-     collapse both to eight greys and the chart would stop being readable
-     inside a monochrome UI.
-
-     ── WHAT THIS ACTUALLY IS: A DEFAULT PALETTE PLUS AN OVERRIDE HOOK ──────
-     The categorical steps depend on the anchor and on nothing else that
-     varies by theme, and only Instrument moves the anchor. So every
-     built-in theme except Instrument renders a BYTE-IDENTICAL categorical ladder, and
-     Instrument renders that ladder rotated 81°.
-
-     That is the intent, not a shortfall. Chart marks carry data; they should
-     not chase the chrome, and a series colour that shifts when the user
-     changes theme costs the reader the one thing a categorical palette is
-     for. What the projection buys is the OVERRIDE: a theme with a real
-     opinion about its charts states `--ds-viz-hue` and the whole ladder
-     rotates with it, in both modes, from one number.
-
-     The RAMP is the part that does track the theme, in every built-in theme: it mixes
-     the first step into each theme's own `--ds-bg-surface`, so its low end
-     sits on the ground it is drawn on.
-
-     ── THE LADDER ─────────────────────────────────────────────────────────
-     Eight hues, 45° apart around the wheel from the anchor, emitted in the
-     order 0° 180° 45° 225° 90° 270° 135° 315° so consecutive series land on
-     opposite sides of the wheel — series 1 and 2 differ by a half-turn, not
-     by one step.
-
-     One lightness per mode: 0.585 light, 0.755 dark. Every step therefore
-     clears 3:1 against every theme's `--ds-bg-surface` in its own mode
-     (measured worst case 3.23:1, Graphite light; the rest run to 10.2:1),
-     which is the contrast a chart MARK needs — marks are large shapes, not
-     text, so 3:1 is the bar rather than 4.5:1.
-
-     Chroma is per step because the sRGB gamut is not a cylinder: at L 0.585
-     a blue can only reach chroma 0.104 while a red reaches past 0.15.
-
-     THE CHROMA TABLE IS TUNED FOR THE TWO ANCHORS THIS PACKAGE SHIPS, 263
-     and 182, capped at 0.15 light / 0.155 dark so no step is louder than the
-     rest. It is not a general answer and it does not travel. The ceiling
-     swings by nearly 3× around the wheel at L 0.585 — 0.100 at hue 195,
-     0.288 at hue 315 — so a number that is the ceiling at 263 is well over
-     it somewhere else. At anchor 90, four of the sixteen steps (eight per
-     mode) exceed their ceiling, one of them by half again.
-
-     What that costs and how to fix it: oklch degrades gracefully — the
-     browser reduces chroma and holds lightness and hue, so an over-ceiling
-     ladder stays even and stays in order, but two steps that clip to the
-     same ceiling stop being distinguishable from each other. A theme with a
-     distant anchor should therefore override `--ds-viz-c-1` … `--ds-viz-c-8`
-     alongside `--ds-viz-hue`. That is a supported hook, not a workaround: the
-     chroma tokens are ordinary custom properties on the same selector list,
-     and a theme block that states its own eight replaces the table for that
-     theme in that mode.
-
-     For the two shipped anchors, measured: no step is gamut-clipped in any
-     shipped theme, so what is declared is what is painted.
-
-     ── THE RAMP ───────────────────────────────────────────────────────────
-     Sequential, five stops, built by mixing the FIRST categorical step into
-     the theme's own surface and then past it toward the far end of the
-     ground scale. Mixes rather than fresh oklch() literals for two reasons:
-     the result is in gamut by construction at any anchor, and the low end of
-     the ramp sits on the surface it will actually be drawn on.
-
-     ── CHROME IS NOT A NEW COLOUR ─────────────────────────────────────────
-     Axis, gridline, tooltip and split-band tokens are `var()` and
-     `color-mix()` over seeds that already exist. A chart's furniture is the
-     app's furniture; only the data steps are new. */
-
-  /* Instrument is the one theme whose accent is not in the blue arc — teal
-     #0c6e62 is oklch hue 181.6 — so its charts anchor there and the whole
-     ladder rotates with it. The only anchor override any built-in theme
-     needs; the rest inherit `:root`'s. */
-  [data-theme='instrument'] {
-    --ds-viz-hue: 182;
   }
 
   /* TIER 2 · DERIVED. Same selector list, and for the same reason, as the
@@ -2897,14 +1980,14 @@
  * components (UButton, UInput, UCard, UBadge, UModal, …) render the ACTIVE
  * theme without any component ever naming a `--ui-*` variable. Switching
  * `data-theme` moves `--ui-bg` with it — otherwise a Mono window would hold
- * Platinum-coloured `U*` controls.
+ * default-coloured `U*` controls.
  *
  * WHY the bridge points this way. `D*` components are thin wrappers over
  * `U*` (DsButton → UButton with color/variant from utils/dsSemantics.ts), so
  * `--ds-*` and `--ui-*` paint the SAME pixels. If both are live and
  * independent, every `U*` next to a `D*` shows a seam — Nuxt UI's stock
- * neutral ramp is `slate`, which is visibly blue-tinted against Platinum's
- * true grays, worst on dark surfaces. Deriving `--ui-*` from `--ds-*` (never
+ * neutral ramp is `slate`, which is visibly blue-tinted against the default's
+ * neutral grays, worst on dark surfaces. Deriving `--ui-*` from `--ds-*` (never
  * the reverse) collapses the two palettes into one and keeps `--ds-*` the
  * only thing a host DS layer has to supply.
  *
@@ -2919,7 +2002,7 @@
  * with one set of declarations and no restated literals. `[data-theme]` is
  * the same argument for the theme axis: since the token blocks above are
  * subtree-scopable, a `U*` inside a `data-theme='mono'` wrapper (a settings
- * live-preview, the /lab matrix) must not stay Platinum. All three selectors
+ * live-preview, the /lab matrix) must not stay on the default. All three selectors
  * are (0,1,0), so at the root this list resolves exactly as `:root` alone
  * did — verified by measuring the full axis product before and after.
  *
@@ -2941,7 +2024,7 @@
  *
  * Deliberately NOT bridged (no honest `--ds-*` counterpart — left on Nuxt
  * UI's defaults rather than given an invented mapping):
- *   --ui-secondary / --ui-color-secondary-*  Platinum has one accent, not two.
+ *   --ui-secondary / --ui-color-secondary-*  The default has one accent, not two.
  *   --ui-color-{neutral,success,warning,error,info}-*  numeric ramps; nothing
  *     in the app consumes them as `-<shade>` utilities, and the semantic
  *     aliases that used to read them are all overridden below.
@@ -2953,7 +2036,7 @@
   /* ── Surfaces ── Nuxt UI's ladder is page → muted → elevated → accented,
      each a step further from the ground; `--ui-bg` IS the page, which is
      why it takes `--ds-bg-base`. On dark the two ladders agree exactly, each
-     step lighter than the last. On light Platinum is mac-like
+     step lighter than the last. On light the default is mac-like
      — gray window ground, white raised surfaces — so `elevated` steps UP
      to white instead of down. That is deliberate and it is what makes a
      neutral `U*` control read as a white chip on the gray page. Under
@@ -2992,7 +2075,7 @@
   /* ── Text ── Nuxt UI has five tiers, the contract has three; the two
      extra tiers borrow from the appearance vocabulary and fall back to the
      contract when a host ships only the 25. `text` and `highlighted`
-     collapse onto `--ds-text-primary`: Platinum has nothing stronger, and
+     collapse onto `--ds-text-primary`: the default has nothing stronger, and
      matching it exactly is what removes the D/U body-text seam. */
   --ui-text-dimmed: var(--ds-text-dim, var(--ds-text-muted));
   --ui-text-muted: var(--ds-text-muted);
