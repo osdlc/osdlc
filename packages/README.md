@@ -351,6 +351,9 @@ Developed here, in this repository:
 - `packages/ts/pack-system` (`@osdlc/pack-system`, not on npm yet: the system
   pack for pack-schema, the kinds and relations of a system model, with
   TypeScript types, JSON Schema and a validator)
+- `packages/ts/system-model-contract` (`@osdlc/system-model-contract`, not on npm yet: the
+  contract of a system model, the kind and relation registry, the instance format and the
+  query, producer, resolver and store ports; the wire graph is `system-model`)
 - `packages/ts/panes-vue` (`@osdlc/panes-vue` on npm, a Vue 3 pane-layout primitive:
   resizable, collapsible and hideable regions in a row or column, themed
   through `--pane-*` variables)
