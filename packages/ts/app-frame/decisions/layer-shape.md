@@ -2,7 +2,7 @@
 
 ## Decision
 
-The package ships as a Nuxt layer in the shape of the TypeScript package standard, as `@osdlc/ui` and `@osdlc/markdown-ui` do:
+The package ships as a Nuxt layer in the shape of the TypeScript package standard, as `@osdlc/ui` does:
 
 - `main` is `./nuxt.config.ts`, and there is no `exports` map.
 - `nuxt`, `vue`, `@nuxt/ui` and `tailwindcss` are peer dependencies. They are also dev dependencies, for the tests.

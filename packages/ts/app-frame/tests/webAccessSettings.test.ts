@@ -415,6 +415,29 @@ describe('WebAccessSettings', () => {
     )
   })
 
+  test('unticking the last interface of a stopped server does not claim it is listening', async () => {
+    const { client } = fakeClient(
+      status({ enabled: true, running: false, listen: { interfaces: ['192.168.1.5'] } }),
+    )
+    const el = await mount(client)
+    const box = q(el, 'wa-iface-192.168.1.5') as HTMLInputElement
+    box.checked = false
+    box.dispatchEvent(new Event('change'))
+    await settle()
+    const note = el.querySelector('[data-wa-needs-iface]')
+    expect(note?.textContent).toContain('choose at least one interface')
+    expect(note?.textContent).not.toContain('still listening')
+  })
+
+  test('a viewer with manageSharing sees the load error when interfaces() rejects', async () => {
+    const { client } = fakeClient(status({ enabled: true, running: true }))
+    client.interfaces = async () => {
+      throw new Error('web access interfaces: HTTP 500')
+    }
+    const el = await mount(client)
+    expect(el.querySelector('[data-wa-load-error]')?.textContent).toContain('HTTP 500')
+  })
+
   test('share-link test ids use the list index, not the URL', async () => {
     const { client } = fakeClient(
       status({

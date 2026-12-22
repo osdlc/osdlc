@@ -61,7 +61,6 @@
     "@iconify-json/lucide": "^1.2.0",
     "@osdlc/markdown-render": "workspace:^",
     "@osdlc/markdown-render-vue": "workspace:^",
-    "@osdlc/markdown-ui": "workspace:^",
     "@osdlc/node-tree-vue": "workspace:^",
     "@osdlc/panes-vue": "workspace:^",
     "@osdlc/ui": "workspace:^",

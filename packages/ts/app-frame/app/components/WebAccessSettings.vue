@@ -50,7 +50,7 @@ const copied = ref<string | null>(null)
 const qr = ref<Record<string, string>>({})
 let qrRun = 0
 
-const { can } = useAccess()
+const { can, ready } = useAccess()
 const canManage = computed(() => can('manageSharing'))
 const showFull = ref(false)
 const showAdmin = ref(false)
@@ -102,16 +102,33 @@ function adopt(next: WebAccessStatus): void {
   }
 }
 
+/** Resolves once the viewer's access is known, so a refused call is judged against it. */
+function accessReady(): Promise<void> {
+  if (ready.value) return Promise.resolve()
+  return new Promise((resolve) => {
+    const stop = watch(ready, (known) => {
+      if (!known) return
+      stop()
+      resolve()
+    })
+  })
+}
+
 async function load(): Promise<void> {
   loading.value = true
   loadError.value = null
   try {
     // Only managers show the interface list; a host may refuse the route to others.
-    const listed = props.client.interfaces().catch((e: unknown) => {
-      if (canManage.value) throw e
-      return []
-    })
-    const [s, ifaces] = await Promise.all([props.client.status(), listed])
+    // Decide once both have settled: the viewer's access can still be loading when the call fails.
+    const listed = props.client.interfaces().then(
+      (list) => ({ list, error: null as unknown }),
+      (error: unknown) => ({ list: [], error }),
+    )
+    const [s, { list: ifaces, error }] = await Promise.all([props.client.status(), listed])
+    if (error !== null) {
+      await accessReady()
+      if (canManage.value) throw error
+    }
     interfaces.value = ifaces
     adopt(s)
   } catch (e) {
@@ -301,8 +318,10 @@ onMounted(load)
             class="pt-1 text-xs text-(--ds-status-warning-ink)"
             data-wa-needs-iface
           >
-            Not applied: choose at least one interface. The server is still listening on the
-            previous setting.
+            Not applied: choose at least one interface.
+            <template v-if="status?.running">
+              The server is still listening on the previous setting.
+            </template>
           </p>
         </div>
 

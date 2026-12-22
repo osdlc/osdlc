@@ -320,9 +320,6 @@ importers:
       '@osdlc/markdown-render-vue':
         specifier: workspace:^
         version: link:../markdown-render-vue
-      '@osdlc/markdown-ui':
-        specifier: workspace:^
-        version: link:../markdown-ui
       '@osdlc/node-tree-vue':
         specifier: workspace:^
         version: link:../node-tree-vue
