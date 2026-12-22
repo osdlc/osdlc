@@ -61,9 +61,9 @@ How sure
                           a fork against its parent. Without it, a remote's branches
                           are judged against its own default branch, and local rows
                           against the default remote's.
-  --provider <name>       With remote rows: where pull requests come from. auto (by
-                          each remote's host), github, gitlab, or none to judge on
-                          git evidence alone.
+  --provider <name>       With remote rows, or --pick-review-older-than: where pull
+                          requests come from. auto (by each remote's host), github,
+                          gitlab, or none to judge on git evidence alone.
   --branch <name|HEAD>    Only the rows of one branch: its worktree, its local branch,
                           and its remote branches. HEAD is the branch checked out at
                           the target. Never a default branch.
@@ -105,11 +105,15 @@ const CLEAN = `repo-cleaner clean [target...]
                           picked row still needs --allow for its risks. A blocked
                           row is skipped. Repeatable.
   --pick-review-older-than <duration>
-                          Also run every review local branch whose last commit is
-                          older than this, measured from now: 12h, 30d, 6w (at
-                          most 100 years). Risks still need --allow, --spare
-                          leaves a row out, and --archive archives each first.
-                          Worktrees and remote branches are never picked by age.
+                          Also run every review local branch whose last commit and
+                          newest reflog entry are older than this, measured from
+                          now: 12h, 30d, 6w (at most 100 years). Risks still need
+                          --allow, --spare leaves a row out, and --archive
+                          archives each first; without it, git gc may drop the
+                          commits. Looks up pull requests for the local rows; a
+                          branch they could not be checked for needs --allow
+                          confirm-open-pr. Worktrees and remote branches are never
+                          picked by age.
   --spare <row|glob>      Leave this row, or every row the glob matches, alone. A
                           glob matches row names, and a remote branch's name
                           without its remote; * stays within a /, ** does not. A
@@ -117,7 +121,8 @@ const CLEAN = `repo-cleaner clean [target...]
                           moved or it is gone since the plan, the run stops before
                           deleting anything. Sparing a worktree also spares its
                           branch. Repeatable.
-  --allow <risk>          Accept this risk for every row that carries it.
+  --allow <risk>          Accept this risk for every row that carries it, however
+                          the row was chosen.
   --allow <risk>=<row>    Accept it for that one row only.
   -i, --interactive       Choose the rows from a checklist: delete rows ticked,
                           review rows not, keep and blocked rows shown but not
@@ -157,7 +162,7 @@ Verdicts
             that cannot be read, hidden index flags, a nested repository, a branch
             checked out twice. Never deleted; fix the cause and sweep again.
   keep      Structural (the default branch, the current checkout, the primary
-            worktree): never deleted. Or in use (an open pull request): deleted
+            worktree, a branch a rebase or bisect in progress uses): never deleted. Or in use (an open pull request): deleted
             only when picked and confirm-open-pr is allowed.
   prune     Shown for a delete row whose worktree directory is already gone: only
             the stale record goes.
@@ -173,7 +178,8 @@ Risks (approve each by name with --allow)
                      a worktree's submodule work keeps both risks.
   confirm-open-pr    The branch has an open pull request, or open pull requests could
                      not be checked (the CLI is missing or signed out, or the listing
-                     failed); deleting the remote branch closes it.
+                     failed); deleting the remote branch closes it. In the second
+                     case, needed for remote branches and those picked by age.
   A worktree's submodules are part of it: one --allow on the worktree row covers
   the same risk in every submodule.`
 
@@ -197,7 +203,8 @@ const CONFLICTS = `Refused before anything is deleted (exit 2)
     --yes with --dry-run
     --receipt with --dry-run
     --fetch with --offline; --fetch with remote rows only
-    --offline, --provider, --mine or --author without remote rows
+    --offline, --provider, --mine or --author without remote rows (--provider is
+      also taken with --pick-review-older-than)
     a remote URL target with --worktrees or --branches, with --offline, or mixed
       with checkout targets
     --all-rows with any --format but text

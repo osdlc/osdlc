@@ -19,6 +19,7 @@ import { HELD_BY_WORKTREE, gatherLocalBranches, gatherRemoteBranches } from './b
 import { discoverRepo, resolveRemoteDefaults } from './discover.ts'
 import { gitClient } from './git-client.ts'
 import type { Annotate } from './hooks.ts'
+import { branchesBusy } from './in-progress.ts'
 import { defaultProcessProbe, type ProcessProbe } from './processes.ts'
 import { lookupPrs, prsUnchecked } from './prs.ts'
 import { providers, type ProviderChoice } from './providers/index.ts'
@@ -94,8 +95,14 @@ export interface SweepOptions extends Runners {
    * default branch, and local rows against the default remote's.
    */
   against?: string | undefined
-  /** With `remotes`: where pull requests come from. Default `auto`, by each remote's host. */
+  /** With `remotes` or `localPrs`: where pull requests come from. Default `auto`, by each remote's host. */
   provider?: ProviderChoice | undefined
+  /**
+   * Look pull requests up for the local rows in a sweep without `remotes`
+   * too, where they are otherwise not looked up. `clean
+   * --pick-review-older-than` sets it: no one names the rows it picks.
+   */
+  localPrs?: boolean | undefined
   /**
    * One branch only: its worktree, its local branch, and its remote branches
    * with `remotes`. `HEAD` is the branch checked out at the target. Takes at
@@ -561,14 +568,18 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
       // A branch whose worktree goes in the same run is judged on its own:
       // a run removes worktrees before it deletes branches.
       const freed = new Map<string, string>()
+      // git shows a worktree in the middle of a rebase or bisect as detached,
+      // but the branch is still in use there, whatever becomes of other worktrees.
+      const busy = branchesBusy(git, root)
       if (kinds.has('worktree')) {
         for (const row of worktreeRows) {
           const branch = row.evidence.branch
-          if (freesBranch(row, only !== undefined) && branch !== null) freed.set(branch, row.name)
+          if (branch === null || busy.has(branch)) continue
+          if (freesBranch(row, only !== undefined)) freed.set(branch, row.name)
         }
       }
       const pinned = new Set([...worktreeBranches].filter((name) => !freed.has(name)))
-      const localRows = gatherLocalBranches(repo, prs, pinned, git, only, ticker('branch'))
+      const localRows = gatherLocalBranches(repo, prs, pinned, busy, git, only, ticker('branch'))
       // A run drops a freed branch unless it also removes the worktree.
       for (const row of localRows) {
         const worktree = freed.get(row.name)

@@ -50,14 +50,17 @@ import {
   same,
   uniq,
   type Approval,
+  type PickedByAge,
   type Resolved,
   type ResolvedApproval,
 } from './approval.ts'
 import { localDeleteCommand, remoteDeleteCommand } from './branches.ts'
 import { gitClient } from './git-client.ts'
 import type { Annotate } from './hooks.ts'
+import { branchesBusy, branchesBusyIn } from './in-progress.ts'
 import type { CleanCandidate } from './candidates.ts'
 import { fingerprint, runnable, sameFingerprint, type Plan, type PlanRepo } from './plan.ts'
+import { localPrDoubt } from './prs.ts'
 import {
   busyHolders,
   defaultProcessProbe,
@@ -76,7 +79,7 @@ import {
 } from './receipt.ts'
 import { defaultCacheDir, mirrorProblem } from './remote-mirror.ts'
 import { sizeOf } from './size.ts'
-import { inspectSubmodules, submoduleHazards } from './submodules.ts'
+import { inspectSubmodules, submoduleHazards, worktreeGitDirs } from './submodules.ts'
 import { holdFreedBranches, sweepRepo, type Runners } from './sweep.ts'
 import {
   KINDS,
@@ -268,13 +271,17 @@ interface Rechecked {
   notes: RepoNote[]
   /** Each swept repository, by root. */
   infos: Map<string, RepoInfo>
+  /** The approval's `aged` that the re-check still finds picked: not held, and not `keep` or `blocked`. */
+  aged: PickedByAge[]
 }
 
 /**
  * Re-sweep, then split the selection into rows to run and rows dropped: the
  * selected rows, or every row that could run, and the picked rows, less the
  * spared. A row no one picked or selected by name runs only while the
- * re-sweep judges it `delete`, or `review` when it was picked by age.
+ * re-sweep judges it `delete`, or `review` when it was picked by age and its
+ * pull requests were checked (or `confirm-open-pr` is allowed): no one looked
+ * at it, so a doubt about an open one is not theirs to have settled.
  */
 function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Rechecked {
   const chosen = new Set([...(approval.select ?? []), ...approval.pick].map(keyOf))
@@ -385,8 +392,19 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
       opts.archive,
       (path) => gitClient(path, opts.git),
     )
-    if (judged.missing.length > 0) {
-      drop('not-allowed', `needs ${judged.missing.join(', ')}`)
+    // Judged on this sweep's own lookup, whatever the plan's found.
+    const prDoubt =
+      agedReview && mustDelete(s)
+        ? localPrDoubt(infos.get(s.repo)!.provider, plan.options.provider)
+        : null
+    if (prDoubt !== null) judged.needs = [...new Set<Risk>([...judged.needs, 'confirm-open-pr'])]
+    const prUnconfirmed = prDoubt !== null && !allowed(approval.allow, s, 'confirm-open-pr')
+    if (judged.missing.length > 0 || prUnconfirmed) {
+      const missing = new Set<Risk>([
+        ...judged.missing,
+        ...(prUnconfirmed ? (['confirm-open-pr'] as const) : []),
+      ])
+      drop('not-allowed', `needs ${[...missing].join(', ')}${prUnconfirmed ? `: ${prDoubt}` : ''}`)
       continue
     }
     accepted.push({
@@ -446,6 +464,13 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
       detail: `checked out in ${worktree}, which this run does not remove`,
     })
   }
+  // Not the rows a worktree this run leaves holds: those were never going.
+  const agedNow = aged.filter((a) => {
+    const row = current(a)
+    if (row === undefined || !runnable(row) || row.verdict === 'keep') return false
+    const worktree = row.kind === 'branch' ? row.evidence.worktree : undefined
+    return worktree === undefined || leaving.has(worktree)
+  })
   // A sweep passed in speaks for every repository it read, selected or not: a
   // repository with nothing to run is where a missing listing matters most.
   return {
@@ -453,6 +478,7 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
     dropped,
     verified,
     infos,
+    aged: agedNow,
     notes: opts.sweep === undefined ? notes : uniqueNotes([...sweepNotes(opts.sweep), ...notes]),
   }
 }
@@ -637,6 +663,8 @@ interface Planned {
   /** Worktrees this run removes or prunes, by resolved path. */
   removedHere: Set<string>
   notes: RepoNote[]
+  /** As {@link Rechecked}'s. */
+  aged: PickedByAge[]
   /** The rows each `archive` step holds, and where it pushes them. */
   archives: Map<Step, ArchiveJob>
 }
@@ -710,7 +738,8 @@ function planSteps(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): 
     ...archiveSteps,
     ...ordered.flatMap((a) => stepsFor(a).map((step): [Step, Accepted | null] => [step, a])),
   ]
-  return { steps, dropped, accepted: ordered, removedHere, notes: rechecked.notes, archives }
+  const { notes, aged } = rechecked
+  return { steps, dropped, accepted: ordered, removedHere, notes, aged, archives }
 }
 
 const NONE: ReadonlySet<string> = new Set()
@@ -870,7 +899,7 @@ export function check(plan: Plan, approval: Approval, opts: CheckOptions = {}): 
   if (opts.archive === undefined && resolved.allow.some((a) => a.risk === 'discard-archived')) {
     throw new RepoCleanerError('conflict', '--allow discard-archived has no effect without archive')
   }
-  const { steps, dropped, accepted, notes } = planSteps(plan, resolved, opts)
+  const { steps, dropped, accepted, notes, aged } = planSteps(plan, resolved, opts)
   for (const [step] of steps) step.result = 'would-run'
   const unusedAllows = resolved.allow
     .filter(
@@ -884,7 +913,7 @@ export function check(plan: Plan, approval: Approval, opts: CheckOptions = {}): 
     .map((a) => ({ risk: a.risk, row: a.row?.id ?? null }))
   return {
     plan,
-    approval: resolved,
+    approval: { ...resolved, aged },
     steps: steps.map(([s]) => s),
     dropped,
     unusedAllows,
@@ -990,6 +1019,13 @@ function dependsOn(step: Step, a: Accepted | null, prior: Step, priorA: Accepted
     )
   }
   return false
+}
+
+/** The checkout whose unfinished rebase or bisect uses branch `name`; null for none. */
+function busyCheckout(at: Git, root: string, name: string): string | null {
+  if (!branchesBusy(at, root).has(name)) return null
+  const linked = [...worktreeGitDirs(at.gitCommonDir()!)]
+  return linked.find(([, gitDir]) => branchesBusyIn(gitDir).includes(name))?.[0] ?? root
 }
 
 /** A remote step that found the branch already gone: its verification, marked so. */
@@ -1156,6 +1192,14 @@ function execute(
           path: holder.path,
         })
       }
+      // `git branch -D` refuses these too; `update-ref -d` does not.
+      const busy = busyCheckout(at, step.repo, name)
+      if (busy !== null) {
+        throw new Refusal(`refused: a rebase or bisect in progress in ${busy} uses it`, {
+          code: 'checked-out-elsewhere',
+          path: busy,
+        })
+      }
       at.deleteRef(`refs/heads/${name}`, { expected: step.expectedSha! })
       // `update-ref -d` does not remove the `branch.<name>` config section.
       at.configRemoveSection(`branch.${name}`)
@@ -1317,6 +1361,7 @@ export function run(preview: Preview, opts: RunOptions = {}): Receipt {
     finishedAt: null,
     dropped: [...preview.dropped],
     steps: [],
+    ...(preview.approval.aged?.length ? { pickedByAge: preview.approval.aged } : {}),
   }
   const save = (): void => {
     if (opts.receiptPath !== undefined) writeJsonAtomic(opts.receiptPath, receipt)
@@ -1425,7 +1470,8 @@ export interface RemoveCandidateOptions extends Runners {
  * - `prune-drops-others`: its record goes only by `git worktree prune`, which would also
  *   drop the records of `others`, worktrees of the repository whose folders are missing
  *   or have no `.git` (git calls them prunable).
- * - `checked-out-elsewhere`: the branch is checked out in the worktree at `path`.
+ * - `checked-out-elsewhere`: the branch is checked out in the worktree at `path`, or an
+ *   unfinished rebase or bisect there uses it.
  * - `push-rejected`: the remote refused the delete push.
  * - `failed`: a git command failed, or what it did could not be confirmed.
  */

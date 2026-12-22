@@ -369,15 +369,22 @@ risks](#rows-verdicts-and-risks).
 **"Delete the old branches I never came back to."**
 
 ```console
-$ repo-cleaner clean --pick-review-older-than 30d --dry-run
-$ repo-cleaner clean --pick-review-older-than 30d --allow abandon-unmerged -y
+$ repo-cleaner clean --pick-review-older-than 30d --archive --allow discard-archived --dry-run
+$ repo-cleaner clean --pick-review-older-than 30d --archive --allow discard-archived -y
 ```
 
-Picks every `review` local branch whose last commit is more than 30 days old,
-as if each were named with `--pick`. Each still needs its risks allowed, and
-`--spare` leaves a row out. Add `--archive --allow discard-archived` to push
-the work to an archive branch before deleting it. See [Pick by
-age](#pick-by-age).
+Picks every `review` local branch not committed to or moved for 30 days, and
+pushes its work to an archive branch on the default remote before deleting
+it. Read the dry run first: `--allow <risk>` covers **every** row of the run,
+not only the old branches, so a recent row judged `delete` that carries the
+risk goes too. To accept a risk for one row, name it: `--allow
+abandon-unmerged=feat/spike`. A branch whose pull requests could not be
+checked is skipped.
+
+Without `--archive` (`--allow abandon-unmerged` instead), a deleted branch's
+commits may be gone for good at the next `git gc`, which git also runs by
+itself. `--receipt <file>` records each deleted branch's sha, which brings it
+back until then: `git branch <name> <sha>`. See [Pick by age](#pick-by-age).
 
 **"Never touch these."**
 
@@ -479,10 +486,10 @@ form. `--json` and `--output`, in any form, are refused with exit 2.
 | | `--offline` | No fetch; judge from the refs on disk. Pull requests are still looked up; add `--provider none` for no network at all. |
 | | `--fetch-timeout <s>` | How long one repository's fetch, or one `ls-remote`, may take, in seconds, before it is stopped and that repository fails. Default 180. A whole number, 1 or more. See [A fetch that waits on a credential](#a-fetch-that-waits-on-a-credential). |
 | | `--against <remote>` | Judge every row against this remote's default branch. Without it, each remote's branches are judged against their own remote's default branch, and local rows against the default remote's. |
-| | `--provider <auto\|github\|gitlab\|none>` | Where pull requests come from. Default `auto`, by each remote's host. An explicit `github` or `gitlab` over remotes on different kinds of host is refused. |
+| | `--provider <auto\|github\|gitlab\|none>` | With remote rows or `--pick-review-older-than`: where pull requests come from. Default `auto`, by each remote's host. An explicit `github` or `gitlab` over remotes on different kinds of host is refused. |
 | | `--branch <name\|HEAD>` | One branch's rows: its worktree, local branch and remote branches. Never a default branch. |
 | which | `--pick <row>` | Also run this `review` row. Repeatable. |
-| | `--pick-review-older-than <duration>` | Also run every `review` local branch whose last commit is older than this: `12h`, `30d`, `6w`. |
+| | `--pick-review-older-than <duration>` | Also run every `review` local branch not committed to or moved for this long: `12h`, `30d`, `6w`. Looks up pull requests for the local rows. |
 | | `--spare <row\|glob>` | Leave these rows alone. Repeatable. |
 | | `--allow <risk>[=<row>]` | Accept a risk, for every row or one. Repeatable. |
 | | `--archive` | Push unlanded work to an archive branch before deleting. |
@@ -644,22 +651,45 @@ the branch on the remote as a backup.
 #### Pick by age
 
 **`--pick-review-older-than <duration>`** picks every `review` local branch
-whose last commit is older than the duration, so a long tail of old
-unfinished branches need not be named one by one. The duration is a whole
-number, 1 or more, and `h`, `d` or `w`: `12h`, `30d`, `6w`. It is at most 100
-years (`36500d`); a longer one is refused.
+that is older than the duration, so a long tail of old unfinished branches
+need not be named one by one. The duration is a whole number, 1 or more, and
+`h`, `d` or `w`: `12h`, `30d`, `6w`. It is at most 100 years (`36500d`); a
+longer one is refused.
+
+A branch is as old as the later of two dates: its last commit (the committer
+date), and the newest entry in its own reflog, when it has one. So a branch
+made, reset or rebased this week is not old, however old the commit it is at.
 
 - It picks local branches only. A worktree, a remote branch, and a `keep` or
   `blocked` row are never picked by age; name them with `--pick`. A branch
-  with an open pull request, or one checked out in a worktree, is `keep`, so
-  a dirty worktree or one with a live process is never touched by it.
+  with an open pull request, one checked out in a worktree, or one a rebase or
+  bisect in progress uses is `keep`, so a dirty worktree or one with a live
+  process is never touched by it.
+- **It never takes a branch whose pull requests were not checked.** With this
+  flag `clean` looks pull requests up for the local rows too, even without
+  `--all`. Where that gives no answer (`gh` or `glab` is missing or signed out,
+  the listing failed or is incomplete, or no provider serves the default
+  remote), the row is skipped as `not-allowed`, and the reason says so. Sign
+  in, or pass `--allow confirm-open-pr` (`--allow confirm-open-pr=<row>` for
+  one) once you have checked yourself. `auto` only guesses that a host other
+  than github.com is GitHub, which is no check either: name it with
+  `--provider github`. A branch picked by name with `--pick` does not need
+  this.
 - A picked row still needs `--allow` for its risks, usually
-  `abandon-unmerged`. The preview shows each one with its last commit.
+  `abandon-unmerged`. The preview shows each one with its date.
+- `--allow <risk>` covers every row of the run, not only those picked by age: a
+  recent row judged `delete` that carries the risk goes too. Use `--allow
+  <risk>=<row>`, once per row, to accept it for only some.
+- A deleted branch's reflog goes with it, so without `--archive` its commits may
+  be gone at the next `git gc`. `--receipt <file>` records the sha of each, and
+  the rows picked by age in `pickedByAge`, as `--format json` does.
 - `--spare` leaves a row out of the pick.
 - With `--archive`, the work of each picked row is pushed to an archive branch
   before it is deleted.
-- With `--plan`, the last commit is read from the plan, which records it for
-  each local branch. The age is measured from when `clean` runs, not from when
+- With `--plan`, both dates are read from the plan, which records them for
+  each local branch. Make that plan with `--all`: the re-check looks up pull
+  requests only when the plan's sweep did, and judges on what it finds then,
+  not on what the plan found. The age is measured from when `clean` runs, not from when
   the plan was made, as without `--plan`: `30d` means 30 days old now. The
   preview shows what that picks and asks first. A plan made before it recorded
   the date is refused; make a new one. A row spared or picked by name needs no
@@ -684,7 +714,7 @@ A **verdict** is what the sweep concluded about a row:
 | `delete` | Its work is on the default branch, or it is otherwise safe to lose | Deletes it, once its risks are allowed |
 | `review` | The signals are mixed, or it holds work | Deletes it only when picked and its risks are allowed |
 | `blocked` | Something rules removal out, such as a lock, a running process, or a submodule that cannot be read | Never deletes it; fix the cause and sweep again |
-| `keep` | Structural (the default branch, the current checkout, the primary worktree), or in use (an open pull request) | Never deletes a structural row; deletes one in use only when picked and `confirm-open-pr` is allowed |
+| `keep` | Structural (the default branch, the current checkout, the primary worktree, a branch that a rebase or bisect in progress uses), or in use (an open pull request) | Never deletes a structural row; deletes one in use only when picked and `confirm-open-pr` is allowed |
 
 The report shows `prune` for a `delete` row whose worktree directory is
 already gone: only the stale record goes. The record holds the worktree's
@@ -747,7 +777,7 @@ anything is swept; a row named two ways (a bare name and its id), and an
 | `--receipt` with `--dry-run` | Nothing runs, so there is nothing to record |
 | `--archive-exclude` without `--archive`, or `--allow discard-archived` without `--archive` | There is no archive for them to act on |
 | `--fetch` with `--offline`, or with remote rows only | They contradict, or remote rows fetch anyway |
-| `--offline` or `--provider` without remote rows | Nothing is fetched or looked up without them |
+| `--offline` without remote rows; `--provider` without them or `--pick-review-older-than` | Nothing is fetched or looked up without them |
 | `--mine` or `--author` without remote rows | Local rows are not filtered |
 | A remote URL target with `--local`, `--worktrees` or `--branches`, with `--offline`, or mixed with checkout targets | A remote URL has only remote branches, and it is fetched to be swept |
 | `--all-rows` with any `--format` but `text` | `--all-rows` shows keep rows in the text report only |
@@ -1106,7 +1136,9 @@ sweep keeps going on what git alone can tell it: see
 
 Every branch delete names the full sha the sweep judged. `update-ref -d` and
 the pinned `--force-with-lease` push both refuse when the branch has moved
-since, so a commit pushed while you read the plan survives it.
+since, so a commit pushed while you read the plan survives it. Just before a
+local delete, `clean` also refuses a branch that a worktree has checked out or
+that a rebase or bisect in progress uses, as `git branch -D` does.
 
 ## When a lookup fails
 
@@ -1122,7 +1154,7 @@ a failed fetch costs the whole repository.
 
 | What failed | What you get |
 | --- | --- |
-| `gh api` / `glab api` (the PR listing) | Every row is judged on git evidence. Remote branches with no known PR need `--allow confirm-open-pr` to delete. One note on the repository. |
+| `gh api` / `glab api` (the PR listing) | Every row is judged on git evidence. Remote branches with no known PR, and local branches [picked by age](#pick-by-age), need `--allow confirm-open-pr` to delete. One note on the repository. |
 | `gh` / `glab` not installed or not signed in | The provider is never asked, so this is treated like a failed listing: every row is judged on git evidence, remote branches with no known PR need `--allow confirm-open-pr` to delete, and a note on the repository says why. Pass `--provider none` if the remote has no pull requests, so there is nothing to check. |
 | `git ls-remote`, after a fetch that worked | Remote branches are read from the refs that fetch just wrote. A note on the repository and on each remote row. |
 | `git ls-remote`, in `clean`'s re-check of an `--offline` plan | The run is refused before anything runs. The refs on disk are what the re-check is there to replace, and `clean` does not delete on a remote it cannot ask. |
@@ -1462,10 +1494,10 @@ const receipt = run(preview)
 
 | Export | What it does |
 | --- | --- |
-| `sweep(targets, opts?)` | Resolve the targets and judge every row. Options as on the command line: `only`, `remotes` (a name, `''` for the default remote, `*` for every remote), `fetch`, `offline`, `fetchTimeoutMs` (default `DEFAULT_FETCH_TIMEOUT_MS`, three minutes), `against`, `provider`, `branch`, `mine`, `authors`, `sizes`, plus `sizeTimeoutMs`, `cwd`, `cacheDir`, `annotate`, `onProgress`, `onWarn`, and the injectable `git`, `gh`, `glab`, `du` runners and `probe` |
+| `sweep(targets, opts?)` | Resolve the targets and judge every row. Options as on the command line: `only`, `remotes` (a name, `''` for the default remote, `*` for every remote), `fetch`, `offline`, `fetchTimeoutMs` (default `DEFAULT_FETCH_TIMEOUT_MS`, three minutes), `against`, `provider`, `localPrs` (look pull requests up for the local rows without `remotes` too), `branch`, `mine`, `authors`, `sizes`, plus `sizeTimeoutMs`, `cwd`, `cacheDir`, `annotate`, `onProgress`, `onWarn`, and the injectable `git`, `gh`, `glab`, `du` runners and `probe` |
 | `plan(sweep)` | Every row, fingerprinted, with the sweep's options |
-| `check(plan, approval, opts?)` | Resolve `{ select, pick, spare, allow, pickReviewBefore }` against the plan, sweep again, and return a `Preview`: the steps, the rows dropped and why, the allows no row needed, and `notes`, what the re-check judged without. `pickReviewBefore`, a `Date`, picks every `review` local branch last committed to before it; the preview's `approval.aged` lists them with their last commit. Deletes nothing |
-| `pickedByAge(plan, before)`, `parseAge(text)` | The rows `pickReviewBefore` picks; a duration such as `30d` in milliseconds |
+| `check(plan, approval, opts?)` | Resolve `{ select, pick, spare, allow, pickReviewBefore }` against the plan, sweep again, and return a `Preview`: the steps, the rows dropped and why, the allows no row needed, and `notes`, what the re-check judged without. `pickReviewBefore`, a `Date`, picks every `review` local branch last committed to and last moved before it; the preview's `approval.aged` lists them with those dates. Such a row needs `confirm-open-pr` unless its pull requests were looked up: sweep with `localPrs`, or with `remotes`. Deletes nothing |
+| `pickedByAge(plan, before)`, `parseAge(text)` | The plan rows `pickReviewBefore` picks, before `check` drops those it cannot run; a duration such as `30d` in milliseconds |
 | `run(preview, opts?)` | Sweep once more and take the preview's steps, writing a `Receipt` (to `receiptPath` after every step, when given). `onNotes` hears what its own re-check judged without. Each worktree it removes is measured with `du` first, into the step's `freedBytes` |
 | `inspectWorktree(path, opts?)` | One worktree judged as a sweep judges it, submodules included |
 | `candidatesOf(sweep)` | The sweep's deletable or objecting rows as plain data (`CleanCandidate`): id, kind, path, evidence, fingerprint, `requires`, blockers, risks, and the row's `notes` (on a blocked row, one per blocker) |

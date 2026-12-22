@@ -8,7 +8,7 @@
  */
 
 import type { PrProvider } from './providers/index.ts'
-import type { PrListing, ProviderStatus } from './providers/types.ts'
+import type { PrListing, ProviderChoice, ProviderStatus } from './providers/types.ts'
 import type { PRInfo } from './types.ts'
 import { errorText } from './util.ts'
 
@@ -38,6 +38,40 @@ export function prsUnchecked(status: ProviderStatus): PrsUnchecked | null {
   }
   if (status.incomplete !== undefined) {
     return { kind: 'incomplete', why: `\`${status.listing}\` did not read every ${status.noun}` }
+  }
+  return null
+}
+
+/**
+ * Why nobody can say a local branch has no open pull request, as a sentence
+ * that ends with how to go on; null when the default remote's provider
+ * (`status`) answered with a whole listing. `choice` is the provider the sweep
+ * was asked for. A row picked by its age, which no one looked at, does not run
+ * on such a doubt unless `confirm-open-pr` is allowed.
+ */
+export function localPrDoubt(status: ProviderStatus | null, choice: ProviderChoice): string | null {
+  const doubt = (why: string, fix?: string): string =>
+    `pull requests could not be checked (${why}); ${fix === undefined ? '' : `${fix}, or `}pass \`--allow confirm-open-pr\` once you have checked`
+  if (status === null) {
+    return choice === 'none'
+      ? doubt(
+          'the sweep looked none up',
+          'sweep or plan with `--all`, and without `--provider none`',
+        )
+      : doubt('no provider serves its default remote')
+  }
+  const unchecked = prsUnchecked(status)
+  if (unchecked?.kind === 'not-installed') return doubt(unchecked.why, `install \`${status.tool}\``)
+  if (unchecked?.kind === 'not-signed-in')
+    return doubt(unchecked.why, `sign in to \`${status.tool}\``)
+  if (unchecked !== null) return doubt(unchecked.why)
+  // `auto` asks `gh` about any host that is not GitLab's, and `gh` may answer
+  // with a github.com repository of the same name: no check of this host.
+  if (choice === 'auto' && status.name === 'github' && status.host !== 'github.com') {
+    return doubt(
+      `\`${status.tool}\` was asked, but ${status.host} may not be a GitHub host`,
+      'say it is with `--provider github`',
+    )
   }
   return null
 }

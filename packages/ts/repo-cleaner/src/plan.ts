@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 
+import { localPrDoubt } from './prs.ts'
 import { PROVIDER_CHOICES } from './providers/types.ts'
 import {
   judgedRemotes,
@@ -44,6 +45,12 @@ export const PlanRowSchema = z.object({
    * in a plan made before it was recorded.
    */
   lastCommit: z.string().optional(),
+  /**
+   * The time of the newest entry in a local branch's own reflog (ISO 8601): a
+   * branch made or moved lately is in use, however old its last commit. Absent
+   * for a branch with no reflog, for other rows, and in an older plan.
+   */
+  lastUsed: z.string().optional(),
 })
 
 export type PlanRow = z.infer<typeof PlanRowSchema>
@@ -54,6 +61,12 @@ export const PlanRepoSchema = z.object({
   remotes: z.array(z.string()),
   /** The remotes the sweep fetched; the re-check fetches them too, so it judges against the same default branches. */
   fetched: z.array(z.string()),
+  /**
+   * The provider answered for the local rows with a whole listing, so a branch
+   * with no pull request here has no open one. A record for the reader: `check`
+   * judges on its own lookup. Absent in an older plan, which reads as false.
+   */
+  prsChecked: z.boolean().optional(),
   rows: z.array(PlanRowSchema),
 })
 
@@ -141,6 +154,9 @@ function planRows(rows: readonly Row[]): PlanRow[] {
     risks: row.risks,
     fingerprint: fingerprint(row),
     ...(row.kind === 'branch' ? { lastCommit: row.evidence.lastCommit } : {}),
+    ...(row.kind === 'branch' && row.evidence.lastUsed !== undefined
+      ? { lastUsed: row.evidence.lastUsed }
+      : {}),
   }))
 }
 
@@ -163,6 +179,7 @@ export function plan(sweep: Sweep, now: Date = new Date()): Plan {
               root: s.repo.root,
               remotes: judgedRemotes(s.repo).map((r) => r.name),
               fetched: s.repo.fetchedRemotes,
+              prsChecked: localPrDoubt(s.repo.provider, sweep.options.provider) === null,
               rows: planRows(s.rows),
             },
           ],

@@ -2,28 +2,30 @@
  * `--pick-review-older-than`: every `review` local branch whose last commit
  * is older than the duration is picked, as if named with `--pick`.
  *
- * Fixture: a worker with a bare `origin` and `main` pushed; `old-a` (60 days)
- * and `old-b` (45 days), unmerged review branches; `new-c` (5 days), the same
- * but recent; `merged`, a delete row; and a dirty worktree on `old-wt` (90
- * days).
+ * Fixture: a worker with a bare `origin`, named acme/app on GitHub, and `main`
+ * pushed; `old-a` (60 days) and `old-b` (45 days), unmerged review branches;
+ * `new-c` (5 days), the same but recent; `merged`, a delete row; and a dirty
+ * worktree on `old-wt` (90 days). Each branch was also made on its day, so its
+ * reflog is as old. Unless a test says otherwise `gh` is signed in and lists
+ * no pull request.
  */
 
 import { afterEach, describe, expect, test } from 'vitest'
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
 import { captureContext } from '@osdlc/cli-tool'
 import { Git } from '@osdlc/typed-git'
 import { IDENTITY, makeBareAndWorker } from '@osdlc/typed-git/testing'
 
-import { sh } from './helpers.ts'
+import { cannedGh, interposedRunner, isGetUrlOrigin, sh, type CannedPr } from './helpers.ts'
 import { parseAge, pickedByAge } from '../src/approval.ts'
 import { check, run as runClean } from '../src/clean.ts'
 import { main, type MainDeps } from '../src/cli.ts'
-import { plan, type Plan } from '../src/plan.ts'
-import type { Receipt, Step } from '../src/receipt.ts'
+import { parsePlan, plan, type Plan } from '../src/plan.ts'
+import { ReceiptSchema, type Receipt, type Step } from '../src/receipt.ts'
 import { renderPreview } from '../src/render.ts'
-import { sweep } from '../src/sweep.ts'
+import { sweep, type SweepOptions } from '../src/sweep.ts'
 
 const cleanups: Array<() => void> = []
 afterEach(() => {
@@ -34,13 +36,31 @@ const DAY = 86_400_000
 
 const daysAgo = (n: number): string => new Date(Date.now() - n * DAY).toISOString()
 
-/** Commit, empty, with both dates `n` days back. */
-function commitAged(cwd: string, message: string, n: number): void {
+/** Run git with both dates `n` days back, which the reflog records too. */
+function shAged(cwd: string, args: string[], n: number): void {
   const date = daysAgo(n)
   new Git(cwd, {
     env: { ...IDENTITY, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
-  }).rawChecked(['commit', '-q', '--allow-empty', '-m', message])
+  }).rawChecked(args)
 }
+
+/** Commit, empty, with both dates `n` days back. */
+const commitAged = (cwd: string, message: string, n: number): void =>
+  shAged(cwd, ['commit', '-q', '--allow-empty', '-m', message], n)
+
+/** Real git, except that `origin`'s URL is `url`. */
+const originAt = (url: string) =>
+  interposedRunner((argv) =>
+    isGetUrlOrigin(argv) ? { exitCode: 0, stdout: `${url}\n`, stderr: '' } : undefined,
+  )
+
+const git = originAt('https://github.com/acme/app.git')
+
+/** The runners for a repository on GitHub whose pull requests are `prs`. */
+const onGitHub = (prs: CannedPr[] = [], opts: Parameters<typeof cannedGh>[1] = {}) => ({
+  git,
+  gh: cannedGh(prs, opts),
+})
 
 interface Fixture {
   root: string
@@ -61,13 +81,13 @@ function buildFixture(): Fixture {
     ['old-b', 45],
     ['new-c', 5],
   ] as const) {
-    sh(root, ['checkout', '-q', '-b', name, 'main'])
+    shAged(root, ['checkout', '-q', '-b', name, 'main'], days)
     commitAged(root, `wip: ${name}`, days)
   }
   sh(root, ['checkout', '-q', 'main'])
   sh(root, ['branch', 'merged', 'main'])
   const worktree = join(pair.parent, 'wt-old')
-  sh(root, ['worktree', 'add', '-q', '-b', 'old-wt', worktree, 'main'])
+  shAged(root, ['worktree', 'add', '-q', '-b', 'old-wt', worktree, 'main'], 90)
   commitAged(worktree, 'wip: old-wt', 90)
   writeFileSync(join(worktree, 'tracked.txt'), 'one\nchanged\n')
   return { root, bare: pair.bare.dir, worktree: realpathSync(worktree) }
@@ -75,20 +95,30 @@ function buildFixture(): Fixture {
 
 async function run(argv: string[], cwd: string, deps: MainDeps = {}) {
   const ctx = captureContext({ cwd })
-  const code = await main(argv, ctx, { confirm: () => null, ...deps })
+  const code = await main(argv, ctx, { confirm: () => null, runners: onGitHub(), ...deps })
   return { code, out: ctx.io.out, err: ctx.io.err }
 }
 
 interface DryRun {
   steps: Step[]
   dropped: Receipt['dropped']
-  pickedByAge: Array<{ id: string; lastCommit: string }>
+  pickedByAge: Array<{ id: string; lastCommit: string; lastUsed?: string }>
 }
 
 const branches = (dir: string): string[] =>
   sh(dir, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/']).split('\n').filter(Boolean)
 
 const PICK = ['--pick-review-older-than', '30d']
+
+/** A plan of the fixture as `clean --pick-review-older-than` sweeps it. */
+const planOf = (fx: Fixture, opts: SweepOptions = {}): Plan =>
+  plan(sweep([fx.root], { cwd: fx.root, localPrs: true, ...onGitHub(), ...opts }))
+
+const thirtyDaysAgo = (): Date => new Date(Date.now() - 30 * DAY)
+
+/** Why each dropped row was dropped, by row id. */
+const whyDropped = (dropped: Receipt['dropped']): Record<string, string> =>
+  Object.fromEntries(dropped.map((d) => [d.row, `${d.reason}: ${d.detail}`]))
 
 describe('--pick-review-older-than', () => {
   test('a dry run lists every review branch older than the duration, and no newer one', async () => {
@@ -183,7 +213,8 @@ describe('--pick-review-older-than', () => {
   test('works from a saved plan, which records each branch last commit', async () => {
     const fx = buildFixture()
     const path = join(fx.root, 'plan.json')
-    expect((await run(['plan', '-o', path], fx.root)).code).toBe(0)
+    // With --all: a local plan looks up no pull requests, and an age pick needs them.
+    expect((await run(['plan', '--all', '-o', path], fx.root)).code).toBe(0)
     const saved = JSON.parse(readFileSync(path, 'utf-8')) as Plan
     const row = saved.repos[0]!.rows.find((r) => r.id === 'branch:old-a')!
     expect(Date.parse(row.lastCommit!)).toBeLessThan(Date.now() - 59 * DAY)
@@ -288,7 +319,7 @@ describe('the library', () => {
 
   test('a resolved approval without aged is read as none', () => {
     const fx = buildFixture()
-    const p = plan(sweep([fx.root], { cwd: fx.root }))
+    const p = planOf(fx)
     const preview = check(p, {}, { cwd: fx.root })
     const { aged: _, ...approval } = preview.approval
     expect(renderPreview({ ...preview, approval })).toContain('branch:merged')
@@ -297,18 +328,19 @@ describe('the library', () => {
 
   test('a row picked by age that the re-check no longer judges review is dropped', () => {
     const fx = buildFixture()
-    const p = plan(sweep([fx.root], { cwd: fx.root }))
-    const before = new Date(Date.now() - 30 * DAY)
+    const p = planOf(fx)
+    const before = thirtyDaysAgo()
     expect(pickedByAge(p, before).map((r) => r.id)).toEqual(['branch:old-a', 'branch:old-b'])
     // Checked out since the plan: the branch is now kept for its worktree.
     sh(fx.root, ['worktree', 'add', '-q', join(fx.root, '..', 'wt-a'), 'old-a'])
     const preview = check(
       p,
       { pickReviewBefore: before, allow: ['abandon-unmerged'] },
-      { cwd: fx.root },
+      { cwd: fx.root, ...onGitHub() },
     )
     expect(preview.steps.map((s) => s.row)).toEqual(['branch:merged', 'branch:old-b'])
     expect(preview.dropped.find((d) => d.row === 'branch:old-a')?.reason).toBe('keep')
+    expect(preview.approval.aged!.map((r) => r.id)).toEqual(['branch:old-b'])
     expect(renderPreview(preview)).toMatch(/branch:old-b\n.*\n +picked by age: last commit/)
   })
 
@@ -321,5 +353,254 @@ describe('the library', () => {
       { cwd: fx.root },
     )
     expect(preview.approval.aged!.map((r) => r.id)).toEqual(['branch:old-b'])
+  })
+})
+
+describe('a branch whose pull requests are open, or could not be checked', () => {
+  const ALLOW = [...PICK, '--allow', 'abandon-unmerged']
+
+  test('one with an open PR and an unpushed commit is kept, in the default scope', async () => {
+    const fx = buildFixture()
+    // The PR's head is behind the local tip: `old-a` has a commit no one pushed.
+    const pushed = sh(fx.root, ['rev-parse', 'main'])
+    const runners = onGitHub([
+      { number: 7, state: 'OPEN', headRefName: 'old-a', headRefOid: pushed },
+    ])
+    // Not even with confirm-open-pr allowed: that is for a branch picked by name.
+    const res = await run(
+      ['clean', ...ALLOW, '--allow', 'confirm-open-pr', '--yes', '--format', 'json'],
+      fx.root,
+      { runners },
+    )
+    expect(res.code).toBe(0)
+    expect(branches(fx.root)).toContain('old-a')
+    // Looked up, and with none open: picked.
+    expect(branches(fx.root)).not.toContain('old-b')
+    const { pickedByAge: picked, receipt } = JSON.parse(res.out) as DryRun & { receipt: Receipt }
+    expect(picked.map((p) => p.id)).toEqual(['branch:old-b'])
+    expect(whyDropped(receipt.dropped)['branch:old-a']).toMatch(/^needs-pick: keep: open PR #7/)
+  })
+
+  test.each([
+    ['gh is signed out', { authenticated: false }, '`gh` is not signed in', 'sign in to `gh`, or '],
+    ['gh is missing', { installed: false }, '`gh` is not installed', 'install `gh`, or '],
+    ['the listing fails', { listError: 'HTTP 502' }, '`gh api` failed', ''],
+    ['the listing is incomplete', { apiFails: true }, '`gh api` did not read every PR', ''],
+  ])('not run when %s, unless confirm-open-pr is allowed', async (_, opts, why, fix) => {
+    const fx = buildFixture()
+    const runners = onGitHub([], opts)
+    const res = await run(['clean', ...ALLOW, '--yes', '--format', 'json'], fx.root, { runners })
+    expect(res.code).toBe(0)
+    expect(branches(fx.root)).toEqual(expect.arrayContaining(['old-a', 'old-b']))
+    const { receipt } = JSON.parse(res.out) as { receipt: Receipt }
+    expect(whyDropped(receipt.dropped)['branch:old-a']).toBe(
+      `not-allowed: needs confirm-open-pr: pull requests could not be checked (${why}); ${fix}pass \`--allow confirm-open-pr\` once you have checked`,
+    )
+
+    const one = await run(
+      ['clean', ...ALLOW, '--allow', 'confirm-open-pr=old-a', '--yes'],
+      fx.root,
+      { runners },
+    )
+    expect(one.code).toBe(0)
+    expect(one.out).not.toContain('unused: --allow')
+    expect(branches(fx.root)).not.toContain('old-a')
+    expect(branches(fx.root)).toContain('old-b')
+  })
+
+  test('the preview names both risks, and the summary asks for exactly those', async () => {
+    const fx = buildFixture()
+    const res = await run(['clean', ...PICK, '--dry-run'], fx.root, {
+      runners: onGitHub([], { authenticated: false }),
+    })
+    expect(res.out).toContain('needs abandon-unmerged, confirm-open-pr: pull requests could not')
+    expect(res.out).toMatch(/2 not-allowed \(--allow abandon-unmerged, --allow confirm-open-pr\)/)
+  })
+
+  test('a branch picked by name asks for no pull request check', async () => {
+    const fx = buildFixture()
+    const res = await run(
+      ['clean', '--pick', 'old-a', '--allow', 'abandon-unmerged', '--yes'],
+      fx.root,
+      { runners: onGitHub([], { authenticated: false }) },
+    )
+    expect(res.code).toBe(0)
+    expect(branches(fx.root)).not.toContain('old-a')
+    // Beside an age pick, too.
+    await run(['clean', ...ALLOW, '--pick', 'old-b', '--yes'], fx.root, {
+      runners: onGitHub([], { authenticated: false }),
+    })
+    expect(branches(fx.root)).not.toContain('old-b')
+  })
+
+  test('a host that only a guess says is GitHub is not a check; --provider github says it is', async () => {
+    const fx = buildFixture()
+    const runners = { git: originAt('https://bitbucket.org/acme/app.git'), gh: cannedGh([]) }
+    const dry = [...ALLOW, '--dry-run', '--format', 'json']
+    const guessed = JSON.parse((await run(['clean', ...dry], fx.root, { runners })).out) as DryRun
+    expect(whyDropped(guessed.dropped)['branch:old-a']).toContain(
+      'bitbucket.org may not be a GitHub host',
+    )
+    const named = JSON.parse(
+      (await run(['clean', '--provider', 'github', ...dry], fx.root, { runners })).out,
+    ) as DryRun
+    expect(named.steps.map((s) => s.row)).toContain('branch:old-a')
+    // Refused as before without the flag, where it would have no effect.
+    expect((await run(['clean', '--provider', 'github'], fx.root, { runners })).code).toBe(2)
+  })
+
+  test('a plan records whether they were checked; the re-check judges on its own lookup', async () => {
+    const fx = buildFixture()
+    const approval = { pickReviewBefore: thirtyDaysAgo(), allow: ['abandon-unmerged'] as const }
+    const signedOut = onGitHub([], { authenticated: false })
+    const agedSteps = (p: Plan, runners: ReturnType<typeof onGitHub>): string[] =>
+      check(p, approval, { cwd: fx.root, ...runners })
+        .steps.map((s) => s.row)
+        .filter((id) => id !== 'branch:merged')
+
+    const checked = planOf(fx)
+    expect(checked.repos[0]!.prsChecked).toBe(true)
+    expect(agedSteps(checked, onGitHub())).toEqual(['branch:old-a', 'branch:old-b'])
+    expect(agedSteps(checked, signedOut)).toEqual([])
+
+    const unchecked = planOf(fx, signedOut)
+    expect(unchecked.repos[0]!.prsChecked).toBe(false)
+    expect(agedSteps(unchecked, onGitHub())).toEqual(['branch:old-a', 'branch:old-b'])
+
+    // A plan made before it was recorded loads, and is judged the same way.
+    const { prsChecked: _, ...repo } = checked.repos[0]!
+    const old = parsePlan(JSON.stringify({ ...checked, repos: [repo] }), 'old')
+    expect(agedSteps(old, signedOut)).toEqual([])
+
+    // A default `plan` looks none up, and neither does its re-check.
+    const path = join(fx.root, 'plan.json')
+    await run(['plan', '-o', path], fx.root)
+    const res = await run(['clean', '--plan', path, ...ALLOW, '--dry-run'], fx.root)
+    expect(res.out).toContain('(the sweep looked none up); sweep or plan with `--all`')
+  })
+
+  test('a lookup that fails only at the run drops the rows the preview showed', () => {
+    const fx = buildFixture()
+    const preview = check(
+      planOf(fx),
+      { pickReviewBefore: thirtyDaysAgo(), allow: ['abandon-unmerged'] },
+      { cwd: fx.root, ...onGitHub() },
+    )
+    expect(preview.steps.map((s) => s.row)).toContain('branch:old-a')
+    const receipt = runClean(preview, { cwd: fx.root, ...onGitHub([], { listError: 'down' }) })
+    expect(receipt.steps.map((s) => s.row)).toEqual(['branch:merged'])
+    expect(whyDropped(receipt.dropped)['branch:old-a']).toContain('could not be checked')
+    expect(branches(fx.root)).toContain('old-a')
+  })
+})
+
+describe('how old a branch is', () => {
+  const dry = ['clean', ...PICK, '--dry-run', '--format', 'json']
+  const pickedIn = async (fx: Fixture): Promise<string[]> =>
+    (JSON.parse((await run(dry, fx.root)).out) as DryRun).pickedByAge.map((p) => p.id)
+
+  test('one made today at an old commit is not old', async () => {
+    const fx = buildFixture()
+    shAged(fx.root, ['branch', 'fresh', 'old-a'], 0)
+    expect(await pickedIn(fx)).toEqual(['branch:old-a', 'branch:old-b'])
+  })
+
+  test('the later of the two dates is shown, and a plan without lastUsed falls back', () => {
+    const fx = buildFixture()
+    // Made 40 days ago at a commit 60 days old.
+    shAged(fx.root, ['branch', 'remade', 'old-a'], 40)
+    const p = planOf(fx)
+    const row = p.repos[0]!.rows.find((r) => r.id === 'branch:remade')!
+    expect(Math.round((Date.now() - Date.parse(row.lastUsed!)) / DAY)).toBe(40)
+    expect(Math.round((Date.now() - Date.parse(row.lastCommit!)) / DAY)).toBe(60)
+    const ids = (days: number): string[] =>
+      pickedByAge(p, new Date(Date.now() - days * DAY)).map((r) => r.id)
+    expect(ids(30)).toContain('branch:remade')
+    expect(ids(50)).toEqual(['branch:old-a'])
+
+    const text = renderPreview(
+      check(p, { pickReviewBefore: thirtyDaysAgo() }, { cwd: fx.root, ...onGitHub() }),
+    )
+    expect(text).toContain(`picked by age: last used ${row.lastUsed!}`)
+    expect(text).toMatch(/branch:old-a\n.*\n +picked by age: last commit /)
+
+    delete row.lastUsed
+    expect(ids(50)).toEqual(['branch:old-a', 'branch:remade'])
+  })
+
+  test('a reflog that is missing, garbled or from the future', async () => {
+    const fx = buildFixture()
+    const log = (name: string): string => join(fx.root, '.git', 'logs', 'refs', 'heads', name)
+    const sha = sh(fx.root, ['rev-parse', 'old-a'])
+    const entry = (seconds: number | string): string =>
+      `${sha} ${sha} A B <a@b.c> ${seconds} +0000\tcommit: x\n`
+    const seconds = (days: number): number => Math.floor((Date.now() - days * DAY) / 1000)
+
+    // Not a time: passed over, and the newest entry counts wherever it stands.
+    writeFileSync(
+      log('old-a'),
+      `garbage\n${entry('soon')}${entry(seconds(35))}${entry(seconds(50))}`,
+    )
+    writeFileSync(log('old-b'), '')
+    expect(await pickedIn(fx)).toEqual(['branch:old-a', 'branch:old-b'])
+    writeFileSync(log('old-a'), `${entry(seconds(2))}${entry(seconds(50))}`)
+    expect(await pickedIn(fx)).toEqual(['branch:old-b'])
+    // A wrong clock says nothing of how old the branch is, so it is not old.
+    for (const future of [seconds(-400), '9'.repeat(30)]) {
+      writeFileSync(log('old-a'), entry(future))
+      expect(await pickedIn(fx)).toEqual(['branch:old-b'])
+    }
+  })
+})
+
+describe('what is recorded as picked by age', () => {
+  test('with --branch, not a branch whose worktree the run leaves', async () => {
+    const fx = buildFixture()
+    const at = ['clean', '--branch', 'old-wt', ...PICK, '--dry-run', '--format', 'json']
+    for (const allow of [[], ['--allow', 'abandon-unmerged']]) {
+      const out = JSON.parse((await run([...at, ...allow], fx.root)).out) as DryRun
+      expect(out.pickedByAge).toEqual([])
+      expect(out.steps).toEqual([])
+    }
+    // Picked with its worktree, it goes, and it is.
+    const allows = ['--allow', 'abandon-unmerged', '--allow', 'discard-changes']
+    const both = ['--pick', fx.worktree, ...allows]
+    const out = JSON.parse((await run([...at, ...both], fx.root)).out) as DryRun
+    expect(out.pickedByAge.map((p) => p.id)).toEqual(['branch:old-wt'])
+    expect(out.steps.map((s) => s.row)).toEqual([`worktree:${fx.worktree}`, 'branch:old-wt'])
+  })
+
+  test('a real run says it in its JSON and its receipt, and only then', async () => {
+    const fx = buildFixture()
+    const path = join(dirname(fx.root), 'out', 'receipt.json')
+    mkdirSync(dirname(path))
+    const res = await run(
+      [
+        'clean',
+        ...PICK,
+        '--allow',
+        'abandon-unmerged=old-a',
+        '--receipt',
+        path,
+        '--yes',
+        '--format',
+        'json',
+      ],
+      fx.root,
+    )
+    const out = JSON.parse(res.out) as DryRun & { receipt: Receipt }
+    expect(out.pickedByAge.map((p) => p.id)).toEqual(['branch:old-a', 'branch:old-b'])
+    const saved = ReceiptSchema.parse(JSON.parse(readFileSync(path, 'utf-8')))
+    expect(saved.pickedByAge).toEqual(out.pickedByAge)
+    // `merged` ran by the default rule, and `old-b` was picked but not allowed.
+    expect(saved.steps.map((s) => s.row)).toEqual(['branch:merged', 'branch:old-a'])
+
+    const plain = await run(
+      ['clean', '--pick', 'old-b', '--allow', 'abandon-unmerged', '--yes', '--format', 'json'],
+      fx.root,
+    )
+    const none = JSON.parse(plain.out) as DryRun & { receipt: Receipt }
+    expect(none.pickedByAge).toEqual([])
+    expect(none.receipt).not.toHaveProperty('pickedByAge')
   })
 })

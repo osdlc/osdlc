@@ -157,7 +157,7 @@ const SWEEP_FLAGS = {
     kind: 'enum',
     choices: PROVIDER_CHOICES,
     valueName: 'name',
-    help: 'with remote rows: where pull requests come from',
+    help: 'with remote rows or an age pick: where pull requests come from',
   },
   mine: { kind: 'boolean', help: 'with remote rows: only your own remote branches' },
   author: {
@@ -312,7 +312,7 @@ const cleanSpec = () =>
       pickReviewOlderThan: {
         kind: 'string',
         valueName: 'duration',
-        help: 'also run every review local branch whose last commit is older than this (30d, 6w, 12h)',
+        help: 'also run every review local branch not committed to or moved for this long (30d, 6w, 12h); looks up pull requests',
       },
       spare: rowList(
         'row|glob',
@@ -473,6 +473,12 @@ type ValuesOf<S extends () => PhaseSpec<FlagSpec>> = FlagValues<ReturnType<S>['f
 
 type SweepValues = FlagValues<typeof SWEEP_FLAGS>
 
+/** The sweep flags, and those one phase alone takes that change its sweep. */
+type PhaseSweepValues = SweepValues & {
+  sizes?: boolean
+  pickReviewOlderThan?: string | undefined
+}
+
 /**
  * The kinds of row and the remotes the scope flags name. No scope flag is
  * `--local`; `--worktrees` and `--branches` narrow the local rows; the flags
@@ -503,13 +509,9 @@ function scopeOf(v: SweepValues): { only?: Kind[]; remotes: string[] } {
 
 /**
  * The sweep options as typed, for {@link sweptWith} and {@link sweepTargets}.
- * Only `status` takes `--sizes`.
+ * Only `status` takes `--sizes`, and only `clean` `--pick-review-older-than`.
  */
-function sweepOptions(
-  v: SweepValues & { sizes?: boolean },
-  ctx: CliContext,
-  deps: MainDeps,
-): SweepOptions {
+function sweepOptions(v: PhaseSweepValues, ctx: CliContext, deps: MainDeps): SweepOptions {
   return {
     ...deps.runners,
     cwd: ctx.cwd,
@@ -520,6 +522,8 @@ function sweepOptions(
     ...(v.branch === undefined ? {} : { branch: v.branch }),
     ...(v.against === undefined ? {} : { against: v.against }),
     ...(v.provider === undefined ? {} : { provider: v.provider }),
+    // An age pick names no row, so its sweep must be able to see an open PR.
+    ...(v.pickReviewOlderThan === undefined ? {} : { localPrs: true }),
     ...(v.mine ? { mine: true } : {}),
     ...(v.author === undefined ? {} : { authors: v.author }),
     ...(v.maxDepth === undefined ? {} : { maxDepth: maxDepthOf(v.maxDepth) }),
@@ -552,7 +556,7 @@ type Swept =
 /** Sweep, or answer with the exit code. */
 function doSweep(
   name: string,
-  v: SweepValues & { sizes?: boolean },
+  v: PhaseSweepValues,
   targets: readonly string[],
   ctx: CliContext,
   deps: MainDeps,
@@ -995,7 +999,7 @@ function runClean(
   }
   if (v.format === 'json') {
     ctx.io.stdout(
-      `${JSON.stringify({ receiptPath: receiptPath ?? null, summary: summarizeRun(receipt), receipt }, null, 2)}\n`,
+      `${JSON.stringify({ receiptPath: receiptPath ?? null, summary: summarizeRun(receipt), pickedByAge: preview.approval.aged ?? [], receipt }, null, 2)}\n`,
     )
   } else {
     ctx.io.stdout(renderReceipt(receipt, receiptPath ?? null, style, { steps: !live }))

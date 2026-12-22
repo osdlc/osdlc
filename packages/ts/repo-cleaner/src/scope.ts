@@ -119,9 +119,10 @@ export function sweptWith(
       `${opts.mine === true ? '--mine' : '--author'} has no effect without remote rows (--remote or --all): local rows are not filtered`,
     )
   }
-  if (opts.provider !== undefined && !remote) {
+  const asksPrs = remote || opts.localPrs === true
+  if (opts.provider !== undefined && !asksPrs) {
     conflict(
-      '--provider has no effect without remote rows (--remote or --all): pull requests are looked up only for them',
+      '--provider has no effect without remote rows (--remote or --all) or --pick-review-older-than: pull requests are looked up only for them',
     )
   }
   const kinds: Kind[] = urls
@@ -151,7 +152,7 @@ export function sweptWith(
     fetch: opts.fetch === true,
     offline: opts.offline === true,
     against: opts.against ?? null,
-    provider: remote ? (opts.provider ?? 'auto') : 'none',
+    provider: asksPrs ? (opts.provider ?? 'auto') : 'none',
     branch,
     // Recorded only when given, so a plan without them reads as before.
     ...(opts.mine === true ? { mine: true } : {}),

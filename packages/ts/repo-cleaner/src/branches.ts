@@ -10,6 +10,9 @@
  * leaves the branch for a person to look at.
  */
 
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { shellJoin } from '@osdlc/command-seam'
 import { forceWithLeaseArg, type Git } from '@osdlc/typed-git'
 
@@ -138,6 +141,10 @@ export function resolveBranch(value: string, git: Git): string {
 /** Why a branch checked out in a worktree is kept. */
 export const HELD_BY_WORKTREE = 'checked out in a worktree (handle via that worktree)'
 
+/** Why a branch that an unfinished rebase or bisect will move or check out again is kept. */
+export const HELD_BY_OPERATION =
+  'a rebase or bisect in progress uses it (finish or abort that first)'
+
 /**
  * Delete local branch `name` only while it still points at `sha` (the full
  * sha). Same caveats as `deleteRef` in `@osdlc/typed-git`. A sweep proposes a
@@ -161,14 +168,41 @@ export function remoteDeleteCommand(remote: string, name: string, sha: string): 
 
 // ── local branches ─────────────────────────────────────────────────────────
 
+/**
+ * When branch `name` was last made or moved: the newest time in its own
+ * reflog, or null when it has none. Read from the file, since typed-git's
+ * `reflog` gives no times. A line that cannot be read is passed over. A time
+ * after `now`, or a file that is there and cannot be read, counts as now, so
+ * neither makes a branch look older than it may be.
+ */
+function lastUsedOf(commonDir: string | null, name: string, now: number): string | null {
+  if (commonDir === null) return null
+  let log: string
+  try {
+    log = readFileSync(join(commonDir, 'logs', 'refs', 'heads', name), 'utf-8')
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT' ? null : new Date(now).toISOString()
+  }
+  // `<old> <new> <name> <<email>> <seconds> <zone>\t<message>`
+  const times = [...log.matchAll(/^[^\t\n]*> ([0-9]+) [+-][0-9]{4}(?:\t|$)/gm)].map((m) =>
+    Math.min(Number(m[1]) * 1000, now),
+  )
+  if (times.length === 0) return null
+  return new Date(times.reduce((a, b) => Math.max(a, b))).toISOString()
+}
+
 export function gatherLocalBranches(
   repo: RepoInfo,
   prs: Map<string, PRInfo>,
   worktreeBranches: ReadonlySet<string>,
+  /** Branches an unfinished rebase or bisect uses; see `branchesBusy` in in-progress.ts. */
+  busy: ReadonlySet<string>,
   git: Git,
   only?: string,
   tick?: (done: number, total: number) => void,
 ): BranchRow[] {
+  const commonDir = git.at(repo.root).soft.gitCommonDir()
+  const now = Date.now()
   const rows = git.at(repo.root).forEachRef('refs/heads/', { format: LOCAL_FORMAT })
   const items: BranchRow[] = []
   for (const [i, line] of rows.entries()) {
@@ -189,10 +223,12 @@ export function gatherLocalBranches(
         upstream,
         track,
         lastCommit,
+        lastUsed: lastUsedOf(commonDir, name, now),
         sha,
         repo,
         prs,
         worktreeBranches,
+        busy,
         git,
       }),
     )
@@ -205,10 +241,12 @@ function classifyLocalBranch(opts: {
   upstream: string
   track: string
   lastCommit: string
+  lastUsed: string | null
   sha: string
   repo: RepoInfo
   prs: Map<string, PRInfo>
   worktreeBranches: ReadonlySet<string>
+  busy: ReadonlySet<string>
   git: Git
 }): BranchRow {
   const { name, upstream, track, lastCommit, sha, repo, prs, worktreeBranches, git } = opts
@@ -217,6 +255,7 @@ function classifyLocalBranch(opts: {
     upstream: upstream || null,
     track: track || null,
     lastCommit,
+    ...(opts.lastUsed === null ? {} : { lastUsed: opts.lastUsed }),
     sha,
   }
   const row = (r: RowFields<BranchRow>): BranchRow =>
@@ -232,7 +271,9 @@ function classifyLocalBranch(opts: {
       ? 'current HEAD'
       : worktreeBranches.has(name)
         ? HELD_BY_WORKTREE
-        : null
+        : opts.busy.has(name)
+          ? HELD_BY_OPERATION
+          : null
   if (held !== null) {
     // Never deletable here, but still counted as merged or not: by ancestry or
     // an exact-head merged PR, without the patch checks a deletable row gets.

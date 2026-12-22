@@ -494,13 +494,13 @@ export function renderFreed(s: RunSummary): string | null {
 
 /**
  * How to include a dropped row next time, for the reasons a person can act
- * on. A `not-allowed` detail is `needs <risk>, <risk>`.
+ * on. A `not-allowed` detail is `needs <risk>, <risk>`, then `: <why>` where there is more to say.
  */
 function dropHints(dropped: readonly Dropped[]): Partial<Record<string, string>> {
   const risks = new Set<string>()
   for (const d of dropped) {
     if (d.reason !== 'not-allowed') continue
-    for (const risk of d.detail.replace(/^needs /, '').split(', ')) if (risk) risks.add(risk)
+    for (const risk of d.detail.replace(/^needs |:.*$/gs, '').split(', ')) if (risk) risks.add(risk)
   }
   return {
     'needs-pick': 'name with --pick',
@@ -586,12 +586,16 @@ export function renderPreview(
   style: Style = PLAIN,
 ): string {
   const repos = [...new Set([...p.steps.map((s) => s.repo), ...p.dropped.map((d) => d.repo)])]
-  const agedLastCommit = new Map((p.approval?.aged ?? []).map((a) => [keyOf(a), a.lastCommit]))
+  const aged = new Map((p.approval?.aged ?? []).map((a) => [keyOf(a), a]))
   const byAge = (repo: string, row: RowId): string[] => {
-    const at = agedLastCommit.get(keyOf({ repo, id: row }))
-    return at === undefined
-      ? []
-      : [`          ${style.muted(`picked by age: last commit ${stripControls(at)}`)}`]
+    const a = aged.get(keyOf({ repo, id: row }))
+    if (a === undefined) return []
+    // The later date, which is the one it was picked by.
+    const last =
+      a.lastUsed !== undefined && Date.parse(a.lastUsed) > Date.parse(a.lastCommit)
+        ? `last used ${a.lastUsed}`
+        : `last commit ${a.lastCommit}`
+    return [`          ${style.muted(`picked by age: ${stripControls(last)}`)}`]
   }
   const blocks: string[] = []
   for (const repo of repos) {
