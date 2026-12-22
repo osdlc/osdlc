@@ -87,6 +87,18 @@ Every app that extends the layer gets these from `app/assets/css/main.css` and `
 
 Use `useDsConfirm().confirm(...)` in place of `window.confirm`.
 
+### Capture bar
+
+`DsCaptureBar` is a free-text field for a short sentence that your app interprets. It never reads the text. Every key it claims leaves as an event, so your app decides what the sentence meant.
+
+- `v-model` is the text. `busy` shows a spinner. `confidence` (0 to 1) shows as `unsure`, `likely` or `sure`.
+- Events: `submit` (Enter), `submit-stay` (Cmd or Ctrl and Enter), `escape`, `cycle` (unmodified arrow keys, `1` or `-1`) and `tab`.
+- `Tab` is taken only when you pass a `#proposal` slot. Use that slot for the parsed result under the field.
+- `hints` sets the row of key hints. The default is `DEFAULT_CAPTURE_HINTS`. Pass `[]` for none.
+- Call `focus()` on the component to put the caret back after a commit.
+
+Put it inside `DsDialogBlur` for a capture dialog. Your app owns the dialog.
+
 ### The headless entry
 
 Some modules need no Nuxt: chord parsing, the data-grid model, the schema-form helpers and others. `@osdlc/ui/src/index.ts` exports them. A layer has no `exports` map, so import by path. The entry ships as TypeScript, so use a bundler or a runtime that reads TypeScript.
