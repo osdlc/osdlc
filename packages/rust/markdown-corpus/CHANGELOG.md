@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.3](https://github.com/osdlc/osdlc/compare/markdown-corpus/v0.7.2...markdown-corpus/v0.7.3) - 2026-12-21
+
+### Other
+
+- updated the following local packages: markdown-vault-fs
+
 ## [0.7.2](https://github.com/osdlc/osdlc/compare/markdown-corpus/v0.7.1...markdown-corpus/v0.7.2) - 2026-12-13
 
 ### Other

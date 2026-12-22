@@ -81,3 +81,9 @@ release = false
 name = "typed-gh"
 publish = false
 release = false
+
+# Held back until its owner publishes the first release; see its Cargo.toml.
+[[package]]
+name = "terminal-host"
+publish = false
+release = false
