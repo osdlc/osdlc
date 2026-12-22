@@ -69,8 +69,25 @@ export function tagAt(
 function checkDialect(dialect: unknown): asserts dialect is TagDialect {
   if (!isTagDialect(dialect)) {
     throw new RangeError(
-      `unknown tag dialect ${JSON.stringify(dialect)}: expected ${TAG_DIALECTS.join(', ')}`,
+      `unknown tag dialect ${shown(dialect)}: expected ${TAG_DIALECTS.join(', ')}`,
     )
+  }
+}
+
+/**
+ * `value` for an error message: a number, bigint or symbol by `String`, any
+ * other value as JSON, and by its type alone where that gives nothing or
+ * throws, as for a function or a circular object.
+ */
+function shown(value: unknown): string {
+  // JSON turns NaN into null, throws on a bigint and drops a symbol.
+  if (typeof value === 'number' || typeof value === 'bigint' || typeof value === 'symbol') {
+    return String(value)
+  }
+  try {
+    return JSON.stringify(value) ?? `of type ${typeof value}`
+  } catch {
+    return `of type ${typeof value}`
   }
 }
 
@@ -95,7 +112,7 @@ const TAG_CHAR = /^[\p{Alphabetic}\p{N}_/-]$/u
 const NOT_A_NUMBER = /^[\p{Alphabetic}_/-]$/u
 // Rust's `char::is_whitespace` is the White_Space property. JavaScript's
 // `\s` differs from it on U+0085 and U+FEFF, and `obsidian` follows `\s`
-// because the renderer's regex does.
+// because its rule is written as a JavaScript regex, in the crate's docs.
 const WHITE_SPACE = /^\p{White_Space}$/u
 const JS_SPACE = /^\s$/u
 const ASCII_START = /^[A-Za-z_]$/
