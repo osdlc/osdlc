@@ -42,6 +42,15 @@ async function startHost(extra: string[] = []) {
   return { host, ready }
 }
 
+/** Wait until the group is released, so it cannot reach the next test. */
+async function released(pid: number): Promise<void> {
+  const end = performance.now() + 5_000
+  while (liveProcessGroups().includes(pid) && performance.now() < end) {
+    await new Promise((r) => setTimeout(r, 25))
+  }
+  expect(liveProcessGroups()).not.toContain(pid)
+}
+
 test.skipIf(!posix)(
   'the async runner registers a group and unregisters it once the group is empty',
   async () => {
@@ -294,6 +303,56 @@ test.skipIf(!posix)(
   },
   20_000,
 )
+
+test.skipIf(!posix)(
+  "a second signal the host does not listen for starts the stopping state, after the host's own",
+  async () => {
+    const codes: number[] = []
+    const uninstall = installGroupSignalForwarding({
+      graceMs: 5_000,
+      exit: (code) => codes.push(code),
+    })
+    const own = () => {}
+    process.on('SIGINT', own)
+    const run = { cwd: CWD, processGroup: true }
+    const h = managedProcessRunner('sh').run(['-c', 'sleep 30'], run)
+    try {
+      // The host's listener owns this one's exit: no stopping state.
+      process.emit('SIGINT')
+      expect(codes).toEqual([])
+      expect(forwardedSignal()).toBeUndefined()
+      // Nothing else listens for this one, so forwarding ends the host.
+      process.emit('SIGTERM')
+      expect(codes).toEqual([143])
+      expect(forwardedSignal()).toBe('SIGTERM')
+      expect(forwardedExitCode()).toBe(143)
+      const refused = await managedProcessRunner('sh').run(['-c', 'true'], run).exited
+      expect(refused).toMatchObject({ neverExited: true, reason: 'abort' })
+    } finally {
+      process.off('SIGINT', own)
+      h.kill('SIGKILL')
+      await released(h.pid)
+      uninstall()
+    }
+  },
+)
+
+test.skipIf(!posix)('an uninstall after a repeat signal does not exit the host twice', async () => {
+  const codes: number[] = []
+  const uninstall = installGroupSignalForwarding({ graceMs: 100, exit: (c) => codes.push(c) })
+  const h = managedProcessRunner('sh').run(['-c', 'sleep 30'], { cwd: CWD, processGroup: true })
+  try {
+    process.emit('SIGTERM')
+    process.emit('SIGTERM')
+    expect(codes).toEqual([143])
+  } finally {
+    uninstall()
+    await released(h.pid)
+  }
+  // Past the grace: the first signal's kill has ended too.
+  await new Promise((r) => setTimeout(r, 200))
+  expect(codes).toEqual([143])
+})
 
 test.skipIf(!posix)('listeners are armed only while a group is live', async () => {
   const before = process.listenerCount('SIGTERM')

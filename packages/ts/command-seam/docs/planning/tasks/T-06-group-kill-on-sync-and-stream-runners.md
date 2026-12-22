@@ -47,5 +47,5 @@ session. Then:
 
 ## Out of scope
 
-- Windows, while the package is POSIX only
+- Windows, while the process-group options are POSIX only
   ([T-01](T-01-windows-support.md)).

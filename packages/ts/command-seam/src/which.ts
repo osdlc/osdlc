@@ -80,7 +80,6 @@ const DEFAULT_PATHEXT = '.COM;.EXE;.BAT;.CMD'
  * ```
  */
 export function which(binary: string, opts: WhichOptions = {}): string | undefined {
-  const cwd = opts.cwd ?? process.cwd()
   if (binary === '') return undefined
   const platform = opts.platform ?? process.platform
   if (opts.absolutePathOnly === true && !hasSeparator(binary, platform)) {
@@ -96,11 +95,13 @@ export function which(binary: string, opts: WhichOptions = {}): string | undefin
     }
     return undefined
   }
+  // `resolve` reads `process.cwd()` itself, and only for a path that needs it.
+  const cwd = opts.cwd ?? ''
   if (platform === 'win32') return whichWindows(binary, cwd, opts.env)
-  if (binary.includes('/')) return executable(resolve(cwd, binary))
+  if (binary.includes('/')) return executable(cwd, binary)
   const path = envOverride(opts.env, 'PATH', platform)
   for (const dir of (path ?? '/usr/bin:/bin').split(':')) {
-    const found = executable(resolve(cwd, dir, binary))
+    const found = executable(cwd, dir, binary)
     if (found !== undefined) return found
   }
   return undefined
@@ -119,7 +120,7 @@ function whichWindows(
     : windowsPathDirs(envOverride(env, 'PATH', 'win32') ?? '').filter((d) => d !== '')
   for (const dir of dirs) {
     for (const name of names) {
-      const found = file(resolve(cwd, dir, name))
+      const found = file(cwd, dir, name)
       if (found !== undefined) return found
     }
   }
@@ -143,9 +144,14 @@ function envOverride(
   return process.env[name]
 }
 
-/** `p` when it is an executable file, else `undefined`. */
-function executable(p: string): string | undefined {
+/**
+ * The path `parts` resolve to when it is an executable file, else
+ * `undefined`. That includes a relative path when the host's own working
+ * directory was deleted, where `resolve` throws.
+ */
+function executable(...parts: string[]): string | undefined {
   try {
+    const p = resolve(...parts)
     accessSync(p, constants.X_OK)
     return statSync(p).isFile() ? p : undefined
   } catch {
@@ -153,9 +159,10 @@ function executable(p: string): string | undefined {
   }
 }
 
-/** `p` when it is a file, else `undefined`. */
-function file(p: string): string | undefined {
+/** As {@link executable}, for a file with no execute bit to check. */
+function file(...parts: string[]): string | undefined {
   try {
+    const p = resolve(...parts)
     return statSync(p).isFile() ? p : undefined
   } catch {
     return undefined
