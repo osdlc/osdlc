@@ -34,8 +34,9 @@ const result = validate('package', node)
 if (!result.ok) console.log(result.issues) // [{ path: '/manifestKind', message: '…', rule: 'enum' }]
 ```
 
-`validate` checks that an id in a reference has the shape of its target kinds. It does not check
-that the node it names exists. That is a question for the graph.
+`validate` checks that an id in a reference has the shape of its target kinds. When a target kind
+declares no `id` pattern, any id without white space, `[`, `]` or `|` passes. `validate` does not
+check that the node it names exists. That is a question for the graph.
 
 Build your own pack on this one. Require it, point references at its kinds, or add properties to
 its kinds with `augment`:
@@ -61,7 +62,7 @@ The package has five entries.
 
 | Entry                                | What it holds                                                             |
 | ------------------------------------ | ------------------------------------------------------------------------- |
-| `@osdlc/pack-system/types`           | `Kinds` and one TypeScript interface per kind, plus the enum types.       |
+| `@osdlc/pack-system/types`           | `Kinds`, one interface per kind, and the record, enum and relation types. |
 | `@osdlc/pack-system/packs`           | `pack`, the pack's declarations, and `packs`, this pack and what it needs. |
 | `@osdlc/pack-system/validate`        | `validate`, `ir`, `pack` and `packs`.                                     |
 | `@osdlc/pack-system/pack.json`       | The pack as JSON.                                                         |
@@ -91,7 +92,7 @@ The experimental exports of `@osdlc/pack-system/validate`:
 
 `ir`, `validate`, `pack`, `packs`
 
-A test compares these lists with the `@experimental` tags in the source.
+A test compares the `packs` and `validate` lists with the `@experimental` tags in the source.
 
 ## Versions
 
@@ -122,7 +123,7 @@ operational) and twelve layers. Seven of them declare the properties that tools 
 | `module`     | `module:<path>`      | `package`, `module` | `path`, `language`, `role`, `lines`, `logic`, `boilerplate`, `comment`, `imports`, `packages`, `repo`                               |
 | `tool`       | `tool:<name>`        |                     | `roles`, `ecosystem`                                                                                                                |
 | `task`       | `task:<runner id>`   |                     | `runner`, `path`, `display`, `detail`, `argv`, `source`, `doc`, `persistent`, `executes`, `parameters`, `repo`                      |
-| `capability` | `cap:C-NNNN`         |                     | `capabilityKind`, `state`, `locations`, `page`, `repo`                                                                              |
+| `capability` | `cap:<capability id>` |                     | `capabilityKind`, `state`, `locations`, `page`, `repo`                                                                              |
 
 The other kinds declare the envelope only, until a tool emits them.
 
@@ -138,8 +139,8 @@ it borrows from: ArchiMate, SCIP, purl, OpenTelemetry, CycloneDX and others. The
 
 Containment is the `contained_by` relation, with the inverse `contains`. Each kind that can be
 contained stores it in its `parent` property, which lists what may hold it. A module's parent is a
-package or a module. A kind with no `parent` is a root: `repo`, `library`, `tool`, `task` and the
-business and operations kinds.
+package or a module. A kind with no `parent` is a root: `repo`, `library`, `tool`, `task`,
+`service`, `workload`, `capability`, every business and operational kind, and others.
 
 The other 29 relations are declared under `relations`, with the edge props that tools write:
 

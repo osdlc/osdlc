@@ -9,10 +9,14 @@ import {
 import { pack, packs } from '@osdlc/pack-system/packs'
 import type { Kinds, Package } from '@osdlc/pack-system/types'
 
-test('validate accepts a package node and fills its defaults', () => {
-  const node: Package = { id: 'pkg:npm/vue', label: 'vue', manifestKind: 'package' } as Package
-  const result = validate('package', node)
-  expect(result.ok).toBe(true)
+test('validate accepts a package node', () => {
+  const node: Package = { id: 'pkg:npm/vue', label: 'vue', manifestKind: 'package' }
+  expect(validate('package', node)).toEqual({ ok: true, value: node, issues: [] })
+})
+
+test('validate fills the defaults of a kind', () => {
+  const result = validate('tool', { id: 'tool:moon', label: 'moon' })
+  expect(result.value).toEqual({ id: 'tool:moon', label: 'moon', roles: [] })
 })
 
 test('validate reports each problem with its path and rule', () => {

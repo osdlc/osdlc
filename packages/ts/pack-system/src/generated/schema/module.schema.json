@@ -34,7 +34,7 @@
       "type": "string"
     },
     "language": {
-      "description": "As @osdlc/code-classify names it: TypeScript, Rust, Vue, …",
+      "description": "The language’s name: TypeScript, Rust, Vue, …",
       "type": "string"
     },
     "role": {

@@ -77,7 +77,7 @@
       }
     },
     "Loc": {
-      "description": "Lines of code under a package or repo. `own` leaves out packages nested inside; `total` is everything beneath its directory. Source and test files only.",
+      "description": "Lines of code under a package or repo. `own` leaves out packages nested inside; `total` is everything beneath its directory. The line counts cover source and test files only; `byRole` also counts the other file groups.",
       "strict": true,
       "props": {
         "own": {
@@ -132,7 +132,7 @@
           "list": {
             "type": "system.RoleLines"
           },
-          "description": "One entry per file group present, in FILE_GROUPS order (@osdlc/code-stats).",
+          "description": "One entry per file group present, such as source, tests or docs.",
           "required": true
         }
       }
@@ -240,14 +240,14 @@
     "Concern": [
       {
         "value": "business",
-        "description": "Why the system exists: products, the drivers and goals behind them, who cares, and the capabilities the business needs.",
+        "description": "Why the system exists: products, the drivers, goals and principles behind them, who cares, and the capabilities the business needs.",
         "meta": {
           "label": "Business and motivation"
         }
       },
       {
         "value": "architecture",
-        "description": "How the system is meant to be built: logical components, contracts between them, and the decisions, principles and standards that bind them.",
+        "description": "How the system is meant to be built: logical components, contracts between them, and the decisions and standards that bind them.",
         "meta": {
           "label": "Architecture (intended)"
         }
@@ -1245,7 +1245,7 @@
         },
         "language": {
           "type": "string",
-          "description": "As @osdlc/code-classify names it: TypeScript, Rust, Vue, …",
+          "description": "The language’s name: TypeScript, Rust, Vue, …",
           "required": true
         },
         "role": {
@@ -1478,7 +1478,7 @@
       }
     },
     "library": {
-      "description": "A third-party package the project consumes, named by a manifest and resolved by a lockfile. Identified by purl without version; versions live on the dependency edge.",
+      "description": "A third-party package the project consumes, named by a manifest and resolved by a lockfile. Identified by purl without version; versions live on the edges to it.",
       "extends": [
         "system.Node"
       ],
@@ -1525,7 +1525,7 @@
       }
     },
     "tool": {
-      "description": "A build, run or dev tool the project uses: a package manager, task runner, tool manager, hook manager or CI system (pnpm, sbt, moon, mise, GitHub Actions). Has a role and, when pinned, a version.",
+      "description": "A build, run or dev tool the project uses: a package manager, task runner, tool manager, hook manager or CI system (pnpm, sbt, moon, mise, GitHub Actions). Its roles say what it does; the node does not hold a version.",
       "extends": [
         "system.Node"
       ],
@@ -2204,7 +2204,7 @@
   },
   "relations": {
     "contained_by": {
-      "description": "Containment tree. Stored as the parent pointer, not an edge.",
+      "description": "Containment tree. Stored as the parent pointer; an instance may also carry it as `contains` edges.",
       "from": [
         "*"
       ],
@@ -2353,7 +2353,7 @@
       }
     },
     "calls": {
-      "description": "A call site. Symbol to symbol lives in the code index; the model holds the roll-up from the package holding the caller to the package or library defining the callee, with the number of call sites.",
+      "description": "A call site. Symbol to symbol lives in the code index; the model holds the roll-up from the package or repo holding the caller to the package or library defining the callee, with the number of call sites.",
       "from": [
         "system.symbol",
         "system.package",

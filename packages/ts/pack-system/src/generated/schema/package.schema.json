@@ -184,7 +184,7 @@
       ]
     },
     "system.Loc": {
-      "description": "Lines of code under a package or repo. `own` leaves out packages nested inside; `total` is everything beneath its directory. Source and test files only.",
+      "description": "Lines of code under a package or repo. `own` leaves out packages nested inside; `total` is everything beneath its directory. The line counts cover source and test files only; `byRole` also counts the other file groups.",
       "type": "object",
       "properties": {
         "own": {
@@ -236,7 +236,7 @@
           "maxItems": 8
         },
         "byRole": {
-          "description": "One entry per file group present, in FILE_GROUPS order (@osdlc/code-stats).",
+          "description": "One entry per file group present, such as source, tests or docs.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/system.RoleLines"

@@ -348,7 +348,7 @@ Developed here, in this repository:
   versioned bundles of YAML files that declare kinds, records, enums and
   relations, and emits TypeScript types, JSON Schema, zod schemas and
   corpus-schema profiles; a library and a `pack-schema` command)
-- `packages/ts/pack-system` (`@osdlc/pack-system`, not on npm yet: the system
+- `packages/ts/pack-system` (`@osdlc/pack-system` on npm, the system
   pack for pack-schema, the kinds and relations of a system model, with
   TypeScript types, JSON Schema and a validator)
 - `packages/ts/system-model-contract` (`@osdlc/system-model-contract`, not on npm yet: the
