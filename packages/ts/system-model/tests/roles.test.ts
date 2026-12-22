@@ -540,14 +540,18 @@ describe('hook managers', () => {
     ])
   })
 
-  test('an alias to a husky fork arms by its own version', async () => {
-    const dir = await root({
-      '.husky/pre-commit': 'pnpm test\n',
-      'package.json': '{"devDependencies":{"husky":"npm:@example/husky@^8"}}',
-    })
-    expect(project.armHooks(await detect(dir)).map((a) => a.argv)).toEqual([
-      ['npx', 'husky', 'install'],
-    ])
+  test('an alias to a husky fork arms by the version of the fork', async () => {
+    const arm = async (devDependencies: Record<string, string>) => {
+      const dir = await root({
+        '.husky/pre-commit': 'pnpm test\n',
+        'package.json': JSON.stringify({ devDependencies }),
+      })
+      return project.armHooks(await detect(dir)).map((a) => a.argv.join(' '))
+    }
+    expect(await arm({ husky: 'npm:@example2/husky@^8' })).toEqual(['npx husky install'])
+    expect(await arm({ husky: 'npm:@example2/husky@^9' })).toEqual(['npx husky'])
+    // Another package that happens to be called husky says nothing.
+    expect(await arm({ '@example/husky': '^1', husky: '^9.1.0' })).toEqual(['npx husky'])
   })
 
   test('husky with no specifier arms with `npx husky`', async () => {

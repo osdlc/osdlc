@@ -209,7 +209,7 @@ function crateDirs(ctx: RunnerContext): string[] {
  * takes the nearest `[workspace]` root above that does not exclude it. A
  * root excludes it when its `exclude` holds its path or a directory above it,
  * and `members` does not. Cargo compares both as plain paths there, so a
- * `members` glob that matches the crate does not bring it back.
+ * `members` glob that matches the crate does not undo the `exclude`.
  */
 function isMember(dir: string, facts: ReadonlyMap<string, CargoFact>): boolean {
   if (facts.get(dir)?.workspace === true) return false

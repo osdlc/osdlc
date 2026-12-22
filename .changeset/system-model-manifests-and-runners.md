@@ -26,7 +26,7 @@ Fixed in the runners:
 - nx: in `targetDefaults` the executor's key wins over the target's name, a list of entries is read, and an entry for another executor is not used. A `dependsOn` that names an own target with a `:` resolves.
 - VS Code tasks, CMake presets, poe and turbo: a dependency on a task that is not listed is in `dependsOnUnresolved`, not `dependsOn`.
 - poe: an argument with `positional = "NAME"` is positional.
-- rake: a block that opens and closes on one line no longer puts later tasks in the wrong namespace.
-- cargo aliases: a crate in `exclude` that a `members` glob matches is not a member, and one below a plain `members` path is, as in cargo.
+- rake: a block that opens and closes on one line no longer puts later tasks in the wrong namespace, nor does a comment that ends in `do`.
+- cargo aliases: a crate in `exclude` that a `members` glob matches gets its own aliases, since cargo leaves it out of the workspace.
 - just: a `+` parameter with a default is not required.
 - mise: a `run` entry that names other tasks is shown as `mise run …` instead of `[object Object]`.

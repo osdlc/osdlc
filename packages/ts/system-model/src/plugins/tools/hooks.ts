@@ -92,14 +92,22 @@ export async function preCommitHooks(ctx: ProviderContext, config: string): Prom
 
 /**
  * husky 9 arms with `husky`; earlier majors with `husky install`. The major
- * comes from the root `package.json`'s husky specifier; with none, 9. An alias
- * to a fork (`npm:@me/husky@^8`) goes by the fork's name in `deps`.
+ * comes from the root `package.json`'s husky specifier; with none, 9. A
+ * `husky` key that is an alias (`npm:@me/husky@^8`) is under the fork's name in
+ * `deps`, and is found when that name ends in `/husky`.
  */
 export function huskyArm(pkg: Package): string[] {
-  const spec = pkg.manifests.packageJson?.deps?.find((d) =>
-    /^(?:@[^/]+\/)?husky$/.test(d.name),
+  const manifest = pkg.manifests.packageJson
+  const deps = manifest?.deps ?? []
+  const spec = (
+    deps.find((d) => d.name === 'husky') ??
+    (manifest?.dependencies.includes('husky')
+      ? deps.find((d) => d.specifier.startsWith('npm:') && d.name.endsWith('/husky'))
+      : undefined)
   )?.specifier
-  const major = spec === undefined ? undefined : Number(/(\d+)/.exec(spec)?.[1])
+  // An alias's own name may hold digits, so only its range is read.
+  const range = spec?.replace(/^npm:@?[^@]*@?/, '')
+  const major = range === undefined ? undefined : Number(/(\d+)/.exec(range)?.[1])
   return major !== undefined && Number.isFinite(major) && major < 9
     ? ['npx', 'husky', 'install']
     : ['npx', 'husky']

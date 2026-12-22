@@ -532,9 +532,18 @@ const DESC_DECL = /^\s*desc\s+"([^"]*)"|^\s*desc\s+'([^']*)'/
 const END_LINE = /^\s*end\b/
 
 /** A line that opens some OTHER Ruby block a later `end` will close. */
-const OTHER_BLOCK_KEYWORD = /^\s*(if|unless|case|begin|while|until|def|class|module|for)\b/
-/** The word `end`, not a symbol, a method call, a hash key or part of a name. */
-const END_WORD = /(?<![\w.:@$])end\b(?![:?!])/g
+const OTHER_BLOCK_KEYWORD =
+  /^\s*(if|unless|case|begin|while|until|def|class|module|for)\b(?!:(?!:))/
+/** A block keyword where a statement or an expression starts, not a modifier (`x if y`). */
+const OPENERS =
+  /(?:^|;|\b(?:then|do|else)\b|\|[^|]*\||[({=]|&&)\s*(if|unless|case|begin|while|until|def|class|module|for)\b(?!:(?!:))/g
+/** The word `do` or `end`, not a symbol, a method call, a hash key or part of a name. */
+const DO_WORD = /(?<![\w.:@$])do\b(?!:)/g
+const END_WORD = /(?<![\w.:@$/^\\])end\b(?![:?!])/g
+/** The line's last statement ends a block, with an optional modifier after it. */
+const CLOSES_AT_END = /[\s;]end[\s;]*(?:\s(?:if|unless)\s.*)?$/
+/** A line with no text and no comment whose last word is a block's `do`. */
+const OPENS_AT_END = /(?<![\w.:@$])do\s*(?:\|[^|]*\|\s*)?$/
 /** A method with no `end`: `def host = "a"`, `def ==(other) = true`. */
 const ENDLESS_DEF = /^\s*def\s+(?:[\w.]+[?!]?\s*(?:\([^()]*\)\s*)?|[^\s\w(]+\s*\([^()]*\)\s*)=\s/
 /** A line ending in a bare `do` (with optional block params), e.g. `task :t do |t|`. */
@@ -554,18 +563,22 @@ const MAX_TASK_PATH = 4096
 type BlockEntry = { kind: 'namespace'; name: string } | { kind: 'other' }
 
 /**
- * How many blocks a line leaves open. `def host; "a"; end` leaves none, and
- * `module M; class C; end` one.
+ * How many blocks a line leaves open. A line that starts with a block keyword
+ * leaves one, unless it plainly closes it again (`def host; "a"; end`) or ends
+ * by opening another (`if x; list.each do |y|`).
  */
 function blocksLeftOpen(line: string): number {
-  const last = ENDS_WITH_DO.test(line) ? 1 : 0
-  if (!OTHER_BLOCK_KEYWORD.test(line)) return last
   const code = withoutText(line)
-  const statements = code.split(';')
-  const opened = statements.filter((s) => OTHER_BLOCK_KEYWORD.test(s) && !ENDLESS_DEF.test(s))
+  const opensAtEnd = OPENS_AT_END.test(code)
+  if (!OTHER_BLOCK_KEYWORD.test(code)) return opensAtEnd ? 1 : 0
+  const keywords = [...code.matchAll(OPENERS)].map((m) => m[1])
+  const loops = keywords.filter((k) => k === 'while' || k === 'until' || k === 'for').length
   // The `do` of `while x do` belongs to its keyword.
-  const ownDo = OTHER_BLOCK_KEYWORD.test(statements.at(-1)!) ? 0 : last
-  return Math.max(0, opened.length + ownDo - (code.match(END_WORD)?.length ?? 0))
+  const dos = Math.max(0, (code.match(DO_WORD)?.length ?? 0) - loops)
+  const opened = keywords.length + dos - (code.match(END_WORD)?.length ?? 0)
+  if (ENDLESS_DEF.test(code)) return opened > 1 ? 1 : 0
+  if (opened <= 0 && CLOSES_AT_END.test(code)) return 0
+  return opensAtEnd && opened > 1 ? 2 : 1
 }
 
 /** `line` with its quoted strings emptied and its trailing comment removed. */

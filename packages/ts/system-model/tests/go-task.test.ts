@@ -841,7 +841,7 @@ describe('task names with a `:`', () => {
       [
         'tasks:',
         '  a:',
-        "    deps: [don't, lint] # note",
+        "    deps: [don't, a 'b, lint] # note",
         '  b:',
         '    deps: ["x # y", b]',
         '  c:',
@@ -851,7 +851,7 @@ describe('task names with a `:`', () => {
         '',
       ].join('\n'),
     )
-    expect(found.get('a')?.deps).toEqual(["don't", 'lint'])
+    expect(found.get('a')?.deps).toEqual(["don't", "a 'b", 'lint'])
     expect(found.get('b')?.deps).toEqual(['x # y', 'b'])
     expect(found.get('c')?.deps).toEqual(['x # y', "it''s # z"])
   })

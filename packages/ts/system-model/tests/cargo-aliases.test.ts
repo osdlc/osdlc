@@ -155,7 +155,7 @@ describe('cargo-aliases runner', () => {
   })
 })
 
-test('an excluded crate is a member when `members` holds its path, not when a glob matches it', async () => {
+test('`exclude` holds against a `members` glob, but not against a plain `members` path', async () => {
   const crate = (dir: string) => ({
     [`${dir}/Cargo.toml`]: `[package]\nname = "${dir.split('/')[1]}"\n`,
     [`${dir}/.cargo/config.toml`]: '[alias]\nzz = "build"\n',
@@ -166,6 +166,7 @@ test('an excluded crate is a member when `members` holds its path, not when a gl
     ...crate('crates/foo'),
     ...crate('crates/kept'),
     ...crate('crates/bar'),
+    'tools/Cargo.toml': '[package]\nname = "tools"\n',
     ...crate('tools/gen'),
   })
   const found = tasks(catalog).filter((t) => t.runner === 'cargo-aliases')

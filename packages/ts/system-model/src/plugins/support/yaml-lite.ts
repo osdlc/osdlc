@@ -68,7 +68,7 @@ export function plainScalarStart(line: string): number {
 
 /**
  * A leading quoted key, the text between its quotes as written, and its colon.
- * `''` and `\\"` are escapes inside it.
+ * `''` and `\"` are escapes inside it.
  */
 const QUOTED_KEY = /^(?:'([^']*(?:''[^']*)*)'|"([^"\\]*(?:\\.[^"\\]*)*)")\s*:/
 
@@ -76,7 +76,7 @@ const QUOTED_KEY = /^(?:'([^']*(?:''[^']*)*)'|"([^"\\]*(?:\\.[^"\\]*)*)")\s*:/
 function keyLength(text: string): number {
   const quoted = QUOTED_KEY.exec(text)
   if (quoted !== null) return quoted[0].length
-  if (!/^[^-'"#:\s[{]/.test(text)) return 0
+  if (!/^[^'"#:\s[{]/.test(text)) return 0
   const end = KEY_END.exec(text)
   return end === null ? 0 : end.index + 1
 }
@@ -89,10 +89,10 @@ function leadingWhitespace(text: string): number {
  * One line with its comment stripped, flagging any anchor, alias or merge
  * key seen outside a quoted string.
  *
- * A quote opens a string only where a node can begin: at the start of a value,
- * or after a space, `,`, `:`, `[` or `{` before it. Inside a plain scalar it is an
- * ordinary character, so the apostrophe of `desc: Don't cache # note` does not
- * hide the comment.
+ * A quote opens a string only where a node begins: at the start of the line, or
+ * after `:`, `,`, `[`, `{` or a list dash, with only spaces, an anchor or a tag
+ * between. Inside a plain scalar it is an ordinary character, so the apostrophe
+ * of `desc: Don't cache # note` does not hide the comment.
  *
  * The `plainScalarStart` check only removes false positives (the `&`/`*` in
  * `command: rm -rf *tmp`). A real anchor or alias sits at the start of a node,
@@ -107,9 +107,13 @@ export function scanLine(line: string): { cleaned: string; anchor: boolean; merg
   // The previous character was an unescaped `\` inside a double-quoted string.
   let escaped = false
   let anchor = false
+  // Whether a node begins at the next character that is not a space.
+  let nodeStart = true
+  // Inside an anchor or a tag, which comes before its node.
+  let property = false
 
   for (let i = 0; i < line.length; i++) {
-    const ch = line[i]
+    const ch = line[i]!
     const prev = i > 0 ? line[i - 1] : undefined
 
     if (inSingle) {
@@ -127,14 +131,16 @@ export function scanLine(line: string): { cleaned: string; anchor: boolean; merg
       else if (ch === '"') inDouble = false
       continue
     }
-    const opens = (i < plainFrom || quotedValue) && (prev === undefined || /[\s,:[{]/.test(prev))
+    const opens = nodeStart && !property && (i < plainFrom || quotedValue)
     if (ch === "'" && opens) {
       inSingle = true
+      nodeStart = false
       out += ch
       continue
     }
     if (ch === '"' && opens) {
       inDouble = true
+      nodeStart = false
       out += ch
       continue
     }
@@ -150,6 +156,10 @@ export function scanLine(line: string): { cleaned: string; anchor: boolean; merg
     ) {
       anchor = true
     }
+    if (/\s/.test(ch)) property = false
+    else if (',:[{'.includes(ch)) nodeStart = true
+    else if (nodeStart && (ch === '&' || ch === '!')) property = true
+    else if (!property) nodeStart = nodeStart && ch === '-' && /\s/.test(line[i + 1] ?? '')
     out += ch
   }
 
@@ -224,7 +234,7 @@ export function unquoteValue(raw: string): string | undefined {
  */
 export function matchKey(line: string, indent: number): { key: string; value: string } | null {
   const content = line.slice(indent)
-  if (content.startsWith('-')) return null
+  if (/^-(?:\s|$)/.test(content)) return null
   const quoted = QUOTED_KEY.exec(content)
   if (quoted !== null) {
     return {
@@ -371,7 +381,7 @@ export function prepass(text: string): Prepass {
     //
     // Known limitation: a mapping that starts on the marker line
     // (`--- services:`) is not seen. The line is kept as `"--- services:"`,
-    // which `matchKey` rejects because it starts with `-`.
+    // which `matchKey` reads as the key `--- services`.
     if (isDocumentMarker(raw)) {
       const opener = raw.startsWith('---') && !sawContent
       if (!opener) {

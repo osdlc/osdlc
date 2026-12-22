@@ -289,13 +289,17 @@ function splitTopLevel(text: string): string[] {
   let depth = 0
   let quote: string | null = null
   let start = 0
+  // The last character before this one that is not a space.
+  let last = ','
   for (let i = 0; i < text.length; i++) {
     const c = text[i]!
+    const before = last
+    if (!/\s/.test(c)) last = c
     if (quote !== null) {
       if (c === '\\' && quote === '"') i++
       else if (c === "'" && quote === "'" && text[i + 1] === "'") i++
       else if (c === quote) quote = null
-    } else if ((c === '"' || c === "'") && (i === 0 || /[\s,:[{]/.test(text[i - 1]!))) quote = c
+    } else if ((c === '"' || c === "'") && ',:[{'.includes(before)) quote = c
     else if (c === '[' || c === '{') depth++
     else if (c === ']' || c === '}') depth--
     else if (c === ',' && depth === 0) {

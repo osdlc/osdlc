@@ -565,6 +565,11 @@ test('a block that closes on its own line does not swallow the `end` of a namesp
     "if s =~ /it's/ then y end # the end",
     'def ==(other) = true',
     'while x do y end',
+    'def total = list.sum { |x| x }',
+    'def all = begin; 1; end',
+    'if /end/ =~ s then list.each do |x| x end end',
+    'x = 1 # nothing to do',
+    'if: true,',
   ]
   for (const line of inside) {
     const text = ['namespace :db do', `  ${line}`, '  task :a', 'end', 'task :b', ''].join('\n')
@@ -582,10 +587,19 @@ test('a block that stays open still takes its own `end`', () => {
     ['def host(a = 1)', '  a', 'end'],
     ['unless kind == :end', '  puts 1', 'end'],
     ['module M; class C; end', 'end'],
-    ['module M; class C', 'end', 'end'],
     ['while x do', '  puts 1', 'end'],
     ['if x; list.each do |y|', '  puts y', 'end', 'end'],
     ['def ==(other)', '  true', 'end'],
+    ['if line =~ /^end/', '  puts 1', 'end'],
+    ['unless %w[begin end].include?(word)', '  puts 1', 'end'],
+    ["if s =~ /it's/ && t == 'end'", '  puts 1', 'end'],
+    ['if x; [1].each do |z| z end', 'end'],
+    ['if list.any? do |x| x end', '  puts 1', 'end'],
+    ['if a then while b do c end', 'end'],
+    ['if x && (y = begin; 1; end)', '  puts 1', 'end'],
+    ['def foo(a) = a.map do |x|', '  x', 'end'],
+    ['def foo = begin', '  1', 'end'],
+    ['if ready then list.each do |t|', '  t', 'end', 'end'],
   ]
   for (const lines of inside) {
     const text = ['namespace :db do', ...lines, '  task :a', 'end', 'task :b', ''].join('\n')

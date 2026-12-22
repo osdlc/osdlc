@@ -219,8 +219,10 @@ describe('targetDefaults, matched as Nx matches them', () => {
   })
 
   test('the first key that applies is the only one used, even with no dependsOn', async () => {
-    const deps = await depsUnder({ '@x:y': { cache: true }, build: { dependsOn: ['byname'] } })
-    expect(deps('build')).toBeUndefined()
+    for (const entry of [{ cache: true }, null]) {
+      const deps = await depsUnder({ '@x:y': entry, build: { dependsOn: ['byname'] } })
+      expect(deps('build')).toBeUndefined()
+    }
   })
 })
 

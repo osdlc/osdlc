@@ -456,6 +456,24 @@ describe('quotes and comments', () => {
     expect(cleaned('- "a \\"q\\" b": "v # w" # note')).toBe('- "a \\"q\\" b": "v # w"')
   })
 
+  test('a quote after a space inside a plain scalar is ordinary', () => {
+    expect(cleaned("deps: [a 'b] # note")).toBe("deps: [a 'b]")
+    expect(cleaned(`a 'b: "c # d" # note`)).toBe(`a 'b: "c # d"`)
+    expect(cleaned(`more text "quoted # note`)).toBe('more text "quoted')
+  })
+
+  test('an anchor or a tag before a quoted scalar', () => {
+    expect(cleaned('x: !!str "a # b" # note')).toBe('x: !!str "a # b"')
+    expect(cleaned('x: &id "a # b" # note')).toBe('x: &id "a # b"')
+    expect(cleaned('x: [&id "a # b", !t "c # d"] # note')).toBe('x: [&id "a # b", !t "c # d"]')
+  })
+
+  test('a plain key may start with a dash', () => {
+    expect(matchKey("-x: 'a # b'", 0)).toEqual({ key: '-x', value: "'a # b'" })
+    expect(cleaned("- -x: 'a # b' # note")).toBe("- -x: 'a # b'")
+    expect(matchKey('- x: 1', 0)).toBeNull()
+  })
+
   test('matchKey keeps an escape in a quoted key as written', () => {
     expect(matchKey("'it''s # x':", 0)).toEqual({ key: "it''s # x", value: '' })
     expect(matchKey('"a \\"q\\": b": 1', 0)).toEqual({ key: 'a \\"q\\": b', value: '1' })

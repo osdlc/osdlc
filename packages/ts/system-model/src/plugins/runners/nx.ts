@@ -135,14 +135,16 @@ function defaultDependsOn(defaults: Record<string, unknown>, target: Target): un
   for (const key of [executor, target.name]) {
     if (key === undefined || !Object.hasOwn(defaults, key)) continue
     const value = defaults[key]
-    const entries = (Array.isArray(value) ? value : [value]).filter(isTable).filter((entry) => {
-      const filter = isTable(entry['filter']) ? entry['filter'] : {}
-      return (
-        filter['projects'] === undefined &&
-        filter['plugin'] === undefined &&
-        (filter['executor'] === undefined || filter['executor'] === executor)
-      )
-    })
+    const entries = (Array.isArray(value) ? value : [value ?? {}])
+      .filter(isTable)
+      .filter((entry) => {
+        const filter = isTable(entry['filter']) ? entry['filter'] : {}
+        return (
+          filter['projects'] === undefined &&
+          filter['plugin'] === undefined &&
+          (filter['executor'] === undefined || filter['executor'] === executor)
+        )
+      })
     if (entries.length === 0) continue
     return entries
       .filter((entry) => {
