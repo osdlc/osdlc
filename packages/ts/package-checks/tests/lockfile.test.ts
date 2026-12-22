@@ -190,6 +190,18 @@ test('a new project is picked, and one outside the packages folder is not', () =
   assert.deepEqual(picked(docs), [])
 })
 
+test('a project missing from the new lockfile counts as changed', () => {
+  // Other projects still use what each one had, so no entry is left over.
+  const docs = LOCK.replace(/ {2}docs:\n(?: {4}.*\n)+\n/, '')
+  assert.deepEqual(changedImporters(LOCK, docs), ['docs'])
+
+  const twice = LOCK.replace(
+    '  packages/ts/tool:\n',
+    "  packages/ts/twin:\n    dependencies:\n      yaml:\n        specifier: 'catalog:'\n        version: 2.9.1\n\n  packages/ts/tool:\n",
+  )
+  assert.deepEqual(changedImporters(twice, LOCK), ['packages/ts/twin'])
+})
+
 test('a change the root project reaches picks every package', () => {
   const head = edit(['5.0.0', '5.0.1'], ['lint500', 'lint501'])
   assert.deepEqual(changedImporters(LOCK, head), ['.', 'packages/ts/tool'])

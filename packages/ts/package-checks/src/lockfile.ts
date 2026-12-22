@@ -112,9 +112,10 @@ function catalogEntry(lock: Lockfile, { name, specifier }: Dependency): unknown 
 }
 
 /**
- * The importers of `head` whose dependencies differ from `base`, sorted: their
- * folders from the repository root, or `.` for the root project. An importer
- * that links another reaches what that one reaches. Throws when either text is
+ * The importers whose dependencies differ between `base` and `head`, sorted:
+ * their folders from the repository root, or `.` for the root project. An
+ * importer that links another reaches what that one reaches. One that only
+ * `base` has counts, since its package may still be there. Throws when either text is
  * not a lockfile this can account for in full.
  */
 export function changedImporters(base: string, head: string): string[] {
@@ -180,7 +181,8 @@ export function changedImporters(base: string, head: string): string[] {
   // reference was missed.
   const orphan = [...edges.keys()].find((key) => !reached.has(key))
   if (orphan !== undefined) throw new Error(`${LOCKFILE}: nothing refers to ${orphan}`)
-  return out.sort()
+  const removed = Object.keys(before.importers).filter((dir) => !links.has(dir))
+  return [...out, ...removed].sort()
 }
 
 /** `from` and everything it leads to. A Set visits what is added while it is iterated. */
