@@ -15,7 +15,11 @@
     "cleanup",
     "worktree",
     "plugin",
-    "disk"
+    "disk",
+    "disk-space",
+    "cache",
+    "git",
+    "cli"
   ],
   "publishConfig": {
     "access": "public"
