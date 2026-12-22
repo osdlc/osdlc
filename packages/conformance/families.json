@@ -118,6 +118,14 @@
       { "language": "rust", "dir": "packages/rust/markdown-contract", "name": "markdown-contract" }
     ]
   },
+  "markdown-corpus": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/markdown-corpus conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/markdown-corpus", "name": "@osdlc/markdown-corpus" },
+      { "language": "rust", "dir": "packages/rust/markdown-corpus", "name": "markdown-corpus" }
+    ]
+  },
   "markdown-link": {
     "reference": "rust",
     "generator": "cargo run -p markdown-link --example conformance-write",
