@@ -50,15 +50,16 @@ The tests run the examples in `examples/`.
 
 ## Behaviour
 
-- A key set to a value is printed on its own and replaces the lines of that key. The value uses the list style of the block (`- a` flush with the key, or indented) and its quote style. The key itself is printed plain, so a quoted key loses its quotes. A flow mapping or list (`{x: 1}`, `[a, b]`) is printed again in block style.
+- A key set to a value is printed on its own and replaces the lines of that key. The value uses the list style of the block (`- a` flush with the key, or indented) and its quote style: `'` where YAML allows it when the block quotes only with `'`, and `"` otherwise. The key itself is printed plain, so a quoted key loses quotes that it does not need. A flow mapping or list (`{x: 1}`, `[a, b]`) is printed again in block style.
 - `null` removes the key and its lines. `undefined` leaves the key alone.
-- A new key goes at the end of the block. A note with no frontmatter gets a block.
-- The comment lines above a removed key stay in place. A comment on the same line as a changed key goes with that line.
-- CRLF line endings and a byte-order mark are kept.
+- A new key goes at the end of the block, in place of a blank last line. A note with no frontmatter gets a block. When the keys of the block are indented, a new or changed key is too.
+- The comment lines above a removed key stay in place. A comment on the same line as a changed or removed key, or inside its value, goes with the key.
+- CRLF line endings and a byte-order mark are kept. New lines in a CRLF note end in CRLF.
 - `editYaml(text, changes)` does the same to the text between the fences.
 - YAML that does not parse, including a duplicate key, throws a `FrontmatterEditError` with the code `Unparseable`. A block whose top level is not a mapping throws one with the code `NotMapping`.
+- An edit that would leave YAML that does not parse, or would change the value of another key, throws one with the code `InvalidResult`. Examples are a change to a key whose anchor another key uses (`a: &x 1`, `b: *x`), and most edits of a block written as one flow mapping (`{a: 1, b: 2}`).
 
-The package does not edit nested keys, reorder keys, or handle keys that are not plain strings.
+The package does not edit nested keys, reorder keys, or handle keys that are not strings, such as `1: x`.
 
 ## How it differs from yaml-splice
 
