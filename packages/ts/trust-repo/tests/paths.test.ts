@@ -117,5 +117,60 @@ describe('expandTrustPath on this platform', () => {
   test('a glob at the filesystem root keeps a single slash', async () => {
     if (process.platform === 'win32') return
     expect(await expandTrustPath('/*', '/home/me')).toBe('/*')
+    expect(await expandTrustPath('//*', '/home/me')).toBe('/*')
+  })
+
+  test('a `..`, `.` or extra `/` after the glob folds as text', async () => {
+    const base = tmp()
+    const key = normalizeTrustPath(base)
+    expect(await expandTrustPath(`${base}/*/../b`, base)).toBe(`${key}/b`)
+    expect(await expandTrustPath(`${base}/a/*/../../b`, base)).toBe(`${key}/b`)
+    expect(await expandTrustPath(`${base}//a/.//**/`, base)).toBe(`${key}/a/**`)
+    // Also what a resolver that folds nothing gives back.
+    const opts = { platform: 'linux' as const, resolveRoot: asIs }
+    expect(await expandTrustPath('/a/x/../b/./', '/h', opts)).toBe('/a/b')
+    expect(await expandTrustPath('/a/x/../b/**', '/h', opts)).toBe('/a/b/**')
+  })
+
+  test('a relative pattern resolves against the current directory', async () => {
+    const cwd = await resolveTrustRoot('.')
+    expect(await expandTrustPath('no-such/**', '/home/me')).toBe(`${cwd}/no-such/**`)
+    expect(await resolveTrustRoot('no-such/app/')).toBe(`${cwd}/no-such/app`)
+    expect(await resolveTrustRoot('')).toBe(cwd)
+  })
+})
+
+// On Windows the OS itself folds `..` as text, before it follows a link.
+describe.skipIf(process.platform === 'win32')('a `..` after a symlink', () => {
+  /** `link` leads to `other/dir`, and `app` is both beside `link` and beside its target. */
+  function linked(): string {
+    const base = tmp()
+    mkdirSync(join(base, 'app'))
+    mkdirSync(join(base, 'other', 'dir'), { recursive: true })
+    mkdirSync(join(base, 'other', 'app'))
+    symlinkSync(join(base, 'other', 'dir'), join(base, 'link'))
+    return base
+  }
+
+  test('a root is the folder the OS opens', async () => {
+    const base = linked()
+    const typed = `${base}/link/../app`
+    expect(realpathSync.native(typed)).toBe(`${base}/other/app`)
+    expect(await resolveTrustRoot(typed)).toBe(`${base}/other/app`)
+    // Also once the repository is deleted.
+    expect(await resolveTrustRoot(`${base}/link/../gone`)).toBe(`${base}/other/gone`)
+    expect(await resolveTrustRoot(`${base}/none/../app`)).toBe(`${base}/app`)
+  })
+
+  test('a relative root is, too', async () => {
+    const base = linked()
+    const up = '../'.repeat(process.cwd().split('/').length)
+    expect(await resolveTrustRoot(`${up}${base.slice(1)}/link/../app`)).toBe(`${base}/other/app`)
+  })
+
+  test('a pattern follows it the same way', async () => {
+    const base = linked()
+    expect(await expandTrustPath(`${base}/link/../app/**`, base)).toBe(`${base}/other/app/**`)
+    expect(await expandTrustPath(`~/link/../app`, base)).toBe(`${base}/other/app`)
   })
 })
