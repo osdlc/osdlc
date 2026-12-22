@@ -344,6 +344,10 @@ Developed here, in this repository:
 - `packages/ts/spec-query` (`@osdlc/spec-query` on npm, minimal diffs against a
   defaults object and a readable query string over them, so view state can
   live in a URL)
+- `packages/ts/pack-schema` (`@osdlc/pack-schema`, not on npm yet: reads packs,
+  versioned bundles of YAML files that declare kinds, records, enums and
+  relations, and emits TypeScript types, JSON Schema, zod schemas and
+  corpus-schema profiles; a library and a `pack-schema` command)
 - `packages/ts/panes-vue` (`@osdlc/panes-vue` on npm, a Vue 3 pane-layout primitive:
   resizable, collapsible and hideable regions in a row or column, themed
   through `--pane-*` variables)
