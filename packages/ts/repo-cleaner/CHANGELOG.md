@@ -1,5 +1,16 @@
 # @osdlc/repo-cleaner
 
+## 0.30.0
+
+### Minor Changes
+
+- 04325d0: `repo-cleaner --version` names a newer published version and the command that installs it, and a run on a terminal ends with one line on stderr, at most once a day, when the installed copy is a minor version or more behind. Off under `CI`, with `OSDLC_NO_UPDATE_CHECK=1`, and with `--format json`.
+
+### Patch Changes
+
+- Updated dependencies [04325d0]
+  - @osdlc/cli-tool@0.26.0
+
 ## 0.29.1
 
 ### Patch Changes
