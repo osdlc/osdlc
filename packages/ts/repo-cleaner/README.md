@@ -821,7 +821,8 @@ A merged PR that fails the repository, base or head check is kept in
 `evidence.pr` with `proof` set to `other-repo`, `other-base` or `head-moved`.
 The repository is the one the PR targets, compared by host and project path
 with the remote the row is judged against (`--against`, else its own); one that
-cannot be told is not proof. PRs from someone else's fork are ignored.
+cannot be told is not proof. When the remotes' hosts differ, `ssh -G` says which
+host an SSH alias (`git@github-work:acme/app.git`) stands for. PRs from someone else's fork are ignored.
 
 Everything else is held back. A branch that is neither merged nor an ancestor
 is `review` with the reasons spelled out, not a guess. A worktree
@@ -1471,7 +1472,7 @@ const receipt = run(preview)
 
 | Export | What it does |
 | --- | --- |
-| `sweep(targets, opts?)` | Resolve the targets and judge every row. Options as on the command line: `only`, `remotes` (a name, `''` for the default remote, `*` for every remote), `fetch`, `offline`, `fetchTimeoutMs` (default `DEFAULT_FETCH_TIMEOUT_MS`, three minutes), `against`, `provider`, `branch`, `mine`, `authors`, `sizes`, plus `sizeTimeoutMs`, `cwd`, `cacheDir`, `annotate`, `onProgress`, `onWarn`, and the injectable `git`, `gh`, `glab`, `du` runners and `probe` |
+| `sweep(targets, opts?)` | Resolve the targets and judge every row. Options as on the command line: `only`, `remotes` (a name, `''` for the default remote, `*` for every remote), `fetch`, `offline`, `fetchTimeoutMs` (default `DEFAULT_FETCH_TIMEOUT_MS`, three minutes), `against`, `provider`, `branch`, `mine`, `authors`, `sizes`, plus `sizeTimeoutMs`, `cwd`, `cacheDir`, `annotate`, `onProgress`, `onWarn`, and the injectable `git`, `gh`, `glab`, `ssh`, `du` runners and `probe` |
 | `plan(sweep)` | Every row, fingerprinted, with the sweep's options |
 | `check(plan, approval, opts?)` | Resolve `{ select, pick, spare, allow }` against the plan, sweep again, and return a `Preview`: the steps, the rows dropped and why, the allows no row needed, and `notes`, what the re-check judged without. Deletes nothing |
 | `run(preview, opts?)` | Sweep once more and take the preview's steps, writing a `Receipt` (to `receiptPath` after every step, when given). `onNotes` hears what its own re-check judged without. Each worktree it removes is measured with `du` first, into the step's `freedBytes` |

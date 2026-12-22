@@ -295,6 +295,8 @@ export interface RemoteSpec {
   defaultBranch?: string
   /** `owner/name` on GitHub: `git remote get-url` reports it there, so its pull requests are looked up with `gh --repo`. */
   github?: string
+  /** The host in that URL, as an SSH alias: `git@<alias>:owner/name.git`. */
+  alias?: string
 }
 
 export interface Remotes {
@@ -345,10 +347,11 @@ export function withRemotes(prefix: string, remotes: Record<string, RemoteSpec>)
   }
   const git = interposedRunner((argv) => {
     const named = getUrlOf(argv)
-    const project = named === null ? undefined : remotes[named]?.github
+    const { github: project, alias } = (named === null ? undefined : remotes[named]) ?? {}
+    const base = alias === undefined ? 'https://github.com/' : `git@${alias}:`
     return project === undefined
       ? undefined
-      : { exitCode: 0, stdout: `https://github.com/${project}.git\n`, stderr: '' }
+      : { exitCode: 0, stdout: `${base}${project}.git\n`, stderr: '' }
   })
   return {
     root,

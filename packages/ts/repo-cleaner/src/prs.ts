@@ -7,9 +7,11 @@
  * `providers/`.
  */
 
-import type { PrProvider } from './providers/index.ts'
+import type { SshAliasResolver } from '@osdlc/typed-git'
+
+import { resolvedHost, type PrProvider } from './providers/index.ts'
 import type { PrListing, ProviderStatus } from './providers/types.ts'
-import type { NotAsked, PRInfo } from './types.ts'
+import type { NotAsked, PRInfo, RemoteInfo } from './types.ts'
 import { errorText } from './util.ts'
 
 /** Why open pull requests cannot be ruled out, and the words for it. */
@@ -74,6 +76,31 @@ export function sameRepository(
   return a != null && b != null && a.toLowerCase() === b.toLowerCase()
 }
 
+/**
+ * How to spell a `<host>/<project>` name so that one repository has one
+ * spelling among `remotes`: with an SSH alias (`github-work/acme/app`) as the
+ * host it stands for. The alias comes from a remote's URL and is in the names
+ * of the pull requests listed for it, but a second remote may name the same
+ * host outright. Remotes that agree on the host need no answer from ssh.
+ */
+export function repositorySpelling(
+  remotes: readonly Pick<RemoteInfo, 'repository'>[],
+  resolveAlias: SshAliasResolver,
+): (name: string) => string {
+  const hosts = new Set(
+    remotes.flatMap(({ repository }) => (repository == null ? [] : [hostOf(repository)])),
+  )
+  if (hosts.size < 2) return (name) => name
+  return (name) => {
+    const host = hostOf(name)
+    return `${resolvedHost(host, resolveAlias)}${name.slice(host.length)}`
+  }
+}
+
+function hostOf(name: string): string {
+  return name.slice(0, name.indexOf('/'))
+}
+
 /** A provider's answer for one repository: its pull requests, and why any could be missing. */
 export interface PrLookup {
   /** Pull requests keyed by head branch; empty when the lookup failed or was not made. */
@@ -115,12 +142,15 @@ export interface PrLookup {
  *   {@link PRInfo.repository} names it. Of two merged PRs with one head (a
  *   fork's own, and the one in its parent), the one merged there is kept, since
  *   only it can prove landing.
+ * @param spelling Applied to each PR's `repository`, so it reads as `landsIn`
+ *   does ({@link repositorySpelling}).
  */
 export function lookupPrs(
   at: { root: string; provider: ProviderStatus | null },
   provider: PrProvider,
   branch?: string,
   landsIn?: string | null,
+  spelling: (name: string) => string = (name) => name,
 ): PrLookup {
   const byHead = new Map<string, PRInfo>()
   const status = at.provider
@@ -150,7 +180,8 @@ export function lookupPrs(
   if (rows === null) return { prs: byHead, error: 'the provider gave no reason', incomplete: null }
 
   const incomplete = Array.isArray(rows) ? null : (rows.incomplete ?? null)
-  for (const info of Array.isArray(rows) ? rows : rows.prs) {
+  for (const row of Array.isArray(rows) ? rows : rows.prs) {
+    const info = row.repository == null ? row : { ...row, repository: spelling(row.repository) }
     const head = info.headRef
     if (!head) continue
     if (branch !== undefined && head !== branch) continue

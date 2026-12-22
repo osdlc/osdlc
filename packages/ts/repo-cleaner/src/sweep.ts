@@ -11,7 +11,7 @@ import { existsSync, realpathSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 
 import type { CommandRunner } from '@osdlc/command-seam'
-import { checkoutRoot, type Git, type GitFailure } from '@osdlc/typed-git'
+import { checkoutRoot, sshAliasResolver, type Git, type GitFailure } from '@osdlc/typed-git'
 
 import { ownerJudge, parseAuthors, type Owners } from './authors.ts'
 import { HELD_BY_WORKTREE, gatherLocalBranches, gatherRemoteBranches } from './branches.ts'
@@ -19,7 +19,7 @@ import { discoverRepo, probedOnce, resolveRemoteDefaults } from './discover.ts'
 import { gitClient } from './git-client.ts'
 import type { Annotate } from './hooks.ts'
 import { defaultProcessProbe, type ProcessProbe } from './processes.ts'
-import { lookupPrs, prsFix, prsUnchecked } from './prs.ts'
+import { lookupPrs, prsFix, prsUnchecked, repositorySpelling } from './prs.ts'
 import {
   ghClient,
   providers,
@@ -59,6 +59,11 @@ export interface Runners {
   git?: CommandRunner | undefined
   gh?: CommandRunner | undefined
   glab?: CommandRunner | undefined
+  /**
+   * Runs `ssh -G`, which says what host an SSH alias in a remote URL stands
+   * for. Default spawns the real one.
+   */
+  ssh?: CommandRunner | undefined
   /**
    * Answers whether a worktree lock's owner is alive and which processes work
    * inside a worktree. Defaults to {@link defaultProcessProbe}, over `ps` and
@@ -524,7 +529,17 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
       local ? [[repo.remote ?? '', repo.provider]] : [],
     )
     for (const r of judgedRemotes(repo)) if (!statuses.has(r.name)) statuses.set(r.name, r.provider)
+    let spelling = (name: string): string => name
     const answered = new Map<string, { prs: Map<string, PRInfo>; status: ProviderStatus | null }>()
+    if ([...statuses.values()].some((s) => s?.authenticated === true)) {
+      spelling = repositorySpelling(repo.remotes, sshAliasResolver(opts.ssh))
+      repo = {
+        ...repo,
+        remotes: repo.remotes.map((r) =>
+          r.repository == null ? r : { ...r, repository: spelling(r.repository) },
+        ),
+      }
+    }
     for (const [name, status] of statuses) {
       if (status === null) {
         answered.set(name, { prs: new Map(), status })
@@ -540,6 +555,7 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
         known[status.name],
         only,
         repo.remotes.find((r) => r.name === landsOn)?.repository,
+        spelling,
       )
       const after: ProviderStatus =
         looked.error !== null

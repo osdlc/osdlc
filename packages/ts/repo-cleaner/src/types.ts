@@ -350,7 +350,8 @@ export interface RemoteInfo {
   /**
    * The repository its URL names on a forge, `<host>/<project>` with every
    * group, as {@link PRInfo.repository} has it; null or absent when the URL
-   * names none.
+   * names none. An SSH alias is the host it stands for when a sweep looked
+   * pull requests up and the remotes differ in host.
    */
   repository?: string | null
   /** As {@link RepoInfo.provider}, for this remote; null for a remote not judged. */

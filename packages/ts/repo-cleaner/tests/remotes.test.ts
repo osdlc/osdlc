@@ -426,6 +426,50 @@ describe("a fork's pull requests (U10)", () => {
       expect(why('upstream')).toBe('PR #900 merged')
     })
 
+    test.each(['origin', 'upstream'])('%s through an SSH alias is still on github.com', (name) => {
+      const alias = (remote: string) => (remote === name ? { alias: 'github-work' } : {})
+      const fx = withRemotes('rc-remotes', {
+        origin: { github: 'me/app', ...alias('origin') },
+        upstream: { github: 'acme/app', ...alias('upstream') },
+      })
+      cleanups.push(fx.cleanup)
+      const headRefOid = fx.pushBranch('origin', 'feat/pr')
+      const pr = { state: 'MERGED' as const, headRefName: 'feat/pr', headRefOid }
+      const cross = { isCrossRepository: true, headRepositoryOwner: { login: 'me' } }
+      const judged = (hostname: string, own: boolean, against?: string) =>
+        rowOf(
+          sweep([fx.root], {
+            cwd: fx.root,
+            remotes: [''],
+            against,
+            git: fx.git,
+            ssh: {
+              run: (argv) => ({
+                exitCode: 0,
+                stdout: `hostname ${argv.at(-1) === 'github-work' ? hostname : argv.at(-1)!}\n`,
+                stderr: '',
+              }),
+            },
+            gh: cannedGh([], {
+              signedInHosts: ['github.com'],
+              forks: { 'me/app': 'acme/app' },
+              byRepo: {
+                'me/app': own ? [{ number: 5, ...pr }] : [],
+                'acme/app': own ? [] : [{ number: 9, ...pr, ...cross }],
+              },
+            }),
+          }).repos[0]!,
+          'remote:origin/feat/pr',
+        )?.evidence.pr?.proof
+      for (const host of ['github.com', 'ssh.github.com']) {
+        expect(judged(host, false, 'upstream')).toBe('exact-head')
+        expect(judged(host, true, 'upstream')).toBe('other-repo')
+        expect(judged(host, true)).toBe('exact-head')
+      }
+      // An alias of another server: a repository of the same name there is not this one.
+      expect(judged('ghe.example.com', false, 'upstream')).toBe('other-repo')
+    })
+
     test('a listing that names no repository is no proof beside a second remote', () => {
       // origin is a local path, so gh lists the clone it picks: maybe upstream's.
       const fx = withRemotes('rc-remotes', { origin: {}, upstream: { github: 'acme/app' } })

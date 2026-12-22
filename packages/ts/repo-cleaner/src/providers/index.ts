@@ -5,6 +5,7 @@
 
 import { resolveRunner, type CommandRunner } from '@osdlc/command-seam'
 import type { Gh } from '@osdlc/typed-gh'
+import type { SshAliasResolver } from '@osdlc/typed-git'
 
 import { githubProvider } from './github.ts'
 import { gitlabProvider } from './gitlab.ts'
@@ -44,6 +45,13 @@ const NO_TARGET: ForgeTarget = { host: null, project: null }
 const SSH_HOSTS: Record<string, string> = {
   'ssh.github.com': HOME_HOSTS.github,
   'altssh.gitlab.com': HOME_HOSTS.gitlab,
+}
+
+/** The host `host` stands for when it is an SSH alias, read as {@link forgeTarget} reads one; else itself. */
+export function resolvedHost(host: string, resolveAlias: SshAliasResolver): string {
+  if (host === HOME_HOSTS.github) return host
+  const named = resolveAlias(host)?.toLowerCase() ?? host
+  return SSH_HOSTS[named] ?? named
 }
 
 /**
