@@ -37,6 +37,11 @@ inputs:
   max-turns:
     description: Claude's turn limit.
     default: "60"
+  model:
+    description: >-
+      Model id for claude --model, for example claude-fable-5-2. Empty means
+      Claude Code's default. A comment can override it with --model <id>.
+    default: ""
   push-job:
     description: >-
       "true" when the workflow has a later job that runs pr-apply on the
@@ -95,6 +100,7 @@ runs:
         GH_TOKEN: ${{ inputs.github-token }}
         KEYS: ${{ inputs.anthropic-api-key }}
         MAX_TURNS: ${{ inputs.max-turns }}
+        MODEL: ${{ inputs.model }}
         MODE: ${{ steps.mention.outputs.mode }}
         RESULT: ${{ runner.temp }}/claude-pr-result.json
         REPO: ${{ github.repository }}
