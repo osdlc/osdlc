@@ -42,7 +42,7 @@ and type from semantic design tokens, so a theme is a token swap and not a compo
 - **Breaking:** the package has no `exports` map, because a Nuxt layer is loaded by path. Import by
   path, for example `@osdlc/ui/src/index.ts` for the headless entry.
 - **Breaking:** the Storybook entries and the stories are no longer part of the package.
-- **Breaking:** the product-specific components `DCaptureBar`, `DNotesDisclosure`, `DPathChange`,
+- **Breaking:** the product-specific components `DNotesDisclosure`, `DPathChange`,
   `DPathChangeTree`, `DAttachmentView` and `DFileSaveBanners` are not part of the package.
 - Stored appearance and confirmation preferences use the key prefix `osdlc-ui.`. An app that saved
   them under another prefix calls `setLegacyStoragePrefix('<old prefix>')` once, and a value under
