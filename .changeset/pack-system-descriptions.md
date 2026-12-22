@@ -2,8 +2,9 @@
 '@osdlc/pack-system': patch
 ---
 
-Corrections to the descriptions in the pack, which `pack.json`, the types and the JSON Schemas carry, and to the README. The kinds, relations, properties and patterns are unchanged.
+Corrections to the descriptions and one `meta` list in the pack, which `pack.json`, the types and the JSON Schemas carry, and to the README. The kinds, relations, properties and patterns are unchanged.
 
+- `AspectCategory`: the `lang` value's `meta.on` lists `repo`, where the engine that fills the model already puts language aspects.
 - `Concern`: principles belong to `business`, not `architecture`, as the `principle` kind's layer says.
 - `Loc` and `LocStats.byRole`: `byRole` counts every file group, not source and test files only. The description no longer promises the `FILE_GROUPS` order of `@osdlc/code-stats`, which producers do not follow.
 - `calls` rolls up from a package or a repo. `contained_by` can also be written as `contains` edges.

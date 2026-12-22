@@ -1526,7 +1526,7 @@
       "id": "lang",
       "label": "Language",
       "summary": "A language the element is written in.",
-      "on": ["package", "module", "service", "image"],
+      "on": ["repo", "package", "module", "service", "image"],
       "examples": "lang:typescript, lang:scala@3.4, lang:rust",
       "existing": ["rust", "typescript", "javascript"],
       "aligns": [

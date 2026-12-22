@@ -13,11 +13,16 @@ function stamp(path, stamped) {
   const want = stamped(text)
   if (want === text) return
   if (!check) return writeFileSync(path, want)
-  console.error(`${path} does not carry version ${version}; run \`pnpm run stamp-version\``)
+  // oxlint-disable-next-line no-console
+  console.error(`${path} is not stamped with version ${version}; run \`pnpm run stamp-version\``)
   process.exitCode = 1
 }
 
-stamp('src/pack.yaml', (yaml) => yaml.replace(/^version: .*$/m, `version: ${version}`))
+const LINE = /^version: .*$/m
+stamp('src/pack.yaml', (yaml) => {
+  if (!LINE.test(yaml)) throw new Error('src/pack.yaml has no `version:` line to stamp')
+  return yaml.replace(LINE, `version: ${version}`)
+})
 stamp(
   'src/generated/pack.json',
   (json) => `${JSON.stringify({ ...JSON.parse(json), version }, null, 2)}\n`,

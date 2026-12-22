@@ -46,7 +46,9 @@ describe('stamp-version', () => {
   test('writes the package.json version into both files, and nothing else', () => {
     const before = texts(dir)
     bump()
+    const manifest = texts(dir)[0]
     expect(stamp().status).toBe(0)
+    expect(texts(dir)[0]).toBe(manifest)
     expect(versions(dir)).toEqual(['9.8.7', '9.8.7', '9.8.7'])
     const old = (JSON.parse(before[0]!) as { version: string }).version
     expect(texts(dir).slice(1)).toEqual([
@@ -67,5 +69,13 @@ describe('stamp-version', () => {
     expect(run.stderr).toContain('src/pack.yaml')
     expect(run.stderr).toContain('src/generated/pack.json')
     expect(texts(dir)).toEqual(before)
+  })
+
+  test.each([[], ['--check']])('fails when pack.yaml has no version line (%s)', (...args) => {
+    const path = join(dir, 'src/pack.yaml')
+    writeFileSync(path, readFileSync(path, 'utf8').replace(/^version: .*\n/m, ''))
+    const run = stamp(...args)
+    expect(run.status).toBe(1)
+    expect(run.stderr).toContain('no `version:` line')
   })
 })

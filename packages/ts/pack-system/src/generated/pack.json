@@ -372,6 +372,7 @@
         "meta": {
           "label": "Language",
           "on": [
+            "repo",
             "package",
             "module",
             "service",

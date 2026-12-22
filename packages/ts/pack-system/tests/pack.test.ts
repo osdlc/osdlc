@@ -134,6 +134,17 @@ describe('an instance the engine produced', () => {
     expect(findings.filter((f) => !pinned(f))).toEqual([])
   })
 
+  it('has aspects only on kinds their category lists', () => {
+    const on = new Map(
+      ir.enums['system.AspectCategory']!.values.map((v) => [v.value, v.meta!.on as string[]]),
+    )
+    const placed = inst.nodes.flatMap((n) =>
+      ((n.aspects as { id: string }[] | undefined) ?? []).map((a) => [a.id.split(':')[0]!, n.kind]),
+    )
+    expect(placed.length).toBeGreaterThan(0)
+    expect(placed.filter(([category, kind]) => !on.get(category!)?.includes(kind!))).toEqual([])
+  })
+
   it.each(GAPS)('still has the gap: $name', (g) => {
     expect(findings.some((f) => pinned(f) === g)).toBe(true)
   })
