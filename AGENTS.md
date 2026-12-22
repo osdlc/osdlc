@@ -24,9 +24,10 @@ gets a free-form answer instead of a review.
 
 The `claude` workflow then runs `/craft:code-review` with the repository's
 `ANTHROPIC_API_KEY` secret. It replies with a pull request comment, not a
-GitHub review. The comment opens with **Claude review done** and ends with
-`<!-- claude-review: done head=<sha> -->`, or `failed` with a link to the run
-log. Wait for that marker and check that `head` is your latest commit. Then
+GitHub review. It opens with **Claude review done**, or **Claude review
+failed** followed by the error. It ends with a link to the run log and
+`<!-- claude-review: done head=<sha> -->`, or `failed` in place of `done`.
+Wait for that marker and check that `head` is your latest commit. Then
 answer each finding, and fix the ones that are real.
 
 Only logins in the repository variable `PR_AGENT_TRIGGER_USERS` can start a
