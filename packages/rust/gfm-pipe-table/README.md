@@ -162,9 +162,6 @@ Multilingual Plane and an offset `apply_delimited_changes` cannot slice at
   the suite names that refusal `overlapping_changes`. An offset past the
   end of the text or inside a character panics, as slicing a `str` does;
   the TypeScript twin clamps it.
-- **`pad_row_splice` on a line that is not a row.** For a line with no pipe
-  and no cell, such as an empty line, it returns `None`. The TypeScript twin
-  throws a `TypeError` there.
 
 One-sided exports, which the TypeScript package has no counterpart for:
 
