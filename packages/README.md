@@ -198,6 +198,9 @@ Developed here, in this repository:
 - `packages/rust/harness-knowledge` (`harness-knowledge`, the Rust twin of
   `@osdlc/harness-knowledge`: the compiled harness facts, shipped as a committed
   copy, and their lookup; not on crates.io yet)
+- `packages/rust/idle-guard` (`idle-guard`, not on crates.io yet: idle-exit for a
+  long-running server, with busy tokens, an idle timer, a tower layer and a
+  clean shutdown routine)
 - `packages/rust/markdown-contract` (`markdown-contract` on crates.io, the Rust implementation
   of `@osdlc/markdown-contract`: contracts for markdown documents, checked
   against the package's corpus)
