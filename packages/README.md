@@ -403,8 +403,9 @@ Developed here, in this repository:
   and runs their generators; any repository with the same layout can use it)
 - `packages/ts/package-checks` (`@osdlc/package-checks` on npm, the
   `package-checks` command: the TypeScript and Rust package shape, the
-  packed tarball in a clean consumer, breaking changes and crate versions, the
-  packages a pull request affects, and staging a new package on npm;
+  packed tarball in a clean consumer, breaking changes to crates and to
+  TypeScript packages, the packages a pull request affects, and staging a
+  new package on npm;
   `package-checks.json` holds a repository's own settings)
 - `packages/ts/ref-lease` (`@osdlc/ref-lease` on npm, compare-and-swap leases
   on git refs: create, replace and delete a ref at any git remote only if it
@@ -445,6 +446,14 @@ requests here.
    run `pnpm changeset` at the repository root, pick the libraries and the
    bump, and write the summary. It lands in `.changeset/` and becomes the
    CHANGELOG entry. Start a breaking change's summary with `**Breaking:**`.
+   A breaking change takes a minor bump before 1.0 and a major bump from
+   1.0. On a pull request, `package-checks ts-api` in the `verify` job
+   compares each changed package's built type declarations with its latest
+   release on npm, and fails when an export, entry point or property is
+   removed, a property becomes required, or a function needs more arguments
+   or takes fewer, unless a changeset gives the package that bump and has a
+   `**Breaking:**` line. It does not compare the types themselves, so
+   reviewers still check.
    Do not edit `version` or `CHANGELOG.md` by hand, except when an implementation
    skips versions to catch up (see [Library families](#library-families)).
 2. When the pull request merges, `packages-publish.yml` opens or updates one

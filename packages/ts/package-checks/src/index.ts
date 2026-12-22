@@ -1,7 +1,8 @@
 /**
  * Checks for a repository of TypeScript and Rust packages: each package's
  * shape, its packed tarball in a clean consumer, that a breaking change to a
- * published crate sets its version, which packages a pull request affects,
+ * published crate sets its version, that a breaking change to a package on
+ * npm has a breaking changeset, which packages a pull request affects,
  * and staging a new package on npm. The rules are osdlc's package standard;
  * `package-checks.json` changes the parts that differ by repository.
  */
@@ -61,5 +62,24 @@ export {
   type StageOptions,
   type StageTarget,
 } from './stage.ts'
+export {
+  apiBreaks,
+  breakingBump,
+  breakingVersion,
+  declaresBreak,
+  latestRelease,
+  npmRegistry,
+  parseChangeset,
+  printTsApiReport,
+  readChangesets,
+  tsApiCheck,
+  tsApiTable,
+  typeEntries,
+  type Bump,
+  type Changeset,
+  type Registry,
+  type TsApiReport,
+  type TsApiRow,
+} from './ts-api.ts'
 export { capture, RunFailed, stream } from './run.ts'
 export { main } from './cli.ts'

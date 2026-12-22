@@ -10,6 +10,8 @@ osdlc/osdlc keeps them:
 - **`rust`** checks the shape of every crate in the Cargo workspace.
 - **`semver`** checks that a breaking change to a crate on crates.io also sets
   its new version.
+- **`ts-api`** checks that a breaking change to the API of a TypeScript
+  package on npm comes with a breaking changeset.
 - **`affected`** picks the packages a pull request changed, plus the ones that
   depend on them, for CI.
 - **`stage`** publishes a new package's placeholder to npm and adds its
@@ -35,6 +37,7 @@ Node 22 or later. ESM only. publint and Are The Types Wrong come with the
 package. `ts` needs pnpm, npm and tar on the PATH; `rust` needs nothing else;
 `semver` needs cargo and
 [cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks);
+`ts-api` needs npm and tar;
 `stage` needs pnpm, npm (it runs a pinned npm through `npx`) and an npm
 login.
 
@@ -59,6 +62,7 @@ package-checks ts                           # every package
 package-checks ts packages/ts/a packages/ts/b
 package-checks rust
 package-checks semver packages/rust/Cargo.toml HEAD^1
+package-checks ts-api packages/ts/a          # built packages; every one with no arguments
 EVENT=pull_request package-checks affected HEAD^1 HEAD
 package-checks stage --dry-run packages/ts/new-lib
 ```
@@ -69,6 +73,16 @@ package-checks stage --dry-run packages/ts/new-lib
 - `semver` runs `cargo semver-checks` on each crate that is on crates.io and
   changed since the base revision, and fails naming the version to set. It
   writes a table to `$GITHUB_STEP_SUMMARY` when that is set.
+- `ts-api` checks each package named, or all of them, against its highest
+  release on npm (pre-releases such as `0.0.1-stage` do not count). A
+  private package, or one with no release, is skipped. A package passes at
+  once when its version is already the breaking bump over that release, or
+  when a changeset in `.changeset/` gives it the breaking bump (minor before
+  1.0, major from 1.0) and has a line that starts with `**Breaking:**`.
+  Otherwise it downloads the release and compares its type declarations
+  with the built package's, entry point by entry point, and fails listing
+  each breaking change. It writes a table to `$GITHUB_STEP_SUMMARY` when
+  that is set. See [What `ts-api` counts as breaking](#what-ts-api-counts-as-breaking).
 - `affected` reads `EVENT`. On `pull_request` it picks from the diff;
   otherwise it picks every package. It prints `packages`, `filter`, `build`
   and `dirs`, and appends them to `$GITHUB_OUTPUT` when that is set.
@@ -80,6 +94,33 @@ package-checks stage --dry-run packages/ts/new-lib
 
 The exit code is 0 when everything passes, 1 on a problem, and 2 on a bad
 command line.
+
+### What `ts-api` counts as breaking
+
+It compares names, optional marks and argument counts, with the TypeScript
+compiler API:
+
+- an entry point or an export removed;
+- an export that is no longer a value, or no longer a type;
+- a property, method, static member or enum member removed (private members
+  do not count);
+- an optional property made required;
+- a function, method or constructor that needs more arguments, or takes
+  fewer;
+- a new required property on an interface or type alias that an exported
+  function, constructor or method takes as a parameter, or that such a type
+  holds. A type the library only returns may gain properties.
+
+It does not compare the types themselves, so a narrowed parameter, return
+or union type, or a changed property type, passes. Reviewers still check
+those.
+
+```
+@osdlc/lib (packages/ts/lib) has breaking changes against 0.4.2 on npm:
+  - @osdlc/lib: Options.retries is now required
+  - @osdlc/lib/plugin: definePlugin is removed
+Add a changeset that gives @osdlc/lib a minor bump, with a `**Breaking:**` line that says what changed and what replaces it.
+```
 
 ## Settings
 
@@ -113,7 +154,14 @@ optional; the defaults are osdlc's rules (`OSDLC`).
 ## From code
 
 ```ts
-import { checkTsPackages, loadConfig, pick, readWorkspace, shapeTs } from '@osdlc/package-checks'
+import {
+  apiBreaks,
+  checkTsPackages,
+  loadConfig,
+  pick,
+  readWorkspace,
+  shapeTs,
+} from '@osdlc/package-checks'
 
 const root = process.cwd()
 const settings = loadConfig(root)
@@ -121,6 +169,9 @@ process.exitCode = checkTsPackages(root, [], settings)
 
 // The checks are functions over data.
 shapeTs.readmeProblems('@acme/lib', '# @acme/lib\n')
+
+// The breaking changes between two built packages, one line each.
+apiBreaks('/tmp/lib-0.4.2/package', 'packages/ts/lib')
 
 // The packages a change touches, and their dependents.
 pick({ event: 'pull_request', files: ['packages/ts/lib/a.ts'], manifests: readWorkspace(root, settings), settings })

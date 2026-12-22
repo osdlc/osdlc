@@ -1,11 +1,15 @@
 /**
  * The README's examples, run through the package name: the settings, the
- * shape checks as data, and the affected pick.
+ * shape checks as data, the API comparison, and the affected pick.
  */
+
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import { expect, test } from 'vitest'
 
-import { OSDLC, pick, readConfig, shapeRs, shapeTs } from '@osdlc/package-checks'
+import { apiBreaks, OSDLC, pick, readConfig, shapeRs, shapeTs } from '@osdlc/package-checks'
 
 test('settings override osdlc rules', () => {
   const settings = readConfig({
@@ -34,4 +38,28 @@ test('a pull request picks the packages it changed and their dependents', () => 
     'packages/ts/app',
     'packages/ts/lib',
   ])
+})
+
+test('the breaking changes between two built packages', () => {
+  const root = mkdtempSync(join(tmpdir(), 'package-checks-readme-'))
+  const lib = (dir: string, dts: string) => {
+    mkdirSync(join(root, dir, 'dist'), { recursive: true })
+    writeFileSync(
+      join(root, dir, 'package.json'),
+      JSON.stringify({
+        name: '@acme/lib',
+        type: 'module',
+        exports: { '.': { types: './dist/index.d.ts', default: './dist/index.js' } },
+      }),
+    )
+    writeFileSync(join(root, dir, 'dist', 'index.d.ts'), dts)
+    return join(root, dir)
+  }
+  try {
+    const released = lib('released', 'export interface Options { retries?: number }\n')
+    const built = lib('built', 'export interface Options { retries: number }\n')
+    expect(apiBreaks(released, built)).toEqual(['@acme/lib: Options.retries is now required'])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

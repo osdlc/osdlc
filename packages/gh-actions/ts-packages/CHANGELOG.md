@@ -15,5 +15,9 @@
 - The `verify` leg on `main-node` and the first OS runs a package's
   `coverage` script in place of `test`, so the log shows its coverage
   summary. A package without `coverage` runs `test` there. No threshold.
+- On a pull request, the same leg runs `package-checks ts-api` on the picked
+  packages: a package on npm whose public API breaks fails unless a
+  changeset gives it the breaking bump and has a `**Breaking:**` line. It
+  needs @osdlc/package-checks 0.6.0 or later; `ts-api: false` turns it off.
 - `test.sh` checks the release workflow's "not on npm yet" step, and
   `ts-packages-test.yml` runs it on pull requests that touch it.

@@ -1,0 +1,602 @@
+/**
+ * Checks that a pull request that breaks the public API of a TypeScript
+ * package on npm also has a changeset that says so.
+ *
+ *   package-checks ts-api [<package dir> ...]
+ *
+ * For each package named, or every package in `tsDir` when none is:
+ *
+ * - A private package, and one with no release on npm (none, or only a
+ *   pre-release such as the `0.0.1-stage` placeholder), is skipped.
+ * - The baseline is the highest release on npm. A breaking change needs a
+ *   major bump from 1.0, and a minor bump before it.
+ * - The package passes without a check when its package.json version is
+ *   already that bump over the baseline (0.11.0 over 0.10.3, as in the
+ *   Version Packages pull request), or when a changeset in `.changeset/`
+ *   gives it that bump and has a `**Breaking:**` line.
+ * - Otherwise the baseline's tarball is downloaded and the type declarations
+ *   of each entry point are compared with the built package's, so build
+ *   first. A breaking change fails the run, and the message lists each one.
+ *
+ * A breaking change here is one of: an entry point or an export removed, an
+ * export that is no longer a value or no longer a type, a property, method or
+ * enum member removed, an optional property made required, a function or
+ * method that needs more arguments or takes fewer, and a new required
+ * property on an interface or type alias that a function, constructor or
+ * method takes as a parameter. It does not compare the types themselves, so
+ * a narrowed parameter, return or union type passes. Reviewers still check.
+ *
+ * Prints a table of every package (also to GITHUB_STEP_SUMMARY when set).
+ */
+import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, relative } from 'node:path'
+
+import semver from 'semver'
+import ts from 'typescript'
+
+import { packageDirs } from './check-ts.ts'
+import { OSDLC, type PackageChecksConfig } from './config.ts'
+import { capture, RunFailed } from './run.ts'
+import { entryPoints, type ProbedPackage } from './shape-ts.ts'
+
+const OPTIONS: ts.CompilerOptions = {
+  module: ts.ModuleKind.NodeNext,
+  moduleResolution: ts.ModuleResolutionKind.NodeNext,
+  target: ts.ScriptTarget.ES2022,
+  strict: true,
+  skipLibCheck: true,
+  noEmit: true,
+  types: [],
+}
+
+const DECLARATION = /\.d\.[mc]?ts$/
+const DECLARATION_PATH = /\.d\.[mc]?ts\b/
+
+/**
+ * The declaration file each entry point of the package in `dir` resolves to,
+ * keyed by its specifier (`@acme/lib`, `@acme/lib/plugin`). An entry point
+ * without types, such as a stylesheet, is left out.
+ */
+export function typeEntries(dir: string): Map<string, string> {
+  const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as ProbedPackage & {
+    types?: string
+    typings?: string
+  }
+  const entries = new Map<string, string>()
+  if (pkg.exports === undefined) {
+    const types = pkg.types ?? pkg.typings ?? pkg.main?.replace(/\.[mc]?js$/, '.d.ts')
+    if (types !== undefined && DECLARATION.test(types) && existsSync(join(dir, types)))
+      entries.set(pkg.name, join(dir, types))
+    return entries
+  }
+  // A file inside the package resolves the package's own name through its
+  // `exports`, with the conditions an ESM consumer uses.
+  const from = join(dir, '__entry__.mts')
+  for (const spec of entryPoints(pkg)) {
+    const file = ts.resolveModuleName(spec, from, OPTIONS, ts.sys).resolvedModule?.resolvedFileName
+    if (file !== undefined && DECLARATION.test(file)) entries.set(spec, file)
+  }
+  return entries
+}
+
+/** One side of the comparison: a program over a package's entry points. */
+interface Api {
+  checker: ts.TypeChecker
+  entries: Map<string, ts.Symbol>
+}
+
+/**
+ * Loads the package in `dir`. With `depsFrom`, an import its declarations
+ * cannot resolve from `dir` resolves from `depsFrom` instead, so a baseline
+ * unpacked in a temporary folder finds its dependencies in the workspace.
+ */
+function loadApi(dir: string, depsFrom?: string): Api {
+  const files = typeEntries(dir)
+  const host = ts.createCompilerHost(OPTIONS, true)
+  if (depsFrom !== undefined) {
+    const fallback = join(depsFrom, '__entry__.mts')
+    host.resolveModuleNameLiterals = (literals, containingFile, redirected, options, file) =>
+      literals.map((literal) => {
+        const mode = ts.getModeForUsageLocation(file, literal, options)
+        const here = ts.resolveModuleName(
+          literal.text,
+          containingFile,
+          options,
+          host,
+          undefined,
+          redirected,
+          mode,
+        )
+        if (here.resolvedModule !== undefined || literal.text.startsWith('.')) return here
+        return ts.resolveModuleName(
+          literal.text,
+          fallback,
+          options,
+          host,
+          undefined,
+          redirected,
+          mode,
+        )
+      })
+  }
+  const program = ts.createProgram([...files.values()], OPTIONS, host)
+  const checker = program.getTypeChecker()
+  const entries = new Map<string, ts.Symbol>()
+  for (const [spec, file] of files) {
+    const source = program.getSourceFile(file)
+    const symbol = source && checker.getSymbolAtLocation(source)
+    if (symbol !== undefined) entries.set(spec, symbol)
+  }
+  return { checker, entries }
+}
+
+const resolve = (checker: ts.TypeChecker, s: ts.Symbol): ts.Symbol =>
+  s.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(s) : s
+
+const isPrivate = (d: ts.Declaration): boolean =>
+  (ts.getCombinedModifierFlags(d) & ts.ModifierFlags.Private) !== 0
+
+/** A member a consumer cannot reach: private, `#private`, or keyed by a symbol. */
+function hidden(s: ts.Symbol): boolean {
+  if (s.name.startsWith('#') || s.name.startsWith('__@')) return true
+  return (s.declarations ?? []).some(isPrivate)
+}
+
+/** How many arguments a signature takes: at least `min`, at most `max`. */
+interface Arity {
+  min: number
+  max: number
+}
+
+function arity(checker: ts.TypeChecker, sig: ts.Signature): Arity {
+  const params = sig.getParameters()
+  let min = params.length
+  let max = params.length
+  params.forEach((p, i) => {
+    const d = p.valueDeclaration
+    if (d === undefined || !ts.isParameter(d)) return
+    if (d.dotDotDotToken !== undefined) max = Infinity
+    if (i < min && (d.dotDotDotToken !== undefined || checker.isOptionalParameter(d))) min = i
+  })
+  return { min, max }
+}
+
+const args = (n: number): string => (n === 1 ? '1 argument' : `${n} arguments`)
+
+/**
+ * The types an exported function, constructor or method takes as a
+ * parameter, and the types of their properties in turn. A caller builds
+ * these, so a new required property breaks it. A callback's parameters are
+ * the library's output, so they are not followed.
+ */
+function inputTypes(checker: ts.TypeChecker, modules: Iterable<ts.Symbol>): Set<ts.Symbol> {
+  const inputs = new Set<ts.Symbol>()
+  const queue: ts.Symbol[] = []
+  const visit = (node: ts.Node): void => {
+    if (ts.isFunctionTypeNode(node) || ts.isMethodSignature(node)) return
+    if (ts.isTypeReferenceNode(node)) {
+      const s = checker.getSymbolAtLocation(node.typeName)
+      if (s !== undefined) {
+        const target = resolve(checker, s)
+        if (!inputs.has(target)) {
+          inputs.add(target)
+          queue.push(target)
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  const params = (decl: ts.SignatureDeclaration): void => {
+    for (const p of decl.parameters) if (p.type !== undefined) visit(p.type)
+  }
+  const seen = new Set<ts.Symbol>()
+  const walk = (module: ts.Symbol): void => {
+    if (seen.has(module)) return
+    seen.add(module)
+    for (const e of checker.getExportsOfModule(module)) {
+      const s = resolve(checker, e)
+      if (s.flags & ts.SymbolFlags.Module) walk(s)
+      for (const d of s.declarations ?? []) {
+        if (ts.isFunctionDeclaration(d)) params(d)
+        else if (ts.isClassDeclaration(d)) {
+          for (const m of d.members)
+            if ((ts.isConstructorDeclaration(m) || ts.isMethodDeclaration(m)) && !isPrivate(m))
+              params(m)
+        } else if (
+          ts.isVariableDeclaration(d) &&
+          d.type !== undefined &&
+          ts.isFunctionTypeNode(d.type)
+        )
+          params(d.type)
+      }
+    }
+  }
+  for (const m of modules) walk(m)
+  for (let s = queue.pop(); s !== undefined; s = queue.pop()) {
+    for (const d of s.declarations ?? []) {
+      if (ts.isTypeAliasDeclaration(d)) visit(d.type)
+      else if (ts.isInterfaceDeclaration(d)) {
+        for (const m of d.members)
+          if (ts.isPropertySignature(m) && m.type !== undefined) visit(m.type)
+      }
+    }
+  }
+  return inputs
+}
+
+/** Compares two loaded APIs and collects the breaking changes. */
+class Comparison {
+  readonly problems: string[] = []
+  private readonly seen = new Set<ts.Symbol>()
+  private readonly inputs: Set<ts.Symbol>
+  private entry = ''
+
+  constructor(
+    private readonly old: Api,
+    private readonly now: Api,
+  ) {
+    this.inputs = inputTypes(old.checker, old.entries.values())
+  }
+
+  run(): string[] {
+    for (const [spec, o] of this.old.entries) {
+      const n = this.now.entries.get(spec)
+      this.entry = spec
+      if (n === undefined) this.problems.push(`${spec}: the entry point is removed`)
+      else this.module('', o, n)
+    }
+    return this.problems
+  }
+
+  private report(path: string, what: string): void {
+    this.problems.push(`${this.entry}: ${path} ${what}`)
+  }
+
+  private module(where: string, o: ts.Symbol, n: ts.Symbol): void {
+    const now = new Map(this.now.checker.getExportsOfModule(n).map((s) => [s.name, s]))
+    for (const e of this.old.checker.getExportsOfModule(o)) {
+      const path = where === '' ? e.name : `${where}.${e.name}`
+      const m = now.get(e.name)
+      if (m === undefined) this.report(path, 'is removed')
+      else this.symbol(path, resolve(this.old.checker, e), resolve(this.now.checker, m))
+    }
+  }
+
+  private symbol(path: string, o: ts.Symbol, n: ts.Symbol): void {
+    // An import one side cannot resolve has no declarations: nothing to compare.
+    if (!o.declarations?.length || !n.declarations?.length || this.seen.has(o)) return
+    this.seen.add(o)
+    const F = ts.SymbolFlags
+    if (o.flags & F.Value && !(n.flags & F.Value)) this.report(path, 'is no longer a value')
+    if (o.flags & F.Type && !(n.flags & F.Type)) this.report(path, 'is no longer a type')
+    if (o.flags & F.Module && n.flags & F.Module) this.module(path, o, n)
+    if (o.flags & F.Enum && n.flags & F.Enum) {
+      for (const k of o.exports?.keys() ?? []) {
+        if (!n.exports?.has(k))
+          this.report(`${path}.${ts.unescapeLeadingUnderscores(k)}`, 'is removed')
+      }
+      return
+    }
+    if (
+      o.flags & (F.Function | F.Variable | F.Class) &&
+      n.flags & (F.Function | F.Variable | F.Class)
+    )
+      this.value(path, o, n)
+    if (
+      o.flags & (F.Interface | F.Class | F.TypeAlias) &&
+      n.flags & (F.Interface | F.Class | F.TypeAlias)
+    )
+      this.type(path, o, n)
+  }
+
+  /** A function, variable or class constructor: how it is called, and its properties. */
+  private value(path: string, o: ts.Symbol, n: ts.Symbol): void {
+    const ot = this.old.checker.getTypeOfSymbol(o)
+    const nt = this.now.checker.getTypeOfSymbol(n)
+    this.signatures(path, ot.getCallSignatures(), nt.getCallSignatures())
+    this.signatures(`new ${path}`, ot.getConstructSignatures(), nt.getConstructSignatures())
+    this.members(path, ot, nt, false)
+  }
+
+  /** An interface, class instance or type alias of an object type. */
+  private type(path: string, o: ts.Symbol, n: ts.Symbol): void {
+    const ot = this.old.checker.getDeclaredTypeOfSymbol(o)
+    const nt = this.now.checker.getDeclaredTypeOfSymbol(n)
+    const objectish = (t: ts.Type) =>
+      (t.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection)) !== 0
+    if (!objectish(ot) || !objectish(nt)) return
+    this.signatures(path, ot.getCallSignatures(), nt.getCallSignatures())
+    const input =
+      this.inputs.has(o) && (o.flags & (ts.SymbolFlags.Interface | ts.SymbolFlags.TypeAlias)) !== 0
+    this.members(path, ot, nt, true, input)
+  }
+
+  private members(path: string, ot: ts.Type, nt: ts.Type, isType: boolean, input = false): void {
+    const optional = (s: ts.Symbol) => (s.flags & ts.SymbolFlags.Optional) !== 0
+    for (const p of this.old.checker.getPropertiesOfType(ot)) {
+      if (hidden(p) || p.name === 'prototype') continue
+      const at = `${path}.${p.name}`
+      const q = this.now.checker.getPropertyOfType(nt, p.name)
+      if (q === undefined) {
+        this.report(at, 'is removed')
+        continue
+      }
+      if (isType && optional(p) && !optional(q)) this.report(at, 'is now required')
+      this.signatures(
+        at,
+        this.old.checker.getTypeOfSymbol(p).getCallSignatures(),
+        this.now.checker.getTypeOfSymbol(q).getCallSignatures(),
+      )
+    }
+    if (!input) return
+    for (const q of this.now.checker.getPropertiesOfType(nt)) {
+      if (hidden(q) || optional(q) || this.old.checker.getPropertyOfType(ot, q.name) !== undefined)
+        continue
+      this.report(`${path}.${q.name}`, 'is new and required')
+    }
+  }
+
+  /** Every way the old signatures could be called must still be accepted. */
+  private signatures(path: string, os: readonly ts.Signature[], ns: readonly ts.Signature[]): void {
+    if (os.length === 0) return
+    if (ns.length === 0) {
+      this.report(
+        path,
+        path.startsWith('new ') ? 'can no longer be constructed' : 'can no longer be called',
+      )
+      return
+    }
+    const now = ns.map((s) => arity(this.now.checker, s))
+    for (const s of os) {
+      const was = arity(this.old.checker, s)
+      if (now.some((a) => a.min <= was.min && a.max >= was.max)) continue
+      const first = now[0]!
+      if (first.min > was.min) this.report(`${path}()`, `needs ${args(first.min)}, was ${was.min}`)
+      else
+        this.report(
+          `${path}()`,
+          `takes at most ${args(first.max)}, was ${was.max === Infinity ? 'any number' : was.max}`,
+        )
+    }
+  }
+}
+
+/**
+ * The breaking changes from the package in `oldDir` to the one in `newDir`,
+ * one line each, or none. Both folders hold a package.json and the built
+ * declarations its `exports` name. The old side's imports that it cannot
+ * resolve resolve from `newDir`, which is where its dependencies are installed.
+ */
+export function apiBreaks(oldDir: string, newDir: string): string[] {
+  return new Comparison(loadApi(oldDir, newDir), loadApi(newDir)).run()
+}
+
+/** A changeset bump. */
+export type Bump = 'none' | 'patch' | 'minor' | 'major'
+
+const RANK: Record<Bump, number> = { none: 0, patch: 1, minor: 2, major: 3 }
+
+/** One file in `.changeset/`: the bump it gives each package, and its summary. */
+export interface Changeset {
+  file: string
+  releases: Record<string, Bump>
+  summary: string
+}
+
+/** A changeset's front matter and summary, or null when it has none. */
+export function parseChangeset(file: string, text: string): Changeset | null {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text)
+  if (m === null) return null
+  const releases: Record<string, Bump> = {}
+  for (const line of m[1]!.split(/\r?\n/)) {
+    const r = /^\s*(["']?)([^"':\s]+)\1\s*:\s*(none|patch|minor|major)\s*$/.exec(line)
+    if (r !== null) releases[r[2]!] = r[3] as Bump
+  }
+  return { file, releases, summary: m[2]!.trim() }
+}
+
+/** The pending changesets in `<root>/.changeset/`. */
+export function readChangesets(root: string): Changeset[] {
+  const dir = join(root, '.changeset')
+  if (!existsSync(dir)) return []
+  return readdirSync(dir)
+    .filter((f) => f.endsWith('.md') && f !== 'README.md')
+    .sort()
+    .map((f) => parseChangeset(f, readFileSync(join(dir, f), 'utf8')))
+    .filter((c): c is Changeset => c !== null)
+}
+
+/** A summary line that starts with `**Breaking:**`, as a paragraph or a list item. */
+const BREAKING = /^\s*(?:[-*]\s+)?\*\*Breaking:\*\*/m
+
+/** The bump a breaking change to a package at `baseline` needs: major from 1.0, minor before. */
+export const breakingBump = (baseline: string): 'major' | 'minor' =>
+  semver.major(baseline) >= 1 ? 'major' : 'minor'
+
+/** The first version a breaking change to `baseline` may take. */
+export function breakingVersion(baseline: string): string {
+  const v = semver.parse(baseline)!
+  return v.major >= 1 ? `${v.major + 1}.0.0` : `0.${v.minor + 1}.0`
+}
+
+/** The highest release in `versions`, without pre-releases, or null. */
+export function latestRelease(versions: string[]): string | null {
+  const released = versions.filter((v) => semver.valid(v) !== null && semver.prerelease(v) === null)
+  return released.length === 0 ? null : semver.rsort(released)[0]!
+}
+
+/**
+ * Whether package `name`, at `version`, already declares a breaking change
+ * over `baseline`: by its version, or by a changeset with the breaking bump
+ * and a `**Breaking:**` line.
+ */
+export function declaresBreak(
+  name: string,
+  version: string | undefined,
+  baseline: string,
+  changesets: Changeset[],
+): 'version' | 'changeset' | null {
+  const local = semver.coerce(version ?? '')
+  if (local !== null && semver.gte(local, breakingVersion(baseline))) return 'version'
+  const need = RANK[breakingBump(baseline)]
+  const found = changesets.some((c) => {
+    const bump = c.releases[name]
+    return bump !== undefined && RANK[bump] >= need && BREAKING.test(c.summary)
+  })
+  return found ? 'changeset' : null
+}
+
+/** Where the published versions come from: npm, or a fake in tests. */
+export interface Registry {
+  /** The versions of `name` on the registry, or null when it is not there. */
+  versions(name: string): string[] | null
+  /** Downloads and unpacks `name@version` in `dest`, and returns its package folder. */
+  unpack(name: string, version: string, dest: string): string
+}
+
+/** The npm registry, through `npm view` and `npm pack`, run in `cwd`. */
+export function npmRegistry(cwd: string): Registry {
+  return {
+    versions(name) {
+      let out: string
+      try {
+        out = capture('npm', ['view', name, 'versions', '--json'], cwd)
+      } catch (e) {
+        if (e instanceof RunFailed && /\bE404\b/.test(e.message)) return null
+        throw e
+      }
+      const v = JSON.parse(out) as string | string[]
+      return Array.isArray(v) ? v : [v]
+    },
+    unpack(name, version, dest) {
+      // `dest` is a new, empty folder, so the one tarball in it is this one.
+      // npm's --json output changed shape between versions, so it is not read.
+      capture(
+        'npm',
+        ['pack', `${name}@${version}`, '--loglevel', 'error', '--pack-destination', dest],
+        cwd,
+      )
+      const tarball = readdirSync(dest).find((f) => f.endsWith('.tgz'))
+      if (tarball === undefined) throw new Error(`npm pack ${name}@${version} wrote no tarball`)
+      capture('tar', ['-xzf', join(dest, tarball), '-C', dest], dest)
+      return join(dest, 'package')
+    },
+  }
+}
+
+/** One package's line in the report. */
+export interface TsApiRow {
+  name: string
+  version: string
+  baseline: string
+  result: string
+}
+
+/** What {@link tsApiCheck} found: a row per package, and the problems that fail the run. */
+export interface TsApiReport {
+  rows: TsApiRow[]
+  problems: string[]
+}
+
+/**
+ * Checks the packages in `dirs` (every package in `tsDir` when empty) under
+ * `root` against their latest release on `registry`, and returns the report.
+ */
+export function tsApiCheck(
+  root: string,
+  dirs: string[],
+  {
+    registry = npmRegistry(root),
+    settings = OSDLC,
+  }: { registry?: Registry; settings?: Pick<PackageChecksConfig, 'tsDir'> } = {},
+): TsApiReport {
+  const changesets = readChangesets(root)
+  const rows: TsApiRow[] = []
+  const problems: string[] = []
+  for (const dir of packageDirs(root, dirs, settings).picked) {
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {
+      name: string
+      version?: string
+      private?: boolean
+      exports?: unknown
+      types?: string
+    }
+    const version = pkg.version ?? '-'
+    const row = (baseline: string, result: string) =>
+      rows.push({ name: pkg.name, version, baseline, result })
+    if (pkg.private === true) {
+      row('-', 'skipped: private')
+      continue
+    }
+    const baseline = latestRelease(registry.versions(pkg.name) ?? [])
+    if (baseline === null) {
+      row('-', 'skipped: not on npm')
+      continue
+    }
+    const declared = declaresBreak(pkg.name, pkg.version, baseline, changesets)
+    if (declared !== null) {
+      row(baseline, `pass: the ${declared} is already breaking`)
+      continue
+    }
+    if (typeEntries(dir).size === 0) {
+      // A package that names declaration files but has none is not built.
+      if (DECLARATION_PATH.test(JSON.stringify([pkg.exports, pkg.types]))) {
+        row(baseline, 'error: not built')
+        problems.push(`${pkg.name} has no built type declarations; run its build first.`)
+      } else row(baseline, 'skipped: no type declarations')
+      continue
+    }
+    const tmp = mkdtempSync(join(tmpdir(), 'package-checks-ts-api-'))
+    let breaks: string[]
+    try {
+      breaks = apiBreaks(registry.unpack(pkg.name, baseline, tmp), dir)
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
+    if (breaks.length === 0) {
+      row(baseline, 'pass: no breaking change found')
+      continue
+    }
+    const bump = breakingBump(baseline)
+    row(baseline, `fail: breaking, needs a ${bump} changeset`)
+    problems.push(
+      `${pkg.name} (${relative(root, dir)}) has breaking changes against ${baseline} on npm:\n` +
+        breaks.map((b) => `  - ${b}\n`).join('') +
+        `Add a changeset that gives ${pkg.name} a ${bump} bump, with a \`**Breaking:**\` line ` +
+        `that says what changed and what replaces it.`,
+    )
+  }
+  return { rows, problems }
+}
+
+/** The report as a markdown table. */
+export function tsApiTable(rows: TsApiRow[]): string {
+  return [
+    '| package | version | baseline | result |',
+    '|---|---|---|---|',
+    ...rows.map((r) => `| ${r.name} | ${r.version} | ${r.baseline} | ${r.result} |`),
+  ].join('\n')
+}
+
+/**
+ * Prints the report, appends it to `$GITHUB_STEP_SUMMARY` when set, writes
+ * each problem to stderr (its first line as a GitHub error annotation), and
+ * returns the exit code.
+ */
+export function printTsApiReport({ rows, problems }: TsApiReport): number {
+  const table = tsApiTable(rows)
+  process.stdout.write(`${table}\n`)
+  const summary = process.env['GITHUB_STEP_SUMMARY']
+  if (summary) {
+    appendFileSync(
+      summary,
+      `## Breaking changes to TypeScript packages\n\n${table}\n${problems.map((p) => `\n${p}\n`).join('')}`,
+    )
+  }
+  for (const p of problems) {
+    const [first, ...rest] = p.split('\n')
+    process.stderr.write(`::error::${first}\n${rest.join('\n')}\n`)
+  }
+  return problems.length > 0 ? 1 : 0
+}

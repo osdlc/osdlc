@@ -20,7 +20,9 @@
 # coverage summary. The `main-node` legs also pack the picked
 # packages and run publint and attw over them (`package-checks ts`), and the
 # `main-node` leg on the first OS regenerates the TypeScript-referenced
-# conformance suites and fails if one changes. The `verify` jobs always run
+# conformance suites and fails if one changes. On a pull request that leg
+# also fails a package on npm whose public API breaks without a breaking
+# changeset (`package-checks ts-api`), unless `ts-api` is false. The `verify` jobs always run
 # and report, so a ruleset can require them; only their steps narrow.
 #
 # Every action is pinned to a commit SHA; the comment names its release.
@@ -58,6 +60,13 @@ on:
         description: Shell run in `changes` after the install, for checks of the repository itself.
         type: string
         default: ''
+      ts-api:
+        description: >-
+          On a pull request, fail a picked package on npm whose public API
+          breaks without a breaking changeset (`package-checks ts-api`, in
+          @osdlc/package-checks 0.6.0 or later).
+        type: boolean
+        default: true
     outputs:
       packages:
         description: JSON array of the picked package folders.
@@ -198,7 +207,7 @@ jobs:
         run: pnpm $BUILD --if-present run build
 
       # The Build step above builds only the picked packages, so the tooling
-      # is built here, for the two steps that use it.
+      # is built here, for the steps that use it.
       - name: Build the tooling
         if: inputs.tooling-build != '' && env.MAIN == 'true' && (env.PICKED == 'true' || (inputs.conformance && env.FIRST == 'true'))
         run: eval "$TOOLING_BUILD"
@@ -271,3 +280,12 @@ jobs:
       - name: Pack, publint, attw
         if: env.PICKED == 'true' && env.MAIN == 'true'
         run: pnpm exec package-checks ts $DIRS
+
+      # A pull request that breaks the API of a package on npm needs a
+      # changeset with the breaking bump and a `**Breaking:**` line. The check
+      # compares the built declarations with the latest release's, which read
+      # the same on every runner, so one leg runs it. It reads the changesets
+      # in the checkout, so it needs no history.
+      - name: Breaking API changes have a breaking changeset
+        if: inputs.ts-api && github.event_name == 'pull_request' && env.PICKED == 'true' && env.MAIN == 'true' && env.FIRST == 'true'
+        run: pnpm exec package-checks ts-api $DIRS
