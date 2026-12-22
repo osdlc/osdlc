@@ -2086,6 +2086,17 @@ describe('a clean detached worktree (#1307)', () => {
       expect(row?.why).toBe('directory gone, but only its HEAD reflog holds 1 commit it moved off')
       expect(row?.risks).toEqual(['abandon-unmerged'])
     })
+
+    test('nor over them when its HEAD is on no ref either, and both are named', () => {
+      const { root, wt, left } = movedOff()
+      const at = realpathSync(wt)
+      const head = commitFile(wt, 'head.txt', 'h\n', 'another experiment')
+      rmSync(wt, { recursive: true, force: true })
+      const row = rowsOf(remoteSweep(root).rows, 'worktree').get(at)
+      expect(row?.verdict).toBe('review')
+      expect(row?.notes.join('\n')).toContain(`git branch <name> ${head}`)
+      expect(row?.notes.join('\n')).toContain(`${left.slice(0, 12)} experiment`)
+    })
   })
 
   describe('whose own commits landed as other commits', () => {

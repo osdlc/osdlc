@@ -2005,6 +2005,36 @@ describe('candidatesOf and removeCandidate', () => {
       expect(existsSync(join(snap, 'late.txt'))).toBe(true)
     })
 
+    test('head-moved: a detached HEAD that left the judged commit and came back', () => {
+      const fx = buildFixture()
+      const snap = snapshot(fx)
+      const c = candidate(fx, wt(snap))
+      const judged = sh(snap, ['rev-parse', 'HEAD'])
+      const late = commitFile(snap, 'late.txt', 'late\n', 'late work')
+      sh(snap, ['checkout', '-q', '--detach', judged])
+      const out = removeCandidate(c, { cwd: fx.root, probe: idle })
+      expect(out).toMatchObject({
+        ok: false,
+        error: `refused: HEAD of ${snap} left ${late} since, which only its reflog holds`,
+        reason: { code: 'head-moved', path: snap, expected: judged, head: judged },
+      })
+      expect(existsSync(snap)).toBe(true)
+    })
+
+    test('head-moved: a worktree on a branch whose HEAD was detached since', () => {
+      const fx = buildFixture()
+      const c = candidate(fx, wt(fx.worktree))
+      const judged = sh(fx.worktree, ['rev-parse', 'HEAD'])
+      sh(fx.worktree, ['checkout', '-q', '--detach'])
+      const head = commitFile(fx.worktree, 'late.txt', 'late\n', 'late work')
+      const out = removeCandidate(c, { cwd: fx.root, probe: idle })
+      expect(out).toMatchObject({
+        ok: false,
+        reason: { code: 'head-moved', path: fx.worktree, expected: judged, head },
+      })
+      expect(existsSync(join(fx.worktree, 'late.txt'))).toBe(true)
+    })
+
     test('operation-in-progress names what was begun since', () => {
       const fx = buildFixture()
       const snap = snapshot(fx)

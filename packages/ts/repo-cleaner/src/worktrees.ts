@@ -626,6 +626,7 @@ function classifyWorktree(opts: {
         sha === null
           ? `To keep them, find the commit first: ${gitDir === null ? '' : `it may be the second id on the last line of \`${join(gitDir, 'logs', 'HEAD')}\`, and `}\`${shellJoin(['git', '-C', repo.root, 'fsck', '--lost-found'])}\` may list it as a dangling commit. Then make a branch at it (\`git branch <name> <commit>\`), or allow abandon-unmerged to prune it anyway.`
           : `Make a branch at it (\`git branch <name> ${sha}\`), or allow abandon-unmerged to prune it anyway.`,
+        ...(only?.notes ?? []),
       ],
     })
   }
@@ -640,6 +641,7 @@ function classifyWorktree(opts: {
       notes: [
         `Worktree ${path} is gone, but its git dir keeps ${submoduleWorkText}; pruning it deletes them.`,
         'Push the work from that git dir, or allow abandon-unmerged to prune it anyway.',
+        ...(only?.notes ?? []),
       ],
     })
   }
@@ -941,13 +943,17 @@ function headMovedAt(gitDir: string | null): Date | null {
 
 /**
  * The commits the detached HEAD of `gitDir` has been at that only its reflog
- * holds, with the ones under them, as `<sha> <subject>`; null when that cannot
+ * holds, with the ones under them; null when that cannot
  * be told. `head` itself is left out, with its history: the row's own rules
  * say whether that is safe to lose.
  *
- * @param git The client at the repository's root.
+ * @param git A client in the repository.
  */
-function reflogOnlyCommits(git: Git, gitDir: string, head: string | null): string[] | null {
+export function reflogOnlyCommits(
+  git: Git,
+  gitDir: string,
+  head: string | null,
+): { sha: string; subject: string }[] | null {
   const log = headLog(gitDir)
   if (log === null) return null
   const shas = new Set<string>()
@@ -970,6 +976,10 @@ function reflogOnlyCommits(git: Git, gitDir: string, head: string | null): strin
       )
       .stdout.split('\n')
       .filter((line) => line !== '')
+      .map((line) => {
+        const [sha, ...subject] = line.split(' ')
+        return { sha: sha!, subject: subject.join(' ') }
+      })
   } catch {
     return null
   }
@@ -1023,11 +1033,11 @@ function readGitDirOnly(
           : 'Its HEAD reflog could not be read, or names a commit that is gone, so commits only it holds cannot be ruled out; `git reflog` there lists them.',
       )
     } else if (commits.length > 0) {
-      evidence.reflogOnlyCommits = commits.map((line) => line.split(' ', 1)[0]!)
+      evidence.reflogOnlyCommits = commits.map((c) => c.sha)
       why.push(
         `only its HEAD reflog holds ${plural(commits.length, 'commit', 'commits')} it moved off`,
       )
-      const named = commits.map((line) => line.replace(/^(\S{12})\S*/, '$1'))
+      const named = commits.map((c) => `${c.sha.slice(0, 12)} ${c.subject}`.trim())
       notes.push(
         `Its HEAD moved off commits that no branch, tag or remote branch holds, and removing it deletes the reflog that does: ${listed(named, '; ')}. Make a branch at any to keep (\`git branch <name> <commit>\`), or allow abandon-unmerged to remove it anyway.`,
       )
@@ -1048,7 +1058,10 @@ export function operationsPhrase(operations: readonly string[]): string {
  */
 function ignoredNotes(git: Git): string[] {
   const status = git.try.statusReport({ ignored: true, untrackedFiles: 'normal' })
-  const ignored = status.ok ? status.value.entries.filter((e) => e.kind === 'ignored') : []
+  if (!status.ok) {
+    return ['Its ignored files could not be listed; any it has are deleted with it.']
+  }
+  const ignored = status.value.entries.filter((e) => e.kind === 'ignored')
   if (ignored.length === 0) return []
   return [`Its ignored files are deleted with it: ${listed(ignored.map((e) => codeSpan(e.path)))}.`]
 }

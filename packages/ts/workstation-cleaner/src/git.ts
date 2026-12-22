@@ -305,7 +305,7 @@ export const GIT_LEGEND: Legend = {
   'fail:head-moved': {
     title: 'Its commit changed',
     means:
-      'The worktree is on no branch, and it is now at another commit than the one it was judged at, so removing it could lose new commits. It was not removed.',
+      'The worktree is on no branch, and it was at another commit since it was judged, so removing it could lose new commits. It was not removed.',
     todo: [{ text: 'Make a branch there for commits to keep' }, SWEEP_AGAIN],
   },
   'fail:prune-drops-others': {

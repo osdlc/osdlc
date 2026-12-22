@@ -101,7 +101,12 @@ import {
   type RepoNote,
 } from './types.ts'
 import { errorText } from './util.ts'
-import { operationsPhrase, removeIsForced, worktreeCommands } from './worktrees.ts'
+import {
+  operationsPhrase,
+  reflogOnlyCommits,
+  removeIsForced,
+  worktreeCommands,
+} from './worktrees.ts'
 import { writeJsonAtomic } from './write-json.ts'
 
 interface Shared extends Runners {
@@ -956,8 +961,9 @@ function assertSafeToForce(path: string, git: Git, a: Accepted): void {
 
 /**
  * Refuse a remove that would now lose what the judged row did not show: a git
- * operation begun in the worktree since, or a detached HEAD that moved, whose
- * new commits only the worktree holds.
+ * operation begun in the worktree since, a HEAD that was detached since or
+ * moved while detached, or commits a detached HEAD was at in between. Only the
+ * worktree holds those.
  */
 function assertNotWorkedOn(at: Git, e: WorktreeEvidence): void {
   const { path } = e
@@ -971,15 +977,26 @@ function assertNotWorkedOn(at: Git, e: WorktreeEvidence): void {
       operations: begun,
     })
   }
-  if (!e.detached) return
   const head = at.resolveRef('HEAD')
-  if (head !== e.head) {
-    throw new Refusal(`refused: HEAD of ${path} moved to ${head}, judged at ${e.head}`, {
+  const moved = (how: string): Refusal =>
+    new Refusal(`refused: HEAD of ${path} ${how}`, {
       code: 'head-moved',
       path,
       expected: e.head,
       head,
     })
+  if (!e.detached) {
+    if (at.headRef() !== 'HEAD') return
+    throw moved(`was detached at ${head}, judged on ${e.branch ?? 'a branch'}`)
+  }
+  if (head !== e.head) throw moved(`moved to ${head}, judged at ${e.head}`)
+  // It can have left and come back: what it left behind is in its reflog alone.
+  if (e.reflogOnlyCommits === null) return
+  const only = reflogOnlyCommits(at, gitDir, head)
+  if (only === null) throw moved('has a reflog that can no longer be read')
+  const left = only.filter((c) => e.reflogOnlyCommits?.includes(c.sha) !== true)
+  if (left.length > 0) {
+    throw moved(`left ${left.map((c) => c.sha).join(', ')} since, which only its reflog holds`)
   }
 }
 
@@ -1469,7 +1486,8 @@ export interface RemoveCandidateOptions extends Runners {
  * - `unsafe-force`: a forced remove would now lose what was not allowed; `reasons` says what.
  * - `operation-in-progress`: a rebase, `am`, bisect or the like was begun in the worktree
  *   since it was judged; `operations` names it.
- * - `head-moved`: the detached worktree's HEAD is no longer the commit it was judged at.
+ * - `head-moved`: the detached worktree's HEAD is no longer the commit it was judged at, or
+ *   has been elsewhere since; or the worktree was on a branch and its HEAD is detached now.
  * - `prune-drops-others`: its record goes only by `git worktree prune`, which would also
  *   drop the records of `others`, worktrees of the repository whose folders are missing
  *   or have no `.git` (git calls them prunable).

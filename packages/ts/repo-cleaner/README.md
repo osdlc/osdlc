@@ -870,7 +870,11 @@ whose HEAD was at a commit before that no branch, tag or remote-tracking branch
 holds, after `git checkout --detach origin/main` or an amend, say: only its
 HEAD reflog has that commit, and the reflog goes with the worktree.
 `evidence.reflogOnlyCommits` lists them, a note names a few, and `null` means it
-could not be told, which is held the same way. A dirty one stays `review` with
+could not be told, which is held the same way. Two cases are not looked for: a
+worktree that is on a branch now, whose HEAD reflog may hold commits made while
+it was detached (after a rebase or an amend it nearly always holds some, so
+every used worktree would be held), and a commit that only a `refs/worktree/`
+ref holds. A dirty one stays `review` with
 `discard-changes`; a lock or a running process still blocks it.
 
 A worktree with a rebase, `git am`, bisect, merge, cherry-pick or revert left
@@ -1057,8 +1061,10 @@ reason, so a free-form reason such as `keep, build running` always blocks.
   the process table afresh. If the owner is alive by then, or a process other
   than an idle shell works in the directory, or the table cannot be read, the
   step fails, and the steps that depend on it are skipped. So does a remove
-  when a git operation such as a rebase was begun in the worktree since, or a
-  detached worktree's HEAD is no longer the commit it was judged at. A row dropped at the re-sweep touches nothing;
+  when a git operation such as a rebase was begun in the worktree since, when a
+  detached worktree's HEAD is no longer the commit it was judged at or was at
+  new commits in between, or when a worktree that was on a branch is detached
+  now. A row dropped at the re-sweep touches nothing;
   a step that fails at the unlock leaves the lock in place. `stale_lock` is part
   of a worktree row's fingerprint, so a lock taken after the plan was written
   drops the row too.
