@@ -994,20 +994,26 @@ The result is in `evidence.subjectsLanded`:
 ```
 
 A subject is not content. So when every commit matches, the sweep also looks
-at each path the branch changed. The outcome is `changesPresent`, and it is
-`true` only when every path passes:
+at each path that any of the branch's commits changed, also one that a later
+commit put back. The outcome is `changesPresent`, and it is `true` only when
+every path passes:
 
 - A path that is the same on both, or deleted on both, passes. This is the
   only way for a symlink, a submodule, a file that is not text or is over
   16 MiB, and a file whose lines the branch only reordered.
-- Any other file is compared by line: each line the branch adds must be in the
-  default branch's copy, and each line it removes must be gone from it. Where a
+- Any other file is compared by line: each line a commit adds, and the tip
+  still has, must be in the default branch's copy as often as in the tip's, and
+  each line one removes must be there no more often than in the tip's. Where a
   line sits is not compared, so a conflict resolved by keeping both sides
-  passes.
+  passes. The exception is an added line that is in the file more than once,
+  such as `enabled: true`: a line next to it must be the same, so one that
+  somebody else added to another block does not count for it. Lines without a
+  letter or digit, such as `}`, are only counted.
 - A file whose mode the branch changed, such as a script made executable, must
   have that mode on the default branch.
 - A path that cannot be read or whose name is not UTF-8 does not pass, and
-  neither does a branch whose commits cancel out.
+  neither does a branch whose commits cancel out, or one of more than 50
+  commits.
 
 The files are compared as they are on the default branch now, so a later edit
 there to a line the branch added often makes `changesPresent` `false` for work

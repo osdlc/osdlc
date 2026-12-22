@@ -1321,6 +1321,91 @@ describe('the content behind a full subject match', () => {
     expectHeld(dir)
   })
 
+  /**
+   * `feat` and `main` with the commits `steps` names: each leaves the files
+   * given first on `feat`, and those given second on `main`.
+   */
+  function branchOf(base: Files, steps: Array<[Files, Files]>): string {
+    const dir = fresh('landing-content-steps')
+    let tip = commitTree(dir, base, { parent: 'HEAD', subject: 'Start the project files' })
+    let main = tip
+    for (const [i, [own, landed]] of steps.entries()) {
+      const subject = `Change the project files, part ${i + 1}`
+      tip = commitTree(dir, own, { parent: tip, subject })
+      main = commitTree(dir, { ...landed, 'also-landed.txt': `${i}\n` }, { parent: main, subject })
+    }
+    sh(dir, ['branch', 'feat', tip])
+    sh(dir, ['update-ref', 'refs/heads/main', main])
+    return dir
+  }
+
+  const conf = (retries: number, mode: string, rest = ''): Files => ({
+    conf: `retries = ${retries}\nmode = ${mode}\n`,
+    ...(rest === '' ? {} : { other: rest }),
+  })
+
+  test.each<[string, Files, Array<[Files, Files]>]>([
+    [
+      'a line',
+      conf(1, 'a'),
+      [
+        [conf(5, 'b'), conf(5, 'b')],
+        // Amended after it landed, to put `retries = 1` back.
+        [conf(1, 'b', 'o\n'), conf(5, 'b', 'o\n')],
+      ],
+    ],
+    [
+      'a whole file',
+      conf(1, 'a'),
+      [
+        [conf(5, 'b'), conf(5, 'b')],
+        [conf(1, 'a', 'o\n'), conf(5, 'b', 'o\n')],
+      ],
+    ],
+    [
+      'a mode',
+      { 'run.sh': 'run\n' },
+      [
+        [{ 'run.sh': exec('run\n') }, { 'run.sh': exec('run\n') }],
+        [
+          { 'run.sh': 'run\n', other: 'o\n' },
+          { 'run.sh': exec('run\n'), other: 'o\n' },
+        ],
+      ],
+    ],
+  ])('an amend that puts %s back, and never landed, keeps the branch', (_name, base, steps) => {
+    expectHeld(branchOf(base, steps))
+  })
+
+  test('a line one commit added and the next rewrote counts when both landed', () => {
+    const [a, b] = [{ f: 'one\ntwo\n' }, { f: 'one\nthree\n' }]
+    expectLanded(
+      branchOf({ f: 'one\n' }, [
+        [a, { f: 'main\none\ntwo\n' }],
+        [b, { f: 'main\none\nthree\n' }],
+      ]),
+    )
+  })
+
+  test('a line main has only in another block is not the one the branch added', () => {
+    const blocks = (b: string, c: string): Files => ({
+      conf: `a:\n  enabled: true\nb:\n${b}  size: 1\nc:\n${c}  size: 2\n`,
+    })
+    const on = '  enabled: true\n'
+    expectHeld(fixture(blocks('', ''), blocks(on, ''), blocks('', on)))
+    // In its own block it counts, also beside one main added to another.
+    expectLanded(fixture(blocks('', ''), blocks(on, ''), blocks(on, on)))
+  })
+
+  test('a branch of more commits than are compared is left for a person', () => {
+    const steps = Array.from({ length: 51 }, (_, i): [Files, Files] => [
+      { f: `${i}\n` },
+      { f: `main\n${i}\n` },
+    ])
+    expectLanded(branchOf({ f: 'one\n' }, steps.slice(0, 50)))
+    expectHeld(branchOf({ f: 'one\n' }, steps))
+  })
+
   test('work landed and then reverted keeps the branch for review', () => {
     const dir = fixture({ 'a.txt': 'one\n' }, { 'a.txt': 'two\n' }, { 'a.txt': 'two\n' })
     expectLanded(dir)

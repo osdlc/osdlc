@@ -403,6 +403,7 @@ export function genericSubject(subject: string): boolean {
 
 /** One commit as the subject check reads it. */
 interface SubjectCommit {
+  sha: string
   short: string
   merge: boolean
   /** Author name, email, author date and subject, joined: what two commits must share. */
@@ -425,7 +426,7 @@ function subjectCommits(
     if (parts.length !== 7 || !/^[0-9a-f]{40,64}$/.test(parts[0]!)) {
       throw new Error(`unreadable log line: ${line}`)
     }
-    const [, short, parents, name, email, date, raw] = parts as [
+    const [sha, short, parents, name, email, date, raw] = parts as [
       string,
       string,
       string,
@@ -436,6 +437,7 @@ function subjectCommits(
     ]
     const subject = raw.trim()
     return {
+      sha,
       short,
       merge: parents.trim().split(/\s+/).length > 1,
       key: [name, email, date, subject].join(FIELD),
@@ -481,8 +483,8 @@ function subjectPool(at: Git, root: string, landed: string, base: string): Map<s
  * not a change, as after an amend, so a merge commit, or a subject that
  * is too generic ({@link genericSubject}), never matches, and each landed
  * commit matches at most one commit of the branch. When every commit matches,
- * {@link changesPresent} also reads the content, unless `subjectContent` is
- * false, so an amend that never landed does not pass.
+ * {@link changesPresent} also reads the content each of them changed, unless
+ * `subjectContent` is false, so an amend that never landed does not pass.
  *
  * Null when there is nothing to compare (no commits of its own), a missing
  * merge base, or any error.
@@ -515,7 +517,7 @@ function subjectsLanded(
       unmatched: unmatched.slice(0, UNMATCHED_SHOWN),
     }
     if (unmatched.length === 0 && opts.subjectContent !== false) {
-      out.changesPresent = changesPresent(at, base, tipSha, landed)
+      out.changesPresent = changesPresent(at, [base, ...own.map((c) => c.sha)], landed)
     }
     return out
   } catch {
@@ -543,10 +545,14 @@ const MAX_TEXT_BYTES = 16 * 1024 * 1024
 /** Files compared per read, so a branch that changed thousands does not hold them all in memory. */
 const FILES_PER_READ = 500
 
-/** What a path the branch changed holds on each side; `was` is null for a file the branch adds. */
+/** Commits of one branch whose content is compared; a longer one is left for a person. */
+const COMMITS_COMPARED = 50
+
+/** The text of a path the branch changed. */
 interface ChangedText {
-  was: string | null
-  now: string
+  /** Its blob before the branch, then after each of its commits; null where the path is absent. */
+  own: (string | null)[]
+  /** The landed blob. */
   has: string
 }
 
@@ -577,77 +583,173 @@ function lineCounts(text: string | null | undefined): Map<string, number> | null
   return counts
 }
 
-/** True when the landed text has each line the branch added and none it removed. See {@link changesPresent}. */
-function linesPresent(file: ChangedText, texts: Map<string, string | null>): boolean {
-  const before = file.was === null ? new Map<string, number>() : lineCounts(texts.get(file.was))
-  const after = lineCounts(texts.get(file.now))
-  const there = lineCounts(texts.get(file.has))
-  if (before === null || after === null || there === null) return false
-  let counted = false
-  for (const line of new Set([...before.keys(), ...after.keys()])) {
-    const was = before.get(line) ?? 0
-    const now = after.get(line) ?? 0
-    const has = there.get(line) ?? 0
-    if (now > was && has < now) return false
-    if (now < was && has > now) return false
-    if (now !== was) counted = true
-  }
-  // Lines only moved: the counts cannot show it, and the landed file is not the tip's.
-  return counted
+/** The lines of `text` with a letter or a digit: `}` and blank lines say nothing about where they are. */
+function tellingLines(text: string): string[] {
+  return text.split('\n').filter((line) => /[\p{L}\p{N}]/u.test(line))
+}
+
+/** Each line of `lines` with its neighbours, `''` at either end. */
+function placesOf(lines: readonly string[]): { before: string; line: string; after: string }[] {
+  return lines.map((line, i) => ({ before: lines[i - 1] ?? '', line, after: lines[i + 1] ?? '' }))
+}
+
+/** How often each of `values` occurs. */
+function tally(values: readonly string[]): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1)
+  return counts
 }
 
 /**
- * True when every change from `base` to `tip` is also in `landed`, path by
- * path. A path passes when its entry (mode, type and object) is the same at
- * the tip and landed, or both lack it. Otherwise only a regular file can pass:
- * a mode the branch set must be the landed one, and its text is compared by
- * line. Each line the branch adds occurs in the landed file at least as often
- * as in the tip's, and each line it removes occurs there no more often than
- * in the tip's. Where the line sits is not compared, so a conflict resolved
- * by keeping both sides passes, and a branch line that the landed ref never
- * got does not. A file whose lines the branch only reordered, and one that is
- * not text, pass only when the landed copy is the same as the tip's.
+ * True when each of `repeated`, lines the branch added that occur more than
+ * once, is in the landed text at the place the branch put it. A count cannot
+ * tell the branch's `enabled: true` from one that somebody else added to
+ * another block. A place is known by the lines around it: next to a line that
+ * occurs once on both sides, or, without one, by both neighbours, as often as
+ * in the tip.
+ */
+function inPlace(repeated: ReadonlySet<string>, was: string, now: string, has: string): boolean {
+  if (repeated.size === 0) return true
+  const [before, after, there] = [was, now, has].map(tellingLines) as [string[], string[], string[]]
+  const place = (p: { before: string; line: string; after: string }): string =>
+    [p.before, p.line, p.after].join('\n')
+  const pairs = (lines: readonly string[]): string[] =>
+    ['', ...lines].map((line, i) => `${line}\n${lines[i] ?? ''}`)
+  const [wasPlaces, nowPlaces] = [before, after].map((lines) => tally(placesOf(lines).map(place)))
+  const [nowPairs, hasPairs] = [after, there].map((lines) => tally(pairs(lines)))
+  const [nowLines, hasLines] = [tally(after), tally(there)]
+  for (const p of placesOf(after)) {
+    if (!repeated.has(p.line)) continue
+    // As often there before the branch: one of the file's own.
+    if ((nowPlaces!.get(place(p)) ?? 0) <= (wasPlaces!.get(place(p)) ?? 0)) continue
+    const sides = [
+      { neighbour: p.before, pair: `${p.before}\n${p.line}` },
+      { neighbour: p.after, pair: `${p.line}\n${p.after}` },
+    ]
+    const landed = ({ pair }: { pair: string }): boolean =>
+      (hasPairs!.get(pair) ?? 0) >= (nowPairs!.get(pair) ?? 0)
+    const anchors = sides.filter(
+      ({ neighbour }) => nowLines.get(neighbour) === 1 && hasLines.get(neighbour) === 1,
+    )
+    if (!(anchors.length > 0 ? anchors.some(landed) : sides.every(landed))) return false
+  }
+  return true
+}
+
+/**
+ * True when the landed text has each line that a commit of the branch added,
+ * and none that one removed, as far as the tip still does. See
+ * {@link changesPresent}.
+ */
+function linesPresent(file: ChangedText, texts: Map<string, string | null>): boolean {
+  const own = file.own.map((sha) =>
+    sha === null ? new Map<string, number>() : lineCounts(texts.get(sha)),
+  )
+  const there = lineCounts(texts.get(file.has))
+  if (there === null) return false
+  const added = new Set<string>()
+  const removed = new Set<string>()
+  for (let i = 1; i < own.length; i += 1) {
+    if (file.own[i] === file.own[i - 1]) continue
+    const [was, now] = [own[i - 1], own[i]]
+    if (was == null || now == null) return false
+    let counted = false
+    for (const line of new Set([...was.keys(), ...now.keys()])) {
+      const by = (now.get(line) ?? 0) - (was.get(line) ?? 0)
+      if (by === 0) continue
+      counted = true
+      ;(by > 0 ? added : removed).add(line)
+    }
+    // Lines only moved: the counts cannot show it, and the landed file is not the tip's.
+    if (!counted) return false
+  }
+  const [base, tip] = [own[0]!, own.at(-1)!]
+  const repeated = new Set<string>()
+  for (const line of new Set([...added, ...removed])) {
+    const now = tip.get(line) ?? 0
+    const has = there.get(line) ?? 0
+    if (added.has(line) && has < now) return false
+    if (removed.has(line) && has > now) return false
+    if (now > (base.get(line) ?? 0) && Math.max(now, has) > 1) repeated.add(line)
+  }
+  const [was, now] = [file.own[0], file.own.at(-1)]
+  return inPlace(
+    repeated,
+    was == null ? '' : texts.get(was)!,
+    now == null ? '' : texts.get(now)!,
+    texts.get(file.has)!,
+  )
+}
+
+/**
+ * True when every change the branch made is also in `landed`, path by path.
+ * `trail` is the merge base, then the branch's commits, oldest first: a path
+ * counts when any of them changed it, even if a later one put it back, since
+ * the landed ref may lack that later change.
+ *
+ * A path passes when its entry (mode, type and object) is the same at the tip
+ * and landed, or both lack it. Otherwise only a regular file can pass: a mode
+ * the branch set must be the landed one, and its text is compared by line.
+ * Each line a commit added occurs in the landed file at least as often as in
+ * the tip's, and each line one removed occurs there no more often than in the
+ * tip's. An added line that occurs more than once must also be where the
+ * branch put it ({@link inPlace}). The place of any other line is not
+ * compared, so a conflict resolved by keeping both sides passes, and a branch
+ * line that the landed ref never got does not. A file whose lines a commit
+ * only reordered, and one that is not text, pass only when the landed copy is
+ * the same as the tip's.
  *
  * What cannot be read is never present: it answers false or throws. So does a
- * branch whose commits cancel out, because it has no change to look for.
+ * branch whose commits cancel out, because it has no change to look for, and
+ * one of more than {@link COMMITS_COMPARED} commits.
  */
-function changesPresent(at: Git, base: string, tip: string, landed: string): boolean {
-  const before = treeEntries(at, base)
-  const after = treeEntries(at, tip)
+function changesPresent(at: Git, trail: readonly string[], landed: string): boolean {
+  if (trail.length > COMMITS_COMPARED + 1) return false
+  const trees = trail.map((rev) => treeEntries(at, rev))
+  const [before, after] = [trees[0]!, trees.at(-1)!]
   const there = treeEntries(at, landed)
   // Every path would read as deleted on both sides.
-  if (after.size === 0 || there.size === 0) return false
+  if (trees.some((tree) => tree.size === 0) || there.size === 0) return false
 
   // Both sources: `diff` leaves out a submodule that `.gitmodules` says to
   // ignore, and two names that are not UTF-8 can decode to one key of the maps.
-  const paths = new Set(at.diffNameOnly({ rangeArgs: [base, tip], noRenames: true, ...CALL }))
+  const net = new Set(
+    at.diffNameOnly({ rangeArgs: [trail[0]!, trail.at(-1)!], noRenames: true, ...CALL }),
+  )
+  // A changed path with the same entry on both sides means a tree was not read right.
+  for (const path of net) if (sameEntry(before.get(path), after.get(path))) return false
   for (const path of [...before.keys(), ...after.keys()]) {
-    if (!sameEntry(before.get(path), after.get(path))) paths.add(path)
+    if (!sameEntry(before.get(path), after.get(path))) net.add(path)
   }
-  if (paths.size === 0) return false
+  if (net.size === 0) return false
+  const paths = new Set(net)
+  for (let i = 1; i < trees.length; i += 1) {
+    const [was, now] = [trees[i - 1]!, trees[i]!]
+    for (const path of [...was.keys(), ...now.keys()]) {
+      if (!sameEntry(was.get(path), now.get(path))) paths.add(path)
+    }
+  }
 
   const files: ChangedText[] = []
   for (const path of paths) {
-    const was = before.get(path)
-    const now = after.get(path)
+    const own = trees.map((tree) => tree.get(path))
+    const now = own.at(-1)
     const has = there.get(path)
-    // A decoded name can stand for another file, and a changed path with the
-    // same entry on both sides means a tree was not read right.
-    if (path.includes('\uFFFD') || sameEntry(was, now)) return false
+    // A decoded name can stand for another file.
+    if (path.includes('\uFFFD')) return false
     if (sameEntry(now, has)) continue
     if (now === undefined || has === undefined) return false
-    if (!isRegularFile(now) || !isRegularFile(has)) return false
-    if (was !== undefined && !isRegularFile(was)) return false
-    if (was?.mode !== now.mode && has.mode !== now.mode) return false
+    if (!isRegularFile(has) || own.some((e) => e !== undefined && !isRegularFile(e))) return false
+    if (has.mode !== now.mode && own.some((e) => e?.mode !== now.mode)) return false
     // The branch changed only the mode, or only the landed mode differs.
-    if (was?.sha === now.sha || has.sha === now.sha) continue
-    files.push({ was: was?.sha ?? null, now: now.sha, has: has.sha })
+    if (own.every((e) => e?.sha === now.sha) || has.sha === now.sha) continue
+    files.push({ own: own.map((e) => e?.sha ?? null), has: has.sha })
   }
 
   for (let i = 0; i < files.length; i += FILES_PER_READ) {
     const part = files.slice(i, i + FILES_PER_READ)
-    const shas = part.flatMap((f) => [f.was, f.now, f.has]).filter((sha) => sha !== null)
-    const texts = blobTexts(at, shas)
+    const shas = part.flatMap((f) => [...f.own, f.has]).filter((sha) => sha !== null)
+    const texts = blobTexts(at, [...new Set(shas)])
     if (!part.every((file) => linesPresent(file, texts))) return false
   }
   return true
