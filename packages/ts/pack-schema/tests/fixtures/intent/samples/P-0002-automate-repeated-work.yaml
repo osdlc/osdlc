@@ -1,0 +1,14 @@
+type: principle
+schema_version: '2'
+id: P-0002
+state: open/published
+title: Automate work that repeats
+created: 2026-01-10
+related:
+  - '[[P-0001-prefer-plain-checks]]'
+  - '[[P-0010-sample-principle]]'
+tags:
+  - core
+  - workflow
+  - principle/technical
+need_human_review: true

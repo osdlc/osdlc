@@ -1,0 +1,2927 @@
+{
+  "pack": "system",
+  "version": "0.1.0",
+  "description": "The system model's kinds and relations, by concern and layer, aligned to the standards they borrow from, with the props today's producers emit.",
+  "requires": {},
+  "records": {
+    "Node": {
+      "description": "The envelope every node carries. A node's kind is its discriminator, and the instance format keeps the kind's own props under `props`; validate the envelope and the props together. A kind that can be contained adds `parent`, a ref to what may hold it; the others are roots, and being strict, take no parent.",
+      "strict": true,
+      "props": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Derived from the thing itself: `pkg:npm/vue`, `tool:moon`, `cap:C-0002`. A kind with a scheme narrows it.",
+          "required": true
+        },
+        "label": {
+          "type": "string",
+          "description": "What a view shows.",
+          "required": true
+        },
+        "dir": {
+          "type": "string",
+          "description": "Root-relative directory, for kinds that live on disk."
+        },
+        "aspects": {
+          "list": {
+            "type": "system.Aspect"
+          },
+          "description": "The technologies it uses, with evidence."
+        }
+      }
+    },
+    "Aspect": {
+      "description": "A technology an element uses, as an attribute with evidence: `lang:typescript`, `runtime:node@22`, or a bare category (`test`). The category is an AspectCategory.",
+      "strict": true,
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z]+(?::[A-Za-z0-9][A-Za-z0-9.+_-]*(?:@\\S+)?)?$",
+          "required": true
+        },
+        "evidence": {
+          "list": {
+            "type": "system.Evidence"
+          },
+          "minItems": 1,
+          "required": true
+        }
+      }
+    },
+    "Evidence": {
+      "description": "Why a claim is believed: what kind of evidence, how strong, where, and what was found.",
+      "strict": true,
+      "props": {
+        "kind": {
+          "enum": "system.EvidenceKind",
+          "required": true
+        },
+        "tier": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "description": "1 is the strongest: a manifest or an index; 5 a human assertion.",
+          "required": true
+        },
+        "source": {
+          "type": "string",
+          "description": "Where: a file, a field, a tool.",
+          "required": true
+        },
+        "found": {
+          "type": "string",
+          "description": "What was found there.",
+          "required": true
+        }
+      }
+    },
+    "Loc": {
+      "description": "Lines of code under a package or repo. `own` leaves out packages nested inside; `total` is everything beneath its directory. Source and test files only.",
+      "strict": true,
+      "props": {
+        "own": {
+          "type": "system.LocStats",
+          "required": true
+        },
+        "total": {
+          "type": "system.LocStats",
+          "required": true
+        }
+      }
+    },
+    "LocStats": {
+      "strict": true,
+      "props": {
+        "files": {
+          "type": "system.Count",
+          "description": "Source and test files.",
+          "required": true
+        },
+        "logic": {
+          "type": "system.Count",
+          "description": "Code lines that are not boilerplate.",
+          "required": true
+        },
+        "boilerplate": {
+          "type": "system.Count",
+          "required": true
+        },
+        "comment": {
+          "type": "system.Count",
+          "required": true
+        },
+        "doc": {
+          "type": "system.Count",
+          "description": "Doc comments and docstrings.",
+          "required": true
+        },
+        "blank": {
+          "type": "system.Count",
+          "required": true
+        },
+        "byLanguage": {
+          "list": {
+            "type": "system.LanguageLogic"
+          },
+          "maxItems": 8,
+          "description": "Logic lines per programming or markup language, largest first.",
+          "required": true
+        },
+        "byRole": {
+          "list": {
+            "type": "system.RoleLines"
+          },
+          "description": "One entry per file group present, in FILE_GROUPS order (@osdlc/code-stats).",
+          "required": true
+        }
+      }
+    },
+    "LanguageLogic": {
+      "strict": true,
+      "props": {
+        "language": {
+          "type": "string",
+          "required": true
+        },
+        "logic": {
+          "type": "system.Count",
+          "required": true
+        }
+      }
+    },
+    "RoleLines": {
+      "strict": true,
+      "props": {
+        "role": {
+          "type": "string",
+          "required": true
+        },
+        "files": {
+          "type": "system.Count",
+          "required": true
+        },
+        "lines": {
+          "type": "system.Count",
+          "required": true
+        }
+      }
+    },
+    "CodeIndexFile": {
+      "description": "The code index file of a repo walk, and what its imports resolved to.",
+      "strict": true,
+      "props": {
+        "file": {
+          "type": "string",
+          "description": "The SQLite file, by absolute path.",
+          "required": true
+        },
+        "imports": {
+          "type": "system.ImportCounts",
+          "required": true
+        },
+        "calls": {
+          "type": "system.Count",
+          "description": "Call sites the index holds.",
+          "required": true
+        }
+      }
+    },
+    "ImportCounts": {
+      "description": "Import sites by how each resolved.",
+      "strict": true,
+      "props": {
+        "file": {
+          "type": "system.Count",
+          "required": true
+        },
+        "package": {
+          "type": "system.Count",
+          "required": true
+        },
+        "builtin": {
+          "type": "system.Count",
+          "required": true
+        },
+        "virtual": {
+          "type": "system.Count",
+          "required": true
+        },
+        "unresolved": {
+          "type": "system.Count",
+          "required": true
+        }
+      }
+    },
+    "Persistence": {
+      "description": "Whether a task keeps running until stopped, and whether its runner said so.",
+      "strict": true,
+      "props": {
+        "value": {
+          "type": "boolean",
+          "required": true
+        },
+        "declared": {
+          "type": "boolean",
+          "description": "False when guessed from the name.",
+          "required": true
+        }
+      }
+    }
+  },
+  "aliases": {
+    "Count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  },
+  "enums": {
+    "Concern": [
+      {
+        "value": "business",
+        "description": "Why the system exists: products, the drivers and goals behind them, who cares, and the capabilities the business needs.",
+        "meta": {
+          "label": "Business and motivation"
+        }
+      },
+      {
+        "value": "architecture",
+        "description": "How the system is meant to be built: logical components, contracts between them, and the decisions, principles and standards that bind them.",
+        "meta": {
+          "label": "Architecture (intended)"
+        }
+      },
+      {
+        "value": "built",
+        "description": "What actually exists, discovered from code, configuration, infrastructure and runtime, with evidence on every claim.",
+        "meta": {
+          "label": "System as built (observed)"
+        }
+      },
+      {
+        "value": "operational",
+        "description": "How the running system is kept healthy and paid for: environments, objectives, alerts, ownership, incidents and cost.",
+        "meta": {
+          "label": "Operational"
+        }
+      }
+    ],
+    "Layer": [
+      {
+        "value": "motivation",
+        "description": "Drivers, goals, principles and the people who hold them.",
+        "meta": {
+          "label": "Motivation",
+          "concern": "business"
+        }
+      },
+      {
+        "value": "strategy",
+        "description": "Products, business capabilities and value streams.",
+        "meta": {
+          "label": "Strategy and product",
+          "concern": "business"
+        }
+      },
+      {
+        "value": "logical",
+        "description": "Components and contracts as designed.",
+        "meta": {
+          "label": "Logical architecture",
+          "concern": "architecture"
+        }
+      },
+      {
+        "value": "governance",
+        "description": "Decisions and standards that constrain the design.",
+        "meta": {
+          "label": "Governance",
+          "concern": "architecture"
+        }
+      },
+      {
+        "value": "data",
+        "description": "Datastores down to columns.",
+        "meta": {
+          "label": "Data",
+          "concern": "built"
+        }
+      },
+      {
+        "value": "code",
+        "description": "Modules, files and symbols.",
+        "meta": {
+          "label": "Code",
+          "concern": "built"
+        }
+      },
+      {
+        "value": "package",
+        "description": "Repos, packages, the libraries they consume, and the tools and tasks that build them.",
+        "meta": {
+          "label": "Package",
+          "concern": "built"
+        }
+      },
+      {
+        "value": "service",
+        "description": "Deployable services and the interfaces they provide and consume.",
+        "meta": {
+          "label": "Service",
+          "concern": "built"
+        }
+      },
+      {
+        "value": "deployment",
+        "description": "Workloads, containers, images and functions.",
+        "meta": {
+          "label": "Deployment",
+          "concern": "built"
+        }
+      },
+      {
+        "value": "network",
+        "description": "Endpoints, DNS names, gateways and load balancers.",
+        "meta": {
+          "label": "Network",
+          "concern": "built"
+        }
+      },
+      {
+        "value": "infra",
+        "description": "Accounts, regions, networks, identities and secrets.",
+        "meta": {
+          "label": "Infrastructure",
+          "concern": "built"
+        }
+      },
+      {
+        "value": "ops",
+        "description": "Environments, objectives, alerts, runbooks, owners, incidents and cost.",
+        "meta": {
+          "label": "Operations",
+          "concern": "operational"
+        }
+      }
+    ],
+    "AspectCategory": [
+      {
+        "value": "lang",
+        "description": "A language the element is written in.",
+        "meta": {
+          "label": "Language",
+          "on": [
+            "package",
+            "module",
+            "service",
+            "image"
+          ],
+          "examples": "lang:typescript, lang:scala@3.4, lang:rust",
+          "existing": [
+            "rust",
+            "typescript",
+            "javascript"
+          ],
+          "aligns": [
+            {
+              "std": "archimate",
+              "element": "(property)",
+              "fit": "partial"
+            }
+          ]
+        }
+      },
+      {
+        "value": "framework",
+        "description": "An application framework that shapes the code.",
+        "meta": {
+          "label": "Framework",
+          "on": [
+            "package",
+            "module",
+            "service"
+          ],
+          "examples": "framework:nuxt, framework:vue, framework:play, framework:akka-http",
+          "existing": [
+            "vue",
+            "nuxt"
+          ],
+          "aligns": []
+        }
+      },
+      {
+        "value": "runtime",
+        "description": "What executes it, with a version when pinned.",
+        "meta": {
+          "label": "Runtime",
+          "on": [
+            "package",
+            "service",
+            "workload",
+            "function",
+            "image"
+          ],
+          "examples": "runtime:node@22, runtime:jvm@21, runtime:bun",
+          "aligns": [
+            {
+              "std": "otel",
+              "element": "process.runtime.*",
+              "fit": "equal"
+            }
+          ]
+        }
+      },
+      {
+        "value": "target",
+        "description": "What it compiles to.",
+        "meta": {
+          "label": "Build target",
+          "on": [
+            "package",
+            "image"
+          ],
+          "examples": "target:wasm, target:aarch64-apple-darwin",
+          "existing": [
+            "wasm"
+          ],
+          "aligns": []
+        }
+      },
+      {
+        "value": "test",
+        "description": "The element is a test, or tests with this framework.",
+        "meta": {
+          "label": "Test",
+          "on": [
+            "package",
+            "module"
+          ],
+          "examples": "test, test:vitest, test:scalatest",
+          "existing": [
+            "test"
+          ],
+          "aligns": []
+        }
+      }
+    ],
+    "EvidenceKind": [
+      {
+        "value": "manifest",
+        "description": "A manifest, spec or IaC file states it.",
+        "meta": {
+          "label": "Declared",
+          "examples": "package.json, Cargo.toml, OpenAPI, .proto, Terraform resource, migration",
+          "status": "existing"
+        }
+      },
+      {
+        "value": "dependency",
+        "description": "Depending on something implies it.",
+        "meta": {
+          "label": "Implied by a dependency",
+          "examples": "depends on vue; depends on a generated client package",
+          "status": "existing"
+        }
+      },
+      {
+        "value": "files",
+        "description": "A file on disk shows it.",
+        "meta": {
+          "label": "File presence",
+          "examples": "tsconfig.json, a .vue file, a Dockerfile",
+          "status": "existing"
+        }
+      },
+      {
+        "value": "content",
+        "description": "The inside of a file shows it, by text search.",
+        "meta": {
+          "label": "Text match",
+          "examples": "a URL string, an annotation found by keyword",
+          "status": "existing"
+        }
+      },
+      {
+        "value": "lockfile",
+        "description": "A lockfile records what a declaration resolved to.",
+        "meta": {
+          "label": "Resolved",
+          "examples": "bun.lock, Cargo.lock, a resolved sbt or Gradle graph",
+          "status": "proposed"
+        }
+      },
+      {
+        "value": "syntactic",
+        "description": "A parse tree match, for example an ast-grep rule.",
+        "meta": {
+          "label": "Syntactic",
+          "examples": "a route decorator, a client constructor call",
+          "status": "proposed"
+        }
+      },
+      {
+        "value": "index",
+        "description": "A type-resolved index states it.",
+        "meta": {
+          "label": "Compiler index",
+          "examples": "SCIP occurrence, resolved call target",
+          "status": "proposed"
+        }
+      },
+      {
+        "value": "runtime",
+        "description": "It was observed happening.",
+        "meta": {
+          "label": "Runtime",
+          "examples": "OTel span, query log, Terraform state, cloud inventory",
+          "status": "proposed"
+        }
+      },
+      {
+        "value": "judgement",
+        "description": "An agent asserted it with cited sources. Never promoted silently.",
+        "meta": {
+          "label": "Judgement",
+          "examples": "a dynamically built URL resolved by reading the code",
+          "status": "proposed"
+        }
+      },
+      {
+        "value": "asserted",
+        "description": "A person stated or suppressed it. Survives re-walks.",
+        "meta": {
+          "label": "Human assertion",
+          "examples": "an annotation, a suppression, an alias",
+          "status": "proposed"
+        }
+      }
+    ],
+    "ManifestKind": [
+      {
+        "value": "package",
+        "description": "An npm package.json."
+      },
+      {
+        "value": "crate",
+        "description": "A Cargo.toml."
+      },
+      {
+        "value": "detect",
+        "description": "A manifest only the detect engine reads: pyproject, Gradle, go.mod."
+      }
+    ],
+    "ModuleRole": [
+      {
+        "value": "source"
+      },
+      {
+        "value": "tests"
+      }
+    ],
+    "ToolRole": [
+      {
+        "value": "packageManager"
+      },
+      {
+        "value": "runner"
+      },
+      {
+        "value": "toolManager"
+      },
+      {
+        "value": "hookManager"
+      }
+    ],
+    "DepScope": [
+      {
+        "value": "prod",
+        "description": "dependencies, or Cargo [dependencies]."
+      },
+      {
+        "value": "dev",
+        "description": "devDependencies, or Cargo [dev-dependencies]."
+      },
+      {
+        "value": "peer",
+        "description": "peerDependencies."
+      },
+      {
+        "value": "optional",
+        "description": "optionalDependencies."
+      },
+      {
+        "value": "build",
+        "description": "Cargo [build-dependencies]."
+      }
+    ],
+    "SpecifierKind": [
+      {
+        "value": "workspace",
+        "description": "The workspace: protocol, or Cargo workspace = true."
+      },
+      {
+        "value": "file",
+        "description": "The file: protocol."
+      },
+      {
+        "value": "path",
+        "description": "A Cargo path dependency."
+      },
+      {
+        "value": "registry",
+        "description": "A version range or dist-tag a registry resolves."
+      },
+      {
+        "value": "other",
+        "description": "Anything else: a git URL, an npm: alias, a tarball."
+      }
+    ],
+    "AliasBasis": [
+      {
+        "value": "consumed",
+        "description": "Another repo consumes the package by this id."
+      },
+      {
+        "value": "scoped",
+        "description": "A scoped name, which names one published package."
+      },
+      {
+        "value": "name",
+        "description": "A bare name two repos share; may be two packages, to confirm."
+      }
+    ],
+    "TaskTarget": [
+      {
+        "value": "local"
+      },
+      {
+        "value": "remote"
+      },
+      {
+        "value": "container"
+      }
+    ]
+  },
+  "kinds": {
+    "stakeholder": {
+      "description": "A person or group with an interest in the system.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Stakeholder",
+        "layer": "motivation",
+        "origin": "authored",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Stakeholder",
+            "fit": "equal"
+          },
+          {
+            "std": "iso42010",
+            "element": "stakeholder",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "driver": {
+      "description": "A pain point, use case or opportunity that motivates work. Exists today as an sdlc entity.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Driver",
+        "layer": "motivation",
+        "origin": "authored",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Driver",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "goal": {
+      "description": "An outcome a stakeholder wants.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Goal",
+        "layer": "motivation",
+        "origin": "authored",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Goal",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "principle": {
+      "description": "A value statement that guides decisions. Exists today as an sdlc entity.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Principle",
+        "layer": "motivation",
+        "origin": "authored",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Principle",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "product": {
+      "description": "A thing that is built and shipped. Exists today as an sdlc entity.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Product",
+        "layer": "strategy",
+        "origin": "authored",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Product",
+            "fit": "partial",
+            "note": "ArchiMate Product bundles services and a contract. Export as Product aggregating its Application Services."
+          },
+          {
+            "std": "backstage",
+            "element": "System",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "business_capability": {
+      "description": "An ability the business needs, independent of how it is implemented.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Business capability",
+        "layer": "strategy",
+        "origin": "authored",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Capability",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "value_stream": {
+      "description": "A sequence of activities that delivers value to a stakeholder.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Value stream",
+        "layer": "strategy",
+        "origin": "authored",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Value Stream",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "term": {
+      "description": "A defined word in the domain vocabulary. Exists today as an sdlc entity.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Term",
+        "layer": "strategy",
+        "origin": "authored",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Business Object / Meaning",
+            "fit": "partial",
+            "note": "Export the named concept as Business Object and the definition as documentation."
+          }
+        ]
+      }
+    },
+    "capability": {
+      "description": "A unit of system functionality, authored as a tree. Exists today as an sdlc entity with code locations.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^cap:C-[0-9A-Z]{4}(?:\\?repo=[^\\s?#]+)?$",
+          "description": "cap:<capability id>.",
+          "required": true
+        },
+        "capabilityKind": {
+          "type": "string",
+          "description": "The capability document’s kind (its grain)."
+        },
+        "state": {
+          "type": "string",
+          "pattern": "^(?:open|closed)/[a-z-]+$",
+          "description": "The document’s state.",
+          "required": true
+        },
+        "locations": {
+          "type": "system.Count",
+          "description": "How many code locations the document names.",
+          "required": true
+        },
+        "page": {
+          "type": "string",
+          "description": "The docs-site page slug."
+        },
+        "repo": {
+          "ref": [
+            "system.repo"
+          ],
+          "relation": "system.in_repo",
+          "description": "The repo a combined instance walked it in."
+        }
+      },
+      "meta": {
+        "label": "Capability",
+        "layer": "logical",
+        "origin": "authored",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Application Service / Application Function",
+            "fit": "refines",
+            "note": "Service when it has a consumer, Function otherwise."
+          },
+          {
+            "std": "arc42",
+            "element": "Building block view",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "component": {
+      "description": "A logical part of the system as designed.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {
+        "parent": {
+          "ref": [
+            "system.component"
+          ],
+          "relation": "system.contained_by"
+        }
+      },
+      "meta": {
+        "label": "Component",
+        "layer": "logical",
+        "origin": "authored",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Application Component",
+            "fit": "equal"
+          },
+          {
+            "std": "c4",
+            "element": "Container / Component",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "interface_contract": {
+      "description": "A designed contract between components: an API spec, a proto package, an event schema.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Interface contract",
+        "layer": "logical",
+        "origin": "either",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Application Interface + Artifact",
+            "fit": "refines",
+            "note": "The spec document is an Artifact that realizes the interface."
+          },
+          {
+            "std": "backstage",
+            "element": "API",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "decision": {
+      "description": "An architecture decision record. Exists today as an sdlc entity.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Decision",
+        "layer": "governance",
+        "origin": "authored",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Assessment",
+            "fit": "partial",
+            "note": "ArchiMate has no decision element. Export as Assessment, or Grouping with Specialization=Decision. Lossy."
+          },
+          {
+            "std": "arc42",
+            "element": "Architecture decisions (section 9)",
+            "fit": "equal"
+          },
+          {
+            "std": "iso42010",
+            "element": "architecture decision",
+            "fit": "partial",
+            "provisional": true
+          }
+        ]
+      }
+    },
+    "standard": {
+      "description": "A prescriptive rule scoped to parts of the system. Exists today as an sdlc entity with path scopes.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Standard",
+        "layer": "governance",
+        "origin": "authored",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Requirement",
+            "fit": "refines",
+            "note": "Constraint is dropped in ArchiMate 4. Export as Requirement with Specialization=Standard."
+          }
+        ]
+      }
+    },
+    "datastore": {
+      "description": "A database server, cluster or managed database service.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Datastore",
+        "layer": "data",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "System Software + Node",
+            "fit": "refines",
+            "note": "The engine is System Software; a managed instance is a Node."
+          },
+          {
+            "std": "cartography",
+            "element": "Database",
+            "fit": "equal"
+          },
+          {
+            "std": "otel",
+            "element": "db.system.name",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "database": {
+      "description": "A named database within a datastore.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {
+        "parent": {
+          "ref": [
+            "system.datastore"
+          ],
+          "relation": "system.contained_by"
+        }
+      },
+      "meta": {
+        "label": "Database",
+        "layer": "data",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Data Object",
+            "fit": "refines",
+            "note": "Aggregates its tables."
+          },
+          {
+            "std": "openlineage",
+            "element": "namespace",
+            "fit": "partial"
+          },
+          {
+            "std": "otel",
+            "element": "db.namespace",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "schema": {
+      "description": "A namespace of tables within a database.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {
+        "parent": {
+          "ref": [
+            "system.database"
+          ],
+          "relation": "system.contained_by"
+        }
+      },
+      "meta": {
+        "label": "Schema",
+        "layer": "data",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "openmetadata",
+            "element": "DatabaseSchema",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "table": {
+      "description": "A table, view or collection.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {
+        "parent": {
+          "ref": [
+            "system.schema",
+            "system.database"
+          ],
+          "relation": "system.contained_by"
+        }
+      },
+      "meta": {
+        "label": "Table",
+        "layer": "data",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Data Object",
+            "fit": "refines",
+            "note": "Aggregated by the database; realized by the migration Artifact."
+          },
+          {
+            "std": "openlineage",
+            "element": "Dataset",
+            "fit": "equal"
+          },
+          {
+            "std": "otel",
+            "element": "db.collection.name",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "column": {
+      "description": "A column or field of a table.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {
+        "parent": {
+          "ref": [
+            "system.table"
+          ],
+          "relation": "system.contained_by"
+        }
+      },
+      "meta": {
+        "label": "Column",
+        "layer": "data",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "openlineage",
+            "element": "SchemaDatasetFacet field / ColumnLineage",
+            "fit": "equal"
+          },
+          {
+            "std": "openmetadata",
+            "element": "Column",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "topic": {
+      "description": "A message channel: a Kafka topic, an SQS queue, a RabbitMQ exchange.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Topic or queue",
+        "layer": "data",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Data Object + Flow",
+            "fit": "partial",
+            "note": "No clean fit. The payload is a Data Object; the channel becomes Flow between components."
+          },
+          {
+            "std": "otel",
+            "element": "messaging.destination.name",
+            "fit": "equal"
+          },
+          {
+            "std": "asyncapi",
+            "element": "Channel",
+            "fit": "equal"
+          },
+          {
+            "std": "openlineage",
+            "element": "Dataset (kafka)",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "bucket": {
+      "description": "An object-storage container.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Bucket",
+        "layer": "data",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Node + Technology Service",
+            "fit": "partial"
+          },
+          {
+            "std": "cartography",
+            "element": "ObjectStorage",
+            "fit": "equal"
+          },
+          {
+            "std": "openlineage",
+            "element": "Dataset (s3, gs)",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "module": {
+      "description": "A source file or language module.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^module:[^?]+(?:\\?repo=[^\\s?#]+)?$",
+          "description": "module:<root-relative path>.",
+          "required": true
+        },
+        "parent": {
+          "ref": [
+            "system.package",
+            "system.module"
+          ],
+          "relation": "system.contained_by"
+        },
+        "path": {
+          "type": "string",
+          "description": "Root-relative.",
+          "required": true
+        },
+        "language": {
+          "type": "string",
+          "description": "As @osdlc/code-classify names it: TypeScript, Rust, Vue, …",
+          "required": true
+        },
+        "role": {
+          "enum": "system.ModuleRole",
+          "required": true
+        },
+        "lines": {
+          "type": "system.Count",
+          "required": true
+        },
+        "logic": {
+          "type": "system.Count",
+          "required": true
+        },
+        "boilerplate": {
+          "type": "system.Count",
+          "required": true
+        },
+        "comment": {
+          "type": "system.Count",
+          "description": "Comment and doc-comment lines.",
+          "required": true
+        },
+        "imports": {
+          "type": "system.Count",
+          "description": "Import sites, when the code index ran."
+        },
+        "packages": {
+          "list": {
+            "type": "string"
+          },
+          "description": "Names of the packages it imports, sorted."
+        },
+        "repo": {
+          "ref": [
+            "system.repo"
+          ],
+          "relation": "system.in_repo",
+          "description": "The repo a combined instance walked it in."
+        }
+      },
+      "meta": {
+        "label": "Module or file",
+        "layer": "code",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Artifact",
+            "fit": "partial",
+            "note": "Modules have no behavioural meaning in ArchiMate."
+          },
+          {
+            "std": "scip",
+            "element": "Document",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "symbol": {
+      "description": "A function, type, field or constant.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {
+        "parent": {
+          "ref": [
+            "system.module",
+            "system.symbol"
+          ],
+          "relation": "system.contained_by"
+        }
+      },
+      "meta": {
+        "label": "Symbol",
+        "layer": "code",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "scip",
+            "element": "Symbol",
+            "fit": "equal"
+          },
+          {
+            "std": "kythe",
+            "element": "semantic node",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "repo": {
+      "description": "A source repository checkout. Exists today as the containment root.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^repo:[^\\s?#]+$",
+          "description": "repo:<host>/<path>, from the remote: repo:github.com/osdlc/osdlc.",
+          "required": true
+        },
+        "revision": {
+          "type": "string",
+          "description": "The commit walked."
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "description": "The remote, as a web URL."
+        },
+        "root": {
+          "type": "string",
+          "description": "The checkout walked, by absolute path; set in a combined instance."
+        },
+        "loc": {
+          "type": "system.Loc"
+        },
+        "builtinImports": {
+          "type": "system.Count",
+          "description": "Imports of the language runtime’s own modules (node:fs)."
+        },
+        "codeIndex": {
+          "type": "system.CodeIndexFile"
+        }
+      },
+      "meta": {
+        "label": "Repo",
+        "layer": "package",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "backstage",
+            "element": "Location",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "package": {
+      "description": "A unit with a manifest: an npm package, a crate, a Maven module. Exists today.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^pkg:[a-z]+/[^?]+(?:\\?repo=[^\\s?#]+)?$",
+          "description": "A purl without version, its name as the manifest gives it, then #<dir> when two packages share a name; in a combined instance, ?repo=<repo>.",
+          "required": true
+        },
+        "parent": {
+          "ref": [
+            "system.repo",
+            "system.package"
+          ],
+          "relation": "system.contained_by"
+        },
+        "ecosystem": {
+          "type": "string",
+          "nullable": true,
+          "description": "node, rust, python, jvm, …; null when detect names none."
+        },
+        "manifestKind": {
+          "enum": "system.ManifestKind",
+          "required": true
+        },
+        "description": {
+          "type": "string",
+          "nullable": true
+        },
+        "private": {
+          "type": "boolean"
+        },
+        "hasBin": {
+          "type": "boolean"
+        },
+        "nuxtLayer": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": "string",
+          "nullable": true,
+          "description": "Why the manifest could not be read."
+        },
+        "manifests": {
+          "list": {
+            "type": "string"
+          },
+          "description": "The manifest files detect read, for a detect package."
+        },
+        "loc": {
+          "type": "system.Loc"
+        },
+        "builtinImports": {
+          "type": "system.Count"
+        },
+        "repo": {
+          "ref": [
+            "system.repo"
+          ],
+          "relation": "system.in_repo",
+          "description": "The repo a combined instance walked it in."
+        }
+      },
+      "meta": {
+        "label": "Package",
+        "layer": "package",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Artifact",
+            "fit": "refines",
+            "note": "Artifact realizes Application Component is the canonical code-to-component link."
+          },
+          {
+            "std": "purl",
+            "element": "package URL",
+            "fit": "equal"
+          },
+          {
+            "std": "cyclonedx",
+            "element": "component",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "library": {
+      "description": "A third-party package the project consumes, named by a manifest and resolved by a lockfile. Identified by purl without version; versions live on the dependency edge.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^pkg:[a-z]+/[^\\s?#]+$",
+          "description": "A purl without version: pkg:npm/vue. Global: one node however many repos use it.",
+          "required": true
+        },
+        "ecosystem": {
+          "type": "string",
+          "nullable": true
+        }
+      },
+      "meta": {
+        "label": "Library",
+        "layer": "package",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Artifact",
+            "fit": "refines",
+            "note": "Externally sourced."
+          },
+          {
+            "std": "purl",
+            "element": "package URL",
+            "fit": "equal"
+          },
+          {
+            "std": "cyclonedx",
+            "element": "component (type: library)",
+            "fit": "equal"
+          },
+          {
+            "std": "spdx",
+            "element": "Package",
+            "fit": "equal",
+            "provisional": true
+          }
+        ]
+      }
+    },
+    "tool": {
+      "description": "A build, run or dev tool the project uses: a package manager, task runner, tool manager, hook manager or CI system (pnpm, sbt, moon, mise, GitHub Actions). Has a role and, when pinned, a version.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^tool:[^\\s?#]+$",
+          "description": "tool:<name>: tool:moon. Global.",
+          "required": true
+        },
+        "roles": {
+          "list": {
+            "enum": "system.ToolRole"
+          },
+          "description": "What the tool does for the repos that use it.",
+          "default": []
+        },
+        "ecosystem": {
+          "type": "string",
+          "nullable": true
+        }
+      },
+      "meta": {
+        "label": "Tool",
+        "layer": "package",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "System Software",
+            "fit": "refines"
+          },
+          {
+            "std": "cyclonedx",
+            "element": "formulation (tools)",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "task": {
+      "description": "A runnable target a tool defines: a moon task, an npm script, an sbt command, a make target, a CI job. Read from the tool's own config when asked, never copied into the model.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^task:[^?]+(?:\\?repo=[^\\s?#]+)?$",
+          "description": "task:<runner id>, as the detect engine ids a task.",
+          "required": true
+        },
+        "runner": {
+          "type": "string",
+          "description": "The tool, or a synthesized runner group, that owns it.",
+          "required": true
+        },
+        "path": {
+          "list": {
+            "type": "string"
+          },
+          "description": "The display chain, runner first.",
+          "required": true
+        },
+        "display": {
+          "type": "string",
+          "description": "The command as shown; may hold parameter placeholders.",
+          "required": true
+        },
+        "detail": {
+          "type": "string",
+          "description": "What it executes, when that differs from display."
+        },
+        "argv": {
+          "list": {
+            "type": "string"
+          },
+          "required": true
+        },
+        "source": {
+          "type": "string",
+          "description": "The file that declares it.",
+          "required": true
+        },
+        "doc": {
+          "type": "string"
+        },
+        "persistent": {
+          "type": "system.Persistence",
+          "required": true
+        },
+        "executes": {
+          "enum": "system.TaskTarget",
+          "required": true
+        },
+        "parameters": {
+          "list": {
+            "type": "string"
+          },
+          "description": "Parameter names, in order.",
+          "required": true
+        },
+        "repo": {
+          "ref": [
+            "system.repo"
+          ],
+          "relation": "system.in_repo",
+          "description": "The repo a combined instance walked it in."
+        }
+      },
+      "meta": {
+        "label": "Task",
+        "layer": "package",
+        "origin": "observed",
+        "materialize": "on_demand",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Technology Process",
+            "fit": "partial"
+          },
+          {
+            "std": "cyclonedx",
+            "element": "formulation (workflow task)",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "service": {
+      "description": "A deployable unit that provides or consumes interfaces.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Service",
+        "layer": "service",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Application Component",
+            "fit": "refines",
+            "note": "Same element type as an intended component. Intended and observed are separate nodes joined by realizes."
+          },
+          {
+            "std": "backstage",
+            "element": "Component (type: service)",
+            "fit": "equal"
+          },
+          {
+            "std": "otel",
+            "element": "service.name",
+            "fit": "equal"
+          },
+          {
+            "std": "c4",
+            "element": "Container",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "interface": {
+      "description": "One operation: an HTTP route, a gRPC method, a topic operation, a GraphQL field. The join point between services.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {
+        "parent": {
+          "ref": [
+            "system.interface_contract"
+          ],
+          "relation": "system.contained_by"
+        }
+      },
+      "meta": {
+        "label": "Interface",
+        "layer": "service",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Application Interface + Application Service",
+            "fit": "refines",
+            "note": "One Application Service per operation."
+          },
+          {
+            "std": "asyncapi",
+            "element": "Operation",
+            "fit": "equal"
+          },
+          {
+            "std": "cyclonedx",
+            "element": "service endpoint",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "workload": {
+      "description": "A running deployment: a Kubernetes Deployment, a compose service, a Helm release.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Workload",
+        "layer": "deployment",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Node",
+            "fit": "refines",
+            "note": "Node is assigned the image Artifact."
+          },
+          {
+            "std": "otel",
+            "element": "k8s.deployment.name",
+            "fit": "partial"
+          },
+          {
+            "std": "cartography",
+            "element": "ComputeService",
+            "fit": "partial"
+          },
+          {
+            "std": "tosca",
+            "element": "Compute",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "container": {
+      "description": "A container specification within a workload.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {
+        "parent": {
+          "ref": [
+            "system.workload"
+          ],
+          "relation": "system.contained_by"
+        }
+      },
+      "meta": {
+        "label": "Container",
+        "layer": "deployment",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "System Software",
+            "fit": "partial"
+          },
+          {
+            "std": "otel",
+            "element": "container.*",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "image": {
+      "description": "A built image, identified by digest. The strong link from code to deployment.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Image",
+        "layer": "deployment",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Artifact",
+            "fit": "refines"
+          },
+          {
+            "std": "otel",
+            "element": "container.image.*",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "function": {
+      "description": "A serverless function.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Function",
+        "layer": "deployment",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "otel",
+            "element": "faas.*",
+            "fit": "equal"
+          },
+          {
+            "std": "cartography",
+            "element": "Function",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "endpoint": {
+      "description": "A reachable address: a DNS name, a Kubernetes Service, a URL base.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Endpoint",
+        "layer": "network",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Technology Interface",
+            "fit": "partial"
+          },
+          {
+            "std": "cartography",
+            "element": "DNSRecord",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "gateway": {
+      "description": "An API gateway, ingress or load balancer that routes to services.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Gateway",
+        "layer": "network",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Node + Technology Interface",
+            "fit": "partial"
+          },
+          {
+            "std": "cartography",
+            "element": "LoadBalancer",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "account": {
+      "description": "A cloud account, project or subscription.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Account or project",
+        "layer": "infra",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "otel",
+            "element": "cloud.account.id",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "region": {
+      "description": "A cloud region or zone.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {
+        "parent": {
+          "ref": [
+            "system.account"
+          ],
+          "relation": "system.contained_by"
+        }
+      },
+      "meta": {
+        "label": "Region",
+        "layer": "infra",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Location",
+            "fit": "refines",
+            "note": "Aggregates its nodes."
+          },
+          {
+            "std": "otel",
+            "element": "cloud.region",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "network": {
+      "description": "A VPC, virtual network or subnet.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {
+        "parent": {
+          "ref": [
+            "system.region",
+            "system.network"
+          ],
+          "relation": "system.contained_by"
+        }
+      },
+      "meta": {
+        "label": "Network",
+        "layer": "infra",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Communication Network",
+            "fit": "refines"
+          },
+          {
+            "std": "cartography",
+            "element": "VirtualNetwork",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "resource": {
+      "description": "Any other cloud resource; providers refine it.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {
+        "parent": {
+          "ref": [
+            "system.account",
+            "system.region",
+            "system.network"
+          ],
+          "relation": "system.contained_by"
+        }
+      },
+      "meta": {
+        "label": "Managed resource",
+        "layer": "infra",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Node",
+            "fit": "partial"
+          },
+          {
+            "std": "tosca",
+            "element": "Root node type",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "identity": {
+      "description": "A role, service account or principal a workload runs as.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Identity",
+        "layer": "infra",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "cartography",
+            "element": "ServiceAccount",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "secret": {
+      "description": "A stored secret a workload reads.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Secret",
+        "layer": "infra",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "cartography",
+            "element": "Secret",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "environment": {
+      "description": "A deployment environment: production, staging, a tenant.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Environment",
+        "layer": "ops",
+        "origin": "either",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Grouping",
+            "fit": "partial",
+            "note": "Not a Plateau: an environment is a place, a plateau a point in time. Export as Grouping with Specialization=Environment."
+          },
+          {
+            "std": "otel",
+            "element": "deployment.environment.name",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "slo": {
+      "description": "A target for a service indicator over a window.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Service level objective",
+        "layer": "ops",
+        "origin": "authored",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Requirement",
+            "fit": "refines",
+            "note": "Properties carry target and window."
+          },
+          {
+            "std": "openslo",
+            "element": "SLO",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "alert": {
+      "description": "A rule that pages or notifies.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Alert",
+        "layer": "ops",
+        "origin": "either",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Technology / Application Event",
+            "fit": "partial",
+            "note": "A generic Event in ArchiMate 4."
+          },
+          {
+            "std": "openslo",
+            "element": "AlertPolicy",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "runbook": {
+      "description": "Instructions for operating or recovering a component.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Runbook",
+        "layer": "ops",
+        "origin": "authored",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Process + Artifact",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "owner": {
+      "description": "A team or person accountable for an element.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Owner",
+        "layer": "ops",
+        "origin": "authored",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Business Actor",
+            "fit": "equal",
+            "note": "Link ownership with Association, not Assignment."
+          },
+          {
+            "std": "backstage",
+            "element": "Group / User",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "incident": {
+      "description": "A recorded disruption.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Incident",
+        "layer": "ops",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Event",
+            "fit": "partial",
+            "note": "History, not architecture. Not exported by default."
+          }
+        ]
+      }
+    },
+    "cost": {
+      "description": "Billed cost attributed to an element.",
+      "extends": [
+        "system.Node"
+      ],
+      "props": {},
+      "meta": {
+        "label": "Cost",
+        "layer": "ops",
+        "origin": "observed",
+        "aligns": [
+          {
+            "std": "focus",
+            "element": "cost and usage row",
+            "fit": "equal"
+          }
+        ]
+      }
+    }
+  },
+  "relations": {
+    "contained_by": {
+      "description": "Containment tree. Stored as the parent pointer, not an edge.",
+      "from": [
+        "*"
+      ],
+      "to": [
+        "*"
+      ],
+      "inverse": "contains",
+      "meta": {
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Aggregation",
+            "fit": "partial",
+            "note": "Composition may not survive ArchiMate 4. Export as Aggregation."
+          }
+        ]
+      }
+    },
+    "realizes": {
+      "description": "The built thing implements the intended thing. Joins concerns; drift is measured along it.",
+      "from": [
+        "system.component",
+        "system.service",
+        "system.package",
+        "system.module",
+        "system.symbol",
+        "system.workload"
+      ],
+      "to": [
+        "system.business_capability",
+        "system.capability",
+        "system.component",
+        "system.interface_contract",
+        "system.service"
+      ],
+      "inverse": "realized_by",
+      "meta": {
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Realization",
+            "fit": "equal",
+            "note": "Valid for package to component. The infrastructure hop exports as Assignment plus Serving."
+          },
+          {
+            "std": "iso42010",
+            "element": "correspondence",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "serves": {
+      "description": "Provides functionality to.",
+      "from": [
+        "system.service",
+        "system.component",
+        "system.interface"
+      ],
+      "to": [
+        "system.service",
+        "system.component",
+        "system.business_capability"
+      ],
+      "inverse": "served_by",
+      "meta": {
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Serving",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "depends_on": {
+      "description": "Declared dependency. Exists today as SystemEdge with prod, dev, peer, optional and build kinds and the declared range. Next: the version the lockfile resolved, and direct versus transitive.",
+      "from": [
+        "system.package",
+        "system.library"
+      ],
+      "to": [
+        "system.package",
+        "system.library"
+      ],
+      "inverse": "depended_on_by",
+      "props": {
+        "scope": {
+          "enum": "system.DepScope",
+          "required": true
+        },
+        "specifierKind": {
+          "enum": "system.SpecifierKind",
+          "required": true
+        },
+        "range": {
+          "type": "string",
+          "description": "The specifier as the manifest writes it.",
+          "required": true
+        }
+      },
+      "meta": {
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Serving (inverted)",
+            "fit": "partial",
+            "note": "ArchiMate points provider to consumer. Flip on export."
+          },
+          {
+            "std": "cyclonedx",
+            "element": "dependencies",
+            "fit": "equal"
+          },
+          {
+            "std": "purl",
+            "element": "(identifies endpoints)",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "references": {
+      "description": "A symbol occurrence refers to another symbol.",
+      "from": [
+        "system.symbol",
+        "system.module"
+      ],
+      "to": [
+        "system.symbol"
+      ],
+      "inverse": "referenced_by",
+      "meta": {
+        "aligns": [
+          {
+            "std": "scip",
+            "element": "Occurrence",
+            "fit": "equal"
+          },
+          {
+            "std": "kythe",
+            "element": "ref",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "calls": {
+      "description": "A call site. Symbol to symbol lives in the code index; the model holds the roll-up from the package holding the caller to the package or library defining the callee, with the number of call sites.",
+      "from": [
+        "system.symbol",
+        "system.package",
+        "system.repo"
+      ],
+      "to": [
+        "system.symbol",
+        "system.package",
+        "system.library"
+      ],
+      "inverse": "called_by",
+      "props": {
+        "calls": {
+          "type": "system.Count",
+          "description": "Call sites.",
+          "required": true
+        },
+        "modules": {
+          "type": "system.Count",
+          "description": "Modules of the caller with a call site.",
+          "required": true
+        },
+        "version": {
+          "type": "string",
+          "description": "The version of a library the index resolved the callee in."
+        }
+      },
+      "meta": {
+        "refines": "references",
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Serving / Flow",
+            "fit": "partial",
+            "note": "Rolled up to services. Synchronous calls are Serving; asynchronous are Flow."
+          },
+          {
+            "std": "kythe",
+            "element": "ref/call",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "reads": {
+      "description": "Reads data.",
+      "from": [
+        "system.symbol",
+        "system.service",
+        "system.workload"
+      ],
+      "to": [
+        "system.table",
+        "system.column",
+        "system.bucket",
+        "system.secret"
+      ],
+      "inverse": "read_by",
+      "meta": {
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Access (read)",
+            "fit": "equal"
+          },
+          {
+            "std": "openlineage",
+            "element": "input dataset",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "writes": {
+      "description": "Writes data.",
+      "from": [
+        "system.symbol",
+        "system.service",
+        "system.workload"
+      ],
+      "to": [
+        "system.table",
+        "system.column",
+        "system.bucket"
+      ],
+      "inverse": "written_by",
+      "meta": {
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Access (write)",
+            "fit": "equal"
+          },
+          {
+            "std": "openlineage",
+            "element": "output dataset",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "migrates": {
+      "description": "A migration defines or changes the table.",
+      "from": [
+        "system.package",
+        "system.module"
+      ],
+      "to": [
+        "system.table",
+        "system.column"
+      ],
+      "inverse": "migrated_by",
+      "meta": {
+        "aligns": []
+      }
+    },
+    "provides": {
+      "description": "Implements an operation others call.",
+      "from": [
+        "system.service",
+        "system.symbol"
+      ],
+      "to": [
+        "system.interface"
+      ],
+      "inverse": "provided_by",
+      "meta": {
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Assignment (component to interface)",
+            "fit": "equal"
+          },
+          {
+            "std": "backstage",
+            "element": "providesApi",
+            "fit": "partial",
+            "note": "Backstage links whole APIs, not single operations."
+          }
+        ]
+      }
+    },
+    "consumes": {
+      "description": "Calls an operation. Service-to-service edges are derived from provides and consumes.",
+      "from": [
+        "system.service",
+        "system.symbol"
+      ],
+      "to": [
+        "system.interface"
+      ],
+      "inverse": "consumed_by",
+      "meta": {
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Serving (interface to consumer)",
+            "fit": "equal"
+          },
+          {
+            "std": "backstage",
+            "element": "consumesApi",
+            "fit": "partial"
+          },
+          {
+            "std": "pact",
+            "element": "consumer contract",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "publishes": {
+      "description": "Sends messages to a channel.",
+      "from": [
+        "system.service",
+        "system.symbol"
+      ],
+      "to": [
+        "system.topic"
+      ],
+      "inverse": "published_by",
+      "meta": {
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Flow + Access",
+            "fit": "partial"
+          },
+          {
+            "std": "asyncapi",
+            "element": "send operation",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "subscribes": {
+      "description": "Receives messages from a channel.",
+      "from": [
+        "system.service",
+        "system.symbol"
+      ],
+      "to": [
+        "system.topic"
+      ],
+      "inverse": "subscribed_by",
+      "meta": {
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Flow + Access",
+            "fit": "partial"
+          },
+          {
+            "std": "asyncapi",
+            "element": "receive operation",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "deployed_as": {
+      "description": "The service runs as this workload.",
+      "from": [
+        "system.service"
+      ],
+      "to": [
+        "system.workload",
+        "system.function"
+      ],
+      "inverse": "deploys",
+      "meta": {
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Assignment (Node to Artifact)",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "runs": {
+      "description": "Runs this image.",
+      "from": [
+        "system.container",
+        "system.workload"
+      ],
+      "to": [
+        "system.image"
+      ],
+      "inverse": "run_by",
+      "meta": {
+        "aligns": []
+      }
+    },
+    "built_from": {
+      "description": "The image was built from this package.",
+      "from": [
+        "system.image"
+      ],
+      "to": [
+        "system.package"
+      ],
+      "inverse": "builds",
+      "meta": {
+        "aligns": [
+          {
+            "std": "cyclonedx",
+            "element": "formulation",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "imports": {
+      "description": "Code actually uses the package. Module to module lives in the code index; the model holds the roll-up from the package or repo holding the modules, with how many modules and sites import. Set against depends_on, it shows unused and undeclared dependencies.",
+      "from": [
+        "system.module",
+        "system.package",
+        "system.repo"
+      ],
+      "to": [
+        "system.module",
+        "system.library",
+        "system.package"
+      ],
+      "inverse": "imported_by",
+      "props": {
+        "modules": {
+          "type": "system.Count",
+          "description": "Modules of the holder that import the target.",
+          "required": true
+        },
+        "sites": {
+          "type": "system.Count",
+          "description": "Import sites.",
+          "required": true
+        },
+        "typeOnly": {
+          "type": "boolean",
+          "description": "Set when every site imports types only."
+        }
+      },
+      "meta": {
+        "aligns": [
+          {
+            "std": "scip",
+            "element": "Occurrence (external symbol)",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "uses_tool": {
+      "description": "The repo or package is built, run or managed with the tool.",
+      "from": [
+        "system.repo",
+        "system.package"
+      ],
+      "to": [
+        "system.tool"
+      ],
+      "inverse": "used_by",
+      "props": {
+        "roles": {
+          "list": {
+            "enum": "system.ToolRole"
+          },
+          "description": "What the tool does for this holder.",
+          "required": true
+        }
+      },
+      "meta": {
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Serving (inverted)",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "pins": {
+      "description": "A tool manager fixes another tool's version (mise or proto pinning node).",
+      "from": [
+        "system.tool"
+      ],
+      "to": [
+        "system.tool"
+      ],
+      "inverse": "pinned_by",
+      "meta": {
+        "aligns": []
+      }
+    },
+    "defines": {
+      "description": "The tool declares the task in its config.",
+      "from": [
+        "system.tool"
+      ],
+      "to": [
+        "system.task"
+      ],
+      "inverse": "defined_by",
+      "meta": {
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Assignment",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "targets": {
+      "description": "The task runs against this package or the whole repo.",
+      "from": [
+        "system.task"
+      ],
+      "to": [
+        "system.package",
+        "system.repo"
+      ],
+      "inverse": "targeted_by",
+      "meta": {
+        "aligns": []
+      }
+    },
+    "requires": {
+      "description": "The task runs after another: moon deps, CI job needs.",
+      "from": [
+        "system.task"
+      ],
+      "to": [
+        "system.task"
+      ],
+      "inverse": "required_by",
+      "meta": {
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Triggering (inverted)",
+            "fit": "partial"
+          }
+        ]
+      }
+    },
+    "deployed_in": {
+      "description": "Placement.",
+      "from": [
+        "system.workload",
+        "system.function",
+        "system.datastore",
+        "system.resource"
+      ],
+      "to": [
+        "system.region",
+        "system.network",
+        "system.account",
+        "system.environment"
+      ],
+      "inverse": "hosts",
+      "meta": {
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Aggregation (Location or Network to Node)",
+            "fit": "partial"
+          },
+          {
+            "std": "tosca",
+            "element": "HostedOn",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "hosted_by": {
+      "description": "A logical database lives on this datastore.",
+      "from": [
+        "system.database"
+      ],
+      "to": [
+        "system.datastore"
+      ],
+      "inverse": "hosts_data",
+      "meta": {
+        "aligns": [
+          {
+            "std": "tosca",
+            "element": "HostedOn",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "routes_to": {
+      "description": "Traffic routing. Linkers collapse gateways so the graph is not a star.",
+      "from": [
+        "system.gateway",
+        "system.endpoint"
+      ],
+      "to": [
+        "system.service",
+        "system.workload",
+        "system.endpoint"
+      ],
+      "inverse": "routed_from",
+      "meta": {
+        "aligns": []
+      }
+    },
+    "runs_as": {
+      "description": "Executes with this identity.",
+      "from": [
+        "system.workload",
+        "system.function"
+      ],
+      "to": [
+        "system.identity"
+      ],
+      "inverse": "identity_of",
+      "meta": {
+        "aligns": []
+      }
+    },
+    "owns": {
+      "description": "Accountability.",
+      "from": [
+        "system.owner"
+      ],
+      "to": [
+        "*"
+      ],
+      "inverse": "owned_by",
+      "meta": {
+        "aligns": [
+          {
+            "std": "archimate",
+            "element": "Association (Specialization=Ownership)",
+            "fit": "partial",
+            "note": "Assignment means performs, not owns."
+          },
+          {
+            "std": "backstage",
+            "element": "ownedBy",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "measured_by": {
+      "description": "An objective applies to this element.",
+      "from": [
+        "system.service",
+        "system.interface"
+      ],
+      "to": [
+        "system.slo"
+      ],
+      "inverse": "measures",
+      "meta": {
+        "aligns": [
+          {
+            "std": "openslo",
+            "element": "SLO service reference",
+            "fit": "equal"
+          }
+        ]
+      }
+    },
+    "alias_of": {
+      "description": "Two ids name one thing (repo, image, Helm release, DNS name, service.name). Carries evidence.",
+      "from": [
+        "*"
+      ],
+      "to": [
+        "*"
+      ],
+      "inverse": "has_alias",
+      "props": {
+        "basis": {
+          "enum": "system.AliasBasis",
+          "description": "Why the two ids name one thing.",
+          "required": true
+        }
+      },
+      "meta": {
+        "aligns": []
+      }
+    },
+    "in_repo": {
+      "description": "The repo a node of a combined instance was walked in. Stored as the node's `repo`, not an edge.",
+      "from": [
+        "system.package",
+        "system.module",
+        "system.task",
+        "system.capability"
+      ],
+      "to": [
+        "system.repo"
+      ],
+      "inverse": "repo_of",
+      "meta": {
+        "aligns": []
+      }
+    }
+  },
+  "augment": {}
+}

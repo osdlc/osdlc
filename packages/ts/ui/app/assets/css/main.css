@@ -1,0 +1,81 @@
+@import 'tailwindcss';
+@import '@nuxt/ui';
+
+/* Semantic design tokens (colors, spacing, radii, etc.). Kept as separate
+   files so components never reach past the semantic layer for raw Tailwind
+   palette utilities. tokens.css owns the `--ds-*` vocabulary (light + .dark);
+   os.css owns the html[data-os="windows"] skin (mac is the :root default). */
+@import './tokens.css';
+@import './os.css';
+
+/* Deprecated `--d-*` aliases of `--ds-*`, for one release. */
+@import './compat-d.css';
+
+/* Opt-in quiet scrollbars (`.ds-quiet-scroll`). */
+@import './quiet-scroll.css';
+
+/* Opt-in: a desktop shell sets data-ds-overscroll="none" on <html> (the old data-d-overscroll works for one release). A web app leaves it off, so pull-to-refresh and the overscroll glow stay. */
+html[data-ds-overscroll='none'],
+html[data-ds-overscroll='none'] body,
+html[data-d-overscroll='none'],
+html[data-d-overscroll='none'] body {
+  overscroll-behavior: none;
+}
+
+/*
+ * Safe-area utilities, for fixed and sticky edge elements. top-safe-2 is top-2 plus the top inset,
+ * pb-safe-0 the inset alone. The insets are non-zero only where the app head sets
+ * `viewport-fit=cover`; elsewhere they are 0 and these equal the plain utilities.
+ */
+@utility top-safe-* {
+  top: calc(env(safe-area-inset-top, 0px) + --spacing(--value(number)));
+}
+@utility right-safe-* {
+  right: calc(env(safe-area-inset-right, 0px) + --spacing(--value(number)));
+}
+@utility bottom-safe-* {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + --spacing(--value(number)));
+}
+@utility left-safe-* {
+  left: calc(env(safe-area-inset-left, 0px) + --spacing(--value(number)));
+}
+@utility pt-safe-* {
+  padding-top: calc(env(safe-area-inset-top, 0px) + --spacing(--value(number)));
+}
+@utility pr-safe-* {
+  padding-right: calc(env(safe-area-inset-right, 0px) + --spacing(--value(number)));
+}
+@utility pb-safe-* {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + --spacing(--value(number)));
+}
+@utility pl-safe-* {
+  padding-left: calc(env(safe-area-inset-left, 0px) + --spacing(--value(number)));
+}
+
+/*
+ * Touch screens only (`pointer: coarse`). iOS zooms in on a focused field under 16px and does not
+ * zoom back out: max() raises the field's size and the redefined --text-xs/--text-sm make the
+ * text-xs/text-sm utilities resolve to 16px.
+ */
+@media (pointer: coarse) {
+  /* Beats the density blocks by being unlayered (they are in @layer osdlc-ui-tokens), and
+     os.css's html[data-os] by the extra :root specificity. */
+  html:root:root {
+    --ds-control-h-xs: 36px;
+    --ds-control-h-sm: 36px;
+    --ds-control-h-md: 44px;
+  }
+  @layer base {
+    :is(
+      input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']),
+      textarea,
+      select,
+      [role='combobox'],
+      [contenteditable]:not([contenteditable='false'])
+    ) {
+      font-size: max(16px, 1em);
+      --text-xs: 1rem;
+      --text-sm: 1rem;
+    }
+  }
+}

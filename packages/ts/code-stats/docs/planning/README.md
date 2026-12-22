@@ -41,3 +41,5 @@ decision names the one that replaces it. A task is `open` or `done`.
   without the command framework
 - [T-04](tasks/T-04-share-the-even-split-rule.md): One copy of the even-split rule
 - [T-05](tasks/T-05-export-the-command-app.md): Export the command app
+- [T-06](tasks/T-06-a-github-action-for-pull-request-stats.md): A GitHub Action that posts the
+  stats on each pull request

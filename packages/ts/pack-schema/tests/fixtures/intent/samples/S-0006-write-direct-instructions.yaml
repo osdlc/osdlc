@@ -1,0 +1,18 @@
+type: standard
+schema_version: '2'
+id: S-0006
+state: open/draft
+title: 'Writing a guide: direct instruction, with a check for each step'
+created: 2026-02-03
+related:
+  - '[[S-0007-sample-formatting]]'
+  - '[[P-0001-prefer-plain-checks]]'
+  - '[[P-0005-sample-principle]]'
+  - '[[D-EFGH-sample-guide]]'
+  - '[[D-ABCD-sample-runner]]'
+tags: []
+need_human_review: false
+applies_to:
+  paths:
+    - docs/guides/*/*.md
+    - .tools/guides/**/GUIDE.md

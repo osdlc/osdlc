@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.25.2](https://github.com/osdlc/osdlc/compare/typed-git/v0.25.1...typed-git/v0.25.2) - 2026-12-21
+
+### Other
+
+- update Cargo.toml dependencies
+
 ## [0.25.1](https://github.com/osdlc/osdlc/compare/typed-git/v0.25.0...typed-git/v0.25.1) - 2026-12-13
 
 ### Other

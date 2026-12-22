@@ -1,10 +1,10 @@
 # Releases the libraries under packages/ts/ with Changesets on every push to
 # main: the full packages-ci.yml matrix, then ts-packages-release.yml, which
-# opens the Version Packages pull request or publishes the versions not on
-# npm yet. Windows tier 2 runs on the same push from
-# packages-windows-tier2.yml, in its own run, so it neither gates a release
-# nor holds this workflow's concurrency group. packages/README.md describes
-# the release steps.
+# publishes the versions not on npm yet and tags them, then opens or updates
+# the Version Packages pull request when changesets are pending. Windows
+# tier 2 runs on the same push from packages-windows-tier2.yml, in its own
+# run, so it neither gates a release nor holds this workflow's concurrency
+# group. packages/README.md describes the release steps.
 #
 # npm auth is trusted publishing (OIDC) only, with provenance. npm checks the
 # calling workflow, so each package's trusted publisher on npmjs.com names
@@ -43,7 +43,9 @@ jobs:
     uses: ./.github/workflows/ts-packages-release.yml
     with:
       app-client-id: ${{ vars.RELEASE_PLZ_APP_CLIENT_ID }}
-      # `version-packages` runs `changeset version`, refreshes pnpm-lock.yaml, stamps each CLI's
+      # `version-packages` runs `changeset version` through
+      # scripts/changeset-version.ts, which rewrites each new CHANGELOG entry in
+      # Keep a Changelog form, refreshes pnpm-lock.yaml, stamps each CLI's
       # src/version.generated.ts, rebuilds wayfinder, then rewrites its
       # schema/config.json and its guide's `$schema` line for the new version,
       # and reruns the TypeScript-referenced conformance generators, since each

@@ -1,0 +1,338 @@
+# The system pack: the vocabulary of a system model, from why a system exists down to what is
+# built, deployed and operated. Kinds are graph nodes: each extends Node, the envelope every
+# instance node carries, and declares the props its producers emit.
+pack: system
+version: 0.1.0
+description: >-
+  The system model's kinds and relations, by concern and layer, aligned to the standards they
+  borrow from, with the props today's producers emit.
+include:
+  - kinds/business.yaml
+  - kinds/architecture.yaml
+  - kinds/built.yaml
+  - kinds/operational.yaml
+  - relations.yaml
+
+enums:
+  Concern:
+    - value: business
+      description:
+        'Why the system exists: products, the drivers and goals behind them, who cares, and the
+        capabilities the business needs.'
+      meta:
+        label: Business and motivation
+    - value: architecture
+      description:
+        'How the system is meant to be built: logical components, contracts between them, and
+        the decisions, principles and standards that bind them.'
+      meta:
+        label: Architecture (intended)
+    - value: built
+      description:
+        What actually exists, discovered from code, configuration, infrastructure and runtime,
+        with evidence on every claim.
+      meta:
+        label: System as built (observed)
+    - value: operational
+      description:
+        'How the running system is kept healthy and paid for: environments, objectives, alerts,
+        ownership, incidents and cost.'
+      meta:
+        label: Operational
+  Layer:
+    - value: motivation
+      description: Drivers, goals, principles and the people who hold them.
+      meta:
+        label: Motivation
+        concern: business
+    - value: strategy
+      description: Products, business capabilities and value streams.
+      meta:
+        label: Strategy and product
+        concern: business
+    - value: logical
+      description: Components and contracts as designed.
+      meta:
+        label: Logical architecture
+        concern: architecture
+    - value: governance
+      description: Decisions and standards that constrain the design.
+      meta:
+        label: Governance
+        concern: architecture
+    - value: data
+      description: Datastores down to columns.
+      meta:
+        label: Data
+        concern: built
+    - value: code
+      description: Modules, files and symbols.
+      meta:
+        label: Code
+        concern: built
+    - value: package
+      description: Repos, packages, the libraries they consume, and the tools and tasks that build them.
+      meta:
+        label: Package
+        concern: built
+    - value: service
+      description: Deployable services and the interfaces they provide and consume.
+      meta:
+        label: Service
+        concern: built
+    - value: deployment
+      description: Workloads, containers, images and functions.
+      meta:
+        label: Deployment
+        concern: built
+    - value: network
+      description: Endpoints, DNS names, gateways and load balancers.
+      meta:
+        label: Network
+        concern: built
+    - value: infra
+      description: Accounts, regions, networks, identities and secrets.
+      meta:
+        label: Infrastructure
+        concern: built
+    - value: ops
+      description: Environments, objectives, alerts, runbooks, owners, incidents and cost.
+      meta:
+        label: Operations
+        concern: operational
+  AspectCategory:
+    - value: lang
+      description: A language the element is written in.
+      meta:
+        label: Language
+        on: [package, module, service, image]
+        examples: lang:typescript, lang:scala@3.4, lang:rust
+        existing: [rust, typescript, javascript]
+        aligns:
+          - { std: archimate, element: (property), fit: partial }
+    - value: framework
+      description: An application framework that shapes the code.
+      meta:
+        label: Framework
+        on: [package, module, service]
+        examples: framework:nuxt, framework:vue, framework:play, framework:akka-http
+        existing: [vue, nuxt]
+        aligns: []
+    - value: runtime
+      description: What executes it, with a version when pinned.
+      meta:
+        label: Runtime
+        on: [package, service, workload, function, image]
+        examples: runtime:node@22, runtime:jvm@21, runtime:bun
+        aligns:
+          - { std: otel, element: process.runtime.*, fit: equal }
+    - value: target
+      description: What it compiles to.
+      meta:
+        label: Build target
+        on: [package, image]
+        examples: target:wasm, target:aarch64-apple-darwin
+        existing: [wasm]
+        aligns: []
+    - value: test
+      description: The element is a test, or tests with this framework.
+      meta:
+        label: Test
+        on: [package, module]
+        examples: test, test:vitest, test:scalatest
+        existing: [test]
+        aligns: []
+  EvidenceKind:
+    - value: manifest
+      description: A manifest, spec or IaC file states it.
+      meta:
+        label: Declared
+        examples: package.json, Cargo.toml, OpenAPI, .proto, Terraform resource, migration
+        status: existing
+    - value: dependency
+      description: Depending on something implies it.
+      meta:
+        label: Implied by a dependency
+        examples: depends on vue; depends on a generated client package
+        status: existing
+    - value: files
+      description: A file on disk shows it.
+      meta:
+        label: File presence
+        examples: tsconfig.json, a .vue file, a Dockerfile
+        status: existing
+    - value: content
+      description: The inside of a file shows it, by text search.
+      meta:
+        label: Text match
+        examples: a URL string, an annotation found by keyword
+        status: existing
+    - value: lockfile
+      description: A lockfile records what a declaration resolved to.
+      meta:
+        label: Resolved
+        examples: bun.lock, Cargo.lock, a resolved sbt or Gradle graph
+        status: proposed
+    - value: syntactic
+      description: A parse tree match, for example an ast-grep rule.
+      meta:
+        label: Syntactic
+        examples: a route decorator, a client constructor call
+        status: proposed
+    - value: index
+      description: A type-resolved index states it.
+      meta:
+        label: Compiler index
+        examples: SCIP occurrence, resolved call target
+        status: proposed
+    - value: runtime
+      description: It was observed happening.
+      meta:
+        label: Runtime
+        examples: OTel span, query log, Terraform state, cloud inventory
+        status: proposed
+    - value: judgement
+      description: An agent asserted it with cited sources. Never promoted silently.
+      meta:
+        label: Judgement
+        examples: a dynamically built URL resolved by reading the code
+        status: proposed
+    - value: asserted
+      description: A person stated or suppressed it. Survives re-walks.
+      meta:
+        label: Human assertion
+        examples: an annotation, a suppression, an alias
+        status: proposed
+  # Values the producers emit.
+  ManifestKind:
+    - { value: package, description: 'An npm package.json.' }
+    - { value: crate, description: 'A Cargo.toml.' }
+    - {
+        value: detect,
+        description: 'A manifest only the detect engine reads: pyproject, Gradle, go.mod.',
+      }
+  ModuleRole: [source, tests]
+  ToolRole: [packageManager, runner, toolManager, hookManager]
+  DepScope:
+    - { value: prod, description: 'dependencies, or Cargo [dependencies].' }
+    - { value: dev, description: 'devDependencies, or Cargo [dev-dependencies].' }
+    - { value: peer, description: 'peerDependencies.' }
+    - { value: optional, description: 'optionalDependencies.' }
+    - { value: build, description: 'Cargo [build-dependencies].' }
+  SpecifierKind:
+    - { value: workspace, description: 'The workspace: protocol, or Cargo workspace = true.' }
+    - { value: file, description: 'The file: protocol.' }
+    - { value: path, description: 'A Cargo path dependency.' }
+    - { value: registry, description: 'A version range or dist-tag a registry resolves.' }
+    - { value: other, description: 'Anything else: a git URL, an npm: alias, a tarball.' }
+  AliasBasis:
+    - { value: consumed, description: 'Another repo consumes the package by this id.' }
+    - { value: scoped, description: 'A scoped name, which names one published package.' }
+    - { value: name, description: 'A bare name two repos share; may be two packages, to confirm.' }
+  TaskTarget: [local, remote, container]
+
+records:
+  Node:
+    description: >-
+      The envelope every node carries. A node's kind is its discriminator, and the instance format
+      keeps the kind's own props under `props`; validate the envelope and the props together. A
+      kind that can be contained adds `parent`, a ref to what may hold it; the others are roots,
+      and being strict, take no parent.
+    strict: true
+    props:
+      id:
+        type: string
+        minLength: 1
+        required: true
+        description: >-
+          Derived from the thing itself: `pkg:npm/vue`, `tool:moon`, `cap:C-0002`. A kind with a
+          scheme narrows it.
+      label: { type: string, required: true, description: 'What a view shows.' }
+      dir: { type: string, description: 'Root-relative directory, for kinds that live on disk.' }
+      aspects: { list: { type: Aspect }, description: 'The technologies it uses, with evidence.' }
+  Aspect:
+    description: >-
+      A technology an element uses, as an attribute with evidence: `lang:typescript`,
+      `runtime:node@22`, or a bare category (`test`). The category is an AspectCategory.
+    strict: true
+    props:
+      id:
+        type: string
+        pattern: '^[a-z]+(?::[A-Za-z0-9][A-Za-z0-9.+_-]*(?:@\S+)?)?$'
+        required: true
+      evidence: { list: { type: Evidence }, minItems: 1, required: true }
+  Evidence:
+    description: 'Why a claim is believed: what kind of evidence, how strong, where, and what was found.'
+    strict: true
+    props:
+      kind: { enum: EvidenceKind, required: true }
+      tier:
+        type: integer
+        minimum: 1
+        maximum: 5
+        required: true
+        description: '1 is the strongest: a manifest or an index; 5 a human assertion.'
+      source: { type: string, required: true, description: 'Where: a file, a field, a tool.' }
+      found: { type: string, required: true, description: 'What was found there.' }
+  Loc:
+    description: >-
+      Lines of code under a package or repo. `own` leaves out packages nested inside; `total` is
+      everything beneath its directory. Source and test files only.
+    strict: true
+    props:
+      own: { type: LocStats, required: true }
+      total: { type: LocStats, required: true }
+  LocStats:
+    strict: true
+    props:
+      files: { type: Count, required: true, description: 'Source and test files.' }
+      logic: { type: Count, required: true, description: 'Code lines that are not boilerplate.' }
+      boilerplate: { type: Count, required: true }
+      comment: { type: Count, required: true }
+      doc: { type: Count, required: true, description: 'Doc comments and docstrings.' }
+      blank: { type: Count, required: true }
+      byLanguage:
+        list: { type: LanguageLogic }
+        maxItems: 8
+        required: true
+        description: 'Logic lines per programming or markup language, largest first.'
+      byRole:
+        list: { type: RoleLines }
+        required: true
+        description: 'One entry per file group present, in FILE_GROUPS order (@osdlc/code-stats).'
+  LanguageLogic:
+    strict: true
+    props:
+      language: { type: string, required: true }
+      logic: { type: Count, required: true }
+  RoleLines:
+    strict: true
+    props:
+      role: { type: string, required: true }
+      files: { type: Count, required: true }
+      lines: { type: Count, required: true }
+  CodeIndexFile:
+    description: 'The code index file of a repo walk, and what its imports resolved to.'
+    strict: true
+    props:
+      file: { type: string, required: true, description: 'The SQLite file, by absolute path.' }
+      imports: { type: ImportCounts, required: true }
+      calls: { type: Count, required: true, description: 'Call sites the index holds.' }
+  ImportCounts:
+    description: 'Import sites by how each resolved.'
+    strict: true
+    props:
+      file: { type: Count, required: true }
+      package: { type: Count, required: true }
+      builtin: { type: Count, required: true }
+      virtual: { type: Count, required: true }
+      unresolved: { type: Count, required: true }
+  Persistence:
+    description: 'Whether a task keeps running until stopped, and whether its runner said so.'
+    strict: true
+    props:
+      value: { type: boolean, required: true }
+      declared: { type: boolean, required: true, description: 'False when guessed from the name.' }
+
+aliases:
+  Count: { type: integer, minimum: 0, maximum: 9007199254740991 }
