@@ -106,6 +106,13 @@ nvm users in fish can use a fish port such as `nvm.fish`; fnm has
 `fnm env --use-on-cd --shell fish | source`. Then open a new shell and check
 with `type repo-cleaner`.
 
+An installed copy says when a newer one is published. `repo-cleaner
+--version` names the latest version and the command that installs it, and a
+run on a terminal ends with one line on stderr, at most once a day, when the
+copy is a minor version or more behind. Nothing is printed under `CI`, with
+`OSDLC_NO_UPDATE_CHECK=1`, or with `--format json`. See `@osdlc/cli-tool`'s "Saying
+when a newer version is published".
+
 
 ## Recipes
 

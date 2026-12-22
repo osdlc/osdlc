@@ -1,0 +1,26 @@
+type: standard
+schema_version: '2'
+id: S-0011
+state: open/draft
+title: State lives in three places, and each category has one home
+created: 2026-03-30
+last_reviewed: 2026-04-17
+related:
+  - '[[P-0017-sample-principle]]'
+  - '[[S-0020-sample-standard]]'
+  - '[[S-0001-name-things-in-one-place]]'
+  - '[[S-0008-sample-standard]]'
+  - '[[D-0001-sample-layout]]'
+tags:
+  - state
+  - platform
+  - desktop
+  - packaging
+  - vault
+need_human_review: true
+applies_to:
+  paths:
+    - apps/**
+    - desktop/**
+    - src/**
+    - tools/**

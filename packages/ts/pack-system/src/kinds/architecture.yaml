@@ -1,0 +1,105 @@
+kinds:
+  capability:
+    description:
+      A unit of system functionality, authored as a tree. Exists today as an sdlc entity with
+      code locations.
+    extends: Node
+    meta:
+      label: Capability
+      layer: logical
+      origin: authored
+      aligns:
+        - {
+            std: archimate,
+            element: Application Service / Application Function,
+            fit: refines,
+            note: 'Service when it has a consumer, Function otherwise.',
+          }
+        - { std: arc42, element: Building block view, fit: partial }
+    props:
+      id:
+        type: string
+        pattern: ^cap:C-[0-9A-Z]{4}(?:\?repo=[^\s?#]+)?$
+        required: true
+        description: cap:<capability id>.
+      capabilityKind:
+        type: string
+        description: The capability document’s kind (its grain).
+      state:
+        type: string
+        pattern: ^(?:open|closed)/[a-z-]+$
+        required: true
+        description: The document’s state.
+      locations:
+        type: Count
+        required: true
+        description: How many code locations the document names.
+      page:
+        type: string
+        description: The docs-site page slug.
+      repo:
+        ref: repo
+        relation: in_repo
+        description: The repo a combined instance walked it in.
+  component:
+    description: A logical part of the system as designed.
+    extends: Node
+    meta:
+      label: Component
+      layer: logical
+      origin: authored
+      aligns:
+        - { std: archimate, element: Application Component, fit: equal }
+        - { std: c4, element: Container / Component, fit: partial }
+    props:
+      parent:
+        ref: [component]
+        relation: contained_by
+  interface_contract:
+    description: 'A designed contract between components: an API spec, a proto package, an event schema.'
+    extends: Node
+    meta:
+      label: Interface contract
+      layer: logical
+      origin: either
+      aligns:
+        - {
+            std: archimate,
+            element: Application Interface + Artifact,
+            fit: refines,
+            note: The spec document is an Artifact that realizes the interface.,
+          }
+        - { std: backstage, element: API, fit: equal }
+  decision:
+    description: An architecture decision record. Exists today as an sdlc entity.
+    extends: Node
+    meta:
+      label: Decision
+      layer: governance
+      origin: authored
+      aligns:
+        - {
+            std: archimate,
+            element: Assessment,
+            fit: partial,
+            note: 'ArchiMate has no decision element. Export as Assessment, or Grouping with
+              Specialization=Decision. Lossy.',
+          }
+        - { std: arc42, element: Architecture decisions (section 9), fit: equal }
+        - { std: iso42010, element: architecture decision, fit: partial, provisional: true }
+  standard:
+    description:
+      A prescriptive rule scoped to parts of the system. Exists today as an sdlc entity with
+      path scopes.
+    extends: Node
+    meta:
+      label: Standard
+      layer: governance
+      origin: authored
+      aligns:
+        - {
+            std: archimate,
+            element: Requirement,
+            fit: refines,
+            note: Constraint is dropped in ArchiMate 4. Export as Requirement with Specialization=Standard.,
+          }

@@ -40,6 +40,7 @@ import {
 import {
   DISCOVER_LIMIT_MS,
   checkAgain,
+  envFolderFits,
   errorText,
   homeFrom,
   hoursText,
@@ -193,7 +194,7 @@ const noLayout = (home: string): Layout => ({
  * `HOME`. None for a home that is empty or relative, which names no folder of
  * this machine's.
  */
-function layoutOf(opts: JetbrainsOptions, ctx: Pick<Ctx, 'home'>): Layout {
+function layoutOf(opts: JetbrainsOptions, ctx: Pick<Ctx, 'home' | 'accountHome'>): Layout {
   const env = opts.env ?? process.env
   const home = homeFrom(ctx.home ?? env.HOME)
   const platform = opts.platform ?? process.platform
@@ -213,11 +214,15 @@ function layoutOf(opts: JetbrainsOptions, ctx: Pick<Ctx, 'home'>): Layout {
     }
   }
   if (platform === 'linux') {
-    // The `XDG_*` folders are those of `HOME`'s owner: for another home, its defaults.
+    // The `XDG_*` folders are those of `HOME`'s owner: for another home, its
+    // defaults. A throwaway HOME inherits the real home's, so one outside it
+    // counts only for the account's own home.
     const ownHome = ctx.home === undefined || resolve(ctx.home) === resolve(homeFrom(env.HOME))
     const xdg = (name: string, rel: string): string => {
       const v = ownHome ? env[name] : undefined
-      return v !== undefined && isAbsolute(v) ? v : join(home, rel)
+      return v !== undefined && isAbsolute(v) && envFolderFits(v, home, ctx.accountHome)
+        ? v
+        : join(home, rel)
     }
     const share = xdg('XDG_DATA_HOME', '.local/share')
     const data = join(share, 'JetBrains', 'Toolbox')

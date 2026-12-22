@@ -1,0 +1,87 @@
+kinds:
+  stakeholder:
+    description: A person or group with an interest in the system.
+    extends: Node
+    meta:
+      label: Stakeholder
+      layer: motivation
+      origin: authored
+      aligns:
+        - { std: archimate, element: Stakeholder, fit: equal }
+        - { std: iso42010, element: stakeholder, fit: equal }
+  driver:
+    description: A pain point, use case or opportunity that motivates work. Exists today as an sdlc entity.
+    extends: Node
+    meta:
+      label: Driver
+      layer: motivation
+      origin: authored
+      aligns:
+        - { std: archimate, element: Driver, fit: equal }
+  goal:
+    description: An outcome a stakeholder wants.
+    extends: Node
+    meta:
+      label: Goal
+      layer: motivation
+      origin: authored
+      aligns:
+        - { std: archimate, element: Goal, fit: equal }
+  principle:
+    description: A value statement that guides decisions. Exists today as an sdlc entity.
+    extends: Node
+    meta:
+      label: Principle
+      layer: motivation
+      origin: authored
+      aligns:
+        - { std: archimate, element: Principle, fit: equal }
+  product:
+    description: A thing that is built and shipped. Exists today as an sdlc entity.
+    extends: Node
+    meta:
+      label: Product
+      layer: strategy
+      origin: authored
+      aligns:
+        - {
+            std: archimate,
+            element: Product,
+            fit: partial,
+            note:
+              ArchiMate Product bundles services and a contract. Export as Product aggregating its
+              Application Services.,
+          }
+        - { std: backstage, element: System, fit: partial }
+  business_capability:
+    description: An ability the business needs, independent of how it is implemented.
+    extends: Node
+    meta:
+      label: Business capability
+      layer: strategy
+      origin: authored
+      aligns:
+        - { std: archimate, element: Capability, fit: equal }
+  value_stream:
+    description: A sequence of activities that delivers value to a stakeholder.
+    extends: Node
+    meta:
+      label: Value stream
+      layer: strategy
+      origin: authored
+      aligns:
+        - { std: archimate, element: Value Stream, fit: equal }
+  term:
+    description: A defined word in the domain vocabulary. Exists today as an sdlc entity.
+    extends: Node
+    meta:
+      label: Term
+      layer: strategy
+      origin: authored
+      aligns:
+        - {
+            std: archimate,
+            element: Business Object / Meaning,
+            fit: partial,
+            note: Export the named concept as Business Object and the definition as documentation.,
+          }
