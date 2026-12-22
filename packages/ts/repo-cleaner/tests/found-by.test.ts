@@ -337,7 +337,7 @@ describe('finding a PR by upstream and by tip commit', () => {
     expect(finder.byCommit(tips['elsewhere']!, 'elsewhere')).toBeUndefined()
     expect(failing.calls.filter((argv) => argv[0] === 'api')).toHaveLength(1)
     expect(finder.notes()).toEqual([
-      'Looking up PRs by tip commit failed (API rate limit exceeded), so the sweep stopped asking: 2 rows were not looked up by tip commit, so their PRs were looked up by branch name only.',
+      'Looking up PRs by tip commit failed (API rate limit exceeded), so the sweep stopped asking: 3 rows were not looked up by tip commit, so their PRs were looked up by branch name only.',
     ])
   })
 
@@ -873,6 +873,21 @@ describe('the providers by commit', () => {
     expect(() =>
       githubProvider(new Gh('/', { runner: failing })).prsForCommit!('/', GITHUB, sha),
     ).toThrow('Not Found')
+  })
+
+  test("GitHub: a fork's commit does not find its parent's own PR; a renamed repository's finds its own", () => {
+    // The canned PR is `acme/app`'s own, whichever repository is asked.
+    const asked = (project: string, fork?: string) => {
+      const gh = cannedGh([], {
+        commits: { [sha]: [merged(7, 'feat', sha)] },
+        ...(fork === undefined ? {} : { fork }),
+      })
+      const target = { ...GITHUB, project }
+      return githubProvider(new Gh('/', { runner: gh })).prsForCommit!('/', target, sha)
+    }
+    expect(asked('someone/app', 'acme/app')).toEqual([])
+    expect(asked('acme/old-name')?.map((pr) => pr.number)).toEqual([7])
+    expect(asked('Acme/App', 'up/app')?.map((pr) => pr.number)).toEqual([7])
   })
 
   test('GitLab asks for the commit, maps its merge requests, and drops a fork MR', () => {

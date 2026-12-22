@@ -52,7 +52,7 @@ export const OPEN_PR_LIMIT = 1000
  *
  * By commit it asks `gh api repos/<owner>/<name>/commits/<sha>/pulls`, its
  * first 100 PRs, and keeps those whose head repository is their base
- * repository. A 422, or GitHub's "No commit found", is a commit GitHub does
+ * repository, and for a fork only the fork's own. A 422, or GitHub's "No commit found", is a commit GitHub does
  * not have, which has none. GitHub answers open and merged PRs, not closed
  * ones. A fork's PRs to its parent are not found: the parent is not asked.
  */
@@ -88,6 +88,14 @@ export function githubProvider(gh: Gh): PrProvider {
     if (!listings.has(at)) listings.set(at, listing(client, branch))
     return listings.get(at)!
   }
+  const forkOnce = (client: Gh, key: string): Fork => {
+    let fork = forks.get(key)
+    if (fork === undefined) {
+      fork = forkOf(client)
+      forks.set(key, fork)
+    }
+    return fork
+  }
   return {
     name: 'github',
     words: { tool: 'gh', noun: 'PR', listing: 'gh api' },
@@ -104,12 +112,7 @@ export function githubProvider(gh: Gh): PrProvider {
       // A fork's head branch is not this repository's branch, whatever its name.
       const rows = own.rows.filter((r) => !r.isCrossRepository)
       if (target.project !== null) {
-        const key = `${host}/${target.project}`
-        let fork = forks.get(key)
-        if (fork === undefined) {
-          fork = forkOf(client)
-          forks.set(key, fork)
-        }
+        const fork = forkOnce(client, `${host}/${target.project}`)
         if (fork.kind === 'unknown') {
           incomplete.push('whether the repository is a fork could not be read')
         } else if (fork.kind === 'fork' && fork.parent === null) {
@@ -160,10 +163,10 @@ export function githubProvider(gh: Gh): PrProvider {
     },
     prsForCommit(root, target, sha) {
       // With the headers, for the status: GitHub answers 422 for a commit it does not have.
-      const answer = clientFor(root, target).api(
-        `repos/{owner}/{repo}/commits/${sha}/pulls?per_page=100`,
-        { includeHeaders: true },
-      )
+      const client = clientFor(root, target)
+      const answer = client.api(`repos/{owner}/{repo}/commits/${sha}/pulls?per_page=100`, {
+        includeHeaders: true,
+      })
       // A commit GitHub does not have, such as one never pushed, has no PRs.
       if (!answer.ok && (answer.status === 422 || /^No commit found/i.test(answer.message ?? ''))) {
         return []
@@ -172,9 +175,17 @@ export function githubProvider(gh: Gh): PrProvider {
         throw new Error(answer.message ?? (answer.stderr || answer.error || 'gh api failed'))
       }
       if (!Array.isArray(answer.body)) throw new Error('the answer is not a pull request list')
+      // A fork shares its parent's commits, and a PR of the parent's own did not
+      // merge in the fork. Another name in a repository that is no fork is its
+      // new one, after a rename.
+      const { project } = target
+      const ours = (row: unknown): boolean =>
+        project === null ||
+        (isRestPr(row) && row.base.repo?.full_name.toLowerCase() === project.toLowerCase()) ||
+        forkOnce(client, `${target.host ?? ''}/${project}`).kind === 'not-fork'
       return answer.body.flatMap((row) => {
         const pr = restPr(row)
-        return pr === null ? [] : [pr]
+        return pr === null || !ours(row) ? [] : [pr]
       })
     },
     whoami(root, target) {

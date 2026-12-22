@@ -850,7 +850,8 @@ found by commit is judged as any other: it is landing proof only when it merged
 into the default branch at the exact tip, and an open one keeps the branch.
 With `--against` another remote, only open ones are used, since a PR merged
 here did not merge there. In a fork, PRs from the fork to its parent are not
-found by commit, only by name and upstream. Remote branches use their name
+found by commit, only by name and upstream, and the parent's own PRs, which did
+not merge in the fork, are not used. Remote branches use their name
 alone, which is already the PR's head.
 
 A `--branch` sweep lists only that branch's PRs, so an upstream with another

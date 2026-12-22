@@ -347,6 +347,7 @@ export function prFinder(opts: {
         // A bug in the provider is not a lookup that failed.
         if (err instanceof TypeError || err instanceof ReferenceError) throw err
         failure = errorText(err)
+        skipped += 1
         return undefined
       }
       commits.set(sha, rows)
@@ -381,7 +382,7 @@ export function prFinder(opts: {
       `${plural(n, 'row was', 'rows were')} not looked up by tip commit, so ${n === 1 ? 'its' : 'their'} ${noun}s were looked up by branch name only`
     if (failure !== null) {
       out.push(
-        `Looking up ${noun}s by tip commit failed (${failure}), so the sweep stopped asking${skipped > 0 ? `: ${rest(skipped)}` : ''}.`,
+        `Looking up ${noun}s by tip commit failed (${failure}), so the sweep stopped asking: ${rest(skipped)}.`,
       )
     } else if (skipped > 0) {
       out.push(`${rest(skipped)}: a repository gets at most ${limit} such lookups.`)
