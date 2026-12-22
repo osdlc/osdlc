@@ -592,6 +592,8 @@ test('a block that stays open still takes its own `end`', () => {
     ['def ==(other)', '  true', 'end'],
     ['if line =~ /^end/', '  puts 1', 'end'],
     ['unless %w[begin end].include?(word)', '  puts 1', 'end'],
+    ['if %w[a end].any?; begin; 1; end', '  puts 1', 'end'],
+    ['if %i(do end).any? then list.each do |t|', '  t', 'end', 'end'],
     ["if s =~ /it's/ && t == 'end'", '  puts 1', 'end'],
     ['if x; [1].each do |z| z end', 'end'],
     ['if list.any? do |x| x end', '  puts 1', 'end'],

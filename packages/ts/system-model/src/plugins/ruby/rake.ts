@@ -581,13 +581,25 @@ function blocksLeftOpen(line: string): number {
   return opensAtEnd && opened > 1 ? 2 : 1
 }
 
-/** `line` with its quoted strings emptied and its trailing comment removed. */
+/** The opening of a `%w[a b]` or `%i(a b)` list. */
+const WORD_LIST = /^%[wWiI]([[({<])$/
+const CLOSING: Readonly<Record<string, string>> = { '[': ']', '(': ')', '{': '}', '<': '>' }
+
+/** `line` with its quoted strings and `%w[…] lists emptied and its trailing comment removed. */
 function withoutText(line: string): string {
   let out = ''
   for (let i = 0; i < line.length; i++) {
     const c = line[i]!
     if (c === '#' && (i === 0 || /\s/.test(line[i - 1]!)) && line[i + 1] !== '{') break
     out += c
+    const list = c === '%' ? WORD_LIST.exec(line.slice(i, i + 3)) : null
+    if (list !== null) {
+      const close = line.indexOf(CLOSING[list[1]!]!, i + 3)
+      // Unclosed: the list goes on past this line, and so does its text.
+      if (close === -1) return out
+      i = close
+      continue
+    }
     if (c !== '"' && c !== "'") continue
     let end = i + 1
     while (end < line.length && line[end] !== c) end += line[end] === '\\' ? 2 : 1
