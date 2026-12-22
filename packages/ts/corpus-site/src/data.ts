@@ -36,9 +36,9 @@ import {
   type SiteView,
 } from './site.ts'
 import { parseSort } from './url-state.ts'
-import { keyLabel } from './value-text.ts'
+import { isLinkable, keyLabel } from './value-text.ts'
 
-/** The longest text value a type's data file keeps whole. Longer text is cut with `…`. */
+/** The longest text value a type's data file keeps whole. Longer text is cut with `…`, but not a URL. */
 export const MAX_TEXT = 160
 
 /** How much of a record's body the search index keeps, in characters. */
@@ -49,6 +49,11 @@ const isScalar = (v: unknown): v is DataScalar =>
 
 const cut = (text: string): string =>
   text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1).trimEnd()}…` : text
+
+/** Whether the table draws a value as a link, which it could not do with a part of the URL. */
+const isUrl = (field: SiteField, value: string): boolean =>
+  isLinkable(value) &&
+  (field.kind === 'url' || field.format.kind === 'link' || /^https?:\/\/\S+$/.test(value))
 
 /** A field's value in a type's data file. Adds the records its references name to `targets`. */
 function dataValue(
@@ -71,7 +76,7 @@ function dataValue(
       .filter(isScalar)
       .filter((v) => (field.kind === 'boolean' ? typeof v === 'boolean' : true))
       .filter((v) => (field.kind === 'number' ? typeof v === 'number' : true))
-      .map((v) => (typeof v === 'string' ? cut(v) : v))
+      .map((v) => (typeof v === 'string' && !isUrl(field, v) ? cut(v) : v))
       .filter((v) => v !== '')
   }
   if (values.length === 0) return null
@@ -214,15 +219,17 @@ function tableRows(
 
 const CACHE = new WeakMap<Site, Map<SiteType, TypeData>>()
 
-/** `data/types/<type>.json` for a type: its records' columns and filters, and no bodies. */
+/** `data/types/<type>.json` for a type: what its records' columns, filters and default sort need, and no bodies. */
 export function typeData(site: Site, type: SiteType): TypeData {
   const cache = CACHE.get(site) ?? new Map<SiteType, TypeData>()
   CACHE.set(site, cache)
   const done = cache.get(type)
   if (done !== undefined) return done
   const all = site.recordsOf(type)
+  // The default sort needs its field here even when no column and no filter shows it.
+  const sortedBy = type.sort?.field === 'title' ? undefined : type.sort?.field
   const columns = type.fields
-    .filter((f) => f.column || f.filter)
+    .filter((f) => f.column || f.filter || f.name === sortedBy)
     .sort((a, b) => rank(type.filters, a.name) - rank(type.filters, b.name) || a.order - b.order)
     .map((f) => columnOf(site, type, f.name, all, false))
   const targets: Record<string, DataTarget> = {}
@@ -398,8 +405,9 @@ export function matrixData(site: Site, view: SiteView): MatrixData {
     const value = view.cell.includes('{')
       ? site.fill(view.cell, record) || null
       : toTree(displayPath(site, record, view.cell), false)
-    for (const row of rows.keysOf(record))
-      for (const column of columns.keysOf(record)) {
+    // A list may name one thing twice, and the record is still in the cell once.
+    for (const row of new Set(rows.keysOf(record)))
+      for (const column of new Set(columns.keysOf(record))) {
         usedColumns.add(column)
         const key = `${row}\0${column}`
         cells.set(key, [...(cells.get(key) ?? []), { url: record.url, title: record.title, value }])
@@ -408,7 +416,7 @@ export function matrixData(site: Site, view: SiteView): MatrixData {
   const shown = columns.items.filter((c) => usedColumns.has(c.key))
   const groupOf = (record: SiteRecord | null): string | null => {
     if (view.groupRowsBy === undefined || record === null) return null
-    return site.textOf(record, view.groupRowsBy).join(', ') || null
+    return site.fill(`{${view.groupRowsBy}}`, record) || null
   }
   const withGroup = rows.items
     .map((item) => ({ item, group: groupOf(item.record) }))

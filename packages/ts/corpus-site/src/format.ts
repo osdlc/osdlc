@@ -20,11 +20,13 @@ export function defaultFormat(kind: FieldKind): FieldFormat {
   }
 }
 
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/
+const ISO_DATE =
+  /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(?:Z|[+-]\d{1,2}(?::?\d{2})?)?)?$/i
 
 /**
  * An ISO date or date and time in `locale`, read as UTC so a build and a browser in different
- * time zones write the same day. Text that is no ISO date comes back as it is.
+ * time zones write the same day. An offset after the time is not applied. Text that is no ISO
+ * date, such as a range of two, comes back as it is.
  */
 export function formatDate(value: string, format: FieldFormat, locale = 'en'): string {
   const m = ISO_DATE.exec(value)

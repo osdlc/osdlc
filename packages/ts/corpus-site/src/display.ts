@@ -5,7 +5,7 @@
 import type { BadgeColor } from './config.ts'
 import type { DataTree } from './data-types.ts'
 import { formatScalar } from './format.ts'
-import { fieldSchemaAt, humanize, shapeOf } from './schema.ts'
+import { fieldSchemaAt, fieldShape, humanize } from './schema.ts'
 import {
   parseWholeLink,
   safeDecode,
@@ -105,14 +105,21 @@ function named(site: Site, target: SiteRecord, field: Shown, text = target.title
       items = []
       const places = templateFields(show)
       const pieces = show.split(/\{[^{}]+\}/)
+      let closing = ''
       for (const [i, piece] of pieces.entries()) {
         const next = places[i] === undefined ? null : of(places[i])
-        // Text that leads up to an empty place goes with it.
-        if (piece.trim() !== '' && !(next !== null && next.length === 0))
-          items.push({ kind: 'text', text: piece.trim(), code: false })
+        let words = piece.trim()
+        if (closing !== '' && words.startsWith(closing)) words = words.slice(1).trim()
+        closing = ''
+        // Text that leads up to an empty place goes with it, and so does the bracket after it.
+        if (next !== null && next.length === 0)
+          closing = words.endsWith('(') ? ')' : words.endsWith('[') ? ']' : ''
+        else if (words !== '') items.push({ kind: 'text', text: words, code: false })
         items.push(...(next ?? []))
       }
     }
+    // With nothing to show, the record is still named.
+    if (items.length === 0) return link
     return items.length === 1 ? (items[0] as Display) : { kind: 'group', items }
   } finally {
     showDepth--
@@ -137,8 +144,8 @@ function marked(site: Site, record: SiteRecord, field: SiteField, value: Display
 function fieldAt(site: Site, type: SiteType, path: string): Shown {
   const known = site.field(type, path)
   if (known !== undefined) return known
-  const schema = fieldSchemaAt(type.source, path)
-  const shape = shapeOf(schema, null, type.source.schema)
+  const schema = fieldSchemaAt(type.source, path, site.model)
+  const shape = fieldShape(type.source, path, site.model)
   return {
     label: typeof schema?.['title'] === 'string' ? schema['title'] : humanize(path),
     help: typeof schema?.['description'] === 'string' ? schema['description'] : null,
@@ -206,12 +213,14 @@ function scalar(
         return named(site, target, field, link.text || target.title)
       const found = site.resolveLink(record.corpus, record.record.path, safeDecode(path))
       const text = link.text || found?.title || path
-      if (found === null || found.url === null) return { kind: 'missing', text, reason: null }
+      if (found === null) return { kind: 'missing', text, reason: null }
+      // A record of a hidden type has no page.
+      if (found.url === null) return { kind: 'text', text, code: false }
       return {
         kind: 'link',
         text,
         href: fragment === undefined ? found.url : `${found.url}#${fragment}`,
-        external: false,
+        external: target !== undefined && !target.local,
       }
     }
     if (link !== null && isLinkable(link.href))
@@ -221,7 +230,8 @@ function scalar(
         href: link.href,
         external: true,
       }
-    if (/^https?:\/\/\S+$/.test(value))
+    const isUrl = field.kind === 'url' || field.format.kind === 'link'
+    if (/^https?:\/\/\S+$/.test(value) || (isUrl && isLinkable(value)))
       return { kind: 'link', text: shortUrl(value), href: value, external: true }
     if (field.format.kind === 'date' || field.format.kind === 'datetime')
       return { kind: 'date', text: formatScalar(value, field.format, site.locale), iso: value }
@@ -258,22 +268,27 @@ function display(
     }
   }
   if (isObject(value)) {
-    const entries = Object.entries(value)
+    const entries = Object.entries(value).filter(
+      ([key]) => site.field(record.type, `${path}.${key}`)?.hidden !== true,
+    )
     if (entries.length === 0) return { kind: 'empty' }
     return {
       kind: 'object',
       entries: entries.map(([key, v]) => {
         const at = `${path}.${key}`
+        const known = site.field(record.type, at)
+        const mark = (shownAs: Display): Display =>
+          known === undefined ? shownAs : marked(site, record, known, shownAs)
         if (keys !== undefined) {
           const own = keyAt(keys, key)
           return {
             label: own.shown.label,
             help: own.shown.help,
-            value: display(site, record, at, v, own.schema ?? {}, own.shown),
+            value: mark(display(site, record, at, v, own.schema ?? {}, own.shown)),
           }
         }
         const field = fieldAt(site, record.type, at)
-        return { label: field.label, help: field.help, value: display(site, record, at, v) }
+        return { label: field.label, help: field.help, value: mark(display(site, record, at, v)) }
       }),
     }
   }
@@ -302,10 +317,10 @@ export function displayPath(
           : { kind: 'link', text: at.record.title, href: at.record.url, external: !at.record.local }
       const field = site.field(at.record.type, at.path)
       if (field !== undefined && field.derived !== null)
-        return { kind: 'text', text: String(site.derivedValue(at.record, at.path)), code: false }
+        return { kind: 'text', text: site.textOf(at.record, at.path).join(), code: false }
       if (field !== undefined && !field.nested)
         return displayField(site, at.record, { ...field, ...over })
-      return display(
+      const value = display(
         site,
         at.record,
         at.path,
@@ -315,6 +330,7 @@ export function displayPath(
           ? undefined
           : { ...fieldAt(site, at.record.type, at.path), ...over },
       )
+      return field === undefined ? value : marked(site, at.record, field, value)
     })
     .filter((item) => item.kind !== 'empty')
   if (items.length === 0) return { kind: 'empty' }

@@ -2,7 +2,7 @@
  * What a field's JSON Schema says about how to show it: its kind, its enum values, and the
  * control, columns and filters a type gets when its config names none.
  */
-import type { CorpusField, CorpusType, FieldRef } from '@osdlc/corpus-schema'
+import type { CorpusField, CorpusType, FieldRef, LoadedCorpus } from '@osdlc/corpus-schema'
 import type { ControlKind } from './config.ts'
 
 /**
@@ -45,38 +45,74 @@ export function humanize(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-/** A local `#/$defs/x` reference followed in `root`, or the schema itself. */
+/** Local `#/$defs/x` references followed in `root`, one after another, or the schema itself. */
 function deref(schema: unknown, root: Schema | null): Schema | undefined {
   if (!isObject(schema)) return undefined
-  const ref = schema['$ref']
-  if (typeof ref !== 'string' || !ref.startsWith('#/') || root === null) return schema
-  let at: unknown = root
-  for (const part of ref.slice(2).split('/')) {
-    if (!isObject(at)) return schema
-    at = at[part.replace(/~1/g, '/').replace(/~0/g, '~')]
+  let out = schema
+  const seen = new Set<string>()
+  for (;;) {
+    const { $ref: ref, ...own } = out
+    if (typeof ref !== 'string' || !ref.startsWith('#/') || root === null || seen.has(ref))
+      return out
+    seen.add(ref)
+    let at: unknown = root
+    for (const part of ref.slice(2).split('/'))
+      at = isObject(at) ? at[part.replace(/~1/g, '/').replace(/~0/g, '~')] : undefined
+    if (!isObject(at)) return out
+    // Keywords beside `$ref`, such as a description, still apply.
+    out = { ...at, ...own }
   }
-  // Keywords beside `$ref`, such as a description, still apply.
-  return isObject(at) ? { ...at, ...schema, $ref: undefined } : schema
+}
+
+/**
+ * The schema a field's `$ref`s are read in: the one of the type that declares the field, which
+ * for an inherited field is a type up the chain. That type is in `model`.
+ */
+function rootOf(type: CorpusType, field: CorpusField, model: LoadedCorpus | undefined) {
+  const { corpus, type: name } = field.declaredBy
+  const declaring = (corpus === '' ? model : model?.corpora[corpus])?.types.find(
+    (t) => t.name === name,
+  )
+  return declaring?.schema ?? type.schema
+}
+
+/** Where `path` leads in `type`: the schema, the root of its `$ref`s, and whether a list is on the way. */
+function walk(
+  type: CorpusType,
+  path: string,
+  model: LoadedCorpus | undefined,
+): { schema: Schema | undefined; root: Schema | null; throughList: boolean } | undefined {
+  const [head, ...rest] = path.split('.')
+  const field = type.fields.find((f) => f.name === head)
+  if (field === undefined) return undefined
+  const root = rootOf(type, field, model)
+  let schema = deref(field.schema, root)
+  let throughList = false
+  for (const part of rest) {
+    // A path steps through a list to the fields of its items.
+    if (schema?.['properties'] === undefined && isObject(schema?.['items'])) {
+      schema = deref(schema['items'], root)
+      throughList = true
+    }
+    const properties = schema?.['properties']
+    if (!isObject(properties) || !Object.hasOwn(properties, part)) return undefined
+    schema = deref(properties[part], root)
+  }
+  return { schema, root, throughList }
 }
 
 /**
  * The schema of the field `path` names in `type`: a top-level field, or with dots a property
- * inside an object field (`scope.platform`) or inside the items of a list field. Undefined when the schemas declare no such field.
+ * inside an object field (`scope.platform`) or inside the items of a list field. Undefined when
+ * the schemas declare no such field. `model` is the loaded corpus the type is from: with it, the
+ * `$ref`s of a field the type inherits are followed in the schema that declares the field.
  */
-export function fieldSchemaAt(type: CorpusType, path: string): Schema | undefined {
-  const [head, ...rest] = path.split('.')
-  const field = type.fields.find((f) => f.name === head)
-  if (field === undefined) return undefined
-  let schema = deref(field.schema, type.schema)
-  for (const part of rest) {
-    // A path steps through a list to the fields of its items.
-    if (schema?.['properties'] === undefined && isObject(schema?.['items']))
-      schema = deref(schema['items'], type.schema)
-    const properties = schema?.['properties']
-    if (!isObject(properties) || !Object.hasOwn(properties, part)) return undefined
-    schema = deref(properties[part], type.schema)
-  }
-  return schema
+export function fieldSchemaAt(
+  type: CorpusType,
+  path: string,
+  model?: LoadedCorpus,
+): Schema | undefined {
+  return walk(type, path, model)?.schema
 }
 
 /** The JSON types a schema allows, without `null`. */
@@ -153,10 +189,16 @@ export function shapeOf(
   return { ...scalarShape(resolved), list: false }
 }
 
-/** The shape of the field `path` names in `type`. Json when the schemas declare no such field. */
-export function fieldShape(type: CorpusType, path: string): FieldShape {
+/**
+ * The shape of the field `path` names in `type`. Json when the schemas declare no such field. A
+ * path that steps through a list (`steps.tool`) holds a list, with a value from each item.
+ * `model` is as for `fieldSchemaAt`.
+ */
+export function fieldShape(type: CorpusType, path: string, model?: LoadedCorpus): FieldShape {
   const top = type.fields.find((f) => f.name === path)
-  return shapeOf(fieldSchemaAt(type, path), top?.ref ?? null, type.schema)
+  const at = walk(type, path, model)
+  const shape = shapeOf(at?.schema, top?.ref ?? null, at?.root ?? null)
+  return at?.throughList === true && shape.kind !== 'json' ? { ...shape, list: true } : shape
 }
 
 /** The most enum values that are drawn as chips. More become a select. */

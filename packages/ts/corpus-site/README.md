@@ -142,7 +142,7 @@ For a field:
 | `info`    | A longer explanation, opened from a `?` button beside the label                      |
 | `link`    | A link to a document about the field, shown with `info` and on the record page       |
 | `control` | `select`, `chips`, `range`, `toggle`, `search` or `hidden`                           |
-| `order`   | The field's place among the filters and on the record page                           |
+| `order`   | The field's place on the record page and, without `filters`, among the filters       |
 | `hidden`  | Keep the field off the record page, the columns and the filters                      |
 | `format`  | `text`, `date`, `datetime`, `number`, `badge`, `code` or `link`, with options        |
 | `values`  | For each enum value: a `label`, a `description` and a badge `color`                  |
@@ -197,7 +197,8 @@ fields: {
 
 Each document is then its title, which links to its page, its URLs as links out, and its
 publisher. `show` may also be text with `{field}` places, where `{title}` is the link:
-`'{title} by {publisher}'`. A place with no value is left out with the text before it.
+`'{title} by {publisher}'`. A place with no value is left out with the text before it, and so is
+a bracket around it.
 
 `linkText` changes the text of the link itself: `linkText: '{observed} · {kind}'` shows a study
 result as its date and kind in place of its long title.
@@ -237,7 +238,8 @@ subjects: {
 ```
 
 It counts the records of `from` whose reference field `via` names the record. `where` keeps only
-some of them, and `distinct` counts the different values of one of their fields.
+some of them, and `distinct` counts the different values of one of their fields. An entry in
+`fields` with the same name gives the number a `note`, a `format` or another field setting.
 
 ### Related tables
 
@@ -311,7 +313,7 @@ links to each group.
 
 `defaultFilters: { status: 'current' }` starts a type page with those filters on. The address
 stays bare while they hold. A reader who removes one gets `?status=` in the address, so the wider
-list can be shared too. Each name must be one of the type's `filters`.
+list can be shared too. Each name must be one of the type's filters.
 
 When the config names no control, the schema picks one: chips for an enum of up to six values and
 a select above that, a toggle for a boolean, a range for a number or a date, a select for a
@@ -367,9 +369,10 @@ referenced corpus is at `data/records/ref/<corpus>/<type>/<record>.json`. A matr
 there for pages of your own. No page loads the whole corpus.
 
 A column value is a string, a number, a boolean, a list of those, or for an object or a list of
-objects a `DataTree`: text, a link (`{ text, url, external }`), a list,
-`{ entries: [{ label, value }] }`, or `{ group: [...] }` for values on one line. Its field holds
-`"tree": true`.
+objects a `DataTree`: text, a link (`{ text, url, external }`), code (`{ text, code }`), a badge
+(`{ text, color }`), a list, `{ entries: [{ label, value }] }`, or `{ group: [...] }` for values
+on one line. Its field holds `"tree": true`. The field of the default `sort` is in the file even
+when it is no column and no filter.
 
 ## Your own pages
 
@@ -418,7 +421,9 @@ const site = getSite()
 - Value text: `oneLine`, `treeText`, `keyLabel`, `looksLikeCode` and `shortUrl`.
 - Components: `TypeExplorer`, `SearchApp`, `FilterPanel`, `FilterControl`, `ActiveFilters`,
   `ResultTable`, `ValueCell`, `TreeValue`, `MatrixTable`, `MatrixControls`, `FieldInfo` and
-  `Pager`. Each takes data as props and emits events.
+  `Pager`. `TypeExplorer` and `SearchApp` take the address of a data file and fetch it, and
+  `MatrixControls` takes the id of the `MatrixTable` it controls. The others take data as props
+  and emit events.
 
 The node entry also exports what the pages are built from: `loadSite`, `Site`, `dataFiles`,
 `typeData`, `recordData`, `searchData`, `matrixData`, `relatedTables`, `renderMarkdown`,
