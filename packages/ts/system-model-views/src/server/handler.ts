@@ -1,0 +1,85 @@
+/**
+ * Answers the read API (`SHARD_PATHS`) from a query: the graph server's request
+ * handler, framework-free, so any host mounts it (a Nitro route, a CLI server, a Tauri
+ * command). Static builds write the same paths as files; this computes them per
+ * request and caches what it computed.
+ */
+import {
+  SHARD_PATHS,
+  shardKey,
+  type NodeShard,
+  type SystemModelQuery,
+} from '@osdlc/system-model-contract'
+import { crossRepoView, packageView } from '../models/build.ts'
+import { levelView } from '../models/level.ts'
+import type { LevelSpec } from '../models/types.ts'
+
+/**
+ * Options for `createModelHandler`.
+ *
+ * @experimental
+ */
+export interface HandlerOptions {
+  /** The levels a client may ask rollups for, such as every node of an explorer tree. */
+  levels?: LevelSpec[]
+  links?: Record<string, string>
+}
+
+/**
+ * Returns the JSON body for a path relative to the API base, or undefined for a 404.
+ *
+ * @experimental
+ */
+export type ModelHandler = (path: string) => Promise<unknown>
+
+/**
+ * Makes a handler that answers the read API's paths from a query.
+ *
+ * @experimental
+ */
+export function createModelHandler(q: SystemModelQuery, opts: HandlerOptions = {}): ModelHandler {
+  const levels = new Map((opts.levels ?? []).map((l) => [shardKey(l.id), l]))
+  let ids: Promise<Map<string, string>> | undefined
+  const idOf = async (key: string) => {
+    ids ??= q.nodes().then((ns) => new Map(ns.map((n) => [shardKey(n.id), n.id])))
+    return (await ids).get(key)
+  }
+  const cache = new Map<string, Promise<unknown>>()
+  const compute = async (path: string): Promise<unknown> => {
+    const [head, file] = path.replace(/^\/+/, '').split('/', 2) as [string, string | undefined]
+    const key = file?.replace(/\.json$/, '')
+    if (path === SHARD_PATHS.meta) return q.meta()
+    if (path === SHARD_PATHS.links) return opts.links ?? {}
+    if (head === 'kind' && key) return q.nodes({ kind: decodeURIComponent(key) })
+    if (head === 'view' && key === 'cross-repo') return crossRepoView(q)
+    if (head === 'level' && key) {
+      const l = levels.get(key)
+      return l ? levelView(q, l) : undefined
+    }
+    if ((head === 'node' || head === 'entity') && key) {
+      const id = await idOf(key)
+      if (!id) return undefined
+      // A known element with no detail view answers null, not 404: the panel asks for
+      // every selection, and a repo or directory box is not an error.
+      if (head === 'entity')
+        return (await q.node(id))?.kind === 'package' ? packageView(q, id) : null
+      const node = (await q.node(id))!
+      const shard: NodeShard = {
+        node,
+        out: await q.edges({ from: id }),
+        in: await q.edges({ to: id }),
+      }
+      return shard
+    }
+    return undefined
+  }
+  return (path) => {
+    let p = cache.get(path)
+    if (!p) {
+      p = compute(path)
+      cache.set(path, p)
+      p.catch(() => cache.delete(path))
+    }
+    return p
+  }
+}
