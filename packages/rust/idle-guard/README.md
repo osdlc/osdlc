@@ -64,6 +64,6 @@ In a real server, use `SystemClock` instead of `FakeClock`.
 
 `IdleLayer`'s event-stream cap and `run_until_idle` need a Tokio runtime with time enabled.
 
-## Licence
+## License
 
-MIT OR Apache-2.0.
+MIT or Apache-2.0, at your option. See `LICENSE-MIT` and `LICENSE-APACHE`.
