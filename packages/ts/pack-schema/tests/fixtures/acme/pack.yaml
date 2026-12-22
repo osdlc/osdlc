@@ -1,0 +1,16 @@
+# A consumer's pack: requires base, adds a kind from an included file, and augments a base
+# record and a base kind. What it adds is keyed acme.owner and acme.team.
+pack: acme
+version: 0.2.0
+description: Acme's teams, and who owns what.
+requires:
+  base: ^0.1.0
+include: [kinds/*.yaml]
+
+augment:
+  base.Document:
+    props:
+      owner: { ref: team, description: The team that keeps it. }
+  package:
+    props:
+      team: { ref: team }

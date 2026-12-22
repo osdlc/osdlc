@@ -59,6 +59,55 @@ each. This standard says what that shape is.
   rules, and are ESM with an `exports` map, `sideEffects: false`, SECURITY.md
   and CONTRIBUTING.md.
 
+## Nuxt layer shape
+
+A Nuxt layer is a package that a Nuxt app uses with `extends` in its
+`nuxt.config.ts`. It has components, composables and config, and Nuxt compiles
+them in the host app. Nuxt reads them as source, so a layer has no build. It
+keeps the rules of the library shape that still apply: ESM, Node 22 or later,
+Vitest under Node, pnpm, the metadata, the catalog, the docs and the README
+sections. The rules below replace the dist-only rules.
+
+A package is a layer when its folder name is in `nuxtLayers` in the root
+`package-checks.json`. The default is the empty list.
+
+- **Source ships.** The tarball holds `nuxt.config.ts`, the layer folders (such
+  as `app/` and `server/`), the README, the CHANGELOG and the licences. It has
+  no `dist/`, no tests, no stories and no source maps.
+- **A `files` allow-list.** `files` names each file and folder that ships. It
+  lists `nuxt.config.ts`. It does not list `.` or `*`. A test or a story
+  folder stays outside the list.
+- **Entry.** `nuxt.config.ts` is at the package root, and `"main"` is
+  `"./nuxt.config.ts"`. `extends` finds a layer by its path, so the package
+  has no `exports` map. An `exports` map would hide the layer's files from
+  Nuxt. Code that other apps import by name needs an `exports` map, so it
+  belongs in a library, not in a layer.
+- **Peers.** `nuxt`, `vue` and `@nuxt/ui` are `peerDependencies`, and none is
+  a `dependency`. The host app owns them, so the app has one copy of each. A
+  peer range states which versions work, as for a library, so it is literal
+  and not `catalog:`. The layer may list them in `devDependencies` for its own
+  tests. Other dependencies follow the library rules.
+- **Version rules.** A peer range is as wide as the layer works with. The
+  layer is `0.x` while its APIs are experimental. A change to a peer range, to
+  a component name or prop, or to a config key is a breaking change. A moved
+  library ships experimental, as for every library.
+- **Smoke test.** The `smoke` script is `package-checks layer-smoke`. It
+  packs the layer, makes a scratch Nuxt app outside the workspace that extends
+  the tarball, installs the app with pnpm, and runs `nuxt build`. The build
+  must write `.output/nitro.json`. If the layer has `tests/smoke/app.vue`, that
+  file is the app's `app.vue`, so the build can use the layer's components.
+- **Scripts.** `typecheck` is not fixed for a layer, because `tsc` cannot read
+  a Nuxt app. A layer may use `nuxt typecheck`.
+- **Catalog and CI.** `nuxt` and `@nuxt/ui` are in the pnpm catalog. The
+  packages CI runs the smoke script of each picked package in its `smoke` step,
+  and a package that is not a layer does not run it. Node 22 or later and the
+  pnpm store cache that the job already sets are all that the smoke needs.
+
+Prior art: Nuxt's layer guide (`nuxt.com/docs/guide/going-further/layers`) says
+to name `nuxt.config.ts` in `main` and to publish source. The published layer
+`docus` does this: `main` is `./nuxt.config.ts`, it has no `exports`, and
+`nuxt` is a peer.
+
 ## Enforcement
 
 [`@osdlc/package-checks`](../../../packages/ts/package-checks/README.md)
@@ -71,6 +120,10 @@ pnpm run build
 pnpm run check:packages
 ```
 
+For a layer, `package-checks ts` checks the layer shape and runs publint on the
+tarball. It does not run Are The Types Wrong or the clean consumer, since a
+layer has no entry to import.
+
 CI runs the same two steps in `.github/workflows/ts-packages-ci.yml`, which
 `packages-ci.yml` calls, and again before a publish in
 `ts-packages-release.yml`. The check
@@ -82,5 +135,6 @@ test that fails when it is stale.
 
 The two config packages, `tsconfig` and `prettier-config`, ship JSON and no
 code. They are exempt from the build, test, `src/`, examples and smoke rules,
-and keep the config-package rules instead (see the last rule above). No other
-package is exempt.
+and keep the config-package rules instead (see the last rule above). A Nuxt
+layer keeps the layer rules instead of the dist-only, `src/`, examples and
+`tests/smoke.mjs` rules. No other package is exempt.

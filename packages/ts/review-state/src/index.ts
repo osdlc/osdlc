@@ -16,7 +16,17 @@ export {
   type RestReview,
   type RestReviewComment,
 } from './parse.ts'
-export type { SelfPostSink } from './post.ts'
+export {
+  PostError,
+  checkReviewPayload,
+  comment,
+  postReview,
+  reply,
+  resolveThread,
+  type Posted,
+  type ReviewPayload,
+  type SelfPostSink,
+} from './post.ts'
 export {
   ANSWER_ACTIONS,
   SEVERITIES,

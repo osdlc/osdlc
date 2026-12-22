@@ -2,6 +2,7 @@
  * The `package-checks` command.
  *
  *   package-checks ts [<package dir> ...]    pack each TypeScript package and check it
+ *   package-checks layer-smoke [<layer dir>]  build a Nuxt layer's tarball in a scratch Nuxt app
  *   package-checks rust                      check the shape of every crate in the Cargo workspace
  *   package-checks semver <Cargo.toml> <base-rev>
  *                                            a breaking change to a published crate sets its version
@@ -16,17 +17,20 @@
  */
 
 import { appendFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
 import { affectedOutputs, changedFiles, pick, readFamilies, readWorkspace } from './affected.ts'
 import { checkTsPackages } from './check-ts.ts'
 import { loadConfig } from './config.ts'
+import { layerSmoke } from './layer-smoke.ts'
 import { printSemverReport, semverCheck } from './semver.ts'
 import { checkWorkspace } from './shape-rs.ts'
 import { stage } from './stage.ts'
 import { printTsApiReport, tsApiCheck } from './ts-api.ts'
 
 const USAGE = `usage: package-checks ts [<package dir> ...]
+       package-checks layer-smoke [<layer dir>]
        package-checks rust
        package-checks semver <path/to/Cargo.toml> <base-rev>
        package-checks ts-api [<package dir> ...]
@@ -41,6 +45,9 @@ export async function main(argv: string[], root: string = process.cwd()): Promis
     switch (command) {
       case 'ts':
         return checkTsPackages(root, rest, loadConfig(root))
+      case 'layer-smoke':
+        if (rest.length > 1) return usage('layer-smoke takes at most one layer folder')
+        return layerSmoke(resolve(root, rest[0] ?? '.'))
       case 'rust':
         return rust(root, rest)
       case 'semver': {

@@ -38,6 +38,7 @@ export {
   type CargoPackage,
   type IndexEntry,
 } from './crates-io.ts'
+export { appConfig, appManifest, layerSmoke } from './layer-smoke.ts'
 export { section } from './markdown.ts'
 export {
   nextBreaking,

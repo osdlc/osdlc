@@ -99,7 +99,7 @@ bump and has a `**Breaking:**` line.
 | `conformance`   | `true`                              | Check and regenerate the conformance suites.                                                          |
 | `tooling-build` | empty                               | Shell run before `package-checks` or `conformance-suites` is used, for a repository that builds them. |
 | `repo-checks`   | empty                               | Shell run in `changes`, for checks of the repository itself.                                          |
-| `ts-api`        | `true`                              | Run `package-checks ts-api` on a pull request (package-checks 0.6.0 or later).                        |
+| `ts-api`        | `true`                              | Run `package-checks ts-api` on a pull request (package-checks 0.7.0 or later).                        |
 
 Outputs, for jobs of the caller's own that run on the picked packages:
 `packages` (JSON array of folders), `filter` and `build` (pnpm `--filter`
@@ -149,6 +149,8 @@ environment's value for one it does pass
 The workflow marks the secret required, so a caller that leaves it out fails
 before any job starts.
 
+The calling job grants `contents: write` for the `tag` job and
+`id-token: write` for the `publish` job; no other job takes them.
 npm checks the workflow that starts the run, not the reusable workflow that
 runs `npm publish`, and both need `id-token: write`
 ([npm docs](https://docs.npmjs.com/trusted-publishers), Troubleshooting).
@@ -165,6 +167,33 @@ by default.
 | `npm-version`     | `11.19.1`                   | The npm that publishes. Trusted publishing needs 11.5.1 or later.  |
 | `ts-checks`       | `true`                      | Build the packages and run `package-checks ts` before the pack.    |
 | `package-globs`   | empty                       | Globs of the package folders. Empty means `tsDir`.                 |
+
+What a run does:
+
+- `select-mode` finds the versions in the workspace that are not on npm yet,
+  and whether changesets are pending. It asks npm also while changesets are
+  pending: a Version Packages merge can land with changesets merged after
+  the pull request was last updated, and its versions must still publish.
+- `pack` and `publish` publish those versions, by trusted publishing with
+  provenance.
+- `tag` tags each published version `<name>@<version>` and makes its GitHub
+  release, with the version's CHANGELOG.md entry. The tag goes on the commit
+  on the default branch that set the version (the newest first-parent commit
+  that changed the `version` line of the package's `package.json`). When the
+  package's folder changed after that commit, the published files came from
+  the run's commit, so the tag goes there, with a warning. A tag or release
+  that exists already is left as it is.
+- `version` opens or updates the Version Packages pull request when
+  changesets are pending. It runs only when nothing had to be published or
+  the publish succeeded, so the pull request cannot replace a version that
+  is not on npm yet. Re-running a failed publish runs it too.
+
+The release notes and the Version Packages pull request body take each
+version's entry from CHANGELOG.md under a `## 1.2.3` heading, as changesets
+writes it, or a `## [1.2.3] - <date>` heading, as
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) does. osdlc/osdlc's
+`version-packages` script rewrites the entries in the second form with
+`scripts/changeset-version.ts`.
 
 The pack job refuses to go on while any package in `tsDir` (from
 `package-checks.json`), or in `package-globs` when it is set, is not on npm
