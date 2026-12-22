@@ -57,6 +57,14 @@ and type from semantic design tokens, so a theme is a token swap and not a compo
   composables, utilities, constants and types are aliases, and `--d-*` tokens alias `--ds-*`. The
   aliases cover reading a name, not setting a token. The next release removes them.
 
+## [0.12.0] - 2026-12-22
+
+### Added
+
+- b068a89: `DsCaptureBar`, a free-text capture field with a `#proposal` slot, a confidence readout, a row of key hints and events for Enter, Cmd+Enter, Escape, Up and Down arrows and Tab. It is experimental. The `DCaptureBar` name works through the compat layer, and `migrate-ds.mjs` renames it.
+
+  Added: `app/assets/css/reading.css`, the reading styles for rendered markdown under `.md-reading`. Import it as `@osdlc/ui/app/assets/css/reading.css`.
+
 ## History before the first public release
 
 These versions were never published. They are rebuilt from the git history, and an entry that is
