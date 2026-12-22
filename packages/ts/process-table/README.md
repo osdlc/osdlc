@@ -92,9 +92,18 @@ returns a `Map` by pid. Left out of the map are:
 - from `details` and `argv`, a process that is no longer the program its row
   shows (it replaced itself, or the pid went to another process), and a pid
   the table did not have;
-- every process, when the command behind the read could not be run.
+- from `details` and `argv` on Linux, a process whose program name starts with
+  a space or holds a character that `ps` prints as another one (a tab as `?`, a
+  line break as a space): its row cannot be matched;
+- from `argv`, a process whose first argument is empty;
+- every process, when the command behind the read could not be run, or was
+  stopped at `timeoutMs`.
 
 So a missing entry means "not known", not "no such process".
+
+`argv`, and `details` on Linux, compare the program's name alone, so a process
+that changed only its other arguments is still there. `details` on macOS
+compares the whole command line.
 
 Where each value comes from:
 
@@ -112,8 +121,8 @@ Where each value comes from:
 
 `command` is the arguments joined by spaces, and `commandWords(command)`
 splits it back at spaces, so an argument that held a space comes back as two
-words, and so does a program path that holds one. `argv(pids)` says what is
-known exactly:
+words, and so does a program path that holds one. A no-break space does not
+split. `argv(pids)` says what is known exactly:
 
 ```ts
 import { readProcessTable } from '@osdlc/process-table'
@@ -127,18 +136,33 @@ if (known !== undefined) {
 }
 ```
 
+A process can write a title over its arguments, as Node's `process.title` does.
+Then `first` is the title, and on Linux `argv` can hold empty strings after it.
+
 ### Limits
 
+- **The `ps` that read the table.** It is in `rows` too, as a child of your
+  process, and has gone by the time you see it.
 - **Another user's process.** Its row is listed. Its environment is null and
   its working folder is left out. Running as root reads them.
 - **The environment on macOS.** `ps -E` prints `NAME=value` joined by spaces.
   A value runs to the next ` NAME=`, so a value that itself holds text shaped
   like ` NAME=` is cut there. macOS also shows no environment for a program
   that ships with the system (`/bin/sleep`, `/usr/bin/perl`), even when you
-  started it: `env` is null.
-- **Start time.** To the second on macOS. Compare two reads of one process
-  for equality; do not compare a start time with a clock reading closer than
-  a second or two.
+  started it: `env` is null. It is null for a process with no variables too. A
+  variable whose name is not letters, digits and underscores is read as part of
+  the value before it, or left out when it is the first.
+- **A variable set later.** `env` is what the process was started with. What it
+  set or removed since is not seen.
+- **Start time.** To the second on macOS. On Linux it is counted from a boot
+  time in whole seconds, so it can be up to a second early. Compare two reads
+  of one process for equality; on Linux a read before and one after the system
+  clock was set can differ. Do not compare a start time with a clock reading
+  closer than a second or two.
+- **A program name that starts with a space.** `command` loses that space. So
+  does `first` on macOS; on Linux `argv` and `details` leave the process out.
+- **A deleted folder on Linux.** The working folder of a process whose folder
+  was deleted reads as the old path followed by ` (deleted)`.
 - **A snapshot.** The table is one moment. A process can exit, or its pid can
   be given to another program, before a later call.
 

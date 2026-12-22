@@ -45,7 +45,7 @@ export interface ConfigField {
   secret: boolean
   /** Whether the value may be absent: it or an object above it is optional, nullable or defaulted. */
   optional: boolean
-  /** What the field takes when unset (its own default, else the one its parent object's default gives it); `undefined` when none. */
+  /** What the field takes when unset (the value the default of an object above it gives it, else its own default); `undefined` when none. */
   default: unknown
   /** The allowed values of an enum field, `null` for any other. */
   choices: string[] | null

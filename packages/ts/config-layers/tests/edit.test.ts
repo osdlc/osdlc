@@ -84,6 +84,47 @@ describe('setPath', () => {
     expect(setPath('o:\n  a: 1', ['o', 'a'], 2)).toBe('o:\n  a: 2')
   })
 
+  test('a line of spaces keeps its bytes, inside a block scalar and out', () => {
+    const src = 'a:\n  text: |\n    x\n      \n    y\n   \n  \n  n: 1\nz: 1\n'
+    const out = setPath(src, ['a', 'n'], 2)
+    expect(out).toBe(src.replace('n: 1', 'n: 2'))
+    expect(parse(out).a.text).toBe(parse(src).a.text)
+    const deep = 'top:\n  a:\n    text: |\n      x\n        \n      y\n    n: 1\n    m: 1\n'
+    expect(unsetPath(deep, ['top', 'a', 'n'])).toBe(deep.replace('    n: 1\n', ''))
+  })
+
+  test('a new block scalar with a line of spaces is indented whole', () => {
+    const value = 'x\n  \ny\n'
+    const out = setPath('a:\n  n: 1\n', ['a', 'text'], value)
+    expect(parse(out)).toEqual({ a: { n: 1, text: value } })
+  })
+
+  test('undefined is refused, not taken as an unset', () => {
+    for (const src of ['a: s\nb: 1\n', 'a: {x: 1, y: 2}\nb: 1\n', 'a:\n  x: 1\n']) {
+      expect(() => setPath(src, ['a', 'x'], undefined)).toThrow(/not a value/)
+    }
+  })
+
+  test('a bigint is written as its digits', () => {
+    expect(setPath('a:\n  x: 2\n', ['a', 'x'], 10n)).toBe('a:\n  x: 10\n')
+    expect(setPath('a:\n  x: 2\n', ['a', 'x'], { n: 10n })).toBe('a:\n  x:\n    n: 10\n')
+  })
+
+  test('an edit that would change another value, or not read back, throws', () => {
+    // Without `n: 1` between them, the line of spaces would join the scalar above it.
+    for (const src of [
+      'a:\n  t: |\n    x\n  n: 1\n      \nb: 1\n',
+      'r:\n  a:\n    t: |\n      x\n    n: 1\n        \n  z: 1\n',
+    ]) {
+      const path = src.startsWith('r') ? ['r', 'a', 'n'] : ['a', 'n']
+      expect(() => unsetPath(src, path)).toThrow(/the edit would change '.*t' as well/)
+      expect(parse(setPath(src, path, 2))).toEqual(parse(src.replace('n: 1', 'n: 2')))
+    }
+    expect(() => setPath('a:\n  t: s\n      \nb: 1\n', ['a', 't'], 'x\n  \ny\n')).toThrow(
+      /does not read back as given/,
+    )
+  })
+
   test('an empty path segment is refused', () => {
     expect(() => setPath(FIXTURE, ['service', ''], 1)).toThrow(/invalid key path/)
   })
@@ -95,6 +136,20 @@ describe('unsetPath', () => {
       FIXTURE.replace('  max_queued: 20   # informational\n', ''),
     )
   })
+
+  test.each(['constructor', 'toString', '__proto__'])(
+    'a key named %s is a key like any other',
+    (key) => {
+      const src = `a:\n  ${key}: 1\n  x: 1\n`
+      expect(unsetPath(src, ['a', key])).toBe('a:\n  x: 1\n')
+      expect(unsetPath('a:\n  x: 1\n', ['a', key])).toBe('a:\n  x: 1\n')
+      expect(unsetPath('a:\n  x: 1\n', ['a', 'x', key])).toBe('a:\n  x: 1\n')
+      expect(setPath(src, ['a', key], 2)).toBe(`a:\n  ${key}: 2\n  x: 1\n`)
+      // The fallback, which renders the section again.
+      expect(setPath('a: s\nb: 1\n', ['a', key], 2)).toBe(`a:\n  ${key}: 2\nb: 1\n`)
+      expect(setPath('a: {x: 1}\n', ['a', key, 'y'], 2)).toContain(`${key}:`)
+    },
+  )
 
   test('an absent key is a byte-identical no-op', () => {
     expect(unsetPath(FIXTURE, ['service', 'nope'])).toBe(FIXTURE)
@@ -203,6 +258,61 @@ service:
     expect(() => unsetPath(EXTERNAL_ANCHOR, ['service', 'mode'])).toThrow(
       /'<<: \*defaults' inside it refers to an anchor defined outside that block/,
     )
+  })
+
+  test('an edit that removes an anchor used elsewhere throws, as a top-level one does', () => {
+    const src = 'a:\n  x: &k 1\n  y: 2\nb: *k\n'
+    expect(() => setPath(src, ['a', 'x'], 2)).toThrow(/removes the anchor '&k'/)
+    expect(() => unsetPath(src, ['a', 'x'])).toThrow(/removes the anchor '&k'/)
+    expect(setPath(src, ['a', 'y'], 3)).toBe(src.replace('y: 2', 'y: 3'))
+    expect(rewriteMigrated(src, { a: { x: 2, y: 2 }, b: 1 }).rewrite).toBe('reserialized')
+  })
+
+  test('an edit inside an anchored block goes through, and so does one beside a dangling alias', () => {
+    const anchored = 'base: &b\n  t: 1\n  u: 1\nuse:\n  <<: *b\n'
+    expect(setPath(anchored, ['base', 't'], 2)).toBe(anchored.replace('t: 1', 't: 2'))
+    expect(unsetPath(anchored, ['base', 't'])).toBe(anchored.replace('  t: 1\n', ''))
+    const dangling = 'a:\n  y: 2\nb: *nope\n'
+    expect(setPath(dangling, ['a', 'y'], 3)).toBe(dangling.replace('y: 2', 'y: 3'))
+    const both = 'a:\n  x: &k 1\n  y: 2\nb: *k\nc: *nope\n'
+    expect(() => setPath(both, ['a', 'x'], 5)).toThrow(/removes the anchor '&k'/)
+  })
+
+  test('a flow section re-rendered in place may write its alias out as the value', () => {
+    const src = 'top:\n  k: &k 1\n  a: {x: *k, y: 1}\n'
+    expect(parse(setPath(src, ['top', 'a', 'y'], 2))).toEqual({ top: { k: 1, a: { x: 1, y: 2 } } })
+    const alias = 'top:\n  k: &k\n    x: 1\n    y: 1\n  a: *k\n'
+    expect(parse(unsetPath(alias, ['top', 'a', 'y']))).toEqual({
+      top: { k: { x: 1, y: 1 }, a: { x: 1 } },
+    })
+  })
+
+  test('setting a key to the value its alias already gives it changes nothing', () => {
+    const scalar = 'a:\n  m: &m 1\n  e: *m\n'
+    expect(setPath(scalar, ['a', 'e'], 1)).toBe(scalar)
+    const map = 'b:\n  t: &m\n    r: 1\n  e: *m\n'
+    expect(setPath(map, ['b', 'e'], { r: 1 })).toBe(map)
+    expect(setPath(map, ['b', 'e', 'r'], 1)).toBe(map)
+    expect(parse(setPath(map, ['b', 'e', 'r'], 2))).toEqual({ b: { t: { r: 1 }, e: { r: 2 } } })
+  })
+
+  test('a key the edit cannot find is refused, not reported as removed', () => {
+    const src = 'b:\n  n: &k 1\n  true: *k\n'
+    expect(() => unsetPath(src, ['b', 'true'])).toThrow(/does not read back as given/)
+    expect(rewriteMigrated(src, { b: { n: 1 } }).rewrite).toBe('reserialized')
+  })
+
+  test('an edit that would point an alias at another anchor throws', () => {
+    const shadowed = 'p: &k 0\na:\n  x: &k 1\n  y: 2\nb: *k\n'
+    expect(() => setPath(shadowed, ['a', 'x'], 5)).toThrow(/would change 'b' as well/)
+    expect(setPath(shadowed, ['a', 'y'], 5)).toBe(shadowed.replace('y: 2', 'y: 5'))
+  })
+
+  test('a file with more aliases than yaml resolves still takes a nested edit', () => {
+    const uses = Array.from({ length: 120 }, (_, i) => `  k${i}: *v\n`).join('')
+    const src = `base: &v 1\nsec:\n  x: 1\n  t: |\n    a\n  n: 1\n      \nother:\n${uses}`
+    expect(setPath(src, ['sec', 'x'], 2)).toBe(src.replace('x: 1', 'x: 2'))
+    expect(() => unsetPath(src, ['sec', 'n'])).toThrow(/would change 'sec.t' as well/)
   })
 
   test('an anchor defined and merged entirely within the edited block round-trips', () => {
@@ -340,6 +450,15 @@ describe('rewriteMigrated', () => {
     const out = rewriteMigrated('# lost\nA: 1\na: 2\n', { A: 1, a: 3 })
     expect(out.rewrite).toBe('reserialized')
     expect(parse(out.text)).toEqual({ A: 1, a: 3 })
+  })
+
+  test('renders the document again when a section uses an anchor name before and after redefining it', () => {
+    const src = 'k: &m 1\na:\n  x:\n    p: *m\n    q: &m 2\n  y: {z: 0}\n'
+    const target = { k: 1, a: { x: { p: 1, q: 2 }, y: { z: 1 } } }
+    expect(() => reconcileYaml(src, target)).toThrow(/cannot render 'y' again/)
+    const { text, rewrite } = rewriteMigrated(src, target)
+    expect(rewrite).toBe('reserialized')
+    expect(parse(text)).toEqual(target)
   })
 
   test('any other error is thrown, not hidden behind a re-render', () => {
