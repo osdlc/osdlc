@@ -22,6 +22,7 @@ import { renderText } from '../src/render.ts'
 import {
   addressOf,
   mayBeSameRepository,
+  mayDeleteFrom,
   nameFromCanonical,
   nameFromUrl,
   repositoryAddress,
@@ -116,6 +117,22 @@ function featureWorktree(root: string): string {
   sh(root, ['worktree', 'add', '-q', '--track', '-b', 'feature', path, 'origin/feature'])
   return path
 }
+
+/** `git`, but `remote` of the checkout at `root` fetches from `fetchUrl` and pushes to `pushUrls`. */
+const withUrls = (
+  git: CommandRunner,
+  root: string,
+  remote: string,
+  fetchUrl: string,
+  pushUrls: string[],
+): CommandRunner => ({
+  run(argv, opts) {
+    if (opts?.cwd !== root || getUrlOf(argv) !== remote) return git.run(argv, opts)
+    const urls = argv.includes('--push') ? pushUrls : [fetchUrl]
+    const whole = urls.map((url) => (url.includes(':') ? url : `https://github.com/${url}.git`))
+    return { exitCode: 0, stdout: `${whole.join('\n')}\n`, stderr: '' }
+  },
+})
 
 /** An `ssh` whose config maps each alias in `hosts` to its host. */
 const sshConfig = (hosts: Record<string, string>): CommandRunner => ({
@@ -460,6 +477,19 @@ describe('which repository a remote names', () => {
       ),
     ).toBe(true)
   })
+
+  test('mayDeleteFrom also matches a self-hosted server with an SSH and a web host name', () => {
+    const may = (push: string, fetch: string): boolean =>
+      mayDeleteFrom(nameFromUrl(push, '/srv'), nameFromUrl(fetch, '/srv'), () => null)
+    const ssh = 'ssh://git@ssh.corp.example/acme/app.git'
+    const web = 'https://git.corp.example/acme/app'
+    expect(may(ssh, web)).toBe(true)
+    expect(may(web, ssh)).toBe(true)
+    expect(may(ssh, 'https://git.corp.example/scm/acme/app')).toBe(false)
+    expect(may('https://other.example/acme/app', web)).toBe(false)
+    expect(may(ssh, 'https://github.com/acme/app')).toBe(false)
+    expect(may('git@codeberg.org:acme/app.git', web)).toBe(false)
+  })
 })
 
 describe('a later checkout with nothing left to judge', () => {
@@ -663,5 +693,45 @@ describe('a worktree only a remote branch covers, deleted through another remote
     const opts = { cwd: fx.parent, git }
     const p = plan(sweep([fx.parent], { ...opts, remotes: [''], provider: 'none' }))
     expect(dropOf(p, path, 'remote:first/feature', opts)).toBeNull()
+  })
+
+  test.each([
+    ['one of two push URLs', 'acme/mirror', ['acme/mirror', 'acme/app'], 'acme/app'],
+    [
+      'the SSH host name of a self-hosted server',
+      'ssh://git@ssh.corp.example/acme/app',
+      ['ssh://git@ssh.corp.example/acme/app'],
+      'https://git.corp.example/acme/app',
+    ],
+  ])('a delete that reaches it through %s', (_, fetchUrl, pushUrls, covering) => {
+    const fx = checkouts({ a: fetchUrl, b: covering })
+    const [a, b] = [fx.roots['a']!, fx.roots['b']!]
+    sh(a, ['remote', 'rename', 'origin', 'first'])
+    const path = featureWorktree(b)
+    const opts = {
+      cwd: fx.parent,
+      git: withUrls(fx.git, a, 'first', fetchUrl, pushUrls),
+      ssh: sshConfig({}),
+    }
+    const p = plan(sweep([fx.parent], { ...opts, remotes: [''], provider: 'none' }))
+    expect(dropOf(p, path, 'remote:first/feature', opts)).toContain(`(from ${a})`)
+  })
+})
+
+describe('a remote whose push URL is another repository', () => {
+  test('its deletes repeat none of the canonical repository, and none repeats them', () => {
+    const fx = checkouts({ a: 'acme/new-name', b: 'acme/old-name' })
+    const runners = {
+      git: withUrls(fx.git, fx.roots['a']!, 'origin', 'acme/new-name', ['me/fork']),
+      gh: cannedGh([], { renamed: { 'acme/old-name': 'acme/new-name' } }),
+    }
+    // Offline, each checkout lists its own rows, so both plan the delete.
+    const p = plan(sweep([fx.parent], { cwd: fx.parent, remotes: [''], offline: true, ...runners }))
+    const shown = check(p, {}, { cwd: fx.parent, ...runners })
+    expect(shown.steps.filter((s) => s.action === 'delete-remote').map((s) => s.repo)).toEqual([
+      fx.roots['a'],
+      fx.roots['b'],
+    ])
+    expect(shown.dropped.filter((d) => d.reason === 'duplicate')).toEqual([])
   })
 })

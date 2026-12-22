@@ -152,6 +152,35 @@ export function mayBeSameRepository(
   )
 }
 
+/** Forges with one host name each, `www.` and the SSH-over-443 names aside: no other host is theirs. */
+const PUBLIC_FORGES = new Set(['github.com', 'gitlab.com', 'bitbucket.org', 'codeberg.org'])
+
+/**
+ * Whether a delete through `push` may take a branch that `fetch` reads: as
+ * {@link mayBeSameRepository}, and also where one whole path is on two hosts,
+ * one reached by SSH and the other by HTTP, since a self-hosted server can
+ * have a name for each (`ssh.corp.example` and `git.corp.example`). Only for
+ * keeping work: a wrong yes costs a worktree that stays.
+ */
+export function mayDeleteFrom(
+  push: RepositoryName,
+  fetch: RepositoryName,
+  resolveAlias: SshAliasResolver,
+): boolean {
+  if (mayBeSameRepository(push, fetch, resolveAlias)) return true
+  if (push.url === null || fetch.url === null || push.path !== fetch.path) return false
+  const bySshAndHttp =
+    (isSshRemote(push.url) && isHttp(fetch.url)) || (isHttp(push.url) && isSshRemote(fetch.url))
+  return (
+    bySshAndHttp &&
+    [push, fetch].every((name) => !PUBLIC_FORGES.has(hostBehind(name, resolveAlias)))
+  )
+}
+
+function isHttp(url: string): boolean {
+  return /^https?:\/\//i.test(url.trim())
+}
+
 /** `path` is `tail`, or ends in it as whole segments. */
 function endsIn(path: string, tail: string): boolean {
   return path === tail || path.endsWith(`/${tail}`)

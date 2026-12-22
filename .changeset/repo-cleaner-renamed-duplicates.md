@@ -6,6 +6,6 @@ A sweep with remote rows asks the signed-in provider for each remote's current n
 
 A repository's remote branches are now judged once per sweep, in the first of its checkouts by path and the first of its remotes there; the others note where they were judged, so the totals and `clean --all` count each remote branch once. The first checkout decides even when it knows less than a later one (a single-branch clone, a stale default branch, another `user.email` with `--mine`). With `--offline` each checkout still judges its own tracking refs. With `--provider none`, checkouts are matched by the remote URL.
 
-`clean` no longer removes a worktree whose work only a remote branch holds when the same run deletes that branch through another checkout or another remote of the same repository, unless `abandon-unmerged` is allowed. Plans gain an optional `canonical` per repository for this; older plans still load, and match remotes by URL.
+`clean` no longer removes a worktree whose work only a remote branch holds when the same run deletes that branch through another checkout or another remote of the same repository, unless `abandon-unmerged` is allowed. Plans gain an optional `canonical` per repository for this; older plans still load, and match remotes by URL. An SSH and an HTTP(S) remote with the same path on two hosts count as one repository here, unless either host is a public forge, since a self-hosted server can have a name for each.
 
 An open PR from a fork that moved to another owner is found in its parent.

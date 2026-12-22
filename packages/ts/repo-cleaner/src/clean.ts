@@ -85,6 +85,7 @@ import { defaultCacheDir, mirrorProblem } from './remote-mirror.ts'
 import {
   canonicalAddress,
   mayBeSameRepository,
+  mayDeleteFrom,
   nameFromCanonical,
   nameFromUrl,
   networkRemoteKey,
@@ -439,7 +440,7 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
       (d) =>
         name === `${remote}/${d.branch}` &&
         namesOf(d.repo, d.remote).pushes.some((p) =>
-          fetches.some((f) => mayBeSameRepository(p, f, resolveAlias)),
+          fetches.some((f) => mayDeleteFrom(p, f, resolveAlias)),
         ),
     )
     return found?.repo ?? null

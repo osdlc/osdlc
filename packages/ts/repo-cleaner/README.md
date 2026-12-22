@@ -897,7 +897,9 @@ same repository. A plan keeps the provider's current name for each remote
 (`canonical`), so the two names of a renamed repository are matched too; with
 `--provider none`, or when the provider did not answer, they are not. Where two
 remotes have the same path and one's host may be an SSH alias of the other's,
-they count as one.
+they count as one. So do an SSH and an HTTP(S) remote with the same path on two
+hosts, unless either is a public forge such as github.com: a self-hosted server
+can have a name for each.
 
 Some worktrees are held back whatever their branch says and whatever is
 allowed. Each lands in `row.blockers`, the row's verdict is `blocked`, and it
