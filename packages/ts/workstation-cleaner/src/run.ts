@@ -1077,6 +1077,8 @@ export function spares(entry: string, c: Candidate): boolean {
 /**
  * Refuses a selection that contradicts itself: a candidate both chosen and
  * spared by the same text.
+ *
+ * @experimental
  */
 export function checkSelection(sel: Selection): void {
   const chosen = [...(sel.select ?? []), ...sel.pick]
@@ -1084,7 +1086,11 @@ export function checkSelection(sel: Selection): void {
   if (both !== undefined) throw new SelectionError(`${both} is both picked and spared`)
 }
 
-/** A selection that cannot be honoured as typed. */
+/**
+ * A selection that cannot be honoured as typed.
+ *
+ * @experimental
+ */
 export class SelectionError extends Error {
   override name = 'SelectionError'
 }
@@ -1350,7 +1356,11 @@ function closeRequires(
   return { run }
 }
 
-/** What the plan decided, from its own candidates and objections. */
+/**
+ * What the plan decided, from its own candidates and objections.
+ *
+ * @experimental
+ */
 export function decidePlan(p: Plan): Decision {
   return decide(
     p.candidates,
@@ -1503,6 +1513,8 @@ export interface CleanOptions {
    * Per protest code, the rows a person allowed it for, as `clean -i` asks
    * row by row. A plan's `allow` is one list, so at delete time a row that
    * carries one of these codes and was not asked about it is dropped.
+   *
+   * @experimental
    */
   grantedFor?: GrantedFor
   /** Called with each {@link CleanEvent}; what it throws is ignored. */
@@ -1527,7 +1539,11 @@ export type CleanEvent =
   | { type: 'step'; id: string; state: 'running' }
   | { type: 'step'; id: string; state: Step['result']; error: string | null }
 
-/** Per protest code, the ids it was allowed for. */
+/**
+ * Per protest code, the ids it was allowed for.
+ *
+ * @experimental
+ */
 export type GrantedFor = ReadonlyMap<string, ReadonlySet<string>>
 
 /**

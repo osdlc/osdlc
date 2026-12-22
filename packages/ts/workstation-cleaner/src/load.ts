@@ -29,12 +29,20 @@ const PACKAGE_NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/
 /** workstation-cleaner's own package folder, by real path: the parent of `src/` and `dist/`. */
 const WORKSTATION_CLEANER_DIR = realpathSync(fileURLToPath(new URL('../', import.meta.url)))
 
-/** A `plugins.<name>.package` that can't name a package: exit 2 for every phase, skipped or not. */
+/**
+ * A `plugins.<name>.package` that can't name a package: exit 2 for every phase, skipped or not.
+ *
+ * @experimental
+ */
 export class PackageError extends Error {
   override name = 'PackageError'
 }
 
-/** One `plugins.<name>` entry that has a `package`. */
+/**
+ * One `plugins.<name>` entry that has a `package`.
+ *
+ * @experimental
+ */
 export interface PackageEntry {
   /** The config key, which the plugin's `name` must equal. */
   name: string
@@ -42,7 +50,11 @@ export interface PackageEntry {
   package: string
 }
 
-/** A plugin loaded from a package. */
+/**
+ * A plugin loaded from a package.
+ *
+ * @experimental
+ */
 export interface LoadedPackage extends PackageEntry {
   /** The package's `version`, or undefined when its `package.json` has none. */
   version: string | undefined
@@ -52,12 +64,20 @@ export interface LoadedPackage extends PackageEntry {
   definition: PluginDefinition
 }
 
-/** A package that did not load; `reason` starts `plugins.<name>.package`. */
+/**
+ * A package that did not load; `reason` starts `plugins.<name>.package`.
+ *
+ * @experimental
+ */
 export interface PackageFailure extends PackageEntry {
   reason: string
 }
 
-/** A package plugin's `create` gave a plugin the core can't use. */
+/**
+ * A package plugin's `create` gave a plugin the core can't use.
+ *
+ * @experimental
+ */
 export class PackageLoadError extends Error {
   override name = 'PackageLoadError'
   readonly failure: PackageFailure
@@ -77,6 +97,8 @@ export const isPackaged = (def: PluginDefinition): boolean => fromPackage.has(de
  * The `node_modules` folders a package is looked for in, in order: those
  * above workstation-cleaner's own folder (`from`), as Node resolves workstation-cleaner's
  * own imports, then the global prefix's ({@link npmPrefix}).
+ *
+ * @experimental
  */
 export function packageRoots(
   env: Readonly<Record<string, string | undefined>>,
@@ -235,6 +257,8 @@ export function refuseBuiltInName({ name }: Pick<PackageEntry, 'name'>): void {
  * The entries of the config's `plugins` that have a `package`, by name.
  *
  * @throws PackageError for a `package` that is not an npm package name, or a name a built-in plugin has
+ *
+ * @experimental
  */
 export function packageEntries(
   plugins: Readonly<Record<string, Record<string, unknown>>>,
@@ -473,7 +497,11 @@ async function loadPackage(entry: PackageEntry, roots: readonly string[]): Promi
   }
 }
 
-/** Each of `entries` loaded from `roots`, in order, or why it was not. */
+/**
+ * Each of `entries` loaded from `roots`, in order, or why it was not.
+ *
+ * @experimental
+ */
 export async function loadPackages(
   entries: readonly PackageEntry[],
   roots: readonly string[],

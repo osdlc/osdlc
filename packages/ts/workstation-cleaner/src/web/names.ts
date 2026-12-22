@@ -4,7 +4,11 @@
  * Node, so the page can use them too.
  */
 
-/** Writes an id with the home folder as `~`, as the text output does. Default: as it is. */
+/**
+ * Writes an id with the home folder as `~`, as the text output does. Default: as it is.
+ *
+ * @experimental
+ */
 export type Tilde = (id: string) => string
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

@@ -10,9 +10,15 @@ import { COST_DESCRIPTIONS, DELETE_OUTCOMES, DROP_REASONS, LEVELS } from './type
 /**
  * 3: a plan records the file behind each descriptor plugin it ran. A plan of
  * another version is refused (see {@link parsePlan}).
+ *
+ * @experimental
  */
 export const PLAN_VERSION = 3
-/** The receipt format's version, which {@link ReceiptSchema} reads. */
+/**
+ * The receipt format's version, which {@link ReceiptSchema} reads.
+ *
+ * @experimental
+ */
 export const RECEIPT_VERSION = 1
 
 const candidateFields = {
@@ -56,7 +62,11 @@ export const ObjectionSchema = z.object({
   explain: ExplanationSchema.optional(),
 })
 
-/** A descriptor plugin a plan ran: its name, where its file came from, the file, and the file's sha256. */
+/**
+ * A descriptor plugin a plan ran: its name, where its file came from, the file, and the file's sha256.
+ *
+ * @experimental
+ */
 export const DescriptorRecordSchema = z
   .object({
     name: z.string(),
@@ -72,6 +82,8 @@ export type DescriptorRecord = z.infer<typeof DescriptorRecordSchema>
 /**
  * The plan file, as `plan -o` writes it: the targets and options it was swept
  * with, every candidate and every objection. {@link parsePlan} reads one.
+ *
+ * @experimental
  */
 export const PlanSchema = z
   .object({
@@ -168,6 +180,8 @@ export type RunOutcome = (typeof RUN_OUTCOMES)[number]
 /**
  * The receipt file `clean` writes: the plan it ran, each step and its
  * result, and what the re-check left out.
+ *
+ * @experimental
  */
 export const ReceiptSchema = z.object({
   version: z.literal(RECEIPT_VERSION),
@@ -198,6 +212,8 @@ export const STOPPED_PREFIX = 'the run stopped: '
  * `stopped`: the run stopped before its end; unset, read from the steps, as
  * an older receipt that records no outcome says it only there. `leftOut`:
  * how many rows the re-check left out, which keep a run from being done.
+ *
+ * @experimental
  */
 export function runOutcome(steps: readonly Step[], stopped?: boolean, leftOut = 0): RunOutcome {
   const halted =
@@ -213,6 +229,8 @@ export function runOutcome(steps: readonly Step[], stopped?: boolean, leftOut = 
  * Parse a plan's JSON text; `source` names where it came from, for the error.
  * A plan of another version, or one of this version this one cannot read (one
  * written before a field it needs, such as `targetsGiven`), is refused: sweep again.
+ *
+ * @experimental
  */
 export function parsePlan(text: string, source: string): Plan {
   let json: unknown
@@ -242,17 +260,29 @@ export function parsePlan(text: string, source: string): Plan {
   return parsed.data
 }
 
-/** Read the plan file at `path`, as {@link parsePlan} reads its text. */
+/**
+ * Read the plan file at `path`, as {@link parsePlan} reads its text.
+ *
+ * @experimental
+ */
 export function readPlan(path: string): Plan {
   return parsePlan(readFileSync(path, 'utf8'), path)
 }
 
-/** Write `plan` to `path` as JSON, atomically: a reader never sees half a file. */
+/**
+ * Write `plan` to `path` as JSON, atomically: a reader never sees half a file.
+ *
+ * @experimental
+ */
 export function writePlan(path: string, plan: Plan): void {
   writeJsonAtomic(path, plan)
 }
 
-/** Write `receipt` to `path` as JSON, atomically, as {@link clean} does after every step. */
+/**
+ * Write `receipt` to `path` as JSON, atomically, as {@link clean} does after every step.
+ *
+ * @experimental
+ */
 export function writeReceipt(path: string, receipt: Receipt): void {
   writeJsonAtomic(path, receipt)
 }

@@ -156,6 +156,46 @@ full reference: an editor shows them on hover, and
 (`dist/index.d.ts`, `dist/plugin.d.ts`, `dist/testing.d.ts` and the files they
 re-export). The sections below explain each part.
 
+## Stability
+
+The package stays on 0.x for now. What each part promises:
+
+- **Stable:** `@osdlc/workstation-cleaner/plugin`, `@osdlc/workstation-cleaner/testing`
+  and the rest of the main entry. Tests pin what each entry exports. A change
+  that breaks one comes only in a minor release, and its changelog entry
+  starts with **Breaking:**. A patch release never breaks one.
+- **Experimental:** the items listed below, which carry `@experimental` in
+  their TSDoc. They are the command line's and the web view's own parts. Any
+  minor release may change them, or move them off the main entry.
+- **Values may be added:** `RunOutcome`, `DropReason`, `DeleteOutcome` and
+  `Level` may gain values in a minor release, so handle one you do not know.
+
+### Experimental items
+
+<!-- tests/api.test.ts checks this list against the @experimental tags. -->
+
+- Plan and receipt files: `PLAN_VERSION`, `RECEIPT_VERSION`, `PlanSchema`,
+  `ReceiptSchema`, `DescriptorRecordSchema`, `parsePlan`, `readPlan`,
+  `writePlan`, `writeReceipt` and `runOutcome`. The `Plan` and `Receipt`
+  types that `plan` and `clean` return are stable.
+- Results as the command line and the web view word them: `summarize`,
+  `summaryText`, `outcomeOf`, `SummaryOptions`, `ResultSummary`,
+  `ResultOutcome`, `ResultSection`, `ResultCard`, `ResultRow`, `Tally` and
+  `Tilde`.
+- The command line's selection checks: `decidePlan`, `checkSelection`,
+  `SelectionError` and `GrantedFor` (with `clean`'s `grantedFor` option).
+- Loading plugins the way the command line does (see
+  [Loading plugins from code](#loading-plugins-from-code)): `findPlugins`,
+  `loadPlugins`, `Loaded`, `Packages`, `PackageError`, `PackageLoadError`,
+  `loadPackages`, `packageEntries`, `packageRoots`, `LoadedPackage`,
+  `PackageEntry`, `PackageFailure`, `loadDescriptors`, `findDescriptors`,
+  `DescriptorLoadError`, `SHIPPED_DESCRIPTORS`, `DescriptorProblem`,
+  `DescriptorSource`, `DescriptorSources`, `FoundDescriptors` and
+  `LoadedDescriptor`. Reading and checking one descriptor (`readDescriptor`,
+  `parseDescriptor`, `descriptorPlugin`) is stable.
+- Helpers the built-in plugins share: `osOf`, `ORCA_BUNDLE_CLI`,
+  `CURSOR_WORKTREES` and `agentFoldersOf`.
+
 ## Phases
 
 Plugins run in the order they are given. The command line runs the shipped
@@ -721,7 +761,8 @@ const plugin = descriptorPlugin('pip', d)
 ### Loading plugins from code
 
 The command line builds its plugin list from these exports, and a program that
-runs `survey` and `clean` itself can do the same:
+runs `survey` and `clean` itself can do the same. They are experimental (see
+[Stability](#stability)), except the ones that read one descriptor:
 
 | Export | What it does |
 | --- | --- |

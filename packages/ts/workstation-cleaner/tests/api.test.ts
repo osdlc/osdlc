@@ -4,6 +4,8 @@
  * entry exports exactly these names, as tests/outside.test.ts pins `./plugin`.
  * A name added here is a minor release; one removed is a breaking one.
  */
+import { readFileSync } from 'node:fs'
+
 import { expect, test } from 'vitest'
 
 import * as main from '../src/index.ts'
@@ -261,4 +263,41 @@ test('the main entry exports these types', () => {
     'VarsAt',
     'VscodeOptions',
   ])
+})
+
+test('./plugin and ./testing are stable: nothing in them is experimental', () => {
+  for (const entry of ['plugin', 'testing'] as const) {
+    expect(
+      apiOf(entry)
+        .filter((item) => item.tags.includes('experimental'))
+        .map((item) => item.name),
+    ).toEqual([])
+  }
+})
+
+test("the README's experimental list is the main entry's @experimental items", () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
+  const section = /^### Experimental items\n([\s\S]*?)\n## /m.exec(readme)?.[1]
+  expect(section).toBeDefined()
+  const listed = section!
+    .split(/\n(?=- )/)
+    .filter((item) => item.startsWith('- '))
+    .flatMap((item) => [...item.matchAll(/`([A-Za-z_]\w*)`/g)].map((m) => m[1]!))
+  // The list names a few stable exports, and an option, beside the experimental ones.
+  const mentioned = new Set([
+    'Plan',
+    'Receipt',
+    'plan',
+    'clean',
+    'grantedFor',
+    'readDescriptor',
+    'parseDescriptor',
+    'descriptorPlugin',
+  ])
+  const api = apiOf('index')
+  for (const name of mentioned)
+    expect(api.find((item) => item.name === name)?.tags ?? []).not.toContain('experimental')
+  expect([...new Set(listed.filter((name) => !mentioned.has(name)))].sort()).toEqual(
+    api.filter((item) => item.tags.includes('experimental')).map((item) => item.name),
+  )
 })

@@ -67,7 +67,11 @@ export const CLOSE_TERMINALS = 'close-terminals'
 /** A path holding this is under Orca's workspaces folder, so the worktree is taken to be Orca's. */
 export const ORCA_WORKSPACES = '/orca/workspaces/'
 
-/** Where the desktop app puts its CLI when it is not on `PATH`. */
+/**
+ * Where the desktop app puts its CLI when it is not on `PATH`.
+ *
+ * @experimental
+ */
 export const ORCA_BUNDLE_CLI = '/Applications/Orca.app/Contents/Resources/bin/orca'
 
 /** Agent states that mean nothing is working. Any other state counts as busy. */

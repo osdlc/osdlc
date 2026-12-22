@@ -300,7 +300,11 @@ export interface DescriptorOptions {
   ownDirs?: readonly string[] | undefined
 }
 
-/** The descriptor `paths` OS for a `process.platform` value. */
+/**
+ * The descriptor `paths` OS for a `process.platform` value.
+ *
+ * @experimental
+ */
 export const osOf = (platform: string): Os =>
   platform === 'darwin' ? 'macos' : platform === 'win32' ? 'windows' : 'linux'
 

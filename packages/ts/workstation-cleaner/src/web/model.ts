@@ -87,7 +87,11 @@ export interface CandidateView {
   requires: string[]
 }
 
-/** A count and the bytes it covers; `unsized` counts the rows with no size. */
+/**
+ * A count and the bytes it covers; `unsized` counts the rows with no size.
+ *
+ * @experimental
+ */
 export interface Tally {
   count: number
   bytes: number
@@ -149,11 +153,17 @@ export interface StepView {
  * What a run came to, for a person: the receipt's `outcome`, `dry-run` for a
  * dry run, and `running` for one not finished (or that stopped without
  * saying so).
+ *
+ * @experimental
  */
 export type ResultOutcome =
   'done' | 'partly-done' | 'nothing-deleted' | 'stopped' | 'dry-run' | 'running'
 
-/** One row of a result card. */
+/**
+ * One row of a result card.
+ *
+ * @experimental
+ */
 export interface ResultRow {
   id: string
   /** The short name: `<repo> · .worktrees/x`, `…/scratchpad/wt/x`, `~/.cache/uv`. */
@@ -173,6 +183,8 @@ export interface ResultRow {
 /**
  * Rows with one cause, told once: the explanation's title, what it means,
  * why (when it is the same for every row) and what to do, then the rows.
+ *
+ * @experimental
  */
 export interface ResultCard {
   title: string
@@ -184,7 +196,11 @@ export interface ResultCard {
   bytes?: Tally | undefined
 }
 
-/** One kind of result: what was deleted, refused, failed, skipped, or noted. */
+/**
+ * One kind of result: what was deleted, refused, failed, skipped, or noted.
+ *
+ * @experimental
+ */
 export interface ResultSection {
   key: 'deleted' | 'would-run' | 'refused' | 'failed' | 'skipped' | 'notes'
   title: string
@@ -197,6 +213,8 @@ export interface ResultSection {
  * A run's results as one model: the headline, the counts, and the rows by
  * outcome with rows of one cause merged. The web clean, History, the
  * report and the command line all show this.
+ *
+ * @experimental
  */
 export interface ResultSummary {
   outcome: ResultOutcome
