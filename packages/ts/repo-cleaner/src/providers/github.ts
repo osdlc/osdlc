@@ -53,7 +53,8 @@ export const OPEN_PR_LIMIT = 1000
  * By commit it asks `gh api repos/<owner>/<name>/commits/<sha>/pulls`, its
  * first 100 PRs, and keeps those whose head repository is their base
  * repository. A 422, or GitHub's "No commit found", is a commit GitHub does
- * not have, which has none.
+ * not have, which has none. GitHub answers open and merged PRs, not closed
+ * ones. A fork's PRs to its parent are not found: the parent is not asked.
  */
 export function githubProvider(gh: Gh): PrProvider {
   // Fork status per repository: it does not change between one listing and the next.
@@ -189,6 +190,7 @@ interface RestPr {
   merged_at?: string | null
   title?: string
   html_url?: string
+  user?: { login?: unknown } | null
   head: { ref: string; sha?: string | null; repo: { full_name: string } | null }
   base: { ref: string; repo: { full_name: string } | null }
 }
@@ -227,6 +229,7 @@ export function restPr(value: unknown): PRInfo | null {
     baseRef: value.base.ref,
     title: typeof value.title === 'string' ? value.title : '',
     url: typeof value.html_url === 'string' ? value.html_url : '',
+    author: typeof value.user?.login === 'string' ? value.user.login : null,
   }
 }
 

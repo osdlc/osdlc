@@ -12,8 +12,10 @@ import { Gh } from '@osdlc/typed-gh'
 import { Git } from '@osdlc/typed-git'
 import { makeOriginAndCheckout } from '@osdlc/typed-git/testing'
 
-import { cannedGh, cannedGlab, git, type CannedPr } from './helpers.ts'
-import { prFinder } from '../src/prs.ts'
+import { cannedGh, cannedGlab, commit, git, sh, withRemotes, type CannedPr } from './helpers.ts'
+import { check } from '../src/clean.ts'
+import { plan } from '../src/plan.ts'
+import { COMMIT_LOOKUP_LIMIT, prFinder } from '../src/prs.ts'
 import {
   githubProvider,
   gitlabProvider,
@@ -46,6 +48,40 @@ const GITLAB: ProviderStatus = {
   host: 'gitlab.com',
 }
 
+/** What a finder is told of the repository: rows judged against `origin/main`. */
+const ORIGIN_MAIN = {
+  remote: 'origin',
+  defaultBranch: 'main',
+  against: { remote: 'origin', branch: 'main' },
+}
+
+const merged = (number: number, head: string, oid: string, base = 'main'): CannedPr => ({
+  number,
+  state: 'MERGED',
+  headRefName: head,
+  headRefOid: oid,
+  baseRefName: base,
+})
+
+const open = (number: number, head: string, oid: string, base = 'main'): CannedPr => ({
+  ...merged(number, head, oid, base),
+  state: 'OPEN',
+})
+
+/** The commits `gh` was asked about, in order. */
+function askedCommits(gh: ReturnType<typeof cannedGh>): string[] {
+  return gh.calls.flatMap((argv) =>
+    argv.flatMap((a) => /\/commits\/([0-9a-f]+)\//.exec(a)?.[1] ?? []),
+  )
+}
+
+/** An origin that takes a push to the `main` it has checked out, and a clone of it. */
+function originAndCheckout(parent: string) {
+  const pair = makeOriginAndCheckout({ parent })
+  sh(pair.origin.dir, ['config', 'receive.denyCurrentBranch', 'ignore'])
+  return pair.checkout
+}
+
 function rowOf(rows: readonly Row[], kind: Row['kind'], name: string): Row | undefined {
   return rows.find((row) => row.kind === kind && row.name === name)
 }
@@ -57,6 +93,7 @@ describe('finding a PR by upstream and by tip commit', () => {
   let swept: RepoSweep
   const tips: Record<string, string> = {}
   let worktree: string
+  let detached: string
 
   const options = (opts: SweepOptions = {}): SweepOptions => ({
     cwd: checkout,
@@ -70,11 +107,10 @@ describe('finding a PR by upstream and by tip commit', () => {
 
   beforeAll(() => {
     parent = realpathSync(mkdtempSync(join(tmpdir(), 'repo-cleaner-found-by-')))
-    const pair = makeOriginAndCheckout({ parent })
-    const fx = pair.checkout
+    const fx = originAndCheckout(parent)
     checkout = fx.dir
     fx.commit('main: second', { 'main.txt': 'main\n' })
-    git(['push', '-q', 'origin', 'main'], checkout)
+    sh(checkout, ['push', '-q', 'origin', 'main'])
     const other = makeOriginAndCheckout({ parent }).origin.dir
     git(['remote', 'add', 'other', other], checkout)
 
@@ -115,6 +151,11 @@ describe('finding a PR by upstream and by tip commit', () => {
     git(['worktree', 'add', '-q', '-b', 'wt-by-commit', worktree, 'main'], checkout)
     git(['commit', '-q', '--allow-empty', '-m', 'wt: work'], worktree)
     tips['wt-by-commit'] = git(['rev-parse', 'HEAD'], worktree)
+    // The same, detached: it has no name to look up at all.
+    detached = join(checkout, 'wt', 'detached')
+    git(['worktree', 'add', '-q', '--detach', detached, 'main'], checkout)
+    git(['commit', '-q', '--allow-empty', '-m', 'wt-detached: work'], detached)
+    tips['wt-detached'] = git(['rev-parse', 'HEAD'], detached)
     // A dirty worktree, which no PR could settle.
     const dirty = join(checkout, 'wt', 'dirty')
     git(['worktree', 'add', '-q', '-b', 'wt-dirty', dirty, 'main'], checkout)
@@ -122,12 +163,6 @@ describe('finding a PR by upstream and by tip commit', () => {
     tips['wt-dirty'] = git(['rev-parse', 'HEAD'], dirty)
     writeFileSync(join(dirty, 'scratch.txt'), 'uncommitted\n', 'utf-8')
 
-    const merged = (number: number, head: string, oid: string): CannedPr => ({
-      number,
-      state: 'MERGED',
-      headRefName: head,
-      headRefOid: oid,
-    })
     gh = cannedGh(
       [
         merged(11, 'feature/x', tips['renamed']!),
@@ -154,6 +189,7 @@ describe('finding a PR by upstream and by tip commit', () => {
             { ...merged(24, 'fork-commit', tips['fork-commit']!), isCrossRepository: true },
           ],
           [tips['wt-by-commit']!]: [merged(25, 'pr-25', tips['wt-by-commit']!)],
+          [tips['wt-detached']!]: [merged(26, 'pr-26', tips['wt-detached']!)],
         },
       },
     )
@@ -190,7 +226,7 @@ describe('finding a PR by upstream and by tip commit', () => {
     expect(row?.evidence.pr?.proof).toBe('exact-head')
     expect(row?.verdict).toBe('delete')
     expect(row?.notes).toContain(
-      `PR #21 was found by the tip commit ${tips['by-commit']}, not a branch name.`,
+      `PR #21, whose head branch is \`pr-21\`, was found by the tip commit ${tips['by-commit']}, not a branch name.`,
     )
   })
 
@@ -226,10 +262,7 @@ describe('finding a PR by upstream and by tip commit', () => {
   })
 
   test('only rows a PR could settle and nothing else did are looked up by commit, each once', () => {
-    const asked = gh.calls
-      .map((argv) => argv.find((a) => a.includes('/commits/')))
-      .filter((a): a is string => a !== undefined)
-      .map((a) => /\/commits\/([0-9a-f]+)\//.exec(a)![1])
+    const asked = askedCommits(gh)
     const expected = [
       'by-commit',
       'by-commit-open',
@@ -239,6 +272,7 @@ describe('finding a PR by upstream and by tip commit', () => {
       'elsewhere',
       'nothing',
       'wt-by-commit',
+      'wt-detached',
     ].map((name) => tips[name])
     expect([...asked].sort()).toEqual([...expected].sort())
     expect(rowOf(swept.rows, 'branch', 'nothing')?.verdict).toBe('review')
@@ -256,6 +290,13 @@ describe('finding a PR by upstream and by tip commit', () => {
     expect(row?.why).toBe('clean; PR #25 merged')
   })
 
+  test('a detached worktree is found by its HEAD', () => {
+    const row = rowOf(swept.rows, 'worktree', detached)
+    expect(row?.evidence.pr?.number).toBe(26)
+    expect(row?.verdict).toBe('delete')
+    expect(row?.why).toBe('clean; PR #26 merged')
+  })
+
   test('a branch sweep lists the upstream name on its own', () => {
     const one = sweep([checkout], options({ branch: 'renamed' })).repos[0]!
     const row = rowOf(one.rows, 'branch', 'renamed')
@@ -266,6 +307,7 @@ describe('finding a PR by upstream and by tip commit', () => {
   test('past the cap, the rest are not looked up, and the repository says so', () => {
     const capped = cannedGh([], {})
     const finder = prFinder({
+      ...ORIGIN_MAIN,
       prs: new Map(),
       at: { root: checkout, provider: GITHUB },
       provider: githubProvider(new Gh(checkout, { runner: capped })),
@@ -285,6 +327,7 @@ describe('finding a PR by upstream and by tip commit', () => {
   test('a lookup that fails stops the rest, and the repository says so once', () => {
     const failing = cannedGh([], { commitError: 'API rate limit exceeded', commitStatus: 403 })
     const finder = prFinder({
+      ...ORIGIN_MAIN,
       prs: new Map(),
       at: { root: checkout, provider: GITHUB },
       provider: githubProvider(new Gh(checkout, { runner: failing })),
@@ -300,23 +343,22 @@ describe('finding a PR by upstream and by tip commit', () => {
 
   test("a merged PR at the tip outranks an open one stacked on it, then the row's own head", () => {
     const tip = tips['nothing']!
-    const open = (number: number, head: string): CannedPr => ({
-      number,
-      state: 'OPEN',
-      headRefName: head,
-      headRefOid: 'e'.repeat(40),
-    })
+    const later = 'e'.repeat(40)
     const stacked = cannedGh([], {
       commits: {
         [tip]: [
-          open(31, 'stacked-on-it'),
-          { number: 30, state: 'MERGED', headRefName: 'pr-30', headRefOid: tip },
-          { number: 32, state: 'MERGED', headRefName: 'pr-32', headRefOid: 'd'.repeat(40) },
+          open(31, 'stacked-on-it', later),
+          merged(30, 'pr-30', tip),
+          merged(32, 'pr-32', 'd'.repeat(40)),
         ],
-        [tips['elsewhere']!]: [open(41, 'other'), { ...open(40, 'nothing'), state: 'CLOSED' }],
+        [tips['elsewhere']!]: [
+          open(41, 'other', later),
+          { ...open(40, 'nothing', later), state: 'CLOSED' },
+        ],
       },
     })
     const finder = prFinder({
+      ...ORIGIN_MAIN,
       prs: new Map(),
       at: { root: checkout, provider: GITHUB },
       provider: githubProvider(new Gh(checkout, { runner: stacked })),
@@ -330,11 +372,11 @@ describe('finding a PR by upstream and by tip commit', () => {
   test('a narrowed listing of an upstream that fails is a note, not a silent miss', () => {
     const failing = cannedGh([], { listError: 'HTTP 502' })
     const finder = prFinder({
+      ...ORIGIN_MAIN,
       prs: new Map(),
       at: { root: checkout, provider: GITHUB },
       provider: githubProvider(new Gh(checkout, { runner: failing })),
       narrowed: 'renamed',
-      remote: 'origin',
       git: new Git(checkout),
     })
     expect(finder.byBranch('renamed')).toBeUndefined()
@@ -344,11 +386,11 @@ describe('finding a PR by upstream and by tip commit', () => {
     // After a failed main listing, the provider is not asked again.
     const after = cannedGh([])
     prFinder({
+      ...ORIGIN_MAIN,
       prs: new Map(),
       at: { root: checkout, provider: { ...GITHUB, listError: 'HTTP 502' } },
       provider: githubProvider(new Gh(checkout, { runner: after })),
       narrowed: 'renamed',
-      remote: 'origin',
       git: new Git(checkout),
     }).byBranch('renamed')
     expect(after.calls).toEqual([])
@@ -367,21 +409,411 @@ describe('finding a PR by upstream and by tip commit', () => {
       },
     }
     const failed = { ...GITHUB, listError: 'boom' }
-    prFinder({ prs: new Map(), at: { root: checkout, provider: failed }, provider }).byCommit(
-      tips['nothing']!,
-      'nothing',
-    )
+    prFinder({
+      ...ORIGIN_MAIN,
+      prs: new Map(),
+      at: { root: checkout, provider: failed },
+      provider,
+    }).byCommit(tips['nothing']!, 'nothing')
     const { prsForCommit: _, ...without } = provider
     prFinder({
+      ...ORIGIN_MAIN,
       prs: new Map(),
       at: { root: checkout, provider: GITHUB },
       provider: without,
     }).byCommit(tips['nothing']!, 'nothing')
     expect(asked).toEqual([])
-    const finder = prFinder({ prs: new Map(), at: { root: checkout, provider: GITHUB }, provider })
+    const finder = prFinder({
+      ...ORIGIN_MAIN,
+      prs: new Map(),
+      at: { root: checkout, provider: GITHUB },
+      provider,
+    })
     expect(finder.namesOnly().byCommit(tips['nothing']!, 'nothing')).toBeUndefined()
     expect(asked).toEqual([])
   })
+})
+
+describe("a PR that is not the row's own", () => {
+  let parent: string
+
+  beforeAll(() => {
+    parent = realpathSync(mkdtempSync(join(tmpdir(), 'repo-cleaner-not-its-own-')))
+  })
+
+  afterAll(() => rmSync(parent, { recursive: true, force: true }), HOOK_TIMEOUT_MS)
+
+  /** Sweep `checkout` as `gh` answers; its local rows are judged against `origin/main`. */
+  const run = (checkout: string, gh: ReturnType<typeof cannedGh>, opts: SweepOptions = {}) => {
+    const s = sweep([checkout], {
+      cwd: checkout,
+      gh,
+      provider: 'github',
+      remotes: [''],
+      offline: true,
+      ...opts,
+    })
+    expect(s.repos[0]!.error).toBeNull()
+    return { sweep: s, rows: s.repos[0]!.rows, notes: s.repos[0]!.notes }
+  }
+
+  test(
+    'a new worktree at a commit already on main is left alone, whatever PR brought it there',
+    () => {
+      const fx = originAndCheckout(parent)
+      const d = fx.dir
+      // PR #8, merged with a merge commit, then PR #7, fast-forwarded: its head is main's tip.
+      sh(d, ['switch', '-q', '-c', 'x'])
+      const eight = fx.commit('x', { 'x.txt': 'x\n' })
+      sh(d, ['switch', '-q', 'main'])
+      sh(d, ['merge', '-q', '--no-ff', '-m', 'Merge PR #8', 'x'])
+      sh(d, ['branch', '-q', '-D', 'x'])
+      const seven = fx.commit('feature', { 'f.txt': 'f\n' })
+      sh(d, ['push', '-q', 'origin', 'main'])
+      const add = (name: string, ...args: string[]): string => {
+        const path = join(d, 'wt', name)
+        sh(d, ['worktree', 'add', '-q', ...args.map((a) => (a === '<path>' ? path : a))])
+        return path
+      }
+      const fresh = [
+        add('tracking', '-b', 'tracking', '<path>', 'origin/main'),
+        add('plain', '--no-track', '-b', 'plain', '<path>', 'origin/main'),
+        add('detached', '--detach', '<path>', 'origin/main'),
+        add('at-head', '-b', 'at-head', '<path>', eight),
+        add('at-head-detached', '--detach', '<path>', eight),
+      ]
+      // One that git ignores, so nothing but the verdict keeps it.
+      writeFileSync(join(d, '.git', 'info', 'exclude'), '.env\n', 'utf-8')
+      for (const path of fresh) writeFileSync(join(path, '.env'), 'SECRET=1\n', 'utf-8')
+
+      const gh = cannedGh([merged(7, 'ff', seven), merged(8, 'x', eight)], {
+        commits: { [seven]: [merged(7, 'ff', seven)], [eight]: [merged(8, 'x', eight)] },
+      })
+      const swept = run(d, gh)
+      for (const path of fresh) {
+        const row = rowOf(swept.rows, 'worktree', path)
+        expect(row?.verdict, path).toBe('review')
+        expect(row?.why, path).toBe('clean but no clear disposability signal')
+        expect(row?.evidence.pr, path).toBeUndefined()
+        expect(row?.notes, path).toContain('No associated PR.')
+      }
+      expect(askedCommits(gh)).toEqual([])
+      const checked = check(plan(swept.sweep), {}, { cwd: d, gh })
+      expect(checked.steps.filter((s) => s.row.startsWith('worktree:'))).toEqual([])
+    },
+    HOOK_TIMEOUT_MS,
+  )
+
+  describe('an upstream that is where the branch started', () => {
+    let d: string
+    const tips: Record<string, string> = {}
+    const at = (name: string): string => join(d, 'wt', name)
+
+    beforeAll(() => {
+      const fx = originAndCheckout(parent)
+      d = fx.dir
+      tips['main'] = fx.commit('main: second', { 'main.txt': 'main\n' })
+      sh(d, ['push', '-q', 'origin', 'main'])
+      const from = (name: string, base: string): void => {
+        sh(d, ['switch', '-q', '-c', name, base])
+        tips[name] = fx.commit(name, { [`${name}.txt`]: `${name}\n` })
+      }
+      const worktree = (name: string, base: string): void => {
+        sh(d, ['worktree', 'add', '-q', '--track', '-b', name, at(name), base])
+        commit(at(name), name)
+        tips[name] = sh(at(name), ['rev-parse', 'HEAD'])
+      }
+      from('develop', 'main')
+      sh(d, ['push', '-q', 'origin', 'develop'])
+      from('a', 'main')
+      sh(d, ['push', '-q', 'origin', 'a'])
+      // Each tracks the branch it was started from.
+      from('feat', 'origin/main')
+      from('feat-dev', 'origin/develop')
+      from('stacked', 'origin/a')
+      sh(d, ['switch', '-q', 'main'])
+      worktree('wt-feat', 'origin/main')
+      worktree('wt-dev', 'origin/develop')
+      sh(d, ['branch', '-q', '-D', 'develop', 'a'])
+      for (const [name, up] of [
+        ['feat', 'main'],
+        ['feat-dev', 'develop'],
+        ['stacked', 'a'],
+        ['wt-feat', 'main'],
+        ['wt-dev', 'develop'],
+      ]) {
+        expect(sh(d, ['rev-parse', '--abbrev-ref', `${name}@{upstream}`])).toBe(`origin/${up}`)
+      }
+    }, HOOK_TIMEOUT_MS)
+
+    const rowsOf = (prs: CannedPr[], commits: Record<string, CannedPr[]>) => {
+      const gh = cannedGh(prs, { commits })
+      const { rows } = run(d, gh)
+      return {
+        asked: askedCommits(gh),
+        branch: (name: string) => rowOf(rows, 'branch', name),
+        worktree: (name: string) => rowOf(rows, 'worktree', at(name)),
+      }
+    }
+
+    test.each(['open', 'merged'] as const)(
+      "a release PR (%s) out of the default branch is not the branch's",
+      (state) => {
+        const release = (state === 'open' ? open : merged)(9, 'main', tips['main']!, 'production')
+        const bare = rowsOf([release], {})
+        for (const row of [bare.branch('feat'), bare.worktree('wt-feat')]) {
+          expect(row?.verdict).toBe('review')
+          expect(row?.evidence.pr).toBeUndefined()
+        }
+        // So its own PR is still found.
+        const own = rowsOf([release], {
+          [tips['feat']!]: [merged(20, 'pushed-as', tips['feat']!)],
+          [tips['wt-feat']!]: [merged(21, 'pushed-wt', tips['wt-feat']!)],
+        })
+        expect(own.branch('feat')?.why).toBe('PR #20 merged')
+        expect(own.branch('feat')?.risks).toEqual([])
+        expect(own.worktree('wt-feat')?.why).toBe('clean; PR #21 merged')
+      },
+      HOOK_TIMEOUT_MS,
+    )
+
+    test(
+      "an open PR out of develop keeps the branch, unless the branch's own is found",
+      () => {
+        const release = open(60, 'develop', tips['develop']!)
+        const [feat, wt] = [tips['feat-dev']!, tips['wt-dev']!]
+        const bare = rowsOf([release], {})
+        for (const row of [bare.branch('feat-dev'), bare.worktree('wt-dev')]) {
+          expect(row?.verdict).toBe('keep')
+          expect(row?.evidence.pr?.number).toBe(60)
+          expect(row?.evidence.pr?.foundBy).toBe('upstream')
+        }
+        expect(bare.asked).toEqual(expect.arrayContaining([feat, wt]))
+
+        // Merged at the tip into the base the row is judged against: its work landed.
+        const landed = rowsOf([release], {
+          [feat]: [merged(50, 'pushed', feat)],
+          [wt]: [merged(51, 'pushed-wt', wt)],
+        })
+        expect(landed.branch('feat-dev')?.why).toBe('PR #50 merged')
+        expect(landed.branch('feat-dev')?.risks).toEqual([])
+        expect(landed.worktree('wt-dev')?.why).toBe('clean; PR #51 merged')
+
+        // Merged into develop: not landed, and the PR that would land it is open.
+        const inDevelop = rowsOf([release], {
+          [feat]: [release, merged(50, 'pushed', feat, 'develop')],
+          [wt]: [merged(51, 'pushed-wt', wt, 'develop')],
+        })
+        expect(inDevelop.branch('feat-dev')?.why).toBe('open PR #60')
+        expect(inDevelop.worktree('wt-dev')?.evidence.pr?.number).toBe(60)
+
+        // Its own, open at the tip, is named rather than develop's.
+        const own = rowsOf([release], {
+          [feat]: [open(50, 'pushed', feat, 'develop')],
+          [wt]: [open(51, 'pushed-wt', wt, 'develop')],
+        })
+        expect(own.branch('feat-dev')?.why).toBe('open PR #50')
+        expect(own.worktree('wt-dev')?.why).toContain('open PR #51')
+      },
+      HOOK_TIMEOUT_MS,
+    )
+
+    test(
+      'a branch stacked on another finds its own PR, not that one',
+      () => {
+        const tip = tips['stacked']!
+        const below = merged(40, 'a', tips['a']!)
+        expect(rowsOf([below], { [tip]: [merged(41, 'b', tip)] }).branch('stacked')?.why).toBe(
+          'PR #41 merged',
+        )
+        // Open, and with commits pushed since: it still holds this tip.
+        const later = 'e'.repeat(40)
+        expect(rowsOf([below], { [tip]: [open(41, 'b', later)] }).branch('stacked')?.why).toBe(
+          'open PR #41',
+        )
+        // A PR that merged at another head, or elsewhere, is no better than the upstream's.
+        const other = [merged(42, 'b', later), merged(43, 'b', tip, 'a')]
+        const kept = rowsOf([below], { [tip]: other }).branch('stacked')
+        expect(kept?.verdict).toBe('review')
+        expect(kept?.evidence.pr?.number).toBe(40)
+        const openBelow = rowsOf([open(40, 'a', tips['a']!)], { [tip]: other }).branch('stacked')
+        expect(openBelow?.why).toBe('open PR #40')
+      },
+      HOOK_TIMEOUT_MS,
+    )
+
+    test(
+      'of the PRs with one head, the base it is judged against decides',
+      () => {
+        const tip = tips['feat']!
+        // Merged into develop and still open into main: the work is in flight.
+        const inFlight = rowsOf([], {
+          [tip]: [open(31, 'pushed', tip), merged(30, 'pushed', tip, 'develop')],
+        }).branch('feat')
+        expect(inFlight?.verdict).toBe('keep')
+        expect(inFlight?.why).toBe('open PR #31')
+        // Merged into main, and later into a release branch: landed.
+        const landed = rowsOf([], {
+          [tip]: [merged(32, 'pushed', tip, 'release/1.x'), merged(30, 'pushed', tip)],
+        }).branch('feat')
+        expect(landed?.verdict).toBe('delete')
+        expect(landed?.why).toBe('PR #30 merged')
+      },
+      HOOK_TIMEOUT_MS,
+    )
+  })
+
+  test(
+    "judged against another remote, a PR merged on this one's default branch is no proof",
+    () => {
+      const remotes = withRemotes('repo-cleaner-found-by-fork', { origin: {}, upstream: {} })
+      try {
+        const d = remotes.root
+        writeFileSync(join(d, 'fork.txt'), 'fork\n', 'utf-8')
+        commit(d, 'fork: merged on the fork')
+        sh(d, ['push', '-q', 'origin', 'main'])
+        const tip = sh(d, ['rev-parse', 'HEAD'])
+        const path = join(d, 'wt')
+        sh(d, ['worktree', 'add', '-q', '-b', 'fresh', path, 'origin/main'])
+        const answer = (pr: CannedPr) =>
+          rowOf(
+            run(d, cannedGh([], { commits: { [tip]: [pr] } }), { against: 'upstream' }).rows,
+            'worktree',
+            path,
+          )
+        expect(answer(merged(7, 'ff', tip))?.verdict).toBe('review')
+        expect(answer(open(7, 'ff', tip))?.verdict).toBe('keep')
+      } finally {
+        remotes.cleanup()
+      }
+    },
+    HOOK_TIMEOUT_MS,
+  )
+})
+
+describe('a lookup by commit that was not made', () => {
+  let parent: string
+  let d: string
+  let tip: string
+  let wt: string
+  let wtTip: string
+  /** A clean worktree whose branch is pushed: nothing to lose, nothing that says it is done. */
+  let pushed: string
+
+  beforeAll(() => {
+    parent = realpathSync(mkdtempSync(join(tmpdir(), 'repo-cleaner-not-asked-')))
+    const fx = originAndCheckout(parent)
+    d = fx.dir
+    sh(d, ['switch', '-q', '-c', 'zz'])
+    tip = fx.commit('zz', { 'zz.txt': 'zz\n' })
+    sh(d, ['switch', '-q', 'main'])
+    wt = join(d, 'wt')
+    sh(d, ['worktree', 'add', '-q', '--detach', wt])
+    commit(wt, 'wt')
+    wtTip = sh(wt, ['rev-parse', 'HEAD'])
+    pushed = join(d, 'pushed')
+    sh(d, ['worktree', 'add', '-q', '-b', 'pushed', pushed])
+    commit(pushed, 'pushed')
+    sh(pushed, ['push', '-q', '-u', 'origin', 'pushed'])
+  }, HOOK_TIMEOUT_MS)
+
+  afterAll(() => rmSync(parent, { recursive: true, force: true }), HOOK_TIMEOUT_MS)
+
+  const options = (gh: ReturnType<typeof cannedGh>): SweepOptions => ({
+    cwd: d,
+    gh,
+    provider: 'github',
+    remotes: [''],
+    offline: true,
+  })
+  const found = (number = 21) =>
+    cannedGh([], {
+      commits: {
+        [tip]: [merged(number, 'pushed', tip)],
+        [wtTip]: [merged(number + 1, 'pushed-wt', wtTip)],
+      },
+    })
+  const failing = () => cannedGh([], { commitError: 'API rate limit exceeded', commitStatus: 403 })
+
+  test(
+    'a row says so when the lookup failed, and does not say there is no PR',
+    () => {
+      const { rows, notes } = sweep([d], options(failing())).repos[0]!
+      const why =
+        "Its tip commit was not looked up for a PR: the lookup failed, as the repository's note says."
+      for (const row of [
+        rowOf(rows, 'worktree', wt),
+        rowOf(rows, 'worktree', pushed),
+        rowOf(rows, 'branch', 'zz'),
+      ]) {
+        expect(row?.verdict).toBe('review')
+        expect(row?.notes).toContain(why)
+        expect(row?.notes.join(' ')).not.toMatch(/No PR found|No associated PR/)
+      }
+      expect(notes).toHaveLength(1)
+      // Looked up, and there is none: that is what the row says.
+      const none = sweep([d], options(cannedGh([]))).repos[0]!.rows
+      expect(rowOf(none, 'branch', 'zz')?.notes.join(' ')).toContain('No PR found')
+      expect(rowOf(none, 'worktree', pushed)?.notes).toContain('No associated PR.')
+    },
+    HOOK_TIMEOUT_MS,
+  )
+
+  test(
+    'a plan drops a row whose PR its re-check cannot find again, or finds another of',
+    () => {
+      const swept = sweep([d], options(found()))
+      const saved = plan(swept)
+      const planned = saved.repos[0]!.rows.filter((r) => r.verdict === 'delete').map((r) => r.id)
+      expect(planned).toEqual(expect.arrayContaining([`worktree:${wt}`, 'branch:zz']))
+      const runs = (gh: ReturnType<typeof cannedGh>) =>
+        check(saved, {}, { cwd: d, gh }).steps.map((s) => s.row)
+      expect(runs(found())).toEqual(expect.arrayContaining(planned))
+      expect(runs(failing())).toEqual([])
+      expect(runs(cannedGh([]))).toEqual([])
+      // Another PR, merged at the same tip: the branch is not the row that was reviewed.
+      expect(runs(found(31))).not.toContain('branch:zz')
+      // Open again.
+      expect(runs(cannedGh([], { commits: { [tip]: [open(21, 'pushed', tip)] } }))).toEqual([])
+    },
+    HOOK_TIMEOUT_MS,
+  )
+
+  test(
+    'past the cap, a sweep says so on each row and once on the repository, and a run drops them',
+    () => {
+      const branches = (gh: ReturnType<typeof cannedGh>) =>
+        sweep([d], { ...options(gh), only: ['branch', 'remote'] })
+      const saved = plan(branches(found()))
+      // As many unlanded branches as there are lookups, each asked about before `zz`.
+      sh(d, ['switch', '-q', '--detach'])
+      const refs: string[] = []
+      for (let i = 0; i < COMMIT_LOOKUP_LIMIT; i += 1) {
+        sh(d, ['commit', '-q', '--allow-empty', '-m', `a${i}`])
+        refs.push(`HEAD~${i}:refs/heads/a${i}`)
+      }
+      sh(d, ['push', '-q', '.', ...refs])
+      sh(d, ['switch', '-q', 'main'])
+
+      // One sweep, the run's own re-check, whose rows the hook sees.
+      const gh = found()
+      let rows: Row[] = []
+      const annotate = (_repo: unknown, given: Row[]): Row[] => (rows = given)
+      const ran = check(saved, {}, { cwd: d, gh, annotate })
+      expect(askedCommits(gh)).toHaveLength(COMMIT_LOOKUP_LIMIT)
+      const row = rowOf(rows, 'branch', 'zz')
+      expect(row?.verdict).toBe('review')
+      expect(row?.notes).toContain(
+        'Its tip commit was not looked up for a PR: a repository gets at most 50 such lookups.',
+      )
+      expect(row?.notes.join(' ')).not.toContain('No PR found')
+      const said = ran.notes.filter((n) => n.note.includes('not looked up by tip commit'))
+      expect(said).toHaveLength(1)
+      expect(ran.steps.map((s) => s.row)).not.toContain('branch:zz')
+      expect(ran.dropped.map((r) => r.row)).toContain('branch:zz')
+    },
+    3 * HOOK_TIMEOUT_MS,
+  )
 })
 
 describe('the providers by commit', () => {
@@ -395,6 +827,7 @@ describe('the providers by commit', () => {
       merged_at: '2020-01-02T00:00:00Z',
       title: 'Seven',
       html_url: 'https://github.com/acme/app/pull/7',
+      user: { login: 'someone' },
       head: { ref: 'feat', sha, repo: own },
       base: { ref: 'main', repo: { full_name: 'Acme/App' } },
     }
@@ -407,7 +840,10 @@ describe('the providers by commit', () => {
       baseRef: 'main',
       title: 'Seven',
       url: 'https://github.com/acme/app/pull/7',
+      author: 'someone',
     })
+    // The account was deleted since.
+    expect(restPr({ ...pr, user: null })?.author).toBeNull()
     expect(restPr({ ...pr, merged_at: null, state: 'open' })?.state).toBe('OPEN')
     expect(restPr({ ...pr, merged_at: null })?.state).toBe('CLOSED')
     expect(restPr({ ...pr, head: { ...pr.head, repo: { full_name: 'someone/fork' } } })).toBeNull()

@@ -231,6 +231,7 @@ function restShape(pr: GhPrJson) {
     merged_at: pr.mergedAt,
     title: pr.title,
     html_url: pr.url,
+    user: pr.author === null ? null : { login: pr.author.login },
     head: {
       ref: pr.headRefName,
       sha: pr.headRefOid,

@@ -14,7 +14,7 @@ import { nodeGuard } from '@osdlc/path-guard/node'
 import type { Git } from '@osdlc/typed-git'
 
 import { gapSentence, mergedFact, recordPr } from './branches.ts'
-import type { FoundPr, PrFinder } from './prs.ts'
+import { asksByCommit, type FoundPr, type PrFinder } from './prs.ts'
 import {
   confirmationNote,
   judgeLanding,
@@ -390,25 +390,38 @@ export function gatherWorktrees(
 }
 
 /**
- * A worktree, judged. When nothing settled it, not even a PR found by its
- * branch's name or upstream, and a PR could, the PR that holds its HEAD
- * commit is asked for, and the worktree is judged again with it.
+ * A worktree, judged. When nothing settled it, unless an open PR of its
+ * branch's upstream, and a PR could, the PR that holds its HEAD commit is
+ * asked for, and the worktree is judged again with it.
  */
 function classifyWorktree(opts: Parameters<typeof judgeWorktree>[0]): WorktreeRow {
   const row = judgeWorktree(opts)
-  if (row.verdict !== 'review' || row.evidence.pr !== undefined || opts.head === null) return row
+  const { prs, head, branch } = opts
+  if ((row.verdict !== 'review' && row.verdict !== 'keep') || head === null) return row
   if (!prCouldSettle(row.evidence)) return row
-  const found = opts.prs.byCommit(opts.head, opts.branch)
-  return found === undefined ? row : judgeWorktree({ ...opts, found })
+  const named = branch ? prs.byBranch(branch) : undefined
+  if (!asksByCommit(named, head)) return row
+  const found = prs.byCommit(head, branch, named)
+  if (found !== undefined) return judgeWorktree({ ...opts, found })
+  const missed = prs.missed(head)
+  if (missed === null) return row
+  return { ...row, notes: [...row.notes.filter((n) => n !== NO_PR), missed] }
 }
+
+/** The note of a worktree for which no PR was found. */
+const NO_PR = 'No associated PR.'
 
 /**
  * Whether a PR could change a worktree's verdict: it is on disk, and holds no
- * uncommitted file and no submodule work, which a PR never accounts for.
+ * uncommitted file and no submodule work, which a PR never accounts for. Nor
+ * does one settle a worktree whose HEAD is on the default branch already: the
+ * PR that brought the commit there says nothing of this worktree, which may
+ * have just been made from it.
  */
 function prCouldSettle(evidence: WorktreeEvidence): boolean {
   return (
     evidence.onDisk === true &&
+    evidence.merged !== true &&
     evidence.dirtyFiles === 0 &&
     (evidence.submodules ?? []).every(
       (s) => s.dirtyFiles === 0 && s.unpushedCommits === 0 && s.stashes === 0,
@@ -430,7 +443,7 @@ function judgeWorktree(opts: {
   otherWorktrees: string[]
   repo: RepoInfo
   prs: PrFinder
-  /** The PR found by HEAD's commit, after a first pass left the row for review. */
+  /** The PR found by HEAD's commit, after a first pass did not settle the row. */
   found?: FoundPr | undefined
   cwd: string
   git: Git
@@ -803,7 +816,7 @@ function judgeWorktree(opts: {
 
   const notes = [`Worktree \`${path}\` is clean.`]
   if (branch) notes.push(`Branch: \`${branch}\`.`)
-  notes.push(pr ? `PR #${pr.number} is ${pr.state}.` : 'No associated PR.')
+  notes.push(pr ? `PR #${pr.number} is ${pr.state}.` : NO_PR)
   if (pr && gap) notes.push(gapSentence(pr, gap, against))
   const unmatched = patch === null ? null : unmatchedSentence(patch, landedOn)
   if (unmatched !== null) notes.push(unmatched)

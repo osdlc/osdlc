@@ -30,6 +30,7 @@ import { sweptWith } from './scope.ts'
 import {
   RepoCleanerError,
   judgedRemotes,
+  landedFor,
   countRows,
   emptyScan,
   reclaimableOf,
@@ -533,6 +534,8 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
       provider: localStatus === null ? undefined : known[localStatus.name],
       narrowed: only,
       remote: repo.remote,
+      defaultBranch: repo.mainBranch,
+      against: landedFor(repo),
       git: git.at(root),
     })
     repo = {

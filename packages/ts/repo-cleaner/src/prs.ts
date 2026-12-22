@@ -12,7 +12,7 @@ import type { Git } from '@osdlc/typed-git'
 
 import type { PrProvider } from './providers/index.ts'
 import type { PrListing, ProviderStatus } from './providers/types.ts'
-import type { PRInfo } from './types.ts'
+import type { LandedAgainst, PRInfo } from './types.ts'
 import { errorText, plural } from './util.ts'
 
 /** Why open pull requests cannot be ruled out, and the words for it. */
@@ -145,35 +145,61 @@ function mostLive(rows: readonly PRInfo[]): PRInfo | undefined {
   return best
 }
 
+/** Whether `pr` proves the tip `sha` landed on `base`: it merged there with `sha` as its head. */
+function landedAt(pr: PRInfo, sha: string, base: string | null): boolean {
+  return pr.state === 'MERGED' && pr.headOid === sha && pr.baseRef === base
+}
+
 /**
- * The PR that decides a row, of those whose commits include its tip `sha`: a
- * merged one whose head is `sha`, which proves the tip landed, whatever else
- * builds on it (an open PR stacked on the branch); else the most live whose
- * head is one of the row's `names`; else the most live.
+ * The PR that decides a row judged against `base`, of those whose commits
+ * include its tip `sha`: one merged into `base` whose head is `sha`, which
+ * proves the tip landed, whatever else builds on it (an open PR stacked on the
+ * branch); else an open one whose head is `sha`, which a PR merged into
+ * another base does not hide; else the most live whose head is one of the
+ * row's `names`; else the most live.
  */
 function pickByCommit(
   rows: readonly PRInfo[],
   sha: string,
   names: readonly string[],
+  base: string | null,
 ): PRInfo | undefined {
   return (
-    mostLive(rows.filter((r) => r.state === 'MERGED' && r.headOid === sha)) ??
+    mostLive(rows.filter((r) => landedAt(r, sha, base))) ??
+    mostLive(rows.filter((r) => r.state === 'OPEN' && r.headOid === sha)) ??
     mostLive(rows.filter((r) => names.includes(r.headRef))) ??
     mostLive(rows)
   )
 }
 
+/**
+ * Whether to ask which PR holds a row's tip `sha`, `found` being the PR its
+ * names found: when they found none, and when only the upstream's name found
+ * one, with another head. A branch started from another branch and never pushed
+ * tracks that one, whose PR is then not its own.
+ */
+export function asksByCommit(found: FoundPr | undefined, sha: string): boolean {
+  return found === undefined || (found.foundBy === 'upstream' && found.pr.headOid !== sha)
+}
+
 /** Finds a local branch's or worktree's pull request; see {@link prFinder}. */
 export interface PrFinder {
-  /** The PR whose head is local branch `name`, else the one whose head is its upstream's name. */
+  /**
+   * The PR whose head is local branch `name`, else the one whose head is its
+   * upstream's name, unless that upstream is a default branch.
+   */
   byBranch(name: string): FoundPr | undefined
   /**
    * The PR whose commits include `sha`, asked of the provider, for a row on
    * local branch `branch` (`''` for a detached HEAD); undefined when there is
    * none, the provider cannot be asked, or the repository's lookups ran out
-   * or stopped at a failure.
+   * or stopped at a failure. With `instead`, the PR the upstream found, only
+   * one that fits the row better: merged at `sha` into the base, or open, and
+   * then with `sha` as its head where `instead` is open too.
    */
-  byCommit(sha: string, branch: string): FoundPr | undefined
+  byCommit(sha: string, branch: string, instead?: FoundPr): FoundPr | undefined
+  /** After `byCommit(sha, …)`: one sentence for the row when the provider was not asked, or failed; else null. */
+  missed(sha: string): string | null
   /** The same finder, sharing what it read, that never looks up by commit: for rows a sweep does not report. */
   namesOnly(): PrFinder
   /** Sentences for the repository: rows not looked up by commit, and lookups that failed. */
@@ -189,7 +215,9 @@ export interface PrFinder {
  * `origin/feature/x`, and its PR's head is `feature/x`. The upstream is read
  * from the branch's config, so it counts after the remote branch is deleted
  * too. Only an upstream on the remote whose PRs were listed counts: a head of
- * the same name elsewhere is another branch. When the listing was narrowed to
+ * the same name elsewhere is another branch. Nor does a default branch, which
+ * is where the branch was started, not its own head: a PR from it (`main` into
+ * `production`) is not the branch's. When the listing was narrowed to
  * one branch, an upstream's name is listed on its own, and a failure of that
  * listing is a note.
  *
@@ -208,6 +236,10 @@ export interface PrFinder {
  *   listing was not narrowed to. Without it, only the listing is read.
  * @param opts.narrowed The one head the listing was narrowed to, if any.
  * @param opts.remote The remote whose PRs were listed.
+ * @param opts.defaultBranch That remote's default branch.
+ * @param opts.against What local rows are judged against. When it is on
+ *   another remote, a PR merged here did not merge there, so only the open
+ *   ones are found by commit.
  * @param opts.git Reads the branches' upstreams, at the repository's root.
  * @param opts.limit The most commits looked up; {@link COMMIT_LOOKUP_LIMIT} by default.
  */
@@ -216,11 +248,14 @@ export function prFinder(opts: {
   at?: { root: string; provider: ProviderStatus | null } | undefined
   provider?: PrProvider | undefined
   narrowed?: string | undefined
-  remote?: string | null | undefined
+  remote: string | null
+  defaultBranch: string
+  against: LandedAgainst
   git?: Git | undefined
   limit?: number | undefined
 }): PrFinder {
-  const { prs, narrowed } = opts
+  const { prs, narrowed, against } = opts
+  const base = against.remote === opts.remote ? against.branch : null
   const at = opts.at ?? null
   const status = at?.provider ?? null
   const limit = opts.limit ?? COMMIT_LOOKUP_LIMIT
@@ -265,7 +300,7 @@ export function prFinder(opts: {
   }
 
   const upstream = (name: string): { remote: string; head: string } | null => {
-    if (opts.remote === undefined || opts.remote === null || opts.git === undefined) return null
+    if (opts.remote === null || opts.git === undefined) return null
     if (upstreams === null) {
       upstreams = new Map()
       const rows = opts.git.try.forEachRef('refs/heads/', {
@@ -276,7 +311,9 @@ export function prFinder(opts: {
         if (branch === undefined || from !== opts.remote || !ref?.startsWith('refs/heads/')) {
           continue
         }
-        upstreams.set(branch, { remote: from, head: ref.slice('refs/heads/'.length) })
+        const tracked = ref.slice('refs/heads/'.length)
+        if (tracked === opts.defaultBranch || tracked === against.branch) continue
+        upstreams.set(branch, { remote: from, head: tracked })
       }
     }
     return upstreams.get(name) ?? null
@@ -293,7 +330,7 @@ export function prFinder(opts: {
     return { pr: theirs, foundBy: 'upstream', upstream: `${up.remote}/${up.head}` }
   }
 
-  const byCommit = (sha: string, branch: string): FoundPr | undefined => {
+  const byCommit = (sha: string, branch: string, instead?: FoundPr): FoundPr | undefined => {
     if (at === null || status === null || provider?.prsForCommit === undefined) return undefined
     if (!/^[0-9a-f]{40,64}$/.test(sha)) return undefined
     let rows = commits.get(sha)
@@ -316,8 +353,25 @@ export function prFinder(opts: {
     }
     const up = branch === '' ? null : upstream(branch)
     const names = branch === '' ? [] : up === null ? [branch] : [branch, up.head]
-    const pr = pickByCommit(rows, sha, names)
-    return pr === undefined ? undefined : { pr, foundBy: 'commit', commit: sha }
+    const candidates = base === null ? rows.filter((r) => r.state === 'OPEN') : rows
+    const pr = pickByCommit(candidates, sha, names, base)
+    if (pr === undefined) return undefined
+    const better =
+      instead === undefined ||
+      landedAt(pr, sha, base) ||
+      (pr.state === 'OPEN' && (pr.headOid === sha || instead.pr.state !== 'OPEN'))
+    return better ? { pr, foundBy: 'commit', commit: sha } : undefined
+  }
+
+  const missed = (sha: string): string | null => {
+    if (commits.has(sha)) return null
+    const noun = status?.noun ?? 'PR'
+    if (failure !== null) {
+      return `Its tip commit was not looked up for a ${noun}: the lookup failed, as the repository's note says.`
+    }
+    return commits.size >= limit
+      ? `Its tip commit was not looked up for a ${noun}: a repository gets at most ${limit} such lookups.`
+      : null
   }
 
   const notes = (): string[] => {
@@ -338,8 +392,9 @@ export function prFinder(opts: {
   const finder: PrFinder = {
     byBranch,
     byCommit,
+    missed,
     notes,
-    namesOnly: () => ({ ...finder, byCommit: () => undefined }),
+    namesOnly: () => ({ ...finder, byCommit: () => undefined, missed: () => null }),
   }
   return finder
 }
@@ -350,7 +405,7 @@ export function foundSentence(found: FoundPr | undefined): string | null {
     return `PR #${found.pr.number} was found by the branch's upstream \`${found.upstream}\`, not its own name.`
   }
   if (found?.foundBy === 'commit') {
-    return `PR #${found.pr.number} was found by the tip commit ${found.commit}, not a branch name.`
+    return `PR #${found.pr.number}, whose head branch is \`${found.pr.headRef}\`, was found by the tip commit ${found.commit}, not a branch name.`
   }
   return null
 }

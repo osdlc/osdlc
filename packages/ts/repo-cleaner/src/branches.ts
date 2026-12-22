@@ -41,7 +41,7 @@ import {
   type RowFields,
 } from './types.ts'
 import { UNJUDGED, type Tip } from './authors.ts'
-import { foundSentence, prsUnchecked, type FoundPr, type PrFinder } from './prs.ts'
+import { asksByCommit, foundSentence, prsUnchecked, type FoundPr, type PrFinder } from './prs.ts'
 import type { ProviderStatus } from './providers/types.ts'
 import { errorText, plural } from './util.ts'
 
@@ -219,8 +219,8 @@ function classifyLocalBranch(opts: {
 }): BranchRow {
   const { name, upstream, track, lastCommit, sha, repo, prs, worktreeBranches, git } = opts
   let found = prs.byBranch(name)
-  /** How the PR was found, when not by name: a note on every row that has one. */
-  let foundNote: string | null = null
+  /** How the PR was found, when not by name, and why it was not asked by commit: notes whatever the verdict. */
+  let lookupNotes: string[] = []
   const evidence: BranchEvidence = {
     branch: name,
     upstream: upstream || null,
@@ -234,7 +234,7 @@ function classifyLocalBranch(opts: {
       name,
       evidence,
       ...r,
-      ...(foundNote === null ? {} : { notes: [...(r.notes ?? []), foundNote] }),
+      notes: [...(r.notes ?? []), ...lookupNotes],
     })
   const pinned = (why: string): BranchRow => row({ verdict: 'keep', action: null, why })
 
@@ -253,7 +253,7 @@ function classifyLocalBranch(opts: {
     // an exact-head merged PR, without the patch checks a deletable row gets.
     // `soft`: a missing default ref reads as not merged.
     const recorded = recordPr(evidence, found, sha, against)
-    foundNote = recorded.note
+    if (recorded.note !== null) lookupNotes = [recorded.note]
     evidence.landedAgainst = compareRef
     evidence.merged = mergedFact({
       landed: recorded.landed,
@@ -276,19 +276,20 @@ function classifyLocalBranch(opts: {
   // branch; the patches say whether the work is there anyway.
   const first: Landing | null =
     landed || isAncestor ? null : judgeLanding(onto, sha, found?.pr, gap, git)
-  // Nothing settled it, not even a PR by name or upstream: ask which PR holds its tip.
-  if (found === undefined && first !== null && first.check === null) {
-    found = prs.byCommit(sha, name)
-    if (found !== undefined) ({ landed, gap, note } = recordPr(evidence, found, sha, against))
+  // Nothing settled it, unless an open PR of its upstream's name: ask which PR
+  // holds its tip. That PR's head is the tip or comes after it, so the patch
+  // check, which trusts only a merged head before the tip, stands as it is.
+  let missed: string | null = null
+  if (first !== null && first.check === null && asksByCommit(found, sha)) {
+    const holder = prs.byCommit(sha, name, found)
+    missed = prs.missed(sha)
+    if (holder !== undefined) {
+      found = holder
+      ;({ landed, gap, note } = recordPr(evidence, found, sha, against))
+    }
   }
-  // A PR found that way settles the tip when it merged there; when it merged
-  // at an earlier head, the patch check is made again from that head.
-  const patch: Landing | null = landed
-    ? null
-    : found?.foundBy === 'commit' && gap === 'head-moved'
-      ? judgeLanding(onto, sha, found.pr, gap, git)
-      : first
-  foundNote = note
+  const patch = landed ? null : first
+  lookupNotes = [note, missed].filter((n) => n !== null)
   const pr = found?.pr
   if (patch !== null) recordLanding(evidence, patch)
   const patchLanded = patch !== null && patch.check !== null
@@ -333,9 +334,8 @@ function classifyLocalBranch(opts: {
     )
   }
   notes.push(upstream ? `Tracks \`${upstream}\` (${track || 'in sync'}).` : 'Has no upstream.')
-  notes.push(
-    pr ? `Associated PR #${pr.number} is ${pr.state} (${pr.url}).` : noPrSentence(repo.provider),
-  )
+  if (pr) notes.push(`Associated PR #${pr.number} is ${pr.state} (${pr.url}).`)
+  else if (missed === null) notes.push(noPrSentence(repo.provider))
   if (pr && gap) notes.push(gapSentence(pr, gap, against))
   const unmatched = patch === null ? null : unmatchedSentence(patch, compareRef)
   if (unmatched !== null) notes.push(unmatched)
