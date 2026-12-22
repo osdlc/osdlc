@@ -1,0 +1,95 @@
+kinds:
+  environment:
+    description: 'A deployment environment: production, staging, a tenant.'
+    extends: Node
+    meta:
+      label: Environment
+      layer: ops
+      origin: either
+      aligns:
+        - {
+            std: archimate,
+            element: Grouping,
+            fit: partial,
+            note:
+              'Not a Plateau: an environment is a place, a plateau a point in time. Export as Grouping with
+              Specialization=Environment.',
+          }
+        - { std: otel, element: deployment.environment.name, fit: equal }
+  slo:
+    description: A target for a service indicator over a window.
+    extends: Node
+    meta:
+      label: Service level objective
+      layer: ops
+      origin: authored
+      aligns:
+        - {
+            std: archimate,
+            element: Requirement,
+            fit: refines,
+            note: Properties carry target and window.,
+          }
+        - { std: openslo, element: SLO, fit: equal }
+  alert:
+    description: A rule that pages or notifies.
+    extends: Node
+    meta:
+      label: Alert
+      layer: ops
+      origin: either
+      aligns:
+        - {
+            std: archimate,
+            element: Technology / Application Event,
+            fit: partial,
+            note: A generic Event in ArchiMate 4.,
+          }
+        - { std: openslo, element: AlertPolicy, fit: partial }
+  runbook:
+    description: Instructions for operating or recovering a component.
+    extends: Node
+    meta:
+      label: Runbook
+      layer: ops
+      origin: authored
+      aligns:
+        - { std: archimate, element: Process + Artifact, fit: partial }
+  owner:
+    description: A team or person accountable for an element.
+    extends: Node
+    meta:
+      label: Owner
+      layer: ops
+      origin: authored
+      aligns:
+        - {
+            std: archimate,
+            element: Business Actor,
+            fit: equal,
+            note: 'Link ownership with Association, not Assignment.',
+          }
+        - { std: backstage, element: Group / User, fit: equal }
+  incident:
+    description: A recorded disruption.
+    extends: Node
+    meta:
+      label: Incident
+      layer: ops
+      origin: observed
+      aligns:
+        - {
+            std: archimate,
+            element: Event,
+            fit: partial,
+            note: 'History, not architecture. Not exported by default.',
+          }
+  cost:
+    description: Billed cost attributed to an element.
+    extends: Node
+    meta:
+      label: Cost
+      layer: ops
+      origin: observed
+      aligns:
+        - { std: focus, element: cost and usage row, fit: equal }

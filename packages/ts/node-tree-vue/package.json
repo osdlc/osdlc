@@ -1,0 +1,83 @@
+{
+  "name": "@osdlc/node-tree-vue",
+  "version": "0.4.0",
+  "description": "A lazily-expanding Vue 3 tree over an opaque, paged node source: branch caching, scoped multi-root fan-out, programmatic reveal and invalidation, and a pane with sections, child counts, keyboard navigation, truncation rows and windowed rendering. The transport is injected. Themed through --ds-* CSS variables with built-in fallbacks.",
+  "license": "MIT OR Apache-2.0",
+  "author": "sksizer",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/osdlc/osdlc.git",
+    "directory": "packages/ts/node-tree-vue"
+  },
+  "homepage": "https://github.com/osdlc/osdlc/tree/main/packages/ts/node-tree-vue#readme",
+  "bugs": "https://github.com/osdlc/osdlc/issues",
+  "keywords": [
+    "vue",
+    "vue3",
+    "tree",
+    "tree-view",
+    "lazy",
+    "pagination",
+    "virtual-list",
+    "file-tree"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./style.css": "./dist/style.css"
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "SECURITY.md",
+    "CONTRIBUTING.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "vite build --config vitest.config.ts && vue-tsc -p tsconfig.build.json --emitDeclarationOnly && node scripts/declarations.mjs",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "test": "vitest run",
+    "smoke": "node tests/smoke.mjs",
+    "coverage": "vitest run --coverage",
+    "prepublishOnly": "npm run clean && npm run build",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "oxlint .",
+    "typecheck": "vue-tsc --noEmit && vue-tsc -p tsconfig.build.json --noEmit"
+  },
+  "dependencies": {
+    "@tanstack/vue-virtual": "^3.13.32"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.2"
+  },
+  "devDependencies": {
+    "@osdlc/prettier-config": "workspace:^",
+    "@osdlc/tsconfig": "workspace:^",
+    "@types/node": "catalog:",
+    "@vitejs/plugin-vue": "^6.0.10",
+    "@vitest/coverage-v8": "catalog:",
+    "jsdom": "^26.1.0",
+    "oxlint": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "vite": "^8.3.7",
+    "vitest": "catalog:",
+    "vue": "^3.5.25",
+    "vue-tsc": "^3.3.14"
+  }
+}

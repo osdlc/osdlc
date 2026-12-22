@@ -1,0 +1,6 @@
+{
+  "identifier": "terminal",
+  "description": "An example capability, not read by the crate. Copy it into the src-tauri/capabilities folder of an application that lists terminal-host with the `tauri` feature, and set `windows` to the labels of the windows that may run terminals. Tauri resolves a plugin's permissions from the application crate's own dependency graph, so a capability that names terminal:default fails the build in an application that lacks the dependency.",
+  "windows": ["main"],
+  "permissions": ["terminal:default"]
+}
