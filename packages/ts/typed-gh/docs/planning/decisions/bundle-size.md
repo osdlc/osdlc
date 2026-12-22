@@ -53,8 +53,8 @@ against 0.15.0 with the `raw` and `rawChecked` verbs added:
   `runVerb(rawChecked(argv), runner, opts)`, with
   `runner = defaultRunnerFactory('gh')`, and no `Gh`.
 
-At 0.22.0, built the same way with bun 1.4.5, the verb path is 16,957 bytes and
-`Gh` 94,137. The rest of this section is about the table above.
+At 0.22.0, built the same way with bun 1.4.5, the verb path is 17,025 bytes and
+`Gh` 94,254. The rest of this section is about the table above.
 
 What the numbers say:
 

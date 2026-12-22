@@ -544,7 +544,7 @@ const diff = runVerb(prDiff(42), runner, opts)
 const files = runVerb(rawChecked(['api', 'repos/{owner}/{repo}/pulls/42/files']), runner, opts)
 ```
 
-Built with `bun build --minify`, those two calls take 17.0 KB through `runVerb` and 94.1 KB through
+Built with `bun build --minify`, those two calls take 17.0 KB through `runVerb` and 94.3 KB through
 `Gh` (7.6 KB of each is command-seam's runner). The verb path gives up `try`, `soft` and the
 helpers that make several calls (`prFind`, `openPrFor`, `prViewSettled`): catch the `FailureError`
 instead. A tool that already uses many methods loses little by constructing `Gh`. The measurements
