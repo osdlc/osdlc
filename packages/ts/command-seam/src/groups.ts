@@ -72,9 +72,10 @@ let forwarded: NodeJS.Signals | undefined
 /**
  * The graceful kill waiting out its grace, if any. `escalated` is set once a
  * repeat signal has sent `SIGKILL`, so the kill stops waiting. Each kill has
- * its own, so an uninstall does not restart one that was escalated.
+ * its own, so an uninstall does not restart one that was escalated. `exited`
+ * is set once that repeat signal has also ended the host.
  */
-let killing: { escalated: boolean } | undefined
+let killing: { escalated: boolean; exited: boolean } | undefined
 
 /**
  * Register a group leader. The returned function unregisters it. Call it once
@@ -243,10 +244,13 @@ function arm(): void {
         // A repeat signal: stop waiting.
         if (killing !== undefined) killing.escalated = true
         for (const pid of live.keys()) signalGroup(pid, 'SIGKILL')
+        // The host's listener owns this one's exit. If the first signal was
+        // ours, its kill stops waiting now and still ends the host below.
         if (othersListen(sig)) return
         // The first signal may have been one a host listener owns. This one is
         // ours, so the host is stopping from here on.
         forwarded ??= sig
+        if (killing !== undefined) killing.exited = true
         exit(code)
         return
       }
@@ -255,11 +259,11 @@ function arm(): void {
       // refuse later runs.
       const othersOwnExit = othersListen(sig)
       if (!othersOwnExit) forwarded = sig
-      const kill = { escalated: false }
+      const kill = { escalated: false, exited: false }
       killing = kill
       void killAll(graceMs, kill).then(() => {
         if (killing === kill) killing = undefined
-        if (!kill.escalated && !othersOwnExit) exit(code)
+        if (!kill.exited && !othersOwnExit) exit(code)
       })
     }
     // Added first, because Node and Bun remove a host's `process.once` wrapper
@@ -298,8 +302,9 @@ function othersListen(sig: NodeJS.Signals): boolean {
  * `SIGTERM` and `SIGHUP` send `SIGTERM` to every registered group, then
  * `SIGKILL` to those still registered after `graceMs`, then end the process
  * with `128 + signal number`, the shell convention. A second signal during the
- * grace, or any later one, skips straight to `SIGKILL` and the exit. From the
- * first signal on, {@link forwardedSignal} returns it and the runners refuse
+ * grace, or any later one, skips straight to `SIGKILL` and the exit. A host
+ * listener for only the second signal does not stop that exit, which keeps the
+ * first signal's code. From the first signal on, {@link forwardedSignal} returns it and the runners refuse
  * to start a new `processGroup` run, until the uninstall function resets
  * that. A `process` `exit` handler, attached with the listeners, also
  * `SIGKILL`s every group whose run is still in flight, so a host that exits
