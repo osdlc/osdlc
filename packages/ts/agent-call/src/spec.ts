@@ -5,9 +5,10 @@
  * shape and session behavior. It does not say how a particular CLI expresses
  * it. Each built-in adapter translates the spec into a command line on a
  * best-effort basis and records every approximation as a `CapabilityNote` (see
- * plan.ts). Custom and template adapters note `permissions.mode` and the
- * fields they fold into the prompt. They do not note other fields that the
- * `args` builder leaves out.
+ * plan.ts). Custom and template adapters note `permissions.mode`,
+ * `permissions.tools` and the fields they fold into the prompt, except
+ * `context.text`. They do not note other fields that the `args` builder leaves
+ * out.
  */
 
 import type { EffortLevel } from './models.js'
@@ -44,10 +45,11 @@ export interface PermissionSpec {
   mode?: PermissionMode | undefined
   /**
    * Tool patterns to pre-approve. Passed through verbatim where the agent
-   * supports tool rules: claude's `--allowedTools "Bash(git *) Edit"`,
+   * supports tool rules: claude's `--allowedTools "Bash(git *),Edit"`,
    * copilot's `--allow-tool` and qwen's `--allowed-tools`. pi and droid take
-   * tool names. The other built-in adapters record it as dropped. Each agent
-   * has its own tool names.
+   * tool names. cursor gets claude-style names translated to its own rules. The
+   * other built-in adapters record it as dropped. Each agent has its own tool
+   * names.
    */
   allowTools?: string[] | undefined
   /** Tool patterns to deny. Passed through the same way as `allowTools`. */
@@ -66,7 +68,7 @@ export interface PermissionSpec {
 export interface ContextSpec {
   /**
    * Files the agent should consider. Attached with a flag where the CLI has
-   * one (opencode `-f`). Otherwise a prompt preamble lists the paths, as
+   * one (opencode `--file`). Otherwise a prompt preamble lists the paths, as
    * `@path` references for agents that read `@path` in the prompt.
    */
   files?: string[] | undefined
@@ -127,7 +129,7 @@ export interface McpSpec {
   servers?: Record<string, Record<string, unknown>> | undefined
   /**
    * Use only these servers and ignore user and project config (claude and
-   * qwen. copilot approximates it).
+   * qwen. copilot approximates it). It has no effect without `servers`.
    */
   strict?: boolean | undefined
 }
@@ -182,7 +184,9 @@ export interface AgentCallSpec {
    * into it and add the agent's own key.
    *
    * The environment is built in this order, a later step winning: parent,
-   * this filter, `unsetEnv`, the adapter's own variables, then `env`. A bare
+   * this filter, `unsetEnv`, `env`, then the variables the adapter sets for a
+   * spec field, such as `OPENCODE_PERMISSION` for `permissions.mode` (copilot
+   * adds its directory to a `COPILOT_CUSTOM_INSTRUCTIONS_DIRS` in `env`). A bare
    * binary name needs `PATH` in the result, or the call fails with
    * `spawn-failed`.
    */
@@ -193,7 +197,10 @@ export interface AgentCallSpec {
    * can set a removed name again.
    */
   unsetEnv?: readonly string[] | undefined
-  /** Kill the process after this long (SIGTERM, then SIGKILL after 5s). */
+  /**
+   * Kill the process after this long (SIGTERM, then SIGKILL after 5s). `0`, a
+   * negative value, `NaN` and `Infinity` mean no timeout.
+   */
   timeoutMs?: number | undefined
   /**
    * Cap each output stream, stdout and stderr, at this many bytes read. A

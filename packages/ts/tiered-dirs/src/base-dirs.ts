@@ -1,5 +1,5 @@
 import { homedir, tmpdir, userInfo } from 'node:os'
-import { join, posix, win32 } from 'node:path'
+import { isAbsolute, join, posix, win32 } from 'node:path'
 
 import { TieredDirsError } from './errors.ts'
 
@@ -288,7 +288,7 @@ export interface ResolveOptions {
  * | config  | `~/Library/Application Support`| `$XDG_CONFIG_HOME`, `~/.config` | `%APPDATA%`, `<home>/AppData/Roaming` |
  * | cache   | `~/Library/Caches`             | `$XDG_CACHE_HOME`, `~/.cache`   | `%LOCALAPPDATA%`, `<home>/AppData/Local` |
  * | state   | `~/Library/Application Support`| `$XDG_STATE_HOME`, `~/.local/state` | `<local>/state`, where `<local>` is the cache entry |
- * | logs    | `~/Library/Logs`               | `$XDG_STATE_HOME`, `~/.local/state` | `<durable>/logs` |
+ * | logs    | `~/Library/Logs`               | `$XDG_STATE_HOME`, `~/.local/state` | `<roaming>/logs`, where `<roaming>` is the durable entry |
  * | runtime | `<durable>/run`                | `$XDG_RUNTIME_DIR`, `<durable>/run` | `<durable>/run`  |
  * | scratch | `$TMPDIR`, `/tmp`              | `$TMPDIR`, `/tmp`               | `%TEMP%`, `%TMP%`, `<home>/AppData/Local/Temp` |
  *
@@ -298,8 +298,10 @@ export interface ResolveOptions {
  * Two of those entries need care:
  *
  * - `logs` has no cross-platform library equivalent. macOS uses
- *   `~/Library/Logs`. Where the OS has no logs directory, logs go to
- *   `<durable>/logs`. They are never under `cache`.
+ *   `~/Library/Logs`, and XDG uses the state home. Windows has no logs
+ *   directory, so there logs go to `logs` under the table's durable entry.
+ *   Unlike runtime, they do not follow a durable moved by its own variable.
+ *   They are never under `cache`.
  * - `runtime` is an OS directory only under the XDG table (Linux, and macOS
  *   under `xdg`), and only when `XDG_RUNTIME_DIR` is set. Everywhere else it
  *   is `<durable>/run`. It is not under cache on purpose, because the OS may
@@ -323,32 +325,44 @@ export interface ResolveOptions {
  * Two test rules run first, and only when neither `env` nor `home` is
  * injected (an injected environment is the only one read):
  *
- * - In a test runner process with the root variable unset and `HOME` not
- *   moved, the root reads as {@link testRoot}:
+ * - In a test runner process with the root variable unset and `HOME`
+ *   (`USERPROFILE` on Windows) not moved, the root reads as {@link testRoot}:
  *   `<tmp>/tiered-dirs-test-<pid>-<start ms>`, unique per process and
  *   cached per module instance (per test file under Vitest's default isolation).
  *   `opts.testRoot: false` turns this rule off. The next one still applies.
  *   A test runner process is one of two kinds. The first has a test file as
  *   its entry point and runs under `NODE_ENV=test`, `NODE_TEST_CONTEXT` (set
  *   by `node --test`) or Bun. Bun counts on its own because `bun test` keeps a
- *   `NODE_ENV` that is already set. The second is a Vitest worker: it has
- *   `VITEST_WORKER_ID` or `VITEST_POOL_ID` set, and its entry point is a file
- *   in the `vitest` package's `dist/workers` folder (Vitest 4 and later) or
- *   tinypool's `dist/entry/process.js` or `dist/entry/worker.js` (Vitest 3 and
- *   earlier). A child a test spawns inherits the Vitest variables but has a
- *   different entry point, so it gets no default. A test that points `HOME` at
- *   a fixture, in-process or for a child, keeps that `HOME`.
+ *   `NODE_ENV` that is already set. A test file's name ends in `.test`,
+ *   `_test`, `.spec` or `_spec` before a JavaScript or TypeScript extension,
+ *   or under `node --test` also in `-test`. The other names `node --test`
+ *   finds by itself (`test.js`, `test-*.js`, other files in a `test` folder) get
+ *   no default. With test isolation off, `node --test` sets no
+ *   `NODE_TEST_CONTEXT`. Set `<P>_ROOT` in both cases. The second is a Vitest
+ *   worker: it has `VITEST_WORKER_ID` or `VITEST_POOL_ID` set, and its entry
+ *   point is a file in the `vitest` package's `dist/workers` folder (Vitest 4
+ *   and later) or tinypool's `dist/entry/process.js` or
+ *   `dist/entry/worker.js` (Vitest 3 and earlier). A child a test spawns
+ *   inherits the runner's variables but has a different entry point, so it
+ *   gets no default, unless its own file is named like a test. A test that
+ *   points `HOME` at a fixture, in-process or for a child, keeps that `HOME`.
+ *   The `XDG_*` variables still come before it. On Windows the test must point
+ *   `USERPROFILE`, `APPDATA` and `LOCALAPPDATA` at the fixture, or unset the
+ *   last two: while one of those still names the account's own folder, the
+ *   home does not count as moved.
  * - With {@link EnvVars.requireOverride} set, a root that would fall back to
  *   the per-OS table throws a {@link TieredDirsError} naming the fix.
  *
  * The Rust crate's `BaseDirs::from_env` applies the same two rules, with two
  * differences. It detects a test by its cargo test binary, not by the
  * environment. And the "`HOME` not moved" condition exists only here. A
- * TypeScript test can point `HOME` at a fixture to move the home, which a Rust
- * test cannot do through `dirs`, so the TypeScript rule gives way to it.
+ * TypeScript test often points `HOME` at a fixture to move the home, so the
+ * TypeScript rule gives way to it. A Rust test turns the rule off with
+ * `with_test_root(false)`.
  * The cost is that a CI job whose `HOME` differs from the passwd home, such as
  * a GitHub Actions container job (`HOME=/github/home`, passwd home `/root`),
- * gets no test-root default. Set `<P>_ROOT` there.
+ * gets no test-root default. Neither does a Windows job that moves all three
+ * variables. Set `<P>_ROOT` there.
  *
  * Stable in 0.x.
  */
@@ -357,7 +371,7 @@ export function systemBaseDirs(vars: EnvVars, opts: ResolveOptions = {}): BaseDi
   const over = stripUndefined(opts.overrides ?? {})
   const env =
     opts.env === undefined && opts.home === undefined
-      ? guardedEnv(vars, process.env, over, opts.testRoot ?? true)
+      ? guardedEnv(vars, process.env, over, opts.testRoot ?? true, platform)
       : (opts.env ?? process.env)
 
   let cachedHome: string | undefined
@@ -392,10 +406,11 @@ function guardedEnv(
   env: Record<string, string | undefined>,
   overrides: Partial<BaseDirs>,
   useTestRoot: boolean,
+  platform: string,
 ): Record<string, string | undefined> {
   if (env[vars.root]) return env
   const root = useTestRoot ? testRoot() : undefined
-  if (root !== undefined && !homeMoved(env)) {
+  if (root !== undefined && !homeMoved(env, platform)) {
     return { ...env, [vars.root]: root }
   }
   if (env[vars.requireOverride]) {
@@ -428,13 +443,14 @@ let processTestRoot: { root: string | undefined } | undefined
  *
  * A test runner process is the one {@link systemBaseDirs} describes: a test
  * file as its entry point under `NODE_ENV=test`, `NODE_TEST_CONTEXT` or Bun,
- * or a Vitest worker. A child a test spawns is not one.
+ * or a Vitest worker. A child a test spawns is not one, unless its own file is
+ * named like a test.
  *
- * The start time stops a later process with the same pid from using this
- * one's leftover files. Callers that read the environment themselves, such as
- * a product-tier layer, use this to apply the same default. The Rust crate's
- * `test_root()` is the same per-process root, detected by its cargo test
- * binary.
+ * `<start ms>` is when the root was first resolved. It stops a later process
+ * with the same pid from using this one's leftover files. Callers that read
+ * the environment themselves, such as a product-tier layer, use this to apply
+ * the same default. The Rust crate's `test_root()` is the same per-process
+ * root, detected by its cargo test binary.
  *
  * Stable in 0.x.
  */
@@ -451,6 +467,12 @@ export function testRoot(): string | undefined {
 
 /** A test file name: `*.test.ts`, `*_spec.mjs`, and the like. */
 const TEST_FILE = /[._](test|spec)\.[cm]?[jt]sx?$/
+
+/**
+ * `*-test.js` and the like, which `node --test` also finds by itself. Counted
+ * only under it: elsewhere `smoke-test.ts` is as likely a script.
+ */
+const NODE_TEST_FILE = /-test\.[cm]?[jt]sx?$/
 
 /**
  * A Vitest worker's entry point: a file in the `vitest` package's
@@ -473,25 +495,56 @@ export function isTestRunnerProcess(
   ) {
     return true
   }
-  const runner =
-    process.versions.bun !== undefined ||
-    env['NODE_ENV'] === 'test' ||
-    Boolean(env['NODE_TEST_CONTEXT'])
+  const nodeTest = Boolean(env['NODE_TEST_CONTEXT'])
+  if (nodeTest && NODE_TEST_FILE.test(entry)) return true
+  const runner = process.versions.bun !== undefined || env['NODE_ENV'] === 'test' || nodeTest
   return runner && TEST_FILE.test(entry)
 }
 
+/** The variable that names the home directory: `HOME`, or `USERPROFILE` on Windows. */
+function homeVar(platform: string): 'HOME' | 'USERPROFILE' {
+  // Rust's `dirs` ignores HOME on Windows, and under Cygwin or MSYS it can be
+  // a POSIX-style path, so Windows reads USERPROFILE only.
+  return platform === 'win32' ? 'USERPROFILE' : 'HOME'
+}
+
 /**
- * Whether `HOME` differs from the user's home as the runtime reports it: the
- * passwd entry under node, the `HOME` the process started with under bun.
+ * The user's home as the runtime reports it: the OS account's under node, the
+ * `HOME` the process started with under bun. `undefined` when the account has
+ * no entry.
  */
-function homeMoved(env: Record<string, string | undefined>): boolean {
-  const home = env['HOME']
-  if (!home) return false
+function accountHome(): string | undefined {
   try {
-    return home !== userInfo().homedir
+    return userInfo().homedir || undefined
   } catch {
-    return false
+    return undefined
   }
+}
+
+/**
+ * Whether `HOME` (`USERPROFILE` on Windows) names another directory than
+ * `account`, the user's own home. `false` when there is none to compare with.
+ *
+ * On Windows `APPDATA` and `LOCALAPPDATA` come before the home in the per-OS
+ * table and are normally set, so while either still names its folder in
+ * `account`, the home has not moved.
+ */
+export function homeMoved(
+  env: Record<string, string | undefined>,
+  platform: string,
+  account: string | undefined = accountHome(),
+): boolean {
+  const home = env[homeVar(platform)]
+  // A relative value moves nothing: `resolveHome` counts it as unset.
+  if (!home || !isRootedHome(home, platform) || account === undefined) return false
+  // `relative` ignores a trailing separator, and letter case on Windows.
+  if (platform !== 'win32') return posix.relative(account, home) !== ''
+  if (win32.relative(account, home) === '') return false
+  const isAccounts = (name: string, folder: string): boolean => {
+    const dir = absoluteEnv(env, name, platform)
+    return dir !== undefined && win32.relative(win32.join(account, 'AppData', folder), dir) === ''
+  }
+  return !isAccounts('APPDATA', 'Roaming') && !isAccounts('LOCALAPPDATA', 'Local')
 }
 
 /** {@link EnvVars.convention}, parsed: trimmed, then exactly `native` or `xdg`. */
@@ -519,7 +572,10 @@ function envOverrides(
   const read = (name: string): string | undefined => {
     const value = env[name]
     if (!value) return undefined
-    if (!isAbsolutePath(value, platform)) {
+    // The test root is a path of the host's, whatever `platform` names. A
+    // relative `TMPDIR` makes it relative there too, and it is refused.
+    const isTestRoot = value === processTestRoot?.root && isAbsolute(value)
+    if (!isTestRoot && !isAbsolutePath(value, platform)) {
       throw new TieredDirsError('RELATIVE_OVERRIDE', `${name} must be an absolute path`)
     }
     return value
@@ -694,10 +750,10 @@ function resolveHome(
     return opts.home
   }
 
-  // Rust's `dirs` ignores HOME on Windows, and under Cygwin or MSYS it can be
-  // a POSIX-style path, so Windows reads USERPROFILE only. A relative value
-  // counts as unset: every path built on it would land in the cwd.
-  const fromEnv = platform === 'win32' ? env['USERPROFILE'] : env['HOME']
+  // A relative value counts as unset: every path built on it would land in
+  // the cwd.
+  const variable = homeVar(platform)
+  const fromEnv = env[variable]
   if (fromEnv && isRootedHome(fromEnv, platform)) return fromEnv
 
   // With an injected environment, do not fall back to the host's real home.
@@ -705,7 +761,7 @@ function resolveHome(
   if (opts.env !== undefined) {
     throw new TieredDirsError(
       'MISSING_BASE_DIR',
-      'no home directory: the supplied environment sets neither HOME nor USERPROFILE to an absolute path',
+      `no home directory: the supplied environment does not set ${variable} to an absolute path`,
     )
   }
 
@@ -722,7 +778,7 @@ function resolveHome(
 
   throw new TieredDirsError(
     'MISSING_BASE_DIR',
-    'no home directory: HOME is unset or relative and the OS reports none — pass `home` or `overrides`',
+    `no home directory: ${variable} is unset or relative and the OS reports none — pass \`home\` or \`overrides\``,
   )
 }
 

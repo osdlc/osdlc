@@ -9,19 +9,32 @@ import {
   ATTACHMENT_EXTENSIONS,
   bodyLinks,
   bodyLinksSpanned,
+  bodyLinksSpannedWith,
+  codeRanges,
   displayText,
+  isSizeSpec,
   isVaultLinkUrl,
   mdLinkTarget,
   parseInner,
+  parseInnerSelf,
+  parseSize,
   parseTypedRef,
+  percentDecode,
+  scanBodyWith,
+  splitAlias,
   stripCode,
   stripCodeWith,
   targetRange,
+  type AbandonReason,
+  type AbandonedLink,
   type BodyLink,
   type BodyLinkKind,
+  type BodyScan,
   type CodeRules,
   type LinkKind,
   type RawLink,
+  type ScanOptions,
+  type Size,
   type TextRange,
   type TypedRef,
   type WikiLink,
@@ -58,6 +71,12 @@ describe('code', () => {
     const rules: CodeRules = 'skill-export'
     expect(stripCodeWith('a `x` b', rules)).toBe('a     b')
   })
+
+  test('codeRanges says where the code is', () => {
+    const text = 'a `x` b'
+    const ranges: TextRange[] = codeRanges(text, 'commonmark')
+    expect(ranges.map(({ start, end }) => text.slice(start, end))).toEqual(['`x`'])
+  })
 })
 
 describe('one link', () => {
@@ -72,6 +91,22 @@ describe('one link', () => {
     expect(range).not.toBeNull()
     expect(inner.slice(range!.start, range!.end)).toBe('Note')
   })
+
+  test('parseInnerSelf also reads a link to the note it is in', () => {
+    expect(parseInner('#Heading', false)).toBeNull()
+    expect(parseInnerSelf('#Heading', false)).toMatchObject({ target: '', heading: 'Heading' })
+  })
+
+  test('splitAlias keeps the destination as written', () => {
+    expect(splitAlias('Note#h\\|Alias')).toEqual(['Note#h', 'Alias'])
+  })
+
+  test('parseSize reads the size of an embed', () => {
+    const size: Size | null = parseSize('300x200')
+    expect(size).toEqual({ width: 300, height: 200 })
+    expect(isSizeSpec('300')).toBe(true)
+    expect(isSizeSpec('a caption')).toBe(false)
+  })
 })
 
 describe('markdown link URLs', () => {
@@ -79,6 +114,10 @@ describe('markdown link URLs', () => {
     expect(isVaultLinkUrl('Notes/My%20Note.md')).toBe(true)
     expect(isVaultLinkUrl('https://example.com')).toBe(false)
     expect(mdLinkTarget('Notes/My%20Note.md')).toBe('Notes/My Note')
+  })
+
+  test('percentDecode decodes and keeps the extension', () => {
+    expect(percentDecode('My%20Note.md')).toBe('My Note.md')
   })
 
   test('ATTACHMENT_EXTENSIONS lists image types', () => {
@@ -97,6 +136,23 @@ describe('a body', () => {
       { target: 'b.png', kind: 'embed' },
     ])
     expect(kind).toBe('embed')
+  })
+
+  test('bodyLinksSpannedWith takes options', () => {
+    const options: ScanOptions = { selfLinks: true, allMarkdownLinks: true }
+    const body = '[[#Intro]] [config](app.yaml)'
+    expect(bodyLinksSpanned(body)).toEqual([])
+    expect(bodyLinksSpannedWith(body, options).map((l) => l.raw)).toEqual(['#Intro', 'app.yaml'])
+  })
+
+  test('scanBodyWith also reports the link syntax it gave up on', () => {
+    const body = '[[Note]] and [[ |no target]]'
+    const scan: BodyScan = scanBodyWith(body, {})
+    const [abandoned]: AbandonedLink[] = scan.abandoned
+    const reason: AbandonReason | undefined = abandoned?.reason
+    expect(scan.links.map((l) => l.target)).toEqual(['Note'])
+    expect(reason).toBe('empty-target')
+    expect(body.slice(abandoned?.start, abandoned?.end)).toBe('[[ |no target]]')
   })
 })
 

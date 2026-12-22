@@ -83,6 +83,42 @@ describe.skipIf(!supported)('this machine', () => {
     }
   })
 
+  test('the table is read when TMPDIR names a folder that is not there', () => {
+    const before = process.env['TMPDIR']
+    process.env['TMPDIR'] = join(dir, 'missing')
+    try {
+      expect(readProcessTable()?.rows.has(process.pid)).toBe(true)
+      // `lsof` on macOS too.
+      expect(readProcessTable()?.cwds([child.pid!]).get(child.pid!)).toBe(dir)
+    } finally {
+      if (before === undefined) delete process.env['TMPDIR']
+      else process.env['TMPDIR'] = before
+    }
+  })
+
+  // Run and seen on Linux alone, so it is asked there alone.
+  test.runIf(process.platform === 'linux')('the ps that read the table is in it', () => {
+    const rows = [...readProcessTable()!.rows.values()]
+    const ps = rows.filter((row) => row.ppid === process.pid && row.command.startsWith('ps '))
+    expect(ps.length).toBeGreaterThan(0)
+  })
+
+  test.runIf(process.platform === 'linux')('a deleted working folder is marked', async () => {
+    const gone = realpathSync(mkdtempSync(join(tmpdir(), 'process-table-gone-')))
+    const inside = spawn(process.execPath, ['-e', SCRIPT], { cwd: gone, stdio: 'ignore' })
+    try {
+      await new Promise<void>((resolve, reject) => {
+        inside.once('spawn', resolve)
+        inside.once('error', reject)
+      })
+      rmSync(gone, { recursive: true })
+      expect(readProcessTable()!.cwds([inside.pid!]).get(inside.pid!)).toBe(`${gone} (deleted)`)
+    } finally {
+      inside.kill('SIGKILL')
+      rmSync(gone, { recursive: true, force: true })
+    }
+  })
+
   test('a process that has gone is left out', () => {
     const table = readProcessTable()!
     // Above any pid either system gives out (99,998 on macOS, 4,194,304 on Linux).

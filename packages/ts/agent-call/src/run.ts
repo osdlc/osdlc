@@ -20,8 +20,10 @@ import type { AgentCallSpec } from './spec.js'
  */
 export interface CallError {
   /**
-   * - `spawn-failed` — the process never started (binary missing, empty argv,
-   *   or the host is stopping after a forwarded signal).
+   * - `spawn-failed` — the process never started (binary missing, empty argv, a
+   *   NUL byte in an argument, no `PATH` in a trimmed environment, a project file
+   *   the call edits held by another run or not editable, or the host stopping
+   *   after a forwarded signal).
    * - `timeout` — `timeoutMs` elapsed or the caller aborted.
    * - `nonzero-exit` — the process exited with a nonzero code, or ended on a
    *   signal the runner did not send (such as an out-of-memory kill). For a
@@ -50,7 +52,7 @@ export interface AgentResult extends ParsedOutput {
   exitCode: number | null
   durationMs: number
   error?: CallError | undefined
-  /** The exact call that ran: argv, env additions, notes and spec. */
+  /** The plan that ran: argv, env additions, notes and spec. Temp-file paths still read `TMP_TOKEN`. */
   planned: PlannedCall
   /** Raw process output, always preserved. */
   raw: RawProcessOutput
@@ -77,9 +79,9 @@ export interface CallOptions {
    */
   onOutput?: ((chunk: string, stream: 'stdout' | 'stderr') => void) | undefined
   /**
-   * Called once, right after the process starts, with its pid and the
-   * planned argv (the binary as named, before the PATH lookup), for a host that tracks
-   * running calls. It is not called when nothing starts (an already-aborted
+   * Called once, right after the process starts, with its pid and its argv
+   * (temp-file paths filled in, the binary as named, before the PATH lookup),
+   * for a host that tracks running calls. It is not called when nothing starts (an already-aborted
    * signal, a missing binary). A throw, or a returned promise that rejects, is
    * swallowed and the run carries on. A returned promise is not awaited. There
    * is no exit callback: the call settling is the exit.
@@ -116,7 +118,7 @@ export function planCall(adapter: AgentAdapter, spec: AgentCallSpec): PlannedCal
  * Once that signal has been forwarded the host is stopping, and a new call
  * starts no agent: it resolves `ok: false` with reason `spawn-failed` and the
  * refusal as `detail`. A host without forwarding must instead pass a `signal`
- * and abort it from its own SIGINT/SIGTERM handler. Both work together. The
+ * and abort it from its own SIGINT, SIGTERM and SIGHUP handlers. Both work together. The
  * runner installs no signal handlers of its own.
  *
  * @throws The returned promise rejects, rather than resolving `ok: false`,
@@ -323,8 +325,10 @@ async function execute(
         await writeFile(join(tempDir, file.name), file.content, 'utf8')
       }
     }
+    const dir = tempDir
+    // A replacer function, since a `$` in a replacement string is a pattern.
     const resolveTmp = (value: string): string =>
-      tempDir === undefined ? value : value.replaceAll(TMP_TOKEN, tempDir)
+      dir === undefined ? value : value.replaceAll(TMP_TOKEN, () => dir)
 
     const argv = planned.argv.map(resolveTmp)
     const env = buildChildEnv(process.env, spec, planned.env, resolveTmp)

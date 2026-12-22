@@ -85,6 +85,17 @@ afterEach(() => {
   rmSync(tmp, { recursive: true, force: true })
 })
 
+/**
+ * Milliseconds `run` takes. The long inputs below cost milliseconds in linear time and several
+ * seconds in quadratic time, so {@link LINEAR_MS} leaves room on both sides for a busy machine.
+ */
+function elapsed(run: () => unknown): number {
+  const started = performance.now()
+  run()
+  return performance.now() - started
+}
+const LINEAR_MS = 2000
+
 describe('lexical.validateRelative', () => {
   test('throws a PathError naming the input', () => {
     const error = thrown(() => lexical.validateRelative('../etc/passwd'))
@@ -93,6 +104,25 @@ describe('lexical.validateRelative', () => {
       kind: 'parent_segment',
       message: 'path contains a parent-directory segment: "../etc/passwd"',
     })
+  })
+
+  test('takes linear time on a long run of slashes or spaces', { timeout: 120_000 }, () => {
+    const n = 200_000
+    const slashes = `a${'/'.repeat(n)}b`
+    const spaces = `a${' '.repeat(n)}b`
+    const kind = () => kindOf(() => lexical.validateRelative(slashes))
+    expect(elapsed(() => expect(kind()).toBe('degenerate_segment'))).toBeLessThan(LINEAR_MS)
+    const onWarning = vi.fn()
+    const warned = () => lexical.validateRelative(spaces, { onWarning })
+    expect(elapsed(() => expect(warned() === spaces).toBe(true))).toBeLessThan(LINEAR_MS)
+    expect(onWarning).not.toHaveBeenCalled()
+  })
+
+  test('trims every trailing slash, and ignores the spaces that end a device name', () => {
+    expect(lexical.validateRelative('a/b///')).toBe('a/b')
+    const warnings: PathWarning[] = []
+    lexical.validateRelative('NUL  .txt/NUL x', { onWarning: (w) => warnings.push(w) })
+    expect(warnings).toEqual([{ kind: 'reserved_name', segment: 'NUL  .txt' }])
   })
 })
 
@@ -504,6 +534,42 @@ describe('a resolver answer with a `.` or `..` segment', () => {
     const fine = new PathGuard(answering({ [at('/v')]: '/v', [at('/v/x')]: '/v/y' }))
     expect(fine.resolve(at('/v'), 'x')).toBe(join(at('/v/x')))
     expect(fine.realPath(at('/v/x'))).toBe(join(at('/v/y')))
+  })
+})
+
+// One test each, so a failure over the fake filesystem does not hide the real disk's.
+describe('a path of many segments takes linear time', () => {
+  const names = `${'a/'.repeat(120_000)}b`
+  const cases = [
+    { on: 'a fake filesystem', guard: new PathGuard(table({ '/v': '/v' })), root: () => at('/v') },
+    { on: 'the real disk', guard: nodeGuard, root: () => realpathSync.native(tmp) },
+  ]
+
+  test.each(cases)('resolve, on $on', { timeout: 120_000 }, ({ guard, root }) => {
+    let got = ''
+    expect(elapsed(() => (got = guard.resolve(root(), names)))).toBeLessThan(LINEAR_MS)
+    expect(got === join(root(), names)).toBe(true)
+  })
+
+  test('realPath, behind a dangling link', { timeout: 120_000 }, () => {
+    const guard = new PathGuard(table({ '/v': '/v' }, { '/v/l': 'm' }))
+    let got = ''
+    expect(elapsed(() => (got = guard.realPath(at(`/v/l/${names}`))))).toBeLessThan(LINEAR_MS)
+    expect(got === join(at('/v/m'), names)).toBe(true)
+  })
+
+  test.each(cases)('contains, on $on', { timeout: 120_000 }, ({ guard, root }) => {
+    let got = false
+    const inner = `${root()}/${names}`
+    expect(elapsed(() => (got = guard.contains(root(), inner)))).toBeLessThan(LINEAR_MS)
+    expect(got).toBe(true)
+  })
+
+  test.each(cases)('realPath, on $on', { timeout: 120_000 }, ({ guard, root }) => {
+    let got = ''
+    const path = `${root()}/${names}`
+    expect(elapsed(() => (got = guard.realPath(path)))).toBeLessThan(LINEAR_MS)
+    expect(got === join(root(), names)).toBe(true)
   })
 })
 

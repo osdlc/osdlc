@@ -16,7 +16,7 @@ import { expandRoot, repositoriesFile, type RepositoriesFileOptions } from './fi
 /** Options shared by {@link resolveRoots}, {@link defaultRoots} and the locator. */
 export interface RootsOptions extends RepositoriesFileOptions {
   /**
-   * A path inside the caller's own checkout, such as a project root. The
+   * A path inside the caller's own checkout, such as a project root or a file in it. The
    * default roots are worked out from it. Without it there are none.
    */
   caller?: string | undefined
@@ -55,13 +55,13 @@ export interface ResolvedRoots {
 /**
  * The roots to scan for checkouts.
  *
- * | `repositories.yaml`                | Roots                                     |
- * | ---------------------------------- | ----------------------------------------- |
- * | An absolute path, or one with `~/` | That directory. `~` is expanded           |
- * | A relative path                    | Dropped, with a warning naming the file   |
- * | A directory that does not exist    | Skipped silently: it may be another machine's |
- * | `roots: []`                        | None                                      |
- * | No file, or no `roots`             | {@link defaultRoots} of `caller`          |
+ * | `repositories.yaml`                     | Roots                                         |
+ * | --------------------------------------- | --------------------------------------------- |
+ * | An absolute path, `~`, or one with `~/` | That directory. `~` is expanded               |
+ * | A relative path, or `~user/…`           | Dropped, with a warning naming the file       |
+ * | A directory that does not exist         | Skipped silently: it may be another machine's |
+ * | `roots: []`                             | None                                          |
+ * | No file, or no `roots`                  | {@link defaultRoots} of `caller`              |
  *
  * Throws when `OSDLC_REPOSITORIES` is relative.
  */
@@ -110,9 +110,12 @@ export function resolveRoots(opts: RootsOptions = {}): ResolvedRoots {
  */
 export function defaultRoots(opts: RootsOptions = {}): string[] {
   if (opts.caller === undefined || !existsSync(opts.caller)) return []
+  const caller = resolve(opts.caller)
+  // git runs in a directory, so for a file, in the one that holds it.
+  const cwd = isDirectory(caller) ? caller : dirname(caller)
   // No ceiling here: the caller may be a subdirectory of its checkout.
-  const git = new Git(resolve(opts.caller), { runner: withoutRepositoryVars(opts.runner) })
-  const found = git.mainCheckout() ?? storeFolder(git)
+  const git = new Git(cwd, { runner: withoutRepositoryVars(opts.runner) })
+  const found = mainCheckoutOf(git) ?? storeFolder(git)
   if (found === null) return []
   // Compare real paths on both sides: git reports them, and a home reached
   // through a symlink, or not made yet, would otherwise never match.
@@ -126,12 +129,27 @@ export function defaultRoots(opts: RootsOptions = {}): string[] {
   if (!within(holder, home) && othersCanWrite(holder)) return []
   const above = dirname(holder)
   if (within(home, above)) return [holder]
-  // A store folder with no `.git` file is no repository, so fall back to the caller's own.
-  const owner = originOwner(git.at(main), opts.resolveAlias) ?? originOwner(git, opts.resolveAlias)
+  // Read where the caller is, not in `main`: in a store folder with no `.git` file, git would
+  // search upward and answer with a repository around it, such as one at the home directory.
+  const owner = originOwner(git, opts.resolveAlias)
   const named = owner !== null && basename(holder).toLowerCase() === owner.toLowerCase()
   const root = named ? above : holder
   if (root !== holder && !within(root, home) && othersCanWrite(root)) return []
   return [root]
+}
+
+/**
+ * The main checkout of the repository `git` is in, or null when it has none.
+ * git before 2.49 lists a bare store as an ordinary worktree, at the store's
+ * own path, when `core.bare` sits in the store's `config.worktree`, where
+ * `git sparse-checkout` moves it. So an answer that is the common directory itself
+ * counts as none.
+ */
+function mainCheckoutOf(git: Git): string | null {
+  const main = git.mainCheckout()
+  if (main === null) return null
+  const common = git.gitCommonDir()
+  return common !== null && realpathOr(main) === realpathOr(common) ? null : main
 }
 
 /**
@@ -160,7 +178,7 @@ function othersCanWrite(dir: string): boolean {
   }
 }
 
-/** The owner the `origin` of the checkout `git` is bound to names, or null (also where it is no repository). */
+/** The owner the `origin` of the repository `git` is in names, or null when it names none. */
 function originOwner(git: Git, resolveAlias: SshAliasResolver | undefined): string | null {
   const url = git.try.remoteGetUrl('origin')
   if (!url.ok || url.value === null) return null

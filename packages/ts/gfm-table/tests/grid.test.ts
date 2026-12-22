@@ -29,6 +29,14 @@ describe('rectangular', () => {
     expect(rectangular([])).toBeNull()
     expect(rectangular([[]])).toBeNull()
   })
+
+  test('300,000 rows pad without overflowing the stack', () => {
+    const rows = Array.from({ length: 300_000 }, () => ['a'])
+    rows.push(['b', 'c'])
+    const grid = rectangular(rows)!
+    expect(grid).toHaveLength(300_001)
+    expect(grid[0]).toEqual(['a', ''])
+  })
 })
 
 describe('clipboardLines', () => {

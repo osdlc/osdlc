@@ -49,5 +49,5 @@ two implementations' messages differ by design, so a case never sets
   path stands in for it: it exists and cannot be read as a file.
 - `atomicWriteAsync`, which exists only in TypeScript.
 - The `mode` option. In Rust only `write_atomic_opts` takes it, and it keeps
-  the `0o777` bits alone, where TypeScript applies setuid, setgid and sticky
-  too.
+  the `0o777` bits alone, where TypeScript also asks for setuid, setgid and
+  sticky, which the system may refuse or drop.

@@ -5,7 +5,7 @@
 import type { ICanvasContent, INode } from '../../types.ts'
 import type { DuplicateNodesOperation, HandlerResult } from '../types.ts'
 import { handlerFailure, handlerSuccess } from '../types.ts'
-import { badPosition, distinctIds, generateId, getNode } from './helpers.ts'
+import { badNodePosition, badPosition, distinctIds, getNode, uniqueIdOutside } from './helpers.ts'
 
 export function handleDuplicateNodes(
   canvas: ICanvasContent,
@@ -30,18 +30,24 @@ export function handleDuplicateNodes(
   }
 
   // Create duplicates
+  const taken = new Set(canvas.nodes.map((node) => node.id))
   const newNodeIds: string[] = []
   for (const node of nodesToDuplicate) {
-    const newId = generateId()
+    const newId = uniqueIdOutside(taken)
     const newNode: INode = {
       ...node,
       id: newId,
       x: node.x + op.offsetX,
       y: node.y + op.offsetY,
     }
+    const badNode = badNodePosition([newNode], ['x', 'y'])
+    if (badNode) {
+      return badNode
+    }
     canvas.nodes.push(newNode)
+    taken.add(newId)
     newNodeIds.push(newId)
   }
 
-  return handlerSuccess({ nodeIds: newNodeIds })
+  return handlerSuccess(newNodeIds.length > 0 ? { nodeIds: newNodeIds } : undefined)
 }

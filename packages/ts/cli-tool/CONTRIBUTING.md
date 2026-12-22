@@ -18,12 +18,14 @@ there.
 
 ## Running the tests
 
-The repository is a pnpm workspace. Install from the repository root, then
-work in the package directory. The tests run on [Vitest](https://vitest.dev)
-under Node 22.12 or later.
+The repository is a pnpm workspace. Install from the repository root and build
+this package and the ones it depends on, whose built `dist/` the tests and the
+typecheck read. Then work in the package directory. The tests run on
+[Vitest](https://vitest.dev) under Node 22.12 or later.
 
 ```sh
 pnpm install
+pnpm --filter @osdlc/cli-tool... build
 cd packages/ts/cli-tool
 pnpm test
 ```

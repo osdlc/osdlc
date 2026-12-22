@@ -53,8 +53,8 @@ export interface FakeGithubProcess {
    * The environment for gh in a clone `makeClone` made: `env` with
    * `CLONE_HOST` as `GH_HOST`. gh takes the repository from the clone's
    * remote, but sends a `gh api` call that names no `--hostname` to
-   * `GH_HOST`, else to github.com, as it does for a GitHub Enterprise Server
-   * clone.
+   * `GH_HOST`, else to the one host it is signed in to, else to github.com,
+   * as it does for a GitHub Enterprise Server clone.
    */
   readonly cloneEnv: Readonly<Record<string, string | undefined>>
   /** Put the fake's data back as it started. */

@@ -43,7 +43,8 @@ function quoted(word: string): string {
  */
 export interface CommandStringOptions {
   /**
-   * The platform the line is for. Default `process.platform`. It picks the
+   * The platform the line is for. Default `process.platform`, so code with no
+   * `process`, such as a browser page, passes this or `shell`. It picks the
    * default `shell`: `'powershell'` on `'win32'`, `'posix'` elsewhere.
    */
   platform?: NodeJS.Platform | undefined
@@ -60,7 +61,8 @@ export interface CommandStringOptions {
  * - `'posix'`: {@link shellJoin}. With `cwd`: `cd <dir> && <line>`.
  * - `'powershell'`: `& <words>`. The call operator `&` is always emitted, so
  *   a quoted program path runs. A word is bare when it starts with a letter
- *   or one of `_-./\` and holds only letters, digits and `_-./\:=`;
+ *   or one of `_-./\` and holds only letters, digits and `_-./\:=`, unless
+ *   it has one leading `-` and a `.`, which PowerShell would split at the dot;
  *   otherwise it is single-quoted, with each single quote (including the
  *   typographic ones PowerShell also accepts) doubled. With `cwd`:
  *   `if (Set-Location -LiteralPath <dir> -PassThru) { <line> }`. On success
@@ -91,8 +93,9 @@ export interface CommandStringOptions {
  */
 export function commandString(argv: readonly string[], opts: CommandStringOptions = {}): string {
   if (argv.length === 0) throw new RangeError('argv must not be empty')
-  const platform = opts.platform ?? process.platform
-  const shell = opts.shell ?? (platform === 'win32' ? 'powershell' : 'posix')
+  // `process` is read only when neither option is given: a browser has none.
+  const shell =
+    opts.shell ?? ((opts.platform ?? process.platform) === 'win32' ? 'powershell' : 'posix')
   const { cwd } = opts
   switch (shell) {
     case 'posix': {
@@ -128,9 +131,15 @@ export function commandString(argv: readonly string[], opts: CommandStringOption
 
 const PS_INERT = /^[A-Za-z_\-./\\][A-Za-z0-9_\-./\\:=]*$/
 
+/**
+ * A word PowerShell reads as a parameter name and splits at its first `.`:
+ * a bare `-Dskip.tests=true` reaches the program as `-Dskip` and `.tests=true`.
+ */
+const PS_SPLIT = /^-[^-].*\./
+
 /** `word` for PowerShell: bare when inert, else single-quoted. */
 function psWord(word: string): string {
-  if (PS_INERT.test(word)) return word
+  if (PS_INERT.test(word) && !PS_SPLIT.test(word)) return word
   return `'${word.replace(/['‘’‚‛]/g, '$&$&')}'`
 }
 

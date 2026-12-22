@@ -7,6 +7,10 @@ created: 2026-10-27
 
 # D-07: Nested edits by path
 
+From 0.5 the cases are the conformance family's `edit_path` section, not
+`tests/fixtures/nested.json`, all three tiers are in, and the
+`yaml-splice-wasm` crate is gone ([D-08](D-08-native-typescript.md)).
+
 ## Decision
 
 The crate and this package edit keys and items below the top level, by path.

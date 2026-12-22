@@ -49,10 +49,10 @@ export function templateRefusal(args: readonly string[], choice: ModelChoice): s
 /**
  * A headless call through an argument template for any one-shot CLI: the slots
  * are filled and the prompt goes in `{prompt}` or on stdin. Context, system
- * prompts and schema are folded into the prompt. `permissions.mode` is noted
- * as dropped. Any other field the template cannot express (budget, session,
- * mcp, plugins, dirs, tool rules) is left out with no note, as
- * {@link customAdapter} does.
+ * prompts and schema are folded into the prompt. `permissions.mode` and
+ * `permissions.tools` are noted as dropped. Any other field the template cannot
+ * express (budget, session, mcp, plugins, dirs, allow and deny rules) is left
+ * out with no note, as {@link customAdapter} does.
  *
  * @throws {Error} From `plan` (so from `planCall` and `callAgent`) when the
  * spec's model or effort does not fit the slots ({@link templateRefusal}).
