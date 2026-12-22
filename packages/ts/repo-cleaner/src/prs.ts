@@ -9,7 +9,7 @@
 
 import type { PrProvider } from './providers/index.ts'
 import type { PrListing, ProviderStatus } from './providers/types.ts'
-import type { PRInfo } from './types.ts'
+import type { NotAsked, PRInfo } from './types.ts'
 import { errorText } from './util.ts'
 
 /** Why open pull requests cannot be ruled out, and the words for it. */
@@ -55,9 +55,23 @@ export function prsFix(kind: 'not-installed' | 'not-signed-in', tool: string): s
   return kind === 'not-installed' ? `install \`${tool}\`` : `check \`${tool} auth status\``
 }
 
+/** Why no provider was asked about a host `auto` passed over, for a sentence. */
+export function notAskedWhy({ tool, host }: NotAsked): string {
+  return `\`${tool}\` is not signed in to ${host}, or cannot reach it`
+}
+
 /** Open outranks merged outranks closed, and a newer PR outranks an older. */
 function priority(state: string): number {
   return ({ OPEN: 3, MERGED: 2, CLOSED: 1 } as Record<string, number>)[state] ?? 0
+}
+
+/** Whether two `<host>/<project>` names are one repository; false when either is not known. */
+export function sameRepository(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean {
+  // Both forges ignore case in a project's path.
+  return a != null && b != null && a.toLowerCase() === b.toLowerCase()
 }
 
 /** A provider's answer for one repository: its pull requests, and why any could be missing. */
@@ -97,16 +111,31 @@ export interface PrLookup {
  *   `at.provider` names and that probe found it signed in.
  * @param branch Ask only for PRs whose head is exactly this branch; rows
  *   for any other head are dropped here too.
+ * @param landsIn The repository the rows are judged against, as
+ *   {@link PRInfo.repository} names it. Of two merged PRs with one head (a
+ *   fork's own, and the one in its parent), the one merged there is kept, since
+ *   only it can prove landing.
  */
 export function lookupPrs(
   at: { root: string; provider: ProviderStatus | null },
   provider: PrProvider,
   branch?: string,
+  landsIn?: string | null,
 ): PrLookup {
   const byHead = new Map<string, PRInfo>()
   const status = at.provider
   if (status === null || status.name !== provider.name || !status.authenticated) {
     return { prs: byHead, error: null, incomplete: null }
+  }
+
+  /** Whether `a` is the PR to keep over `b`, both with one head. */
+  const outranks = (a: PRInfo, b: PRInfo): boolean => {
+    const byState = priority(a.state) - priority(b.state)
+    if (byState !== 0) return byState > 0
+    const [aLands, bLands] = [a, b].map(
+      (pr) => pr.state === 'MERGED' && sameRepository(pr.repository, landsIn),
+    )
+    return aLands === bLands ? a.number > b.number : aLands === true
   }
 
   let rows: PRInfo[] | PrListing | null
@@ -126,15 +155,7 @@ export function lookupPrs(
     if (!head) continue
     if (branch !== undefined && head !== branch) continue
     const existing = byHead.get(head)
-    if (existing === undefined) {
-      byHead.set(head, info)
-      continue
-    }
-    const prio = priority(info.state)
-    const existingPrio = priority(existing.state)
-    if (prio > existingPrio || (prio === existingPrio && info.number > existing.number)) {
-      byHead.set(head, info)
-    }
+    if (existing === undefined || outranks(info, existing)) byHead.set(head, info)
   }
   return { prs: byHead, error: null, incomplete }
 }

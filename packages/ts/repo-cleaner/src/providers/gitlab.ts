@@ -18,7 +18,8 @@ import {
 
 import type { PRInfo } from '../types.ts'
 import { OPEN_PR_LIMIT, PR_LIMIT } from './github.ts'
-import type { PrProvider } from './types.ts'
+import { timedOut } from './limits.ts'
+import { forgeRepository, type PrProvider } from './types.ts'
 
 const PER_PAGE = 100
 
@@ -109,7 +110,9 @@ export function gitlabProvider(glab: CommandRunner): PrProvider {
     name: 'gitlab',
     words: { tool: 'glab', noun: 'merge request', listing: 'glab api' },
     probe(root, target) {
-      const available = succeeded(run(root, ['--version']))
+      const version = run(root, ['--version'])
+      if (timedOut(version)) return { available: true, authenticated: false }
+      const available = succeeded(version)
       const authenticated =
         available && succeeded(run(root, ['auth', 'status', ...hostArgs(target.host)]))
       return { available, authenticated }
@@ -138,7 +141,9 @@ export function gitlabProvider(glab: CommandRunner): PrProvider {
           throw new Error(
             result.outputIncomplete === true
               ? `page ${number} was cut short`
-              : stderrOrError(result) || `glab exited ${String(result.exitCode)}`,
+              : timedOut(result)
+                ? '`glab` timed out and was stopped.'
+                : stderrOrError(result) || `glab exited ${String(result.exitCode)}`,
           )
         }
         const listed = parseJsonResult(result)
@@ -155,7 +160,7 @@ export function gitlabProvider(glab: CommandRunner): PrProvider {
           for (const row of rows) {
             if (!isMergeRequest(row)) continue
             const pr = mergeRequestToPr(row)
-            if (pr !== null) prs.push(pr)
+            if (pr !== null) prs.push({ ...pr, repository: forgeRepository(target) })
           }
           if (rows.length < PER_PAGE) return false
         }

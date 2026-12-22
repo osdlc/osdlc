@@ -11,6 +11,7 @@ import type { Gh } from '@osdlc/typed-gh'
 
 import {
   chooseProvider,
+  forgeRepository,
   forgeTarget,
   probeProvider,
   providers,
@@ -166,6 +167,11 @@ export function discoverRepo(
   // readable. It also keys duplicate checkouts.
   const slug = remote === null ? null : remoteSlugOf(urlOf(remote))
   const provider = probe(remote)
+  const { host } = forgeTarget(remote === null ? null : urlOf(remote))
+  const passedOver =
+    provider !== null || choice !== 'auto' || host === null
+      ? null
+      : known[chooseProvider('auto', { host, project: null })!].words.tool
 
   return {
     root,
@@ -174,6 +180,7 @@ export function discoverRepo(
     remote,
     currentBranch: at.headRef() ?? '',
     provider,
+    ...(passedOver === null ? {} : { notAsked: { tool: passedOver, host: host! } }),
     fetchedRemotes: [],
     allRemotes: all,
     // Another remote's default branch is read after the fetch, by
@@ -184,6 +191,7 @@ export function discoverRepo(
       judged: scoped.includes(name),
       defaultBranch: name === remote ? mainBranch : '',
       slug: remoteSlugOf(urlOf(name)),
+      repository: forgeRepository(forgeTarget(urlOf(name))),
       provider: name === remote ? provider : scoped.includes(name) ? probe(name) : null,
     })),
     against,

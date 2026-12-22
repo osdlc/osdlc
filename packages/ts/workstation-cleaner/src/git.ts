@@ -4,8 +4,8 @@
  * as the delete.
  */
 
-import { lstatSync } from 'node:fs'
-import { basename, resolve } from 'node:path'
+import { existsSync, lstatSync } from 'node:fs'
+import { basename, isAbsolute, resolve } from 'node:path'
 
 import { shellJoin } from '@osdlc/command-seam'
 import { nodeGuard } from '@osdlc/path-guard/node'
@@ -828,7 +828,23 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
       return true
     },
     discover(ctx) {
-      const found = candidatesOf(sweep(ctx.targets, { ...opts.sweep, ...runners, cwd: ctx.cwd }))
+      // Local rows are judged on git alone unless the caller names a provider:
+      // this command has no flag to turn repo-cleaner's pull request lookup
+      // off. Remote branches (asked for, or a URL's) keep its default, since
+      // an open pull request is what keeps one from being deleted.
+      const { remotes = [], only = [], provider } = opts.sweep ?? {}
+      const local =
+        remotes.length === 0 &&
+        !only.includes('remote') &&
+        ctx.targets.every((t) => isAbsolute(t) || existsSync(resolve(ctx.cwd, t)))
+      const found = candidatesOf(
+        sweep(ctx.targets, {
+          ...opts.sweep,
+          ...runners,
+          provider: provider ?? (local ? 'none' : undefined),
+          cwd: ctx.cwd,
+        }),
+      )
       rows = new Map(found.map((row) => [candidateId(row), row]))
       archives.clear()
       return found.map((row): Candidate => {

@@ -106,7 +106,7 @@ export type Blocker =
   | 'submodule-unreadable'
 
 /** Why a merged PR does not prove that a tip landed. */
-export type PrEvidenceGap = 'other-base' | 'head-moved'
+export type PrEvidenceGap = 'other-repo' | 'other-base' | 'head-moved'
 
 /** A pull request, reduced to what classification consults. */
 export interface PRInfo {
@@ -122,6 +122,12 @@ export interface PRInfo {
   url: string
   /** The login of the account that opened it; null or absent when the provider did not say. */
   author?: string | null
+  /**
+   * The repository the PR targets, so the one it was merged in:
+   * `<host>/<project>`. A fork's listing holds its parent's PRs too. Null or
+   * absent when the provider could not name it.
+   */
+  repository?: string | null
 }
 
 /** A row's pull request, as evidence: the PR without its head branch, which the row names already. */
@@ -341,8 +347,20 @@ export interface RemoteInfo {
   defaultBranch: string
   /** As {@link RepoInfo.slug}, for this remote. */
   slug: string | null
+  /**
+   * The repository its URL names on a forge, `<host>/<project>` with every
+   * group, as {@link PRInfo.repository} has it; null or absent when the URL
+   * names none.
+   */
+  repository?: string | null
   /** As {@link RepoInfo.provider}, for this remote; null for a remote not judged. */
   provider: ProviderStatus | null
+}
+
+/** A host no provider was asked about, and the CLI that would have been. */
+export interface NotAsked {
+  tool: string
+  host: string
 }
 
 /** What the sweep learned about a repository before inventorying it. */
@@ -372,6 +390,12 @@ export interface RepoInfo {
    * `gitlab` is asked even with no default remote.
    */
   provider: ProviderStatus | null
+  /**
+   * Set when `provider` is null because the CLI `auto` would ask about the
+   * default remote's host is not signed in to it (or is missing), so the host
+   * may be a forge of that kind or no forge at all.
+   */
+  notAsked?: NotAsked
   /** Every remote the sweep fetched before classifying, the `against` remote included. */
   fetchedRemotes: string[]
   /** Every remote the repository has, touched or not. */

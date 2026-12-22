@@ -548,7 +548,7 @@ describe('a local sweep looks up pull requests (#1305)', () => {
     repos: Array<{
       notes: string[]
       repo: { provider: unknown } | null
-      rows: Array<{ kind: Kind; name: string; verdict: string; why: string }>
+      rows: Array<{ kind: Kind; name: string; verdict: string; why: string; notes: string[] }>
     }>
   }
   type Rows = Swept['repos'][number]['rows']
@@ -659,10 +659,10 @@ describe('a local sweep looks up pull requests (#1305)', () => {
       expect(res.code).toBe(0)
       expect(res.err).toBe('')
       expect(calls(gh, '--version')).toBe(1)
-      // `auth status`, then `auth status --hostname github.com` before the
-      // first listing: once each for the sweep, not once per checkout.
+      // `auth status --hostname github.com`, which the first listing asks for
+      // too: once for the sweep, not once per checkout.
       const listed = gh.listings.length > 0
-      expect(calls(gh, 'auth')).toBe(listed ? 2 : 0)
+      expect(calls(gh, 'auth')).toBe(listed ? 1 : 0)
       if (listed) {
         expect(res.out).toContain('Pull requests looked up with `gh` for 2 of 2.')
       } else {
@@ -679,8 +679,13 @@ describe('a local sweep looks up pull requests (#1305)', () => {
     expect(swept.repo?.provider).toBeNull()
     expect(branch(swept.rows, 'open')?.verdict).toBe('review')
     expect(bitbucket.gh.listings.length).toBe(0)
-    expect((await bitbucket.status()).out).toContain(
-      "Pull requests not looked up: no provider for the default remote's host.",
+    // Said as what it is, with a fix that claims nothing of the host.
+    const text = await bitbucket.status()
+    expect(text.out).toContain(
+      'Pull requests not looked up: `gh` is not signed in to bitbucket.org, or cannot reach it. If bitbucket.org is a GitHub server, sign in with `gh auth login --hostname bitbucket.org`;',
+    )
+    expect(branch(swept.rows, 'open')?.notes).toContain(
+      'No PR lookup (`gh` is not signed in to bitbucket.org, or cannot reach it).',
     )
     // Named, the provider is asked whatever the host.
     await bitbucket.rows('--provider', 'github')

@@ -31,6 +31,14 @@ export interface ForgeTarget {
   project: string | null
 }
 
+/**
+ * The repository `target` names, as one string to compare: `<host>/<project>`,
+ * groups kept. Null when it names no project.
+ */
+export function forgeRepository(target: ForgeTarget): string | null {
+  return target.host === null || target.project === null ? null : `${target.host}/${target.project}`
+}
+
 /** How a report names a provider's requests and the lookup that lists them. */
 export interface ProviderWords {
   /** The CLI the provider runs: `gh`, `glab`. */
@@ -80,7 +88,10 @@ export interface ForgeUser {
 export interface PrProvider {
   readonly name: ProviderName
   readonly words: ProviderWords
-  /** Whether the CLI is installed and signed in for `target`'s host. */
+  /**
+   * Whether the CLI is installed and signed in for `target`'s host. A CLI that
+   * is there but does not answer in time is installed and not signed in.
+   */
   probe(root: string, target: ForgeTarget): { available: boolean; authenticated: boolean }
   /**
    * Whether the CLI is installed and signed in to `host` itself. In a sweep

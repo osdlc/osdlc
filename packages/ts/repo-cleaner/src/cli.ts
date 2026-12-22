@@ -77,6 +77,7 @@ import {
   renderJson,
   renderLateDrops,
   renderLocalOnly,
+  renderNotLookedUp,
   renderPreview,
   renderReceipt,
   renderStepFailure,
@@ -892,6 +893,9 @@ function runClean(
       }),
     )
   notesOnce(preview.notes)
+  // The report's own line says this after a sweep; `clean` prints no report.
+  const notLookedUp = v.format === 'text' ? renderNotLookedUp(preview, v.plan !== undefined) : ''
+  if (notLookedUp !== '') ctx.io.stderr(renderError(notLookedUp, name))
 
   const showPreview = (): void => {
     if (v.format === 'json') {

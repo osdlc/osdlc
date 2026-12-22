@@ -8,6 +8,7 @@ import type { Gh } from '@osdlc/typed-gh'
 
 import { githubProvider } from './github.ts'
 import { gitlabProvider } from './gitlab.ts'
+import { timeLimited } from './limits.ts'
 import {
   HOME_HOSTS,
   type ForgeTarget,
@@ -19,25 +20,37 @@ import {
 
 export { githubProvider, OPEN_PR_LIMIT, PR_LIMIT } from './github.ts'
 export { gitlabProvider } from './gitlab.ts'
+export { CALL_TIMEOUT_MS, ghClient, PROBE_TIMEOUT_MS } from './limits.ts'
 export * from './types.ts'
 
-/** Every known provider, over the given clients. `glab` defaults to the real binary. */
+/**
+ * Every known provider, over the given clients. `glab` defaults to the real
+ * binary, and its calls get a time limit here; `gh` is a client already, so
+ * its runner brings its own ({@link ghClient}).
+ */
 export function providers(clients: {
   gh: Gh
   glab?: CommandRunner | undefined
 }): Record<ProviderName, PrProvider> {
   return {
     github: githubProvider(clients.gh),
-    gitlab: gitlabProvider(resolveRunner('glab', clients.glab)),
+    gitlab: gitlabProvider(timeLimited(resolveRunner('glab', clients.glab))),
   }
 }
 
 const NO_TARGET: ForgeTarget = { host: null, project: null }
 
+/** The forges' names for SSH over port 443, which are the forges themselves. */
+const SSH_HOSTS: Record<string, string> = {
+  'ssh.github.com': HOME_HOSTS.github,
+  'altssh.gitlab.com': HOME_HOSTS.gitlab,
+}
+
 /**
  * The host and full project path a remote URL names, groups kept
- * (`gitlab.com:group/sub/name.git` is project `group/sub/name`). A local path
- * or a `file:` URL names no forge.
+ * (`gitlab.com:group/sub/name.git` is project `group/sub/name`), and a forge's
+ * SSH-over-443 host read as the forge. A local path or a `file:` URL names no
+ * forge.
  */
 export function forgeTarget(url: string | null): ForgeTarget {
   if (url === null) return NO_TARGET
@@ -49,10 +62,12 @@ export function forgeTarget(url: string | null): ForgeTarget {
   const uri = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/(.+)$/i.exec(trimmed)
   const match = uri ?? scp
   if (match === null) return NO_TARGET
+  const named = match[1]!.toLowerCase()
+  const host = SSH_HOSTS[named] ?? named
   const path = match[2]!.replace(/^\/+|\/+$/g, '').replace(/\.git$/, '')
   const parts = path.split('/').filter((p) => p !== '')
-  if (parts.length < 2) return { host: match[1]!.toLowerCase(), project: null }
-  return { host: match[1]!.toLowerCase(), project: parts.join('/') }
+  if (parts.length < 2) return { host, project: null }
+  return { host, project: parts.join('/') }
 }
 
 /**

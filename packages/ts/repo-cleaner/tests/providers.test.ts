@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { captureContext } from '@osdlc/cli-tool'
-import type { CommandRunner } from '@osdlc/command-seam'
+import type { CommandResult, CommandRunner } from '@osdlc/command-seam'
 import { Gh } from '@osdlc/typed-gh'
 import { makeOriginAndCheckout } from '@osdlc/typed-git/testing'
 
@@ -26,11 +26,15 @@ import { main } from '../src/cli.ts'
 import { parsePlan } from '../src/plan.ts'
 import { lookupPrs } from '../src/prs.ts'
 import {
+  CALL_TIMEOUT_MS,
   chooseProvider,
   forgeTarget,
+  ghClient,
   githubProvider,
   OPEN_PR_LIMIT,
   gitlabProvider,
+  PROBE_TIMEOUT_MS,
+  providers,
   type PrProvider,
   type ProviderStatus,
 } from '../src/providers/index.ts'
@@ -93,6 +97,10 @@ describe('forgeTarget', () => {
     ['ssh://git@GitLab.Example.com:2222/a/b/c.git', 'gitlab.example.com', 'a/b/c'],
     ['https://gitlab.example.com/a/b.git/', 'gitlab.example.com', 'a/b'],
     ['https://user@github.com/o/r', 'github.com', 'o/r'],
+    // SSH over port 443, under the forge's other name.
+    ['ssh://git@ssh.github.com:443/o/r.git', 'github.com', 'o/r'],
+    ['git@SSH.github.com:o/r.git', 'github.com', 'o/r'],
+    ['ssh://git@altssh.gitlab.com:443/group/sub/proj.git', 'gitlab.com', 'group/sub/proj'],
   ])('%s is %s project %s', (url, host, project) => {
     expect(forgeTarget(url)).toEqual({ host, project })
   })
@@ -150,6 +158,7 @@ describe('the GitLab provider', () => {
       title: 'MR 4',
       url: 'https://gitlab.example.invalid/-/merge_requests/4',
       author: 'ann',
+      repository: 'gitlab.example.com/group/sub/proj',
     })
     expect(prs.get('feat/b')).toMatchObject({ state: 'OPEN', baseRef: 'dev', author: null })
   })
@@ -516,6 +525,102 @@ describe('the GitLab provider', () => {
     })
     expect(signedOut.calls).toContainEqual(['auth', 'status', '--hostname', 'gitlab.com'])
   })
+})
+
+describe("the GitHub probe asks about the remote's own host", () => {
+  const at = (host: string | null) => ({ ...GITHUB, host })
+  const probe = (gh: CommandRunner, host: string | null) =>
+    githubProvider(new Gh('/srv', { runner: gh })).probe('/srv', at(host))
+
+  test('signed in only to another server, github.com is signed out and never listed there', () => {
+    const gh = cannedGh([], { signedInHosts: ['ghe.example.com'] })
+    expect(probe(gh, 'github.com')).toEqual({ available: true, authenticated: false })
+    // Even asked outright, a github.com repository is listed on github.com.
+    lookupPrs(repoWith(at('github.com')), githubProvider(new Gh('/srv', { runner: gh })))
+    expect(gh.listings.map((l) => l.host)).toEqual(['github.com', 'github.com'])
+  })
+
+  test('a broken login on another host does not sign github.com out', () => {
+    // `gh auth status` alone fails when any host's login does.
+    const gh = cannedGh([], { signedInHosts: ['github.com'], authenticated: false })
+    expect(probe(gh, 'github.com')).toEqual({ available: true, authenticated: true })
+    expect(gh.calls).toEqual([['--version'], ['auth', 'status', '--hostname', 'github.com']])
+  })
+
+  test.each(['github-work', 'github_work', null])(
+    'a host gh does not know (%s) goes by any login, as an SSH alias needs',
+    (host) => {
+      expect(probe(cannedGh([], { signedInHosts: ['github.com'] }), host)).toEqual({
+        available: true,
+        authenticated: true,
+      })
+      const out = cannedGh([], { signedInHosts: [], authenticated: false })
+      expect(probe(out, host)).toEqual({ available: true, authenticated: false })
+    },
+  )
+})
+
+describe('time limits', () => {
+  const STUCK: CommandResult = {
+    exitCode: 1,
+    stdout: '',
+    stderr: '',
+    neverExited: true,
+    reason: 'timeout',
+    error: 'spawnSync ETIMEDOUT',
+  }
+  /** `runner`, stopped by its time limit on the calls `stuck` picks; `limits` records each call's. */
+  function limited(runner: CommandRunner, stuck: (argv: string[]) => boolean = () => false) {
+    const limits: Array<[string, number | undefined]> = []
+    const wrapped: CommandRunner = {
+      run(argv, opts) {
+        limits.push([argv[0]!, opts.timeoutMs])
+        return stuck(argv) ? STUCK : runner.run(argv, opts)
+      },
+    }
+    return { limits, runner: wrapped }
+  }
+  const all = (runner: CommandRunner) =>
+    providers({ gh: ghClient('/srv/proj', runner), glab: runner })
+
+  test.each([
+    ['github', cannedGh([]), GITHUB],
+    ['gitlab', cannedGlab([]), GITLAB],
+  ] as const)('every %s call has one, shorter for a probe', (name, runner, target) => {
+    const seen = limited(runner)
+    const provider = all(seen.runner)[name]
+    provider.probe('/srv/proj', target)
+    provider.listPrs('/srv/proj', target)
+    provider.whoami!('/srv/proj', target)
+    expect(new Set(seen.limits.map(([word]) => word))).toEqual(
+      new Set(['--version', 'auth', 'api']),
+    )
+    for (const [word, ms] of seen.limits) {
+      expect([word, ms]).toEqual([word, word === 'api' ? CALL_TIMEOUT_MS : PROBE_TIMEOUT_MS])
+    }
+    expect([PROBE_TIMEOUT_MS, CALL_TIMEOUT_MS]).toEqual([15_000, 60_000])
+  })
+
+  test.each([
+    ['github', cannedGh([]), GITHUB],
+    ['gitlab', cannedGlab([]), GITLAB],
+  ] as const)(
+    'a %s that does not answer is not signed in, or a failed listing',
+    (name, runner, target) => {
+      for (const word of ['--version', 'auth']) {
+        const provider = all(limited(runner, (argv) => argv[0] === word).runner)[name]
+        // Installed: a CLI that hangs is there.
+        expect(provider.probe('/srv/proj', target)).toEqual({
+          available: true,
+          authenticated: false,
+        })
+      }
+      const provider = all(limited(runner, (argv) => argv[0] === 'api').runner)[name]
+      const looked = lookupPrs(repoWith(target), provider)
+      expect(looked.prs.size).toBe(0)
+      expect(looked.error).toBe(`\`${target.tool}\` timed out and was stopped.`)
+    },
+  )
 })
 
 describe('a sweep of a GitLab checkout', () => {

@@ -38,6 +38,12 @@ export const PlanRowSchema = z.object({
   action: z.enum(ACTIONS).nullable(),
   risks: z.array(z.enum(RISKS)),
   fingerprint: z.record(z.string(), z.unknown()),
+  /**
+   * The merged pull request the verdict rests on, git alone not proving the
+   * work landed; null when it rests on none. Not part of the fingerprint, and
+   * absent in a plan made before it was recorded.
+   */
+  restsOnPr: z.number().nullable().optional(),
 })
 
 export type PlanRow = z.infer<typeof PlanRowSchema>
@@ -113,6 +119,41 @@ export function fingerprint(row: Row): Record<string, unknown> {
   }
 }
 
+/** The number of the merged PR `row`'s verdict rests on, or null when git alone gives the same one. */
+export function restsOnPr(row: Row): number | null {
+  const { pr, landingCheck } = row.evidence
+  if (pr === undefined || provenByAncestry(row)) return null
+  return pr.proof === 'exact-head' || landingCheck === 'head-moved' ? pr.number : null
+}
+
+/** The branch's tip is on the default branch, so no pull request is needed to say it landed. */
+function provenByAncestry(row: Row): boolean {
+  return row.kind !== 'worktree' && row.evidence.ancestorOfRemoteMain === true
+}
+
+/**
+ * Whether the evidence `planned` rests on moved: `row` is the same row now. A
+ * pull request that came or went between the two, because a lookup answered
+ * once and not the other time, counts only when a verdict rests on it, or when
+ * it is or was open: an open one says the work is still in flight.
+ */
+export function movedSince(planned: PlanRow, row: Row): boolean {
+  const was = planned.fingerprint
+  const now = fingerprint(row)
+  if (sameFingerprint(was, now)) return false
+  if (!sameFingerprint({ ...was, ...NO_PR }, { ...now, ...NO_PR })) return true
+  if (was['prState'] === 'OPEN' || now['prState'] === 'OPEN') return true
+  if (provenByAncestry(row)) return false
+  // A plan that does not say: a merged PR may have been all a `delete` had.
+  const rested =
+    planned.restsOnPr === undefined
+      ? planned.verdict === 'delete' && was['prState'] === 'MERGED'
+      : planned.restsOnPr !== null
+  return rested || restsOnPr(row) !== null
+}
+
+const NO_PR = { prNumber: null, prState: null }
+
 /** Equal fingerprints, treating a missing key as null. */
 export function sameFingerprint(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)])
@@ -134,6 +175,7 @@ function planRows(rows: readonly Row[]): PlanRow[] {
     action: row.action,
     risks: row.risks,
     fingerprint: fingerprint(row),
+    restsOnPr: restsOnPr(row),
   }))
 }
 

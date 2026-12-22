@@ -502,7 +502,7 @@ function classifyWorktree(opts: {
   evidence.branchExists = branchExists
 
   const pr = branch ? prs.get(branch) : undefined
-  const { landed, gap } = recordPr(evidence, pr, head ?? '', against)
+  const { landed, gap } = recordPr(evidence, pr, head ?? '', repo)
   if (unpushed.length > 0) evidence.uniqueCommits = unpushed.length
   // A merged PR at HEAD lands every commit, even ones the fallback
   // `compareAgainst` (a squash merge, a deleted upstream) counts as ahead.
@@ -766,7 +766,7 @@ function classifyWorktree(opts: {
   const notes = [`Worktree \`${path}\` is clean.`]
   if (branch) notes.push(`Branch: \`${branch}\`.`)
   notes.push(pr ? `PR #${pr.number} is ${pr.state}.` : 'No associated PR.')
-  if (pr && gap) notes.push(gapSentence(pr, gap, against))
+  if (pr && gap) notes.push(gapSentence(pr, gap, repo))
   const unmatched = patch === null ? null : unmatchedSentence(patch, landedOn)
   if (unmatched !== null) notes.push(unmatched)
   if (remoteNote !== null) notes.push(remoteNote)

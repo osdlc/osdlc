@@ -18,7 +18,8 @@ const TARGETS = `Targets
 const SWEEP = `What to look at (status, plan and clean)
   --local                 Worktrees and local branches. The default when no scope
                           flag is given. Nothing fetched, unless --fetch; pull
-                          requests looked up, unless --provider none.
+                          requests looked up, unless --provider none: three
+                          gh calls for a small repository, more for a busy one.
   --remote                Branches on the default remote: origin, else the remote the
                           default branch tracks, else the only remote. Fetches it
                           first and looks up pull requests.
