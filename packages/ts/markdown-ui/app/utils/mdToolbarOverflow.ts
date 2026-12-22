@@ -21,6 +21,8 @@ import type { MdToolbarGroup } from './mdToolbarLayout'
  * layout has `more-actions` ids), so the all-fit check must budget for it
  * too: `full + gap + reserved`. Without it, a bar ~`reserved` px wider than
  * its groups kept every group and the trigger overflowed the box.
+ *
+ * @experimental
  */
 export function mdVisibleGroupCount(
   widths: readonly number[],
@@ -45,7 +47,11 @@ export function mdVisibleGroupCount(
   return count
 }
 
-/** One command as a menu row — shared by the ellipsis and heading menus. */
+/**
+ * One command as a menu row — shared by the ellipsis and heading menus.
+ *
+ * @experimental
+ */
 export function mdCommandMenuItem(
   command: EditorCommand,
   states: Record<string, CommandState>,
@@ -68,6 +74,8 @@ export function mdCommandMenuItem(
  * insert menu hides it), and the layout's
  * `more-actions` ids form the last group. Ids missing from `commands` are
  * skipped — same absent-tolerance as the bar itself.
+ *
+ * @experimental
  */
 export function mdOverflowMenuGroups(
   collapsed: readonly MdToolbarGroup[],

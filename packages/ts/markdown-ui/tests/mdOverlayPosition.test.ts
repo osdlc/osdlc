@@ -9,10 +9,7 @@
  */
 
 import { expect, test } from 'vitest'
-import {
-  useAnchoredPosition,
-  type AnchorRect,
-} from '@osdlc/ui/app/composables/useAnchoredPosition'
+import { useAnchoredPosition, type AnchorRect } from '@osdlc/ui/app/composables/useAnchoredPosition'
 import { effectScope, ref } from 'vue'
 
 const MARGIN = 8

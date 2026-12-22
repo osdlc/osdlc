@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `MdFindBar` — the in-document find bar, one bar for all three modes.
 //
 // The `DsInput` owns its box and focus ring, so the bar draws no

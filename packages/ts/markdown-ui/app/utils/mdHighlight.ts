@@ -20,7 +20,11 @@ import { rehypeShiki } from '@osdlc/markdown-render/shiki'
 
 let shared: HighlightPass | null = null
 
-/** The shared pass. Shiki itself loads on the first highlightable fence. */
+/**
+ * The shared pass. Shiki itself loads on the first highlightable fence.
+ *
+ * @experimental
+ */
 export function mdHighlight(): HighlightPass {
   shared ??= rehypeShiki()
   return shared

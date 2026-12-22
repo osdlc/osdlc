@@ -10,10 +10,12 @@ import type { MdSurfaceApi } from '../utils/mdTypes'
 
 const active: ShallowRef<MdSurfaceApi | null> = shallowRef(null)
 
+/** @experimental */
 export function useActiveMarkdownSurface(): ShallowRef<MdSurfaceApi | null> {
   return active
 }
 
+/** @experimental */
 export function setActiveMarkdownSurface(api: MdSurfaceApi | null): void {
   active.value = api
 }

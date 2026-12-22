@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `MdFrontmatterPanel` — a read-only "Properties (n)" disclosure over a
 // note's frontmatter YAML. Kind inference is `mdFrontmatter.ts`.
 // No editing, wikilink resolution, or daily-note links — they need a vault;

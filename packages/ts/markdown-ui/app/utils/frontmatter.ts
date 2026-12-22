@@ -5,6 +5,8 @@ import { split } from '@osdlc/frontmatter-lossless'
  * byte-exact: its line ends are the file's, so `raw.length - body.length`
  * is the length of the framing a writer must keep. `frontmatter` is for
  * reading, with LF line ends. A BOM is framing and is in neither part.
+ *
+ * @experimental
  */
 export function splitMarkdownFrontmatter(raw: string): { frontmatter: string; body: string } {
   const { yaml, body } = split(raw)

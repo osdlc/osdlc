@@ -20,6 +20,8 @@ const LUCIDE_TOKEN = /^i-lucide-[a-z0-9-]+$/
  * decorative inline span carrying the class. `null` for anything that is not
  * a lucide token (or outside a DOM), so callers fall back rather than ship a
  * span nothing could paint even in principle.
+ *
+ * @experimental
  */
 export function mdRenderIcon(name: string): HTMLElement | null {
   if (!LUCIDE_TOKEN.test(name) || typeof document === 'undefined') return null

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `MdLinkPopover` — the edit card that appears while the cursor sits inside
 // a link (`anchors.link`): target and alias inputs, note search for wikilink
 // targets, Open and Remove. A CodeMirror range has no anchor element, so
@@ -365,7 +366,9 @@ const { position } = useAnchoredPosition({
         >
           {{ note.title }}
           <template #trailing>
-            <span class="max-w-32 truncate text-[10px] text-(--ds-text-muted)">{{ note.path }}</span>
+            <span class="max-w-32 truncate text-[10px] text-(--ds-text-muted)">
+              {{ note.path }}
+            </span>
           </template>
         </DsMenuRow>
       </div>

@@ -14,6 +14,8 @@ import type { DsOs } from '@osdlc/ui/src/index.ts'
  * order — `'mod+shift+k'` → `['meta', 'shift', 'k']`. `'meta'` is the token
  * Nuxt UI resolves platform-aware (⌘ / Ctrl), which is exactly what `mod`
  * means. Empty for a command with no keybinding.
+ *
+ * @experimental
  */
 export function mdChordKeys(keybinding: string | undefined): string[] {
   if (!keybinding) return []
@@ -29,6 +31,8 @@ export function mdChordKeys(keybinding: string | undefined): string[] {
 /**
  * Single-string hint (`'⌘⇧K'` / `'Ctrl+Shift+K'`) for `trailingHint`-style
  * slots; `null` for a command with no keybinding.
+ *
+ * @experimental
  */
 export function mdChordHint(keybinding: string | undefined, os: DsOs): string | null {
   return keybinding ? chordHint(keybinding, os) : null

@@ -8,6 +8,8 @@ import { type MarkdownRenderOptions, renderToHtml } from '@osdlc/markdown-render
  * Structural twin of the board's `MarkdownRenderer`. Declared here so the
  * layer does not depend on `@osdlc/json-canvas-vue`; the board accepts
  * this shape as-is.
+ *
+ * @experimental
  */
 export interface MdCanvasRenderer {
   id: string
@@ -19,6 +21,8 @@ export interface MdCanvasRenderer {
 /**
  * Build the renderer a host registers with `registerMarkdownRenderer` and
  * selects with `setActiveRenderer('markdown-render')`.
+ *
+ * @experimental
  */
 export function mdCanvasRenderer(options?: MarkdownRenderOptions): MdCanvasRenderer {
   return {

@@ -45,10 +45,16 @@ import { RENDER_CHROME_SELECTOR } from '@osdlc/markdown-render-vue'
  * unbounded count on a query like "e" is a standing cost for a number nobody
  * reads. Past the cap the bar says `2000+` and stops; the matches it did find
  * still cycle.
+ *
+ * @experimental
  */
 export const MD_FIND_MAX_MATCHES = 2000
 
-/** One match, in ORIGINAL (unfolded) coordinates. */
+/**
+ * One match, in ORIGINAL (unfolded) coordinates.
+ *
+ * @experimental
+ */
 export interface MdFindMatch {
   start: number
   length: number
@@ -62,6 +68,8 @@ export interface MdFindMatch {
  * original offset and there is nothing to remember. They appear only once a
  * real expansion happens, and then they carry, per folded UTF-16 unit, the
  * original bounds of the source code point that produced it.
+ *
+ * @experimental
  */
 export interface MdFoldedText {
   folded: string
@@ -86,6 +94,8 @@ function fold(value: string): string {
  * depends on the characters around it (`Σ` is `ς` at the end of a word and `σ`
  * inside one). With those three true, whole-string folding and the per-code-
  * point folding below cannot disagree.
+ *
+ * @experimental
  */
 export function mdFoldForFind(text: string): MdFoldedText {
   const normalized = text.normalize('NFKD')
@@ -129,6 +139,8 @@ export function mdFoldForFind(text: string): MdFoldedText {
  * widened to that character's bounds — the same widening
  * `SearchCursor` performs, and the reason a `café` in the document highlights
  * whole when the query was `cafe`.
+ *
+ * @experimental
  */
 export function mdFindMatchesIn(
   folded: MdFoldedText,
@@ -159,7 +171,11 @@ export function mdFindMatchesIn(
   return matches
 }
 
-/** Fold and match in one call — the whole matcher, for a caller with a string. */
+/**
+ * Fold and match in one call — the whole matcher, for a caller with a string.
+ *
+ * @experimental
+ */
 export function mdFindMatches(
   haystack: string,
   needle: string,
@@ -212,7 +228,11 @@ interface FindSegment {
   end: number
 }
 
-/** The document's searchable text, folded once, plus the map back to its nodes. */
+/**
+ * The document's searchable text, folded once, plus the map back to its nodes.
+ *
+ * @experimental
+ */
 export interface MdFindText {
   text: string
   folded: MdFoldedText
@@ -231,6 +251,8 @@ export interface MdFindText {
  * The fold happens here, not per keystroke — it is the one genuinely
  * O(document) step, and the query changes far more often than the document
  * does.
+ *
+ * @experimental
  */
 export function mdCollectFindText(root: HTMLElement): MdFindText {
   const segments: FindSegment[] = []
@@ -295,6 +317,8 @@ function segmentAt(segments: FindSegment[], offset: number): number {
  * but never a block boundary, because the boundary character is one a query
  * cannot contain. So the walk forward from the starting segment is short and
  * always lands inside a contiguous run.
+ *
+ * @experimental
  */
 export function mdFindRange(source: MdFindText, match: MdFindMatch): StaticRange | null {
   const first = segmentAt(source.segments, match.start)
@@ -322,6 +346,8 @@ export function mdFindRange(source: MdFindText, match: MdFindMatch): StaticRange
  * match only and dropped again — measuring is the one thing a `StaticRange`
  * cannot do, and it is needed for exactly one range out of up to
  * {@link MD_FIND_MAX_MATCHES}.
+ *
+ * @experimental
  */
 export function mdRangeRect(range: StaticRange): DOMRect | null {
   if (!range.startContainer.isConnected || !range.endContainer.isConnected) return null

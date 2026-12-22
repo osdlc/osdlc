@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `MdInsertMenu` — the insert ("+") menu body: the catalogue's
 // `insert`-group commands — the same group the `/` slash menu lists as its
 // insert section, so the two cannot drift. The catalogue's

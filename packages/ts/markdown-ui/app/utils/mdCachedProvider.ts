@@ -19,18 +19,30 @@ import type { LinkResolution, LoadedNote } from '@osdlc/markdown-render'
 import { urlScheme } from '@osdlc/markdown-render'
 import type { MarkdownProvider } from './mdTypes'
 
-/** Where one target resolved to; `path: null` is a miss. */
+/**
+ * Where one target resolved to; `path: null` is a miss.
+ *
+ * @experimental
+ */
 export interface MdTargetResolution {
   target: string
   path: string | null
 }
 
-/** A loaded note, plus the resolutions of its own links when the read has them. */
+/**
+ * A loaded note, plus the resolutions of its own links when the read has them.
+ *
+ * @experimental
+ */
 export interface MdCachedNote extends LoadedNote {
   links?: MdTargetResolution[]
 }
 
-/** The reads a cached provider makes. Paths are the backend's own spelling. */
+/**
+ * The reads a cached provider makes. Paths are the backend's own spelling.
+ *
+ * @experimental
+ */
 export interface MdCachedSources {
   /** Resolve targets as written in `from`, in one call. */
   resolveTargets(from: string, targets: string[]): Promise<MdTargetResolution[]>
@@ -40,6 +52,7 @@ export interface MdCachedSources {
   assetUrl(path: string): Promise<string | null>
 }
 
+/** @experimental */
 export interface MdCachedProvider extends MarkdownProvider {
   /**
    * Forget resolutions and loaded notes, e.g. after the file changed on
@@ -65,6 +78,7 @@ function normalizeTarget(target: string): string {
   return t.replace(/\.md$/i, '').toLowerCase()
 }
 
+/** @experimental */
 export function createMdCachedProvider(sources: MdCachedSources): MdCachedProvider {
   /** `from \0 normalized target` → path, or `null` for a confirmed miss. */
   let resolved = new Map<string, string | null>()

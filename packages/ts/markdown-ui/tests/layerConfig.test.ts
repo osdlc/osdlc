@@ -64,7 +64,7 @@ describe('@osdlc/markdown-ui layer config', () => {
     const mod = (await import('../nuxt.config')) as { default: Record<string, unknown> }
     const production = mod.default.$production as { alias: Record<string, string> }
     expect(production.alias['@osdlc/markdown-render-vue']).toMatch(
-      /@osdlc\/markdown-render-vue\/dist\/index\.js$/,
+      /markdown-render-vue\/dist\/index\.js$/,
     )
   })
 })

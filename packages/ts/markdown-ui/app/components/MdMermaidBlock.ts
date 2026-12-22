@@ -6,6 +6,8 @@
  * at module scope: a component identity that changes per render remounts, and
  * mermaid re-runs a ~1MB lazy import and a full re-layout when it does — so
  * never wrap this inline in a computed map.
+ *
+ * @experimental
  */
 
 import { defineComponent, h, type PropType } from 'vue'

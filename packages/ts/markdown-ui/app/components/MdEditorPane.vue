@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `MdEditorPane` — internal to `MdSurface`, loaded as its edit-mode chunk.
 // Everything that needs a CodeMirror value lives here: the editor mount, the
 // toolbar and overlay chrome, the command and anchors windows, the attachment

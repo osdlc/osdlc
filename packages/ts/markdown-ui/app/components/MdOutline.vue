@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `MdOutline` — the document's headings as a clickable outline, one button
 // per heading, indented by depth.
 //

@@ -13,12 +13,15 @@ import { isMap, isScalar, parseDocument } from 'yaml'
  * Inferred from the value, never declared: a content note has no schema.
  * `json` is the honest fallback for a nested mapping or a mixed list —
  * shown, not summarized away.
+ *
+ * @experimental
  */
 export type MdPropertyKind = 'text' | 'number' | 'checkbox' | 'date' | 'list' | 'json'
 
 /** `2026-08-02`, with or without a time — Obsidian's own date property shape. */
 const MD_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/
 
+/** @experimental */
 export function mdInferKind(value: unknown): MdPropertyKind {
   if (typeof value === 'boolean') return 'checkbox'
   if (typeof value === 'number') return 'number'
@@ -36,6 +39,8 @@ export function mdInferKind(value: unknown): MdPropertyKind {
  * whatever followed it (`MD_DATE_RE` deliberately admits a time). Holding the
  * suffix aside and reattaching it on commit is what keeps a host's date
  * editor lossless.
+ *
+ * @experimental
  */
 export function mdDateParts(value: unknown): { day: string; suffix: string } {
   const raw = String(value ?? '')
@@ -48,6 +53,8 @@ export function mdDateParts(value: unknown): { day: string; suffix: string } {
  * degrades to empty rather than throwing (or rendering a half-parse) over
  * someone's note. `parseDocument` records errors instead of throwing, so the
  * error check does the real gating; the catch is belt for `toJS`.
+ *
+ * @experimental
  */
 export function mdParseFrontmatter(yamlText: string): Record<string, unknown> {
   return parseMapping(yamlText).mapping
@@ -81,6 +88,7 @@ function parseMapping(yamlText: string): { mapping: Record<string, unknown>; ord
   }
 }
 
+/** @experimental */
 export interface MdFrontmatterRow {
   key: string
   value: unknown
@@ -96,6 +104,8 @@ export interface MdFrontmatterRow {
  * a JS object lists integer-like keys (`2024`, `1`) first, ahead of every
  * string key. A key the document walk cannot name (a complex key) keeps the
  * object's order after the rest.
+ *
+ * @experimental
  */
 export function mdFrontmatterRows(yamlText: string): MdFrontmatterRow[] {
   const { mapping, order } = parseMapping(yamlText)

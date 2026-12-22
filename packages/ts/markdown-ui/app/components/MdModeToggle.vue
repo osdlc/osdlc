@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `MdModeToggle` — the segmented view-mode control. A segmented control
 // rather than one toggle, because there are three modes and a two-state
 // toggle cannot reach the third.

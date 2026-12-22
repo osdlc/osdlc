@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `MdToolbar` — the fixed editing bar over a markdown surface: grouped
 // command buttons with tooltip + chord hints, a heading-level dropdown, the
 // insert menu, and a trailing ellipsis menu that carries the layout's

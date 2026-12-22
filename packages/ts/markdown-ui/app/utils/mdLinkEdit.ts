@@ -17,13 +17,18 @@ import { EditorSelection, type EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { anchorContext, enclosing, removeLinkAt, setLinkAt } from '@osdlc/markdown-editor'
 
+/** @experimental */
 export interface MdLinkRange {
   kind: 'wikilink' | 'markdown'
   from: number
   to: number
 }
 
-/** The wikilink or markdown link enclosing the main selection head, per the tree. */
+/**
+ * The wikilink or markdown link enclosing the main selection head, per the tree.
+ *
+ * @experimental
+ */
 export function mdLinkAtCursor(state: EditorState): MdLinkRange | null {
   const link = anchorContext(state).link
   if (!link || link.kind === 'embed') return null
@@ -53,6 +58,8 @@ export function mdLinkAtCursor(state: EditorState): MdLinkRange | null {
  * - It replaces the whole link, and the popover edits only the URL, so a
  *   markdown link's `"title"` is read from the tree and carried over onto
  *   the new target.
+ *
+ * @experimental
  */
 export function mdApplyLinkAtCursor(
   view: EditorView,
@@ -102,6 +109,8 @@ function mdMarkdownLinkTitle(state: EditorState, at: MdLinkRange): string | unde
 /**
  * Unlink at the cursor: the link becomes its display text. False when there
  * is none or the document is read-only.
+ *
+ * @experimental
  */
 export function mdRemoveLinkAtCursor(view: EditorView): boolean {
   if (view.state.readOnly) return false
@@ -118,6 +127,8 @@ export function mdRemoveLinkAtCursor(view: EditorView): boolean {
  * `]` LinkMark: brackets inside it that belong to a nested node (a linked
  * image), an escaped `\]` or a code span are not the Link's own marks, so
  * they stay in the label. `null` when no Link node covers `at`.
+ *
+ * @experimental
  */
 export function mdMarkdownLinkLabel(
   state: EditorState,

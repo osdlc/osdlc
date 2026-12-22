@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `MdSurface` — the one component products mount. `read` renders through
 // `MdViewer`; `live`/`source` load `MdEditorPane` on the client, showing the
 // note's raw text as a placeholder until the editor is mounted. That
@@ -77,7 +78,7 @@ function providerId(provider: object): number {
 
 const props = withDefaults(
   defineProps<{
-    /** Note body. Frontmatter is the caller's to strip (D-4QGN). */
+    /** Note body. Frontmatter is the caller's to strip. */
     modelValue: string
     /** `v-model:mode`; internal state defaulting to `'live'` when absent. */
     mode?: MdMode
@@ -98,7 +99,7 @@ const props = withDefaults(
      * also sets the editor's tag rule, so read and live modes tag alike.
      */
     renderOptions?: MarkdownRenderOptions
-    /** Fold chrome (R-02) pass-through to `MdViewer` — see `MarkdownRender`'s props. */
+    /** Fold chrome pass-through to `MdViewer` — see `MarkdownRender`'s props. */
     foldable?: boolean
     /** Heading ids folded away. Replace the set on change; it is watched by identity. */
     foldedHeadings?: ReadonlySet<string>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `MdTableMenu` — the row/column/alignment strip anchored to the table
 // enclosing the cursor (`anchors.table`). Like `MdBubbleMenu` it is driven by
 // the surface's one command window (`commands`/`states`/`run` from

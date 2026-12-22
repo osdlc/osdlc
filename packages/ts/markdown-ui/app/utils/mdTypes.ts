@@ -20,10 +20,18 @@ import type { Ref, ShallowRef } from 'vue'
 import type { MdOutlineEntry } from './mdOutlineTypes'
 import type { MdToolbarGroup } from './mdToolbarLayout'
 
-/** `read` renders through `MdViewer`; `live`/`source` mount the editor. */
+/**
+ * `read` renders through `MdViewer`; `live`/`source` mount the editor.
+ *
+ * @experimental
+ */
 export type MdMode = 'read' | 'live' | 'source'
 
-/** All modes, in toggle order. */
+/**
+ * All modes, in toggle order.
+ *
+ * @experimental
+ */
 export const MD_MODES: readonly MdMode[] = ['read', 'live', 'source']
 
 /**
@@ -33,6 +41,8 @@ export const MD_MODES: readonly MdMode[] = ['read', 'live', 'source']
  * invalidation. The layer reads two of the inherited optionals for chrome
  * gating: `loadNote` enables the hover preview and viewer embeds;
  * `saveAttachment` presence gates `MdInsertMenu`'s `insert.attachment` row.
+ *
+ * @experimental
  */
 export interface MarkdownProvider extends EditorIndexProvider {
   /** Subscribe to index/asset changes; returns an unsubscribe. The surface redraws on fire. */
@@ -42,6 +52,8 @@ export interface MarkdownProvider extends EditorIndexProvider {
 /**
  * One product-registered extension unit: editor plugins, renderer component
  * overrides, and render options under a single id.
+ *
+ * @experimental
  */
 export interface MarkdownPlugin {
   id: string
@@ -65,10 +77,18 @@ export interface MarkdownPlugin {
   toolbar?: MdToolbarGroup[]
 }
 
-/** A host's validation finding, drawn on its 1-based body line in edit mode. */
+/**
+ * A host's validation finding, drawn on its 1-based body line in edit mode.
+ *
+ * @experimental
+ */
 export type MdFinding = NoteFinding
 
-/** What a mounted `MdSurface` exposes, mirrored to `useActiveMarkdownSurface`. */
+/**
+ * What a mounted `MdSurface` exposes, mirrored to `useActiveMarkdownSurface`.
+ *
+ * @experimental
+ */
 export interface MdSurfaceApi {
   view: ShallowRef<EditorView | null>
   focus(): void
@@ -89,6 +109,8 @@ export interface MdSurfaceApi {
  * What `MdEditorPane` exposes to `MdSurface`: the edit-mode half of the
  * surface API. Internal — the surface reaches the pane only through
  * `defineAsyncComponent`, so this is the type that stands in for the SFC.
+ *
+ * @experimental
  */
 export interface MdEditorPaneApi {
   focus(): void

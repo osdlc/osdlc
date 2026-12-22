@@ -12,6 +12,7 @@
 
 import type { EditorCommand } from '@osdlc/markdown-editor'
 
+/** @experimental */
 export type MdToolbarItem =
   /** One `DsIconButton` running the command with this id. */
   | { kind: 'command'; id: string }
@@ -22,6 +23,7 @@ export type MdToolbarItem =
   /** Trailing overflow menu; `ids` are commands that always live in it. */
   | { kind: 'more-actions'; ids: readonly string[] }
 
+/** @experimental */
 export interface MdToolbarGroup {
   /** Stable key for group rendering and overflow collapsing. */
   id: string
@@ -30,6 +32,7 @@ export interface MdToolbarGroup {
 
 const cmd = (id: string): MdToolbarItem => ({ kind: 'command', id })
 
+/** @experimental */
 export const MD_TOOLBAR_DEFAULT_LAYOUT: readonly MdToolbarGroup[] = [
   {
     id: 'format',
@@ -69,6 +72,7 @@ export const MD_TOOLBAR_DEFAULT_LAYOUT: readonly MdToolbarGroup[] = [
   { id: 'more', items: [{ kind: 'more-actions', ids: ['editor.save'] }] },
 ]
 
+/** @experimental */
 export interface MdFilterToolbarLayoutOptions {
   /**
    * Keep the insert menu even when the catalogue has no `insert` commands;
@@ -88,6 +92,8 @@ export interface MdFilterToolbarLayoutOptions {
  * Duplicate group ids keep the FIRST occurrence only — a plugin-appended
  * group colliding with an earlier id (see `MarkdownPlugin.toolbar`) would
  * otherwise duplicate v-for keys and corrupt the toolbar's width cache.
+ *
+ * @experimental
  */
 export function mdFilterToolbarLayout(
   layout: readonly MdToolbarGroup[],

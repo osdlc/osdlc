@@ -23,7 +23,11 @@ const MdPluginsKey: InjectionKey<readonly MarkdownPlugin[]> = Symbol('markdown-u
 /** App-wide registry. Replaced immutably so `useMarkdownPlugins` recomputes. */
 const registered = shallowRef<readonly MarkdownPlugin[]>([])
 
-/** Provide plugins to this component's subtree. Call in setup. */
+/**
+ * Provide plugins to this component's subtree. Call in setup.
+ *
+ * @experimental
+ */
 export function provideMarkdownPlugins(plugins: MarkdownPlugin[]): void {
   provide(MdPluginsKey, plugins)
 }
@@ -33,6 +37,8 @@ export function provideMarkdownPlugins(plugins: MarkdownPlugin[]): void {
  * for client Nuxt plugins. Re-registering an id replaces that entry. On the
  * server it's a no-op (the module outlives the request, so the registry must
  * not grow there). Returns an unregister; calling it twice is a no-op.
+ *
+ * @experimental
  */
 export function registerMarkdownPlugin(plugin: MarkdownPlugin): () => void {
   if (import.meta.server) return () => {}
@@ -49,6 +55,8 @@ export function registerMarkdownPlugin(plugin: MarkdownPlugin): () => void {
  * The merged plugin view: injected then registered, deduped by id, first
  * occurrence winning — so an injected plugin shadows a registered one.
  * Contrast {@link mdMergePlugins}.
+ *
+ * @experimental
  */
 export function useMarkdownPlugins(): ComputedRef<MarkdownPlugin[]> {
   const injected = inject(MdPluginsKey, null)
@@ -72,6 +80,8 @@ export function useMarkdownPlugins(): ComputedRef<MarkdownPlugin[]> {
  *
  * Deduping is required. A plugin present in both lists otherwise reaches
  * `compilePlugins` twice, which throws on the repeated id.
+ *
+ * @experimental
  */
 export function mdMergePlugins(
   environment: readonly MarkdownPlugin[],
@@ -82,7 +92,11 @@ export function mdMergePlugins(
   return [...byId.values()]
 }
 
-/** Component overrides of a plugin list, merged in order — later wins. */
+/**
+ * Component overrides of a plugin list, merged in order — later wins.
+ *
+ * @experimental
+ */
 export function mdMergeComponents(plugins: readonly MarkdownPlugin[]): ComponentMap {
   const merged: ComponentMap = {}
   for (const plugin of plugins) Object.assign(merged, plugin.components)
@@ -93,6 +107,8 @@ export function mdMergeComponents(plugins: readonly MarkdownPlugin[]): Component
  * Render options of a plugin list, shallow-merged in order — later wins,
  * mirroring {@link mdMergeComponents}. The consuming component's own
  * `renderOptions` prop is spread over this result, so the prop always wins.
+ *
+ * @experimental
  */
 export function mdMergeRenderOptions(
   plugins: readonly MarkdownPlugin[],
@@ -109,6 +125,8 @@ export function mdMergeRenderOptions(
  * catalogue like any other — keymap (derived from `keybinding`), slash menu,
  * `runCommand`, and the palette projection all see them. An `editor` entry
  * that already uses the `host.<id>` id collides at compile time.
+ *
+ * @experimental
  */
 export function mdEditorPlugins(plugins: readonly MarkdownPlugin[]): EditorPlugin[] {
   return plugins.flatMap((plugin) => {

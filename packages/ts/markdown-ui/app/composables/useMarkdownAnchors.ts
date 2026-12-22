@@ -22,6 +22,7 @@ import type { EditorView } from '@codemirror/view'
 import { readAnchors, type EditorAnchors } from '@osdlc/markdown-editor'
 import { shallowRef, watch, type ShallowRef } from 'vue'
 
+/** @experimental */
 export function useMarkdownAnchors(
   view: ShallowRef<EditorView | null>,
   engineAnchors: ShallowRef<EditorAnchors | null>,

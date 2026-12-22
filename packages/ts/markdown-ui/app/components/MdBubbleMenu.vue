@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `MdBubbleMenu` — the floating format strip over a non-empty selection:
 // bold / italic / insert-link, driven by the surface's one command window
 // (`useMarkdownCommands`), positioned off the anchors' selection rect.

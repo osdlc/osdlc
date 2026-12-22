@@ -11,6 +11,7 @@
 
 import { type Ref, ref, watch } from 'vue'
 
+/** @experimental */
 export function useMarkdownEditorSync(model: Ref<string>): { text: Ref<string> } {
   const text = ref(model.value)
 

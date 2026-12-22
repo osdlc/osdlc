@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `MdViewer` — the reading view: `<MarkdownRender>` under the layer's
 // `.md-reading` prose chrome, with the plugin environment's component
 // overrides merged in. SSR-safe: never touches `window`, mounts no editor.
@@ -21,7 +22,7 @@ import type { MarkdownPlugin } from '../utils/mdTypes'
 import MdMermaidBlock from './MdMermaidBlock'
 
 const props = defineProps<{
-  /** Note body. Frontmatter is the caller's to strip (D-4QGN). */
+  /** Note body. Frontmatter is the caller's to strip. */
   body: string
   /** Path of this note, for relative link resolution and cycle detection. */
   notePath?: string
@@ -31,7 +32,7 @@ const props = defineProps<{
   renderOptions?: MarkdownRenderOptions
   /** Extra plugins, merged after the environment's (`useMarkdownPlugins`). */
   plugins?: MarkdownPlugin[]
-  /** Fold chrome (R-02) pass-through — see `MarkdownRender`'s props. */
+  /** Fold chrome pass-through — see `MarkdownRender`'s props. */
   foldable?: boolean
   foldedHeadings?: ReadonlySet<string>
   foldedLists?: ReadonlySet<number>

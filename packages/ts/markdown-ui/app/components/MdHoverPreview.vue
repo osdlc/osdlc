@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `MdHoverPreview` — the wikilink hover preview card. Bodies load through the
 // layer's `MarkdownProvider`; placement is `useAnchoredPosition`.
 //

@@ -27,6 +27,7 @@ import {
 import type { MdToolbarGroup } from '../utils/mdToolbarLayout'
 import { mdVisibleGroupCount } from '../utils/mdToolbarOverflow'
 
+/** @experimental */
 export interface MdToolbarOverflowOptions {
   /** The bar groups, in layout order. */
   groups: Ref<readonly MdToolbarGroup[]>
@@ -45,6 +46,7 @@ export interface MdToolbarOverflowOptions {
   triggerAlways?: Ref<boolean>
 }
 
+/** @experimental */
 export interface MdToolbarOverflow {
   /** True while every group renders for measurement. */
   measuring: Ref<boolean>
@@ -54,6 +56,7 @@ export interface MdToolbarOverflow {
   collapsed: ComputedRef<MdToolbarGroup[]>
 }
 
+/** @experimental */
 export function useMdToolbarOverflow(options: MdToolbarOverflowOptions): MdToolbarOverflow {
   const { groups, container, groupEl, gap, reserved, triggerAlways } = options
 

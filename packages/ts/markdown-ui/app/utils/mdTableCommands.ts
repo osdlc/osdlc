@@ -7,12 +7,14 @@
 
 import type { EditorCommand } from '@osdlc/markdown-editor'
 
+/** @experimental */
 export interface MdTableButton {
   id: string
   label: string
   icon: string
 }
 
+/** @experimental */
 export const MD_TABLE_MENU_GROUPS: readonly (readonly MdTableButton[])[] = [
   [
     {
@@ -47,7 +49,11 @@ export const MD_TABLE_MENU_GROUPS: readonly (readonly MdTableButton[])[] = [
   ],
 ]
 
-/** Every id the strip dispatches, flat. */
+/**
+ * Every id the strip dispatches, flat.
+ *
+ * @experimental
+ */
 export const MD_TABLE_COMMAND_IDS: readonly string[] = MD_TABLE_MENU_GROUPS.flat().map(
   (button) => button.id,
 )
@@ -58,6 +64,8 @@ export const MD_TABLE_COMMAND_IDS: readonly string[] = MD_TABLE_MENU_GROUPS.flat
  * set registers only some ids gets only those buttons. Enabled/disabled is
  * NOT decided here — the strip binds it from `states`, so a read-only editor
  * shows the buttons disabled rather than hiding them.
+ *
+ * @experimental
  */
 export function mdTableLiveGroups(commands: readonly EditorCommand[]): MdTableButton[][] {
   const live = new Set(commands.map((command) => command.id))

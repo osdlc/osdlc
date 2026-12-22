@@ -24,6 +24,7 @@ import {
 } from '@osdlc/markdown-editor'
 import { computed, ref, watch, type ComputedRef, type ShallowRef } from 'vue'
 
+/** @experimental */
 export interface UseMarkdownCommandsReturn {
   /** The compiled catalogue, in plugin order. Empty while no view. */
   commands: ComputedRef<readonly EditorCommand[]>
@@ -33,6 +34,7 @@ export interface UseMarkdownCommandsReturn {
   run: (id: string) => boolean
 }
 
+/** @experimental */
 export function useMarkdownCommands(
   view: ShallowRef<EditorView | null>,
 ): UseMarkdownCommandsReturn {
@@ -88,6 +90,8 @@ export function useMarkdownCommands(
  * Palette-row shape for markdown commands. Structurally matches a host
  * app's command contribution shape WITHOUT importing the host's types, so the
  * host that has both does the registration call.
+ *
+ * @experimental
  */
 export interface MdCommandContribution {
   id: string
@@ -96,7 +100,11 @@ export interface MdCommandContribution {
   keybinding?: string
 }
 
-/** Project catalogue commands into palette rows, titled `'Markdown: Bold'` style. */
+/**
+ * Project catalogue commands into palette rows, titled `'Markdown: Bold'` style.
+ *
+ * @experimental
+ */
 export function projectMarkdownCommands(
   commands: readonly EditorCommand[],
   run: (id: string) => boolean,

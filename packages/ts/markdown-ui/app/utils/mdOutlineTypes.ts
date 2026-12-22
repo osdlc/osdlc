@@ -6,6 +6,8 @@
  * read-mode outline (`@osdlc/markdown-render`: `depth`/`text`/`id`). Both are
  * assignable to it; a consumer locates the heading by whichever of `line` or
  * `id` is present.
+ *
+ * @experimental
  */
 export interface MdOutlineEntry {
   depth: number

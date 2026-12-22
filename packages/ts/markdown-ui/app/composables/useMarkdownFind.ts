@@ -92,6 +92,8 @@ import {
  * Nothing the reader can ACT on waits for it: Enter, Shift+Enter and the step
  * buttons flush it first (see {@link useMarkdownFind}'s `flush`), so a fast
  * typist who hits Enter before the timer never loses the keystroke.
+ *
+ * @experimental
  */
 export const MD_FIND_DEBOUNCE_MS = 120
 
@@ -101,8 +103,11 @@ export const MD_FIND_DEBOUNCE_MS = 120
  * the page that ever paints a highlight. Registering is all this composable
  * does; painting is up to `::highlight(md-find-match)` /
  * `::highlight(md-find-active)` rules in the consuming chrome's CSS.
+ *
+ * @experimental
  */
 export const MD_FIND_MATCH_HIGHLIGHT = 'md-find-match'
+/** @experimental */
 export const MD_FIND_ACTIVE_HIGHLIGHT = 'md-find-active'
 
 /** Keep the active match at least this far from the scroller's edges. */
@@ -114,6 +119,8 @@ const SCROLL_MARGIN_PX = 80
  * `noteSearchStatus`, `clearNoteSearch`). Handed in rather than imported so
  * this file carries no engine value — see the header. `null` while no editor
  * chunk is loaded; the edit modes then count nothing, as with no view.
+ *
+ * @experimental
  */
 export interface EditorFindAdapter {
   set(view: EditorView, query: string, limit: number): NoteSearchStatus
@@ -122,6 +129,7 @@ export interface EditorFindAdapter {
   clear(view: EditorView): void
 }
 
+/** @experimental */
 export interface MarkdownFindOptions {
   mode: MaybeRefOrGetter<MdMode>
   /**
@@ -154,6 +162,7 @@ export interface MarkdownFindOptions {
   suppressForeignScroll?: () => void
 }
 
+/** @experimental */
 export interface MarkdownFind {
   open: Ref<boolean>
   query: Ref<string>
@@ -203,6 +212,7 @@ function highlightsSupported(): boolean {
   )
 }
 
+/** @experimental */
 export function useMarkdownFind(options: MarkdownFindOptions): MarkdownFind {
   const suppressForeignScroll = options.suppressForeignScroll ?? (() => {})
   /** The mounted editor and its search functions, or null while either is missing. */

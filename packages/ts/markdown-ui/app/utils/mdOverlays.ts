@@ -16,12 +16,18 @@ import type { MdMode } from './mdTypes'
  * covers text to offer the same formatting the markup already spells out is
  * noise, and the toolbar still serves it. (`anchorContext` itself nulls the
  * selection when its head sits inside code.)
+ *
+ * @experimental
  */
 export function mdBubbleVisible(anchors: AnchorContext | null, mode: MdMode): boolean {
   return mode === 'live' && anchors?.selection != null
 }
 
-/** The link popover shows while the cursor sits inside a link of any kind. */
+/**
+ * The link popover shows while the cursor sits inside a link of any kind.
+ *
+ * @experimental
+ */
 export function mdLinkPopoverVisible(anchors: AnchorContext | null): boolean {
   return anchors?.link != null
 }
@@ -30,6 +36,8 @@ export function mdLinkPopoverVisible(anchors: AnchorContext | null): boolean {
  * The table menu anchors to the table enclosing the cursor. Whether it
  * actually renders also depends on the catalogue carrying `table.*` ids —
  * see `MdTableMenu`'s header.
+ *
+ * @experimental
  */
 export function mdTableMenuVisible(anchors: AnchorContext | null): boolean {
   return anchors?.table != null
