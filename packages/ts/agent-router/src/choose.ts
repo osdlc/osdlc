@@ -745,12 +745,20 @@ function authorFallback(
 
 /**
  * Whether `a` and `b` name the same model on `tool`: the same catalogue model
- * (`opus` and `claude-opus-5-5` on claude), else the same text.
+ * (`opus` and `claude-opus-5-5` on claude), two rows of which one lists the
+ * other's id as an alias (a dated release beside its undated base), else the
+ * same text.
  */
 function sameModel(tool: string, a: string, b: string, catalogue: CatalogueQuery): boolean {
   if (a === b) return true
-  const ka = catalogue.findModel(tool, a)?.model.key
-  return ka !== undefined && ka === catalogue.findModel(tool, b)?.model.key
+  const ma = catalogue.findModel(tool, a)?.model
+  const mb = catalogue.findModel(tool, b)?.model
+  if (ma === undefined || mb === undefined) return false
+  if (ma.key === mb.key) return true
+  return (
+    ma.provider === mb.provider &&
+    (ma.aliases?.includes(mb.id) === true || mb.aliases?.includes(ma.id) === true)
+  )
 }
 
 /** The tier of `entry`'s model: its tier reference, else its catalogue placement. */
@@ -794,9 +802,21 @@ function nextInTier(
       ...(effort !== undefined ? { effort } : {}),
     }
     const r = resolveRef(ref, ctx)
-    if (!r.ok || r.value.check.kind === 'skip') continue
+    if (!r.ok) {
+      pass(walk, { ref: formatRef(ref), reason: 'unresolved', detail: r.error.message, step: 3 })
+      continue
+    }
+    const { check } = r.value
+    if (check.kind === 'skip') {
+      pass(walk, { ref: r.value.text, reason: check.code, detail: check.message, step: 3 })
+      continue
+    }
     const context = checkContext(r.value, want, required, catalogue)
-    if (context.kind !== 'ok') continue
+    if (context.kind !== 'ok') {
+      const detail = context.message
+      pass(walk, { ref: r.value.text, reason: 'below-context', detail, step: 3 })
+      continue
+    }
     const next: Resolved = {
       ...r.value,
       ...(context.context !== undefined ? { context: context.context } : {}),

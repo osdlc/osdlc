@@ -171,7 +171,7 @@ config declares runs as its id.
 (`remove: true`); a row for an offering already there keeps the fields it leaves out, and a row
 naming a tool the catalogue lacks is a problem, as is an added row naming a model it lacks.
 `native_name` is, in order: the tool's alias when it declares aliases and sets `prefer_alias`; a
-curated tool's own name; the provider's model id; `provider/id` for an `open` tool.
+curated tool's own name; `provider/id` for an `open` tool; the provider's model id.
 
 **`provider_keys`** marks a tool that calls each provider with that provider's key (`key_env`, or
 credentials it stored), not through its own sign-in: opencode and pi. A caller's availability check
@@ -468,7 +468,7 @@ in its run log, so a report can group skips by code:
 | `untrusted-fork` | its tool may not run on an untrusted fork's tree |
 | `not-agent` | a wildcard candidate whose model is not an `agent` model (or is an `embedding` one) |
 | `missing-trait` | its model lacks a trait the entry asks for (`[local]`) |
-| `unresolved` | a wildcard candidate that does not resolve (an effort more than one step from its tool's) |
+| `unresolved` | a wildcard candidate, or the author rule's next model of a tier, that does not resolve (an effort more than one step from its tool's) |
 | `withdrawn-model` | the catalogue marks its model withdrawn |
 | `below-context` | its model offers less context on its tool than asked |
 | `no-candidate` | a wildcard expanded to nothing |
@@ -508,7 +508,7 @@ When only the author's tool is left:
 - `different-model` (the default), among the available author-tool entries:
   (a) an entry whose resolved model is explicit and differs from the author's
   known model (two names of one catalogue model, `opus` and `claude-opus-5-5`,
-  do not differ); otherwise (b) the first model of that entry's tier on the
+  do not differ, nor do two rows when one lists the other's id as an alias); otherwise (b) the first model of that entry's tier on the
   author's tool, in chain order, that passes the entry's trait filter (`[local]`
   and the like), reaches its context, differs from the author's and is
   available, never a lower tier (a tier entry's own tier, a named model's

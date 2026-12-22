@@ -189,7 +189,7 @@ export function modelsDevRows(
     }
     for (const [base, m] of dated) {
       const row = models[`${provider}/${base}`]
-      // The base was listed but is no row (refused while mapping, say): nothing else holds this model.
+      // The base was listed but is no row (refused while mapping, say), so `models` would lack both.
       if (row === undefined) add(m)
       else row.aliases = [...new Set([...(row.aliases ?? []), m.id])].sort()
     }

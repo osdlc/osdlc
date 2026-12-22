@@ -11,6 +11,7 @@ import {
 import { parseProfile, type Profile } from '../src/profile.ts'
 import { parseRef } from '../src/ref.ts'
 import { layerCatalogue } from '../src/catalogue/layers.ts'
+import { modelsDevRows } from '../src/catalogue/models-dev.ts'
 import { queryCatalogue } from '../src/catalogue/query.ts'
 import { BUILTIN_QUERY, SNAPSHOT_LAYER } from '../src/catalogue/snapshot.ts'
 import type { CatalogueLayer } from '../src/catalogue/types.ts'
@@ -684,6 +685,41 @@ describe('context as a requirement', () => {
   })
 })
 
+describe('a dated row beside its undated base is the same model', () => {
+  // models.dev lists the base malformed, so the refresh holds the dated id as a row of its own
+  // while the snapshot under it holds the base, with that id as an alias.
+  const base = 'claude-opus-4-5'
+  const dated = 'claude-opus-4-5-20251101'
+  const { models } = modelsDevRows(
+    {
+      anthropic: {
+        models: {
+          [base]: { id: base, tool_call: true, cost: { input: null as never, output: 1 } },
+          [dated]: { id: dated, family: 'claude-opus', tool_call: true },
+        },
+      },
+    },
+    SNAPSHOT_LAYER.providers ?? {},
+    SNAPSHOT_LAYER.models,
+  )
+  const layered = queryCatalogue(
+    layerCatalogue([SNAPSHOT_LAYER, { source: 'models.dev', observed_at: '2026-11-01', models }]),
+  )
+
+  test.each([
+    [base, dated],
+    [dated, base],
+  ])('entry %s, author %s: not a different model', (entry, author) => {
+    expect(Object.keys(models)).toEqual([`anthropic/${dated}`])
+    const c = chooseFromProfile(profile([`claude/${entry}`], { notTheAuthor: true }), {
+      catalogue: layered,
+      isAvailable: () => ({ ok: true }),
+      author: { tool: 'claude', model: author },
+    })
+    expect(c).toMatchObject({ kind: 'chosen', authorStep: 3, resolved: { model: 'opus' } })
+  })
+})
+
 describe('author rule step 3 keeps what the entry asked for', () => {
   // The held model, then the next in the tier, which offers less context.
   const query = (next: NonNullable<CatalogueLayer['models']>[string]) =>
@@ -749,6 +785,25 @@ describe('author rule step 3 keeps what the entry asked for', () => {
   ])('%s the next model cannot reach passes it over (step 4)', (_name, text, extra) => {
     const c = choose3(text, { context: { max: 200_000 } }, extra)
     expect(c).toMatchObject({ kind: 'chosen', authorStep: 4, resolved: { model: 'big-2' } })
+    expect(c.skipped).toEqual([
+      {
+        ref: 'runner/big-1',
+        reason: 'below-context',
+        detail: expect.stringContaining('200k'),
+        step: 3,
+      },
+    ])
+    expect(c.trace).toContainEqual(
+      expect.stringContaining('author rule step 3: runner/big-1: skipped: below context: '),
+    )
+  })
+
+  test('an effort the next model cannot take passes it over, and says so', () => {
+    const c = choose3('runner/max@max', { efforts: ['low'] })
+    expect(c).toMatchObject({ kind: 'chosen', authorStep: 4, resolved: { model: 'big-2' } })
+    const detail = "effort 'max' is not supported for model 'big-1' on 'runner'; supported: low"
+    expect(c.skipped).toEqual([{ ref: 'runner/big-1@max', reason: 'unresolved', detail, step: 3 }])
+    expect(c.trace).toContain(`author rule step 3: runner/big-1@max: skipped: ${detail}`)
   })
 
   test('a moved effort and an unchecked context of the next model are traced', () => {
