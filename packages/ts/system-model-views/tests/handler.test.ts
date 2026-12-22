@@ -108,7 +108,7 @@ describe('createModelHandler', () => {
     expect(await h('kind/%70ackage.json')).toBeUndefined()
     expect(await h('kind/%.json')).toBeUndefined()
     expect(await h('kind/package')).toBeUndefined()
-    expect(await h('node/pkg-npm-b')).toBeUndefined()
+    expect(await h(SHARD_PATHS.node('pkg:npm/b').replace(/\.json$/, ''))).toBeUndefined()
   })
 
   it('retries node paths after the id lookup fails once', async () => {
