@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -2685,18 +2686,35 @@ describe('plan and clean', () => {
       const planFile = join(home, 'plan.json')
       expect((await run(['plan', '-o', planFile], cwd, env, { plugins: [plugin] })).code).toBe(0)
       expect(mode(planFile)).toBe(0o600)
-      // A log an older version wrote with the default mode is narrowed.
+      // Folders and a log an older version made with the default modes are narrowed.
       const dirs = hostDirs(env)
       const log = join(dirs.logs, 'workstation-cleaner.log')
-      mkdirSync(dirs.logs, { recursive: true })
+      const receipts = join(dirs.state, 'receipts')
+      for (const dir of [dirs.logs, dirs.state, receipts]) {
+        mkdirSync(dir, { recursive: true })
+        chmodSync(dir, 0o755)
+      }
       writeFileSync(log, '', { mode: 0o644 })
       const r = await run(['clean', '--plan', planFile, '--yes'], cwd, env, { plugins: [plugin] })
       expect(r.code).toBe(0)
-      const receipts = join(dirs.state, 'receipts')
       expect(mode(dirs.state)).toBe(0o700)
       expect(mode(receipts)).toBe(0o700)
+      expect(mode(dirs.logs)).toBe(0o700)
       expect(mode(join(receipts, readdirSync(receipts)[0]!))).toBe(0o600)
       expect(mode(log)).toBe(0o600)
+      // A folder `--receipt` names is yours, and keeps its mode.
+      const mine = join(home, 'mine')
+      mkdirSync(mine, { mode: 0o755 })
+      chmodSync(mine, 0o755)
+      const again = await run(
+        ['clean', '--plan', planFile, '--yes', '--receipt', join(mine, 'r.json')],
+        cwd,
+        env,
+        { plugins: [fake()] },
+      )
+      expect(again.code).toBe(0)
+      expect(mode(mine)).toBe(0o755)
+      expect(mode(join(mine, 'r.json'))).toBe(0o600)
     },
   )
 
