@@ -666,6 +666,8 @@ longer one is refused.
 A branch is as old as the later of two dates: its last commit (the committer
 date), and the newest entry in its own reflog, when it has one. So a branch
 made, reset or rebased this week is not old, however old the commit it is at.
+One used between the plan and the run is skipped as `changed`, even when it is
+back at the same commit.
 
 - It picks local branches only. A worktree, a remote branch, and a `keep` or
   `blocked` row are never picked by age; name them with `--pick`. A branch

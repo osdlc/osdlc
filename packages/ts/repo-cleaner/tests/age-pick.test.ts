@@ -11,7 +11,16 @@
  */
 
 import { afterEach, describe, expect, test } from 'vitest'
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { captureContext } from '@osdlc/cli-tool'
@@ -550,6 +559,97 @@ describe('how old a branch is', () => {
       writeFileSync(log('old-a'), entry(future))
       expect(await pickedIn(fx)).toEqual(['branch:old-b'])
     }
+    // There, but not readable as a file: it may say anything, so it counts as now.
+    rmSync(log('old-a'))
+    mkdirSync(log('old-a'))
+    expect(await pickedIn(fx)).toEqual(['branch:old-b'])
+  })
+
+  test('with reftable refs, git is asked for the reflog', () => {
+    const fx = buildFixture()
+    // Marks the ref format, as git does; the refs stay files, so any git reads them.
+    mkdirSync(join(fx.root, '.git', 'reftable'))
+    const days: Record<string, number | null> = { 'old-a': 2, 'old-b': 40, 'new-c': null }
+    const asked = interposedRunner((argv) => {
+      if (isGetUrlOrigin(argv)) {
+        return { exitCode: 0, stdout: 'https://github.com/acme/app.git\n', stderr: '' }
+      }
+      if (!argv.includes('-g')) return undefined
+      const name = argv.find((a) => a.startsWith('refs/heads/'))!.slice('refs/heads/'.length)
+      const n = days[name]
+      if (n === null) return { exitCode: 128, stdout: '', stderr: 'fatal: broken' }
+      if (n === undefined) return { exitCode: 0, stdout: '', stderr: '' }
+      const at = (d: number): number => Math.floor((Date.now() - d * DAY) / 1000)
+      return { exitCode: 0, stdout: `${name}@{${at(n)}}\n${name}@{${at(80)}}\n`, stderr: '' }
+    })
+    const rows = planOf(fx, { git: asked }).repos[0]!.rows
+    const age = (name: string): number | undefined => {
+      const used = rows.find((r) => r.id === `branch:${name}`)!.lastUsed
+      return used === undefined ? undefined : Math.round((Date.now() - Date.parse(used)) / DAY)
+    }
+    expect([age('old-a'), age('old-b'), age('new-c'), age('merged')]).toEqual([2, 40, 0, undefined])
+  })
+
+  test('in a repository made with reftable refs', (ctx) => {
+    const root = mkdtempSync(join(tmpdir(), 'reftable-'))
+    cleanups.push(() => rmSync(root, { recursive: true, force: true }))
+    // git 2.45 and later have it.
+    const made = new Git(root).raw(['init', '-q', '-b', 'main', '--ref-format=reftable'])
+    if (made.exitCode !== 0) return ctx.skip()
+    commitAged(root, 'initial', 60)
+    shAged(root, ['branch', 'today'], 0)
+    shAged(root, ['branch', 'before'], 40)
+    const rows = plan(sweep([root], { cwd: root })).repos[0]!.rows
+    const age = (name: string): number =>
+      Math.round(
+        (Date.now() - Date.parse(rows.find((r) => r.id === `branch:${name}`)!.lastUsed!)) / DAY,
+      )
+    expect([age('today'), age('before')]).toEqual([0, 40])
+  })
+})
+
+describe('a branch used since the plan', () => {
+  test.each([
+    [
+      'made again',
+      (root: string, sha: string) => {
+        sh(root, ['branch', '-D', 'old-a'])
+        shAged(root, ['branch', 'old-a', sha], 0)
+      },
+    ],
+    [
+      'moved and moved back',
+      (root: string, sha: string) => {
+        shAged(root, ['branch', '-f', 'old-a', 'main'], 0)
+        shAged(root, ['branch', '-f', 'old-a', sha], 0)
+      },
+    ],
+  ])('%s at the same commit, is dropped', (_, use) => {
+    const fx = buildFixture()
+    const p = planOf(fx)
+    use(fx.root, sh(fx.root, ['rev-parse', 'old-a']))
+    const at = { cwd: fx.root, ...onGitHub() }
+    const allow = ['abandon-unmerged'] as const
+    const preview = check(p, { pickReviewBefore: thirtyDaysAgo(), allow }, at)
+    expect(preview.steps.map((s) => s.row)).toEqual(['branch:merged', 'branch:old-b'])
+    expect(whyDropped(preview.dropped)['branch:old-a']).toMatch(/^changed: .*used since the plan/)
+    // Named, it is the person's own choice.
+    const named = check(p, { pick: ['old-a'], allow }, at)
+    expect(named.steps.map((s) => s.row)).toContain('branch:old-a')
+  })
+
+  test('between the preview and the run, is dropped', () => {
+    const fx = buildFixture()
+    const at = { cwd: fx.root, ...onGitHub() }
+    const allow = ['abandon-unmerged'] as const
+    const preview = check(planOf(fx), { pickReviewBefore: thirtyDaysAgo(), allow }, at)
+    const sha = sh(fx.root, ['rev-parse', 'old-a'])
+    sh(fx.root, ['branch', '-D', 'old-a'])
+    shAged(fx.root, ['branch', 'old-a', sha], 0)
+    const receipt = runClean(preview, at)
+    expect(whyDropped(receipt.dropped)['branch:old-a']).toMatch(/^changed: /)
+    expect(branches(fx.root)).toContain('old-a')
+    expect(branches(fx.root)).not.toContain('old-b')
   })
 })
 

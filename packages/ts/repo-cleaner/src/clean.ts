@@ -281,13 +281,14 @@ interface Rechecked {
  * spared. A row no one picked or selected by name runs only while the
  * re-sweep judges it `delete`, or `review` when it was picked by age and its
  * pull requests were checked (or `confirm-open-pr` is allowed): no one looked
- * at it, so a doubt about an open one is not theirs to have settled.
+ * at it, so a doubt about an open one is not theirs to have settled. Nor does
+ * one picked by age run once its reflog has a newer entry than it was picked by.
  */
 function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Rechecked {
   const chosen = new Set([...(approval.select ?? []), ...approval.pick].map(keyOf))
   const mustDelete = (s: Resolved): boolean => !chosen.has(keyOf(s))
   const aged = approval.aged ?? []
-  const byAge = new Set(aged.map(keyOf))
+  const byAge = new Map(aged.map((a) => [keyOf(a), a]))
   const spared = new Set([...approval.spare, ...approval.spareMatched].map(keyOf))
   // By default every row that could run: a plan also holds the blocked and
   // structural rows, so a pick of one can be skipped with its reason.
@@ -384,6 +385,18 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
     const was = planned(s).fingerprint
     if (!sameFingerprint(was, now)) {
       drop('changed', `planned ${JSON.stringify(was)}, now ${JSON.stringify(now)}`)
+      continue
+    }
+    // The fingerprint has the sha, which a branch moved and moved back, or made
+    // again, still has.
+    const pickedBy = agedReview && mustDelete(s) ? byAge.get(keyOf(s)) : undefined
+    const usedNow = row.kind === 'branch' ? row.evidence.lastUsed : undefined
+    if (
+      pickedBy !== undefined &&
+      usedNow !== undefined &&
+      Date.parse(usedNow) > Date.parse(pickedBy.lastUsed ?? pickedBy.lastCommit)
+    ) {
+      drop('changed', `picked by age, and used since the plan (${usedNow})`)
       continue
     }
     const judged = judgeRisks(
