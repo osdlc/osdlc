@@ -349,7 +349,9 @@ on its own: pass `null` for `exit` to drop the error and carry on, as
 
 Pass `version` and a first argument of `--version` prints `<name> <version>`,
 as `defineApp` does, and exits 0
-without calling `main`.
+without calling `main`. With `update` as well, it names a newer published
+version and prints a notice when the tool is behind (see "Saying when a newer
+version is published").
 
 A first argument of `--where` says which code is answering, and also exits 0
 without calling `main`:
@@ -399,6 +401,65 @@ await runMain(main, { name: 'tool', version: VERSION })
 ```
 
 An app from `defineApp` takes the same `VERSION` as its `version`.
+
+### Saying when a newer version is published
+
+Give the npm package as `update`, on `defineApp` or, for a tool not on
+`defineApp`, on `runMain`:
+
+```ts
+const app = defineApp({ name: 'tool', version: VERSION, update: { package: '@acme/tool' }, ... })
+// or
+await runMain(main, { name: 'tool', version: VERSION, update: { package: '@acme/tool' } })
+```
+
+Then `--version`, with stdout on a terminal, names a newer published version
+and the command that installs it:
+
+```
+$ tool --version
+tool 0.20.5 (0.27.1 available: npm i -g @acme/tool)
+```
+
+A run with stderr on a terminal ends with a notice on stderr, after the
+command's own output, when the tool is a minor version or more behind. It is
+printed at most once a day per tool. Before 1.0 a minor version may break, and
+from 1.0 on a major one may, so the notice then names the changelog sections
+to read, from the first version that may break:
+
+```
+tool: 0.27.1 is available; this is 0.20.5. Upgrade with: npm i -g @acme/tool
+tool: 0.21.0 to 0.27.1 may change commands and flags; read those sections of the package's CHANGELOG.md.
+```
+
+- **The upgrade command** follows how the tool was installed, read from the
+  path of the running script: `npm i -g` for npm's global directory (also
+  under a Node that mise or nvm manages), `pnpm add -g`, `yarn global add`,
+  `bun add -g`, `volta install`, `mise use -g npm:<package>@latest` for mise's
+  npm backend, and `npx <package>@latest` for npx's cache. Any other install,
+  such as a project's own dependency run through `pnpm exec` or a script, gets
+  the version and no command, since a global install would not change it.
+  `install` sets the kind instead.
+- **The lookup** asks the npm registry (`npm_config_registry` when set) for the
+  package's `latest` dist-tag, at most once a day per tool, and waits at most
+  a second. The answer is cached in `update-check/latest.json` under the
+  tool's cache directory (`~/.cache/<tool>/` on Linux). A lookup that fails or
+  times out prints nothing and is not tried again that day. It runs while the
+  command runs, so it adds no time unless the command ends first. When the
+  cache directory cannot be written, there is no notice, since it could not be
+  kept to once a day.
+- **Off** when stderr is not a terminal, under `CI`, and with
+  `OSDLC_NO_UPDATE_CHECK=1`. `--version` piped to a script prints the plain
+  line. Under `--json`, `--jsonl`, or `--output` or `--format` set to `json`,
+  `jsonl` or `ndjson`, there is no lookup and no notice,
+  and the version document is unchanged. `App.call` never checks. A prerelease
+  version and a checkout that runs its TypeScript source do not check either.
+- **Give it to one of them.** When `main` is the `main` of an app given
+  `update`, the app owns the check: `runMain` leaves `--version` and the
+  notice to it, and ignores its own `update`.
+- **In tests**, pass `fetchLatest`, `now` and `cacheDir`, so a test makes no
+  network call and controls the day. A context with no `terminal`, such as
+  `captureContext()`'s, never checks.
 
 ### Running from a checkout, or a project's pinned copy
 
@@ -611,7 +672,7 @@ await runMain(app.main, { name: 'sweep' })
 | `sweep help --json` | the same help as one JSON document |
 | `sweep schema [command...]` | each command's input JSON Schema (from its flags) and output JSON Schema (from its Zod output) |
 | `sweep branch --output jsonl` | one JSON line per branch, for a command that declares `items` |
-| `sweep --version` | `sweep 0.3.0`, or a `version` document with `--json` |
+| `sweep --version` | `sweep 0.3.0`, or a `version` document with `--json`. With `update`, a newer published version too |
 
 What a command declares:
 
@@ -989,8 +1050,8 @@ types follow `@osdlc/tiered-dirs`.
 
 The experimental exports of `@osdlc/cli-tool`:
 
-`AskChecklistOptions`, `AskChoiceOptions`, `AskTextOptions`, `AskYesNoOptions`, `ChecklistItem`, `DEFAULT_WIDTH`, `DevlinkWhere`, `MAX_WIDTH`, `NotInteractiveError`,
-`NotInteractiveReason`, `OpenTtyOptions`, `PromptTerminal`, `RequireInteractiveOptions`, `Terminal`, `VendorDirs`, `askChecklist`, `askChoice`, `askText`,
+`AskChecklistOptions`, `AskChoiceOptions`, `AskTextOptions`, `AskYesNoOptions`, `ChecklistItem`, `DEFAULT_WIDTH`, `DevlinkWhere`, `InstallKind`, `MAX_WIDTH`, `NotInteractiveError`,
+`NotInteractiveReason`, `OpenTtyOptions`, `PromptTerminal`, `RequireInteractiveOptions`, `Terminal`, `UpdateCheck`, `VendorDirs`, `askChecklist`, `askChoice`, `askText`,
 `closestMatches`, `colorEnabled`, `columns`, `didYouMean`, `helpWidth`, `openTty`, `requireInteractive`, `reveal`,
 `revealLine`, `systemDirs`, `wrapText`
 

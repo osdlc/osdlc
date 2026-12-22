@@ -1,0 +1,9 @@
+{
+  // Typechecks src/, tests/ and examples/. The build has its own include.
+  "extends": "@osdlc/tsconfig/node-lib",
+  "compilerOptions": {
+    // The shard client calls `fetch`, in a browser or in Node, so the DOM types are needed.
+    "lib": ["ES2022", "DOM"]
+  },
+  "include": ["src", "tests", "examples", "vitest.config.ts"]
+}

@@ -1,0 +1,50 @@
+# Keeps the code-stats table on each pull request, with the action from the
+# default branch's checkout (see packages/gh-actions/README.md, Using an
+# action), and runs the action's dry-run test when the action changes.
+name: code-stats
+
+on:
+  pull_request:
+
+permissions: {}
+
+# A newer push to the same pull request cancels this workflow's older run,
+# whose result no longer matters.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: packages/gh-actions/code-stats/test-dry-run.sh
+
+  stats:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write # the comment
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The action comes from the default branch, so a pull request cannot
+      # change what runs with this job's write token.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: .default-branch
+          sparse-checkout: packages/gh-actions/code-stats
+          persist-credentials: false
+      # Skipped until the action is on the default branch.
+      - if: hashFiles('.default-branch/packages/gh-actions/code-stats/action.yml') != ''
+        uses: ./.default-branch/packages/gh-actions/code-stats

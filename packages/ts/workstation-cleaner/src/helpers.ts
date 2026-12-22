@@ -190,6 +190,26 @@ export function isAccountHome(
   return norm(home) === norm(account)
 }
 
+/**
+ * Whether `home` is the account's own, as {@link isAccountHome} tells it,
+ * against `account`: a run's `accountHome`, the password entry's when that is
+ * unset.
+ */
+export const atAccountHome = (home: string, account: string | null | undefined): boolean =>
+  isAccountHome(home, account === undefined ? accountHome() : account)
+
+/**
+ * Whether a plugin may use `folder`, which a variable of the environment such
+ * as `XDG_CACHE_HOME` names, for the run's `home`: when `home` is the
+ * account's own, or `folder` sits in `home` by its real path. A throwaway
+ * `HOME` inherits the real home's variables, and their folders are not its own.
+ */
+export const envFolderFits = (
+  folder: string,
+  home: string,
+  account: string | null | undefined,
+): boolean => atAccountHome(home, account) || isUnder(realAbove(folder), realAbove(home))
+
 /** The time limit of a `discover` that walks or asks about many folders, for a plugin's `limits`. */
 export const DISCOVER_LIMIT_MS = 10 * 60_000
 

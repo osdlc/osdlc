@@ -96,3 +96,4 @@ export { reveal, revealLine } from './safe.ts'
 
 export { quietOnBrokenPipe, runMain } from './run-main.ts'
 export type { DevlinkHook, DevlinkWhere, MainFn, RunMainOptions } from './run-main.ts'
+export type { InstallKind, UpdateCheck } from './update-check.ts'

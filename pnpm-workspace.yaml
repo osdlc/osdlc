@@ -25,10 +25,12 @@ packages:
 # with its own version.
 catalog:
   '@modelcontextprotocol/sdk': ^1.32.2
+  '@nuxt/ui': ^4.13.3
   '@types/node': ^26.1.0
   '@types/semver': ^7.7.1
   '@vitest/coverage-v8': ^5.0.5
   ajv: ^8.20.0
+  nuxt: ^4.7.1
   oxlint: ^1.65.0
   prettier: 3.9.6
   typescript: ~6.0.3

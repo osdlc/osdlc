@@ -1,0 +1,8 @@
+kinds:
+  team:
+    description: A team. Its title replaces Document's in place.
+    extends: Document
+    props:
+      id: { type: string, pattern: '^team-[a-z]+$', required: true }
+      title: { type: string, minLength: 2, required: true, description: The team's name. }
+      slack: { type: string, pattern: '^#' }

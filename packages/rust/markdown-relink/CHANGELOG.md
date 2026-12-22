@@ -7,6 +7,12 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.3](https://github.com/osdlc/osdlc/compare/markdown-relink/v0.6.2...markdown-relink/v0.6.3) - 2026-12-21
+
+### Other
+
+- updated the following local packages: markdown-vault-fs, markdown-corpus
+
 ## [0.6.2](https://github.com/osdlc/osdlc/compare/markdown-relink/v0.6.1...markdown-relink/v0.6.2) - 2026-12-13
 
 ### Other
