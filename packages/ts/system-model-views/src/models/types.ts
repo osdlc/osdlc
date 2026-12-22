@@ -219,7 +219,7 @@ export interface LibrariesView {
 }
 
 /**
- * One tool with the tasks it defines.
+ * One tool with its roles and the number of packages that use it.
  *
  * @experimental
  */
