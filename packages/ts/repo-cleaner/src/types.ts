@@ -12,6 +12,7 @@ import type { LandingCheck } from './landing.ts'
 import type { Plan } from './plan.ts'
 import type { ProcessHolder } from './processes.ts'
 import type { ProviderStatus } from './providers/types.ts'
+import { addressOf } from './repository.ts'
 
 /** The kinds of row, in the order a run acts on them. */
 export const KINDS = ['worktree', 'branch', 'remote'] as const
@@ -342,12 +343,19 @@ export interface RemoteInfo {
   /** As {@link RepoInfo.slug}, for this remote. */
   slug: string | null
   /**
-   * The repository's name as its provider gives it now, in the form of
-   * `slug`: after a rename, the new name. Null when no signed-in provider was
-   * asked, or it could not say. A sweep keys duplicate checkouts and remote
-   * rows by it, else by `slug`.
+   * The repository its URL names, for matching remotes: `host[:port]` and the
+   * full path, lower-cased on a GitHub or GitLab host. `slug` is for reading,
+   * and leaves out the port and all but the last groups. Null when the URL
+   * names no repository on a network host.
    */
-  canonical: string | null
+  address?: string | null | undefined
+  /**
+   * The repository's name as its provider gives it now, in the form of
+   * `slug`: after a rename, the new name. Null or absent when no signed-in
+   * provider was asked, or it could not say. A sweep keys duplicate checkouts
+   * and remote rows by it, else by `address`.
+   */
+  canonical?: string | null | undefined
   /** As {@link RepoInfo.provider}, for this remote; null for a remote not judged. */
   provider: ProviderStatus | null
 }
@@ -393,19 +401,6 @@ export interface RepoInfo {
 /** The remotes whose branches the sweep judges, in the order asked. */
 export function judgedRemotes(repo: RepoInfo): RemoteInfo[] {
   return repo.remotes.filter((r) => r.judged)
-}
-
-/** The default remote's {@link RemoteInfo.canonical}; null without one. */
-export function canonicalOf(repo: RepoInfo): string | null {
-  return repo.remotes.find((r) => r.name === repo.remote)?.canonical ?? null
-}
-
-/**
- * The key two names of one repository share: `name` lower-cased, because
- * GitHub and GitLab read `Acme/App` and `acme/app` as one repository.
- */
-export function repositoryKey(name: string): string {
-  return name.toLowerCase()
 }
 
 /** A default branch a row's work can land on, and the remote it is on; null for the local default branch. */
@@ -571,7 +566,7 @@ export interface DuplicateCheckout {
   /**
    * The other names the checkouts' remotes use for it, sorted: the names it
    * had before a rename. Absent when every remote names it as `slug` does,
-   * ignoring case.
+   * ignoring case and the host, which an SSH alias spells differently.
    */
   renamedFrom?: string[]
 }
@@ -596,35 +591,31 @@ export interface Sweep {
 }
 
 /**
- * Repositories shared by two or more of `repos`, roots sorted: keyed by
- * `canonical` where the provider gave one, else by `slug`, ignoring case. The
- * entry is named by the canonical name, else the first slug; a slug that
- * differs from it in more than case is a name from before a rename. A null
- * entry or a repository with neither is left out.
+ * Repositories shared by two or more of `repos`, roots sorted, keyed by the
+ * default remote's {@link addressOf}. The entry is named by the canonical
+ * name, else the first slug; a slug whose `owner/name` differs from it in more
+ * than case is a name from before a rename. A null entry or a repository whose
+ * default remote has no key is left out.
  */
-export function findDuplicateCheckouts(
-  repos: readonly ({
-    root: string
-    slug: string | null
-    canonical?: string | null | undefined
-  } | null)[],
-): DuplicateCheckout[] {
+export function findDuplicateCheckouts(repos: readonly (RepoInfo | null)[]): DuplicateCheckout[] {
   const byKey = new Map<string, { name: string; roots: Set<string>; slugs: Set<string> }>()
   for (const repo of repos) {
-    const name = repo?.canonical ?? repo?.slug ?? null
-    if (repo == null || name === null) continue
-    const key = repositoryKey(name)
+    const remote = repo?.remotes.find((r) => r.name === repo.remote)
+    if (repo === null || remote === undefined) continue
+    const name = remote.canonical ?? remote.slug
+    const key = addressOf(remote)
+    if (name === null || key === null) continue
     const found = byKey.get(key) ?? { name, roots: new Set<string>(), slugs: new Set<string>() }
     // A canonical name names the entry over a slug seen first.
-    if (repo.canonical != null) found.name = repo.canonical
+    if (remote.canonical != null) found.name = remote.canonical
     found.roots.add(repo.root)
-    if (repo.slug !== null) found.slugs.add(repo.slug)
+    if (remote.slug !== null) found.slugs.add(remote.slug)
     byKey.set(key, found)
   }
   return [...byKey.values()]
     .filter(({ roots }) => roots.size > 1)
     .map(({ name, roots, slugs }) => {
-      const renamedFrom = [...slugs].filter((s) => repositoryKey(s) !== repositoryKey(name))
+      const renamedFrom = [...slugs].filter((s) => ownerAndName(s) !== ownerAndName(name))
       return {
         slug: name,
         roots: [...roots].sort(),
@@ -674,4 +665,9 @@ export class RepoCleanerError extends Error {
     this.name = 'RepoCleanerError'
     this.code = code
   }
+}
+
+/** A slug's or a canonical name's last two segments, lower-cased: the name without its host. */
+function ownerAndName(slug: string): string {
+  return slug.toLowerCase().split('/').slice(-2).join('/')
 }

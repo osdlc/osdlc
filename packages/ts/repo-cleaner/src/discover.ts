@@ -5,7 +5,7 @@
  * asked about each remote's pull requests.
  */
 
-import { parseRemoteRepo, type Git } from '@osdlc/typed-git'
+import { parseRemoteRepo, readRemote, type Git, type SshAliasResolver } from '@osdlc/typed-git'
 import type { CommandRunner } from '@osdlc/command-seam'
 import type { Gh } from '@osdlc/typed-gh'
 
@@ -14,11 +14,13 @@ import {
   forgeTarget,
   probeProvider,
   providers,
+  type ForgeTarget,
   type PrProvider,
   type ProviderChoice,
   type ProviderName,
 } from './providers/index.ts'
-import type { RepoInfo } from './types.ts'
+import { repositoryAddress } from './repository.ts'
+import type { RemoteInfo, RepoInfo } from './types.ts'
 
 /**
  * Thrown when a path names no repository, or names one whose default branch
@@ -59,6 +61,11 @@ export function discoverRepo(
     remotes?: readonly string[] | undefined
     /** The remote whose default branch every row is judged against instead. */
     against?: string | null | undefined
+    /**
+     * Remotes to read without judging them, where the repository has them: the
+     * ones a plan's sweep fetched, whose branches can still hold a worktree's work.
+     */
+    alsoRead?: readonly string[] | undefined
     /** False is `provider: 'none'`, whatever `provider` says. */
     allowProvider?: boolean
     /** Which provider to ask for pull requests. Defaults to `auto`, by the remote's host. */
@@ -134,6 +141,7 @@ export function discoverRepo(
       ...(remote === null ? [] : [remote]),
       ...scoped,
       ...(against === null ? [] : [against]),
+      ...(opts.alsoRead ?? []).filter((name) => all.includes(name)),
     ]),
   ]
   for (const name of touched) {
@@ -159,8 +167,7 @@ export function discoverRepo(
     probeProvider(choice, root, forgeTarget(name === null ? null : urlOf(name)), known)
 
   // A short name for the report's header, so a fan-out over long paths stays
-  // readable. It also keys duplicate checkouts where no provider gives the
-  // repository's canonical name.
+  // readable.
   const slug = remote === null ? null : remoteSlugOf(urlOf(remote))
   const provider = probe(remote)
 
@@ -181,6 +188,7 @@ export function discoverRepo(
       judged: scoped.includes(name),
       defaultBranch: name === remote ? mainBranch : '',
       slug: remoteSlugOf(urlOf(name)),
+      address: repositoryAddress(urlOf(name)),
       canonical: null,
       provider: name === remote ? provider : scoped.includes(name) ? probe(name) : null,
     })),
@@ -189,33 +197,75 @@ export function discoverRepo(
 }
 
 /**
- * `info` with each remote's canonical name: what its signed-in provider calls
- * the repository now, so a checkout whose remote still names a repository by
- * its old name is known for a checkout of the renamed one. `names` holds the
- * answers by provider and slug, so a sweep across many checkouts asks once
- * per distinct slug. A remote with no slug, no provider, or a provider that is
- * not signed in or cannot say keeps `canonical: null`; `unanswered` names the
- * slugs a provider was asked about and could not say.
+ * `info` with the canonical name of each remote in `ask`: what its signed-in
+ * provider calls the repository now, so a checkout whose remote still names a
+ * repository by its old name is known for a checkout of the renamed one. A
+ * remote with no provider of its own (the `against` remote) is asked of the
+ * one `choice` names for it, where another remote's probe found that signed in.
+ *
+ * `names` holds the answers by provider and address, so a sweep across many
+ * checkouts asks once per distinct address. A remote with no address, no
+ * provider, or a provider that is not signed in or cannot say keeps
+ * `canonical: null`, and so does one whose URL has a port of its own, which a
+ * provider's CLI is not told; `unanswered` names the slugs a provider was asked
+ * about and could not say.
+ *
+ * An answer from another host than the URL's counts only when the URL is an
+ * SSH one whose host ssh's config maps to that host. `gh`, not signed in to
+ * the URL's host, asks its own default one, where `acme/app` can be someone
+ * else's repository.
  */
 export function withCanonicalNames(
   info: RepoInfo,
   all: Record<ProviderName, PrProvider>,
-  names: Map<string, string | null>,
+  opts: {
+    ask: ReadonlySet<string>
+    names: Map<string, ForgeTarget | null>
+    choice: ProviderChoice
+    git: Git
+    resolveAlias: SshAliasResolver
+  },
 ): { info: RepoInfo; unanswered: string[] } {
   const unanswered = new Set<string>()
-  const canonicalOf = (remote: RepoInfo['remotes'][number]): string | null => {
-    const status = remote.provider
-    if (remote.slug === null || status === null || !status.authenticated) return null
-    const provider = all[status.name]
-    if (provider.canonicalName === undefined || status.project === null) return null
-    const key = `${status.name}\0${remote.slug}`
-    if (!names.has(key)) {
-      const name = provider.canonicalName(info.root, status)
-      names.set(key, name?.project == null ? null : slugAt(name.host, name.project))
+  const urlOf = (remote: RemoteInfo): string | null => {
+    const url = opts.git.at(info.root).try.remoteGetUrl(remote.name)
+    return url.ok ? url.value : null
+  }
+  /** The provider to ask about `remote`, and the repository to ask it for. */
+  const asked = (remote: RemoteInfo): { name: ProviderName; target: ForgeTarget } | null => {
+    if (remote.provider !== null) {
+      return remote.provider.authenticated
+        ? { name: remote.provider.name, target: remote.provider }
+        : null
     }
-    const name = names.get(key)!
-    if (name === null) unanswered.add(remote.slug)
-    return name
+    const target = forgeTarget(urlOf(remote))
+    const name = chooseProvider(opts.choice, target)
+    const signedIn = info.remotes.some((r) => r.provider?.name === name && r.provider.authenticated)
+    return name === null || !signedIn ? null : { name, target }
+  }
+  const canonicalOf = (remote: RemoteInfo): string | null => {
+    const { address, slug } = remote
+    if (!opts.ask.has(remote.name) || address == null || slug === null) return null
+    const host = address.slice(0, address.indexOf('/'))
+    if (host.includes(':')) return null
+    const at = asked(remote)
+    if (at === null || at.target.project === null) return null
+    const provider = all[at.name]
+    if (provider.canonicalName === undefined) return null
+    const key = `${at.name}\0${address}`
+    if (!opts.names.has(key)) {
+      opts.names.set(key, provider.canonicalName(info.root, at.target))
+    }
+    const answer = opts.names.get(key)!
+    const from = answer?.host ?? host
+    const known =
+      answer?.project != null &&
+      (from === host || readRemote(urlOf(remote) ?? '', opts.resolveAlias)?.host === from)
+    if (!known) {
+      unanswered.add(slug)
+      return null
+    }
+    return slugAt(from, answer.project!)
   }
   const remotes = info.remotes.map((r) => ({ ...r, canonical: canonicalOf(r) }))
   return { info: { ...info, remotes }, unanswered: [...unanswered] }

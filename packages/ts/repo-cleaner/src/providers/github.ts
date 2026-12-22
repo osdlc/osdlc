@@ -44,7 +44,8 @@ export const OPEN_PR_LIMIT = 1000
  * repository's fork status cannot be read.
  *
  * PRs opened from a fork live in the parent they target. For a fork, the
- * parent's PRs whose head repository is the fork are listed too, under the
+ * parent's PRs whose head repository is the fork are listed too, by the owner
+ * the fork has now or the one its remote URL names, under the
  * same caps, and count for the fork's branches; a parent listing that fails
  * or is capped leaves the listing incomplete, as does a fork whose parent
  * cannot be named. A listing `gh` fails, such as one for
@@ -52,8 +53,8 @@ export const OPEN_PR_LIMIT = 1000
  *
  * A repository's canonical name is the `full_name` and host that `gh api
  * repos/{owner}/{repo}` answers with, read in the same call as its fork
- * status. The API follows a rename, and the host is the one gh asked, which
- * for an SSH alias is not the remote URL's.
+ * status. The API follows a rename, and the host is the one gh asked: not the
+ * remote URL's for an SSH alias, nor for a host gh is not signed in to.
  */
 export function githubProvider(gh: Gh): PrProvider {
   // Fork status and current name per repository, from one `repos/{owner}/{repo}`
@@ -109,7 +110,7 @@ export function githubProvider(gh: Gh): PrProvider {
       const rows = own.rows.filter((r) => !r.isCrossRepository)
       if (target.project !== null) {
         const key = `${host}/${target.project}`
-        const { fork } = metaOnce(client, key)
+        const { fork, name } = metaOnce(client, key)
         if (fork.kind === 'unknown') {
           incomplete.push('whether the repository is a fork could not be read')
         } else if (fork.kind === 'fork' && fork.parent === null) {
@@ -120,7 +121,10 @@ export function githubProvider(gh: Gh): PrProvider {
           // A PR from a fork lives in the parent it targets: read the parent's
           // PRs whose head repository is this fork.
           const parent = fork.parent
-          const owner = target.project.split('/')[0]!.toLowerCase()
+          // After the fork moved to another owner, GitHub names the new one.
+          const owners = [target.project, name?.project ?? target.project].map((project) =>
+            project.split('/')[0]!.toLowerCase(),
+          )
           let theirs: Listing | null = null
           let why = 'the listing gave no reason'
           try {
@@ -136,7 +140,9 @@ export function githubProvider(gh: Gh): PrProvider {
             incomplete.push(...capReasons(theirs, branch, parent))
             rows.push(
               ...theirs.rows.filter(
-                (r) => r.isCrossRepository && r.headRepositoryOwner?.toLowerCase() === owner,
+                (r) =>
+                  r.isCrossRepository &&
+                  owners.includes(r.headRepositoryOwner?.toLowerCase() ?? ''),
               ),
             )
           }
