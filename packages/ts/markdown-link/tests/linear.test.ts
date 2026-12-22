@@ -67,6 +67,11 @@ test('container blocks and table rows are linear', () => {
       `${'> '.repeat(n)}x\n${'> text\n'.repeat(n / 2)}`,
       // A fence opener in every item of a list, never closed.
       '- ```\n  a\n'.repeat(n / 5),
+      // List items nested on one line that is not a thematic break.
+      `${'- '.repeat(n)}x`,
+      `${'* '.repeat(n)}x`,
+      // Bare block quote lines, each inside every item of a deep list.
+      `> ${'- '.repeat(n)}x\n${'>\n'.repeat(n)}`,
       // A table row of many cells, each holding an unclosed run.
       `| ${'`a | '.repeat(n)}|\n`,
       // Backslashes before pipes and before bangs.

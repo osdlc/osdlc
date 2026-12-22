@@ -877,17 +877,19 @@ describe('the providers by commit', () => {
 
   test("GitHub: a fork's commit does not find its parent's own PR; a renamed repository's finds its own", () => {
     // The canned PR is `acme/app`'s own, whichever repository is asked.
-    const asked = (project: string, fork?: string) => {
-      const gh = cannedGh([], {
-        commits: { [sha]: [merged(7, 'feat', sha)] },
-        ...(fork === undefined ? {} : { fork }),
-      })
+    const asked = (project: string, opts: Parameters<typeof cannedGh>[1] = {}) => {
+      const gh = cannedGh([], { commits: { [sha]: [merged(7, 'feat', sha)] }, ...opts })
       const target = { ...GITHUB, project }
-      return githubProvider(new Gh('/', { runner: gh })).prsForCommit!('/', target, sha)
+      return githubProvider(new Gh('/', { runner: gh })).prsForCommit!('/', target, sha)?.map(
+        (pr) => pr.number,
+      )
     }
-    expect(asked('someone/app', 'acme/app')).toEqual([])
-    expect(asked('acme/old-name')?.map((pr) => pr.number)).toEqual([7])
-    expect(asked('Acme/App', 'up/app')?.map((pr) => pr.number)).toEqual([7])
+    expect(asked('someone/app', { fork: 'acme/app' })).toEqual([])
+    expect(asked('acme/old-name')).toEqual([7])
+    expect(asked('Acme/App', { fork: 'up/app' })).toEqual([7])
+    // A fork that was renamed: its own PRs have its new name.
+    const renamed = { 'acme/old-fork': 'acme/app' }
+    expect(asked('acme/old-fork', { fork: 'up/app', renamed })).toEqual([7])
   })
 
   test('GitLab asks for the commit, maps its merge requests, and drops a fork MR', () => {

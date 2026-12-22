@@ -53,7 +53,7 @@ const producer: Producer = {
   rels: ['contains'],
   async produce(ctx: ProducerContext): Promise<ProducerResult> {
     const pkg = ctx.upsert({
-      id: 'pkg:npm/%40acme/lib',
+      id: 'pkg:npm/@acme/lib',
       kind: 'package',
       label: '@acme/lib',
       parent: ctx.repo.id,
@@ -70,7 +70,7 @@ const producer: Producer = {
 const resolver: OnDemandResolver = {
   kind: 'task',
   rels: [],
-  covers: (id) => id.startsWith('pkg:npm/%40acme/'),
+  covers: (id) => id.startsWith('pkg:npm/@acme/'),
   async resolve({ nodes }) {
     const task: Node = { id: 'task:build', kind: 'task', label: 'build', props: {} }
     return { nodes: nodes.length > 0 ? [task] : [], edges: [] }
@@ -154,7 +154,7 @@ test('a producer, a query, a store and the shard paths work together', async () 
   expect(await q.edges({ rel: 'contains' })).toHaveLength(1)
   expect((await q.meta()).producers[0]?.ran).toBe(true)
 
-  const pkg = (await q.node('pkg:npm/%40acme/lib'))!
+  const pkg = (await q.node('pkg:npm/@acme/lib'))!
   const shard: NodeShard = {
     node: pkg,
     out: await q.edges({ from: pkg.id }),

@@ -38,8 +38,10 @@ fact('codex', 'skills/user-dirs')?.dirs
 
 - `since` is inclusive and `until` exclusive. With no `version`, only values with `until: null`
   match.
-- An empty `platform` list or a null `model` matches any caller. A listed one matches only a
-  caller that names it. The most specific match wins.
+- A `version` that is not spelled the harness's way (semver, or a `YYYY-MM-DD` date) throws. For a
+  harness whose `versioning` is `unknown`, any version is accepted and fits every value.
+- An empty `platform` list or a null `model` matches any caller. A listed one never matches a
+  caller that names another. The most specific match wins.
 - A dimension the caller omits ranks a value that is broad on it above one that is narrow on it,
   so with no `platform` or `model` the unscoped value wins. When only scoped values exist, the
   specific one is returned anyway (a lone macOS value is returned to a caller who names no
@@ -70,7 +72,7 @@ import {
 } from '@osdlc/harness-knowledge'
 
 HARNESS_SLUGS.copilot // 'copilot-cli'
-slugFor('claude') // 'claude-code'; undefined for a name with no slug
+slugFor('claude') // 'claude-code'; undefined for a name not in the map, such as 'gemini-cli'
 idFor('dsh') // 'deepseek'
 credentialEnv('codex') // ['CODEX_API_KEY', 'OPENAI_API_KEY']
 configDirEnv('claude') // 'CLAUDE_CONFIG_DIR'
@@ -110,9 +112,10 @@ pnpm --filter '@osdlc/harness-knowledge...' run build
 pnpm --filter @osdlc/harness-knowledge run check:release
 ```
 
-`check:release` is what CI runs on a pull request. When the compiled values differ from the
-version on npm, a changeset naming `@osdlc/harness-knowledge` must be in the pull request, since
-that is what releases the change. A test checks the data file against the schema.
+`check:release` is what CI runs on a pull request. When the compiled values differ from what the
+published version in `package.json` ships, a changeset that bumps `@osdlc/harness-knowledge` must be
+in the pull request, since that is what releases the change. A test checks the data file against the
+schema.
 
 ## Rust twin
 

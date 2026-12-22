@@ -53,7 +53,7 @@ const hosts = hostRegistry({ runtimeDir })
 const { processes, hosts: listed } = listHarnessProcesses({ hosts: [hosts.tmux, hosts.orca] })
 
 // A process in a pane a host lists names the host and the pane's handle.
-// processes[0]: { harness: 'claude', pid: 501, ..., host: 'tmux', handle: 'sd-pr-7-4f1c2a9e' }
+// processes[0]: { harness: 'claude', pid: 501, ..., host: 'tmux', handle: 'sd-pr-7-c1cec5c4' }
 
 // Each listed session has the harness processes in its pane.
 for (const s of listed.tmux?.sessions ?? []) console.log(s.handle, s.processes?.length)
@@ -155,7 +155,9 @@ program called `pi`.
 - Only the current pane of a tmux session is matched. A harness in another window or pane
   of that session has no `host`, and the session's `processes` does not hold it.
 - A dead pane (tmux with `remain-on-exit`) holds no process: nothing is placed in it, and its
-  `processes` is empty.
+  `processes` is empty. A pane counts as dead when the host reports it with `alive: false`. On
+  `orca` that is also a terminal in which Orca shows no agent, and on `herdr-app` one whose
+  program reports no status and has no known harness's name. A harness there has no `host`.
 - A harness whose parent process belongs to another user (started through `sudo`) inside a
   multiplexer that was itself started in an Orca terminal is placed in that Orca terminal:
   the mark cannot be followed past a process whose environment is unreadable.

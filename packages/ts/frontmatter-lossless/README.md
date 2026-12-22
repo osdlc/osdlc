@@ -71,15 +71,21 @@ compose(yaml, body, shape) === note // true
   `'\r\n'`), `closeEol` (a `CloseEol`, which can also be `''` when the note
   ends at the closing fence) and `closeSep`. Take it from `split` and pass it
   to `compose`. Do not build one by hand: a minor release may add a field.
+  The shape of a note with no block has LF fences, whatever line endings the
+  body uses. To add a block to a CRLF note, use
+  `newShape({ eol: '\r\n', bom: shape.bom })`.
 - `newShape(opts?)` returns the `NoteShape` for a new note that has no source
   text to split. Its `NewShapeOptions` are `eol` (`'\n'` by default, or
   `'\r\n'`) for both fences and `bom` (`false` by default). Pass the YAML
   text the way `split` returns it, without the line break before the closing
-  fence: trim the trailing newline a YAML serializer adds.
-- `splitLenient(content)` reads hand-written input that `split` rejects: a leading BOM, blank lines
-  or indentation before the opening fence, and trailing spaces on the fence lines. The closing fence must not be
-  indented. It returns a `LenientSplit` (`yaml` and `body`), or `null` when there is no block. It
-  keeps no framing, so use it to read, not to rewrite.
+  fence: trim the trailing newline a YAML serializer adds. With
+  `eol: '\r\n'`, end the text's lines in `\r\n` and the text itself in `\r`.
+- `splitLenient(content)` reads looser hand-written input than `split`: it
+  allows blank lines or indentation before the opening fence, and trailing
+  whitespace on the fence lines. Like `split`, it accepts a leading BOM. The
+  closing fence must not be indented. It returns a `LenientSplit` (`yaml` and
+  `body`), or `null` when there is no block. It keeps no framing, so use it to
+  read, not to rewrite.
 
 ```ts
 import { compose, newShape } from '@osdlc/frontmatter-lossless'
@@ -123,8 +129,8 @@ algorithm and the same conformance suite. Its offsets are UTF-8 byte offsets.
 
 ## Stability
 
-Every export is stable from 1.0.0. A breaking change to any of them needs a
-new major version and is listed in the CHANGELOG under "Breaking".
+Every export is stable. A breaking change to any of them needs a new major
+version and is listed in the CHANGELOG under "Breaking".
 
 The experimental exports:
 
@@ -132,10 +138,10 @@ The experimental exports:
 
 ## Runtimes and platforms
 
-Node.js 22 or later, ESM only. The built package is tested on Node.js 22 and
-24, and the test suite runs on Vitest under Node. The code is plain ES2022 string
-handling with no imports, but other runtimes, such as Deno or a browser, are
-not tested. It has no file system or platform code, so it runs on any
+Node.js 22 or later, ESM only. The built package is tested on Node.js 22,
+24 and 26, and the test suite runs on Vitest under Node. The code is plain
+ES2022 string handling with no imports, but other runtimes, such as Deno or a
+browser, are not tested. It has no file system or platform code, so it runs on any
 operating system. Its tests run on Linux and macOS.
 
 ## Licence

@@ -12,6 +12,13 @@ export function regex(source: string): RegExp {
 const isObject = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v)
 
+/**
+ * A key's value, or undefined when absent. What every object has from `Object.prototype`, such as
+ * `constructor`, is absent unless the value holds the key itself.
+ */
+export const read = (value: Record<string, unknown>, key: string): unknown =>
+  key in Object.prototype && !Object.hasOwn(value, key) ? undefined : value[key]
+
 /** JSON with object keys sorted, so equal values, as JSON Schema's `uniqueItems` reads them, match. */
 const canonical = (v: unknown): string =>
   JSON.stringify(v, (_, x: unknown) =>
@@ -78,8 +85,9 @@ const URI =
 
 /**
  * RFC 3339 and RFC 3986, as JSON Schema's `date`, `date-time` and `uri` formats read them,
- * except that `date-time` rejects a leap second (`23:59:60`), which ajv-formats admits. A
- * pattern that wants all readers to agree caps its seconds at `[0-5]\d`, as `document.DateTime` does.
+ * except that `date-time` rejects a leap second (`23:59:60`). ajv-formats admits one, and an
+ * offset with no `:` or no minutes (`+0100`, `+01`), which RFC 3339 does not. A prop whose readers
+ * must all agree adds a `pattern` that rules these out.
  */
 const FORMATS: Record<string, (v: string) => boolean> = {
   uri: (v) => URI.test(v),

@@ -62,6 +62,20 @@ describe('killTree', () => {
     expect(await gone(pid, 5_000)).toBe(true)
   }, 15_000)
 
+  test('the output cap with it is reason output, on every platform', async () => {
+    // Guards Windows, where `taskkill` ends the child with an exit code, which
+    // is not its answer. On POSIX the kill is a signal.
+    const flood = `setInterval(() => console.log('x'.repeat(1000)), 1)`
+    const r = await node.run(['-e', flood], {
+      cwd: process.cwd(),
+      killTree: true,
+      maxOutputBytes: 100,
+      timeoutMs: 10_000,
+    })
+    expect(r).toMatchObject({ exitCode: 1, neverExited: true, reason: 'output' })
+    expect(r.outputIncomplete).toBeUndefined()
+  }, 15_000)
+
   test('taskkill is an absolute path under SystemRoot, not found on PATH', () => {
     const saved = process.env['SystemRoot']
     process.env['SystemRoot'] = 'D:\\Win'

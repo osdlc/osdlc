@@ -52,7 +52,6 @@ once it no longer describes the package.
 ## Open tasks
 
 - [T-01](tasks/T-01-windows-support.md): Windows support
-- [T-02](tasks/T-02-vitest.md): Move the tests to Vitest
 - [T-03](tasks/T-03-bounded-and-binary-output.md): Bounded and binary output
 - [T-04](tasks/T-04-docs-site.md): Docs site with a generated API reference
 - [T-05](tasks/T-05-runner-benchmark.md): Benchmark the runners against raw
@@ -61,6 +60,10 @@ once it no longer describes the package.
   the sync and stream runners
 - [T-07](tasks/T-07-flaky-tests-block-releases.md): Flaky tests that block
   releases
+
+## Done tasks
+
+- [T-02](tasks/T-02-vitest.md): Move the tests to Vitest
 
 ## Notes
 

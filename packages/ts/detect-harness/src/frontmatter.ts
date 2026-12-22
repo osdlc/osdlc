@@ -92,7 +92,8 @@ export function parseFrontmatter(text: string): Record<string, unknown> | null {
   if (raw === undefined) return null
   let data: unknown
   try {
-    data = parseYaml(quoteArgumentHint(raw))
+    // Errors still throw. A warning would go to the host's stderr, with the file's text in it.
+    data = parseYaml(quoteArgumentHint(raw), { logLevel: 'error' })
   } catch {
     return rawFields(raw)
   }

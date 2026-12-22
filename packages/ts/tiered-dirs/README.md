@@ -143,7 +143,7 @@ cli.standalone('tool').config().path
 | config | `$XDG_CONFIG_HOME`, `~/.config` | `~/Library/Application Support` | `$XDG_CONFIG_HOME`, `~/.config` | `%APPDATA%` |
 | cache | `$XDG_CACHE_HOME`, `~/.cache` | `~/Library/Caches` | `$XDG_CACHE_HOME`, `~/.cache` | `%LOCALAPPDATA%` |
 | state | `$XDG_STATE_HOME`, `~/.local/state` | `~/Library/Application Support` | `$XDG_STATE_HOME`, `~/.local/state` | `%LOCALAPPDATA%\state` |
-| logs | `$XDG_STATE_HOME`, `~/.local/state` | `~/Library/Logs` | `$XDG_STATE_HOME`, `~/.local/state` | `<durable>/logs` |
+| logs | `$XDG_STATE_HOME`, `~/.local/state` | `~/Library/Logs` | `$XDG_STATE_HOME`, `~/.local/state` | `%APPDATA%\logs` |
 | runtime | `$XDG_RUNTIME_DIR`, `<durable>/run` | `<durable>/run` | `$XDG_RUNTIME_DIR`, `<durable>/run` | `<durable>/run` |
 
 `logs` and `state` never fall back to `cache`, because the OS purges cache. On
@@ -224,16 +224,25 @@ first:
 
 - In a test runner process where `<P>_ROOT` is unset and `HOME` is not moved,
   `<P>_ROOT` reads as `<tmp>/tiered-dirs-test-<pid>-<start ms>`. "HOME moved"
-  means `HOME` differs from the passwd home. The Rust crate has no such
-  condition. It exists so a test that points `HOME` at a fixture keeps its
-  paths. `{ testRoot: false }` turns the test-root default off. A CI job that
-  sets `HOME` itself, such as a GitHub Actions container job
-  (`HOME=/github/home`, passwd home `/root`), therefore gets no test-root
+  means `HOME` is an absolute path to another directory than the OS account's
+  home. On Windows, where `HOME` is ignored, it means that `USERPROFILE` is,
+  and that neither `APPDATA` nor `LOCALAPPDATA` still names the account's own
+  folder. The Rust crate has no such condition. It exists so a test that
+  points `HOME` at a fixture keeps its paths. The `XDG_*` variables still come
+  before `HOME`, so such a test clears them too. `{ testRoot: false }` turns
+  the test-root default off. A CI job that sets `HOME` itself, such as a
+  GitHub Actions container job (`HOME=/github/home`, passwd home `/root`), or
+  a Windows job that moves those three variables, therefore gets no test-root
   default. Set `<P>_ROOT` there. A test runner process is one with a test file
   as its entry point that runs with `NODE_ENV=test`, `NODE_TEST_CONTEXT` (set
-  by `node --test`) or under Bun. A Vitest worker counts too. A child process
-  a test spawns gets no default, because its entry point is neither a test
-  file nor a Vitest worker.
+  by `node --test`) or under Bun. A test file has a JavaScript or TypeScript
+  extension after a name that ends in `.test`, `_test`, `.spec` or `_spec`,
+  or, under `node --test`, in `-test`. Set `<P>_ROOT` for the other names that
+  `node --test` finds by itself, such as `test-*.js` or other files in
+  `test/`, and when its test isolation is off, since it then sets no
+  `NODE_TEST_CONTEXT`. A Vitest worker counts too. A child process a test
+  spawns gets no default, because its entry point is neither a test file nor a
+  Vitest worker, unless its own file is named like a test.
 - With `<P>_REQUIRE_OVERRIDE` set, a root that would fall back to the per-OS
   table throws a `TieredDirsError` naming the fix.
 
@@ -314,10 +323,10 @@ function envVars(prefix: string): EnvVars
 function overrideVars(vars: EnvVars): readonly string[]
 function isOverridden(vars: EnvVars, env?: Record<string, string | undefined>): boolean
 interface EnvVars {
-  root: string
-  dirs: Record<keyof BaseDirs, string>
-  requireOverride: string
-  convention: string
+  readonly root: string
+  readonly dirs: Readonly<Record<keyof BaseDirs, string>>
+  readonly requireOverride: string
+  readonly convention: string
 }
 
 function isValidSegment(key: string): boolean
@@ -431,12 +440,17 @@ changes every caller's layout, so adding one is a breaking release.
 
 ## Runtimes and platforms
 
-Node.js 22 or later, ESM only. The built package is tested on Node.js 22 and
-24, on Linux and macOS. The code uses `node:os` and `node:path` only. The path
-tables above cover Windows, and the tests check all three tables by injecting
-the platform. The tests compare paths without depending on the separator, but
-they do not run on a Windows host in CI yet. Bun is not tested, though the
-test-root rule recognises it.
+Node.js 22 or later, ESM only. The package is tested on Node.js 22, 24
+and 26, on Linux and macOS. The code uses `node:os` and `node:path` only. The
+path tables above cover Windows, and the tests check all three tables by
+injecting the platform. CI also runs the tests on a Windows host, on Node.js 22
+and 24, but a failure there does not block a release. Bun is not tested, though
+the test-root rule recognises it.
+
+Two Windows limits, which the Rust crate shares: a segment such as `con` or
+`nul`, which Windows reserves as a device name, is not refused, and neither is
+one that ends in `.`, which Windows drops from a file name. So
+`standalone('state.')` names the `state` folder there.
 
 ## Security
 

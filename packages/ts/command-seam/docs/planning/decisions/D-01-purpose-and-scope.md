@@ -41,12 +41,13 @@ What this package adds:
 Where the others are better:
 
 - Windows. tinyexec handles PATHEXT, and execa has strong Windows support.
-  This package is tested only on Linux and macOS.
+  This package supports Linux and macOS in full. On Windows only the argv
+  runners work, and its Windows tests do not block a release.
 - Streaming output while the command runs. tinyexec has a line iterator, and
   execa has streams.
 - Adoption. Each has about 160 to 175 million weekly downloads.
-- tinyexec and this package both have zero dependencies and both have sync
-  and async APIs.
+- tinyexec has zero dependencies. This package has one, `@osdlc/result`,
+  which has none. Both have sync and async APIs.
 
 When to choose which. To just run a command, tinyexec or execa is the better
 choice. Choose this package when shell-out code must be unit tested without

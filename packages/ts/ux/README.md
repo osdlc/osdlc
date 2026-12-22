@@ -16,8 +16,8 @@ does a task name from a repository do when it holds an escape sequence?
 This package answers them once:
 
 - The tokens are plain values, checked by a test: every pair in
-  `CONTRAST_PAIRS`, which is each text color on each background, meets WCAG
-  AA contrast in light and dark.
+  `CONTRAST_PAIRS`, which is each text color on each background and the
+  accent label on the accent fills, meets WCAG AA contrast in light and dark.
 - The CSS sheet follows the system theme and an explicit `data-theme`
   choice.
 - Color detection follows `NO_COLOR`, `FORCE_COLOR`, `TERM=dumb`, the TTY
@@ -95,7 +95,9 @@ No function changes its arguments, and every exported object is frozen.
 - `CONTRAST_PAIRS` lists the `[text, ground]` pairs the tokens promise are
   readable: every text, accent and status token on every ground, and
   `accent-fg` on `accent` and `accent-hover`. Each meets WCAG AA, 4.5:1, in
-  both themes. Borders are not text and are not listed.
+  both themes. Borders are not text and are not listed. The promise is about
+  `colors`, not `ansi16`: with 16 colors, `text-muted` and `bg-hover` are the
+  same color in the dark theme.
 - `radii` holds corner radii as CSS lengths: `xs`, `sm`, `md`, `lg` and
   `pill`.
 - `fonts` holds font stacks: `sans` and `mono`.
@@ -144,7 +146,7 @@ applies decides:
 | --- | --- | --- |
 | 1 | `override` is `false` (`--no-color`) | `none` |
 | 1 | `override` is a level | that level |
-| 1 | `override` is `true` (`--color`) | the level `FORCE_COLOR` asks for in row 3, when it asks for one; else the terminal's level |
+| 1 | `override` is `true` (`--color`) | the level `FORCE_COLOR` asks for in row 3; the terminal's level when it is unset or asks for `none` |
 | 2 | `NO_COLOR` is set and not empty | `none` |
 | 3 | `FORCE_COLOR` is `0` or `false` | `none` |
 | 3 | `FORCE_COLOR` is empty, `true` or `1` | `ansi16` |
@@ -157,13 +159,14 @@ applies decides:
 
 So a flag wins over every variable, `NO_COLOR` wins over `FORCE_COLOR`, and
 `FORCE_COLOR` turns color on in a pipe and under `TERM=dumb`. Values are
-case-sensitive: `FORCE_COLOR=FALSE` turns color on.
+case-sensitive: `FORCE_COLOR=FALSE` turns color on, and only a lower-case
+`TERM=dumb` turns it off.
 
 The terminal's level is `truecolor` when `COLORTERM` is `truecolor` or
 `24bit`, `TERM` ends in `-direct` or contains `truecolor`, `WT_SESSION` is
 set, or `TERM_PROGRAM` is iTerm.app, WezTerm or ghostty; `ansi256` when
-`TERM` contains `256color`; and `ansi16` otherwise. Unlike `FORCE_COLOR`,
-`COLORTERM` and `TERM` are compared case-insensitively.
+`TERM` contains `256color`; and `ansi16` otherwise. These checks compare
+`COLORTERM` and `TERM` case-insensitively.
 
 ```ts
 import { detectColorLevel } from '@osdlc/ux'
@@ -227,12 +230,19 @@ paint('failed', ansiColors('none', 'dark')['status-error']) // 'failed'
   options. It matches only the introducer of an escape sequence, not the
   rest, so it suits a filter that must keep the text's length, such as one
   that replaces each control with U+FFFD.
-- `displayWidth(text)` counts terminal columns per grapheme cluster: 2 for
-  East Asian wide and fullwidth characters and emoji, 0 for combining marks
-  and format characters such as a zero-width joiner, and 1 for the rest,
-  East Asian ambiguous characters included. Controls left in the text, a
-  tab among them, count 0, because a tab's width depends on where it
-  starts. Replace tabs with spaces before you measure.
+- `displayWidth(text)` counts terminal columns: 2 for East Asian wide and
+  fullwidth characters and emoji, 0 for nonspacing and enclosing marks and
+  for most format characters, such as a zero-width joiner, and 1 for the
+  rest. The rest includes spacing marks, East Asian ambiguous characters,
+  symbols shown as text (`❤` without `U+FE0F`), the soft hyphen, and the
+  Arabic, Syriac and Kaithi signs written before a number or word. A whole
+  emoji sequence, such as a flag or a family, counts 2, and so does a modern
+  Hangul syllable written as separate jamo. A letter that joins the one
+  before it, as in Devanagari `क्ष` or Thai `กำ`, still adds its own column.
+  A terminal that draws such a cluster in one column shows the line narrower
+  than counted, never wider. Controls left in the text, a tab among them,
+  count 0, because a tab's width depends on where it starts. Replace tabs
+  with spaces before you measure.
 - `fitWidth(text, width, options)` cuts `text` to at most `width` columns
   and ends cut text in an ellipsis inside the width. The cut falls between
   grapheme clusters, so a combining mark stays with its letter and a wide
@@ -277,10 +287,10 @@ Each export has TSDoc in the source, with `@throws`. Your editor shows it.
   generated from the Unicode data file, so they follow new Unicode versions.
   A table written here would have to be kept up to date by hand.
   [`string-width`](https://github.com/sindresorhus/string-width) does the
-  whole column count, but it brings `strip-ansi` and `emoji-regex` for jobs
-  this package does itself: controls are removed by `stripControls`, and
-  emoji are found with the Unicode `Emoji_Presentation` property. Grapheme
-  clusters come from `Intl.Segmenter`, built into Node.js.
+  whole column count, but it brings `strip-ansi` for a job this package does
+  itself with `stripControls`. Emoji are found with the Unicode properties
+  `Emoji_Presentation` and `Extended_Pictographic` and the emoji variation
+  selector `U+FE0F`, and grapheme clusters come from `Intl.Segmenter`, built into Node.js.
 
 ## How it compares
 
@@ -294,7 +304,7 @@ Each export has TSDoc in the source, with `@throws`. Your editor shows it.
   output is safe to print as well as to measure.
 - [string-width](https://github.com/sindresorhus/string-width) and
   [cli-truncate](https://github.com/sindresorhus/cli-truncate) measure and
-  cut text, and keep ANSI codes. `fitWidth` expects plain text.
+  cut text that holds ANSI codes. `fitWidth` expects plain text.
 - Style Dictionary and similar token tools build tokens for many platforms
   from JSON. This package ships one fixed set as code.
 
@@ -314,7 +324,7 @@ The experimental exports:
 Node.js 22 or later, ESM only. The code reads no globals, no file system and
 no process state: `detectColorLevel` takes the environment as an argument.
 It needs `Intl.Segmenter`, which Node.js and current browsers have. The
-built package is tested on Node.js 22 and 24, on Linux and macOS.
+built package is tested on Node.js 22, 24 and 26, on Linux and macOS.
 
 ## Licence
 

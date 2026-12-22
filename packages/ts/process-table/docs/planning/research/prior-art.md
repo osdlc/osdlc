@@ -60,6 +60,26 @@ No library fits. The package reads the sources itself.
 - **Verified.** `ps -A -ww -o pid=,ppid=,tty=,args=` prints the terminal as
   `pts/0`, or `?` for none.
 
+Added 2026-12-22, run on Ubuntu 24.04 with Node 22 and procps 4.0.4 unless
+marked otherwise:
+
+- **Verified.** Under `C.UTF-8` `ps` prints a no-break space as it is, a tab, a
+  control character or a Unicode line separator as `?`, and a line break as a
+  space.
+- **Verified.** The `ps` that prints the table is a row of it.
+- **Verified.** `environ` keeps what the process was started with, whatever it
+  sets later, and both of two values for a name. `cmdline` is empty for a
+  process that has exited and that its parent has not collected.
+- **Verified.** `cwd` of a deleted folder reads as the old path followed by
+  ` (deleted)`. A start counted from `btime` read about 0.3 s early on this
+  machine, since `btime` is in whole seconds.
+- **Docs-only.** `btime` moves when the system clock is set (the comment on
+  `getboottime64` in the kernel's `timekeeping.c`).
+
+None of this was run on macOS. There the package takes `ps` to print its own
+row too, and it keeps a no-break space or a Unicode line separator if `ps`
+prints one.
+
 ## macOS
 
 - **Verified.** `ps -A -ww -o pid=,ppid=,args=` prints every process in about

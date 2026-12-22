@@ -44,7 +44,8 @@ export const OPEN_PR_LIMIT = 1000
  * repository's fork status cannot be read.
  *
  * PRs opened from a fork live in the parent they target. For a fork, the
- * parent's PRs whose head repository is the fork are listed too, under the
+ * parent's PRs whose head repository is the fork are listed too, by the owner
+ * the fork has now or the one its remote URL names, under the
  * same caps, and count for the fork's branches; a parent listing that fails
  * or is capped leaves the listing incomplete, as does a fork whose parent
  * cannot be named. A listing `gh` fails, such as one for
@@ -52,13 +53,24 @@ export const OPEN_PR_LIMIT = 1000
  *
  * By commit it asks `gh api repos/<owner>/<name>/commits/<sha>/pulls`, its
  * first 100 PRs, and keeps those whose head repository is their base
- * repository, and for a fork only the fork's own. A 422, or GitHub's "No commit found", is a commit GitHub does
- * not have, which has none. GitHub answers open and merged PRs, not closed
- * ones. A fork's PRs to its parent are not found: the parent is not asked.
+ * repository, and for a fork only the fork's own. A 422, or GitHub's "No commit
+ * found", is a commit GitHub does not have, which has none. GitHub answers open
+ * and merged PRs, not closed ones. A fork's PRs to its parent are not found:
+ * the parent is not asked.
+ *
+ * A repository's canonical name is the `full_name` and host that `gh api
+ * repos/{owner}/{repo}` answers with, read in the same call as its fork
+ * status. The API follows a rename, and the host is the one gh asked: not the
+ * remote URL's for an SSH alias, nor for a host gh is not signed in to.
  */
 export function githubProvider(gh: Gh): PrProvider {
-  // Fork status per repository: it does not change between one listing and the next.
-  const forks = new Map<string, Fork>()
+  // Fork status and current name per repository, from one `repos/{owner}/{repo}`
+  // call: they do not change between one listing and the next.
+  const repos = new Map<string, RepoMeta>()
+  const metaOnce = (client: Gh, key: string): RepoMeta => {
+    if (!repos.has(key)) repos.set(key, metaOf(client))
+    return repos.get(key)!
+  }
   // Each repository's listing, per branch: a parent judged as a remote of its
   // own is listed once, for itself and for its forks.
   const listings = new Map<string, Listing | null>()
@@ -88,14 +100,6 @@ export function githubProvider(gh: Gh): PrProvider {
     if (!listings.has(at)) listings.set(at, listing(client, branch))
     return listings.get(at)!
   }
-  const forkOnce = (client: Gh, key: string): Fork => {
-    let fork = forks.get(key)
-    if (fork === undefined) {
-      fork = forkOf(client)
-      forks.set(key, fork)
-    }
-    return fork
-  }
   return {
     name: 'github',
     words: { tool: 'gh', noun: 'PR', listing: 'gh api' },
@@ -112,7 +116,8 @@ export function githubProvider(gh: Gh): PrProvider {
       // A fork's head branch is not this repository's branch, whatever its name.
       const rows = own.rows.filter((r) => !r.isCrossRepository)
       if (target.project !== null) {
-        const fork = forkOnce(client, `${host}/${target.project}`)
+        const key = `${host}/${target.project}`
+        const { fork, name } = metaOnce(client, key)
         if (fork.kind === 'unknown') {
           incomplete.push('whether the repository is a fork could not be read')
         } else if (fork.kind === 'fork' && fork.parent === null) {
@@ -123,7 +128,10 @@ export function githubProvider(gh: Gh): PrProvider {
           // A PR from a fork lives in the parent it targets: read the parent's
           // PRs whose head repository is this fork.
           const parent = fork.parent
-          const owner = target.project.split('/')[0]!.toLowerCase()
+          // After the fork moved to another owner, GitHub names the new one.
+          const owners = [target.project, name?.project ?? target.project].map((project) =>
+            project.split('/')[0]!.toLowerCase(),
+          )
           let theirs: Listing | null = null
           let why = 'the listing gave no reason'
           try {
@@ -139,7 +147,9 @@ export function githubProvider(gh: Gh): PrProvider {
             incomplete.push(...capReasons(theirs, branch, parent))
             rows.push(
               ...theirs.rows.filter(
-                (r) => r.isCrossRepository && r.headRepositoryOwner?.toLowerCase() === owner,
+                (r) =>
+                  r.isCrossRepository &&
+                  owners.includes(r.headRepositoryOwner?.toLowerCase() ?? ''),
               ),
             )
           }
@@ -176,17 +186,23 @@ export function githubProvider(gh: Gh): PrProvider {
       }
       if (!Array.isArray(answer.body)) throw new Error('the answer is not a pull request list')
       // A fork shares its parent's commits, and a PR of the parent's own did not
-      // merge in the fork. Another name in a repository that is no fork is its
-      // new one, after a rename.
+      // merge in the fork. After a rename the base has the repository's new name.
       const { project } = target
-      const ours = (row: unknown): boolean =>
-        project === null ||
-        (isRestPr(row) && row.base.repo?.full_name.toLowerCase() === project.toLowerCase()) ||
-        forkOnce(client, `${target.host ?? ''}/${project}`).kind === 'not-fork'
+      const ours = (row: unknown): boolean => {
+        if (project === null) return true
+        const base = isRestPr(row) ? row.base.repo?.full_name.toLowerCase() : undefined
+        if (base === project.toLowerCase()) return true
+        const { fork, name } = metaOnce(client, `${target.host ?? ''}/${project}`)
+        return fork.kind === 'not-fork' || base === name?.project?.toLowerCase()
+      }
       return answer.body.flatMap((row) => {
         const pr = restPr(row)
         return pr === null || !ours(row) ? [] : [pr]
       })
+    },
+    canonicalName(root, target) {
+      if (target.project === null) return null
+      return metaOnce(clientFor(root, target), `${target.host ?? ''}/${target.project}`).name
     },
     whoami(root, target) {
       return signedInUser(clientFor(root, target))
@@ -328,12 +344,33 @@ function capReasons(l: Listing, branch: string | undefined, name: string | null)
 /** Whether a repository is a fork, and of which parent when GitHub names it. */
 type Fork = { kind: 'not-fork' } | { kind: 'unknown' } | { kind: 'fork'; parent: string | null }
 
-/** The client's repository's fork status; `unknown` when it could not be read. */
-function forkOf(client: Gh): Fork {
+/** What one `repos/{owner}/{repo}` call says about a repository. */
+interface RepoMeta {
+  fork: Fork
+  /** Its current host and `owner/name`, following a rename; null when the call failed. */
+  name: ForgeTarget | null
+}
+
+/** The client's repository's fork status and current name; `unknown` and null when it could not be read. */
+function metaOf(client: Gh): RepoMeta {
   const answer = client.api('repos/{owner}/{repo}')
   const body = answer.body
-  if (!answer.ok || typeof body !== 'object' || body === null) return { kind: 'unknown' }
-  const { fork, parent } = body as { fork?: unknown; parent?: { full_name?: unknown } | null }
-  if (fork !== true) return { kind: 'not-fork' }
-  return { kind: 'fork', parent: typeof parent?.full_name === 'string' ? parent.full_name : null }
+  if (!answer.ok || typeof body !== 'object' || body === null) {
+    return { fork: { kind: 'unknown' }, name: null }
+  }
+  const { fork, parent, full_name, html_url } = body as {
+    fork?: unknown
+    parent?: { full_name?: unknown } | null
+    full_name?: unknown
+    html_url?: unknown
+  }
+  const name: ForgeTarget | null =
+    typeof full_name === 'string' && typeof html_url === 'string' && URL.canParse(html_url)
+      ? { host: new URL(html_url).hostname.toLowerCase(), project: full_name }
+      : null
+  if (fork !== true) return { fork: { kind: 'not-fork' }, name }
+  return {
+    fork: { kind: 'fork', parent: typeof parent?.full_name === 'string' ? parent.full_name : null },
+    name,
+  }
 }

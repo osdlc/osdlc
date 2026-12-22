@@ -129,7 +129,7 @@ back, in order. Each step either finishes the run or passes to the next.
    `TOOL_LAUNCH_LAYER` set, so it never hands off a second time.
 7. **`--version` and `--where`.** runMain answers these now, in the copy that
    really runs, and exits 0. `--where` names the layer found at step 4 or 5.
-8. **main runs.** runMain parses the arguments and calls `main`.
+8. **main runs.** runMain calls `main` with the arguments, which `main` parses.
 9. **Exit code.** main's return value, or the exit code for a thrown
    error, becomes the process's exit code. After an `execve` hand-off this is
    the code the shell sees; after a spawn hand-off, the first process exits

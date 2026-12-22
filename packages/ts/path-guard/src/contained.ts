@@ -32,7 +32,8 @@ export async function realPathInside(realRoot: string, path: string): Promise<st
 
 /**
  * An open file that passed the containment checks of {@link openContainedFile}.
- * `handle` is read-only and non-blocking. `stats` came from that handle.
+ * `handle` is read-only and non-blocking. `stats` came from that handle. Its `ino` and `dev` are
+ * numbers, which round above 2^53; the containment checks compare the exact values.
  * The caller must close `handle`.
  */
 export interface ContainedFile {
@@ -78,11 +79,14 @@ export async function openContainedFile(
   const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK)
   try {
     const stats = await handle.stat()
+    // As bigints: a number rounds an inode above 2^53, which NTFS can give, so two files could
+    // compare equal.
+    const opened = await handle.stat({ bigint: true })
     const realPath = await realPathInside(realRoot, path)
     // lstat, not stat: a final component swapped for a symlink after the re-resolve reports the
     // link's inode, so the handle no longer matches.
-    const resolved = realPath === null ? null : await lstat(realPath)
-    if (resolved !== null && resolved.dev === stats.dev && resolved.ino === stats.ino) {
+    const resolved = realPath === null ? null : await lstat(realPath, { bigint: true })
+    if (resolved !== null && resolved.dev === opened.dev && resolved.ino === opened.ino) {
       return { handle, stats }
     }
   } catch (error) {
