@@ -76,7 +76,7 @@ import {
   type Vars,
 } from './vars.ts'
 
-/** The protest on a prune whose program is not on PATH; `--allow no-prune-tool` removes the folder instead (D12). */
+/** The protest on a prune whose program is not on PATH; `--allow no-prune-tool` removes the folder instead. */
 export const NO_PRUNE_TOOL = 'no-prune-tool'
 
 /** The refusal while an `inUse` process runs or lock exists. */

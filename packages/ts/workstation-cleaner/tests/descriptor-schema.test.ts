@@ -441,7 +441,7 @@ describe('a bad descriptor names the field path', () => {
       hfWith(
         '{ path: hub, costDescription: rebuild, command: [uv, cache, prune], removes: unused }',
       ),
-      'line 5: candidates.0.command: must name the checked folder, as a {path} argument or in env (D13)',
+      'line 5: candidates.0.command: must name the checked folder, as a {path} argument or in env',
     ],
     [
       'a command argument that climbs above the folder',
@@ -849,7 +849,7 @@ describe('a bad descriptor names the field path', () => {
     ).toEqual([
       'line 5: candidates.0.idleHours: Invalid input: expected number, received string',
       'line 5: candidates.0.removes: required with command: unused or all',
-      'line 5: candidates.0.command: must name the checked folder, as a {path} argument or in env (D13)',
+      'line 5: candidates.0.command: must name the checked folder, as a {path} argument or in env',
     ])
     expect(
       issues(HUGGING_FACE.replace('{ all: ~/.cache/huggingface/hub }', '{ all: ~/a, linux: 1 }')),

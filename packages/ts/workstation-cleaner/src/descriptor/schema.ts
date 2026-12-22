@@ -384,7 +384,7 @@ function candidateIssues(c: Record<string, unknown>): Issue[] {
       !Array.isArray(c['command']) ||
       c['command'].some(hasPath) ||
       (isObject(c['env']) && Object.values(c['env']).some(hasPath))
-    if (!named) at('command', 'must name the checked folder, as a {path} argument or in env (D13)')
+    if (!named) at('command', 'must name the checked folder, as a {path} argument or in env')
     // A `..` would point the command at a folder above the checked one.
     const climbs = (v: unknown) => typeof v === 'string' && ARG_CLIMBS.test(v)
     if (Array.isArray(c['command']) && c['command'].some(climbs)) {

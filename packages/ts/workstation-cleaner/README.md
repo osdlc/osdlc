@@ -35,12 +35,11 @@ its sweep supplies worktrees and branches, and its `removeCandidate` deletes
 them, under repo-cleaner's safety model.
 
 This release is the library, the `git`, `cargo`, `node`, `vscode`, `cursor`, `orca`, `docker`, `ollama`, `agent-history`, `jetbrains` and `toolchains` plugins, and the `workstation-cleaner` command.
-It runs only when a person runs it: there is no scheduled or unattended run
-([B-0001](docs/planning/backlog/B-0001-unattended-cleaning.md)).
+It runs only when a person runs it: there is no scheduled or unattended run.
 
-[docs/guide/how-it-works.md](docs/guide/how-it-works.md) says how the package is built.
+[How it works](https://github.com/osdlc/osdlc/blob/main/packages/ts/workstation-cleaner/docs/guide/how-it-works.md) says how the package is built.
 The design it is heading to, descriptors and loadable plugins included, is the
-[system description](../../../docs/architecture/host-cleaner-system.md).
+[system description](https://github.com/osdlc/osdlc/blob/main/docs/architecture/host-cleaner-system.md).
 
 ## Install
 
@@ -246,7 +245,7 @@ written the same way, from `@osdlc/workstation-cleaner/plugin`, which holds
 `definePlugin`, `PLUGIN_API`, the contract's types, the kit, `CommandFailed`
 and `z` (the zod the core validates settings with), and nothing of the run; the
 main entry exports all of it too. [Writing a
-plugin](./docs/guide/writing-a-plugin.md) is the guide: writing, testing and
+plugin](https://github.com/osdlc/osdlc/blob/main/packages/ts/workstation-cleaner/docs/guide/writing-a-plugin.md) is the guide: writing, testing and
 publishing one.
 
 ```ts
@@ -368,7 +367,7 @@ before the git worktree that holds it, and a `target/` that does not run
 (refused, spared, held, or carrying a protest not allowed) keeps the worktree
 too. The worktree is then `blocked`, and its reason names each candidate
 inside it that does not run and what would let it run. Its wording, and where
-it shows, are under [nesting](docs/guide/how-it-works.md#nesting) in
+it shows, are under [nesting](https://github.com/osdlc/osdlc/blob/main/packages/ts/workstation-cleaner/docs/guide/how-it-works.md#nesting) in
 how-it-works.
 
 `inspect` asks the plugins where they stand without proposing anything: it
@@ -1336,7 +1335,7 @@ before passing the page on. It makes the page about three times the size of
 the JSON.
 
 `serve` is a prototype web view on 127.0.0.1, signed in by a link that works
-once, as wayfinder's is. It shows each plugin (`plugins` and `config`), runs the
+once. It shows each plugin (`plugins` and `config`), runs the
 survey `status` and `plan` run on a button and shows it as `report` does, with
 filters by plugin, cost and default action, and lists the receipts and the run
 log in the state folder. While the survey runs, the page shows each plugin's

@@ -76,7 +76,7 @@ export const OUTSIDE_ROOTS = 'outside-roots'
 /** The protest on a candidate whose `costDescription` is `lost`. */
 export const DISCARD_USER_DATA = 'discard-user-data'
 
-/** The protest on a candidate whose idle time could not be measured in the time budget (D11). */
+/** The protest on a candidate whose idle time could not be measured in the time budget. */
 export const UNMEASURED = 'unmeasured'
 
 export { errorText } from './helpers.ts'
@@ -696,7 +696,7 @@ export interface Inspection {
  * gone worktrees) is not listed. It proposes and deletes nothing, so it is
  * quick where `discover` walks every checkout; git is asked once per target
  * only when a plugin gives a root to check; plugins are asked one after
- * another (D2), so each hook that hangs adds its time limit. A plugin `skip`
+ * another, so each hook that hangs adds its time limit. A plugin `skip`
  * picks is listed as `skipped`, after the check for a second plugin of its
  * name, and none of its hooks run.
  */

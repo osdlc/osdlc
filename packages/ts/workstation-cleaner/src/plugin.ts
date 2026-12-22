@@ -1,7 +1,8 @@
 /**
  * `@osdlc/workstation-cleaner/plugin`: what a code plugin is written with, and
  * nothing of the run. `z` is re-exported so a plugin's settings schema uses
- * the same zod as the core. See `docs/guide/writing-a-plugin.md`.
+ * the same zod as the core. The guide is
+ * https://github.com/osdlc/osdlc/blob/main/packages/ts/workstation-cleaner/docs/guide/writing-a-plugin.md.
  */
 
 export { z } from 'zod'

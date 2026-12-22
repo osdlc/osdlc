@@ -1,5 +1,5 @@
 /**
- * The plugin kit (D4): the safety helpers the shipped plugins use, so a code
+ * The plugin kit: the safety helpers the shipped plugins use, so a code
  * plugin measures idle time, asks what is running, runs a program and
  * removes a folder the same way instead of writing its own. The core builds
  * one kit per plugin, bound to its name, and hands it to `create`. Each run,

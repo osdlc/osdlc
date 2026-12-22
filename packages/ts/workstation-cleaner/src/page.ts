@@ -3,8 +3,7 @@
  * page script put inline, so the browser makes no request beyond the API.
  * The installed package reads the script the build bundled into
  * `dist/web/main.js`; a checkout running the source bundles `web/main.ts`
- * per request, so an edit is a reload, not a restart. As wayfinder's
- * `page.ts`.
+ * per request, so an edit is a reload, not a restart.
  */
 
 import { existsSync } from 'node:fs'

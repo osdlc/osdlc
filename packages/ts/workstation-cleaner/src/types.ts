@@ -1,6 +1,6 @@
 /**
  * The plugin contract: what a plugin proposes, what it objects to, and the
- * phases the core calls it in (D-H3QW). Phases run in this order: scope,
+ * phases the core calls it in. Phases run in this order: scope,
  * discover, object, decide, re-check, prepare, delete, deleted.
  */
 
