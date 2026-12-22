@@ -1,0 +1,95 @@
+{
+  "name": "@osdlc/system-model-views-vue",
+  "version": "0.1.0",
+  "description": "Vue 3 components for the system-model views: a graph, an entity detail panel, an overview page and a module treemap, plus a custom element and a treemap SVG renderer.",
+  "license": "MIT OR Apache-2.0",
+  "author": "sksizer",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/osdlc/osdlc.git",
+    "directory": "packages/ts/system-model-views-vue"
+  },
+  "homepage": "https://github.com/osdlc/osdlc/tree/main/packages/ts/system-model-views-vue#readme",
+  "bugs": "https://github.com/osdlc/osdlc/issues",
+  "keywords": [
+    "vue",
+    "vue3",
+    "system-model",
+    "architecture",
+    "treemap",
+    "graph",
+    "custom-element"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "sideEffects": [
+    "**/*.css",
+    "./dist/element/system-model-graph.js"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./render/treemap-svg": {
+      "types": "./dist/render/treemap-svg.d.ts",
+      "default": "./dist/render/treemap-svg.js"
+    },
+    "./element": {
+      "types": "./dist/element/system-model-graph.d.ts",
+      "default": "./dist/element/system-model-graph.js"
+    },
+    "./element.css": "./dist/element/system-model-graph.css",
+    "./style.css": "./dist/style.css"
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "SECURITY.md",
+    "CONTRIBUTING.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "vite build --config vitest.config.ts && vite build --config vitest.config.ts --mode element && vue-tsc -p tsconfig.build.json --emitDeclarationOnly && node scripts/declarations.mjs",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "test": "vitest run",
+    "smoke": "node tests/smoke.mjs",
+    "coverage": "vitest run --coverage",
+    "prepublishOnly": "npm run clean && npm run build",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "oxlint .",
+    "typecheck": "vue-tsc --noEmit && vue-tsc -p tsconfig.build.json --noEmit"
+  },
+  "dependencies": {
+    "@osdlc/graph-canvas-vue": "workspace:^",
+    "@osdlc/system-model-views": "workspace:^"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@osdlc/prettier-config": "workspace:^",
+    "@osdlc/system-model-contract": "workspace:^",
+    "@osdlc/tsconfig": "workspace:^",
+    "@types/node": "catalog:",
+    "@vitejs/plugin-vue": "^6.0.10",
+    "@vitest/coverage-v8": "catalog:",
+    "@vue/test-utils": "^2.6.0",
+    "jsdom": "^26.1.0",
+    "oxlint": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "vite": "^8.3.7",
+    "vitest": "catalog:",
+    "vue": "^3.5.25",
+    "vue-tsc": "^3.3.14"
+  }
+}

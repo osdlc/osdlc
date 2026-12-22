@@ -1,7 +1,8 @@
 /** The flat plan and receipt: one list of candidates, one step per candidate. */
 
-import { readFileSync } from 'node:fs'
-import { writeJsonAtomic } from '@osdlc/repo-cleaner'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { atomicWrite } from '@osdlc/etag-write'
 import { z } from 'zod'
 
 import { ExplanationSchema } from './explain.ts'
@@ -270,19 +271,41 @@ export function readPlan(path: string): Plan {
 }
 
 /**
- * Write `plan` to `path` as JSON, atomically: a reader never sees half a file.
+ * The mode of a folder made for plans, receipts or the run log: only you may list or read it.
+ *
+ * @experimental
+ */
+export const STATE_DIR_MODE = 0o700
+
+/**
+ * The mode of a plan, a receipt and the run log, which list paths in your home: only you may read them.
+ *
+ * @experimental
+ */
+export const STATE_FILE_MODE = 0o600
+
+/** `data` as JSON at `path`, atomically, readable only by you; a missing folder above it is made {@link STATE_DIR_MODE}. */
+function writeJsonPrivate(path: string, data: unknown): void {
+  mkdirSync(dirname(path), { recursive: true, mode: STATE_DIR_MODE })
+  atomicWrite(path, `${JSON.stringify(data, null, 2)}\n`, { mode: STATE_FILE_MODE })
+}
+
+/**
+ * Write `plan` to `path` as JSON, atomically: a reader never sees half a file. The file is
+ * mode {@link STATE_FILE_MODE}.
  *
  * @experimental
  */
 export function writePlan(path: string, plan: Plan): void {
-  writeJsonAtomic(path, plan)
+  writeJsonPrivate(path, plan)
 }
 
 /**
- * Write `receipt` to `path` as JSON, atomically, as {@link clean} does after every step.
+ * Write `receipt` to `path` as JSON, atomically, as {@link clean} does after every step. The
+ * file is mode {@link STATE_FILE_MODE}.
  *
  * @experimental
  */
 export function writeReceipt(path: string, receipt: Receipt): void {
-  writeJsonAtomic(path, receipt)
+  writeJsonPrivate(path, receipt)
 }

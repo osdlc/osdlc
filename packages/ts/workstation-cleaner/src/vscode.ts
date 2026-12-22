@@ -38,6 +38,7 @@ import { z } from 'zod'
 import { CORE_LEGEND, ExplainedError, type Legend, legendEntry, SWEEP_AGAIN } from './explain.ts'
 import {
   DISCOVER_LIMIT_MS,
+  envFolderFits,
   isGitWorktree,
   isObject,
   isUnder,
@@ -445,7 +446,7 @@ const VOLUME =
 
 /** Options for {@link vscodePlugin} and {@link cursorPlugin}, over the kit's. */
 export interface VscodeOptions extends KitOptions {
-  /** The editor's `User` folder. Default: under `HOME`, by platform. */
+  /** The editor's `User` folder. Default: under the run's home, by platform. */
   userDir?: string | undefined
   /** Default: this process's. */
   platform?: NodeJS.Platform | undefined
@@ -467,16 +468,24 @@ const homeOf = (env: Env): string | undefined => {
  * `editor`'s `User` folder on `platform`, found as VS Code and its forks find
  * it: under `VSCODE_APPDATA` when set, else `~/Library/Application Support` on
  * macOS and `XDG_CONFIG_HOME` or `~/.config` on Linux; undefined where the
- * plugin does not know it, and when that is not an absolute path.
+ * plugin does not know it, and when that is not an absolute path. With `fits`,
+ * a folder `VSCODE_APPDATA` or `XDG_CONFIG_HOME` names counts only when it passes.
  */
-function userDirOf(editor: Editor, env: Env, platform: NodeJS.Platform): string | undefined {
+function userDirOf(
+  editor: Editor,
+  env: Env,
+  platform: NodeJS.Platform,
+  fits: (folder: string) => boolean = () => true,
+): string | undefined {
   // An empty HOME is kept, so that it names no folder (below); see homeOf for the agents' folders.
   const home = env.HOME ?? homedir()
+  const set = (v: string | undefined): string | undefined =>
+    v !== undefined && v !== '' && fits(v) ? v : undefined
   let appData: string
   if (platform === 'darwin') appData = join(home, 'Library', 'Application Support')
-  else if (platform === 'linux') appData = env.XDG_CONFIG_HOME || join(home, '.config')
+  else if (platform === 'linux') appData = set(env.XDG_CONFIG_HOME) ?? join(home, '.config')
   else return undefined
-  const dir = join(env.VSCODE_APPDATA || appData, editor.appDir, 'User')
+  const dir = join(set(env.VSCODE_APPDATA) ?? appData, editor.appDir, 'User')
   // An empty or relative HOME names no folder of this machine's.
   return isAbsolute(dir) ? dir : undefined
 }
@@ -771,7 +780,17 @@ async function startedAt(
 }
 
 /** Whether the editor runs, or may, and while it does, what it may have open. */
+/** Where the editor keeps its state for a run's home; each undefined where the plugin does not know it. */
+interface Place {
+  /** `workspaceStorage`, the storage folders' parent. */
+  root: string | undefined
+  /** `globalStorage/storage.json`, the window state. */
+  stateFile: string | undefined
+}
+
 interface Windows {
+  /** Where the editor's state was read. */
+  place: Place
   running: boolean
   /** The time storage written at or after counts as used: the editor's start, less {@link START_SLACK_MS}; undefined when that is not known. */
   since: number | undefined
@@ -792,11 +811,23 @@ const processesOf = (editor: Editor, processes: Running['processes']): Running['
 function build(editor: Editor, kit: Kit, opts: VscodeOptions): Plugin {
   const env = opts.env ?? process.env
   const platform = opts.platform ?? process.platform
-  const userDir = opts.userDir ?? userDirOf(editor, env, platform)
-  const under = (...parts: string[]): string | undefined =>
-    userDir === undefined ? undefined : join(userDir, ...parts)
-  const root = under('workspaceStorage')
-  const stateFile = under('globalStorage', 'storage.json')
+  /**
+   * The editor's folders for the run's home: `ctx.home`, else `HOME`. A throwaway
+   * HOME inherits the real home's `VSCODE_APPDATA` and `XDG_CONFIG_HOME`, so a
+   * folder they name outside it counts only for the account's own home.
+   */
+  const placeOf = (ctx: Pick<Ctx, 'home' | 'accountHome'>): Place => {
+    const runHome = ctx.home ?? env.HOME
+    const at = runHome ?? homedir()
+    const fits = (folder: string): boolean =>
+      isAbsolute(at) && envFolderFits(folder, at, ctx.accountHome)
+    const userDir =
+      opts.userDir ??
+      userDirOf(editor, runHome === undefined ? env : { ...env, HOME: runHome }, platform, fits)
+    const under = (...parts: string[]): string | undefined =>
+      userDir === undefined ? undefined : join(userDir, ...parts)
+    return { root: under('workspaceStorage'), stateFile: under('globalStorage', 'storage.json') }
+  }
   const home = homeOf(env)
   const marker =
     editor.detectedBy === undefined || home === undefined
@@ -808,12 +839,14 @@ function build(editor: Editor, kit: Kit, opts: VscodeOptions): Plugin {
    * With a `userDir` given, its window state can still tell, so it is read, and
    * a worktree it does not refuse is noted as not fully checked.
    */
-  const placeOnly = userDir === undefined && platform === 'win32'
-  /** `root` when it exists. */
-  const storage = (): string | undefined =>
-    root !== undefined && lstatSync(root, { throwIfNoEntry: false }) !== undefined
+  const placeOnly = opts.userDir === undefined && platform === 'win32'
+  /** The run's `workspaceStorage` when it exists. */
+  const storage = (ctx: Pick<Ctx, 'home' | 'accountHome'>): string | undefined => {
+    const { root } = placeOf(ctx)
+    return root !== undefined && lstatSync(root, { throwIfNoEntry: false }) !== undefined
       ? root
       : undefined
+  }
 
   /** The last discovery's entries by candidate id, kept for `object`. */
   let entries = new Map<string, Entry>()
@@ -841,22 +874,27 @@ function build(editor: Editor, kit: Kit, opts: VscodeOptions): Plugin {
     )
 
   /** Whether the editor runs, or may, and while it does, what it may have open; `used` is read when `worktrees` are asked about. */
-  const look = async (ctx: Pick<Ctx, 'signal'>, worktrees: boolean): Promise<Windows> => {
+  const look = async (
+    ctx: Pick<Ctx, 'signal' | 'home' | 'accountHome'>,
+    worktrees: boolean,
+  ): Promise<Windows> => {
     const none: Named = { paths: [], problems: [] }
+    const place = placeOf(ctx)
     // What the editor wrote outlives a quit, so it counts only while the editor runs, or may.
     const anywhere = kit.running({ in: '/' }, ctx)
     const pids = processesOf(editor, anywhere.processes).map((p) => p.pid)
     const running = pids.length > 0 || anywhere.unknown !== undefined
-    if (!running) return { running, since: undefined, open: none, used: none }
+    if (!running) return { place, running, since: undefined, open: none, used: none }
     // The window state can miss windows opened since the editor started, as the editor does not
     // write it for each; the storage written since then names those.
     const started = await startedAt(kit, pids, ctx)
     const since = started === undefined ? undefined : started - START_SLACK_MS
-    const top = worktrees ? storage() : undefined
+    const top = worktrees ? storage(ctx) : undefined
     return {
+      place,
       running,
       since,
-      open: stateFile === undefined ? none : openWindows(stateFile),
+      open: place.stateFile === undefined ? none : openWindows(place.stateFile),
       used: top === undefined ? none : usedSince(top, since),
     }
   }
@@ -864,8 +902,8 @@ function build(editor: Editor, kit: Kit, opts: VscodeOptions): Plugin {
   /** The reason the editor may have something open by its storage, while it is as `w` says. */
   const usedReason = (w: Windows): string =>
     w.since === undefined
-      ? `${editor.product} runs, or may; when it started is not known, and its storage names this (${root})`
-      : `${editor.product}'s storage for this was written since ${editor.product} started (${root})`
+      ? `${editor.product} runs, or may; when it started is not known, and its storage names this (${w.place.root})`
+      : `${editor.product}'s storage for this was written since ${editor.product} started (${w.place.root})`
 
   /** The refusal of `c` when what the editor has open could not be read because of `problems`. */
   const unreadable = (c: Candidate, problems: readonly string[]): Objection[] =>
@@ -930,7 +968,7 @@ function build(editor: Editor, kit: Kit, opts: VscodeOptions): Plugin {
       return [
         inUse(
           c,
-          `a ${editor.product} window has it open (${stateFile})`,
+          `a ${editor.product} window has it open (${w.place.stateFile})`,
           `Close the ${P} window that has it open`,
         ),
       ]
@@ -963,13 +1001,13 @@ function build(editor: Editor, kit: Kit, opts: VscodeOptions): Plugin {
     legend,
     limits: { discover: DISCOVER_LIMIT_MS },
     // Detected even where its storage is not, as on a host with only the CLI, whose agent runs under another name.
-    detect: () => storage() !== undefined || (marker !== undefined && isDir(realOr(marker))),
-    roots: () => {
-      const dir = storage()
+    detect: (ctx) => storage(ctx) !== undefined || (marker !== undefined && isDir(realOr(marker))),
+    roots: (ctx) => {
+      const dir = storage(ctx)
       return dir === undefined ? [] : [dir]
     },
     async discover(ctx) {
-      const top = storage()
+      const top = storage(ctx)
       if (top === undefined) return []
       const found = new Map<string, Entry>()
       const out: Candidate[] = []
@@ -1050,6 +1088,7 @@ function build(editor: Editor, kit: Kit, opts: VscodeOptions): Plugin {
       const fail = (key: string, text: string): ExplainedError =>
         new ExplainedError(text, told(legend, key, text))
       if (c.path === undefined) throw fail('fail:not-storage', `${c.id} is not a storage folder`)
+      const { root } = placeOf(ctx)
       if (root === undefined || dirname(c.path) !== root) {
         throw fail('fail:not-storage', `${c.path} is not in ${editor.product}'s workspaceStorage`)
       }

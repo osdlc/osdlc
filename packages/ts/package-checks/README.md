@@ -57,6 +57,7 @@ Run each command at the repository root.
 pnpm run build                              # ts packs dist/, so build first
 package-checks ts                           # every package
 package-checks ts packages/ts/a packages/ts/b
+package-checks layer-smoke packages/ts/a-layer
 package-checks rust
 package-checks semver packages/rust/Cargo.toml HEAD^1
 EVENT=pull_request package-checks affected HEAD^1 HEAD
@@ -66,6 +67,11 @@ package-checks stage --dry-run packages/ts/new-lib
 - `ts` checks the packages named, or all of them. It packs every package
   first, so a package's workspace dependencies install from local tarballs in
   the clean consumer, not from npm.
+- `layer-smoke` packs a Nuxt layer, installs the tarball in a scratch Nuxt app
+  that `extends` it, and runs `nuxt build`. A layer's `smoke` script is this
+  command. A package in `nuxtLayers` is checked against the layer shape: source
+  ships, `nuxt`, `vue` and `@nuxt/ui` are peers, `files` is an allow-list that
+  lists `nuxt.config.ts`, and the tarball has no tests or stories.
 - `semver` runs `cargo semver-checks` on each crate that is on crates.io and
   changed since the base revision, and fails naming the version to set. It
   writes a table to `$GITHUB_STEP_SUMMARY` when that is set.
@@ -102,6 +108,7 @@ optional; the defaults are osdlc's rules (`OSDLC`).
 | `baseEngine`     | `>=22`                               | The widest `engines.node` a package may declare                       |
 | `tsDir`          | `packages/ts`                        | The TypeScript packages' folder                                       |
 | `configPackages` | `[]`                                 | Packages that ship config and no code, by folder name                 |
+| `nuxtLayers`     | `[]`                                 | Packages that are Nuxt layers, by folder name                         |
 | `catalog`        | `true`                               | A dependency the pnpm catalog pins must be written `catalog:`         |
 | `rootLintConfig` | `.oxlintrc.json`                     | The root lint config; a package may not keep its own. `null`: no rule |
 | `rustWorkspace`  | `packages/rust`                      | The Cargo workspace folder                                            |

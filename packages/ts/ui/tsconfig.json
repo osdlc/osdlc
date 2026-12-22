@@ -1,0 +1,7 @@
+{
+  // Typechecks the headless entry and the pure modules with plain tsc, with no
+  // Nuxt types, the way a Node consumer reads them. The layer's own typecheck,
+  // which has Nuxt's auto-imports, uses tsconfig.nuxt.json.
+  "extends": "@osdlc/tsconfig/vue",
+  "exclude": ["node_modules", "dist", ".data", ".nuxt", ".output"]
+}

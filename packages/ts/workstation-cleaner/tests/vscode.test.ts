@@ -365,6 +365,38 @@ describe('discover', () => {
     expect(windows.plugins).toEqual([])
   })
 
+  test.each([
+    ['linux', 'XDG_CONFIG_HOME', (h: string) => join(h, '.config')],
+    ['darwin', 'VSCODE_APPDATA', (h: string) => join(h, 'Library', 'Application Support')],
+  ] as const)(
+    "on %s, under a throwaway HOME, a %s outside it is not read; the account's own home reads it",
+    async (platform, name, appData) => {
+      const h = home()
+      // The real home's folder, which a throwaway HOME inherits.
+      const real = tempHome('workstation-cleaner-vscode-real-')
+      cleanups.push(real.cleanup)
+      const theirs = join(appData(real.home), 'Code', 'User', 'workspaceStorage')
+      mkdirSync(theirs, { recursive: true })
+      const dead = store(theirs, 'a', folder(join(h.projects, 'dead')))
+      const ours = join(appData(h.home), 'Code', 'User', 'workspaceStorage')
+      mkdirSync(ours, { recursive: true })
+      const mine = store(ours, 'b', folder(join(h.projects, 'gone')))
+      const plugin = vscodePlugin(
+        h.options({ platform, env: { ...h.options().env, [name]: appData(real.home) } }),
+      )
+      const away = await survey([plugin], { ...ctxOf(h.home), accountHome: real.home })
+      expect(away.roots).toEqual({ vscode: [ours] })
+      expect(away.candidates.map((c) => c.path)).toEqual([mine])
+      // Nor is a folder there deleted, as a plan made for the real home would name it.
+      const ctx = fakeContext({ cwd: h.home, accountHome: real.home })
+      await expect(
+        (async () => plugin.delete!({ ...away.candidates[0]!, path: dead } as Candidate, ctx))(),
+      ).rejects.toThrow(`${dead} is not in VS Code's workspaceStorage`)
+      const own = await survey([plugin], { ...ctxOf(h.home), accountHome: h.home })
+      expect(own.candidates.map((c) => c.path)).toEqual([dead])
+    },
+  )
+
   test('it finds the User folder as VS Code does: VSCODE_APPDATA, then XDG_CONFIG_HOME on Linux', () => {
     const user = (s: string) => join(s, 'Code', 'User')
     expect(vscodeUserDir({ HOME: '/h' }, 'linux')).toBe(user('/h/.config'))

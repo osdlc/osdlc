@@ -283,6 +283,7 @@ The experimental exports of `@osdlc/terminal-vue/core`:
 - `DEFAULT_SETTINGS`
 - `createSettingsStore`
 - `normalizeSettings`
+- `SETTINGS_STORAGE_KEY`
 - `DetachedClose`
 - `LinkActivation`
 - `SettingsStore`
@@ -293,6 +294,7 @@ The experimental exports of `@osdlc/terminal-vue/module`:
 - `TERMINAL_FOCUS_KEY`
 - `TERMINAL_MODULE_ID`
 - `TERMINAL_PANEL_ID`
+- `TERMINAL_SETTINGS_TOPIC`
 - `createTerminalModule`
 - `HostCommand`
 - `OpenInTerminalTarget`
@@ -306,6 +308,7 @@ The experimental exports of `@osdlc/terminal-vue/module`:
 - `createTerminalController`
 - `LAYOUT_STORAGE_PREFIX`
 - `TerminalController`
+- `setTerminalRuntime`
 - `useTerminalRuntime`
 - `framePolicy`
 - `layoutFromParams`

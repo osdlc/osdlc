@@ -119,9 +119,9 @@ the standard.
   `agent-call`, `agent-install`, `agent-observe`, `agent-router`,
   `agent-seat`, `config-layers`, `corpus-schema`, `detect-harness`,
   `etag-write`, `file-lock`, `frontmatter-lossless`, `gfm-table`,
-  `harness-knowledge`, `intersect`, `markdown-contract`, `markdown-link`,
-  `markdown-tags`, `path-guard`, `ref-lease`, `typed-git` and `yaml-splice`
-  are there.
+  `harness-knowledge`, `intersect`, `markdown-contract`, `markdown-corpus`,
+  `markdown-link`, `markdown-tags`, `path-guard`, `ref-lease`, `typed-git` and
+  `yaml-splice` are there.
 - **Each language's idiom.** An implementation does not copy the other's names or
   signatures when that breaks its own language's habits. Rust uses
   snake_case, `Result`, traits and the standard library's words. TypeScript
@@ -307,6 +307,11 @@ Developed here, in this repository:
   relative markdown link parsing with spans, and the code lexer that keeps
   links in code out; the TypeScript implementation of the parsing half of the
   `markdown-link` crate)
+- `packages/ts/markdown-corpus` (`@osdlc/markdown-corpus`, not on npm yet: a
+  one-time scan of a folder of markdown notes into each note's frontmatter,
+  tags, links, embeds and backlinks, or the same index built from note data;
+  the TypeScript side of the `markdown-corpus` crate, with known differences in
+  the walk, link resolution and symbolic links; every export is experimental)
 - `packages/ts/markdown-render` (`@osdlc/markdown-render` on npm, markdown to
   HTML on unified and remark for CommonMark, GFM and the Obsidian extensions,
   with injected link resolution and sanitized output; framework-free)
@@ -339,6 +344,21 @@ Developed here, in this repository:
 - `packages/ts/spec-query` (`@osdlc/spec-query` on npm, minimal diffs against a
   defaults object and a readable query string over them, so view state can
   live in a URL)
+- `packages/ts/pack-schema` (`@osdlc/pack-schema`, not on npm yet: reads packs,
+  versioned bundles of YAML files that declare kinds, records, enums and
+  relations, and emits TypeScript types, JSON Schema, zod schemas and
+  corpus-schema profiles; a library and a `pack-schema` command)
+- `packages/ts/pack-system` (`@osdlc/pack-system`, not on npm yet: the system
+  pack for pack-schema, the kinds and relations of a system model, with
+  TypeScript types, JSON Schema and a validator)
+- `packages/ts/system-model-contract` (`@osdlc/system-model-contract`, not on npm yet: the
+  contract of a system model, the kind and relation registry, the instance format and the
+  query, producer, resolver and store ports; the wire graph is `system-model`)
+- `packages/ts/system-model-views` (`@osdlc/system-model-views`, not on npm yet: view models
+  over the system-model query port, a client and a handler for a static read API; no UI
+  framework)
+- `packages/ts/system-model-views-vue` (`@osdlc/system-model-views-vue`, not on npm yet: Vue 3
+  components that draw those view models, a treemap SVG renderer and a custom element)
 - `packages/ts/panes-vue` (`@osdlc/panes-vue` on npm, a Vue 3 pane-layout primitive:
   resizable, collapsible and hideable regions in a row or column, themed
   through `--pane-*` variables)
@@ -346,6 +366,13 @@ Developed here, in this repository:
   tree that opens one level at a time over a paged node source, with branch
   caching, a multi-root scope that survives a failing item, reveal and a
   keyboard-navigable pane; themed through `--ds-*` variables)
+- `packages/ts/frontmatter-edit` (`@osdlc/frontmatter-edit`, not on npm yet: set or
+  remove top-level keys in a Markdown note's YAML frontmatter and rewrite only
+  those keys' lines, so a one-field change is a one-line diff)
+- `packages/ts/ui` (`@osdlc/ui`, not on npm yet: a Nuxt layer of Vue components
+  built on Nuxt UI that take colour, spacing and type from `--ds-*` design
+  tokens, with a neutral default theme, opt-in presets and a data grid and a
+  schema form; it ships as source, in the Nuxt layer shape)
 - `packages/ts/terminal-vue` (`@osdlc/terminal-vue`, not on npm yet: a Vue 3
   front end for a PTY terminal session host, with the binary frame codec,
   Tauri and WebSocket transports, an ack-paced client and an xterm 6 view,
@@ -444,7 +471,12 @@ requests here.
 1. In the pull request that makes a change users can see, add a changeset:
    run `pnpm changeset` at the repository root, pick the libraries and the
    bump, and write the summary. It lands in `.changeset/` and becomes the
-   CHANGELOG entry. Start a breaking change's summary with `**Breaking:**`.
+   CHANGELOG entry. Start the summary with the
+   [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) group it belongs
+   to: `Added:`, `Changed:`, `Deprecated:`, `Removed:`, `Fixed:` or
+   `Security:`. A summary without one goes under Changed. Start a breaking
+   change's summary with `**Breaking:**`, before or after the group:
+   `**Breaking:** Removed: the --old flag.`
    Do not edit `version` or `CHANGELOG.md` by hand, except when an implementation
    skips versions to catch up (see [Library families](#library-families)).
 2. When the pull request merges, `packages-publish.yml` opens or updates one
@@ -457,13 +489,28 @@ requests here.
    that packages use for each other, and the Version Packages pull request's
    `pnpm install --frozen-lockfile` fails if `pnpm-lock.yaml` still holds the
    old ranges.
+   `scripts/changeset-version.ts` runs `changeset version` for the script and
+   then rewrites each new CHANGELOG entry in Keep a Changelog form: the
+   heading `## [1.2.0] - 2026-12-21`, with the date the pull request was last
+   updated (UTC), the items under their groups, the "Updated dependencies"
+   lines as one item, and the entry under an `## [Unreleased]` heading. It
+   changes only the new entries; older ones stay as they are.
 3. The osdlc-release GitHub App opens the Version Packages pull request, so
    its checks start on their own. Merge it when `test` and `verify` pass.
 4. On that merge, `packages-publish.yml` runs the full `verify` matrix and
-   the package checks again, then publishes every bumped library. A version
-   already on npm is skipped, so re-running a failed run is safe. If
-   `publish` fails on the npm side, fix the trusted publisher setting on
+   the package checks again, then publishes every library whose version is
+   not on npm yet. It does this on every push to main, also while new
+   changesets are pending, and it updates the Version Packages pull request
+   only after the publish has succeeded. So a version set on main always
+   reaches npm before a later Version Packages pull request can replace it.
+   A version already on npm is skipped, so re-running a failed run is safe.
+   If `publish` fails on the npm side, fix the trusted publisher setting on
    npmjs.com and re-run the failed jobs.
+5. Each published version gets the tag `<name>@<version>` and a GitHub
+   release with its CHANGELOG entry. The tag goes on the commit on main that
+   set the version, normally the Version Packages merge. If the library's
+   folder changed after that commit, before the publish ran, the tag goes on
+   the commit that was published instead, and the run warns.
 
 ### Withdrawing a release
 

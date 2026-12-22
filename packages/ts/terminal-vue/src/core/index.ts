@@ -50,6 +50,7 @@ export {
   DEFAULT_SETTINGS,
   createSettingsStore,
   normalizeSettings,
+  SETTINGS_STORAGE_KEY,
   type DetachedClose,
   type LinkActivation,
   type SettingsStore,

@@ -1,0 +1,15 @@
+type: standard
+schema_version: '2'
+id: S-0003
+state: open/active
+title: Extension points are general and checkable
+created: 2026-01-05
+last_reviewed: 2026-02-02
+related:
+  - '[[S-0002-sample-standard]]'
+  - '[[D-0007-sample-decision]]'
+  - '[[D-ABCD-sample-runner]]'
+need_human_review: true
+applies_to:
+  paths:
+    - src/**

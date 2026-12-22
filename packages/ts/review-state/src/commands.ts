@@ -4,6 +4,7 @@
  * the CLI prints. Argument parsing and file reading live in `cli.ts`.
  */
 import { Exit } from './exit.ts'
+import { isRecord } from './schema.ts'
 import {
   archiveRef,
   casDelete,
@@ -21,8 +22,6 @@ import {
   type Store,
 } from './store.ts'
 
-const isObj = (x: unknown): x is Record<string, unknown> =>
-  x !== null && typeof x === 'object' && !Array.isArray(x)
 const optStr = (x: unknown): boolean => x === undefined || x === null || typeof x === 'string'
 
 /** One finding as `record` takes it: ids and status are assigned here, never given. */
@@ -80,7 +79,7 @@ export function claim(
 export function checkRecordInput(input: unknown): RecordInput[] {
   if (!Array.isArray(input)) throw new Exit(1, 'findings file must be a JSON array')
   input.forEach((f: unknown, i) => {
-    const o = isObj(f) ? f : null
+    const o = isRecord(f) ? f : null
     const line = o?.['line']
     const lineOk = line === undefined || line === null || Number.isInteger(line)
     if (!o || !optStr(o['path']) || !optStr(o['title']) || !optStr(o['comment']) || !lineOk) {
@@ -149,12 +148,12 @@ export function release(s: Store, pr: string, args: { owner: string }): { releas
 
 /** Check the shape `rebuild --from` takes; throws exit 1 naming the first bad entry. */
 export function checkRebuildSource(src: unknown): RebuildSource {
-  if (!isObj(src) || (src['findings'] !== undefined && !Array.isArray(src['findings']))) {
+  if (!isRecord(src) || (src['findings'] !== undefined && !Array.isArray(src['findings']))) {
     throw new Exit(1, 'rebuild file must be an object with a findings array')
   }
   const input = (src['findings'] ?? []) as unknown[]
   input.forEach((f, i) => {
-    const o = isObj(f) ? f : null
+    const o = isRecord(f) ? f : null
     if (!o || typeof o['id'] !== 'string' || !/^r\d+-\d+$/.test(o['id'])) {
       throw new Exit(1, `findings[${i}] needs an id like r2-1`)
     }

@@ -37,4 +37,5 @@ const bin = spawnSync(process.execPath, [join(pkg, 'bin', 'review-state.js'), '-
 assert.equal(bin.status, 0, bin.stderr)
 assert.match(bin.stdout, /review-state claim <pr>/)
 
+// oxlint-disable-next-line no-console
 console.log('review-state smoke: OK')

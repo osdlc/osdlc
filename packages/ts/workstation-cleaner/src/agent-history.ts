@@ -35,6 +35,7 @@ import {
 import {
   DISCOVER_LIMIT_MS,
   checkAgain,
+  envFolderFits,
   errorText,
   isObject,
   num,
@@ -486,8 +487,13 @@ function rowFor(kit: Kit, dir: string, seen: Seen, { sized = true } = {}): Row |
 
 /** The plugin on `kit`, reading Claude Code's folders under `env`. */
 function agentHistoryPlugin(kit: Kit, env: Readonly<Record<string, string | undefined>>): Plugin {
-  // An empty home, as from `HOME=`, would make the folder relative.
-  const configOf = (ctx: Ctx): string => claudeConfigDir(env, ctx.cwd, ctx.home || homedir())
+  const configOf = (ctx: Ctx): string => {
+    // An empty home, as from `HOME=`, would make the folder relative.
+    const home = ctx.home || homedir()
+    const dir = claudeConfigDir(env, ctx.cwd, home)
+    // A throwaway HOME inherits the real home's CLAUDE_CONFIG_DIR: one outside it counts only for the account's own home.
+    return envFolderFits(dir, home, ctx.accountHome) ? dir : join(home, '.claude')
+  }
   const projectsOf = (ctx: Ctx): string => join(configOf(ctx), 'projects')
   let rows = new Map<string, Row>()
   /** For a scan of every folder: the sessions read once, when a folder first asks. */

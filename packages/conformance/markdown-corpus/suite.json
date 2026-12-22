@@ -1,0 +1,364 @@
+{
+  "family": "markdown-corpus",
+  "reference": "ts",
+  "referenceVersion": "0.3.1",
+  "sections": {
+    "paths": {
+      "description": "`expect.paths` is every file the model lists, ascending, as corpus-relative `/` paths. `input.files` maps a path to the text of the file.",
+      "cases": [
+        {
+          "name": "notes_and_attachment",
+          "input": {
+            "files": {
+              "a.md": "x\n",
+              "dir/b.md": "x\n",
+              "pic.png": "x"
+            }
+          },
+          "expect": {
+            "paths": [
+              "a.md",
+              "dir/b.md",
+              "pic.png"
+            ]
+          }
+        },
+        {
+          "name": "dot_folder_is_hidden",
+          "input": {
+            "files": {
+              "a.md": "x\n",
+              ".hidden/b.md": "x\n"
+            }
+          },
+          "expect": {
+            "paths": [
+              "a.md"
+            ]
+          }
+        },
+        {
+          "name": "node_modules_is_pruned",
+          "input": {
+            "files": {
+              "a.md": "x\n",
+              "node_modules/pkg/readme.md": "x\n"
+            }
+          },
+          "expect": {
+            "paths": [
+              "a.md"
+            ]
+          },
+          "skip": {
+            "rust": "the crate's default walk lists files under node_modules; a caller prunes them in LoadOptions"
+          }
+        },
+        {
+          "name": "trash_is_pruned",
+          "input": {
+            "files": {
+              "a.md": "x\n",
+              ".trash/old.md": "x\n"
+            }
+          },
+          "expect": {
+            "paths": [
+              "a.md"
+            ]
+          }
+        },
+        {
+          "name": "underscore_folder_is_kept",
+          "input": {
+            "files": {
+              "a.md": "x\n",
+              "_templates/t.md": "x\n"
+            }
+          },
+          "expect": {
+            "paths": [
+              "_templates/t.md",
+              "a.md"
+            ]
+          }
+        },
+        {
+          "name": "obsidian_excluded_files",
+          "input": {
+            "files": {
+              "a.md": "x\n",
+              "private/p.md": "x\n",
+              ".obsidian/app.json": "{\"userIgnoreFilters\":[\"private/\"]}"
+            }
+          },
+          "expect": {
+            "paths": [
+              "a.md",
+              "private/p.md"
+            ]
+          }
+        }
+      ]
+    },
+    "resolve": {
+      "description": "`expect.path` is what `input.target` resolves to when written in the note `input.from`, or null.",
+      "cases": [
+        {
+          "name": "bare_name",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "Alpha.md": "x\n"
+            },
+            "from": "Home.md",
+            "target": "Alpha"
+          },
+          "expect": {
+            "path": "Alpha.md"
+          }
+        },
+        {
+          "name": "name_is_case_insensitive",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "Alpha.md": "x\n"
+            },
+            "from": "Home.md",
+            "target": "alpha"
+          },
+          "expect": {
+            "path": "Alpha.md"
+          }
+        },
+        {
+          "name": "note_before_same_name_image",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "pic.md": "x\n",
+              "pic.png": "x"
+            },
+            "from": "Home.md",
+            "target": "pic"
+          },
+          "expect": {
+            "path": "pic.md"
+          }
+        },
+        {
+          "name": "image_by_extension",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "pic.md": "x\n",
+              "pic.png": "x"
+            },
+            "from": "Home.md",
+            "target": "pic.png"
+          },
+          "expect": {
+            "path": "pic.png"
+          }
+        },
+        {
+          "name": "shortest_path_wins",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "a/Plan.md": "x\n",
+              "a/b/Plan.md": "x\n"
+            },
+            "from": "Home.md",
+            "target": "Plan"
+          },
+          "expect": {
+            "path": "a/Plan.md"
+          }
+        },
+        {
+          "name": "folder_qualified",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "a/Plan.md": "x\n",
+              "b/Plan.md": "x\n"
+            },
+            "from": "Home.md",
+            "target": "b/Plan"
+          },
+          "expect": {
+            "path": "b/Plan.md"
+          }
+        },
+        {
+          "name": "folder_qualified_no_fallback",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "a/Plan.md": "x\n"
+            },
+            "from": "Home.md",
+            "target": "b/Plan"
+          },
+          "expect": {
+            "path": null
+          },
+          "skip": {
+            "rust": "the crate resolves a folder-qualified target with no file in that folder to a same-name note in another folder (markdown-link's LinkIndex rules)"
+          }
+        },
+        {
+          "name": "relative_to_linking_note",
+          "input": {
+            "files": {
+              "a/Home.md": "x\n",
+              "a/sib.md": "x\n",
+              "sib.md": "x\n"
+            },
+            "from": "a/Home.md",
+            "target": "./sib"
+          },
+          "expect": {
+            "path": "a/sib.md"
+          }
+        },
+        {
+          "name": "relative_out_of_the_corpus",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "sib.md": "x\n"
+            },
+            "from": "Home.md",
+            "target": "../sib"
+          },
+          "expect": {
+            "path": null
+          },
+          "skip": {
+            "rust": "the crate resolves a relative target that climbs out of the corpus to the file the name matches, not to null"
+          }
+        },
+        {
+          "name": "unknown_target",
+          "input": {
+            "files": {
+              "Home.md": "x\n"
+            },
+            "from": "Home.md",
+            "target": "Nope"
+          },
+          "expect": {
+            "path": null
+          }
+        },
+        {
+          "name": "link_into_underscore_folder",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "_templates/t.md": "x\n"
+            },
+            "from": "Home.md",
+            "target": "t"
+          },
+          "expect": {
+            "path": "_templates/t.md"
+          }
+        }
+      ]
+    },
+    "backlinks": {
+      "description": "`expect.backlinks` is the notes whose body links to `input.note`, ascending. A link in code does not count.",
+      "cases": [
+        {
+          "name": "one_link",
+          "input": {
+            "files": {
+              "A.md": "See [[B]]\n",
+              "B.md": "x\n"
+            },
+            "note": "B.md"
+          },
+          "expect": {
+            "backlinks": [
+              "A.md"
+            ]
+          }
+        },
+        {
+          "name": "link_in_code_is_not_a_link",
+          "input": {
+            "files": {
+              "A.md": "`[[B]]`\n",
+              "B.md": "x\n"
+            },
+            "note": "B.md"
+          },
+          "expect": {
+            "backlinks": []
+          }
+        },
+        {
+          "name": "embed_counts",
+          "input": {
+            "files": {
+              "A.md": "![[B]]\n",
+              "B.md": "x\n"
+            },
+            "note": "B.md"
+          },
+          "expect": {
+            "backlinks": [
+              "A.md"
+            ]
+          }
+        },
+        {
+          "name": "alias_and_heading",
+          "input": {
+            "files": {
+              "A.md": "See [[B#Part|the part]]\n",
+              "B.md": "x\n"
+            },
+            "note": "B.md"
+          },
+          "expect": {
+            "backlinks": [
+              "A.md"
+            ]
+          }
+        },
+        {
+          "name": "self_link_is_not_a_backlink",
+          "input": {
+            "files": {
+              "B.md": "See [[B]]\n"
+            },
+            "note": "B.md"
+          },
+          "expect": {
+            "backlinks": []
+          }
+        },
+        {
+          "name": "link_from_underscore_folder",
+          "input": {
+            "files": {
+              "_t/T.md": "See [[B]]\n",
+              "B.md": "x\n"
+            },
+            "note": "B.md"
+          },
+          "expect": {
+            "backlinks": [
+              "_t/T.md"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

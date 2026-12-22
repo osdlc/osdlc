@@ -1,0 +1,58 @@
+{
+  "pack": "acme",
+  "version": "0.2.0",
+  "description": "Acme's teams, and who owns what.",
+  "requires": {
+    "base": "^0.1.0"
+  },
+  "records": {},
+  "aliases": {},
+  "enums": {},
+  "kinds": {
+    "team": {
+      "description": "A team. Its title replaces Document's in place.",
+      "extends": [
+        "base.Document"
+      ],
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^team-[a-z]+$",
+          "required": true
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "description": "The team's name.",
+          "required": true
+        },
+        "slack": {
+          "type": "string",
+          "pattern": "^#"
+        }
+      }
+    }
+  },
+  "relations": {},
+  "augment": {
+    "base.Document": {
+      "props": {
+        "acme.owner": {
+          "ref": [
+            "acme.team"
+          ],
+          "description": "The team that keeps it."
+        }
+      }
+    },
+    "base.package": {
+      "props": {
+        "acme.team": {
+          "ref": [
+            "acme.team"
+          ]
+        }
+      }
+    }
+  }
+}
