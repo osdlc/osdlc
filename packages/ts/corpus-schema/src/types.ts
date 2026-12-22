@@ -77,7 +77,9 @@ function object(schema: Schema): string {
   const members = Object.entries(props).map(
     ([name, s]) => `${key(name)}${required.has(name) ? '' : '?'}: ${schemaType(s)}`,
   )
-  const extra = schema.additionalProperties
+  // A pattern is not modelled, so a schema with any admits a field of any name and type.
+  const patterns = isSchema(schema.patternProperties) && Object.keys(schema.patternProperties)
+  const extra = patterns && patterns.length > 0 ? true : schema.additionalProperties
   if (extra === false)
     return members.length === 0 ? 'Record<string, never>' : `{ ${members.join('; ')} }`
   const rest = extra === undefined || extra === true ? 'unknown' : schemaType(extra)
@@ -94,10 +96,12 @@ function object(schema: Schema): string {
 const fieldType = (f: CorpusField): string => {
   if (f.ref === null) return schemaType(f.schema)
   const ref = `Ref<${union(f.ref.types.map(lit))}>`
-  // A null is a value the schema may allow; it names no record.
-  const nullable = isSchema(f.schema) && list([f.schema.type].flat()).includes('null')
-  const type = f.ref.items ? `${ref}[]` : ref
-  return nullable ? `${type} | null` : type
+  // A null, as the value or as an item, is a value the schema may allow; it names no record.
+  const orNull = (type: string, schema: unknown): string =>
+    isSchema(schema) && list([schema.type].flat()).includes('null') ? `${type} | null` : type
+  if (!f.ref.items) return orNull(ref, f.schema)
+  const item = orNull(ref, isSchema(f.schema) ? f.schema.items : undefined)
+  return orNull(`${item === ref ? ref : `(${item})`}[]`, f.schema)
 }
 
 /** `notes-and-more` as `NotesAndMore`, never empty and never starting with a digit. */
@@ -128,8 +132,8 @@ function names(types: CorpusType[]): Map<string, string> {
 
 /**
  * The source of a TypeScript module typing the records of `model`: an interface per type holding
- * the record's data, with the fields of its whole `x-extends` chain; `Ref<T>` for a field that
- * names a record; and `CorpusTypes`, mapping each type name to its interface. The types of the
+ * the record's data, with the fields of its whole `x-extends` chain; `Ref<T>` for a top-level field
+ * that names a record; and `CorpusTypes`, mapping each type name to its interface. The types of the
  * corpora it extends or references are not emitted, but a field that names one is a `Ref` of its
  * name.
  *

@@ -1,0 +1,4 @@
+properties:
+  about: { type: string, x-ref: notes, x-ref-form: wikilink, default: "[[A]]" }
+  kind: { enum: ["[[A]]", "[[Gone]]"] }
+  card: { const: { title: "[[A]]" } }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { beforeEach, describe, test } from 'vitest'
 
 import { newRecord, recordSkeleton } from '../src/index.ts'
@@ -169,6 +169,195 @@ describe('newRecord edges', () => {
       values: JSON.parse('{"d":{"p":"x"},"__proto__":{"polluted":1}}'),
     })
     assert.equal(({} as Record<string, unknown>)['polluted'], undefined)
+  })
+
+  test('a type that requires or describes a field again keeps the value its base type gives', () => {
+    root('c')
+    put(
+      'c/_schema/a/a.schema.yaml',
+      `required: [tags, kind]
+properties:
+  tags: { type: array, minItems: 1, items: { type: integer } }
+  kind: { enum: [x, y] }
+  size: { type: integer, minimum: 2 }
+  owner: { type: object, properties: { names: { type: array } } }
+`,
+    )
+    put(
+      'c/_schema/b/b.schema.yaml',
+      `x-extends: a
+required: [tags, size, owner, kind]
+properties:
+  kind: { description: Which one. }
+  owner: { required: [names] }
+`,
+    )
+    assert.deepEqual(recordSkeleton(at('c'), 'b'), {
+      tags: [0],
+      kind: '<x | y>',
+      size: 2,
+      owner: { names: [] },
+    })
+    newRecord(at('c'), 'b', 'X', { values: { kind: 'x' } })
+    assert.deepEqual(report('c').errors, [])
+  })
+
+  test('a type that narrows a field keeps the const, default or enum of its base type', () => {
+    root('c')
+    put(
+      'c/_schema/a/a.schema.yaml',
+      `required: [status, kind, n, list, pick, level, shape, one]
+properties:
+  status: { enum: [draft, kept], default: draft }
+  kind: { const: task }
+  n: { default: 5 }
+  list: { type: array, default: [a] }
+  pick: { enum: [x, y], default: x }
+  level: { enum: [low, mid, high], default: low }
+  shape: { default: round }
+  one: { oneOf: [{ const: p }, { const: q }] }
+`,
+    )
+    put(
+      'c/_schema/b/b.schema.yaml',
+      `x-extends: a
+required: [status]
+$defs:
+  int: { type: integer }
+properties:
+  status: { type: string, maxLength: 10 }
+  kind: { enum: [task] }
+  level: { enum: [low, mid] }
+  one: { enum: [q] }
+  shape: { oneOf: [{ type: string }, { type: "null" }] }
+  n: { $ref: "#/$defs/int" }
+  list: { type: array, items: { type: string } }
+  pick: { enum: [y] }
+`,
+    )
+    // The nearest type's enum refuses the base type's default for pick, and allows it for level.
+    assert.deepEqual(recordSkeleton(at('c'), 'b'), {
+      status: 'draft',
+      kind: 'task',
+      n: 5,
+      list: ['a'],
+      pick: '<y>',
+      level: 'low',
+      shape: 'round',
+      one: '<q>',
+    })
+    newRecord(at('c'), 'b', 'X', { values: { pick: 'y', one: 'q' } })
+    assert.deepEqual(report('c').errors, [])
+  })
+
+  test('a type that narrows a field drops a const or default its rules refuse', () => {
+    root('c')
+    put(
+      'c/_schema/a/a.schema.yaml',
+      `properties:
+  owner: { type: [string, "null"], default: null }
+  n: { type: integer, default: 3 }
+  tags: { default: [] }
+  name: { type: string, default: long name }
+  short: { type: string, default: ok }
+  count: { type: integer }
+  list: { type: array, default: [a, b], items: { type: string } }
+  kind: { const: z }
+`,
+    )
+    put(
+      'c/_schema/b/b.schema.yaml',
+      `x-extends: a
+required: [owner, n, tags, name, short, count, list, kind]
+properties:
+  owner: { type: string }
+  n: { minimum: 5 }
+  tags: { type: string }
+  name: { maxLength: 4 }
+  short: { default: too long, maxLength: 4 }
+  count: { type: [string, integer] }
+  list: { maxItems: 1 }
+  kind: { anyOf: [{ const: q }, { type: string }] }
+`,
+    )
+    const want = {
+      owner: '',
+      n: 5,
+      tags: '',
+      name: '',
+      short: 'ok',
+      count: 0,
+      list: [],
+      kind: 'z',
+    }
+    assert.deepEqual(recordSkeleton(at('c'), 'b'), want)
+    newRecord(at('c'), 'b', 'X', { values: {} })
+    assert.deepEqual(report('c').errors, [])
+  })
+
+  test('a default that another oneOf or anyOf branch allows stays', () => {
+    root('c')
+    put(
+      'c/_schema/a/a.schema.yaml',
+      `required: [state, tag, level]
+properties:
+  state: { anyOf: [{ enum: [open, closed] }, { type: "null" }], default: null }
+  tag: { oneOf: [{ enum: [a, b] }, { type: string, pattern: "^x-" }], default: x-own }
+  level: { type: string, default: d }
+`,
+    )
+    put(
+      'c/_schema/b/b.schema.yaml',
+      'x-extends: a\nproperties:\n  level: { oneOf: [{ enum: [p, q] }, { enum: [d] }] }\n',
+    )
+    for (const type of ['a', 'b']) {
+      assert.deepEqual(recordSkeleton(at('c'), type), { state: null, tag: 'x-own', level: 'd' })
+      newRecord(at('c'), type, 'X', { values: {} })
+    }
+    assert.deepEqual(report('c').errors, [])
+  })
+
+  test('a required field named like a prototype key is data', () => {
+    root('c')
+    put(
+      'c/_schema/a/a.schema.json',
+      '{"required":["__proto__","toString"],"properties":{"__proto__":{"type":"object"}}}',
+    )
+    const data = recordSkeleton(at('c'), 'a')
+    assert.deepEqual(Object.keys(data), ['__proto__', 'toString'])
+    assert.equal(Object.getPrototypeOf(data), Object.prototype)
+  })
+
+  test('an object default fills the required fields of every type', () => {
+    root('c')
+    put(
+      'c/_schema/a/a.schema.yaml',
+      'required: [d]\nproperties:\n  d: { type: object, required: [p, q], properties: { p: { type: integer } } }\n',
+    )
+    put('c/_schema/b/b.schema.yaml', 'x-extends: a\nproperties:\n  d: { default: { q: 1 } }\n')
+    assert.deepEqual(recordSkeleton(at('c'), 'b'), { d: { p: 0, q: 1 } })
+  })
+
+  test('refuses a file that would be no record', () => {
+    root('c')
+    put('c/_schema/docs/docs.schema.yaml', 'x-record-file: README.md\n')
+    put('c/_schema/notes/notes.schema.yaml', '')
+    const refused = (type: string, id: string, folder: boolean, why: RegExp): void => {
+      assert.throws(() => newRecord(at('c'), type, id, { folder }), why)
+    }
+    refused('docs', 'README', false, /documents the type/)
+    refused('docs', '_x', true, /starts with _ holds narrative/)
+    refused('notes', 'node_modules', true, /leaves out node_modules/)
+    refused('notes', 'notes.schema', false, /name of a schema file/)
+    put('c/_schema/odd/odd.schema.yaml', 'x-record-file: X.schema.md\n')
+    refused('odd', 'X', true, /name of a schema file/)
+    refused('notes', 'x.corpus-schema', false, /name of a root file/)
+    refused('notes', 'x.corpus-schema', true, /name of a root file/)
+    assert.deepEqual([readdirSync(at('c/docs')), readdirSync(at('c/notes'))], [[], []])
+    assert.equal(newRecord(at('c'), 'notes', 'node_modules'), 'notes/node_modules.md')
+    assert.equal(newRecord(at('c'), 'docs', '_x'), 'docs/_x.md')
+    assert.equal(newRecord(at('c'), 'docs', 'README', { folder: true }), 'docs/README/README.md')
+    assert.deepEqual(report('c').files.get('docs')?.size, 2)
   })
 
   test('writes a folder record in the syntax of an x-record-file, and refuses a format not allowed', () => {
