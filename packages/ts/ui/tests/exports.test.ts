@@ -1,7 +1,7 @@
 // The package shape and the stability list. The shape is the Nuxt layer shape: source ships, `main`
 // is the layer config and there is no `exports` map. The list in the README names the experimental
 // files, and the `@experimental` tags in the source must agree with it.
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 
@@ -29,6 +29,11 @@ describe('the layer manifest', () => {
       expect(entry).not.toMatch(/^(tests?|examples|stories|\.storybook)\b/)
     }
     expect(readdirSync(join(root, 'docs'))).toEqual(['guide'])
+  })
+
+  test('ships reading.css under a listed directory', () => {
+    expect(pkg.files).toContain('app/')
+    expect(existsSync(join(root, 'app/assets/css/reading.css'))).toBe(true)
   })
 
   test('has a shipped file for every `files` entry', () => {
