@@ -53,6 +53,7 @@ import {
   type LinkResolution,
   type NoteSearchResult,
 } from '@osdlc/markdown-editor'
+import { isSafeLinkPath } from '@osdlc/markdown-render'
 import { computed, ref, watch } from 'vue'
 import { mdApplyLinkAtCursor, mdMarkdownLinkLabel, mdRemoveLinkAtCursor } from '../utils/mdLinkEdit'
 import { mdLinkPopoverVisible } from '../utils/mdOverlays'
@@ -252,7 +253,8 @@ function apply(): void {
     alias: aliasInput.value,
     keepTarget: seededTarget !== null && targetInput.value === seededTarget,
   })
-  if (!applied) root.value?.querySelector('input')?.focus()
+  if (applied) seededTarget = targetInput.value
+  else root.value?.querySelector('input')?.focus()
 }
 
 /** Unlink: the link's range becomes its display text. */
@@ -278,6 +280,7 @@ function open(event: MouseEvent): void {
           display: markdownLabel(current) || target,
         }
       : resolveTarget({ provider: props.provider, notePath: props.notePath }, current.target)
+  if (resolution.path !== undefined && !isSafeLinkPath(resolution.path)) return
   emit('open-link', resolution, event.metaKey || event.ctrlKey)
 }
 
@@ -329,6 +332,7 @@ const { position } = useAnchoredPosition({
           intent="ghost"
           size="xs"
           data-testid="md-link-popover-open"
+          :disabled="link?.kind === 'markdown' && !isSafeLinkPath(link.target)"
           @click="open"
         />
         <DsIconButton

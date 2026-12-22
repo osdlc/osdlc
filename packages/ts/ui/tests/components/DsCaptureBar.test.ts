@@ -5,7 +5,7 @@
  * thing a host can be wrong about.
  */
 import { describe, expect, test } from 'vitest'
-import { h, nextTick } from 'vue'
+import { createApp, h, nextTick, ref } from 'vue'
 
 import { mountComponent } from '../setup/mountComponent'
 import DsCaptureBar from '../../app/components/DsCaptureBar.vue'
@@ -52,6 +52,19 @@ describe('DsCaptureBar keyboard', () => {
 
     expect(seen.submit).toBe(1)
     expect(seen.submitStay).toBe(2)
+    mounted.unmount()
+  })
+
+  test('a held Enter commits once — auto-repeat is ignored', () => {
+    const { seen, mounted, input } = mountBar()
+
+    keydown(input, 'Enter')
+    const held = keydown(input, 'Enter', { repeat: true })
+    keydown(input, 'Enter', { repeat: true, metaKey: true })
+
+    expect(seen.submit).toBe(1)
+    expect(seen.submitStay).toBe(0)
+    expect(held.defaultPrevented).toBe(true)
     mounted.unmount()
   })
 
@@ -148,24 +161,43 @@ describe('DsCaptureBar readout', () => {
 
     const sure = mountComponent(DsCaptureBar, { confidence: 0.85 })
     expect(sure.host.textContent).toContain('sure')
+    expect(sure.host.textContent).not.toContain('unsure')
+    expect(sure.host.textContent).not.toContain('likely')
     sure.unmount()
   })
 
   test('no confidence renders no readout, and `busy` replaces it', () => {
     const idle = mountComponent(DsCaptureBar, {})
-    expect(idle.host.textContent).not.toContain('unsure')
+    for (const word of ['unsure', 'likely', 'sure']) {
+      expect(idle.host.textContent).not.toContain(word)
+    }
+    expect(idle.host.textContent).not.toMatch(/\d/)
+    expect(idle.host.querySelector('i')).toBeNull()
     idle.unmount()
 
     const busy = mountComponent(DsCaptureBar, { busy: true, confidence: 0.9 })
+    expect(busy.host.querySelector('i')).not.toBeNull()
     expect(busy.host.textContent).not.toContain('sure')
+    expect(busy.host.textContent).not.toContain('0.90')
     busy.unmount()
   })
 
   test('the default hints are the keyboard contract, and can be replaced', () => {
     const standard = mountComponent(DsCaptureBar, {})
     const keys = [...standard.host.querySelectorAll('kbd')].map((el) => el.textContent)
-    expect(keys).toEqual(['⏎', '⌘⏎', '⇥', '↑↓', '⎋'])
+    // No proposal slot, so Tab is not claimed and its hint is left out.
+    expect(keys).toEqual(['⏎', '⌘⏎', '↑↓', '⎋'])
     standard.unmount()
+
+    const proposing = mountBar(true)
+    const all = [...proposing.mounted.host.querySelectorAll('kbd')].map((el) => el.textContent)
+    expect(all).toEqual(['⏎', '⌘⏎', '⇥', '↑↓', '⎋'])
+    proposing.mounted.unmount()
+
+    // A caller's own hints are shown as given, `⇥` included.
+    const custom = mountComponent(DsCaptureBar, { hints: [{ keys: '⇥', label: 'next' }] })
+    expect(custom.host.querySelectorAll('kbd').length).toBe(1)
+    custom.unmount()
 
     const bare = mountComponent(DsCaptureBar, { hints: [] })
     expect(bare.host.querySelectorAll('kbd').length).toBe(0)
@@ -181,5 +213,83 @@ describe('DsCaptureBar readout', () => {
     // One label, not one per key — the repeated label is what crowded the row.
     expect(bar.host.textContent?.match(/commands/g)).toHaveLength(1)
     bar.unmount()
+  })
+})
+
+describe('DsCaptureBar focus and leading slot', () => {
+  test('focus() puts the caret in the field', () => {
+    const bar = ref<{ focus: () => void } | null>(null)
+    const mounted = mountComponent(DsCaptureBar, { ref: bar })
+    const input = mounted.host.querySelector('input')!
+
+    expect(document.activeElement).not.toBe(input)
+    bar.value!.focus()
+    expect(document.activeElement).toBe(input)
+    mounted.unmount()
+  })
+
+  test('the leading slot renders before the field', () => {
+    const mounted = mountComponent(DsCaptureBar, {}, { leading: () => h('b', 'lead') })
+    const lead = mounted.host.querySelector('b')!
+    expect(lead).not.toBeNull()
+    expect(lead.compareDocumentPosition(mounted.host.querySelector('input')!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    mounted.unmount()
+  })
+})
+
+describe('DsCaptureBar proposal slot that changes after mount', () => {
+  function mountToggled(initial: boolean) {
+    const proposing = ref(initial)
+    let tabs = 0
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const app = createApp({
+      render: () =>
+        h(
+          DsCaptureBar,
+          { onTab: () => (tabs += 1) },
+          proposing.value ? { proposal: () => h('div', 'Back Squat') } : {},
+        ),
+    })
+    app.component('UKbd', { render: (ctx: any) => h('kbd', ctx.$slots.default?.()) })
+    app.mount(host)
+    const chips = () => [...host.querySelectorAll('kbd')].map((el) => el.textContent)
+    return {
+      proposing,
+      host,
+      chips,
+      tabs: () => tabs,
+      unmount: () => (app.unmount(), host.remove()),
+    }
+  }
+
+  test('a slot added later shows the ⇥ chip and claims Tab', async () => {
+    const m = mountToggled(false)
+    expect(m.chips()).not.toContain('⇥')
+
+    m.proposing.value = true
+    await nextTick()
+
+    expect(m.chips()).toContain('⇥')
+    const event = keydown(m.host.querySelector('input')!, 'Tab')
+    expect(m.tabs()).toBe(1)
+    expect(event.defaultPrevented).toBe(true)
+    m.unmount()
+  })
+
+  test('a slot removed later drops the chip and releases Tab', async () => {
+    const m = mountToggled(true)
+    expect(m.chips()).toContain('⇥')
+
+    m.proposing.value = false
+    await nextTick()
+
+    expect(m.chips()).not.toContain('⇥')
+    const event = keydown(m.host.querySelector('input')!, 'Tab')
+    expect(m.tabs()).toBe(0)
+    expect(event.defaultPrevented).toBe(false)
+    m.unmount()
   })
 })

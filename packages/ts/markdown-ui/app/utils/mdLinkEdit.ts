@@ -69,7 +69,15 @@ export function mdApplyLinkAtCursor(
   const raw = input.target.trim()
   const link = mdLinkAtCursor(view.state)
   if (!link) return false
-  const alias = input.alias.trim() || raw
+  let alias = input.alias.trim() || raw
+  if (link.kind === 'wikilink') {
+    // The wikilink parser rejects `[`, a `]]` or a trailing `]` ends the link early, and `|` splits target from alias.
+    const breaks = (s: string) => s.includes('[') || s.includes(']]') || s.endsWith(']')
+    if (breaks(alias) || breaks(raw) || raw.includes('|')) return false
+  } else {
+    // The label the popover seeds from the tree is already valid markdown.
+    if (alias !== mdMarkdownLinkLabel(view.state, link)) alias = escapeUnbalancedBrackets(alias)
+  }
   if (input.keepTarget && link.kind === 'markdown') {
     if (!setMarkdownLabel(view, link, alias)) return false
   } else {
@@ -138,4 +146,23 @@ export function mdMarkdownLinkLabel(
   if (!node) return null
   const [open, close] = node.getChildren('LinkMark')
   return open && close ? state.sliceDoc(open.to, close.from) : null
+}
+
+/**
+ * Escape the brackets of a markdown label when they do not pair up, so the
+ * label cannot end the link early. A balanced label (a linked image, say)
+ * is left as written.
+ */
+function escapeUnbalancedBrackets(label: string): string {
+  let depth = 0
+  for (let i = 0; i < label.length; i++) {
+    const ch = label[i]
+    if (ch === '\\') i++
+    else if (ch === '[') depth++
+    else if (ch === ']' && --depth < 0) break
+  }
+  // An unpaired trailing backslash would escape the closing `]`.
+  const closeSafe = (s: string) => (/\\*$/.exec(s)![0].length % 2 ? `${s}\\` : s)
+  if (depth === 0) return closeSafe(label)
+  return closeSafe(label.replace(/\\.|[[\]]/g, (m) => (m.length === 2 ? m : `\\${m}`)))
 }

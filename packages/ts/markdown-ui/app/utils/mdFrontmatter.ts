@@ -19,7 +19,8 @@ import { isMap, isScalar, parseDocument } from 'yaml'
 export type MdPropertyKind = 'text' | 'number' | 'checkbox' | 'date' | 'list' | 'json'
 
 /** `2026-08-02`, with or without a time — Obsidian's own date property shape. */
-const MD_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/
+const MD_DATE_RE =
+  /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/
 
 /** @experimental */
 export function mdInferKind(value: unknown): MdPropertyKind {

@@ -180,3 +180,37 @@ describe('MdLinkPopover search results', () => {
     expect(press.defaultPrevented).toBe(true)
   })
 })
+
+describe('MdLinkPopover safety and round trips', () => {
+  const type = (input: HTMLInputElement | null, value: string, enter = true) => {
+    input!.value = value
+    input!.dispatchEvent(new Event('input', { bubbles: true }))
+    if (enter) input!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  }
+
+  test('Open emits nothing for a javascript: destination', async () => {
+    const { opened } = mountPopover('see [click](javascript:alert(1)) here', 'click', 1)
+    await until(() => targetInput() !== null, 'the target input')
+    q('md-link-popover-open')?.click()
+    expect(opened).toEqual([])
+  })
+
+  test('changing the URL and then back writes the original URL again', async () => {
+    const { view } = mountPopover('see [x](a) here', '[x]', 1)
+    await until(() => targetInput() !== null, 'the target input')
+    type(targetInput(), 'b')
+    await until(() => view.state.doc.toString() === 'see [x](b) here', 'the first apply')
+    type(targetInput(), 'a')
+    await until(() => view.state.doc.toString() === 'see [x](a) here', 'the second apply')
+  })
+})
+
+describe('MdLinkPopover missing targets', () => {
+  test('Open still emits for a missing wikilink', async () => {
+    const { opened } = mountPopover('see [[New note]] here', 'New', 1)
+    await until(() => q('md-link-popover-open') !== null, 'the open button')
+    q('md-link-popover-open')?.click()
+    expect(opened).toHaveLength(1)
+    expect(opened[0]?.kind).toBe('missing')
+  })
+})

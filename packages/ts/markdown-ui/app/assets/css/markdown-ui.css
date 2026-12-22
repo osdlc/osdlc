@@ -10,8 +10,8 @@
  *    `--markdown-x` directly, so `.md-editor` re-scopes them below. Setting
  *    variables is the hook each library documents; the bridge overrides no
  *    renderer selector — the chrome sections add layout and fallback styling
- *    under the layer's own wrappers: `.md-reading` in `reading.css`, imported
- *    above, and `.md-editor` below.
+ *    under the layer's own wrappers: `.md-reading` in `@osdlc/ui`'s `reading.css`,
+ *    imported above, and `.md-editor` below.
  *    Because `--ds-*` already resolves light/dark, the bridge carries no
  *    per-theme VALUES. It is declared on `:root, .dark, [data-theme]` — the
  *    selector list `@osdlc/ui`'s own Nuxt UI bridge uses in
@@ -25,7 +25,7 @@
  *    layout Tailwind utilities express poorly.
  */
 
-@import './reading.css';
+@import '@osdlc/ui/app/assets/css/reading.css';
 
 /* ── The `--markdown-*` ← `--ds-*` bridge ─────────────────────────────────── */
 
@@ -119,6 +119,7 @@
   --markdown-chrome-bg: var(--markdown-chrome-bg-override);
   --markdown-chrome-hover-bg: var(--markdown-chrome-hover-bg-override);
   --markdown-chrome-border: var(--markdown-chrome-border-override);
+  --markdown-chrome-radius: var(--markdown-chrome-radius-override);
   --markdown-callout-note: var(--markdown-callout-note-override);
   --markdown-callout-tip: var(--markdown-callout-tip-override);
   --markdown-callout-info: var(--markdown-callout-info-override);

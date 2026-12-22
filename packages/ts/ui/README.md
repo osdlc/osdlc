@@ -67,6 +67,10 @@ Every component reads `--ds-*` variables and never a raw colour. The vocabulary 
 
 The built-in themes are `default`, `graphite`, `contrast`, `flat` and `mono`.
 
+### Reading styles
+
+`app/assets/css/reading.css` styles rendered markdown under a `.md-reading` element. It is plain CSS and needs only the `--ds-*` tokens. Import it with `@import '@osdlc/ui/app/assets/css/reading.css';`.
+
 ### Phone rules
 
 Every app that extends the layer gets these from `app/assets/css/main.css` and `app/app.config.ts`:
@@ -98,6 +102,21 @@ Use `useDsConfirm().confirm(...)` in place of `window.confirm`.
 - Call `focus()` on the component to put the caret back after a commit.
 
 Put it inside `DsDialogBlur` for a capture dialog. Your app owns the dialog.
+
+The bar does not prevent Escape, so a dismissible dialog closes on it. If Escape should only clear the text, set `:dismissible="false"` on the dialog and close it yourself. In this example, Escape clears the text, and a second Escape on an empty bar closes the dialog. Pass `hints` that match:
+
+```vue
+<DsDialogBlur v-model="open" label="Capture" :dismissible="false">
+  <DsCaptureBar
+    v-model="text"
+    :hints="[{ keys: '⏎', label: 'commit' }, { keys: '⎋', label: 'clear or close' }]"
+    @escape="text ? (text = '') : (open = false)"
+    @submit="open = false"
+  />
+</DsDialogBlur>
+```
+
+With no `#proposal` slot, the default hints leave out `⇥`, because Tab is not taken.
 
 ### The headless entry
 

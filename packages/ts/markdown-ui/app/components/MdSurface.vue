@@ -369,6 +369,8 @@ watch(
 watch(
   () => props.notePath,
   () => {
+    // The viewer swaps its content without a mouseleave, so close a hovered link's card.
+    onLinkHover(null)
     resetFindForDocument()
     invalidateEditFind()
   },
@@ -557,6 +559,9 @@ watch(
   (provider) => {
     unsubscribeInvalidate?.()
     unsubscribeInvalidate = provider.onInvalidate?.(redraw)
+    // The keyed viewer remounts, so a hovered anchor is removed without a mouseleave.
+    onLinkHover(null)
+    redraw()
   },
 )
 onBeforeUnmount(() => {
@@ -613,7 +618,7 @@ defineExpose({
       @close="closeFind"
     />
     <div v-if="mode === 'read'" ref="readingWrapEl">
-      <MdViewer v-bind="viewerProps" v-on="viewerHandlers" />
+      <MdViewer :key="providerId(props.provider)" v-bind="viewerProps" v-on="viewerHandlers" />
     </div>
     <ClientOnly v-else>
       <!-- Shown until the pane reports a mounted view: covers the chunk fetch

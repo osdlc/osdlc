@@ -84,7 +84,11 @@ const emit = defineEmits<{
   submit: []
   /** ⌘Enter (⌃Enter off the Mac): commit and stay open for the next one. */
   'submit-stay': []
-  /** Escape. The host decides whether that clears or closes. */
+  /**
+   * Escape. The event is not prevented, so a dismissible dialog around the bar
+   * closes on it as well. A host that only clears needs `:dismissible="false"`
+   * on the dialog and closes it itself.
+   */
   escape: []
   /** Unmodified ArrowDown (+1) or ArrowUp (-1): cycle the alternatives. */
   cycle: [step: 1 | -1]
@@ -97,11 +101,14 @@ const text = defineModel<string>({ default: '' })
 const slots = useSlots()
 
 /**
- * Tab is only taken when a `#proposal` slot was passed. The component can
- * see that a slot exists, not what it rendered, so a host that passes an
- * empty proposal keeps Tab's native meaning by not passing the slot.
+ * Read on each render and keypress, not cached: slots are not reactive, so a
+ * `computed` would keep its first value.
+ *
+ * Tab is only taken when a `#proposal` slot was passed. The component can see
+ * that a slot exists, not what it rendered, so a host that passes an empty
+ * proposal keeps Tab's native meaning by not passing the slot.
  */
-const hasProposal = computed(() => Boolean(slots.proposal))
+const hasProposal = (): boolean => Boolean(slots.proposal)
 
 const input = ref<HTMLInputElement | null>(null)
 
@@ -117,6 +124,13 @@ function focus(): void {
 }
 
 defineExpose({ focus })
+
+/** The default `⇥` hint is dropped while Tab is not claimed. */
+function shownHints(): DsCaptureHint[] {
+  return props.hints === DEFAULT_CAPTURE_HINTS && !hasProposal()
+    ? props.hints.filter((hint) => hint.keys !== '⇥')
+    : props.hints
+}
 
 /** One `DsKbd` per key, so a hint with two ways to it renders two chips. */
 function keysOf(hint: DsCaptureHint): string[] {
@@ -144,6 +158,8 @@ function onKeydown(event: KeyboardEvent): void {
   if (isImeKeydown(event)) return
   if (event.key === 'Enter') {
     event.preventDefault()
+    // Auto-repeat from a held key must not commit the same entry again.
+    if (event.repeat) return
     if (event.metaKey || event.ctrlKey) emit('submit-stay')
     else emit('submit')
   } else if (event.key === 'Escape') {
@@ -161,7 +177,7 @@ function onKeydown(event: KeyboardEvent): void {
   } else if (event.key === 'ArrowUp' && isUnmodifiedKey(event)) {
     event.preventDefault()
     emit('cycle', -1)
-  } else if (event.key === 'Tab' && !event.shiftKey && hasProposal.value) {
+  } else if (event.key === 'Tab' && !event.shiftKey && hasProposal()) {
     // Prevented so the host moves focus itself: the fields are its markup,
     // and the browser's next tab stop is whatever follows this component.
     // Forward Tab only — `tab` carries no direction, so taking ⇧Tab too would
@@ -217,11 +233,11 @@ function onKeydown(event: KeyboardEvent): void {
          second row that lines up with the first, and drop to two columns
          and then one as the surface narrows. -->
     <div
-      v-if="hints.length > 0"
+      v-if="shownHints().length > 0"
       class="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] items-center gap-x-3 gap-y-1.5"
     >
       <span
-        v-for="hint in hints"
+        v-for="hint in shownHints()"
         :key="keysOf(hint).join('')"
         class="ds-text-caption flex items-center gap-1 whitespace-nowrap text-(--ds-text-muted)"
       >

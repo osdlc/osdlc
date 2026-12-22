@@ -31,7 +31,7 @@ export function mdCanvasRenderer(options?: MarkdownRenderOptions): MdCanvasRende
     // The markdown-render pipeline sanitizes itself with rehype-sanitize. A second
     // DOMPurify pass at the canvas seam would strip the custom elements it
     // keeps (`<markdown-embed>`), so tell the seam not to run one.
-    sanitized: true,
+    sanitized: options?.sanitize !== false,
     render: (markdown) => renderToHtml(markdown, options),
   }
 }

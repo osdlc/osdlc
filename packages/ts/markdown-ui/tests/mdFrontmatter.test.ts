@@ -88,3 +88,13 @@ describe('mdFrontmatterRows key order', () => {
     expect(rows[1]?.value).toBe('x')
   })
 })
+
+describe('mdInferKind date-times', () => {
+  test.each(['2026-08-02T09:30:00Z', '2026-08-02T09:30:00+02:00', '2026-08-02 09:30:00.5Z'])(
+    '%s reads as a date',
+    async (value) => {
+      const { mdInferKind } = await import('../app/utils/mdFrontmatter')
+      expect(mdInferKind(value)).toBe('date')
+    },
+  )
+})

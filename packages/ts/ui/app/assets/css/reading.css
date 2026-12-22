@@ -1,11 +1,10 @@
 /*
- * The reading surface: typography for rendered markdown under `.md-reading`.
+ * Reading styles for rendered markdown, under `.md-reading`.
  *
- * Plain CSS, no layer imports and no Nuxt/Tailwind dependency: only `--ds-*`
- * tokens and `--md-*` knobs, each with a fallback so a host that never loads
- * markdown-ui.css (a manual page) still reads correctly.
- * markdown-ui.css `@import`s this file; import it directly as
- * `@osdlc/markdown-ui/app/assets/css/reading.css` where the rest of the layer is absent.
+ * Plain CSS with no layer imports and no Nuxt or Tailwind dependency. It reads
+ * only `--ds-*` tokens and `--md-*` knobs, each with a fallback, so a page that
+ * does not load the rest of the layer still reads correctly.
+ * Import it as `@osdlc/ui/app/assets/css/reading.css`.
  */
 
 /* ── Reading surface ──────────────────────────────────────────────────────

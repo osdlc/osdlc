@@ -258,10 +258,24 @@ export function useMarkdownFind(options: MarkdownFindOptions): MarkdownFind {
     debounce = null
   }
 
+  /** The registry entries this instance set; another surface's entries are never deleted. */
+  const owned = new Map<string, Highlight>()
+
+  function setHighlight(name: string, highlight: Highlight): void {
+    CSS.highlights.set(name, highlight)
+    owned.set(name, highlight)
+  }
+
+  function deleteHighlight(name: string): void {
+    const mine = owned.get(name)
+    owned.delete(name)
+    if (mine && CSS.highlights.get(name) === mine) CSS.highlights.delete(name)
+  }
+
   function clearHighlights(): void {
     if (!highlightsSupported()) return
-    CSS.highlights.delete(MD_FIND_MATCH_HIGHLIGHT)
-    CSS.highlights.delete(MD_FIND_ACTIVE_HIGHLIGHT)
+    deleteHighlight(MD_FIND_MATCH_HIGHLIGHT)
+    deleteHighlight(MD_FIND_ACTIVE_HIGHLIGHT)
   }
 
   /** Forget the rendered document: its highlights, its ranges, its text. */
@@ -297,7 +311,7 @@ export function useMarkdownFind(options: MarkdownFindOptions): MarkdownFind {
     if (!highlightsSupported()) return
     const active = activeRange()
     if (!active) {
-      CSS.highlights.delete(MD_FIND_ACTIVE_HIGHLIGHT)
+      deleteHighlight(MD_FIND_ACTIVE_HIGHLIGHT)
       return
     }
     const highlight = new Highlight(active)
@@ -305,7 +319,7 @@ export function useMarkdownFind(options: MarkdownFindOptions): MarkdownFind {
     // entry are unioned rather than painted twice, so priority is what decides
     // which of the two entries wins on the character they share.
     highlight.priority = 1
-    CSS.highlights.set(MD_FIND_ACTIVE_HIGHLIGHT, highlight)
+    setHighlight(MD_FIND_ACTIVE_HIGHLIGHT, highlight)
   }
 
   /** Register both entries, in two calls however many matches there are. */
@@ -315,7 +329,7 @@ export function useMarkdownFind(options: MarkdownFindOptions): MarkdownFind {
       clearHighlights()
       return
     }
-    CSS.highlights.set(MD_FIND_MATCH_HIGHLIGHT, new Highlight(...ranges))
+    setHighlight(MD_FIND_MATCH_HIGHLIGHT, new Highlight(...ranges))
     paintActive()
   }
 
