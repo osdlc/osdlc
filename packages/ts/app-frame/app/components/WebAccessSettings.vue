@@ -38,6 +38,8 @@ const status = ref<WebAccessStatus | null>(null)
 const interfaces = ref<WebAccessInterface[]>([])
 const loading = ref(true)
 const loadError = ref<string | null>(null)
+// Shown only to managers; a host may refuse the interfaces route to other viewers.
+const ifaceError = ref<string | null>(null)
 const actionError = ref<string | null>(null)
 const busy = ref(false)
 
@@ -50,7 +52,7 @@ const copied = ref<string | null>(null)
 const qr = ref<Record<string, string>>({})
 let qrRun = 0
 
-const { can, ready } = useAccess()
+const { can } = useAccess()
 const canManage = computed(() => can('manageSharing'))
 const showFull = ref(false)
 const showAdmin = ref(false)
@@ -102,33 +104,17 @@ function adopt(next: WebAccessStatus): void {
   }
 }
 
-/** Resolves once the viewer's access is known, so a refused call is judged against it. */
-function accessReady(): Promise<void> {
-  if (ready.value) return Promise.resolve()
-  return new Promise((resolve) => {
-    const stop = watch(ready, (known) => {
-      if (!known) return
-      stop()
-      resolve()
-    })
-  })
-}
-
 async function load(): Promise<void> {
   loading.value = true
   loadError.value = null
+  ifaceError.value = null
   try {
-    // Only managers show the interface list; a host may refuse the route to others.
-    // Decide once both have settled: the viewer's access can still be loading when the call fails.
     const listed = props.client.interfaces().then(
       (list) => ({ list, error: null as unknown }),
       (error: unknown) => ({ list: [], error }),
     )
     const [s, { list: ifaces, error }] = await Promise.all([props.client.status(), listed])
-    if (error !== null) {
-      await accessReady()
-      if (canManage.value) throw error
-    }
+    ifaceError.value = error === null ? null : message(error)
     interfaces.value = ifaces
     adopt(s)
   } catch (e) {
@@ -262,11 +248,11 @@ onMounted(load)
   >
     <p v-if="loading" class="px-4 py-3 text-xs text-(--ds-text-secondary)">Loading web access…</p>
     <p
-      v-else-if="loadError"
+      v-else-if="loadError || (canManage && ifaceError)"
       class="px-4 py-3 text-xs text-(--ds-status-error-ink)"
       data-wa-load-error
     >
-      Could not load web access: {{ loadError }}
+      Could not load web access: {{ loadError ?? ifaceError }}
     </p>
     <template v-else>
       <template v-if="canManage">

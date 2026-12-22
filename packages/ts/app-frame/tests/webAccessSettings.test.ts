@@ -488,6 +488,20 @@ describe('WebAccessSettings', () => {
     expect(q(el, btn).textContent).toContain('Show')
   })
 
+  test.each<[string, () => Promise<AccessState>]>([
+    ['fails', () => Promise.reject(new Error('offline'))],
+    ['never settles', () => new Promise<AccessState>(() => {})],
+  ])('interfaces() refused while the access load %s: the status still renders', async (_, load) => {
+    provideAccess({ load })
+    const { client } = fakeClient(status({ enabled: true, running: true }))
+    client.interfaces = async () => {
+      throw new Error('web access interfaces: HTTP 403')
+    }
+    const el = await mount(client)
+    expect(el.querySelector('[data-wa-load-error]')).toBeNull()
+    expect(q(el, 'wa-status')).not.toBeNull()
+  })
+
   test('a viewer who cannot manage sharing still loads when interfaces() is refused', async () => {
     allow('write')
     const { client } = fakeClient(status({ enabled: true, running: true }))
