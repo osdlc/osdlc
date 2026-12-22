@@ -1397,6 +1397,60 @@ describe('the content behind a full subject match', () => {
     expectLanded(fixture(blocks('', ''), blocks(on, ''), blocks(on, on)))
   })
 
+  const text = (...lines: string[]): Files => ({ f: `${lines.join('\n')}\n` })
+
+  const movedLines: Array<[string, Files, Files, Files]> = [
+    [
+      'a line moved while another is added',
+      text('check', 'load', 'delete', 'done'),
+      text('load', 'delete', 'check', 'done', 'log'),
+      text('check', 'load', 'delete', 'done', 'log'),
+    ],
+    [
+      'a move of a line that main has once more',
+      text('a', 'on', 'b', 'c'),
+      text('a', 'b', 'on', 'c', 'log'),
+      text('a', 'on', 'b', 'c', 'log', 'on'),
+    ],
+    [
+      'two values swapped between blocks while a line is added',
+      text('staging', 'debug: true', 'production', 'debug: false'),
+      text('staging', 'debug: false', 'production', 'debug: true', 'end'),
+      text('staging', 'debug: true', 'production', 'debug: false', 'end'),
+    ],
+    [
+      'a repeated line removed from another block',
+      text('alpha', 'verify', 'port 1', 'beta', 'verify', 'port 2'),
+      text('alpha', 'verify', 'port 1', 'beta', 'port 2'),
+      text('alpha', 'port 1', 'beta', 'verify', 'port 2'),
+    ],
+    [
+      'a repeated line removed from other blocks, more often',
+      text('alpha', 'verify', 'beta', 'verify', 'gamma', 'verify'),
+      text('alpha', 'verify', 'beta', 'gamma', 'verify'),
+      text('alpha', 'beta', 'verify', 'gamma'),
+    ],
+    [
+      'a line added at another place',
+      text('alpha', 'port 1', 'beta', 'port 2'),
+      text('alpha', 'verify', 'port 1', 'beta', 'port 2'),
+      text('alpha', 'port 1', 'beta', 'verify', 'port 2'),
+    ],
+  ]
+  test.each(movedLines)('%s keeps the branch for review', (_name, base, tip, landed) => {
+    expectHeld(fixture(base, tip, landed))
+  })
+
+  test('a line moved the same way on main counts, beside a line main added', () => {
+    expectLanded(
+      fixture(
+        text('check', 'load', 'done'),
+        text('load', 'check', 'done', 'log'),
+        text('main', 'load', 'check', 'done', 'log'),
+      ),
+    )
+  })
+
   test('a branch of more commits than are compared is left for a person', () => {
     const steps = Array.from({ length: 51 }, (_, i): [Files, Files] => [
       { f: `${i}\n` },

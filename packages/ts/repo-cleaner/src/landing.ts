@@ -710,9 +710,9 @@ function linesPresent(file: ChangedText, texts: Map<string, string | null>): boo
  * Each line a commit added occurs in the landed file at least as often as in
  * the tip's, and each line one removed occurs there no more often than in the
  * tip's. An added line that occurs more than once must also be where the
- * branch put it ({@link inPlace}). The place of any other line is not
- * compared, so a conflict resolved by keeping both sides passes, and a branch
- * line that the landed ref never got does not. A file whose lines a commit
+ * branch put it ({@link inPlace}); {@link copiesMadeChanges} compares the
+ * order of the others. A conflict resolved by keeping both sides passes, and a
+ * branch line that the landed ref never got does not. A file whose lines a commit
  * only reordered, and one that is not text, pass only when the landed copy is
  * the same as the tip's.
  *
@@ -784,7 +784,8 @@ const TREES_KEPT = 4
 /**
  * True when each landed commit made the line changes of the commit it matched:
  * it adds each line as many times, and removes each as many times or leaves
- * none. {@link changesPresent} reads the landed files as they are now, where
+ * none, and the lines both sides have as often are in the same order
+ * ({@link copyMadeChange}). {@link changesPresent} reads the landed files as they are now, where
  * the same text added or removed by another commit, elsewhere in the file,
  * looks like the branch's own change.
  *
@@ -822,8 +823,8 @@ function copiesMadeChanges(at: Git, pairs: readonly CommitPair[]): boolean {
       const shas = part.flat().flatMap((e) => (e === undefined ? [] : [e.sha]))
       const texts = blobTexts(at, [...new Set(shas)])
       const madeAll = part.every((file) => {
-        const counts = file.map((e) => (e === undefined ? new Map() : lineCounts(texts.get(e.sha))))
-        return counts.every((c) => c !== null) && copyMadeChange(counts)
+        const read = file.map((e) => (e === undefined ? '' : texts.get(e.sha)))
+        return copyMadeChange(read)
       })
       if (!madeAll) return false
     }
@@ -831,23 +832,48 @@ function copiesMadeChanges(at: Git, pairs: readonly CommitPair[]): boolean {
   })
 }
 
-/** {@link copiesMadeChanges} for one file: its line counts before and after the commit, then the copy. */
-function copyMadeChange(counts: readonly Map<string, number>[]): boolean {
-  const [was, now, had, has] = counts as [
-    Map<string, number>,
-    Map<string, number>,
-    Map<string, number>,
-    Map<string, number>,
-  ]
-  for (const line of new Set([...was.keys(), ...now.keys()])) {
-    const by = (now.get(line) ?? 0) - (was.get(line) ?? 0)
-    const there = has.get(line) ?? 0
-    const landed = there - (had.get(line) ?? 0)
-    if (by > 0 && landed < by) return false
-    if (by < 0 && landed > by && there > 0) return false
-  }
-  return true
+/** The lines of `text` that `keep` accepts, in order. */
+function linesWhere(text: string, keep: (line: string) => boolean): string {
+  return text.split('\n').filter(keep).join('\n')
 }
+
+/**
+ * {@link copiesMadeChanges} for one file: its text before and after the commit,
+ * then before and after the copy.
+ *
+ * Counts alone cannot tell where a line went, so the lines that occur as often
+ * after the commit as after the copy must also be in the same order. A line
+ * whose counts differ has no order to compare. That is a doubt when the commit
+ * removed only some of its occurrences, or moved lines around.
+ */
+function copyMadeChange(texts: readonly (string | null | undefined)[]): boolean {
+  const counts = texts.map(lineCounts)
+  if (counts.some((c) => c === null)) return false
+  const [was, now, had, has] = counts.map(
+    (c) =>
+      (line: string): number =>
+        c!.get(line) ?? 0,
+  ) as [LineCount, LineCount, LineCount, LineCount]
+  const [wasText, nowText, , hasText] = texts as [string, string, string, string]
+
+  let allPlaced = true
+  for (const line of new Set([...counts[0]!.keys(), ...counts[1]!.keys()])) {
+    const by = now(line) - was(line)
+    const landed = has(line) - had(line)
+    if (by > 0 && landed < by) return false
+    if (by < 0 && has(line) > 0 && (landed > by || has(line) !== now(line))) return false
+    if (by === 0 && has(line) !== now(line)) allPlaced = false
+  }
+
+  const kept = (line: string): boolean => was(line) === now(line)
+  const moved = linesWhere(wasText, kept) !== linesWhere(nowText, kept)
+  if (moved && !allPlaced) return false
+  const placed = (line: string): boolean => now(line) === has(line)
+  return linesWhere(nowText, placed) === linesWhere(hasText, placed)
+}
+
+/** How often a line occurs in one text. */
+type LineCount = (line: string) => number
 
 /** The subject check carried by a verdict, or null. */
 export function subjectsOf(landing: Landing | null): SubjectsLanded | null {

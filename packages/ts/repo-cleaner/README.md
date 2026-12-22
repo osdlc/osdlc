@@ -1003,12 +1003,10 @@ every path passes:
   16 MiB, and a file whose lines the branch only reordered.
 - Any other file is compared by line: each line a commit adds, and the tip
   still has, must be in the default branch's copy as often as in the tip's, and
-  each line one removes must be there no more often than in the tip's. Where a
-  line sits is not compared, so a conflict resolved by keeping both sides
-  passes. The exception is an added line that is in the file more than once,
-  such as `enabled: true`: a line next to it must be the same, so one that
-  somebody else added to another block does not count for it. Lines without a
-  letter or digit, such as `}`, are only counted.
+  each line one removes must be there no more often than in the tip's. For an
+  added line that is in the file more than once, such as `enabled: true`, a
+  line next to it must be the same, so one that somebody else added to another
+  block does not count for it.
 - A file whose mode the branch changed, such as a script made executable, must
   have that mode on the default branch.
 - A path that cannot be read or whose name is not UTF-8 does not pass, and
@@ -1018,7 +1016,10 @@ every path passes:
   same line changes: add each line as many times, and remove each as many times
   or leave none. So the same text added or removed by another commit, elsewhere
   in the file, does not count, and neither does a line the default branch
-  already had, unless the whole file is the same.
+  already had, unless the whole file is the same. The lines that both commits
+  leave in the file as often must also be in the same order, so a line moved or
+  added somewhere else does not pass. Lines only the default branch has are
+  ignored, so a conflict resolved by keeping both sides passes.
 
 The files are compared as they are on the default branch now, so a later edit
 there to a line the branch added often makes `changesPresent` `false` for work
