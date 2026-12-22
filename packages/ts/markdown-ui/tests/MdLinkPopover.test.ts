@@ -204,3 +204,13 @@ describe('MdLinkPopover safety and round trips', () => {
     await until(() => view.state.doc.toString() === 'see [x](a) here', 'the second apply')
   })
 })
+
+describe('MdLinkPopover missing targets', () => {
+  test('Open still emits for a missing wikilink', async () => {
+    const { opened } = mountPopover('see [[New note]] here', 'New', 1)
+    await until(() => q('md-link-popover-open') !== null, 'the open button')
+    q('md-link-popover-open')?.click()
+    expect(opened).toHaveLength(1)
+    expect(opened[0]?.kind).toBe('missing')
+  })
+})

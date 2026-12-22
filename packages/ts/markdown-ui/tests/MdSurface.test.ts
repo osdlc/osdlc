@@ -261,8 +261,12 @@ describe('MdSurface provider invalidation', () => {
     mounted = { app, host, restore }
     const href = () => host.querySelector<HTMLAnchorElement>('a.wikilink')?.getAttribute('href')
     await until(() => href() === 'one.md', 'the first provider link')
+    const before = host.querySelector('.markdown-render')
+    expect(before).not.toBeNull()
     state.provider = make('two.md')
     await until(() => href() === 'two.md', 'the redraw with the new provider')
+    // Keyed on the provider: the viewer remounts, so loaded embeds reload.
+    expect(host.querySelector('.markdown-render')).not.toBe(before)
   }, 20_000)
 })
 

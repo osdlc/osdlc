@@ -72,7 +72,8 @@ export function mdApplyLinkAtCursor(
   let alias = input.alias.trim() || raw
   if (link.kind === 'wikilink') {
     // `]]` would end the link early and `|` splits target from alias.
-    if (alias.includes(']]') || raw.includes(']]') || raw.includes('|')) return false
+    const breaks = (s: string) => s.includes('[') || s.includes(']]') || s.endsWith(']')
+    if (breaks(alias) || breaks(raw) || raw.includes('|')) return false
   } else {
     // The label the popover seeds from the tree is already valid markdown.
     if (alias !== mdMarkdownLinkLabel(view.state, link)) alias = escapeUnbalancedBrackets(alias)
@@ -161,5 +162,5 @@ function escapeUnbalancedBrackets(label: string): string {
     else if (ch === ']' && --depth < 0) break
   }
   if (depth === 0) return label
-  return label.replace(/(?<!\\)([[\]])/g, '\\$1')
+  return label.replace(/\\.|[[\]]/g, (m) => (m.length === 2 ? m : `\\${m}`))
 }

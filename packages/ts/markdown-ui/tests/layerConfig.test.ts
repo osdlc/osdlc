@@ -68,3 +68,13 @@ describe('@osdlc/markdown-ui layer config', () => {
     )
   })
 })
+
+describe('markdown-ui.css', () => {
+  it('the editor re-declares the themed chrome radius', async () => {
+    const { readFileSync } = await import('node:fs')
+    const css = readFileSync('app/assets/css/markdown-ui.css', 'utf8')
+    expect(css).toMatch(
+      /\.md-editor \{[^}]*--markdown-chrome-radius: var\(--markdown-chrome-radius-override\)/,
+    )
+  })
+})

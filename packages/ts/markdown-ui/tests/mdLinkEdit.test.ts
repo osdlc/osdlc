@@ -338,3 +338,27 @@ describe('mdApplyLinkAtCursor bracket safety', () => {
     expect(out).toBe(doc)
   })
 })
+
+describe('mdApplyLinkAtCursor review round two', () => {
+  test.each([
+    ['alias with [', 'T', 'see [1'],
+    ['alias ending in ]', 'T', 'a]'],
+    ['target ending in ]', 'a]', 'x'],
+  ])('a wikilink %s is refused', (_n, target, alias) => {
+    const doc = 'go [[t|a]] now'
+    let applied = true
+    const out = edit(doc, '[[t', 3, (v) => {
+      applied = mdApplyLinkAtCursor(v, { target, alias })
+    })
+    expect(applied).toBe(false)
+    expect(out).toBe(doc)
+  })
+
+  test('an escaped backslash before ] does not hide the unbalanced bracket', () => {
+    expect(
+      edit('go [x](u) now', '[x]', 1, (v) =>
+        mdApplyLinkAtCursor(v, { target: 'u', alias: 'a\\\\]' }),
+      ),
+    ).toBe('go [a\\\\\\]](u) now')
+  })
+})

@@ -280,7 +280,7 @@ function open(event: MouseEvent): void {
           display: markdownLabel(current) || target,
         }
       : resolveTarget({ provider: props.provider, notePath: props.notePath }, current.target)
-  if (!isSafeLinkPath(resolution.path)) return
+  if (resolution.path !== undefined && !isSafeLinkPath(resolution.path)) return
   emit('open-link', resolution, event.metaKey || event.ctrlKey)
 }
 

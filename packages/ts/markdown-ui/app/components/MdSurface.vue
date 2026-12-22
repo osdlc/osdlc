@@ -614,7 +614,7 @@ defineExpose({
       @close="closeFind"
     />
     <div v-if="mode === 'read'" ref="readingWrapEl">
-      <MdViewer v-bind="viewerProps" v-on="viewerHandlers" />
+      <MdViewer :key="providerId(props.provider)" v-bind="viewerProps" v-on="viewerHandlers" />
     </div>
     <ClientOnly v-else>
       <!-- Shown until the pane reports a mounted view: covers the chunk fetch
