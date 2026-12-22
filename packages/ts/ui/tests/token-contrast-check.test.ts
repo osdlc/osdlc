@@ -28,9 +28,9 @@ import {
 
 const WHITE: RGBA = [255, 255, 255, 255]
 const BLACK: RGBA = [0, 0, 0, 255]
-/** `--d-border-strong` under [data-theme='contrast'] light: #000 at 67%. */
+/** `--ds-border-strong` under [data-theme='contrast'] light: #000 at 67%. */
 const TRANSLUCENT_BORDER: RGBA = [0, 0, 0, 171]
-/** `--d-bg-base` in dark mode — the page ground a dark-mode row measures on. */
+/** `--ds-bg-base` in dark mode — the page ground a dark-mode row measures on. */
 const DARK_GROUND: RGBA = [26, 27, 32, 255]
 
 /** A declared token painted the given rasterised colour. */
@@ -118,9 +118,9 @@ describe('pageGround', () => {
 
 describe('undeclaredTokens', () => {
   test('a token the theme does not declare is reported, not measured', () => {
-    const resolved = { '--d-text-mutted': missing, '--d-bg-surface': present }
-    expect(undeclaredTokens(resolved, ['--d-text-mutted', '--d-bg-surface'])).toEqual([
-      '--d-text-mutted',
+    const resolved = { '--ds-text-mutted': missing, '--ds-bg-surface': present }
+    expect(undeclaredTokens(resolved, ['--ds-text-mutted', '--ds-bg-surface'])).toEqual([
+      '--ds-text-mutted',
     ])
   })
 
@@ -255,7 +255,7 @@ describe('gradeInkOnGround', () => {
   })
 
   test('every ink is measured on the page, elevated, hover, tint and wash grounds', () => {
-    const labels = inkGrounds('--d-status-info-wash').map((g) => g.label)
+    const labels = inkGrounds('--ds-status-info-wash').map((g) => g.label)
 
     expect(labels).toEqual([
       'base',

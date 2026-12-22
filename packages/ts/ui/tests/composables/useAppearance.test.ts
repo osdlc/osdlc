@@ -8,7 +8,7 @@
  */
 import { beforeEach, describe, expect, test } from 'vitest'
 import { ref, type Ref } from 'vue'
-import type { DAppearanceState, DAppearanceStore } from '../../app/composables/useAppearance'
+import type { DsAppearanceState, DsAppearanceStore } from '../../app/composables/useAppearance'
 
 const g = globalThis as Record<string, unknown>
 
@@ -22,7 +22,7 @@ g.useState = <T>(key: string, init: () => T): Ref<T> => {
 g.useColorMode = () => ({ preference: 'system', value: 'light' })
 
 const {
-  D_APPEARANCE_DEFAULTS,
+  DS_APPEARANCE_DEFAULTS,
   appearanceAttributes,
   appearanceDefaults,
   setAppearanceDefaults,
@@ -31,7 +31,7 @@ const {
 } = await import('../../app/composables/useAppearance')
 
 /** A read-only store that always hands back `state`. */
-function storeOf(state: Partial<DAppearanceState> | null): DAppearanceStore {
+function storeOf(state: Partial<DsAppearanceState> | null): DsAppearanceStore {
   return { get: () => state, set: () => {} }
 }
 
@@ -68,7 +68,7 @@ describe('setAppearanceStore', () => {
     expect(useAppearance().state.value.theme).toBe('mono')
 
     setAppearanceStore(storeOf(null))
-    expect(useAppearance().state.value.theme).toBe(D_APPEARANCE_DEFAULTS.theme)
+    expect(useAppearance().state.value.theme).toBe(DS_APPEARANCE_DEFAULTS.theme)
   })
 
   test('installing a store before anything hydrated does not fabricate state', () => {
@@ -89,7 +89,7 @@ describe('setAppearanceDefaults', () => {
     expect(state.density).toBe('trim')
     expect(state.radius).toBe('crisp')
     // Untouched axes stay on the package constants.
-    expect(state.shadow).toBe(D_APPEARANCE_DEFAULTS.shadow)
+    expect(state.shadow).toBe(DS_APPEARANCE_DEFAULTS.shadow)
   })
 
   test("a person's stored choice wins over the product default", () => {
@@ -113,13 +113,13 @@ describe('setAppearanceDefaults', () => {
   test('an unknown product value coerces to the package constant', () => {
     setAppearanceDefaults({ density: 'snug' as never, radius: 'blunt' as never })
 
-    expect(appearanceDefaults().density).toBe(D_APPEARANCE_DEFAULTS.density)
-    expect(appearanceDefaults().radius).toBe(D_APPEARANCE_DEFAULTS.radius)
-    expect(useAppearance().state.value.density).toBe(D_APPEARANCE_DEFAULTS.density)
+    expect(appearanceDefaults().density).toBe(DS_APPEARANCE_DEFAULTS.density)
+    expect(appearanceDefaults().radius).toBe(DS_APPEARANCE_DEFAULTS.radius)
+    expect(useAppearance().state.value.density).toBe(DS_APPEARANCE_DEFAULTS.density)
   })
 
   test('defaults installed AFTER first use re-hydrate the live state', () => {
-    expect(useAppearance().state.value.radius).toBe(D_APPEARANCE_DEFAULTS.radius)
+    expect(useAppearance().state.value.radius).toBe(DS_APPEARANCE_DEFAULTS.radius)
 
     setAppearanceDefaults({ radius: 'crisp' })
 
@@ -164,7 +164,7 @@ describe('set', () => {
     const appearance = useAppearance()
     appearance.setDensity('compact')
 
-    appearance.set({ density: 'bogus' as DAppearanceState['density'] })
+    appearance.set({ density: 'bogus' as DsAppearanceState['density'] })
 
     expect(appearance.state.value.density).toBe('compact')
   })
@@ -182,7 +182,7 @@ describe('set', () => {
 
 describe('contrast', () => {
   test('AA is the default, and the default stamps no attribute', () => {
-    expect(D_APPEARANCE_DEFAULTS.contrast).toBe('aa')
+    expect(DS_APPEARANCE_DEFAULTS.contrast).toBe('aa')
 
     const state = useAppearance().state.value
 

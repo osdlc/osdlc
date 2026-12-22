@@ -3,11 +3,11 @@
 // unions as `anyOf`, a tag held as a `const`, `patternProperties` `{ "^x-": {} }` on every object
 // with `properties`, and the four unions with no tag. Every kind of node is here at least once.
 // `proof` is an object with no required key and a `default`, and the document does not have it.
-import type { DSchema } from '../../app/utils/schemaForm'
+import type { DsSchema } from '../../app/utils/schemaForm'
 
 const xKeys = { '^x-': {} }
 
-export const schemaFormSampleSchema: DSchema = {
+export const schemaFormSampleSchema: DsSchema = {
   $schema: 'http://json-schema.org/draft-07/schema#',
   $ref: '#/definitions/Recipe',
   definitions: {

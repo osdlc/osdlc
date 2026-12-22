@@ -1,8 +1,8 @@
-// The pure half of `DSchemaForm`: a JSON Schema read as a tree of form nodes, and a value changed
+// The pure half of `DsSchemaForm`: a JSON Schema read as a tree of form nodes, and a value changed
 // at one JSON pointer without touching any other place. No function compiles a schema or checks a
 // value against one; the host's engine checks values. A union's branch is read from the value.
 // The rules the components share are here too: which keys an object draws, a field's label, where
-// an issue is drawn, and the context `DSchemaForm` hands its nodes. What only the components read
+// an issue is drawn, and the context `DsSchemaForm` hands its nodes. What only the components read
 // is in `schemaForm/internal.ts`, out of Nuxt's auto-imports.
 import type { Component, InjectionKey } from 'vue'
 
@@ -14,15 +14,15 @@ import {
 } from './schemaForm/internal'
 
 /** A JSON Schema, draft 7 or 2020-12, as parsed JSON. */
-export type DSchema = Record<string, unknown>
+export type DsSchema = Record<string, unknown>
 
-export interface DSchemaIssue {
+export interface DsSchemaIssue {
   path: string
   severity: 'error' | 'warning' | 'info'
   message: string
 }
 
-export type DSchemaKind =
+export type DsSchemaKind =
   | 'object'
   | 'map'
   | 'list'
@@ -36,13 +36,13 @@ export type DSchemaKind =
   | 'json'
 
 /**
- * A host's field: the component `DSchemaForm` draws where `match` fits, in place of a leaf's
+ * A host's field: the component `DsSchemaForm` draws where `match` fits, in place of a leaf's
  * control or above a part's generated controls.
  */
-export interface DSchemaField {
+export interface DsSchemaField {
   /** A JSON pointer with `*` for one segment, the name of a definition, or a `format`. */
   match: { pointer?: string; definition?: string; format?: string }
-  /** Takes `DSchemaFieldProps` and emits `DSchemaFieldEmits`. */
+  /** Takes `DsSchemaFieldProps` and emits `DsSchemaFieldEmits`. */
   component: Component
   /** False when the field cannot hold this value: the generated controls are shown in its place. */
   accepts?: (value: unknown) => boolean
@@ -50,28 +50,28 @@ export interface DSchemaField {
 
 /**
  * What the form gives a host's field. A field declares them whole, read or not,
- * `defineProps<DSchemaFieldProps>()`, so none lands on its root element as an attribute. One that
- * reads its value as a type its `accepts` lets through narrows it: `DSchemaFieldProps & {
+ * `defineProps<DsSchemaFieldProps>()`, so none lands on its root element as an attribute. One that
+ * reads its value as a type its `accepts` lets through narrows it: `DsSchemaFieldProps & {
  * modelValue: T }`. Not generic: Vue's compiler keeps the props it resolves for one use of a
  * generic type for every other.
  */
-export interface DSchemaFieldProps {
+export interface DsSchemaFieldProps {
   /** The value at `pointer`. */
   modelValue: unknown
   /** The node's schema, its `$ref` followed. */
-  schema: DSchema
+  schema: DsSchema
   /** Where the field is drawn: what it emits as `update:modelValue` is written here. */
   pointer: string
   /** The label the node's generated control would have. */
   label: string
   /** The issues at `pointer` and under it. */
-  issues: readonly DSchemaIssue[]
+  issues: readonly DsSchemaIssue[]
   /** The form's: while it is true, nothing the field emits is written. */
   readonly: boolean
 }
 
-/** What a host's field emits: `defineEmits<DSchemaFieldEmits<T>>()`. */
-export interface DSchemaFieldEmits<T = unknown> {
+/** What a host's field emits: `defineEmits<DsSchemaFieldEmits<T>>()`. */
+export interface DsSchemaFieldEmits<T = unknown> {
   /** The value to write at the field's pointer. */
   'update:modelValue': [value: T]
   /**
@@ -86,7 +86,7 @@ export interface DSchemaFieldEmits<T = unknown> {
  * parse (`unparsed`), or a host's field or a generated leaf that holds what it has not written,
  * or a map's row that shows a refused name (`held`).
  */
-export interface DSchemaUnwritten {
+export interface DsSchemaUnwritten {
   pointer: string
   source: 'unparsed' | 'held'
 }
@@ -153,9 +153,9 @@ function indexOf(list: readonly unknown[], segment: string, append: boolean): nu
  * between them ends as any JSON: `{}` with the `title`, `description` and `default` carried from
  * beside them.
  */
-export function schemaFormResolve(root: DSchema, schema: DSchema): DSchema {
+export function schemaFormResolve(root: DsSchema, schema: DsSchema): DsSchema {
   let at = schema
-  let beside: DSchema | undefined
+  let beside: DsSchema | undefined
   const seen = new Set<string>()
   while (typeof at.$ref === 'string') {
     const ref = at.$ref
@@ -173,7 +173,7 @@ export function schemaFormResolve(root: DSchema, schema: DSchema): DSchema {
 }
 
 /** What a local `$ref` names in `root`, or undefined: also for text that is not a pointer. */
-function refTarget(root: DSchema, ref: string): unknown {
+function refTarget(root: DsSchema, ref: string): unknown {
   let pointer: string
   try {
     pointer = decodeURIComponent(ref.slice(1))
@@ -187,34 +187,34 @@ function refTarget(root: DSchema, ref: string): unknown {
  * The branches of an `anyOf` as it holds them, `$ref` and all: each object, and `{}` for a `true`,
  * which is any value. Undefined where there is no `anyOf`, or no branch in it.
  */
-function anyOfBranches(s: DSchema): DSchema[] | undefined {
+function anyOfBranches(s: DsSchema): DsSchema[] | undefined {
   if (!Array.isArray(s.anyOf)) return undefined
-  const branches = s.anyOf.flatMap((b): DSchema[] =>
+  const branches = s.anyOf.flatMap((b): DsSchema[] =>
     b === true ? [{}] : schemaFormIsObject(b) ? [b] : [],
   )
   return branches.length > 0 ? branches : undefined
 }
 
 /** The branches of an `anyOf`, each resolved, or undefined where there is none. */
-function branchesOf(root: DSchema, s: DSchema): DSchema[] | undefined {
+function branchesOf(root: DsSchema, s: DsSchema): DsSchema[] | undefined {
   return anyOfBranches(s)?.map((b) => schemaFormResolve(root, b))
 }
 
-const namesNull = (s: DSchema) =>
+const namesNull = (s: DsSchema) =>
   s.type === 'null' || (Array.isArray(s.type) && s.type.includes('null'))
 
-const hasEnum = (s: DSchema): s is DSchema & { enum: unknown[] } => Array.isArray(s.enum)
+const hasEnum = (s: DsSchema): s is DsSchema & { enum: unknown[] } => Array.isArray(s.enum)
 
-const isPlainString = (s: DSchema) => s.type === 'string' && !hasEnum(s) && !('const' in s)
+const isPlainString = (s: DsSchema) => s.type === 'string' && !hasEnum(s) && !('const' in s)
 
 /** The index of the `enum` branch of an `anyOf` of one `enum` and one plain string, else -1. */
-function openEnumIndex(branches: readonly DSchema[]): number {
+function openEnumIndex(branches: readonly DsSchema[]): number {
   if (branches.length !== 2) return -1
   const e = branches.findIndex(hasEnum)
   return e >= 0 && isPlainString(branches[1 - e]!) ? e : -1
 }
 
-export function schemaFormKind(root: DSchema, schema: DSchema): DSchemaKind {
+export function schemaFormKind(root: DsSchema, schema: DsSchema): DsSchemaKind {
   const s = schemaFormResolve(root, schema)
   const branches = branchesOf(root, s)
   if (Object.keys(s).some((k) => !KNOWN.has(k)) || namesNull(s) || branches?.some(namesNull)) {
@@ -246,7 +246,7 @@ export function schemaFormKind(root: DSchema, schema: DSchema): DSchemaKind {
 const NO_TAG = Symbol('no tag')
 
 /** The schema an object's `properties` names for `key`, its own key only, or undefined. */
-export function schemaFormPropertyOf(schema: DSchema, key: string): DSchema | undefined {
+export function schemaFormPropertyOf(schema: DsSchema, key: string): DsSchema | undefined {
   const { properties } = schema
   if (!schemaFormIsObject(properties) || !Object.hasOwn(properties, key)) return undefined
   const p = properties[key]
@@ -257,7 +257,7 @@ export function schemaFormPropertyOf(schema: DSchema, key: string): DSchema | un
 const UNION_DEPTH = 16
 
 /** The `const` a branch holds at `key`, or `NO_TAG`. */
-function tagOf(root: DSchema, branch: DSchema, key: string): unknown {
+function tagOf(root: DsSchema, branch: DsSchema, key: string): unknown {
   const p = schemaFormPropertyOf(branch, key)
   if (branch.type !== 'object' || !p) return NO_TAG
   const r = schemaFormResolve(root, p)
@@ -265,7 +265,7 @@ function tagOf(root: DSchema, branch: DSchema, key: string): unknown {
 }
 
 /** The key every branch of a `tagged-union` holds as a `const`, a different one in each. */
-export function schemaFormTag(root: DSchema, schema: DSchema): string | undefined {
+export function schemaFormTag(root: DsSchema, schema: DsSchema): string | undefined {
   const branches = branchesOf(root, schemaFormResolve(root, schema))
   const first = branches?.[0]
   if (!branches || !first || !schemaFormIsObject(first.properties)) return undefined
@@ -313,16 +313,16 @@ function typeFits(type: unknown, value: unknown): boolean {
  * A `type` that is a list of types is a union of one branch per type.
  */
 export function schemaFormVariant(
-  root: DSchema,
-  schema: DSchema,
+  root: DsSchema,
+  schema: DsSchema,
   value: unknown,
 ): number | undefined {
   return variantOf(root, schema, value, 0)
 }
 
 function variantOf(
-  root: DSchema,
-  schema: DSchema,
+  root: DsSchema,
+  schema: DsSchema,
   value: unknown,
   depth: number,
 ): number | undefined {
@@ -368,7 +368,7 @@ function variantOf(
  * or `enum` does not hold the key's value, or a key a closed object (`additionalProperties: false`)
  * does not know (`schemaObjectKnows`).
  */
-function objectRefuses(root: DSchema, branch: DSchema, value: unknown): boolean {
+function objectRefuses(root: DsSchema, branch: DsSchema, value: unknown): boolean {
   if (!schemaFormIsObject(value)) return false
   return Object.entries(value).some(([key, v]) => {
     const p = schemaFormPropertyOf(branch, key)
@@ -386,7 +386,7 @@ function objectRefuses(root: DSchema, branch: DSchema, value: unknown): boolean 
  * counts them: the objects of its `anyOf`, `{}` for a `true` in it, or one `{ type }` per entry of
  * a `type` that is a list. `[]` for a schema that is neither, or an `anyOf` with no branch.
  */
-export function schemaFormBranches(root: DSchema, schema: DSchema): DSchema[] {
+export function schemaFormBranches(root: DsSchema, schema: DsSchema): DsSchema[] {
   const s = schemaFormResolve(root, schema)
   const branches = anyOfBranches(s)
   if (branches) return branches
@@ -413,7 +413,7 @@ export const schemaFormText = (value: unknown) =>
  * in words; else its `const` in words; else an object's required keys in words; else its JSON
  * type in words. An open enum is "Text". `branch` is as the union holds it, `$ref` and all.
  */
-export function schemaFormShapeLabel(root: DSchema, branch: DSchema): string {
+export function schemaFormShapeLabel(root: DsSchema, branch: DsSchema): string {
   const s = schemaFormResolve(root, branch)
   if (typeof s.title === 'string' && s.title) return s.title
   const definition = schemaFormDefinition(branch)
@@ -441,8 +441,8 @@ export function schemaFormVariantLabel(tag: unknown): string {
  * branch.
  */
 export function schemaFormVariantChange(
-  root: DSchema,
-  schema: DSchema,
+  root: DsSchema,
+  schema: DsSchema,
   value: unknown,
   to: number,
 ): unknown {
@@ -469,11 +469,11 @@ export function schemaFormVariantChange(
  * first branch, `''`, `0`, `false`, `[]`, `{}`. A schema with no `type` gives `{}`, and so does a
  * required key that leads back to a schema it is already inside.
  */
-export function schemaFormEmpty(root: DSchema, schema: DSchema): unknown {
+export function schemaFormEmpty(root: DsSchema, schema: DsSchema): unknown {
   return emptyOf(root, schema, new Set())
 }
 
-function emptyOf(root: DSchema, schema: DSchema, inside: Set<DSchema>): unknown {
+function emptyOf(root: DsSchema, schema: DsSchema, inside: Set<DsSchema>): unknown {
   if (inside.has(schema)) return {}
   inside.add(schema)
   try {
@@ -493,7 +493,7 @@ function emptyOf(root: DSchema, schema: DSchema, inside: Set<DSchema>): unknown 
  * An object of the required keys, in the order of `properties`, then any `properties` lacks. Each
  * is an own key, `__proto__` too.
  */
-function emptyObject(root: DSchema, s: DSchema, inside: Set<DSchema>): Record<string, unknown> {
+function emptyObject(root: DsSchema, s: DsSchema, inside: Set<DsSchema>): Record<string, unknown> {
   const properties = schemaFormIsObject(s.properties) ? Object.keys(s.properties) : []
   const required = new Set(Array.isArray(s.required) ? s.required.map(String) : [])
   const other = schemaFormIsObject(s.additionalProperties) ? s.additionalProperties : {}
@@ -613,7 +613,7 @@ function pointerFits(pattern: string, pointer: string): boolean {
 }
 
 /** 0 for a `pointer` match, 1 for a `definition`, 2 for a `format`; 3 for one that names none. */
-function rankOf(match: DSchemaField['match']): number {
+function rankOf(match: DsSchemaField['match']): number {
   if (match.pointer !== undefined) return 0
   if (match.definition !== undefined) return 1
   return match.format !== undefined ? 2 : 3
@@ -625,10 +625,10 @@ function rankOf(match: DSchemaField['match']): number {
  * when all fit, and one with none fits nothing. `*` fits one segment: `/spec/triggers/*`.
  */
 export function schemaFormMatch(
-  fields: readonly DSchemaField[],
+  fields: readonly DsSchemaField[],
   at: { pointer: string; definition?: string | undefined; format?: string | undefined },
-): DSchemaField | undefined {
-  let best: DSchemaField | undefined
+): DsSchemaField | undefined {
+  let best: DsSchemaField | undefined
   let bestRank = 3
   for (const field of fields) {
     const { match } = field
@@ -647,25 +647,25 @@ export function schemaFormMatch(
 }
 
 /** The kinds a host's field is drawn above, with "All fields" under it, and not in place of. */
-const PART_KINDS = new Set<DSchemaKind>(['object', 'map', 'list', 'tagged-union', 'union'])
+const PART_KINDS = new Set<DsSchemaKind>(['object', 'map', 'list', 'tagged-union', 'union'])
 
 /** Whether a node of `kind` is a part: an object, a map, a list or a union. */
-export const schemaFormIsPart = (kind: DSchemaKind) => PART_KINDS.has(kind)
+export const schemaFormIsPart = (kind: DsSchemaKind) => PART_KINDS.has(kind)
 
-/** The kinds a leaf is drawn as: one control (`DSchemaScalar`). */
+/** The kinds a leaf is drawn as: one control (`DsSchemaScalar`). */
 const LEAF_KINDS = [
   'string',
   'number',
   'boolean',
   'enum',
   'open-enum',
-] as const satisfies readonly DSchemaKind[]
+] as const satisfies readonly DsSchemaKind[]
 
-export type DSchemaLeafKind = (typeof LEAF_KINDS)[number]
+export type DsSchemaLeafKind = (typeof LEAF_KINDS)[number]
 
 /** Whether a node of `kind` is a leaf: text, a number, a switch, a choice or an open choice. */
-export const schemaFormIsLeaf = (kind: DSchemaKind): kind is DSchemaLeafKind =>
-  (LEAF_KINDS as readonly DSchemaKind[]).includes(kind)
+export const schemaFormIsLeaf = (kind: DsSchemaKind): kind is DsSchemaLeafKind =>
+  (LEAF_KINDS as readonly DsSchemaKind[]).includes(kind)
 
 /** What a value of each typed leaf's JSON `type` is called. */
 const LEAF_TYPE_NAMES: Record<string, string> = {
@@ -681,8 +681,8 @@ const LEAF_TYPE_NAMES: Record<string, string> = {
  * which shows any value in its placeholder. `schema` is the leaf's, its `$ref` followed.
  */
 export function schemaFormMistyped(
-  kind: DSchemaLeafKind,
-  schema: DSchema,
+  kind: DsSchemaLeafKind,
+  schema: DsSchema,
   value: unknown,
 ): string | undefined {
   if (value === undefined || kind === 'enum' || kind === 'open-enum') return undefined
@@ -696,12 +696,12 @@ export function schemaFormMistyped(
  * the node's as its parent holds it, `$ref` and all.
  */
 export function schemaFormFieldAt(
-  root: DSchema,
-  fields: readonly DSchemaField[],
-  schema: DSchema,
+  root: DsSchema,
+  fields: readonly DsSchemaField[],
+  schema: DsSchema,
   pointer: string,
   value: unknown,
-): DSchemaField | undefined {
+): DsSchemaField | undefined {
   if (fields.length === 0) return undefined
   const format = schemaFormResolve(root, schema).format
   const field = schemaFormMatch(fields, {
@@ -714,9 +714,9 @@ export function schemaFormFieldAt(
 
 /** The issues whose `path` is `pointer` or below it. */
 export function schemaFormIssuesUnder(
-  issues: readonly DSchemaIssue[],
+  issues: readonly DsSchemaIssue[],
   pointer: string,
-): DSchemaIssue[] {
+): DsSchemaIssue[] {
   return issues.filter((issue) => schemaFormUnder(issue.path, pointer))
 }
 
@@ -735,34 +735,34 @@ export function schemaFormWords(key: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-/** What `DSchemaForm` hands every node under it. */
-export interface DSchemaFormContext {
-  readonly root: DSchema
-  readonly issues: readonly DSchemaIssue[]
+/** What `DsSchemaForm` hands every node under it. */
+export interface DsSchemaFormContext {
+  readonly root: DsSchema
+  readonly issues: readonly DsSchemaIssue[]
   readonly readonly: boolean
   /** Every raw JSON block read-only; the other controls as `readonly` says. */
   readonly rawReadonly: boolean
   readonly at: string | undefined
   /** The host's own fields, each drawn where it matches (`schemaFormFieldAt`). */
-  readonly fields: readonly DSchemaField[]
+  readonly fields: readonly DsSchemaField[]
   /** The document as first loaded: an object it does not have at a pointer is one the form made. */
   readonly base: unknown
   /** The issues drawn at `pointer`: its own, and those below it that no node under it draws. */
-  issuesShownAt: (pointer: string) => readonly DSchemaIssue[]
+  issuesShownAt: (pointer: string) => readonly DsSchemaIssue[]
   set: (pointer: string, next: unknown) => void
   remove: (pointer: string) => void
   /**
    * What a raw block, or a node's field or leaf, holds that is not in the value, by a token of
    * its own; `undefined` once it holds nothing.
    */
-  unwritten: (token: object, input: DSchemaUnwritten | undefined) => void
+  unwritten: (token: object, input: DsSchemaUnwritten | undefined) => void
   /** The union's memory of its branches' values, by its branch's index, for its `memoryPath`. */
   unionMemory: (memoryPath: string) => Map<number, unknown>
   /** The row ids of the list or map at `memoryPath`. */
   rowIds: (memoryPath: string) => SchemaRowIds
 }
 
-export const D_SCHEMA_FORM: InjectionKey<DSchemaFormContext> = Symbol('DSchemaForm')
+export const DS_SCHEMA_FORM: InjectionKey<DsSchemaFormContext> = Symbol('DsSchemaForm')
 
 /** The pointer of `key` inside the value at `pointer`, `~` and `/` escaped. */
 export function schemaFormJoin(pointer: string, key: string): string {
@@ -770,19 +770,19 @@ export function schemaFormJoin(pointer: string, key: string): string {
 }
 
 /** A field's label: its schema's `title`, else its key in words. An empty title counts as none. */
-export function schemaFormLabel(schema: DSchema, key: string): string {
+export function schemaFormLabel(schema: DsSchema, key: string): string {
   return typeof schema.title === 'string' && schema.title ? schema.title : schemaFormWords(key)
 }
 
 /** A node's help text: its schema's `description`, or undefined. An empty one counts as none. */
-export function schemaFormDescription(schema: DSchema): string | undefined {
+export function schemaFormDescription(schema: DsSchema): string | undefined {
   return typeof schema.description === 'string' && schema.description
     ? schema.description
     : undefined
 }
 
 /** The document's label: its root schema's `title`, else "Document". */
-export function schemaFormRootLabel(root: DSchema): string {
+export function schemaFormRootLabel(root: DsSchema): string {
   return schemaFormLabel(schemaFormResolve(root, root), 'document')
 }
 
@@ -792,7 +792,7 @@ export function schemaFormItemLabel(listLabel: string, index: number): string {
 }
 
 /** The schema of a map's values: its `additionalProperties`, else any JSON. */
-export function schemaFormMapValue(schema: DSchema): DSchema {
+export function schemaFormMapValue(schema: DsSchema): DsSchema {
   return schemaFormIsObject(schema.additionalProperties) ? schema.additionalProperties : {}
 }
 
@@ -813,7 +813,7 @@ function patternFits(pattern: string, key: string): boolean {
  * Whether an object's schema knows `key`: its `properties` name it, or one of its
  * `patternProperties` patterns fits it (`patternFits`). `schema` is the object's, `$ref` followed.
  */
-export function schemaObjectKnows(schema: DSchema, key: string): boolean {
+export function schemaObjectKnows(schema: DsSchema, key: string): boolean {
   if (schemaFormIsObject(schema.properties) && Object.hasOwn(schema.properties, key)) return true
   if (!schemaFormIsObject(schema.patternProperties)) return false
   return Object.keys(schema.patternProperties).some((pattern) => patternFits(pattern, key))
@@ -824,8 +824,8 @@ export function schemaObjectKnows(schema: DSchema, key: string): boolean {
  * other key of `properties` is a chip under "Not set". `schema` is the object's, `$ref` followed.
  */
 export function schemaObjectDraws(
-  root: DSchema,
-  schema: DSchema,
+  root: DsSchema,
+  schema: DsSchema,
   value: Record<string, unknown>,
   key: string,
 ): boolean {
@@ -850,10 +850,10 @@ export function schemaObjectDraws(
  * field for a part when `path` is the part's own pointer.
  */
 export function schemaFormPlace(
-  root: DSchema,
+  root: DsSchema,
   value: unknown,
   path: string,
-  fields: readonly DSchemaField[] = [],
+  fields: readonly DsSchemaField[] = [],
 ): { pointer: string; label: string | undefined; field: boolean } {
   let segments: string[]
   try {
@@ -882,7 +882,7 @@ export function schemaFormPlace(
     }
     const resolved = schemaFormResolve(root, schema)
     /** The child's schema; undefined where the child is drawn as JSON, with nothing under it. */
-    let child: DSchema | undefined
+    let child: DsSchema | undefined
     let childLabel: string
     if (kind === 'object') {
       drawn &&= schemaFormIsObject(at) && schemaObjectDraws(root, resolved, at, segment)
@@ -891,7 +891,7 @@ export function schemaFormPlace(
     } else if (kind === 'list' && /^(0|[1-9]\d*)$/.test(segment)) {
       const index = Number(segment)
       drawn &&= Array.isArray(at) && index < at.length
-      child = resolved.items as DSchema
+      child = resolved.items as DsSchema
       childLabel = schemaFormItemLabel(label ?? schemaFormRootLabel(root), index)
     } else if (kind === 'map') {
       drawn &&= schemaFormIsObject(at) && Object.hasOwn(at, segment)

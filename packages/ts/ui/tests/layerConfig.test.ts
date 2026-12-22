@@ -27,7 +27,7 @@ afterAll(() => {
   else delete globals.defineNuxtConfig
 })
 
-describe('@determined/ui layer config', () => {
+describe('@osdlc/ui layer config', () => {
   it('declares no ssr — the consuming app owns rendering mode', async () => {
     const mod = (await import('../nuxt.config')) as { default: Record<string, unknown> }
     const config = mod.default

@@ -11,15 +11,15 @@ const formControlDefaults = { defaultVariants: { color: 'neutral', variant: 'out
 // panel with `bg-default` — the page ground (`--ui-bg`) — so a raw control
 // matches the page behind it, and a modal/popover matches the page behind
 // THAT: a control sitting inside an open overlay reads as one flat colour.
-// The `--ui-* ← --d-*` bridge (tokens.css) stays one-way and untouched;
+// The `--ui-* ← --ds-*` bridge (tokens.css) stays one-way and untouched;
 // these restate Nuxt UI's OWN `bg-muted` / `bg-elevated` bridge classes per
 // component, in app config so the change reaches every consumer of this layer:
 //   - controls (input, textarea, select, selectMenu, inputMenu, inputNumber)
-//     land on `bg-muted` (→ `--ui-bg-muted` → `--d-bg-surface`), the rung
-//     `DTagInput` already pins by hand.
+//     land on `bg-muted` (→ `--ui-bg-muted` → `--ds-bg-surface`), the rung
+//     `DsTagInput` already pins by hand.
 //   - overlay panels (modal, popover, slideover, drawer, tooltip,
 //     dropdownMenu, and select/selectMenu/inputMenu's own dropdown) land on
-//     `bg-elevated` (→ `--ui-bg-elevated`), the rung `DMenu` already reads
+//     `bg-elevated` (→ `--ui-bg-elevated`), the rung `DsMenu` already reads
 //     via `surfaceClasses('overlay')`. Their `arrow` slot (where they have
 //     one) moves with it, so an anchored panel doesn't point with a
 //     page-ground triangle.
@@ -44,7 +44,7 @@ const overlayFill = { slots: { content: 'bg-elevated', arrow: 'fill-[var(--ui-bg
 // with `before:bg-elevated` (active) / `before:bg-elevated/50` (hover).
 // Composited over a panel that is now solid `bg-elevated`, both resolve to
 // the panel's own colour and the highlight disappears. Restate it one rung
-// further out, on `bg-accented` (→ `--d-bg-hover`), the rung `DMenu`
+// further out, on `bg-accented` (→ `--ds-bg-hover`), the rung `DsMenu`
 // already uses for its own row highlight.
 const overlayFillWithItemHighlight = {
   slots: { ...overlayFill.slots, item: 'data-highlighted:not-data-disabled:before:bg-accented' },
@@ -58,7 +58,7 @@ const dropdownMenuHighlight = {
   },
 }
 
-// Nuxt UI sizes these from padding, not `--d-control-h-*`, so on touch (`pointer-coarse`) they
+// Nuxt UI sizes these from padding, not `--ds-control-h-*`, so on touch (`pointer-coarse`) they
 // stay around 24-28px. `min-h-9` is 36px.
 const touchFloor = { slots: { base: 'pointer-coarse:min-h-9' } }
 const touchFloorButton = {
@@ -77,7 +77,7 @@ export default {
   ui: {
     // These color NAMES exist so Nuxt UI's variant machinery and the
     // Storybook token generator have aliases to chew on. The PAINTED values
-    // come from the `--ui-* ← --d-*` bridge at the foot of tokens.css
+    // come from the `--ui-* ← --ds-*` bridge at the foot of tokens.css
     // (design-system.md §12) — do not read the names as the palette.
     colors: {
       primary: 'indigo',

@@ -2,18 +2,18 @@
 need_human_review: true
 ---
 
-# Notifications — `DToast` house style
+# Notifications — `DsToast` house style
 
-`DToast` is the suite's one transient, non-blocking notification surface.
+`DsToast` is the suite's one transient, non-blocking notification surface.
 This document is the settled design for it: what it looks like, how status
-reads, and the behavioral rules `useDToast` enforces. It exists so `DToast`
-reads as a sibling of `DStatusDot`, `DBadge`, and `DConfirmDialog` — built
+reads, and the behavioral rules `useDsToast` enforces. It exists so `DsToast`
+reads as a sibling of `DsStatusDot`, `DsBadge`, and `DsConfirmDialog` — built
 from the same tokens and the same intent vocabulary — rather than a
 dropped-in toast library with its own conventions.
 
 Two things a notification here is explicitly not: a colored-stripe card with
 blue link actions (the generic pattern this design replaces), and a
-blocking confirmation (that's `DConfirmDialog` — see its own header comment
+blocking confirmation (that's `DsConfirmDialog` — see its own header comment
 for the line between them).
 
 ## Anatomy
@@ -21,40 +21,40 @@ for the line between them).
 Top to bottom, left to right:
 
 1. **Status glyph**, leading. A small icon in a tinted circle for
-   `success` / `warning` / `error` / `info`; a bare `DStatusDot` for
+   `success` / `warning` / `error` / `info`; a bare `DsStatusDot` for
    `neutral` (§ Status encoding).
-2. **Title**, `text-(--d-text-primary)`, `font-medium`, `text-xs`.
-3. **Description**, optional, `text-(--d-text-secondary)`, `text-xs`,
+2. **Title**, `text-(--ds-text-primary)`, `font-medium`, `text-xs`.
+3. **Description**, optional, `text-(--ds-text-secondary)`, `text-xs`,
    directly under the title.
 4. **Dismiss control**, trailing, top-aligned with the title: a
-   `DIconButton` (`icon="i-lucide-x"`, `intent="ghost"`, `size="xs"`,
+   `DsIconButton` (`icon="i-lucide-x"`, `intent="ghost"`, `size="xs"`,
    `aria-label="Dismiss"`). Not a bare `×` glyph — it gets the same hover
    wash, focus ring, and hit target every other icon button gets.
 5. **Actions row**, optional, under the body, right-aligned: up to two
-   `DButton`s (§ Actions).
+   `DsButton`s (§ Actions).
 
 There is no colored border, stripe, or edge treatment anywhere on the card.
-The card itself is `surfaceClasses('overlay')` — `--d-bg-elevated`,
-`--d-border`, `shadow-lg`, `--d-radius-md` — identical to a menu or a
+The card itself is `surfaceClasses('overlay')` — `--ds-bg-elevated`,
+`--ds-border`, `shadow-lg`, `--ds-radius-md` — identical to a menu or a
 popover. Status is a property of the glyph and nothing else.
 
 ## Status encoding
 
 The rest of the system encodes status on a dot or an icon, never on a
-container's edge (`DStatusDot`, `DBadge`). `DToast` follows the same rule:
+container's edge (`DsStatusDot`, `DsBadge`). `DsToast` follows the same rule:
 
 | Status    | Glyph                                    | Ink                  | Tile background         |
 |-----------|-------------------------------------------|----------------------|--------------------------|
-| `success` | `i-lucide-check-circle`                   | `--d-status-success` | `--d-status-success-wash` |
-| `warning` | `i-lucide-triangle-alert`                 | `--d-status-warning` | `--d-status-warning-wash` |
-| `error`   | `i-lucide-x-circle`                       | `--d-status-error`   | `--d-status-error-wash`   |
-| `info`    | `i-lucide-info`                           | `--d-status-info`    | `--d-status-info-wash`    |
-| `neutral` | `DStatusDot` (no icon, no tile)           | `--d-text-muted`     | —                        |
+| `success` | `i-lucide-check-circle`                   | `--ds-status-success` | `--ds-status-success-wash` |
+| `warning` | `i-lucide-triangle-alert`                 | `--ds-status-warning` | `--ds-status-warning-wash` |
+| `error`   | `i-lucide-x-circle`                       | `--ds-status-error`   | `--ds-status-error-wash`   |
+| `info`    | `i-lucide-info`                           | `--ds-status-info`    | `--ds-status-info-wash`    |
+| `neutral` | `DsStatusDot` (no icon, no tile)           | `--ds-text-muted`     | —                        |
 
 The icon statuses render as a `size-6` circle filled with the status's
 `-wash` token (the same tinted-ground token a callout or banner uses,
 design-system.md §2c) with the `size-3.5` icon inked in the plain status
-token on top — the same ink/fill split DConfirmDialog's danger glyph
+token on top — the same ink/fill split DsConfirmDialog's danger glyph
 established, generalized to all four non-neutral kinds and moved onto the
 shared `-wash` token instead of a hand-rolled opacity value. `neutral` has
 no wash token in the system (design-system.md §2c lists wash/edge pairs for
@@ -70,9 +70,9 @@ other four.
   dismiss.
 - Text: `text-xs` throughout, not the compact chrome's smaller sizes — a
   toast is read-content, not chrome.
-- Actions: `DButton size="xs"` — the 22px control height, so two buttons
+- Actions: `DsButton size="xs"` — the 22px control height, so two buttons
   plus a title never push a toast past its two-line default height.
-- Icon tile: `size-6`; icon glyph inside it `size-3.5`; `DStatusDot` for
+- Icon tile: `size-6`; icon glyph inside it `size-3.5`; `DsStatusDot` for
   neutral stays its own `sm` default.
 
 **Compact row.** A toast with no `description` and at most one action (only
@@ -92,8 +92,8 @@ whichever intent its slot implies — `intent="primary"` if it came from
 
 Fixed to the bottom-end corner of the viewport, teleported to `body`,
 `z-50`. This is where the frame already puts it — `@sdlc/app-frame` and
-`solutions/determined/packages/shell` both mount `<DToast />` bare in
-`app.vue` with no positioning override, so `DToast` has always owned its own
+`solutions/determined/packages/shell` both mount `<DsToast />` bare in
+`app.vue` with no positioning override, so `DsToast` has always owned its own
 corner. New toasts stack outward from that corner with the newest closest to
 the edge; each item keeps its natural document flow so the stack reflows
 when one dismisses.
@@ -122,13 +122,13 @@ when one dismisses.
 
 ## Actions
 
-- `action` (optional): the primary affordance — `DButton intent="primary"
+- `action` (optional): the primary affordance — `DsButton intent="primary"
   size="xs"`. Something like "Undo" or "Retry".
 - `secondary` (optional): a lower-emphasis second affordance —
-  `DButton intent="neutral" size="xs"`. Something like "Show details" or
+  `DsButton intent="neutral" size="xs"`. Something like "Show details" or
   "View log".
 - At most these two. A third affordance is a sign the message wants
-  `DConfirmDialog` or a real page, not a toast.
+  `DsConfirmDialog` or a real page, not a toast.
 - Selecting either action runs its handler, then dismisses the toast —
   the same "acted on" semantics a confirm dialog's buttons have.
 - No inline text or link-styled actions, ever. `ActionIntent`'s `link`
@@ -139,9 +139,9 @@ when one dismisses.
 ## Motion
 
 Enter/leave uses the axis-owned fade tokens (design-system.md §2d) —
-`--d-motion-fade` in, the faster `--d-motion-fade-out` out — paired with a
+`--ds-motion-fade` in, the faster `--ds-motion-fade-out` out — paired with a
 small `translateY` so a toast visibly arrives from, and leaves toward, the
-corner it's stacked in, matching `DToast.vue`'s existing transition-class
+corner it's stacked in, matching `DsToast.vue`'s existing transition-class
 exception (design-system.md §15e item 1).
 
 `prefers-reduced-motion: reduce` drops the transform entirely and shortens
@@ -154,15 +154,15 @@ component's own transition classes.
 - `role="status"` for `success` / `warning` / `info` / `neutral` (polite announcement);
   `role="alert"` for `error` (assertive) — the same split
   `solutions/determined/apps/pumice`'s `PToast` already draws with its `role` prop, generalized
-  from a per-call-site prop to a per-status default here since `DToast`
+  from a per-call-site prop to a per-status default here since `DsToast`
   already knows the status.
 - The dismiss control and both actions are real `<button>`s (via
-  `DIconButton`/`DButton`), so they're keyboard-reachable by Tab in DOM
+  `DsIconButton`/`DsButton`), so they're keyboard-reachable by Tab in DOM
   order and activate on Enter/Space with no extra wiring.
 - Esc dismisses the newest toast regardless of where focus currently is,
   unless the focused control already used that Esc.
 - Focus-visible ring on every interactive element, from the `UButton`
-  that `DButton` and `DIconButton` render.
+  that `DsButton` and `DsIconButton` render.
 - The status glyph carries meaning redundantly with the title text — a
   screen reader announces the title/description regardless of whether it
   also exposes the icon, so no separate `aria-label` is needed on the
@@ -170,13 +170,13 @@ component's own transition classes.
 
 ## What callers get
 
-`useDToast().show()` takes a `DToastItem` without its `id`. The
+`useDsToast().show()` takes a `DsToastItem` without its `id`. The
 `success`/`warning`/`error`/`info` shorthands take `title`, an optional
 `description`, and an optional object of `duration`, `action` and
 `secondary`:
 
 ```ts
-interface DToastItem {
+interface DsToastItem {
   id: string
   status: StatusKind
   title?: string

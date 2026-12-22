@@ -1,6 +1,6 @@
 /**
  * Portable keyboard-chord parsing, matching and display. This lives in
- * `@determined/ui` because ui is the lowest layer: `markdown-ui` and
+ * `@osdlc/ui` because ui is the lowest layer: `markdown-ui` and
  * `@sdlc/app-frame` both consume it, so the palette and the markdown
  * surface bind chords without a dependency on the frame. Layer utils are
  * auto-imported, so consumers use these names unprefixed.
@@ -14,7 +14,7 @@
  * absent" (unlike agentpants' tri-state modifiers).
  */
 
-import type { DOs } from './os'
+import type { DsOs } from './os'
 
 export interface ParsedChord {
   mod: boolean
@@ -128,7 +128,7 @@ export function isEditableEvent(e: KeyboardEvent): boolean {
 export function matchChord(
   e: KeyboardEvent,
   chord: string,
-  os: DOs,
+  os: DsOs,
   options?: { allowEditable?: boolean },
 ): boolean {
   if (!options?.allowEditable && isEditableTarget(eventTarget(e))) return false
@@ -231,12 +231,12 @@ const KEY_WORDS_WINDOWS: Record<string, string> = {
 }
 
 /**
- * Display string for a chord, for `DMenuItem.trailingHint` /
+ * Display string for a chord, for `DsMenuItem.trailingHint` /
  * `UKbd`: mac glyphs concatenated with no separator in ctrl→mod→shift→alt→key
  * order (`'mod+shift+n'` → `'⌘⇧N'`); windows and linux capitalized modifier words
  * joined with `'+'` (`'mod+shift+n'` → `'Ctrl+Shift+N'`).
  */
-export function chordHint(chord: string, os: DOs): string {
+export function chordHint(chord: string, os: DsOs): string {
   const parsed = parseChord(chord)
 
   if (os === 'mac') {

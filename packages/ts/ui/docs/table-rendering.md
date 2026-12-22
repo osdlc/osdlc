@@ -1,4 +1,4 @@
-# Table rendering — `DDataGrid`
+# Table rendering — `DsDataGrid`
 
 Status: in use. Notes opens CSV and TSV files in the grid, editable, and
 draws its Bases table with it. Polish shows a CSV or TSV as a read-only grid
@@ -16,16 +16,16 @@ Bases view (`.base` file or embedded `base` fence). The component is
 presentational. A source adapter reads the file and builds typed columns
 and rows; the grid draws them and emits sort, width and edit changes.
 
-- Component: [`DDataGrid.vue`](../app/components/DDataGrid.vue),
-  [`DDataGridCell.vue`](../app/components/DDataGridCell.vue)
+- Component: [`DsDataGrid.vue`](../app/components/DsDataGrid.vue),
+  [`DsDataGridCell.vue`](../app/components/DsDataGridCell.vue)
 - Model and helpers: [`utils/dataGrid.ts`](../app/utils/dataGrid.ts)
 - Read data to grid: [`utils/dataGridSources.ts`](../app/utils/dataGridSources.ts);
   an edit back into the file's text: [`utils/dataGridEdit.ts`](../app/utils/dataGridEdit.ts)
 - A file view's save banners: [`DFileSaveBanners.vue`](../app/components/DFileSaveBanners.vue)
 - A table file, with its read problems, read-only unless `editable`:
-  [`DDataGridFile.vue`](../app/components/DDataGridFile.vue); the Table /
+  [`DsDataGridFile.vue`](../app/components/DsDataGridFile.vue); the Table /
   Source switch a host puts beside it:
-  [`DDataGridViewSwitch.vue`](../app/components/DDataGridViewSwitch.vue)
+  [`DsDataGridViewSwitch.vue`](../app/components/DsDataGridViewSwitch.vue)
 - Readers and edits: `readDelimited`, `rereadDelimited`, `setDelimitedField`,
   `applyDelimitedChanges` and `tableGrid` in
   [`@osdlc/gfm-table`](https://github.com/osdlc/osdlc/tree/main/packages/ts/gfm-table#readme)
@@ -42,24 +42,24 @@ and rows; the grid draws them and emits sort, width and edit changes.
 
 | Piece | Where | What it does | Reuse |
 |---|---|---|---|
-| `DTable` | `packages/ts/ui/app/components/DTable.vue` | Thin wrapper over Nuxt UI `UTable` (TanStack Table). Density and striping only. | Keep for short record lists. Not for files: no windowing, no typed cells, no resize. |
+| `DsTable` | `packages/ts/ui/app/components/DsTable.vue` | Thin wrapper over Nuxt UI `UTable` (TanStack Table). Density and striping only. | Keep for short record lists. Not for files: no windowing, no typed cells, no resize. |
 | `TableBlock` | `@osdlc/markdown-render-vue` (npm, from osdlc/osdlc) | Markdown tables in the reading view. Click-to-sort header, sticky header, copy as CSV. Sorts the rendered VNodes; never writes. | Stays for tables in a note's reading view (cells keep rich inline markdown). See `tr-markdown-tableblock`. |
 | Table editing in the editor | `packages/ts/markdown-ui` (`MdTableMenu`, `mdTableCommands.ts`), `packages/ts/markdown-editor` | Row/column/alignment commands in the CodeMirror table widget. | Unchanged. |
 | `@osdlc/gfm-table` | npm, developed in `osdlc/osdlc` | GFM pipe tables as strings: `readTable`, `rowCellTexts`, `renderTable`, `tableGrid`; clipboard grids: `gridFromCsv` (strict RFC 4180, null on bad input), `gridFromTsv`, `toCsv`; delimited files: `readDelimited` (tolerant, problems by line). | The readers behind the CSV and markdown sources. |
 | `@osdlc/markdown-vault-query` | `packages/ts/markdown-vault-query` | Bases query engine: `parseBase`, `runView` (filters, formulas, sort, `groupBy`, `limit`, summaries), `toDisplayString`, typed `Value` classes. | The Bases adapter maps `ViewResult` rows and `Value`s onto grid rows and cells. |
-| `NotesBaseView` | `solutions/determined/experiences/notes/app/components/NotesBaseView.vue` | Renders a `.base` page and embedded base fences: view tabs, the table as a `DDataGrid`, card view. | Uses the grid. Tabs and cards stay its own. |
+| `NotesBaseView` | `solutions/determined/experiences/notes/app/components/NotesBaseView.vue` | Renders a `.base` page and embedded base fences: view tabs, the table as a `DsDataGrid`, card view. | Uses the grid. Tabs and cards stay its own. |
 | Bases demo | `packages/ts/markdown-vault-query/demo/app/app.vue` | Standalone Nuxt demo with its own results table. | None. |
-| Row windowing | [`virtual-lists.md`](../../../../solutions/determined/docs/virtual-lists.md), backlog [B-6GR8](../../../../solutions/determined/docs/planning/backlog/B-6GR8-shared-virtual-list-tasks.md) | Recommends `@sksizer/row-window` (spacer layout over `@tanstack/virtual-core`) and `DVirtualList`. Neither exists yet. `useRowWindow` lives in `node-tree`. | `DDataGrid` uses the same spacer layout, inline, at a fixed row height. It moves to `@sksizer/row-window` when that lands. |
+| Row windowing | [`virtual-lists.md`](../../../../solutions/determined/docs/virtual-lists.md), backlog [B-6GR8](../../../../solutions/determined/docs/planning/backlog/B-6GR8-shared-virtual-list-tasks.md) | Recommends `@sksizer/row-window` (spacer layout over `@tanstack/virtual-core`) and `DVirtualList`. Neither exists yet. `useRowWindow` lives in `node-tree`. | `DsDataGrid` uses the same spacer layout, inline, at a fixed row height. It moves to `@sksizer/row-window` when that lands. |
 
 What a CSV gets now:
 
 - **Notes** (`pages/apps/notes/[...path].vue`): `.csv` and `.tsv`
   (`isDelimitedPath` in `markdown-render`) open in `NotesTableFileView`: the file
-  read with `readDelimited`, shown in an editable `DDataGridFile`. The file
+  read with `readDelimited`, shown in an editable `DsDataGridFile`. The file
   tree lists them. A link cell opens a URL in a new tab, or a wikilink's note.
   See [Writing a CSV or TSV](#writing-a-csv-or-tsv).
 - **Polish**: opening a CSV from the tree shows it in the note pane, as for any file, with a Table /
-  Source switch (`DGRID_FILE_VIEWS`): Table is a read-only `DDataGridFile` grid, Source its raw
+  Source switch (`DGRID_FILE_VIEWS`): Table is a read-only `DsDataGridFile` grid, Source its raw
   text. The overview's file view (`PolishFileView.vue`) still shows only the file's stats and
   findings; showing contents there waits for the shared file view.
 - **`.base`** in Notes: `NotesBaseView`, as above. Polish has no Bases view.
@@ -68,37 +68,37 @@ What a CSV gets now:
 
 | Part | Role |
 |---|---|
-| `DDataGrid` | The grid: frame, toolbar slot, sticky header, sort, resize, windowing, focus, editing, footer, states. |
-| `DDataGridCell` | Draws one value by column type. A host's `#cell` slot can fall back to it, passing the slot's `grouping` so a number column groups as one. |
-| `utils/dataGrid.ts` | Types (`DGridColumn`, `DGridRow`, `DGridValue`, `DGridSort`), `dGridSortRows`, `dGridCompare`, `dGridInferType`, `dGridFits`, `dGridCoerce`, `dGridText`. Pure, no Vue. |
+| `DsDataGrid` | The grid: frame, toolbar slot, sticky header, sort, resize, windowing, focus, editing, footer, states. |
+| `DsDataGridCell` | Draws one value by column type. A host's `#cell` slot can fall back to it, passing the slot's `grouping` so a number column groups as one. |
+| `utils/dataGrid.ts` | Types (`DsGridColumn`, `DsGridRow`, `DsGridValue`, `DsGridSort`), `dsGridSortRows`, `dsGridCompare`, `dsGridInferType`, `dsGridFits`, `dsGridCoerce`, `dsGridText`. Pure, no Vue. |
 
 ### Data model
 
 ```ts
-type DGridColumnType = 'text' | 'number' | 'date' | 'checkbox' | 'list' | 'link'
-interface DGridLink { label: string; target?: string }
-type DGridValue = string | number | boolean | string[] | DGridLink | null
+type DsGridColumnType = 'text' | 'number' | 'date' | 'checkbox' | 'list' | 'link'
+interface DsGridLink { label: string; target?: string }
+type DsGridValue = string | number | boolean | string[] | DsGridLink | null
 
-interface DGridColumn {
+interface DsGridColumn {
   id: string
   label: string
-  type: DGridColumnType
+  type: DsGridColumnType
   width?: number                       // starting width; the widths model wins
   align?: 'start' | 'end' | 'center'   // default: end for number, center for checkbox
   sortable?: boolean                   // default true
   editable?: boolean                   // default true when the grid is editable; link never
 }
 
-interface DGridEdit {
+interface DsGridEdit {
   rowKey: string
   columnId: string
-  value: DGridValue                    // the draft parsed by type (trimmed, a number, a list)
+  value: DsGridValue                    // the draft parsed by type (trimmed, a number, a list)
   text: string                         // the draft as typed; a file host writes this
 }
 
-interface DGridRow {
+interface DsGridRow {
   key: string
-  cells: Record<string, DGridValue>
+  cells: Record<string, DsGridValue>
   group?: string                       // rows sharing a group render under one header
   issue?: string                       // a problem with the whole row
   cellIssues?: Record<string, string>  // problems with single cells, by column id
@@ -112,7 +112,7 @@ is lost or coerced wrongly.
 ### API
 
 ```vue
-<DDataGrid
+<DsDataGrid
   :columns="columns"
   :rows="rows"
   v-model:sort="sort"          <!-- { column, dir } | null -->
@@ -138,7 +138,7 @@ is lost or coerced wrongly.
   <template #toolbar>…</template>
   <template #cell="{ column, row, value, grouping }">…</template>
   <template #footer="{ rows, windowed, range }">…</template>
-</DDataGrid>
+</DsDataGrid>
 ```
 
 Exposed: `scrollToRow(n)`.
@@ -164,8 +164,8 @@ Exposed: `scrollToRow(n)`.
   windowed, because wrapped rows need measured heights (`tr-row-height`).
 - **Numbers.** A number column groups digits only when a sampled value
   reaches 10,000, so years read as `1969` and a column never mixes styles.
-- **States.** `pending` and `error` use `DDataState`. Zero rows shows the
-  header and a `DEmptyState`. Rows with an `issue` get a warning tint and a
+- **States.** `pending` and `error` use `DsDataState`. Zero rows shows the
+  header and a `DsEmptyState`. Rows with an `issue` get a warning tint and a
   marker in the gutter; cells with an issue get an underline. The footer
   counts rows, columns, the sort and rows flagged (a row issue or a
   mistyped cell).
@@ -184,7 +184,7 @@ Exposed: `scrollToRow(n)`.
   value's text. `edit` carries the parsed `value` and the `text` as typed,
   untrimmed, so a file host writes `1.50`, not `1.5`. Space toggles a
   checkbox; its `text` is the toggled value in the cell's own words
-  (`dGridCheckboxText`: `true`↔`false`, `yes`↔`no`, `y`↔`n`, case kept;
+  (`dsGridCheckboxText`: `true`↔`false`, `yes`↔`no`, `y`↔`n`, case kept;
   `x` and `✓` pair with an empty cell; an empty cell takes the column's most
   used words, else `true`/`false`). A date picker opens only for a plain
   `YYYY-MM-DD`; a date with a time edits as text. The grid only emits; the
@@ -216,7 +216,7 @@ returns `{ columns, rows, issues, meta }`.
 | Types | inferred: a type wins when 80% of non-empty samples fit it; user or sidecar overrides (`tr-csv-types`) | inferred the same way | from the property's values (`Value` class); `file.*` is a link |
 | Adds | delimiter sniffing (`,` tab `;` `|`), header detection, tolerant parsing with per-line issues, ragged rows (short rows padded, long rows add unnamed columns) | alignment row → column `align`; `\|` escapes; `[[link]]` cells | `displayName` labels, `groupBy` → `group`, the view's sort as the starting sort, `limit`, summaries (`tr-bases-summaries`), several views (tabs stay in the host) |
 | Writes back | one field's bytes with `setDelimitedField` (built, Notes) | `renderTable` / cell splices in `gfm-table` (later) | set a frontmatter property on the row's note (later) |
-| Lives | `readDelimited` in `@osdlc/gfm-table` (`src/delimited.ts`), then `dGridFromDelimited` | `tableGrid` over `readTable` in `@osdlc/gfm-table`, then `dGridFromTable` | `utils/baseGrid.ts` in the Notes experience over `@osdlc/markdown-vault-query`; promote if Polish shows bases |
+| Lives | `readDelimited` in `@osdlc/gfm-table` (`src/delimited.ts`), then `dsGridFromDelimited` | `tableGrid` over `readTable` in `@osdlc/gfm-table`, then `dsGridFromTable` | `utils/baseGrid.ts` in the Notes experience over `@osdlc/markdown-vault-query`; promote if Polish shows bases |
 
 The readers return plain data: header cells, rows of raw text with their
 line and issue, and the list of problems. `utils/dataGridSources.ts` does
@@ -229,13 +229,13 @@ Header detection: the first record is a header when its cells are
 non-empty, unique and not numbers. A file of one such record is a header
 with no rows.
 
-`dGridFromDelimited` keeps a reference to the read's header and records in
-the source's `raw` (no copy). `dGridRawField` and `dGridRawHeader` give a
+`dsGridFromDelimited` keeps a reference to the read's header and records in
+the source's `raw` (no copy). `dsGridRawField` and `dsGridRawHeader` give a
 cell's or header's text as written, for `editText` and `headerText`;
-`dGridRowIndex` and `dGridColumnIndex` map a row key (`r3`) and column id
-(`c2`) back to the record and field. `dGridApplyEdit(text, read, edit)` in
+`dsGridRowIndex` and `dsGridColumnIndex` map a row key (`r3`) and column id
+(`c2`) back to the record and field. `dsGridApplyEdit(text, read, edit)` in
 `utils/dataGridEdit.ts` is the write: it does that mapping and the
-`gfm-table` splice, so `@determined/ui` depends on `@osdlc/gfm-table`.
+`gfm-table` splice, so `@osdlc/ui` depends on `@osdlc/gfm-table`.
 
 ## Writing a CSV or TSV
 
@@ -248,7 +248,7 @@ conflict banners sit in one persistent polite live region; a save error is
 an alert. A button that removes its own banner hands focus to the view's
 heading.
 
-- **A cell or header edit** is one splice, `dGridApplyEdit(text, read,
+- **A cell or header edit** is one splice, `dsGridApplyEdit(text, read,
   edit)`: `setDelimitedField` on the record the row key names (the header is
   `read.headerRecord`), applied with `applyDelimitedChanges`. Only that
   field's bytes change. The delimiter, line endings, BOM and the quoting of
@@ -263,7 +263,7 @@ heading.
   an edit and across a reload ("Discard mine and reload", "Take the disk
   version"): while the store reads the file again the grid keeps its last
   source.
-- **Source.** `DDataGridViewSwitch` swaps the grid for the raw text in
+- **Source.** `DsDataGridViewSwitch` swaps the grid for the raw text in
   `CodeSurface` (the shell's code-editor layer), also saved through
   `docs.edit`, so a file the reader cannot parse cleanly can still be fixed.
   `CodeSurface` hands back the text with the file's own line breaks: a file
@@ -294,9 +294,9 @@ Known limits:
 A Bases table view is the grid with rows = notes and columns = properties.
 The overlap is large, so the plan is one grid, not two:
 
-- `NotesBaseView`'s table branch is `DDataGrid`. The 500-row cap is gone,
+- `NotesBaseView`'s table branch is `DsDataGrid`. The 500-row cap is gone,
   because the grid windows; cards keep it.
-- `groupBy` maps to `DGridRow.group`. Group headers are full-width rows.
+- `groupBy` maps to `DsGridRow.group`. Group headers are full-width rows.
 - Rows arrive in the query's order, which already applies the view's
   `sort`. The grid's `sort` model starts empty; a header click sorts for the
   session. Whether that writes back to the `.base` file is `tr-persist-view`.
@@ -314,26 +314,26 @@ not built; CSV is a plain source.
 
 ## Stories
 
-`Components/DDataGrid`: SmallCsv, LargeCsv (50,000 rows), RaggedCsv,
+`Components/DsDataGrid`: SmallCsv, LargeCsv (50,000 rows), RaggedCsv,
 MarkdownTable, BasesView, Editable, EditableHeader (its editor open),
 EditWithTypedDraft, SortedAndResized, WrappedCells, Empty, Loading,
 ReadError. The CSV and markdown stories read their fixtures with
 the real readers.
 
-`Components/DDataGridFile`: SmallCsv, RaggedCsv, Tsv, LargeCsv, HeaderOnly,
+`Components/DsDataGridFile`: SmallCsv, RaggedCsv, Tsv, LargeCsv, HeaderOnly,
 ReadOnly (the default; a double-click opens no editor), and a file host that
-writes (`dGridApplyEdit`): Editable (the playground, with an edit log and
+writes (`dsGridApplyEdit`): Editable (the playground, with an edit log and
 the file's text under the grid), EditingCell, EditingHeader,
 EditingMultilineCell (the textarea), LongText, EmptyFile (zero bytes),
 EditableWithSaveError (the banner in the toolbar's actions) and
 EditableNarrow (also shot at the narrow width).
 
-`Components/DDataGridViewSwitch`: OnTable, OnSource, Focused.
+`Components/DsDataGridViewSwitch`: OnTable, OnSource, Focused.
 
 `Components/DFileSaveBanners`: SaveError, Stale, Conflict, StaleAndConflict,
 LongError.
 
-`Components/DDataGridFile/Perf`: editable-50k and read-only-50k, the perf
+`Components/DsDataGridFile/Perf`: editable-50k and read-only-50k, the perf
 scenes below. They are tagged `perf`: no baselines, no axe.
 
 `Explorations/Table rendering/In Notes` and `…/In Polish`: PresentCsv (what
@@ -373,9 +373,9 @@ The vitest `perf` project. The package's `test` script runs it after the
 other suites, on its own so nothing competes with it, and so it runs in CI.
 It times three cycles at 10,000 and 50,000 rows, as a file host runs them:
 
-- **read**: `readDelimited`, then `dGridFromDelimited`.
-- **cell edit** near the end: `dGridApplyEdit`, `rereadDelimited`,
-  `dGridFromDelimited`.
+- **read**: `readDelimited`, then `dsGridFromDelimited`.
+- **cell edit** near the end: `dsGridApplyEdit`, `rereadDelimited`,
+  `dsGridFromDelimited`.
 - **header edit**: the same, on the header record.
 
 What is asserted where:
@@ -406,7 +406,7 @@ One bar is missed, and the test says so rather than hide it:
   `PERF_SLACK`. An edit re-reads the whole file and rebuilds every grid row,
   so it costs as much as a first render. The fix is an incremental path:
   shift the spans after the change by the length delta, re-coerce only the
-  edited cell, and keep every other `DGridRow` by reference. When that lands
+  edited cell, and keep every other `DsGridRow` by reference. When that lands
   it becomes a budget.
 
 The growth bar holds 50k to at most 12× the 10k cost, on the fastest of 11
@@ -433,9 +433,9 @@ the one with no matching file passes with no tests.
 ### Rendering: `tests/stories/dataGrid.perf.ts`
 
 The perf scenes of S-0019 rule 11, built on `@osdlc/story-harness` as
-`packages/ts/node-tree` does. `DDataGridFile.perf.stories.ts` mounts a
+`packages/ts/node-tree` does. `DsDataGridFile.perf.stories.ts` mounts a
 50,000-row file in an 800 px frame, editable with the Editable stories'
-host splice (`dGridApplyEdit`), and read-only for comparison. The spec opens
+host splice (`dsGridApplyEdit`), and read-only for comparison. The spec opens
 each scene with the harness's `openPerfStory` and budgets long tasks with
 its `noLongTasks`, as node-tree's spec does. The spec runs on host Chromium
 against the static build, one worker:

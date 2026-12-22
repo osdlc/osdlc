@@ -230,11 +230,11 @@ export function parseWhen(text: string, options: ParseWhenOptions): string | nul
  * with `:SS` appended when the seconds are not zero.
  *
  * The inverse of `parseWhen` for the shape a field displays — `parseWhen`
- * reads this string back to the same instant, so a `DDateTimeInput` can
+ * reads this string back to the same instant, so a `DsDateTimeInput` can
  * rewrite the field with the parsed value without changing it. The one
  * exception is the repeated fall-back hour: its wall clock names two
  * instants and `parseWhen` reads the first, so the second comes back an hour
- * early. `DDateTimeInput` therefore never reads back text nobody typed.
+ * early. `DsDateTimeInput` therefore never reads back text nobody typed.
  *
  * Returns an empty string for an unparseable instant, so a field never shows
  * `Invalid Date`.

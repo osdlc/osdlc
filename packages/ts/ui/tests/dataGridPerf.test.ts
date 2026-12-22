@@ -2,7 +2,7 @@
  * Logic budgets for a table file in the grid: the data cost of a first
  * render, and of one cell or header edit, as a file host (Notes) runs them.
  * DOM rendering is budgeted separately by the perf stories
- * (`DDataGridFile.perf.stories.ts`, measured by `tests/stories/dataGrid.perf.ts`).
+ * (`DsDataGridFile.perf.stories.ts`, measured by `tests/stories/dataGrid.perf.ts`).
  *
  * What runs where:
  * - Always, so in CI: the growth ratios (50k rows against 10k), which hold
@@ -20,9 +20,9 @@
  */
 import { describe, expect, test } from 'vitest'
 import { readDelimited, rereadDelimited } from '@osdlc/gfm-table'
-import { perfCsv } from '../app/components/_explorations/table-rendering/perfCsv'
-import { dGridApplyEdit } from '../app/utils/dataGridEdit'
-import { dGridFromDelimited } from '../app/utils/dataGridSources'
+import { perfCsv } from './setup/perfCsv'
+import { dsGridApplyEdit } from '../app/utils/dataGridEdit'
+import { dsGridFromDelimited } from '../app/utils/dataGridSources'
 
 /**
  * Budgets in ms, about 3× the highest median measured on the dev box (Linux
@@ -51,9 +51,9 @@ const BUDGET_MS = {
  * What one edit should cost to feel immediate (RAIL's 100 ms response).
  * Missed today, at 286 to 377 ms for 50k rows: an edit re-reads the whole
  * file (`rereadDelimited`) and rebuilds every grid row
- * (`dGridFromDelimited`), so it costs as much as a first render. The fix is
+ * (`dsGridFromDelimited`), so it costs as much as a first render. The fix is
  * an incremental path: shift the spans after the change by the length delta,
- * re-coerce only the edited cell, and keep every other `DGridRow` by
+ * re-coerce only the edited cell, and keep every other `DsGridRow` by
  * reference. Until that lands it is a `test.todo` below, and `PERF_LOG=1`
  * prints the edit cycle's figure; it is never asserted, and never scaled.
  */
@@ -108,20 +108,20 @@ const texts: Record<Size, string> = { '10k': perfCsv(SIZES['10k']), '50k': perfC
 
 /** First render's data: read the file, build the grid source. */
 function readCycle(text: string) {
-  return dGridFromDelimited(readDelimited(text))
+  return dsGridFromDelimited(readDelimited(text))
 }
 
 /** One cell edit near the end, as Notes runs it: splice, re-read, rebuild. */
 function editCycle(text: string, read: Read) {
   const rowKey = `r${read.rows.length - 2}`
-  const next = dGridApplyEdit(text, read, { rowKey, columnId: 'c4', text: '12.50' })!
-  return dGridFromDelimited(rereadDelimited(next, read))
+  const next = dsGridApplyEdit(text, read, { rowKey, columnId: 'c4', text: '12.50' })!
+  return dsGridFromDelimited(rereadDelimited(next, read))
 }
 
 /** One header rename, the same way. */
 function headerCycle(text: string, read: Read) {
-  const next = dGridApplyEdit(text, read, { columnId: 'c1', text: 'Title' })!
-  return dGridFromDelimited(rereadDelimited(next, read))
+  const next = dsGridApplyEdit(text, read, { columnId: 'c1', text: 'Title' })!
+  return dsGridFromDelimited(rereadDelimited(next, read))
 }
 
 const CYCLES = {
@@ -166,7 +166,7 @@ describe('data grid logic budgets', { timeout: 180_000 }, () => {
       expect(read.width).toBe(8)
       // Ragged rows, each with its read problem.
       expect(read.issues.length).toBeGreaterThan(SIZES[size] / 100)
-      expect(dGridFromDelimited(read).columns.map((c) => c.type)).toEqual([
+      expect(dsGridFromDelimited(read).columns.map((c) => c.type)).toEqual([
         'number',
         'text',
         'date',

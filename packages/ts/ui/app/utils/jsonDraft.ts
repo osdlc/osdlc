@@ -1,6 +1,6 @@
 // The half-typed JSON rule: a box of JSON text keeps what is typed until it parses, and only then
 // is the value written. The draft ends when the value changes from outside, so the box never shows,
-// or writes back, a value the document no longer holds. Pure, so `DSchemaRaw`, app-frame's
+// or writes back, a value the document no longer holds. Pure, so `DsSchemaRaw`, app-frame's
 // `ShellConfigNoteForm` and their tests share it.
 
 export interface JsonDraft {

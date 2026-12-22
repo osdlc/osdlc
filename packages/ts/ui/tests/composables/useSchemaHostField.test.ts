@@ -7,7 +7,7 @@ import { defineComponent, h, nextTick, reactive, ref } from 'vue'
 
 import { mountComponent } from '../setup/mountComponent'
 import { useSchemaHostField } from '../../app/composables/useSchemaHostField'
-import type { DSchemaFieldProps, DSchemaIssue } from '../../app/utils/schemaForm'
+import type { DsSchemaFieldProps, DsSchemaIssue } from '../../app/utils/schemaForm'
 
 const typed = ref<string>()
 
@@ -16,7 +16,7 @@ const Field = defineComponent({
   emits: ['update:modelValue', 'update:held'],
   setup(props, { emit }) {
     const { issuesId, heldId, controlAttrs } = useSchemaHostField(
-      props as unknown as DSchemaFieldProps,
+      props as unknown as DsSchemaFieldProps,
       emit,
       { held: () => typed.value !== undefined },
     )
@@ -37,7 +37,7 @@ describe('useSchemaHostField', () => {
       schema: {},
       pointer: '/timeout',
       label: 'Timeout',
-      issues: [] as DSchemaIssue[],
+      issues: [] as DsSchemaIssue[],
       readonly: false,
       'onUpdate:held': (holds: boolean) => held.push(holds),
     })

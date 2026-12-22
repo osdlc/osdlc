@@ -3,7 +3,7 @@
  * alphabetical.
  *
  * Layer utils are auto-imported through the shell > app-frame > ui chain, so
- * these names are unprefixed. `DQuickPick` is the only component that calls
+ * these names are unprefixed. `DsQuickPick` is the only component that calls
  * this, but the rule is the picker's, not the component's: a page that ranks
  * its own rows before handing them over uses the same function and gets the
  * same order.

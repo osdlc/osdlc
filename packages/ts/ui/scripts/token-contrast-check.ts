@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Measures WCAG contrast ratios and sRGB fit for `--d-*` color tokens across
+ * Measures WCAG contrast ratios and sRGB fit for `--ds-*` color tokens across
  * every theme x mode, by loading the real tokens.css in a headless Chromium
  * and reading `getComputedStyle` — the same technique the ratios recorded as
  * comments in tokens.css were measured with.
@@ -16,7 +16,7 @@
  *
  * The rasterised alpha is kept, not dropped: a token declared with alpha is
  * composited over the colour it paints on before any luminance is taken, so
- * the ratio is the one on screen. The bottom of that stack is `--d-bg-base`,
+ * the ratio is the one on screen. The bottom of that stack is `--ds-bg-base`,
  * resolved per theme AND per mode, so a dark-mode row is never measured over a
  * light ground. A token the theme does not declare at all — the ground
  * included — is reported as UNDECLARED and fails the gate commands, rather
@@ -37,7 +37,7 @@
  * token, in the correct direction per mode, and is at least 1 sRGB unit away
  * (never identical — a state indistinguishable from its base is a defect).
  * `status-ink` is the fixed table for the four text-safe status inks
- * (`--d-status-*-ink`): each on the page and elevated grounds, the hover
+ * (`--ds-status-*-ink`): each on the page and elevated grounds, the hover
  * ground, its own soft tint (the ink at 10% over page and over elevated — what
  * a Nuxt UI soft badge paints), its raw status wash and the accent wash (a
  * selected row), all at 4.5:1. A theme that adds a status seed without its ink
@@ -61,17 +61,17 @@ import path from 'node:path'
 
 import { compositeOver, contrastRatio, fromPixel, relativeLuminance, type Rgba } from '@osdlc/color'
 
-import { BUILT_IN_THEME_IDS, type DThemeBuiltIn } from '../app/composables/useAppearance'
+import { BUILT_IN_THEME_IDS, type DsThemeBuiltIn } from '../app/composables/useAppearance'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const TOKENS_CSS_PATH = path.resolve(__dirname, '../app/assets/css/tokens.css')
 
-type ThemeEntry = { id: string; theme?: DThemeBuiltIn; flat?: 'hi' | 'lo' }
+type ThemeEntry = { id: string; theme?: DsThemeBuiltIn; flat?: 'hi' | 'lo' }
 
 // Derived from BUILT_IN_THEME_IDS (useAppearance.ts) rather than hand-kept
 // as a parallel array, so a theme added or renamed there is measured here
 // automatically instead of silently going unmeasured. 'flat' expands to its
-// two DFlatColor sub-modes; 'platinum-ii' additionally stands in for the
+// two DsFlatColor sub-modes; 'platinum-ii' additionally stands in for the
 // bare default (un-attributed, absent data-theme) placed first below, so its
 // entry is labelled "(explicit)" to distinguish the two.
 const THEMES: ThemeEntry[] = [
@@ -116,12 +116,12 @@ export type ResolvedToken = {
  * that is nowhere on screen — the same defect as measuring a translucent token
  * as opaque, one layer down.
  */
-export const GROUND_TOKEN = '--d-bg-base'
+export const GROUND_TOKEN = '--ds-bg-base'
 
 /**
- * Last-resort ground, for the one thing `--d-bg-base` cannot be measured over:
+ * Last-resort ground, for the one thing `--ds-bg-base` cannot be measured over:
  * itself. The harness page's own canvas is opaque white. Only a translucent
- * `--d-bg-base` shows through to it.
+ * `--ds-bg-base` shows through to it.
  */
 const PAGE_GROUND: Rgba = { r: 255, g: 255, b: 255, a: 1 }
 
@@ -333,8 +333,8 @@ export function gradeSurface(
 
 /** The four text-safe status inks, each beside the raw status its wash is built from. */
 export const STATUS_INKS = ['success', 'warning', 'error', 'info'].map((name) => ({
-  ink: `--d-status-${name}-ink`,
-  wash: `--d-status-${name}-wash`,
+  ink: `--ds-status-${name}-ink`,
+  wash: `--ds-status-${name}-wash`,
 }))
 
 /** Weight of the soft tint a Nuxt UI soft badge paints (`bg-success/10`). */
@@ -346,13 +346,13 @@ export type InkGround = { label: string; token: string; tint?: boolean }
 /** Every ground a status ink is measured on, for one ink and its wash token. */
 export function inkGrounds(wash: string): InkGround[] {
   return [
-    { label: 'base', token: '--d-bg-base' },
-    { label: 'elevated', token: '--d-bg-elevated' },
-    { label: 'hover', token: '--d-bg-hover' },
-    { label: 'soft tint on base', token: '--d-bg-base', tint: true },
-    { label: 'soft tint on elevated', token: '--d-bg-elevated', tint: true },
+    { label: 'base', token: '--ds-bg-base' },
+    { label: 'elevated', token: '--ds-bg-elevated' },
+    { label: 'hover', token: '--ds-bg-hover' },
+    { label: 'soft tint on base', token: '--ds-bg-base', tint: true },
+    { label: 'soft tint on elevated', token: '--ds-bg-elevated', tint: true },
     { label: 'status wash', token: wash },
-    { label: 'accent wash', token: '--d-accent-wash' },
+    { label: 'accent wash', token: '--ds-accent-wash' },
   ]
 }
 

@@ -84,7 +84,7 @@ async function loadAppConfig(): Promise<AppConfig> {
   return appConfig as AppConfig
 }
 
-describe('@determined/ui app config', () => {
+describe('@osdlc/ui app config', () => {
   // Nuxt collects a layer's app config from that layer's srcDir, which is
   // `app/` in Nuxt 4. At the package root the file is silently inert: no
   // consumer's generated .nuxt/app.config.mjs merges it. A path test is the
@@ -124,7 +124,7 @@ describe('@determined/ui app config', () => {
   })
 
   it('leaves the D* wrappers pinning no color or variant of their own', () => {
-    for (const file of ['DInput.vue', 'DSelect.vue']) {
+    for (const file of ['DsInput.vue', 'DsSelect.vue']) {
       const source = readFileSync(join(import.meta.dirname, `../app/components/${file}`), 'utf8')
       const template = source.slice(source.indexOf('<template>'))
       // Anchor: the wrapper still renders its Nuxt UI control and still passes
@@ -183,7 +183,7 @@ describe('@determined/ui app config', () => {
   // A panel's content moving onto bg-elevated also swallows its own item
   // highlight, which Nuxt UI paints from that same rung
   // (`before:bg-elevated`/`before:bg-elevated/50`). These pin the restated
-  // highlight onto `bg-accented`, the rung DMenu uses for its own rows.
+  // highlight onto `bg-accented`, the rung DsMenu uses for its own rows.
   it("restates select/selectMenu/inputMenu's item highlight on bg-accented", async () => {
     const config = await loadAppConfig()
 

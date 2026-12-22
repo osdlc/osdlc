@@ -5,7 +5,7 @@
  * Use for anything that floats free of the DOM it belongs to: a context
  * menu at the cursor, a bubble menu over a selection, a hover preview beside
  * a link. Do NOT use for a dropdown attached to a trigger element — compose
- * `DMenu` inside a `UPopover`/`UDropdownMenu`, which own that anchoring.
+ * `DsMenu` inside a `UPopover`/`UDropdownMenu`, which own that anchoring.
  *
  * ## Why clamp
  *

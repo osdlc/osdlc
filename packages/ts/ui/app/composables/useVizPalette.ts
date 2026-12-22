@@ -2,14 +2,14 @@
  * useVizPalette — the data-viz projection as JavaScript strings.
  *
  * Charts paint into a `<canvas>` or hand an option object to a chart library,
- * so they cannot consume `--d-viz-*` through CSS. This composable is the one
+ * so they cannot consume `--ds-viz-*` through CSS. This composable is the one
  * seam that resolves them: it reads the tokens off a real element and returns
  * plain colour strings, re-resolving whenever the appearance on that element
  * changes.
  *
- * WHY THE TOKENS ARE READ THROUGH A PROBE. `--d-viz-cat-1` is a Tier-2 token,
- * so `getComputedStyle(el).getPropertyValue('--d-viz-cat-1')` hands back the
- * `oklch(var(--d-viz-l) …)` TEXT — custom properties substitute, they do not
+ * WHY THE TOKENS ARE READ THROUGH A PROBE. `--ds-viz-cat-1` is a Tier-2 token,
+ * so `getComputedStyle(el).getPropertyValue('--ds-viz-cat-1')` hands back the
+ * `oklch(var(--ds-viz-l) …)` TEXT — custom properties substitute, they do not
  * compute to a colour. To get a colour the token has to be assigned to a real
  * property and that property read back. The probe below is a zero-size,
  * `visibility: hidden` span appended to the element being measured, so the
@@ -34,68 +34,68 @@
 import { onScopeDispose, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
 
 /** The eight categorical steps, in emission order. */
-export const D_VIZ_CATEGORICAL_TOKENS = [
-  '--d-viz-cat-1',
-  '--d-viz-cat-2',
-  '--d-viz-cat-3',
-  '--d-viz-cat-4',
-  '--d-viz-cat-5',
-  '--d-viz-cat-6',
-  '--d-viz-cat-7',
-  '--d-viz-cat-8',
+export const DS_VIZ_CATEGORICAL_TOKENS = [
+  '--ds-viz-cat-1',
+  '--ds-viz-cat-2',
+  '--ds-viz-cat-3',
+  '--ds-viz-cat-4',
+  '--ds-viz-cat-5',
+  '--ds-viz-cat-6',
+  '--ds-viz-cat-7',
+  '--ds-viz-cat-8',
 ] as const
 
 /** The sequential ramp, low → high. */
-export const D_VIZ_RAMP_TOKENS = [
-  '--d-viz-ramp-1',
-  '--d-viz-ramp-2',
-  '--d-viz-ramp-3',
-  '--d-viz-ramp-4',
-  '--d-viz-ramp-5',
+export const DS_VIZ_RAMP_TOKENS = [
+  '--ds-viz-ramp-1',
+  '--ds-viz-ramp-2',
+  '--ds-viz-ramp-3',
+  '--ds-viz-ramp-4',
+  '--ds-viz-ramp-5',
 ] as const
 
 /** Chart furniture. Every one is an existing seed under a chart-side name. */
-export const D_VIZ_CHROME_TOKENS = {
-  surface: '--d-viz-surface',
-  ink: '--d-viz-ink',
-  axis: '--d-viz-axis',
-  grid: '--d-viz-grid',
-  neutral: '--d-viz-neutral',
-  link: '--d-viz-link',
-  tooltipBg: '--d-viz-tooltip-bg',
-  tooltipFg: '--d-viz-tooltip-fg',
-  tooltipBorder: '--d-viz-tooltip-border',
-  bandA: '--d-viz-band-a',
-  bandB: '--d-viz-band-b',
+export const DS_VIZ_CHROME_TOKENS = {
+  surface: '--ds-viz-surface',
+  ink: '--ds-viz-ink',
+  axis: '--ds-viz-axis',
+  grid: '--ds-viz-grid',
+  neutral: '--ds-viz-neutral',
+  link: '--ds-viz-link',
+  tooltipBg: '--ds-viz-tooltip-bg',
+  tooltipFg: '--ds-viz-tooltip-fg',
+  tooltipBorder: '--ds-viz-tooltip-border',
+  bandA: '--ds-viz-band-a',
+  bandB: '--ds-viz-band-b',
 } as const
 
-export type DVizChromeKey = keyof typeof D_VIZ_CHROME_TOKENS
+export type DsVizChromeKey = keyof typeof DS_VIZ_CHROME_TOKENS
 
-export interface DVizPalette {
+export interface DsVizPalette {
   /** Eight categorical steps as colour strings, in emission order. */
   categorical: string[]
   /** Five sequential-ramp stops, low → high. */
   ramp: string[]
   /** Chart furniture, resolved. */
-  chrome: Record<DVizChromeKey, string>
+  chrome: Record<DsVizChromeKey, string>
 }
 
 /** The appearance carriers a chart palette depends on. */
 const WATCHED_ATTRIBUTES = ['class', 'data-theme', 'data-flat', 'data-contrast']
 
 /** Colour mode, for picking a fallback column. */
-export type DVizMode = 'light' | 'dark'
+export type DsVizMode = 'light' | 'dark'
 
 /**
  * The default theme's own projection, resolved.
  *
- * These are the values `:root` and `.dark` produce with `--d-viz-hue: 263` —
+ * These are the values `:root` and `.dark` produce with `--ds-viz-hue: 263` —
  * the same numbers the browser computes from the `oklch()` and `color-mix()`
  * declarations in `tokens.css`, written out because a host with no token
  * layer has nothing to compute them from. Regenerate them if the region's
  * lightness, chroma table or chrome derivations change.
  */
-const FALLBACK: Record<DVizMode, DVizPalette> = {
+const FALLBACK: Record<DsVizMode, DsVizPalette> = {
   light: {
     categorical: [
       'rgb(91,123,186)',
@@ -166,7 +166,7 @@ const FALLBACK: Record<DVizMode, DVizPalette> = {
  * The mode a fallback should be read from: the nearest `.dark` above `host`,
  * or the document element's own class. Light when there is no document.
  */
-export function detectVizMode(host?: Element | null): DVizMode {
+export function detectVizMode(host?: Element | null): DsVizMode {
   if (host?.closest?.('.dark')) return 'dark'
   const root =
     host?.ownerDocument?.documentElement ??
@@ -175,7 +175,7 @@ export function detectVizMode(host?: Element | null): DVizMode {
 }
 
 /** The default theme's palette for `host`'s mode. Never empty. */
-export function fallbackVizPalette(host?: Element | null): DVizPalette {
+export function fallbackVizPalette(host?: Element | null): DsVizPalette {
   return FALLBACK[detectVizMode(host)]
 }
 
@@ -269,24 +269,24 @@ export function resolveVizTokens(host: Element, names: readonly string[]): strin
  * Any slot the cascade does not supply takes the default theme's value for
  * the detected mode, so the returned palette never carries an empty string.
  */
-export function readVizPalette(host: Element | null | undefined): DVizPalette {
+export function readVizPalette(host: Element | null | undefined): DsVizPalette {
   const fallback = fallbackVizPalette(host)
   if (!host || typeof document === 'undefined') return fallback
-  const chromeKeys = Object.keys(D_VIZ_CHROME_TOKENS) as DVizChromeKey[]
+  const chromeKeys = Object.keys(DS_VIZ_CHROME_TOKENS) as DsVizChromeKey[]
   const names = [
-    ...D_VIZ_CATEGORICAL_TOKENS,
-    ...D_VIZ_RAMP_TOKENS,
-    ...chromeKeys.map((k) => D_VIZ_CHROME_TOKENS[k]),
+    ...DS_VIZ_CATEGORICAL_TOKENS,
+    ...DS_VIZ_RAMP_TOKENS,
+    ...chromeKeys.map((k) => DS_VIZ_CHROME_TOKENS[k]),
   ]
   const values = resolveVizTokens(host, names)
   let at = 0
-  const categorical = D_VIZ_CATEGORICAL_TOKENS.map(
+  const categorical = DS_VIZ_CATEGORICAL_TOKENS.map(
     (_, i) => values[at++] || fallback.categorical[i]!,
   )
-  const ramp = D_VIZ_RAMP_TOKENS.map((_, i) => values[at++] || fallback.ramp[i]!)
+  const ramp = DS_VIZ_RAMP_TOKENS.map((_, i) => values[at++] || fallback.ramp[i]!)
   const chrome = Object.fromEntries(
     chromeKeys.map((k) => [k, values[at++] || fallback.chrome[k]]),
-  ) as Record<DVizChromeKey, string>
+  ) as Record<DsVizChromeKey, string>
   return { categorical, ramp, chrome }
 }
 
@@ -299,8 +299,8 @@ export function readVizPalette(host: Element | null | undefined): DVizPalette {
  */
 export function useVizPalette(
   host?: Ref<Element | null | undefined> | ComputedRef<Element | null | undefined>,
-): { palette: Ref<DVizPalette>; refresh: () => void } {
-  const palette = shallowRef<DVizPalette>(fallbackVizPalette())
+): { palette: Ref<DsVizPalette>; refresh: () => void } {
+  const palette = shallowRef<DsVizPalette>(fallbackVizPalette())
   const target = ref<Element | null>(null)
   let observer: MutationObserver | null = null
 

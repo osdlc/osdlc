@@ -9,7 +9,7 @@
  */
 import { beforeEach, expect, test, vi } from 'vitest'
 import { ref, type Ref } from 'vue'
-import type { DAppearanceState, DAppearanceStore } from '../../app/composables/useAppearance'
+import type { DsAppearanceState, DsAppearanceStore } from '../../app/composables/useAppearance'
 
 const g = globalThis as Record<string, unknown>
 let states = new Map<string, Ref<unknown>>()
@@ -22,9 +22,9 @@ g.useColorMode = () => ({ preference: 'system', value: 'light' })
 
 /** An in-memory store that counts its writes. */
 function memoryStore() {
-  let saved: Partial<DAppearanceState> | null = null
+  let saved: Partial<DsAppearanceState> | null = null
   let writes = 0
-  const store: DAppearanceStore = {
+  const store: DsAppearanceStore = {
     get: () => (saved ? { ...saved } : null),
     set: (_key, state) => {
       saved = { ...state }

@@ -1,6 +1,6 @@
 /**
  * Write a grid edit into a delimited file's text: the one splice every file
- * host makes (Notes' table view, the `DDataGridFile` stories). Only the
+ * host makes (Notes' table view, the `DsDataGridFile` stories). Only the
  * edited field's bytes change, so the delimiter, the line endings, the BOM
  * and the quoting of every other field stay as the file wrote them.
  *
@@ -9,17 +9,17 @@
  * instead.
  *
  * Layer utils are auto-imported into every consumer, so every export carries
- * a `dGrid` / `DGrid` prefix.
+ * a `dsGrid` / `DsGrid` prefix.
  */
 import { applyDelimitedChanges, setDelimitedField, type DelimitedRead } from '@osdlc/gfm-table'
-import { dGridColumnIndex, dGridRowIndex } from './dataGridSources'
+import { dsGridColumnIndex, dsGridRowIndex } from './dataGridSources'
 
 /**
- * What a grid edit names: a cell (`rowKey` and `columnId`, as `DGridEdit`
- * carries them) or, with no `rowKey`, a header cell (`DGridHeaderEdit`).
+ * What a grid edit names: a cell (`rowKey` and `columnId`, as `DsGridEdit`
+ * carries them) or, with no `rowKey`, a header cell (`DsGridHeaderEdit`).
  * `text` is what the field becomes, as typed.
  */
-export interface DGridEditTarget {
+export interface DsGridEditTarget {
   rowKey?: string
   columnId: string
   text: string
@@ -34,18 +34,18 @@ export interface DGridEditTarget {
  * After writing, re-read the result with `rereadDelimited(next, read)`, which
  * keeps the delimiter and header decision: a fresh read could sniff another.
  */
-export function dGridApplyEdit(
+export function dsGridApplyEdit(
   text: string,
   read: DelimitedRead,
-  edit: DGridEditTarget,
+  edit: DsGridEditTarget,
   idPrefix = '',
 ): string | null {
-  const column = dGridColumnIndex(edit.columnId, idPrefix)
+  const column = dsGridColumnIndex(edit.columnId, idPrefix)
   if (column === null) return null
   let record
   if (edit.rowKey === undefined) record = read.headerRecord
   else {
-    const r = dGridRowIndex(edit.rowKey, idPrefix)
+    const r = dsGridRowIndex(edit.rowKey, idPrefix)
     record = r === null ? undefined : read.rows[r]
   }
   if (!record) return null

@@ -10,13 +10,13 @@ They are shared UI, not fitness UI. Any form can use them.
 
 | Component | Use it for |
 |---|---|
-| [`DQuickPick`](#dquickpick) | A list too long to scan — exercises, foods, activity kinds, locations, people |
-| [`DNumberStepper`](#dnumberstepper) | A number with a unit — weight, reps, RPE, duration, distance, quantity |
-| [`DChipChoice`](#dchipchoice) | A small closed set — set type, meal slot, RPE 6–10, lap kind |
-| [`DDateTimeInput`](#ddatetimeinput) | A timestamp — `taken_at`, `consumed_at`, `started_at` |
-| [`DDescriptionList`](#ddescriptionlist) | A read-only detail panel — nutrients, an observation's readings |
+| [`DsQuickPick`](#dquickpick) | A list too long to scan — exercises, foods, activity kinds, locations, people |
+| [`DsNumberStepper`](#dnumberstepper) | A number with a unit — weight, reps, RPE, duration, distance, quantity |
+| [`DsChipChoice`](#dchipchoice) | A small closed set — set type, meal slot, RPE 6–10, lap kind |
+| [`DsDateTimeInput`](#ddatetimeinput) | A timestamp — `taken_at`, `consumed_at`, `started_at` |
+| [`DsDescriptionList`](#ddescriptionlist) | A read-only detail panel — nutrients, an observation's readings |
 
-On `DQuickPick` and `DNumberStepper` every attribute except `class` and
+On `DsQuickPick` and `DsNumberStepper` every attribute except `class` and
 `style` lands on the inner `input`, so a `data-*` test hook or a form `name`
 reaches the control while `class` still sizes the box. Each component binds
 its own `type`, `role` and `aria-*` after them, so those always win — give the
@@ -34,23 +34,23 @@ keys mean:
 | Key | Meaning |
 |---|---|
 | `Enter` | Take the obvious answer — the top-ranked row, the typed number, the typed time |
-| `Esc` | In `DQuickPick`, clear what was typed; a second press clears the pick. With nothing left to clear, and in the other fields (which take no Esc), it is left to the page |
+| `Esc` | In `DsQuickPick`, clear what was typed; a second press clears the pick. With nothing left to clear, and in the other fields (which take no Esc), it is left to the page |
 | `↑` `↓` | Move a list, step a number |
 | `←` `→` | Move within a chip row |
 | `Space` | Toggle the focused chip |
 
-`DQuickPick` never takes modified arrows (`⌘↑`, `⌥↓`, `⇧↑`). They are text
+`DsQuickPick` never takes modified arrows (`⌘↑`, `⌥↓`, `⇧↑`). They are text
 navigation inside the field, and swallowing them makes a field behave unlike
-every other one on the machine. `DNumberStepper` and `DChipChoice` do not check
+every other one on the machine. `DsNumberStepper` and `DsChipChoice` do not check
 modifiers: any `↑`/`↓` steps the number, and any arrow moves the chip.
 
-## DQuickPick
+## DsQuickPick
 
 A text field with a ranked list under it. Rows carry an id, a label, optional
 secondary text (muscle group, brand, unit) and optional history.
 
 ```vue
-<DQuickPick
+<DsQuickPick
   v-model="exercise"
   :items="exercises"
   label="Exercise"
@@ -88,7 +88,7 @@ text appears once something is typed; set `onlineLabel` and a second one
 appears. Both only `emit` — this component never creates or fetches anything.
 
 ```vue
-<DQuickPick
+<DsQuickPick
   v-model="food"
   :source="searchFoods"
   create-label="Create"
@@ -139,14 +139,14 @@ interface QuickPickItem {
 }
 ```
 
-## DNumberStepper
+## DsNumberStepper
 
 Shows the person's unit, emits the model's. `modelValue` is always canonical —
 grams, metres, seconds, a count, an RPE — and `unit` is only what the field
 displays. A page never converts.
 
 ```vue
-<DNumberStepper
+<DsNumberStepper
   v-model="weightGrams"
   canonical="grams"
   unit="lb"
@@ -190,7 +190,7 @@ An emptied field emits `null` — an empty field means "unset", not zero.
 | `placeholder` | `string?` | — | |
 | `disabled` | `boolean` | `false` | |
 
-## DChipChoice
+## DsChipChoice
 
 One tab stop over a small closed set. `→`/`↓` and `←`/`↑` move between chips,
 `Home`/`End` jump to the ends, `Space` and `Enter` toggle the focused chip —
@@ -198,7 +198,7 @@ those two are the chip's own `<button>` behaviour, not handled here. The tab
 stop starts on the chosen chip, so tabbing in lands on the current answer.
 
 ```vue
-<DChipChoice v-model="setType" :options="setTypes" label="Set type" />
+<DsChipChoice v-model="setType" :options="setTypes" label="Set type" />
 ```
 
 `multiple` changes the model type: a single choice is a `string | null`, a
@@ -211,7 +211,7 @@ a radiogroup: that would need `aria-checked` on the same elements, and an
 element cannot honestly be both.
 
 Past roughly a dozen options a chip row stops being scannable; reach for
-`DQuickPick`.
+`DsQuickPick`.
 
 ### Props
 
@@ -223,13 +223,13 @@ Past roughly a dozen options a chip row stops being scannable; reach for
 | `size` | `'xs' \| 'sm' \| 'md'` | `'sm'` | |
 | `disabled` | `boolean` | `false` | |
 
-## DDateTimeInput
+## DsDateTimeInput
 
 Text-first timestamp entry. Reads what people type in an IANA timezone and
 emits ISO8601 UTC to the second.
 
 ```vue
-<DDateTimeInput v-model="takenAt" :timezone="person.timezone" label="Taken at" />
+<DsDateTimeInput v-model="takenAt" :timezone="person.timezone" label="Taken at" />
 ```
 
 | Typed | Meaning |
@@ -276,12 +276,12 @@ An unknown `timezone` throws `RangeError` from `Intl`. That is a programming
 error — the zone comes from stored person data, not from the field — so it
 surfaces rather than degrading to UTC.
 
-## DDescriptionList
+## DsDescriptionList
 
 A real `<dl>` for read-only term/value pairs.
 
 ```vue
-<DDescriptionList :items="nutrients" :columns="2" />
+<DsDescriptionList :items="nutrients" :columns="2" />
 ```
 
 `columns` is a maximum, not a fixed grid: the list collapses to one column on a
@@ -290,8 +290,8 @@ item is `{ term, value, label?, note? }`; the note is a muted line under the
 value — a source, a unit, a caveat — and `label` is what a screen reader says
 in place of a value that is a mark such as "…".
 
-For editable fields use `DFieldRow`; for tabular data with a repeating row
-shape use `DTable`.
+For editable fields use `DsFieldRow`; for tabular data with a repeating row
+shape use `DsTable`.
 
 ## The helpers
 
@@ -340,7 +340,7 @@ zone shows (`:SS` appended when the seconds are not zero). `parseWhen` reads
 that output back to the same instant, which is what lets a field rewrite itself
 from the parsed value without changing it. The exception is the repeated
 fall-back hour: its wall clock names two instants and `parseWhen` reads the
-first, so `DDateTimeInput` does not re-read text the person has not edited.
+first, so `DsDateTimeInput` does not re-read text the person has not edited.
 
 The zone arithmetic runs on `Intl.DateTimeFormat` parts. There is no date
 library, and none is needed for this.

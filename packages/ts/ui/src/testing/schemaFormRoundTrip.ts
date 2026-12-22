@@ -1,5 +1,5 @@
 /**
- * The round trip a host runs over its own documents: `DSchemaForm` mounted on one document in the
+ * The round trip a host runs over its own documents: `DsSchemaForm` mounted on one document in the
  * test's DOM and driven as a person drives it, through the nodes it marks with
  * `data-schema-pointer` and `data-schema-kind`. It reports what it found and asserts nothing; it
  * imports no test runner, so it runs under vitest and under `bun test`.
@@ -16,7 +16,7 @@
  */
 import { createApp, h, nextTick, shallowReactive, type Component } from 'vue'
 
-import DSchemaForm from '../../app/components/DSchemaForm.vue'
+import DsSchemaForm from '../../app/components/DsSchemaForm.vue'
 import {
   schemaFormGet,
   schemaFormIsObject,
@@ -25,8 +25,8 @@ import {
   schemaFormSameJson,
   schemaFormSet,
   schemaFormUnder,
-  type DSchema,
-  type DSchemaField,
+  type DsSchema,
+  type DsSchemaField,
 } from '../../app/utils/schemaForm'
 import { FORM_STUBS } from './stubs'
 
@@ -304,14 +304,14 @@ async function changeVariants(
 }
 
 /**
- * Mounts `DSchemaForm` on `document` in the test's DOM and reports. It asserts nothing. `fields`
+ * Mounts `DsSchemaForm` on `document` in the test's DOM and reports. It asserts nothing. `fields`
  * are the host's fields, given to the form; `components` are the host's own components, registered
  * by name on the helper's app over `FORM_STUBS`.
  */
 export async function schemaFormRoundTrip(
-  schema: DSchema,
+  schema: DsSchema,
   document: unknown,
-  options: { fields?: DSchemaField[]; components?: Record<string, Component> } = {},
+  options: { fields?: DsSchemaField[]; components?: Record<string, Component> } = {},
 ): Promise<SchemaFormRoundTrip> {
   const run: Run = {
     host: globalThis.document.createElement('div'),
@@ -321,7 +321,7 @@ export async function schemaFormRoundTrip(
   globalThis.document.body.appendChild(run.host)
   const app = createApp({
     render: () =>
-      h(DSchemaForm, {
+      h(DsSchemaForm, {
         schema,
         modelValue: run.state.value,
         fields: options.fields,

@@ -1,6 +1,6 @@
-# Field info — `DFieldRow`
+# Field info — `DsFieldRow`
 
-`DFieldRow` is a labelled form field for an entity-editing surface: a label,
+`DsFieldRow` is a labelled form field for an entity-editing surface: a label,
 an optional info popover, the caller's control, and helper text. It exists
 so a field backed by a named storage key — a frontmatter key, a database
 column, whatever the consumer's data model calls it — can say what it does
@@ -15,8 +15,8 @@ mock used for the info button alone.
 
 Top to bottom:
 
-1. **Label**, `text-(--d-text-primary)`, `font-medium`, `text-[13px]`.
-2. **Required marker**, `*` in `--d-status-error-ink`, shown beside the label
+1. **Label**, `text-(--ds-text-primary)`, `font-medium`, `text-[13px]`.
+2. **Required marker**, `*` in `--ds-status-error-ink`, shown beside the label
    when `required` is set. Presentational only — validation stays with the
    caller.
 3. **Info popover trigger**, an `i-lucide-info` icon button, shown only when
@@ -32,7 +32,7 @@ Top to bottom:
      a `ShellHelpButton` import (this package does not depend on
      `@sdlc/app-frame`). Clicking it closes the popover.
 4. **The control**, full width, from the default slot.
-5. **Description**, `text-(--d-text-secondary)`, `text-xs`, always visible
+5. **Description**, `text-(--ds-text-secondary)`, `text-xs`, always visible
    (not gated behind the popover) — the ApFieldRow field this was promoted
    from used it for short, always-relevant hints like "Required" or
    "Comma separated."
@@ -42,7 +42,7 @@ Top to bottom:
 - No validation. `required` is a visual marker; the caller's control and
   its own state own whether a value is actually present.
 - No read-only affordance. A read-only field is a disabled control passed
-  into the default slot — `DFieldRow` never disables or dims itself.
+  into the default slot — `DsFieldRow` never disables or dims itself.
 - No storage-specific wording. `storedAs` states the key; a caller wanting
   a fuller sentence ("Stored in frontmatter as…") composes it into `help`
   or `note` instead.
@@ -74,4 +74,4 @@ own `aria-describedby`. No named slots.
   reachable by Tab and activated by Enter/Space.
 - The popover content is itself `role="group"` with the same `aria-label`,
   giving it an accessible name independent of the trigger.
-- Both themes: every color routes through `--d-*` tokens, no raw palette.
+- Both themes: every color routes through `--ds-*` tokens, no raw palette.

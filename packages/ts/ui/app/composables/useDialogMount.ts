@@ -5,7 +5,7 @@ import { ref, watch } from 'vue'
  *
  * The modal teleports to `<body>` and every modal sits at the same z-index, so the one whose teleport
  * was made last is on top, and a teleport is made when its owner mounts, not when it opens. A
- * `DConfirmDialog` mounted once at the app root would sit beneath every dialog mounted after it.
+ * `DsConfirmDialog` mounted once at the app root would sit beneath every dialog mounted after it.
  * Mounted on opening, a dialog opened over another is above it, whatever mounted first.
  *
  * @param isOpen - The open state.

@@ -1,5 +1,5 @@
 /**
- * Stand-ins for the Nuxt UI primitives the `DSchema*` components render, for a suite that mounts
+ * Stand-ins for the Nuxt UI primitives the `DsSchema*` components render, for a suite that mounts
  * them in happy-dom. Inside a Nuxt app the real components are auto-imported; here each is a
  * plain element that keeps the props and events a test drives: a text box takes what is typed and
  * a choice takes what is picked.
@@ -94,10 +94,10 @@ export const FORM_STUBS: Record<string, Component> = {
       )
     },
   },
-  // A real `<button>`, because the components that reach Nuxt UI through `DIconButton` (a
+  // A real `<button>`, because the components that reach Nuxt UI through `DsIconButton` (a
   // stepper's ± keys, a date field's "now", a form's "Remove") are driven in a test by clicking
   // it. It draws its default slot, or `label` when the slot draws nothing, as the real one does:
-  // `DButton` passes `label` through and always gives a slot, often an empty one. `disabled` is
+  // `DsButton` passes `label` through and always gives a slot, often an empty one. `disabled` is
   // declared so it lands as the attribute; `aria-label` and the click listener ride normal
   // attribute inheritance onto the root element.
   UButton: defineComponent({

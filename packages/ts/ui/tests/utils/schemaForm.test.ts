@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest'
 
 import {
-  type DSchema,
-  type DSchemaField,
-  type DSchemaIssue,
-  type DSchemaKind,
+  type DsSchema,
+  type DsSchemaField,
+  type DsSchemaIssue,
+  type DsSchemaKind,
   schemaFormEmpty,
   schemaFormGet,
   schemaFormIssuesUnder,
@@ -40,7 +40,7 @@ const root = schemaFormSampleSchema
 const doc = schemaFormSampleDocument
 
 /** The sample schema's node at a pointer into the schema itself. */
-const node = (pointer: string) => schemaFormGet(root, pointer) as DSchema
+const node = (pointer: string) => schemaFormGet(root, pointer) as DsSchema
 const def = (name: string) => node(`/definitions/${name}`)
 const prop = (name: string) => node(`/definitions/Recipe/properties/${name}`)
 
@@ -100,7 +100,7 @@ describe('schemaFormResolve', () => {
     expect(schemaFormResolve(root, items)).toBe(def('Step'))
     expect(schemaFormKind(root, node('/definitions/Step/properties/substeps'))).toBe('list')
     // With nothing between: any JSON.
-    const loop: DSchema = {
+    const loop: DsSchema = {
       definitions: {
         Self: { $ref: '#/definitions/Self' },
         A: { $ref: '#/definitions/B' },
@@ -121,7 +121,7 @@ describe('schemaFormResolve', () => {
   })
 
   test('only the title, description and default beside a ref are carried', () => {
-    const beside: DSchema = {
+    const beside: DsSchema = {
       $ref: '#/definitions/Course',
       type: 'number',
       title: 'Course',
@@ -133,7 +133,7 @@ describe('schemaFormResolve', () => {
   })
 
   test('a ref is looked up in $defs, or at any local pointer', () => {
-    const s: DSchema = { $defs: { Name: { type: 'string' } } }
+    const s: DsSchema = { $defs: { Name: { type: 'string' } } }
     expect(schemaFormResolve(s, { $ref: '#/$defs/Name' })).toEqual({ type: 'string' })
     expect(schemaFormResolve(root, { $ref: '#/definitions/Heat/anyOf/1' })).toBe(
       node('/definitions/Heat/anyOf/1'),
@@ -175,7 +175,7 @@ describe('schemaFormKind', () => {
     ['json', prop('notes')],
     ['json', { type: 'array' }],
     ['json', node('/definitions/Recipe/patternProperties/^x-')],
-  ] as [string, DSchema][])('%s: %j', (kind, schema) => {
+  ] as [string, DsSchema][])('%s: %j', (kind, schema) => {
     expect(schemaFormKind(root, schema)).toBe(kind)
   })
 
@@ -314,7 +314,7 @@ describe('schemaFormEmpty', () => {
   })
 
   test('a required key that leads back to its own schema ends', () => {
-    const s: DSchema = {
+    const s: DsSchema = {
       definitions: {
         Node: {
           type: 'object',
@@ -509,7 +509,7 @@ describe("a union's branches", () => {
 })
 
 describe('schemaFormMatch', () => {
-  const field = (name: string, match: DSchemaField['match']): DSchemaField => ({
+  const field = (name: string, match: DsSchemaField['match']): DsSchemaField => ({
     match,
     component: { name },
   })
@@ -550,7 +550,7 @@ describe('schemaFormMatch', () => {
   })
 })
 
-const issues: DSchemaIssue[] = [
+const issues: DsSchemaIssue[] = [
   { path: '', severity: 'error', message: 'root' },
   { path: '/steps/1', severity: 'error', message: 'step' },
   { path: '/steps/1/text', severity: 'warning', message: 'text' },
@@ -681,7 +681,7 @@ describe('schemaFormDescription', () => {
 })
 
 describe('schemaFormIsLeaf', () => {
-  test.each<[DSchemaKind, boolean]>([
+  test.each<[DsSchemaKind, boolean]>([
     ['string', true],
     ['number', true],
     ['boolean', true],
@@ -747,7 +747,7 @@ describe('schemaObjectDraws and schemaFormPlace', () => {
 
   test("with fields, it says whether the node is the field or the part's generated node", () => {
     const component = { name: 'Field' }
-    const fields: DSchemaField[] = [
+    const fields: DsSchemaField[] = [
       { match: { pointer: '/steps' }, component },
       { match: { format: 'date-time' }, component },
       { match: { pointer: '/heat' }, component, accepts: () => false },

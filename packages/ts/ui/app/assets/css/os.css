@@ -1,21 +1,21 @@
 /**
- * @determined/ui — OS adaptation layer (docs/design-system.md §3).
+ * @osdlc/ui — OS adaptation layer (docs/design-system.md §3).
  *
  * mac is the `:root` default in ./tokens.css (also what `linux` and an
  * absent attribute render with). The host app stamps `html[data-os]` — via the
- * useDOs composable — and this file skins windows by overriding tokens
+ * useDsOs composable — and this file skins windows by overriding tokens
  * ONLY: font stack, radii (squarer), density (slightly taller controls),
  * and scrollbars. Components never branch on `data-os`.
  */
 
 html[data-os='windows'] {
-  --d-font-sans: 'Segoe UI', system-ui, sans-serif;
-  --d-radius-xs: 2px; /* squarer */
-  --d-radius-sm: 4px;
-  --d-radius-md: 6px;
-  --d-radius-lg: 8px;
-  --d-control-h-sm: 30px; /* slightly taller default density */
-  --d-control-h-md: 36px;
+  --ds-font-sans: 'Segoe UI', system-ui, sans-serif;
+  --ds-radius-xs: 2px; /* squarer */
+  --ds-radius-sm: 4px;
+  --ds-radius-md: 6px;
+  --ds-radius-lg: 8px;
+  --ds-control-h-sm: 30px; /* slightly taller default density */
+  --ds-control-h-md: 36px;
 }
 
 /*
@@ -32,14 +32,14 @@ html[data-os='windows'] ::-webkit-scrollbar-track {
 }
 
 html[data-os='windows'] ::-webkit-scrollbar-thumb {
-  background-color: var(--d-border);
+  background-color: var(--ds-border);
   border: 2px solid transparent;
   border-radius: 5px;
   background-clip: content-box;
 }
 
 html[data-os='windows'] ::-webkit-scrollbar-thumb:hover {
-  background-color: var(--d-text-muted);
+  background-color: var(--ds-text-muted);
 }
 
 html[data-os='windows'] ::-webkit-scrollbar-corner {

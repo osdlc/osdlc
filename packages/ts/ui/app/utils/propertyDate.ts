@@ -3,7 +3,7 @@
  * a new value takes the host's format, else `YYYY-MM-DD` for a date and local
  * time with no zone (`YYYY-MM-DDTHH:mm`) for a date and time.
  *
- * `DDateTimeInput` works in ISO UTC. These helpers turn a stored string into
+ * `DsDateTimeInput` works in ISO UTC. These helpers turn a stored string into
  * that instant and back, so its UTC output is never written unless the host
  * asks for it.
  *
@@ -14,7 +14,7 @@
 
 import { daysInMonth, fromZoned, offsetAt } from './zoned/wallClock'
 
-export interface DPropertyDateFormats {
+export interface DsPropertyDateFormats {
   /** Pattern for a new date, e.g. `YYYY-MM-DD`. */
   date?: string
   /** Pattern for a new date and time, e.g. `YYYY-MM-DD HH:mm`. */

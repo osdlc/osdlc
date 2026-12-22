@@ -1,10 +1,10 @@
 /**
  * What kind of value a frontmatter property holds, and so which widget
- * `DPropertyEditor` edits it with.
+ * `DsPropertyEditor` edits it with.
  *
  * The one home for kind inference. Notes (`inferKind`), markdown-ui
  * (`mdInferKind`) and Polish (`polishValueKindOf`) each carry a copy today;
- * T-GVT6 moves them here. It sits in `@determined/ui` because the editor
+ * T-GVT6 moves them here. It sits in `@osdlc/ui` because the editor
  * that picks a widget by kind lives here, and markdown-ui, Notes and Polish
  * all depend on this package, never the other way round.
  *
@@ -13,7 +13,7 @@
  * recognise. It is edited as YAML text, never shown in a form control that
  * could flatten it.
  */
-export type DPropertyKind = 'text' | 'number' | 'checkbox' | 'date' | 'datetime' | 'list' | 'yaml'
+export type DsPropertyKind = 'text' | 'number' | 'checkbox' | 'date' | 'datetime' | 'list' | 'yaml'
 
 /** `2026-09-22`, a day with no time. */
 export const PROPERTY_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -29,7 +29,7 @@ const isScalar = (v: unknown) =>
   typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
 
 /** The kind a parsed YAML value reads as. A missing value reads as text. */
-export function inferPropertyKind(value: unknown): DPropertyKind {
+export function inferPropertyKind(value: unknown): DsPropertyKind {
   if (value === null || value === undefined) return 'text'
   if (typeof value === 'boolean') return 'checkbox'
   if (typeof value === 'number') return 'number'
@@ -52,7 +52,7 @@ export function inferPropertyKind(value: unknown): DPropertyKind {
  * The kind typed text reads as when a property is added with no kind
  * chosen: `3` is a number, `true` a checkbox, `a, b` a list.
  */
-export function inferPropertyKindFromText(text: string): DPropertyKind {
+export function inferPropertyKindFromText(text: string): DsPropertyKind {
   const t = text.trim()
   if (t.includes('\n')) return 'yaml'
   if (t === 'true' || t === 'false') return 'checkbox'
@@ -64,7 +64,7 @@ export function inferPropertyKindFromText(text: string): DPropertyKind {
 }
 
 /** How each kind is named in the editor. */
-export const PROPERTY_KIND_LABEL: Record<DPropertyKind, string> = {
+export const PROPERTY_KIND_LABEL: Record<DsPropertyKind, string> = {
   text: 'Text',
   number: 'Number',
   checkbox: 'Checkbox',
@@ -75,7 +75,7 @@ export const PROPERTY_KIND_LABEL: Record<DPropertyKind, string> = {
 }
 
 /** Each kind's icon, shown beside the key so a kind never rests on colour. */
-export const PROPERTY_KIND_ICON: Record<DPropertyKind, string> = {
+export const PROPERTY_KIND_ICON: Record<DsPropertyKind, string> = {
   text: 'i-lucide-text',
   number: 'i-lucide-hash',
   checkbox: 'i-lucide-square-check',

@@ -1,13 +1,13 @@
-# DSchemaForm
+# DsSchemaForm
 
-`DSchemaForm` draws a JSON document as a form from its JSON Schema. It checks no value and builds
+`DsSchemaForm` draws a JSON document as a form from its JSON Schema. It checks no value and builds
 no code at run time: the host's engine checks the document and hands the form its issues, and a
 union's branch is read from the value, not by checking the value against a schema. A host can put
 its own fields in place of the generated ones.
 
-The component is `DSchemaForm`, auto-imported in an app that extends the layer. Its types and the
-pointer helpers come from `@determined/ui/headless` ("Public surface" below); the test helper from
-`@determined/ui/testing/schema-form`.
+The component is `DsSchemaForm`, auto-imported in an app that extends the layer. Its types and the
+pointer helpers come from `@osdlc/ui/headless` ("Public surface" below); the test helper from
+`@osdlc/ui/testing/schema-form`.
 
 Every story of the form, in light and dark, is in the
 [screenshot gallery](screenshots/schema-form/index.html).
@@ -15,7 +15,7 @@ Every story of the form, in light and dark, is in the
 ## Mounting it
 
 ```vue
-<DSchemaForm
+<DsSchemaForm
   :key="document.id"
   :schema="schema"
   :model-value="draft ?? document"
@@ -111,9 +111,9 @@ focus the button pressed, as in Safari, a press in the node holds the wait until
 the click on the leaf's "Remove" lands.
 
 ```ts
-import type { DSchemaField } from '@determined/ui/headless'
+import type { DsSchemaField } from '@osdlc/ui/headless'
 
-export const FIELDS: DSchemaField[] = [
+export const FIELDS: DsSchemaField[] = [
   {
     match: { format: 'app-duration' },
     component: DurationField,
@@ -127,14 +127,14 @@ For a leaf, the field takes the control's place, with "Remove" beside it when th
 For a part (an object, a map, a list or a union), the field is drawn above the generated controls,
 which fold under "All fields", so nothing the field leaves out is out of reach.
 
-The component takes `DSchemaFieldProps` and emits `DSchemaFieldEmits`, declared whole:
+The component takes `DsSchemaFieldProps` and emits `DsSchemaFieldEmits`, declared whole:
 
 ```vue
 <script setup lang="ts">
-import type { DSchemaFieldEmits, DSchemaFieldProps } from '@determined/ui/headless'
+import type { DsSchemaFieldEmits, DsSchemaFieldProps } from '@osdlc/ui/headless'
 
-const props = defineProps<DSchemaFieldProps>()
-const emit = defineEmits<DSchemaFieldEmits<string>>()
+const props = defineProps<DsSchemaFieldProps>()
+const emit = defineEmits<DsSchemaFieldEmits<string>>()
 </script>
 ```
 
@@ -154,7 +154,7 @@ const emit = defineEmits<DSchemaFieldEmits<string>>()
 
 Declare every prop, read or not: a prop a field does not declare lands on its root element as an
 attribute. A field that reads its value as one type, which its `accepts` makes sure of, narrows
-it: `defineProps<DSchemaFieldProps & { modelValue: Item[] }>()`. Do not make the props type generic:
+it: `defineProps<DsSchemaFieldProps & { modelValue: Item[] }>()`. Do not make the props type generic:
 Vue's compiler keeps what it resolves for one use of a generic type for every other.
 
 A field writes from the value it was given: it keeps every key it does not show, and returns the
@@ -163,20 +163,20 @@ same value when nothing changed.
 `useSchemaHostField(props, emit, { held })` wires what every field repeats. It emits
 `update:held` each time `held()` changes, and gives `controlAttrs` for each control, described by
 the issues and, while the field holds, by its own message, and invalid on an issue of severity
-`error` or while it holds. The field draws its issues with `DSchemaIssues` under `issuesId`, as the
+`error` or while it holds. The field draws its issues with `DsSchemaIssues` under `issuesId`, as the
 generated controls do, and its message under `heldId`. A field that never holds leaves out `held`.
 
 ```vue
 <script setup lang="ts">
 import {
   useSchemaHostField,
-  type DSchemaFieldEmits,
-  type DSchemaFieldProps,
-} from '@determined/ui/headless'
+  type DsSchemaFieldEmits,
+  type DsSchemaFieldProps,
+} from '@osdlc/ui/headless'
 import { ref } from 'vue'
 
-const props = defineProps<DSchemaFieldProps>()
-const emit = defineEmits<DSchemaFieldEmits<string>>()
+const props = defineProps<DsSchemaFieldProps>()
+const emit = defineEmits<DsSchemaFieldEmits<string>>()
 const typed = ref<string>()
 const { issuesId, heldId, controlAttrs } = useSchemaHostField(props, emit, {
   held: () => typed.value !== undefined,
@@ -184,16 +184,16 @@ const { issuesId, heldId, controlAttrs } = useSchemaHostField(props, emit, {
 </script>
 
 <template>
-  <DInput v-bind="controlAttrs" :model-value="typed ?? modelValue" />
+  <DsInput v-bind="controlAttrs" :model-value="typed ?? modelValue" />
   <p v-if="typed !== undefined" :id="heldId">Write a whole number.</p>
-  <DSchemaIssues :id="issuesId" :issues="issues" />
+  <DsSchemaIssues :id="issuesId" :issues="issues" />
 </template>
 ```
 
 ## Input not in the value
 
 `update:unwritten` lists the input the form shows that is not in its value, each time the list
-changes, `[]` once it empties. Each entry is a `DSchemaUnwritten`, `{ pointer, source }`, sorted by
+changes, `[]` once it empties. Each entry is a `DsSchemaUnwritten`, `{ pointer, source }`, sorted by
 pointer, then source:
 
 | `source` | What holds it |
@@ -228,10 +228,10 @@ Tests, `at` and a host's own checks find the form's parts by these.
 
 ## Public surface
 
-`@determined/ui/headless` exports these names of the form, and no other. Each works without Nuxt;
+`@osdlc/ui/headless` exports these names of the form, and no other. Each works without Nuxt;
 `useSchemaHostField` needs Vue.
 
-- `D_SCHEMA_FORM` and `DSchemaFormContext`: the context the form provides to every node under it.
+- `DS_SCHEMA_FORM` and `DsSchemaFormContext`: the context the form provides to every node under it.
   They are the host field's contract: a field that reads the form's draft injects it, and a test
   that mounts a field alone provides it.
 - `schemaFormGet`
@@ -246,10 +246,10 @@ Tests, `at` and a host's own checks find the form's parts by these.
 - `schemaFormTag`
 - `schemaFormText`
 - `schemaFormWords`
-- `useSchemaHostField` and its types `DSchemaHostField`, `DSchemaHostFieldAttrs` and
-  `DSchemaHostFieldOptions` ("A host's field" above)
-- The types `DSchema`, `DSchemaField`, `DSchemaFieldEmits`, `DSchemaFieldProps`, `DSchemaIssue`,
-  `DSchemaKind` and `DSchemaUnwritten`
+- `useSchemaHostField` and its types `DsSchemaHostField`, `DsSchemaHostFieldAttrs` and
+  `DsSchemaHostFieldOptions` ("A host's field" above)
+- The types `DsSchema`, `DsSchemaField`, `DsSchemaFieldEmits`, `DsSchemaFieldProps`, `DsSchemaIssue`,
+  `DsSchemaKind` and `DsSchemaUnwritten`
 
 The rest is internal, and may change with the components. `app/utils/schemaForm/internal.ts` holds
 what only the components read (the keywords the form reads, the memory paths, the name of a `$ref`'s
@@ -257,9 +257,9 @@ definition): neither the package's `exports` nor Nuxt's auto-imports reach it. T
 `app/utils/schemaForm.ts` the package's `exports` do not reach either, but Nuxt auto-imports them
 into an app that extends the layer, as it does every util at the top of `app/utils/`; use only the
 names above.
-`jsonDraft`'s half-typed JSON rule is exported by `@determined/ui/headless` too.
+`jsonDraft`'s half-typed JSON rule is exported by `@osdlc/ui/headless` too.
 
-## Testing: `@determined/ui/testing/schema-form`
+## Testing: `@osdlc/ui/testing/schema-form`
 
 `schemaFormRoundTrip(schema, document, { fields, components })` mounts the form on one document in
 the test's DOM, drives it as a person does, and reports. It asserts nothing and imports no test
@@ -267,7 +267,7 @@ runner, so it runs under vitest and `bun test`. `components` are the host's own,
 `FORM_STUBS`, the stand-ins for the Nuxt UI controls the form renders, which the entry exports too.
 
 ```ts
-import { FORM_STUBS, schemaFormRoundTrip } from '@determined/ui/testing/schema-form'
+import { FORM_STUBS, schemaFormRoundTrip } from '@osdlc/ui/testing/schema-form'
 
 const trip = await schemaFormRoundTrip(SCHEMA, document, { fields: FIELDS, components })
 expect(trip.unchanged).toBe(true)

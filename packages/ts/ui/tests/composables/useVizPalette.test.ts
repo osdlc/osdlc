@@ -14,9 +14,9 @@
  */
 import { beforeEach, describe, expect, test } from 'vitest'
 const {
-  D_VIZ_CATEGORICAL_TOKENS,
-  D_VIZ_CHROME_TOKENS,
-  D_VIZ_RAMP_TOKENS,
+  DS_VIZ_CATEGORICAL_TOKENS,
+  DS_VIZ_CHROME_TOKENS,
+  DS_VIZ_RAMP_TOKENS,
   detectVizMode,
   fallbackVizPalette,
   readVizPalette,
@@ -103,8 +103,8 @@ describe('fallbackVizPalette', () => {
     for (const mode of ['light', 'dark'] as const) {
       document.documentElement.className = mode === 'dark' ? 'dark' : ''
       const palette = fallbackVizPalette()
-      expect(palette.categorical).toHaveLength(D_VIZ_CATEGORICAL_TOKENS.length)
-      expect(palette.ramp).toHaveLength(D_VIZ_RAMP_TOKENS.length)
+      expect(palette.categorical).toHaveLength(DS_VIZ_CATEGORICAL_TOKENS.length)
+      expect(palette.ramp).toHaveLength(DS_VIZ_RAMP_TOKENS.length)
       const all = [...palette.categorical, ...palette.ramp, ...Object.values(palette.chrome)]
       expect(all).toHaveLength(24)
       for (const value of all) expect(value).toMatch(/^rgba?\(/)
@@ -125,7 +125,7 @@ describe('readVizPalette when the token layer is absent', () => {
     expect(readVizPalette(null)).toEqual(fallbackVizPalette())
   })
 
-  test('a host with no --d-viz-* in its cascade falls back rather than going blank', () => {
+  test('a host with no --ds-viz-* in its cascade falls back rather than going blank', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
 
@@ -194,7 +194,7 @@ describe('resolveVizTokens', () => {
   })
 
   test('an OPAQUE colour ending in a zero channel is a colour, not the sentinel', () => {
-    // `rgb(0, 0, 0)` is what the contrast theme's `--d-viz-ink` computes to in
+    // `rgb(0, 0, 0)` is what the contrast theme's `--ds-viz-ink` computes to in
     // light mode; read as the sentinel, that theme would paint default-theme
     // ink. Only a zero in the ALPHA slot is the sentinel.
     const cascade = stubCascade([
@@ -244,11 +244,11 @@ describe('resolveVizTokens', () => {
 
 describe('readVizPalette with a partial token layer', () => {
   test('resolved slots win and the rest still fall back, slot by slot', () => {
-    // The projection is read categorical-first, so slot 0 is `--d-viz-cat-1`.
+    // The projection is read categorical-first, so slot 0 is `--ds-viz-cat-1`.
     const total =
-      D_VIZ_CATEGORICAL_TOKENS.length +
-      D_VIZ_RAMP_TOKENS.length +
-      Object.keys(D_VIZ_CHROME_TOKENS).length
+      DS_VIZ_CATEGORICAL_TOKENS.length +
+      DS_VIZ_RAMP_TOKENS.length +
+      Object.keys(DS_VIZ_CHROME_TOKENS).length
     const computed = Array.from({ length: total }, (_, i) => (i === 0 ? 'painted' : 'transparent'))
     const cascade = stubCascade(computed)
     const restoreCanvas = stubCanvas(() => [7, 8, 9, 255])

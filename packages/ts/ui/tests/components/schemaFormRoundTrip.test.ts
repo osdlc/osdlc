@@ -15,19 +15,19 @@ import {
 } from 'vue'
 
 import { schemaFormSampleDocument, schemaFormSampleSchema } from '../setup/schemaFormSample'
-import type { DSchema, DSchemaIssue } from '../../app/utils/schemaForm'
+import type { DsSchema, DsSchemaIssue } from '../../app/utils/schemaForm'
 import { schemaFormRoundTrip } from '../../src/testing/schemaFormRoundTrip'
 
 const fieldProps = {
   modelValue: { type: null as unknown as PropType<unknown>, default: undefined },
   schema: { type: Object, default: undefined },
   pointer: { type: String, default: '' },
-  issues: { type: Array as PropType<readonly DSchemaIssue[]>, default: () => [] },
+  issues: { type: Array as PropType<readonly DsSchemaIssue[]>, default: () => [] },
   readonly: Boolean,
 }
 
 /** A document of a name and a part with two keys. */
-const named: DSchema = {
+const named: DsSchema = {
   type: 'object',
   properties: {
     name: { type: 'string' },
@@ -44,7 +44,7 @@ const named: DSchema = {
 const namedDocument = { name: 'Bread', part: { a: 'one', b: 'two' } }
 
 /** A name and a count, nothing else. */
-const counted: DSchema = {
+const counted: DsSchema = {
   type: 'object',
   properties: { name: { type: 'string' }, servings: { type: 'integer' } },
   required: ['name', 'servings'],

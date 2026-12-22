@@ -1,7 +1,7 @@
 import { ref, watch, type Ref } from 'vue'
 
 /**
- * The row ids of one list or map of a `DSchemaForm`. The form keeps one per memory path
+ * The row ids of one list or map of a `DsSchemaForm`. The form keeps one per memory path
  * (`schemaFormMemoryRow`), so a list drawn again, as when a union's variant is picked again, has
  * its rows' ids back.
  */
@@ -20,7 +20,7 @@ export function schemaRowIds(): SchemaRowIds {
 }
 
 /**
- * A key per row of a `DSchemaForm` list or map, so a row's component, its focus, its folds, a raw
+ * A key per row of a `DsSchemaForm` list or map, so a row's component, its focus, its folds, a raw
  * block's draft and what the form remembers below the row move with its entry. `expect(next, ids)`
  * names the keys the next value's rows have; when the value that comes back is that one, the rows
  * take them. Any other value with as many rows keeps the keys in place (an edit inside a row). One

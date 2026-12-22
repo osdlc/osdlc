@@ -8,7 +8,7 @@
  * The Nuxt UI primitives the components render are auto-imported inside an app
  * and absent here, so `STUBS` holds a minimal stand-in for each, registered
  * globally on every mount. The form controls' stand-ins are `FORM_STUBS`,
- * shared with any suite that mounts the `DSchema*` components.
+ * shared with any suite that mounts the `DsSchema*` components.
  * Stubs that wrap content render their slot (`UModal` renders `#content`, which
  * is where its consumers put their markup) so the component's own tree
  * survives.

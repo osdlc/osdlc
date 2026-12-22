@@ -47,7 +47,7 @@ describe('stubs', () => {
       return text
     }
     expect(button({})).toBe('Save')
-    // `DButton` always gives a slot; an empty one draws the label.
+    // `DsButton` always gives a slot; an empty one draws the label.
     expect(button({ default: () => [] })).toBe('Save')
     expect(button({ default: () => 'Discard' })).toBe('Discard')
   })

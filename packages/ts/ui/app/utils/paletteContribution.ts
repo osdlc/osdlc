@@ -5,7 +5,7 @@
  * targets).
  *
  * Plain data plus functions, with no Nuxt, window or shell in sight, so an app
- * that has `@determined/ui` and nothing else can use it. A host mounts one
+ * that has `@osdlc/ui` and nothing else can use it. A host mounts one
  * palette per STRING KEY (`'dashboard'`, or a shell window id) and reads
  * {@link paletteContributionFor} for that key.
  *

@@ -1,18 +1,18 @@
 import { describe, expect, test } from 'vitest'
 import { readDelimited, tableGrid } from '@osdlc/gfm-table'
 import {
-  dGridColumnIndex,
-  dGridFromDelimited,
-  dGridFromRecords,
-  dGridFromTable,
-  dGridRawField,
-  dGridRawHeader,
-  dGridRowIndex,
+  dsGridColumnIndex,
+  dsGridFromDelimited,
+  dsGridFromRecords,
+  dsGridFromTable,
+  dsGridRawField,
+  dsGridRawHeader,
+  dsGridRowIndex,
 } from '../app/utils/dataGridSources'
 
-describe('dGridFromRecords', () => {
+describe('dsGridFromRecords', () => {
   test('labels, ids, inferred types and typed cells', () => {
-    const { columns, rows } = dGridFromRecords({
+    const { columns, rows } = dsGridFromRecords({
       header: ['Title', 'Year', 'Read', 'Added', 'Link'],
       rows: [
         { fields: ['Dune', '1965', 'yes', '2024-01-02', 'https://a.example'] },
@@ -38,12 +38,12 @@ describe('dGridFromRecords', () => {
   })
 
   test('no header: columns are numbered', () => {
-    const { columns } = dGridFromRecords({ header: null, rows: [{ fields: ['a', 'b'] }] })
+    const { columns } = dsGridFromRecords({ header: null, rows: [{ fields: ['a', 'b'] }] })
     expect(columns.map((c) => c.label)).toEqual(['Column 1', 'Column 2'])
   })
 
   test('long rows add unnamed columns; short rows leave null cells', () => {
-    const { columns, rows } = dGridFromRecords({
+    const { columns, rows } = dsGridFromRecords({
       header: ['a', ' '],
       rows: [{ fields: ['1', '2', '3'] }, { fields: ['4'] }],
     })
@@ -52,7 +52,7 @@ describe('dGridFromRecords', () => {
   })
 
   test('mistyped cells keep their text and get a cell issue', () => {
-    const { rows } = dGridFromRecords({
+    const { rows } = dsGridFromRecords({
       header: ['n'],
       rows: [1, 2, 3, 4, 5].map((n) => ({ fields: [String(n)] })).concat([{ fields: ['n/a'] }]),
     })
@@ -62,7 +62,7 @@ describe('dGridFromRecords', () => {
   })
 
   test('record issues become row issues, with the line when known', () => {
-    const { rows } = dGridFromRecords({
+    const { rows } = dsGridFromRecords({
       header: ['a'],
       rows: [
         { fields: ['x'], line: 4, issue: 'bad' },
@@ -74,7 +74,7 @@ describe('dGridFromRecords', () => {
   })
 
   test('types override inference by label; list separator splits', () => {
-    const { columns, rows } = dGridFromRecords(
+    const { columns, rows } = dsGridFromRecords(
       { header: ['Tags', 'Year'], rows: [{ fields: ['a|b', '1999'] }] },
       { types: { Tags: 'list', Year: 'text' }, listSeparator: '|' },
     )
@@ -83,7 +83,7 @@ describe('dGridFromRecords', () => {
   })
 
   test('GFM alignment maps to grid alignment', () => {
-    const { columns } = dGridFromRecords({
+    const { columns } = dsGridFromRecords({
       header: ['a', 'b', 'c', 'd'],
       rows: [],
       align: ['none', 'left', 'center', 'right'],
@@ -92,7 +92,7 @@ describe('dGridFromRecords', () => {
   })
 
   test('id prefix and sample size', () => {
-    const { columns, rows } = dGridFromRecords(
+    const { columns, rows } = dsGridFromRecords(
       {
         header: ['v'],
         rows: [{ fields: ['1'] }, { fields: ['x'] }, { fields: ['y'] }],
@@ -105,13 +105,13 @@ describe('dGridFromRecords', () => {
   })
 
   test('empty input', () => {
-    expect(dGridFromRecords({ header: null, rows: [] })).toEqual({ columns: [], rows: [] })
+    expect(dsGridFromRecords({ header: null, rows: [] })).toEqual({ columns: [], rows: [] })
   })
 })
 
-describe('dGridFromDelimited', () => {
+describe('dsGridFromDelimited', () => {
   test('a ragged semicolon file: meta, issues and row issues', () => {
-    const source = dGridFromDelimited(readDelimited('name;age\nAda;36\nBob\nCy;41;x\n'))
+    const source = dsGridFromDelimited(readDelimited('name;age\nAda;36\nBob\nCy;41;x\n'))
     expect(source.meta).toEqual({
       delimiter: 'semicolon',
       header: 'first row',
@@ -130,13 +130,13 @@ describe('dGridFromDelimited', () => {
   })
 
   test('a headerless tab file', () => {
-    const source = dGridFromDelimited(readDelimited('1\t2\n3\t4\n'))
+    const source = dsGridFromDelimited(readDelimited('1\t2\n3\t4\n'))
     expect(source.meta).toEqual({ delimiter: 'tab', header: 'none' })
     expect(source.rows).toHaveLength(2)
   })
 
   test('an empty file has no columns or rows', () => {
-    const source = dGridFromDelimited(readDelimited(''))
+    const source = dsGridFromDelimited(readDelimited(''))
     expect(source.columns).toEqual([])
     expect(source.rows).toEqual([])
   })
@@ -144,14 +144,14 @@ describe('dGridFromDelimited', () => {
   test('300,000 rows convert without overflowing the stack', () => {
     const lines = ['id,amount']
     for (let i = 0; i < 300_000; i++) lines.push(`${i},${i % 97}`)
-    const source = dGridFromDelimited(readDelimited(lines.join('\n')))
+    const source = dsGridFromDelimited(readDelimited(lines.join('\n')))
     expect(source.rows).toHaveLength(300_000)
     expect(source.columns.map((c) => c.type)).toEqual(['number', 'number'])
     expect(source.rows[299_999]!.cells).toEqual({ c0: 299_999, c1: 299_999 % 97 })
   })
 })
 
-describe('dGridFromTable', () => {
+describe('dsGridFromTable', () => {
   test('a markdown table with alignment, escapes, links and ragged rows', () => {
     const grid = tableGrid([
       '| Bed | Plant | Count |',
@@ -159,7 +159,7 @@ describe('dGridFromTable', () => {
       '| A \\| north | [[Tomato]] | 4 |',
       '| B | [[Basil]] |',
     ])!
-    const source = dGridFromTable(grid)
+    const source = dsGridFromTable(grid)
     expect(source.columns.map((c) => [c.id, c.type, c.align])).toEqual([
       ['mc0', 'text', 'start'],
       ['mc1', 'link', 'center'],
@@ -179,32 +179,32 @@ describe('dGridFromTable', () => {
 
 describe('mapping a grid back to its records', () => {
   test('row keys and column ids give their indexes, with the prefix', () => {
-    expect(dGridRowIndex('r0')).toBe(0)
-    expect(dGridRowIndex('r12')).toBe(12)
-    expect(dGridColumnIndex('c3')).toBe(3)
-    expect(dGridRowIndex('xr4', 'x')).toBe(4)
-    expect(dGridColumnIndex('xc4', 'x')).toBe(4)
+    expect(dsGridRowIndex('r0')).toBe(0)
+    expect(dsGridRowIndex('r12')).toBe(12)
+    expect(dsGridColumnIndex('c3')).toBe(3)
+    expect(dsGridRowIndex('xr4', 'x')).toBe(4)
+    expect(dsGridColumnIndex('xc4', 'x')).toBe(4)
     for (const bad of ['', 'r', 'r01', 'r-1', 'r1.5', 'c1', 'group:r1', 'xr1'])
-      expect(dGridRowIndex(bad)).toBeNull()
-    expect(dGridColumnIndex('r1')).toBeNull()
+      expect(dsGridRowIndex(bad)).toBeNull()
+    expect(dsGridColumnIndex('r1')).toBeNull()
   })
 
   test('the raw field and header, untrimmed and unquoted, by reference', () => {
     const read = readDelimited(' name ,qty\n"Ada, L", 1.50\nshort\n')
-    const source = dGridFromDelimited(read)
+    const source = dsGridFromDelimited(read)
     expect(source.raw?.rows).toBe(read.rows)
-    expect(dGridRawField(source, 'r0', 'c0')).toBe('Ada, L')
-    expect(dGridRawField(source, 'r0', 'c1')).toBe(' 1.50')
-    expect(dGridRawField(source, 'r1', 'c1')).toBe('')
-    expect(dGridRawField(source, 'r9', 'c0')).toBeUndefined()
-    expect(dGridRawField(source, 'r0', 'zz')).toBeUndefined()
-    expect(dGridRawHeader(source, 'c0')).toBe(' name ')
-    expect(dGridRawHeader(source, 'c5')).toBe('')
+    expect(dsGridRawField(source, 'r0', 'c0')).toBe('Ada, L')
+    expect(dsGridRawField(source, 'r0', 'c1')).toBe(' 1.50')
+    expect(dsGridRawField(source, 'r1', 'c1')).toBe('')
+    expect(dsGridRawField(source, 'r9', 'c0')).toBeUndefined()
+    expect(dsGridRawField(source, 'r0', 'zz')).toBeUndefined()
+    expect(dsGridRawHeader(source, 'c0')).toBe(' name ')
+    expect(dsGridRawHeader(source, 'c5')).toBe('')
   })
 
   test('a headerless file has no raw header; a markdown table has no raw text', () => {
-    expect(dGridRawHeader(dGridFromDelimited(readDelimited('1,2\n')), 'c0')).toBeUndefined()
-    const table = dGridFromTable(tableGrid(['| a |', '| --- |', '| 1 |'])!)
-    expect(dGridRawField(table, 'mr0', 'mc0')).toBeUndefined()
+    expect(dsGridRawHeader(dsGridFromDelimited(readDelimited('1,2\n')), 'c0')).toBeUndefined()
+    const table = dsGridFromTable(tableGrid(['| a |', '| --- |', '| 1 |'])!)
+    expect(dsGridRawField(table, 'mr0', 'mc0')).toBeUndefined()
   })
 })

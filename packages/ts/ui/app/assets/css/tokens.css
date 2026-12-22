@@ -1,16 +1,16 @@
 /**
- * @determined/ui — semantic token layer (`--d-*`).
+ * @osdlc/ui — semantic token layer (`--ds-*`).
  *
  * Canonical definition per docs/design-system.md §2 (vocabulary), §4
  * (dark/light). Every D-component consumes these tokens exclusively —
  * never `--ui-*` directly, never raw palette hexes.
  *
  * Colour tokens are bound to literal Platinum II palette stops and declare an
- * explicit `.dark` value for every one of them. `--d-*` is the SINGLE source
+ * explicit `.dark` value for every one of them. `--ds-*` is the SINGLE source
  * of appearance for the whole app: the NUXT UI BRIDGE at the bottom of this
  * file re-points Nuxt UI's own `--ui-*` variables AT these tokens, so raw
  * `U*` components adopt the active theme automatically and never render off
- * Nuxt UI's default ramp. The derivation runs one way only — `--ui-* ← --d-*`.
+ * Nuxt UI's default ramp. The derivation runs one way only — `--ui-* ← --ds-*`.
  *
  * Adding a token requires editing docs/design-system.md first.
  * OS-level overrides (windows skin) live in ./os.css — mac IS `:root`.
@@ -50,29 +50,29 @@
  * Every Tier-1 seed still reads back as a literal.
  *
  * ═════════════════════════════════════════════════════════════════════════
- * THE CASCADE SEAM — @layer determined-ui-tokens
+ * THE CASCADE SEAM — @layer osdlc-ui-tokens
  * ═════════════════════════════════════════════════════════════════════════
  *
  * Everything below is wrapped in the named cascade layer
- * `determined-ui-tokens`. Two consequences, both deliberate:
+ * `osdlc-ui-tokens`. Two consequences, both deliberate:
  *
  * 1. CONSUMER CSS OUTSIDE THE LAYER ALWAYS WINS. Unlayered declarations beat
  *    every layered one regardless of specificity or source order. An app can
  *    therefore override a token on purpose instead of by byte-order luck.
- *    Before the layer existed, a consumer's bare `:root { --d-bg-base: … }`
+ *    Before the layer existed, a consumer's bare `:root { --ds-bg-base: … }`
  *    beat even this package's own `.dark` block — because both are (0,1,0)
  *    and the consumer's file simply loaded later. That is not an override,
  *    it is a collision, and it silently freezes the palette in one colour
- *    mode: a fixed-dark `--d-text-primary` shadowed onto a light
- *    `--d-bg-rail` lands at ~1.2:1, and the Nuxt UI bridge propagates it
+ *    mode: a fixed-dark `--ds-text-primary` shadowed onto a light
+ *    `--ds-bg-rail` lands at ~1.2:1, and the Nuxt UI bridge propagates it
  *    into every `U*`.
  *
  * 2. THE SUPPORTED EXTENSION POINT IS A THEME PRESET, NOT A `:root` SHADOW.
  *    An app contributes appearance by registering a preset keyed on
  *    `data-theme`, exactly like the built-in themes below:
  *
- *        [data-theme='acme']      { --d-bg-base: …; --d-accent: …; … }
- *        .dark[data-theme='acme'] { --d-bg-base: …; --d-accent: …; … }
+ *        [data-theme='acme']      { --ds-bg-base: …; --ds-accent: …; … }
+ *        .dark[data-theme='acme'] { --ds-bg-base: …; --ds-accent: …; … }
  *
  *    State the Tier-1 seeds; Tier 2 follows for free. A preset composes with
  *    `.dark`, with the density/radius/shadow axes, and with every other
@@ -110,7 +110,7 @@
  *    block outranks the plain `.dark` block. So any COLOUR a light theme
  *    block states must also be stated in that theme's `.dark` block, or the
  *    light value leaks into dark mode. RELATIONSHIPS (`var(…)`,
- *    `color-mix(… var(--d-text-primary) …)`) are the exception and are
+ *    `color-mix(… var(--ds-text-primary) …)`) are the exception and are
  *    stated once, in the light block, on purpose — they re-resolve per mode
  *    because the seed they read has already switched.
  *
@@ -124,45 +124,44 @@
  * OUTSIDE THE LAYER, ON PURPOSE:
  *   ./os.css            the windows skin is an override of the theme layer,
  *                       not a peer of it. (Cost: on windows it pins
- *                       --d-radius-xs…lg and two control heights, so those
+ *                       --ds-radius-xs…lg and two control heights, so those
  *                       specific tokens stop tracking the data-radius /
  *                       data-density axes. Left as-is; os.css is not this
  *                       file's to re-layer.)
- *   ./explorations.css  Storybook-only experiments, must beat everything.
  *   the NUXT UI BRIDGE  at the foot of this file — it must beat @nuxt/ui's
  *                       own `@layer theme`, and it is a derivation of Nuxt
  *                       UI's vocabulary from ours rather than a value a
- *                       consumer should shadow. It re-reads `--d-*` through
- *                       `var()`, so a consumer override of a `--d-*` token
+ *                       consumer should shadow. It re-reads `--ds-*` through
+ *                       `var()`, so a consumer override of a `--ds-*` token
  *                       still propagates into every `U*` component.
  *
  * ─────────────────────────────────────────────────────────────────────────
  * APP-FRAME TOKEN CONTRACT
  * ─────────────────────────────────────────────────────────────────────────
- * `@determined/ui` is only ONE implementation of this token layer. The
+ * `@osdlc/ui` is only ONE implementation of this token layer. The
  * `@sdlc/app-frame` layer names no design-system layer; the host
  * composes one in (determined does so in solutions/determined/packages/shell/nuxt.config.ts:
  * `extends: [app-frame, ui]`). The frame + its `D*` components therefore
- * depend on nothing determined-specific — only on the `--d-*` custom
+ * depend on nothing determined-specific — only on the `--ds-*` custom
  * properties below. Any host DS layer that supplies these properties (mapped
  * against its own palette) plus the `D*` components satisfies the frame.
  *
  * A host MUST define these 25 tokens (design-system.md §2a):
  *
- *   Backgrounds : --d-bg-base  --d-bg-surface  --d-bg-elevated  --d-bg-hover
- *   Text        : --d-text-primary  --d-text-secondary  --d-text-muted
- *   Borders     : --d-border  --d-border-subtle
- *   Accent      : --d-accent  --d-accent-hover
- *   Status      : --d-status-success  --d-status-warning  --d-status-error
- *                 --d-status-info
- *   Radius      : --d-radius-xs  --d-radius-sm  --d-radius-md  --d-radius-lg
- *   Control h.  : --d-control-h-xs  --d-control-h-sm  --d-control-h-md
- *   Fonts       : --d-font-sans  --d-font-mono
- *   Focus ring  : --d-focus-ring-color
+ *   Backgrounds : --ds-bg-base  --ds-bg-surface  --ds-bg-elevated  --ds-bg-hover
+ *   Text        : --ds-text-primary  --ds-text-secondary  --ds-text-muted
+ *   Borders     : --ds-border  --ds-border-subtle
+ *   Accent      : --ds-accent  --ds-accent-hover
+ *   Status      : --ds-status-success  --ds-status-warning  --ds-status-error
+ *                 --ds-status-info
+ *   Radius      : --ds-radius-xs  --ds-radius-sm  --ds-radius-md  --ds-radius-lg
+ *   Control h.  : --ds-control-h-xs  --ds-control-h-sm  --ds-control-h-md
+ *   Fonts       : --ds-font-sans  --ds-font-mono
+ *   Focus ring  : --ds-focus-ring-color
  *
- * `--d-warning-fill` (the warning button fill; text on it is --d-bg-base) is
- * outside the 25: dSemantics.ts reads it with a `--d-status-warning` fallback.
- * `--d-focus-ring-width` is outside the 25 too, but app-frame's focus outlines
+ * `--ds-warning-fill` (the warning button fill; text on it is --ds-bg-base) is
+ * outside the 25: dsSemantics.ts reads it with a `--ds-status-warning` fallback.
+ * `--ds-focus-ring-width` is outside the 25 too, but app-frame's focus outlines
  * (ScopeItemRail, ScopeItemPane, ShellDocumentTabs, …) read it with no
  * fallback, so a host that omits it loses those outlines. The VALUES below
  * are determined's; a host overrides values, not the token names.
@@ -179,46 +178,46 @@
  * `data-theme`.
  *
  *   TIER 1 · SEEDS
- *   Surfaces   : --d-bg-base          window / page ground
- *                --d-bg-surface       cards, panels, rails
- *                --d-bg-elevated      overlays, popovers, raised surfaces
- *                --d-bg-hover         interactive hover wash
- *                --d-bg-rail          vault pane, mini-rail, icon rail
- *                --d-bg-panel         browse column, context panel
- *                --d-bg-stage         center stage / content ground
- *                --d-bg-control       buttons, chips, segmented controls
- *                --d-bg-control-hover control hover
- *                --d-bg-chip          chips, pills, tab groups
- *   Text       : --d-text-primary  --d-text-secondary  --d-text-muted
- *                --d-text-label       column headings, field labels
- *                --d-text-dim         lowest-emphasis metadata
- *   Borders    : --d-border  --d-border-subtle
- *                --d-border-strong    hard structural separations
- *                --d-border-control   control outlines
- *   Accent     : --d-accent  --d-accent-hover
- *   Status     : --d-status-success  --d-status-warning  --d-status-error
- *                --d-status-info      fills, dots, borders, chart marks
- *                --d-status-success-ink  --d-status-warning-ink
- *                --d-status-error-ink    --d-status-info-ink
+ *   Surfaces   : --ds-bg-base          window / page ground
+ *                --ds-bg-surface       cards, panels, rails
+ *                --ds-bg-elevated      overlays, popovers, raised surfaces
+ *                --ds-bg-hover         interactive hover wash
+ *                --ds-bg-rail          vault pane, mini-rail, icon rail
+ *                --ds-bg-panel         browse column, context panel
+ *                --ds-bg-stage         center stage / content ground
+ *                --ds-bg-control       buttons, chips, segmented controls
+ *                --ds-bg-control-hover control hover
+ *                --ds-bg-chip          chips, pills, tab groups
+ *   Text       : --ds-text-primary  --ds-text-secondary  --ds-text-muted
+ *                --ds-text-label       column headings, field labels
+ *                --ds-text-dim         lowest-emphasis metadata
+ *   Borders    : --ds-border  --ds-border-subtle
+ *                --ds-border-strong    hard structural separations
+ *                --ds-border-control   control outlines
+ *   Accent     : --ds-accent  --ds-accent-hover
+ *   Status     : --ds-status-success  --ds-status-warning  --ds-status-error
+ *                --ds-status-info      fills, dots, borders, chart marks
+ *                --ds-status-success-ink  --ds-status-warning-ink
+ *                --ds-status-error-ink    --ds-status-info-ink
  *                                     the same hues as small TEXT: AA by
  *                                     default, the raw status under
  *                                     data-contrast='standard'
- *   Identity   : --d-hue  --d-hue-chroma  --d-hue-lightness
- *      hue       --d-hue-color  --d-hue-fg
+ *   Identity   : --ds-hue  --ds-hue-chroma  --ds-hue-lightness
+ *      hue       --ds-hue-color  --ds-hue-fg
  *                                     the identity a surface is tinted by:
  *                                     a product, or a focused vault. See
  *                                     PRODUCT IDENTITY below.
- *   Vault hue  : --d-vault-hue  --d-vault-chroma  --d-vault-lightness
- *                --d-vault-color  --d-vault-fg
+ *   Vault hue  : --ds-vault-hue  --ds-vault-chroma  --ds-vault-lightness
+ *                --ds-vault-color  --ds-vault-fg
  *                                     the vault/scope-item view of the
  *                                     identity family — aliases, not a
  *                                     second mechanism. They stay in tier 1
- *                                     because --d-vault-chroma is restated per
+ *                                     because --ds-vault-chroma is restated per
  *                                     theme, so a theme writes it as a seed.
- *                --d-vault-offline    flat grey for an unavailable scope
+ *                --ds-vault-offline    flat grey for an unavailable scope
  *                                     item; an availability stop, off the
  *                                     hue ramp entirely.
- *   Data-viz   : --d-viz-hue          the chart palette's hue anchor, a
+ *   Data-viz   : --ds-viz-hue          the chart palette's hue anchor, a
  *                                     unitless oklch angle. Tier 1, but
  *                                     OUTSIDE the per-theme seed contract,
  *                                     like the vault group above: it carries
@@ -227,22 +226,22 @@
  *                                     an opinion. Its ladder and ramp are
  *                                     Tier 2 — see the DATA-VIZ PROJECTION
  *                                     region at the foot of the layer.
- *   Wallpaper  : --d-wallpaper        the desktop ground behind the windows;
+ *   Wallpaper  : --ds-wallpaper        the desktop ground behind the windows;
  *                                     per-theme art, not derivable
  *
  *   TIER 2 · DERIVED (declared once; never restate a colour here per theme)
- *   Weights    : --d-wash-soft  --d-wash-firm  --d-wash-edge
- *                --d-accent-lift  --d-accent-sink
- *                --d-tile-lift    --d-tile-sink
- *                --d-vault-wash-strength  --d-vault-wash-strength-soft
+ *   Weights    : --ds-wash-soft  --ds-wash-firm  --ds-wash-edge
+ *                --ds-accent-lift  --ds-accent-sink
+ *                --ds-tile-lift    --ds-tile-sink
+ *                --ds-vault-wash-strength  --ds-vault-wash-strength-soft
  *                                         how strongly a hue-tinted chrome
  *                                         surface (focused titlebar, focus
  *                                         band) reads against the ground.
  *                                         Mode-dependent like the accent
  *                                         washes — 13/7% light, 24/10% dark.
- *                --d-vault-edge-strength  the hairline and ring on that same
+ *                --ds-vault-edge-strength  the hairline and ring on that same
  *                                         surface. 30% in both modes.
- *                --d-rail-wash-strength   how strongly the data-rail='washed'
+ *                --ds-rail-wash-strength   how strongly the data-rail='washed'
  *                                         treatment tints the scope rail;
  *                                         mode-dependent like every wash
  *                                         weight — 8% light, 12% dark.
@@ -253,99 +252,99 @@
  *                tier 2: a dark ground needs ~1.4× the wash to read the
  *                same, and the accent sits at the opposite end of the
  *                gradient.)
- *   Accent     : --d-accent-raised  --d-accent-sunken  --d-accent-fg
- *                --d-accent-text      the accent as small INK rather than as
+ *   Accent     : --ds-accent-raised  --ds-accent-sunken  --ds-accent-fg
+ *                --ds-accent-text      the accent as small INK rather than as
  *                                     fill; darkened (light) / lightened
- *                                     (dark) off --d-accent until it clears
+ *                                     (dark) off --ds-accent until it clears
  *                                     AA. Use this wherever the accent is
- *                                     TEXT; --d-accent itself stays the fill.
- *   Diff       : --d-diff-add-bg  --d-diff-add-mark
- *                --d-diff-del-bg  --d-diff-del-mark
+ *                                     TEXT; --ds-accent itself stays the fill.
+ *   Diff       : --ds-diff-add-bg  --ds-diff-add-mark
+ *                --ds-diff-del-bg  --ds-diff-del-mark
  *                                     an added or removed line's tint, and
  *                                     the stronger tint on the changed words
  *                                     inside it. Every text diff reads these
  *                                     (Polish's compare, the code editor's
  *                                     codeDiffLines), so the suite has one look.
  *                                     Their weights,
- *                                     --d-diff-{add,del}-{line,mark}-weight,
+ *                                     --ds-diff-{add,del}-{line,mark}-weight,
  *                                     are mode-dependent.
- *   Status     : --d-status-success-wash  --d-status-warning-wash
- *                --d-status-error-wash    --d-status-info-wash
- *                --d-status-success-edge  --d-status-warning-edge
- *                --d-status-error-edge    --d-status-info-edge
+ *   Status     : --ds-status-success-wash  --ds-status-warning-wash
+ *                --ds-status-error-wash    --ds-status-info-wash
+ *                --ds-status-success-edge  --ds-status-warning-edge
+ *                --ds-status-error-edge    --ds-status-info-edge
  *                                     the status seeds as a tinted ground
  *                                     and its border, not as ink. Use these
  *                                     for callouts, banners and inline
  *                                     error strips; status TEXT reads
- *                                     --d-status-*-ink.
- *   States     : --d-accent-wash       --d-row-current-bg  --d-row-pinned-bg
- *                --d-chip-on-bg        --d-chip-on-border
- *                --d-rail-active-bg    --d-rail-active-ring
- *                --d-tab-on-bg         --d-tab-on-fg
- *                --d-menu-selected-bg  --d-menu-selected-fg
- *                --d-button-primary-bg --d-button-primary-border
- *                --d-icon-tile-bg      --d-hairline
- *   Scope rail : --d-scope-bg  --d-scope-ink  --d-scope-ink-secondary
- *                --d-scope-ink-muted  --d-scope-ink-label  --d-scope-ink-dim
- *                --d-scope-border  --d-scope-hover
+ *                                     --ds-status-*-ink.
+ *   States     : --ds-accent-wash       --ds-row-current-bg  --ds-row-pinned-bg
+ *                --ds-chip-on-bg        --ds-chip-on-border
+ *                --ds-rail-active-bg    --ds-rail-active-ring
+ *                --ds-tab-on-bg         --ds-tab-on-fg
+ *                --ds-menu-selected-bg  --ds-menu-selected-fg
+ *                --ds-button-primary-bg --ds-button-primary-border
+ *                --ds-icon-tile-bg      --ds-hairline
+ *   Scope rail : --ds-scope-bg  --ds-scope-ink  --ds-scope-ink-secondary
+ *                --ds-scope-ink-muted  --ds-scope-ink-label  --ds-scope-ink-dim
+ *                --ds-scope-border  --ds-scope-hover
  *                                     what the SCOPE PANE's subtree renders.
  *                                     Defaults alias the tokens the pane
  *                                     consumes today, so the un-attributed
  *                                     rail (data-rail absent = 'flat') is
  *                                     pixel-identical; the data-rail axis
  *                                     re-points this group and ONLY this
- *                                     group — never --d-bg-rail itself, which
+ *                                     group — never --ds-bg-rail itself, which
  *                                     also grounds the browse tree and the
  *                                     collapsed-pane indicators.
- *   Stage seam : --d-main-bg          what grounds the MAIN pane — the center
+ *   Stage seam : --ds-main-bg          what grounds the MAIN pane — the center
  *                                     work area ([data-pane='main']), consumed
- *                                     by the frame with a --d-bg-surface
- *                                     fallback. Defaults to --d-bg-surface,
+ *                                     by the frame with a --ds-bg-surface
+ *                                     fallback. Defaults to --ds-bg-surface,
  *                                     exactly what the frame always painted
  *                                     there, so every theme that leaves it
  *                                     alone is pixel-unchanged; a
  *                                     sunken-stage theme re-points it at its
- *                                     own --d-bg-stage in its `.dark` block.
- *   Data-viz   : --d-viz-cat-1…8      eight categorical steps, 45° apart
- *                                     around the wheel from --d-viz-hue
- *                --d-viz-ramp-1…5     the sequential ramp, low → high
- *                --d-viz-l  --d-viz-c-1…8  --d-viz-ramp-tip
- *                --d-viz-band-weight-a/-b  the ladder's shape numbers
- *                --d-viz-surface  --d-viz-ink  --d-viz-axis  --d-viz-grid
- *                --d-viz-neutral  --d-viz-link  --d-viz-band-a/-b
- *                --d-viz-tooltip-bg  --d-viz-tooltip-fg
- *                --d-viz-tooltip-border
+ *                                     own --ds-bg-stage in its `.dark` block.
+ *   Data-viz   : --ds-viz-cat-1…8      eight categorical steps, 45° apart
+ *                                     around the wheel from --ds-viz-hue
+ *                --ds-viz-ramp-1…5     the sequential ramp, low → high
+ *                --ds-viz-l  --ds-viz-c-1…8  --ds-viz-ramp-tip
+ *                --ds-viz-band-weight-a/-b  the ladder's shape numbers
+ *                --ds-viz-surface  --ds-viz-ink  --ds-viz-axis  --ds-viz-grid
+ *                --ds-viz-neutral  --ds-viz-link  --ds-viz-band-a/-b
+ *                --ds-viz-tooltip-bg  --ds-viz-tooltip-fg
+ *                --ds-viz-tooltip-border
  *                                     chart chrome, every one of them a
  *                                     re-label of an existing seed.
  *
  *   NOT THEMED (mode- and theme-invariant; the axes below own them)
- *   Motion     : --d-motion-panel  --d-motion-fast  --d-motion-label
- *                --d-motion-fade   --d-motion-fade-out
- *   Chrome dim.: --d-titlebar-h  --d-statusbar-h  --d-density-sp
- *                --d-density-font  --d-density-caption  --d-density-micro
- *                --d-control-h-xs/sm/md                   → data-density
- *                (components read --d-density-caption and --d-density-micro
- *                through the .d-text-caption and .d-text-micro utilities at
+ *   Motion     : --ds-motion-panel  --ds-motion-fast  --ds-motion-label
+ *                --ds-motion-fade   --ds-motion-fade-out
+ *   Chrome dim.: --ds-titlebar-h  --ds-statusbar-h  --ds-density-sp
+ *                --ds-density-font  --ds-density-caption  --ds-density-micro
+ *                --ds-control-h-xs/sm/md                   → data-density
+ *                (components read --ds-density-caption and --ds-density-micro
+ *                through the .ds-text-caption and .ds-text-micro utilities at
  *                the foot of this file.)
- *   Icon scale : --d-icon-sm  --d-icon-md  --d-icon-lg
+ *   Icon scale : --ds-icon-sm  --ds-icon-md  --ds-icon-lg
  *                (13/16/22px — the mock's three-step scale; density- and
  *                mode-invariant, so no axis owns them)
- *   Radius     : --d-radius-window  --d-radius-surface  --d-radius-control
- *                --d-radius-group   --d-radius-tile     --d-radius-pill
+ *   Radius     : --ds-radius-window  --ds-radius-surface  --ds-radius-control
+ *                --ds-radius-group   --ds-radius-tile     --ds-radius-pill
  *                                                        → data-radius
- *   Shadow     : --d-shadow-control  --d-shadow-card
- *                --d-shadow-window   --d-shadow-popover  → data-shadow
+ *   Shadow     : --ds-shadow-control  --ds-shadow-card
+ *                --ds-shadow-window   --ds-shadow-popover  → data-shadow
  *                (themes state their own shadow intent; an explicit
  *                data-shadow choice outranks it — see the ordering note)
- *   Contrast   : --d-text-muted  --d-text-label  --d-text-dim
- *                --d-status-*-ink                        → data-contrast
+ *   Contrast   : --ds-text-muted  --ds-text-label  --ds-text-dim
+ *                --ds-status-*-ink                        → data-contrast
  *                (the ONE axis that re-points TIER-1 seeds. Default =
  *                absence = WCAG AA; data-contrast='standard' restores the
  *                design mocks verbatim, which are not AA. Themes that seed
  *                their own text need their own paired block — see the axis
  *                for why.)
- *   Rail       : --d-scope-bg  --d-scope-ink*  --d-scope-border
- *                --d-scope-hover                          → data-rail
+ *   Rail       : --ds-scope-bg  --ds-scope-ink*  --ds-scope-border
+ *                --ds-scope-hover                          → data-rail
  *                (re-points the TIER-2 scope-rail group above, deriving the
  *                treatment from the active theme's own seeds. Default =
  *                absence = 'flat' = the aliases stand and nothing moves.
@@ -353,23 +352,23 @@
  *                fails a theme — the contrast axis's precedent.)
  *
  * ── PRODUCT IDENTITY ─────────────────────────────────────────────────────
- * `--d-hue` is the one token a PRODUCT is meant to declare for itself. It is
- * a unitless OKLCH hue angle; `--d-hue-chroma` and `--d-hue-lightness` are
+ * `--ds-hue` is the one token a PRODUCT is meant to declare for itself. It is
+ * a unitless OKLCH hue angle; `--ds-hue-chroma` and `--ds-hue-lightness` are
  * the theme's fixed stops, so a product picks a hue and nothing else.
- * Everything derived — `--d-hue-color` and the vault aliases below it —
+ * Everything derived — `--ds-hue-color` and the vault aliases below it —
  * follows.
  *
  * DECLARING IT IS PLAIN CSS, and it is the one sanctioned `:root` shadow (the
  * cascade-seam note above bans the general case). A product ships one
  * unlayered declaration, which beats this layer by construction:
  *
- *     :root { --d-hue: 28; }
+ *     :root { --ds-hue: 28; }
  *
- * IT MUST LAND ON `:root` / <html>. A `--d-hue` on `body`, `#__nuxt` or a
+ * IT MUST LAND ON `:root` / <html>. A `--ds-hue` on `body`, `#__nuxt` or a
  * layout wrapper reaches no derived token and silently does nothing, because
  * everything derived is declared at `:root` and substitutes there.
  *
- * A root declaration needs no restatement of anything derived. `--d-hue-color`
+ * A root declaration needs no restatement of anything derived. `--ds-hue-color`
  * and the vault aliases are declared on `:root` / `.dark`, both of which match
  * <html>, so they substitute against whatever hue won the cascade THERE. The
  * restate-beside convention (see the ROOT-ONLY ALIAS note at the focus ring)
@@ -389,143 +388,143 @@
  * ─────────────────────────────────────────────────────────────────────────
  */
 
-@layer determined-ui-tokens {
+@layer osdlc-ui-tokens {
   /* ═══════════════════════════════════════════════════════════════════════
      TIER 1 · SEEDS — Platinum II, light. The un-attributed default.
      ═══════════════════════════════════════════════════════════════════════ */
   :root {
     /* Background hierarchy: page < surface < elevated; hover is a wash */
-    --d-bg-base: #f8f8fa;
-    --d-bg-surface: #ffffff;
-    --d-bg-elevated: #ffffff;
-    --d-bg-hover: #ededf1;
+    --ds-bg-base: #f8f8fa;
+    --ds-bg-surface: #ffffff;
+    --ds-bg-elevated: #ffffff;
+    --ds-bg-hover: #ededf1;
 
     /* Extended surface tiers (workbench chrome) */
-    --d-bg-rail: #f4f4f7;
-    --d-bg-panel: #f8f8fa;
-    --d-bg-stage: #ffffff;
-    --d-bg-control: #ffffff;
-    --d-bg-control-hover: #f3f3f6;
-    --d-bg-chip: #f1f1f5;
+    --ds-bg-rail: #f4f4f7;
+    --ds-bg-panel: #f8f8fa;
+    --ds-bg-stage: #ffffff;
+    --ds-bg-control: #ffffff;
+    --ds-bg-control-hover: #f3f3f6;
+    --ds-bg-chip: #f1f1f5;
 
     /* Text hierarchy */
-    --d-text-primary: #1a1a1c;
-    --d-text-secondary: #45454b;
-    --d-text-muted: #585860;
-    --d-text-label: #5e5e65;
-    --d-text-dim: #64636b;
+    --ds-text-primary: #1a1a1c;
+    --ds-text-secondary: #45454b;
+    --ds-text-muted: #585860;
+    --ds-text-label: #5e5e65;
+    --ds-text-dim: #64636b;
 
     /* Borders */
-    --d-border: #e0e0e6;
-    --d-border-subtle: #ebebf0;
-    --d-border-strong: #c9c9d1;
-    --d-border-control: #d6d6de;
+    --ds-border: #e0e0e6;
+    --ds-border-subtle: #ebebf0;
+    --ds-border-strong: #c9c9d1;
+    --ds-border-control: #d6d6de;
 
     /* Accent */
-    --d-accent: #1d59d8;
-    --d-accent-hover: #1a4fbe;
+    --ds-accent: #1d59d8;
+    --ds-accent-hover: #1a4fbe;
 
     /* Status */
-    --d-status-success: #188a46;
-    --d-status-warning: #b06a00;
-    --d-warning-fill: #8f5600; /* darker: the label on it needs 4.5:1 */
-    --d-status-error: #d70015;
-    --d-status-info: #1d59d8; /* mirrors --d-accent */
+    --ds-status-success: #188a46;
+    --ds-status-warning: #b06a00;
+    --ds-warning-fill: #8f5600; /* darker: the label on it needs 4.5:1 */
+    --ds-status-error: #d70015;
+    --ds-status-info: #1d59d8; /* mirrors --ds-accent */
 
     /* Text-safe status inks — the status seeds moved in OKLCH lightness only,
        until each clears 4.5:1 as small text on the page grounds, on its own
-       10% soft tint and on the accent / status washes. `--d-status-*` are
+       10% soft tint and on the accent / status washes. `--ds-status-*` are
        fills and dots; read these for text. Declared as seeds like the quiet
        text tiers: AA by default, `data-contrast='standard'` re-points them
        at the raw status. A theme whose raw status differs from this block's
        declares its own (and its dark block restates any its light block
        does). */
-    --d-status-success-ink: #006e2c;
-    --d-status-warning-ink: #914e00;
-    --d-status-error-ink: #bb0000;
-    --d-status-info-ink: #1954d3;
+    --ds-status-success-ink: #006e2c;
+    --ds-status-warning-ink: #914e00;
+    --ds-status-error-ink: #bb0000;
+    --ds-status-info-ink: #1954d3;
 
     /* The desktop ground behind every window. Per-theme art: two colour
        pools over a diagonal ramp. Not derivable from any seed, so it is a
        seed of its own and every theme states it outright. */
-    --d-wallpaper:
+    --ds-wallpaper:
       radial-gradient(1200px 700px at 20% 0%, #6e7d9455 0%, transparent 60%),
       radial-gradient(1000px 800px at 85% 100%, #93897b40 0%, transparent 55%),
       linear-gradient(160deg, #9ba4b3 0%, #aab1bd 30%, #bfbdc0 70%, #c9c5c6 100%);
 
     /* Radius scale (mac defaults; windows overrides in os.css) */
-    --d-radius-xs: 4px; /* chips, inline code            */
-    --d-radius-sm: 6px; /* buttons, inputs               */
-    --d-radius-md: 10px; /* cards, sections               */
-    --d-radius-lg: 14px; /* headline panels, dialogs      */
+    --ds-radius-xs: 4px; /* chips, inline code            */
+    --ds-radius-sm: 6px; /* buttons, inputs               */
+    --ds-radius-md: 10px; /* cards, sections               */
+    --ds-radius-lg: 14px; /* headline panels, dialogs      */
 
     /* Chrome radius scale (the data-radius axis; default = Soft) */
-    --d-radius-window: 11px; /* app windows, focused windows  */
-    --d-radius-surface: 11px; /* cards, popovers, palettes     */
-    --d-radius-control: 6px; /* buttons, chips, launchers     */
-    --d-radius-group: 7px; /* segmented + tab groups        */
-    --d-radius-tile: 11px; /* vault tiles, dock icons       */
-    --d-radius-pill: 999px; /* fully round, at every step    */
+    --ds-radius-window: 11px; /* app windows, focused windows  */
+    --ds-radius-surface: 11px; /* cards, popovers, palettes     */
+    --ds-radius-control: 6px; /* buttons, chips, launchers     */
+    --ds-radius-group: 7px; /* segmented + tab groups        */
+    --ds-radius-tile: 11px; /* vault tiles, dock icons       */
+    --ds-radius-pill: 999px; /* fully round, at every step    */
 
     /* Shadow scale (the data-shadow axis; default = Soft) */
-    --d-shadow-control: 0 0.5px 1.5px #00000018;
-    --d-shadow-card: 0 1px 2px #0000000a, 0 4px 14px #0000000a;
-    --d-shadow-window: 0 24px 70px #00000048, 0 6px 22px #00000030, 0 0 0 0.5px #00000022;
-    --d-shadow-popover: 0 14px 44px #00000030, 0 2px 10px #0000001a;
+    --ds-shadow-control: 0 0.5px 1.5px #00000018;
+    --ds-shadow-card: 0 1px 2px #0000000a, 0 4px 14px #0000000a;
+    --ds-shadow-window: 0 24px 70px #00000048, 0 6px 22px #00000030, 0 0 0 0.5px #00000022;
+    --ds-shadow-popover: 0 14px 44px #00000030, 0 2px 10px #0000001a;
 
     /* Motion */
-    --d-motion-panel: 0.32s cubic-bezier(0.32, 0, 0.12, 1); /* pane collapse/expand */
-    --d-motion-fast: 0.15s ease; /* hover / press feedback   */
-    --d-motion-label: 0.18s ease; /* label reveal / hide      */
-    --d-motion-fade: 0.16s ease; /* opacity cross-fades      */
-    --d-motion-fade-out: 0.1s ease; /* the faster half of a fade: content
+    --ds-motion-panel: 0.32s cubic-bezier(0.32, 0, 0.12, 1); /* pane collapse/expand */
+    --ds-motion-fast: 0.15s ease; /* hover / press feedback   */
+    --ds-motion-label: 0.18s ease; /* label reveal / hide      */
+    --ds-motion-fade: 0.16s ease; /* opacity cross-fades      */
+    --ds-motion-fade-out: 0.1s ease; /* the faster half of a fade: content
                                       leaving is quicker than content
                                       arriving, so a closing panel reads as
                                       decisive rather than reluctant */
 
     /* Chrome dimensions (the data-density axis; default = Cozy) */
-    --d-titlebar-h: 46px;
-    --d-statusbar-h: 28px;
-    --d-density-sp: 15px; /* column-head / filter-strip inset */
-    --d-density-font: 13.5px; /* window base font size            */
+    --ds-titlebar-h: 46px;
+    --ds-statusbar-h: 28px;
+    --ds-density-sp: 15px; /* column-head / filter-strip inset */
+    --ds-density-font: 13.5px; /* window base font size            */
 
     /* Caption text size — the step below the base size, for labels, hints and
        metadata. The default is what a caption measured before the token
        existed: components size captions with Tailwind's `text-xs`, which is
        0.75rem, and `rem` resolves against `<html>`, which nothing in this repo
        gives a font-size — so `text-xs` is 12px at the browser's 16px root and
-       does NOT track `--d-density-font` (that lands on `body` in
+       does NOT track `--ds-density-font` (that lands on `body` in
        app-frame/app/assets/shell.css). Measured in the built Storybook:
        html font-size 16px, a `text-xs` span 12px. 12px is therefore the
        look-neutral default; the `trim` value below is where the smaller
        caption lives. */
-    --d-density-caption: 12px; /* caption / label text size        */
+    --ds-density-caption: 12px; /* caption / label text size        */
     /* Micro text size — one step below the caption, for the smallest dense
        labels. Always the caption less 1px, so each density block below states
        it where it states the caption. */
-    --d-density-micro: 11px; /* micro label text size            */
+    --ds-density-micro: 11px; /* micro label text size            */
 
     /* Control heights — also density-driven (windows overrides in os.css) */
-    --d-control-h-xs: 22px;
-    --d-control-h-sm: 28px; /* default */
-    --d-control-h-md: 34px;
+    --ds-control-h-xs: 22px;
+    --ds-control-h-sm: 28px; /* default */
+    --ds-control-h-md: 34px;
 
     /* Icon size scale. Three steps, mode- AND density-invariant, exactly as
        `m7`'s Icons pane states them: "sizes are snapped to a 3-step scale —
        13px dense chrome, 16px tabs & buttons, 22px+ dock". They are chrome
        dimensions rather than colours, so they live beside the control heights
        and no theme restates them. */
-    --d-icon-sm: 13px; /* dense chrome: titlebar, status bar, menu rows  */
-    --d-icon-md: 16px; /* tabs, buttons, list rows                       */
-    --d-icon-lg: 22px; /* dock tiles, empty states, hero glyphs          */
+    --ds-icon-sm: 13px; /* dense chrome: titlebar, status bar, menu rows  */
+    --ds-icon-md: 16px; /* tabs, buttons, list rows                       */
+    --ds-icon-lg: 22px; /* dock tiles, empty states, hero glyphs          */
 
     /* ── IDENTITY HUE ────────────────────────────────────────────────────
        The hue a surface is tinted BY, whoever owns the identity: a product
-       (declares --d-hue at its own root — see PRODUCT IDENTITY in the
-       header) or a focused vault (sets --d-vault-hue on an element). One
+       (declares --ds-hue at its own root — see PRODUCT IDENTITY in the
+       header) or a focused vault (sets --ds-vault-hue on an element). One
        mechanism, two callers.
 
-       --d-hue is a unitless OKLCH hue angle; chroma and lightness are fixed
+       --ds-hue is a unitless OKLCH hue angle; chroma and lightness are fixed
        for every identity in BOTH colour modes, so an identity picks a hue and
        nothing else.
 
@@ -542,13 +541,13 @@
        That is deliberate: the chroma that clips nothing, 0.086, visibly dulls
        the product blue (#2967ae → #426896). Every contrast figure below is
        measured AFTER clamping, so it holds as rendered. */
-    --d-hue: 254.1;
-    --d-hue-chroma: 0.129;
-    --d-hue-lightness: 50.9%;
-    --d-hue-color: oklch(var(--d-hue-lightness) var(--d-hue-chroma) var(--d-hue));
+    --ds-hue: 254.1;
+    --ds-hue-chroma: 0.129;
+    --ds-hue-lightness: 50.9%;
+    --ds-hue-color: oklch(var(--ds-hue-lightness) var(--ds-hue-chroma) var(--ds-hue));
     /* Ink ON a hue fill (mini-rail tiles, hue-filled chips). Mode-INVARIANT
        like the ramp itself: lightness is fixed in both modes, so the label
-       stays white in both — this is deliberately NOT `--d-accent-fg`, which
+       stays white in both — this is deliberately NOT `--ds-accent-fg`, which
        follows the ground scale and would go dark-on-hue in dark mode.
        Measured white-on-fill across the 24 ladder stops: the default ramp
        `oklch(50.9% 0.129 h)` runs 5.43:1–6.21:1, and Flat-lo's narrowed ramp
@@ -556,56 +555,56 @@
        OKLCH lightness is what lets that claim hold: under the old HSL ramp 12
        of the 24 stops fell below 4.5:1, bottoming at 2.40:1. Flat-lo is the
        only theme that narrows the ramp — Mono deliberately does not. */
-    --d-hue-fg: #ffffff;
+    --ds-hue-fg: #ffffff;
 
     /* The VAULT / SCOPE-ITEM view of that family. Aliases, so a vault hue and
        a product hue resolve through the same stops; per-vault code keeps
-       setting --d-vault-hue on an element and restating --d-vault-color
+       setting --ds-vault-hue on an element and restating --ds-vault-color
        beside it, because substitution resolves where a property is DECLARED.
        Absent any per-element hue these carry the product's. */
-    --d-vault-hue: var(--d-hue);
-    --d-vault-chroma: var(--d-hue-chroma);
-    --d-vault-lightness: var(--d-hue-lightness);
-    --d-vault-color: oklch(var(--d-vault-lightness) var(--d-vault-chroma) var(--d-vault-hue));
-    --d-vault-fg: var(--d-hue-fg);
+    --ds-vault-hue: var(--ds-hue);
+    --ds-vault-chroma: var(--ds-hue-chroma);
+    --ds-vault-lightness: var(--ds-hue-lightness);
+    --ds-vault-color: oklch(var(--ds-vault-lightness) var(--ds-vault-chroma) var(--ds-vault-hue));
+    --ds-vault-fg: var(--ds-hue-fg);
     /* Unavailable scope items render FLAT — a literal grey stop, not the hue
        ramp with chroma zeroed. Availability is a scope-item state rather
        than an identity, so this stays off the general family. It IS
        mode-dependent (restated in .dark). */
-    --d-vault-offline: #b6b6bd;
+    --ds-vault-offline: #b6b6bd;
 
     /* Data-viz hue anchor. A unitless oklch hue angle, seeded to the default
        accent's own hue (#1d59d8 = oklch hue 262.6). The eight categorical
        steps and the sequential ramp rotate off it — see the DATA-VIZ
        PROJECTION region at the foot of this layer, which also carries the
        per-theme anchors. Mode-invariant, so it is stated once. */
-    --d-viz-hue: 263;
+    --ds-viz-hue: 263;
 
     /* Font stacks (mac-first; windows override in os.css) */
-    --d-font-sans: -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', sans-serif;
-    --d-font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, monospace;
+    --ds-font-sans: -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', sans-serif;
+    --ds-font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, monospace;
 
     /* Focus ring.
-       ROOT-ONLY ALIAS. `--d-focus-ring-color` and the identity-hue family
+       ROOT-ONLY ALIAS. `--ds-focus-ring-color` and the identity-hue family
        above are the `var()` aliases declared on the bare `:root` block, so
        they substitute at `<html>` and do NOT re-resolve inside a subtree that
        moves what they read (a `data-theme` cell for the accent, a subtree
-       `--d-hue` for the hue family). At the ROOT they always resolve
+       `--ds-hue` for the hue family). At the ROOT they always resolve
        correctly, because `:root` matches `<html>` and so does any product's
-       own `--d-hue` declaration. `--d-vault-color` is re-declared per element
-       by convention already — per-vault code sets `--d-vault-hue` and
+       own `--ds-hue` declaration. `--ds-vault-color` is re-declared per element
+       by convention already — per-vault code sets `--ds-vault-hue` and
        restates the `oklch()` locally. Anything that needs a focus ring, or a
        moved hue, inside a subtree must do the same until these move into the
        Tier-2 block. */
-    --d-focus-ring-color: var(--d-accent);
-    --d-focus-ring-width: 2px;
+    --ds-focus-ring-color: var(--ds-accent);
+    --ds-focus-ring-width: 2px;
     /* The pane package's ring colour (`--pane-focus-ring`, which the shell
-       points here) is a subdued token rather than `--d-focus-ring-color` at
+       points here) is a subdued token rather than `--ds-focus-ring-color` at
        full strength; the shell's own panes draw no focused-pane overlay, so
        it paints only the pane divider's `:focus-visible` outline. Every other
-       consumer of `--d-focus-ring-color` (button/input focus-visible rings,
+       consumer of `--ds-focus-ring-color` (button/input focus-visible rings,
        ScopeItemPane/Rail, ShellDocumentTabs, …) is unaffected. */
-    --d-pane-focus-ring-color: color-mix(in oklab, var(--d-accent) 45%, transparent);
+    --ds-pane-focus-ring-color: color-mix(in oklab, var(--ds-accent) 45%, transparent);
   }
 
   /*
@@ -619,26 +618,26 @@
    *
    * Non-colour seeds (radius, motion, chrome dimensions, fonts, identity
    * hue/chroma/lightness) are mode-invariant and are NOT restated.
-   * --d-hue-color and --d-vault-color are restated for symmetry even though
+   * --ds-hue-color and --ds-vault-color are restated for symmetry even though
    * they resolve identically: the source mock's single hue helper is
    * deliberately mode-invariant.
    */
   .dark {
     /* Backgrounds */
-    --d-bg-base: #1a1b20;
-    --d-bg-surface: #1d1e25;
-    --d-bg-elevated: #24252d;
-    --d-bg-hover: #31323c;
+    --ds-bg-base: #1a1b20;
+    --ds-bg-surface: #1d1e25;
+    --ds-bg-elevated: #24252d;
+    --ds-bg-hover: #31323c;
 
-    --d-bg-rail: #1f2026;
-    --d-bg-panel: #1c1d23;
-    --d-bg-stage: #0e0f12;
-    --d-bg-control: #2a2b34;
-    --d-bg-control-hover: #34353f;
-    --d-bg-chip: #262730;
+    --ds-bg-rail: #1f2026;
+    --ds-bg-panel: #1c1d23;
+    --ds-bg-stage: #0e0f12;
+    --ds-bg-control: #2a2b34;
+    --ds-bg-control-hover: #34353f;
+    --ds-bg-chip: #262730;
 
     /* Text.
-       `--d-text-secondary` is the mock's own dark secondary ink — the value it
+       `--ds-text-secondary` is the mock's own dark secondary ink — the value it
        paints on `.cpath .seg`, `.chip`, `.pill`, `.brow`/`.frow`, `.colbtn`
        and `.setnav button`. The token extraction originally took `#d8d8e0`,
        which the mock uses in exactly one place (the FOCUSED titlebar, over a
@@ -647,38 +646,38 @@
        breadcrumb was where it showed worst — every segment the same weight of
        grey. At `#b8b8c0` the pair reads 1.61:1, which is the mock's own
        separation. Against the darkest dark surface in the system
-       (`--d-bg-control-hover` under Flat, `#35363d`) it still measures 6.1:1,
+       (`--ds-bg-control-hover` under Flat, `#35363d`) it still measures 6.1:1,
        so restoring the hierarchy costs no compliance. */
-    --d-text-primary: #eaeaee;
-    --d-text-secondary: #bcbcc4;
-    --d-text-muted: #a4a5ae;
-    --d-text-label: #a4a5ae;
-    --d-text-dim: #9d9fa8;
+    --ds-text-primary: #eaeaee;
+    --ds-text-secondary: #bcbcc4;
+    --ds-text-muted: #a4a5ae;
+    --ds-text-label: #a4a5ae;
+    --ds-text-dim: #9d9fa8;
 
     /* Borders */
-    --d-border: #31323c;
-    --d-border-subtle: #272831;
-    --d-border-strong: #0b0b0f;
-    --d-border-control: #3b3c46;
+    --ds-border: #31323c;
+    --ds-border-subtle: #272831;
+    --ds-border-strong: #0b0b0f;
+    --ds-border-control: #3b3c46;
 
     /* Accent */
-    --d-accent: #6a9bff; /* 6.34:1 on --d-bg-base */
-    --d-accent-hover: #85adff;
+    --ds-accent: #6a9bff; /* 6.34:1 on --ds-bg-base */
+    --ds-accent-hover: #85adff;
 
     /* Status */
-    --d-status-success: #3fb27f;
-    --d-status-warning: #e0af68;
-    --d-warning-fill: #e0af68;
-    --d-status-error: #f7768e;
-    --d-status-info: #6a9bff;
+    --ds-status-success: #3fb27f;
+    --ds-status-warning: #e0af68;
+    --ds-warning-fill: #e0af68;
+    --ds-status-error: #f7768e;
+    --ds-status-info: #6a9bff;
 
-    --d-status-success-ink: #42b581;
-    --d-status-warning-ink: #e0af68;
-    --d-status-error-ink: #f97890;
-    --d-status-info-ink: #6ea0ff;
+    --ds-status-success-ink: #42b581;
+    --ds-status-warning-ink: #e0af68;
+    --ds-status-error-ink: #f97890;
+    --ds-status-info-ink: #6ea0ff;
 
     /* Wallpaper — same construction, night pools. */
-    --d-wallpaper:
+    --ds-wallpaper:
       radial-gradient(1200px 700px at 20% 0%, #313a4d55 0%, transparent 60%),
       radial-gradient(1000px 800px at 85% 100%, #4a453e40 0%, transparent 55%),
       linear-gradient(160deg, #24262e 0%, #272931 30%, #2e2f33 70%, #333338 100%);
@@ -686,17 +685,17 @@
     /* Shadows — controls lose their shadow entirely on dark surfaces; cards
        and windows deepen. The popover shadow does not diverge; it is restated
        so no shadow token is defined in only one colour mode. */
-    --d-shadow-control: none;
-    --d-shadow-card: 0 1px 2px #00000040, 0 4px 14px #00000030;
-    --d-shadow-window: 0 24px 70px #00000090, 0 6px 22px #00000060, 0 0 0 0.5px #ffffff18;
-    --d-shadow-popover: 0 14px 44px #00000030, 0 2px 10px #0000001a;
+    --ds-shadow-control: none;
+    --ds-shadow-card: 0 1px 2px #00000040, 0 4px 14px #00000030;
+    --ds-shadow-window: 0 24px 70px #00000090, 0 6px 22px #00000060, 0 0 0 0.5px #ffffff18;
+    --ds-shadow-popover: 0 14px 44px #00000030, 0 2px 10px #0000001a;
 
     /* Identity hue — mode-invariant by design (see block comment above),
        except the offline stop: it is a flat palette grey, so it takes a dark
        stop like every other literal colour in this block. */
-    --d-hue-color: oklch(var(--d-hue-lightness) var(--d-hue-chroma) var(--d-hue));
-    --d-vault-color: oklch(var(--d-vault-lightness) var(--d-vault-chroma) var(--d-vault-hue));
-    --d-vault-offline: #4a4b54;
+    --ds-hue-color: oklch(var(--ds-hue-lightness) var(--ds-hue-chroma) var(--ds-hue));
+    --ds-vault-color: oklch(var(--ds-vault-lightness) var(--ds-vault-chroma) var(--ds-vault-hue));
+    --ds-vault-offline: #4a4b54;
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -722,46 +721,46 @@
   :root,
   .dark,
   [data-theme] {
-    /* ── Press (:active) state. `--d-bg-hover` / `--d-bg-control-hover` had
+    /* ── Press (:active) state. `--ds-bg-hover` / `--ds-bg-control-hover` had
        no sibling for a pressed control, and the gap was not neutral: a
-       mechanical `active:bg-(--d-bg-control-hover)` conversion would have
-       made a press read as a RELEASE, because `--d-bg-control-hover` is
-       LIGHTER than `--d-bg-hover` in light mode (`#f3f3f6` vs `#ededf1` under
+       mechanical `active:bg-(--ds-bg-control-hover)` conversion would have
+       made a press read as a RELEASE, because `--ds-bg-control-hover` is
+       LIGHTER than `--ds-bg-hover` in light mode (`#f3f3f6` vs `#ededf1` under
        the default theme).
 
        Built ON hover rather than as a sibling wash over the surface, so the
        direction is correct BY CONSTRUCTION in every theme regardless of
        whether that theme states hover as a literal seed or as a color-mix
-       relationship: `--d-text-primary` is dark ink in light mode, so mixing
+       relationship: `--ds-text-primary` is dark ink in light mode, so mixing
        more of it in always pushes further from the ground than hover alone;
        in dark mode the same ink is light, so the same mix always pushes
        further TOWARD it. Press can therefore never invert, and it is always
        stronger than hover, never merely different — measured across every
        built-in theme in packages/ts/ui/scripts/token-contrast-check.ts. */
-    --d-bg-press: color-mix(in srgb, var(--d-text-primary) 8%, var(--d-bg-hover));
-    --d-bg-control-press: color-mix(in srgb, var(--d-text-primary) 8%, var(--d-bg-control-hover));
+    --ds-bg-press: color-mix(in srgb, var(--ds-text-primary) 8%, var(--ds-bg-hover));
+    --ds-bg-control-press: color-mix(in srgb, var(--ds-text-primary) 8%, var(--ds-bg-control-hover));
 
     /* ── Inverted surface. A ground/ink pair for a surface that inverts
        AGAINST the page rather than sitting on it — badges, toasts, tooltips.
        Not a new idea: the NUXT UI BRIDGE below has painted exactly this
        pair since it was written (`--ui-bg-inverted` / `--ui-text-inverted`),
-       it just had no `--d-*` name of its own, so a `D*`/pumice component
+       it just had no `--ds-*` name of its own, so a `D*`/pumice component
        could not consume it without reading `--ui-*` directly — the one
        thing §2 of design-system.md forbids. Same construction as
-       `--d-accent-fg`: the extreme end of the ground scale, so it inverts
+       `--ds-accent-fg`: the extreme end of the ground scale, so it inverts
        with the theme automatically. The bridge now points at these instead
        of restating the pair. */
-    --d-bg-inverted: var(--d-text-primary);
-    --d-text-inverted: var(--d-bg-elevated);
+    --ds-bg-inverted: var(--ds-text-primary);
+    --ds-text-inverted: var(--ds-bg-elevated);
 
     /* ── Emphasis weights. How strongly an accent wash reads against the
        ground. The source mock uses ~1.4× the alpha in dark for the same
        state (row .cur `#0a60ff10` 6.3% → `#4f95ff1e` 11.8%; tab .on
        `#0a60ff16` 8.6% → `#4f95ff26` 14.9%), so `.dark` below restates
        these weights. */
-    --d-wash-soft: 7%; /* .row.cur          — mock `10` = 6.3%  */
-    --d-wash-firm: 11%; /* .frow.cur/.xrail  — mock `1c` = 11.0% */
-    --d-wash-edge: 33%; /* rings + wash borders. The mock scales this with
+    --ds-wash-soft: 7%; /* .row.cur          — mock `10` = 6.3%  */
+    --ds-wash-firm: 11%; /* .frow.cur/.xrail  — mock `1c` = 11.0% */
+    --ds-wash-edge: 33%; /* rings + wash borders. The mock scales this with
                             how muted the accent is — `3a` 22.7% under
                             Platinum's vivid blue, `55` 33.3% under
                             Graphite's slate, `66` 40% under Flat-hi. One
@@ -769,7 +768,7 @@
                             exact for Graphite's ring.                     */
 
     /* ── Vault-wash weights. The SAME construction as the accent washes above,
-       over `--d-vault-color` instead of `--d-accent`: how strongly a
+       over `--ds-vault-color` instead of `--ds-accent`: how strongly a
        hue-tinted chrome surface reads against the ground.
 
        Two surfaces paint the same idea — the titlebar of a focused window
@@ -779,15 +778,15 @@
 
        The mock's own ratios: 13/7% light, 24/10% dark for the wash pair, 30%
        for the hairline, in every M-series file. */
-    --d-vault-wash-strength: 13%; /* the tinted surface itself       */
-    --d-vault-wash-strength-soft: 7%; /* the quiet stop of its gradient  */
-    --d-vault-edge-strength: 30%; /* hue-tinted hairlines and rings  */
+    --ds-vault-wash-strength: 13%; /* the tinted surface itself       */
+    --ds-vault-wash-strength-soft: 7%; /* the quiet stop of its gradient  */
+    --ds-vault-edge-strength: 30%; /* hue-tinted hairlines and rings  */
 
     /* ── Diff tint weights: a changed line, and the changed words in it. */
-    --d-diff-add-line-weight: 12%;
-    --d-diff-add-mark-weight: 30%;
-    --d-diff-del-line-weight: 11%;
-    --d-diff-del-mark-weight: 26%;
+    --ds-diff-add-line-weight: 12%;
+    --ds-diff-add-mark-weight: 30%;
+    --ds-diff-del-line-weight: 11%;
+    --ds-diff-del-mark-weight: 26%;
 
     /* ── Accent shaping, as WEIGHTS rather than as re-stated mixes: a theme
        that shapes its buttons differently changes four numbers, not four
@@ -798,151 +797,151 @@
        accent IS the raised stop (`linear-gradient(#4f95ff,#2a6ae8)`). The
        tile carries a wider lift than the button (mock `.deskicon .ic`
        `linear-gradient(145deg,#4f95ff,#0a55e0)`). */
-    --d-accent-lift: 30%;
-    --d-accent-sink: 13%;
-    --d-tile-lift: 30%;
-    --d-tile-sink: 12%;
+    --ds-accent-lift: 30%;
+    --ds-accent-sink: 13%;
+    --ds-tile-lift: 30%;
+    --ds-tile-sink: 12%;
 
-    --d-accent-raised: color-mix(in srgb, #ffffff var(--d-accent-lift), var(--d-accent));
-    --d-accent-sunken: color-mix(in srgb, #000000 var(--d-accent-sink), var(--d-accent));
+    --ds-accent-raised: color-mix(in srgb, #ffffff var(--ds-accent-lift), var(--ds-accent));
+    --ds-accent-sunken: color-mix(in srgb, #000000 var(--ds-accent-sink), var(--ds-accent));
 
     /* Label on any solid accent fill. The extreme end of the ground scale,
        so it inverts with the theme automatically: #fff under every light
        theme, the window ink under every dark one (mock `.btn.pri{color:#fff}`
        / `.dark.th-mono .btn.pri{color:#131316}`). */
-    --d-accent-fg: var(--d-bg-elevated);
+    --ds-accent-fg: var(--ds-bg-elevated);
 
-    /* THE ACCENT AS INK, rather than as fill. `--d-accent` is a FILL colour
+    /* THE ACCENT AS INK, rather than as fill. `--ds-accent` is a FILL colour
        first — it seeds every wash, ring, gradient and solid selection, and
        its identity is correct as it stands, so it is deliberately NOT moved.
-       But it is also painted as small TEXT (DMenuRow selected, DFilterChip
-       active, DTagInput tags, the app-frame nav's active item), and at that
+       But it is also painted as small TEXT (DsMenuRow selected, DsFilterChip
+       active, DsTagInput tags, the app-frame nav's active item), and at that
        job it fails AA in the two themes with a vivid or light accent:
-       Platinum reaches only 4.02:1 on `--d-bg-hover` and 3.48:1 on its own
-       `bg-(--d-accent)/15` wash; Graphite 4.02:1 and 3.68:1; Flat-hi dark
-       3.99:1 on `--d-bg-control-hover`.
+       Platinum reaches only 4.02:1 on `--ds-bg-hover` and 3.48:1 on its own
+       `bg-(--ds-accent)/15` wash; Graphite 4.02:1 and 3.68:1; Flat-hi dark
+       3.99:1 on `--ds-bg-control-hover`.
 
        So the ink is a SEPARATE, DERIVED stop: the accent pushed 28% toward
        black in light and toward white in dark — the direction that increases
        contrast in each mode — which is the smallest round step that carries
        every theme past 4.5:1 against its own worst case (the binding theme
        is Flat-hi dark at 4.55:1; the rest sit between 4.7:1 and 15.7:1).
-       Because it is mixed FROM `--d-accent` it follows every theme, every
+       Because it is mixed FROM `--ds-accent` it follows every theme, every
        registered theme, and Flat's hi/lo sub-axis with no restatement.
 
-       Anything that paints the accent as INK reads this token; `--d-accent`
+       Anything that paints the accent as INK reads this token; `--ds-accent`
        stays the fill. */
-    --d-accent-text: color-mix(in srgb, #000000 28%, var(--d-accent));
+    --ds-accent-text: color-mix(in srgb, #000000 28%, var(--ds-accent));
 
     /* ── Status washes and edges. The status seeds as a tinted GROUND and
        its border, rather than as ink — the same construction as
-       `--d-accent-wash` / `--d-chip-on-border`, so a callout, an inline
+       `--ds-accent-wash` / `--ds-chip-on-border`, so a callout, an inline
        error strip or a success banner follows every theme and both colour
        modes with no restatement. Consumers painted these as fixed pale
        hexes before the tokens existed, which is what stranded them in
        light mode. */
-    --d-status-success-wash: color-mix(
+    --ds-status-success-wash: color-mix(
       in srgb,
-      var(--d-status-success) var(--d-wash-firm),
+      var(--ds-status-success) var(--ds-wash-firm),
       transparent
     );
-    --d-status-warning-wash: color-mix(
+    --ds-status-warning-wash: color-mix(
       in srgb,
-      var(--d-status-warning) var(--d-wash-firm),
+      var(--ds-status-warning) var(--ds-wash-firm),
       transparent
     );
-    --d-status-error-wash: color-mix(
+    --ds-status-error-wash: color-mix(
       in srgb,
-      var(--d-status-error) var(--d-wash-firm),
+      var(--ds-status-error) var(--ds-wash-firm),
       transparent
     );
-    --d-status-info-wash: color-mix(in srgb, var(--d-status-info) var(--d-wash-firm), transparent);
-    --d-status-success-edge: color-mix(
+    --ds-status-info-wash: color-mix(in srgb, var(--ds-status-info) var(--ds-wash-firm), transparent);
+    --ds-status-success-edge: color-mix(
       in srgb,
-      var(--d-status-success) var(--d-wash-edge),
+      var(--ds-status-success) var(--ds-wash-edge),
       transparent
     );
-    --d-status-warning-edge: color-mix(
+    --ds-status-warning-edge: color-mix(
       in srgb,
-      var(--d-status-warning) var(--d-wash-edge),
+      var(--ds-status-warning) var(--ds-wash-edge),
       transparent
     );
-    --d-status-error-edge: color-mix(
+    --ds-status-error-edge: color-mix(
       in srgb,
-      var(--d-status-error) var(--d-wash-edge),
+      var(--ds-status-error) var(--ds-wash-edge),
       transparent
     );
-    --d-status-info-edge: color-mix(in srgb, var(--d-status-info) var(--d-wash-edge), transparent);
+    --ds-status-info-edge: color-mix(in srgb, var(--ds-status-info) var(--ds-wash-edge), transparent);
 
     /* ── Diff tints. A text diff's added and removed lines, and the changed
        words inside them, over whatever surface the diff sits on. */
-    --d-diff-add-bg: color-mix(
+    --ds-diff-add-bg: color-mix(
       in srgb,
-      var(--d-status-success) var(--d-diff-add-line-weight),
+      var(--ds-status-success) var(--ds-diff-add-line-weight),
       transparent
     );
-    --d-diff-add-mark: color-mix(
+    --ds-diff-add-mark: color-mix(
       in srgb,
-      var(--d-status-success) var(--d-diff-add-mark-weight),
+      var(--ds-status-success) var(--ds-diff-add-mark-weight),
       transparent
     );
-    --d-diff-del-bg: color-mix(
+    --ds-diff-del-bg: color-mix(
       in srgb,
-      var(--d-status-error) var(--d-diff-del-line-weight),
+      var(--ds-status-error) var(--ds-diff-del-line-weight),
       transparent
     );
-    --d-diff-del-mark: color-mix(
+    --ds-diff-del-mark: color-mix(
       in srgb,
-      var(--d-status-error) var(--d-diff-del-mark-weight),
+      var(--ds-status-error) var(--ds-diff-del-mark-weight),
       transparent
     );
 
-    /* Label on a SOLID `--d-status-error` fill. Same construction as
-       `--d-accent-fg` — the extreme end of the ground scale — which works
+    /* Label on a SOLID `--ds-status-error` fill. Same construction as
+       `--ds-accent-fg` — the extreme end of the ground scale — which works
        here for the same reason it works for the accent: in dark mode
-       `--d-status-error` is already a light ink-legible salmon (chosen to
-       read as ink on a dark ground), so the dark `--d-bg-elevated` stop
+       `--ds-status-error` is already a light ink-legible salmon (chosen to
+       read as ink on a dark ground), so the dark `--ds-bg-elevated` stop
        reads as dark text on a light fill, mirroring the light-mode white-
        on-dark-red pairing. Measured 4.5:1+ in every built-in theme, both modes —
        the binding case is Carbide light at 4.98:1; the rest run 5.14:1 to
        8.40:1 — see packages/ts/ui/scripts/token-contrast-check.ts. Only
-       `error` has an `-fg` token; the warning fill (`--d-warning-fill`)
-       takes `--d-bg-base` as its label. */
-    --d-status-error-fg: var(--d-bg-elevated);
+       `error` has an `-fg` token; the warning fill (`--ds-warning-fill`)
+       takes `--ds-bg-base` as its label. */
+    --ds-status-error-fg: var(--ds-bg-elevated);
 
     /* ── Status hover. Hover states on status-coloured surfaces (destructive
-       menu rows, error chips) had no token — same gap `--d-accent-hover`
-       fills for the accent. Same construction as `--d-accent-text`: a fixed
+       menu rows, error chips) had no token — same gap `--ds-accent-hover`
+       fills for the accent. Same construction as `--ds-accent-text`: a fixed
        push toward black in light / white in dark, stated once and restated
-       in `.dark`, so it can never invert. 12% is `--d-accent-hover`'s own
+       in `.dark`, so it can never invert. 12% is `--ds-accent-hover`'s own
        median shift across the built-in themes' literal seeds. */
-    --d-status-success-hover: color-mix(in srgb, #000000 12%, var(--d-status-success));
-    --d-status-warning-hover: color-mix(in srgb, #000000 12%, var(--d-status-warning));
-    --d-status-error-hover: color-mix(in srgb, #000000 12%, var(--d-status-error));
-    --d-status-info-hover: color-mix(in srgb, #000000 12%, var(--d-status-info));
+    --ds-status-success-hover: color-mix(in srgb, #000000 12%, var(--ds-status-success));
+    --ds-status-warning-hover: color-mix(in srgb, #000000 12%, var(--ds-status-warning));
+    --ds-status-error-hover: color-mix(in srgb, #000000 12%, var(--ds-status-error));
+    --ds-status-info-hover: color-mix(in srgb, #000000 12%, var(--ds-status-info));
 
     /* ── Component-state slots. */
-    --d-accent-wash: color-mix(in srgb, var(--d-accent) var(--d-wash-firm), transparent);
-    --d-row-current-bg: color-mix(in srgb, var(--d-accent) var(--d-wash-soft), transparent);
-    --d-row-pinned-bg: color-mix(in srgb, var(--d-accent) var(--d-wash-firm), transparent);
-    --d-chip-on-bg: color-mix(in srgb, var(--d-accent) var(--d-wash-firm), transparent);
-    --d-chip-on-border: color-mix(in srgb, var(--d-accent) var(--d-wash-edge), transparent);
-    --d-rail-active-bg: color-mix(in srgb, var(--d-accent) var(--d-wash-firm), transparent);
-    --d-rail-active-ring: color-mix(in srgb, var(--d-accent) var(--d-wash-edge), transparent);
-    --d-tab-on-bg: color-mix(in srgb, var(--d-accent) var(--d-wash-firm), transparent);
-    --d-tab-on-fg: var(--d-accent); /* mock `.ttabs button.on{color:var(--accent)}` */
+    --ds-accent-wash: color-mix(in srgb, var(--ds-accent) var(--ds-wash-firm), transparent);
+    --ds-row-current-bg: color-mix(in srgb, var(--ds-accent) var(--ds-wash-soft), transparent);
+    --ds-row-pinned-bg: color-mix(in srgb, var(--ds-accent) var(--ds-wash-firm), transparent);
+    --ds-chip-on-bg: color-mix(in srgb, var(--ds-accent) var(--ds-wash-firm), transparent);
+    --ds-chip-on-border: color-mix(in srgb, var(--ds-accent) var(--ds-wash-edge), transparent);
+    --ds-rail-active-bg: color-mix(in srgb, var(--ds-accent) var(--ds-wash-firm), transparent);
+    --ds-rail-active-ring: color-mix(in srgb, var(--ds-accent) var(--ds-wash-edge), transparent);
+    --ds-tab-on-bg: color-mix(in srgb, var(--ds-accent) var(--ds-wash-firm), transparent);
+    --ds-tab-on-fg: var(--ds-accent); /* mock `.ttabs button.on{color:var(--accent)}` */
 
     /* Solid selections — menu bar, palette, settings nav all take the raw
        accent in the mock (`.menubar .mi.open{background:var(--accent)}`). */
-    --d-menu-selected-bg: var(--d-accent);
-    --d-menu-selected-fg: var(--d-accent-fg);
+    --ds-menu-selected-bg: var(--ds-accent);
+    --ds-menu-selected-fg: var(--ds-accent-fg);
 
-    --d-button-primary-bg: linear-gradient(var(--d-accent-raised), var(--d-accent));
-    --d-button-primary-border: var(--d-accent-sunken);
-    --d-icon-tile-bg: linear-gradient(
+    --ds-button-primary-bg: linear-gradient(var(--ds-accent-raised), var(--ds-accent));
+    --ds-button-primary-border: var(--ds-accent-sunken);
+    --ds-icon-tile-bg: linear-gradient(
       145deg,
-      color-mix(in srgb, #ffffff var(--d-tile-lift), var(--d-accent)),
-      color-mix(in srgb, #000000 var(--d-tile-sink), var(--d-accent))
+      color-mix(in srgb, #ffffff var(--ds-tile-lift), var(--ds-accent)),
+      color-mix(in srgb, #000000 var(--ds-tile-sink), var(--ds-accent))
     );
 
     /* Ink-derived hairline: the divider/keyline weight used wherever a
@@ -950,13 +949,13 @@
        `.menubar{border-bottom:1px solid #00000014}` (7.8%) light,
        `#ffffff14` dark — one ratio, both modes, because it is mixed from
        the ink rather than from black. */
-    --d-hairline: color-mix(in srgb, var(--d-text-primary) 7%, transparent);
+    --ds-hairline: color-mix(in srgb, var(--ds-text-primary) 7%, transparent);
 
     /* ── Scope-rail vocabulary — the surface the `data-rail` axis (end of
        this layer) re-points. The SCOPE PANE (the leftmost scope/vault
        column; DOM hook `[data-pane='scope']`) renders these instead of the
        window tokens: the frame re-declares its pane contract and its
-       subtree's `--d-text-*` / `--d-border` / `--d-bg-hover` onto this
+       subtree's `--ds-text-*` / `--ds-border` / `--ds-bg-hover` onto this
        group (packages/ts/app-frame/app/layouts/default.vue).
 
        The defaults alias EXACTLY the tokens the pane consumed before the
@@ -965,37 +964,37 @@
        assumed (home captures from builds without and with the axis are
        byte-identical in both color modes).
 
-       Why a vocabulary instead of re-pointing `--d-bg-rail` at the axis:
-       `--d-bg-rail` also grounds the browse tree (NodeTreePane) and the
+       Why a vocabulary instead of re-pointing `--ds-bg-rail` at the axis:
+       `--ds-bg-rail` also grounds the browse tree (NodeTreePane) and the
        collapsed-pane indicators, and the rail treatment is about the scope
        column only. The axis moves this group; everything else that reads
-       `--d-bg-rail` stays put.
+       `--ds-bg-rail` stays put.
 
        How the wash weight rides the wash-weight pattern above: the
-       `washed` treatment is `accent × --d-rail-wash-strength` over the
+       `washed` treatment is `accent × --ds-rail-wash-strength` over the
        panel ground, and only the WEIGHT is mode-dependent (8/12% — the
        same ~1.4× dark-needs-more rule as every other wash). */
-    --d-rail-wash-strength: 8%;
-    --d-scope-bg: var(--d-bg-rail);
-    --d-scope-ink: var(--d-text-primary);
-    --d-scope-ink-secondary: var(--d-text-secondary);
-    --d-scope-ink-muted: var(--d-text-muted);
-    --d-scope-ink-label: var(--d-text-label);
-    --d-scope-ink-dim: var(--d-text-dim);
-    --d-scope-border: var(--d-border);
-    --d-scope-hover: var(--d-bg-hover);
+    --ds-rail-wash-strength: 8%;
+    --ds-scope-bg: var(--ds-bg-rail);
+    --ds-scope-ink: var(--ds-text-primary);
+    --ds-scope-ink-secondary: var(--ds-text-secondary);
+    --ds-scope-ink-muted: var(--ds-text-muted);
+    --ds-scope-ink-label: var(--ds-text-label);
+    --ds-scope-ink-dim: var(--ds-text-dim);
+    --ds-scope-border: var(--ds-border);
+    --ds-scope-hover: var(--ds-bg-hover);
 
     /* ── Stage seam — the MAIN pane's ground (`[data-pane='main']`), the
        scope-rail vocabulary's sibling for the center work area. The frame
-       consumes this for the main pane with a `--d-bg-surface` fallback
+       consumes this for the main pane with a `--ds-bg-surface` fallback
        (packages/ts/app-frame/app/layouts/default.vue), and the default IS
-       `--d-bg-surface` — exactly what the frame always painted there — so
+       `--ds-bg-surface` — exactly what the frame always painted there — so
        every theme that leaves this alone is pixel-unchanged by
        construction. A theme with a sunken work area (the machined family
-       below, in dark) re-points it at its own `--d-bg-stage` seed; cards,
+       below, in dark) re-points it at its own `--ds-bg-stage` seed; cards,
        popovers and the side panes keep their own tokens, which is what
        makes them read as furniture lifted off the sunk stage. */
-    --d-main-bg: var(--d-bg-surface);
+    --ds-main-bg: var(--ds-bg-surface);
 
     /* ── Materials and the scrim (design-system.md §2b) — the translucent
        ground a chrome region paints when the host turns materials on, and the
@@ -1012,53 +1011,53 @@
        blur radius (Sequoia below is the one that does). These two blur tokens
        are the only tokens `backdrop-filter` may read, so the radius is one
        number to tune rather than a literal at every blurred surface. */
-    --d-material-sidebar: var(--d-bg-rail);
-    --d-material-titlebar: var(--d-bg-panel);
-    --d-material-popover: var(--d-bg-elevated);
-    --d-material-blur: 0px;
+    --ds-material-sidebar: var(--ds-bg-rail);
+    --ds-material-titlebar: var(--ds-bg-panel);
+    --ds-material-popover: var(--ds-bg-elevated);
+    --ds-material-blur: 0px;
     /* Ink over transparent, so a dialog dims its ground by the same amount in
        both modes with no per-mode literal. */
-    --d-scrim-bg: color-mix(in srgb, var(--d-text-primary) 24%, transparent);
-    --d-scrim-blur: 0px;
-    /* The darker ground behind a photo or video viewer (`DDialogBlur` `scrim="media"`): black in
+    --ds-scrim-bg: color-mix(in srgb, var(--ds-text-primary) 24%, transparent);
+    --ds-scrim-blur: 0px;
+    /* The darker ground behind a photo or video viewer (`DsDialogBlur` `scrim="media"`): black in
        both themes, so a photo is seen on the same ground in light and dark. */
-    --d-scrim-media-bg: color-mix(in srgb, black 85%, transparent);
+    --ds-scrim-media-bg: color-mix(in srgb, black 85%, transparent);
   }
 
   /* Dark restates only the SHAPES that genuinely differ, never a colour. */
   .dark {
-    --d-wash-soft: 12%; /* mock `1e` = 11.8% */
-    --d-wash-firm: 15%; /* mock `26` = 14.9% */
-    --d-wash-edge: 40%; /* mock `66` = 40.0% — exact */
+    --ds-wash-soft: 12%; /* mock `1e` = 11.8% */
+    --ds-wash-firm: 15%; /* mock `26` = 14.9% */
+    --ds-wash-edge: 40%; /* mock `66` = 40.0% — exact */
 
     /* The mock's dark vault wash, which a dark ground genuinely needs: the
        same hue at 13% over `#1a1b21` moves the blue channel about 18 units,
        which reads but only just. 24/10% is what every M-series file uses. */
-    --d-vault-wash-strength: 24%;
-    --d-vault-wash-strength-soft: 10%;
+    --ds-vault-wash-strength: 24%;
+    --ds-vault-wash-strength-soft: 10%;
 
     /* Diff tints read on a dark ground at these weights. */
-    --d-diff-add-line-weight: 15%;
-    --d-diff-add-mark-weight: 36%;
-    --d-diff-del-line-weight: 16%;
-    --d-diff-del-mark-weight: 36%;
+    --ds-diff-add-line-weight: 15%;
+    --ds-diff-add-mark-weight: 36%;
+    --ds-diff-del-line-weight: 16%;
+    --ds-diff-del-mark-weight: 36%;
 
     /* Same ~1.4× dark-needs-more rule for the scope-rail wash. */
-    --d-rail-wash-strength: 12%;
+    --ds-rail-wash-strength: 12%;
 
-    --d-accent-lift: 9%;
-    --d-accent-sink: 18%;
-    --d-button-primary-bg: linear-gradient(var(--d-accent), var(--d-accent-sunken));
+    --ds-accent-lift: 9%;
+    --ds-accent-sink: 18%;
+    --ds-button-primary-bg: linear-gradient(var(--ds-accent), var(--ds-accent-sunken));
 
     /* Same SHAPE, mirrored: dark raises the accent toward white to gain the
        contrast that light gains by lowering it toward black. */
-    --d-accent-text: color-mix(in srgb, #ffffff 28%, var(--d-accent));
+    --ds-accent-text: color-mix(in srgb, #ffffff 28%, var(--ds-accent));
 
-    /* Same SHAPE as `--d-accent-text` above, for the status hover set. */
-    --d-status-success-hover: color-mix(in srgb, #ffffff 12%, var(--d-status-success));
-    --d-status-warning-hover: color-mix(in srgb, #ffffff 12%, var(--d-status-warning));
-    --d-status-error-hover: color-mix(in srgb, #ffffff 12%, var(--d-status-error));
-    --d-status-info-hover: color-mix(in srgb, #ffffff 12%, var(--d-status-info));
+    /* Same SHAPE as `--ds-accent-text` above, for the status hover set. */
+    --ds-status-success-hover: color-mix(in srgb, #ffffff 12%, var(--ds-status-success));
+    --ds-status-warning-hover: color-mix(in srgb, #ffffff 12%, var(--ds-status-warning));
+    --ds-status-error-hover: color-mix(in srgb, #ffffff 12%, var(--ds-status-error));
+    --ds-status-info-hover: color-mix(in srgb, #ffffff 12%, var(--ds-status-info));
   }
 
   /* The sunken stage, for the DEFAULT only — the mirror of the
@@ -1067,14 +1066,14 @@
      The machined family sinks the MAIN pane in dark so cards and side panes
      read as furniture lifted off it. Platinum II is the default, so an
      un-attributed dark window needs the sunk stage too, or it renders the
-     flat `--d-bg-surface` stage and loses the depth its seeds were chosen for.
+     flat `--ds-bg-surface` stage and loses the depth its seeds were chosen for.
      `:not([data-theme])` because the stage belongs to this theme, not to dark
      mode: Platinum, Graphite, Mono, Flat and High contrast deliberately leave
      the seam alone and must keep the flat stage.
      Same specificity as a theme block, declared earlier, so any theme that
-     states its own `--d-main-bg` still wins. */
+     states its own `--ds-main-bg` still wins. */
   .dark:not([data-theme]) {
-    --d-main-bg: var(--d-bg-stage);
+    --ds-main-bg: var(--ds-bg-stage);
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -1093,79 +1092,79 @@
      the root — a theme block must not silently own another axis. Same rule
      every theme below follows. */
   [data-theme='platinum'] {
-    --d-bg-base: #f0f0f4;
-    --d-bg-surface: #ebebef;
-    --d-bg-elevated: #ffffff;
-    --d-bg-hover: #e4e4ea;
-    --d-bg-rail: #ebebef;
-    --d-bg-panel: #f3f3f6;
-    --d-bg-stage: #ffffff;
-    --d-bg-control: #ffffff;
-    --d-bg-control-hover: #f5f5f8;
-    --d-bg-chip: #f2f2f5;
+    --ds-bg-base: #f0f0f4;
+    --ds-bg-surface: #ebebef;
+    --ds-bg-elevated: #ffffff;
+    --ds-bg-hover: #e4e4ea;
+    --ds-bg-rail: #ebebef;
+    --ds-bg-panel: #f3f3f6;
+    --ds-bg-stage: #ffffff;
+    --ds-bg-control: #ffffff;
+    --ds-bg-control-hover: #f5f5f8;
+    --ds-bg-chip: #f2f2f5;
 
-    --d-text-primary: #1d1d1f;
-    --d-text-secondary: #4b4b50;
+    --ds-text-primary: #1d1d1f;
+    --ds-text-secondary: #4b4b50;
 
-    --d-border: #dcdce1;
-    --d-border-subtle: #e3e3e8;
-    --d-border-strong: #c8c8cf;
-    --d-border-control: #d5d5dc;
+    --ds-border: #dcdce1;
+    --ds-border-subtle: #e3e3e8;
+    --ds-border-strong: #c8c8cf;
+    --ds-border-control: #d5d5dc;
 
-    --d-accent: #0a60ff;
-    --d-accent-hover: #0a55e0;
+    --ds-accent: #0a60ff;
+    --ds-accent-hover: #0a55e0;
 
-    --d-status-success: #188a46;
-    --d-status-warning: #b06a00;
-    --d-warning-fill: #8f5600; /* darker: the label on it needs 4.5:1 */
-    --d-status-error: #d70015;
-    --d-status-info: #0a60ff;
-    --d-status-info-ink: #004fee;
+    --ds-status-success: #188a46;
+    --ds-status-warning: #b06a00;
+    --ds-warning-fill: #8f5600; /* darker: the label on it needs 4.5:1 */
+    --ds-status-error: #d70015;
+    --ds-status-info: #0a60ff;
+    --ds-status-info-ink: #004fee;
 
-    --d-wallpaper:
+    --ds-wallpaper:
       radial-gradient(1200px 700px at 20% 0%, #5b7fb955 0%, transparent 60%),
       radial-gradient(1000px 800px at 85% 100%, #b98a5b40 0%, transparent 55%),
       linear-gradient(160deg, #8ba7cc 0%, #a5b8d4 30%, #cbb8a8 70%, #d9c1a4 100%);
 
-    --d-vault-offline: #b6b6bd;
+    --ds-vault-offline: #b6b6bd;
   }
 
   .dark[data-theme='platinum'] {
-    --d-bg-base: #191a20;
-    --d-bg-surface: #1d1e24;
-    --d-bg-elevated: #22232a;
-    --d-bg-hover: #33343d;
-    --d-bg-rail: #1d1e24;
-    --d-bg-panel: #1a1b21;
-    --d-bg-stage: #15161c;
-    --d-bg-control: #2a2b33;
-    --d-bg-control-hover: #33343d;
-    --d-bg-chip: #26272e;
+    --ds-bg-base: #191a20;
+    --ds-bg-surface: #1d1e24;
+    --ds-bg-elevated: #22232a;
+    --ds-bg-hover: #33343d;
+    --ds-bg-rail: #1d1e24;
+    --ds-bg-panel: #1a1b21;
+    --ds-bg-stage: #15161c;
+    --ds-bg-control: #2a2b33;
+    --ds-bg-control-hover: #33343d;
+    --ds-bg-chip: #26272e;
 
-    --d-text-primary: #e8e8ec;
-    --d-text-secondary: #b8b8c0;
+    --ds-text-primary: #e8e8ec;
+    --ds-text-secondary: #b8b8c0;
 
-    --d-border: #30313a;
-    --d-border-subtle: #26272e;
-    --d-border-strong: #0e0e12;
-    --d-border-control: #3a3b44;
+    --ds-border: #30313a;
+    --ds-border-subtle: #26272e;
+    --ds-border-strong: #0e0e12;
+    --ds-border-control: #3a3b44;
 
-    --d-accent: #4f95ff;
-    --d-accent-hover: #6aa6ff;
+    --ds-accent: #4f95ff;
+    --ds-accent-hover: #6aa6ff;
 
-    --d-status-success: #3fb27f;
-    --d-status-warning: #e0af68;
-    --d-warning-fill: #e0af68;
-    --d-status-error: #f7768e;
-    --d-status-info: #4f95ff;
-    --d-status-info-ink: #579eff;
+    --ds-status-success: #3fb27f;
+    --ds-status-warning: #e0af68;
+    --ds-warning-fill: #e0af68;
+    --ds-status-error: #f7768e;
+    --ds-status-info: #4f95ff;
+    --ds-status-info-ink: #579eff;
 
-    --d-wallpaper:
+    --ds-wallpaper:
       radial-gradient(1200px 700px at 20% 0%, #2b3d6b55 0%, transparent 60%),
       radial-gradient(1000px 800px at 85% 100%, #5b432b40 0%, transparent 55%),
       linear-gradient(160deg, #23283a 0%, #262b3d 30%, #33302c 70%, #3a3229 100%);
 
-    --d-vault-offline: #4a4b54;
+    --ds-vault-offline: #4a4b54;
   }
 
   /* ── GRAPHITE ────────────────────────────────────────────────────────────
@@ -1174,35 +1173,35 @@
      the whole ramp onto the accent's own slate axis and drops the contrast
      between tiers, so the chrome recedes. Accent is the mock's `#5f6b7a`. */
   [data-theme='graphite'] {
-    --d-wallpaper: linear-gradient(160deg, #585c63, #3b3e44);
+    --ds-wallpaper: linear-gradient(160deg, #585c63, #3b3e44);
 
-    --d-bg-base: #eceef0;
-    --d-bg-surface: #e6e8ea;
-    --d-bg-elevated: #fbfbfc;
-    --d-bg-rail: #e6e8ea;
-    --d-bg-panel: #eff0f2;
-    --d-bg-stage: #fbfbfc;
-    --d-bg-control: #fbfbfc;
-    --d-bg-chip: #eceef0;
+    --ds-bg-base: #eceef0;
+    --ds-bg-surface: #e6e8ea;
+    --ds-bg-elevated: #fbfbfc;
+    --ds-bg-rail: #e6e8ea;
+    --ds-bg-panel: #eff0f2;
+    --ds-bg-stage: #fbfbfc;
+    --ds-bg-control: #fbfbfc;
+    --ds-bg-chip: #eceef0;
 
-    --d-text-primary: #22262b;
-    --d-text-secondary: #454b52;
-    --d-text-muted: #51575f;
-    --d-text-label: #565d64;
-    --d-text-dim: #5c626a;
+    --ds-text-primary: #22262b;
+    --ds-text-secondary: #454b52;
+    --ds-text-muted: #51575f;
+    --ds-text-label: #565d64;
+    --ds-text-dim: #5c626a;
 
-    --d-border: #d3d7db;
-    --d-border-subtle: #dfe2e5;
-    --d-border-strong: #b9bec4;
-    --d-border-control: #c8cdd2;
+    --ds-border: #d3d7db;
+    --ds-border-subtle: #dfe2e5;
+    --ds-border-strong: #b9bec4;
+    --ds-border-control: #c8cdd2;
 
-    --d-accent: #5f6b7a;
-    --d-accent-hover: #4a5462;
+    --ds-accent: #5f6b7a;
+    --ds-accent-hover: #4a5462;
 
     /* Hover washes as a relationship, so they track this theme's own ramp in
        BOTH modes from one declaration. */
-    --d-bg-hover: color-mix(in srgb, var(--d-text-primary) 5%, var(--d-bg-surface));
-    --d-bg-control-hover: color-mix(in srgb, var(--d-text-primary) 4%, var(--d-bg-control));
+    --ds-bg-hover: color-mix(in srgb, var(--ds-text-primary) 5%, var(--ds-bg-surface));
+    --ds-bg-control-hover: color-mix(in srgb, var(--ds-text-primary) 4%, var(--ds-bg-control));
 
     /* TIER-2 EXCEPTION (weights + one shape, mode-invariant). Graphite's
        primary button is a gradient CENTRED on the accent rather than
@@ -1211,45 +1210,45 @@
        (`#4a5462`, Δ3), and its dock tile takes a wider lift
        (`linear-gradient(145deg,#7a828d,#565e69)` = +18%/-13%, Δ5/Δ3).
        Four numbers and one shape; every other accent slot stays derived. */
-    --d-accent-lift: 7%;
-    --d-accent-sink: 13%;
-    --d-tile-lift: 18%;
-    --d-tile-sink: 13%;
-    --d-button-primary-bg: linear-gradient(var(--d-accent-raised), var(--d-accent-sunken));
-    --d-button-primary-border: color-mix(in srgb, #000000 22%, var(--d-accent));
+    --ds-accent-lift: 7%;
+    --ds-accent-sink: 13%;
+    --ds-tile-lift: 18%;
+    --ds-tile-sink: 13%;
+    --ds-button-primary-bg: linear-gradient(var(--ds-accent-raised), var(--ds-accent-sunken));
+    --ds-button-primary-border: color-mix(in srgb, #000000 22%, var(--ds-accent));
   }
 
   .dark[data-theme='graphite'] {
-    --d-wallpaper: linear-gradient(160deg, #2a2c31, #1a1b1f);
+    --ds-wallpaper: linear-gradient(160deg, #2a2c31, #1a1b1f);
 
-    --d-bg-base: #1b1c1f;
-    --d-bg-surface: #202124;
-    --d-bg-elevated: #26272a;
-    --d-bg-rail: #202124;
-    --d-bg-panel: #1c1d20;
-    --d-bg-stage: #17181a;
-    --d-bg-control: #2c2e31;
-    --d-bg-chip: #292a2e;
+    --ds-bg-base: #1b1c1f;
+    --ds-bg-surface: #202124;
+    --ds-bg-elevated: #26272a;
+    --ds-bg-rail: #202124;
+    --ds-bg-panel: #1c1d20;
+    --ds-bg-stage: #17181a;
+    --ds-bg-control: #2c2e31;
+    --ds-bg-chip: #292a2e;
 
-    --d-text-primary: #e7e8ea;
+    --ds-text-primary: #e7e8ea;
     /* Same correction as `.dark`'s own secondary, on Graphite's slate axis:
        `#d5d7da` sat 1.10:1 from primary and gave the tier no voice. */
-    --d-text-secondary: #b6bac0;
-    --d-text-muted: #a0a4aa;
-    --d-text-label: #a0a4aa;
-    --d-text-dim: #999ea4;
+    --ds-text-secondary: #b6bac0;
+    --ds-text-muted: #a0a4aa;
+    --ds-text-label: #a0a4aa;
+    --ds-text-dim: #999ea4;
 
-    --d-border: #33353a;
-    --d-border-subtle: #292a2e;
-    --d-border-strong: #0f1012;
-    --d-border-control: #3d3f44;
+    --ds-border: #33353a;
+    --ds-border-subtle: #292a2e;
+    --ds-border-strong: #0f1012;
+    --ds-border-control: #3d3f44;
 
     /* DIVERGENCE: the mock keeps #5f6b7a in dark, where it lands at 3.14:1
        against the window ground — below AA for anything, and the accent now
        seeds every wash, ring and focus ring. Lifted onto the same slate axis
        at 5.74:1, matching Platinum dark's own 5.85:1. */
-    --d-accent: #8b97a6;
-    --d-accent-hover: #a3aebb;
+    --ds-accent: #8b97a6;
+    --ds-accent-hover: #a3aebb;
   }
 
   /* ── HIGH CONTRAST ───────────────────────────────────────────────────────
@@ -1261,85 +1260,85 @@
      states them once and dark inverts them for free: `#00000088` becomes
      `#ffffff88`, exactly the mock's own dark-contrast border. */
   [data-theme='contrast'] {
-    --d-bg-base: #ffffff;
-    --d-bg-surface: var(--d-bg-base);
-    --d-bg-elevated: var(--d-bg-base);
-    --d-bg-rail: var(--d-bg-base);
-    --d-bg-panel: var(--d-bg-base);
-    --d-bg-stage: var(--d-bg-base);
-    --d-bg-control: var(--d-bg-base);
-    --d-bg-chip: var(--d-bg-base);
-    --d-bg-hover: color-mix(in srgb, var(--d-text-primary) 9%, var(--d-bg-base));
-    --d-bg-control-hover: color-mix(in srgb, var(--d-text-primary) 7%, var(--d-bg-base));
+    --ds-bg-base: #ffffff;
+    --ds-bg-surface: var(--ds-bg-base);
+    --ds-bg-elevated: var(--ds-bg-base);
+    --ds-bg-rail: var(--ds-bg-base);
+    --ds-bg-panel: var(--ds-bg-base);
+    --ds-bg-stage: var(--ds-bg-base);
+    --ds-bg-control: var(--ds-bg-base);
+    --ds-bg-chip: var(--ds-bg-base);
+    --ds-bg-hover: color-mix(in srgb, var(--ds-text-primary) 9%, var(--ds-bg-base));
+    --ds-bg-control-hover: color-mix(in srgb, var(--ds-text-primary) 7%, var(--ds-bg-base));
 
-    --d-text-primary: #000000; /* mock `.th-contrast{--fg:#000}`   */
-    --d-text-secondary: #2a2a2e; /* mock `--fg2:#2a2a2e`             */
-    --d-text-muted: #3c3c42; /* mock `.muted,.sub-note{#3c3c42}` */
-    --d-text-label: #3c3c42;
-    --d-text-dim: #4a4a50; /* derived one step down — 8.8:1    */
+    --ds-text-primary: #000000; /* mock `.th-contrast{--fg:#000}`   */
+    --ds-text-secondary: #2a2a2e; /* mock `--fg2:#2a2a2e`             */
+    --ds-text-muted: #3c3c42; /* mock `.muted,.sub-note{#3c3c42}` */
+    --ds-text-label: #3c3c42;
+    --ds-text-dim: #4a4a50; /* derived one step down — 8.8:1    */
 
     /* Hard borders, stated as ink ratios (mock 827/828/829/836). */
-    --d-border-subtle: color-mix(in srgb, var(--d-text-primary) 33%, transparent); /* `55` */
-    --d-border-control: color-mix(in srgb, var(--d-text-primary) 47%, transparent); /* `77` */
-    --d-border: color-mix(in srgb, var(--d-text-primary) 53%, transparent); /* `88` */
-    --d-border-strong: color-mix(in srgb, var(--d-text-primary) 67%, transparent); /* `aa` */
+    --ds-border-subtle: color-mix(in srgb, var(--ds-text-primary) 33%, transparent); /* `55` */
+    --ds-border-control: color-mix(in srgb, var(--ds-text-primary) 47%, transparent); /* `77` */
+    --ds-border: color-mix(in srgb, var(--ds-text-primary) 53%, transparent); /* `88` */
+    --ds-border-strong: color-mix(in srgb, var(--ds-text-primary) 67%, transparent); /* `aa` */
 
-    --d-accent: #0033cc; /* mock `.th-contrast{--accent:#0033cc}` */
-    --d-accent-hover: #0029a3;
+    --ds-accent: #0033cc; /* mock `.th-contrast{--accent:#0033cc}` */
+    --ds-accent-hover: #0029a3;
 
-    --d-status-success: #0f6b34;
-    --d-status-warning: #8a5200;
-    --d-warning-fill: #8a5200;
-    --d-status-error: #b3000f;
-    --d-status-info: #0033cc;
-    --d-status-success-ink: var(--d-status-success);
-    --d-status-warning-ink: var(--d-status-warning);
-    --d-status-error-ink: var(--d-status-error);
-    --d-status-info-ink: var(--d-status-info);
+    --ds-status-success: #0f6b34;
+    --ds-status-warning: #8a5200;
+    --ds-warning-fill: #8a5200;
+    --ds-status-error: #b3000f;
+    --ds-status-info: #0033cc;
+    --ds-status-success-ink: var(--ds-status-success);
+    --ds-status-warning-ink: var(--ds-status-warning);
+    --ds-status-error-ink: var(--ds-status-error);
+    --ds-status-info-ink: var(--ds-status-info);
 
     /* TIER-2 EXCEPTION: no gradients — the mock's contrast primary is a flat
        `background:#0033cc;border-color:#0033cc`. Zeroing the four shaping
        weights flattens the button AND the dock tile, in both modes. */
-    --d-accent-lift: 0%;
-    --d-accent-sink: 0%;
-    --d-tile-lift: 0%;
-    --d-tile-sink: 0%;
-    --d-button-primary-border: var(--d-accent);
+    --ds-accent-lift: 0%;
+    --ds-accent-sink: 0%;
+    --ds-tile-lift: 0%;
+    --ds-tile-sink: 0%;
+    --ds-button-primary-border: var(--ds-accent);
 
     /* Shadows off; the window keeps a hard ink ring instead (mock 836/839).
        Ink-mixed, so dark gets the white ring with no restatement. */
-    --d-shadow-control: none;
-    --d-shadow-card: none;
-    --d-shadow-window:
-      0 0 0 1.5px color-mix(in srgb, var(--d-text-primary) 67%, transparent), 0 18px 50px #00000040;
-    --d-shadow-popover: 0 0 0 1.5px color-mix(in srgb, var(--d-text-primary) 67%, transparent);
+    --ds-shadow-control: none;
+    --ds-shadow-card: none;
+    --ds-shadow-window:
+      0 0 0 1.5px color-mix(in srgb, var(--ds-text-primary) 67%, transparent), 0 18px 50px #00000040;
+    --ds-shadow-popover: 0 0 0 1.5px color-mix(in srgb, var(--ds-text-primary) 67%, transparent);
   }
 
   .dark[data-theme='contrast'] {
-    --d-bg-base: #000000; /* the aliases above carry every tier */
+    --ds-bg-base: #000000; /* the aliases above carry every tier */
 
-    --d-text-primary: #ffffff; /* mock `.dark.th-contrast{--fg:#fff}` */
-    --d-text-secondary: #d8d8dc; /* mock `--fg2:#d8d8dc`               */
-    --d-text-muted: #c6c6cc; /* mock 840                           */
-    --d-text-label: #c6c6cc;
-    --d-text-dim: #b4b4ba;
+    --ds-text-primary: #ffffff; /* mock `.dark.th-contrast{--fg:#fff}` */
+    --ds-text-secondary: #d8d8dc; /* mock `--fg2:#d8d8dc`               */
+    --ds-text-muted: #c6c6cc; /* mock 840                           */
+    --ds-text-label: #c6c6cc;
+    --ds-text-dim: #b4b4ba;
 
     /* DIVERGENCE: the mock keeps #0033cc in dark — 2.35:1 on the dark
        ground. A high-contrast theme that fails contrast is self-defeating,
-       and `--d-accent-fg` (the label on a solid accent fill) would land on
+       and `--ds-accent-fg` (the label on a solid accent fill) would land on
        an unreadable pair. Re-tuned to 8.76:1. */
-    --d-accent: #66aaff;
-    --d-accent-hover: #8cc0ff;
+    --ds-accent: #66aaff;
+    --ds-accent-hover: #8cc0ff;
 
-    --d-status-success: #5ee08a;
-    --d-status-warning: #ffc94d;
-    --d-warning-fill: #ffc94d;
-    --d-status-error: #ff7a8a;
-    --d-status-info: #66aaff;
-    --d-status-success-ink: var(--d-status-success);
-    --d-status-warning-ink: var(--d-status-warning);
-    --d-status-error-ink: var(--d-status-error);
-    --d-status-info-ink: var(--d-status-info);
+    --ds-status-success: #5ee08a;
+    --ds-status-warning: #ffc94d;
+    --ds-warning-fill: #ffc94d;
+    --ds-status-error: #ff7a8a;
+    --ds-status-info: #66aaff;
+    --ds-status-success-ink: var(--ds-status-success);
+    --ds-status-warning-ink: var(--ds-status-warning);
+    --ds-status-error-ink: var(--ds-status-error);
+    --ds-status-info-ink: var(--ds-status-info);
   }
 
   /* ── STYLISH FLAT ────────────────────────────────────────────────────────
@@ -1351,50 +1350,50 @@
      `lo`. Blocks are ordered light-base → light-hi → light-lo → dark-base →
      dark-hi → dark-lo so the (0,3,0) dark sub-mode blocks always land last. */
   [data-theme='flat'] {
-    --d-bg-base: #f2f2f5; /* mock `.th-flat .utitle,.statusbar` */
-    --d-bg-surface: #f2f2f5;
-    --d-bg-elevated: #ffffff;
-    --d-bg-rail: #f2f2f5;
-    --d-bg-panel: #f5f5f7; /* mock `.mcontent .card>header`      */
-    --d-bg-stage: #ffffff;
-    --d-bg-control: #ececef; /* mock `.th-flat .btn,.tbtn,.openbtn`*/
-    --d-bg-chip: #ececef;
-    --d-bg-hover: color-mix(in srgb, var(--d-text-primary) 5%, var(--d-bg-surface));
-    --d-bg-control-hover: color-mix(in srgb, var(--d-text-primary) 5%, var(--d-bg-control));
+    --ds-bg-base: #f2f2f5; /* mock `.th-flat .utitle,.statusbar` */
+    --ds-bg-surface: #f2f2f5;
+    --ds-bg-elevated: #ffffff;
+    --ds-bg-rail: #f2f2f5;
+    --ds-bg-panel: #f5f5f7; /* mock `.mcontent .card>header`      */
+    --ds-bg-stage: #ffffff;
+    --ds-bg-control: #ececef; /* mock `.th-flat .btn,.tbtn,.openbtn`*/
+    --ds-bg-chip: #ececef;
+    --ds-bg-hover: color-mix(in srgb, var(--ds-text-primary) 5%, var(--ds-bg-surface));
+    --ds-bg-control-hover: color-mix(in srgb, var(--ds-text-primary) 5%, var(--ds-bg-control));
 
     /* TIER-2 EXCEPTION: the theme's own thesis. Zeroing the four shaping
        weights flattens the primary button and the dock tile in both modes —
        mock `.th-flat.fm-hi .btn.pri{background:#4443d6}` and
        `.dicon{background:#4443d6}`, i.e. the bare accent. */
-    --d-accent-lift: 0%;
-    --d-accent-sink: 0%;
-    --d-tile-lift: 0%;
-    --d-tile-sink: 0%;
-    --d-button-primary-border: var(--d-accent);
+    --ds-accent-lift: 0%;
+    --ds-accent-sink: 0%;
+    --ds-tile-lift: 0%;
+    --ds-tile-sink: 0%;
+    --ds-button-primary-border: var(--ds-accent);
 
     /* Shadows → hairline rings (mock 845 `#00000024` = 14.1%, 846
        `#00000020` = 12.5%). Ink-mixed, so dark inverts with no restatement. */
-    --d-shadow-control: none;
-    --d-shadow-card: none;
-    --d-shadow-window: 0 0 0 1px color-mix(in srgb, var(--d-text-primary) 14%, transparent);
-    --d-shadow-popover: 0 0 0 1px color-mix(in srgb, var(--d-text-primary) 13%, transparent);
+    --ds-shadow-control: none;
+    --ds-shadow-card: none;
+    --ds-shadow-window: 0 0 0 1px color-mix(in srgb, var(--ds-text-primary) 14%, transparent);
+    --ds-shadow-popover: 0 0 0 1px color-mix(in srgb, var(--ds-text-primary) 13%, transparent);
 
     /* hi is the default sub-mode when `data-flat` is absent. */
-    --d-accent: #4443d6;
-    --d-accent-hover: #3736b8;
-    --d-wallpaper: linear-gradient(135deg, #ff9d6c, #e5518d 45%, #4443d6);
+    --ds-accent: #4443d6;
+    --ds-accent-hover: #3736b8;
+    --ds-wallpaper: linear-gradient(135deg, #ff9d6c, #e5518d 45%, #4443d6);
   }
 
   [data-theme='flat'][data-flat='hi'] {
-    --d-accent: #4443d6; /* mock `.th-flat.fm-hi{--accent:#4443d6}` */
-    --d-accent-hover: #3736b8;
-    --d-wallpaper: linear-gradient(135deg, #ff9d6c, #e5518d 45%, #4443d6);
+    --ds-accent: #4443d6; /* mock `.th-flat.fm-hi{--accent:#4443d6}` */
+    --ds-accent-hover: #3736b8;
+    --ds-wallpaper: linear-gradient(135deg, #ff9d6c, #e5518d 45%, #4443d6);
   }
 
   [data-theme='flat'][data-flat='lo'] {
-    --d-accent: #3c4652; /* mock `.th-flat.fm-lo{--accent:#3c4652}` */
-    --d-accent-hover: #2e3742;
-    --d-wallpaper: #8b8f96;
+    --ds-accent: #3c4652; /* mock `.th-flat.fm-lo{--accent:#3c4652}` */
+    --ds-accent-hover: #2e3742;
+    --ds-wallpaper: #8b8f96;
 
     /* lo additionally desaturates the identity hues. The mock does this with
        `filter:grayscale(.75)` on the dots and tiles; at the token layer the
@@ -1403,45 +1402,45 @@
        It stays a property of the HUE SEED, so nothing downstream has to know.
        The vault alias is restated so it re-substitutes in a themed SUBTREE
        (the /lab matrix), where the `:root` alias would keep the root's stop. */
-    --d-hue-chroma: 0.035;
-    --d-vault-chroma: var(--d-hue-chroma);
+    --ds-hue-chroma: 0.035;
+    --ds-vault-chroma: var(--ds-hue-chroma);
 
     /* TIER-2 EXCEPTION: lo's dock tiles sit above the accent rather than on
        it (mock `.dicon{background:#5c646d}` vs accent #3c4652 — a 16% lift,
        Δ1). Everything else stays derived. */
-    --d-icon-tile-bg: color-mix(in srgb, #ffffff 16%, var(--d-accent));
+    --ds-icon-tile-bg: color-mix(in srgb, #ffffff 16%, var(--ds-accent));
   }
 
   .dark[data-theme='flat'] {
-    --d-bg-base: #1f2026; /* mock `.dark.th-flat .utitle,.statusbar` */
-    --d-bg-surface: #1f2026;
-    --d-bg-elevated: #24252b;
-    --d-bg-rail: #1f2026;
-    --d-bg-panel: #1b1c22;
-    --d-bg-stage: #17181d;
-    --d-bg-control: #2c2d34; /* mock `.dark.th-flat .btn,.tbtn`        */
-    --d-bg-chip: #2c2d34;
+    --ds-bg-base: #1f2026; /* mock `.dark.th-flat .utitle,.statusbar` */
+    --ds-bg-surface: #1f2026;
+    --ds-bg-elevated: #24252b;
+    --ds-bg-rail: #1f2026;
+    --ds-bg-panel: #1b1c22;
+    --ds-bg-stage: #17181d;
+    --ds-bg-control: #2c2d34; /* mock `.dark.th-flat .btn,.tbtn`        */
+    --ds-bg-chip: #2c2d34;
 
     /* DIVERGENCE: the mock carries both flat accents into dark unchanged —
        #4443d6 lands at 2.34:1 and #3c4652 at 1.69:1 against the flat dark
        ground. Both re-tuned along their own hue. */
-    --d-accent: #8b8aee;
-    --d-accent-hover: #a3a2f4;
-    --d-wallpaper: linear-gradient(135deg, #432c58, #1f2547 55%, #101228);
+    --ds-accent: #8b8aee;
+    --ds-accent-hover: #a3a2f4;
+    --ds-wallpaper: linear-gradient(135deg, #432c58, #1f2547 55%, #101228);
   }
 
   .dark[data-theme='flat'][data-flat='hi'] {
-    --d-accent: #8b8aee; /* 5.39:1 (mock's #4443d6 was 2.34:1) */
-    --d-accent-hover: #a3a2f4;
-    --d-wallpaper: linear-gradient(135deg, #432c58, #1f2547 55%, #101228);
+    --ds-accent: #8b8aee; /* 5.39:1 (mock's #4443d6 was 2.34:1) */
+    --ds-accent-hover: #a3a2f4;
+    --ds-wallpaper: linear-gradient(135deg, #432c58, #1f2547 55%, #101228);
   }
 
   .dark[data-theme='flat'][data-flat='lo'] {
-    --d-accent: #9aa4b0; /* 6.43:1 (mock's #3c4652 was 1.69:1) */
-    --d-accent-hover: #b0b9c3;
-    --d-wallpaper: #26272b;
-    --d-hue-chroma: 0.035;
-    --d-vault-chroma: var(--d-hue-chroma);
+    --ds-accent: #9aa4b0; /* 6.43:1 (mock's #3c4652 was 1.69:1) */
+    --ds-accent-hover: #b0b9c3;
+    --ds-wallpaper: #26272b;
+    --ds-hue-chroma: 0.035;
+    --ds-vault-chroma: var(--ds-hue-chroma);
   }
 
   /* ── MONO ────────────────────────────────────────────────────────────────
@@ -1455,67 +1454,67 @@
      The identity-hue seeds are DELIBERATELY untouched — unlike Flat-lo, Mono
      does not desaturate them. That absence is the theme's defining rule. */
   [data-theme='mono'] {
-    --d-wallpaper: linear-gradient(165deg, #e9e9eb, #c7c7cb);
+    --ds-wallpaper: linear-gradient(165deg, #e9e9eb, #c7c7cb);
 
-    --d-bg-base: #ffffff;
-    --d-bg-surface: var(--d-bg-base);
-    --d-bg-elevated: var(--d-bg-base);
-    --d-bg-rail: var(--d-bg-base);
-    --d-bg-panel: var(--d-bg-base);
-    --d-bg-stage: var(--d-bg-base);
-    --d-bg-control: var(--d-bg-base);
-    --d-bg-chip: var(--d-bg-base);
+    --ds-bg-base: #ffffff;
+    --ds-bg-surface: var(--ds-bg-base);
+    --ds-bg-elevated: var(--ds-bg-base);
+    --ds-bg-rail: var(--ds-bg-base);
+    --ds-bg-panel: var(--ds-bg-base);
+    --ds-bg-stage: var(--ds-bg-base);
+    --ds-bg-control: var(--ds-bg-base);
+    --ds-bg-chip: var(--ds-bg-base);
 
     /* The ONE documented exception to surface uniformity: hover states must
        still read. Mock `.th-mono .pspine:hover{background:#f4f4f5}` (Δ1 from
        the 5% ink wash) / `.dark.th-mono .pspine:hover{#1c1c20}` (Δ2). */
-    --d-bg-hover: color-mix(in srgb, var(--d-text-primary) 5%, var(--d-bg-base));
-    --d-bg-control-hover: color-mix(in srgb, var(--d-text-primary) 5%, var(--d-bg-base));
+    --ds-bg-hover: color-mix(in srgb, var(--ds-text-primary) 5%, var(--ds-bg-base));
+    --ds-bg-control-hover: color-mix(in srgb, var(--ds-text-primary) 5%, var(--ds-bg-base));
 
     /* Hairline separations — mock 878/880/887/896: `10` 6.3%, `0a` 3.9%,
        `1c` 11.0%, `24` 14.1%, mirrored in dark as `ffffff10/0c/20/2a`.
        Mixed from the ink, so one statement covers both modes exactly. */
-    --d-border-subtle: color-mix(in srgb, var(--d-text-primary) 4%, transparent);
-    --d-border: color-mix(in srgb, var(--d-text-primary) 6%, transparent);
-    --d-border-control: color-mix(in srgb, var(--d-text-primary) 11%, transparent);
-    --d-border-strong: color-mix(in srgb, var(--d-text-primary) 14%, transparent);
+    --ds-border-subtle: color-mix(in srgb, var(--ds-text-primary) 4%, transparent);
+    --ds-border: color-mix(in srgb, var(--ds-text-primary) 6%, transparent);
+    --ds-border-control: color-mix(in srgb, var(--ds-text-primary) 11%, transparent);
+    --ds-border-strong: color-mix(in srgb, var(--ds-text-primary) 14%, transparent);
 
-    --d-accent: #1d1d1f; /* mock `.th-mono{--accent:#1d1d1f}` */
-    --d-accent-hover: #000000;
+    --ds-accent: #1d1d1f; /* mock `.th-mono{--accent:#1d1d1f}` */
+    --ds-accent-hover: #000000;
 
     /* TIER-2 EXCEPTIONS. Solid ink selections, no gradient (mock 888/891/
        892/899/900/901). */
-    --d-accent-lift: 0%;
-    --d-accent-sink: 0%;
-    --d-tile-lift: 0%;
-    --d-tile-sink: 0%;
-    --d-button-primary-border: var(--d-accent);
+    --ds-accent-lift: 0%;
+    --ds-accent-sink: 0%;
+    --ds-tile-lift: 0%;
+    --ds-tile-sink: 0%;
+    --ds-button-primary-border: var(--ds-accent);
     /* The dock/desktop tile is the single value the mock states IDENTICALLY
        in light and dark (mock 902 and 933), so it genuinely breaks the
        accent relationship and is stated as art in both blocks. */
-    --d-icon-tile-bg: #2c2c30;
+    --ds-icon-tile-bg: #2c2c30;
 
     /* Cards and controls go flat; the window keeps its elevation — Mono is
        the one theme that does not flatten the window (mock 876/906). */
-    --d-shadow-control: none;
-    --d-shadow-card: none;
-    --d-shadow-window: 0 22px 60px #00000026, 0 3px 14px #00000014, 0 0 0 1px #00000014;
-    --d-shadow-popover: 0 0 0 1px #00000014, 0 14px 44px #00000020;
+    --ds-shadow-control: none;
+    --ds-shadow-card: none;
+    --ds-shadow-window: 0 22px 60px #00000026, 0 3px 14px #00000014, 0 0 0 1px #00000014;
+    --ds-shadow-popover: 0 0 0 1px #00000014, 0 14px 44px #00000020;
   }
 
   .dark[data-theme='mono'] {
-    --d-wallpaper: linear-gradient(165deg, #232327, #0b0b0d);
+    --ds-wallpaper: linear-gradient(165deg, #232327, #0b0b0d);
 
     /* One literal. The seven aliases declared in the light block resolve
        against it, so surface uniformity holds in dark by construction too. */
-    --d-bg-base: #131316;
+    --ds-bg-base: #131316;
 
-    --d-accent: #f0f0f2; /* mock `.dark.th-mono{--accent:#f0f0f2}` */
-    --d-accent-hover: #ffffff;
-    --d-icon-tile-bg: #2c2c30; /* mode-invariant art — mock 933          */
+    --ds-accent: #f0f0f2; /* mock `.dark.th-mono{--accent:#f0f0f2}` */
+    --ds-accent-hover: #ffffff;
+    --ds-icon-tile-bg: #2c2c30; /* mode-invariant art — mock 933          */
 
-    --d-shadow-window: 0 26px 70px #00000080, 0 4px 18px #00000050, 0 0 0 1px #ffffff1a;
-    --d-shadow-popover: 0 0 0 1px #ffffff1a, 0 14px 44px #00000050;
+    --ds-shadow-window: 0 26px 70px #00000080, 0 4px 18px #00000050, 0 0 0 1px #ffffff1a;
+    --ds-shadow-popover: 0 0 0 1px #ffffff1a, 0 14px 44px #00000050;
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -1528,8 +1527,8 @@
                       the chrome rails, not by gray background steps.
        SUNKEN STAGE   in dark, the main/edit pane drops BELOW the chrome
                       (Obsidian's editor-pane treatment): each dark block
-                      re-points the Tier-2 stage seam `--d-main-bg` at its
-                      own `--d-bg-stage` seed, while rail/panel/cards keep
+                      re-points the Tier-2 stage seam `--ds-main-bg` at its
+                      own `--ds-bg-stage` seed, while rail/panel/cards keep
                       their own (lighter) stops and read as furniture around
                       the sunk work area. Light mode leaves the seam alone.
      ═══════════════════════════════════════════════════════════════════════ */
@@ -1539,78 +1538,78 @@
      lavender cast machined out of the greys (neutral-cool, B barely above
      R), one step more text contrast, and a deeper cobalt accent. */
   [data-theme='platinum-ii'] {
-    --d-bg-base: #f8f8fa;
-    --d-bg-surface: #ffffff;
-    --d-bg-elevated: #ffffff;
-    --d-bg-hover: #ededf1;
-    --d-bg-rail: #f4f4f7;
-    --d-bg-panel: #f8f8fa;
-    --d-bg-stage: #ffffff;
-    --d-bg-control: #ffffff;
-    --d-bg-control-hover: #f3f3f6;
-    --d-bg-chip: #f1f1f5;
+    --ds-bg-base: #f8f8fa;
+    --ds-bg-surface: #ffffff;
+    --ds-bg-elevated: #ffffff;
+    --ds-bg-hover: #ededf1;
+    --ds-bg-rail: #f4f4f7;
+    --ds-bg-panel: #f8f8fa;
+    --ds-bg-stage: #ffffff;
+    --ds-bg-control: #ffffff;
+    --ds-bg-control-hover: #f3f3f6;
+    --ds-bg-chip: #f1f1f5;
 
-    --d-text-primary: #1a1a1c;
-    --d-text-secondary: #45454b;
+    --ds-text-primary: #1a1a1c;
+    --ds-text-secondary: #45454b;
 
-    --d-border: #e0e0e6;
-    --d-border-subtle: #ebebf0;
-    --d-border-strong: #c9c9d1;
-    --d-border-control: #d6d6de;
+    --ds-border: #e0e0e6;
+    --ds-border-subtle: #ebebf0;
+    --ds-border-strong: #c9c9d1;
+    --ds-border-control: #d6d6de;
 
-    --d-accent: #1d59d8;
-    --d-accent-hover: #1a4fbe;
+    --ds-accent: #1d59d8;
+    --ds-accent-hover: #1a4fbe;
 
-    --d-status-success: #188a46;
-    --d-status-warning: #b06a00;
-    --d-warning-fill: #8f5600; /* darker: the label on it needs 4.5:1 */
-    --d-status-error: #d70015;
-    --d-status-info: #1d59d8; /* mirrors --d-accent */
+    --ds-status-success: #188a46;
+    --ds-status-warning: #b06a00;
+    --ds-warning-fill: #8f5600; /* darker: the label on it needs 4.5:1 */
+    --ds-status-error: #d70015;
+    --ds-status-info: #1d59d8; /* mirrors --ds-accent */
 
     /* Platinum's construction, desaturated toward steel. */
-    --d-wallpaper:
+    --ds-wallpaper:
       radial-gradient(1200px 700px at 20% 0%, #6e7d9455 0%, transparent 60%),
       radial-gradient(1000px 800px at 85% 100%, #93897b40 0%, transparent 55%),
       linear-gradient(160deg, #9ba4b3 0%, #aab1bd 30%, #bfbdc0 70%, #c9c5c6 100%);
   }
 
   .dark[data-theme='platinum-ii'] {
-    --d-bg-base: #1a1b20;
-    --d-bg-surface: #1d1e25;
-    --d-bg-elevated: #24252d;
-    --d-bg-hover: #31323c;
-    --d-bg-rail: #1f2026;
-    --d-bg-panel: #1c1d23;
-    --d-bg-stage: #0e0f12;
-    --d-bg-control: #2a2b34;
-    --d-bg-control-hover: #34353f;
-    --d-bg-chip: #262730;
+    --ds-bg-base: #1a1b20;
+    --ds-bg-surface: #1d1e25;
+    --ds-bg-elevated: #24252d;
+    --ds-bg-hover: #31323c;
+    --ds-bg-rail: #1f2026;
+    --ds-bg-panel: #1c1d23;
+    --ds-bg-stage: #0e0f12;
+    --ds-bg-control: #2a2b34;
+    --ds-bg-control-hover: #34353f;
+    --ds-bg-chip: #262730;
 
-    --d-text-primary: #eaeaee;
-    --d-text-secondary: #bcbcc4;
+    --ds-text-primary: #eaeaee;
+    --ds-text-secondary: #bcbcc4;
 
-    --d-border: #31323c;
-    --d-border-subtle: #272831;
-    --d-border-strong: #0b0b0f;
-    --d-border-control: #3b3c46;
+    --ds-border: #31323c;
+    --ds-border-subtle: #272831;
+    --ds-border-strong: #0b0b0f;
+    --ds-border-control: #3b3c46;
 
-    --d-accent: #6a9bff; /* 6.34:1 on --d-bg-base */
-    --d-accent-hover: #85adff;
+    --ds-accent: #6a9bff; /* 6.34:1 on --ds-bg-base */
+    --ds-accent-hover: #85adff;
 
-    --d-status-success: #3fb27f;
-    --d-status-warning: #e0af68;
-    --d-warning-fill: #e0af68;
-    --d-status-error: #f7768e;
-    --d-status-info: #6a9bff;
+    --ds-status-success: #3fb27f;
+    --ds-status-warning: #e0af68;
+    --ds-warning-fill: #e0af68;
+    --ds-status-error: #f7768e;
+    --ds-status-info: #6a9bff;
 
     /* Same construction, night steel. */
-    --d-wallpaper:
+    --ds-wallpaper:
       radial-gradient(1200px 700px at 20% 0%, #313a4d55 0%, transparent 60%),
       radial-gradient(1000px 800px at 85% 100%, #4a453e40 0%, transparent 55%),
       linear-gradient(160deg, #24262e 0%, #272931 30%, #2e2f33 70%, #333338 100%);
 
     /* The sunken stage — see the family header. */
-    --d-main-bg: var(--d-bg-stage);
+    --ds-main-bg: var(--ds-bg-stage);
   }
 
   /* ── INSTRUMENT ──────────────────────────────────────────────────────────
@@ -1620,86 +1619,86 @@
      lifts a step above the base — furniture around a dark drafting
      surface. */
   [data-theme='instrument'] {
-    --d-bg-base: #faf7f0;
-    --d-bg-surface: #fffdf9;
-    --d-bg-elevated: #ffffff;
-    --d-bg-hover: #f0ece2;
-    --d-bg-rail: #f5f1e8;
-    --d-bg-panel: #faf7f0;
-    --d-bg-stage: #fffefb;
-    --d-bg-control: #fffdf9;
-    --d-bg-control-hover: #f5f1e9;
-    --d-bg-chip: #f3efe6;
+    --ds-bg-base: #faf7f0;
+    --ds-bg-surface: #fffdf9;
+    --ds-bg-elevated: #ffffff;
+    --ds-bg-hover: #f0ece2;
+    --ds-bg-rail: #f5f1e8;
+    --ds-bg-panel: #faf7f0;
+    --ds-bg-stage: #fffefb;
+    --ds-bg-control: #fffdf9;
+    --ds-bg-control-hover: #f5f1e9;
+    --ds-bg-chip: #f3efe6;
 
-    --d-text-primary: #21201c;
-    --d-text-secondary: #4c4a43;
-    --d-text-muted: #646055;
-    --d-text-label: #69655b;
-    --d-text-dim: #6f6b62;
+    --ds-text-primary: #21201c;
+    --ds-text-secondary: #4c4a43;
+    --ds-text-muted: #646055;
+    --ds-text-label: #69655b;
+    --ds-text-dim: #6f6b62;
 
-    --d-border: #e2ddd0;
-    --d-border-subtle: #ebe6da;
-    --d-border-strong: #cdc7b8;
-    --d-border-control: #d9d3c5;
+    --ds-border: #e2ddd0;
+    --ds-border-subtle: #ebe6da;
+    --ds-border-strong: #cdc7b8;
+    --ds-border-control: #d9d3c5;
 
-    --d-accent: #0c6e62;
-    --d-accent-hover: #0a5d53;
+    --ds-accent: #0c6e62;
+    --ds-accent-hover: #0a5d53;
 
-    --d-status-success: #4d7c0f; /* olive-leaning, kept apart from the teal */
-    --d-status-warning: #a16207;
-    --d-warning-fill: #8f5600; /* darker: the label on it needs 4.5:1 */
-    --d-status-error: #c62828;
-    --d-status-info: #3b5fc0;
-    --d-status-success-ink: #457300;
-    --d-status-warning-ink: #975800;
-    --d-status-error-ink: #c42626;
-    --d-status-info-ink: var(--d-status-info);
+    --ds-status-success: #4d7c0f; /* olive-leaning, kept apart from the teal */
+    --ds-status-warning: #a16207;
+    --ds-warning-fill: #8f5600; /* darker: the label on it needs 4.5:1 */
+    --ds-status-error: #c62828;
+    --ds-status-info: #3b5fc0;
+    --ds-status-success-ink: #457300;
+    --ds-status-warning-ink: #975800;
+    --ds-status-error-ink: #c42626;
+    --ds-status-info-ink: var(--ds-status-info);
 
     /* Parchment → sage diagonal ramp. */
-    --d-wallpaper: linear-gradient(160deg, #ddd6c2 0%, #cfcab4 45%, #a9b598 100%);
+    --ds-wallpaper: linear-gradient(160deg, #ddd6c2 0%, #cfcab4 45%, #a9b598 100%);
   }
 
   .dark[data-theme='instrument'] {
-    --d-bg-base: #1f1e19;
-    --d-bg-surface: #24231d;
-    --d-bg-elevated: #2a2922;
-    --d-bg-hover: #383731;
-    --d-bg-rail: #24231d;
-    --d-bg-panel: #21201b;
-    --d-bg-stage: #14120e;
-    --d-bg-control: #2d2c25;
-    --d-bg-control-hover: #37362f;
-    --d-bg-chip: #292820;
+    --ds-bg-base: #1f1e19;
+    --ds-bg-surface: #24231d;
+    --ds-bg-elevated: #2a2922;
+    --ds-bg-hover: #383731;
+    --ds-bg-rail: #24231d;
+    --ds-bg-panel: #21201b;
+    --ds-bg-stage: #14120e;
+    --ds-bg-control: #2d2c25;
+    --ds-bg-control-hover: #37362f;
+    --ds-bg-chip: #292820;
 
-    --d-text-primary: #eceae4;
-    --d-text-secondary: #c0bdb4;
-    --d-text-muted: #a9a59a;
-    --d-text-label: #a9a59a;
-    --d-text-dim: #a39f94;
+    --ds-text-primary: #eceae4;
+    --ds-text-secondary: #c0bdb4;
+    --ds-text-muted: #a9a59a;
+    --ds-text-label: #a9a59a;
+    --ds-text-dim: #a39f94;
 
-    --d-border: #383730;
-    --d-border-subtle: #2c2b24;
-    --d-border-strong: #0f0e0a;
-    --d-border-control: #423f37;
+    --ds-border: #383730;
+    --ds-border-subtle: #2c2b24;
+    --ds-border-strong: #0f0e0a;
+    --ds-border-control: #423f37;
 
-    --d-accent: #3fb3a4; /* 6.51:1 on --d-bg-base */
-    --d-accent-hover: #5cc4b6;
+    --ds-accent: #3fb3a4; /* 6.51:1 on --ds-bg-base */
+    --ds-accent-hover: #5cc4b6;
 
-    --d-status-success: #8fbf4d;
-    --d-status-warning: #e0af68;
-    --d-warning-fill: #e0af68;
-    --d-status-error: #f28b82;
-    --d-status-info: #6f8fe8;
-    --d-status-success-ink: var(--d-status-success);
-    --d-status-warning-ink: var(--d-status-warning);
-    --d-status-error-ink: var(--d-status-error);
-    --d-status-info-ink: #7fa1fb;
+    --ds-status-success: #8fbf4d;
+    --ds-status-warning: #e0af68;
+    --ds-warning-fill: #e0af68;
+    --ds-status-error: #f28b82;
+    --ds-status-info: #6f8fe8;
+    --ds-status-success-ink: var(--ds-status-success);
+    --ds-status-warning-ink: var(--ds-status-warning);
+    --ds-status-error-ink: var(--ds-status-error);
+    --ds-status-info-ink: #7fa1fb;
 
     /* Deep umber → moss. */
-    --d-wallpaper: linear-gradient(160deg, #332a1f 0%, #2c2b1e 45%, #222b1d 100%);
+    --ds-wallpaper: linear-gradient(160deg, #332a1f 0%, #2c2b1e 45%, #222b1d 100%);
 
     /* The sunken stage — see the family header. */
-    --d-main-bg: var(--d-bg-stage);
+    --ds-main-bg: var(--ds-bg-stage);
   }
 
   /* ── CARBIDE ─────────────────────────────────────────────────────────────
@@ -1709,42 +1708,42 @@
      to near-black under a lifted rail/panel chassis, the deepest sunk work
      area of the family. */
   [data-theme='carbide'] {
-    --d-bg-base: #f7f8fb;
-    --d-bg-surface: #ffffff;
-    --d-bg-elevated: #ffffff;
-    --d-bg-hover: #eaedf2;
-    --d-bg-rail: #f2f4f8;
-    --d-bg-panel: #f7f8fb;
-    --d-bg-stage: #ffffff;
-    --d-bg-control: #ffffff;
-    --d-bg-control-hover: #f2f4f8;
-    --d-bg-chip: #eff1f6;
+    --ds-bg-base: #f7f8fb;
+    --ds-bg-surface: #ffffff;
+    --ds-bg-elevated: #ffffff;
+    --ds-bg-hover: #eaedf2;
+    --ds-bg-rail: #f2f4f8;
+    --ds-bg-panel: #f7f8fb;
+    --ds-bg-stage: #ffffff;
+    --ds-bg-control: #ffffff;
+    --ds-bg-control-hover: #f2f4f8;
+    --ds-bg-chip: #eff1f6;
 
-    --d-text-primary: #1b1d24;
-    --d-text-secondary: #474b57;
-    --d-text-muted: #5b606d;
-    --d-text-label: #626673;
-    --d-text-dim: #686b79;
+    --ds-text-primary: #1b1d24;
+    --ds-text-secondary: #474b57;
+    --ds-text-muted: #5b606d;
+    --ds-text-label: #626673;
+    --ds-text-dim: #686b79;
 
-    --d-border: #dfe2ea;
-    --d-border-subtle: #e9ecf2;
-    --d-border-strong: #c8ccd6;
-    --d-border-control: #d4d8e1;
+    --ds-border: #dfe2ea;
+    --ds-border-subtle: #e9ecf2;
+    --ds-border-strong: #c8ccd6;
+    --ds-border-control: #d4d8e1;
 
-    --d-accent: #3d55cc;
-    --d-accent-hover: #3448ad;
+    --ds-accent: #3d55cc;
+    --ds-accent-hover: #3448ad;
 
-    --d-status-success: #188a46;
-    --d-status-warning: #a16207;
-    --d-warning-fill: #8f5600; /* darker: the label on it needs 4.5:1 */
-    --d-status-error: #d32f2f;
-    --d-status-info: #3d55cc; /* mirrors --d-accent */
-    --d-status-warning-ink: #975800;
-    --d-status-error-ink: #c82125;
-    --d-status-info-ink: var(--d-status-info);
+    --ds-status-success: #188a46;
+    --ds-status-warning: #a16207;
+    --ds-warning-fill: #8f5600; /* darker: the label on it needs 4.5:1 */
+    --ds-status-error: #d32f2f;
+    --ds-status-info: #3d55cc; /* mirrors --ds-accent */
+    --ds-status-warning-ink: #975800;
+    --ds-status-error-ink: #c82125;
+    --ds-status-info-ink: var(--ds-status-info);
 
     /* Pale steel. */
-    --d-wallpaper: linear-gradient(160deg, #a9b0bf 0%, #bfc4cf 50%, #d0d4dd 100%);
+    --ds-wallpaper: linear-gradient(160deg, #a9b0bf 0%, #bfc4cf 50%, #d0d4dd 100%);
 
     /* TIER-2 EXCEPTION (the thesis): hairline depth. Controls and cards drop
        their shadows in both modes — the existing hairline borders carry the
@@ -1753,50 +1752,50 @@
        over a soft veil. The WINDOW deliberately keeps the base Soft shadow:
        Carbide flattens the chrome, not the desktop. An explicit data-shadow
        choice still wins — the axis sits later in the layer. */
-    --d-shadow-control: none;
-    --d-shadow-card: none;
-    --d-shadow-popover:
-      0 0 0 1px color-mix(in srgb, var(--d-text-primary) 13%, transparent), 0 14px 44px #00000030;
+    --ds-shadow-control: none;
+    --ds-shadow-card: none;
+    --ds-shadow-popover:
+      0 0 0 1px color-mix(in srgb, var(--ds-text-primary) 13%, transparent), 0 14px 44px #00000030;
   }
 
   .dark[data-theme='carbide'] {
-    --d-bg-base: #16171c;
-    --d-bg-surface: #1b1c22;
-    --d-bg-elevated: #22232b;
-    --d-bg-hover: #2f313b;
-    --d-bg-rail: #1b1c22;
-    --d-bg-panel: #17181e;
-    --d-bg-stage: #0a0b0e;
-    --d-bg-control: #262833;
-    --d-bg-control-hover: #303240;
-    --d-bg-chip: #22242d;
+    --ds-bg-base: #16171c;
+    --ds-bg-surface: #1b1c22;
+    --ds-bg-elevated: #22232b;
+    --ds-bg-hover: #2f313b;
+    --ds-bg-rail: #1b1c22;
+    --ds-bg-panel: #17181e;
+    --ds-bg-stage: #0a0b0e;
+    --ds-bg-control: #262833;
+    --ds-bg-control-hover: #303240;
+    --ds-bg-chip: #22242d;
 
-    --d-text-primary: #e6e7ec;
-    --d-text-secondary: #aeb1bc;
-    --d-text-muted: #9ca0ad;
-    --d-text-label: #9ca0ad;
-    --d-text-dim: #969aa7;
+    --ds-text-primary: #e6e7ec;
+    --ds-text-secondary: #aeb1bc;
+    --ds-text-muted: #9ca0ad;
+    --ds-text-label: #9ca0ad;
+    --ds-text-dim: #969aa7;
 
-    --d-border: #2b2d38;
-    --d-border-subtle: #21232c;
-    --d-border-strong: #06070a;
-    --d-border-control: #363846;
+    --ds-border: #2b2d38;
+    --ds-border-subtle: #21232c;
+    --ds-border-strong: #06070a;
+    --ds-border-control: #363846;
 
-    --d-accent: #7c96ff; /* 6.53:1 on --d-bg-base */
-    --d-accent-hover: #93a9ff;
+    --ds-accent: #7c96ff; /* 6.53:1 on --ds-bg-base */
+    --ds-accent-hover: #93a9ff;
 
-    --d-status-success: #46c07f;
-    --d-status-warning: #e6b45c;
-    --d-warning-fill: #e6b45c;
-    --d-status-error: #f27b8f;
-    --d-status-info: #7c96ff;
-    --d-status-success-ink: var(--d-status-success);
-    --d-status-warning-ink: var(--d-status-warning);
-    --d-status-error-ink: var(--d-status-error);
-    --d-status-info-ink: #7d98ff;
+    --ds-status-success: #46c07f;
+    --ds-status-warning: #e6b45c;
+    --ds-warning-fill: #e6b45c;
+    --ds-status-error: #f27b8f;
+    --ds-status-info: #7c96ff;
+    --ds-status-success-ink: var(--ds-status-success);
+    --ds-status-warning-ink: var(--ds-status-warning);
+    --ds-status-error-ink: var(--ds-status-error);
+    --ds-status-info-ink: #7d98ff;
 
     /* Near-black with faint blue radial pools. */
-    --d-wallpaper:
+    --ds-wallpaper:
       radial-gradient(1100px 650px at 22% 0%, #26345248 0%, transparent 60%),
       radial-gradient(900px 700px at 82% 100%, #1b264030 0%, transparent 55%),
       linear-gradient(160deg, #0b0c10 0%, #0f1116 55%, #0c0d12 100%);
@@ -1807,7 +1806,7 @@
        value. */
 
     /* The sunken stage — see the family header. */
-    --d-main-bg: var(--d-bg-stage);
+    --ds-main-bg: var(--ds-bg-stage);
   }
 
   /* ── SEQUOIA ─────────────────────────────────────────────────────────────
@@ -1816,8 +1815,8 @@
      grey background steps, and the system blue as the accent.
 
      It shares the machined family's bright-light construction and takes the
-     same stage seam the other way round. Its dark `--d-bg-stage` sits ABOVE
-     the chrome, so re-pointing `--d-main-bg` at that seed LIFTS the work area
+     same stage seam the other way round. Its dark `--ds-bg-stage` sits ABOVE
+     the chrome, so re-pointing `--ds-main-bg` at that seed LIFTS the work area
      instead of sinking it — the macOS arrangement, where the sidebar is the
      darker surface and the content area the lighter one.
 
@@ -1832,32 +1831,32 @@
      declaration. The study's radius and type-scale numbers are NOT here: they
      ride the radius and density axes and are not a preset's to own. */
   [data-theme='sequoia'] {
-    --d-bg-base: #eef0f3;
-    --d-bg-surface: #ffffff;
-    --d-bg-elevated: #ffffff;
-    --d-bg-hover: #e8eaee;
-    --d-bg-rail: #e9ebef;
-    --d-bg-panel: #f4f5f7;
-    --d-bg-stage: #fbfcfd;
-    --d-bg-control: #ffffff;
-    --d-bg-control-hover: #f1f2f5;
-    --d-bg-chip: #e8eaee;
+    --ds-bg-base: #eef0f3;
+    --ds-bg-surface: #ffffff;
+    --ds-bg-elevated: #ffffff;
+    --ds-bg-hover: #e8eaee;
+    --ds-bg-rail: #e9ebef;
+    --ds-bg-panel: #f4f5f7;
+    --ds-bg-stage: #fbfcfd;
+    --ds-bg-control: #ffffff;
+    --ds-bg-control-hover: #f1f2f5;
+    --ds-bg-chip: #e8eaee;
 
-    --d-text-primary: #1b1d21;
-    --d-text-secondary: #494e57;
+    --ds-text-primary: #1b1d21;
+    --ds-text-secondary: #494e57;
 
     /* DIVERGENCE from the study, which states #0a6cff (its hue 216° and
        saturation 100% held, lightness 52% → 47.1%). #0a6cff measures 4.00:1
-       on this theme's own `--d-bg-base`, under the 4.5:1 the accent owes
+       on this theme's own `--ds-bg-base`, under the 4.5:1 the accent owes
        (theme-authoring.md §8) — the study's ground is darker than Platinum's,
        where the same blue clears the bar. Re-tuning a dark-mock accent for
        contrast is the documented move; Graphite, High contrast and Flat did
        it in the other mode. */
-    --d-accent: #0060f0; /* 4.68:1 on --d-bg-base */
-    --d-accent-hover: #0056d6;
+    --ds-accent: #0060f0; /* 4.68:1 on --ds-bg-base */
+    --ds-accent-hover: #0056d6;
 
     /* Cool daylight over a city ground. */
-    --d-wallpaper:
+    --ds-wallpaper:
       radial-gradient(1200px 700px at 20% 0%, #6f93c855 0%, transparent 60%),
       radial-gradient(1000px 800px at 85% 100%, #8fb0d840 0%, transparent 55%),
       linear-gradient(160deg, #aab8cc 0%, #b9c5d6 35%, #c8d0dd 70%, #d3d9e3 100%);
@@ -1869,61 +1868,61 @@
        The hairlines are the thesis — separations are the ink at a low
        percentage over `transparent`, never a grey literal, so they hold their
        weight against whatever ground they land on and invert for free. */
-    --d-border: color-mix(in srgb, var(--d-text-primary) 10%, transparent);
-    --d-border-subtle: color-mix(in srgb, var(--d-text-primary) 6%, transparent);
-    --d-border-strong: color-mix(in srgb, var(--d-text-primary) 16%, transparent);
-    --d-border-control: color-mix(in srgb, var(--d-text-primary) 14%, transparent);
+    --ds-border: color-mix(in srgb, var(--ds-text-primary) 10%, transparent);
+    --ds-border-subtle: color-mix(in srgb, var(--ds-text-primary) 6%, transparent);
+    --ds-border-strong: color-mix(in srgb, var(--ds-text-primary) 16%, transparent);
+    --ds-border-control: color-mix(in srgb, var(--ds-text-primary) 14%, transparent);
     /* Info mirrors the accent, as the package default does for its own; the
        other three status seeds are semantic and inherited unchanged. */
-    --d-status-info: var(--d-accent);
-    --d-status-info-ink: #0056e6;
+    --ds-status-info: var(--ds-accent);
+    --ds-status-info-ink: #0056e6;
 
     /* TIER-2 EXCEPTION (the thesis): the divider weight moves from the shared
        7% to the 10% the borders above use, so a hairline and a border read as
        one system rather than two. */
-    --d-hairline: color-mix(in srgb, var(--d-text-primary) 10%, transparent);
+    --ds-hairline: color-mix(in srgb, var(--ds-text-primary) 10%, transparent);
 
     /* Materials (design-system.md §2b). 72% of the region's own ground over
        transparent, one blur radius for the three, and a softer blur behind a
        dialog than behind the chrome — the dialog is closer to the reader.
        Relationships, so the dark block restates none of them. The scrim's
        ground stays the shared 24% ink. */
-    --d-material-sidebar: color-mix(in srgb, var(--d-bg-rail) 72%, transparent);
-    --d-material-titlebar: color-mix(in srgb, var(--d-bg-panel) 72%, transparent);
-    --d-material-popover: color-mix(in srgb, var(--d-bg-elevated) 72%, transparent);
-    --d-material-blur: 20px;
-    --d-scrim-blur: 12px;
+    --ds-material-sidebar: color-mix(in srgb, var(--ds-bg-rail) 72%, transparent);
+    --ds-material-titlebar: color-mix(in srgb, var(--ds-bg-panel) 72%, transparent);
+    --ds-material-popover: color-mix(in srgb, var(--ds-bg-elevated) 72%, transparent);
+    --ds-material-blur: 20px;
+    --ds-scrim-blur: 12px;
   }
 
   .dark[data-theme='sequoia'] {
-    --d-bg-base: #16171a;
-    --d-bg-surface: #1d1f23;
-    --d-bg-elevated: #24262b;
-    --d-bg-hover: #26282e;
-    --d-bg-rail: #16171a;
-    --d-bg-panel: #1c1e22;
-    --d-bg-stage: #202227;
-    --d-bg-control: #26282e;
-    --d-bg-control-hover: #2e3037;
-    --d-bg-chip: #26282e;
+    --ds-bg-base: #16171a;
+    --ds-bg-surface: #1d1f23;
+    --ds-bg-elevated: #24262b;
+    --ds-bg-hover: #26282e;
+    --ds-bg-rail: #16171a;
+    --ds-bg-panel: #1c1e22;
+    --ds-bg-stage: #202227;
+    --ds-bg-control: #26282e;
+    --ds-bg-control-hover: #2e3037;
+    --ds-bg-chip: #26282e;
 
-    --d-text-primary: #f1f2f5;
-    --d-text-secondary: #b7bbc2;
+    --ds-text-primary: #f1f2f5;
+    --ds-text-secondary: #b7bbc2;
 
-    --d-accent: #5aa1ff; /* 6.81:1 on --d-bg-base */
-    --d-accent-hover: #7db6ff;
-    --d-status-info-ink: #5ca3ff;
+    --ds-accent: #5aa1ff; /* 6.81:1 on --ds-bg-base */
+    --ds-accent-hover: #7db6ff;
+    --ds-status-info-ink: #5ca3ff;
 
     /* Night over the same city ground. */
-    --d-wallpaper:
+    --ds-wallpaper:
       radial-gradient(1200px 700px at 20% 0%, #1e3a5f55 0%, transparent 60%),
       radial-gradient(1000px 800px at 85% 100%, #14304a40 0%, transparent 55%),
       linear-gradient(160deg, #101823 0%, #14202e 45%, #0e141c 100%);
 
     /* The LIFTED stage — see the theme header. Same seam as the machined
-       family, opposite direction: this theme's `--d-bg-stage` is above its
+       family, opposite direction: this theme's `--ds-bg-stage` is above its
        chrome, not below it. */
-    --d-main-bg: var(--d-bg-stage);
+    --ds-main-bg: var(--ds-bg-stage);
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -1943,8 +1942,8 @@
      5.4:1 on white. The page is plain white in light and near-black warm in
      dark; cards are warm off-white / lifted warm grey.
 
-     Two values are retuned from the family site's: `--d-text-dim` (light
-     #6e6d68, dark #9d9c98, from #7d7c78 in both) and the dark `--d-bg-hover`
+     Two values are retuned from the family site's: `--ds-text-dim` (light
+     #6e6d68, dark #9d9c98, from #7d7c78 in both) and the dark `--ds-bg-hover`
      (#35342f, from #4a4843). The site's values left dim, and dark muted and
      the accent on a hover ground, under 4.5:1.
 
@@ -1953,56 +1952,56 @@
      (status inks, wallpaper, materials) is inherited.
      ═══════════════════════════════════════════════════════════════════════ */
   [data-theme='rsh'] {
-    --d-bg-base: #ffffff;
-    --d-bg-surface: #f7f6f3;
-    --d-bg-elevated: #ffffff;
-    --d-bg-hover: #f1f0ec;
-    --d-bg-rail: #f7f6f3;
-    --d-bg-panel: #f7f6f3;
-    --d-bg-stage: #ffffff;
-    --d-bg-control: #ffffff;
-    --d-bg-control-hover: #f1f0ec;
-    --d-bg-chip: #f1f0ec;
+    --ds-bg-base: #ffffff;
+    --ds-bg-surface: #f7f6f3;
+    --ds-bg-elevated: #ffffff;
+    --ds-bg-hover: #f1f0ec;
+    --ds-bg-rail: #f7f6f3;
+    --ds-bg-panel: #f7f6f3;
+    --ds-bg-stage: #ffffff;
+    --ds-bg-control: #ffffff;
+    --ds-bg-control-hover: #f1f0ec;
+    --ds-bg-chip: #f1f0ec;
 
-    --d-text-primary: #37352f;
-    --d-text-secondary: #55534e;
-    --d-text-muted: #6b6a65;
-    --d-text-label: var(--d-text-muted);
-    --d-text-dim: #6e6d68;
+    --ds-text-primary: #37352f;
+    --ds-text-secondary: #55534e;
+    --ds-text-muted: #6b6a65;
+    --ds-text-label: var(--ds-text-muted);
+    --ds-text-dim: #6e6d68;
 
-    --d-border: #e9e8e4;
-    --d-border-subtle: #f1f0ec;
-    --d-border-strong: #dddbd6;
-    --d-border-control: #dddbd6;
+    --ds-border: #e9e8e4;
+    --ds-border-subtle: #f1f0ec;
+    --ds-border-strong: #dddbd6;
+    --ds-border-control: #dddbd6;
 
-    --d-accent: #1c70c8; /* the site's blue, darkened for text: 5.0:1 on --d-bg-base */
-    --d-accent-hover: #1a6cc0;
+    --ds-accent: #1c70c8; /* the site's blue, darkened for text: 5.0:1 on --ds-bg-base */
+    --ds-accent-hover: #1a6cc0;
   }
 
   .dark[data-theme='rsh'] {
-    --d-bg-base: #191918;
-    --d-bg-surface: #252421;
-    --d-bg-elevated: #2f2e2a;
-    --d-bg-hover: #35342f;
-    --d-bg-rail: #191918;
-    --d-bg-panel: #252421;
-    --d-bg-stage: #191918;
-    --d-bg-control: #2f2e2a;
-    --d-bg-control-hover: #3c3b37;
-    --d-bg-chip: #2f2e2a;
+    --ds-bg-base: #191918;
+    --ds-bg-surface: #252421;
+    --ds-bg-elevated: #2f2e2a;
+    --ds-bg-hover: #35342f;
+    --ds-bg-rail: #191918;
+    --ds-bg-panel: #252421;
+    --ds-bg-stage: #191918;
+    --ds-bg-control: #2f2e2a;
+    --ds-bg-control-hover: #3c3b37;
+    --ds-bg-chip: #2f2e2a;
 
-    --d-text-primary: #f1f0ec;
-    --d-text-secondary: #dddbd6;
-    --d-text-muted: #afaeac;
-    --d-text-dim: #9d9c98;
+    --ds-text-primary: #f1f0ec;
+    --ds-text-secondary: #dddbd6;
+    --ds-text-muted: #afaeac;
+    --ds-text-dim: #9d9c98;
 
-    --d-border: #4a4843;
-    --d-border-subtle: #4a4843;
-    --d-border-strong: #65635e;
-    --d-border-control: #65635e;
+    --ds-border: #4a4843;
+    --ds-border-subtle: #4a4843;
+    --ds-border-strong: #65635e;
+    --ds-border-control: #65635e;
 
-    --d-accent: #58a0ea;
-    --d-accent-hover: #8fbff1;
+    --ds-accent: #58a0ea;
+    --ds-accent-hover: #8fbff1;
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -2020,33 +2019,33 @@
      numbers (level 1: 19/19/17px, level 2: 38/38/34px, sidebar 16/16/14 and
      30/30/27) belong with the tree component (NodeTreePane's `indent`). */
   [data-density='comfy'] {
-    --d-titlebar-h: 52px;
-    --d-statusbar-h: 31px;
-    --d-density-sp: 18px;
-    --d-control-h-xs: 24px;
-    --d-control-h-sm: 31px;
-    --d-control-h-md: 37px;
-    /* --d-density-font deliberately NOT restated — Comfy keeps 13.5px.
-       --d-density-caption IS restated, for the subtree reason the Cozy block
+    --ds-titlebar-h: 52px;
+    --ds-statusbar-h: 31px;
+    --ds-density-sp: 18px;
+    --ds-control-h-xs: 24px;
+    --ds-control-h-sm: 31px;
+    --ds-control-h-md: 37px;
+    /* --ds-density-font deliberately NOT restated — Comfy keeps 13.5px.
+       --ds-density-caption IS restated, for the subtree reason the Cozy block
        below states in full: a subtree stamping Comfy under a Trim root must
        land on 12px rather than inherit Trim's 11px. */
-    --d-density-caption: 12px;
-    --d-density-micro: 11px;
+    --ds-density-caption: 12px;
+    --ds-density-micro: 11px;
   }
 
   [data-density='compact'] {
-    --d-titlebar-h: 37px;
-    --d-statusbar-h: 24px;
-    --d-density-sp: 10px;
-    --d-density-font: 12.5px;
+    --ds-titlebar-h: 37px;
+    --ds-statusbar-h: 24px;
+    --ds-density-sp: 10px;
+    --ds-density-font: 12.5px;
     /* Compact keeps the 12px caption it rendered before the token existed —
        its base size moves, its caption did not, because `text-xs` never
        tracked the base size. */
-    --d-density-caption: 12px;
-    --d-density-micro: 11px;
-    --d-control-h-xs: 20px;
-    --d-control-h-sm: 24px;
-    --d-control-h-md: 29px;
+    --ds-density-caption: 12px;
+    --ds-density-micro: 11px;
+    --ds-control-h-xs: 20px;
+    --ds-control-h-sm: 24px;
+    --ds-control-h-md: 29px;
   }
 
   /* COZY, AS AN EXPLICIT OPT-IN — the density half of the subtree problem
@@ -2054,19 +2053,19 @@
      absence, so without this block a lab cell or a live preview stamping
      `data-density='cozy'` would have nothing to land on and follow the
      document root instead. Restated in full (Comfy leaves
-     `--d-density-font` alone, so a subtree opting into Cozy from a Compact root
+     `--ds-density-font` alone, so a subtree opting into Cozy from a Compact root
      must say 13.5px outright, or it would keep Compact's 12.5px). Cannot match
      at the root, where the attribute is never stamped. */
   [data-density='cozy'] {
-    --d-titlebar-h: 46px;
-    --d-statusbar-h: 28px;
-    --d-density-sp: 15px;
-    --d-density-font: 13.5px;
-    --d-density-caption: 12px;
-    --d-density-micro: 11px;
-    --d-control-h-xs: 22px;
-    --d-control-h-sm: 28px;
-    --d-control-h-md: 34px;
+    --ds-titlebar-h: 46px;
+    --ds-statusbar-h: 28px;
+    --ds-density-sp: 15px;
+    --ds-density-font: 13.5px;
+    --ds-density-caption: 12px;
+    --ds-density-micro: 11px;
+    --ds-control-h-xs: 22px;
+    --ds-control-h-sm: 28px;
+    --ds-control-h-md: 34px;
   }
 
   /* TRIM — Cozy's chrome at a smaller type scale. The only density value that
@@ -2079,38 +2078,38 @@
      (`appConfig.appearance`, design-system.md §2g) or a person picks it in
      Settings ▸ Effects. */
   [data-density='trim'] {
-    --d-titlebar-h: 46px;
-    --d-statusbar-h: 28px;
-    --d-density-sp: 15px;
-    --d-density-font: 13px;
-    --d-density-caption: 11px;
-    --d-density-micro: 10px;
-    --d-control-h-xs: 22px;
-    --d-control-h-sm: 28px;
-    --d-control-h-md: 34px;
+    --ds-titlebar-h: 46px;
+    --ds-statusbar-h: 28px;
+    --ds-density-sp: 15px;
+    --ds-density-font: 13px;
+    --ds-density-caption: 11px;
+    --ds-density-micro: 10px;
+    --ds-control-h-xs: 22px;
+    --ds-control-h-sm: 28px;
+    --ds-control-h-md: 34px;
   }
 
   /* ── RADIUS. Soft is the un-attributed default.
-     Only the six chrome radius tokens ride this axis; --d-radius-xs…lg (the
+     Only the six chrome radius tokens ride this axis; --ds-radius-xs…lg (the
      D-component scale, which also feeds `--ui-radius`) stay put, because
      os.css re-binds them per OS from outside this layer and would win on
      windows regardless — a half-applied axis is worse than a scoped one. */
   [data-radius='sharp'] {
-    --d-radius-window: 3px;
-    --d-radius-surface: 3px;
-    --d-radius-control: 2px;
-    --d-radius-group: 2px;
-    --d-radius-tile: 4px;
-    --d-radius-pill: 999px;
+    --ds-radius-window: 3px;
+    --ds-radius-surface: 3px;
+    --ds-radius-control: 2px;
+    --ds-radius-group: 2px;
+    --ds-radius-tile: 4px;
+    --ds-radius-pill: 999px;
   }
 
   [data-radius='round'] {
-    --d-radius-window: 20px;
-    --d-radius-surface: 16px;
-    --d-radius-control: 999px;
-    --d-radius-group: 12px;
-    --d-radius-tile: 16px;
-    --d-radius-pill: 999px;
+    --ds-radius-window: 20px;
+    --ds-radius-surface: 16px;
+    --ds-radius-control: 999px;
+    --ds-radius-group: 12px;
+    --ds-radius-tile: 16px;
+    --ds-radius-pill: 999px;
   }
 
   /* CRISP — the 6 / 10 / 12 px triple mapped onto the six chrome radii.
@@ -2125,12 +2124,12 @@
      surface and the tile lose 1px each, so the window reads as the one shape
      that holds the others. Same look-neutral naming rule as `trim` above. */
   [data-radius='crisp'] {
-    --d-radius-window: 12px;
-    --d-radius-surface: 10px;
-    --d-radius-control: 6px;
-    --d-radius-group: 6px;
-    --d-radius-tile: 10px;
-    --d-radius-pill: 999px;
+    --ds-radius-window: 12px;
+    --ds-radius-surface: 10px;
+    --ds-radius-control: 6px;
+    --ds-radius-group: 6px;
+    --ds-radius-tile: 10px;
+    --ds-radius-pill: 999px;
   }
 
   /* ── SHADOW. Soft is the un-attributed default.
@@ -2142,43 +2141,43 @@
      there too. Deep restates only the groups the source deepens — controls
      keep their Soft value, which is the mock's own asymmetry. */
   [data-shadow='flat'] {
-    --d-shadow-control: none;
-    --d-shadow-card: none;
-    --d-shadow-window: 0 0 0 1px #00000026;
-    --d-shadow-popover: 0 0 0 1px #00000022;
+    --ds-shadow-control: none;
+    --ds-shadow-card: none;
+    --ds-shadow-window: 0 0 0 1px #00000026;
+    --ds-shadow-popover: 0 0 0 1px #00000022;
   }
 
   .dark[data-shadow='flat'] {
-    --d-shadow-control: none;
-    --d-shadow-card: none;
-    --d-shadow-window: 0 0 0 1px #ffffff24;
-    --d-shadow-popover: 0 0 0 1px #ffffff20;
+    --ds-shadow-control: none;
+    --ds-shadow-card: none;
+    --ds-shadow-window: 0 0 0 1px #ffffff24;
+    --ds-shadow-popover: 0 0 0 1px #ffffff20;
   }
 
   [data-shadow='deep'] {
-    --d-shadow-control: 0 0.5px 1.5px #00000018;
-    --d-shadow-card: 0 2px 4px #00000018, 0 12px 32px #00000022;
-    --d-shadow-window: 0 40px 100px #00000058, 0 10px 34px #00000042, 0 0 0 0.5px #00000030;
-    --d-shadow-popover: 0 24px 70px #00000048, 0 4px 16px #00000030;
+    --ds-shadow-control: 0 0.5px 1.5px #00000018;
+    --ds-shadow-card: 0 2px 4px #00000018, 0 12px 32px #00000022;
+    --ds-shadow-window: 0 40px 100px #00000058, 0 10px 34px #00000042, 0 0 0 0.5px #00000030;
+    --ds-shadow-popover: 0 24px 70px #00000048, 0 4px 16px #00000030;
   }
 
   .dark[data-shadow='deep'] {
-    --d-shadow-control: none;
-    --d-shadow-card: 0 2px 4px #00000060, 0 12px 32px #00000050;
-    --d-shadow-window: 0 40px 100px #000000a0, 0 10px 34px #00000070, 0 0 0 0.5px #ffffff20;
-    --d-shadow-popover: 0 24px 70px #00000070, 0 4px 16px #00000050;
+    --ds-shadow-control: none;
+    --ds-shadow-card: 0 2px 4px #00000060, 0 12px 32px #00000050;
+    --ds-shadow-window: 0 40px 100px #000000a0, 0 10px 34px #00000070, 0 0 0 0.5px #ffffff20;
+    --ds-shadow-popover: 0 24px 70px #00000070, 0 4px 16px #00000050;
   }
 
   /* ── CONTRAST. AA is the un-attributed default: the seeds below the
      contrast axis (`:root`, `.dark`, and each theme that seeds its own text)
-     carry values that clear WCAG AA (4.5:1) for `--d-text-muted` /
-     `--d-text-label` / `--d-text-dim`. `data-contrast='standard'` restores
+     carry values that clear WCAG AA (4.5:1) for `--ds-text-muted` /
+     `--ds-text-label` / `--ds-text-dim`. `data-contrast='standard'` restores
      the design mocks verbatim, which were never contrast-audited and put
      those tiers below AA everywhere except High Contrast (all three pass)
      and Mono dark (muted and label pass, 4.91:1). Measured against
      each theme's own worst-case surface (the darkest light / lightest dark
-     ground a tier can land on — `--d-bg-hover` or `--d-bg-control-hover`, and
-     these ARE real pairings: DToast, DListRow, DMenuRow and DTagInput all put
+     ground a tier can land on — `--ds-bg-hover` or `--ds-bg-control-hover`, and
+     these ARE real pairings: DsToast, DsListRow, DsMenuRow and DsTagInput all put
      muted ink on the hover wash):
 
        aa (default)  muted  label  dim       standard  muted  label  dim
@@ -2210,7 +2209,7 @@
      WHY THE SHARED SEEDS LOOK "TOO DARK" FOR PLATINUM: Platinum, Platinum II,
      Sequoia, Flat and Mono declare no AA text seeds of their own — they
      inherit `:root` / `.dark` — so ONE value per tier per mode has to satisfy
-     all of them, and the binding case is FLAT, whose `--d-bg-control-hover`
+     all of them, and the binding case is FLAT, whose `--ds-bg-control-hover`
      is the darkest light surface (#e2e2e5) and the lightest dark surface
      (#35363d) in the system. Tuning the shared set against Platinum alone
      would put Flat under AA.
@@ -2232,17 +2231,17 @@
      take anything DOWN. Platinum II, Flat and Mono need no block — the shared
      mock set IS their mock (Flat and Mono declare no text seeds).
 
-     The text-safe status inks (`--d-status-*-ink`) ride the same axis: their
+     The text-safe status inks (`--ds-status-*-ink`) ride the same axis: their
      AA values are seeds beside the status seeds, and the shared `standard`
-     blocks below re-point all four at the raw `--d-status-*`, in every theme,
+     blocks below re-point all four at the raw `--ds-status-*`, in every theme,
      because the raw status IS their mock. They resolve on the element that
      carries `data-contrast`, so that element also carries the theme.
 
      The inks move OKLCH lightness only (darker in light, lighter in dark)
      until the WORST of these grounds clears 4.5:1: every surface token, the
      status at 10% over base / surface / elevated (the Nuxt soft badge), the
-     raw status at `--d-wash-firm` over the same three, and the accent at
-     `--d-wash-firm` over them (a selected row). Worst-case ratio per status;
+     raw status at `--ds-wash-firm` over the same three, and the accent at
+     `--ds-wash-firm` over them (a selected row). Worst-case ratio per status;
      the left block is the default, the right is `standard` (the raw status):
 
      aa (default)  succ  warn  error info       standard  succ  warn  error info
@@ -2267,47 +2266,47 @@
      sequoia   L      4.83  4.79  4.87  4.54              3.31  3.21  3.88  4.01
      sequoia   D      4.58  5.57  4.55  4.56              4.42  5.57  4.45  4.47 */
   [data-contrast='standard'] {
-    --d-text-muted: #7b7b83;
-    --d-text-label: #84848c;
-    --d-text-dim: #90909a;
-    --d-status-success-ink: var(--d-status-success);
-    --d-status-warning-ink: var(--d-status-warning);
-    --d-status-error-ink: var(--d-status-error);
-    --d-status-info-ink: var(--d-status-info);
+    --ds-text-muted: #7b7b83;
+    --ds-text-label: #84848c;
+    --ds-text-dim: #90909a;
+    --ds-status-success-ink: var(--ds-status-success);
+    --ds-status-warning-ink: var(--ds-status-warning);
+    --ds-status-error-ink: var(--ds-status-error);
+    --ds-status-info-ink: var(--ds-status-info);
   }
 
   .dark[data-contrast='standard'] {
-    --d-text-muted: #8e8f98;
-    --d-text-label: #8e8f98;
-    --d-text-dim: #7e7f88;
-    --d-status-success-ink: var(--d-status-success);
-    --d-status-warning-ink: var(--d-status-warning);
-    --d-status-error-ink: var(--d-status-error);
-    --d-status-info-ink: var(--d-status-info);
+    --ds-text-muted: #8e8f98;
+    --ds-text-label: #8e8f98;
+    --ds-text-dim: #7e7f88;
+    --ds-status-success-ink: var(--ds-status-success);
+    --ds-status-warning-ink: var(--ds-status-warning);
+    --ds-status-error-ink: var(--ds-status-error);
+    --ds-status-info-ink: var(--ds-status-info);
   }
 
   [data-theme='platinum'][data-contrast='standard'] {
-    --d-text-muted: #86868e;
-    --d-text-label: #8e8e96;
-    --d-text-dim: #9a9aa2;
+    --ds-text-muted: #86868e;
+    --ds-text-label: #8e8e96;
+    --ds-text-dim: #9a9aa2;
   }
 
   .dark[data-theme='platinum'][data-contrast='standard'] {
-    --d-text-muted: #8a8b94;
-    --d-text-label: #8a8b94;
-    --d-text-dim: #7a7b84;
+    --ds-text-muted: #8a8b94;
+    --ds-text-label: #8a8b94;
+    --ds-text-dim: #7a7b84;
   }
 
   [data-theme='graphite'][data-contrast='standard'] {
-    --d-text-muted: #7c838b;
-    --d-text-label: #848b93;
-    --d-text-dim: #939aa2;
+    --ds-text-muted: #7c838b;
+    --ds-text-label: #848b93;
+    --ds-text-dim: #939aa2;
   }
 
   .dark[data-theme='graphite'][data-contrast='standard'] {
-    --d-text-muted: #8c9096;
-    --d-text-label: #8c9096;
-    --d-text-dim: #7c8086;
+    --ds-text-muted: #8c9096;
+    --ds-text-label: #8c9096;
+    --ds-text-dim: #7c8086;
   }
 
   /* High Contrast: NO-OP BY CONSTRUCTION. Its own stops already clear AA with
@@ -2316,15 +2315,15 @@
      blocks thinking they are redundant — without them the axis LOWERS this
      theme. */
   [data-theme='contrast'][data-contrast='standard'] {
-    --d-text-muted: #3c3c42;
-    --d-text-label: #3c3c42;
-    --d-text-dim: #4a4a50;
+    --ds-text-muted: #3c3c42;
+    --ds-text-label: #3c3c42;
+    --ds-text-dim: #4a4a50;
   }
 
   .dark[data-theme='contrast'][data-contrast='standard'] {
-    --d-text-muted: #c6c6cc;
-    --d-text-label: #c6c6cc;
-    --d-text-dim: #b4b4ba;
+    --ds-text-muted: #c6c6cc;
+    --ds-text-label: #c6c6cc;
+    --ds-text-dim: #b4b4ba;
   }
 
   /* The machined family and Sequoia. Instrument and Carbide carry a hue
@@ -2332,58 +2331,58 @@
      Graphite's case. Sequoia's mock states two tiers and aliases the label to
      the muted tier. */
   [data-theme='instrument'][data-contrast='standard'] {
-    --d-text-muted: #837f74;
-    --d-text-label: #8a867b;
-    --d-text-dim: #97938a;
+    --ds-text-muted: #837f74;
+    --ds-text-label: #8a867b;
+    --ds-text-dim: #97938a;
   }
 
   .dark[data-theme='instrument'][data-contrast='standard'] {
-    --d-text-muted: #918d82;
-    --d-text-label: #918d82;
-    --d-text-dim: #807c72;
+    --ds-text-muted: #918d82;
+    --ds-text-label: #918d82;
+    --ds-text-dim: #807c72;
   }
 
   [data-theme='carbide'][data-contrast='standard'] {
-    --d-text-muted: #7d8290;
-    --d-text-label: #848896;
-    --d-text-dim: #8f93a1;
+    --ds-text-muted: #7d8290;
+    --ds-text-label: #848896;
+    --ds-text-dim: #8f93a1;
   }
 
   .dark[data-theme='carbide'][data-contrast='standard'] {
-    --d-text-muted: #7f838f;
-    --d-text-label: #7f838f;
-    --d-text-dim: #6e727e;
+    --ds-text-muted: #7f838f;
+    --ds-text-label: #7f838f;
+    --ds-text-dim: #6e727e;
   }
 
   [data-theme='sequoia'][data-contrast='standard'] {
-    --d-text-muted: #6c727c;
-    --d-text-label: var(--d-text-muted);
-    --d-text-dim: #8b9099;
+    --ds-text-muted: #6c727c;
+    --ds-text-label: var(--ds-text-muted);
+    --ds-text-dim: #8b9099;
   }
 
   .dark[data-theme='sequoia'][data-contrast='standard'] {
-    --d-text-muted: #8c919a;
-    --d-text-dim: #6c727c;
+    --ds-text-muted: #8c919a;
+    --ds-text-dim: #6c727c;
   }
 
   [data-theme='rsh'][data-contrast='standard'] {
-    --d-text-muted: #7d7c78;
-    --d-text-label: var(--d-text-muted);
-    --d-text-dim: #908f8b;
+    --ds-text-muted: #7d7c78;
+    --ds-text-label: var(--ds-text-muted);
+    --ds-text-dim: #908f8b;
   }
 
   .dark[data-theme='rsh'][data-contrast='standard'] {
-    --d-text-muted: #92908c;
-    --d-text-label: var(--d-text-muted);
-    --d-text-dim: #7d7c78;
+    --ds-text-muted: #92908c;
+    --ds-text-label: var(--ds-text-muted);
+    --ds-text-dim: #7d7c78;
   }
 
   /* ── RAIL. Flat is the un-attributed default: no block, the scope-rail
      vocabulary keeps its Tier-2 aliases, and the scope pane renders exactly
      what it rendered before the axis existed.
 
-     The axis re-points ONLY the `--d-scope-*` group. It never touches
-     `--d-bg-rail`, which also grounds the browse tree and the collapsed-pane
+     The axis re-points ONLY the `--ds-scope-*` group. It never touches
+     `--ds-bg-rail`, which also grounds the browse tree and the collapsed-pane
      indicators — the treatment is the leftmost scope column's, not every
      rail-tinted surface's. The frame scopes the group onto
      `[data-pane='scope']` (see the layout's pane bridge); scope CARDS keep
@@ -2394,7 +2393,7 @@
      registered theme gets them for free:
 
        washed   the accent mixed into the panel ground at
-                `--d-rail-wash-strength` (8% light / 12% dark — the weight
+                `--ds-rail-wash-strength` (8% light / 12% dark — the weight
                 is the only mode-dependent part, per the wash-weight
                 pattern). Ink is untouched: the ground barely moves, the
                 theme's own text tiers stay legible on it.
@@ -2436,7 +2435,7 @@
      theme's own grounds (that is what inheriting the ink ladder means — the
      system's mock text tiers, see the CONTRAST axis above); the default AA
      tiers are lighter and read higher on these dark rails, because the
-     aliases read `--d-text-*`.
+     aliases read `--ds-text-*`.
 
      WASHED needs no ink table — the ink is the theme's own, and the wash
      moves the ground by a few units (Platinum light #f3f3f6 → #e0e7f7;
@@ -2447,21 +2446,21 @@
      reads (14/18% → #dbdde1 light, #303338 dark), exactly as the contrast
      axis pins the themes whose seeds the shared block cannot serve. */
   [data-rail='washed'] {
-    --d-scope-bg: color-mix(
+    --ds-scope-bg: color-mix(
       in srgb,
-      var(--d-accent) var(--d-rail-wash-strength),
-      var(--d-bg-panel)
+      var(--ds-accent) var(--ds-rail-wash-strength),
+      var(--ds-bg-panel)
     );
   }
 
   /* Graphite's muted accent needs a stronger wash to read at all — see the
      axis comment. Weight only; the relationship above re-resolves. */
   [data-theme='graphite'][data-rail='washed'] {
-    --d-rail-wash-strength: 14%;
+    --ds-rail-wash-strength: 14%;
   }
 
   .dark[data-theme='graphite'][data-rail='washed'] {
-    --d-rail-wash-strength: 18%;
+    --ds-rail-wash-strength: 18%;
   }
 
   /* The machined family needs NO washed pin. The evaluation branch
@@ -2473,34 +2472,34 @@
      derivation's tolerance. */
 
   [data-rail='chassis'] {
-    --d-scope-bg: color-mix(in srgb, var(--d-accent) 12%, var(--d-text-primary));
-    --d-scope-ink: color-mix(in srgb, var(--d-accent) 8%, #ffffff);
+    --ds-scope-bg: color-mix(in srgb, var(--ds-accent) 12%, var(--ds-text-primary));
+    --ds-scope-ink: color-mix(in srgb, var(--ds-accent) 8%, #ffffff);
     /* The quieter tiers step back toward the rail, so the ladder keeps its
        shape whatever the theme's accent is. */
-    --d-scope-ink-secondary: color-mix(in srgb, var(--d-scope-bg) 18%, var(--d-scope-ink));
-    --d-scope-ink-muted: color-mix(in srgb, var(--d-scope-bg) 34%, var(--d-scope-ink));
-    --d-scope-ink-label: color-mix(in srgb, var(--d-scope-bg) 38%, var(--d-scope-ink));
-    --d-scope-ink-dim: color-mix(in srgb, var(--d-scope-bg) 44%, var(--d-scope-ink));
+    --ds-scope-ink-secondary: color-mix(in srgb, var(--ds-scope-bg) 18%, var(--ds-scope-ink));
+    --ds-scope-ink-muted: color-mix(in srgb, var(--ds-scope-bg) 34%, var(--ds-scope-ink));
+    --ds-scope-ink-label: color-mix(in srgb, var(--ds-scope-bg) 38%, var(--ds-scope-ink));
+    --ds-scope-ink-dim: color-mix(in srgb, var(--ds-scope-bg) 44%, var(--ds-scope-ink));
     /* Lifted off the rail, not borrowed from the theme: the theme's border
        is a light-ground hairline and would vanish on the chassis. Stated
        once — they re-resolve against the dark rail below. */
-    --d-scope-border: color-mix(in srgb, #ffffff 12%, var(--d-scope-bg));
-    --d-scope-hover: color-mix(in srgb, #ffffff 7%, var(--d-scope-bg));
+    --ds-scope-border: color-mix(in srgb, #ffffff 12%, var(--ds-scope-bg));
+    --ds-scope-hover: color-mix(in srgb, #ffffff 7%, var(--ds-scope-bg));
   }
 
   .dark[data-rail='chassis'] {
     /* Dark chassis: the rail stays dark, cast toward the accent — distinct
        from both the panel beside it and the stage behind it. */
-    --d-scope-bg: color-mix(in srgb, var(--d-accent) 10%, var(--d-bg-panel));
+    --ds-scope-bg: color-mix(in srgb, var(--ds-accent) 10%, var(--ds-bg-panel));
     /* The theme's own dark ink already reads on a dark rail; restated as
        relationships so the light block's white-mixed ladder cannot leak in
        (a theme-light block outranks bare `.dark` — the layer's ordering
        rule). */
-    --d-scope-ink: var(--d-text-primary);
-    --d-scope-ink-secondary: var(--d-text-secondary);
-    --d-scope-ink-muted: var(--d-text-muted);
-    --d-scope-ink-label: var(--d-text-label);
-    --d-scope-ink-dim: var(--d-text-dim);
+    --ds-scope-ink: var(--ds-text-primary);
+    --ds-scope-ink-secondary: var(--ds-text-secondary);
+    --ds-scope-ink-muted: var(--ds-text-muted);
+    --ds-scope-ink-label: var(--ds-text-label);
+    --ds-scope-ink-dim: var(--ds-text-dim);
   }
 
   /* ── The machined family pins chassis OUTRIGHT — evaluated values, not
@@ -2543,73 +2542,73 @@
        instrument     13.18    8.44       4.78      3.81   #262218
        carbide        14.88    8.59       4.85      3.83   #12141c */
   [data-theme='platinum-ii'][data-rail='chassis'] {
-    --d-scope-bg: #262c38; /* cool slate-navy chassis */
-    --d-scope-ink: #b9bfcc;
-    --d-scope-ink-secondary: #a8aebd;
-    --d-scope-ink-muted: #8791a3;
-    --d-scope-ink-label: #8791a3;
-    --d-scope-ink-dim: #737d92;
-    --d-scope-border: #3a4150;
-    --d-scope-hover: #323947;
+    --ds-scope-bg: #262c38; /* cool slate-navy chassis */
+    --ds-scope-ink: #b9bfcc;
+    --ds-scope-ink-secondary: #a8aebd;
+    --ds-scope-ink-muted: #8791a3;
+    --ds-scope-ink-label: #8791a3;
+    --ds-scope-ink-dim: #737d92;
+    --ds-scope-border: #3a4150;
+    --ds-scope-hover: #323947;
   }
 
   .dark[data-theme='platinum-ii'][data-rail='chassis'] {
-    --d-scope-bg: #20242f; /* blue-cast, vs panel #1c1d23 / stage #0e0f12 */
-    --d-scope-ink: var(--d-text-primary);
-    --d-scope-ink-secondary: var(--d-text-secondary);
-    --d-scope-ink-muted: var(--d-text-muted);
-    --d-scope-ink-label: var(--d-text-label);
-    --d-scope-ink-dim: var(--d-text-dim);
-    --d-scope-border: var(--d-border);
-    --d-scope-hover: var(--d-bg-hover);
+    --ds-scope-bg: #20242f; /* blue-cast, vs panel #1c1d23 / stage #0e0f12 */
+    --ds-scope-ink: var(--ds-text-primary);
+    --ds-scope-ink-secondary: var(--ds-text-secondary);
+    --ds-scope-ink-muted: var(--ds-text-muted);
+    --ds-scope-ink-label: var(--ds-text-label);
+    --ds-scope-ink-dim: var(--ds-text-dim);
+    --ds-scope-border: var(--ds-border);
+    --ds-scope-hover: var(--ds-bg-hover);
   }
 
   [data-theme='instrument'][data-rail='chassis'] {
-    --d-scope-bg: #2f2c23; /* deep umber-olive chassis */
-    --d-scope-ink: #cfc9b8;
-    --d-scope-ink-secondary: #b5af9d;
-    --d-scope-ink-muted: #948e7c;
-    --d-scope-ink-label: #948e7c;
-    --d-scope-ink-dim: #7f7968;
-    --d-scope-border: #454033;
-    --d-scope-hover: #3a362a;
+    --ds-scope-bg: #2f2c23; /* deep umber-olive chassis */
+    --ds-scope-ink: #cfc9b8;
+    --ds-scope-ink-secondary: #b5af9d;
+    --ds-scope-ink-muted: #948e7c;
+    --ds-scope-ink-label: #948e7c;
+    --ds-scope-ink-dim: #7f7968;
+    --ds-scope-border: #454033;
+    --ds-scope-hover: #3a362a;
   }
 
   .dark[data-theme='instrument'][data-rail='chassis'] {
-    --d-scope-bg: #262218; /* umber-cast, vs panel #21201b / stage #14120e */
-    --d-scope-ink: var(--d-text-primary);
-    --d-scope-ink-secondary: var(--d-text-secondary);
-    --d-scope-ink-muted: var(--d-text-muted);
-    --d-scope-ink-label: var(--d-text-label);
-    --d-scope-ink-dim: var(--d-text-dim);
-    --d-scope-border: var(--d-border);
-    --d-scope-hover: var(--d-bg-hover);
+    --ds-scope-bg: #262218; /* umber-cast, vs panel #21201b / stage #14120e */
+    --ds-scope-ink: var(--ds-text-primary);
+    --ds-scope-ink-secondary: var(--ds-text-secondary);
+    --ds-scope-ink-muted: var(--ds-text-muted);
+    --ds-scope-ink-label: var(--ds-text-label);
+    --ds-scope-ink-dim: var(--ds-text-dim);
+    --ds-scope-border: var(--ds-border);
+    --ds-scope-hover: var(--ds-bg-hover);
   }
 
   [data-theme='carbide'][data-rail='chassis'] {
-    --d-scope-bg: #14161c; /* near-black chassis, the thesis hue */
-    --d-scope-ink: #aeb4c2;
-    --d-scope-ink-secondary: #9aa1b1;
-    --d-scope-ink-muted: #7d8494;
-    --d-scope-ink-label: #7d8494;
-    --d-scope-ink-dim: #666d7d;
-    --d-scope-border: #2a2e3a;
-    --d-scope-hover: #232732;
+    --ds-scope-bg: #14161c; /* near-black chassis, the thesis hue */
+    --ds-scope-ink: #aeb4c2;
+    --ds-scope-ink-secondary: #9aa1b1;
+    --ds-scope-ink-muted: #7d8494;
+    --ds-scope-ink-label: #7d8494;
+    --ds-scope-ink-dim: #666d7d;
+    --ds-scope-border: #2a2e3a;
+    --ds-scope-hover: #232732;
   }
 
   .dark[data-theme='carbide'][data-rail='chassis'] {
-    --d-scope-bg: #12141c; /* blue-cast, vs panel #17181e / stage #0a0b0e */
-    --d-scope-ink: var(--d-text-primary);
-    --d-scope-ink-secondary: var(--d-text-secondary);
-    --d-scope-ink-muted: var(--d-text-muted);
-    --d-scope-ink-label: var(--d-text-label);
-    --d-scope-ink-dim: var(--d-text-dim);
-    --d-scope-border: var(--d-border);
-    --d-scope-hover: var(--d-bg-hover);
+    --ds-scope-bg: #12141c; /* blue-cast, vs panel #17181e / stage #0a0b0e */
+    --ds-scope-ink: var(--ds-text-primary);
+    --ds-scope-ink-secondary: var(--ds-text-secondary);
+    --ds-scope-ink-muted: var(--ds-text-muted);
+    --ds-scope-ink-label: var(--ds-text-label);
+    --ds-scope-ink-dim: var(--ds-text-dim);
+    --ds-scope-border: var(--ds-border);
+    --ds-scope-hover: var(--ds-bg-hover);
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
-     DATA-VIZ PROJECTION — `--d-viz-*`
+     DATA-VIZ PROJECTION — `--ds-viz-*`
      ═══════════════════════════════════════════════════════════════════════
      Charts are not chrome. A bar, a node or a heatmap cell carries DATA, so
      it needs steps that stay apart from each other, not steps that match the
@@ -2636,16 +2635,16 @@
 
      ── TIER 1: ONE SEED, AND IT IS NOT THE THEME'S ────────────────────────
      CSS cannot take a hex apart into hue, saturation and lightness, so "the
-     accent, rotated" is not expressible as a derivation from `--d-accent`.
-     The projection therefore takes ONE new Tier-1 seed: `--d-viz-hue`, a
+     accent, rotated" is not expressible as a derivation from `--ds-accent`.
+     The projection therefore takes ONE new Tier-1 seed: `--ds-viz-hue`, a
      unitless oklch hue angle.
 
      It is OUTSIDE the per-theme colour-seed contract, exactly like the vault
-     group above and for the same reason: `--d-vault-hue` is Tier 1 but it
+     group above and for the same reason: `--ds-vault-hue` is Tier 1 but it
      carries per-VAULT identity, not theme identity, so a preset that has no
-     opinion simply inherits it. `--d-viz-hue` carries DATA-VIZ identity. A
+     opinion simply inherits it. `--ds-viz-hue` carries DATA-VIZ identity. A
      theme is not obliged to state it, and every built-in theme but Instrument leaves it alone. Flat-lo
-     moving `--d-hue-chroma` is the precedent for the one that does.
+     moving `--ds-hue-chroma` is the precedent for the one that does.
 
      Its default is the default accent's own hue (#1d59d8 is oklch hue 262.6,
      rounded to 263), so an un-themed chart reads as belonging to the
@@ -2657,10 +2656,10 @@
      preset states its own. A Settings theme card rendered inside an
      Instrument window shows the Instrument ladder. That is the same trade
      the vault seeds already make, and the fix is the same — state the anchor
-     on the element, as per-vault code restates `--d-vault-hue`.
+     on the element, as per-vault code restates `--ds-vault-hue`.
 
      ── CHROMA AND LIGHTNESS ARE NOT THE THEME'S ───────────────────────────
-     Chroma and lightness come from THIS block, never from `--d-accent`.
+     Chroma and lightness come from THIS block, never from `--ds-accent`.
      Mono's accent is near-black in light and near-white in dark, and
      Graphite's is a desaturated slate. Anchoring chroma on the accent would
      collapse both to eight greys and the chart would stop being readable
@@ -2676,11 +2675,11 @@
      not chase the chrome, and a series colour that shifts when the user
      changes theme costs the reader the one thing a categorical palette is
      for. What the projection buys is the OVERRIDE: a theme with a real
-     opinion about its charts states `--d-viz-hue` and the whole ladder
+     opinion about its charts states `--ds-viz-hue` and the whole ladder
      rotates with it, in both modes, from one number.
 
      The RAMP is the part that does track the theme, in every built-in theme: it mixes
-     the first step into each theme's own `--d-bg-surface`, so its low end
+     the first step into each theme's own `--ds-bg-surface`, so its low end
      sits on the ground it is drawn on.
 
      ── THE LADDER ─────────────────────────────────────────────────────────
@@ -2690,7 +2689,7 @@
      by one step.
 
      One lightness per mode: 0.585 light, 0.755 dark. Every step therefore
-     clears 3:1 against every theme's `--d-bg-surface` in its own mode
+     clears 3:1 against every theme's `--ds-bg-surface` in its own mode
      (measured worst case 3.23:1, Graphite light; the rest run to 10.2:1),
      which is the contrast a chart MARK needs — marks are large shapes, not
      text, so 3:1 is the bar rather than 4.5:1.
@@ -2710,8 +2709,8 @@
      browser reduces chroma and holds lightness and hue, so an over-ceiling
      ladder stays even and stays in order, but two steps that clip to the
      same ceiling stop being distinguishable from each other. A theme with a
-     distant anchor should therefore override `--d-viz-c-1` … `--d-viz-c-8`
-     alongside `--d-viz-hue`. That is a supported hook, not a workaround: the
+     distant anchor should therefore override `--ds-viz-c-1` … `--ds-viz-c-8`
+     alongside `--ds-viz-hue`. That is a supported hook, not a workaround: the
      chroma tokens are ordinary custom properties on the same selector list,
      and a theme block that states its own eight replaces the table for that
      theme in that mode.
@@ -2736,7 +2735,7 @@
      ladder rotates with it. The only anchor override any built-in theme
      needs; the rest inherit `:root`'s. */
   [data-theme='instrument'] {
-    --d-viz-hue: 182;
+    --ds-viz-hue: 182;
   }
 
   /* TIER 2 · DERIVED. Same selector list, and for the same reason, as the
@@ -2748,66 +2747,66 @@
   [data-theme] {
     /* Ladder shape. Lightness is one number for all eight steps; chroma is
        the per-step sRGB ceiling described above. Restated in `.dark`. */
-    --d-viz-l: 0.585;
-    --d-viz-c-1: 0.104;
-    --d-viz-c-2: 0.12;
-    --d-viz-c-3: 0.112;
-    --d-viz-c-4: 0.15;
-    --d-viz-c-5: 0.15;
-    --d-viz-c-6: 0.112;
-    --d-viz-c-7: 0.15;
-    --d-viz-c-8: 0.105;
+    --ds-viz-l: 0.585;
+    --ds-viz-c-1: 0.104;
+    --ds-viz-c-2: 0.12;
+    --ds-viz-c-3: 0.112;
+    --ds-viz-c-4: 0.15;
+    --ds-viz-c-5: 0.15;
+    --ds-viz-c-6: 0.112;
+    --ds-viz-c-7: 0.15;
+    --ds-viz-c-8: 0.105;
 
     /* The far end of the ground scale, which the ramp's deepest stop leans
        into: away from the surface in each mode. Restated in `.dark`. */
-    --d-viz-ramp-tip: #000000;
+    --ds-viz-ramp-tip: #000000;
 
     /* Alternating split-area bands, as weights over the ink. Restated in
        `.dark`, where a dark ground needs slightly more to read. */
-    --d-viz-band-weight-a: 2%;
-    --d-viz-band-weight-b: 5%;
+    --ds-viz-band-weight-a: 2%;
+    --ds-viz-band-weight-b: 5%;
 
     /* The eight categorical steps. */
-    --d-viz-cat-1: oklch(var(--d-viz-l) var(--d-viz-c-1) calc(var(--d-viz-hue) + 0));
-    --d-viz-cat-2: oklch(var(--d-viz-l) var(--d-viz-c-2) calc(var(--d-viz-hue) + 180));
-    --d-viz-cat-3: oklch(var(--d-viz-l) var(--d-viz-c-3) calc(var(--d-viz-hue) + 45));
-    --d-viz-cat-4: oklch(var(--d-viz-l) var(--d-viz-c-4) calc(var(--d-viz-hue) + 225));
-    --d-viz-cat-5: oklch(var(--d-viz-l) var(--d-viz-c-5) calc(var(--d-viz-hue) + 90));
-    --d-viz-cat-6: oklch(var(--d-viz-l) var(--d-viz-c-6) calc(var(--d-viz-hue) + 270));
-    --d-viz-cat-7: oklch(var(--d-viz-l) var(--d-viz-c-7) calc(var(--d-viz-hue) + 135));
-    --d-viz-cat-8: oklch(var(--d-viz-l) var(--d-viz-c-8) calc(var(--d-viz-hue) + 315));
+    --ds-viz-cat-1: oklch(var(--ds-viz-l) var(--ds-viz-c-1) calc(var(--ds-viz-hue) + 0));
+    --ds-viz-cat-2: oklch(var(--ds-viz-l) var(--ds-viz-c-2) calc(var(--ds-viz-hue) + 180));
+    --ds-viz-cat-3: oklch(var(--ds-viz-l) var(--ds-viz-c-3) calc(var(--ds-viz-hue) + 45));
+    --ds-viz-cat-4: oklch(var(--ds-viz-l) var(--ds-viz-c-4) calc(var(--ds-viz-hue) + 225));
+    --ds-viz-cat-5: oklch(var(--ds-viz-l) var(--ds-viz-c-5) calc(var(--ds-viz-hue) + 90));
+    --ds-viz-cat-6: oklch(var(--ds-viz-l) var(--ds-viz-c-6) calc(var(--ds-viz-hue) + 270));
+    --ds-viz-cat-7: oklch(var(--ds-viz-l) var(--ds-viz-c-7) calc(var(--ds-viz-hue) + 135));
+    --ds-viz-cat-8: oklch(var(--ds-viz-l) var(--ds-viz-c-8) calc(var(--ds-viz-hue) + 315));
 
     /* The categorical steps as text, mixed toward primary ink to clear 4.5:1
        on the grounds they are set on, keeping the hue. */
-    --d-viz-cat-1-ink: color-mix(in oklab, var(--d-viz-cat-1) 86%, var(--d-text-primary));
-    --d-viz-cat-2-ink: color-mix(in oklab, var(--d-viz-cat-2) 86%, var(--d-text-primary));
-    --d-viz-cat-3-ink: color-mix(in oklab, var(--d-viz-cat-3) 86%, var(--d-text-primary));
-    --d-viz-cat-4-ink: color-mix(in oklab, var(--d-viz-cat-4) 86%, var(--d-text-primary));
-    --d-viz-cat-5-ink: color-mix(in oklab, var(--d-viz-cat-5) 86%, var(--d-text-primary));
-    --d-viz-cat-6-ink: color-mix(in oklab, var(--d-viz-cat-6) 86%, var(--d-text-primary));
-    --d-viz-cat-7-ink: color-mix(in oklab, var(--d-viz-cat-7) 86%, var(--d-text-primary));
-    --d-viz-cat-8-ink: color-mix(in oklab, var(--d-viz-cat-8) 86%, var(--d-text-primary));
+    --ds-viz-cat-1-ink: color-mix(in oklab, var(--ds-viz-cat-1) 86%, var(--ds-text-primary));
+    --ds-viz-cat-2-ink: color-mix(in oklab, var(--ds-viz-cat-2) 86%, var(--ds-text-primary));
+    --ds-viz-cat-3-ink: color-mix(in oklab, var(--ds-viz-cat-3) 86%, var(--ds-text-primary));
+    --ds-viz-cat-4-ink: color-mix(in oklab, var(--ds-viz-cat-4) 86%, var(--ds-text-primary));
+    --ds-viz-cat-5-ink: color-mix(in oklab, var(--ds-viz-cat-5) 86%, var(--ds-text-primary));
+    --ds-viz-cat-6-ink: color-mix(in oklab, var(--ds-viz-cat-6) 86%, var(--ds-text-primary));
+    --ds-viz-cat-7-ink: color-mix(in oklab, var(--ds-viz-cat-7) 86%, var(--ds-text-primary));
+    --ds-viz-cat-8-ink: color-mix(in oklab, var(--ds-viz-cat-8) 86%, var(--ds-text-primary));
 
     /* Sequential ramp, low → high. Mixed in oklab so the interpolation is
        perceptually even and the hue holds across the whole run. */
-    --d-viz-ramp-1: color-mix(in oklab, var(--d-viz-cat-1) 14%, var(--d-bg-surface));
-    --d-viz-ramp-2: color-mix(in oklab, var(--d-viz-cat-1) 38%, var(--d-bg-surface));
-    --d-viz-ramp-3: color-mix(in oklab, var(--d-viz-cat-1) 66%, var(--d-bg-surface));
-    --d-viz-ramp-4: var(--d-viz-cat-1);
-    --d-viz-ramp-5: color-mix(in oklab, var(--d-viz-cat-1) 72%, var(--d-viz-ramp-tip));
+    --ds-viz-ramp-1: color-mix(in oklab, var(--ds-viz-cat-1) 14%, var(--ds-bg-surface));
+    --ds-viz-ramp-2: color-mix(in oklab, var(--ds-viz-cat-1) 38%, var(--ds-bg-surface));
+    --ds-viz-ramp-3: color-mix(in oklab, var(--ds-viz-cat-1) 66%, var(--ds-bg-surface));
+    --ds-viz-ramp-4: var(--ds-viz-cat-1);
+    --ds-viz-ramp-5: color-mix(in oklab, var(--ds-viz-cat-1) 72%, var(--ds-viz-ramp-tip));
 
     /* ── Chrome. Every one of these is an existing seed, re-labelled for the
        chart surfaces that cannot consume a Tailwind class. */
-    /* The plotting ground is `--d-bg-base`, the window/page ground, not
-       `--d-bg-surface`. A chart canvas is full-bleed — it fills a region, it
-       is not a card sitting on one — and `--d-bg-base` is also a contract
+    /* The plotting ground is `--ds-bg-base`, the window/page ground, not
+       `--ds-bg-surface`. A chart canvas is full-bleed — it fills a region, it
+       is not a card sitting on one — and `--ds-bg-base` is also a contract
        token, so a 25-token host has it. */
-    --d-viz-surface: var(--d-bg-base);
-    --d-viz-ink: var(--d-text-primary); /* labels ON the canvas  */
-    --d-viz-axis: var(--d-text-muted); /* axis lines and ticks  */
-    --d-viz-grid: var(--d-border-subtle); /* gridlines             */
+    --ds-viz-surface: var(--ds-bg-base);
+    --ds-viz-ink: var(--ds-text-primary); /* labels ON the canvas  */
+    --ds-viz-axis: var(--ds-text-muted); /* axis lines and ticks  */
+    --ds-viz-grid: var(--ds-border-subtle); /* gridlines             */
     /* The overflow category is a MARK, not ink, so it cannot be
-       `--d-text-muted` on its own. Ink gets LIGHTER in dark mode, and a mark
+       `--ds-text-muted` on its own. Ink gets LIGHTER in dark mode, and a mark
        that gets lighter on a dark ground stops being recessive and becomes
        the loudest thing on the canvas. Mixing the muted ink back toward the
        ground it is drawn on removes the polarity flip by construction: the
@@ -2815,20 +2814,20 @@
        60% lands it at 2.1:1 against the default light ground and 2.7:1
        against the dark one — under the 3:1 the named steps hold, which is
        the point. "Other" should read as present and unimportant. */
-    --d-viz-neutral: color-mix(in srgb, var(--d-text-muted) 60%, var(--d-viz-surface));
-    --d-viz-link: color-mix(in srgb, var(--d-text-muted) 70%, transparent);
-    --d-viz-tooltip-bg: var(--d-bg-elevated);
-    --d-viz-tooltip-fg: var(--d-text-primary);
-    --d-viz-tooltip-border: var(--d-border);
-    --d-viz-band-a: color-mix(
+    --ds-viz-neutral: color-mix(in srgb, var(--ds-text-muted) 60%, var(--ds-viz-surface));
+    --ds-viz-link: color-mix(in srgb, var(--ds-text-muted) 70%, transparent);
+    --ds-viz-tooltip-bg: var(--ds-bg-elevated);
+    --ds-viz-tooltip-fg: var(--ds-text-primary);
+    --ds-viz-tooltip-border: var(--ds-border);
+    --ds-viz-band-a: color-mix(
       in srgb,
-      var(--d-text-primary) var(--d-viz-band-weight-a),
-      var(--d-viz-surface)
+      var(--ds-text-primary) var(--ds-viz-band-weight-a),
+      var(--ds-viz-surface)
     );
-    --d-viz-band-b: color-mix(
+    --ds-viz-band-b: color-mix(
       in srgb,
-      var(--d-text-primary) var(--d-viz-band-weight-b),
-      var(--d-viz-surface)
+      var(--ds-text-primary) var(--ds-viz-band-weight-b),
+      var(--ds-viz-surface)
     );
   }
 
@@ -2837,20 +2836,20 @@
      ramp's deep end leans, and the band weights. Never a colour, and never
      the hue: the anchor is mode-invariant. */
   .dark {
-    --d-viz-l: 0.755;
-    --d-viz-c-1: 0.125;
-    --d-viz-c-2: 0.155;
-    --d-viz-c-3: 0.145;
-    --d-viz-c-4: 0.155;
-    --d-viz-c-5: 0.125;
-    --d-viz-c-6: 0.144;
-    --d-viz-c-7: 0.151;
-    --d-viz-c-8: 0.135;
+    --ds-viz-l: 0.755;
+    --ds-viz-c-1: 0.125;
+    --ds-viz-c-2: 0.155;
+    --ds-viz-c-3: 0.145;
+    --ds-viz-c-4: 0.155;
+    --ds-viz-c-5: 0.125;
+    --ds-viz-c-6: 0.144;
+    --ds-viz-c-7: 0.151;
+    --ds-viz-c-8: 0.135;
 
-    --d-viz-ramp-tip: #ffffff;
+    --ds-viz-ramp-tip: #ffffff;
 
-    --d-viz-band-weight-a: 3%;
-    --d-viz-band-weight-b: 7%;
+    --ds-viz-band-weight-a: 3%;
+    --ds-viz-band-weight-b: 7%;
   }
 }
 
@@ -2862,7 +2861,7 @@
  * arbitrary values (design-system.md §15a). A caption is a type STEP — a size
  * and its leading together — and no single utility binds both to one token.
  * The micro step below it is the same argument at the next size down.
- * `text-(length:--d-density-caption)` would move the size and leave the
+ * `text-(length:--ds-density-caption)` would move the size and leave the
  * leading to whatever the element inherits, which is a rendering change at the
  * default and a different one at every density.
  *
@@ -2875,25 +2874,25 @@
  * only because it is later in the same layer — a component writes one or the
  * other, never both.
  *
- * `.d-text-micro` takes the same leading rule.
+ * `.ds-text-micro` takes the same leading rule.
  */
 @layer utilities {
-  .d-text-caption {
-    font-size: var(--d-density-caption);
-    line-height: calc(var(--d-density-caption) + 4px);
+  .ds-text-caption {
+    font-size: var(--ds-density-caption);
+    line-height: calc(var(--ds-density-caption) + 4px);
   }
 
-  .d-text-micro {
-    font-size: var(--d-density-micro);
-    line-height: calc(var(--d-density-micro) + 4px);
+  .ds-text-micro {
+    font-size: var(--ds-density-micro);
+    line-height: calc(var(--ds-density-micro) + 4px);
   }
 }
 
 /*
  * ─────────────────────────────────────────────────────────────────────────
- * NUXT UI BRIDGE — direction of derivation: `--ui-* ← --d-*`
+ * NUXT UI BRIDGE — direction of derivation: `--ui-* ← --ds-*`
  * ─────────────────────────────────────────────────────────────────────────
- * One appearance system, one source of truth. `--d-*` above is that source;
+ * One appearance system, one source of truth. `--ds-*` above is that source;
  * everything here just re-expresses it in Nuxt UI's vocabulary so raw `U*`
  * components (UButton, UInput, UCard, UBadge, UModal, …) render the ACTIVE
  * theme without any component ever naming a `--ui-*` variable. Switching
@@ -2901,21 +2900,21 @@
  * Platinum-coloured `U*` controls.
  *
  * WHY the bridge points this way. `D*` components are thin wrappers over
- * `U*` (DButton → UButton with color/variant from utils/dSemantics.ts), so
- * `--d-*` and `--ui-*` paint the SAME pixels. If both are live and
+ * `U*` (DsButton → UButton with color/variant from utils/dsSemantics.ts), so
+ * `--ds-*` and `--ui-*` paint the SAME pixels. If both are live and
  * independent, every `U*` next to a `D*` shows a seam — Nuxt UI's stock
  * neutral ramp is `slate`, which is visibly blue-tinted against Platinum's
- * true grays, worst on dark surfaces. Deriving `--ui-*` from `--d-*` (never
- * the reverse) collapses the two palettes into one and keeps `--d-*` the
+ * true grays, worst on dark surfaces. Deriving `--ui-*` from `--ds-*` (never
+ * the reverse) collapses the two palettes into one and keeps `--ds-*` the
  * only thing a host DS layer has to supply.
  *
  * WHY the same declarations appear for `:root`, `.dark` AND `[data-theme]`.
  * Custom-property substitution is resolved at computed-value time on the
  * element carrying the declaration, then inherited as a resolved value.
  * Declaring the bridge only on `:root` would freeze `--ui-bg` to the light
- * `--d-bg-base` and a `.dark` on a SUBTREE (Nuxt UI's dark variant is
+ * `--ds-bg-base` and a `.dark` on a SUBTREE (Nuxt UI's dark variant is
  * `&:where(.dark, .dark *)`) would never re-resolve it. Listing `.dark`
- * re-runs the substitution on the `.dark` element, where the `--d-*` blocks
+ * re-runs the substitution on the `.dark` element, where the `--ds-*` blocks
  * above have already switched to the dark stops — so both modes stay correct
  * with one set of declarations and no restated literals. `[data-theme]` is
  * the same argument for the theme axis: since the token blocks above are
@@ -2924,26 +2923,23 @@
  * are (0,1,0), so at the root this list resolves exactly as `:root` alone
  * did — verified by measuring the full axis product before and after.
  *
- * WHY these declarations are OUTSIDE `@layer determined-ui-tokens`. main.css
+ * WHY these declarations are OUTSIDE `@layer osdlc-ui-tokens`. main.css
  * loads Tailwind and `@nuxt/ui` inside cascade layers (`@layer theme` holds
  * Nuxt UI's stock `--ui-*` values, and @nuxt/ui's runtime colors plugin
  * injects the `--ui-color-*` ramps into `@layer theme` too). Unlayered
  * declarations beat every layered one regardless of specificity, so no
  * `!important` and no specificity games are needed. This block is also not
  * an appearance value a consumer should shadow — it is the translation of
- * one vocabulary into another. A consumer that overrides a `--d-*` token
+ * one vocabulary into another. A consumer that overrides a `--ds-*` token
  * (from outside the token layer, per the seam documented above) still sees
- * it propagate here through `var()`. explorations.css is imported after this
- * file and overrides `--d-*` seeds inside its `[data-exploration=…]` scopes
- * (stamped on <html>, so this bridge re-derives from them), plus two direct
- * `--ui-text-*` values the seed set cannot express; inert in apps.
+ * it propagate here through `var()`.
  *
  * The mapping rests on the 25 contract tokens wherever it can, so any host
  * DS layer that satisfies the APP-FRAME TOKEN CONTRACT also gets a themed
  * Nuxt UI for free. Where an APPEARANCE-VOCABULARY token gives a better fit
- * it is used with a contract-token fallback: `var(--d-extended, var(--d-25))`.
+ * it is used with a contract-token fallback: `var(--ds-extended, var(--ds-25))`.
  *
- * Deliberately NOT bridged (no honest `--d-*` counterpart — left on Nuxt
+ * Deliberately NOT bridged (no honest `--ds-*` counterpart — left on Nuxt
  * UI's defaults rather than given an invented mapping):
  *   --ui-secondary / --ui-color-secondary-*  Platinum has one accent, not two.
  *   --ui-color-{neutral,success,warning,error,info}-*  numeric ramps; nothing
@@ -2956,7 +2952,7 @@
 [data-theme] {
   /* ── Surfaces ── Nuxt UI's ladder is page → muted → elevated → accented,
      each a step further from the ground; `--ui-bg` IS the page, which is
-     why it takes `--d-bg-base`. On dark the two ladders agree exactly, each
+     why it takes `--ds-bg-base`. On dark the two ladders agree exactly, each
      step lighter than the last. On light Platinum is mac-like
      — gray window ground, white raised surfaces — so `elevated` steps UP
      to white instead of down. That is deliberate and it is what makes a
@@ -2975,78 +2971,78 @@
      component (`ui.input`, `ui.modal`, …) rather than touching this
      bridge. `contextMenu` and `navigationMenu`'s own floating panels are
      Nuxt UI components this repo doesn't use yet and aren't covered. */
-  --ui-bg: var(--d-bg-base);
-  --ui-bg-muted: var(--d-bg-surface);
-  --ui-bg-elevated: var(--d-bg-elevated);
-  --ui-bg-accented: var(--d-bg-hover);
+  --ui-bg: var(--ds-bg-base);
+  --ui-bg-muted: var(--ds-bg-surface);
+  --ui-bg-elevated: var(--ds-bg-elevated);
+  --ui-bg-accented: var(--ds-bg-hover);
 
   /* Inverted pair — solid neutral buttons, tooltips, `bg-inverted`. Reads
-     `--d-bg-inverted` / `--d-text-inverted` (the Tier-2 inverted-surface
-     pair above), so this bridge and every `--d-*` consumer share one
+     `--ds-bg-inverted` / `--ds-text-inverted` (the Tier-2 inverted-surface
+     pair above), so this bridge and every `--ds-*` consumer share one
      inversion instead of two independently-hand-rolled ones. `text-inverted`
      is ALSO the label on every solid-filled button, so it takes the extreme
-     end of the ground scale (`--d-bg-elevated`, white on light / #24252d on
-     dark under the default) rather than `--d-bg-base` — that is worth ~0.6 of a contrast ratio
+     end of the ground scale (`--ds-bg-elevated`, white on light / #24252d on
+     dark under the default) rather than `--ds-bg-base` — that is worth ~0.6 of a contrast ratio
      on the accent fill and carries the light case over 4.5:1. It is the same
-     stop `--d-accent-fg` uses, for the same reason. */
-  --ui-bg-inverted: var(--d-bg-inverted);
-  --ui-border-inverted: var(--d-bg-inverted);
-  --ui-text-inverted: var(--d-text-inverted);
+     stop `--ds-accent-fg` uses, for the same reason. */
+  --ui-bg-inverted: var(--ds-bg-inverted);
+  --ui-border-inverted: var(--ds-bg-inverted);
+  --ui-text-inverted: var(--ds-text-inverted);
 
   /* ── Text ── Nuxt UI has five tiers, the contract has three; the two
      extra tiers borrow from the appearance vocabulary and fall back to the
      contract when a host ships only the 25. `text` and `highlighted`
-     collapse onto `--d-text-primary`: Platinum has nothing stronger, and
+     collapse onto `--ds-text-primary`: Platinum has nothing stronger, and
      matching it exactly is what removes the D/U body-text seam. */
-  --ui-text-dimmed: var(--d-text-dim, var(--d-text-muted));
-  --ui-text-muted: var(--d-text-muted);
-  --ui-text-toned: var(--d-text-secondary);
-  --ui-text: var(--d-text-primary);
-  --ui-text-highlighted: var(--d-text-primary);
+  --ui-text-dimmed: var(--ds-text-dim, var(--ds-text-muted));
+  --ui-text-muted: var(--ds-text-muted);
+  --ui-text-toned: var(--ds-text-secondary);
+  --ui-text: var(--ds-text-primary);
+  --ui-text-highlighted: var(--ds-text-primary);
 
   /* ── Borders ── `accented` is what Nuxt UI rings inputs and selects
      with, so it takes the control-outline stop rather than the structural
-     one (`--d-border-strong` is near-black on dark by design and would
+     one (`--ds-border-strong` is near-black on dark by design and would
      read as a heavy slab around a text field). */
-  --ui-border: var(--d-border);
-  --ui-border-muted: var(--d-border-subtle);
-  --ui-border-accented: var(--d-border-control, var(--d-border));
+  --ui-border: var(--ds-border);
+  --ui-border-muted: var(--ds-border-subtle);
+  --ui-border-accented: var(--ds-border-control, var(--ds-border));
 
   /* ── Accent + status ── Status reads the text-safe inks: Nuxt UI paints
      `text-success` and `bg-success/10` from these, and a solid `bg-success`
      keeps its `text-inverted` label above 4.5:1 (the inks only darken in
-     light and lighten in dark). Dots and charts read `--d-status-*`. */
-  --ui-primary: var(--d-accent);
-  --ui-success: var(--d-status-success-ink);
-  --ui-warning: var(--d-status-warning-ink);
-  --ui-error: var(--d-status-error-ink);
-  --ui-info: var(--d-status-info-ink);
+     light and lighten in dark). Dots and charts read `--ds-status-*`. */
+  --ui-primary: var(--ds-accent);
+  --ui-success: var(--ds-status-success-ink);
+  --ui-warning: var(--ds-status-warning-ink);
+  --ui-error: var(--ds-status-error-ink);
+  --ui-info: var(--ds-status-info-ink);
 
-  /* ── Primary ramp ── DERIVED from `--d-accent`, not hand-picked. The
+  /* ── Primary ramp ── DERIVED from `--ds-accent`, not hand-picked. The
      numeric `primary-<shade>` utilities are used for accent washes
      (e.g. `bg-primary-50 dark:bg-primary-950` on a selected row), so
      leaving the ramp on Nuxt UI's stock hue would put a green wash under a
      blue accent. Tints mix toward white, shades toward black, at roughly
-     Tailwind's ramp spacing; `-500` IS the accent, and because `--d-accent`
+     Tailwind's ramp spacing; `-500` IS the accent, and because `--ds-accent`
      itself switches per mode AND per theme the whole ramp re-centres on
      whatever accent is live. `--ui-primary` is bound directly above and
      does not read this ramp. */
-  --ui-color-primary-50: color-mix(in oklab, #fff 94%, var(--d-accent));
-  --ui-color-primary-100: color-mix(in oklab, #fff 88%, var(--d-accent));
-  --ui-color-primary-200: color-mix(in oklab, #fff 76%, var(--d-accent));
-  --ui-color-primary-300: color-mix(in oklab, #fff 58%, var(--d-accent));
-  --ui-color-primary-400: color-mix(in oklab, #fff 30%, var(--d-accent));
-  --ui-color-primary-500: var(--d-accent);
-  --ui-color-primary-600: color-mix(in oklab, #000 12%, var(--d-accent));
-  --ui-color-primary-700: color-mix(in oklab, #000 28%, var(--d-accent));
-  --ui-color-primary-800: color-mix(in oklab, #000 44%, var(--d-accent));
-  --ui-color-primary-900: color-mix(in oklab, #000 58%, var(--d-accent));
-  --ui-color-primary-950: color-mix(in oklab, #000 78%, var(--d-accent));
+  --ui-color-primary-50: color-mix(in oklab, #fff 94%, var(--ds-accent));
+  --ui-color-primary-100: color-mix(in oklab, #fff 88%, var(--ds-accent));
+  --ui-color-primary-200: color-mix(in oklab, #fff 76%, var(--ds-accent));
+  --ui-color-primary-300: color-mix(in oklab, #fff 58%, var(--ds-accent));
+  --ui-color-primary-400: color-mix(in oklab, #fff 30%, var(--ds-accent));
+  --ui-color-primary-500: var(--ds-accent);
+  --ui-color-primary-600: color-mix(in oklab, #000 12%, var(--ds-accent));
+  --ui-color-primary-700: color-mix(in oklab, #000 28%, var(--ds-accent));
+  --ui-color-primary-800: color-mix(in oklab, #000 44%, var(--ds-accent));
+  --ui-color-primary-900: color-mix(in oklab, #000 58%, var(--ds-accent));
+  --ui-color-primary-950: color-mix(in oklab, #000 78%, var(--ds-accent));
 
   /* ── Radius ── Nuxt UI derives its whole scale off this one length
      (`rounded-md` = 1.5×, `rounded-lg` = 2×). Pointing it at the smallest
-     step makes a `U*` `rounded-md` control land exactly on `--d-radius-sm`,
+     step makes a `U*` `rounded-md` control land exactly on `--ds-radius-sm`,
      and lets the windows skin in os.css square Nuxt UI's corners along with
      everything else. */
-  --ui-radius: var(--d-radius-xs);
+  --ui-radius: var(--ds-radius-xs);
 }

@@ -1,5 +1,5 @@
 /**
- * `DImageViewer`'s zoom, as pure functions: Fit or a fixed scale, the steps
+ * `DsImageViewer`'s zoom, as pure functions: Fit or a fixed scale, the steps
  * the buttons and keys take, the scale a pinch or ⌘-wheel gives, and the
  * scroll that keeps the point under the pointer still while the scale
  * changes. Drag-to-pan is `panScroll.ts`.

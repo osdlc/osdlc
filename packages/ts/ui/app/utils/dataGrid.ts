@@ -1,26 +1,26 @@
 /**
- * The data model `DDataGrid` renders: typed columns, rows of typed cells, and
+ * The data model `DsDataGrid` renders: typed columns, rows of typed cells, and
  * the pure helpers a source adapter (CSV, markdown table, Bases view) uses to
  * build them. No DOM and no Vue.
  *
  * Layer utils are auto-imported into every consumer, so every export carries
- * a `dGrid` / `DGrid` prefix.
+ * a `dsGrid` / `DsGrid` prefix.
  */
 
-export type DGridColumnType = 'text' | 'number' | 'date' | 'checkbox' | 'list' | 'link'
+export type DsGridColumnType = 'text' | 'number' | 'date' | 'checkbox' | 'list' | 'link'
 
-export interface DGridLink {
+export interface DsGridLink {
   label: string
   /** Where the link points: a vault path, a URL. The grid emits it; the host navigates. */
   target?: string
 }
 
-export type DGridValue = string | number | boolean | string[] | DGridLink | null
+export type DsGridValue = string | number | boolean | string[] | DsGridLink | null
 
-export interface DGridColumn {
+export interface DsGridColumn {
   id: string
   label: string
-  type: DGridColumnType
+  type: DsGridColumnType
   /** Starting width in px. The grid's `widths` model wins once the user resizes. */
   width?: number
   align?: 'start' | 'end' | 'center'
@@ -29,9 +29,9 @@ export interface DGridColumn {
   editable?: boolean
 }
 
-export interface DGridRow {
+export interface DsGridRow {
   key: string
-  cells: Record<string, DGridValue>
+  cells: Record<string, DsGridValue>
   /** Rows sharing a `group` render under one group header, in first-seen order. */
   group?: string
   /** A problem with the whole row, e.g. a ragged CSV record. */
@@ -40,13 +40,13 @@ export interface DGridRow {
   cellIssues?: Record<string, string>
 }
 
-export interface DGridSort {
+export interface DsGridSort {
   column: string
   dir: 'asc' | 'desc'
 }
 
 /** Default starting width per type, in px. */
-export const DGRID_TYPE_WIDTH: Record<DGridColumnType, number> = {
+export const DGRID_TYPE_WIDTH: Record<DsGridColumnType, number> = {
   text: 200,
   number: 112,
   date: 120,
@@ -64,7 +64,7 @@ const collator = new Intl.Collator('en-US', { numeric: true, sensitivity: 'base'
 const numberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 })
 const plainNumber = new Intl.NumberFormat('en-US', { maximumFractionDigits: 6, useGrouping: false })
 
-export function dGridIsEmpty(value: DGridValue): boolean {
+export function dsGridIsEmpty(value: DsGridValue): boolean {
   return (
     value === null ||
     value === '' ||
@@ -79,7 +79,7 @@ export function dGridIsEmpty(value: DGridValue): boolean {
  * out, a number groups from 10,000 so years read as written. The grid sets
  * it per column so one column never mixes the two.
  */
-export function dGridText(value: DGridValue, type: DGridColumnType, grouping?: boolean): string {
+export function dsGridText(value: DsGridValue, type: DsGridColumnType, grouping?: boolean): string {
   if (value === null) return ''
   if (Array.isArray(value)) return value.join(', ')
   if (typeof value === 'object') return value.label
@@ -100,24 +100,24 @@ export function dGridText(value: DGridValue, type: DGridColumnType, grouping?: b
  * them. Collating a number against a stray string is not transitive (`10,000` collates as 10, so
  * 10000 < '50x' < 9999), and a sort with an inconsistent comparator leaves the values out of order.
  */
-export function dGridCompare(a: DGridValue, b: DGridValue, type: DGridColumnType): number {
+export function dsGridCompare(a: DsGridValue, b: DsGridValue, type: DsGridColumnType): number {
   if (typeof a === 'number' && typeof b === 'number') return a - b
   if (typeof a === 'number' || typeof b === 'number') return typeof a === 'number' ? -1 : 1
   if (typeof a === 'boolean' && typeof b === 'boolean') return Number(a) - Number(b)
   if (type === 'checkbox' && (typeof a === 'boolean' || typeof b === 'boolean'))
     return typeof a === 'boolean' ? -1 : 1
-  return collator.compare(dGridText(a, type), dGridText(b, type))
+  return collator.compare(dsGridText(a, type), dsGridText(b, type))
 }
 
 /**
  * Rows in sort order. Stable, keeps groups together in their first-seen
  * order, and puts empty cells last whichever way the sort runs.
  */
-export function dGridSortRows(
-  rows: readonly DGridRow[],
-  columns: readonly DGridColumn[],
-  sort: DGridSort | null,
-): DGridRow[] {
+export function dsGridSortRows(
+  rows: readonly DsGridRow[],
+  columns: readonly DsGridColumn[],
+  sort: DsGridSort | null,
+): DsGridRow[] {
   const column = sort ? columns.find((c) => c.id === sort.column) : undefined
   const grouped = rows.some((r) => r.group !== undefined)
   if (!column && !grouped) return [...rows]
@@ -135,11 +135,11 @@ export function dGridSortRows(
     if (column) {
       const a = x.row.cells[column.id] ?? null
       const b = y.row.cells[column.id] ?? null
-      const ea = dGridIsEmpty(a)
-      const eb = dGridIsEmpty(b)
+      const ea = dsGridIsEmpty(a)
+      const eb = dsGridIsEmpty(b)
       if (ea !== eb) return ea ? 1 : -1
       if (!ea) {
-        const c = dGridCompare(a, b, column.type)
+        const c = dsGridCompare(a, b, column.type)
         if (c !== 0) return c * sign
       }
     }
@@ -169,7 +169,7 @@ function holdsAsNumber(v: string): boolean {
 }
 
 /** Whether raw text reads as a value of the type. Empty text fits every type. */
-export function dGridFits(raw: string, type: DGridColumnType): boolean {
+export function dsGridFits(raw: string, type: DsGridColumnType): boolean {
   const v = raw.trim()
   if (v === '') return true
   switch (type) {
@@ -191,27 +191,27 @@ export function dGridFits(raw: string, type: DGridColumnType): boolean {
  * checkbox and link that at least {@link DGRID_INFER_AGREEMENT} of the
  * non-empty samples fit. The rest stay as written and show as mistyped.
  */
-export function dGridInferType(samples: readonly string[]): DGridColumnType {
+export function dsGridInferType(samples: readonly string[]): DsGridColumnType {
   const values = samples.map((s) => s.trim()).filter((s) => s !== '')
   if (values.length === 0) return 'text'
   for (const type of ['number', 'date', 'checkbox', 'link'] as const) {
-    const fit = values.filter((v) => dGridFits(v, type)).length
+    const fit = values.filter((v) => dsGridFits(v, type)).length
     if (fit / values.length >= DGRID_INFER_AGREEMENT) return type
   }
   return 'text'
 }
 
 /** Raw text to a typed value. `listSeparator` splits list cells. */
-export function dGridCoerce(
+export function dsGridCoerce(
   raw: string,
-  type: DGridColumnType,
+  type: DsGridColumnType,
   listSeparator = DGRID_LIST_SEPARATOR,
-): DGridValue {
+): DsGridValue {
   const text = raw.trim()
   if (text === '') return null
   switch (type) {
     case 'number': {
-      if (!dGridFits(text, 'number')) return raw
+      if (!dsGridFits(text, 'number')) return raw
       return Number(text.replace(/,/g, ''))
     }
     case 'checkbox':
@@ -228,7 +228,7 @@ export function dGridCoerce(
       return { label: text.replace(/^https?:\/\//, ''), target: text }
     }
     case 'date':
-      // Trimmed when it fits, as `dGridFits` judged it: a leading space would collate first.
+      // Trimmed when it fits, as `dsGridFits` judged it: a leading space would collate first.
       return ISO_DATE.test(text) ? text : raw
     default:
       return raw
@@ -236,10 +236,10 @@ export function dGridCoerce(
 }
 
 /** How a table file shows: as the grid, or as its raw text. */
-export type DGridFileView = 'table' | 'source'
+export type DsGridFileView = 'table' | 'source'
 
 /** The two views of a table file, in switch order, as every app labels them. */
-export const DGRID_FILE_VIEWS: readonly { id: DGridFileView; label: string }[] = [
+export const DGRID_FILE_VIEWS: readonly { id: DsGridFileView; label: string }[] = [
   { id: 'table', label: 'Table' },
   { id: 'source', label: 'Source' },
 ]
@@ -281,7 +281,7 @@ function checkboxPair(text: string): readonly [string, string] | undefined {
  *   raw texts of the column) use, in the case of the first of them. With no
  *   word to go by, `true` / `false`.
  */
-export function dGridCheckboxText(
+export function dsGridCheckboxText(
   raw: string,
   next: boolean,
   samples: readonly string[] = [],

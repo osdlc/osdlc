@@ -1,10 +1,10 @@
 /**
- * useAppearance — the appearance engine for @determined/ui apps
+ * useAppearance — the appearance engine for @osdlc/ui apps
  * (mock refs `m7-appearance.html`, `m8-chrome.html`).
  *
  * Twelve orthogonal axes of runtime appearance state:
  *
- *   mode       light | dark | system      — delegated to `useDTheme()`
+ *   mode       light | dark | system      — delegated to `useDsTheme()`
  *   theme      platinum | graphite | contrast | flat | mono
  *              | platinum-ii | instrument | carbide | sequoia | rsh | <registered>
  *   flatColor  hi | lo                    — sub-axis of the `flat` theme only
@@ -23,7 +23,7 @@
  * `data-contrast`, `data-path`, `data-icons`, `data-panels`, `data-pane-radius`
  * — which the preset blocks in app/assets/css/tokens.css (or, for
  * `data-pane-radius`, a host layout outside this package — see
- * {@link DPaneRadius}) key their overrides on. This is the real-code
+ * {@link DsPaneRadius}) key their overrides on. This is the real-code
  * equivalent of the mock's `applyUI()`, moved from classes on `.desktop` to
  * attributes on the document element.
  *
@@ -37,7 +37,7 @@
  * package here knows nothing about. `icons` selects an entry in the
  * icon-rendering catalogue below.
  *
- * DEFAULTS ARE EXPRESSED BY ABSENCE. Each value in {@link D_APPEARANCE_DEFAULTS}
+ * DEFAULTS ARE EXPRESSED BY ABSENCE. Each value in {@link DS_APPEARANCE_DEFAULTS}
  * REMOVES its attribute rather than setting it, exactly as the mock leaves the
  * default un-classed and exactly as tokens.css states them on the bare
  * `:root`. A `[data-density="cozy"]` block would never match anything, so
@@ -54,11 +54,11 @@
  * where `reset()` goes back to.
  *
  * MODE IS NOT A THEME. Light/dark stays owned by `@nuxtjs/color-mode` through
- * `useDTheme()`, i.e. the `.dark` CLASS on `<html>`. This composable never
+ * `useDsTheme()`, i.e. the `.dark` CLASS on `<html>`. This composable never
  * writes `data-theme="dark"`; which-theme and which-colour-mode are two
  * orthogonal axes that multiply (`.dark[data-theme="mono"]`, …).
  *
- * Components never call this — they consume `--d-*` tokens, which IS their
+ * Components never call this — they consume `--ds-*` tokens, which IS their
  * appearance support. This is for app chrome (settings panes, quick
  * controls) and for the host's root setup.
  */
@@ -72,10 +72,10 @@ import {
   type WritableComputedRef,
 } from 'vue'
 import { useState } from '#imports'
-import { useDTheme, type DThemePreference } from './useDTheme'
+import { useDsTheme, type DsThemePreference } from './useDsTheme'
 
-/** The themes this package ships. Apps register more (see {@link DAppearanceApi.registerTheme}). */
-export type DThemeBuiltIn =
+/** The themes this package ships. Apps register more (see {@link DsAppearanceApi.registerTheme}). */
+export type DsThemeBuiltIn =
   | 'platinum'
   | 'graphite'
   | 'contrast'
@@ -92,20 +92,20 @@ export type DThemeBuiltIn =
  * themes are data (extension contract §2b.5), so the type must not be a
  * closed enum the way the other axes are.
  */
-export type DThemeId = DThemeBuiltIn | (string & {})
+export type DsThemeId = DsThemeBuiltIn | (string & {})
 
 /** Sub-axis of the Flat theme: high-colour or low-colour. Inert under any other theme. */
-export type DFlatColor = 'hi' | 'lo'
+export type DsFlatColor = 'hi' | 'lo'
 
 /**
  * Chrome density. Drives titlebar height, spacing, control heights and the
- * two type sizes (`--d-density-font`, `--d-density-caption`).
+ * two type sizes (`--ds-density-font`, `--ds-density-caption`).
  *
  * `trim` is the odd one out: it takes `cozy`'s chrome unchanged and moves only
  * the type, to 13px body over an 11px caption. It exists so a product can have
  * the smaller type scale without also asking every other product to.
  */
-export type DDensity = 'comfy' | 'cozy' | 'compact' | 'trim'
+export type DsDensity = 'comfy' | 'cozy' | 'compact' | 'trim'
 
 /**
  * Corner-radius step, over the six chrome radii only.
@@ -113,22 +113,22 @@ export type DDensity = 'comfy' | 'cozy' | 'compact' | 'trim'
  * `crisp` is the 6 / 10 / 12 px triple: 6 for controls and groups, 10 for
  * surfaces and tiles, 12 for the window.
  */
-export type DRadius = 'sharp' | 'soft' | 'round' | 'crisp'
+export type DsRadius = 'sharp' | 'soft' | 'round' | 'crisp'
 
 /**
- * Rounded pane corners, as its own axis rather than a value on {@link DRadius}.
+ * Rounded pane corners, as its own axis rather than a value on {@link DsRadius}.
  * `square` (default) leaves the pane surface's `--pane-radius` token unset, so
- * its package default (0) stands; `round` bridges it to `--d-radius-surface`
+ * its package default (0) stands; `round` bridges it to `--ds-radius-surface`
  * in the host layout, so panes still follow whichever chrome radius step the
  * `radius` axis has picked. Kept off `data-radius` on purpose: the pane
  * surface is not one of that axis's six chrome-radius tokens, and this lets
  * corner rounding on panes be toggled independently of the whole chrome's
  * radius.
  */
-export type DPaneRadius = 'square' | 'round'
+export type DsPaneRadius = 'square' | 'round'
 
 /** Elevation step. */
-export type DShadow = 'flat' | 'soft' | 'deep'
+export type DsShadow = 'flat' | 'soft' | 'deep'
 
 /**
  * The scope rail's treatment — the leftmost scope/vault column only, scoped
@@ -144,12 +144,12 @@ export type DShadow = 'flat' | 'soft' | 'deep'
  * Every treatment is derived in tokens.css from the theme's own seeds
  * (accent, ink, panel), so registered themes get all three values for free.
  */
-export type DRail = 'flat' | 'washed' | 'chassis'
+export type DsRail = 'flat' | 'washed' | 'chassis'
 
 /**
  * Text-contrast step, and the only axis that re-points TIER-1 colour seeds.
  *
- * `aa` is the DEFAULT: `--d-text-muted` / `--d-text-label` / `--d-text-dim`
+ * `aa` is the DEFAULT: `--ds-text-muted` / `--ds-text-label` / `--ds-text-dim`
  * (and the text-safe status inks) clear 4.5:1 against each theme's own
  * worst-case surface, moving OKLCH lightness only so the tier ladder keeps
  * its shape.
@@ -159,7 +159,7 @@ export type DRail = 'flat' | 'washed' | 'chassis'
  * (all three tiers pass) and Mono dark (muted and label pass, 4.91:1). It
  * never lowers anything: under High Contrast the axis is a no-op.
  */
-export type DContrast = 'aa' | 'standard'
+export type DsContrast = 'aa' | 'standard'
 
 /**
  * Titlebar context-path treatment.
@@ -171,13 +171,13 @@ export type DContrast = 'aa' | 'standard'
  * here only because the study kept it selectable. `fused` is the macOS
  * path-control reading: one hairline-bordered strip with internal dividers.
  */
-export type DPathStyle = 'crumb' | 'chips' | 'fused'
+export type DsPathStyle = 'crumb' | 'chips' | 'fused'
 
 /**
- * Icon-rendering id. Open, like {@link DThemeId} and for the same reason —
- * renderings are a registry, not an enum (see {@link DIconRendering}).
+ * Icon-rendering id. Open, like {@link DsThemeId} and for the same reason —
+ * renderings are a registry, not an enum (see {@link DsIconRendering}).
  */
-export type DIconStyle = 'outline' | (string & {})
+export type DsIconStyle = 'outline' | (string & {})
 
 /**
  * Collapsed-panel default, as an OPAQUE id.
@@ -195,28 +195,28 @@ export type DIconStyle = 'outline' | (string & {})
  * while an explicit `spine` overrides it — the precedence chain doing its job,
  * measurable as a 21px strip becoming a 13px one.
  */
-export type DPanelIndicator = 'auto' | (string & {})
+export type DsPanelIndicator = 'auto' | (string & {})
 
 /** Colour-mode preference. */
-export type DAppearanceMode = DThemePreference
+export type DsAppearanceMode = DsThemePreference
 
 /** The persisted axes. `mode` is absent by design — colour-mode owns it. */
-export interface DAppearanceState {
-  theme: DThemeId
-  flatColor: DFlatColor
-  density: DDensity
-  radius: DRadius
-  shadow: DShadow
-  rail: DRail
-  contrast: DContrast
-  path: DPathStyle
-  icons: DIconStyle
-  panels: DPanelIndicator
-  paneRadius: DPaneRadius
+export interface DsAppearanceState {
+  theme: DsThemeId
+  flatColor: DsFlatColor
+  density: DsDensity
+  radius: DsRadius
+  shadow: DsShadow
+  rail: DsRail
+  contrast: DsContrast
+  path: DsPathStyle
+  icons: DsIconStyle
+  panels: DsPanelIndicator
+  paneRadius: DsPaneRadius
 }
 
 /** The attributes {@link applyAppearance} owns on `<html>`. */
-export type DAppearanceAttribute =
+export type DsAppearanceAttribute =
   | 'data-theme'
   | 'data-flat'
   | 'data-density'
@@ -234,9 +234,9 @@ export type DAppearanceAttribute =
  * catalogue entry a settings UI enumerates plus the id that reaches
  * `data-theme`.
  */
-export interface DThemeDefinition {
+export interface DsThemeDefinition {
   /** Value stamped into `data-theme` (and the id persisted). */
-  id: DThemeId
+  id: DsThemeId
   /** Human label for a picker row. */
   label: string
   /** One-line description for a picker row. */
@@ -262,16 +262,16 @@ export interface DThemeDefinition {
  * id with `available: true` and the control lights up with no edit here — the
  * same registry contract themes have.
  */
-export interface DIconRendering {
+export interface DsIconRendering {
   /** Value stamped into `data-icons` (and the id persisted). */
-  id: DIconStyle
+  id: DsIconStyle
   /** Human label for a picker row. */
   label: string
   /** One-line description for a picker row. */
   description?: string
   /**
    * Whether this rendering can actually be selected. `false` keeps the entry
-   * in the catalogue and out of reach; {@link DAppearanceApi.setIcons} refuses
+   * in the catalogue and out of reach; {@link DsAppearanceApi.setIcons} refuses
    * it, so an unavailable rendering can never be persisted.
    */
   available: boolean
@@ -285,9 +285,9 @@ export interface DIconRendering {
  * in-memory map for tests — and installs it with
  * {@link setAppearanceStore}. The composable only ever calls `get`/`set`.
  */
-export interface DAppearanceStore {
+export interface DsAppearanceStore {
   /** Return the state saved under `key`, or `null` if none/unreadable. Partials are merged over defaults. */
-  get(key: string): Partial<DAppearanceState> | null
+  get(key: string): Partial<DsAppearanceState> | null
   /**
    * Persist `state` under `key`, replacing any prior value. `state` is a
    * PARTIAL: it holds only the axes the person chose, and an empty object
@@ -296,11 +296,11 @@ export interface DAppearanceStore {
    * over the prior value, or an axis the person let go of (and every axis,
    * after `reset()`) would stay saved.
    */
-  set(key: string, state: Partial<DAppearanceState>): void
+  set(key: string, state: Partial<DsAppearanceState>): void
 }
 
 /** The factory defaults. Every one of them is the ATTRIBUTE-ABSENT case (except `flatColor`, see the header). */
-export const D_APPEARANCE_DEFAULTS: Readonly<DAppearanceState> = Object.freeze({
+export const DS_APPEARANCE_DEFAULTS: Readonly<DsAppearanceState> = Object.freeze({
   theme: 'platinum-ii',
   flatColor: 'hi',
   density: 'cozy',
@@ -321,16 +321,16 @@ export const D_APPEARANCE_DEFAULTS: Readonly<DAppearanceState> = Object.freeze({
  * and `flatColor` is a sub-axis of one theme — none of them is a product's to
  * pre-decide for the person using it.
  */
-export type DAppearanceProductAxis = 'theme' | 'density' | 'radius' | 'shadow' | 'rail'
+export type DsAppearanceProductAxis = 'theme' | 'density' | 'radius' | 'shadow' | 'rail'
 
 /** What a product may declare. See {@link setAppearanceDefaults}. */
-export type DAppearanceDefaults = Partial<Pick<DAppearanceState, DAppearanceProductAxis>>
+export type DsAppearanceDefaults = Partial<Pick<DsAppearanceState, DsAppearanceProductAxis>>
 
 /**
  * The first-party themes, in picker order. New themes are appended so no
  * existing card moves. Registered through the public API like any other.
  */
-export const BUILT_IN_THEMES: readonly DThemeDefinition[] = Object.freeze([
+export const BUILT_IN_THEMES: readonly DsThemeDefinition[] = Object.freeze([
   {
     id: 'platinum',
     label: 'Platinum',
@@ -388,21 +388,21 @@ export const BUILT_IN_THEMES: readonly DThemeDefinition[] = Object.freeze([
 ])
 
 /**
- * `BUILT_IN_THEMES`' ids, narrowed back to `DThemeBuiltIn`.
+ * `BUILT_IN_THEMES`' ids, narrowed back to `DsThemeBuiltIn`.
  *
- * `DThemeDefinition.id` is the wider `DThemeId` (themes are data, per its own
+ * `DsThemeDefinition.id` is the wider `DsThemeId` (themes are data, per its own
  * doc comment), so a bare `.map((t) => t.id)` would widen every id to that.
- * Every entry above is in fact a `DThemeBuiltIn` literal, which is the
+ * Every entry above is in fact a `DsThemeBuiltIn` literal, which is the
  * invariant this cast states — a consumer that needs a roster of just the
  * built-in ids (e.g. token-contrast-check.ts) can rely on it instead of
  * hand-keeping a parallel list.
  */
-export const BUILT_IN_THEME_IDS: readonly DThemeBuiltIn[] = BUILT_IN_THEMES.map(
-  (t) => t.id as DThemeBuiltIn,
+export const BUILT_IN_THEME_IDS: readonly DsThemeBuiltIn[] = BUILT_IN_THEMES.map(
+  (t) => t.id as DsThemeBuiltIn,
 )
 
 /** The icon renderings this package ships, in picker order. Registered through the public API. */
-const BUILT_IN_ICON_RENDERINGS: readonly DIconRendering[] = Object.freeze([
+const BUILT_IN_ICON_RENDERINGS: readonly DsIconRendering[] = Object.freeze([
   {
     id: 'outline',
     label: 'Outline',
@@ -427,7 +427,7 @@ const BUILT_IN_ICON_RENDERINGS: readonly DIconRendering[] = Object.freeze([
   },
 ])
 
-const FLAT_COLORS: readonly DFlatColor[] = ['hi', 'lo']
+const FLAT_COLORS: readonly DsFlatColor[] = ['hi', 'lo']
 /**
  * The density axis's values, in picker order.
  *
@@ -436,34 +436,34 @@ const FLAT_COLORS: readonly DFlatColor[] = ['hi', 'lo']
  * instead of hand-keeping a parallel list that goes stale the next time the
  * axis gains a value.
  */
-export const D_DENSITIES: readonly DDensity[] = ['comfy', 'cozy', 'compact', 'trim']
-const RADII: readonly DRadius[] = ['sharp', 'soft', 'round', 'crisp']
-const PANE_RADII: readonly DPaneRadius[] = ['square', 'round']
-const SHADOWS: readonly DShadow[] = ['flat', 'soft', 'deep']
-const RAILS: readonly DRail[] = ['flat', 'washed', 'chassis']
-const CONTRASTS: readonly DContrast[] = ['aa', 'standard']
-const PATH_STYLES: readonly DPathStyle[] = ['crumb', 'chips', 'fused']
+export const DS_DENSITIES: readonly DsDensity[] = ['comfy', 'cozy', 'compact', 'trim']
+const RADII: readonly DsRadius[] = ['sharp', 'soft', 'round', 'crisp']
+const PANE_RADII: readonly DsPaneRadius[] = ['square', 'round']
+const SHADOWS: readonly DsShadow[] = ['flat', 'soft', 'deep']
+const RAILS: readonly DsRail[] = ['flat', 'washed', 'chassis']
+const CONTRASTS: readonly DsContrast[] = ['aa', 'standard']
+const PATH_STYLES: readonly DsPathStyle[] = ['crumb', 'chips', 'fused']
 
-/** Shared-state keys (same `useState` shape as `useDOs`, so any caller sees one appearance). */
-const STATE_KEY = 'd-appearance'
-const THEMES_KEY = 'd-appearance-themes'
-const THEMES_SEEDED_KEY = 'd-appearance-themes-seeded'
-const ICONS_KEY = 'd-appearance-icon-renderings'
-const ICONS_SEEDED_KEY = 'd-appearance-icon-renderings-seeded'
+/** Shared-state keys (same `useState` shape as `useDsOs`, so any caller sees one appearance). */
+const STATE_KEY = 'ds-appearance'
+const THEMES_KEY = 'ds-appearance-themes'
+const THEMES_SEEDED_KEY = 'ds-appearance-themes-seeded'
+const ICONS_KEY = 'ds-appearance-icon-renderings'
+const ICONS_SEEDED_KEY = 'ds-appearance-icon-renderings-seeded'
 
 /** Default storage key handed to the store. Hosts can scope it per profile/window. */
-export const D_APPEARANCE_STORAGE_KEY = 'appearance'
+export const DS_APPEARANCE_STORAGE_KEY = 'appearance'
 
 /** Default namespace for the localStorage-backed store. */
 const DEFAULT_PREFIX = 'determined.'
 
 /**
- * The default {@link DAppearanceStore}: JSON in `localStorage`, namespaced by
+ * The default {@link DsAppearanceStore}: JSON in `localStorage`, namespaced by
  * `prefix`. Every access is guarded for SSR, prerender and absent storage, and
  * every failure (no window, quota, malformed JSON) degrades to a no-op /
  * `null` rather than throwing.
  */
-export function createLocalStorageAppearanceStore(prefix = DEFAULT_PREFIX): DAppearanceStore {
+export function createLocalStorageAppearanceStore(prefix = DEFAULT_PREFIX): DsAppearanceStore {
   const storage = (): Storage | null => {
     try {
       return typeof window !== 'undefined' ? window.localStorage : null
@@ -481,7 +481,7 @@ export function createLocalStorageAppearanceStore(prefix = DEFAULT_PREFIX): DApp
         if (!raw) return null
         const parsed: unknown = JSON.parse(raw)
         return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-          ? (parsed as Partial<DAppearanceState>)
+          ? (parsed as Partial<DsAppearanceState>)
           : null
       } catch {
         return null
@@ -503,18 +503,18 @@ export function createLocalStorageAppearanceStore(prefix = DEFAULT_PREFIX): DApp
 // first paint, and must be readable from the `useState` initializer (which
 // runs outside any component scope). Hosts install it from a client plugin,
 // so a server render only ever sees the default store.
-let activeStore: DAppearanceStore = createLocalStorageAppearanceStore()
-let activeStorageKey = D_APPEARANCE_STORAGE_KEY
+let activeStore: DsAppearanceStore = createLocalStorageAppearanceStore()
+let activeStorageKey = DS_APPEARANCE_STORAGE_KEY
 
 // The defaults every axis falls back to. Module-scope for the same reason the
 // store is: it is a host-level decision made once, before first paint, and the
 // `useState` initializer reads it from outside any component scope.
-let activeDefaults: DAppearanceState = { ...D_APPEARANCE_DEFAULTS }
+let activeDefaults: DsAppearanceState = { ...DS_APPEARANCE_DEFAULTS }
 
 // The live state ref, once `useAppearance()` has hydrated it. `useState`'s
 // initializer runs ONCE per key, so this handle is the only way a store
 // installed afterwards can reach state that is already there.
-let hydratedState: Ref<DAppearanceState> | null = null
+let hydratedState: Ref<DsAppearanceState> | null = null
 
 /**
  * Install a host-supplied persistence backend (extension contract §2b.4).
@@ -523,8 +523,8 @@ let hydratedState: Ref<DAppearanceState> | null = null
  * takes effect.
  */
 export function setAppearanceStore(
-  store: DAppearanceStore,
-  key: string = D_APPEARANCE_STORAGE_KEY,
+  store: DsAppearanceStore,
+  key: string = DS_APPEARANCE_STORAGE_KEY,
 ): void {
   activeStore = store
   activeStorageKey = key
@@ -553,13 +553,13 @@ export function setAppearanceStore(
  * Anything already hydrated is re-read, so a late install still takes effect —
  * the same guarantee the store seam gives, and for the same reason.
  */
-export function setAppearanceDefaults(defaults: DAppearanceDefaults | null | undefined): void {
-  activeDefaults = normalizeAppearance({ ...D_APPEARANCE_DEFAULTS, ...defaults })
+export function setAppearanceDefaults(defaults: DsAppearanceDefaults | null | undefined): void {
+  activeDefaults = normalizeAppearance({ ...DS_APPEARANCE_DEFAULTS, ...defaults })
   if (hydratedState) hydratedState.value = hydrate()
 }
 
 /** The defaults in force: the package constants with the product's over them. */
-export function appearanceDefaults(): Readonly<DAppearanceState> {
+export function appearanceDefaults(): Readonly<DsAppearanceState> {
   return activeDefaults
 }
 
@@ -579,21 +579,21 @@ export function appearanceDefaults(): Readonly<DAppearanceState> {
  * as a choice on each of them. Nothing here can tell those apart from real
  * choices; `reset()` clears it.
  */
-let chosen: Partial<DAppearanceState> = {}
+let chosen: Partial<DsAppearanceState> = {}
 
 /** The axes of an untrusted partial whose values survive normalization unchanged. */
-function validAxes(input: Partial<DAppearanceState> | null | undefined): Partial<DAppearanceState> {
+function validAxes(input: Partial<DsAppearanceState> | null | undefined): Partial<DsAppearanceState> {
   if (!input) return {}
   const normalized = normalizeAppearance(input)
   const valid: Record<string, unknown> = {}
-  for (const key of Object.keys(normalized) as (keyof DAppearanceState)[]) {
+  for (const key of Object.keys(normalized) as (keyof DsAppearanceState)[]) {
     if (key in input && input[key] === normalized[key]) valid[key] = normalized[key]
   }
-  return valid as Partial<DAppearanceState>
+  return valid as Partial<DsAppearanceState>
 }
 
 /** Read the active store: the person's choices, and the state they land on. */
-function hydrate(): DAppearanceState {
+function hydrate(): DsAppearanceState {
   const saved = activeStore.get(activeStorageKey)
   chosen = validAxes(saved)
   return normalizeAppearance(saved, activeDefaults)
@@ -618,14 +618,14 @@ function coerce<T extends string>(value: unknown, allowed: readonly T[], fallbac
  * choice outrank both.
  */
 export function normalizeAppearance(
-  input: Partial<DAppearanceState> | null | undefined,
-  defaults: Readonly<DAppearanceState> = D_APPEARANCE_DEFAULTS,
-): DAppearanceState {
+  input: Partial<DsAppearanceState> | null | undefined,
+  defaults: Readonly<DsAppearanceState> = DS_APPEARANCE_DEFAULTS,
+): DsAppearanceState {
   return {
     theme:
       typeof input?.theme === 'string' && input.theme.length > 0 ? input.theme : defaults.theme,
     flatColor: coerce(input?.flatColor, FLAT_COLORS, defaults.flatColor),
-    density: coerce(input?.density, D_DENSITIES, defaults.density),
+    density: coerce(input?.density, DS_DENSITIES, defaults.density),
     radius: coerce(input?.radius, RADII, defaults.radius),
     shadow: coerce(input?.shadow, SHADOWS, defaults.shadow),
     rail: coerce(input?.rail, RAILS, defaults.rail),
@@ -654,25 +654,25 @@ export function normalizeAppearance(
  * matches and the product renders at Cozy.
  */
 export function appearanceAttributes(
-  state: DAppearanceState,
-): Record<DAppearanceAttribute, string | null> {
+  state: DsAppearanceState,
+): Record<DsAppearanceAttribute, string | null> {
   return {
-    'data-theme': state.theme === D_APPEARANCE_DEFAULTS.theme ? null : state.theme,
+    'data-theme': state.theme === DS_APPEARANCE_DEFAULTS.theme ? null : state.theme,
     // Gated on the theme, not on the value: `flatColor` keeps its value while
     // another theme is active, but neither hi nor lo is stamped.
     'data-flat': state.theme === 'flat' ? state.flatColor : null,
-    'data-density': state.density === D_APPEARANCE_DEFAULTS.density ? null : state.density,
-    'data-radius': state.radius === D_APPEARANCE_DEFAULTS.radius ? null : state.radius,
-    'data-shadow': state.shadow === D_APPEARANCE_DEFAULTS.shadow ? null : state.shadow,
-    'data-rail': state.rail === D_APPEARANCE_DEFAULTS.rail ? null : state.rail,
-    'data-contrast': state.contrast === D_APPEARANCE_DEFAULTS.contrast ? null : state.contrast,
-    'data-path': state.path === D_APPEARANCE_DEFAULTS.path ? null : state.path,
-    'data-icons': state.icons === D_APPEARANCE_DEFAULTS.icons ? null : state.icons,
+    'data-density': state.density === DS_APPEARANCE_DEFAULTS.density ? null : state.density,
+    'data-radius': state.radius === DS_APPEARANCE_DEFAULTS.radius ? null : state.radius,
+    'data-shadow': state.shadow === DS_APPEARANCE_DEFAULTS.shadow ? null : state.shadow,
+    'data-rail': state.rail === DS_APPEARANCE_DEFAULTS.rail ? null : state.rail,
+    'data-contrast': state.contrast === DS_APPEARANCE_DEFAULTS.contrast ? null : state.contrast,
+    'data-path': state.path === DS_APPEARANCE_DEFAULTS.path ? null : state.path,
+    'data-icons': state.icons === DS_APPEARANCE_DEFAULTS.icons ? null : state.icons,
     // `auto` is the absent case here, and it is absence in the strong sense:
     // no attribute AND no user layer handed to the pane group.
-    'data-panels': state.panels === D_APPEARANCE_DEFAULTS.panels ? null : state.panels,
+    'data-panels': state.panels === DS_APPEARANCE_DEFAULTS.panels ? null : state.panels,
     'data-pane-radius':
-      state.paneRadius === D_APPEARANCE_DEFAULTS.paneRadius ? null : state.paneRadius,
+      state.paneRadius === DS_APPEARANCE_DEFAULTS.paneRadius ? null : state.paneRadius,
   }
 }
 
@@ -680,7 +680,7 @@ export function appearanceAttributes(
  * Stamp appearance onto an element (`<html>` by default) — the mock's
  * `applyUI()`. Guarded for SSR/prerender; safe to call with no DOM.
  */
-export function applyAppearance(state: DAppearanceState, root?: Element | null): void {
+export function applyAppearance(state: DsAppearanceState, root?: Element | null): void {
   const el = root ?? (typeof document === 'undefined' ? null : document.documentElement)
   if (!el) return
   for (const [attribute, value] of Object.entries(appearanceAttributes(state))) {
@@ -690,68 +690,68 @@ export function applyAppearance(state: DAppearanceState, root?: Element | null):
 }
 
 /** What {@link useAppearance} returns. */
-export interface DAppearanceApi {
-  /** Colour-mode preference — a two-way proxy onto `useDTheme().preference`. */
-  mode: WritableComputedRef<DAppearanceMode>
+export interface DsAppearanceApi {
+  /** Colour-mode preference — a two-way proxy onto `useDsTheme().preference`. */
+  mode: WritableComputedRef<DsAppearanceMode>
   /** What colour mode is actually applied right now ('system' resolved). */
   resolvedMode: ComputedRef<'light' | 'dark'>
   /** `resolvedMode === 'dark'`. */
   isDark: ComputedRef<boolean>
-  theme: WritableComputedRef<DThemeId>
-  flatColor: WritableComputedRef<DFlatColor>
-  density: WritableComputedRef<DDensity>
-  radius: WritableComputedRef<DRadius>
-  shadow: WritableComputedRef<DShadow>
-  rail: WritableComputedRef<DRail>
-  contrast: WritableComputedRef<DContrast>
-  path: WritableComputedRef<DPathStyle>
-  icons: WritableComputedRef<DIconStyle>
-  panels: WritableComputedRef<DPanelIndicator>
-  paneRadius: WritableComputedRef<DPaneRadius>
+  theme: WritableComputedRef<DsThemeId>
+  flatColor: WritableComputedRef<DsFlatColor>
+  density: WritableComputedRef<DsDensity>
+  radius: WritableComputedRef<DsRadius>
+  shadow: WritableComputedRef<DsShadow>
+  rail: WritableComputedRef<DsRail>
+  contrast: WritableComputedRef<DsContrast>
+  path: WritableComputedRef<DsPathStyle>
+  icons: WritableComputedRef<DsIconStyle>
+  panels: WritableComputedRef<DsPanelIndicator>
+  paneRadius: WritableComputedRef<DsPaneRadius>
   /**
    * The resolved state, read-only (write through the setters): every axis,
    * the person's choices over the defaults in force. Not what is persisted;
    * the store holds only the axes the person chose.
    */
-  state: ComputedRef<DAppearanceState>
+  state: ComputedRef<DsAppearanceState>
   /** The attributes currently stamped on `<html>`; `null` = absent. */
-  attributes: ComputedRef<Record<DAppearanceAttribute, string | null>>
+  attributes: ComputedRef<Record<DsAppearanceAttribute, string | null>>
   /** The registered theme catalogue, in registration order. */
-  themes: ComputedRef<readonly DThemeDefinition[]>
+  themes: ComputedRef<readonly DsThemeDefinition[]>
   /** The registered icon-rendering catalogue, in registration order. */
-  iconRenderings: ComputedRef<readonly DIconRendering[]>
-  setMode(value: DAppearanceMode): void
-  setTheme(value: DThemeId): void
-  setFlatColor(value: DFlatColor): void
-  setDensity(value: DDensity): void
-  setRadius(value: DRadius): void
-  setShadow(value: DShadow): void
-  setRail(value: DRail): void
-  setContrast(value: DContrast): void
-  setPath(value: DPathStyle): void
+  iconRenderings: ComputedRef<readonly DsIconRendering[]>
+  setMode(value: DsAppearanceMode): void
+  setTheme(value: DsThemeId): void
+  setFlatColor(value: DsFlatColor): void
+  setDensity(value: DsDensity): void
+  setRadius(value: DsRadius): void
+  setShadow(value: DsShadow): void
+  setRail(value: DsRail): void
+  setContrast(value: DsContrast): void
+  setPath(value: DsPathStyle): void
   /**
    * Select an icon rendering. Refuses an id that is not registered or whose
    * entry is `available: false`, so an unavailable rendering can never be
    * persisted and a Settings surface never has to guard the call itself.
    * Returns whether the change was accepted.
    */
-  setIcons(value: DIconStyle): boolean
-  setPanels(value: DPanelIndicator): void
-  setPaneRadius(value: DPaneRadius): void
+  setIcons(value: DsIconStyle): boolean
+  setPanels(value: DsPanelIndicator): void
+  setPaneRadius(value: DsPaneRadius): void
   /** Bulk update; unknown/invalid values keep the current ones. Only the axes it changes count as the person's choice. */
-  set(patch: Partial<DAppearanceState>): void
+  set(patch: Partial<DsAppearanceState>): void
   /** This window's state and which of its axes are the person's choices, for another window to {@link adopt}. */
-  snapshot(): DAppearanceSnapshot
+  snapshot(): DsAppearanceSnapshot
   /**
    * Take another window's {@link snapshot} as this window's own: its state and
    * its choices. Records no choice of its own, so a window that receives a
    * reset stores what the sender stored rather than pinning the old values.
    * Invalid axes keep the current value, as in `set()`.
    */
-  adopt(snapshot: DAppearanceSnapshot): void
+  adopt(snapshot: DsAppearanceSnapshot): void
   /**
    * Back to the defaults in force — the package constants
-   * ({@link D_APPEARANCE_DEFAULTS}) with the product's own over them
+   * ({@link DS_APPEARANCE_DEFAULTS}) with the product's own over them
    * ({@link setAppearanceDefaults}). The store is left naming no axis, so a
    * later product default still applies. Leaves colour mode alone.
    */
@@ -761,24 +761,24 @@ export interface DAppearanceApi {
    * enumerates; the id is what reaches `data-theme`. Supplying the CSS for
    * `[data-theme="<id>"]` is the registrant's job.
    */
-  registerTheme(definition: DThemeDefinition): void
+  registerTheme(definition: DsThemeDefinition): void
   /** Remove a theme from the catalogue. If it is active, appearance falls back to the default theme. */
-  unregisterTheme(id: DThemeId): void
+  unregisterTheme(id: DsThemeId): void
   /**
    * Register (or replace, by id) an icon rendering — the same contract
-   * {@link DAppearanceApi.registerTheme} has. Registering over a built-in id
+   * {@link DsAppearanceApi.registerTheme} has. Registering over a built-in id
    * with `available: true` is how a host that ships the missing artwork turns
    * Solid or Duotone on without an edit here.
    */
-  registerIconRendering(rendering: DIconRendering): void
+  registerIconRendering(rendering: DsIconRendering): void
   /** Remove an icon rendering. If it is active, appearance falls back to Outline. */
-  unregisterIconRendering(id: DIconStyle): void
+  unregisterIconRendering(id: DsIconStyle): void
 }
 
 /** What one window sends another so both show, and store, the same appearance. */
-export interface DAppearanceSnapshot {
-  state: DAppearanceState
-  chosen: Partial<DAppearanceState>
+export interface DsAppearanceSnapshot {
+  state: DsAppearanceState
+  chosen: Partial<DsAppearanceState>
 }
 
 // One app-lifetime effect scope for the stamp + persist watchers, so N callers
@@ -786,22 +786,22 @@ export interface DAppearanceSnapshot {
 // created inside a component does not die with that component.
 let effectsInstalled = false
 
-export function useAppearance(): DAppearanceApi {
+export function useAppearance(): DsAppearanceApi {
   // Hydrate from the store on first construction. The store is guarded, so
   // this is a no-op returning defaults under SSR/prerender.
-  const state = useState<DAppearanceState>(STATE_KEY, hydrate)
+  const state = useState<DsAppearanceState>(STATE_KEY, hydrate)
   hydratedState = state
 
-  const themeList = useState<DThemeDefinition[]>(THEMES_KEY, () => [])
+  const themeList = useState<DsThemeDefinition[]>(THEMES_KEY, () => [])
   const themesSeeded = useState<boolean>(THEMES_SEEDED_KEY, () => false)
 
-  function registerTheme(definition: DThemeDefinition): void {
+  function registerTheme(definition: DsThemeDefinition): void {
     const next = themeList.value.filter((t) => t.id !== definition.id)
     next.push({ ...definition })
     themeList.value = next
   }
 
-  function unregisterTheme(id: DThemeId): void {
+  function unregisterTheme(id: DsThemeId): void {
     themeList.value = themeList.value.filter((t) => t.id !== id)
     if (state.value.theme === id) {
       delete chosen.theme
@@ -817,16 +817,16 @@ export function useAppearance(): DAppearanceApi {
     for (const definition of BUILT_IN_THEMES) registerTheme(definition)
   }
 
-  const iconList = useState<DIconRendering[]>(ICONS_KEY, () => [])
+  const iconList = useState<DsIconRendering[]>(ICONS_KEY, () => [])
   const iconsSeeded = useState<boolean>(ICONS_SEEDED_KEY, () => false)
 
-  function registerIconRendering(rendering: DIconRendering): void {
+  function registerIconRendering(rendering: DsIconRendering): void {
     const next = iconList.value.filter((r) => r.id !== rendering.id)
     next.push({ ...rendering })
     iconList.value = next
   }
 
-  function unregisterIconRendering(id: DIconStyle): void {
+  function unregisterIconRendering(id: DsIconStyle): void {
     iconList.value = iconList.value.filter((r) => r.id !== id)
     if (state.value.icons === id) {
       delete chosen.icons
@@ -842,9 +842,9 @@ export function useAppearance(): DAppearanceApi {
     for (const rendering of BUILT_IN_ICON_RENDERINGS) registerIconRendering(rendering)
   }
 
-  const colorMode = useDTheme()
+  const colorMode = useDsTheme()
 
-  const mode = computed<DAppearanceMode>({
+  const mode = computed<DsAppearanceMode>({
     get: () => colorMode.preference.value,
     set: (value) => {
       colorMode.preference.value = value
@@ -852,10 +852,10 @@ export function useAppearance(): DAppearanceApi {
   })
 
   /** Build a two-way proxy onto one axis of the shared state object. */
-  function axis<K extends keyof DAppearanceState>(
+  function axis<K extends keyof DsAppearanceState>(
     key: K,
-  ): WritableComputedRef<DAppearanceState[K]> {
-    return computed<DAppearanceState[K]>({
+  ): WritableComputedRef<DsAppearanceState[K]> {
+    return computed<DsAppearanceState[K]>({
       get: () => state.value[key],
       set: (value) => {
         if (state.value[key] === value) return
@@ -882,7 +882,7 @@ export function useAppearance(): DAppearanceApi {
     // Detached scope: these two effects live as long as the app, whichever
     // component (or plugin) happened to call useAppearance() first.
     effectScope(true).run(() => {
-      // Immediate, like `useDOs` — appearance is stamped before first paint.
+      // Immediate, like `useDsOs` — appearance is stamped before first paint.
       watch(state, (value) => applyAppearance(value), { immediate: true, deep: true })
       // NOT immediate: the first value is the hydrated baseline, not an edit.
       // Only the axes the person chose are written; see `chosen`.
@@ -955,8 +955,8 @@ export function useAppearance(): DAppearanceApi {
       // an edit (the same rule the single-axis setters follow).
       const valid = validAxes(patch)
       const next = { ...state.value, ...valid }
-      const changed: Partial<DAppearanceState> = {}
-      for (const key of Object.keys(valid) as (keyof DAppearanceState)[]) {
+      const changed: Partial<DsAppearanceState> = {}
+      for (const key of Object.keys(valid) as (keyof DsAppearanceState)[]) {
         if (next[key] !== state.value[key]) Object.assign(changed, { [key]: next[key] })
       }
       chosen = { ...chosen, ...changed }

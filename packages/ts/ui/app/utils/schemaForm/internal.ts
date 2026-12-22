@@ -1,7 +1,7 @@
-// What `DSchemaForm`'s own components and `schemaForm.ts` share and no host reads. It may change
+// What `DsSchemaForm`'s own components and `schemaForm.ts` share and no host reads. It may change
 // with the components, so no export and no Nuxt auto-import reaches it (docs/schema-form.md,
 // "Public surface").
-import type { DSchema } from '../schemaForm'
+import type { DsSchema } from '../schemaForm'
 
 /**
  * Every keyword the form reads. A schema that holds any other is a `json` node; one beside a
@@ -50,7 +50,7 @@ export const schemaFormUnescape = (segment: string) =>
  * The name of the definition a schema's own `$ref` names, such as `Timestamp`, or undefined: for no
  * `$ref`, one that names no definition, or one whose `%` escapes do not decode.
  */
-export function schemaFormDefinition(schema: DSchema): string | undefined {
+export function schemaFormDefinition(schema: DsSchema): string | undefined {
   const ref = schema.$ref
   if (typeof ref !== 'string') return undefined
   const match = /^#\/(?:definitions|\$defs)\/([^/]+)$/.exec(ref)

@@ -25,7 +25,7 @@ export default defineNuxtConfig({
     //
     // The patterns MUST be absolute. Nuxt resolves a relative `tsConfig.exclude`
     // entry against the consuming app's rootDir and then relativizes it to
-    // `.nuxt/`. The layer installs at `<app>/node_modules/@determined/ui` —
+    // `.nuxt/`. The layer installs at `<app>/node_modules/@osdlc/ui` —
     // outside rootDir — so no rootDir-anchored glob can reach it. Absolute
     // paths sidestep that resolution; Nuxt relativizes them correctly per
     // consumer when it writes the file.

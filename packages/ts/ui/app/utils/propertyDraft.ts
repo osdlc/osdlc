@@ -1,14 +1,14 @@
 /**
- * The draft `DPropertyInput` edits, and the value a save sends.
+ * The draft `DsPropertyInput` edits, and the value a save sends.
  *
  * A draft keeps what the person typed: number text stays text until the save
  * parses it. A `yaml` value travels as its YAML source both ways, because
  * this package has no YAML parser and the host already has one.
  */
-import { PROPERTY_NUMBER_RE, type DPropertyKind } from './propertyKind'
+import { PROPERTY_NUMBER_RE, type DsPropertyKind } from './propertyKind'
 
 /** The draft a widget of `kind` starts from. `source` is a YAML value's own text. */
-export function propertyDraftOf(kind: DPropertyKind, value: unknown, source?: string): unknown {
+export function propertyDraftOf(kind: DsPropertyKind, value: unknown, source?: string): unknown {
   switch (kind) {
     case 'checkbox':
       return value === true
@@ -31,7 +31,7 @@ export function propertyDraftOf(kind: DPropertyKind, value: unknown, source?: st
 export type PropertySaveValue = { ok: true; value: unknown } | { ok: false; error: string }
 
 /** The value a draft saves as, or why it cannot. */
-export function propertyValueOf(kind: DPropertyKind, draft: unknown): PropertySaveValue {
+export function propertyValueOf(kind: DsPropertyKind, draft: unknown): PropertySaveValue {
   switch (kind) {
     case 'number': {
       const t = String(draft ?? '').trim()

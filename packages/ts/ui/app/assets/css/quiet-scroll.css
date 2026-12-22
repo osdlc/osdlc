@@ -1,51 +1,51 @@
-/* `.d-quiet-scroll` — opt-in quiet scrollbars. The panel and every scroller
+/* `.ds-quiet-scroll` — opt-in quiet scrollbars. The panel and every scroller
    inside it show a faint thumb at rest and a clear one on hover or keyboard
    focus. The shell's pane and stage bodies scroll an experience's page from
-   outside the panel, so they match too when they contain a `.d-quiet-scroll`.
+   outside the panel, so they match too when they contain a `.ds-quiet-scroll`.
    Add a new shell scroller to every selector list below.
 
    WebKit (Playwright WebKit 26.5 has no `scrollbar-color`) gets a
    `::-webkit-scrollbar` fallback on the named scrollers only. The fade still
    works there through the registered property. */
-@property --d-quiet-thumb {
+@property --ds-quiet-thumb {
   syntax: '<color>';
   inherits: true;
   initial-value: transparent;
 }
 
-.d-quiet-scroll,
-.pane-sections__body:has(.d-quiet-scroll),
-.stage-col__body:has(.d-quiet-scroll),
-.pane__content:has(.d-quiet-scroll) {
-  --d-quiet-thumb: color-mix(in srgb, var(--d-text-muted) 18%, transparent);
+.ds-quiet-scroll,
+.pane-sections__body:has(.ds-quiet-scroll),
+.stage-col__body:has(.ds-quiet-scroll),
+.pane__content:has(.ds-quiet-scroll) {
+  --ds-quiet-thumb: color-mix(in srgb, var(--ds-text-muted) 18%, transparent);
   scrollbar-width: thin;
-  scrollbar-color: var(--d-quiet-thumb) transparent;
-  transition: --d-quiet-thumb 0.3s ease;
+  scrollbar-color: var(--ds-quiet-thumb) transparent;
+  transition: --ds-quiet-thumb 0.3s ease;
 }
 
-.d-quiet-scroll:is(:hover, :has(:focus-visible)),
-.pane-sections__body:has(.d-quiet-scroll):is(:hover, :has(:focus-visible)),
-.stage-col__body:has(.d-quiet-scroll):is(:hover, :has(:focus-visible)),
-.pane__content:has(.d-quiet-scroll):is(:hover, :has(:focus-visible)) {
-  --d-quiet-thumb: color-mix(in srgb, var(--d-text-muted) 60%, transparent);
+.ds-quiet-scroll:is(:hover, :has(:focus-visible)),
+.pane-sections__body:has(.ds-quiet-scroll):is(:hover, :has(:focus-visible)),
+.stage-col__body:has(.ds-quiet-scroll):is(:hover, :has(:focus-visible)),
+.pane__content:has(.ds-quiet-scroll):is(:hover, :has(:focus-visible)) {
+  --ds-quiet-thumb: color-mix(in srgb, var(--ds-text-muted) 60%, transparent);
 }
 
 @supports not (scrollbar-color: auto) {
-  .d-quiet-scroll::-webkit-scrollbar,
-  .pane-sections__body:has(.d-quiet-scroll)::-webkit-scrollbar,
-  .stage-col__body:has(.d-quiet-scroll)::-webkit-scrollbar,
-  .pane__content:has(.d-quiet-scroll)::-webkit-scrollbar {
+  .ds-quiet-scroll::-webkit-scrollbar,
+  .pane-sections__body:has(.ds-quiet-scroll)::-webkit-scrollbar,
+  .stage-col__body:has(.ds-quiet-scroll)::-webkit-scrollbar,
+  .pane__content:has(.ds-quiet-scroll)::-webkit-scrollbar {
     width: 8px;
     height: 8px;
     background: transparent;
   }
-  .d-quiet-scroll::-webkit-scrollbar-thumb,
-  .pane-sections__body:has(.d-quiet-scroll)::-webkit-scrollbar-thumb,
-  .stage-col__body:has(.d-quiet-scroll)::-webkit-scrollbar-thumb,
-  .pane__content:has(.d-quiet-scroll)::-webkit-scrollbar-thumb {
+  .ds-quiet-scroll::-webkit-scrollbar-thumb,
+  .pane-sections__body:has(.ds-quiet-scroll)::-webkit-scrollbar-thumb,
+  .stage-col__body:has(.ds-quiet-scroll)::-webkit-scrollbar-thumb,
+  .pane__content:has(.ds-quiet-scroll)::-webkit-scrollbar-thumb {
     border: 2px solid transparent;
     border-radius: 999px;
     background-clip: padding-box;
-    background-color: var(--d-quiet-thumb);
+    background-color: var(--ds-quiet-thumb);
   }
 }
