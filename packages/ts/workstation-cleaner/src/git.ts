@@ -334,7 +334,8 @@ export const GIT_LEGEND: Legend = {
   },
   'fail:checked-out-elsewhere': {
     title: 'Branch checked out in a worktree',
-    means: 'The branch is checked out in a worktree now, so it was not deleted.',
+    means:
+      'The branch is checked out in a worktree now, or an unfinished rebase or bisect there will come back to it, so it was not deleted.',
     todo: [{ text: 'Remove or switch that worktree first' }, SWEEP_AGAIN],
   },
   'fail:push-rejected': {

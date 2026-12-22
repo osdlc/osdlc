@@ -2349,6 +2349,21 @@ describe('candidatesOf and removeCandidate', () => {
       })
     })
 
+    test('checked-out-elsewhere for a branch a rebase begun since will come back to', () => {
+      const fx = buildFixture()
+      const branch = candidate(fx, 'branch:merged-a')
+      const other = join(fx.root, '..', 'wt-rebase')
+      sh(fx.root, ['worktree', 'add', '-q', other, 'merged-a'])
+      const path = realpathSync(other)
+      git(['rebase', '--force-rebase', '--exec', 'false', 'HEAD~1'], path)
+      expect(removeCandidate(branch, { cwd: fx.root, probe: idle })).toMatchObject({
+        ok: false,
+        error: `refused: an unfinished rebase or bisect in ${path} holds it`,
+        reason: { code: 'checked-out-elsewhere', path },
+      })
+      expect(sh(fx.root, ['rev-parse', '--verify', 'merged-a'])).not.toBe('')
+    })
+
     test('every code is listed', () => {
       expect(new Set(REMOVAL_CODES).size).toBe(REMOVAL_CODES.length)
     })

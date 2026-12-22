@@ -42,7 +42,12 @@ import {
   settleHead,
   sh,
 } from './helpers.ts'
-import { HELD_BY_WORKTREE, localDeleteCommand, remoteDeleteCommand } from '../src/branches.ts'
+import {
+  HELD_BY_OPERATION,
+  HELD_BY_WORKTREE,
+  localDeleteCommand,
+  remoteDeleteCommand,
+} from '../src/branches.ts'
 import { noPromptEnv } from '../src/git-client.ts'
 import { type ProcessHolder, type ProcessProbe } from '../src/processes.ts'
 import { renderJson, renderRepo, renderScan, renderText } from '../src/render.ts'
@@ -2269,6 +2274,18 @@ describe('a clean worktree with a git operation in progress', () => {
     const { root, wt } = setup('--detach')
     sh(wt, ['bisect', 'start', 'HEAD', 'HEAD~2'])
     expectHeld(root, wt, 'bisect', 'a bisect is in progress')
+  })
+
+  test.each([
+    ['rebase', ['rebase', '--exec', 'false', 'HEAD~1']],
+    ['bisect', ['bisect', 'start', 'HEAD', 'HEAD~2']],
+  ])('the merged branch a %s will come back to is kept', (_, begin) => {
+    const { root, wt } = setup('-b', 'topic')
+    git(begin, wt)
+    // git lists the worktree as detached, so nothing else ties it to the branch.
+    expect(rowAt(root, wt).evidence.branch).toBeNull()
+    const branch = rowsOf(sweepOne(root, { cwd: root }).rows, 'branch').get('topic')
+    expect(branch).toMatchObject({ verdict: 'keep', action: null, why: HELD_BY_OPERATION })
   })
 
   test('so is one on a branch, whatever rule says its work landed', () => {

@@ -74,11 +74,15 @@ export function branchesBusyIn(gitDir: string): string[] {
 
 /**
  * The branches an unfinished rebase or bisect holds in any worktree of the
- * repository at `root`, the main checkout included. `git branch -D` refuses
- * these; `git update-ref -d`, which a run deletes with, does not.
+ * repository at `root`, the main checkout included, each with the path of that
+ * worktree. `git branch -D` refuses these; `git update-ref -d`, which a run
+ * deletes with, does not.
  */
-export function branchesBusy(git: Git, root: string): Set<string> {
+export function branchesBusy(git: Git, root: string): Map<string, string> {
   const common = git.at(root).soft.gitCommonDir()
-  if (common === null) return new Set()
-  return new Set([common, ...worktreeGitDirs(common).values()].flatMap(branchesBusyIn))
+  if (common === null) return new Map()
+  const gitDirs = [[root, common] as const, ...worktreeGitDirs(common)]
+  return new Map(
+    gitDirs.flatMap(([path, dir]) => branchesBusyIn(dir).map((name) => [name, path] as const)),
+  )
 }

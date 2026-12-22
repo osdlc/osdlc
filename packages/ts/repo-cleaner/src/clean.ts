@@ -56,7 +56,7 @@ import {
 } from './approval.ts'
 import { localDeleteCommand, remoteDeleteCommand } from './branches.ts'
 import { gitClient } from './git-client.ts'
-import { operationsIn } from './in-progress.ts'
+import { branchesBusy, operationsIn } from './in-progress.ts'
 import type { Annotate } from './hooks.ts'
 import type { CleanCandidate } from './candidates.ts'
 import { fingerprint, runnable, sameFingerprint, type Plan, type PlanRepo } from './plan.ts'
@@ -1197,6 +1197,13 @@ function execute(
           path: holder.path,
         })
       }
+      const busyIn = branchesBusy(git, step.repo).get(name)
+      if (busyIn !== undefined) {
+        throw new Refusal(`refused: an unfinished rebase or bisect in ${busyIn} holds it`, {
+          code: 'checked-out-elsewhere',
+          path: busyIn,
+        })
+      }
       at.deleteRef(`refs/heads/${name}`, { expected: step.expectedSha! })
       // `update-ref -d` does not remove the `branch.<name>` config section.
       at.configRemoveSection(`branch.${name}`)
@@ -1466,7 +1473,8 @@ export interface RemoveCandidateOptions extends Runners {
  * - `prune-drops-others`: its record goes only by `git worktree prune`, which would also
  *   drop the records of `others`, worktrees of the repository whose folders are missing
  *   or have no `.git` (git calls them prunable).
- * - `checked-out-elsewhere`: the branch is checked out in the worktree at `path`.
+ * - `checked-out-elsewhere`: the branch is checked out in the worktree at `path`, or an
+ *   unfinished rebase or bisect there will come back to it.
  * - `push-rejected`: the remote refused the delete push.
  * - `failed`: a git command failed, or what it did could not be confirmed.
  */

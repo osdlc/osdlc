@@ -880,7 +880,9 @@ snapshot, while its git dir holds the only copy of the edits `--autostash` put
 aside. The row is `review`, `evidence.operations` names the operation, and even
 a pick needs `--allow abandon-unmerged`. Finish or abort it, then sweep again.
 A prune of a worktree whose directory is gone is held the same way, by an
-unfinished operation and by commits only its reflog has.
+unfinished operation and by commits only its reflog has. A local branch that an
+unfinished rebase or bisect will come back to is `keep`, though git lists it as
+checked out nowhere: "held by an unfinished rebase or bisect".
 
 Some worktrees are held back whatever their branch says and whatever is
 allowed. Each lands in `row.blockers`, the row's verdict is `blocked`, and it

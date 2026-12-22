@@ -13,6 +13,7 @@
 import { shellJoin } from '@osdlc/command-seam'
 import { forceWithLeaseArg, type Git } from '@osdlc/typed-git'
 
+import { branchesBusy } from './in-progress.ts'
 import {
   confirmationNote,
   judgeLanding,
@@ -138,6 +139,10 @@ export function resolveBranch(value: string, git: Git): string {
 /** Why a branch checked out in a worktree is kept. */
 export const HELD_BY_WORKTREE = 'checked out in a worktree (handle via that worktree)'
 
+/** Why a branch that an unfinished rebase or bisect will come back to is kept. */
+export const HELD_BY_OPERATION =
+  'held by an unfinished rebase or bisect (finish or abort it in its worktree)'
+
 /**
  * Delete local branch `name` only while it still points at `sha` (the full
  * sha). Same caveats as `deleteRef` in `@osdlc/typed-git`. A sweep proposes a
@@ -170,6 +175,7 @@ export function gatherLocalBranches(
   tick?: (done: number, total: number) => void,
 ): BranchRow[] {
   const rows = git.at(repo.root).forEachRef('refs/heads/', { format: LOCAL_FORMAT })
+  const busy = branchesBusy(git, repo.root)
   const items: BranchRow[] = []
   for (const [i, line] of rows.entries()) {
     tick?.(i, rows.length)
@@ -193,6 +199,7 @@ export function gatherLocalBranches(
         repo,
         prs,
         worktreeBranches,
+        busy,
         git,
       }),
     )
@@ -209,9 +216,10 @@ function classifyLocalBranch(opts: {
   repo: RepoInfo
   prs: Map<string, PRInfo>
   worktreeBranches: ReadonlySet<string>
+  busy: ReadonlyMap<string, string>
   git: Git
 }): BranchRow {
-  const { name, upstream, track, lastCommit, sha, repo, prs, worktreeBranches, git } = opts
+  const { name, upstream, track, lastCommit, sha, repo, prs, worktreeBranches, busy, git } = opts
   const evidence: BranchEvidence = {
     branch: name,
     upstream: upstream || null,
@@ -232,7 +240,9 @@ function classifyLocalBranch(opts: {
       ? 'current HEAD'
       : worktreeBranches.has(name)
         ? HELD_BY_WORKTREE
-        : null
+        : busy.has(name)
+          ? HELD_BY_OPERATION
+          : null
   if (held !== null) {
     // Never deletable here, but still counted as merged or not: by ancestry or
     // an exact-head merged PR, without the patch checks a deletable row gets.
