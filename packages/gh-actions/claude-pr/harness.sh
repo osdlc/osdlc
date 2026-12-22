@@ -26,6 +26,7 @@ harness_run() {
   local sys=()
   if [ -n "${SYSTEM_PROMPT:-}" ]; then sys=(--append-system-prompt "$SYSTEM_PROMPT"); fi
   ANTHROPIC_API_KEY="$KEY" claude -p "$PROMPT" ${sys[@]+"${sys[@]}"} \
+    ${MODEL:+--model "$MODEL"} \
     --output-format json \
     --max-turns "$MAX_TURNS" \
     --allowedTools "$allowed" \

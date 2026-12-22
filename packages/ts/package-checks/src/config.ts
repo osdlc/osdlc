@@ -24,6 +24,12 @@ export interface PackageChecksConfig {
    * code: exempt from the build, test, src, examples and smoke rules.
    */
   configPackages: string[]
+  /**
+   * TypeScript packages, by folder name, that are Nuxt layers: they ship
+   * source and are consumed by `extends` in `nuxt.config.ts`. They keep the
+   * layer shape in place of the dist-only library shape.
+   */
+  nuxtLayers: string[]
   /** Whether a dependency the pnpm catalog pins must be written `catalog:`. */
   catalog: boolean
   /** The lint config at the root that every package uses, or null for no rule. */
@@ -51,6 +57,7 @@ export const OSDLC: PackageChecksConfig = {
   baseEngine: '>=22',
   tsDir: 'packages/ts',
   configPackages: [],
+  nuxtLayers: [],
   catalog: true,
   rootLintConfig: '.oxlintrc.json',
   rustWorkspace: 'packages/rust',
@@ -91,6 +98,7 @@ const KEYS: Record<keyof PackageChecksConfig, (v: unknown) => boolean> = {
   baseEngine: (v) => typeof v === 'string' && v !== '',
   tsDir: (v) => typeof v === 'string' && v !== '',
   configPackages: isStrings,
+  nuxtLayers: isStrings,
   catalog: (v) => typeof v === 'boolean',
   rootLintConfig: (v) => v === null || (typeof v === 'string' && v !== ''),
   rustWorkspace: (v) => typeof v === 'string' && v !== '',

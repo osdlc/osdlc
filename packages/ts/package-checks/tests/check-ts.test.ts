@@ -1,11 +1,12 @@
 import { strict as assert } from 'node:assert'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-import { test } from 'vitest'
+import { test, vi } from 'vitest'
 
-import { OSDLC, packageDirs } from '@osdlc/package-checks'
+import { checkTsPackages, OSDLC, packageDirs } from '@osdlc/package-checks'
 
 test('a package named by a relative root and folder matches its listed copy', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'package-checks-dirs-')))
@@ -21,6 +22,30 @@ test('a package named by a relative root and folder matches its listed copy', ()
     assert.deepEqual(all, [join(root, 'libs/a'), join(root, 'libs/b')])
     assert.deepEqual(picked, [join(root, 'libs/a')])
     assert.deepEqual(packageDirs(root, [], settings).picked, all)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('checkTsPackages checks a Nuxt layer against the layer shape', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'package-checks-layer-')))
+  try {
+    const dir = join(root, 'packages', 'nuxt-layer')
+    cpSync(fileURLToPath(new URL('./fixtures/nuxt-layer', import.meta.url)), dir, {
+      recursive: true,
+    })
+    const settings = { ...OSDLC, rootLintConfig: null, nuxtLayers: ['nuxt-layer'] }
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    try {
+      assert.equal(checkTsPackages(root, [], { ...settings, tsDir: 'packages' }), 0)
+      // The same folder as a library fails: no dist, no src, no smoke.mjs.
+      const err = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      assert.equal(checkTsPackages(root, [], { ...settings, tsDir: 'packages', nuxtLayers: [] }), 1)
+      assert.match(String(err.mock.calls[0]?.[0]), /not in the shared shape|FAILED/)
+    } finally {
+      vi.restoreAllMocks()
+      void log
+    }
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
