@@ -56,6 +56,8 @@
     "build": "cli-tool-stamp-version && tsc -p tsconfig.build.json && node scripts/build-web.mjs",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "test": "vitest run",
+    "examples": "vitest run -c examples/vitest.config.ts",
+    "check:extra": "pnpm run examples",
     "smoke": "node tests/smoke.mjs",
     "coverage": "vitest run --coverage",
     "prepublishOnly": "npm run clean && npm run build",

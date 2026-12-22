@@ -156,6 +156,41 @@ full reference: an editor shows them on hover, and
 (`dist/index.d.ts`, `dist/plugin.d.ts`, `dist/testing.d.ts` and the files they
 re-export). The sections below explain each part.
 
+### Reference only
+
+The examples in
+[`examples/`](https://github.com/osdlc/osdlc/tree/main/packages/ts/workstation-cleaner/examples)
+run every TypeScript block in this README against the built package, and use
+most of the main entry. A test checks that each value it exports is used by
+an example or named here. These are reference only, to read or compare
+with, and no example runs them:
+
+- Objection codes: `OUTSIDE_ROOTS`, `DISCARD_USER_DATA`, `UNMEASURED`,
+  `AGENT_WORKTREE`, `FOLDER_UNREADABLE`, `DUPLICATE_ENTRY`, `IN_USE`,
+  `NO_PRUNE_TOOL`, `CLOSE_TERMINALS`, `VSCODE_IN_USE`,
+  `VSCODE_STATE_UNREADABLE`, `VSCODE_UNKNOWN_WORKSPACE`, `CURSOR_IN_USE`,
+  `CURSOR_STATE_UNREADABLE`, `CURSOR_UNKNOWN_WORKSPACE`, `OLLAMA_IN_USE`,
+  `OLLAMA_PS_FAILED`, `OLLAMA_UNREACHABLE` and `OLLAMA_USE_UNKNOWN`.
+- Candidate kinds: `DOCKER_VOLUME`, `DOCKER_IMAGE`, `DOCKER_BUILD_CACHE` and
+  `OLLAMA_MODEL`.
+- Limits and defaults: `DELETE_LIMIT_MS`, `MEASURE_BUDGET_MS`,
+  `RUN_LIMIT_MS`, `VAR_COMMAND_LIMIT_MS`, `VAR_FILE_LIMIT_BYTES`,
+  `DEFAULT_MAX_ENTRIES`, `DEFAULT_IDLE_HOURS`, `DEFAULT_SELECTION` and
+  `idleHoursSetting`.
+- Lists of values: `COST_DESCRIPTIONS`, `DELETE_OUTCOMES`, `DROP_REASONS`,
+  `HOOKS`, `LEVELS`, `OSES`, `RUN_OUTCOMES`, `CORE_LEGEND`, `BUILT_IN_VARS`,
+  `PERSONAL_FOLDERS` and `DEFAULT_AGENT_FOLDERS`.
+- Formats and versions: `VERSION`, `PLAN_VERSION`, `RECEIPT_VERSION`,
+  `DESCRIPTOR_VERSION`, `DESCRIPTOR_SCHEMA_URL`, `PlanSchema`,
+  `ReceiptSchema`, `DescriptorRecordSchema`, `DescriptorSchema`,
+  `DescriptorCandidateSchema`, `ProjectEntrySchema` and
+  `SHIPPED_DESCRIPTORS`.
+- Errors no example raises: `HookTimeout`, `SelectionError`, `PackageError`,
+  `PackageLoadError` and `DescriptorLoadError`.
+- The command line's and the built-in plugins' own helpers: `checkSelection`,
+  `runOutcome`, `outsideHomeNote`, `pathProblem`, `osOf`, `agentFoldersOf`,
+  `CURSOR_WORKTREES` and `ORCA_BUNDLE_CLI`.
+
 ## Stability
 
 The package stays on 0.x for now. What each part promises:
@@ -553,7 +588,7 @@ showed as `changed`; fewer are fine.
 says more:
 
 ```ts
-delete: (c, ctx) => ({ text: `removed ${c.path}`, outcome: 'removed', freed: 1_234_567 })
+delete: (c) => ({ text: `removed ${c.path}`, outcome: 'removed', freed: 1_234_567 })
 ```
 
 | Field | Meaning |
@@ -669,6 +704,7 @@ import { DescriptorError, readDescriptor } from '@osdlc/workstation-cleaner'
 
 try {
   const descriptor = readDescriptor('uv.yaml')
+  console.log(Object.keys(descriptor.paths)) // [ 'cache' ]
 } catch (err) {
   // One line per problem, such as `line 8: candidates.0.path: no folder named "models" in paths`.
   if (err instanceof DescriptorError) console.error(err.issues)
