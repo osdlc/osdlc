@@ -94,7 +94,7 @@ jobs:
       node: ${{ github.event_name == 'pull_request' && '["22", "24"]' || '["22", "24", "26"]' }}
       tooling-build: pnpm run build:tooling
       repo-checks: |
-        node --test scripts/bounded-run.test.ts
+        node --test scripts/bounded-run.test.ts scripts/changeset-version.test.ts
         pnpm run typecheck:scripts
 
   # Not required by the ruleset. Lint, format and the tarball checks read text

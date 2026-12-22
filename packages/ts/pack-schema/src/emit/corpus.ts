@@ -1,0 +1,250 @@
+/**
+ * A pack as a corpus-schema profile: a corpus that holds types and no records (the spec is
+ * `packages/conformance/corpus-schema/SPEC.md` in osdlc/markdown). Each kind with a document
+ * binding is one type folder, `<folder>/<folder>.schema.json`. Only what corpus-schema checks
+ * is carried: the kind's JSON Schema without defaults or descriptions, `x-id-pattern` for ids,
+ * `x-record-file` for record folders, and `x-ref` on each ref. Relations, inverses, augments and
+ * defaults stay in the pack, and so do rules, except as the schema's `if`/`then` holds them. Body sections are not emitted.
+ */
+import { stringify } from 'yaml'
+import { type Ir, type KindDef } from '../ir.ts'
+import { GENERATED, isAlias } from '../names.ts'
+import { ANY_KIND, type Links, type Spec } from '../pack.ts'
+import { idPattern } from '../wikilink.ts'
+import { emitJsonSchema, type JsonSchema } from './json-schema.ts'
+
+/**
+ * The corpus-schema version a profile's root file declares.
+ *
+ * @experimental
+ */
+export const CORPUS_SCHEMA_VERSION = 0
+
+/** The keyword beside `x-ref` that says how a ref names its record: `id` or `wikilink`. */
+export const REF_FORM = 'x-ref-form'
+
+/**
+ * Options for `emitCorpusProfile`: inline the required packs, or name each one's profile package.
+ *
+ * @experimental
+ */
+export interface CorpusProfileOptions {
+  /** Hold the types of every pack the pack requires, at any depth, in place of `extends`. */
+  inline?: boolean
+  /** How refs are written, in place of each kind's `document.links`. */
+  links?: Links
+  /** The package name of a required pack's profile. Default `@osdlc/corpus-profile-<id>`. */
+  parent?: (pack: string) => string
+}
+
+/**
+ * A profile's files, by path relative to its root.
+ *
+ * @experimental
+ */
+export type CorpusProfile = Record<string, string>
+
+/**
+ * A kind's type folder: `document.folder`, else `document.type`.
+ *
+ * @experimental
+ */
+export const folderOf = (k: KindDef): string | undefined => k.document.folder ?? k.document.type
+
+/**
+ * The profile of `pack`, which `ir` holds with the packs it requires.
+ *
+ * @experimental
+ */
+export function emitCorpusProfile(
+  ir: Ir,
+  pack: string,
+  options: CorpusProfileOptions = {},
+): CorpusProfile {
+  const meta = ir.packs[pack]
+  if (!meta) throw new Error(`unknown pack '${pack}'`)
+  const { inline = false, parent = (id: string) => `@osdlc/corpus-profile-${id}` } = options
+  const own = inline ? closure(ir, pack) : [pack]
+  const parents = inline ? [] : Object.keys(meta.requires)
+  const kinds = Object.values(ir.kinds).filter(
+    (k) => own.includes(k.pack) && folderOf(k) !== undefined,
+  )
+  const byFolder = new Map<string, KindDef>()
+  for (const k of kinds) {
+    const f = folderOf(k)!
+    const other = byFolder.get(f)
+    if (other) throw new Error(`${other.name} and ${k.name} both keep their documents in ${f}/`)
+    byFolder.set(f, k)
+  }
+
+  /** The corpus-schema type a ref to `kind` names, or undefined when no type holds it. */
+  const typeName = (kind: string): string | undefined => {
+    const k = kind === ANY_KIND ? undefined : ir.kinds[kind]
+    const f = k && folderOf(k)
+    if (!k || f === undefined) return undefined
+    if (own.includes(k.pack)) return f
+    return parents.includes(k.pack) ? `${k.pack}/${f}` : undefined
+  }
+
+  const files: CorpusProfile = {}
+  for (const k of kinds) {
+    const f = folderOf(k)!
+    const links = options.links ?? k.document.links
+    const { $schema, title, ...rest } = emitJsonSchema(ir, k.name, {
+      links,
+      defaults: false,
+      descriptions: false,
+    })
+    const ids = idPattern(ir, k)
+    const recordFile = k.document.recordFile
+    const schema: JsonSchema = {
+      $schema,
+      $comment: GENERATED,
+      title,
+      ...(ids !== undefined && { 'x-id-pattern': ids }),
+      ...(recordFile !== undefined && { 'x-record-file': recordFile }),
+      ...rest,
+    }
+    const props = schema.properties as Record<string, JsonSchema>
+    for (const [name, p] of Object.entries(k.props)) {
+      const at = refAt(ir, p)
+      const types = at?.targets.map(typeName)
+      if (!at || !types || types.includes(undefined)) continue
+      const ref = { 'x-ref': types.length === 1 ? types[0] : types, [REF_FORM]: links }
+      const holder = props[name]!
+      if (at.items) holder.items = { ...(holder.items as JsonSchema | undefined), ...ref }
+      else Object.assign(holder, ref)
+    }
+    files[`${f}/${f}.schema.json`] = `${JSON.stringify(schema, null, 2)}\n`
+  }
+  files[`${pack}.corpus-schema.md`] = rootFile(own, parents, parent)
+  files['README.md'] = readme(ir, pack, { own, parents, links: options.links, parent }, kinds)
+  return Object.fromEntries(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1)))
+}
+
+/** `pack` and every pack it requires, at any depth, that `ir` holds. */
+function closure(ir: Ir, pack: string): string[] {
+  const out: string[] = []
+  const visit = (p: string) => {
+    if (out.includes(p) || !ir.packs[p]) return
+    out.push(p)
+    for (const r of Object.keys(ir.packs[p].requires)) visit(r)
+  }
+  visit(pack)
+  return out
+}
+
+/**
+ * The kinds a prop refers to, itself or as list items, through aliases; undefined for a prop
+ * that holds no ref where corpus-schema can check one: a map value, or inside a record.
+ */
+function refAt(ir: Ir, p: Spec): { targets: string[]; items: boolean } | undefined {
+  const top = deref(ir, p)
+  if (top.ref) return { targets: top.ref, items: false }
+  const item = top.list && deref(ir, top.list)
+  return item?.ref ? { targets: item.ref, items: true } : undefined
+}
+
+/** A spec with each alias it names replaced by the alias's spec. */
+function deref(ir: Ir, s: Spec): Spec {
+  const seen = new Set<string>()
+  let out = s
+  while (out.type !== undefined && !seen.has(out.type)) {
+    const t = ir.types[out.type]
+    if (!t || !isAlias(t)) break
+    seen.add(out.type)
+    out = t.spec
+  }
+  return out
+}
+
+function rootFile(own: string[], parents: string[], parent: (id: string) => string): string {
+  const data = {
+    'corpus-schema': CORPUS_SCHEMA_VERSION,
+    level: 2,
+    ...(parents.length && { extends: Object.fromEntries(parents.map((p) => [p, parent(p)])) }),
+  }
+  return [
+    '---',
+    stringify(data).trimEnd(),
+    '---',
+    '',
+    `The types of the ${and(own)} ${own.length > 1 ? 'packs' : 'pack'}, generated by \`pack-schema corpus\`. Do not edit.`,
+    'See [the README](README.md).',
+    '',
+    GENERATED,
+    '',
+  ].join('\n')
+}
+
+/** `a`, `a and b`, `a, b and c`. */
+const and = (xs: string[]): string =>
+  xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`
+
+function readme(
+  ir: Ir,
+  pack: string,
+  o: {
+    own: string[]
+    parents: string[]
+    links: Links | undefined
+    parent: (id: string) => string
+  },
+  kinds: KindDef[],
+): string {
+  const cell = (s: string) => s.replaceAll('|', '\\|').replaceAll('\n', ' ')
+  const recordFiles = kinds.some((k) => k.document.recordFile !== undefined)
+  const rows = kinds.map((k) => {
+    const f = folderOf(k)!
+    const id = idPattern(ir, k)
+    const file = k.document.recordFile
+    return `| \`${f}/\` | \`${k.name}\` | \`${k.document.type}\` | ${id === undefined ? 'any' : `\`${cell(id)}\``} |${recordFiles ? ` ${file === undefined ? '' : `\`${file}\``} |` : ''} ${cell(k.description ?? '')} |`
+  })
+  const form = o.links ? `\`${o.links}\`` : "each kind's `document.links`"
+  const idLine =
+    "- `x-id-pattern`: the kind's `id` pattern. A record's id is the longest part of its file name that matches it, followed by `-` or the end of the name, so `<id>-<slug>.md` has the id `<id>`. A record's `id` field must equal it."
+  const refLine = `A ref is \`x-ref\`, naming its target's type, beside its pattern. \`${REF_FORM}\` says how it names the record: ${form}. A ref to several kinds lists their types.`
+  const { own, parents } = o
+  const from = and(own.map((p) => `the ${p} pack ${ir.packs[p]!.version}`))
+  const example = kinds[0] ? folderOf(kinds[0])! : '<folder>'
+  return [
+    `# The ${pack} profile`,
+    '',
+    `A corpus-schema profile: a corpus with types and no records. It is generated from ${from} by \`pack-schema corpus\`. Do not edit it; change the pack and build again.`,
+    '',
+    GENERATED,
+    '',
+    parents.length
+      ? `The root file extends the profile of each pack this one requires, under the pack's id as its prefix. A ref to a kind of one names the type \`<prefix>/<folder>\`.`
+      : own.length > 1
+        ? `It holds the types of the ${and(own)} packs, and extends nothing.`
+        : 'It extends nothing.',
+    '',
+    `| Folder | Kind | \`type:\` | Id (\`x-id-pattern\`) |${recordFiles ? ' Record file (`x-record-file`) |' : ''} Holds |`,
+    `| ------ | ---- | ------- | ---- |${recordFiles ? ' ---- |' : ''} ----- |`,
+    ...rows,
+    '',
+    '## What a type checks',
+    '',
+    "Each `<folder>/<folder>.schema.json` is the kind's JSON Schema 2020-12, as the pack emits it, with:",
+    '',
+    idLine,
+    ...(recordFiles
+      ? [
+          "- `x-record-file`, from the kind's `document.recordFile`: the file that holds a record kept in a folder of its own, such as `README.md` in `D-0001-a-slug/`.",
+        ]
+      : []),
+    `- ${refLine}`,
+    '- `additionalProperties: false` when the kind is strict. A key of a pack the schema does not know, `<pack>.<prop>`, still passes, as in the pack.',
+    "- the pack's rules, as far as JSON Schema holds them: `if`/`then`, and `contains`. A rule there sees a value as written, before defaults.",
+    '',
+    'It leaves out what corpus-schema does not check: defaults, descriptions, relations and their inverses, augments, and body sections. The pack holds those.',
+    '',
+    '## Use it',
+    '',
+    `1. In your corpus's root file, set \`level: 2\`, extend this profile and use its types: \`extends: { ${pack}: '${o.parent(pack)}' }\` and \`uses: [${pack}/*]\`.`,
+    `2. Keep each type's records in a folder named after it, such as \`${example}/\`, with no schema file. To add fields to a type, leave it out of \`uses\` and give its folder a schema file that builds on it: \`${example}/${example}.schema.yaml\` holding \`x-extends: ${pack}/${example}\`.`,
+    '3. Validate: `corpus-schema validate <corpus>`, with a corpus-schema release that reads these keywords.',
+    '',
+  ].join('\n')
+}

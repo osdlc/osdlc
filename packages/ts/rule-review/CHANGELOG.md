@@ -1,5 +1,12 @@
 # @osdlc/rule-review
 
+## 0.4.21
+
+### Patch Changes
+
+- Updated dependencies [04325d0]
+  - @osdlc/cli-tool@0.26.0
+
 ## 0.4.20
 
 ### Patch Changes

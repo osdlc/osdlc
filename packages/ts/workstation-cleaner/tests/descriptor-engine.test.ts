@@ -1523,10 +1523,34 @@ candidates:
     const b = buildVars('go', GO_VARS, { env: () => ({ XDG_CACHE_HOME: cache }) })
     // detect needs go on PATH or its module cache.
     filled(b.home, 'go', 'pkg', 'mod')
-    const s = await survey([b.plugin], ctxOf())
+    const s = await survey([b.plugin], ctxOf({ accountHome: b.home }))
     expect(s.objections.filter((o) => o.code === OUTSIDE_ROOTS)).toEqual([])
     expect(s.roots.go).toContain(build)
     expect(s.candidates.map((c) => c.path)).toContain(build)
+  })
+
+  test('under a throwaway HOME, an XDG folder the environment sets outside it is not trusted, and nothing there is deleted', async () => {
+    // The real home's cache, which a run with a throwaway HOME inherits.
+    const real = outsideHome()
+    const cache = join(real, '.cache')
+    const build = filled(cache, 'go-build')
+    age(build, 1000)
+    const b = buildVars('go', GO_VARS, { env: () => ({ XDG_CACHE_HOME: cache }) })
+    filled(b.home, 'go', 'pkg', 'mod')
+    const { survey: s, receipt } = await surveyAndClean(b.plugin, [], { accountHome: real })
+    expect(s.roots.go).not.toContain(build)
+    expect(s.objections.filter((o) => o.by === 'go')).toContainEqual(
+      expect.objectContaining({
+        code: OUTSIDE_ROOTS,
+        level: 'refuse',
+        reason: `${build}: it is not inside the home folder`,
+      }),
+    )
+    expect(receipt.steps.filter((st) => st.id === `go:${build}`)).toEqual([])
+    expect(existsSync(join(build, 'blob'))).toBe(true)
+    // An account whose home cannot be found counts as another home.
+    const unknown = await survey([b.plugin], ctxOf({ accountHome: null }))
+    expect(unknown.roots.go).not.toContain(build)
   })
 
   test("an XDG folder the environment sets is not trusted for another home than the plugin's", async () => {
@@ -1543,9 +1567,9 @@ candidates:
       }),
     )
     expect(s.roots.go).not.toContain(build)
-    // The plugin's own home, however it is spelt, still trusts it.
+    // The plugin's own home, however it is spelt, still trusts it, when it is the account's.
     filled(b.home, 'go', 'pkg', 'mod')
-    const own = await survey([b.plugin], ctxOf({ home: `${b.home}/` }))
+    const own = await survey([b.plugin], ctxOf({ home: `${b.home}/`, accountHome: b.home }))
     expect(own.objections.filter((o) => o.code === OUTSIDE_ROOTS)).toEqual([])
     expect(own.roots.go).toContain(build)
   })

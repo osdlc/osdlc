@@ -481,6 +481,23 @@ describe('discover', () => {
     ])
   })
 
+  test("under a throwaway HOME, a CLAUDE_CONFIG_DIR outside it is not read; the account's own home reads it", async () => {
+    const fx = fixture()
+    // The real home's config folder, which a throwaway HOME inherits.
+    const real = tempHome('workstation-cleaner-agent-history-real-')
+    cleanups.push(real.cleanup)
+    const config = join(real.home, '.claude')
+    const theirs = join(config, 'projects', projectFolderName(fx.gone))
+    mkdirSync(theirs, { recursive: true })
+    writeFileSync(join(theirs, 's.jsonl'), JSON.stringify({ cwd: fx.gone }))
+    const ours = fx.history(fx.gone)
+    const plugin = fx.plugin(idle, { HOME: fx.home, CLAUDE_CONFIG_DIR: config })
+    const away = await survey([plugin], { ...fx.ctx, accountHome: real.home })
+    expect(away.candidates.map((c) => c.path)).toEqual([ours])
+    const own = await survey([plugin], { ...fx.ctx, accountHome: fx.home })
+    expect(own.candidates.map((c) => c.path)).toEqual([theirs])
+  })
+
   test('a relative CLAUDE_CONFIG_DIR is under the folder the command runs in', async () => {
     const fx = fixture()
     const dir = join(fx.home, 'other-config', 'projects', projectFolderName(fx.gone))

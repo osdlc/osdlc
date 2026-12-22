@@ -1,0 +1,121 @@
+/**
+ * The `pack-schema` command line: `build` and `check` over one pack directory, and `corpus`,
+ * which writes or checks the pack's corpus-schema profile.
+ */
+import { resolve } from 'node:path'
+import { CommandError, commandKit, defineApp, outcome } from '@osdlc/cli-tool/command'
+import { z } from 'zod'
+import { build, buildCorpus, outOfDate } from './build.ts'
+import { LINKS, type Links } from './pack.ts'
+
+export const VERSION = '0.1.2'
+
+const { command } = commandKit({ globals: {} })
+
+const output = z.object({
+  dir: z.string(),
+  files: z.array(z.object({ path: z.string(), status: z.string() })),
+  errors: z.array(z.object({ file: z.string(), path: z.string(), message: z.string() })),
+  warnings: z.array(z.string()).optional(),
+})
+
+/** `--pack id=dir` pairs as a path map. */
+function paths(pairs: string[] | undefined, cwd: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const p of pairs ?? []) {
+    const i = p.indexOf('=')
+    if (i < 1) throw new CommandError(`--pack wants id=dir, not ${p}`, { exit: 2 })
+    out[p.slice(0, i)] = resolve(cwd, p.slice(i + 1))
+  }
+  return out
+}
+
+const warned = (o: z.infer<typeof output>) =>
+  (o.warnings ?? []).map((w) => `warning: ${w}\n`).join('')
+
+const text = (o: z.infer<typeof output>) =>
+  o.errors.length
+    ? o.errors.map((e) => `${e.file}: ${e.path || '(file)'}: ${e.message}\n`).join('')
+    : o.files
+        .filter((f) => f.status !== 'unchanged')
+        .map((f) => `${f.status} ${f.path}\n`)
+        .join('') + warned(o) || `${o.dir}: up to date\n`
+
+const buildCommand = (check: boolean) =>
+  command({
+    summary: check
+      ? "report where a pack's generated/ differs from a build, writing nothing"
+      : "write a pack's generated/: pack.json, packs.ts, types.ts, index.ts and schema/<kind>.schema.json",
+    positionals: [{ name: 'dir', required: true, help: 'the pack directory, holding pack.yaml' }],
+    flags: {
+      pack: {
+        kind: 'list',
+        valueName: 'id=dir',
+        help: 'where a required pack is, before Node resolution of @osdlc/pack-<id>',
+      },
+    },
+    output,
+    kind: check ? 'checked' : 'built',
+    run: ({ flags, positionals }, ctx) => {
+      const dir = resolve(ctx.cwd, positionals[0]!)
+      const r = build(dir, { check, paths: paths(flags.pack, ctx.cwd) })
+      const out = { dir, files: r.files, errors: r.errors, warnings: r.warnings }
+      return r.errors.length || (check && outOfDate(r)) ? outcome(out, 1) : out
+    },
+    text,
+  })
+
+const corpusCommand = command({
+  summary: "write a pack's corpus-schema profile: a corpus of types, one folder per kind",
+  positionals: [{ name: 'dir', required: true, help: 'the pack directory, holding pack.yaml' }],
+  flags: {
+    out: {
+      kind: 'string',
+      valueName: 'dir',
+      required: true,
+      help: 'the profile folder; the build owns it and removes files it does not write',
+    },
+    check: {
+      kind: 'boolean',
+      help: 'report where the folder differs from a build, writing nothing',
+    },
+    inline: {
+      kind: 'boolean',
+      help: 'hold the types of every pack the pack requires, in place of extends',
+    },
+    links: {
+      kind: 'enum',
+      choices: LINKS,
+      valueName: 'form',
+      help: "how refs are written, in place of each kind's document.links",
+    },
+    pack: {
+      kind: 'list',
+      valueName: 'id=dir',
+      help: 'where a required pack is, before Node resolution of @osdlc/pack-<id>',
+    },
+  },
+  output,
+  kind: 'built',
+  run: ({ flags, positionals }, ctx) => {
+    const dir = resolve(ctx.cwd, positionals[0]!)
+    const out = resolve(ctx.cwd, flags.out!)
+    const r = buildCorpus(dir, out, {
+      check: flags.check,
+      inline: flags.inline,
+      ...(flags.links !== undefined && { links: flags.links as Links }),
+      paths: paths(flags.pack, ctx.cwd),
+    })
+    const o = { dir: out, files: r.files, errors: r.errors, warnings: r.warnings }
+    return r.errors.length || (flags.check && outOfDate(r)) ? outcome(o, 1) : o
+  },
+  text,
+})
+
+export const app = defineApp({
+  name: 'pack-schema',
+  version: VERSION,
+  summary: 'build and check the generated files and the corpus-schema profile of a pack',
+  globals: {},
+  commands: { build: buildCommand(false), check: buildCommand(true), corpus: corpusCommand },
+})
