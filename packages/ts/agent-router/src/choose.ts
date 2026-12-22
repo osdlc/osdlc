@@ -547,8 +547,9 @@ function takeCooling(
  *
  * The trace starts with what preparing the entries found: wildcard expansions
  * and candidates passed over, pins, warnings and moved efforts. A line for each
- * entry the walk reaches follows, with why it was taken or skipped. Under the
- * author rule an entry can have a line for more than one step.
+ * entry the walk reaches follows, with why it was taken or skipped. An entry can
+ * have more than one: under the author rule, one per step that looked at it, or
+ * when it was cooling down and is taken after all.
  *
  * `summary` holds the closing statement. `skipped` lists every entry passed
  * over, with its reason and the author-rule step that decided it. It never

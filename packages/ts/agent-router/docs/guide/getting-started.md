@@ -144,9 +144,9 @@ choice.trace
 //   'claude/opus@high: taken' ]
 ```
 
-The **trace** says why each entry was taken or skipped, after any warnings about them. It is meant to be shown
-as is in a run log or a UI, so a person can see why the run picked what it picked. The same skips
-come as data in `choice.skipped` (`{ ref, reason }`) if you want to count them.
+The **trace** says why each entry was taken or skipped, after any warnings about them. It is meant
+to be shown as is in a run log or a UI, so a person can see why the run picked what it picked. The
+same skips come as data in `choice.skipped` (`{ ref, reason }`) if you want to count them.
 
 The reasons your callback can give are fixed (`AVAILABILITY_REASONS`): `not-installed`,
 `not-signed-in`, `over-budget`, `cooling-down`, `provider-unreachable`, `model-not-present`,

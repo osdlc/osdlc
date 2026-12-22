@@ -315,8 +315,8 @@ An effort the set does not hold moves at most one step on `EFFORT_LEVELS`
 else it is an `unsupported-effort` error that lists the accepted levels. Steps
 count on the full scale, so `none` is two steps from `low`. The result's
 `effort` is the level used, `effortAdjusted` records
-`{ requested, direction, used }`, and `text` keeps the reference as written. A profile walk traces the move and
-adds it to `chosen.warnings`. For a model whose levels stop at `high`,
+`{ requested, direction, used }`, and `text` keeps the reference as written. A
+profile walk traces the move and adds it to `chosen.warnings`. For a model whose levels stop at `high`,
 `xhigh` runs at `high`; `antigravity@max` is an error, two steps from `high`.
 
 The snapshot's effort sets: `claude` accepts
@@ -447,8 +447,9 @@ is a reason to prefer another entry, not to stop.
 Every outcome carries a `trace` and a `summary` string with the closing statement. A run log or a UI
 can show them as is. The trace starts with what the catalogue says about the entries (wildcard
 expansions and the candidates passed over, pins, warnings, moved efforts). Then comes a line for
-each entry the walk reached, with why it was taken or skipped. Under the author rule an entry can
-have a line for more than one step, and each of those lines names its step. `skipped` holds the same skips as data,
+each entry the walk reached, with why it was taken or skipped. An entry can have more than one: under
+the author rule, one per step that looked at it, naming the step, or when it was cooling down and is
+taken after all. `skipped` holds the same skips as data,
 `{ ref, reason, detail?, step? }`, and never the chosen entry: `reason` is a code from
 `PROFILE_SKIP_REASONS`, `detail` what failed, and `step` the author rule's step that decided it.
 `skipReasonText(skip)` is the trace's wording. A host can record the same `{ref, reason, detail?}`
@@ -509,8 +510,8 @@ When only the author's tool is left:
   known model (two names of one catalogue model, `opus` and `claude-opus-5-5`,
   do not differ); otherwise (b) the first model of that entry's tier on the
   author's tool, in chain order, that passes the entry's trait filter (`[local]`
-  and the like), reaches its context, differs from the author's and is available, never a lower
-  tier (a tier entry's own tier, a named model's
+  and the like), reaches its context, differs from the author's and is
+  available, never a lower tier (a tier entry's own tier, a named model's
   catalogue tier); otherwise (c) the first available author-tool entry, with
   `modelMayMatchAuthor: true` on the choice. Case (c) covers an unknown author
   model, a tool-default entry (no model), an unclassified model, and a tier with
