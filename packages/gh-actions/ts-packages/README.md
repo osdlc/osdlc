@@ -83,6 +83,10 @@ The checks report as `packages / changes` and
 `<calling job> / <job>`. A ruleset requires the `verify` ones by those names.
 They always run and report; only their steps narrow.
 
+The `main-node` leg on the first OS runs each picked package's `coverage`
+script in place of `test`, so its log shows the coverage summary; the other
+legs run `test`. The workflow sets no coverage threshold.
+
 | Input           | Default                             | Meaning                                                                                               |
 | --------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `os`            | `["ubuntu-latest", "macos-latest"]` | JSON array of runner labels for the `verify` matrix. Steps run in bash.                               |

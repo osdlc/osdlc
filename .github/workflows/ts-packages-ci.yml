@@ -15,7 +15,9 @@
 # `verify` runs a matrix of `os` and `node`. Each leg installs, builds the
 # picked packages and their workspace dependencies, then runs their
 # typecheck, check:extra, test, smoke, lint and format:check scripts, each
-# only where a package defines it. The `main-node` legs also pack the picked
+# only where a package defines it. The `main-node` leg on the first OS runs a
+# package's `coverage` script in place of `test`, so its log shows the
+# coverage summary. The `main-node` legs also pack the picked
 # packages and run publint and attw over them (`package-checks ts`), and the
 # `main-node` leg on the first OS regenerates the TypeScript-referenced
 # conformance suites and fails if one changes. The `verify` jobs always run
@@ -224,8 +226,32 @@ jobs:
       # runner's cores, so several packages at once starve even trivial tests
       # past their 5s limit.
       - name: Test
-        if: env.PICKED == 'true'
+        if: env.PICKED == 'true' && !(env.MAIN == 'true' && env.FIRST == 'true')
         run: pnpm $FILTER --workspace-concurrency=1 --no-bail --if-present run test
+
+      # The main-node leg on the first OS runs a package's `coverage` script in
+      # place of `test`, so the log shows its coverage summary. This step sets
+      # no threshold. A package without a `coverage` script runs `test`.
+      - name: Test with coverage
+        if: env.PICKED == 'true' && env.MAIN == 'true' && env.FIRST == 'true'
+        run: |
+          cover=()
+          plain=()
+          for dir in $DIRS; do
+            if node -e 'process.exit(require(process.argv[1]).scripts?.coverage ? 0 : 1)' "$PWD/$dir/package.json"; then
+              cover+=(--filter "./$dir")
+            else
+              plain+=(--filter "./$dir")
+            fi
+          done
+          status=0
+          if [ ${#plain[@]} -gt 0 ]; then
+            pnpm "${plain[@]}" --workspace-concurrency=1 --no-bail --if-present run test || status=1
+          fi
+          if [ ${#cover[@]} -gt 0 ]; then
+            pnpm "${cover[@]}" --workspace-concurrency=1 --no-bail run coverage || status=1
+          fi
+          exit $status
 
       - name: Smoke the built packages under Node
         if: env.PICKED == 'true'
