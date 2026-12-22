@@ -20,13 +20,14 @@ include = [
 [dependencies]
 http = "1"
 http-body = "1"
-pin-project-lite = "0.2"
+# 0.2.11 is what tokio 1.38, the workspace floor, needs.
+pin-project-lite = "0.2.11"
 tokio = { workspace = true, features = ["time", "rt", "macros"] }
 tower = { workspace = true }
 
 [dev-dependencies]
 http-body-util = { workspace = true }
-bytes = "1"
+bytes = "1.9.0"
 tokio = { workspace = true, features = ["test-util", "sync"] }
 tower = { workspace = true, features = ["util"] }
 

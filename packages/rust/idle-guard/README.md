@@ -12,6 +12,12 @@ The crate does three things:
 
 The crate never exits the process itself.
 
+## Install
+
+```sh
+cargo add idle-guard
+```
+
 ## Use
 
 ```rust
