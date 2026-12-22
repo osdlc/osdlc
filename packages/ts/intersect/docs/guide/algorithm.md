@@ -23,10 +23,11 @@ So `intersects` and `witness` run the same search. `intersects` checks the resul
 
 One difference appears when the path API turns a witness into a string. `search` works on segment
 arrays. `parse` drops one trailing separator (`"src/"` → `["src"]`). So an array like `["src", ""]`,
-joined with `/`, would read back as `["src"]`, and the path API's `witness` does not return it. It keeps searching for a longer common path whose last segment
-is not empty. It returns `null` only when no such path exists, while `intersects`, which works on
-arrays, still says `true`. That last case needs the empty segment to be the only common path, which
-takes an empty brace branch (`a/{,x}` against `a/{,y}`).
+joined with `/`, would read back as `["src"]`, and the path API's `witness` does not return it. It
+keeps searching for a longer common path whose last segment is not empty. It returns `null` only
+when no such path exists, while `intersects`, which works on arrays, still says `true`. That happens
+when every common path ends in an empty segment, as with `a/{,x}` against `a/{,y}`, or `a//` against
+`**`.
 
 ## Two automata, two products
 

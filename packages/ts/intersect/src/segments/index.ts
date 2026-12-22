@@ -47,7 +47,10 @@ export interface Options {
  * since the package root has functions of the same names that take one.
  */
 function checked(pattern: SegmentPattern): SegmentPattern {
-  if (Array.isArray(pattern) && pattern.every((s) => typeof s === 'string')) return pattern
+  // `Array.from` turns a hole into `undefined`, which `every` alone would skip.
+  if (Array.isArray(pattern) && Array.from(pattern).every((s) => typeof s === 'string')) {
+    return pattern
+  }
   throw new IntersectError(
     'INVALID_ARGUMENT',
     `expected an array of segment strings, got ${describe(pattern)}`,

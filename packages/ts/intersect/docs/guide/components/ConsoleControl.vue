@@ -75,6 +75,9 @@ const pill = computed(() => {
 const description = computed(() => {
   switch (result.value.state) {
     case 'overlap':
+      if (result.value.witness === null) {
+        return 'The two pattern sets overlap, but every shared path ends in an empty segment, so there is no example to show.'
+      }
       return 'The two pattern sets overlap — at least one concrete path matches both. One such shared path is shown below.'
     case 'disjoint':
       return 'The two pattern sets are disjoint — no single path can ever match both at the same time.'

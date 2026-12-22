@@ -71,7 +71,7 @@ const WITNESS_SEPARATOR = '/'
 /** Check `patterns` is a string or an array of strings, and return it as an array. */
 function asList(patterns: unknown): readonly string[] {
   if (typeof patterns === 'string') return [patterns]
-  if (Array.isArray(patterns) && patterns.every((p) => typeof p === 'string')) {
+  if (Array.isArray(patterns) && Array.from(patterns).every((p) => typeof p === 'string')) {
     return patterns as readonly string[]
   }
   throw new IntersectError(

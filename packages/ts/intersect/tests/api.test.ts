@@ -91,7 +91,7 @@ describe('IntersectError', () => {
   })
 
   test('a wrong argument type throws INVALID_ARGUMENT, not a TypeError', () => {
-    const bad: unknown[] = [undefined, null, 123, {}, [1], ['a', 2]]
+    const bad: unknown[] = [undefined, null, 123, {}, [1], ['a', 2], new Array(1)]
     for (const value of bad) {
       const v = value as string
       expect(thrown(() => intersects(v, 'a')).code, `intersects(${String(value)})`).toBe(
@@ -126,7 +126,7 @@ describe('IntersectError', () => {
 
   test('the ./segments functions throw INVALID_ARGUMENT, not a TypeError', () => {
     // A glob string is what the root functions of the same names take.
-    for (const value of ['src/**', undefined, null, 123, [1], ['a', 2]]) {
+    for (const value of ['src/**', undefined, null, 123, [1], ['a', 2], new Array(1)]) {
       const v = value as never
       for (const call of [segments.intersects, segments.matches, segments.witness]) {
         const what = `${call.name}(${JSON.stringify(value)})`
@@ -161,6 +161,12 @@ describe('./fs compiles the patterns before it walks', () => {
     })
     await expect(resolveIntersection('a', '[a/b]', { cwd })).rejects.toMatchObject({
       code: 'UNSUPPORTED_SYNTAX',
+    })
+    await expect(filesInScope('a{1..3}', { cwd: 123 as never })).rejects.toMatchObject({
+      code: 'UNSUPPORTED_SYNTAX',
+    })
+    await expect(filesInScope('a', { cwd: 123 as never })).rejects.toMatchObject({
+      code: 'INVALID_ARGUMENT',
     })
     // A good pattern still reaches the walk and reports the bad cwd.
     await expect(filesInScope('a', { cwd })).rejects.toMatchObject({ code: 'IO_ERROR' })

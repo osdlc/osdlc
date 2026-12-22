@@ -60,7 +60,7 @@ export function literal(path: string): string {
 export function describe(value: unknown): string {
   if (value === null) return 'null'
   if (Array.isArray(value)) {
-    return value.every((v) => typeof v === 'string')
+    return Array.from(value).every((v) => typeof v === 'string')
       ? 'an array of strings'
       : 'an array with a non-string element'
   }

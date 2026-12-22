@@ -2146,6 +2146,28 @@
           ]
         },
         {
+          "name": "filesInScope: a cwd whose name ends in a backslash is walked below its top level",
+          "input": {
+            "tree": [
+              "x\\/top.ts",
+              "x\\/sub/inner.ts",
+              "x\\sub/wrong.ts",
+              "x/sub/wrong.ts"
+            ],
+            "cwd": "x\\",
+            "patterns": [
+              "**"
+            ]
+          },
+          "expect": [
+            "sub/inner.ts",
+            "top.ts"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
           "name": "filesInScope: onlyFiles:false with dot:true does not list cwd itself",
           "input": {
             "tree": [

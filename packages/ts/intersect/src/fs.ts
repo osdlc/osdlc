@@ -25,8 +25,9 @@
  * @module fs
  */
 import { readdir } from 'node:fs'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { glob } from 'tinyglobby'
+import { describe } from './parse.ts'
 import { compile, IntersectError, type Matcher, type Options, type Patterns } from './index.ts'
 
 /** Options for the filesystem entry: the matching options, plus where and what to list. */
@@ -88,14 +89,22 @@ async function filesMatching(
   opts: FsOptions | undefined,
   also?: Matcher,
 ): Promise<string[]> {
-  const cwd = resolve(opts?.cwd ?? process.cwd())
   // Compile first: a bad pattern or argument must fail before the walk starts.
   const include = compile(patterns, opts)
   const ignore = opts?.ignore?.length ? compile(opts.ignore, opts) : null
+  const given: unknown = opts?.cwd ?? process.cwd()
+  if (typeof given !== 'string') {
+    throw new IntersectError(
+      'INVALID_ARGUMENT',
+      `expected cwd to be a string, got ${describe(given)}`,
+    )
+  }
+  const cwd = resolve(given)
   // Two jobs for the `readdir` given to tinyglobby. It ignores read errors, so
   // record them and throw once the walk is done. And it turns each `\` of `cwd`
   // into `/`, on POSIX too, where `\` is part of a name, so put the real `cwd`
   // back in front (it has the same length), or it would read another directory.
+  // `join`, because a `cwd` that ends in `\` leaves no `/` before the rest.
   const failures: { path: string; error: NodeJS.ErrnoException }[] = []
   const found = await glob(EVERY_PATH, {
     cwd,
@@ -106,7 +115,7 @@ async function filesMatching(
     absolute: false,
     fs: {
       readdir: ((walked: string, options: object, callback: (...args: unknown[]) => void) => {
-        const path = cwd + walked.slice(cwd.length)
+        const path = join(cwd, walked.slice(cwd.length))
         readdir(path, options, (error, entries) => {
           if (error) failures.push({ path, error })
           callback(error, entries)
