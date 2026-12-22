@@ -99,14 +99,14 @@ Use `useDsConfirm().confirm(...)` in place of `window.confirm`.
 
 Put it inside `DsDialogBlur` for a capture dialog. Your app owns the dialog.
 
-The bar does not prevent Escape, so a dismissible dialog closes on it. If Escape should only clear the text, set `:dismissible="false"` on the dialog and close it yourself. Pass `hints` that match:
+The bar does not prevent Escape, so a dismissible dialog closes on it. If Escape should only clear the text, set `:dismissible="false"` on the dialog and close it yourself. In this example, Escape clears the text, and a second Escape on an empty bar closes the dialog. Pass `hints` that match:
 
 ```vue
 <DsDialogBlur v-model="open" label="Capture" :dismissible="false">
   <DsCaptureBar
     v-model="text"
-    :hints="[{ keys: '⏎', label: 'commit' }, { keys: '⎋', label: 'clear' }]"
-    @escape="text = ''"
+    :hints="[{ keys: '⏎', label: 'commit' }, { keys: '⎋', label: 'clear or close' }]"
+    @escape="text ? (text = '') : (open = false)"
     @submit="open = false"
   />
 </DsDialogBlur>

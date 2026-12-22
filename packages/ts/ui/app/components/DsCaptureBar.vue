@@ -102,9 +102,11 @@ const slots = useSlots()
 
 /**
  * Read on each render and keypress, not cached: slots are not reactive, so a
- * `computed` would keep its first value. Tab is only taken when a `#proposal` slot was passed. The component can
- * see that a slot exists, not what it rendered, so a host that passes an
- * empty proposal keeps Tab's native meaning by not passing the slot.
+ * `computed` would keep its first value.
+ *
+ * Tab is only taken when a `#proposal` slot was passed. The component can see
+ * that a slot exists, not what it rendered, so a host that passes an empty
+ * proposal keeps Tab's native meaning by not passing the slot.
  */
 const hasProposal = (): boolean => Boolean(slots.proposal)
 
