@@ -3715,7 +3715,7 @@
       ]
     },
     "pad_row_splice": {
-      "description": "The splice that pads a row to `width` cells, or null when it has none to add. Offsets are UTF-8 bytes.",
+      "description": "The splice that pads a row to `width` cells, or null when it has none to add or the line has no pipe and no cell. Offsets are UTF-8 bytes.",
       "cases": [
         {
           "name": "a padded row",
@@ -3857,6 +3857,26 @@
               4
             ]
           }
+        },
+        {
+          "name": "an empty line is not a row",
+          "input": {
+            "line": "",
+            "base": 0,
+            "width": 2,
+            "filler": ""
+          },
+          "expect": null
+        },
+        {
+          "name": "a line of spaces is not a row",
+          "input": {
+            "line": "  ",
+            "base": 4,
+            "width": 1,
+            "filler": ""
+          },
+          "expect": null
         }
       ]
     },

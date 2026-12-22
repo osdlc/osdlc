@@ -1,10 +1,9 @@
 /**
- * Lines of code as the model carries them: a compact summary on a package or repo node's
- * `props.loc`. `own` leaves out packages nested inside; `total` is everything beneath the
- * node's directory.
+ * One compact line-count summary: the `own` or the `total` of a {@link NodeLoc}.
  *
- * The line counts cover source and test files only (the source and tests file groups), so docs, instructions, generated, vendored and other files never inflate them;
- * `byRole` shows those apart. `logic` is the headline: code lines that are not boilerplate.
+ * The line counts cover source and test files only (the source and tests file groups), so docs,
+ * instructions, generated, vendored and other files never inflate them; `byRole` shows those
+ * apart. `logic` is the headline: code lines that are not boilerplate.
  *
  * @experimental
  */
@@ -24,7 +23,8 @@ export interface LocStats {
 }
 
 /**
- * The lines of code of a node: `own` leaves out nested packages, `total` counts everything beneath.
+ * The lines of code of a package or repo node, on its `props.loc`: `own` leaves out packages
+ * nested inside, `total` counts everything beneath the node's directory.
  *
  * @experimental
  */

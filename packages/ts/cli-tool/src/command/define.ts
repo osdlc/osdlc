@@ -28,7 +28,10 @@ export interface CommandInput<F extends FlagSpec, G extends FlagSpec> {
   flags: FlagValues<F>
   globals: FlagValues<G>
   positionals: string[]
-  /** The words after a `--`, passed through unparsed. Empty when there was no `--`. */
+  /**
+   * The words after a `--`, passed through unparsed, less any that filled a
+   * required positional still missing. Empty when there was no `--`.
+   */
   rest: string[]
 }
 

@@ -18,12 +18,13 @@
  * the same way.
  */
 
-import { copyFileSync, existsSync, lstatSync, readFileSync, readlinkSync, statSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { copyFileSync, existsSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { atomicWrite, etag, WriteConflictError, writeCas } from '@osdlc/etag-write'
 
 import { rewriteMigrated } from './edit.ts'
+import { followLinks } from './links.ts'
 import { parseYamlText } from './loader.ts'
 import {
   configVersionOf,
@@ -171,8 +172,8 @@ export interface MachineConfigFile<S extends StandardSchemaV1> {
   path(): string
   /**
    * The file, all defaults filled. An unknown key is dropped; an invalid
-   * section takes its default. A missing or unreadable file, a YAML error and
-   * a non-mapping document give the defaults. Never throws. Memoised per
+   * section takes its default. A missing or unreadable file, a YAML error, a
+   * non-mapping document and a migration step that throws give the defaults. Never throws. Memoised per
    * path, so a run that swaps {@link env} is read fresh.
    */
   load(): StandardSchemaV1.InferOutput<S>
@@ -242,7 +243,6 @@ export function machineConfigFile<S extends StandardSchemaV1>(
 
   const loadUncached = (file: string): MachineConfigLoad<StandardSchemaV1.InferOutput<S>> => {
     const defaults = (): StandardSchemaV1.InferOutput<S> => parseDefaults(schema)
-    if (!existsSync(file)) return { value: defaults(), issues: [] }
     const fail = (code: MachineConfigIssue['code'], err: unknown) => {
       const message = err instanceof Error ? err.message : String(err)
       return { value: defaults(), issues: [{ path: [], code, message }] }
@@ -251,6 +251,7 @@ export function machineConfigFile<S extends StandardSchemaV1>(
     try {
       text = readFileSync(file, 'utf-8')
     } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { value: defaults(), issues: [] }
       return fail('unreadable', err)
     }
     let raw: unknown
@@ -271,7 +272,15 @@ export function machineConfigFile<S extends StandardSchemaV1>(
       result.issues.unshift({ path: ['version'], code: 'newer_version', message })
       return result
     }
-    return salvage(schema, migrateConfigRaw(raw, migrations).raw)
+    let migrated: Record<string, unknown>
+    try {
+      migrated = migrateConfigRaw(raw, migrations).raw
+    } catch (err) {
+      // A step can trip over a shape it did not expect in a hand-edited file.
+      const reason = err instanceof Error ? err.message : String(err)
+      return fail('invalid', `the file could not be migrated: ${reason}; using defaults`)
+    }
+    return salvage(schema, migrated)
   }
 
   const loadWithIssues = (): MachineConfigLoad<StandardSchemaV1.InferOutput<S>> => {
@@ -289,13 +298,19 @@ export function machineConfigFile<S extends StandardSchemaV1>(
 
   const check = (raw: Record<string, unknown>): MachineConfigIssue[] => {
     const file = path()
-    let current: unknown = {}
+    const known = new Set<string>()
+    let current: unknown = null
     try {
-      current = existsSync(file) ? (parseYamlText(readFileSync(file, 'utf-8')) ?? {}) : {}
+      current = parseYamlText(readFileSync(file, 'utf-8')) ?? {}
+      if (isPlainObject(current)) current = migrateConfigRaw(current, migrations).raw
     } catch {
-      // An unparseable file has no issue a replacement could keep.
+      // A file that is missing, does not parse or cannot be migrated has no issue a replacement
+      // could keep.
+      current = null
     }
-    const known = new Set(isPlainObject(current) ? issuesOf(current).map(issueKey) : [])
+    if (isPlainObject(current)) {
+      for (const issue of salvage(schema, current).issues) known.add(issueKey(issue))
+    }
     return issuesOf(raw).filter((i) => !known.has(issueKey(i)))
   }
 
@@ -384,25 +399,6 @@ export function machineConfigFile<S extends StandardSchemaV1>(
     write,
     migrate,
   }
-}
-
-/**
- * The file a symlink at `file` points to, through every link in the chain; `file` itself when it
- * is not a link. A link to a missing file gives that file's path, so the write creates it.
- */
-function followLinks(file: string): string {
-  let at = file
-  // The kernel's own limit on a chain of links.
-  for (let hops = 0; hops < 40; hops++) {
-    try {
-      if (!lstatSync(at).isSymbolicLink()) return at
-    } catch {
-      return at
-    }
-    at = resolve(dirname(at), readlinkSync(at))
-  }
-  // A rename onto `at` would replace a link in the chain, so refuse rather than return it.
-  throw Object.assign(new Error(`too many levels of symbolic links: ${file}`), { code: 'ELOOP' })
 }
 
 /** The file's bytes, or `null` when it does not exist. Any other read error is thrown. */

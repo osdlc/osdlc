@@ -140,7 +140,9 @@ assert.throws(
   equals the input and `changed` is `false`, so a caller can skip the write.
 - `EditError` is the refusal. Its `code` (an `EditErrorCode`) says why, and
   `name` is the same code. `span`, an `EditSpan`, is the byte range
-  `[start, end)` in the input that the refusal is about, when there is one.
+  `[start, end)` that the refusal is about, when there is one. It counts in the
+  document the refused edit ran on: the input for the first edit of a batch,
+  and the result of the edits before it for a later one.
 - `EditErrorCode` is one of `InvalidEdit`, `InvalidUtf8`, `MalformedYaml`,
   `UnsupportedDocument`, `RootNotMapping`, `AmbiguousKey`, `MissingKey`,
   `KeyConflict`, `UnrenderableValue`, `PathNotFound`, `PathTypeMismatch`,
@@ -167,19 +169,33 @@ Each export has TSDoc in the source. Your editor shows it.
 - Keys match case-insensitively by default: `Title` and `title` are the same
   key. Both sides are lowercased and nothing else is normalized. Two existing
   keys that differ only in case make an edit of either one `AmbiguousKey`.
-- `Set` on a missing key appends it after the last top-level entry. `Remove`
-  of a missing key changes nothing. `Rename` of a missing key is
-  `MissingKey`; a rename onto an existing key is `KeyConflict`.
+- `Set` on a missing key appends it at the end of the document, after any
+  comments there and before a line that is just `...`. The new line ends in a
+  line break, also when the document did not. `Remove` of a missing key changes
+  nothing.
+  `Rename` of a missing key is `MissingKey`; a rename onto an existing key is
+  `KeyConflict`.
 - A one-segment path is exactly the top-level edit. `SetPath` appends a
-  missing last key to its mapping, appends an item one past the end of a
-  sequence, and fills the collection below an empty parent (`a:`, `a: {}`,
-  `a: []`). `RemovePath` of an absent last key or item changes nothing; a
+  missing key to its mapping, and creates the keys below it that the path
+  names. It appends an item one past the end of a sequence (further out is
+  `PathNotFound`), and fills the collection below an empty parent (`a:`,
+  `a: {}`, `a: []`). A nested append adds no final line break to a document
+  that has none. `RemovePath` of an absent last key or item changes nothing; a
   missing parent on a remove or rename is `PathNotFound`. Removing the only
   key of a mapping leaves `{}`, and the only item of a sequence `[]`. A path
   that steps a key into a sequence, an index into a mapping, or anything into
   a scalar is `PathTypeMismatch`. An empty path, a path through an alias or a
-  merge key, and an edit that would lose a comment inside a flow collection
-  are `UnsupportedPath`.
+  merge key, a path below a key of a flow mapping that is the whole document,
+  and an append to a flow collection, or a removal from one, that would lose or
+  move a comment are `UnsupportedPath`. A `SetPath` that replaces a collection
+  drops the comments before its last part; one after it stays. Filling an empty
+  `{}` or `[]` drops a comment inside it, or is refused as `UnsupportedPath`
+  when it sits in another flow collection.
+- Setting a top-level key, or a key of a block mapping, also removes a tag or an
+  anchor before the old value. On a sequence item and in a nested flow
+  collection the tag or anchor stays, and the new value is read with it. A value
+  that would not read back as asked is `InvalidResult`, such as `3` for the item
+  `- !!str 2`.
 - New lines use the document's first line ending (LF or CRLF). A BOM stays at
   byte zero.
 - The document is read as `parseYaml` reads it, so a duplicate key, a
@@ -187,10 +203,12 @@ Each export has TSDoc in the source. Your editor shows it.
 - `NaN` and `±Infinity` anywhere in a `Set` value are refused as
   `UnrenderableValue` before any byte is written.
 - An edit that is not well formed is refused as `InvalidEdit`: a `Set` with
-  no `value` (or `value: undefined`), a path segment that is not a string or
-  a non-negative integer, an unknown tag, a string with a lone surrogate
-  (UTF-8 cannot hold one), a value that holds itself, or a `Set` value whose
-  collections nest more than 124 deep.
+  no `value` (or `value: undefined`), a value of another kind than `EditValue`
+  lists (a function, a `Date`, a `Set`, a typed array), a path segment that is
+  not a string or a non-negative integer, an unknown tag, a string with a lone
+  surrogate (UTF-8 cannot hold one), a value that holds itself, or a `Set`
+  value whose collections nest more than 124 deep. So is a `source` that is
+  not a `Uint8Array`, or `edits` that are not an array.
 - Each edit is checked against what it asked for: the edited document is read
   again, and the addressed key must read back as set, removed or renamed with
   every other value kept. If not, the batch is refused as `InvalidResult`
@@ -243,8 +261,8 @@ The experimental exports:
 
 ## Runtimes and platforms
 
-Node.js 22 or later, ESM only. The built package is tested on Node.js 22 and
-24. The code is ES2022 plus `TextEncoder` and `TextDecoder`, and its one
+Node.js 22 or later, ESM only. The built package is tested on Node.js 22, 24
+and 26. The code is ES2022 plus `TextEncoder` and `TextDecoder`, and its one
 dependency, `yaml`, has no runtime dependencies of its own, but other
 runtimes, such as Bun, Deno or a browser, are not tested. It has no file system
 or platform code. Its tests run on Linux and macOS.

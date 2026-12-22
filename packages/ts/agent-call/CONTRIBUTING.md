@@ -18,12 +18,15 @@ merged there.
 
 ## Running the tests
 
-The repository is a pnpm workspace. Install from the repository root, then
-work in the package directory. The tests run on [Vitest](https://vitest.dev)
+The repository is a pnpm workspace. Install and build from the repository root,
+then work in the package directory. The tests import `@osdlc/command-seam`, and
+the conformance tests this package, through `dist/`, so build first and again
+after you change the source. The tests run on [Vitest](https://vitest.dev)
 under Node 22.12 or later for development.
 
 ```sh
 pnpm install
+pnpm --filter '@osdlc/agent-call...' run build
 cd packages/ts/agent-call
 pnpm test
 ```

@@ -7,11 +7,12 @@
  * their own runner all use the same definitions and the same parsing.
  *
  * `checked` marks a verb the runner throws for on a non-zero exit, with
- * stderr. That is every mutation, `prDiff`, which is a read, and
- * `rawChecked`. Other queries run unchecked, and `parse` turns a failure into
- * `null`, which is what `soft` returns. The clients' methods that throw read
- * them through `settle` (see `doors.ts`) instead. There a failure throws,
- * except where the verb declares `absent` or is a `probe`.
+ * stderr. That is every mutation but one whose `absent` takes some failures
+ * as answers, `prDiff`, which is a read, and `rawChecked`. Other queries run
+ * unchecked, and `parse` turns a failure into `null`, which is what `soft`
+ * returns. The clients' methods that throw read them through `settle` (see
+ * `doors.ts`) instead. There a failure throws, except where the verb declares
+ * `absent` or is a `probe`.
  */
 
 import { notAnOption, stderrOrError, type CommandResult } from '@osdlc/command-seam'
@@ -108,8 +109,16 @@ export function isSteps<T>(call: GhCall<T>): call is GhSteps<T> {
 
 /**
  * The repository and host a verb talks to. Both are optional. With no `repo`,
- * gh uses the repository of the clone at the client's working directory. With
- * no `hostname`, it uses gh's default host.
+ * gh uses the repository of the clone at the client's working directory.
+ *
+ * With `repo` and no `hostname`, a call goes to gh's default host: `GH_HOST`,
+ * else the host gh is signed in to when there is just one, else github.com.
+ * With neither, it goes to the clone's host, except `api`, `graphql`,
+ * `prActivity`, `prReviewThreads`, `createReview` and `issueCommentEdit`: for
+ * those gh fills in the clone's owner and name but still sends the call to
+ * its default host. `repoList` and `searchPrs` read no clone and go to the
+ * default host too. In a clone of a GitHub Enterprise repository, name the
+ * host for all of these.
  */
 export interface GhTarget {
   /** `owner/name`. */
@@ -304,11 +313,13 @@ export const PR_VIEW_FIELDS = [
  * The verb asks gh for one row more than `limit`. `truncated` is true when
  * that row came back, and `rows` holds at most `limit`. A query that goes
  * through GitHub search, which returns at most 1000 results, is also
- * `truncated` when 1000 rows came back: `prList` with a non-empty `search` or
- * an `author`, `issueList` with a `label`, and `searchPrs`.
+ * `truncated` when 1000 rows came back: `prList` with a non-empty `search`, an
+ * `author` or a `headPrefix`, `issueList` with a `label`, `repoList` with
+ * `archived` or `visibility: 'internal'`, and `searchPrs`.
  *
  * `prActivity` has no `limit` and reads every page. Its `truncated` is true
- * when a review held more inline comments than it reads.
+ * when a review or a review thread held more inline comments than it reads,
+ * or the pull request more review threads.
  */
 export interface ListResult<T> {
   rows: T[]
@@ -1043,9 +1054,18 @@ export function authStatus(target?: GhTarget): GhVerb<AuthStatus> {
   }
 }
 
+/**
+ * A label name for a gh flag that takes a list of labels. gh reads the value
+ * as one line of CSV, so a name with a comma would be read as two labels and
+ * one with a quote refused. Quoted as CSV quotes it, it is one label.
+ */
+function labelArg(name: string): string {
+  return /[",\r\n]/.test(name) ? `"${name.replaceAll('"', '""')}"` : name
+}
+
 /** What to narrow an issue listing to. Every filter is optional. */
 export interface IssueListOptions {
-  /** Exact label filter, applied by `gh`. */
+  /** Exact label filter, applied by `gh`: one label, whatever its name holds. */
   label?: string | undefined
   /** The most issues to return. Defaults to 200. */
   limit?: number | undefined
@@ -1059,7 +1079,7 @@ export function issueList(
   const limit = opts.limit ?? 200
   checkLimit(limit)
   const argv = ['issue', 'list', ...repoArgs(target)]
-  if (opts.label !== undefined) argv.push('--label', opts.label)
+  if (opts.label !== undefined) argv.push('--label', labelArg(opts.label))
   argv.push('--json', ISSUE_FIELDS, '--limit', String(limit + 1))
   // gh lists issues by label through search, which stops at 1000 results.
   const cap = opts.label === undefined ? undefined : SEARCH_RESULT_CAP
@@ -1251,22 +1271,28 @@ export function prReviewThreads(number: number, target?: GhTarget): GhVerb<Revie
       type Node = {
         isResolved?: unknown
         isOutdated?: unknown
-        comments?: { nodes?: { author?: { login?: unknown } | null }[] }
+        comments?: { nodes?: ({ author?: { login?: unknown } | null } | null)[] | null } | null
       }
       const threads = (
         data as {
           data?: {
             repository?: {
               pullRequest?: {
-                reviewThreads?: { pageInfo?: { hasNextPage?: unknown }; nodes?: Node[] }
+                reviewThreads?: {
+                  pageInfo?: { hasNextPage?: unknown } | null
+                  nodes?: (Node | null)[] | null
+                } | null
               } | null
             } | null
-          }
-        }
+          } | null
+        } | null
       )?.data?.repository?.pullRequest?.reviewThreads
-      if (threads === undefined || !Array.isArray(threads.nodes)) return null
+      if (!Array.isArray(threads?.nodes)) return null
       if (threads.pageInfo?.hasNextPage === true) return null
-      return threads.nodes.map((n) => {
+      const nodes = threads.nodes.filter((n) => n !== null)
+      // A thread GitHub sent as null may be an open one.
+      if (nodes.length < threads.nodes.length) return null
+      return nodes.map((n) => {
         const login = n.comments?.nodes?.[0]?.author?.login
         return {
           isResolved: n.isResolved === true,
@@ -1394,11 +1420,12 @@ export interface PrActivityOptions {
  *
  * The rows are in GitHub's timeline order, oldest first, and each review is
  * followed by its inline comments. The timeline leaves out a review that
- * only replies in an existing thread. Such a review and its replies are read
- * from the PR's review threads and placed by time, before the first timeline
- * row that is newer. `truncated` is true when a review or a thread held more
- * than 100 inline comments, or the PR has more than 100 review threads: only
- * the first 100 are read.
+ * only replies in an existing thread. Such a review, followed by its
+ * replies, is read from the PR's review threads and placed by the review's
+ * time (its newest reply's while it is pending), before the first timeline
+ * row that is newer. `truncated` is true when
+ * a review or a thread held more than 100 inline comments, or the PR has more
+ * than 100 review threads: only the first 100 are read.
  *
  * With `since`, GitHub filters the timeline itself and returns only the
  * items it dates from that time on. GitHub does not say whether an item at
@@ -1406,7 +1433,8 @@ export interface PrActivityOptions {
  * the newest `at` seen and drop the ids already seen. Nor does it say that
  * an older item edited later comes back, so read without `since` to see
  * edits. Review threads take no `since`, so a reply read from them is kept
- * when its own time is at or after `since`.
+ * when its own time, or its review's, is at or after `since`: a reply is
+ * dated when it was drafted, and its review when it was submitted.
  *
  * Null when the call failed or a page could not be read whole, as for
  * {@link graphql}. GitHub's "Could not resolve to a PullRequest" is `absent`,
@@ -1452,14 +1480,16 @@ export function prActivity(
 
 /**
  * `gh issue edit <n> [--remove-label <current>] --add-label <new>`: swap one
- * label for another on an issue in one call. The issue is never left with
- * neither label or both labels between the remove and the add.
+ * label for another on an issue in one `gh` run. gh sends GitHub the add and
+ * the remove, when there is one, as two requests, in no fixed order. So the issue can briefly
+ * have both labels or neither, and stays that way when one request fails
+ * (the call then throws).
  *
- * That covers only the call itself. `currentLabel` is whatever the caller
- * read earlier, perhaps from a `gh issue list` minutes before. It is not read
- * again here. If someone relabeled the issue since then, `--remove-label
- * <currentLabel>` names a label the issue no longer has. `gh` skips that
- * removal with no error and still adds `newLabel`. The issue then has both
+ * `currentLabel` is whatever the caller read earlier, perhaps from a
+ * `gh issue list` minutes before. It is not read again here. If someone
+ * relabeled the issue since then, `--remove-label <currentLabel>` names a
+ * label the issue no longer has. `gh` skips that removal with no error and
+ * still adds `newLabel`. The issue then has both
  * its current label and `newLabel`. A caller that cares reads the label again
  * just before calling this. Pass `null` for `currentLabel` when there is no
  * label to remove. The `--remove-label` flag is then left out.
@@ -1471,8 +1501,8 @@ export function setIssueLabel(
   target?: GhTarget,
 ): GhVerb<void> {
   const argv = ['issue', 'edit', String(number), ...repoArgs(target)]
-  if (currentLabel !== null) argv.push('--remove-label', currentLabel)
-  argv.push('--add-label', newLabel)
+  if (currentLabel !== null) argv.push('--remove-label', labelArg(currentLabel))
+  argv.push('--add-label', labelArg(newLabel))
   return { argv, checked: true, readOnly: false, parse: nothing }
 }
 
@@ -1657,13 +1687,20 @@ export function branchPrFields(fields: readonly string[]): string[] {
 }
 
 /**
- * True when GitHub has not finished computing this PR's mergeability.
+ * True when GitHub has not finished computing this PR's mergeability, as far
+ * as `fields` asked for it. A field not asked for always reads `UNKNOWN`, so
+ * asking again would not change it.
  *
  * The first answer may not be final. GitHub starts the merge computation when
  * asked and answers `UNKNOWN` until it finishes. A caller that treats the
  * first `UNKNOWN` as final misjudges a PR whose computation is slow. So ask a
  * few times before trusting it.
  */
-export function needsMergeStateRetry(pr: PullRequest): boolean {
-  return pr.mergeable === 'UNKNOWN' || pr.mergeStateStatus === 'UNKNOWN'
+export function needsMergeStateRetry(
+  pr: PullRequest,
+  fields: readonly string[] = PR_VIEW_FIELDS,
+): boolean {
+  return (['mergeable', 'mergeStateStatus'] as const).some(
+    (f) => fields.includes(f) && pr[f] === 'UNKNOWN',
+  )
 }

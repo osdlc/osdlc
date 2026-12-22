@@ -160,13 +160,14 @@ export function renderLauncher(spec: ToolSpec, opts: LauncherOptions = {}): stri
   p('# Picks which checkout answers, in this order:')
   if (cwdLayer) {
     p(`#   ${homeVar(spec)} env → checkout above cwd → linked checkout → local.`)
-    p('# Explicit env always applies. The cwd and link layers are off when a')
     if (suppressors.length > 0) {
+      p('# Explicit env always applies. The cwd and link layers are off when a')
       p(`# suppressor is set (${suppressors.join(', ')}) — a harness that invokes this`)
       p('# launcher must never have its code silently swapped — and the cwd layer')
       p(`# alone is off under ${cwdDevVar(spec)}=0. \`${name} dev\` manages the link.`)
     } else {
-      p(`# cwd layer is off under ${cwdDevVar(spec)}=0. \`${name} dev\` manages the link.`)
+      p('# Explicit env always applies. The cwd layer is off under')
+      p(`# ${cwdDevVar(spec)}=0. \`${name} dev\` manages the link.`)
     }
   } else {
     p(`#   ${homeVar(spec)} env → linked checkout → local.`)

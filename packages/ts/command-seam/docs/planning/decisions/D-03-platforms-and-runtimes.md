@@ -31,11 +31,12 @@ created: 2026-10-13
 
 ## Consequences
 
-- The README states POSIX only and Node 22, as the facts today rather than a
-  promise of support.
-- CI builds the package, runs the smoke check and checks the tarball on Node
-  22 and on Node 24. The test suite runs on Vitest under Node
-  ([T-02](../tasks/T-02-vitest.md)).
+- The README states the platforms and Node 22, as the facts today rather than
+  a promise of support. The argv runners have since gained Windows support.
+  The shell runners and the process-group options are still POSIX only.
+- CI builds the package and runs the test suite and the smoke check on Node
+  22, 24 and 26. It checks the tarball on Node 24. The suite runs on Vitest
+  under Node ([T-02](../tasks/T-02-vitest.md)).
 - CommonJS users on Node 22.12 or later can `require()` the package. On Node
   22.0 to 22.11 they need `await import()`.
 - Every runtime loads the build, so a build bug shows for all of them. The

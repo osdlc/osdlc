@@ -123,17 +123,27 @@ describe('@osdlc/typed-git/testing', () => {
         scope: 'global',
         env: { GIT_CONFIG_GLOBAL: machine },
       })
+      new Git(parent).configSet('clone.defaultRemoteName', 'upstream', {
+        scope: 'global',
+        env: { GIT_CONFIG_GLOBAL: machine },
+      })
       vi.stubEnv('GIT_CONFIG_GLOBAL', machine)
+      // Each of these outranks the global file the test is about.
+      for (const name of ['GIT_TEMPLATE_DIR', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS']) {
+        vi.stubEnv(name, undefined)
+      }
       const copied = (dir: string) => existsSync(join(dir, 'hooks', 'from-template'))
 
       const plain = makeOriginAndCheckout({ parent })
       expect(copied(join(plain.origin.dir, '.git'))).toBe(true)
       expect(copied(join(plain.checkout.dir, '.git'))).toBe(true)
+      expect(plain.checkout.git.remotes()).toEqual(['upstream'])
 
       const identity = { ...IDENTITY, GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_NOSYSTEM: '1' }
       const pair = makeOriginAndCheckout({ parent, identity })
       expect(copied(join(pair.origin.dir, '.git'))).toBe(false)
       expect(copied(join(pair.checkout.dir, '.git'))).toBe(false)
+      expect(pair.checkout.git.remotes()).toEqual(['origin'])
       const { bare, worker } = makeBareAndWorker({ parent: join(parent, 'pair'), identity })
       expect(copied(bare.dir)).toBe(false)
       expect(copied(join(worker.dir, '.git'))).toBe(false)

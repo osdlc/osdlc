@@ -36,8 +36,8 @@ suite, holds cases for these rules. Both packages' tests run it.
 ## Consequences
 
 - Some behaviour is not shared and stays out of the suite. The README's
-  "Rust twin" table lists it: integers beyond 2^53, `1e999`, `1_000`, `0b11`,
-  `!!float` and unknown tags (text in TypeScript, numbers in Rust). An empty
+  "The Rust crate" table lists it: integers beyond 2^53, `017`, `1e999`, `1_000`,
+  `0b11`, `!!float` and unknown tags (text in TypeScript, numbers in Rust). An empty
   document is shared: `readMappingFile` and `read_mapping` both give an empty
   mapping.
 - A rule added to one side goes into the suite first.
