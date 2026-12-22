@@ -1,0 +1,68 @@
+name: code-stats
+description: Measure a pull request with @osdlc/code-stats (lines by kind, change categories, dependencies, exported API, complexity) and keep the table in one comment, edited on each push, and in the job summary.
+author: osdlc
+
+inputs:
+  github-token:
+    description: >-
+      Token that reads and writes the pull request's comments. The default
+      GITHUB_TOKEN is enough when the job has pull-requests write.
+    default: ${{ github.token }}
+  code-stats-version:
+    description: Exact @osdlc/code-stats version to run.
+    default: 0.3.3
+  comment:
+    description: >-
+      true keeps the table in one comment on the pull request. false writes
+      the job summary only. A pull request from a fork always gets the job
+      summary only, since its token cannot comment.
+    default: "true"
+  detail:
+    description: true adds every file and every complexity mover to the table.
+    default: "false"
+  base:
+    description: Base commit. Empty means the pull request's base.
+    default: ""
+  head:
+    description: Head commit. Empty means the pull request's head.
+    default: ""
+  args:
+    description: >-
+      Extra arguments for `code-stats diff`, split on whitespace, for example
+      `--generated dist/** --tree-sitter`.
+    default: ""
+
+outputs:
+  markdown-path:
+    description: Path of the table code-stats printed, as markdown.
+    value: ${{ steps.run.outputs.markdown-path }}
+  comment-url:
+    description: URL of the comment that was posted or updated. Empty when none was.
+    value: ${{ steps.run.outputs.comment-url }}
+
+branding:
+  icon: bar-chart-2
+  color: blue
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      with:
+        node-version: "24"
+
+    - id: run
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        CODE_STATS_VERSION: ${{ inputs.code-stats-version }}
+        COMMENT: ${{ inputs.comment }}
+        DETAIL: ${{ inputs.detail }}
+        EXTRA_ARGS: ${{ inputs.args }}
+        BASE_SHA: ${{ inputs.base || github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ inputs.head || github.event.pull_request.head.sha }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        REPO: ${{ github.repository }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: '"$GITHUB_ACTION_PATH/run.sh"'

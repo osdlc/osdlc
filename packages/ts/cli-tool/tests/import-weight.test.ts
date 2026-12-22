@@ -79,10 +79,12 @@ test('only the mcp entry loads the MCP SDK', () => {
 
 test('the root entry loads only these packages', () => {
   // @osdlc/ux is the color and terminal-text rule; its root import costs a few
-  // milliseconds. Anything new here needs the same check.
+  // milliseconds. @osdlc/etag-write, for the update check's cache, imports
+  // only node: modules. Anything new here needs the same check.
   expect([...packageSpecifiers('index.ts')].sort()).toEqual([
     '@osdlc/config-layers/did-you-mean',
     '@osdlc/config-layers/dirs',
+    '@osdlc/etag-write',
     '@osdlc/result',
     '@osdlc/ux',
     'commander',

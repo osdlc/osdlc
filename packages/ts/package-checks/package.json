@@ -55,6 +55,7 @@
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "test": "vitest run",
     "smoke": "node tests/smoke.mjs",
+    "check:extra": "node bin/package-checks.js layer-smoke tests/fixtures/nuxt-layer",
     "coverage": "vitest run --coverage",
     "prepublishOnly": "npm run clean && npm run build",
     "format": "prettier --write .",

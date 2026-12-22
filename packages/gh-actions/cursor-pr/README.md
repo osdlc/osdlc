@@ -37,7 +37,7 @@ request when the comment starts with `@cursor review`. It works like
 - **Review skill:** Cursor has no plugin install, so the text of the craft
   `code-review` skill is copied from this repository's
   `.cursor-plugin/packs/craft/skills` (same ref as the action) onto the end of
-  the review prompt, with the folder it can read the rubric and `diffkit.mjs` from.
+  the review prompt, with the folder it can read the rubric and `code-stats.mjs` from.
 - **`--trust`:** headless `agent` refuses an untrusted workspace, so the action
   passes `--trust`. Cursor's help says it needs an Enterprise plan with a
   service-account key; on other plans the run may fail with Cursor's own message.
