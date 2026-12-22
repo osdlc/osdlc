@@ -1,5 +1,14 @@
 # @osdlc/workstation-cleaner
 
+## 0.10.4
+
+### Patch Changes
+
+- Updated dependencies [04325d0]
+- Updated dependencies [04325d0]
+  - @osdlc/cli-tool@0.26.0
+  - @osdlc/repo-cleaner@0.30.0
+
 ## 0.10.3
 
 ### Patch Changes
