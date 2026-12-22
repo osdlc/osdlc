@@ -34,7 +34,7 @@
  * rewrites the files on request.
  *
  * Only {@link resolveConfigFile} decides where the files are. The memo is keyed
- * by the resolved project file, so two files never share an entry. Each entry
+ * by the resolved project file and the project root, so two files never share an entry. Each entry
  * records the stat signature of both files, so a long-running host sees an edit
  * at its next call.
  */
@@ -50,6 +50,7 @@ import { z } from 'zod'
 import { ConfigInvalidError, type ConfigIssue } from './config-error.ts'
 import { deprecatedKeysSet, deprecationMessage } from './deprecation.ts'
 import { rewriteMigrated } from './edit.ts'
+import { followLinks } from './links.ts'
 import {
   configVersionOf,
   currentConfigVersion,
@@ -102,7 +103,8 @@ export type ParsedFileRead =
  * - a duplicate key is an error.
  *
  * Where TypeScript differs from the crate: an integer beyond 2^53 reads as a
- * lossy number, `1e999` reads as `1e999` (the crate reads `.inf`), `!!float 1`
+ * lossy number, `017` reads as the integer 17 (the crate reads a float),
+ * `1_000` and `0b11` read as text (the crate reads numbers), `1e999` reads as `1e999` (the crate reads `.inf`), `!!float 1`
  * and an unknown tag read as text (the crate reads a number), and an empty
  * document is `null` here ({@link readMappingFile} turns it into `{}`, which is
  * what the crate's `read_mapping` gives).
@@ -412,8 +414,9 @@ export interface ConfigHandle<S extends readonly ConfigSection[]> {
   }
   /**
    * Run the migrations on each layer file that exists (the project file, then
-   * its overlay) and rewrite each one a step applied to, unless `dryRun`. Only
-   * the values that changed are edited, so comments elsewhere are kept. Each
+   * its overlay) and rewrite each one a step applied to, unless `dryRun`. When
+   * a layer file is a symlink, the file it points to is rewritten and the link
+   * stays. Only the values that changed are edited, so comments elsewhere are kept. Each
    * write is a compare-and-swap against the text the migration read: an edit
    * saved in between throws `WriteConflictError` (`@osdlc/etag-write`) and
    * leaves that file as it is. The project file is written first, so a
@@ -706,7 +709,9 @@ export function assembleConfig<const S extends readonly ConfigSection[]>(
     }
     if (problems.length > 0) throw new ConfigInvalidError(existing, problems, label)
     for (const { result, seen } of plans) {
-      if (result.written && result.text !== null) writeCas(result.path, result.text, seen)
+      if (!result.written || result.text === null) continue
+      // A rename would replace a symlink with a regular file, so write to the file it points to.
+      writeCas(followLinks(result.path), result.text, seen)
     }
     return plans.map((p) => p.result)
   }

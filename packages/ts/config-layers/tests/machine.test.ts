@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import {
+  chmodSync,
   existsSync,
   lstatSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -274,6 +276,36 @@ describe('machineConfigFile', () => {
     expect(issues.map((i) => i.code)).toEqual(['unreadable'])
   })
 
+  test.skipIf(process.platform === 'win32')(
+    'a path that cannot be reached is unreadable, not missing',
+    () => {
+      const file = join(sb.root, 'file')
+      writeFileSync(file, '')
+      process.env[sb.machine.env] = join(file, 'config.yaml')
+      sb.machine.clearCache()
+      const { value, issues } = sb.machine.loadWithIssues()
+      expect(value).toEqual(DEFAULTS)
+      expect(issues.map((i) => i.code)).toEqual(['unreadable'])
+    },
+  )
+
+  test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'a file in a directory without search permission is unreadable, not missing',
+    () => {
+      const dir = join(sb.root, 'closed')
+      mkdirSync(dir)
+      writeFileSync(join(dir, 'config.yaml'), 'repos: [/one]\n')
+      process.env[sb.machine.env] = join(dir, 'config.yaml')
+      sb.machine.clearCache()
+      chmodSync(dir, 0o000)
+      try {
+        expect(sb.machine.loadWithIssues().issues.map((i) => i.code)).toEqual(['unreadable'])
+      } finally {
+        chmodSync(dir, 0o755)
+      }
+    },
+  )
+
   test('a non-mapping document gives defaults and one not_mapping issue', () => {
     const { value, issues } = loadText('- a\n')
     expect(value).toEqual(DEFAULTS)
@@ -364,6 +396,27 @@ describe('write', () => {
       expect(lstatSync(link).isSymbolicLink()).toBe(true)
       expect(lstatSync(mid).isSymbolicLink()).toBe(true)
       expect(readFileSync(real, 'utf-8')).toBe('repos: [/x]\n')
+    },
+  )
+
+  test.skipIf(process.platform === 'win32')(
+    'a relative link in a linked directory starts at the real directory',
+    () => {
+      // home/tooly -> dotfiles/links/tooly, and config.yaml there -> ../../real.yaml
+      const linked = join(sb.root, 'dotfiles', 'links', 'tooly')
+      const real = join(sb.root, 'dotfiles', 'real.yaml')
+      mkdirSync(linked, { recursive: true })
+      writeFileSync(real, 'repos: [/one]\n')
+      symlinkSync(join('..', '..', 'real.yaml'), join(linked, 'config.yaml'))
+      mkdirSync(join(sb.root, 'home', 'sub'), { recursive: true })
+      symlinkSync(linked, join(sb.root, 'home', 'sub', 'tooly'))
+      process.env[sb.machine.env] = join(sb.root, 'home', 'sub', 'tooly', 'config.yaml')
+      sb.machine.write('repos: [/two]\n')
+      expect(readFileSync(real, 'utf-8')).toBe('repos: [/two]\n')
+      expect(existsSync(join(sb.root, 'real.yaml'))).toBe(false)
+      sb.machine.write('repos: [/three]\n', { etag: sb.machine.read()!.etag })
+      expect(readFileSync(real, 'utf-8')).toBe('repos: [/three]\n')
+      expect(sb.machine.load().repos).toEqual(['/three'])
     },
   )
 
@@ -528,6 +581,24 @@ describe('migrations', () => {
     expect(migrateMachineRaw).toBe(migrateConfigRaw)
     expect(currentMachineVersion).toBe(currentConfigVersion)
     expect(migrateMachineRaw({ dirs: ['/a'] }, steps).applied).toEqual([2, 3])
+  })
+
+  test('a step that throws gives defaults and one invalid issue, and the file can be replaced', () => {
+    const m = migrating([
+      {
+        from: 1,
+        to: 2,
+        run: (raw) => ({ repos: (raw.dirs as string[]).map((d) => d.trim()) }),
+      },
+    ])
+    fileAt(m, 'odd.yaml', 'dirs: 3\n')
+    const { value, issues } = m.loadWithIssues()
+    expect(value).toEqual(DEFAULTS)
+    expect(issues.map((i) => [i.path, i.code])).toEqual([[[], 'invalid']])
+    expect(issues[0]!.message).toMatch(/could not be migrated: .*; using defaults$/)
+    expect(() => m.migrate()).toThrow(TypeError)
+    m.write('version: 2\nrepos: [/a]\n')
+    expect(m.load().repos).toEqual(['/a'])
   })
 
   test('load migrates in memory; migrate persists once', () => {
