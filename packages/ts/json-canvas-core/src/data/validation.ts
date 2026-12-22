@@ -76,23 +76,19 @@ export function isValidColor(color: string | undefined): boolean {
 // Type Guards for Unknown Data
 // ============================================================================
 
-/**
- * Checks if a value is a valid node object (unknown input).
- */
+/** True for any object, so its properties can be read. `validateNode` checks them. */
 export function isNodeObject(obj: unknown): obj is Record<string, unknown> {
   return typeof obj === 'object' && obj !== null
 }
 
-/**
- * Checks if a value is a valid edge object (unknown input).
- */
+/** True for any object, so its properties can be read. `validateEdge` checks them. */
 export function isEdgeObject(obj: unknown): obj is Record<string, unknown> {
   return typeof obj === 'object' && obj !== null
 }
 
 /**
- * Checks if a value is a valid canvas content object (unknown input).
- * Arrays are objects to `typeof` but never a canvas.
+ * True for any object but an array, which is an object to `typeof` but never a
+ * canvas. `validateCanvasData` checks its properties.
  */
 export function isCanvasObject(obj: unknown): obj is Record<string, unknown> {
   return typeof obj === 'object' && obj !== null && !Array.isArray(obj)

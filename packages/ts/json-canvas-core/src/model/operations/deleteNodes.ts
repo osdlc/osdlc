@@ -17,10 +17,19 @@ export function handleDeleteNodes(canvas: ICanvasContent, op: DeleteNodesOperati
 
   const nodeIdSet = new Set(op.nodeIds)
 
+  // A new array counts as a change even when it holds the same elements, so
+  // each one is assigned only when something goes.
+  if (nodeIdSet.size === 0) {
+    return handlerSuccess()
+  }
+
   // Remove connected edges first
-  canvas.edges = canvas.edges.filter(
+  const edges = canvas.edges.filter(
     (edge) => !nodeIdSet.has(edge.fromNode) && !nodeIdSet.has(edge.toNode),
   )
+  if (edges.length < canvas.edges.length) {
+    canvas.edges = edges
+  }
 
   // Remove the nodes
   canvas.nodes = canvas.nodes.filter((node) => !nodeIdSet.has(node.id))

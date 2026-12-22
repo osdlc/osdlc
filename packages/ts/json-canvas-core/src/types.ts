@@ -45,7 +45,8 @@ export const Colors: Record<PresetColor, string> = {
  */
 export function resolveColor(color: string | undefined): string | undefined {
   if (!color) return undefined
-  if (color in Colors) {
+  // Not `in`, which also finds what every object inherits, such as `toString`.
+  if (Object.hasOwn(Colors, color)) {
     return Colors[color as PresetColor]
   }
   return color

@@ -43,8 +43,9 @@ export interface CreatedIds {
 
 /**
  * What an operation returns instead of throwing. Test `success`: `true` carries
- * the new canvas and any created ids, `false` carries the error. The input
- * canvas is never changed.
+ * the resulting canvas and any created ids, `false` carries the error. The input
+ * canvas is never edited. An operation that changes nothing returns it. The
+ * canvas an operation returns is frozen. A batch that undoes its own changes counts as a change.
  */
 export type OperationResult =
   | { success: true; canvas: ICanvasContent; created?: CreatedIds }
@@ -54,7 +55,7 @@ export type OperationResult =
 // Helper functions for creating results
 // =============================================================================
 
-/** Wraps a new canvas, and any created ids, as a successful `OperationResult`. */
+/** Wraps a canvas, and any created ids, as a successful `OperationResult`. */
 export function success(canvas: ICanvasContent, created?: CreatedIds): OperationResult {
   // `created` is spread in only when supplied. Under
   // exactOptionalPropertyTypes an optional property will not accept an
@@ -125,7 +126,8 @@ export type SizeDimension = 'width' | 'height' | 'both'
 
 /**
  * Create a new node. Fails with ID_ALREADY_EXISTS if `id` is given and taken;
- * otherwise a unique ID is generated.
+ * otherwise a unique ID is generated. Fails when `validateCanvasData` would
+ * reject the node, for example with INVALID_NODE_TYPE or VALIDATION_FAILED.
  */
 export interface CreateNodeOperation extends BaseOperation {
   type: 'createNode'
@@ -141,7 +143,11 @@ export interface DeleteNodesOperation extends BaseOperation {
   nodeIds: string[]
 }
 
-/** Update node properties; only those specified change, the rest are untouched. */
+/**
+ * Update node properties; only those specified change, the rest are untouched.
+ * The id cannot change. Fails when `validateCanvasData` would reject a new
+ * value, for example with INVALID_COLOR or VALIDATION_FAILED.
+ */
 export interface UpdateNodeOperation extends BaseOperation {
   type: 'updateNode'
   nodeId: string
@@ -215,6 +221,8 @@ export interface DuplicateNodesOperation extends BaseOperation {
  * Create a new edge.
  * If `id` is provided and already exists, operation fails with ID_ALREADY_EXISTS.
  * If `id` is not provided, a unique ID will be generated.
+ * Fails when `validateCanvasData` would reject the edge, for example with
+ * INVALID_EDGE_ENDPOINT or VALIDATION_FAILED.
  */
 export interface CreateEdgeOperation extends BaseOperation {
   type: 'createEdge'
@@ -231,7 +239,9 @@ export interface DeleteEdgesOperation extends BaseOperation {
 
 /**
  * Update edge properties.
- * Only specified properties are updated; others remain unchanged.
+ * Only specified properties are updated; others remain unchanged. The id cannot
+ * change. Fails when `validateCanvasData` would reject a new value, for example
+ * with INVALID_EDGE_ENDPOINT or VALIDATION_FAILED.
  */
 export interface UpdateEdgeOperation extends BaseOperation {
   type: 'updateEdge'

@@ -12,8 +12,9 @@
  * Every id is opaque and read from a JSON response, never derived: workspace
  * `w1`, tab `w1:t1`, pane `w1:p1`. A session launched with a caller session id has
  * its root pane id remembered (`./session-panes.ts`) and later requests for it
- * target that pane if herdr still lists it; otherwise `cwd` becomes a pane at call
- * time, as in `./tmux.ts` and `./orca.ts`.
+ * target that pane if herdr still lists it, and none otherwise. For a request without a
+ * remembered pane `cwd` becomes a pane at call time, except that `close` with an id then
+ * closes nothing.
  */
 
 import { tmpdir } from 'node:os'
