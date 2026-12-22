@@ -449,7 +449,12 @@ requests here.
 1. In the pull request that makes a change users can see, add a changeset:
    run `pnpm changeset` at the repository root, pick the libraries and the
    bump, and write the summary. It lands in `.changeset/` and becomes the
-   CHANGELOG entry. Start a breaking change's summary with `**Breaking:**`.
+   CHANGELOG entry. Start the summary with the
+   [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) group it belongs
+   to: `Added:`, `Changed:`, `Deprecated:`, `Removed:`, `Fixed:` or
+   `Security:`. A summary without one goes under Changed. Start a breaking
+   change's summary with `**Breaking:**`, before or after the group:
+   `**Breaking:** Removed: the --old flag.`
    Do not edit `version` or `CHANGELOG.md` by hand, except when an implementation
    skips versions to catch up (see [Library families](#library-families)).
 2. When the pull request merges, `packages-publish.yml` opens or updates one
@@ -462,13 +467,28 @@ requests here.
    that packages use for each other, and the Version Packages pull request's
    `pnpm install --frozen-lockfile` fails if `pnpm-lock.yaml` still holds the
    old ranges.
+   `scripts/changeset-version.ts` runs `changeset version` for the script and
+   then rewrites each new CHANGELOG entry in Keep a Changelog form: the
+   heading `## [1.2.0] - 2026-12-21`, with the date the pull request was last
+   updated (UTC), the items under their groups, the "Updated dependencies"
+   lines as one item, and the entry under an `## [Unreleased]` heading. It
+   changes only the new entries; older ones stay as they are.
 3. The osdlc-release GitHub App opens the Version Packages pull request, so
    its checks start on their own. Merge it when `test` and `verify` pass.
 4. On that merge, `packages-publish.yml` runs the full `verify` matrix and
-   the package checks again, then publishes every bumped library. A version
-   already on npm is skipped, so re-running a failed run is safe. If
-   `publish` fails on the npm side, fix the trusted publisher setting on
+   the package checks again, then publishes every library whose version is
+   not on npm yet. It does this on every push to main, also while new
+   changesets are pending, and it updates the Version Packages pull request
+   only after the publish has succeeded. So a version set on main always
+   reaches npm before a later Version Packages pull request can replace it.
+   A version already on npm is skipped, so re-running a failed run is safe.
+   If `publish` fails on the npm side, fix the trusted publisher setting on
    npmjs.com and re-run the failed jobs.
+5. Each published version gets the tag `<name>@<version>` and a GitHub
+   release with its CHANGELOG entry. The tag goes on the commit on main that
+   set the version, normally the Version Packages merge. If the library's
+   folder changed after that commit, before the publish ran, the tag goes on
+   the commit that was published instead, and the run warns.
 
 ### Withdrawing a release
 
