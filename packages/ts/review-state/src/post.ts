@@ -13,6 +13,7 @@
  * the module also bundles into a standalone script that runs under plain node.
  */
 import type { Gh } from '@osdlc/typed-gh'
+import { isRecord } from './schema.ts'
 
 /** Receives the timestamp of a post the loop made itself. */
 export interface SelfPostSink {
@@ -22,7 +23,9 @@ export interface SelfPostSink {
 /** The sink for a caller with no cursor to keep. */
 export const NO_SINK: SelfPostSink = { stamp: () => {} }
 
-/** Why a post did not happen. `head-moved` is the head check: nothing was written.  *
+/**
+ * Why a post did not happen. `head-moved` is the head check: nothing was written.
+ *
  * @experimental
  */
 export class PostError extends Error {
@@ -34,7 +37,9 @@ export class PostError extends Error {
   }
 }
 
-/** What a post reports: the thing's URL where GitHub gave one, and the timestamp stamped on the sink.  *
+/**
+ * What a post reports: the thing's URL where GitHub gave one, and the timestamp stamped on the sink.
+ *
  * @experimental
  */
 export interface Posted {
@@ -43,7 +48,9 @@ export interface Posted {
   stampedAt: string | null
 }
 
-/** A review payload: the body, the commit it reviews and its inline comments.  *
+/**
+ * A review payload: the body, the commit it reviews and its inline comments.
+ *
  * @experimental
  */
 export interface ReviewPayload {
@@ -53,20 +60,19 @@ export interface ReviewPayload {
   comments?: { path: string; line: number; side?: 'RIGHT'; body: string }[]
 }
 
-const isObj = (x: unknown): x is Record<string, unknown> =>
-  x !== null && typeof x === 'object' && !Array.isArray(x)
-
 function unknownKeys(o: Record<string, unknown>, allowed: readonly string[], at: string): string[] {
   return Object.keys(o)
     .filter((k) => !allowed.includes(k))
     .map((k) => `${at}: unknown key "${k}"`)
 }
 
-/** Check a review payload; throws {@link PostError} `invalid` listing every problem.  *
+/**
+ * Check a review payload; throws {@link PostError} `invalid` listing every problem.
+ *
  * @experimental
  */
 export function checkReviewPayload(input: unknown): ReviewPayload {
-  if (!isObj(input)) throw new PostError('invalid', 'review payload must be a JSON object')
+  if (!isRecord(input)) throw new PostError('invalid', 'review payload must be a JSON object')
   const errors = unknownKeys(input, ['commit_id', 'event', 'body', 'comments'], 'payload')
   if (typeof input['commit_id'] !== 'string' || input['commit_id'] === '')
     errors.push('payload: commit_id must be a non-empty string')
@@ -78,7 +84,7 @@ export function checkReviewPayload(input: unknown): ReviewPayload {
   else
     comments.forEach((c: unknown, i) => {
       const at = `comments[${i}]`
-      if (!isObj(c)) return void errors.push(`${at}: must be an object`)
+      if (!isRecord(c)) return void errors.push(`${at}: must be an object`)
       errors.push(...unknownKeys(c, ['path', 'line', 'side', 'body'], at))
       if (typeof c['path'] !== 'string' || c['path'] === '')
         errors.push(`${at}: path must be a non-empty string`)
@@ -96,7 +102,7 @@ export function checkReviewPayload(input: unknown): ReviewPayload {
 /** `created_at` or `submitted_at` of one REST object, or null when it cannot be read. */
 function timestampAt(gh: Gh, endpoint: string, field: string): string | null {
   const r = gh.api(endpoint)
-  const v = isObj(r.body) ? r.body[field] : undefined
+  const v = isRecord(r.body) ? r.body[field] : undefined
   return r.ok && typeof v === 'string' ? v : null
 }
 
@@ -162,7 +168,7 @@ function mutation(gh: Gh, query: string, vars: Record<string, string>): Record<s
   const out = gh.rawChecked(argv).stdout
   try {
     const data = (JSON.parse(out) as { data?: unknown }).data
-    if (isObj(data)) return data
+    if (isRecord(data)) return data
   } catch {
     // fall through
   }
@@ -190,16 +196,18 @@ export function reply(
   if (body.trim() === '') throw new PostError('invalid', 'reply body is empty')
   const data = mutation(gh, REPLY_MUTATION, { threadId: thread, body })
   const comment = (data['addPullRequestReviewThreadReply'] as { comment?: unknown } | null)?.comment
-  if (!isObj(comment)) throw new PostError('failed', 'GitHub returned no comment for the reply')
+  if (!isRecord(comment)) throw new PostError('failed', 'GitHub returned no comment for the reply')
   const review = comment['pullRequestReview']
-  const submitted = isObj(review) ? review['submittedAt'] : undefined
+  const submitted = isRecord(review) ? review['submittedAt'] : undefined
   const created = comment['createdAt']
   const at =
     typeof submitted === 'string' ? submitted : typeof created === 'string' ? created : null
   return stampAndReport(sink, pr, typeof comment['url'] === 'string' ? comment['url'] : '', at)
 }
 
-/** Post a conversation comment on the PR.  *
+/**
+ * Post a conversation comment on the PR.
+ *
  * @experimental
  */
 export function comment(gh: Gh, pr: number, body: string, sink: SelfPostSink = NO_SINK): Posted {
@@ -213,7 +221,9 @@ export function comment(gh: Gh, pr: number, body: string, sink: SelfPostSink = N
   return stampAndReport(sink, pr, url, at)
 }
 
-/** Resolve a review thread: one `resolveReviewThread` mutation.  *
+/**
+ * Resolve a review thread: one `resolveReviewThread` mutation.
+ *
  * @experimental
  */
 export function resolveThread(gh: Gh, thread: string): { resolved: boolean } {

@@ -3,9 +3,7 @@
  */
 
 import { parseJsonPages } from '@osdlc/typed-gh'
-
-const isRecord = (x: unknown): x is Record<string, unknown> =>
-  x !== null && typeof x === 'object' && !Array.isArray(x)
+import { isRecord } from './schema.ts'
 
 /** The parts of a REST review that {@link parseReviewState} reads. */
 export interface RestReview {
