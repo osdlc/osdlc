@@ -61,7 +61,7 @@ harness, in a fixed order. Options:
 | Option          | Default            | Meaning                                                                   |
 | --------------- | ------------------ | ------------------------------------------------------------------------- |
 | `projectRoot`   | `process.cwd()`    | The project to read.                                                      |
-| `home`          | absolute `HOME`    | The home folder to read. A relative `HOME` counts as unset.               |
+| `home`          | the host's home    | The home folder to read; see below.                                       |
 | `env`           | `process.env`      | The environment: overrides such as `CLAUDE_CONFIG_DIR`, `PATH`, API keys. |
 | `mode`          | `full`             | `project` reads project files only; see below.                            |
 | `allowExec`     | `false`            | Run `<binary> --version` to fill `install.version`.                       |
@@ -77,6 +77,10 @@ harness, in a fixed order. Options:
 | `signal`        | none               | An `AbortSignal` that stops the `--version` run; providers see it too.    |
 | `systemRoot`    | `/` (win32: drive) | Root for system paths (`/etc/claude-code`, `/Applications`).              |
 
+The default `home` is `HOME` (`USERPROFILE` on Windows) when it is absolute,
+else the OS account's home. It is read from this process, not from the `env`
+option, so pass `home` too when you pass an `env` of your own.
+
 ### Project mode
 
 `detect({ mode: 'project' })` is for project introspection. It reads files
@@ -87,9 +91,9 @@ it, answers "absent" without reading it. Only the `project` and `local`
 scopes are reported, and `install.probed` is `false`.
 
 Project mode lists the skills a repository ships: `.claude/skills`,
-`.agents/skills` and `.cursor/skills` in the project. Each entry has `name`,
-`description`, `argumentHint`, `origin`, `scope` and `path`. A tool can show
-them as tasks without reading any file outside the project:
+`.agents/skills`, `.codex/skills` and `.cursor/skills` in the project. Each
+entry has `name`, `description`, `argumentHint`, `origin`, `scope` and `path`.
+A tool can show them as tasks without reading any file outside the project:
 
 ```ts
 const catalog = await detect({ projectRoot, mode: 'project' })
@@ -135,8 +139,8 @@ characters. Strip them before printing to a terminal, for example with
 `stripControls` from `@osdlc/ux`.
 
 Each skill, command, agent, hook and server has an `origin`: `user`,
-`project`, `local`, `managed`, or `plugin:<id>` for one a plugin brought.
-`managerOwned` is true for the plugin ones.
+`project`, `local`, `managed`, or `plugin:<id>` for one a plugin brought. A
+skill, command or agent also has `managerOwned`, true for the plugin ones.
 
 The schemas are exported (`HarnessCatalogSchema`, `HarnessReportSchema`, and
 one per shape).
@@ -151,7 +155,8 @@ one per shape).
   skills, commands and agents; `CLAUDE.md` files and rules folders.
 - **codex**: user and project `config.toml` (MCP servers); user and project
   `hooks.json`, with the trust Codex recorded in `[hooks.state]`;
-  `~/.codex/skills`, `~/.agents/skills` and `.agents/skills`; `AGENTS.md`.
+  `~/.codex/skills`, `~/.agents/skills`, `.agents/skills` and `.codex/skills`;
+  `AGENTS.md` and `AGENTS.override.md`.
 - **cursor**: user and project `mcp.json` and `hooks.json`; `~/.cursor/skills`
   and `.cursor/skills`; `AGENTS.md`, `.cursorrules` and `.cursor/rules`.
 - **opencode**, **pi**, **antigravity**: install, folders and sign-in evidence.
@@ -206,6 +211,8 @@ makes a server inactive.
   an `oauthAccount` key exists.
 - pi's auth file is read for its top-level key names, which are its provider
   names.
+- The error of a JSON or TOML file that does not parse says what is wrong and,
+  where the parser gives it, the position. It never quotes the file.
 - Hook commands, and MCP args that match none of the rules above, are
   returned as written. Do not put secrets in them.
 
@@ -387,7 +394,7 @@ The author's own related libraries:
 
 ## Platforms
 
-- Linux and macOS are supported. CI tests them on Node 22 and 24.
+- Linux and macOS are supported. CI tests them on Node 22, 24 and 26.
 - `PATH` lookup searches absolute entries only. A relative or empty entry is
   skipped, so a binary the project ships is never reported or run.
 - Windows is handled in the code but is not tested. `PATH` lookup tries the

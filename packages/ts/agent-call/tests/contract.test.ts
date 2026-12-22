@@ -522,6 +522,7 @@ describe('capability map: support levels match the notes', () => {
           expect(cell.support).toBe('emulated')
         }
         if (/\(approximated\)/.test(shown!)) expect(cell.support).toBe('approximated')
+        if (cell.support === 'approximated') expect(shown).toContain('approximated')
       })
     }
   }

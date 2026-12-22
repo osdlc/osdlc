@@ -726,3 +726,12 @@ describe('launcherCheckout', () => {
     expect(resolve(SPEC, { dirs: sb.dirs, cwd: co, env: {}, self }).source).toBe('local')
   })
 })
+
+test('the header of a launcher with the cwd layer and no suppressor says what turns it off', () => {
+  const { suppressors: _none, ...bare } = SPEC
+  const text = renderLauncher({ ...bare, cwdLayer: true }).replaceAll('\n# ', ' ')
+  expect(text).toContain(
+    'Explicit env always applies. The cwd layer is off under TOOLY_CWD_DEV=0. `tooly dev` manages the link.',
+  )
+  expect(text).not.toContain('are off when a')
+})

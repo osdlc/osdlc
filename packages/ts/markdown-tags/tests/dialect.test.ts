@@ -52,3 +52,32 @@ test('an unknown dialect throws a RangeError naming the accepted ones', () => {
   expect(() => inlineTags('#a', 'Obsidian' as never)).toThrow('obsidian, unicode, ascii')
   expect(() => tagAt('#a', 0, 'Obsidian' as never)).toThrow(/"Obsidian"/)
 })
+
+test('every unknown dialect throws the RangeError, whatever its type', () => {
+  const circular: { self?: unknown } = {}
+  circular.self = circular
+  const hostile = {
+    toJSON: () => {
+      throw new Error('toJSON ran')
+    },
+    toString: () => {
+      throw new Error('toString ran')
+    },
+  }
+  for (const [value, named] of [
+    [1n, '1'],
+    [Symbol('x'), 'Symbol(x)'],
+    [Number.NaN, 'NaN'],
+    [Infinity, 'Infinity'],
+    [null, 'null'],
+    [{ dialect: 'ascii' }, '{"dialect":"ascii"}'],
+    [circular, 'of type object'],
+    [hostile, 'of type object'],
+    [() => 'ascii', 'of type function'],
+  ] as const) {
+    const message = `unknown tag dialect ${named}: expected obsidian, unicode, ascii`
+    const dialect = value as never
+    expect(() => inlineTags('#a', dialect)).toThrow(new RangeError(message))
+    expect(() => tagAt('#a', 0, dialect)).toThrow(new RangeError(message))
+  }
+})

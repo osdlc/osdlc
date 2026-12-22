@@ -295,7 +295,7 @@ columns: a wide character counts 2 and an escape sequence nothing, through
 `@osdlc/ux`'s `displayWidth`. `helpWidth(columns)` picks the width for a
 terminal: its width kept between 40 and 100, or 80 when stdout is not a
 terminal. `columns(rows, width)` lays out a two-column list, no line wider
-than `width`.
+than `width` unless a term or a single word is too long for its column.
 
 ### Terminals and color
 
@@ -313,10 +313,10 @@ color level as well, call `detectColorLevel` directly.
 
 Assigns `process.exitCode` rather than calling `process.exit`, because
 exiting at once truncates buffered stdout, and the bug only shows under a
-pipe. A thrown error becomes one line on stderr and exit 1. A thrown failure
-becomes its line and its category's exit code (see Failures). It prints no
-stack trace, because a trace says where the code was, not what the person who
-typed the command should do.
+pipe. An error thrown by `main` or the `devlink` hook becomes one line on
+stderr and exit 1. A thrown failure becomes its line and its category's exit
+code (see Failures). It prints no stack trace, because a trace says where the
+code was, not what the person who typed the command should do.
 
 When it uses the process's own streams (no `context`), a closed pipe on
 stdout or stderr, as in `tool --json | head -1`, is not an unhandled `EPIPE`:
@@ -733,7 +733,8 @@ takes it; on its own it is a usage error.
 
 `checkOutput: true` on the app checks each output against its schema before
 printing it. `runApp` in `@osdlc/cli-tool/testing` always checks a `--json` (or `--output json`)
-answer.
+answer. A strict, loose or catchall `output` says which other fields are
+allowed: a field that a `z.strictObject` does not declare fails the check.
 
 ### Commands as files
 
@@ -895,14 +896,18 @@ commands: { ...commands, 'serve-api': httpApiCommand({ globals: GLOBALS }) }
 
 A call answers 200 with the document and its exit code in `X-Exit-Code`. A
 failure answers the error document, `{ schemaVersion, kind: "error", code, exit, message, hint }`: 400
-for wrong arguments, 422 for a failed run, 403 for a `cli-only` command, 404
-for no such command.
+for wrong arguments, 422 for a failed run, 403 for a call that `exposureOf`
+makes `cli-only` or an `X-Confirm` that is not valid, and 404 for a command
+that does not exist or is not served: an interactive one, one declared
+`cli-only` that the mount does not list in `confirm` (see
+[Exposure](#exposure)), or under `--read-only` one that is not `readOnly`.
 
 The server binds 127.0.0.1 only. Every request passes, in order:
 
 1. `Host` names a loopback address (`127.0.0.1`, `localhost`, `[::1]`), so a
    site that rebinds its domain to 127.0.0.1 is refused (403). Given the
-   `port` option (`serve-api` gives it), `Host` must name that port too.
+   `port` option (`serve-api` gives it), `Host` must name that port too; a
+   `Host` with no port means 80.
 2. `Origin`, when sent, is the server's own origin, and `Sec-Fetch-Site` is
    not `cross-site` or `same-site` (403).
 3. `Authorization: Bearer <token>` (401, the same for every path; the scheme
@@ -943,9 +948,11 @@ a stream so an oversized chunked body is never buffered).
 
 A command declares who may call it. `exposure: 'all'` (the default) is the
 command line and both adapters. `exposure: 'cli-only'` is the command line
-only: such a command is not an MCP tool and is refused over HTTP.
+only: such a command is not an MCP tool and is not served over HTTP (404),
+unless the mount lists it in `confirm`.
 `exposureOf(input)` decides per call, after the input is parsed, for a command
-whose risk depends on it. Interactive commands are never exposed.
+whose risk depends on it; over HTTP a refused call answers 403. Interactive
+commands are never exposed.
 
 Changing trust is `cli-only`, because an agent or a web page must not grant
 itself trust. The shared `trust` command refuses a grant through the
@@ -965,7 +972,7 @@ commands never confirm.
 ### Testing
 
 `runApp(app, argv, { cwd, env, terminal })` runs in process and returns
-`{ exit, out, err, json() }`. `checkApp(app)` reports a node whose help does
+`{ exit, out, err, json() }`. `checkApp(app)` reports a command whose help does
 not render or a `schema` document that does not render (a missing output
 schema already fails when the app is declared). `checkGuide(app)` runs the
 checks every guide shares: each topic prints, an unknown topic exits 2,

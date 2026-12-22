@@ -16,8 +16,9 @@ import { resolve } from 'node:path'
 import type { AsyncCommandRunner } from '@osdlc/command-seam'
 import { nodeGuard } from '@osdlc/path-guard/node'
 
+import { compareNames } from './collate.ts'
 import type { DirEntry, JsonRead, ProviderContext, TextRead } from './contract.ts'
-import { asObject, errorMessage } from './json.ts'
+import { asObject, errorMessage, jsonErrorMessage } from './json.ts'
 import type { DetectMode } from './report.ts'
 
 function safeRealpath(path: string): string | null {
@@ -88,7 +89,7 @@ export function createContext(args: ContextArgs): ProviderContext {
         const value = asObject(JSON.parse(text.text) as unknown)
         read = value ? { status: 'parsed', value } : { status: 'error', error: 'not a JSON object' }
       } catch (err) {
-        read = { status: 'error', error: `not valid JSON (${errorMessage(err)})` }
+        read = { status: 'error', error: `not valid JSON (${jsonErrorMessage(err)})` }
       }
     }
     jsons.set(key, read)
@@ -114,7 +115,7 @@ export function createContext(args: ContextArgs): ProviderContext {
           }
           return { name: e.name, isFile, isDirectory }
         })
-        .sort((a, b) => a.name.localeCompare(b.name))
+        .sort((a, b) => compareNames(a.name, b.name))
     } catch {
       return []
     }

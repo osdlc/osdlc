@@ -52,7 +52,7 @@ const SESSION_ARGV: Readonly<Record<string, SessionArgv>> = {
  * @experimental Part of the launch-argv helpers, which may change in a minor release.
  */
 export function sessionIdFromArgv(tool: string, argv: readonly string[]): string | null {
-  const known = SESSION_ARGV[tool]
+  const known = Object.hasOwn(SESSION_ARGV, tool) ? SESSION_ARGV[tool] : undefined
   if (known === undefined) return null
   if (known.fork?.some((flag) => argv.includes(flag)) === true) return null
   for (const [i, arg] of argv.entries()) {

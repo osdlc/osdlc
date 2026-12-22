@@ -272,13 +272,93 @@ function equalsFlags(flags: FlagSpec): Map<string, string> {
 }
 
 /**
+ * How the flags of a command line are spelled, for reading it before the
+ * parser does.
+ * @internal
+ */
+export interface FlagWords {
+  /** The spellings that take the next word as their value: `--dir`, `-C`. */
+  value: ReadonlySet<string>
+  /** The short spellings that take no value: `-v`. */
+  switches: ReadonlySet<string>
+}
+
+/**
+ * The {@link FlagWords} of `flags`. A list that takes its value only after
+ * `=` (`valueAfterEquals`) never takes the next word.
+ * @internal
+ */
+export function flagWords(flags: FlagSpec): FlagWords {
+  const value = new Set<string>()
+  const switches = new Set<string>()
+  for (const [name, decl] of Object.entries(flags)) {
+    if (decl.kind === 'string' || decl.kind === 'enum' || decl.kind === 'list') {
+      if (decl.kind === 'list' && decl.valueAfterEquals === true) continue
+      value.add(`--${kebab(name)}`)
+      if (decl.short !== undefined) value.add(`-${decl.short}`)
+    } else if (decl.short !== undefined) switches.add(`-${decl.short}`)
+  }
+  return { value, switches }
+}
+
+/**
+ * What `word`, which starts with `-`, spells, read as commander reads it.
+ * `flags` are the flags in it: the word itself, or each one of a cluster such
+ * as `-vf`. As commander does, a `-` inside a cluster starts a long flag, so
+ * `-v-json` is `-v` and `--json`. `takesNext` is whether the next word is the
+ * value of the last one: true for `--dir`, `-C` and `-vC`, false for
+ * `-C../x`, where the value is attached. `ends` is whether no flag follows:
+ * `-v-` is `-v` and the `--` terminator.
+ * @internal
+ */
+export function readFlagWord(
+  word: string,
+  words: FlagWords,
+): { flags: string[]; takesNext: boolean; ends: boolean } {
+  if (word.startsWith('--')) {
+    return { flags: [word], takesNext: words.value.has(word), ends: word === '--' }
+  }
+  const flags: string[] = []
+  for (let i = 1; i < word.length; i++) {
+    const short = `-${word[i]}`
+    if (short === '--') {
+      const long = readFlagWord(`-${word.slice(i)}`, words)
+      return { ...long, flags: [...flags, ...long.flags] }
+    }
+    if (words.value.has(short)) {
+      return { flags: [...flags, short], takesNext: i === word.length - 1, ends: false }
+    }
+    // Not a declared short: the parser refuses the word, so nothing in it counts.
+    if (!words.switches.has(short)) return { flags: [word], takesNext: false, ends: false }
+    flags.push(short)
+  }
+  return { flags, takesNext: false, ends: false }
+}
+
+/**
  * Spell each bare `--name` of a `valueAfterEquals` flag `--name=`, so
  * commander reads it as an empty value rather than taking the next word.
- * Nothing after a `--` terminator is touched.
+ * The value of another flag, as in `--message --name`, and anything after a
+ * `--` terminator are not touched.
  */
-function equalsOnly(argv: readonly string[], bare: ReadonlyMap<string, string>): string[] {
-  const end = argv.indexOf('--')
-  return argv.map((arg, i) => (bare.has(arg) && (end === -1 || i < end) ? `${arg}=` : arg))
+function equalsOnly(
+  argv: readonly string[],
+  bare: ReadonlyMap<string, string>,
+  words: FlagWords,
+): string[] {
+  const out: string[] = []
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!
+    if (!arg.startsWith('-')) {
+      out.push(arg)
+      continue
+    }
+    const { flags, takesNext, ends } = readFlagWord(arg, words)
+    if (ends) return [...out, ...argv.slice(i)]
+    out.push(bare.has(flags.at(-1) ?? '') ? `${arg}=` : arg)
+    if (takesNext && i + 1 < argv.length) out.push(argv[++i]!)
+  }
+  return out
 }
 
 /** A tristate becomes two options with no default on either. See {@link TristateFlag}. */
@@ -344,12 +424,13 @@ function buildOption(name: string, decl: Exclude<FlagDecl, TristateFlag>): Optio
  */
 export function defineCli<F extends FlagSpec>(decl: CliDecl<F>): Cli<F> {
   const terms = equalsFlags(decl.flags)
+  const words = flagWords(decl.flags)
   const build = (io: CliIo, all = true): Command => {
     const command = new Command(decl.name)
       .description(decl.summary)
       .exitOverride()
-      // Commander tolerates excess arguments by default once a positional is
-      // declared, which silently drops a mistyped flag value.
+      // Commander ignores excess arguments by default, which silently drops a
+      // mistyped flag value.
       .allowExcessArguments(false)
       .helpOption(decl.autoHelp === false ? false : '-h, --help', 'show this message')
       .configureOutput({
@@ -387,7 +468,7 @@ export function defineCli<F extends FlagSpec>(decl: CliDecl<F>): Cli<F> {
     parse(argv, io) {
       const command = build(io)
       try {
-        command.parse(equalsOnly(argv, terms), { from: 'user' })
+        command.parse(equalsOnly(argv, terms, words), { from: 'user' })
       } catch (err) {
         if (!(err instanceof CommanderError)) throw err
         // Commander has already written the help text.

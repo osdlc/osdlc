@@ -1,7 +1,8 @@
 /**
  * How a refusal reaches the caller: an `EditError` whose `code` is mirrored on
- * `name`, with a `span` in UTF-8 bytes of the input (a BOM included) when the
- * code carries one and no `span` property otherwise; and a `YamlLoadError`
+ * `name`, with a `span` in UTF-8 bytes (a BOM included) of the document the
+ * refused edit ran on when the code carries one, and no `span` property
+ * otherwise; and a `YamlLoadError`
  * with its `kind` from the loader.
  */
 import { describe, expect, test } from 'vitest'
@@ -44,7 +45,7 @@ describe('an EditError', () => {
   })
 
   test('a span counts UTF-8 bytes, after a BOM', () => {
-    // A BOM is 3 bytes and `é` 2, so the second `é` key starts at byte 3 + 7.
+    // A BOM is 3 bytes and `é` 2, so the first matching key is bytes 3 to 5.
     const err = thrownBy('﻿é: 1\nÉ: 2\n', [{ Set: { key: 'é', value: 3 } }])
     expect(err.code).toBe('AmbiguousKey')
     expect(err.span).toEqual({ start: 3, end: 5 })
@@ -54,6 +55,16 @@ describe('an EditError', () => {
     const err = thrownBy('a: 1\nb: 2\n', [{ Rename: { from: 'a', to: 'b' } }])
     expect(err.code).toBe('KeyConflict')
     expect(err.span).toEqual({ start: 5, end: 6 })
+  })
+
+  test('a span counts in the document the refused edit ran on, not the input', () => {
+    // After the first edit the document is `a: longer\nb: 2\n`.
+    const err = thrownBy('a: 1\nb: 2\n', [
+      { Set: { key: 'a', value: 'longer' } },
+      { Rename: { from: 'a', to: 'b' } },
+    ])
+    expect(err.code).toBe('KeyConflict')
+    expect(err.span).toEqual({ start: 10, end: 11 })
   })
 
   test('RootNotMapping spans the document', () => {
