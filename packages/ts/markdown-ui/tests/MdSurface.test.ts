@@ -298,6 +298,42 @@ describe('MdSurface provider invalidation', () => {
     state.provider = make('two.md')
     await until(() => card() === null, 'the hover card to close')
   }, 20_000)
+
+  test('a note switch closes a visible hover card', async () => {
+    const p: MarkdownProvider = {
+      searchNotes: () => Promise.resolve([]),
+      searchTags: () => Promise.resolve([]),
+      resolveLink: (target) => ({ kind: 'note', path: 'one.md', display: target }),
+      assetUrl: () => null,
+      loadNote: () => Promise.resolve({ body: 'hi', frontmatterYaml: '' }),
+    }
+    const restore = stubAutoImports(ref(false))
+    const MdSurface = (await import('../app/components/MdSurface.vue')).default
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const state = reactive({ notePath: 'a.md', body: '[[Note]]\n' })
+    const app = createApp({
+      render: () =>
+        h(MdSurface, {
+          modelValue: state.body,
+          mode: 'read',
+          provider: p,
+          notePath: state.notePath,
+        }),
+    })
+    app.config.warnHandler = () => {}
+    app.mount(host)
+    mounted = { app, host, restore }
+    await until(() => host.querySelector('a.wikilink') !== null, 'the wikilink')
+    host
+      .querySelector('a.wikilink')!
+      .dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }))
+    const card = () => document.querySelector('[data-testid="md-hover-preview"]')
+    await until(() => card() !== null, 'the hover card')
+    state.notePath = 'b.md'
+    state.body = 'Another note, no links.\n'
+    await until(() => card() === null, 'the hover card to close')
+  }, 20_000)
 })
 
 // Nuxt UI's `UInput`/`UButton` are not registered outside Nuxt; the find bar

@@ -369,6 +369,8 @@ watch(
 watch(
   () => props.notePath,
   () => {
+    // The viewer swaps its content without a mouseleave, so close a hovered link's card.
+    onLinkHover(null)
     resetFindForDocument()
     invalidateEditFind()
   },

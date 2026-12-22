@@ -183,7 +183,7 @@ A layer has no `exports` map. Import by path. Nuxt also auto-imports the composa
 | `app/composables/` | `useMarkdownPlugins` (with `provideMarkdownPlugins`, `registerMarkdownPlugin`, `mdMergePlugins`, `mdMergeComponents`, `mdMergeRenderOptions`, `mdEditorPlugins`), `useMarkdownCommands` (with `projectMarkdownCommands`), `useMarkdownAnchors`, `useMarkdownFind`, `useMarkdownEditorSync`, `useMdToolbarOverflow`, `useActiveMarkdownSurface` (with `setActiveMarkdownSurface`) |
 | `app/utils/mdTypes.ts` | `MdMode`, `MD_MODES`, `MarkdownProvider`, `MarkdownPlugin`, `MdFinding`, `MdSurfaceApi`, `MdEditorPaneApi` |
 | `app/utils/` | `createMdCachedProvider`, `splitMarkdownFrontmatter`, `mdParseFrontmatter`, `mdFrontmatterRows`, `mdInferKind`, `mdDateParts`, `mdHighlight`, `mdCanvasRenderer`, link edit, find text, overlay, chord, icon and toolbar helpers, and the outline type |
-| `app/assets/css/` | `markdown-ui.css`, the `--markdown-*` to `--ds-*` token bridge with the reading and editor chrome, and `reading.css`, the reading styles alone |
+| `app/assets/css/` | `markdown-ui.css`, the `--markdown-*` to `--ds-*` token bridge with the reading and editor chrome. It imports the reading styles from `@osdlc/ui/app/assets/css/reading.css` |
 | `src/index.ts` | A Nuxt-free entry that re-exports the types, `mdHighlight`, the cached provider and the frontmatter split, for code that is not a Nuxt app |
 | `nuxt.config.ts` | The layer config |
 
