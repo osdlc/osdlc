@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { z } from 'zod'
 
-import { UNIVERSAL_EXITS, commandKit, defineApp } from '../../src/command/index.ts'
+import { UNIVERSAL_EXITS, commandKit, defineApp, defineCommand } from '../../src/command/index.ts'
+import { captureContext } from '../../src/io.ts'
 import { checkApp, runApp } from '../../src/testing.ts'
 import { inputSchema } from '../../src/command/schema.ts'
 
@@ -297,5 +298,45 @@ describe('schema', () => {
       'x-cli': { positional: 0, variadic: true },
     })
     expect(schema.required).toEqual(['s', 'files'])
+  })
+})
+
+describe('an output that is strict, loose or has a catchall', () => {
+  const command = (output: z.ZodObject) =>
+    defineCommand({
+      summary: 'one',
+      output,
+      run: () => ({ ok: true, extra: 1 }) as never,
+    })
+  const app = defineApp({
+    name: 't',
+    version: '1.0.0',
+    summary: 'a tool',
+    checkOutput: true,
+    commands: {
+      strict: command(z.strictObject({ ok: z.boolean() })),
+      loose: command(z.looseObject({ ok: z.boolean() })),
+      typed: command(z.object({ ok: z.boolean() }).catchall(z.string())),
+      plain: command(z.object({ ok: z.boolean() })),
+    },
+  })
+
+  test('the document schema keeps it', () => {
+    const extra = (word: string) => app.documentSchema([word])['additionalProperties']
+    expect(extra('strict')).toBe(false)
+    expect(extra('loose')).toEqual({})
+    expect(extra('typed')).toEqual({ type: 'string' })
+    expect(extra('plain')).toBeUndefined()
+  })
+
+  test('checkOutput refuses a field a strict or typed output does not allow', async () => {
+    for (const word of ['strict', 'typed']) {
+      const ctx = captureContext({ cwd: '/', env: {} })
+      expect([word, await app.run([word], ctx)]).toEqual([word, 1])
+      expect(ctx.io.err).toContain('output does not match its schema')
+    }
+    for (const word of ['loose', 'plain']) {
+      expect(await app.run([word], captureContext({ cwd: '/', env: {} }))).toBe(0)
+    }
   })
 })
