@@ -45,8 +45,8 @@ export function createModelHandler(q: SystemModelQuery, opts: HandlerOptions = {
     return (await ids).get(key)
   }
   const cache = new Map<string, Promise<unknown>>()
-  const compute = async (path: string): Promise<unknown> => {
-    const rel = path.replace(/^\/+/, '')
+  const compute = async (rel: string): Promise<unknown> => {
+    if (rel.split('/').length > 2) return undefined
     const [head, file] = rel.split('/', 2) as [string, string | undefined]
     const key = file?.replace(/\.json$/, '')
     if (rel === SHARD_PATHS.meta) return q.meta()
@@ -75,14 +75,16 @@ export function createModelHandler(q: SystemModelQuery, opts: HandlerOptions = {
     return undefined
   }
   return (path) => {
-    let p = cache.get(path)
+    const rel = path.replace(/^\/+/, '')
+    let p = cache.get(rel)
     if (!p) {
-      p = compute(path)
-      cache.set(path, p)
-      // Neither a failure nor an unknown path is kept, so scanning cannot grow the cache.
+      p = compute(rel)
+      cache.set(rel, p)
+      // A failure, an unknown path and an empty list (an unknown kind) are not kept, so
+      // scanning cannot grow the cache.
       p.then(
-        (v) => v === undefined && cache.delete(path),
-        () => cache.delete(path),
+        (v) => (v === undefined || (Array.isArray(v) && v.length === 0)) && cache.delete(rel),
+        () => cache.delete(rel),
       )
     }
     return p

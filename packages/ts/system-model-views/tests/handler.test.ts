@@ -90,4 +90,16 @@ describe('createModelHandler', () => {
     expect(del).toHaveBeenCalledWith('x/1.json')
     del.mockRestore()
   })
+
+  it('keeps one entry per route, not per spelling, and none for unknown kinds or extra segments', async () => {
+    const del = vi.spyOn(Map.prototype, 'delete')
+    expect(await h('kind/x1.json')).toEqual([])
+    expect(await h('view/cross-repo.json/1')).toBeUndefined()
+    expect(await h('///meta.json')).toEqual(await h('meta.json'))
+    await new Promise((r) => setTimeout(r))
+    expect(del).toHaveBeenCalledWith('kind/x1.json')
+    expect(del).toHaveBeenCalledWith('view/cross-repo.json/1')
+    expect(del).not.toHaveBeenCalledWith('meta.json')
+    del.mockRestore()
+  })
 })

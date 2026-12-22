@@ -5,7 +5,7 @@
  * element links. Nodes are coloured by kind, edges that cross repos are accented, and
  * a neighbourhood lays out left to right: users, the focus, what it uses.
  */
-import { computed, onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import {
   GraphCanvas,
   categorical,
@@ -118,9 +118,12 @@ const crosses = computed(() => props.graph.edges.some((e) => e.crossRepo))
 // Frame the graph once the simulation has mostly settled, and again when it has.
 const canvas: Ref<GraphCanvasHandle | null> = ref(null)
 const timers: ReturnType<typeof setTimeout>[] = []
-onMounted(() => {
+function frame() {
+  timers.splice(0).forEach(clearTimeout)
   for (const ms of [800, 2500]) timers.push(setTimeout(() => canvas.value?.zoomToFit(), ms))
-})
+}
+onMounted(frame)
+watch(() => props.graph, frame)
 onBeforeUnmount(() => timers.forEach(clearTimeout))
 
 const hovered = ref<string | null>(null)

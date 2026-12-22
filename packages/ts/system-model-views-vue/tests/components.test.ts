@@ -5,12 +5,17 @@ import { neighbourhoodGraph } from '@osdlc/system-model-views'
 import { EntityDetails, EntityOverview, ModelGraph, ModuleTreemap } from '../src/index.ts'
 import { client, query, tree } from './support/model.ts'
 
+const zoom = vi.hoisted(() => vi.fn())
+
 // jsdom has no canvas or WebGL, so the renderer is replaced by a stub that shows its nodes.
 vi.mock('@osdlc/graph-canvas-vue', async (original) => ({
   ...(await original<typeof import('@osdlc/graph-canvas-vue')>()),
   GraphCanvas: defineComponent({
     props: ['nodes', 'edges'],
-    setup: (props) => () => h('div', { class: 'stub-canvas' }, `${props.nodes.length} nodes`),
+    setup: (props, { expose }) => {
+      expose({ zoomToFit: zoom })
+      return () => h('div', { class: 'stub-canvas' }, `${props.nodes.length} nodes`)
+    },
   }),
 }))
 
@@ -33,6 +38,25 @@ describe('ModelGraph', () => {
     const graph = (await neighbourhoodGraph(query, 'pkg:npm/app'))!
     const w = mount(ModelGraph, { props: { graph, theme: 'dark' } })
     expect(w.get('.stub-canvas').text()).toBe(`${graph.nodes.length} nodes`)
+  })
+})
+
+describe('ModelGraph framing', () => {
+  it('frames again when the graph changes, and stops on unmount', async () => {
+    vi.useFakeTimers()
+    const graph = (await neighbourhoodGraph(query, 'pkg:npm/app'))!
+    zoom.mockClear()
+    const w = mount(ModelGraph, { props: { graph } })
+    vi.advanceTimersByTime(3000)
+    expect(zoom).toHaveBeenCalledTimes(2)
+    await w.setProps({ graph: { ...graph } })
+    vi.advanceTimersByTime(3000)
+    expect(zoom).toHaveBeenCalledTimes(4)
+    await w.setProps({ graph: { ...graph } })
+    w.unmount()
+    vi.advanceTimersByTime(3000)
+    expect(zoom).toHaveBeenCalledTimes(4)
+    vi.useRealTimers()
   })
 })
 

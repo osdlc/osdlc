@@ -20,20 +20,18 @@ assert.equal(Object.keys(treemap.treemapVars('dark')).length > 0, true)
 const file = (name) => readFileSync(fileURLToPath(import.meta.resolve(name)), 'utf8')
 assert.match(file('@osdlc/system-model-views-vue/style.css'), /\.sm-/)
 assert.match(file('@osdlc/system-model-views-vue/element.css'), /graph-canvas/)
-assert.match(
-  file('@osdlc/system-model-views-vue/element.css').length
-    ? readFileSync(
-        fileURLToPath(
-          new URL(
-            './THIRD-PARTY-LICENSES.md',
-            import.meta.resolve('@osdlc/system-model-views-vue/element'),
-          ),
-        ),
-        'utf8',
-      )
-    : '',
-  /vue/i,
+// The element bundle carries the notices of the code it bundles.
+const notices = readFileSync(
+  fileURLToPath(
+    new URL(
+      './THIRD-PARTY-LICENSES.md',
+      import.meta.resolve('@osdlc/system-model-views-vue/element'),
+    ),
+  ),
+  'utf8',
 )
+assert.match(notices, /^## @vue\/runtime-core - /m)
+assert.match(notices, /^## three - /m)
 const element = await import('@osdlc/system-model-views-vue/element')
 assert.equal(typeof element.defineSystemModelGraph, 'function')
 element.defineSystemModelGraph() // does nothing under Node, and must not throw
