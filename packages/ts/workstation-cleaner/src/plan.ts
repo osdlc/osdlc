@@ -12,6 +12,7 @@ import { COST_DESCRIPTIONS, DELETE_OUTCOMES, DROP_REASONS, LEVELS } from './type
  * another version is refused (see {@link parsePlan}).
  */
 export const PLAN_VERSION = 3
+/** The receipt format's version, which {@link ReceiptSchema} reads. */
 export const RECEIPT_VERSION = 1
 
 const candidateFields = {
@@ -65,8 +66,13 @@ export const DescriptorRecordSchema = z
   })
   .strict()
 
+/** A descriptor plugin a plan ran, as a plan records it. */
 export type DescriptorRecord = z.infer<typeof DescriptorRecordSchema>
 
+/**
+ * The plan file, as `plan -o` writes it: the targets and options it was swept
+ * with, every candidate and every objection. {@link parsePlan} reads one.
+ */
 export const PlanSchema = z
   .object({
     version: z.literal(PLAN_VERSION),
@@ -98,6 +104,7 @@ export const PlanSchema = z
   })
   .strict()
 
+/** A saved plan: what a sweep found and what a plain `clean` of it runs. */
 export type Plan = z.infer<typeof PlanSchema>
 
 const DroppedSchema = z.object({
@@ -108,6 +115,7 @@ const DroppedSchema = z.object({
   explain: ExplanationSchema.optional(),
 })
 
+/** A candidate the re-check left out, why ({@link DROP_REASONS}), and the detail. */
 export type Dropped = z.infer<typeof DroppedSchema>
 
 export const StepSchema = z.object({
@@ -142,6 +150,7 @@ export const StepSchema = z.object({
   explain: ExplanationSchema.optional(),
 })
 
+/** One step of a receipt: a candidate the run tried to delete, and what came of it. */
 export type Step = z.infer<typeof StepSchema>
 
 /**
@@ -151,8 +160,13 @@ export type Step = z.infer<typeof StepSchema>
  */
 export const RUN_OUTCOMES = ['done', 'partly-done', 'nothing-deleted', 'stopped'] as const
 
+/** One of {@link RUN_OUTCOMES}. */
 export type RunOutcome = (typeof RUN_OUTCOMES)[number]
 
+/**
+ * The receipt file `clean` writes: the plan it ran, each step and its
+ * result, and what the re-check left out.
+ */
 export const ReceiptSchema = z.object({
   version: z.literal(RECEIPT_VERSION),
   plan: z.string(),
@@ -171,6 +185,7 @@ export const ReceiptSchema = z.object({
   steps: z.array(StepSchema),
 })
 
+/** What a `clean` did, step by step. */
 export type Receipt = z.infer<typeof ReceiptSchema>
 
 /** How {@link clean} words a row skipped because the run stopped; an older receipt is read by it. */
@@ -225,14 +240,17 @@ export function parsePlan(text: string, source: string): Plan {
   return parsed.data
 }
 
+/** Read the plan file at `path`, as {@link parsePlan} reads its text. */
 export function readPlan(path: string): Plan {
   return parsePlan(readFileSync(path, 'utf8'), path)
 }
 
+/** Write `plan` to `path` as JSON, atomically: a reader never sees half a file. */
 export function writePlan(path: string, plan: Plan): void {
   writeJsonAtomic(path, plan)
 }
 
+/** Write `receipt` to `path` as JSON, atomically, as {@link clean} does after every step. */
 export function writeReceipt(path: string, receipt: Receipt): void {
   writeJsonAtomic(path, receipt)
 }

@@ -203,6 +203,10 @@ async function answerWithin<T>(
   }
 }
 
+/**
+ * What {@link survey} found: the plugins that ran, every candidate and
+ * objection, and the warnings. {@link plan} turns it into a plan.
+ */
 export interface Survey {
   /** The detected plugins, in order. */
   plugins: Plugin[]
@@ -351,6 +355,7 @@ export type SurveyEvent =
   | { type: 'warning'; text: string }
   | { type: 'done'; candidates: number; ms: number }
 
+/** Options for {@link survey}, {@link inspect} and {@link recheck}. */
 export interface SurveyOptions {
   /** Called with each {@link SurveyEvent}; what it throws is ignored. */
   onProgress?: ((event: SurveyEvent) => void) | undefined
@@ -673,6 +678,7 @@ export interface PluginState {
   selfRoots: readonly string[]
 }
 
+/** What {@link inspect} found: each plugin's state, the scoped context and the warnings. */
 export interface Inspection {
   plugins: PluginState[]
   /** The run's context after `scope`. */
@@ -1128,6 +1134,7 @@ export function plan(
   }
 }
 
+/** What a plan runs, and what it leaves out and why, as {@link decide} works it out. */
 export interface Decision {
   /** What runs, each candidate after the ones it requires. */
   run: Candidate[]
@@ -1478,6 +1485,7 @@ export async function recheck(
   return { decision: { ...closeRequires(kept, dropped, explain), dropped }, survey: fresh }
 }
 
+/** Options for {@link clean}. All are optional. */
 export interface CleanOptions {
   /** Where the plan came from, for the receipt. */
   source?: string
@@ -1489,6 +1497,7 @@ export interface CleanOptions {
   dropped?: readonly Dropped[]
   /** Every plugin name this install has, as {@link recheck} takes it. */
   known?: Iterable<string> | undefined
+  /** The clock the receipt's times are read from. Default: the system clock. */
   now?: () => Date
   /**
    * Per protest code, the rows a person allowed it for, as `clean -i` asks

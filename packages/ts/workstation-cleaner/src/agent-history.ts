@@ -46,6 +46,7 @@ import {
 import { present, type Kit } from './kit.ts'
 import { PLUGIN_API, builtIn, definePlugin, type Ctx, type Plugin } from './types.ts'
 
+/** The plugin's name: its candidates' `owner` and its entry under the config's `plugins`. */
 export const AGENT_HISTORY_PLUGIN = 'agent-history'
 
 /** What each of the plugin's codes, holds and failures means, for a person. */

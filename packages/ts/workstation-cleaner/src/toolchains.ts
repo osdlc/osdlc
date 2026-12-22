@@ -47,6 +47,7 @@ import { idleHoursOr, idleHoursSetting, present, type Kit } from './kit.ts'
 import { containedIn } from './roots.ts'
 import { PLUGIN_API, builtIn, definePlugin, type Ctx, type Plugin } from './types.ts'
 
+/** The plugin's name: its candidates' `owner` and its entry under the config's `plugins`. */
 export const TOOLCHAINS_PLUGIN = 'toolchains'
 
 const NO_ATIME_TODO: TodoItem[] = [
@@ -721,6 +722,7 @@ export function mountOptionsBy(
   }
 }
 
+/** Options for {@link toolchainsPlugin}. */
 export interface ToolchainsOptions {
   /**
    * Hours a version must go unused before it is proposed; {@link DEFAULT_IDLE_HOURS}

@@ -24,8 +24,10 @@ export const SHIPPED_DESCRIPTORS = fileURLToPath(new URL('../../descriptors/', i
 /** The extensions read in a descriptor folder; the reader takes YAML and JSON. */
 const DESCRIPTOR_EXTENSIONS = ['.yaml', '.yml', '.json'] as const
 
+/** Where a descriptor came from: the package's own folder, the user's folder, or a `--descriptor` file. */
 export type DescriptorSource = 'shipped' | 'user' | 'flag'
 
+/** The places {@link loadDescriptors} and {@link findDescriptors} read descriptors from. */
 export interface DescriptorSources {
   /** The shipped folder. Default: {@link SHIPPED_DESCRIPTORS}. */
   shipped?: string | undefined

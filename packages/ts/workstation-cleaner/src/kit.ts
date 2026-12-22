@@ -45,6 +45,7 @@ export {
   homeFolder,
 } from './agent-folders.ts'
 
+/** The hours a folder must go unchanged before a plugin proposes it, when no `idleHours` is set. */
 export const DEFAULT_IDLE_HOURS = 24
 
 /** `idle` as an `idleHours` threshold: {@link DEFAULT_IDLE_HOURS} when it is not a finite number of zero or more. */
@@ -99,6 +100,7 @@ export type CandidateFields =
   | (Omit<PathCandidate, 'id' | 'owner' | 'evidence'> & { evidence?: Record<string, unknown> })
   | (Omit<RefCandidate, 'id' | 'owner' | 'evidence'> & { evidence?: Record<string, unknown> })
 
+/** Options for {@link Kit.run}. */
 export interface KitRunOptions {
   /** The hook's `ctx.signal`: aborting it stops the program. */
   signal: AbortSignal
@@ -112,6 +114,7 @@ export interface KitRunOptions {
   check?: boolean | undefined
 }
 
+/** What {@link Kit.run} returns: the program's output and exit, and whether it exited 0. */
 export interface KitRunResult extends CommandResult {
   /** The program ran and exited 0. */
   ok: boolean

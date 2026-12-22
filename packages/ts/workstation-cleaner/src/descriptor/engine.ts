@@ -284,6 +284,7 @@ const tellOf = (
 /** Folders never walked into when looking for `project` build folders. */
 const NOT_WALKED = new Set(['.git', 'node_modules', 'target'])
 
+/** Options for {@link descriptorPlugin}. */
 export interface DescriptorOptions {
   /** The OS whose `paths` apply. Default: this one. */
   os?: Os | undefined

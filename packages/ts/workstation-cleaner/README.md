@@ -44,15 +44,70 @@ The design it is heading to, descriptors and loadable plugins included, is the
 
 ## Install
 
+The command, installed once or run with `npx`:
+
 ```sh
-npx @osdlc/workstation-cleaner status
-# or
 npm install --global @osdlc/workstation-cleaner
-workstation-cleaner plan
+# or, without installing
+npx @osdlc/workstation-cleaner status
 ```
 
-Node 22.22.2 or later (or 24.15.0+, or 26+). `status` and `plan` delete
-nothing; `clean` asks first, and `serve` opens a local web view.
+The library, in a project of your own (ESM only):
+
+```sh
+npm install @osdlc/workstation-cleaner
+```
+
+Node 22.22.2 or later (or 24.15.0+, or 26+).
+
+## Quick start
+
+### Command line
+
+```sh
+workstation-cleaner status              # every candidate, what deleting it costs, what objects to it
+workstation-cleaner plan -o plan.json   # the same, saved
+workstation-cleaner clean --plan plan.json   # checks again, shows the steps, asks, then deletes
+```
+
+`status` and `plan` delete nothing; `clean` asks first, `clean --dry-run`
+shows what it would delete, and `serve` opens a local web view.
+[Command line](#command-line) has every command and flag.
+
+### Library
+
+A program runs the same phases itself. Here a plugin owns one candidate:
+`survey` runs scope, discover and object; `plan` decides what runs; and
+`clean` checks again, then deletes. [Phases](#phases) says what each phase
+does and how to write a plugin with `@osdlc/workstation-cleaner/plugin`.
+
+```ts
+import { join } from 'node:path'
+
+import { clean, plan, survey, type Plugin, type RunCtx } from '@osdlc/workstation-cleaner'
+
+// A plugin that owns one candidate: a cache directory idle for a week, inside the target.
+const dir = join(process.cwd(), 'build-cache')
+const cache: Plugin = {
+  name: 'cache',
+  detect: () => true,
+  discover: () => [
+    {
+      id: `artifact:${dir}`,
+      kind: 'artifact',
+      path: dir,
+      owner: 'cache',
+      why: 'idle for a week',
+      evidence: { bytes: 4096 },
+    },
+  ],
+  delete: (c) => `removed ${c.path}`,
+}
+
+const ctx: RunCtx = { cwd: process.cwd(), targets: [process.cwd()], targetsGiven: true, allow: [] }
+const found = await survey([cache], ctx) // scope, discover, object
+const receipt = await clean(plan(found), [cache], ctx) // re-check, prepare, delete, deleted
+```
 
 ## Compared with
 
@@ -83,6 +138,23 @@ of that, a tool made for it can be the better pick:
   alone**: pick it when only git worktrees and branches matter, or to judge
   remote branches and pull requests. It is workstation-cleaner's `git` plugin,
   with the same safety rules, and has no caches or other plugins to wait for.
+
+## API reference
+
+Three entry points, and the descriptor schema:
+
+| Entry | For | Main items |
+| --- | --- | --- |
+| `@osdlc/workstation-cleaner` | Running a cleanup from code | `survey`, `plan`, `clean`, `inspect`, `recheck` and `decide`; `BUILT_IN_PLUGINS` and each built-in plugin (`gitPlugin`, `cargoPlugin`, `nodePlugin`, …); loading plugins and descriptors (`loadPlugins`, `readDescriptor`, `descriptorPlugin`); the errors (`StalePlan`, `HookTimeout`, `DescriptorError`); and all of `./plugin` |
+| `@osdlc/workstation-cleaner/plugin` | Writing a plugin | `definePlugin`, `PLUGIN_API`, `pluginKit`, the contract's types (`Plugin`, `Candidate`, `Objection`, `Ctx`, `RunCtx`), `FatalRun`, the explanation helpers (`fromLegend`, `legendEntry`, `ExplainedError`) and `z` |
+| `@osdlc/workstation-cleaner/testing` | Testing a plugin | `contractSuite`, `fakeContext`, `fakeRunner`, `fakeProcesses`, `tempHome`, `ageTree` |
+| `@osdlc/workstation-cleaner/schemas/descriptor-1.json` | Editors | The descriptor format as JSON Schema |
+
+Every export has TSDoc, and the declaration files the package ships are the
+full reference: an editor shows them on hover, and
+[unpkg](https://unpkg.com/@osdlc/workstation-cleaner/dist/) shows them online
+(`dist/index.d.ts`, `dist/plugin.d.ts`, `dist/testing.d.ts` and the files they
+re-export). The sections below explain each part.
 
 ## Phases
 
@@ -224,34 +296,6 @@ inside it that does not run and what would let it run. Its wording, and where
 it shows, are under [nesting](docs/guide/how-it-works.md#nesting) in
 how-it-works.
 
-```ts
-import { join } from 'node:path'
-
-import { clean, plan, survey, type Plugin, type RunCtx } from '@osdlc/workstation-cleaner'
-
-// A plugin that owns one candidate: a cache directory idle for a week, inside the target.
-const dir = join(process.cwd(), 'build-cache')
-const cache: Plugin = {
-  name: 'cache',
-  detect: () => true,
-  discover: () => [
-    {
-      id: `artifact:${dir}`,
-      kind: 'artifact',
-      path: dir,
-      owner: 'cache',
-      why: 'idle for a week',
-      evidence: { bytes: 4096 },
-    },
-  ],
-  delete: (c) => `removed ${c.path}`,
-}
-
-const ctx: RunCtx = { cwd: process.cwd(), targets: [process.cwd()], targetsGiven: true, allow: [] }
-const found = await survey([cache], ctx) // scope, discover, object
-const receipt = await clean(plan(found), [cache], ctx) // re-check, prepare, delete, deleted
-```
-
 `inspect` asks the plugins where they stand without proposing anything: it
 calls `detect`, `scope` and `roots` as `survey` does, and nothing else, as
 `workstation-cleaner plugins` does. Each `PluginState` says whether its plugin is
@@ -261,7 +305,8 @@ core refuses. When a detected plugin's `roots` threw, timed out or had every
 root refused, `rootsFailed` says so, since its candidates outside the targets
 are then refused. A failed `scope` or `roots` is a warning. A plugin its `skip`
 option picks is listed as `skipped` and none of its hooks run, as
-`workstation-cleaner plugins` lists a plugin the config disables.
+`workstation-cleaner plugins` lists a plugin the config disables. With the
+[library quick start](#library)'s `cache` and `ctx`:
 
 ```ts
 import { inspect } from '@osdlc/workstation-cleaner'
@@ -1755,14 +1800,6 @@ targets: /Users/me/dev
 
 0 done, declined or nothing to delete; 1 failed against the state found; 2
 cannot run as typed; 10 nothing to sweep; 11 `clean` stopped at a failed step.
-
-## Install
-
-```sh
-npm install @osdlc/workstation-cleaner
-```
-
-Node 22.22.2 or later, ESM only.
 
 ## Licence
 

@@ -58,6 +58,7 @@ import {
   type Plugin,
 } from './types.ts'
 
+/** The plugin's name: its candidates' `owner` and its entry under the config's `plugins`. */
 export const ORCA_PLUGIN = 'orca'
 
 /** The risk a person grants by name before the terminals in a worktree are closed. */
@@ -223,6 +224,7 @@ const tell = (
  */
 export const ORCA_STATUS_LIMIT_MS = 20_000
 
+/** Options for {@link orcaPlugin}. */
 export interface OrcaOptions {
   /** The runner for the `orca` CLI. When absent, the CLI is looked up and spawned. */
   orca?: CommandRunner | undefined

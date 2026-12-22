@@ -51,6 +51,7 @@ import {
 import { attachKit, idleHoursOr, idleHoursSetting, present, type Kit } from './kit.ts'
 import { PLUGIN_API, builtIn, definePlugin, type Ctx, type Plugin } from './types.ts'
 
+/** The plugin's name: its candidates' `owner` and its entry under the config's `plugins`. */
 export const JETBRAINS_PLUGIN = 'jetbrains'
 
 /** What each of the plugin's codes, holds and failures means, for a person. */
@@ -149,6 +150,7 @@ const LAUNCHERS: Readonly<Record<string, readonly string[]>> = {
 /** The folders volumes are mounted under, which {@link gone} treats apart; `/net` is autofs's. */
 const MOUNT_PARENTS = ['/Volumes', '/mnt', '/media', '/run/media', '/net']
 
+/** Options for {@link jetbrainsPlugin}. */
 export interface JetbrainsOptions {
   /** Idle hours before a version folder is a candidate (default {@link DEFAULT_IDLE_HOURS}). */
   idleHours?: number | undefined

@@ -37,6 +37,7 @@ export const DEFAULT_MAX_ENTRIES = 200
 /** The operating systems a path may differ on. */
 export const OSES = ['macos', 'linux', 'windows'] as const
 
+/** One of {@link OSES}. */
 export type Os = (typeof OSES)[number]
 
 /** A `..` segment, which would climb out of where a path or glob is anchored. */
@@ -315,6 +316,7 @@ function detectIssues(d: Record<string, unknown>): Issue[] {
 /** Why a `${` is refused outside the fields that fill it. */
 const UNFILLED = 'is not filled here: variables are filled only in paths, vars and locks'
 
+/** One entry of a descriptor's `candidates`: the folder it names in `paths`, its cost, and the command or delete that cleans it. */
 export const DescriptorCandidateSchema = z
   .strictObject({
     path: z.string().min(1).describe('A name from `paths`.'),
@@ -448,6 +450,7 @@ function candidateIssues(c: Record<string, unknown>): Issue[] {
 export const isEntryName = (n: string): boolean =>
   !/[/\\]/.test(n) && n !== '' && n !== '.' && n !== '..'
 
+/** One entry of a descriptor's `project`: build folders found beside a marker file in the targets' checkouts. */
 export const ProjectEntrySchema = z.strictObject({
   dir: z
     .string()
@@ -520,6 +523,10 @@ const varSource = z.union([
 /** A plugin name: lowercase letters, digits and -, starting with a letter. */
 export const PLUGIN_NAME = /^[a-z][a-z0-9-]*$/
 
+/**
+ * The descriptor format, `descriptor: 1`, as a zod schema. `schemas/descriptor-1.json`
+ * is the same schema as JSON Schema ({@link descriptorJsonSchema}).
+ */
 export const DescriptorSchema = z
   .strictObject({
     $schema: z.string().optional(),
@@ -740,8 +747,11 @@ function cycleFrom(
   return walk(start, [start])
 }
 
+/** A checked descriptor, as {@link parseDescriptor} and {@link readDescriptor} return it. */
 export type Descriptor = z.output<typeof DescriptorSchema>
+/** One checked entry of a descriptor's `candidates`. */
 export type DescriptorCandidate = z.output<typeof DescriptorCandidateSchema>
+/** One checked entry of a descriptor's `project`. */
 export type ProjectEntry = z.output<typeof ProjectEntrySchema>
 
 /** The descriptor schema as JSON Schema: what `schemas/descriptor-1.json` holds. */
