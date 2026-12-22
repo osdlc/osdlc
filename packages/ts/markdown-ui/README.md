@@ -123,7 +123,7 @@ Runnable versions of these snippets are in [`examples/`](./examples/). The test 
 | `ready` | `view: EditorView` | Editor mounted. |
 | `update:findOpen` | `open: boolean` | Find bar opened or closed (prop, `findFocusTick`, Escape, close button). |
 | `rendered` | `payload: { tree, outline }` | Reading view committed to the DOM — the renderer's `rendered`, forwarded. |
-| `link-hover` | `payload: { resolution, el } \| null` | Wikilink hover in the reading view; `null` when the pointer leaves. |
+| `link-hover` | `payload: { resolution, el } \| null` | Wikilink hover in the reading view; `null` when the pointer leaves, or the note or provider changes. |
 | `find-scroll` | — | Fired before find scrolls to a match; hosts with scroll memory open their suppression window here. |
 
 ### `MdSurface` slots
