@@ -6,7 +6,15 @@ about occurrences that were missed while nothing was running.
 
 The crate has no clock, no store and no I/O. The caller passes in the time and saves the result.
 
+## Install
+
+```sh
+cargo add schedule-spec
+```
+
 ## Example
+
+The same code is in `examples/next_run.rs`. Run it with `cargo run --example next_run`.
 
 ```rust
 use chrono::{Duration, TimeZone, Utc};
@@ -51,3 +59,8 @@ assert_eq!(plan.next, Some(Utc.with_ymd_and_hms(2026, 3, 3, 14, 0, 0).unwrap()))
 | `Due` | One thing to do: the occurrence it is written against, how many it `stands_for`, whether to `run` it or only record it as missed, and whether it is `late` |
 | `Plan` | What `plan_missed` returns: the `due` list, oldest first, and `next`, the first occurrence after `now` |
 | `ON_TIME_SECS` | An occurrence more than this many seconds old is late: 60 |
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
+[MIT License](LICENSE-MIT), at your option.
