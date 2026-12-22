@@ -136,6 +136,18 @@ describe('DsCaptureBar keyboard', () => {
     mounted.unmount()
   })
 
+  test('Ctrl+Tab and Alt+Tab are left alone even with a proposal', () => {
+    const { seen, mounted, input } = mountBar(true)
+
+    const ctrl = keydown(input, 'Tab', { ctrlKey: true })
+    const alt = keydown(input, 'Tab', { altKey: true })
+
+    expect(seen.tab).toBe(0)
+    expect(ctrl.defaultPrevented).toBe(false)
+    expect(alt.defaultPrevented).toBe(false)
+    mounted.unmount()
+  })
+
   test('typing updates the model', async () => {
     const { seen, mounted, input } = mountBar()
 

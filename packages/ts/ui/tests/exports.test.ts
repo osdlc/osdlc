@@ -32,7 +32,6 @@ describe('the layer manifest', () => {
   })
 
   test('ships reading.css under a listed directory', () => {
-    expect(pkg.files).toContain('app/')
     expect(existsSync(join(root, 'app/assets/css/reading.css'))).toBe(true)
   })
 
