@@ -25,7 +25,7 @@ import { spawnRunner, type CommandResult, type CommandRunner } from '@osdlc/comm
 import { Git, PUSH_REJECTIONS } from '@osdlc/typed-git'
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
-import { cannedGh, sh } from './helpers.ts'
+import { cannedGh, commitFile, git, gitDirOf, settleHead, sh } from './helpers.ts'
 import { resolveApproval, type Approval } from '../src/approval.ts'
 import { candidatesOf } from '../src/candidates.ts'
 import {
@@ -556,6 +556,124 @@ describe('a worktree whose HEAD only a remote branch holds (#659)', () => {
       allow: [remoteAllowed, { risk: 'abandon-unmerged', row: wt(fx.worktree) }],
     })
     expect(allowed.dropped.some((d) => d.row === wt(fx.worktree))).toBe(false)
+  })
+})
+
+/** A plan of `fx`'s worktrees alone. */
+const planWorktrees = (fx: Fixture): Plan =>
+  plan(sweep([fx.root], { only: ['worktree'], cwd: fx.root }))
+
+/** A detached worktree of `fx` at main, its HEAD `days` old (years when absent). */
+function snapshot(fx: Fixture, days?: number): string {
+  const path = join(tempDir('rc-snap-'), 'snap')
+  sh(fx.root, ['worktree', 'add', '-q', '--detach', path, 'main'])
+  settleHead(path, days)
+  return realpathSync(path)
+}
+
+describe('a row planned as review that turned delete by waiting', () => {
+  test('runs only when picked', () => {
+    const fx = buildFixture()
+    const snap = snapshot(fx, 6.9)
+    const p = planWorktrees(fx)
+    expect(p.repos[0]!.rows.find((r) => r.id === wt(snap))?.verdict).toBe('review')
+    // Hours pass.
+    settleHead(snap, 7.1)
+    const drops = preview(fx, p, {}).dropped.filter((d) => d.row === wt(snap))
+    expect(drops).toMatchObject([
+      {
+        reason: 'needs-pick',
+        detail: expect.stringMatching(/^planned as review, now delete: clean; detached at/),
+      },
+    ])
+    const { receipt } = apply(fx, p, {})
+    expect(receipt.status).toBe('complete')
+    expect(receipt.steps).toEqual([])
+    expect(existsSync(snap)).toBe(true)
+
+    expect(apply(fx, p, { pick: [wt(snap)] }).receipt.status).toBe('complete')
+    expect(existsSync(snap)).toBe(false)
+  })
+
+  test('planned as delete, it runs with no pick', () => {
+    const fx = buildFixture()
+    const snap = snapshot(fx)
+    const { receipt } = apply(fx, planWorktrees(fx), {})
+    expect(receipt.steps.map((s) => [s.row, s.result])).toEqual([[wt(snap), 'ok']])
+    expect(existsSync(snap)).toBe(false)
+  })
+})
+
+describe('a worktree worked on after it was judged', () => {
+  test('a commit on a detached HEAD, just before the remove, stops it', () => {
+    const fx = buildFixture()
+    const snap = snapshot(fx)
+    const judged = sh(snap, ['rev-parse', 'HEAD'])
+    const { receipt } = apply(
+      fx,
+      planWorktrees(fx),
+      {},
+      {
+        onStep: () => void commitFile(snap, 'late.txt', 'late\n', 'late work'),
+      },
+    )
+    expect(receipt.status).toBe('failed')
+    expect(receipt.steps[0]).toMatchObject({
+      action: 'remove-worktree',
+      result: 'failed',
+      error: expect.stringMatching(new RegExp(`^refused: HEAD of .* judged at ${judged}$`)),
+    })
+    expect(existsSync(join(snap, 'late.txt'))).toBe(true)
+  })
+
+  test('a git operation begun just before the remove stops it, on a branch too', () => {
+    const fx = buildFixture()
+    mergeWorktreeBranch(fx)
+    const p = planWorktrees(fx)
+    const { receipt } = apply(
+      fx,
+      p,
+      {},
+      {
+        onStep: () => void git(['rebase', '--exec', 'false', 'HEAD~1'], fx.worktree),
+      },
+    )
+    expect(receipt.status).toBe('failed')
+    expect(receipt.steps[0]?.error).toBe(`refused: a rebase is in progress in ${fx.worktree}`)
+    expect(existsSync(fx.worktree)).toBe(true)
+  })
+
+  test('one begun between the plan and the check drops a pick as changed, whatever is allowed', () => {
+    const fx = buildFixture()
+    const snap = snapshot(fx)
+    const p = planWorktrees(fx)
+    sh(snap, ['bisect', 'start', 'HEAD', 'HEAD~2'])
+    sh(snap, ['checkout', '-q', '--detach', 'main'])
+    const approval = { pick: [wt(snap)], allow: [{ risk: 'abandon-unmerged' as const }] }
+    const { dropped } = preview(fx, p, approval)
+    expect(dropped.find((d) => d.row === wt(snap))?.reason).toBe('changed')
+  })
+
+  test('one the plan showed goes when picked and allowed; the archive does not stand in', () => {
+    const fx = buildFixture()
+    const snap = snapshot(fx)
+    sh(snap, ['bisect', 'start', 'HEAD', 'HEAD~2'])
+    const p = planWorktrees(fx)
+    const reason = (approval: Approval, opts: CheckOptions = {}) =>
+      preview(fx, p, approval, opts).dropped.find((d) => d.row === wt(snap))
+    expect(reason({ pick: [wt(snap)] })).toMatchObject({
+      reason: 'not-allowed',
+      detail: 'needs abandon-unmerged',
+    })
+    expect(
+      reason({ pick: [wt(snap)], allow: [{ risk: 'discard-archived' }] }, { archive: {} }),
+    ).toMatchObject({ reason: 'not-allowed', detail: 'needs abandon-unmerged' })
+    const { receipt } = apply(fx, p, {
+      pick: [wt(snap)],
+      allow: [{ risk: 'abandon-unmerged' }],
+    })
+    expect(receipt.status).toBe('complete')
+    expect(existsSync(snap)).toBe(false)
   })
 })
 
@@ -1871,6 +1989,35 @@ describe('candidatesOf and removeCandidate', () => {
         reasons: [expect.stringContaining('modified or untracked')],
       })
       expect(existsSync(join(fx.worktree, 'late.txt'))).toBe(true)
+    })
+
+    test('head-moved: a detached HEAD that is not the judged commit', () => {
+      const fx = buildFixture()
+      const snap = snapshot(fx)
+      const c = candidate(fx, wt(snap))
+      const judged = sh(snap, ['rev-parse', 'HEAD'])
+      const head = commitFile(snap, 'late.txt', 'late\n', 'late work')
+      const out = removeCandidate(c, { cwd: fx.root, probe: idle })
+      expect(out).toMatchObject({
+        ok: false,
+        reason: { code: 'head-moved', path: snap, expected: judged, head },
+      })
+      expect(existsSync(join(snap, 'late.txt'))).toBe(true)
+    })
+
+    test('operation-in-progress names what was begun since', () => {
+      const fx = buildFixture()
+      const snap = snapshot(fx)
+      const c = candidate(fx, wt(snap))
+      // The bisect moves HEAD too: said first, as the reason it moved.
+      sh(snap, ['bisect', 'start', 'HEAD', 'HEAD~2'])
+      const out = removeCandidate(c, { cwd: fx.root, probe: idle })
+      expect(out).toMatchObject({
+        ok: false,
+        error: `refused: a bisect is in progress in ${snap}`,
+        reason: { code: 'operation-in-progress', path: snap, operations: ['bisect'] },
+      })
+      expect(existsSync(join(gitDirOf(snap), 'BISECT_LOG'))).toBe(true)
     })
 
     test('prune-drops-others lists every other prunable worktree', () => {

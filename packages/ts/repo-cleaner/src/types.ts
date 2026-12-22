@@ -224,12 +224,28 @@ export interface WorktreeEvidence extends LandingEvidence {
    */
   recoverableFrom?: string[]
   /**
-   * For a clean detached worktree that the default branch or a fetched remote
-   * branch holds: when its HEAD last moved (ISO 8601), from its HEAD reflog.
-   * Null when the reflog has no entry. It must be `DETACHED_IDLE_DAYS` old for
-   * the row to be a `delete`.
+   * For a clean detached worktree whose HEAD the default branch or a fetched
+   * remote branch holds, or whose patches landed: when its HEAD last moved (ISO
+   * 8601). The later of the newest time in its HEAD reflog and the time its
+   * `HEAD` file was written, so a backdated commit still counts as a move.
+   * Null when neither can be read. It must be `DETACHED_IDLE_DAYS` old for the
+   * row to be a `delete`.
    */
   headMovedAt?: string | null
+  /**
+   * The git operations left unfinished in it: `rebase`, `am`, `bisect`,
+   * `merge`, `cherry-pick`, `revert`, or `cherry-pick or revert`. Its git dir
+   * may hold the only copy of what they put aside, so the row is never a
+   * `delete` and carries `abandon-unmerged`. Absent for none.
+   */
+  operations?: string[]
+  /**
+   * For a detached worktree: the commits its HEAD moved off that no branch, tag
+   * or remote-tracking branch holds, so only its HEAD reflog, which goes with
+   * it, does. Null when that could not be told. Absent for none. Either way
+   * the row is never a `delete` and carries `abandon-unmerged`.
+   */
+  reflogOnlyCommits?: string[] | null
   /** Its submodules make plain `git worktree remove` refuse, so the remove is forced. */
   forcedForSubmodules?: boolean
   /**

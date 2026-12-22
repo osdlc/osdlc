@@ -296,6 +296,18 @@ export const GIT_LEGEND: Legend = {
       'Removing it takes a forced remove, and it now holds files or submodule work that the plan did not show or that were not allowed. It was not removed.',
     todo: [SWEEP_AGAIN],
   },
+  'fail:operation-in-progress': {
+    title: 'A git operation is in progress in it',
+    means:
+      'A rebase, bisect or the like was begun in the worktree after it was judged. Its git folder may hold the only copy of work put aside for it. It was not removed.',
+    todo: [{ text: 'Finish or abort it; git status there says how' }, SWEEP_AGAIN],
+  },
+  'fail:head-moved': {
+    title: 'Its commit changed',
+    means:
+      'The worktree is on no branch, and it is now at another commit than the one it was judged at, so removing it could lose new commits. It was not removed.',
+    todo: [{ text: 'Make a branch there for commits to keep' }, SWEEP_AGAIN],
+  },
   'fail:prune-drops-others': {
     title: 'Other broken worktrees would go too',
     means:
@@ -543,6 +555,8 @@ const REFUSAL_KEYS: Record<RemovalReason['code'], string> = {
   'process-unknown': 'fail:process-unknown',
   'live-process': 'fail:live-process',
   'unsafe-force': 'fail:unsafe-force',
+  'operation-in-progress': 'fail:operation-in-progress',
+  'head-moved': 'fail:head-moved',
   'prune-drops-others': 'fail:prune-drops-others',
   'prune-unreadable': 'fail:prune-unreadable',
   'checked-out-elsewhere': 'fail:checked-out-elsewhere',

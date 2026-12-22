@@ -15,7 +15,8 @@
  * 3. worktrees, each unlocked first when its lock's owner is dead, and each
  *    checked again for live processes just before it is unlocked or removed;
  *    one with submodules is removed with `--force` after its files and every
- *    submodule are checked again;
+ *    submodule are checked again; none goes while a git operation begun since
+ *    is unfinished in it, nor a detached one whose HEAD moved;
  * 4. local branches;
  * 5. remote branches.
  *
@@ -55,6 +56,7 @@ import {
 } from './approval.ts'
 import { localDeleteCommand, remoteDeleteCommand } from './branches.ts'
 import { gitClient } from './git-client.ts'
+import { operationsIn } from './in-progress.ts'
 import type { Annotate } from './hooks.ts'
 import type { CleanCandidate } from './candidates.ts'
 import { fingerprint, runnable, sameFingerprint, type Plan, type PlanRepo } from './plan.ts'
@@ -92,13 +94,14 @@ import {
   type RowId,
   type Sweep,
   type SweepProgress,
+  type WorktreeEvidence,
   makeRow,
   parseRowId,
   sweepNotes,
   type RepoNote,
 } from './types.ts'
 import { errorText } from './util.ts'
-import { removeIsForced, worktreeCommands } from './worktrees.ts'
+import { operationsPhrase, removeIsForced, worktreeCommands } from './worktrees.ts'
 import { writeJsonAtomic } from './write-json.ts'
 
 interface Shared extends Runners {
@@ -273,8 +276,8 @@ interface Rechecked {
 /**
  * Re-sweep, then split the selection into rows to run and rows dropped: the
  * selected rows, or every row that could run, and the picked rows, less the
- * spared. A row no one picked or selected by name runs only while the
- * re-sweep judges it `delete`.
+ * spared. A row no one picked or selected by name runs only when the plan
+ * judged it `delete` and the re-sweep still does.
  */
 function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Rechecked {
   const chosen = new Set([...(approval.select ?? []), ...approval.pick].map(keyOf))
@@ -368,6 +371,16 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
     }
     if (mustDelete(s) && row.verdict !== 'delete') {
       drop('needs-pick', `${row.verdict}: ${row.why}; pick it to run it`)
+      continue
+    }
+    // A row can turn `delete` by waiting (a detached worktree's idle days):
+    // whoever read the plan was told it would stay.
+    const plannedAs = planned(s).verdict
+    if (mustDelete(s) && plannedAs !== 'delete') {
+      drop(
+        'needs-pick',
+        `planned as ${plannedAs}, now ${row.verdict}: ${row.why}; pick it to run it`,
+      )
       continue
     }
     const now = fingerprint(row)
@@ -942,6 +955,35 @@ function assertSafeToForce(path: string, git: Git, a: Accepted): void {
 }
 
 /**
+ * Refuse a remove that would now lose what the judged row did not show: a git
+ * operation begun in the worktree since, or a detached HEAD that moved, whose
+ * new commits only the worktree holds.
+ */
+function assertNotWorkedOn(at: Git, e: WorktreeEvidence): void {
+  const { path } = e
+  const gitDir = at.gitDir()
+  if (gitDir === null) throw new Error(`cannot find the git dir of ${path}`)
+  const begun = operationsIn(gitDir).filter((o) => e.operations?.includes(o) !== true)
+  if (begun.length > 0) {
+    throw new Refusal(`refused: ${operationsPhrase(begun)} in ${path}`, {
+      code: 'operation-in-progress',
+      path,
+      operations: begun,
+    })
+  }
+  if (!e.detached) return
+  const head = at.resolveRef('HEAD')
+  if (head !== e.head) {
+    throw new Refusal(`refused: HEAD of ${path} moved to ${head}, judged at ${e.head}`, {
+      code: 'head-moved',
+      path,
+      expected: e.head,
+      head,
+    })
+  }
+}
+
+/**
  * Whether `step` cannot run once `prior`, an earlier step, failed or was
  * skipped. Only steps in the same repository can depend on each other, and
  * `a` and `priorA` are the rows the two steps act on:
@@ -1134,9 +1176,11 @@ function execute(
       }
       const force = removeIsForced(row.evidence)
       if (force) assertSafeToForce(path, git, a!)
-      // Measured last, just before the remove: what this step frees. Recorded
-      // only once the remove took; a failed remove frees nothing.
+      // Measured just before the remove: what this step frees. Recorded only
+      // once the remove took; a failed remove frees nothing.
       const bytes = measure(path)
+      // Last, since measuring a large worktree takes a while.
+      assertNotWorkedOn(at.at(path), row.evidence)
       at.worktreeRemove(path, { force })
       if (existsSync(path)) throw new Error(`directory still exists: ${path}`)
       if (registered(path)) throw new Error(`still registered: ${path}`)
@@ -1416,6 +1460,9 @@ export interface RemoveCandidateOptions extends Runners {
  * - `process-unknown`, `live-process`: whether a program works in it could not be
  *   told, or one does; `processes` names them.
  * - `unsafe-force`: a forced remove would now lose what was not allowed; `reasons` says what.
+ * - `operation-in-progress`: a rebase, `am`, bisect or the like was begun in the worktree
+ *   since it was judged; `operations` names it.
+ * - `head-moved`: the detached worktree's HEAD is no longer the commit it was judged at.
  * - `prune-drops-others`: its record goes only by `git worktree prune`, which would also
  *   drop the records of `others`, worktrees of the repository whose folders are missing
  *   or have no `.git` (git calls them prunable).
@@ -1442,6 +1489,8 @@ export type RemovalReason =
       processes: Array<{ command: string; pid: number; args?: string; app?: string }>
     }
   | { code: 'unsafe-force'; path: string; reasons: string[] }
+  | { code: 'operation-in-progress'; path: string; operations: string[] }
+  | { code: 'head-moved'; path: string; expected: string | null; head: string | null }
   | { code: 'prune-drops-others'; others: string[] }
   /** git's dry run of the prune did not list `path` itself, or printed a line not understood. */
   | { code: 'prune-unreadable'; path: string }
@@ -1464,6 +1513,8 @@ export const REMOVAL_CODES = [
   'process-unknown',
   'live-process',
   'unsafe-force',
+  'operation-in-progress',
+  'head-moved',
   'prune-drops-others',
   'prune-unreadable',
   'checked-out-elsewhere',
@@ -1696,8 +1747,8 @@ export function archiveProblem(
 /**
  * Delete one candidate as `run` takes one row: the archive first when
  * `archive` is given and the row holds unlanded work (or the check that
- * `archived` holds it), then the live-process and unsafe-force checks, the
- * removal and its verification, stopping at the first failure. The caller has
+ * `archived` holds it), then the live-process, unsafe-force and worked-on
+ * checks, the removal and its verification, stopping at the first failure. The caller has
  * already re-checked the candidate; this refuses only what is unsafe now.
  *
  * A worktree whose removal needs `git worktree prune` is refused when the

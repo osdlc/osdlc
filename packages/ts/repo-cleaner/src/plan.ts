@@ -81,9 +81,10 @@ export type Plan = z.infer<typeof PlanSchema>
  * The evidence a row's verdict rests on. Every row: the default branch it was
  * judged against. A branch: its sha and its PR's number and state. A worktree:
  * HEAD, branch, how much unlanded work it holds, whether its lock was stale,
- * whether it is on disk, each submodule's state, and the remote branches that
- * hold HEAD, so a lock taken or revived after planning, a directory that came
- * back, or a submodule that changed, drops the row.
+ * whether it is on disk, each submodule's state, the remote branches that
+ * hold HEAD, and what only its git dir holds, so a lock taken or revived after
+ * planning, a directory that came back, a submodule that changed, or a rebase
+ * begun since, drops the row.
  */
 export function fingerprint(row: Row): Record<string, unknown> {
   if (row.kind === 'worktree') {
@@ -101,6 +102,9 @@ export function fingerprint(row: Row): Record<string, unknown> {
       // A submodule directory removed after the plan makes plain `worktree remove` refuse.
       missingSubmodules: e.missingSubmodules ?? null,
       recoverableFrom: e.recoverableFrom ?? null,
+      operations: e.operations ?? null,
+      // `unknown`, since null is what a row without any has.
+      reflogOnlyCommits: e.reflogOnlyCommits === null ? 'unknown' : (e.reflogOnlyCommits ?? null),
       landedAgainst: e.landedAgainst ?? null,
     }
   }
