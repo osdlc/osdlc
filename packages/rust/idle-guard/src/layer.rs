@@ -352,4 +352,27 @@ mod tests {
         assert_eq!(res.headers()[header::RETRY_AFTER], "5");
         assert_eq!(g.held(), 0);
     }
+
+    #[tokio::test]
+    async fn an_inner_error_releases_the_token() {
+        let (_c, g) = guard(Policy::default());
+        let svc = IdleLayer::new(g.clone()).layer(tower::service_fn(|_req: Request<()>| async {
+            Err::<Response<Full<Bytes>>, &str>("boom")
+        }));
+        let result = svc.oneshot(Request::new(())).await;
+        assert!(matches!(result, Err("boom")));
+        assert_eq!(g.held(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_dropped_response_future_releases_the_token() {
+        let (_c, g) = guard(Policy::default());
+        let mut svc = IdleLayer::new(g.clone()).layer(tower::service_fn(|_req: Request<()>| {
+            std::future::pending::<Result<Response<Full<Bytes>>, Infallible>>()
+        }));
+        let fut = svc.call(Request::new(()));
+        assert_eq!(g.held(), 1, "a slow handler counts as busy");
+        drop(fut); // the client went away
+        assert_eq!(g.held(), 0);
+    }
 }

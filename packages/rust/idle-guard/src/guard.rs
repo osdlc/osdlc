@@ -12,6 +12,8 @@ pub struct Policy {
     /// Quiet time (nothing touched the guard, nothing busy) before [`IdleGuard::should_exit`].
     pub idle_after: Duration,
     /// Age at which [`crate::IdleLayer`] ends an event-stream body; other bodies are never cut.
+    /// The cap is checked when the body is polled. If a client stops reading and the server stops
+    /// polling the body, the stream's token is held until the connection closes.
     pub stream_cap: Duration,
     /// Longest [`crate::run_until_idle`] waits for busy work to drain, and again for the flush.
     pub drain_cap: Duration,

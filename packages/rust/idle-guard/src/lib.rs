@@ -43,6 +43,49 @@
 //! assert!(report.flushed);
 //! # }
 //! ```
+//!
+//! # Serving requests
+//!
+//! ```
+//! # #[tokio::main(flavor = "current_thread")]
+//! # async fn main() {
+//! use std::convert::Infallible;
+//! use std::sync::Arc;
+//! use std::sync::atomic::{AtomicBool, Ordering};
+//! use idle_guard::{BusySource, IdleGuard, IdleLayer, Policy, SystemClock};
+//! use tower::{Layer, Service, ServiceExt};
+//!
+//! // State that is polled, not bracketed, is a `BusySource`.
+//! struct PendingWrites(AtomicBool);
+//!
+//! impl BusySource for PendingWrites {
+//!     fn reason(&self) -> &'static str {
+//!         "pending-writes"
+//!     }
+//!     fn busy(&self) -> bool {
+//!         self.0.load(Ordering::Relaxed)
+//!     }
+//! }
+//!
+//! let guard = IdleGuard::new(Arc::new(SystemClock::new()), Policy::default());
+//! guard.add_source(Arc::new(PendingWrites(AtomicBool::new(false))));
+//!
+//! // Wrap the server's tower service. Every request now keeps the guard busy
+//! // until its response body ends.
+//! let mut service = IdleLayer::new(guard.clone()).layer(tower::service_fn(
+//!     |_req: http::Request<()>| async {
+//!         Ok::<_, Infallible>(http::Response::new(http_body_util::Full::new(bytes::Bytes::from("hi"))))
+//!     },
+//! ));
+//! let response = service.ready().await.unwrap().call(http::Request::new(())).await.unwrap();
+//! assert_eq!(guard.held(), 1);
+//! drop(response);
+//! assert_eq!(guard.held(), 0);
+//!
+//! // In the server's graceful-shutdown future, wait for idle and flush:
+//! // run_until_idle(&guard, std::time::Duration::from_secs(5), || async { /* flush */ }).await;
+//! # }
+//! ```
 
 mod clock;
 mod guard;

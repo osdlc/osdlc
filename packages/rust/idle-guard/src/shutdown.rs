@@ -34,8 +34,9 @@ where
         while !guard.begin_shutdown() {
             tokio::time::sleep(poll).await;
         }
-        let deadline = tokio::time::Instant::now() + cap;
-        while guard.status().busy && tokio::time::Instant::now() < deadline {
+        // A cap too large to add (`Duration::MAX`) means no deadline.
+        let deadline = tokio::time::Instant::now().checked_add(cap);
+        while guard.status().busy && deadline.is_none_or(|d| tokio::time::Instant::now() < d) {
             tokio::time::sleep(step).await;
         }
         if guard.commit_shutdown() {
@@ -169,5 +170,18 @@ mod tests {
         })
         .await;
         assert!(!report.flushed);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_unbounded_drain_cap_does_not_overflow() {
+        let clock = Arc::new(FakeClock::new());
+        let policy = Policy {
+            drain_cap: Duration::MAX,
+            ..Policy::default()
+        };
+        let g = IdleGuard::new(clock.clone(), policy);
+        clock.advance(Duration::from_secs(3600));
+        let report = run_until_idle(&g, Duration::from_millis(10), || async {}).await;
+        assert!(report.flushed);
     }
 }
