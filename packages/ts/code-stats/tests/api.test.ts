@@ -304,3 +304,61 @@ test("Rust's pub use re-exports are API: removing one is reported", () => {
     changed: [],
   })
 })
+
+describe('what is not a declaration here, and what a signature holds', () => {
+  const keys = (lang: 'ts' | 'rust', source: string) => [
+    ...extractApi(lang, source, lang === 'ts' ? 'x.ts' : 'x.rs', null).keys(),
+  ]
+  const changed = (lang: 'ts' | 'rust', before: string, after: string) =>
+    diffApi(extractApi(lang, before, 'x', null), extractApi(lang, after, 'x', null)).changed
+
+  test('a file with CRLF line ends has the API it has with LF', () => {
+    const tsSource = "export const a = 1\nexport function f() {}\nexport { b } from './b'\n"
+    const rustSource = 'pub fn f() {}\npub use a::B;\n'
+    for (const [lang, source] of [
+      ['ts', tsSource],
+      ['rust', rustSource],
+    ] as const) {
+      const lf = extractApi(lang, source, 'x', null)
+      expect(lf.size).toBeGreaterThan(1)
+      expect(extractApi(lang, source.replaceAll('\n', '\r\n'), 'x', null)).toEqual(lf)
+    }
+  })
+
+  test('code inside a string is not this file’s API', () => {
+    const template = 'const code = `\nexport const inner = 1\nexport { a }\nexport default 1\n`\n'
+    expect(keys('ts', `${template}export const real = code\n`)).toEqual(['real'])
+    expect(keys('ts', "const s = 'export { a }'\nconst t = \"export * from 'x'\"\n")).toEqual([])
+    expect(keys('ts', 'const a = 1; export { a }\n')).toEqual(['a'])
+    expect(keys('rust', 'const T: &str = r#"\npub fn inner() {}\n"#;\npub fn real() {}\n')).toEqual(
+      ['fn real'],
+    )
+  })
+
+  test('the members of a one-line `const enum` are left out, as an `enum`’s are', () => {
+    expect(changed('ts', 'export enum E { A }', 'export enum E { A, B }')).toEqual([])
+    expect(changed('ts', 'export const enum E { A }', 'export const enum E { A, B }')).toEqual([])
+  })
+
+  test('Rust: a new `const` or `static` value is no change, a new type is', () => {
+    expect(changed('rust', 'pub const A: u32 = 1;', 'pub const A: u32 = 2;')).toEqual([])
+    expect(changed('rust', 'pub static A: &str = "a";', 'pub static A: &str = "b;";')).toEqual([])
+    expect(changed('rust', 'pub const A: u32 = 1;', 'pub const A: u64 = 1;')).toEqual(['const A'])
+    const signature = (source: string) => [...extractApi('rust', source, 'x', null).values()]
+    expect(signature('pub const F: fn(u8) -> Vec<<T as I<Item = u8>>::X> = f;')).toEqual([
+      'const F: fn(u8) -> Vec<<T as I<Item = u8>>::X>',
+    ])
+    expect(signature('pub const M: [u8; 1 << 4] = m();')).toEqual(['const M: [u8; 1 << 4]'])
+  })
+
+  test('Rust: the `;` of an array type does not end the signature', () => {
+    const before = 'pub fn f(x: [u8; 4], y: u8) -> [u8; 2] {}'
+    expect(extractApi('rust', before, 'x', null).get('fn f')).toBe(
+      'fn f(x: [u8; 4], y: u8) -> [u8; 2]',
+    )
+    expect(changed('rust', before, before.replace('y: u8', 'y: u16'))).toEqual(['fn f'])
+    expect(changed('rust', 'pub struct S(pub [u8; 4]);', 'pub struct S(pub [u8; 8]);')).toEqual([
+      'struct S',
+    ])
+  })
+})

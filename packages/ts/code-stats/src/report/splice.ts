@@ -1,4 +1,4 @@
-import { FENCE } from '../scan/kinds.ts'
+import { fenceAfter } from '../scan/kinds.ts'
 
 /** A generated block's markers, and the heading it goes under when a body lacks it. */
 export interface MarkedSection {
@@ -18,27 +18,24 @@ export const STATS_SECTION: MarkedSection = {
 /** A whole-line HTML comment, the shape tools use for machine-read footers. */
 const COMMENT_LINE = /^<!--.*-->\s*$/
 
+/** A line that opens an HTML comment. */
+const COMMENT_OPEN = /^ {0,3}<!--/
+
 /**
  * Offsets of lines that are exactly `marker` (a trailing `\r` allowed) outside
- * fenced code, and the fence still open at the end, if any.
+ * fenced code, and the fence still open at the end, if any. A fence inside an
+ * HTML comment, such as a template's instructions, opens nothing.
  */
 function markerLines(body: string, marker: string): { at: number[]; openFence: string } {
   const at: number[] = []
   let fence = ''
+  let inComment = false
   let offset = 0
   for (const line of body.split('\n')) {
-    const open = FENCE.exec(line)?.[1]
-    if (fence === '') {
-      if (open !== undefined) fence = open
-      else if (line.replace(/\r$/, '') === marker) at.push(offset)
-    } else if (
-      open !== undefined &&
-      open[0] === fence[0] &&
-      open.length >= fence.length &&
-      line.trim() === open
-    ) {
-      fence = ''
-    }
+    const wasFenced = fence !== ''
+    if (!wasFenced && (inComment || COMMENT_OPEN.test(line))) inComment = !line.includes('-->')
+    else fence = fenceAfter(fence, line)
+    if (!wasFenced && line.replace(/\r$/, '') === marker) at.push(offset)
     offset += line.length + 1
   }
   return { at, openFence: fence }

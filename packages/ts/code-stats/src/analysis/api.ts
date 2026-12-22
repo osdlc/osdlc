@@ -9,11 +9,13 @@
  * the like excluded.
  *
  * A declaration changed when its first line differs with whitespace squashed;
- * a `const` is cut at its initializer, so a new value is not a change.
+ * a `const`, and a Rust `static`, is cut at its initializer, so a new value is
+ * not a change.
  * Overloads, and a getter beside its setter, share one entry holding every
  * signature. A change below a wrapped parameter list is not seen.
  */
 
+import { splitLines } from '../scan/kinds.ts'
 import { basename, languageNamed } from '../scan/language.ts'
 import { lexLines } from '../scan/lexer.ts'
 import { isTsSource, parseSource, type TypeScript } from './typescript.ts'
@@ -95,8 +97,10 @@ function add(map: ApiMap, name: string, sig: string): void {
 
 const TS_DECL =
   /^export\s+(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(function\*?|class|interface|type|enum|const enum|const|let|var|namespace)\s+([A-Za-z0-9_$]+)(.*)$/
-const TS_LIST = /export\s+(type\s+)?\{([^}]*)\}(?:\s*from\s*['"]([^'"]+)['"])?/g
-const TS_STAR = /export\s+\*(?:\s+as\s+([A-Za-z0-9_$]+))?\s+from\s+['"]([^'"]+)['"]/g
+// Both only where a statement may start, so a string holding `export { a }` is not one.
+const TS_LIST = /(?:^|[;}])[ \t]*export\s+(type\s+)?\{([^}]*)\}(?:\s*from\s*['"]([^'"]+)['"])?/gm
+const TS_STAR =
+  /(?:^|[;}])[ \t]*export\s+\*(?:\s+as\s+([A-Za-z0-9_$]+))?\s+from\s+['"]([^'"]+)['"]/gm
 /**
  * Qualifiers (`const fn`, `async`, `unsafe`, `extern "C"`) and `static mut` stay out of the key, so
  * the name is the item's own, but they are part of the signature, so adding or dropping one is a change.
@@ -151,14 +155,41 @@ const LEXED_AS: Record<ApiLanguage, string> = { ts: 'TypeScript', rust: 'Rust' }
 
 /**
  * `source` with its comments removed, line for line, by the scanner's lexer,
- * which knows strings, regex literals and Rust lifetimes.
+ * which knows strings, regex literals and Rust lifetimes. A line that starts
+ * inside a string, as in a template that holds code, is left empty: what it
+ * quotes is not declared here.
  */
 function stripComments(language: ApiLanguage, source: string): string {
   const lexed = languageNamed(LEXED_AS[language])
   if (lexed === null) throw new Error(`${LEXED_AS[language]} is missing from the language table`)
-  return lexLines(lexed, source.split('\n'))
-    .map((f) => f.codeText)
+  return lexLines(lexed, splitLines(source))
+    .map((f) => (f.startsInString ? '' : f.codeText))
     .join('\n')
+}
+
+const RUST_OPENER: Readonly<Record<string, string>> = { ')': '(', ']': '[', '>': '<' }
+
+/**
+ * The signature in a Rust item's text after its name: up to the `{` or `;`
+ * that ends it, or a `const`'s or `static`'s `=`. The `;` of an array type
+ * (`[u8; 4]`) and the `=` of a type argument (`Iterator<Item = u8>`) are
+ * part of it.
+ */
+function rustSignature(kind: string, tail: string): string {
+  const valued = kind === 'const' || kind === 'static'
+  /** The brackets open, innermost last. */
+  let open = ''
+  for (let i = 0; i < tail.length; i += 1) {
+    const ch = tail[i]!
+    if (ch === '{') return tail.slice(0, i)
+    if ('([<'.includes(ch)) open += ch
+    else if (ch in RUST_OPENER && !(ch === '>' && tail[i - 1] === '-')) {
+      // Drops what an operator left open inside, as in `[u8; 1 << 4]`.
+      const at = open.lastIndexOf(RUST_OPENER[ch]!)
+      if (at >= 0) open = open.slice(0, at)
+    } else if (open === '' && (ch === ';' || (valued && ch === '='))) return tail.slice(0, i)
+  }
+  return tail
 }
 
 /** `ts`, when given, adds the public members of exported classes and interfaces. */
@@ -175,7 +206,7 @@ export function extractApi(
       const m = RUST_DECL.exec(line)
       if (m === null) continue
       const [, quals, kind, mut, name, tail] = m
-      const rest = norm(tail!.split(/[{;]/)[0]!)
+      const rest = norm(rustSignature(kind!, tail!))
       // Two `impl` blocks may each have a `pub fn new`: every signature counts.
       add(out, `${kind} ${name}`, norm(`${quals}${kind} ${mut ?? ''}${name}${rest}`))
     }
@@ -196,7 +227,9 @@ export function extractApi(
     let rest = m[3]!
     // The initializer starts at the first `=` that is not the `=>` of a function type.
     if (kind === 'const' || kind === 'let' || kind === 'var') rest = rest.split(/=(?!>)/)[0]!
-    else if (['class', 'interface', 'enum', 'namespace'].includes(kind)) rest = rest.split('{')[0]!
+    else if (['class', 'interface', 'enum', 'const enum', 'namespace'].includes(kind)) {
+      rest = rest.split('{')[0]!
+    }
     add(out, m[2]!, norm(`${kind} ${m[2]}${rest}`))
   }
   for (const m of stripped.matchAll(TS_LIST)) {

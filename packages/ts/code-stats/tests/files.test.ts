@@ -11,7 +11,7 @@ import { readFiles } from '../src/files/read.ts'
 import { listFiles } from '../src/files/walk.ts'
 import { checkAttr, MACRO_CASE } from './check-attr.ts'
 import { countReportSchema } from '../src/report/schema.ts'
-import { testRepo } from './repo-fixture.ts'
+import { testRepo, type TestRepo } from './repo-fixture.ts'
 
 const made: string[] = []
 afterEach(() => {
@@ -49,6 +49,56 @@ describe('listFiles', () => {
       'sub/x.ts',
     ])
     expect(listFiles(dir, ['sub/x.ts', 'a.ts'])).toEqual(['a.ts', 'sub/x.ts'])
+  })
+
+  /** What git lists of an uncommitted repository's files, in this reader's order. */
+  const listedByGit = (r: TestRepo) =>
+    r.git('ls-files', '--others', '--exclude-standard').split('\n').sort()
+
+  test('letter case counts as it does for git, by `core.ignoreCase`', () => {
+    const r = testRepo()
+    r.write({
+      '.gitignore': 'build\n*.LOG\nout/*\n',
+      'Build/a.ts': '',
+      'b.log': '',
+      'c.LOG': '',
+      'out/.gitignore': '!KEEP\n',
+      'out/keep': '',
+    })
+    r.git('config', 'core.ignoreCase', 'false')
+    expect(listFiles(r.dir)).toEqual(['.gitignore', 'Build/a.ts', 'b.log'])
+    expect(listFiles(r.dir)).toEqual(listedByGit(r))
+    r.git('config', 'core.ignoreCase', 'true')
+    expect(listFiles(r.dir)).toEqual(['.gitignore', 'out/keep'])
+    expect(listFiles(r.dir)).toEqual(listedByGit(r))
+  })
+
+  test('a directory a deeper .gitignore lets back in is read, pattern by pattern', () => {
+    const r = testRepo()
+    r.write({
+      '.gitignore': 'build/\n*.log\n/pkg/build/gen\n!keep.log\n# a comment\ntrail\\  \n',
+      'build/out.js': '',
+      'pkg/.gitignore': '!build/\n',
+      'pkg/build/a.ts': '',
+      'pkg/build/a.log': '',
+      'pkg/build/keep.log': '',
+      'pkg/build/gen/b.ts': '',
+      'pkg/build/trail /c.ts': '',
+      'pkg/build/sub/build/d.ts': '',
+      'pkg/build/sub/.gitignore': 'e.ts\n',
+      'pkg/build/sub/e.ts': '',
+      'pkg/build/sub/f.ts': '',
+    })
+    expect(listFiles(r.dir)).toEqual([
+      '.gitignore',
+      'pkg/.gitignore',
+      'pkg/build/a.ts',
+      'pkg/build/keep.log',
+      'pkg/build/sub/.gitignore',
+      'pkg/build/sub/build/d.ts',
+      'pkg/build/sub/f.ts',
+    ])
+    expect(listFiles(r.dir)).toEqual(listedByGit(r))
   })
 
   test('skips version-control metadata, installed packages and symlinks', () => {
@@ -186,6 +236,35 @@ describe('readLinguistAttributes', () => {
     expect(git.size).toBeGreaterThan(15)
   })
 
+  test('a bracket is a character class and `a/**` leaves out `a`, as `git check-attr` shows', () => {
+    const r = testRepo()
+    r.write({
+      '.gitattributes':
+        '[id].ts linguist-generated\napp/[id]/** linguist-vendored\nold/** linguist-documentation\n**/x/** linguist-generated\n',
+    })
+    const paths = [
+      '[id].ts',
+      'i.ts',
+      'app/[id]/a.ts',
+      'app/d/a.ts',
+      'old',
+      'old/a',
+      'x',
+      'y/x',
+      'x/x',
+      'x/a',
+    ]
+    const read = readLinguistAttributes(r.dir, paths)
+    expect(Object.fromEntries(read)).toEqual({
+      'i.ts': { generated: true },
+      'app/d/a.ts': { vendored: true },
+      'old/a': { documentation: true },
+      'x/x': { generated: true },
+      'x/a': { generated: true },
+    })
+    expect(Object.fromEntries(read)).toEqual(Object.fromEntries(checkAttr(r.open(), paths, null)))
+  })
+
   test('expands [attr] macros from the top .gitattributes and info/attributes, as `git check-attr` does', () => {
     const r = testRepo()
     r.write({ ...MACRO_CASE.files, '.git/info/attributes': MACRO_CASE.info })
@@ -253,5 +332,18 @@ describe('countDirectory', () => {
     expect(report.notes).toContain('no files under nowhere')
     expect(() => countDirectory({ dir: join(dir, 'pkg'), paths: ['../x'] })).toThrow(CodeStatsError)
     expect(() => countDirectory({ dir: join(dir, 'missing') })).toThrow('no such directory')
+  })
+
+  test('an absolute path may go through a symlink, as a shell’s $PWD does', () => {
+    const dir = sample()
+    const link = join(folder({}), 'link')
+    symlinkSync(join(dir, 'pkg'), link)
+    for (const from of [link, join(dir, 'pkg')]) {
+      const paths = (path: string) => countDirectory({ dir: from, paths: [path] }).paths
+      expect(paths(join(link, 'src'))).toEqual(['src'])
+      expect(paths(join(link, 'gone', 'deeper'))).toEqual(['gone/deeper'])
+      expect(paths(link)).toEqual(['.'])
+      expect(() => paths(join(dir, 'other'))).toThrow('is outside')
+    }
   })
 })

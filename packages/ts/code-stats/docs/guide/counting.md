@@ -53,8 +53,8 @@ start one.
 
 ## Languages
 
-The language comes from the file name, or from a shebang (`#!/usr/bin/env python3`) for a file
-with no extension. The table of comment and string syntax for 366 languages is
+The language comes from the file name, or from a shebang (`#!/usr/bin/env python3`) when the name
+tells nothing, as with no extension. The table of comment and string syntax for 366 languages is
 [scc](https://github.com/boyter/scc)'s, vendored at a pinned version. On top of it, code-stats
 adds which comments are doc comments, which lines are imports, and which languages are prose,
 data or legal text, and it tells braced SCSS (`.scss`) from the indented Sass (`.sass`), which the
@@ -72,7 +72,7 @@ as your source:
 | Group | Files |
 | --- | --- |
 | `source` | Code in a programming language. |
-| `tests` | Code under a test path (`tests/`, `__tests__/`, `*.test.ts`, `*_test.go`, …). |
+| `tests` | Any file but prose under a test path (`tests/`, `__tests__/`, `*.test.ts`, `*_test.go`, …). |
 | `docs` | Prose: Markdown, reStructuredText, plain text. |
 | `instructions` | Agent instructions (`CLAUDE.md`, `AGENTS.md`, `SKILL.md`, …). Their prose counts as logic, since it steers what agents do. |
 | `other` | Config, data and licences. |
@@ -110,7 +110,8 @@ The first rule that matches decides:
 leaves out:
 
 - what a `.gitignore` excludes, read from the repository's top down to each file, plus the
-  repository's `info/exclude`. Counting `packages/app` therefore leaves out what counting from the
+  repository's `info/exclude`. Letter case counts as it does for git: `build` does not exclude
+  `Build/` unless the repository's config sets `core.ignoreCase`, as git does on macOS and Windows. Counting `packages/app` therefore leaves out what counting from the
   top would;
 - `.git`, `.hg`, `.svn`, `.jj` and `node_modules`;
 - symlinks, which are not followed.

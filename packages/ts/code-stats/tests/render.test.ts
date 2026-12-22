@@ -182,6 +182,15 @@ describe('spliceSection for the statistics', () => {
     const tilde = `~~~\n${STATS_START}\n~~~\n\n${STATS_START}\nold\n${STATS_END}\n`
     expect(spliceBody(tilde, block)).toBe(`~~~\n${STATS_START}\n~~~\n\n${block}\n`)
   })
+  test('inline code that starts a line, and a fence in an HTML comment, hide no block', () => {
+    const old = `${STATS_START}\nold\n${STATS_END}`
+    for (const lead of ['```inline``` code', '<!-- Paste the log:\n```\n-->']) {
+      expect(spliceBody(`${lead}\n\n${old}\n`, block)).toBe(`${lead}\n\n${block}\n`)
+      expect(spliceBody(`${lead}\ntext\n`, block)).toBe(
+        `${lead}\ntext\n\n## Change statistics\n\n${block}\n`,
+      )
+    }
+  })
   test('an orphaned start line does not pair with a later end', () => {
     const body = `## Summary\n\n${STATS_START}\nold table, end marker lost\n\n## Test plan\n- t\n`
     const once = spliceBody(body, block)
