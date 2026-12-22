@@ -84,7 +84,11 @@ const emit = defineEmits<{
   submit: []
   /** ⌘Enter (⌃Enter off the Mac): commit and stay open for the next one. */
   'submit-stay': []
-  /** Escape. The host decides whether that clears or closes. */
+  /**
+   * Escape. The event is not prevented, so a dismissible dialog around the bar
+   * closes on it as well. A host that only clears needs `:dismissible="false"`
+   * on the dialog and closes it itself.
+   */
   escape: []
   /** Unmodified ArrowDown (+1) or ArrowUp (-1): cycle the alternatives. */
   cycle: [step: 1 | -1]
@@ -118,6 +122,13 @@ function focus(): void {
 
 defineExpose({ focus })
 
+/** The default `⇥` hint is dropped while Tab is not claimed. */
+const shownHints = computed<DsCaptureHint[]>(() =>
+  props.hints === DEFAULT_CAPTURE_HINTS && !hasProposal.value
+    ? props.hints.filter((hint) => hint.keys !== '⇥')
+    : props.hints,
+)
+
 /** One `DsKbd` per key, so a hint with two ways to it renders two chips. */
 function keysOf(hint: DsCaptureHint): string[] {
   return Array.isArray(hint.keys) ? hint.keys : [hint.keys]
@@ -144,6 +155,8 @@ function onKeydown(event: KeyboardEvent): void {
   if (isImeKeydown(event)) return
   if (event.key === 'Enter') {
     event.preventDefault()
+    // Auto-repeat from a held key must not commit the same entry again.
+    if (event.repeat) return
     if (event.metaKey || event.ctrlKey) emit('submit-stay')
     else emit('submit')
   } else if (event.key === 'Escape') {
@@ -217,11 +230,11 @@ function onKeydown(event: KeyboardEvent): void {
          second row that lines up with the first, and drop to two columns
          and then one as the surface narrows. -->
     <div
-      v-if="hints.length > 0"
+      v-if="shownHints.length > 0"
       class="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] items-center gap-x-3 gap-y-1.5"
     >
       <span
-        v-for="hint in hints"
+        v-for="hint in shownHints"
         :key="keysOf(hint).join('')"
         class="ds-text-caption flex items-center gap-1 whitespace-nowrap text-(--ds-text-muted)"
       >

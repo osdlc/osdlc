@@ -99,6 +99,20 @@ Use `useDsConfirm().confirm(...)` in place of `window.confirm`.
 
 Put it inside `DsDialogBlur` for a capture dialog. Your app owns the dialog.
 
+The bar does not prevent Escape, so a dismissible dialog closes on it. If Escape should only clear the text, set `:dismissible="false"` on the dialog and close it yourself. Pass `hints` that match:
+
+```vue
+<DsDialogBlur :dismissible="false">
+  <DsCaptureBar
+    v-model="text"
+    :hints="[{ keys: '⏎', label: 'commit' }, { keys: '⎋', label: 'clear' }]"
+    @escape="text = ''"
+  />
+</DsDialogBlur>
+```
+
+With no `#proposal` slot, the default hints leave out `⇥`, because Tab is not taken.
+
 ### The headless entry
 
 Some modules need no Nuxt: chord parsing, the data-grid model, the schema-form helpers and others. `@osdlc/ui/src/index.ts` exports them. A layer has no `exports` map, so import by path. The entry ships as TypeScript, so use a bundler or a runtime that reads TypeScript.
