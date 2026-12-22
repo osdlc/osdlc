@@ -557,6 +557,7 @@ watch(
   (provider) => {
     unsubscribeInvalidate?.()
     unsubscribeInvalidate = provider.onInvalidate?.(redraw)
+    redraw()
   },
 )
 onBeforeUnmount(() => {

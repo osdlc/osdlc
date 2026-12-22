@@ -239,6 +239,31 @@ describe('MdSurface provider invalidation', () => {
       '/assets/diagram.png',
     )
   }, 20_000)
+
+  test('read mode re-renders when the provider is swapped', async () => {
+    const make = (path: string): MarkdownProvider => ({
+      searchNotes: () => Promise.resolve([]),
+      searchTags: () => Promise.resolve([]),
+      resolveLink: (target) => ({ kind: 'note', path, display: target }),
+      assetUrl: () => null,
+    })
+    const restore = stubAutoImports(ref(false))
+    const MdSurface = (await import('../app/components/MdSurface.vue')).default
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const state = reactive({ provider: make('one.md') })
+    const app = createApp({
+      render: () =>
+        h(MdSurface, { modelValue: '[[Note]]\n', mode: 'read', provider: state.provider }),
+    })
+    app.config.warnHandler = () => {}
+    app.mount(host)
+    mounted = { app, host, restore }
+    const href = () => host.querySelector<HTMLAnchorElement>('a.wikilink')?.getAttribute('href')
+    await until(() => href() === 'one.md', 'the first provider link')
+    state.provider = make('two.md')
+    await until(() => href() === 'two.md', 'the redraw with the new provider')
+  }, 20_000)
 })
 
 // Nuxt UI's `UInput`/`UButton` are not registered outside Nuxt; the find bar

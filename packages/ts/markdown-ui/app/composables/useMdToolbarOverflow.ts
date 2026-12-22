@@ -68,8 +68,14 @@ export function useMdToolbarOverflow(options: MdToolbarOverflowOptions): MdToolb
     measuring.value = true
     await nextTick()
     widths.value = groups.value.map((group) => groupEl(group.id)?.offsetWidth ?? 0)
+    // A hidden container (`v-show="false"`) measures every group at 0 px; that is
+    // not a measurement. Keep the bar uncollapsed and measure again once it has width.
+    stale = groups.value.length > 0 && widths.value.every((width) => width === 0)
     measuring.value = false
   }
+
+  /** True when the last measure read all zeros. */
+  let stale = false
 
   watch(
     () => groups.value.map((group) => `${group.id}/${group.items.length}`).join(' '),
@@ -82,7 +88,9 @@ export function useMdToolbarOverflow(options: MdToolbarOverflowOptions): MdToolb
     if (typeof ResizeObserver === 'undefined') return
     observer = new ResizeObserver((entries) => {
       const entry = entries[0]
-      if (entry) available.value = entry.contentRect.width
+      if (!entry) return
+      available.value = entry.contentRect.width
+      if (stale && available.value > 0) void measure()
     })
     if (container.value) observer.observe(container.value)
   })

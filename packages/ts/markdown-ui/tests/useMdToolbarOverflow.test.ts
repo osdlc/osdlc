@@ -182,3 +182,21 @@ describe('useMdToolbarOverflow', () => {
     expect(disconnected).toBe(1)
   })
 })
+
+describe('useMdToolbarOverflow hidden mount', () => {
+  test('all-zero widths are re-measured once the container has width', async () => {
+    const els = new Map([
+      ['a', el(0)],
+      ['b', el(0)],
+    ])
+    const { overflow, unmount } = mount([group('a'), group('b')], els)
+    await settle()
+    // Shown: the groups now have real widths, and the container is narrow.
+    els.set('a', el(100))
+    els.set('b', el(100))
+    fire!(150)
+    await settle()
+    expect(overflow.visibleCount.value).toBe(1)
+    unmount()
+  })
+})

@@ -27,3 +27,9 @@ describe('mdCanvasRenderer', () => {
     expect(html).toContain('href="vault/Note.md"')
   })
 })
+
+describe('mdCanvasRenderer sanitize option', () => {
+  test('does not claim sanitized output when sanitizing is off', () => {
+    expect(mdCanvasRenderer({ sanitize: false }).sanitized).toBe(false)
+  })
+})

@@ -306,3 +306,35 @@ describe('read-only documents', () => {
     md.destroy()
   })
 })
+
+describe('mdApplyLinkAtCursor bracket safety', () => {
+  test('unbalanced brackets in a markdown label are escaped', () => {
+    expect(
+      edit('go [x](u) now', '[x]', 1, (view) =>
+        mdApplyLinkAtCursor(view, { target: 'u', alias: 'see [1' }),
+      ),
+    ).toBe('go [see \\[1](u) now')
+  })
+
+  test('an already-escaped bracket is not escaped twice', () => {
+    expect(
+      edit('go [x](u) now', '[x]', 1, (view) =>
+        mdApplyLinkAtCursor(view, { target: 'u', alias: 'a \\[b' }),
+      ),
+    ).toBe('go [a \\[b](u) now')
+  })
+
+  test.each([
+    ['alias with ]]', 'T', 'a]]b'],
+    ['target with ]]', 'a]]b', 'x'],
+    ['target with |', 'a|b', 'x'],
+  ])('a wikilink %s is refused and the document is unchanged', (_name, target, alias) => {
+    const doc = 'go [[t|a]] now'
+    let applied = true
+    const out = edit(doc, '[[t', 3, (view) => {
+      applied = mdApplyLinkAtCursor(view, { target, alias })
+    })
+    expect(applied).toBe(false)
+    expect(out).toBe(doc)
+  })
+})

@@ -19,7 +19,7 @@
  * composable must serve.
  */
 
-import { beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 // jsdom does no layout: a live Range has no getBoundingClientRect. A zero rect is enough;
 // `revealReading` only reads it to decide whether to scroll.
@@ -522,5 +522,33 @@ describe('lifecycle', () => {
     await nextTick()
     h.stop()
     expect(h.find.open.value).toBe(false)
+  })
+})
+
+describe('shared highlight registry', () => {
+  test("a surface that never searched does not delete another surface's entries", async () => {
+    const registry = new Map<string, unknown>()
+    class HighlightStandIn {
+      priority = 0
+      constructor(..._ranges: unknown[]) {}
+    }
+    vi.stubGlobal('Highlight', HighlightStandIn)
+    vi.stubGlobal('CSS', { highlights: registry })
+    try {
+      const a = mount()
+      a.find.openFind()
+      await type(a.find, 'alpha')
+      const painted = registry.get('md-find-match')
+      expect(painted).toBeDefined()
+
+      const b = mount()
+      b.stop()
+      expect(registry.get('md-find-match')).toBe(painted)
+
+      a.stop()
+      expect(registry.has('md-find-match')).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
