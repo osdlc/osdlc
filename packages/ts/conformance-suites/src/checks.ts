@@ -30,6 +30,8 @@ export const DEFAULT_LIBRARY_ROOTS: LibraryRoots = { ts: 'packages/ts', rust: 'p
 
 const CASE_KEYS = ['name', 'input', 'expect', 'error', 'platforms', 'skip', 'tolerance']
 const PLATFORMS = ['unix', 'windows']
+/** A version, with an optional prerelease and build part. */
+const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/
 
 /** A plain object: not null and not an array. */
 export const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -158,10 +160,7 @@ export function suiteProblems(
     problems.push(`${file}: family is ${String(raw['family'])}, not ${family}`)
   if (raw['reference'] !== reference)
     problems.push(`${file}: reference is ${String(raw['reference'])}, not ${reference}`)
-  if (
-    typeof raw['referenceVersion'] !== 'string' ||
-    !/^\d+\.\d+\.\d+/.test(raw['referenceVersion'])
-  ) {
+  if (typeof raw['referenceVersion'] !== 'string' || !VERSION.test(raw['referenceVersion'])) {
     problems.push(`${file}: referenceVersion is not a version`)
   }
   const sections = raw['sections']
@@ -249,8 +248,8 @@ const BUMPS = ['none', 'patch', 'minor', 'major']
 
 /**
  * `version` after a `bump` (none, patch, minor or major) of its release. A
- * major bump of a 0.x version gives 1.0.0, as Changesets does. A prerelease
- * version throws.
+ * major bump of a 0.x version gives 1.0.0, as Changesets does. A version that
+ * is not three plain numbers, such as a prerelease, throws.
  */
 export function bumpVersion(version: string, bump: string): string {
   if (!/^\d+\.\d+\.\d+$/.test(version)) {
@@ -313,37 +312,38 @@ export function configProblems(config: unknown, hasPre: boolean): string[] {
 
 /**
  * Problems with the versions of one family's implementations. `released` is
- * each implementation's version once the pending changesets are applied,
- * where it differs from `versions`. The family must be level now and after
- * them, or be listed in `catchingUp`.
+ * each implementation's version once the pending changesets are applied; one
+ * it leaves out keeps its version in `versions`. The family must share
+ * major.minor after them, or be listed in `catchingUp`.
  */
 export function versionProblems(
   family: string,
   versions: Record<string, string>,
-  released: Record<string, string> = versions,
+  released: Record<string, string> = {},
   catchingUp: Record<string, string> = {},
 ): string[] {
+  const after = { ...versions, ...released }
   const level = (v: Record<string, string>): boolean =>
     new Set(Object.values(v).map(majorMinor)).size <= 1
-  const listed = catchingUp[family] !== undefined
-  const moved = Object.keys(versions).filter((d) => released[d] !== versions[d])
-  const bumped = moved.map((d) => `${d} ${versions[d]} -> ${released[d]}`).join(', ')
+  const listed = Object.hasOwn(catchingUp, family)
+  const moved = Object.keys(versions).filter((d) => after[d] !== versions[d])
+  const bumped = moved.map((d) => `${d} ${versions[d]} -> ${after[d]}`).join(', ')
   const show = (v: Record<string, string>): string =>
     Object.entries(v)
       .map(([d, x]) => `${d} ${x}`)
       .join(', ')
   if (level(versions)) {
-    if (level(released))
+    if (level(after))
       return listed ? [`${family}: listed in catchingUp but its versions agree; remove it`] : []
     if (listed) return []
     return [
       `${family}: implementations share major.minor now, but the pending changesets would push them apart (${bumped}); level the bumps or add a catchingUp entry`,
     ]
   }
-  if (level(released)) {
+  if (level(after)) {
     return listed
       ? [
-          `${family}: listed in catchingUp but the pending changesets level it (${show(released)}); remove it`,
+          `${family}: listed in catchingUp but the pending changesets level it (${show(after)}); remove it`,
         ]
       : []
   }
@@ -356,16 +356,24 @@ export function versionProblems(
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
- * The family each test file's suite path names, by library directory, from
- * `files` (library directory to its test sources). `suites` is the name of
- * the directory that holds the families, `conformance` by default.
+ * A pattern for the folder `name` in a path, matched as a whole folder name:
+ * `ts` is not found in `tests/`, nor `rust` in `trust/`.
+ */
+const folder = (name: string): string => `(?<![\\w-])${escapeRegExp(name)}\\/`
+
+/**
+ * The families whose suite files a library's tests name, by library
+ * directory, from `files` (library directory to its test sources). A test
+ * names a suite by the path of one of its files,
+ * `<suites>/<family>/<file>.json`. `suites` is the name of the directory that
+ * holds the families, `conformance` by default.
  */
 export function suiteReaders(
   files: Map<string, string[]>,
   suites = 'conformance',
 ): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>()
-  const path = new RegExp(`${escapeRegExp(suites)}\\/([a-z0-9-]+)\\/(suite|[a-z0-9_]+)\\.json`, 'g')
+  const path = new RegExp(`${folder(suites)}([a-z0-9-]+)\\/[\\w.-]+\\.json`, 'g')
   for (const [dir, sources] of files) {
     for (const text of sources) {
       for (const m of text.matchAll(path)) {
@@ -388,11 +396,10 @@ export function readsAcross(
   sources: string[],
   roots: LibraryRoots = DEFAULT_LIBRARY_ROOTS,
 ): boolean {
-  const tail = (root: string | undefined): string =>
-    escapeRegExp((root ?? '').split('/').pop() ?? '')
+  const tail = (root: string | undefined): string => folder((root ?? '').split('/').pop() ?? '')
   const other = dir.startsWith(`${roots['ts']}/`)
-    ? new RegExp(`${tail(roots['rust'])}\\/[a-z0-9-]+\\/tests\\/fixtures\\/`)
-    : new RegExp(`${tail(roots['ts'])}\\/[a-z0-9-]+\\/(corpus|tests\\/fixtures|fixtures)\\/`)
+    ? new RegExp(`${tail(roots['rust'])}[\\w-]+\\/tests\\/fixtures\\/`)
+    : new RegExp(`${tail(roots['ts'])}[\\w-]+\\/(corpus|tests\\/fixtures|fixtures)\\/`)
   return sources.some((s) => other.test(s))
 }
 

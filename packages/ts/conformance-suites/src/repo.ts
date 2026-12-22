@@ -4,7 +4,7 @@
  * osdlc/osdlc.
  */
 
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync, type Stats } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
 
 import { streamRunner } from '@osdlc/command-seam'
@@ -55,34 +55,61 @@ function loadConfig(
   }
 }
 
-/** The test sources under `dir`/tests. */
+/** The JSON in `file`, relative to the root. Throws an error that names the file. */
+function readJson(root: string, file: string): unknown {
+  try {
+    return JSON.parse(readFileSync(join(root, file), 'utf8'))
+  } catch (e) {
+    throw new Error(`${file}: ${(e as Error).message}`, { cause: e })
+  }
+}
+
+/** What `path` is, following symlinks, or null for a symlink that leads nowhere. */
+function statOf(path: string): Stats | null {
+  try {
+    return statSync(path)
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'ELOOP') return null
+    throw e
+  }
+}
+
+/** The test sources under `dir`/tests: its TypeScript, JavaScript and Rust files. */
 function testSources(root: string, dir: string): string[] {
   const out: string[] = []
-  const walk = (d: string): void => {
+  // `above` holds the real paths of the directories walked into, so a symlink
+  // back to one of them ends there.
+  const walk = (d: string, above: string[]): void => {
     if (!existsSync(d)) return
+    const real = realpathSync(d)
+    if (above.includes(real)) return
     for (const n of readdirSync(d)) {
       if (n === 'node_modules' || n === 'target' || n === 'dist') continue
       const p = join(d, n)
-      if (statSync(p).isDirectory()) walk(p)
-      else if (/\.(ts|mts|mjs|rs)$/.test(n)) out.push(readFileSync(p, 'utf8'))
+      const stat = statOf(p)
+      if (stat?.isDirectory() === true) walk(p, [...above, real])
+      else if (stat?.isFile() === true && /\.([cm]?[jt]s|[jt]sx|rs)$/.test(n))
+        out.push(readFileSync(p, 'utf8'))
     }
   }
-  walk(join(root, dir, 'tests'))
+  walk(join(root, dir, 'tests'), [])
   return out
 }
 
+/** The version in an implementation's manifest, or null when it states none. Throws on one it cannot parse. */
 function versionOf(root: string, impl: Implementation): string | null {
-  if (impl.language === 'ts') {
-    const file = join(root, impl.dir, 'package.json')
-    return existsSync(file)
-      ? (JSON.parse(readFileSync(file, 'utf8')) as { version: string }).version
-      : null
-  }
-  const file = join(root, impl.dir, 'Cargo.toml')
+  const ts = impl.language === 'ts'
+  const file = join(root, impl.dir, ts ? 'package.json' : 'Cargo.toml')
   if (!existsSync(file)) return null
-  const pkg = parseToml(readFileSync(file, 'utf8'))['package']
+  const text = readFileSync(file, 'utf8')
+  const pkg: unknown = ts ? JSON.parse(text) : parseToml(text)['package']
   return isObject(pkg) && typeof pkg['version'] === 'string' ? pkg['version'] : null
 }
+
+/** Files in .changeset/ that Changesets does not read as changesets. */
+const NOT_CHANGESETS = /^(\..*|readme\.md)$/i
+const AGENT_FILES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md']
 
 /** The pending changeset bumps, by package name. Throws on a changeset it cannot read. */
 function changesetBumps(root: string): Map<string, string> {
@@ -90,12 +117,15 @@ function changesetBumps(root: string): Map<string, string> {
   if (!existsSync(dir)) return new Map()
   return pendingBumps(
     readdirSync(dir)
-      .filter((n) => n.endsWith('.md') && n !== 'README.md')
+      .filter((n) => n.endsWith('.md') && !NOT_CHANGESETS.test(n) && !AGENT_FILES.includes(n))
       .map((n): [string, string] => [`.changeset/${n}`, readFileSync(join(dir, n), 'utf8')]),
   )
 }
 
-/** Every problem in the repository at `root`. */
+/**
+ * Every problem in the repository at `root`. A problem with the registry,
+ * config.json or the .changeset files is returned without checking further.
+ */
 export function checkRepo(root: string, options: RepoOptions = {}): string[] {
   const suites = suitesDir(options)
   const registryFile = join(root, options.families ?? DEFAULT_FAMILIES)
@@ -103,29 +133,30 @@ export function checkRepo(root: string, options: RepoOptions = {}): string[] {
   const loaded = loadConfig(root, options)
   if ('problems' in loaded) return loaded.problems
   const { config } = loaded
-  const raw = JSON.parse(readFileSync(registryFile, 'utf8')) as unknown
-  const problems = registryProblems(raw, config.libraries)
-  if (problems.length > 0) return problems
-  const families = raw as Record<string, Family>
-  const changesetDir = join(root, '.changeset')
-  const configFile = join(changesetDir, 'config.json')
-  const configProblem = configProblems(
-    existsSync(configFile) ? (JSON.parse(readFileSync(configFile, 'utf8')) as unknown) : null,
-    existsSync(join(changesetDir, 'pre.json')),
-  )
-  if (configProblem.length > 0) return configProblem
+  let raw: unknown
+  let problems: string[]
   let bumps: Map<string, string>
   try {
+    raw = readJson(root, options.families ?? DEFAULT_FAMILIES)
+    problems = registryProblems(raw, config.libraries)
+    if (problems.length > 0) return problems
+    const configFile = '.changeset/config.json'
+    const configProblem = configProblems(
+      existsSync(join(root, configFile)) ? readJson(root, configFile) : null,
+      existsSync(join(root, '.changeset/pre.json')),
+    )
+    if (configProblem.length > 0) return configProblem
     bumps = changesetBumps(root)
   } catch (e) {
     return [(e as Error).message]
   }
+  const families = raw as Record<string, Family>
 
   for (const [name, f] of Object.entries(families)) {
     problems.push(...familyProblems(root, suites, name, f, bumps, config))
   }
   for (const family of Object.keys(config.catchingUp)) {
-    if (families[family] === undefined)
+    if (!Object.hasOwn(families, family))
       problems.push(`config.json: catchingUp names ${family}, which families.json does not list`)
   }
 
@@ -142,7 +173,7 @@ export function checkRepo(root: string, options: RepoOptions = {}): string[] {
   const libraries = Object.values(config.libraries).flatMap((d) =>
     existsSync(join(root, d))
       ? readdirSync(join(root, d))
-          .filter((n) => statSync(join(root, d, n)).isDirectory())
+          .filter((n) => statOf(join(root, d, n))?.isDirectory() === true)
           .map((n) => `${d}/${n}`)
       : [],
   )
@@ -170,6 +201,8 @@ export function checkRepo(root: string, options: RepoOptions = {}): string[] {
   )
   for (const [dir, named] of suiteReaders(sources, basename(suites))) {
     for (const family of named) {
+      // Beside a registry at the root any `./<folder>/<file>.json` looks like a suite path.
+      if (suites === '.' && !Object.hasOwn(families, family)) continue
       if (listed.get(dir)?.has(family) !== true) {
         problems.push(`${dir}: reads the ${family} suite but families.json does not list it`)
       }
@@ -240,17 +273,22 @@ function familyProblems(
       problems.push(`${name}: ${impl.dir} does not exist`)
       continue
     }
-    const v = versionOf(root, impl)
-    if (v === null) problems.push(`${name}: cannot read the version of ${impl.dir}`)
-    else versions[impl.dir] = v
+    try {
+      const v = versionOf(root, impl)
+      if (v === null) problems.push(`${name}: cannot read the version of ${impl.dir}`)
+      else versions[impl.dir] = v
+    } catch (e) {
+      problems.push(`${name}: cannot read the version of ${impl.dir}: ${(e as Error).message}`)
+    }
     problems.push(...readsSuite(root, suites, name, impl.dir))
   }
+  // With a version missing, whether the family is level is not known.
+  if (Object.keys(versions).length < f.implementations.length) return problems
   try {
     const released = Object.fromEntries(
       f.implementations.flatMap((i) => {
-        const v = versions[i.dir]
         const bump = i.language === 'ts' ? bumps.get(i.name) : undefined
-        return v === undefined ? [] : [[i.dir, bump === undefined ? v : bumpVersion(v, bump)]]
+        return bump === undefined ? [] : [[i.dir, bumpVersion(versions[i.dir]!, bump)]]
       }),
     )
     problems.push(...versionProblems(name, versions, released, config.catchingUp))
@@ -297,7 +335,7 @@ export interface RegenerateOptions extends RepoOptions {
   reference?: string | undefined
   /** Runs the build and the generators; defaults to {@link streamRun}. */
   run?: Run | undefined
-  /** Where progress lines go; defaults to `console.log`. */
+  /** Where progress lines go; defaults to stdout. */
   log?: ((line: string) => void) | undefined
 }
 
@@ -314,9 +352,7 @@ export function regenerate(root: string, options: RegenerateOptions = {}): Regen
   const suites = suitesDir(options)
   const loaded = loadConfig(root, options)
   if ('problems' in loaded) throw new Error(loaded.problems.join('\n'))
-  const families = JSON.parse(
-    readFileSync(join(root, options.families ?? DEFAULT_FAMILIES), 'utf8'),
-  ) as Record<string, Family>
+  const families = readJson(root, options.families ?? DEFAULT_FAMILIES) as Record<string, Family>
   const must = (command: string, args: string[], cwd: string): void => {
     const code = run(command, args, cwd)
     if (code !== 0) throw new Error(`${[command, ...args].join(' ')} exited ${code}`)

@@ -1,8 +1,12 @@
 import { strict as assert } from 'node:assert'
+import { symlinkSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { test } from 'vitest'
 
-import { FAMILY, repo, type Put } from './_fixture.ts'
+import { checkRepo, regenerate } from '@osdlc/conformance-suites'
+
+import { FAMILY, inRepo, repo, SUITE, type Put } from './_fixture.ts'
 
 test('a conforming repository has no problems', () => {
   assert.deepEqual(repo(), [])
@@ -327,4 +331,113 @@ test('config.json validates notFamilies and noSuiteYet', () => {
       1,
     )
   }
+})
+
+test('a file it cannot parse is a problem that names the file', () => {
+  for (const file of ['packages/conformance/families.json', '.changeset/config.json']) {
+    const problems = repo((put) => put(file, '{'))
+    assert.equal(problems.length, 1)
+    assert.equal(problems[0]!.slice(0, file.length + 2), `${file}: `)
+  }
+  assert.throws(
+    () =>
+      inRepo(
+        (put) => put('packages/conformance/families.json', '{'),
+        (root) => regenerate(root, { run: () => 0, log: () => {} }),
+      ),
+    /^Error: packages\/conformance\/families\.json: /,
+  )
+  for (const file of ['packages/ts/dirs/package.json', 'packages/rust/dirs/Cargo.toml']) {
+    const problems = repo((put) => put(file, '['))
+    assert.equal(problems.length, 1)
+    const dir = file.slice(0, file.lastIndexOf('/'))
+    const start = `dirs: cannot read the version of ${dir}: `
+    assert.equal(problems[0]!.slice(0, start.length), start)
+  }
+})
+
+test('a manifest without a version is one problem, whatever catchingUp says', () => {
+  for (const catchingUp of [{}, { dirs: 'later' }]) {
+    const config = (put: Put) =>
+      put('packages/conformance/config.json', JSON.stringify({ catchingUp }))
+    assert.deepEqual(
+      repo((put) => {
+        config(put)
+        put('packages/ts/dirs/package.json', JSON.stringify({ name: '@x/dirs' }))
+      }),
+      ['dirs: cannot read the version of packages/ts/dirs'],
+    )
+    assert.deepEqual(
+      repo((put) => {
+        config(put)
+        put('packages/rust/dirs/Cargo.toml', '[package]\nname = "dirs"\n')
+      }),
+      ['dirs: cannot read the version of packages/rust/dirs'],
+    )
+  }
+})
+
+test('catchingUp may not name a family that is only an inherited key', () => {
+  assert.deepEqual(
+    repo((put) =>
+      put(
+        'packages/conformance/config.json',
+        JSON.stringify({ catchingUp: { constructor: 'later' } }),
+      ),
+    ),
+    ['config.json: catchingUp names constructor, which families.json does not list'],
+  )
+})
+
+test('the files Changesets skips in .changeset are not changesets', () => {
+  for (const name of ['readme.md', '.draft.md', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md'])
+    assert.deepEqual(
+      repo((put) => put(`.changeset/${name}`, 'no frontmatter\n')),
+      [],
+      name,
+    )
+})
+
+test('symlinks that lead nowhere or back up do not stop the check', () => {
+  const linked = (target: string, at: string) =>
+    inRepo(
+      () => {},
+      (root) => {
+        symlinkSync(target, join(root, at))
+        return checkRepo(root)
+      },
+    )
+  assert.deepEqual(linked('nowhere', 'packages/ts/dirs/tests/gone'), [])
+  assert.deepEqual(linked('self', 'packages/ts/dirs/tests/self'), [])
+  assert.deepEqual(linked('.', 'packages/ts/dirs/tests/loop'), [])
+  assert.deepEqual(linked('nowhere', 'packages/ts/gone'), [])
+})
+
+test('a JavaScript test can name the suite', () => {
+  for (const ext of ['js', 'cjs', 'mjs', 'jsx', 'cts', 'mts', 'tsx'])
+    assert.deepEqual(
+      repo((put) => {
+        put('packages/ts/dirs/tests/c.test.ts', '// reads nothing')
+        put(`packages/ts/dirs/tests/c.test.${ext}`, "'../../../conformance/dirs/suite.json'")
+      }),
+      [],
+      ext,
+    )
+})
+
+test('beside a registry at the root, another folder is not taken for a suite', () => {
+  const problems = inRepo(
+    (put) => {
+      put('families.json', JSON.stringify({ dirs: FAMILY }))
+      put('dirs/README.md', '# dirs\n')
+      put('dirs/suite.json', JSON.stringify(SUITE))
+      put(
+        'packages/ts/dirs/tests/c.test.ts',
+        "'../../../../dirs/suite.json' './fixtures/other.json'",
+      )
+      put('packages/rust/dirs/tests/c.rs', 'include_str!("../../../../dirs/suite.json")')
+    },
+    (root) => checkRepo(root, { families: 'families.json' }),
+  )
+  assert.deepEqual(problems, [])
 })
