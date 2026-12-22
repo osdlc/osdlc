@@ -54,6 +54,19 @@ const { can } = useAccess()
 const canManage = computed(() => can('manageSharing'))
 const showFull = ref(false)
 const showAdmin = ref(false)
+// A link must be revealed again after it goes away and comes back.
+watch(
+  () => status.value?.shareUrls.admin.length,
+  (n) => {
+    if (!n) showAdmin.value = false
+  },
+)
+watch(
+  () => status.value?.shareUrls.full.length,
+  (n) => {
+    if (!n) showFull.value = false
+  },
+)
 
 const listen = computed<WebAccessListen>(() => {
   if (mode.value === 'specific') return { interfaces: [...selected.value] }
@@ -93,7 +106,12 @@ async function load(): Promise<void> {
   loading.value = true
   loadError.value = null
   try {
-    const [s, ifaces] = await Promise.all([props.client.status(), props.client.interfaces()])
+    // Only managers show the interface list; a host may refuse the route to others.
+    const listed = props.client.interfaces().catch((e: unknown) => {
+      if (canManage.value) throw e
+      return []
+    })
+    const [s, ifaces] = await Promise.all([props.client.status(), listed])
     interfaces.value = ifaces
     adopt(s)
   } catch (e) {

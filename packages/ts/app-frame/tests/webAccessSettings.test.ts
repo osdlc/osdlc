@@ -431,6 +431,51 @@ describe('WebAccessSettings', () => {
     expect(ids.join()).not.toContain('t=')
   })
 
+  test.each<['admin' | 'full', string, string]>([
+    ['admin', 'wa-show-admin', ADMIN1],
+    ['full', 'wa-show-full', FULL1],
+  ])('a revealed %s link is hidden again after sharing goes off and on', async (_, btn, url) => {
+    const { client } = fakeClient(status())
+    let current = status({
+      enabled: true,
+      running: true,
+      admin: true,
+      shareUrls: urls([URL1], [FULL1], [ADMIN1]),
+    })
+    client.status = async () => current
+    client.set = async (cfg) => {
+      current = status({
+        ...cfg,
+        running: cfg.enabled,
+        shareUrls: cfg.enabled ? urls([URL1], [FULL1], [ADMIN1]) : urls(),
+      })
+      return current
+    }
+    const el = await mount(client)
+    q(el, btn).click()
+    await settle()
+    expect(el.innerHTML).toContain(url)
+    for (const on of [false, true]) {
+      const toggle = q(el, 'wa-toggle') as HTMLInputElement
+      toggle.checked = on
+      toggle.dispatchEvent(new Event('change'))
+      await settle()
+    }
+    expect(el.innerHTML).not.toContain(url)
+    expect(q(el, btn).textContent).toContain('Show')
+  })
+
+  test('a viewer who cannot manage sharing still loads when interfaces() is refused', async () => {
+    allow('write')
+    const { client } = fakeClient(status({ enabled: true, running: true }))
+    client.interfaces = async () => {
+      throw new Error('web access interfaces: HTTP 403')
+    }
+    const el = await mount(client)
+    expect(el.querySelector('[data-wa-load-error]')).toBeNull()
+    expect(q(el, 'wa-status')).not.toBeNull()
+  })
+
   test('turning sharing off is sent even with no interface ticked', async () => {
     const { client, calls } = fakeClient(
       status({ enabled: true, running: true, listen: { interfaces: ['192.168.1.5'] } }),
