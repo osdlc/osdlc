@@ -1014,6 +1014,11 @@ every path passes:
 - A path that cannot be read or whose name is not UTF-8 does not pass, and
   neither does a branch whose commits cancel out, or one of more than 50
   commits.
+- The commit on the default branch that a commit matched must itself make the
+  same line changes: add each line as many times, and remove each as many times
+  or leave none. So the same text added or removed by another commit, elsewhere
+  in the file, does not count, and neither does a line the default branch
+  already had, unless the whole file is the same.
 
 The files are compared as they are on the default branch now, so a later edit
 there to a line the branch added often makes `changesPresent` `false` for work

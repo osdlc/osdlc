@@ -1406,6 +1406,26 @@ describe('the content behind a full subject match', () => {
     expectHeld(branchOf({ f: 'one\n' }, steps))
   })
 
+  test('a line amended in keeps the branch for review though main has the same text elsewhere', () => {
+    const base = { conf: 'A:\nB:\nC:\n', other: 'x\n' }
+    const own = { conf: 'A:\nB:\n  on\nC:\n', other: 'y\n' }
+    const dir = branchOf(base, [[own, { ...base, other: 'y\n' }]])
+    const elsewhere = { conf: 'A:\nB:\nC:\n  on\n', other: 'y\n', 'also-landed.txt': '0\n' }
+    const moved = commitTree(dir, elsewhere, { parent: 'main', subject: 'Turn on section C' })
+    sh(dir, ['update-ref', 'refs/heads/main', moved])
+    expectHeld(dir)
+  })
+
+  test('a removed line keeps the branch for review though main removed the same text elsewhere', () => {
+    const base = { conf: 'A:\n  on\nB:\n  on\n', other: 'x\n' }
+    const own = { conf: 'A:\n  on\nB:\n', other: 'y\n' }
+    const dir = branchOf(base, [[own, { ...base, other: 'y\n' }]])
+    const elsewhere = { conf: 'A:\nB:\n  on\n', other: 'y\n', 'also-landed.txt': '0\n' }
+    const moved = commitTree(dir, elsewhere, { parent: 'main', subject: 'Turn off section A' })
+    sh(dir, ['update-ref', 'refs/heads/main', moved])
+    expectHeld(dir)
+  })
+
   test('work landed and then reverted keeps the branch for review', () => {
     const dir = fixture({ 'a.txt': 'one\n' }, { 'a.txt': 'two\n' }, { 'a.txt': 'two\n' })
     expectLanded(dir)

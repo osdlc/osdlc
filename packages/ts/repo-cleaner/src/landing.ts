@@ -405,7 +405,8 @@ export function genericSubject(subject: string): boolean {
 interface SubjectCommit {
   sha: string
   short: string
-  merge: boolean
+  /** The parents' shas: none for a root commit, more than one for a merge. */
+  parents: string[]
   /** Author name, email, author date and subject, joined: what two commits must share. */
   key: string
   subject: string
@@ -439,7 +440,7 @@ function subjectCommits(
     return {
       sha,
       short,
-      merge: parents.trim().split(/\s+/).length > 1,
+      parents: parents.split(' ').filter((p) => p !== ''),
       key: [name, email, date, subject].join(FIELD),
       subject,
     }
@@ -450,21 +451,28 @@ function subjectCommits(
 const POOLS_KEPT = 64
 
 /**
- * The landed commits' keys since a merge base, counted, by `<root> <landed>
- * <base>`. Commits do not change, so rows that share a merge base share the
- * read.
+ * The landed commits since a merge base, by key and oldest first, by `<root>
+ * <landed> <base>`. Commits do not change, so rows that share a merge base
+ * share the read.
  */
-const subjectPools = new Map<string, Map<string, number>>()
+const subjectPools = new Map<string, Map<string, SubjectCommit[]>>()
 
-/** The non-generic, non-merge commits in `base..landed`, counted by key. */
-function subjectPool(at: Git, root: string, landed: string, base: string): Map<string, number> {
+/** The non-generic, non-merge commits in `base..landed`, by key, oldest first. */
+function subjectPool(
+  at: Git,
+  root: string,
+  landed: string,
+  base: string,
+): Map<string, SubjectCommit[]> {
   const cacheKey = [root, landed, base].join(FIELD)
   const cached = subjectPools.get(cacheKey)
   if (cached !== undefined) return cached
-  const pool = new Map<string, number>()
-  for (const c of subjectCommits(at, `${base}..${landed}`, { noMerges: true })) {
+  const pool = new Map<string, SubjectCommit[]>()
+  for (const c of subjectCommits(at, `${base}..${landed}`, { reverse: true, noMerges: true })) {
     if (genericSubject(c.subject)) continue
-    pool.set(c.key, (pool.get(c.key) ?? 0) + 1)
+    const same = pool.get(c.key)
+    if (same === undefined) pool.set(c.key, [c])
+    else same.push(c)
   }
   if (subjectPools.size >= POOLS_KEPT) subjectPools.clear()
   subjectPools.set(cacheKey, pool)
@@ -483,7 +491,8 @@ function subjectPool(at: Git, root: string, landed: string, base: string): Map<s
  * not a change, as after an amend, so a merge commit, or a subject that
  * is too generic ({@link genericSubject}), never matches, and each landed
  * commit matches at most one commit of the branch. When every commit matches,
- * {@link changesPresent} also reads the content each of them changed, unless
+ * {@link changesPresent} also reads the content each of them changed, and
+ * {@link copiesMadeChanges} what each matched commit changed, unless
  * `subjectContent` is false, so an amend that never landed does not pass.
  *
  * Null when there is nothing to compare (no commits of its own), a missing
@@ -501,15 +510,22 @@ function subjectsLanded(
     if (base === null) return null
     const own = subjectCommits(at, `${landed}..${tipSha}`, { reverse: true })
     if (own.length === 0) return null
-    const pool = new Map(subjectPool(at, root, landed, base))
+    const pool = subjectPool(at, root, landed, base)
+    const taken = new Map<string, number>()
+    const pairs: CommitPair[] = []
     const unmatched: string[] = []
     // The pool holds no generic subject, so a generic commit finds no entry.
     // Oldest first: when a subject repeats more often on the branch than
     // landed, the newest copies are the unmatched ones.
     for (const c of own) {
-      const left = pool.get(c.key) ?? 0
-      if (!c.merge && left > 0) pool.set(c.key, left - 1)
-      else unmatched.push(`${c.short} ${c.subject}`.trim())
+      const nth = taken.get(c.key) ?? 0
+      const copy = c.parents.length > 1 ? undefined : pool.get(c.key)?.[nth]
+      if (copy === undefined) {
+        unmatched.push(`${c.short} ${c.subject}`.trim())
+        continue
+      }
+      taken.set(c.key, nth + 1)
+      pairs.push({ own: c, copy })
     }
     const out: SubjectsLanded = {
       matched: own.length - unmatched.length,
@@ -517,7 +533,8 @@ function subjectsLanded(
       unmatched: unmatched.slice(0, UNMATCHED_SHOWN),
     }
     if (unmatched.length === 0 && opts.subjectContent !== false) {
-      out.changesPresent = changesPresent(at, [base, ...own.map((c) => c.sha)], landed)
+      out.changesPresent =
+        changesPresent(at, [base, ...own.map((c) => c.sha)], landed) && copiesMadeChanges(at, pairs)
     }
     return out
   } catch {
@@ -751,6 +768,83 @@ function changesPresent(at: Git, trail: readonly string[], landed: string): bool
     const shas = part.flatMap((f) => [...f.own, f.has]).filter((sha) => sha !== null)
     const texts = blobTexts(at, [...new Set(shas)])
     if (!part.every((file) => linesPresent(file, texts))) return false
+  }
+  return true
+}
+
+/** A commit of the branch, and the landed commit it matched by subject. */
+interface CommitPair {
+  own: SubjectCommit
+  copy: SubjectCommit
+}
+
+/** Trees {@link copiesMadeChanges} holds: a commit and its parent, on both sides. */
+const TREES_KEPT = 4
+
+/**
+ * True when each landed commit made the line changes of the commit it matched:
+ * it adds each line as many times, and removes each as many times or leaves
+ * none. {@link changesPresent} reads the landed files as they are now, where
+ * the same text added or removed by another commit, elsewhere in the file,
+ * looks like the branch's own change.
+ *
+ * Only text is compared here; {@link changesPresent} covers the rest. A file
+ * that is the same after both commits passes.
+ */
+function copiesMadeChanges(at: Git, pairs: readonly CommitPair[]): boolean {
+  // Each commit is often the next one's parent, so the last few trees are kept.
+  const kept = new Map<string, Map<string, TreeEntry>>()
+  const treeOf = (sha: string): Map<string, TreeEntry> => {
+    const tree = kept.get(sha) ?? treeEntries(at, sha)
+    if (!kept.has(sha) && kept.size >= TREES_KEPT) kept.delete(kept.keys().next().value!)
+    kept.set(sha, tree)
+    return tree
+  }
+  return pairs.every(({ own, copy }) => {
+    const [parent] = own.parents
+    const [copyParent] = copy.parents
+    if (parent === undefined || copyParent === undefined) return false
+    const [before, after] = [treeOf(parent), treeOf(own.sha)]
+    const [copyBefore, copyAfter] = [treeOf(copyParent), treeOf(copy.sha)]
+
+    const files: (TreeEntry | undefined)[][] = []
+    for (const [path, now] of after) {
+      const was = before.get(path)
+      const has = copyAfter.get(path)
+      if (was?.sha === now.sha || has?.sha === now.sha) continue
+      if (has === undefined) return false
+      files.push([was, now, copyBefore.get(path), has])
+    }
+    if (files.some((f) => f.some((e) => e !== undefined && !isRegularFile(e)))) return false
+
+    for (let i = 0; i < files.length; i += FILES_PER_READ) {
+      const part = files.slice(i, i + FILES_PER_READ)
+      const shas = part.flat().flatMap((e) => (e === undefined ? [] : [e.sha]))
+      const texts = blobTexts(at, [...new Set(shas)])
+      const madeAll = part.every((file) => {
+        const counts = file.map((e) => (e === undefined ? new Map() : lineCounts(texts.get(e.sha))))
+        return counts.every((c) => c !== null) && copyMadeChange(counts)
+      })
+      if (!madeAll) return false
+    }
+    return true
+  })
+}
+
+/** {@link copiesMadeChanges} for one file: its line counts before and after the commit, then the copy. */
+function copyMadeChange(counts: readonly Map<string, number>[]): boolean {
+  const [was, now, had, has] = counts as [
+    Map<string, number>,
+    Map<string, number>,
+    Map<string, number>,
+    Map<string, number>,
+  ]
+  for (const line of new Set([...was.keys(), ...now.keys()])) {
+    const by = (now.get(line) ?? 0) - (was.get(line) ?? 0)
+    const there = has.get(line) ?? 0
+    const landed = there - (had.get(line) ?? 0)
+    if (by > 0 && landed < by) return false
+    if (by < 0 && landed > by && there > 0) return false
   }
   return true
 }
