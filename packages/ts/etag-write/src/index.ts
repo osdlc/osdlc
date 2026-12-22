@@ -154,8 +154,9 @@ async function syncDirAsync(dir: string): Promise<void> {
  * new one, never part of either. Creates parent directories. The temp file is
  * created with the final mode (less the umask), so its content is never more
  * widely readable than the target's; it is fsynced before the rename and
- * removed on any failure after it was created. An overwrite keeps the old
- * file's permission bits unless `opts.mode` is set.
+ * removed on any failure after it was created. If that removal fails too, the
+ * file stays and the first error is thrown. An overwrite keeps the old file's
+ * permission bits unless `opts.mode` is set.
  */
 export function atomicWrite(path: string, data: WriteData, opts: AtomicWriteOptions = {}): void {
   const dir = dirname(path)
@@ -167,15 +168,20 @@ export function atomicWrite(path: string, data: WriteData, opts: AtomicWriteOpti
   const fd = openSync(tmp, 'wx', mode ?? 0o666)
   try {
     try {
-      if (mode !== undefined) fchmodSync(fd, mode)
       for (let off = 0; off < bytes.length;) off += writeSync(fd, bytes, off)
+      // After the write: writing to a file clears its setuid and setgid bits.
+      if (mode !== undefined) fchmodSync(fd, mode)
       fsyncSync(fd)
     } finally {
       closeSync(fd)
     }
     renameSync(tmp, path)
   } catch (err) {
-    rmSync(tmp, { force: true })
+    try {
+      rmSync(tmp, { force: true })
+    } catch {
+      /* best-effort: the caller needs the error that failed the write */
+    }
     throw err
   }
   syncDir(dir)
@@ -195,15 +201,17 @@ export async function atomicWriteAsync(
   const fh = await open(tmp, 'wx', mode ?? 0o666)
   try {
     try {
-      if (mode !== undefined) await fh.chmod(mode)
       await fh.writeFile(toBytes(data))
+      // After the write: writing to a file clears its setuid and setgid bits.
+      if (mode !== undefined) await fh.chmod(mode)
       await fh.sync()
     } finally {
       await fh.close()
     }
     await rename(tmp, path)
   } catch (err) {
-    await rm(tmp, { force: true })
+    // Best-effort: the caller needs the error that failed the write.
+    await rm(tmp, { force: true }).catch(() => {})
     throw err
   }
   await syncDirAsync(dir)

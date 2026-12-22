@@ -56,7 +56,7 @@ test('write a secret with exact permissions', () => {
   expect(etagOfFile(join(dir, 'token'))).toBe(etag('secret\n'))
 })
 
-test('a read-change-write loop that never loses an edit', () => {
+test('a read-change-write loop that retries when the file changed', () => {
   const path = join(dir, 'counter.txt')
   update(path, () => '1')
   update(path, (text) => String(Number(text) + 1))

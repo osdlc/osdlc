@@ -3,12 +3,13 @@
  * pinned identity reached git.
  */
 
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
+import { Git } from '../src/index.ts'
 import {
   IDENTITY,
   makeBareAndWorker,
@@ -105,6 +106,39 @@ describe('@osdlc/typed-git/testing', () => {
         cleanup()
       }
     } finally {
+      rmSync(parent, { recursive: true, force: true })
+    }
+  })
+
+  // `init` and `clone` read the global config before the repository exists.
+  test('an identity that isolates the global config covers init and clone', () => {
+    const parent = mkdtempSync(join(tmpdir(), 'typed-git-isolated-'))
+    try {
+      const template = join(parent, 'template')
+      mkdirSync(join(template, 'hooks'), { recursive: true })
+      writeFileSync(join(template, 'hooks', 'from-template'), '')
+      const [machine, empty] = [join(parent, 'machine'), join(parent, 'empty')]
+      writeFileSync(empty, '')
+      new Git(parent).configSet('init.templateDir', template, {
+        scope: 'global',
+        env: { GIT_CONFIG_GLOBAL: machine },
+      })
+      vi.stubEnv('GIT_CONFIG_GLOBAL', machine)
+      const copied = (dir: string) => existsSync(join(dir, 'hooks', 'from-template'))
+
+      const plain = makeOriginAndCheckout({ parent })
+      expect(copied(join(plain.origin.dir, '.git'))).toBe(true)
+      expect(copied(join(plain.checkout.dir, '.git'))).toBe(true)
+
+      const identity = { ...IDENTITY, GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_NOSYSTEM: '1' }
+      const pair = makeOriginAndCheckout({ parent, identity })
+      expect(copied(join(pair.origin.dir, '.git'))).toBe(false)
+      expect(copied(join(pair.checkout.dir, '.git'))).toBe(false)
+      const { bare, worker } = makeBareAndWorker({ parent: join(parent, 'pair'), identity })
+      expect(copied(bare.dir)).toBe(false)
+      expect(copied(join(worker.dir, '.git'))).toBe(false)
+    } finally {
+      vi.unstubAllEnvs()
       rmSync(parent, { recursive: true, force: true })
     }
   })

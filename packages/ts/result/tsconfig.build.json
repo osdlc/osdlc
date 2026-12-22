@@ -1,6 +1,6 @@
 {
   // Emit config for the published dist/; the dev tsconfig.json stays noEmit.
-  // The source only, with Node types: the package uses node:fs.
+  // The source only. The Node types are on, though the source uses no Node API.
   "extends": ["./tsconfig.json", "@osdlc/tsconfig/build"],
   "compilerOptions": {
     "rootDir": "src",

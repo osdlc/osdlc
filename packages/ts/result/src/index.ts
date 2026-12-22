@@ -90,7 +90,16 @@ export function unwrap<T, E>(result: Result<T, E>): T {
   if (result.ok) return result.value
   const { error } = result
   if (isFailure(error)) throw new FailureError(error)
-  throw new Error(`unwrap on an Err: ${String(error)}`, { cause: error })
+  throw new Error(`unwrap on an Err: ${textOf(error)}`, { cause: error })
+}
+
+/** `String(x)`, which throws for an object with no string form, such as one with no prototype. */
+function textOf(x: unknown): string {
+  try {
+    return String(x)
+  } catch {
+    return '[object Object]'
+  }
 }
 
 /** Handle both arms and produce one value. */

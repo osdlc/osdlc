@@ -163,7 +163,8 @@ export function makeGitFixture(opts: MakeGitFixtureOptions = {}): GitFixture {
     initialBranch: opts.initialBranch ?? 'main',
   }
   if (opts.bare === true) initOpts.bare = true
-  new Git(dir).init(undefined, initOpts)
+  // Under the identity too: `init` copies `init.templateDir`, hooks included.
+  new Git(dir, { env: { ...(opts.identity ?? IDENTITY) } }).init(undefined, initOpts)
   const at: { identity?: Record<string, string> | undefined; bare?: boolean } = {
     identity: opts.identity,
   }
@@ -214,11 +215,12 @@ export function makeOriginAndCheckout(opts: MakeOriginAndCheckoutOptions = {}): 
   const dir = fixtureDir({ parent: opts.parent }, 'typed-git-checkout-')
   // `Git.clone` runs from `cwd` (see sync.ts). `dir` is not a repository yet; this clone makes it the checkout.
   // `-c`, as the clone has no config of its own until it is made: its first
-  // checkout must not take the machine's `core.autocrlf` either.
-  new Git(dir, { config: [['core.autocrlf', 'false']] }).clone(origin.dir, '.', {
-    quiet: true,
-    branch,
-  })
+  // checkout must not take the machine's `core.autocrlf` either. `env`, as a
+  // clone reads the global config (`init.templateDir`, `clone.*`) as it is made.
+  new Git(dir, {
+    env: { ...(opts.identity ?? IDENTITY) },
+    config: [['core.autocrlf', 'false']],
+  }).clone(origin.dir, '.', { quiet: true, branch })
   const checkout = fixtureAt(dir, { identity: opts.identity })
 
   return {
