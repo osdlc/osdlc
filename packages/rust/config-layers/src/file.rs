@@ -59,7 +59,7 @@ pub enum FileProblem {
     /// **Stability:** stable in 0.x.
     #[error("cannot write {}", path.display())]
     Unwritable {
-        /// The path that was written.
+        /// The path that was to be written.
         path: PathBuf,
         /// The `etag_write::WriteError`: `Io` for a file or folder that
         /// cannot be written, `Conflict` or `ExistsWithoutEtag` for the
