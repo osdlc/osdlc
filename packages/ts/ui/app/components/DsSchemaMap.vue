@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsSchemaMap` — a map of `DsSchemaForm`: rows of a name and a value's control, with "Remove", and
 // "Add" under the rows. A name is typed in place and written when its box is left or Enter is
 // pressed: one that another key has, or none, is refused, the row says why ("This name is used",

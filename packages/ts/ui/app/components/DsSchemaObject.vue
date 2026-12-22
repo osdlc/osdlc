@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsSchemaObject` — an object of `DsSchemaForm`: its required fields, then the optional ones that
 // are set, then the keys its `properties` do not name, then "Not set:" with a chip per absent
 // field. A chip adds the field as `schemaFormEmpty` of its schema; "Remove" on an optional field

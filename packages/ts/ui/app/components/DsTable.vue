@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsTable` — thin conventions wrapper over Nuxt UI's `UTable`: compact
 // row density and optional token-driven striping. It does not reshape the
 // tanstack column/row API — `columns`/`data` and the rest of `UTable`'s

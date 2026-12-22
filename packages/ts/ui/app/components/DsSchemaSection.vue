@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsSchemaSection` — the frame of an object, a list, a map and a union of `DsSchemaForm`: a header
 // (label, required mark, "Remove"), then the body indented under a line: description, issues, the
 // rows (the default slot), "Add". The issues describe the header, or the section where the header

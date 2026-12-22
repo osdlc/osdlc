@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsPropertyEditor` — a note's frontmatter as editable rows, for any note-like
 // editor. Presentational: it shows rows, holds the draft of the one open
 // edit, and emits what the person asked for. The host saves: it may write the

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsSchemaForm` — a JSON document drawn as a form from its JSON Schema. The component a host
 // mounts: the list of every issue, then the root node. It checks nothing; the issues are the
 // host's.

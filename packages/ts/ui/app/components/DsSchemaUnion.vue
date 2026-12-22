@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsSchemaUnion` — a union of `DsSchemaForm`, with a tag (`tagged-union`) or without (`union`): a
 // choice of its branches, then the chosen branch. The branch drawn is `schemaFormVariant` of the
 // value, read again on every change and kept nowhere else, so a value changed from outside redraws

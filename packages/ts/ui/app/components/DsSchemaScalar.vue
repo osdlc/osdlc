@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsSchemaScalar` — one leaf of `DsSchemaForm`: text, a number, a switch, a choice, or an open
 // choice with "Other". It shows the value it is given and emits `set` with the next one; the form
 // writes it at the node's pointer. A box that is cleared emits nothing for a number and `''` for

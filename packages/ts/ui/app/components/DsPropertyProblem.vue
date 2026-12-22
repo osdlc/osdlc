@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsPropertyProblem` — why a property did not save, under the open edit or
 // the row whose at-rest widget committed.
 // A conflict carries Reload. The icon differs by kind, so the kind never

@@ -30,6 +30,8 @@
  * a host that never loaded the token layer (Storybook without the tokens
  * stylesheet, a standalone chart), and a partially-loaded layer, which is
  * resolved slot by slot.
+ *
+ * @experimental
  */
 import { onScopeDispose, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
 

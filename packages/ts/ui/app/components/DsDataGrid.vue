@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsDataGrid` — a typed, sortable, resizable grid for tabular files and
 // queries: a CSV file, a markdown table, a query result.
 // Presentational: it takes columns and rows already built by a source

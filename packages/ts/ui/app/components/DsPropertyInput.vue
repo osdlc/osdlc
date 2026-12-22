@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsPropertyInput` — the widget for one property value, chosen by kind. Text,
 // number and date are compact monospace fields, a checkbox is a switch, a
 // date and time is `DsDateTimeInput`, a list is `DsTagInput` pills, and YAML is

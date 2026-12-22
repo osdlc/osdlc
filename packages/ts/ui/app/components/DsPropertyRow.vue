@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsPropertyRow` — one property in `DsPropertyEditor`: the key with its kind
 // icon, the value, and a mark column holding the host's label and the row's
 // tools (edit, rename, delete), which show on hover or focus. It renders the

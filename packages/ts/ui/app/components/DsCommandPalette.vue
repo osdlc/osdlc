@@ -16,6 +16,7 @@ export interface DsPaletteModifiers {
 </script>
 
 <script setup lang="ts">
+// @experimental
 // `DsCommandPalette` — the ⌘K launcher: filter input + grouped
 // `DsMenuRow`s with keyboard-hint chips, hosted in a modal. Presentational
 // only — items/groups arrive via props, filtering runs locally against

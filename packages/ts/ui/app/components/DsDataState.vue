@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsDataState` — loading/error/empty/ready wrapper for async view content.
 // Prop-only: pass `status` + `error` + `empty`, this component decides which branch
 // renders, the caller's data-fetching stays entirely outside it. Success

@@ -13,6 +13,8 @@
  * most recent one, and an entry is dropped when its caller's effect scope is
  * disposed. A module singleton rather than `useState`, so the core runs
  * without Nuxt.
+ *
+ * @experimental
  */
 import {
   computed,

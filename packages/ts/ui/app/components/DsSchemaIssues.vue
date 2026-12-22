@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsSchemaIssues` — a list of `DsSchemaForm`'s issues: each one's icon and message, in the ink of
 // its severity. A node's list sits under its control or its header, each item marked
 // `data-schema-issue` with its severity. With `labels` it is the form's list above the root: in a

@@ -1,3 +1,4 @@
+/** @experimental */
 // `useSchemaHostField` — what every host's field for `DsSchemaForm` (`DsSchemaField`) wires the same
 // way: `controlAttrs` for its controls, and `update:held` emitted each time whether it holds
 // changes. The field draws its issues with `DsSchemaIssues` under `issuesId`, and its message, if

@@ -10,6 +10,8 @@
  * A format is a pattern of `YYYY`, `MM`, `DD`, `HH`, `mm` and `ss`. A pattern
  * ending in `Z` is written in UTC; one ending in a fixed offset such as
  * `+02:00` is written at that offset; any other is local time in the zone.
+ *
+ * @experimental
  */
 
 import { daysInMonth, fromZoned, offsetAt } from './zoned/wallClock'

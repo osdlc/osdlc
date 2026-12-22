@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsDataGridFile` — a table file (CSV, TSV) read into a `DsDataGrid`, read-only
 // unless `editable`. The toolbar shows what the reader decided (delimiter,
 // header) and how many read problems it hit; the problems are listed under

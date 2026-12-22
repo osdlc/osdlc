@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsDataGridViewSwitch` — Table or Source for a table file (CSV, TSV): the
 // grid, or the file's raw text. A two-option radiogroup with one tab stop:
 // the arrow keys move the pick, Home picks the first view and End the last,

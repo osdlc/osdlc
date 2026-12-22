@@ -1,3 +1,4 @@
+/** @experimental */
 // The pure half of `DsSchemaForm`: a JSON Schema read as a tree of form nodes, and a value changed
 // at one JSON pointer without touching any other place. No function compiles a schema or checks a
 // value against one; the host's engine checks values. A union's branch is read from the value.

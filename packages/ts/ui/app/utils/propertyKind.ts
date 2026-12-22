@@ -10,6 +10,8 @@
  * holding mappings, a multi-line string, or a value this file does not
  * recognise. It is edited as YAML text, never shown in a form control that
  * could flatten it.
+ *
+ * @experimental
  */
 export type DsPropertyKind = 'text' | 'number' | 'checkbox' | 'date' | 'datetime' | 'list' | 'yaml'
 

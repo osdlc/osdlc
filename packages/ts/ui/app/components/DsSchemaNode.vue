@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsSchemaNode` — one node of `DsSchemaForm`. It asks `schemaFormKind` and draws the control for
 // that kind; it is the only place a kind is turned into a component. A `json` node, a key the
 // object's `properties` do not name (whose schema is `{}`), an object, list or map whose value is

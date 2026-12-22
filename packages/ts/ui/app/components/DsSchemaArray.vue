@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsSchemaArray` — a list of `DsSchemaForm`: one row per item, each a `DsSchemaNode`, with "Move
 // up", "Move down" and "Remove", and "Add" under the rows. "Add" appends `schemaFormEmpty` of
 // `items`; a move swaps two items and nothing else, and the focus stays on the moved row's button

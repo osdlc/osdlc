@@ -10,6 +10,8 @@
  *
  * Layer utils are auto-imported into every consumer, so every export carries
  * a `dsGrid` / `DsGrid` prefix.
+ *
+ * @experimental
  */
 import { applyDelimitedChanges, setDelimitedField, type DelimitedRead } from '@osdlc/gfm-table'
 import { dsGridColumnIndex, dsGridRowIndex } from './dataGridSources'

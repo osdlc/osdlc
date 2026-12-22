@@ -5,6 +5,8 @@
  *
  * Layer utils are auto-imported into every consumer, so every export carries
  * a `dsGrid` / `DsGrid` prefix.
+ *
+ * @experimental
  */
 
 export type DsGridColumnType = 'text' | 'number' | 'date' | 'checkbox' | 'list' | 'link'

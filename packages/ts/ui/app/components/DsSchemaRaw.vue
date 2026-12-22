@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsSchemaRaw` — a raw JSON block of `DsSchemaForm`: one value as JSON, indented by two spaces, in
 // a mono text box. It draws what the form has no control for, as `DsSchemaNode` decides, with the
 // note that says why.

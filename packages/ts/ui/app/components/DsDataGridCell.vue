@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// @experimental
 // `DsDataGridCell` — one read-only cell of `DsDataGrid`, drawn by column type.
 // The grid owns focus, editing and layout; this only draws a value. Exported
 // on its own so a host's `#cell` slot can fall back to it for the columns it

@@ -4,6 +4,8 @@
  * A draft keeps what the person typed: number text stays text until the save
  * parses it. A `yaml` value travels as its YAML source both ways, because
  * this package has no YAML parser and the host already has one.
+ *
+ * @experimental
  */
 import { PROPERTY_NUMBER_RE, type DsPropertyKind } from './propertyKind'
 
