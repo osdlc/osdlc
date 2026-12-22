@@ -111,13 +111,14 @@ export function isSteps<T>(call: GhCall<T>): call is GhSteps<T> {
  * The repository and host a verb talks to. Both are optional. With no `repo`,
  * gh uses the repository of the clone at the client's working directory.
  *
- * With `repo` and no `hostname`, a call goes to gh's default host (`GH_HOST`,
- * else github.com). With neither, it goes to the clone's host, except `api`,
- * `graphql`, `prActivity`, `prReviewThreads`, `createReview` and
- * `issueCommentEdit`: for those gh fills in the clone's owner and name but
- * still sends the call to its default host. `repoList` and `searchPrs` read no
- * clone and go to the default host too. In a clone of a GitHub Enterprise
- * repository, name the host for all of these.
+ * With `repo` and no `hostname`, a call goes to gh's default host: `GH_HOST`,
+ * else the host gh is signed in to when there is just one, else github.com.
+ * With neither, it goes to the clone's host, except `api`, `graphql`,
+ * `prActivity`, `prReviewThreads`, `createReview` and `issueCommentEdit`: for
+ * those gh fills in the clone's owner and name but still sends the call to
+ * its default host. `repoList` and `searchPrs` read no clone and go to the
+ * default host too. In a clone of a GitHub Enterprise repository, name the
+ * host for all of these.
  */
 export interface GhTarget {
   /** `owner/name`. */

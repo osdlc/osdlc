@@ -495,8 +495,8 @@ function activityOf(node: unknown): ActivityRead | null {
 /** The comments of one review that the timeline left out, and the review itself when it was left out too. */
 type ReviewReplies = { review: PrActivityItem | null; comments: PrActivityItem[] }
 
-function timeOf(item: PrActivityItem | null | undefined): number {
-  return item?.at === null || item?.at === undefined ? Number.NaN : Date.parse(item.at)
+function timeOf(item: PrActivityItem): number {
+  return item.at === null ? Number.NaN : Date.parse(item.at)
 }
 
 /**
@@ -544,7 +544,7 @@ function threadReplies(
  * after the comments it has there. A review that is not goes in with its
  * comments after it, before the first top-level row (not an inline comment)
  * that is newer than the review, or at the end. A pending review has no
- * time, so its last comment's is used.
+ * time, so its newest comment's is used.
  */
 function placeReplies(
   rows: PrActivityItem[],
@@ -557,7 +557,7 @@ function placeReplies(
       index = out.findIndex((r) => r.id === reviewId) + 1
       while (out[index]?.kind === 'review-comment') index += 1
     } else {
-      const time = timeOf(review.at === null ? comments.at(-1) : review)
+      const time = review.at === null ? Math.max(...comments.map(timeOf)) : timeOf(review)
       index = out.findIndex((r) => r.kind !== 'review-comment' && timeOf(r) > time)
       if (index === -1) index = out.length
     }

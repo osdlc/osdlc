@@ -533,8 +533,9 @@ describe('reading the timeline', () => {
         expect(ids('2026-11-01T12:30:01Z')).toEqual([])
       })
 
-      test('goes by its last comment when it is pending and has no time', () => {
-        const pending = threads.map((t) => ({
+      test('goes by its newest comment when it is pending and has no time', () => {
+        const later = { ...comment, id: 'IC_2', createdAt: '2026-11-01T11:35:00Z' }
+        const pending = [...threads].reverse().map((t) => ({
           comments: {
             ...t.comments,
             nodes: t.comments.nodes.map((n) => ({
@@ -543,14 +544,15 @@ describe('reading the timeline', () => {
             })),
           },
         }))
-        const read = prActivity(7).parse(paged([page([review, commit], pending)]))
+        const read = prActivity(7).parse(paged([page([review, later, commit], pending)]))
         expect(read?.rows.map((r) => r.id)).toEqual([
           'PRR_1',
           'PRRC_1',
           'PRRC_2',
+          'IC_2',
           'PRR_2',
-          'PRRC_9',
           'PRRC_10',
+          'PRRC_9',
           'PURC_1',
         ])
       })

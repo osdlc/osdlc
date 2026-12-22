@@ -36,9 +36,10 @@ not intend are in scope.
   value as one argument. Spaces and shell metacharacters in a title or a
   body have no effect.
 - **`gh` still parses its arguments.** A positional value that starts with `-`
-  can be read as a flag. The typed calls refuse one with `RangeError`. `raw` and
-  `rawChecked` pass their argv as it is, so check untrusted input before you put
-  it there.
+  can be read as a flag. The typed calls refuse such a string with `RangeError`.
+  They do not all check that an issue or pull request number is positive. `raw`
+  and `rawChecked` pass their argv as it is, so check untrusted input before you
+  put it there.
 - **Endpoint strings are built from your input.** `api(endpoint)` puts the
   value into a REST path. Pass endpoints you built, not text from a user.
   `issueCommentEdit(commentId)` accepts only digits and throws `RangeError`

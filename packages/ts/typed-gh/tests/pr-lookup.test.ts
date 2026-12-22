@@ -366,6 +366,7 @@ describe('prFind', () => {
     const none = client({ prs: newer })
     expect(none.gh.prFind('develop')?.number).toBe(100)
     expect((await none.agh.prFind('develop'))?.number).toBe(100)
+    expect(operations(none.github)).toHaveLength(4)
   })
 
   test('a branch lookup asks for the fields it reads', () => {

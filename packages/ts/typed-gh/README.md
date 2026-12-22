@@ -228,7 +228,8 @@ client that names `repo` makes no such run.
 
 `api`, `graphql`, `prActivity`, `prReviewThreads`, `createReview` and
 `issueCommentEdit` do not ask. gh fills in the clone's owner and name, but sends
-the call to its default host (`GH_HOST`, else github.com), not the clone's.
+the call to its default host, not the clone's: `GH_HOST`, else the host gh is
+signed in to when there is just one, else github.com.
 `repoList` and `searchPrs` read no clone and go to the default host too. In a
 clone of a GitHub Enterprise repository, name the host:
 `new Gh(cwd, { hostname: 'github.acme.com' })`.
