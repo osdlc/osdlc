@@ -23,6 +23,7 @@ import { affectedOutputs, changedFiles, pick, readFamilies, readWorkspace } from
 import { checkTsPackages } from './check-ts.ts'
 import { loadConfig } from './config.ts'
 import { layerSmoke } from './layer-smoke.ts'
+import { LOCKFILE, lockfileChange } from './lockfile.ts'
 import { printSemverReport, semverCheck } from './semver.ts'
 import { checkWorkspace } from './shape-rs.ts'
 import { stage } from './stage.ts'
@@ -99,9 +100,11 @@ function affected(root: string, rest: string[]): number {
   const event = process.env['EVENT']
   const manifests = readWorkspace(root, settings)
   const files = event === 'pull_request' ? changedFiles(root, base, head) : null
+  const lockfile = files?.includes(LOCKFILE) ? lockfileChange(root, base, head) : undefined
   const packages = pick({
     event,
     files,
+    importers: lockfile && 'importers' in lockfile ? lockfile.importers : null,
     manifests,
     families: readFamilies(root, settings),
     settings,
@@ -110,6 +113,12 @@ function affected(root: string, rest: string[]): number {
   process.stdout.write(
     files === null ? 'checking every package\n' : `changed files: ${files.length}\n`,
   )
+  if (lockfile)
+    process.stdout.write(
+      'importers' in lockfile
+        ? `${LOCKFILE} changes the dependencies of: ${lockfile.importers.join(' ') || 'nothing'}\n`
+        : `checking every package, ${LOCKFILE} cannot be compared: ${lockfile.problem}\n`,
+    )
   for (const [k, v] of Object.entries(outputs)) process.stdout.write(`${k}=${v}\n`)
   const output = process.env['GITHUB_OUTPUT']
   if (output) {

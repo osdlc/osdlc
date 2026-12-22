@@ -72,7 +72,9 @@ export const CONFIG_FILE = 'package-checks.json'
 
 /**
  * Files every package reads, or that decide how they are checked, whatever
- * the repository: a change to one checks every package.
+ * the repository: a change to one checks every package. The lockfile is the
+ * exception: `affected` reads which packages its change reaches, and checks
+ * every package only when it cannot.
  */
 export const DEFAULT_SHARED = [
   '^package\\.json$',

@@ -676,7 +676,9 @@ does so by calling the shared CI workflow,
 On a pull request it checks only the libraries the pull request changed and
 the ones that depend on them. `package-checks affected` picks them. It
 lists the shared files that make it check every library, and the root
-`package-checks.json` adds this repository's own. path-guard also runs on
+`package-checks.json` adds this repository's own. A `pnpm-lock.yaml` change
+checks the libraries whose resolved dependencies it changes, and every library
+only when it reaches the root project's tools or cannot be read. path-guard also runs on
 Windows. The `packages / verify` jobs always report, so they are the checks
 to require.
 The libraries that start programs or resolve paths also run on Windows as

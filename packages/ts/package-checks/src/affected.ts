@@ -13,9 +13,11 @@
  * name. A change under the suites folder `<families dir>/<family>/`, or under
  * any implementation of a family the registry lists, counts for each
  * TypeScript implementation and reader of that family; a change under a reader
- * alone does not run the others. Every package is checked on any
- * other event, when a shared file changed (see {@link sharedPatterns}), or
- * when the diff fails.
+ * alone does not run the others. A change to pnpm-lock.yaml counts for the
+ * packages whose resolved dependencies it changes (see lockfile.ts), and for
+ * every package when it reaches the root project, whose tools check them all.
+ * Every package is checked on any other event, when a shared file changed (see
+ * {@link sharedPatterns}), or when the diff or the lockfile cannot be read.
  *
  * Outputs, written to `$GITHUB_OUTPUT` when it is set:
  *
@@ -32,6 +34,7 @@ import { dirname, join } from 'node:path'
 import { Git } from '@osdlc/typed-git'
 
 import { DEFAULT_SHARED, OSDLC, type PackageChecksConfig } from './config.ts'
+import { LOCKFILE, ROOT_IMPORTER } from './lockfile.ts'
 
 /** Each family's implementation and reader folders, by family. */
 export type Families = Map<string, { implementations: string[]; readers: string[] }>
@@ -116,26 +119,34 @@ function dependencies(manifests: Manifests): Map<string, string[]> {
 
 /**
  * The package folders to check, sorted. `files` is the changed files, or null
- * when the diff failed.
+ * when the diff failed. `importers` is the lockfile importers whose
+ * dependencies changed (see `changedImporters`); without it, a changed
+ * lockfile picks every package.
  */
 export function pick({
   event,
   files,
+  importers = null,
   manifests,
   families = new Map(),
   settings = OSDLC,
 }: {
   event: string | undefined
   files: string[] | null
+  importers?: string[] | null
   manifests: Manifests
   families?: Families
   settings?: AffectedSettings
 }): string[] {
   const shared = sharedPatterns(settings)
+  // Known importers stand in for the lockfile, unless `shared` names it too.
+  const known = importers !== null && !settings.shared.some((p) => new RegExp(p).test(LOCKFILE))
+  const lockfile = known && files?.includes(LOCKFILE) ? importers : []
   if (
     event !== 'pull_request' ||
     files === null ||
-    files.some((f) => shared.some((re) => re.test(f)))
+    files.some((f) => !(known && f === LOCKFILE) && shared.some((re) => re.test(f))) ||
+    lockfile.includes(ROOT_IMPORTER)
   ) {
     return [...manifests.keys()].sort()
   }
@@ -143,7 +154,7 @@ export function pick({
   const library = new RegExp(
     `^(${escape(settings.tsDir)}|${escape(settings.rustWorkspace)})/([^/]+)/`,
   )
-  const out = new Set<string>()
+  const out = new Set(lockfile.filter((dir) => manifests.has(dir)))
   for (const file of files) {
     for (const [family, { implementations, readers }] of families) {
       if (

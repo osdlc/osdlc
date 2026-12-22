@@ -77,7 +77,8 @@ package-checks stage --dry-run packages/ts/new-lib
   writes a table to `$GITHUB_STEP_SUMMARY` when that is set.
 - `affected` reads `EVENT`. On `pull_request` it picks from the diff;
   otherwise it picks every package. It prints `packages`, `filter`, `build`
-  and `dirs`, and appends them to `$GITHUB_OUTPUT` when that is set.
+  and `dirs`, and appends them to `$GITHUB_OUTPUT` when that is set. See
+  [what a lockfile change picks](#what-a-lockfile-change-picks).
 - `stage` runs `pnpm install` when `node_modules` is missing at the root or in the package, builds the
   package and its workspace dependencies, then publishes `0.0.1-stage` under the `stage` tag and runs
   `npm trust github` with the repository from the package's `repository.url`
@@ -86,6 +87,27 @@ package-checks stage --dry-run packages/ts/new-lib
 
 The exit code is 0 when everything passes, 1 on a problem, and 2 on a bad
 command line.
+
+## What a lockfile change picks
+
+`affected` compares `pnpm-lock.yaml` at the two revisions and picks the
+packages whose dependencies changed: the package's own entry under
+`importers`, the catalog entry behind a `catalog:` range, or any package it
+reaches, at any depth. The packages that depend on those are added as usual.
+
+It still picks every package when:
+
+- the change reaches the root project, whose tools check every package;
+- a workspace-wide part of the lockfile changed, such as its version, its
+  settings or its overrides;
+- either lockfile cannot be read or does not add up, for example one with a
+  conflict marker or an entry missing. The output says why;
+- the pull request also changes another shared file, such as the root
+  `package.json` or `pnpm-workspace.yaml`. A version bumped in the pnpm catalog
+  changes `pnpm-workspace.yaml`, so it checks every package.
+
+It reads lockfile version 9, which pnpm 9 and 10 write. To check every package
+on any lockfile change, add `"^pnpm-lock\\.yaml$"` to `shared`.
 
 ## Settings
 
@@ -120,7 +142,7 @@ optional; the defaults are osdlc's rules (`OSDLC`).
 ## From code
 
 ```ts
-import { checkTsPackages, loadConfig, pick, readWorkspace, shapeTs } from '@osdlc/package-checks'
+import { changedImporters, checkTsPackages, loadConfig, pick, readWorkspace, shapeTs } from '@osdlc/package-checks'
 
 const root = process.cwd()
 const settings = loadConfig(root)
@@ -131,6 +153,9 @@ shapeTs.readmeProblems('@acme/lib', '# @acme/lib\n')
 
 // The packages a change touches, and their dependents.
 pick({ event: 'pull_request', files: ['packages/ts/lib/a.ts'], manifests: readWorkspace(root, settings), settings })
+
+// The workspace projects whose dependencies differ between two pnpm-lock.yaml texts.
+changedImporters(baseText, headText) // ['packages/ts/lib']
 ```
 
 ## Licence

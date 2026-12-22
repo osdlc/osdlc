@@ -38,6 +38,7 @@ export {
   type IndexEntry,
 } from './crates-io.ts'
 export { appConfig, appManifest, layerSmoke } from './layer-smoke.ts'
+export { changedImporters, LOCKFILE, lockfileChange, ROOT_IMPORTER } from './lockfile.ts'
 export { section } from './markdown.ts'
 export {
   nextBreaking,

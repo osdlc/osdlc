@@ -69,7 +69,8 @@
     "@osdlc/typed-git": "workspace:^",
     "publint": "catalog:",
     "semver": "catalog:",
-    "smol-toml": "catalog:"
+    "smol-toml": "catalog:",
+    "yaml": "catalog:"
   },
   "devDependencies": {
     "@osdlc/prettier-config": "workspace:^",
