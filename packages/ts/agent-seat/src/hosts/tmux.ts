@@ -7,15 +7,22 @@
  * unique server-wide. A launch carries the caller's session id
  * (`CommandRequest.sessionId`), so the name is derived from it
  * ({@link tmuxIdSessionName}) and two sessions in one worktree get two tmux
- * sessions. `send`/`find`/`focus`/`capture`/`close` take the same id and
+ * sessions. `send`/`find`/`focus`/`capture`/`close`/`interrupt` take the same id and
  * target that name; a request without an id (or a session opened before this
  * binding existed) falls back to the name derived from `cwd`
- * ({@link tmuxSessionName}).
+ * ({@link tmuxSessionName}), except that `close` and `interrupt` with an id never do.
  */
 
 import { tmpdir } from 'node:os'
 
-import { failureText, ran, resolveRunner, shellJoin, type CommandRunner } from '@osdlc/command-seam'
+import {
+  failureText,
+  ran,
+  resolveRunner,
+  shellJoin,
+  type CommandRunner,
+  type CommandRunOptions,
+} from '@osdlc/command-seam'
 import { safeName, sessionIdSlug, shortHash, sleepSync } from '../util.ts'
 import { nonEmptyString } from '../json.ts'
 
@@ -436,8 +443,12 @@ export function makeTmuxHost(opts: {
   /** Whether a session with exactly this name exists: what {@link liveSession} asks for each candidate name. */
   type SessionProbe = (name: string, cwd: string) => boolean
 
+  /** Whether a tmux call succeeded, for the parts that never throw: false when the runner throws too. */
+  const did = (argv: string[], opts: CommandRunOptions): boolean =>
+    quietRun(runner(), argv, opts) !== null
+
   const hasSession: SessionProbe = (name, cwd) =>
-    ran(runner().run(tmuxHasSessionArgv(name), { cwd, timeoutMs: 10_000 }))
+    did(tmuxHasSessionArgv(name), { cwd, timeoutMs: 10_000 })
 
   /**
    * The live session a waited run opened for `sessionId` ({@link tmuxRunSessionName}): the one
@@ -459,8 +470,8 @@ export function makeTmuxHost(opts: {
    * The live tmux session for a request: the one bound to its session id (named from the id,
    * or from a waited run and the id), else (a session opened before names were bound to ids)
    * the cwd's; null when none exists. A request without an id only ever has the cwd's name.
-   * `cwdFallback: false` (`close`) never falls back for a request with an id: the cwd's name
-   * could belong to a different session in that directory, and killing it is not undoable.
+   * `cwdFallback: false` (`close`, `interrupt`) never falls back for a request with an id: the cwd's name
+   * could belong to a different session in that directory, and stopping it is not undoable.
    */
   const liveName = (target: FindQuery, cwdFallback = true): string | null =>
     liveSession(target, cwdFallback)?.name ?? null
@@ -573,23 +584,16 @@ export function makeTmuxHost(opts: {
       // against a live server) or a read-back-before-retry check.
       const name = liveName(req)
       if (name === null) return { accepted: false, ack: false }
-      const load = runner().run(tmuxLoadBufferArgv(name), {
-        cwd: req.cwd,
-        timeoutMs: 15_000,
-        input: req.text,
-      })
-      if (!ran(load)) return { accepted: false, ack: false }
-      const paste = runner().run(tmuxPasteBufferArgv(name), { cwd: req.cwd, timeoutMs: 15_000 })
-      if (!ran(paste)) {
-        // `paste-buffer -d` only deletes on success; do not leave the text loaded in the server.
-        runner().run(['delete-buffer', '-b', tmuxBufferName(name)], {
-          cwd: req.cwd,
-          timeoutMs: 15_000,
-        })
+      const run = { cwd: req.cwd, timeoutMs: 15_000 }
+      if (!did(tmuxLoadBufferArgv(name), { ...run, input: req.text })) {
         return { accepted: false, ack: false }
       }
-      const enter = runner().run(tmuxSendEnterArgv(name), { cwd: req.cwd, timeoutMs: 15_000 })
-      return { accepted: ran(enter), ack: false }
+      if (!did(tmuxPasteBufferArgv(name), run)) {
+        // `paste-buffer -d` only deletes on success; do not leave the text loaded in the server.
+        did(['delete-buffer', '-b', tmuxBufferName(name)], run)
+        return { accepted: false, ack: false }
+      }
+      return { accepted: did(tmuxSendEnterArgv(name), run), ack: false }
     },
     find(query: FindQuery): FoundSession[] {
       // The call that says a session exists also prints its pane's process, terminal and
@@ -668,13 +672,13 @@ export function makeTmuxHost(opts: {
     close(query: FindQuery): boolean {
       const name = liveName(query, false)
       if (name === null) return false
-      return ran(runner().run(tmuxKillSessionArgv(name), { cwd: query.cwd, timeoutMs: 10_000 }))
+      return did(tmuxKillSessionArgv(name), { cwd: query.cwd, timeoutMs: 10_000 })
     },
     interrupt(query: FindQuery): boolean {
       // Like `close`: a request with an id never falls back to the cwd's session.
       const name = liveName(query, false)
       if (name === null) return false
-      return ran(runner().run(tmuxInterruptArgv(name), { cwd: query.cwd, timeoutMs: 10_000 }))
+      return did(tmuxInterruptArgv(name), { cwd: query.cwd, timeoutMs: 10_000 })
     },
   }
 }
