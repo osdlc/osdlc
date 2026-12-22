@@ -67,6 +67,10 @@ Every component reads `--ds-*` variables and never a raw colour. The vocabulary 
 
 The built-in themes are `default`, `graphite`, `contrast`, `flat` and `mono`.
 
+### Reading styles
+
+`app/assets/css/reading.css` styles rendered markdown under a `.md-reading` element. It is plain CSS and needs only the `--ds-*` tokens. Import it with `@import '@osdlc/ui/app/assets/css/reading.css';`.
+
 ### Phone rules
 
 Every app that extends the layer gets these from `app/assets/css/main.css` and `app/app.config.ts`:
