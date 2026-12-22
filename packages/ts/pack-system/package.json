@@ -54,6 +54,7 @@
     "CONTRIBUTING.md"
   ],
   "scripts": {
+    "stamp-version": "node scripts/stamp-version.mjs",
     "generate": "pack-schema build src",
     "build": "tsc -p tsconfig.build.json && node scripts/copy-assets.mjs",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
