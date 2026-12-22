@@ -128,6 +128,33 @@ describe('<system-model-graph>', () => {
     expect(shown).not.toBe('0 nodes')
   })
 
+  it('ignores an older load that fails after a newer graph rendered', async () => {
+    const served = await files()
+    const gate: { open: () => void } = { open: () => {} }
+    const slow = new Promise<void>((r) => (gate.open = r))
+    vi.stubGlobal('fetch', async (url: string) => {
+      const name = url.replace('http://host/data/', '')
+      if (name === SHARD_PATHS.view('slow')) {
+        await slow
+        return new Response('', { status: 500 })
+      }
+      const body = served[name]
+      return body === undefined
+        ? new Response('', { status: 404 })
+        : new Response(JSON.stringify(body))
+    })
+    const el = document.createElement('system-model-graph')
+    el.setAttribute('data', 'http://host/data')
+    el.setAttribute('graph', 'slow')
+    document.body.append(el)
+    el.setAttribute('graph', 'structure')
+    await vi.waitFor(() => expect(el.querySelector('.stub-canvas')).not.toBeNull())
+    gate.open()
+    await flushPromises()
+    expect(el.querySelector('.stub-canvas')).not.toBeNull()
+    expect(el.textContent).not.toContain('Graph unavailable')
+  })
+
   it('shows the error when the fetch fails', async () => {
     vi.stubGlobal('fetch', async () => new Response('', { status: 500 }))
     const el = await mountElement({ data: 'http://host/data', node: 'pkg:npm/app' })

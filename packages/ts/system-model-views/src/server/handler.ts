@@ -41,17 +41,32 @@ export function createModelHandler(q: SystemModelQuery, opts: HandlerOptions = {
   const levels = new Map((opts.levels ?? []).map((l) => [shardKey(l.id), l]))
   let ids: Promise<Map<string, string>> | undefined
   const idOf = async (key: string) => {
-    ids ??= q.nodes().then((ns) => new Map(ns.map((n) => [shardKey(n.id), n.id])))
+    ids ??= q.nodes().then(
+      (ns) => new Map(ns.map((n) => [shardKey(n.id), n.id])),
+      (e) => {
+        ids = undefined
+        throw e
+      },
+    )
     return (await ids).get(key)
   }
   const cache = new Map<string, Promise<unknown>>()
   const compute = async (rel: string): Promise<unknown> => {
     if (rel.split('/').length > 2) return undefined
     const [head, file] = rel.split('/', 2) as [string, string | undefined]
-    const key = file?.replace(/\.json$/, '')
+    const key = file?.endsWith('.json') ? file.slice(0, -'.json'.length) : undefined
     if (rel === SHARD_PATHS.meta) return q.meta()
     if (rel === SHARD_PATHS.links) return opts.links ?? {}
-    if (head === 'kind' && key) return q.nodes({ kind: decodeURIComponent(key) })
+    if (head === 'kind' && key) {
+      let kind: string
+      try {
+        kind = decodeURIComponent(key)
+      } catch {
+        return undefined
+      }
+      // Only the spelling SHARD_PATHS writes, so one route has one cache entry.
+      return rel === SHARD_PATHS.kind(kind) ? q.nodes({ kind }) : undefined
+    }
     if (head === 'view' && key === 'cross-repo') return crossRepoView(q)
     if (head === 'level' && key) {
       const l = levels.get(key)

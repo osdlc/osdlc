@@ -102,4 +102,30 @@ describe('createModelHandler', () => {
     expect(del).not.toHaveBeenCalledWith('meta.json')
     del.mockRestore()
   })
+
+  it('answers only the canonical spelling of a path', async () => {
+    expect(await h('kind/package.json')).toBeDefined()
+    expect(await h('kind/%70ackage.json')).toBeUndefined()
+    expect(await h('kind/%.json')).toBeUndefined()
+    expect(await h('kind/package')).toBeUndefined()
+    expect(await h('node/pkg-npm-b')).toBeUndefined()
+  })
+
+  it('retries node paths after the id lookup fails once', async () => {
+    const q = createInstanceQuery(inst)
+    let fail = true
+    const flaky = createModelHandler({
+      ...q,
+      nodes: async (f) => {
+        if (fail) {
+          fail = false
+          throw new Error('down')
+        }
+        return q.nodes(f)
+      },
+    })
+    const path = SHARD_PATHS.node('pkg:npm/b')
+    await expect(flaky(path)).rejects.toThrow('down')
+    expect(await flaky(path)).toMatchObject({ node: { id: 'pkg:npm/b' } })
+  })
 })
