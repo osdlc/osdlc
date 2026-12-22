@@ -32,6 +32,7 @@ export interface ServeHttpOptions {
 }
 
 const STOP_GRACE_MS = 1000
+const ORIGIN = 'http://127.0.0.1'
 
 function toRequest(req: IncomingMessage, signal: AbortSignal): Request {
   const headers = new Headers()
@@ -40,7 +41,16 @@ function toRequest(req: IncomingMessage, signal: AbortSignal): Request {
     for (const v of Array.isArray(value) ? value : [value]) headers.append(name, v)
   }
   // The URL's host is fixed: the Host header is the caller's to set, and is checked on its own.
-  const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+  // Only the path and query of the request target count. A target such as
+  // `//name/path` or `http://name/path` would set the host if it were resolved as a URL.
+  const target = req.url ?? '/'
+  const { pathname, search } = new URL(
+    target.startsWith('/') ? `${ORIGIN}${target}` : target,
+    ORIGIN,
+  )
+  const url = new URL(ORIGIN)
+  url.pathname = pathname
+  url.search = search
   const method = req.method ?? 'GET'
   const hasBody = method !== 'GET' && method !== 'HEAD'
   return new Request(url, {
@@ -58,10 +68,13 @@ async function writeResponse(
   res: ServerResponse,
   response: Response,
 ): Promise<void> {
-  const headers: Record<string, string> = {}
+  const headers: Record<string, string | string[]> = {}
   response.headers.forEach((value, name) => {
     headers[name] = value
   })
+  // `forEach` gives each Set-Cookie on its own, so the loop kept only the last.
+  const cookies = response.headers.getSetCookie()
+  if (cookies.length > 0) headers['set-cookie'] = cookies
   // A body the handler refused to read is not drained: close the connection instead.
   if (!req.complete) headers['connection'] = 'close'
   res.writeHead(response.status, headers)

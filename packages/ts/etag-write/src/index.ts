@@ -27,8 +27,11 @@ export type WriteData = string | Uint8Array
 export interface AtomicWriteOptions {
   /**
    * Exact permission bits of the written file, applied whatever the umask.
-   * Without it, an overwrite keeps the old file's permission bits and a new
-   * file gets `0o666` less the umask.
+   * The system has the last word on setuid, setgid and sticky. Where it refuses
+   * one, the write fails. Linux instead drops setgid, without an error, when the
+   * caller is neither root nor in the file's group, as can happen in a directory
+   * that passes its own group on. Without `mode`, an overwrite keeps the old
+   * file's permission bits and a new file gets `0o666` less the umask.
    */
   mode?: number | undefined
 }
@@ -124,39 +127,48 @@ async function keptModeAsync(path: string, mode: number | undefined): Promise<nu
   }
 }
 
-/** Fsyncs the directory so the rename survives a crash. Skipped where the platform refuses it. */
+/** The mode the temp file is created with. Setuid, setgid and sticky wait until the content is in. */
+const createMode = (mode: number | undefined): number => (mode ?? 0o666) & 0o777
+
+/**
+ * Fsyncs the directory so the rename survives a crash. Skipped where the
+ * platform refuses it. Never throws: the write has already landed.
+ */
 function syncDir(dir: string): void {
-  let fd: number | undefined
   try {
-    fd = openSync(dir, 'r')
-    fsyncSync(fd)
+    const fd = openSync(dir, 'r')
+    try {
+      fsyncSync(fd)
+    } finally {
+      closeSync(fd)
+    }
   } catch {
     /* best-effort */
-  } finally {
-    if (fd !== undefined) closeSync(fd)
   }
 }
 
 async function syncDirAsync(dir: string): Promise<void> {
-  const fh = await open(dir, 'r').catch(() => null)
-  if (fh === null) return
   try {
-    await fh.sync()
+    const fh = await open(dir, 'r')
+    try {
+      await fh.sync()
+    } finally {
+      await fh.close()
+    }
   } catch {
     /* best-effort */
-  } finally {
-    await fh.close()
   }
 }
 
 /**
  * Replace `path` with `data` so a reader or a crash sees the old file or the
  * new one, never part of either. Creates parent directories. The temp file is
- * created with the final mode (less the umask), so its content is never more
- * widely readable than the target's; it is fsynced before the rename and
- * removed on any failure after it was created. If that removal fails too, the
- * file stays and the first error is thrown. An overwrite keeps the old file's
- * permission bits unless `opts.mode` is set.
+ * created with the final mode (less the umask, setuid, setgid and sticky), so
+ * its content is never more widely readable than the target's; it is fsynced
+ * before the rename and removed on any failure after it was created. The error
+ * thrown is the one that failed the write, even when closing or removing the
+ * temp file then fails too; a temp file that cannot be removed stays. An
+ * overwrite keeps the old file's permission bits unless `opts.mode` is set.
  */
 export function atomicWrite(path: string, data: WriteData, opts: AtomicWriteOptions = {}): void {
   const dir = dirname(path)
@@ -165,23 +177,25 @@ export function atomicWrite(path: string, data: WriteData, opts: AtomicWriteOpti
   const mode = keptMode(path, opts.mode)
   const tmp = tempPath(path)
   // Outside the cleanup: if the open fails, the name is not ours to remove.
-  const fd = openSync(tmp, 'wx', mode ?? 0o666)
+  const fd = openSync(tmp, 'wx', createMode(mode))
+  let fdOpen = true
   try {
-    try {
-      for (let off = 0; off < bytes.length;) off += writeSync(fd, bytes, off)
-      // After the write: writing to a file clears its setuid and setgid bits.
-      if (mode !== undefined) fchmodSync(fd, mode)
-      fsyncSync(fd)
-    } finally {
-      closeSync(fd)
-    }
+    for (let off = 0; off < bytes.length;) off += writeSync(fd, bytes, off)
+    // After the write: writing to a file clears its setuid and setgid bits.
+    if (mode !== undefined) fchmodSync(fd, mode)
+    fsyncSync(fd)
+    // Not closed again if this fails: the descriptor may be another file's by then.
+    fdOpen = false
+    closeSync(fd)
     renameSync(tmp, path)
   } catch (err) {
+    // Best-effort: the caller needs the error that failed the write.
+    try {
+      if (fdOpen) closeSync(fd)
+    } catch {}
     try {
       rmSync(tmp, { force: true })
-    } catch {
-      /* best-effort: the caller needs the error that failed the write */
-    }
+    } catch {}
     throw err
   }
   syncDir(dir)
@@ -198,19 +212,18 @@ export async function atomicWriteAsync(
   const mode = await keptModeAsync(path, opts.mode)
   const tmp = tempPath(path)
   // Outside the cleanup: if the open fails, the name is not ours to remove.
-  const fh = await open(tmp, 'wx', mode ?? 0o666)
+  const fh = await open(tmp, 'wx', createMode(mode))
   try {
-    try {
-      await fh.writeFile(toBytes(data))
-      // After the write: writing to a file clears its setuid and setgid bits.
-      if (mode !== undefined) await fh.chmod(mode)
-      await fh.sync()
-    } finally {
-      await fh.close()
-    }
+    await fh.writeFile(toBytes(data))
+    // After the write: writing to a file clears its setuid and setgid bits.
+    if (mode !== undefined) await fh.chmod(mode)
+    await fh.sync()
+    await fh.close()
     await rename(tmp, path)
   } catch (err) {
-    // Best-effort: the caller needs the error that failed the write.
+    // Best-effort: the caller needs the error that failed the write. Closing a
+    // closed handle does nothing.
+    await fh.close().catch(() => {})
     await rm(tmp, { force: true }).catch(() => {})
     throw err
   }

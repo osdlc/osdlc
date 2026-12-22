@@ -291,6 +291,21 @@ describe('managedProcessRunner', () => {
     expect(await h.exited).toMatchObject({ signal: 'SIGKILL', reason: 'abort' })
   }, 10_000)
 
+  // POSIX only: Windows has no `SIGIOT`.
+  test.skipIf(process.platform === 'win32')(
+    'a kill() by a signal alias is abort: SIGIOT is reported as SIGABRT',
+    async () => {
+      const h = managedProcessRunner('sleep').run(['30'], { cwd: CWD })
+      h.kill('SIGIOT')
+      expect(await h.exited).toEqual({
+        exitCode: 1,
+        signal: 'SIGABRT',
+        neverExited: true,
+        reason: 'abort',
+      })
+    },
+  )
+
   test('a numeric kill() is abort', async () => {
     const h = managedProcessRunner('sh').run(['-c', 'exec sleep 10'], { cwd: CWD })
     h.kill(15)

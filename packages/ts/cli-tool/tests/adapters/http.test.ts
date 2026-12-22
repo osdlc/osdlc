@@ -108,6 +108,17 @@ describe('checks', () => {
     }
   })
 
+  test('on port 80, a Host with no port is the server, since clients leave it out', () => {
+    const at = (port: number, host: string) =>
+      createHttpApi(fixture().app, { context: CTX, port }).checkOrigin(
+        new Request('http://127.0.0.1/schema', { headers: { host } }),
+      )
+    expect(at(80, '127.0.0.1')).toBeNull()
+    expect(at(80, 'localhost:80')).toBeNull()
+    expect(at(80, '127.0.0.1:81')?.status).toBe(403)
+    expect(at(8080, '127.0.0.1')?.status).toBe(403)
+  })
+
   test('an Origin that is not this server, or a cross-site fetch, is refused', async () => {
     const { server, auth } = await start()
     const other = await send(server, {
@@ -323,7 +334,7 @@ describe('routes', () => {
 })
 
 describe('cli-only commands', () => {
-  test('a cli-only command and a trust grant are refused with 403', async () => {
+  test('a cli-only command is not served, and a trust grant is refused with 403', async () => {
     const { f, server, auth } = await start()
     expect((await post(server, '/commands/secret', {}, auth)).status).toBe(404)
     const grant = await post(server, '/commands/trust', {}, auth)
@@ -701,5 +712,35 @@ describe('serveHttp', () => {
     const first = await serveHttp(() => new Response('a'))
     running.push(first)
     await expect(serveHttp(() => new Response('b'), { port: first.port })).rejects.toThrow()
+  })
+
+  test('the request URL keeps the server as its host, whatever the target names', async () => {
+    const seen: string[] = []
+    const server = await serveHttp((request) => {
+      seen.push(request.url)
+      return new Response('ok')
+    })
+    running.push(server)
+    const targets = ['/a?b=1', '//evil.test/a?b=1', 'http://evil.test:81/a?b=1', '//']
+    for (const path of targets) expect((await send(server, { path })).status).toBe(200)
+    expect(seen).toEqual([
+      'http://127.0.0.1/a?b=1',
+      'http://127.0.0.1//evil.test/a?b=1',
+      'http://127.0.0.1/a?b=1',
+      'http://127.0.0.1//',
+    ])
+  })
+
+  test('every Set-Cookie of a response is sent', async () => {
+    const server = await serveHttp(() => {
+      const headers = new Headers({ 'x-one': '1' })
+      headers.append('set-cookie', 'a=1; Path=/')
+      headers.append('set-cookie', 'b=2, c')
+      return new Response('ok', { headers })
+    })
+    running.push(server)
+    const res = await send(server, { path: '/' })
+    expect(res.headers['set-cookie']).toEqual(['a=1; Path=/', 'b=2, c'])
+    expect(res.headers['x-one']).toBe('1')
   })
 })

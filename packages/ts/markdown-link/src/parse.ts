@@ -1,7 +1,7 @@
 /**
- * One wikilink body, and one markdown link URL. A port of the `wikilink`
- * crate's `parse_inner`, `target_range`, `is_vault_link_url` and
- * `md_link_target`.
+ * One wikilink body, and one markdown link URL. A port of the
+ * `markdown-link` crate's `parse_inner`, `target_range`, `is_vault_link_url`
+ * and `md_link_target`.
  */
 
 /** A parsed `[[target#heading|alias]]`. */
@@ -217,6 +217,9 @@ export const ATTACHMENT_EXTENSIONS: readonly string[] = [
  *
  * The `.md` test is case-sensitive (`x.MD` is not a link) and needs at least
  * one character before the extension (`.md` is not either).
+ *
+ * A scheme is not checked: `https://example.com/a.md` passes too. The body
+ * scan drops a URL with a scheme or a leading `//` itself.
  */
 export function isVaultLinkUrl(url: string): boolean {
   if (url.length > 3 && url.endsWith('.md')) return true
@@ -255,10 +258,11 @@ const utf8Decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
  * Percent-decode a string over its UTF-8 bytes, as the Rust crate's
  * `percent_decode` does. Each valid `%XX` decodes on its own, so a stray `%`
  * (`100%`) stays as written. Bytes that do not decode to UTF-8 leave the whole
- * string as written, rather than becoming U+FFFD.
+ * string as written, rather than becoming U+FFFD. So does a lone surrogate in
+ * `s`, which has no UTF-8 bytes.
  */
 export function percentDecode(s: string): string {
-  if (!s.includes('%')) return s
+  if (!s.includes('%') || /\p{Surrogate}/u.test(s)) return s
   const bytes = new TextEncoder().encode(s)
   const out: number[] = []
   let i = 0

@@ -150,8 +150,7 @@ describe('callAgent', () => {
   })
 
   test('temp files are materialized, substituted, and read back', async () => {
-    // The claude adapter does not use temp files, so build a planned call
-    // through a custom adapter that echoes a temp file path.
+    // A hand-built plan, so the test needs no agent CLI.
     const tmpAdapter = {
       ...catAdapter,
       name: 'tmp',
@@ -416,6 +415,33 @@ describe('child stdin', () => {
       readdirSync(tmpdir())
         .filter((n) => n.startsWith('agent-call-'))
         .filter((n) => existsSync(join(tmpdir(), n, marker)))
+
+    test('a temp directory path with `$` in it reaches the CLI unchanged', async () => {
+      // `$$`, `$&` and `$'` are patterns in a replacement string.
+      const root = mkdtempSync(join(tmpdir(), 'dollar-'))
+      const odd = join(root, "a$$b$&c$'d")
+      mkdirSync(odd)
+      const saved = process.env['TMPDIR']
+      process.env['TMPDIR'] = odd
+      try {
+        const reader = {
+          ...echoAdapter,
+          plan: (spec: Parameters<typeof echoAdapter.plan>[0]) => ({
+            ...echoAdapter.plan(spec),
+            argv: ['/bin/sh', '-c', 'cat "$1" "$IN"', 'sh', `${TMP_TOKEN}/in.txt`],
+            env: { IN: `${TMP_TOKEN}/in.txt` },
+            tempFiles: [{ name: 'in.txt', content: 'found;' }],
+          }),
+        }
+        const result = await callAgent(reader, { prompt: 'x' })
+        expect(result.text).toBe('found;found;')
+        expect(readdirSync(odd)).toEqual([])
+      } finally {
+        if (saved === undefined) delete process.env['TMPDIR']
+        else process.env['TMPDIR'] = saved
+        rmSync(root, { recursive: true, force: true })
+      }
+    })
 
     test('a failed write removes the temp directory', async () => {
       const marker = `leak-check-${process.pid}.txt`

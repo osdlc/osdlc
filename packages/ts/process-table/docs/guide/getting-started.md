@@ -19,7 +19,7 @@ import { readProcessTable } from '@osdlc/process-table'
 
 const table = readProcessTable()
 if (table !== null) {
-  // Step 1: every process, already read.
+  // Step 1: every process, already read. The `ps` that read it is one of your children too.
   const children = [...table.rows.values()].filter((row) => row.ppid === process.pid)
 
   // Step 2: more about the few you picked.
@@ -71,6 +71,10 @@ macOS the arguments are kept apart too, but only a system call reaches them,
 and Node.js has no stable way to make it; `ps -o comm=` gives the first one.
 So on macOS a program path is always exact, and the rest stays words.
 
+A process can write a title over its arguments, as Node's `process.title`
+does. Then `first` is the title, and on Linux `argv` can hold empty strings
+after it.
+
 ## Details
 
 `table.details(pids)` returns a `ProcessDetails` per process:
@@ -80,8 +84,11 @@ So on macOS a program path is always exact, and the rest stays words.
   the same terminal window or pane.
 - **`startedMs`**: when the process started, in milliseconds since the epoch.
   A pid is reused after its process exits; a pid and a start time together
-  name one process. It is to the second on macOS.
-- **`env`**: the environment, or null when it could not be read.
+  name one process. It is to the second on macOS, and can be up to a second
+  early on Linux, which counts it from a boot time in whole seconds. That
+  boot time moves when the system clock is set.
+- **`env`**: the environment the process was started with, or null when it
+  could not be read. A variable it set later is not there.
 
 `details` and `argv` check that the process is still the program the table
 showed. A process that replaced itself with another program in between (a
@@ -97,6 +104,8 @@ the table did not have.
 | A program that ships with macOS              | `env` null, even when you ran it   |
 | A value on macOS holding text like ` NAME=`  | The value is cut at that text      |
 | A process that exited after the table read   | Left out of each later map         |
+| A folder that was deleted, on Linux          | The old path, then ` (deleted)`    |
+| A process with no variables, on macOS        | `env` null                         |
 | Windows                                      | `readProcessTable` returns null    |
 
 Running as root reads another user's environment and folder.

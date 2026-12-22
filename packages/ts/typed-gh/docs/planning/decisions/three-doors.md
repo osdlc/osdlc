@@ -18,7 +18,8 @@ supersedes: three-modes.md
   GitHub says there is no such thing. The verb declares this with `absent`,
   matched on stderr and stdout, as the classifier reads them, and only for the
   thing the verb reads: `Could not resolve to a PullRequest` or `no pull requests
-  found for branch` (`prView`), `Could not resolve to an Issue` (`issueView`),
+  found for branch` (`prView`), `Could not resolve to an issue or pull request`
+  or `to an Issue` (`issueView`),
   `Could not resolve to a Repository` (`repoView`). A mistyped `--repo` makes
   `prView` fail with `not-found`; a bare `HTTP 404` is a failure too. `prFind`, `openPrFor` and `prViewSettled` inherit it.
 - `gh.try.*` is a facade over the whole client returning

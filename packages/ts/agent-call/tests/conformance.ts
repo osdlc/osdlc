@@ -196,7 +196,10 @@ function scratch(input: Record<string, unknown>): string {
     (input['symlinks'] ?? {}) as Record<string, string>,
   )) {
     mkdirSync(dirname(join(dir, path)), { recursive: true })
-    symlinkSync(target.replaceAll('<dir>', dir), join(dir, path))
+    symlinkSync(
+      target.replaceAll('<dir>', () => dir),
+      join(dir, path),
+    )
   }
   return dir
 }
@@ -416,7 +419,7 @@ const SECTIONS: Record<string, (input: Record<string, unknown>) => Promise<Outco
         input['parent'] as Record<string, string>,
         spec(input),
         input['plannedEnv'] as Record<string, string>,
-        (v) => (tmp === undefined ? v : v.replaceAll(TMP_TOKEN, tmp)),
+        (v) => (tmp === undefined ? v : v.replaceAll(TMP_TOKEN, () => tmp)),
         input['windows'] as boolean,
       )
     }),

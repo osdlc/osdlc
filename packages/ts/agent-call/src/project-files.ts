@@ -29,7 +29,7 @@ interface LockRecord {
   createdDir?: string | null
 }
 
-/** Same rule as `@osdlc/file-lock`'s `pidAlive`, kept local to hold the one-dependency rule. */
+/** Same rule as `@osdlc/file-lock`'s `pidAlive`, copied so the package needs no dependency on it. */
 function pidAlive(pid: number): boolean {
   if (!Number.isInteger(pid) || pid <= 0) return false
   try {

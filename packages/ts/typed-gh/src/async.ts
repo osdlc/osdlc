@@ -251,10 +251,11 @@ export class AsyncGh {
   ): Promise<PullRequest | null> {
     const attempts = Math.max(1, opts.attempts ?? 3)
     const sleep = opts.sleep ?? sleepAsync
+    const fields = opts.fields ?? v.PR_VIEW_FIELDS
     let last: PullRequest | null = null
     for (let i = 0; i < attempts; i += 1) {
       last = await this.prView(number, opts)
-      if (last === null || !v.needsMergeStateRetry(last)) return last
+      if (last === null || !v.needsMergeStateRetry(last, fields)) return last
       if (i < attempts - 1) await sleep(MERGE_STATE_RETRY_DELAY_MS)
     }
     return last
@@ -467,7 +468,7 @@ export class AsyncGh {
     return this.exec(v.editLabel(name, opts, this.target))
   }
 
-  /** Swap an issue's label in a single `gh issue edit` call. */
+  /** Swap an issue's label in a single `gh issue edit` call. See the `setIssueLabel` verb. */
   async setIssueLabel(
     number: number,
     currentLabel: string | null,
@@ -483,15 +484,17 @@ async function prForBranchOn(
   branch: string,
   call: { fields: readonly string[] } & AsyncCallOptions,
 ): Promise<PullRequest | null> {
-  const rows = await gh.prList({
+  const ask = {
     head: branch,
-    state: 'all',
-    limit: 20,
     fields: v.branchPrFields(call.fields),
     timeoutMs: call.timeoutMs,
     signal: call.signal,
-  })
-  return v.branchPr(rows)
+  }
+  const newest = await gh.prList({ ...ask, state: 'all', limit: 20 })
+  const pr = v.branchPr(newest)
+  if (pr?.state === 'OPEN' || !newest.truncated) return pr
+  // An open one may be older than the newest 20.
+  return (await gh.prList({ ...ask, state: 'open', limit: 1 })).rows[0] ?? pr
 }
 
 function sleepAsync(ms: number): Promise<void> {
