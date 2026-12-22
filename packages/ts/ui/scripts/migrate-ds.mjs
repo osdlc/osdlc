@@ -42,6 +42,8 @@ export const NAMES = [
   'DAppearanceStore',
   'DBadge',
   'DButton',
+  'DCaptureBar',
+  'DCaptureHint',
   'DCard',
   'DChipChoice',
   'DChipOption',
