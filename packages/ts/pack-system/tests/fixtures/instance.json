@@ -605,7 +605,7 @@
       "props": {
         "ecosystem": "node",
         "manifestKind": "package",
-        "description": "The fitness corpus as an Obsidian vault: muscles, groups, exercises, movement families, variant axes, foods and the evidence behind every claim. Authored data, not code \u2014 `acme-fitness` compiles it into its SQLite query index at build time.",
+        "description": "A data vault: authored records and the evidence behind them.",
         "private": true,
         "hasBin": false,
         "nuxtLayer": false,
@@ -783,7 +783,7 @@
       "props": {
         "ecosystem": "node",
         "manifestKind": "package",
-        "description": "Monorepo workspace root. The `@sdlc/cli` package lives at solutions/ontological/ (see [[D-0001]]).",
+        "description": "Monorepo workspace root. The CLI package lives at packages/cli/.",
         "private": true,
         "hasBin": false,
         "nuxtLayer": false,
@@ -1413,7 +1413,7 @@
       "props": {
         "ecosystem": "node",
         "manifestKind": "package",
-        "description": "Miscellaneous utility functions for Augmented Books",
+        "description": "Miscellaneous utility functions for the app",
         "private": false,
         "hasBin": false,
         "nuxtLayer": false,
@@ -1842,7 +1842,7 @@
       "props": {
         "ecosystem": "rust",
         "manifestKind": "crate",
-        "description": "This repo's wrapper over tiered-dirs: fixes the vendor (com.sizerllc) and the FLEET_* override variables, and keeps the Fleet API every in-repo caller uses.",
+        "description": "This repo's wrapper over tiered-dirs: fixes the vendor (com.example) and the FLEET_* override variables, and keeps the Fleet API every in-repo caller uses.",
         "private": true,
         "hasBin": false,
         "nuxtLayer": false,
