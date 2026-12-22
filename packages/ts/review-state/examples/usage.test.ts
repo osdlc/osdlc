@@ -6,12 +6,18 @@ import { describe, expect, test } from 'vitest'
 
 import {
   ANSWER_ACTIONS,
+  PostError,
   SEVERITIES,
+  checkReviewPayload,
+  comment,
   diffFiles,
   main,
   parseItemIds,
   parseJsonArrays,
   parseReviewState,
+  postReview,
+  reply,
+  resolveThread,
   usageFor,
   validateAnswers,
   validateFindings,
@@ -21,10 +27,12 @@ import {
   type Finding,
   type FindingSeverity,
   type FindingStatus,
+  type Posted,
   type RebuildInput,
   type RebuiltFinding,
   type RestReview,
   type RestReviewComment,
+  type ReviewPayload,
   type ReviewState,
   type SelfPostSink,
   type TypedAnswer,
@@ -99,7 +107,44 @@ describe('rebuilding the state from the pull request', () => {
   })
 
   test('parseJsonArrays flattens paginated gh output', () => {
-    expect(parseJsonArrays('[1,2][3]')).toEqual([1, 2, 3])
+    expect(parseJsonArrays('[{"id":1}][{"id":2}]')).toEqual([{ id: 1 }, { id: 2 }])
+  })
+})
+
+describe('posting to a pull request', () => {
+  const posts: string[] = []
+  // A stand-in for the typed-gh `Gh` that answers the calls a post makes.
+  const gh = {
+    prView: () => ({ headRefOid: 'abc123' }),
+    createReview: () => 'https://github.com/o/r/pull/7#pullrequestreview-9',
+    prComment: () => 'https://github.com/o/r/pull/7#issuecomment-4',
+    api: () => ({ ok: true, body: { submitted_at: '2026-10-01T10:00:00Z', created_at: 'c' } }),
+    rawChecked: () => ({
+      stdout: JSON.stringify({
+        data: {
+          addPullRequestReviewThreadReply: { comment: { url: 'u', createdAt: 'c' } },
+          resolveReviewThread: { thread: { isResolved: true } },
+        },
+      }),
+    }),
+  } as never
+  const sink: SelfPostSink = { stamp: (pr, at) => posts.push(`${pr} ${at}`) }
+
+  test('a review is checked, then posted against the head it was written for', () => {
+    const payload: ReviewPayload = checkReviewPayload({ commit_id: 'abc123', body: 'Review' })
+    const posted: Posted = postReview(gh, 7, payload, sink)
+    expect(posted.stampedAt).toBe('2026-10-01T10:00:00Z')
+    expect(posts).toEqual(['7 2026-10-01T10:00:00Z'])
+    const moved = (): unknown => postReview(gh, 7, { ...payload, commit_id: 'def456' })
+    expect(moved).toThrow(PostError)
+    expect(() => checkReviewPayload({ body: 1 })).toThrow(/commit_id must be a non-empty string/)
+  })
+
+  test('a comment, a thread reply and a resolve', () => {
+    expect(comment(gh, 7, 'Thanks').url).toContain('#issuecomment-4')
+    expect(reply(gh, 7, 'PRRT_x', 'Fixed').stampedAt).toBe('c')
+    expect(resolveThread(gh, 'PRRT_x')).toEqual({ resolved: true })
+    expect(() => reply(gh, 7, '-x', 'Fixed')).toThrow(PostError)
   })
 })
 
