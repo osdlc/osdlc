@@ -3,7 +3,8 @@
 # key in $KEYS until one authenticates. $MODE (review | answer | run) comes from
 # mention.sh. $HARNESS_SH is the harness's own script, which defines
 #   harness_run                run the CLI once with $KEY and $PROMPT in the
-#                              environment (also $RESULT, $MAX_TURNS, $MODEL); write
+#                              environment (also $RESULT, $MAX_TURNS, $MODEL, empty for the CLI's default; a
+#                              `--model <id>` in the comment overrides it); write
 #                              the JSON result to $RESULT; return the CLI's exit status
 #   harness_auth_failed        succeed when $RESULT shows an authentication failure
 #                              (default: .auth_failed == true in the result JSON)
@@ -46,6 +47,11 @@ refuse() {
   echo "$1"
   exit 1
 }
+
+# `--model <id>` on the comment's first line overrides $MODEL for this run.
+parse_model_flag
+if [ -n "$MODEL_ERROR" ]; then refuse "$MODEL_ERROR"; fi
+export MODEL="${MODEL:-}"
 
 # how_called <ref> <base> <head> <title>: the block that
 # tells a headless agent what it was asked and what it may do. Same words for

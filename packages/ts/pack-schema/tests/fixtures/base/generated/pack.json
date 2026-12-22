@@ -1,0 +1,301 @@
+{
+  "pack": "base",
+  "version": "0.1.0",
+  "description": "Packages, notes and how packages depend on each other.",
+  "requires": {},
+  "records": {
+    "Document": {
+      "description": "What every authored kind carries.",
+      "props": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "The headline.",
+          "required": true
+        },
+        "created": {
+          "type": "base.IsoDate",
+          "required": true
+        },
+        "tags": {
+          "list": {
+            "type": "string",
+            "minLength": 1
+          },
+          "unique": true,
+          "default": []
+        }
+      }
+    },
+    "LocStats": {
+      "description": "Lines of code under a directory.",
+      "strict": true,
+      "props": {
+        "files": {
+          "type": "integer",
+          "minimum": 0,
+          "required": true
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 0,
+          "required": true
+        },
+        "comment_ratio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    }
+  },
+  "aliases": {
+    "IsoDate": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "A calendar date, YYYY-MM-DD."
+    }
+  },
+  "enums": {
+    "Scope": [
+      {
+        "value": "prod"
+      },
+      {
+        "value": "dev"
+      },
+      {
+        "value": "peer"
+      },
+      {
+        "value": "optional",
+        "description": "Installed when present."
+      }
+    ],
+    "Origin": [
+      {
+        "value": "observed"
+      },
+      {
+        "value": "authored"
+      }
+    ]
+  },
+  "kinds": {
+    "package": {
+      "description": "A package in a repository.",
+      "strict": true,
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^pkg:[a-z][a-z0-9-]*$",
+          "required": true
+        },
+        "kind": {
+          "const": "package",
+          "required": true
+        },
+        "dir": {
+          "type": "string",
+          "required": true
+        },
+        "private": {
+          "type": "boolean",
+          "default": false
+        },
+        "origin": {
+          "enum": "base.Origin",
+          "default": "observed"
+        },
+        "loc": {
+          "type": "base.LocStats"
+        },
+        "scripts": {
+          "map": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "released": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "since": {
+          "type": "string",
+          "format": "date"
+        },
+        "homepage": {
+          "type": "string",
+          "format": "uri"
+        },
+        "parent": {
+          "ref": [
+            "base.package"
+          ],
+          "nullable": true,
+          "relation": "base.child_of",
+          "inverse": "parent_of",
+          "default": null
+        }
+      },
+      "meta": {
+        "layer": "code",
+        "aligns": [
+          {
+            "std": "spdx",
+            "element": "Package",
+            "fit": "refines"
+          }
+        ]
+      }
+    },
+    "note": {
+      "description": "A dated note about packages or other notes.",
+      "extends": [
+        "base.Document"
+      ],
+      "strict": true,
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^N-[0-9A-Z]{4}$",
+          "required": true
+        },
+        "state": {
+          "enum": [
+            "open",
+            "closed"
+          ],
+          "default": "open"
+        },
+        "about": {
+          "list": {
+            "ref": [
+              "base.package",
+              "base.note"
+            ]
+          },
+          "maxItems": 5,
+          "default": []
+        },
+        "closed_on": {
+          "type": "base.IsoDate"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "replaced_by": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mentions": {
+          "list": {
+            "ref": [
+              "*"
+            ]
+          }
+        }
+      },
+      "rules": [
+        {
+          "requiredWhen": {
+            "prop": "closed_on",
+            "where": {
+              "state": "closed"
+            }
+          }
+        },
+        {
+          "allowedWhen": {
+            "prop": "reason",
+            "where": {
+              "state": "closed"
+            }
+          }
+        },
+        {
+          "forbiddenWhen": {
+            "prop": "replaced_by",
+            "where": {
+              "state": "open"
+            }
+          }
+        },
+        {
+          "matchesWhen": {
+            "prop": "replaced_by",
+            "where": {
+              "state": "closed"
+            },
+            "spec": {
+              "ref": [
+                "base.note"
+              ]
+            }
+          }
+        },
+        {
+          "contains": {
+            "prop": "tags",
+            "pattern": "^area/",
+            "min": 0,
+            "max": 1,
+            "message": "at most one area/ tag"
+          }
+        }
+      ],
+      "version": "2",
+      "document": {
+        "links": "wikilink",
+        "body": {
+          "order": "strict",
+          "allowUnknown": false,
+          "sections": [
+            {
+              "name": "Summary"
+            },
+            {
+              "name": "Details",
+              "optional": true,
+              "aliases": [
+                "More"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  "relations": {
+    "depends_on": {
+      "description": "A package needs another to build or run.",
+      "from": [
+        "base.package"
+      ],
+      "to": [
+        "base.package"
+      ],
+      "inverse": "depended_on_by",
+      "props": {
+        "scope": {
+          "enum": "base.Scope",
+          "required": true
+        },
+        "range": {
+          "type": "string"
+        }
+      },
+      "meta": {
+        "aligns": [
+          {
+            "std": "spdx",
+            "element": "DEPENDS_ON"
+          }
+        ]
+      }
+    }
+  },
+  "augment": {}
+}
