@@ -1,0 +1,439 @@
+/**
+ * Fixed bugs, with a few guards on what the fixes must keep. The models follow the system pack: a package, a repo or a library can
+ * be the source of an edge, a dependency can be declared in two scopes, and a workspace root's
+ * package sits beside its members under the repo.
+ */
+import { describe, expect, it } from 'vitest'
+import {
+  SHARD_PATHS,
+  type Edge,
+  type Instance,
+  type LocStats,
+  type Node,
+  type OnDemandResolver,
+} from '@osdlc/system-model-contract'
+import { createInstanceQuery } from './support/query.ts'
+import {
+  codeTree,
+  createDetailsClient,
+  createModelHandler,
+  createShardQuery,
+  crossRepoView,
+  layoutTreemap,
+  levelView,
+  librariesView,
+  loadView,
+  moduleTree,
+  neighbourhoodGraph,
+  packageView,
+  packagesIndex,
+  sumLoc,
+  toolsView,
+  type ModuleCell,
+} from '../src/index.ts'
+
+const instance = (nodes: Node[], edges: Edge[] = []): Instance => ({
+  schema: 'system-model-instance/0',
+  root: '/r',
+  revision: 'r1',
+  producedAt: '2026-11-02T00:00:00Z',
+  producers: [],
+  nodes,
+  edges,
+})
+const repo = (id = 'repo:r', props: Node['props'] = {}, dir = ''): Node => ({
+  id,
+  kind: 'repo',
+  label: id.replace(/^repo:/, ''),
+  dir,
+  props,
+})
+const pkg = (name: string, dir: string, props: Node['props'] = {}, parent = 'repo:r'): Node => ({
+  id: `pkg:npm/${name}`,
+  kind: 'package',
+  label: name,
+  parent,
+  dir,
+  props: { ecosystem: 'node', ...props },
+})
+const lib = (name: string): Node => ({
+  id: `pkg:npm/${name}`,
+  kind: 'library',
+  label: name,
+  props: { ecosystem: 'node' },
+})
+const mod = (path: string, logic: number, parent: string): Node => ({
+  id: `module:${path}`,
+  kind: 'module',
+  label: path.slice(path.lastIndexOf('/') + 1),
+  parent,
+  props: { path, language: 'TypeScript', role: 'source', logic, lines: logic },
+})
+const edge = (from: string, to: string, rel: string, props: Edge['props'] = {}): Edge => ({
+  from,
+  to,
+  rel,
+  props,
+  evidence: [],
+})
+const stats = (logic: number, byRole: LocStats['byRole'] = []): LocStats => ({
+  files: 1,
+  logic,
+  boilerplate: 0,
+  comment: 0,
+  doc: 0,
+  blank: 0,
+  byLanguage: [{ language: 'TypeScript', logic }],
+  byRole,
+})
+const loc = (logic: number) => ({ loc: { own: stats(logic), total: stats(logic) } })
+const query = (nodes: Node[], edges: Edge[] = [], resolvers: OnDemandResolver[] = []) =>
+  createInstanceQuery(instance(nodes, edges), resolvers)
+
+describe('packageView', () => {
+  it('is undefined for an element that is not a package', async () => {
+    const q = query([repo(), pkg('a', 'a'), lib('zod')])
+    expect(await packageView(q, 'pkg:npm/zod')).toBeUndefined()
+    expect(await packageView(q, 'repo:r')).toBeUndefined()
+    expect((await packageView(q, 'pkg:npm/a'))?.ref.label).toBe('a')
+  })
+
+  it('counts a user as elsewhere only when its repo differs, found through its parent too', async () => {
+    const q = query(
+      [
+        repo(),
+        repo('repo:s'),
+        pkg('a', 'a'),
+        pkg('b', 'b'),
+        pkg('c', 'c', {}, 'repo:s'),
+        lib('a-id'),
+        lib('d'),
+      ],
+      [
+        edge('pkg:npm/a', 'pkg:npm/a-id', 'alias_of'),
+        edge('pkg:npm/b', 'pkg:npm/a-id', 'depends_on'),
+        edge('pkg:npm/c', 'pkg:npm/a-id', 'depends_on'),
+        // A library's own dependency: no package in any repo.
+        edge('pkg:npm/d', 'pkg:npm/a-id', 'depends_on'),
+      ],
+    )
+    const v = (await packageView(q, 'pkg:npm/a'))!
+    expect(v.usedByElsewhere.map((u) => u.source.label)).toEqual(['c'])
+  })
+
+  it('leaves out what a package imports from and calls in itself', async () => {
+    const a = 'pkg:npm/a'
+    const q = query(
+      [repo('repo:r', { codeIndex: { calls: 9 } }), pkg('a', 'a'), pkg('b', 'b')],
+      [
+        edge(a, a, 'imports', { modules: 4, sites: 4 }),
+        edge(a, 'pkg:npm/b', 'imports', { modules: 1, sites: 1 }),
+        edge('pkg:npm/b', a, 'imports', { modules: 2, sites: 2 }),
+        edge(a, a, 'calls', { calls: 7, modules: 1 }),
+        edge(a, 'pkg:npm/b', 'calls', { calls: 1, modules: 1 }),
+        edge('pkg:npm/b', a, 'calls', { calls: 1, modules: 1 }),
+      ],
+    )
+    const v = (await packageView(q, a))!
+    expect(v.imports!.map((i) => i.target.label)).toEqual(['b'])
+    expect(v.importedBy!.map((i) => i.source.label)).toEqual(['b'])
+    expect(v.calls!.map((i) => i.target.label)).toEqual(['b'])
+    expect(v.calledBy!.map((i) => i.source.label)).toEqual(['b'])
+  })
+})
+
+describe('a task the query names but does not hold', () => {
+  it('is a row with an unknown task, as in a level rollup', async () => {
+    const q = query([repo(), pkg('a', 'a')], [edge('task:gone', 'pkg:npm/a', 'targets')])
+    expect((await packageView(q, 'pkg:npm/a'))!.tasks).toEqual([
+      {
+        task: { id: 'task:gone', kind: 'unknown', label: 'task:gone' },
+        runner: 'unknown',
+        runs: '',
+        service: false,
+        executes: 'local',
+        parameters: [],
+        requires: [],
+      },
+    ])
+  })
+})
+
+describe('a dependency declared in two scopes', () => {
+  const q = query(
+    [repo(), pkg('a', 'a'), pkg('b', 'b'), pkg('c', 'c'), lib('vue'), lib('zod')],
+    [
+      edge('pkg:npm/a', 'pkg:npm/vue', 'depends_on', { scope: 'peer', range: '^3' }),
+      edge('pkg:npm/a', 'pkg:npm/vue', 'depends_on', { scope: 'dev', range: '^3' }),
+      edge('pkg:npm/a', 'pkg:npm/b', 'depends_on', { scope: 'peer', range: '*' }),
+      edge('pkg:npm/a', 'pkg:npm/b', 'depends_on', { scope: 'dev', range: '*' }),
+      edge('pkg:npm/a', 'pkg:npm/c', 'depends_on', { scope: 'prod', range: '*' }),
+    ],
+  )
+
+  it('is one user of the library and one dependency of the package', async () => {
+    const vue = (await librariesView(q)).ecosystems[0]!.rows.find((r) => r.ref.label === 'vue')!
+    expect(vue.usedBy.map((r) => r.label)).toEqual(['a'])
+    const row = (await packagesIndex(q)).areas.flatMap((a) => a.rows)[0]!
+    expect([row.ref.label, row.deps, row.libraries]).toEqual(['a', 2, 1])
+  })
+
+  it('is one neighbour in the graph, against the limit too', async () => {
+    const g = (await neighbourhoodGraph(q, 'pkg:npm/a', { out: ['depends_on'], limit: 2 }))!
+    expect(g.edges.map((e) => e.target)).toEqual([
+      'pkg:npm/vue',
+      'pkg:npm/b',
+      'more:pkg:npm/a:out:depends_on',
+    ])
+    expect(g.nodes.at(-1)).toMatchObject({ label: '+1 more', more: 1 })
+  })
+})
+
+describe('crossRepoView', () => {
+  it('counts dependencies of packages only: a library has no repo to link', async () => {
+    const q = query(
+      [
+        repo('repo:r'),
+        repo('repo:s'),
+        pkg('a', 'a', { repo: 'repo:r' }),
+        pkg('b', 'b', { repo: 'repo:s' }, 'repo:s'),
+        lib('a-id'),
+        lib('d'),
+      ],
+      [
+        edge('pkg:npm/a', 'pkg:npm/a-id', 'alias_of', { basis: 'consumed' }),
+        edge('pkg:npm/b', 'pkg:npm/a-id', 'depends_on'),
+        edge('pkg:npm/d', 'pkg:npm/a-id', 'depends_on'),
+      ],
+    )
+    const v = await crossRepoView(q)
+    expect(v.links.map((l) => [l.from.id, l.to.id, l.count])).toEqual([['repo:s', 'repo:r', 1]])
+    expect(v.dependencies.map((d) => d.from.label)).toEqual(['b'])
+  })
+})
+
+describe('crossRepoView on packages with no `repo` prop', () => {
+  const q = (props: Node['props']) =>
+    query(
+      [
+        repo('repo:r'),
+        repo('repo:s'),
+        pkg('a', 'a'),
+        pkg('b', 'b', props, 'repo:s'),
+        pkg('c', 'c'),
+        lib('a-id'),
+      ],
+      [
+        edge('pkg:npm/a', 'pkg:npm/a-id', 'alias_of'),
+        edge('pkg:npm/b', 'pkg:npm/a-id', 'depends_on', { scope: 'peer' }),
+        edge('pkg:npm/b', 'pkg:npm/a-id', 'depends_on', { scope: 'dev' }),
+        edge('pkg:npm/c', 'pkg:npm/a-id', 'depends_on'),
+      ],
+    )
+
+  it.each([
+    ['neither end has it', {}],
+    ['only the user has it', { repo: 'repo:s' }],
+  ])('finds the repos through the parents when %s, and counts two scopes once', async (_, p) => {
+    const v = await crossRepoView(q(p))
+    expect(v.links.map((l) => [l.from.id, l.to.id, l.count])).toEqual([['repo:s', 'repo:r', 1]])
+    expect(v.dependencies.map((d) => [d.from.label, d.scope])).toEqual([
+      ['b', 'peer'],
+      ['b', 'dev'],
+    ])
+  })
+})
+
+describe('neighbourhoodGraph', () => {
+  const q = query(
+    [repo(), pkg('a', 'a'), pkg('b', 'b'), lib('a-id'), lib('zod')],
+    [
+      edge('pkg:npm/a', 'pkg:npm/a-id', 'alias_of'),
+      edge('pkg:npm/a', 'pkg:npm/zod', 'depends_on'),
+      edge('pkg:npm/b', 'pkg:npm/a-id', 'depends_on'),
+    ],
+  )
+
+  it.each([
+    ['alias_of is not followed out', { out: ['depends_on'] }],
+    ['the identity is past the limit', { limit: 0 }],
+  ])('draws no edge to a node it leaves out when %s', async (_, opts) => {
+    const g = (await neighbourhoodGraph(q, 'pkg:npm/a', opts))!
+    const ids = new Set(g.nodes.map((n) => n.id))
+    expect(g.edges.filter((e) => !ids.has(e.source) || !ids.has(e.target))).toEqual([])
+  })
+
+  it("follows the identity's users only when depends_on is followed in", async () => {
+    const labels = async (opts = {}) =>
+      (await neighbourhoodGraph(q, 'pkg:npm/a', opts))!.nodes.map((n) => n.label)
+    expect(await labels()).toContain('b')
+    expect(await labels({ in: ['contains'] })).not.toContain('b')
+  })
+})
+
+describe('levelView', () => {
+  const at = (q: ReturnType<typeof query>, dir: string, r?: string) =>
+    levelView(q, { id: dir, label: dir, dir, ...(r ? { repo: r } : {}) })
+
+  it('finds the packages of a single-repo model when the level names the repo', async () => {
+    const q = query([repo(), pkg('a', 'packages/a'), pkg('b', 'other/b')])
+    expect((await at(q, 'packages', 'repo:r')).packages).toBe(1)
+  })
+
+  it('does not count a nested repo again at the workspace root', async () => {
+    const q = query([
+      repo('repo:r', loc(100)),
+      repo('repo:nested', loc(40), 'vendor/nested'),
+      repo('repo:s', loc(5)),
+    ])
+    expect((await at(q, '')).loc?.logic).toBe(105)
+  })
+
+  it('counts a task or a capability of two packages once', async () => {
+    const q = query(
+      [
+        repo(),
+        pkg('a', 'a'),
+        pkg('b', 'b'),
+        { id: 'task:lint', kind: 'task', label: 'lint', props: { runner: 'moon' } },
+        { id: 'cap:C-0001', kind: 'capability', label: 'pay', props: {} },
+      ],
+      [
+        edge('task:lint', 'pkg:npm/a', 'targets'),
+        edge('task:lint', 'pkg:npm/b', 'targets'),
+        edge('pkg:npm/a', 'cap:C-0001', 'realizes'),
+        edge('pkg:npm/b', 'cap:C-0001', 'realizes'),
+      ],
+    )
+    const v = await at(q, '')
+    expect(v.tasks).toMatchObject({ total: 1, byRunner: [{ runner: 'moon', count: 1 }] })
+    expect(v.capabilities).toBe(1)
+  })
+})
+
+describe('sumLoc', () => {
+  it('keeps the roles in the order of the file groups', () => {
+    const role = (r: string) => ({ role: r, files: 1, lines: 1 })
+    const sum = sumLoc([
+      stats(1, [role('source'), role('docs')]),
+      stats(1, [role('source'), role('tests'), role('docs'), role('generated')]),
+    ])
+    expect(sum.byRole.map((r) => r.role)).toEqual(['source', 'tests', 'docs', 'generated'])
+  })
+})
+
+describe('codeTree in a workspace whose root is a package', () => {
+  // As manifests give it: the root package and its members are all children of the repo.
+  const nodes = [
+    repo('repo:r', loc(65)),
+    pkg('root', '', loc(5)),
+    pkg('a', 'packages/a', loc(40)),
+    pkg('b', 'packages/b', loc(20)),
+    mod('scripts/x.ts', 5, 'pkg:npm/root'),
+    mod('packages/a/a.ts', 40, 'pkg:npm/a'),
+    mod('packages/b/b.ts', 20, 'pkg:npm/b'),
+  ]
+  const flat = (c: ModuleCell | undefined): string[] =>
+    (c?.children ?? []).flatMap((k) => (k.children ? flat(k) : [`${k.kind} ${k.path}`]))
+  const all = ['package packages/a', 'package packages/b', 'module scripts/x.ts']
+
+  it('draws the members at the repo, whichever way the level names it', async () => {
+    const q = query(nodes)
+    for (const level of [
+      { id: 'r', label: 'r', repo: 'repo:r', dir: '' },
+      { id: 'r', label: 'r', dir: '' },
+    ]) {
+      const t = await codeTree(q, level)
+      expect(flat(t)).toEqual(all)
+      expect(t!.logic).toBe(65)
+    }
+    expect(flat(await moduleTree(q, 'repo:r'))).toEqual(all)
+  })
+
+  it('draws the members of a directory, whichever way the level names the repo', async () => {
+    const q = query(nodes)
+    for (const level of [
+      { id: 'd', label: 'packages', repo: 'repo:r', dir: 'packages' },
+      { id: 'd', label: 'packages', dir: 'packages' },
+    ])
+      expect(flat(await codeTree(q, level))).toEqual(all.slice(0, 2))
+  })
+
+  it("keeps the root package's own tree to its own modules", async () => {
+    expect(flat(await moduleTree(query(nodes), 'pkg:npm/root'))).toEqual(['module scripts/x.ts'])
+  })
+
+  it('has no tree for an element that is neither a package nor a repo', async () => {
+    expect(await moduleTree(query([...nodes, lib('vue')]), 'pkg:npm/vue')).toBeUndefined()
+  })
+
+  it('still draws a combined workspace as its repos', async () => {
+    const t = await codeTree(query([...nodes, repo('repo:s', loc(9))]), {
+      id: 'w',
+      label: 'w',
+      dir: '',
+    })
+    expect(t!.children!.map((c) => [c.name, c.logic])).toEqual([
+      ['r', 65],
+      ['s', 9],
+    ])
+  })
+})
+
+describe('layoutTreemap', () => {
+  const leaf = (name: string, logic: number): ModuleCell => ({
+    name,
+    path: name,
+    kind: 'module',
+    logic,
+    files: 1,
+  })
+  const dir = (children: ModuleCell[]): ModuleCell => ({
+    name: 'd',
+    path: 'd',
+    kind: 'dir',
+    logic: children.reduce((s, c) => s + c.logic, 0),
+    files: children.length,
+    children,
+  })
+
+  it('leaves out a cell with no logic lines, which has no area', () => {
+    const rects = layoutTreemap(dir([leaf('a', 10), leaf('b', 0)]), 100, 100)
+    expect(rects.map((r) => [r.cell.name, r.w, r.h])).toEqual([['a', 100, 100]])
+  })
+
+  it('folds the small cells, not the ones after them', () => {
+    const rects = layoutTreemap(dir([leaf('s', 1), leaf('t', 1), leaf('big', 1000)]), 100, 100)
+    expect(rects.map((r) => r.cell.name)).toEqual(['big', '2 more'])
+  })
+
+  it('folds a directory whose padding leaves no room for its children', () => {
+    const rects = layoutTreemap(dir([dir([leaf('a', 10)])]), 60, 60, { pad: 30 })
+    expect(rects.map((r) => [r.cell.name, r.folded])).toEqual([['d', true]])
+  })
+})
+
+describe('the read API', () => {
+  it('reports the runners that were skipped, though meta was read before the tasks', async () => {
+    const tasks: OnDemandResolver = {
+      kind: 'task',
+      rels: ['defines', 'targets'],
+      resolve: async () => ({ nodes: [], edges: [], skipped: ['moon'] }),
+    }
+    const moon: Node = { id: 'tool:moon', kind: 'tool', label: 'moon', props: {} }
+    const handler = createModelHandler(query([repo(), moon], [], [tasks]))
+    const remote = createShardQuery('http://host', (url) =>
+      handler(url.slice('http://host'.length)),
+    )
+    expect((await remote.meta()).onDemand[0]!.resolved).toBe(false)
+    const v = await toolsView(remote)
+    expect([v.skipped, v.rows[0]!.tasks]).toEqual([['moon'], undefined])
+    expect(await handler(SHARD_PATHS.meta)).toMatchObject({ onDemand: [{ resolved: true }] })
+  })
+
+  it('reads null, which an empty body parses to, as absent', async () => {
+    const empty = async () => null
+    expect(await createDetailsClient('http://host', empty).level('x')).toBeUndefined()
+    expect(await loadView('http://host', 'x', empty)).toBeUndefined()
+  })
+})

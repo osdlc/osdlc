@@ -54,10 +54,14 @@ export async function moduleTree(q: SystemModelQuery, id: string): Promise<Modul
 /**
  * The code at one level as a tree: the modules of the package (or repo) that holds the
  * level's directory, those inside the directory, grouped by subdirectory, plus each
- * package directly under that owner as one block sized by its own total. The workspace
- * root of a combined model is its repos as blocks. `undefined` when nothing has logic
+ * package directly under that owner as one block sized by its own total. A repo and the
+ * package at its root hold one directory, so they count as one owner. The workspace root
+ * of a model of several repos is its repos as blocks. `undefined` when nothing has logic
  * lines (or the loc producer did not run). Directory chains with one child collapse
  * into one cell (`src/lib`).
+ *
+ * `ownerNode` names the owner instead of the directory; unless it is a repo, it is then the
+ * only owner.
  *
  * @experimental
  */
@@ -70,11 +74,22 @@ export async function codeTree(
   const inside = (d: string) => base === '' || d === base || d.startsWith(`${base}/`)
   const sameRepo = (n: Node) =>
     level.repo === undefined || n.props.repo === undefined || n.props.repo === level.repo
-  let leaves: Node[] = []
+  const leaves: Node[] = []
   let blocks: Node[]
-  if (level.repo === undefined && base === '' && !ownerNode) {
-    blocks = (await q.nodes({ kind: 'repo' })).filter((r) => r.dir === '')
+  const roots =
+    level.repo === undefined && !ownerNode
+      ? (await q.nodes({ kind: 'repo' })).filter((r) => r.dir === '')
+      : []
+  if (roots.length > 1 && base === '') {
+    blocks = roots
   } else {
+    // A single-repo model's levels name no repo: it is the one there is.
+    const repo =
+      level.repo !== undefined
+        ? await q.node(level.repo)
+        : roots.length === 1
+          ? roots[0]
+          : undefined
     const packages = (await q.nodes({ kind: 'package' })).filter(sameRepo)
     // The deepest package whose directory holds the level's, else the repo.
     const owner =
@@ -85,18 +100,25 @@ export async function codeTree(
             p.dir !== undefined && (p.dir === '' || base === p.dir || base.startsWith(`${p.dir}/`)),
         )
         .sort((a, b) => b.dir!.length - a.dir!.length)[0] ??
-      (level.repo ? await q.node(level.repo) : undefined)
+      repo
     if (!owner) return undefined
-    leaves = (await q.nodes({ kind: 'module', parent: owner.id })).filter((m) =>
-      inside(String(m.props.path)),
-    )
+    const at = owner.dir ?? ''
+    // A workspace root's package sits beside its members under the repo, not above them.
+    const owners = new Set([owner.id])
+    if (!ownerNode || ownerNode.kind === 'repo') {
+      for (const p of packages) if (p.dir === at) owners.add(p.id)
+      if (at === '' && repo) owners.add(repo.id)
+    }
+    for (const parent of owners)
+      for (const m of await q.nodes({ kind: 'module', parent }))
+        if (inside(String(m.props.path))) leaves.push(m)
     blocks = packages.filter(
       (p) =>
-        p.parent === owner.id &&
-        p.id !== owner.id &&
+        p.parent !== undefined &&
+        owners.has(p.parent) &&
         p.dir !== undefined &&
         inside(p.dir) &&
-        p.dir !== owner.dir,
+        p.dir !== at,
     )
   }
   if (!leaves.length && !blocks.length) return undefined
@@ -220,18 +242,22 @@ export interface TreemapOptions {
   header?: number
   /** Inset of a directory's children from its edges. Default 2. */
   pad?: number
-  /** A directory smaller than this in either side is drawn as one block. Default 28. */
+  /**
+   * A directory narrower than this, or shorter than this plus `header`, is drawn as one
+   * block. Default 28.
+   */
   minSide?: number
   /**
-   * Cells that would be smaller than this many square units are folded, with their
-   * siblings below them, into one `N more` block. Default 64 (an 8 × 8 square).
+   * Two or more siblings that would each be smaller than this many square units are folded
+   * into one `N more` block. Default 64 (an 8 × 8 square).
    */
   minArea?: number
 }
 
 /**
- * Squarified treemap (Bruls, Huizing, van Wijk) of `root` in a `w` × `h` box: every
- * cell's rectangle, parents before children. The root itself is not included.
+ * Squarified treemap (Bruls, Huizing, van Wijk) of `root` in a `w` × `h` box: a rectangle
+ * for each cell with logic lines, parents before children. The cells below a folded one and
+ * the root itself are not included.
  *
  * @experimental
  */
@@ -247,8 +273,9 @@ export function layoutTreemap(
   const minArea = opts.minArea ?? 64
   const out: TreemapRect[] = []
   const lumps = new WeakSet<ModuleCell>()
-  /** Children are sorted largest first: keep the ones big enough, fold the rest into one. */
-  const visible = (cells: ModuleCell[], area: number): ModuleCell[] => {
+  /** Largest first, keep the ones big enough and fold the rest into one. No lines, no area. */
+  const visible = (all: ModuleCell[], area: number): ModuleCell[] => {
+    const cells = all.filter((c) => c.logic > 0).sort((a, b) => b.logic - a.logic)
     const total = cells.reduce((s, c) => s + c.logic, 0)
     const keep = cells.findIndex((c) => (c.logic / total) * area < minArea)
     if (keep === -1 || cells.length - keep < 2) return cells
@@ -274,11 +301,13 @@ export function layoutTreemap(
   ) => {
     for (const r of squarify(visible(cells, w * h), x, y, w, h)) {
       const kids = r.cell.children
-      const roomy = !lumps.has(r.cell) && r.w >= minSide && r.h >= minSide + header
+      const iw = r.w - 2 * pad
+      const ih = r.h - header - pad
+      const roomy =
+        !lumps.has(r.cell) && r.w >= minSide && r.h >= minSide + header && iw > 0 && ih > 0
       const rect = { ...r, depth, folded: !!kids?.length && !roomy }
       out.push(rect)
-      if (kids?.length && roomy)
-        place(kids, r.x + pad, r.y + header, r.w - 2 * pad, r.h - header - pad, depth + 1)
+      if (kids?.length && roomy) place(kids, r.x + pad, r.y + header, iw, ih, depth + 1)
     }
   }
   place(root.children ?? [], 0, 0, w, h, 0)

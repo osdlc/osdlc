@@ -354,7 +354,7 @@ Developed here, in this repository:
 - `packages/ts/system-model-contract` (`@osdlc/system-model-contract` on npm, the
   contract of a system model, the kind and relation registry, the instance format and the
   query, producer, resolver and store ports; the wire graph is `system-model`)
-- `packages/ts/system-model-views` (`@osdlc/system-model-views`, not on npm yet: view models
+- `packages/ts/system-model-views` (`@osdlc/system-model-views` on npm: view models
   over the system-model query port, a client and a handler for a static read API; no UI
   framework)
 - `packages/ts/system-model-views-vue` (`@osdlc/system-model-views-vue`, not on npm yet: Vue 3

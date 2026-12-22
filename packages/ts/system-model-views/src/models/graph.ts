@@ -53,11 +53,14 @@ export interface GraphView {
  * @experimental
  */
 export interface NeighbourhoodOptions {
-  /** Relations followed outward from the focus. */
+  /**
+   * Relations followed outward from the focus. Default `depends_on`, `uses_tool`,
+   * `realizes`, `alias_of` and `contains`.
+   */
   out?: string[]
-  /** Relations followed inward to the focus. */
+  /** Relations followed inward to the focus. Default `depends_on`, `contains` and `alias_of`. */
   in?: string[]
-  /** Most neighbours kept per relation and direction; the rest fold into one node. */
+  /** Most neighbours kept per relation and direction; the rest fold into one node. Default 40. */
   limit?: number
 }
 
@@ -66,7 +69,8 @@ const IN = ['depends_on', 'contains', 'alias_of']
 
 /**
  * The focus and its direct neighbours. A package that is the source of a library
- * identity also shows the identity's users, so dependencies from other repos appear.
+ * identity also shows the identity's users, so dependencies from other repos appear; that
+ * needs `alias_of` followed out and `depends_on` followed in, as they are by default.
  *
  * @experimental
  */
@@ -89,18 +93,23 @@ export async function neighbourhoodGraph(
   }
   const follow = async (from: string, rel: string, dir: 'out' | 'in') => {
     const es = await q.edges(dir === 'out' ? { from, rel } : { to: from, rel })
-    for (const e of es.slice(0, limit)) {
-      const other = dir === 'out' ? e.to : e.from
-      if (await add(other, dir)) edges.push({ source: e.from, target: e.to, rel })
-    }
-    if (es.length > limit) {
+    // A dependency declared in two scopes has two edges, and is one neighbour.
+    const others = [...new Set(es.map((e) => (dir === 'out' ? e.to : e.from)))]
+    for (const other of others.slice(0, limit))
+      if (await add(other, dir))
+        edges.push(
+          dir === 'out'
+            ? { source: from, target: other, rel }
+            : { source: other, target: from, rel },
+        )
+    if (others.length > limit) {
       const id = `more:${from}:${dir}:${rel}`
       nodes.set(id, {
         id,
         kind: 'more',
-        label: `+${es.length - limit} more`,
+        label: `+${others.length - limit} more`,
         side: dir,
-        more: es.length - limit,
+        more: others.length - limit,
       })
       edges.push(
         dir === 'out' ? { source: from, target: id, rel } : { source: id, target: from, rel },
@@ -108,11 +117,15 @@ export async function neighbourhoodGraph(
     }
   }
   for (const rel of opts.out ?? OUT) await follow(f.id, rel, 'out')
-  for (const rel of opts.in ?? IN) await follow(f.id, rel, 'in')
+  const inward = opts.in ?? IN
+  for (const rel of inward) await follow(f.id, rel, 'in')
   const identities = new Set<string>()
   for (const e of await q.edges({ from: f.id, rel: 'alias_of' })) {
+    // Not drawn when `alias_of` is not followed or the limit folded it: its users would
+    // point at a node that is not there.
+    if (!nodes.has(e.to) || identities.has(e.to)) continue
     identities.add(e.to)
-    await follow(e.to, 'depends_on', 'in')
+    if (inward.includes('depends_on')) await follow(e.to, 'depends_on', 'in')
   }
   // A library identity has no repo of its own; one the focus publishes counts as the
   // focus's, so a dependency on it from another repo shows as crossing.
@@ -151,9 +164,9 @@ const STRUCTURE_RELS = ['calls', 'imports', 'depends_on'] as const
  * One repo's packages and how they connect: an edge from a package to another in the
  * same repo that it calls, imports or declares a dependency on (through the library
  * identity the other publishes). One edge per pair, as its strongest relation, weighted
- * by call or import sites when it has them. When any package is linked, packages with
- * no links are left out (a force layout flings them to the edges and shrinks the rest)
- * and listed in `unlinked`; when none is, every package is drawn.
+ * by its call and import sites together when it has them. When any package is linked,
+ * packages with no links are left out (a force layout flings them to the edges and shrinks
+ * the rest) and listed in `unlinked`; when none is, every package is drawn.
  *
  * @experimental
  */
@@ -169,14 +182,14 @@ export async function structureGraph(
   const publisher = new Map<string, string>()
   for (const e of await q.edges({ rel: 'alias_of' }))
     if (ids.has(e.from)) publisher.set(e.to, e.from)
-  const pairs = new Map<string, { rel: string; sites: number; calls: number; imports: number }>()
+  const pairs = new Map<string, { rel: string; calls: number; imports: number }>()
   for (const rel of STRUCTURE_RELS)
     for (const e of await q.edges({ rel })) {
       if (!ids.has(e.from)) continue
       const to = ids.has(e.to) ? e.to : publisher.get(e.to)
       if (!to || to === e.from) continue
       const key = `${e.from}\0${to}`
-      const p = pairs.get(key) ?? { rel, sites: 0, calls: 0, imports: 0 }
+      const p = pairs.get(key) ?? { rel, calls: 0, imports: 0 }
       if (rel === 'calls') p.calls += typeof e.props?.calls === 'number' ? e.props.calls : 0
       if (rel === 'imports') p.imports += typeof e.props?.sites === 'number' ? e.props.sites : 0
       pairs.set(key, p)
