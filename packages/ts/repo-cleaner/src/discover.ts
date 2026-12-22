@@ -99,7 +99,7 @@ export function discoverRepo(
   let mainBranch = remote === null ? null : remoteHead(at, remote)
   if (mainBranch === null) {
     for (const candidate of ['main', 'master']) {
-      if (at.resolveRef(candidate) !== null) {
+      if (at.resolveRef(`refs/heads/${candidate}`) !== null) {
         mainBranch = candidate
         break
       }
@@ -176,7 +176,7 @@ export function discoverRepo(
     slug,
     mainBranch,
     remote,
-    currentBranch: at.headRef() ?? '',
+    currentBranch: at.currentBranch() ?? 'HEAD',
     provider,
     fetchedRemotes: [],
     allRemotes: all,

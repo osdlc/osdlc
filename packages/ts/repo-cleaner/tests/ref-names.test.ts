@@ -1,0 +1,186 @@
+/**
+ * Names git can read two ways: a tag named like a branch, a local branch named
+ * like the remote default branch (`origin/main`), a remote with a `/` in its
+ * name. Each row must be judged, named and deleted by the ref it is for.
+ */
+
+import { afterEach, describe, expect, test } from 'vitest'
+import { realpathSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { makeBareAndWorker } from '@osdlc/typed-git/testing'
+
+import { commitFile, git, newRepo, sh, withRemotes } from './helpers.ts'
+import { check, run } from '../src/clean.ts'
+import { plan } from '../src/plan.ts'
+import { sweep, type SweepOptions } from '../src/sweep.ts'
+import type { Row, Sweep } from '../src/types.ts'
+
+const cleanups: Array<() => void> = []
+afterEach(() => {
+  while (cleanups.length > 0) cleanups.pop()!()
+})
+
+/** A checkout on `main` with one commit, pushed to a bare `origin`. */
+function buildFixture(): { root: string; parent: string } {
+  const pair = makeBareAndWorker()
+  cleanups.push(pair.cleanup)
+  const root = pair.worker.dir
+  commitFile(root, 'README.md', '# fixture\n', 'initial')
+  sh(root, ['push', '-q', '-u', 'origin', 'main'])
+  return { root, parent: pair.parent }
+}
+
+/** `branch` from `main` with one commit of its own; back on `main` after. */
+function unmergedBranch(root: string, branch: string): string {
+  sh(root, ['checkout', '-q', '-b', branch, 'main'])
+  const sha = commitFile(root, `${branch}.txt`, `${branch}\n`, `feat: ${branch}`)
+  sh(root, ['checkout', '-q', 'main'])
+  return sha
+}
+
+const swept = (root: string, opts: SweepOptions = {}): Sweep => {
+  const result = sweep([root], { cwd: root, ...opts })
+  expect(result.repos[0]!.error).toBeNull()
+  return result
+}
+const rowsOf = (s: Sweep): Map<string, Row> => new Map(s.repos[0]!.rows.map((r) => [r.id, r]))
+
+describe('a tag with a branch’s name', () => {
+  test('the branch row keeps its own name, is judged by the branch, and is deleted', () => {
+    const { root } = buildFixture()
+    sh(root, ['branch', 'done', 'main'])
+    // Both tags are at `main`, so `topic` read as the tag would be merged.
+    const tip = unmergedBranch(root, 'topic')
+    sh(root, ['tag', 'done', 'main'])
+    sh(root, ['tag', 'topic', 'main'])
+
+    const s = swept(root)
+    const rows = rowsOf(s)
+    expect(rows.get('branch:done')).toMatchObject({ verdict: 'delete', risks: [] })
+    expect(rows.get('branch:done')!.commands[0]).toContain('refs/heads/done ')
+    expect(rows.get('branch:topic')).toMatchObject({
+      verdict: 'review',
+      risks: ['abandon-unmerged'],
+      evidence: { sha: tip, ancestorOfRemoteMain: false },
+    })
+
+    const receipt = run(check(plan(s), {}, { cwd: root }), { cwd: root })
+    expect(receipt.status).toBe('complete')
+    expect(git(['rev-parse', '--verify', 'refs/heads/done'], root)).toBe('')
+    expect(sh(root, ['rev-parse', 'refs/heads/topic'])).toBe(tip)
+    expect(sh(root, ['rev-parse', 'refs/tags/done'])).toBe(sh(root, ['rev-parse', 'main']))
+  })
+
+  test('the default branch, the current one and one in a worktree are still kept', () => {
+    const { root, parent } = buildFixture()
+    sh(root, ['worktree', 'add', '-q', '-b', 'held', join(parent, 'wt'), 'main'])
+    sh(root, ['checkout', '-q', '-b', 'current'])
+    for (const name of ['main', 'current', 'held']) sh(root, ['tag', name, 'HEAD'])
+
+    const rows = rowsOf(swept(root))
+    expect(rows.get('branch:main')).toMatchObject({ verdict: 'keep', why: 'default branch' })
+    expect(rows.get('branch:current')).toMatchObject({ verdict: 'keep', why: 'current HEAD' })
+    expect(rows.get('branch:held')).toMatchObject({ verdict: 'keep', action: null })
+  })
+
+  test('a gone worktree whose branch was deleted is not held by the tag', () => {
+    const { root, parent } = buildFixture()
+    const worktree = join(parent, 'wt')
+    sh(root, ['worktree', 'add', '-q', '-b', 'topic', worktree, 'main'])
+    const path = realpathSync(worktree)
+    commitFile(path, 'a.txt', 'a\n', 'feat: a')
+    sh(root, ['tag', 'topic', 'main'])
+    rmSync(worktree, { recursive: true })
+    sh(root, ['update-ref', '-d', 'refs/heads/topic'])
+
+    expect(rowsOf(swept(root)).get(`worktree:${path}`)).toMatchObject({
+      verdict: 'review',
+      action: 'prune',
+      risks: ['abandon-unmerged'],
+      evidence: { branchExists: false },
+    })
+  })
+})
+
+describe.each(['branch', 'tag'])('a local %s named like the remote default branch', (kind) => {
+  test('rows are judged and archived against the remote-tracking ref', () => {
+    const { root, parent } = buildFixture()
+    const tip = unmergedBranch(root, 'topic')
+    // Git reads `origin/main` as this one before the remote-tracking ref.
+    sh(root, [kind, 'origin/main', tip])
+    sh(root, ['push', '-q', 'origin', 'topic'])
+    const worktree = join(parent, 'wt')
+    sh(root, ['worktree', 'add', '-q', '--detach', worktree, tip])
+
+    const s = swept(root, { remotes: [''], provider: 'none' })
+    const rows = rowsOf(s)
+    const unlanded = {
+      verdict: 'review',
+      risks: ['abandon-unmerged'],
+      evidence: { landedAgainst: 'origin/main', merged: false, uniqueCommits: 1 },
+    }
+    expect(rows.get('branch:topic')).toMatchObject(unlanded)
+    expect(rows.get('remote:origin/topic')).toMatchObject(unlanded)
+    expect(rows.get(`worktree:${realpathSync(worktree)}`)).toMatchObject(unlanded)
+
+    const archive = {}
+    const approval = { pick: ['remote:origin/topic'], allow: ['discard-archived' as const] }
+    const preview = check(plan(s), approval, { cwd: root, archive })
+    const [step] = run(preview, { cwd: root }).steps
+    expect(step).toMatchObject({ action: 'archive', result: 'ok' })
+    const base = sh(root, ['rev-parse', 'refs/remotes/origin/main'])
+    expect(sh(root, ['rev-parse', `${step!.archive!.sha}^1`])).toBe(base)
+    expect(step!.archive!.parents.map((p) => p.sha)).toEqual([tip])
+  })
+})
+
+describe('what HEAD and the default branch are read from', () => {
+  test('a checkout on a branch with no commit yet is swept', () => {
+    const { root } = buildFixture()
+    sh(root, ['branch', 'done', 'main'])
+    sh(root, ['checkout', '-q', '--orphan', 'unborn'])
+    const s = swept(root)
+    expect(s.repos[0]!.repo!.currentBranch).toBe('unborn')
+    expect(rowsOf(s).get('branch:done')).toMatchObject({ verdict: 'delete' })
+    expect(rowsOf(s).get('branch:main')).toMatchObject({ verdict: 'keep', action: null })
+  })
+
+  test('a tag named main is not the default branch', () => {
+    const root = newRepo('repo-cleaner-tag-main')
+    cleanups.push(() => rmSync(root, { recursive: true, force: true }))
+    sh(root, ['branch', '-q', '-m', 'main', 'trunk'])
+    sh(root, ['tag', 'main', 'trunk'])
+    expect(sweep([root], { cwd: root }).repos[0]!.error).toContain(
+      'could not determine the default branch',
+    )
+  })
+})
+
+describe('a remote with a `/` in its name', () => {
+  test('a bare --spare name spares its branch too', () => {
+    const fx = withRemotes('repo-cleaner-slash', { 'team/mirror': {} })
+    cleanups.push(fx.cleanup)
+    sh(fx.root, ['branch', 'topic', 'main'])
+    sh(fx.root, ['push', '-q', 'team/mirror', 'topic'])
+    const s = swept(fx.root, { only: ['remote'], provider: 'none' })
+    expect(rowsOf(s).get('remote:team/mirror/topic')).toMatchObject({ verdict: 'delete' })
+
+    for (const spare of ['topic', 'top*']) {
+      const preview = check(plan(s), { spare: [spare] }, { cwd: fx.root })
+      expect(preview.steps).toEqual([])
+    }
+  })
+
+  test('a name both remotes could mean is spared', () => {
+    const fx = withRemotes('repo-cleaner-nested', { origin: {}, 'origin/mirror': {} })
+    cleanups.push(fx.cleanup)
+    sh(fx.root, ['push', '-q', 'origin/mirror', 'main:topic'])
+    // Offline: a fetch of `origin` prunes what it reads as its own stale `mirror/*`.
+    const s = swept(fx.root, { only: ['remote'], remotes: ['*'], provider: 'none', offline: true })
+    expect(rowsOf(s).get('remote:origin/mirror/topic')).toMatchObject({ verdict: 'delete' })
+    for (const spare of ['topic', 'mirror/topic']) {
+      expect(check(plan(s), { spare: [spare] }, { cwd: fx.root }).steps).toEqual([])
+    }
+  })
+})

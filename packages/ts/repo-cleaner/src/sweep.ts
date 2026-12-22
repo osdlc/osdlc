@@ -2,9 +2,9 @@
  * The sweep: resolve the targets, then inventory every repository they name.
  *
  * Every row carries the commands that would act on it, and running them is
- * the caller's decision. The only write is the fetch a sweep of remote
- * branches makes, which updates remote-tracking refs and nothing else, and the
- * clone a remote URL target is swept through.
+ * the caller's decision. What it writes: what `git fetch --prune` writes, when
+ * it sweeps remote branches or is asked to fetch; the clone a remote URL target
+ * is swept through; and the unreferenced commit of a patch check (landing.ts).
  */
 
 import { existsSync, realpathSync } from 'node:fs'
@@ -130,8 +130,8 @@ export interface SweepOptions extends Runners {
   authors?: readonly string[] | undefined
   /**
    * Where the caller is standing: the base for relative targets, the target
-   * when none is given, and a worktree that is never offered for removal.
-   * Defaults to the process's cwd.
+   * when none is given, and, without `branch`, a worktree that is never
+   * offered for removal. Defaults to the process's cwd.
    */
   cwd?: string | undefined
   /** Where remote URL targets' clones are kept. Defaults to {@link defaultCacheDir}. */

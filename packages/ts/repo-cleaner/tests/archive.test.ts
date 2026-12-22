@@ -129,6 +129,49 @@ describe('archive before delete', () => {
     )
   })
 
+  test('a staged change its file no longer shows is refused beside another change too', () => {
+    const fx = buildFixture()
+    // Staged, then put back in the file: only the index has it.
+    writeFileSync(join(fx.worktree, 'tracked.txt'), 'staged only\n')
+    sh(fx.worktree, ['add', 'tracked.txt'])
+    writeFileSync(join(fx.worktree, 'tracked.txt'), 'one\n')
+    writeFileSync(join(fx.worktree, 'new.txt'), 'new\n')
+    const p = makePlan(fx.root)
+    const row = wt(fx.worktree)
+
+    const { receipt } = apply(fx, p, { select: [row], allow: ['discard-archived'] })
+    expect(receipt.status).toBe('failed')
+    expect(receipt.steps[0]).toMatchObject({ action: 'archive', result: 'failed' })
+    expect(receipt.steps[0]!.error).toContain('staged changes the files no longer show')
+    expect(existsSync(fx.worktree)).toBe(true)
+    expect(archiveBranches(fx)).toEqual([])
+
+    // Allowed to lose it by name, the rest is archived and the worktree goes.
+    const { receipt: allowed } = apply(fx, p, {
+      select: [row],
+      allow: ['discard-archived', 'discard-changes'],
+    })
+    expect(allowed.status).toBe('complete')
+    expect(existsSync(fx.worktree)).toBe(false)
+  })
+
+  test('a repository whose folder name starts with a dot gets a valid archive branch', () => {
+    const fx = buildFixture()
+    const root = join(fx.parent, '.dotfiles..old')
+    sh(fx.parent, ['clone', '-q', fx.bare, root])
+    sh(root, ['checkout', '-q', '-b', 'unmerged'])
+    sh(root, ['commit', '--allow-empty', '-m', 'wip: unmerged'])
+    sh(root, ['checkout', '-q', 'main'])
+
+    const at = { ...fx, root: realpathSync(root) }
+    const { receipt } = apply(at, makePlan(at.root), {
+      select: ['branch:unmerged'],
+      allow: ['discard-archived'],
+    })
+    expect(receipt.steps.map((s) => s.error)).toEqual([null, null])
+    expect(archiveBranches(fx)).toEqual(['archive/dotfiles.old-local-2026-11-19'])
+  })
+
   test('a secret-shaped file is left out, so the row needs discard-changes as well', () => {
     const fx = buildFixture()
     dirty(fx)

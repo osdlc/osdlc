@@ -9,7 +9,7 @@ import { spawnRunner, type CommandRunner } from '@osdlc/command-seam'
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
 import { sh } from './helpers.ts'
-import { ensureMirror, mirrorName, redactUrl } from '../src/remote-mirror.ts'
+import { ensureMirror, mirrorName, mirrorProblem, redactUrl } from '../src/remote-mirror.ts'
 
 describe('redactUrl', () => {
   test('drops user-info, query and fragment, and leaves other text alone', () => {
@@ -20,6 +20,20 @@ describe('redactUrl', () => {
       'fatal: https://h/a/b.git not found',
     )
     expect(redactUrl('git@github.com:acme/repo.git')).toBe('git@github.com:acme/repo.git')
+  })
+
+  test('a password that holds an unescaped `@` is dropped whole', () => {
+    expect(redactUrl('https://me:to@ken@host.example/acme/repo.git')).toBe(
+      'https://host.example/acme/repo.git',
+    )
+    expect(redactUrl('https://host.example/acme/repo.git?mail=a@b')).toBe(
+      'https://host.example/acme/repo.git',
+    )
+    for (const c of ['?', '#']) {
+      expect(redactUrl(`https://me:to${c}ken@host.example/acme/repo.git`)).toBe(
+        'https://host.example/acme/repo.git',
+      )
+    }
   })
 })
 
@@ -44,6 +58,50 @@ describe('mirrorName', () => {
 })
 
 describe('ensureMirror', () => {
+  test('a mirror is reused when the user’s git config rewrites its URL', () => {
+    const pair = makeBareAndWorker()
+    const cache = realpathSync(mkdtempSync(join(tmpdir(), 'repo-cleaner-mirror-')))
+    try {
+      sh(pair.worker.dir, ['commit', '-q', '--allow-empty', '-m', 'initial'])
+      sh(pair.worker.dir, ['push', '-q', 'origin', 'main'])
+      const url = 'https://git.example.invalid/acme/repo.git'
+      const real = spawnRunner('git', { absolutePathOnly: true })
+      // As in a user's ~/.gitconfig: fetches and pushes rewritten, each its own way.
+      const git: CommandRunner = {
+        binary: 'git',
+        run: (argv, opts) =>
+          real.run(argv, {
+            ...opts,
+            env: {
+              ...opts?.env,
+              GIT_CONFIG_COUNT: '2',
+              GIT_CONFIG_KEY_0: `url.${pair.bare.dir}.insteadOf`,
+              GIT_CONFIG_VALUE_0: url,
+              GIT_CONFIG_KEY_1: 'url.ssh://git@git.example.invalid/.pushInsteadOf',
+              GIT_CONFIG_VALUE_1: 'https://git.example.invalid/',
+            },
+          }),
+      }
+      const dir = ensureMirror(url, cache, { git })
+      expect(mirrorProblem(dir, url, { git })).toBeNull()
+      expect(ensureMirror(url, cache, { git })).toBe(dir)
+      expect(mirrorProblem(dir, 'https://git.example.invalid/other.git', { git })).toContain(
+        'another URL',
+      )
+      // A rewrite in the clone's own config is not the user's: it is refused.
+      sh(dir, ['config', 'url./elsewhere.pushInsteadOf', url])
+      expect(mirrorProblem(dir, url, { git })).toContain('pushes somewhere other than')
+      sh(dir, ['config', '--unset', 'url./elsewhere.pushInsteadOf'])
+      expect(mirrorProblem(dir, url, { git })).toBeNull()
+      sh(dir, ['config', 'extensions.worktreeConfig', 'true'])
+      sh(dir, ['config', '--worktree', 'url./elsewhere.pushInsteadOf', url])
+      expect(mirrorProblem(dir, url, { git })).toContain('pushes somewhere other than')
+    } finally {
+      rmSync(cache, { recursive: true, force: true })
+      pair.cleanup()
+    }
+  })
+
   test('a run that loses the race to clone the same URL uses the winner clone', () => {
     const pair = makeBareAndWorker()
     try {

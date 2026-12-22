@@ -1,0 +1,17 @@
+---
+"@osdlc/repo-cleaner": patch
+---
+
+Fixes, and corrections to the README, the help text and TSDoc.
+
+- Rows are judged against the remote-tracking ref (`refs/remotes/origin/main`), whatever else is called `origin/main`. A local branch or tag of that name used to stand in for it, so a branch whose work was only there could read as fully merged and be deleted without a grant. The archive of `--archive` is built on the same ref.
+- A branch with the same name as a tag keeps its name and is judged by its own tip. Its row used to be named `heads/<name>`, so it was not recognised as the default branch or as one checked out in another worktree, its pull request was not found, and its delete failed.
+- A gone worktree whose branch was deleted is no longer taken as safe because a tag has the branch's name: pruning it needs `abandon-unmerged`.
+- `--spare <name>` and a `--spare` glob match a remote branch by its name when the remote's own name holds a `/` (`team/mirror`). Such a branch used to be deleted.
+- A repository on a branch with no commit yet (`git checkout --orphan`) is swept. It used to be reported as unreadable. Without a remote default branch, the default branch is a local branch `main` or `master`; a tag of that name no longer counts.
+- `--archive` refuses a worktree with a staged change that was undone in the file also when other files changed. The staged change used to be lost with `discard-archived` alone.
+- `--archive` works in a repository whose folder name starts with a dot, such as `.dotfiles`. The push used to be refused.
+- A remote URL target can be swept again when your git config rewrites the URL with `url.<base>.insteadOf` or `pushInsteadOf`. The kept clone used to be refused as a mirror of another URL. A rewrite in the clone's own config is still refused, and so is an `include` or `extensions.worktreeConfig` there.
+- A URL whose password holds an unescaped `@` is shown without any of it. The part after the `@` used to be left in.
+- The text and summary reports, and error lines, strip terminal controls from names, paths, commands and git's output. `--format commands` and `--format json` are unchanged.
+- A clean worktree with a patch match that `git merge-tree` does not confirm no longer says `abandon-unmerged` is required when its upstream has its commits. A file moved with `git add -N` is named by its new path in a row's notes.

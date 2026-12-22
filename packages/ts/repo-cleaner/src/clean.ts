@@ -119,7 +119,10 @@ import { remoteOf, removeIsForced, worktreeCommands } from './worktrees.ts'
 import { writeJsonAtomic } from './write-json.ts'
 
 interface Shared extends Runners {
-  /** Where the caller stands: the base for relative worktree paths, and a worktree never removed. Defaults to the process's cwd. */
+  /**
+   * Where the caller stands: the base for relative worktree paths, and, but for
+   * a plan of one `branch`, a worktree never removed. Defaults to the process's cwd.
+   */
   cwd?: string | undefined
   /** A host's re-ranking, applied to every re-sweep as the sweep applied it. */
   annotate?: Annotate | undefined
@@ -569,8 +572,8 @@ function remoteNames(
 
 /**
  * Keep the first row for each remote branch. Two clones of one remote each
- * list its branches; deleting one twice fails the second push and stops the
- * run, so the later row is dropped as `duplicate`, and one spared through
+ * list its branches; deleting one twice would find it gone the second time, so
+ * the later row is dropped as `duplicate`, and one spared through
  * another clone as `spared`.
  */
 function onePerRemoteBranch(
@@ -767,7 +770,7 @@ function planSteps(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): 
   const steps: Array<[Step, Accepted | null]> = [
     // Spared tips first: one that moved stops the run before anything is deleted.
     ...rechecked.verified.map((a): [Step, Accepted | null] => [verifyStep(a), a]),
-    // Then the archives: a push that fails stops the run before any delete.
+    // Then the archives: a push that fails stops its repository's deletes.
     ...archiveSteps,
     ...ordered.flatMap((a) => stepsFor(a).map((step): [Step, Accepted | null] => [step, a])),
   ]
@@ -1273,8 +1276,8 @@ interface StepContext {
   /** The size of a directory about to be removed, or null when `du` cannot tell. */
   measure: (path: string) => number | null
   /**
-   * Worktrees whose lock this run cleared. typed-git has no `worktree lock`
-   * verb, so a failed remove cannot put the lock back; the receipt says so.
+   * Worktrees whose lock this run cleared. A failed remove does not put the
+   * lock back, since its owner is dead; the receipt says so.
    */
   unlocked: Set<string>
   /** Each archived worktree's stamp, by `<repo>\0<row>`. */
@@ -1483,6 +1486,8 @@ export interface RemoveCandidateOptions extends Runners {
  * - `prune-drops-others`: its record goes only by `git worktree prune`, which would also
  *   drop the records of `others`, worktrees of the repository whose folders are missing
  *   or have no `.git` (git calls them prunable).
+ * - `prune-unreadable`: git's dry run of that prune did not list the worktree, or
+ *   printed a line not understood, so what it would drop is not known.
  * - `checked-out-elsewhere`: the branch is checked out in the worktree at `path`.
  * - `push-rejected`: the remote refused the delete push.
  * - `failed`: a git command failed, or what it did could not be confirmed.
@@ -1507,7 +1512,6 @@ export type RemovalReason =
     }
   | { code: 'unsafe-force'; path: string; reasons: string[] }
   | { code: 'prune-drops-others'; others: string[] }
-  /** git's dry run of the prune did not list `path` itself, or printed a line not understood. */
   | { code: 'prune-unreadable'; path: string }
   | { code: 'checked-out-elsewhere'; path: string }
   | { code: 'push-rejected' }
@@ -1765,8 +1769,8 @@ export function archiveProblem(
  * already re-checked the candidate; this refuses only what is unsafe now.
  *
  * A worktree whose removal needs `git worktree prune` is refused when the
- * prune would also drop another worktree of its repository, since this sees
- * only the one row.
+ * prune would also drop another worktree of its repository that `inRun` does
+ * not name, since this sees only the one row.
  *
  * Does not throw for a refused or failed delete: see `CandidateRemoval`.
  */

@@ -1,5 +1,5 @@
 /**
- * The plan: a sweep's deletable rows, each with a fingerprint of the evidence
+ * The plan: a sweep's rows, each with a fingerprint of the evidence
  * its verdict rests on, and the options the sweep ran with. `check` sweeps
  * again with the same options and drops any row whose fingerprint moved.
  */

@@ -25,13 +25,13 @@ they make a look much slower.
 ```console
 $ repo-cleaner status --all
 /Users/me/work/api  (acme/api, default main, origin)
-  branch    fix/login-redirect     delete   PR #412 merged
+  branch    fix/login-redirect         delete   PR #412 merged
             git update-ref -d refs/heads/fix/login-redirect 3f9c2e1d8b7a6c5d4e3f2a1b0c9d8e7f6a5b4c3d
-  branch    spike/cache            review   mixed or absent signals; needs --allow abandon-unmerged (drops 2 commits)
+  branch    spike/cache                review   mixed or absent signals; needs --allow abandon-unmerged (drops 2 commits)
             git update-ref -d refs/heads/spike/cache 9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b
-  worktree  /Users/me/work/wt/412  delete   clean; PR #412 merged
+  worktree  /Users/me/work/wt/412      delete   clean; PR #412 merged
             git -C /Users/me/work/api worktree remove /Users/me/work/wt/412
-  remote    origin/fix/login-…     delete   PR #412 merged (auto-delete didn't fire)
+  remote    origin/fix/login-redirect  delete   PR #412 merged (auto-delete didn't fire)
             git push --force-with-lease=refs/heads/fix/login-redirect:3f9c2e1d8b7a6c5d4e3f2a1b0c9d8e7f6a5b4c3d origin :refs/heads/fix/login-redirect
 
 3 to delete, 1 to review, across 1 repository.
@@ -49,10 +49,10 @@ and `clean` draws its steps as a list that updates in place, with a bar for the
 whole run underneath:
 
 ```text
-  ██████████ ✓ delete  branch:feat/a
-  █████░░░░░ › delete  branch:feat/b
+  ██████████ ✓ prune   worktree:/Users/me/work/wt/old
+  █████░░░░░ › delete  branch:feat/a
+  ░░░░░░░░░░   delete  branch:feat/b
   ░░░░░░░░░░   delete  remote:origin/feat/b
-  ░░░░░░░░░░   prune   worktree:/Users/me/work/wt/old
   ████████░░░░░░░░░░░░░░░░░░░░░░ 1/4
 ```
 
@@ -260,10 +260,10 @@ Shows the steps and asks:
 
 ```text
 /Users/me/work/api
-  delete  branch:fix/login-redirect
-          git update-ref -d refs/heads/fix/login-redirect 3f9c2e1d…
   prune   worktree:/Users/me/work/wt/old
           git -C /Users/me/work/api worktree remove /Users/me/work/wt/old
+  delete  branch:fix/login-redirect
+          git update-ref -d refs/heads/fix/login-redirect 3f9c2e1d…
   skip    worktree:/Users/me/work/wt/spike
           needs-pick: review: clean but no clear disposability signal; pick it to run it
 
@@ -278,8 +278,7 @@ it reports the disk space the removed worktrees freed (`freed: 4.2 GB (2
 worktrees)`), each measured with `du` just before it was removed.
 
 With no terminal to ask on (a script, an agent), it refuses unless `-y` is
-given. It throws away anything typed while it looked, so a key pressed early
-cannot answer the question.
+given.
 
 **"Only local", "only the remote", "both".**
 
@@ -475,10 +474,11 @@ No prompts without a terminal, a JSON report or receipt on stdout, and
 **"No network."**
 
 ```console
-$ repo-cleaner status --all --offline
+$ repo-cleaner status --all --offline --provider none
 ```
 
-Judges remote branches from the remote-tracking refs on disk. `clean` still
+Judges remote branches from the remote-tracking refs on disk. Without
+`--provider none`, pull requests are still looked up. `clean` still
 asks the remote before deleting a remote branch, and refuses if it cannot. See
 [`--offline` reads what is already on disk](#--offline-reads-what-is-already-on-disk).
 
@@ -567,6 +567,10 @@ default branch, by ancestry, by a merged PR at the branch's head, or by a patch
 match; the default branch and the primary worktree are counted in `total` but
 not judged.
 
+The text and summary reports leave terminal controls out of the names, paths
+and commands they print. `--format commands` and `--format json` give them as
+they are, for a script.
+
 ## Reference
 
 ### Targets
@@ -615,14 +619,17 @@ branch is there, and only then deletes:
    tip. Each accepted worktree with unpushed commits contributes HEAD.
 2. Each accepted worktree with modified, staged or untracked files contributes
    a snapshot commit, built in a temporary index (`GIT_INDEX_FILE`) on top of
-   HEAD, so the worktree's own index and files are not touched.
+   HEAD, so the worktree's own index and files are not touched. It holds the
+   files as they are on disk: where a staged change is undone in the file, the
+   archive fails unless `discard-changes` is allowed for that worktree.
 3. One archive commit has the remote default branch's tree and, as parents,
    the default branch's tip and everything contributed. Its message names the
    source of each parent and the files left out.
 4. It is pushed to `refs/heads/archive/<repo>-local-<YYYY-MM-DD>`, with `-2`,
-   `-3` and so on when that branch exists. If the push or the check fails, the
-   run stops before any delete and the receipt is `failed` at the `archive`
-   step. The step records the ref, the sha and, for each parent, the rows it
+   `-3` and so on when that branch exists. `<repo>` is the checkout's folder
+   name without a leading dot. If the push or the check fails, nothing in that
+   repository is deleted, and the receipt is `failed` at the `archive` step.
+   Other repositories in the run go on. The step records the ref, the sha and, for each parent, the rows it
    holds.
 
 `--allow discard-archived` then takes the place of `abandon-unmerged` and
@@ -632,7 +639,8 @@ archive does not hold the work:
 
 - A worktree with a file the snapshot leaves out keeps `discard-changes`.
   Left out: ignored files, secret-shaped files (`.env*`, `*.pem`, `*.key`,
-  `id_rsa*`, `id_ed25519*`), files matching `--archive-exclude`, and files
+  `*.p12`, `*.pfx`, `id_rsa*`, `id_ed25519*`, `.npmrc`, `.netrc`,
+  `credentials` and `credentials.*`), files matching `--archive-exclude`, and files
   over 10 MiB (`maxFileBytes` in the library).
 - A worktree with submodule commits, stashes or files keeps `abandon-unmerged`
   and `discard-changes`: the archive holds none of them. Neither does it hold
@@ -823,7 +831,9 @@ removed cannot run; sweep again. The clone is a full one, not
 `--filter=blob:none`: the patch check reads file contents.
 
 A clone is reused only while its `origin` fetches from that URL and pushes to
-it alone; `clean --plan` checks the same of a plan's clone before deleting.
+it alone; `clean --plan` checks the same of a plan's clone before deleting. A
+`url.<base>.insteadOf` or `pushInsteadOf` in your own git config applies to the
+clone as to any other; one in the clone's config is refused.
 The clone's directory name and every message carry the URL with its
 credentials, query and fragment removed.
 
@@ -990,8 +1000,8 @@ branch as safe as an ancestor. A second, independent check must agree:
 the default branch's tree, which shows the branch's content is already there. It
 needs git 2.38 or later; an older git, a conflict or any failure counts as not
 agreed. The row is `delete` either way, but only an agreed check drops the
-`abandon-unmerged` risk. Without it the row keeps carrying that risk, and a
-worktree with unpushed commits stays `review`. The row carries three pieces of
+`abandon-unmerged` risk. Without it a branch row keeps carrying that risk, and
+a worktree with unpushed commits stays `review`. The row carries three pieces of
 evidence, and its reason says which case applied:
 
 | Evidence | Value |
@@ -1000,7 +1010,7 @@ evidence, and its reason says which case applied:
 | `evidence.landingCheck` | which check passed, below |
 | `evidence.landingContentConfirmed` | `true` when the merge-tree check agreed, `false` otherwise |
 
-| `landing_check` | Meaning |
+| `evidence.landingCheck` | Meaning |
 | --- | --- |
 | `per-commit` | Every commit on the branch has a commit with the same patch id on the default branch. Covers rebase merges and cherry-picks. |
 | `squashed` | A commit holding the branch's combined change (its tree on the merge base) has a commit with the same patch id on the default branch. Covers squash merges. |
@@ -1074,12 +1084,12 @@ reason, so a free-form reason such as `keep, build running` always blocks.
   the process table afresh. If the owner is alive by then, or a process other
   than an idle shell works in the directory, or the table cannot be read, the
   step fails, and the steps that depend on it are skipped. A row dropped at the re-sweep touches nothing;
-  a step that fails at the unlock leaves the lock in place. `stale_lock` is part
+  a step that fails at the unlock leaves the lock in place. `staleLock` is part
   of a worktree row's fingerprint, so a lock taken after the plan was written
   drops the row too.
-- If the remove fails after the unlock succeeded, the lock stays cleared:
-  `@osdlc/typed-git` has no `worktree lock` verb to put it back. The failed
-  step's receipt error says so.
+- If the remove fails after the unlock succeeded, the lock stays cleared: its
+  owner is dead, so it guarded nothing. The failed step's receipt error says
+  so.
 - Separately, any process whose working directory is inside the worktree blocks
   it as `live-process`, lock or not. A shell (`sh`, `bash`, `zsh`, `fish`) is
   idle only when it has no child processes; it is then listed in
@@ -1242,7 +1252,7 @@ failed, or could not run because `gh` is missing or signed out, it cannot
 tell, so it does not delete a remote branch on its own say:
 
 ```console
-$ repo-cleaner clean --remote --offline --yes
+$ repo-cleaner clean --all --offline --yes
 repo-cleaner clean: ~/work/app: Listing PRs with `gh api` failed (GitHub has no such pull request, …); judged on git evidence alone.
 skipped  remote:origin/feat/login — not-allowed (needs confirm-open-pr)
 ok       branch:feat/login — git update-ref -d refs/heads/feat/login 44d2db93… (ref does not resolve)
@@ -1409,8 +1419,9 @@ re-check reads only the kinds the selected rows are in, so running a plan of
 local rows does not compare every remote branch again, and it fetches when the
 plan's sweep did, so it judges against the same, current default branch.
 
-On yes it runs only the steps it showed: spared remote tips first, then
-worktrees, local branches and remote branches, in that order. Branch
+On yes it runs only the steps it showed: spared remote tips first, then with
+`--archive` the archives, then worktrees, local branches and remote branches,
+in that order. Branch
 deletes are compare-and-swap and every step is verified.
 
 A step that fails is marked `failed`, and the steps that depend on it are
@@ -1421,6 +1432,7 @@ rest undone.
 | Failed step | Skipped | Why |
 | --- | --- | --- |
 | `verify-remote` (a spared tip moved or is gone) | every later step: the run stops | the plan's premise no longer holds |
+| `archive` | every other step in the same repository | nothing is deleted that was not saved |
 | `unlock-worktree` | that row's `remove-worktree` or `prune-worktrees` | it is still locked |
 | `remove-worktree`, `prune-worktrees` | the `delete-branch` of the branch that worktree held, and a repository-wide prune | the branch was deletable only because its worktree was going; the prune counted on the removal |
 | `delete-branch` | the same branch's `delete-remote` in the same repository | the remote copy may be the one the plan relied on |
@@ -1493,7 +1505,7 @@ const receipt = run(preview)
 
 | Export | What it does |
 | --- | --- |
-| `sweep(targets, opts?)` | Resolve the targets and judge every row. Options as on the command line: `only`, `remotes` (a name, `''` for the default remote, `*` for every remote), `fetch`, `offline`, `fetchTimeoutMs` (default `DEFAULT_FETCH_TIMEOUT_MS`, three minutes), `against`, `provider`, `branch`, `mine`, `authors`, `sizes`, plus `sizeTimeoutMs`, `cwd`, `cacheDir`, `annotate`, `onProgress`, `onWarn`, and the injectable `git`, `gh`, `glab`, `du`, `ssh` runners and `probe` |
+| `sweep(targets, opts?)` | Resolve the targets and judge every row. Options as on the command line: `only`, `remotes` (a name, `''` for the default remote, `*` for every remote), `fetch`, `offline`, `fetchTimeoutMs` (default `DEFAULT_FETCH_TIMEOUT_MS`, three minutes), `against`, `provider`, `branch`, `mine`, `authors`, `sizes`, `maxDepth`, plus `sizeTimeoutMs`, `cwd`, `cacheDir`, `annotate`, `onProgress`, `onWarn`, and the injectable `git`, `gh`, `glab`, `du`, `ssh` runners and `probe` |
 | `plan(sweep)` | Every row, fingerprinted, with the sweep's options |
 | `check(plan, approval, opts?)` | Resolve `{ select, pick, spare, allow }` against the plan, sweep again, and return a `Preview`: the steps, the rows dropped and why, the allows no row needed, and `notes`, what the re-check judged without. Deletes nothing |
 | `run(preview, opts?)` | Sweep once more and take the preview's steps, writing a `Receipt` (to `receiptPath` after every step, when given). `onNotes` hears what its own re-check judged without. Each worktree it removes is measured with `du` first, into the step's `freedBytes` |

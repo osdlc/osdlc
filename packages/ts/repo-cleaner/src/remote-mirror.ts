@@ -37,13 +37,13 @@ export class RemoteMirrorError extends Error {
 const UNSAFE = /[^A-Za-z0-9._-]+/g
 
 /**
- * `text` with every URL's credentials removed: the user-info before `@` in a
- * `scheme://` URL, and any query string or fragment. For a message or a name
+ * `text` with every URL's credentials removed: the user-info before the last
+ * `@` of a `scheme://` URL's host part (a password may hold an `@`, `?` or `#` unescaped), and any query string or fragment. For a message or a name
  * that must not carry a token.
  */
 export function redactUrl(text: string): string {
   return text
-    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^/@\s]*@/gi, '$1')
+    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^/\s]*@/gi, '$1')
     .replace(/([a-z][a-z0-9+.-]*:\/\/[^\s?#]*)[?#]\S*/gi, '$1')
 }
 
@@ -66,7 +66,11 @@ export function mirrorName(url: string): string {
 /**
  * Why `dir` is not a mirror of `url` — or of whatever it was cloned from, when
  * `url` is omitted — or null when it is. A mirror's `origin` has one fetch URL
- * and pushes to that URL alone, so a delete cannot be sent elsewhere.
+ * and pushes to that URL alone, so a delete cannot be sent elsewhere. Read from
+ * git's config, not `git remote get-url`: a `url.*.insteadOf` or
+ * `pushInsteadOf` in the user's own config applied to the clone too, and does
+ * not make it another repository's. One in the mirror's config is refused, as
+ * is a config file it includes or a per-worktree one, which could hold one.
  */
 export function mirrorProblem(
   dir: string,
@@ -74,15 +78,21 @@ export function mirrorProblem(
   opts: { git?: CommandRunner | undefined } = {},
 ): string | null {
   const git = gitClient(dir, opts.git)
-  const fetch = git.try.remoteGetUrls('origin')
-  const push = git.try.remoteGetUrls('origin', { push: true })
-  if (!fetch.ok || !push.ok) return `${dir} has no readable origin remote`
+  const fetch = git.try.configGetAll('remote.origin.url')
+  const push = git.try.configGetAll('remote.origin.pushurl')
+  const rewrites = git.try.configGetRegexp(
+    '^((url|include|includeif)\\.|extensions\\.worktreeconfig$)',
+    { scope: 'local' },
+  )
+  if (!fetch.ok || !push.ok || !rewrites.ok || fetch.value.length === 0) {
+    return `${dir} has no readable origin remote`
+  }
   const [from] = fetch.value
   if (fetch.value.length !== 1 || from === undefined) {
     return `${dir} has ${fetch.value.length} origin URLs`
   }
   if (url !== undefined && from !== url) return `${dir} is a mirror of another URL`
-  if (push.value.length !== 1 || push.value[0] !== from) {
+  if (push.value.some((to) => to !== from) || rewrites.value.length > 0) {
     return `${dir} pushes somewhere other than the URL it was cloned from`
   }
   return null
@@ -173,7 +183,7 @@ export function listMirrors(
       const bytes = sizeOf(dir, { du: opts.du }) ?? 0
       if (PARTIAL.test(name)) return { dir, url: null, bytes, partial: true, problem: null }
       const problem = mirrorProblem(dir, undefined, opts)
-      const urls = gitClient(dir, opts.git).try.remoteGetUrls('origin')
+      const urls = gitClient(dir, opts.git).try.configGetAll('remote.origin.url')
       const url = urls.ok && urls.value.length > 0 ? redactUrl(urls.value[0]!) : null
       return { dir, url, bytes, partial: false, problem }
     })
@@ -192,7 +202,7 @@ export function cachedMirrorOf(url: string, cacheDir: string): string | null {
 
 /**
  * True when `target` names a remote rather than a directory: a URL with a
- * scheme (`https://`, `ssh://`, `file://`), or the scp form `user@host:path`
+ * scheme (`https://`, `ssh://`, `file://`), or the scp form `[user@]host:path`
  * that names no directory on disk. A Windows drive path is never one.
  */
 export function isRemoteUrl(target: string, exists: (path: string) => boolean): boolean {

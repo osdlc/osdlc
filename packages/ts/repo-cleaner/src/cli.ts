@@ -141,7 +141,7 @@ const SCOPE_FLAGS = {
 const SWEEP_FLAGS = {
   ...SCOPE_FLAGS,
   fetch: { kind: 'boolean', help: 'fetch the default remote before judging local rows' },
-  offline: { kind: 'boolean', help: 'no network: no fetch, judge from the refs on disk' },
+  offline: { kind: 'boolean', help: 'no fetch: judge from the refs on disk' },
   branch: {
     kind: 'string',
     valueName: 'name|HEAD',
@@ -445,12 +445,12 @@ function readAllStdin(): string {
 }
 
 function usageError(ctx: CliContext, name: string, message: string): number {
-  ctx.io.stderr(`${name}: ${message}\n`)
+  ctx.io.stderr(renderError(message, name))
   return EXIT.usage
 }
 
 function failure(ctx: CliContext, name: string, err: unknown): number {
-  ctx.io.stderr(`${name}: ${err instanceof Error ? err.message : String(err)}\n`)
+  ctx.io.stderr(renderError(err instanceof Error ? err.message : String(err), name))
   return EXIT.error
 }
 
@@ -558,7 +558,7 @@ function doSweep(
       ...sweepOptions(v, ctx, deps),
       // Mid-walk, while the wait is happening: the totals come too late to
       // explain why the tool appeared to hang.
-      onWarn: (message) => ctx.io.stderr(`${NAME}: ${message}\n`),
+      onWarn: (message) => ctx.io.stderr(renderError(message, NAME)),
       ...(v.progress ? { onProgress: (p) => status.sweep(p) } : {}),
     }
     if (v.progress) status.update(`${NAME}: finding repositories`)
@@ -581,7 +581,7 @@ function doSweep(
  */
 function reportUnreadable(ctx: CliContext, name: string, s: Sweep): boolean {
   const failed = s.repos.filter((r) => r.error !== null)
-  for (const r of failed) ctx.io.stderr(`${name}: ${r.repo?.root ?? r.path}: ${r.error}\n`)
+  for (const r of failed) ctx.io.stderr(renderError(`${r.repo?.root ?? r.path}: ${r.error}`, name))
   return failed.length > 0
 }
 
@@ -651,7 +651,7 @@ function runPlan(
   } else {
     const path = resolve(ctx.cwd, v.out)
     writePlan(path, plan)
-    ctx.io.stderr(`plan: ${path}\n`)
+    ctx.io.stderr(renderError(path, 'plan'))
   }
   return unreadable ? EXIT.error : EXIT.ok
 }

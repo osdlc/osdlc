@@ -205,7 +205,7 @@ function spareRows(
   const matched: Resolved[] = []
   for (const e of planEntries(plan)) {
     if (e.kind === 'worktree' ? paths.has(e.name) : e.name === ref.name) named.push(rowOf(e))
-    else if (e.branch === ref.name) matched.push(rowOf(e))
+    else if (e.branches.includes(ref.name)) matched.push(rowOf(e))
   }
   // A branch some repositories lack spares nothing there, as a glob does.
   return { named, matched }
@@ -217,16 +217,19 @@ function matchGlob(plan: Plan, glob: string): Resolved[] {
   const re = globRegExp(ref.name)
   return planEntries(plan)
     .filter((e) => ref.kind === null || ref.kind === e.kind)
-    .filter((e) => re.test(e.name) || (e.branch !== null && re.test(e.branch)))
+    .filter((e) => [e.name, ...e.branches].some((name) => re.test(name)))
     .map(rowOf)
 }
 
-/** A plan row with its name split out, and a remote branch's name without its remote. */
+/** A plan row with its name split out, and the branch it is of. */
 interface PlanEntry extends Resolved {
   kind: Kind
   name: string
-  /** `feat/x` for `remote:origin/feat/x`, the branch a worktree has checked out; null otherwise. */
-  branch: string | null
+  /**
+   * `feat/x` for `remote:origin/feat/x`, the branch a worktree has checked out;
+   * empty otherwise. More than one where a remote's name starts with another's.
+   */
+  branches: string[]
 }
 
 /** Every row of `plan`, with its repository. */
@@ -235,15 +238,25 @@ function planEntries(plan: Plan): PlanEntry[] {
     repo.rows.map((row) => {
       const { kind, name } = parseRowId(row.id)!
       const held = row.fingerprint['branch']
-      const branch =
+      const branches =
         kind === 'remote'
-          ? name.slice(name.indexOf('/') + 1)
+          ? remoteBranchesOf(name, repo.remotes)
           : kind === 'worktree' && typeof held === 'string'
-            ? held
-            : null
-      return { repo: repo.root, id: row.id, kind, name, branch }
+            ? [held]
+            : []
+      return { repo: repo.root, id: row.id, kind, name, branches }
     }),
   )
+}
+
+/**
+ * What `<remote>/<branch>` can be the branch of, read against `remotes`: git
+ * allows `/` in a remote's name (`team/mirror`), so `origin/mirror/x` is `x` of
+ * `origin/mirror` and `mirror/x` of `origin`. Both count, since this only
+ * decides what to leave alone.
+ */
+function remoteBranchesOf(name: string, remotes: readonly string[]): string[] {
+  return remotes.filter((r) => name.startsWith(`${r}/`)).map((r) => name.slice(r.length + 1))
 }
 
 const rowOf = (e: PlanEntry): Resolved => ({ repo: e.repo, id: e.id })

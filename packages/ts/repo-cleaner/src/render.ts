@@ -1,5 +1,7 @@
 /**
- * Rendering a sweep and a run, for a terminal and for a program.
+ * Rendering a sweep and a run, for a terminal and for a program. Names, paths
+ * and git's own words come from outside, so every text form strips terminal
+ * controls from them; `commands` and JSON carry them as they are.
  *
  * The text report is columnar because it is read by eye across repositories:
  * the eye finds a column, and a line-per-row paragraph gives it nothing to
@@ -131,6 +133,10 @@ function sizeCell(row: Row): string {
 }
 
 function repoHeader(sweep: RepoSweep): string {
+  return stripControls(headerText(sweep))
+}
+
+function headerText(sweep: RepoSweep): string {
   const name = sweep.repo?.root ?? sweep.path
   if (sweep.repo === null) return name
   const repo = sweep.repo
@@ -151,6 +157,11 @@ function repoHeader(sweep: RepoSweep): string {
 /** A repository's notes on what the sweep judged without, one line each under its header. */
 function noteLines(sweep: RepoSweep, style: Style): string[] {
   return sweep.notes.map((note) => `  ${style.review('note')}: ${stripControls(note)}`)
+}
+
+/** Why a repository has no rows, its line breaks kept. */
+function errorLine(error: string, style: Style): string {
+  return `  ${style.delete('error')}: ${stripControls(error, { newline: true })}`
 }
 
 /** The word a report shows for a row: its verdict, or `prune` for a `delete` that only prunes. */
@@ -193,7 +204,7 @@ export function renderRepo(sweep: RepoSweep, opts: { all?: boolean; style?: Styl
   const style = opts.style ?? PLAIN
   const lines = [style.strong(repoHeader(sweep)), ...noteLines(sweep, style)]
   if (sweep.error !== null) {
-    lines.push(`  ${style.delete('error')}: ${sweep.error}`)
+    lines.push(errorLine(sweep.error, style))
     return lines.join('\n')
   }
   const others = othersLeftOut(sweep.othersLeftOut)
@@ -207,7 +218,8 @@ export function renderRepo(sweep: RepoSweep, opts: { all?: boolean; style?: Styl
     return lines.join('\n')
   }
 
-  const nameWidth = Math.min(38, Math.max(...shown.map((r) => ellipsize(r.name, 38).length)))
+  const nameOf = (row: Row): string => ellipsize(stripControls(row.name), 38)
+  const nameWidth = Math.min(38, Math.max(...shown.map((r) => nameOf(r).length)))
   const kindWidth = Math.max(...shown.map((r) => r.kind.length))
   const sizeWidth = Math.max(...shown.map((r) => sizeCell(r).length))
   for (const row of shown) {
@@ -215,11 +227,13 @@ export function renderRepo(sweep: RepoSweep, opts: { all?: boolean; style?: Styl
     const note = risksNote(row)
     const size = sizeWidth === 0 ? '' : `${sizeCell(row).padStart(sizeWidth)}  `
     lines.push(
-      `  ${pad(row.kind, kindWidth)}  ${pad(ellipsize(row.name, 38), nameWidth)}  ${size}${wordStyle(style, word)(pad(word, 7))}  ${row.why}${note ? `; ${note}` : ''}`,
+      `  ${pad(row.kind, kindWidth)}  ${pad(nameOf(row), nameWidth)}  ${size}${wordStyle(style, word)(pad(word, 7))}  ${stripControls(row.why)}${note ? `; ${note}` : ''}`,
     )
     // A blocked row has no commands; what to do about each blocker goes there instead.
     const detail = row.verdict === 'blocked' ? row.notes : row.commands
-    for (const line of detail) lines.push(`  ${' '.repeat(kindWidth)}  ${style.muted(line)}`)
+    for (const line of detail) {
+      lines.push(`  ${' '.repeat(kindWidth)}  ${style.muted(stripControls(line))}`)
+    }
   }
   if (others !== null) lines.push(`  ${style.muted(others)}`)
   return lines.join('\n')
@@ -293,8 +307,9 @@ const COUNT_COLUMNS: ReadonlyArray<keyof Bucket> = [
 function renderUnresolved(sweep: Sweep): string | null {
   if (sweep.unresolved.length === 0) return null
   const lines = ['unresolved']
-  const width = Math.max(...sweep.unresolved.map((row) => row.entry.length))
-  for (const row of sweep.unresolved) lines.push(`  ${pad(row.entry, width)}   ${row.reason}`)
+  const rows = sweep.unresolved.map((row) => ({ ...row, entry: stripControls(row.entry) }))
+  const width = Math.max(...rows.map((row) => row.entry.length))
+  for (const row of rows) lines.push(`  ${pad(row.entry, width)}   ${row.reason}`)
   return lines.join('\n')
 }
 
@@ -317,7 +332,7 @@ export function renderSummary(sweep: Sweep, style: Style = PLAIN): string {
   const blocks = sweep.repos.map((r) => {
     const lines = [repoHeader(r), ...noteLines(r, style)]
     if (r.error !== null) {
-      lines.push(`  error: ${r.error}`)
+      lines.push(errorLine(r.error, style))
       return lines.join('\n')
     }
     const labelWidth = Math.max(...Object.values(KIND_LABEL).map((l) => l.length))
@@ -342,8 +357,8 @@ function renderDuplicates(duplicates: readonly DuplicateCheckout[]): string | nu
   const lines = ['Duplicate checkouts']
   for (const { slug, roots, renamedFrom } of duplicates) {
     const renamed = renamedFrom === undefined ? '' : ` (renamed from ${renamedFrom.join(', ')})`
-    lines.push(`  ${slug}${renamed}`)
-    for (const root of roots) lines.push(`    ${root}`)
+    lines.push(`  ${stripControls(`${slug}${renamed}`)}`)
+    for (const root of roots) lines.push(`    ${stripControls(root)}`)
   }
   return lines.join('\n')
 }

@@ -218,12 +218,27 @@ function snapshot(
     { parents: [head], message: `snapshot of ${git.cwd}\n\nuncommitted files on top of ${head}` },
     { env: identityEnv(git) },
   )
-  return { sha, leftOut, unheld: false, stamp }
+  // Staged, and changed again in the file back to what HEAD has.
+  const kept = new Set([
+    ...git.diffTree(sha, { noRenames: true }).map((e) => e.path),
+    ...leftOut.map((f) => f.path),
+  ])
+  const unheld = git
+    .statusEntries()
+    .some((e) => !' ?'.includes(e.x) && e.y !== ' ' && !kept.has(e.path))
+  return { sha, leftOut, unheld, stamp }
 }
 
-/** `<repo>-local-<YYYY-MM-DD>`, the branch name after `archive/`. */
+/**
+ * `archive/<repo>-local-<YYYY-MM-DD>`, with what git refuses in a branch name
+ * taken out of `<repo>`: a leading dot (`.dotfiles`) and two dots in a row.
+ */
 function branchBase(root: string, now: Date): string {
-  const repo = basename(root).replace(/[^A-Za-z0-9._-]/g, '-') || 'repo'
+  const repo =
+    basename(root)
+      .replace(/[^A-Za-z0-9._-]/g, '-')
+      .replace(/\.{2,}/g, '.')
+      .replace(/^\./, '') || 'repo'
   return `archive/${repo}-local-${now.toISOString().slice(0, 10)}`
 }
 
@@ -256,8 +271,9 @@ export function pushArchive(
   opts: ArchiveOptions,
   now: Date,
 ): { record: ArchiveRecord | null; stamps: Map<RowId, string> } {
-  const defaultTip = git.resolveRef(defaultRef)
-  const tree = git.resolveRef(`${defaultRef}^{tree}`)
+  // The whole ref: a local branch or tag may have the short name too.
+  const defaultTip = git.resolveRef(`refs/remotes/${defaultRef}`)
+  const tree = git.resolveRef(`refs/remotes/${defaultRef}^{tree}`)
   if (defaultTip === null || tree === null) throw new Error(`cannot read ${defaultRef}`)
   const held = new Map<string, Held>()
   const hold = (sha: string, source: string, row: RowId, leftOut: LeftOut[] = []): void => {

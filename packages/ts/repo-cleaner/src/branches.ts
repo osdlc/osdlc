@@ -22,6 +22,7 @@ import {
   type Landing,
 } from './landing.ts'
 import {
+  fullRefOf,
   landedFor,
   refOf,
   type LandedAgainst,
@@ -47,10 +48,11 @@ import { errorText, plural } from './util.ts'
 
 /**
  * Five fields in one pass, so a repository costs one `for-each-ref`. The full
- * sha, so it compares with a PR's `headRefOid`.
+ * sha, so it compares with a PR's `headRefOid`. Not `refname:short`: that is
+ * `heads/x` for a branch `x` when a tag has the same name.
  */
 const LOCAL_FORMAT =
-  '%(refname:short)%09%(upstream:short)%09%(upstream:track)%09%(committerdate:iso8601-strict)%09%(objectname)'
+  '%(refname:lstrip=2)%09%(upstream:short)%09%(upstream:track)%09%(committerdate:iso8601-strict)%09%(objectname)'
 
 /**
  * True when merged `pr` proves `tip` landed: it targeted the branch the row is
@@ -226,7 +228,8 @@ function classifyLocalBranch(opts: {
   if (name === repo.mainBranch) return pinned('default branch')
   const against = landedFor(repo)
   const compareRef = refOf(against)
-  const onto = { root: repo.root, ref: compareRef }
+  const landedRef = fullRefOf(against)
+  const onto = { root: repo.root, ref: landedRef }
   const held =
     name === repo.currentBranch
       ? 'current HEAD'
@@ -242,7 +245,7 @@ function classifyLocalBranch(opts: {
     evidence.landedAgainst = compareRef
     evidence.merged = mergedFact({
       landed,
-      ancestor: git.at(repo.root).soft.isAncestor(sha, compareRef),
+      ancestor: git.at(repo.root).soft.isAncestor(sha, landedRef),
       patchLanded: false,
     })
     return pinned(held)
@@ -251,7 +254,7 @@ function classifyLocalBranch(opts: {
   // Work merged only into an unpushed local default has not landed. A missing
   // remote-tracking ref exits 128: ancestry unknown (null).
   evidence.landedAgainst = compareRef
-  const ancestry = git.at(repo.root).try.isAncestor(name, compareRef)
+  const ancestry = git.at(repo.root).try.isAncestor(sha, landedRef)
   const ancestor = ancestry.ok ? ancestry.value : null
   evidence.ancestorOfRemoteMain = ancestor
   const isAncestor = ancestor === true
@@ -268,7 +271,7 @@ function classifyLocalBranch(opts: {
   if (!landed && !isAncestor) {
     // Against the ref the row is judged against, not a local default branch
     // that may be stale or absent. Null ancestry: `compareRef` is missing.
-    let count = ancestor === null ? null : uniqueCommitsAgainst(git, repo.root, compareRef, sha)
+    let count = ancestor === null ? null : uniqueCommitsAgainst(git, repo.root, landedRef, sha)
     // Without it, the local default branch still says roughly how much work
     // a delete drops. The full ref, so nothing else of that name stands in.
     if (count === null && against.remote !== null) {
@@ -486,11 +489,12 @@ function classifyRemoteBranch(opts: {
 
   const against = landedFor(repo, opts.remote)
   const remoteMain = refOf(against)
+  const landedRef = fullRefOf(against)
   evidence.landedAgainst = remoteMain
   // `soft`: `sha` may come from `ls-remote`, so the clone may never have
   // fetched it, and `remoteMain` may not exist either. Both exit 128; this row
   // renders "cannot tell" as false.
-  const isAncestor = git.at(repo.root).soft.isAncestor(sha, remoteMain)
+  const isAncestor = git.at(repo.root).soft.isAncestor(sha, landedRef)
   evidence.ancestorOfRemoteMain = isAncestor
 
   const pr = prs.get(branch)
@@ -500,14 +504,14 @@ function classifyRemoteBranch(opts: {
   const patch: Landing | null =
     landed || isAncestor
       ? null
-      : judgeLanding({ root: repo.root, ref: remoteMain }, sha, pr, gap, git)
+      : judgeLanding({ root: repo.root, ref: landedRef }, sha, pr, gap, git)
   if (patch !== null) recordLanding(evidence, patch)
   const patchLanded = patch !== null && patch.check !== null
   const unmerged = !landed && !isAncestor && !landingConfirmed(patch)
   evidence.merged = mergedFact({ landed, ancestor: isAncestor, patchLanded })
   if (!landed && !isAncestor) {
     // Unknown (null) when the clone lacks `sha` or `remoteMain`, as above.
-    evidence.uniqueCommits = uniqueCommitsAgainst(git, repo.root, remoteMain, sha)
+    evidence.uniqueCommits = uniqueCommitsAgainst(git, repo.root, landedRef, sha)
   }
   const status = opts.remote.provider
   // `--provider none` is a choice that this remote has no forge; anything else

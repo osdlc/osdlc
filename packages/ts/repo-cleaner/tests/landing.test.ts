@@ -404,6 +404,19 @@ describe('a patch match alone needs the grant', () => {
     expect(wtItem.notes.join(' ')).toContain('not confirmed')
   })
 
+  test('a worktree whose upstream has its commits is told so, not asked for a grant', () => {
+    const dir = independentEdit('landing-fp-upstream', false)
+    sh(dir, ['branch', 'feat-copy', 'feat'])
+    sh(dir, ['branch', '-q', '--set-upstream-to', 'feat-copy', 'feat'])
+    const wt = join(dir, 'wt', 'feat')
+    sh(dir, ['worktree', 'add', '-q', wt, 'feat'])
+    const item = row(sweep(dir).rows, 'worktree', wt)
+    expect(item).toMatchObject({ verdict: 'delete', risks: [] })
+    expect(item.why).toBe(
+      'clean; patch-equivalent to commits on main (per-commit); content not confirmed by merge-tree, but feat-copy has its commits',
+    )
+  })
+
   test('a remote branch with a patch match but different content needs the grant', () => {
     const parent = realpathSync(mkdtempSync(join(tmpdir(), 'landing-fp-remote-')))
     roots.push(parent)

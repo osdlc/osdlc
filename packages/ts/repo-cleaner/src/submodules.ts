@@ -267,7 +267,8 @@ function readSubmodule(
  * `gitDir` is the worktree's private git dir. Without it, it is asked of git
  * when the directory is there, and nothing beyond the checkouts is read when
  * it is not. A worktree whose directory is gone has no checkouts to read, but
- * its git dir may still hold submodule history: pass {@link worktreeGitDir}.
+ * its git dir may still hold submodule history: find it with
+ * {@link worktreeGitDirs}.
  *
  * Never throws for a submodule it cannot read: that submodule comes back with
  * `error` set, and in `unreadable`. Throws when the worktree's own status
