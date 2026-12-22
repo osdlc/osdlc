@@ -20,7 +20,7 @@ import {
   handleUpdateNode,
 } from './operations/index.ts'
 import type { CanvasOperation, CreatedIds, HandlerResult, OperationResult } from './types.ts'
-import { handlerSuccess, isOperationError, success } from './types.ts'
+import { handlerSuccess, success } from './types.ts'
 
 export { generateId }
 
@@ -29,7 +29,8 @@ export { generateId }
 // =============================================================================
 
 /**
- * Execute a single operation on the canvas via Immer, returning the new canvas as a Result.
+ * Execute a single operation on the canvas via Immer, returning the resulting canvas as a
+ * Result. An operation that changes nothing returns the canvas it was given, frozen.
  *
  * An id listed more than once in an operation's `nodeIds` or `edgeIds` counts once.
  */
@@ -119,8 +120,10 @@ export function executeOperation(
 
     return success(newCanvas, created)
   } catch (error) {
-    if (isOperationError(error)) {
-      return { success: false, error }
+    // Only the handler's own refusal. Any other error is a bug and goes on, even
+    // one with a `code` and a `message`, as Node's system errors have.
+    if (handlerResult && !handlerResult.ok && error === handlerResult.error) {
+      return { success: false, error: handlerResult.error }
     }
     throw error
   }

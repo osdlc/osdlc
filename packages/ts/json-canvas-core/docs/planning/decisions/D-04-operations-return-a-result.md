@@ -10,7 +10,7 @@ created: 2026-11-22
 ## Decision
 
 `executeOperation`, `executeBatch` and the `SnapshotHistory` methods return an `OperationResult`: an
-object with `success: true` and the new canvas, or `success: false` and an `OperationError` with a
+object with `success: true` and the resulting canvas, or `success: false` and an `OperationError` with a
 code and a message. A request the engine refuses, such as a missing node or a size of zero, does not
 throw. A programming error, such as a handler that throws something else, still throws.
 
