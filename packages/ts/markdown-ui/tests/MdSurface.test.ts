@@ -268,6 +268,36 @@ describe('MdSurface provider invalidation', () => {
     // Keyed on the provider: the viewer remounts, so loaded embeds reload.
     expect(host.querySelector('.markdown-render')).not.toBe(before)
   }, 20_000)
+
+  test('a provider swap closes a visible hover card', async () => {
+    const make = (path: string): MarkdownProvider => ({
+      searchNotes: () => Promise.resolve([]),
+      searchTags: () => Promise.resolve([]),
+      resolveLink: (target) => ({ kind: 'note', path, display: target }),
+      assetUrl: () => null,
+      loadNote: () => Promise.resolve({ body: 'hi', frontmatterYaml: '' }),
+    })
+    const restore = stubAutoImports(ref(false))
+    const MdSurface = (await import('../app/components/MdSurface.vue')).default
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const state = reactive({ provider: make('one.md') })
+    const app = createApp({
+      render: () =>
+        h(MdSurface, { modelValue: '[[Note]]\n', mode: 'read', provider: state.provider }),
+    })
+    app.config.warnHandler = () => {}
+    app.mount(host)
+    mounted = { app, host, restore }
+    await until(() => host.querySelector('a.wikilink') !== null, 'the wikilink')
+    host
+      .querySelector('a.wikilink')!
+      .dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }))
+    const card = () => document.querySelector('[data-testid="md-hover-preview"]')
+    await until(() => card() !== null, 'the hover card')
+    state.provider = make('two.md')
+    await until(() => card() === null, 'the hover card to close')
+  }, 20_000)
 })
 
 // Nuxt UI's `UInput`/`UButton` are not registered outside Nuxt; the find bar

@@ -354,6 +354,15 @@ describe('mdApplyLinkAtCursor review round two', () => {
     expect(out).toBe(doc)
   })
 
+  test.each([
+    ['C:\\', 'go [C:\\\\](u) now'],
+    ['[a\\', 'go [\\[a\\\\](u) now'],
+  ])('a label ending in an unpaired backslash (%s) is doubled', (alias, expected) => {
+    expect(
+      edit('go [x](u) now', '[x]', 1, (v) => mdApplyLinkAtCursor(v, { target: 'u', alias })),
+    ).toBe(expected)
+  })
+
   test('an escaped backslash before ] does not hide the unbalanced bracket', () => {
     expect(
       edit('go [x](u) now', '[x]', 1, (v) =>

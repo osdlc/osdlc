@@ -557,6 +557,8 @@ watch(
   (provider) => {
     unsubscribeInvalidate?.()
     unsubscribeInvalidate = provider.onInvalidate?.(redraw)
+    // The keyed viewer remounts, so a hovered anchor is removed without a mouseleave.
+    onLinkHover(null)
     redraw()
   },
 )

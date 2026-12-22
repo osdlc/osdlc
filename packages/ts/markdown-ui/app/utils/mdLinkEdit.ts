@@ -71,7 +71,7 @@ export function mdApplyLinkAtCursor(
   if (!link) return false
   let alias = input.alias.trim() || raw
   if (link.kind === 'wikilink') {
-    // `]]` would end the link early and `|` splits target from alias.
+    // The wikilink parser rejects `[`, a `]]` or a trailing `]` ends the link early, and `|` splits target from alias.
     const breaks = (s: string) => s.includes('[') || s.includes(']]') || s.endsWith(']')
     if (breaks(alias) || breaks(raw) || raw.includes('|')) return false
   } else {
@@ -161,6 +161,8 @@ function escapeUnbalancedBrackets(label: string): string {
     else if (ch === '[') depth++
     else if (ch === ']' && --depth < 0) break
   }
-  if (depth === 0) return label
-  return label.replace(/\\.|[[\]]/g, (m) => (m.length === 2 ? m : `\\${m}`))
+  // An unpaired trailing backslash would escape the closing `]`.
+  const closeSafe = (s: string) => (/\\*$/.exec(s)![0].length % 2 ? `${s}\\` : s)
+  if (depth === 0) return closeSafe(label)
+  return closeSafe(label.replace(/\\.|[[\]]/g, (m) => (m.length === 2 ? m : `\\${m}`)))
 }
