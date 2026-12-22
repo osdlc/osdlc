@@ -21,6 +21,7 @@ Do not use it:
 - to free space at once, by a set amount, whatever it takes: it skips what it
   cannot check, and does not delete files in use;
 - for stores only root can clean, such as a system package cache;
+- on Windows, where it is untested ([Install](#install) says what to expect);
 - as the only copy of work you care about: it keeps unlanded work by default,
   but a worktree's ignored files, such as a local `.env`, go with it.
 
@@ -62,6 +63,12 @@ npm install @osdlc/workstation-cleaner
 ```
 
 Node 22.22.2 or later (or 24.15.0+, or 26+).
+
+Platforms: macOS and Linux; Windows untested. CI runs the tests on both
+macOS and Linux. On Windows it installs and runs, but expect it to propose
+little: it reads the process table with `ps` and `lsof`, which Windows lacks,
+so the plugins that check what is running refuse what they cannot check, and
+the shipped descriptors name folders for macOS and Linux only.
 
 ## Quick start
 
