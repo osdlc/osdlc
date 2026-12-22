@@ -219,6 +219,8 @@ Developed here, in this repository:
 - `packages/rust/path-guard` (`path-guard` on crates.io)
 - `packages/rust/ref-lease` (`ref-lease`, not on crates.io yet, the Rust twin of
   `@osdlc/ref-lease`: the protocol's pure half, not the git push and fetch)
+- `packages/rust/schedule-spec` (`schedule-spec`, not on crates.io yet: cron and
+  interval schedule math, and a plan for missed occurrences)
 - `packages/rust/signed-request` (`signed-request`, not on crates.io yet:
   HMAC-SHA256 request signing and verification between two services, with a
   clock-skew window, a bounded replay cache and key rotation; optional axum
