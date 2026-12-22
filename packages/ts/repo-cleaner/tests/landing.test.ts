@@ -1441,6 +1441,37 @@ describe('the content behind a full subject match', () => {
     expectHeld(fixture(base, tip, landed))
   })
 
+  test('a move that main has since undone keeps the branch for review', () => {
+    const moved = text('load', 'check', 'done', 'log')
+    const dir = fixture(text('check', 'load', 'done'), moved, moved)
+    expectLanded(dir)
+    const undone = commitTree(dir, text('check', 'load', 'done', 'log'), {
+      parent: 'main',
+      subject: 'Check before the load again',
+    })
+    sh(dir, ['update-ref', 'refs/heads/main', undone])
+    expectHeld(dir)
+  })
+
+  // Landed work that the check cannot tell from unlanded work: the README lists these.
+  const inDoubt: Array<[string, Files, Files, Files]> = [
+    [
+      'a removed brace of which main has fewer',
+      text('a {', '}', 'b {', '}', 'c {', '}'),
+      text('a {', '}', 'c {', '}'),
+      text('a {', '}'),
+    ],
+    [
+      'a line added to a file whose other lines main reordered',
+      text('import a', 'import b', 'start'),
+      text('import a', 'import b', 'start', 'stop'),
+      text('import b', 'import a', 'start', 'stop'),
+    ],
+  ]
+  test.each(inDoubt)('%s is left for a person', (_name, base, tip, landed) => {
+    expectHeld(fixture(base, tip, landed))
+  })
+
   test('a line moved the same way on main counts, beside a line main added', () => {
     expectLanded(
       fixture(

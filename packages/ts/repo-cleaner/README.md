@@ -1084,6 +1084,12 @@ every path passes:
   added somewhere else does not pass. Lines only the default branch has are
   ignored, so a conflict resolved by keeping both sides passes.
 
+Some work that did land is held back too, because the lines cannot tell it from
+work that did not: when the default branch had itself reordered lines of the
+file, or when the matched commit leaves a line that the branch removed in part,
+such as `}` or a blank line, in the file more or fewer times than the branch
+does.
+
 The files are compared as they are on the default branch now, so a later edit
 there to a line the branch added often makes `changesPresent` `false` for work
 that did land; that row stays `review`.

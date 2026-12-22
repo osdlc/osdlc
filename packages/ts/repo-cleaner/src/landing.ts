@@ -653,6 +653,31 @@ function inPlace(repeated: ReadonlySet<string>, was: string, now: string, has: s
   return true
 }
 
+/** True when the lines that occur as often in both texts are in the same order. */
+function sameOrder(
+  a: string,
+  b: string,
+  inA: ReadonlyMap<string, number>,
+  inB: ReadonlyMap<string, number>,
+): boolean {
+  const shared = (text: string): string =>
+    text
+      .split('\n')
+      .filter((line) => inA.get(line) === inB.get(line))
+      .join('\n')
+  return shared(a) === shared(b)
+}
+
+/** True when a commit that took `was` to `now` moved a line it neither added nor removed. */
+function movedLines(
+  was: string,
+  now: string,
+  inWas: ReadonlyMap<string, number>,
+  inNow: ReadonlyMap<string, number>,
+): boolean {
+  return !sameOrder(was, now, inWas, inNow)
+}
+
 /**
  * True when the landed text has each line that a commit of the branch added,
  * and none that one removed, as far as the tip still does. See
@@ -664,6 +689,7 @@ function linesPresent(file: ChangedText, texts: Map<string, string | null>): boo
   )
   const there = lineCounts(texts.get(file.has))
   if (there === null) return false
+  let moved = false
   const added = new Set<string>()
   const removed = new Set<string>()
   for (let i = 1; i < own.length; i += 1) {
@@ -679,6 +705,7 @@ function linesPresent(file: ChangedText, texts: Map<string, string | null>): boo
     }
     // Lines only moved: the counts cannot show it, and the landed file is not the tip's.
     if (!counted) return false
+    moved ||= movedLines(texts.get(file.own[i - 1]!) ?? '', texts.get(file.own[i]!) ?? '', was, now)
   }
   const [base, tip] = [own[0]!, own.at(-1)!]
   const repeated = new Set<string>()
@@ -690,6 +717,10 @@ function linesPresent(file: ChangedText, texts: Map<string, string | null>): boo
     if (now > (base.get(line) ?? 0) && Math.max(now, has) > 1) repeated.add(line)
   }
   const [was, now] = [file.own[0], file.own.at(-1)]
+  // A move that landed and was undone since leaves every count as it was.
+  if (moved && !sameOrder(now == null ? '' : texts.get(now)!, texts.get(file.has)!, tip, there)) {
+    return false
+  }
   return inPlace(
     repeated,
     was == null ? '' : texts.get(was)!,
@@ -832,11 +863,6 @@ function copiesMadeChanges(at: Git, pairs: readonly CommitPair[]): boolean {
   })
 }
 
-/** The lines of `text` that `keep` accepts, in order. */
-function linesWhere(text: string, keep: (line: string) => boolean): string {
-  return text.split('\n').filter(keep).join('\n')
-}
-
 /**
  * {@link copiesMadeChanges} for one file: its text before and after the commit,
  * then before and after the copy.
@@ -865,11 +891,8 @@ function copyMadeChange(texts: readonly (string | null | undefined)[]): boolean 
     if (by === 0 && has(line) !== now(line)) allPlaced = false
   }
 
-  const kept = (line: string): boolean => was(line) === now(line)
-  const moved = linesWhere(wasText, kept) !== linesWhere(nowText, kept)
-  if (moved && !allPlaced) return false
-  const placed = (line: string): boolean => now(line) === has(line)
-  return linesWhere(nowText, placed) === linesWhere(hasText, placed)
+  if (!allPlaced && movedLines(wasText, nowText, counts[0]!, counts[1]!)) return false
+  return sameOrder(nowText, hasText, counts[1]!, counts[3]!)
 }
 
 /** How often a line occurs in one text. */
