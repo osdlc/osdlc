@@ -1,3 +1,4 @@
+/* oxlint-disable no-console, unicorn/no-useless-spread -- the frame reports host contract violations on the console; a spread copy is a snapshot of a collection the loop changes */
 /**
  * The shell channel — one message bus that spans every window of an app.
  *

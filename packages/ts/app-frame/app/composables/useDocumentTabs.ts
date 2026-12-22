@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/no-useless-spread -- a spread copy is a snapshot of a collection the loop changes */
 /**
  * Open documents — the Obsidian-style tab set the centre stage carries.
  *

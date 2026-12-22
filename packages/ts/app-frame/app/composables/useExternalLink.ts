@@ -1,3 +1,4 @@
+/* oxlint-disable no-console -- the frame reports host contract violations on the console */
 // Opening a web link in the person's own browser, as a host capability.
 //
 // A browser build does it with `window.open`. A Tauri webview answers a

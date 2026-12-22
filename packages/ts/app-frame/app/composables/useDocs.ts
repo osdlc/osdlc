@@ -1,3 +1,4 @@
+/* oxlint-disable no-console -- the frame reports host contract violations on the console */
 /**
  * Documentation contributed by modules — the manual, assembled from the layers
  * that own the features it documents.

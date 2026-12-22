@@ -1,3 +1,4 @@
+/* oxlint-disable no-console -- the frame reports host contract violations on the console */
 /**
  * Display-only chords: the ones a keymap outside the dispatcher handles (an
  * editor's, a widget's own), declared so the shortcuts panel can list them

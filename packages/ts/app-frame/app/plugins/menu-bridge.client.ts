@@ -1,3 +1,4 @@
+/* oxlint-disable no-console -- the frame reports host contract violations on the console */
 import { useContextKeys } from '../composables/useContextKeys'
 import { isDesktopRuntime } from '../utils/runtime'
 import { parseWhen } from '../utils/when'

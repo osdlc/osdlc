@@ -31,7 +31,7 @@ const shellPalette = read('app/components/ShellPalette.vue')
 const layout = read('app/layouts/default.vue')
 const plugin = read('app/plugins/command-palette.client.ts')
 const echo = read('tests/fixtures/CaptureEcho.vue')
-const contract = read('docs/shell-capture.md')
+const contract = read('docs/guide/shell-capture.md')
 
 afterEach(() => {
   resetCapture()

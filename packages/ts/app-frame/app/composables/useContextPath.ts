@@ -1,3 +1,4 @@
+/* oxlint-disable no-console -- the frame reports host contract violations on the console */
 /**
  * The context path — the titlebar's breadcrumb, assembled from a REGISTRY.
  *

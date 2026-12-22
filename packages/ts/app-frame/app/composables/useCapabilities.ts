@@ -1,3 +1,4 @@
+/* oxlint-disable no-console -- the frame reports host contract violations on the console */
 /**
  * The capability registry — `resolve(subject, slot)`, and the whole of the
  * context panel's logic.

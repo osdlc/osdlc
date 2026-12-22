@@ -227,7 +227,7 @@ function setText(value: string): void {
   state.text = value
 }
 
-// ── The `shell:capture` contract (docs/shell-capture.md) ──
+// ── The `shell:capture` contract (docs/guide/shell-capture.md) ──
 
 /**
  * What a provider tells the bar to show about itself, as the `status` event.

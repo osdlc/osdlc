@@ -1,3 +1,4 @@
+/* oxlint-disable no-console -- the frame reports host contract violations on the console */
 import { computed, markRaw, reactive, toValue, type MaybeRefOrGetter } from 'vue'
 import { permitted, type SettingsSectionDecl } from './useContributions'
 

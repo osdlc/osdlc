@@ -8,7 +8,7 @@
  * change. Another runtime reruns the same measures by passing its own
  * `FrameUnderTest`; the manifests, the event mix, the iteration counts and the
  * percentile maths stay fixed so before and after are comparable.
- * `docs/metrics-baseline.md` says how to run it and records the numbers.
+ * `docs/guide/metrics-baseline.md` says how to run it and records the numbers.
  */
 import { performance } from 'node:perf_hooks'
 
@@ -60,7 +60,7 @@ export interface ManifestShape {
   boundPerModule: number
 }
 
-/** The shape `docs/metrics-baseline.md` records; keep it fixed so runs stay comparable. */
+/** The shape `docs/guide/metrics-baseline.md` records; keep it fixed so runs stay comparable. */
 export const WORKBENCH_SHAPE: ManifestShape = {
   modules: 21,
   commandsPerModule: 6,

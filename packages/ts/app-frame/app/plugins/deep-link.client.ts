@@ -1,3 +1,4 @@
+/* oxlint-disable no-console -- the frame reports host contract violations on the console */
 import { isDesktopRuntime } from '../utils/runtime'
 
 // Client-only boot plugin: wires the `@tauri-apps/plugin-deep-link` OS

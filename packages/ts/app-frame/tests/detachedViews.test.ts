@@ -1,3 +1,4 @@
+/* oxlint-disable no-console -- the frame reports host contract violations on the console */
 /**
  * Detachable frames: the window identity and message protocol, the
  * FrameBus transports, and the two halves of the detach / dock sequence run
@@ -1240,7 +1241,7 @@ describe('the region, the commands and a second context over BroadcastChannel', 
 
 // ── the detach-time measurement ─────────────────────────────────────────────
 
-describe('detach time, deterministic (docs/detach-metrics.md)', () => {
+describe('detach time, deterministic (docs/guide/detach-metrics.md)', () => {
   /**
    * `view.detach` to first paint with every real piece except the window: the
    * host, a real BroadcastChannel in each direction, serialize, restore and the

@@ -1,3 +1,4 @@
+/* oxlint-disable no-console -- the frame reports host contract violations on the console */
 /**
  * The viewer's access context, grant and permissions, matching the server.
  * Not `useCapabilities`: that registers what a module provides, this says what

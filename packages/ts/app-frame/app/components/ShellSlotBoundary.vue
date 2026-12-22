@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // @experimental
+/* oxlint-disable no-console -- the frame reports host contract violations on the console */
 /**
  * Containment for a provider-supplied component rendered inside frame chrome.
  *

@@ -69,10 +69,10 @@ Runnable versions of these snippets are in [`examples/`](./examples/). The test 
 
 - **Module registry.** `registerModule` adds a module and `unregister()` on its handle removes it. A module can have `setup`, services that other modules inject, and a state that follows its dependencies.
 - **Commands and keybindings.** A command has a `keybinding` and a `when` clause over context keys such as `activeModule == 'notes'`. The frame picks one command per key press.
-- **Panes and panels.** A panel goes in the left, right or bottom region. The user can move it, resize it and detach it into its own window. See [docs/panels.md](./docs/panels.md).
+- **Panes and panels.** A panel goes in the left, right or bottom region. The user can move it, resize it and detach it into its own window. See [docs/guide/panels.md](./docs/guide/panels.md).
 - **Settings, context menus and deep links.** A module declares each. The frame draws the settings page and the menus and routes the links.
 - **Chrome.** A title bar, document tabs, a status strip, notifications, a help page and a shortcut sheet.
-- **Capture.** `ShellCapture` is a dialog with `DsCaptureBar` from `@osdlc/ui`. A module supplies the component that reads the sentence. See [docs/shell-capture.md](./docs/shell-capture.md).
+- **Capture.** `ShellCapture` is a dialog with `DsCaptureBar` from `@osdlc/ui`. A module supplies the component that reads the sentence. See [docs/guide/shell-capture.md](./docs/guide/shell-capture.md).
 
 ## Host settings
 
@@ -125,3 +125,7 @@ None of them is a Nuxt layer with a module registry, panes, commands with `when`
 ## Decisions
 
 The notes in [decisions/](./decisions/) say why the package has this shape.
+
+## Licence
+
+`MIT OR Apache-2.0`. See [LICENSE-MIT](./LICENSE-MIT) and [LICENSE-APACHE](./LICENSE-APACHE).

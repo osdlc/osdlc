@@ -6,7 +6,7 @@
  *
  * It is the whole contract in one file — the three props in, the three events
  * out, and the exposed keys the bar reaches through — so a module author can
- * read it beside `docs/shell-capture.md`.
+ * read it beside `docs/guide/shell-capture.md`.
  */
 import type { CaptureCommit } from '../../app/composables/useCapture'
 

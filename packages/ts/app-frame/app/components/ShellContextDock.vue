@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // @experimental
+/* oxlint-disable no-console -- the frame reports host contract violations on the console */
 /**
  * The context dock — `h-perspective-dock.html`'s right dock, rendered from
  * `k-capability-system.html`'s resolution.

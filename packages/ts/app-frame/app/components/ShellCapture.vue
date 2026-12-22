@@ -8,7 +8,7 @@
  * The frame owns the dialog, the mode arbiter and the keyboard; the module
  * owns what the sentence meant. Nothing here knows what is being captured —
  * the provider is an opaque component from the registry, called through the
- * contract in `docs/shell-capture.md`, and the frame imports nothing from any
+ * contract in `docs/guide/shell-capture.md`, and the frame imports nothing from any
  * experience.
  *
  * Mounted once beside `ShellPalette` in `layouts/default.vue`, under the same
@@ -17,7 +17,7 @@
  *
  * Escape is handled in ONE place, `onKeydown` below, on the element wrapping
  * the whole surface; why `DsCaptureBar`'s `escape` emit stays unwired is in
- * `docs/shell-capture.md` (The keyboard).
+ * `docs/guide/shell-capture.md` (The keyboard).
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 

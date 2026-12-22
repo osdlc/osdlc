@@ -1,3 +1,4 @@
+/* oxlint-disable no-console, unicorn/no-useless-spread -- the frame reports host contract violations on the console; a spread copy is a snapshot of a collection the loop changes */
 import { reactive } from 'vue'
 import {
   DEFAULT_INSTANCE_KEY,
@@ -87,7 +88,7 @@ export interface ViewEntry extends DetachedViewRef {
 
 /**
  * One detach's time, as the detach budget defines it: `ms = firstPaintAt - t0`.
- * `docs/detach-metrics.md` defines both ends and records the numbers.
+ * `docs/guide/detach-metrics.md` defines both ends and records the numbers.
  *
  * @experimental
  */

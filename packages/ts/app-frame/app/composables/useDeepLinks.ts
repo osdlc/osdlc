@@ -1,3 +1,4 @@
+/* oxlint-disable no-console -- the frame reports host contract violations on the console */
 // The Nuxt-bound deep-link registry: pure matching/filling logic lives in
 // `../utils/deepLinks.ts` (testable without Nuxt); this composable wires it
 // into `navigateTo` and holds the registry itself.

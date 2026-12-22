@@ -1,3 +1,4 @@
+/* oxlint-disable no-console -- the frame reports host contract violations on the console */
 /**
  * Detached surfaces — a route whose CONTAINER is chosen at routing time.
  *

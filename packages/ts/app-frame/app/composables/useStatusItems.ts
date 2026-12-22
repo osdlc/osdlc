@@ -1,3 +1,4 @@
+/* oxlint-disable no-console -- the frame reports host contract violations on the console */
 import { computed, reactive, type ComputedRef, type Ref } from 'vue'
 
 /**
