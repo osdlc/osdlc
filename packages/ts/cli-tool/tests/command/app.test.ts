@@ -928,3 +928,102 @@ describe('context', () => {
     expect(r.json()).toEqual({ schemaVersion: 1, kind: 'x' })
   })
 })
+
+describe('a cluster of short flags', () => {
+  const ran: unknown[] = []
+  const globals = {
+    dir: { kind: 'string', short: 'C', help: 'the directory' },
+    verbose: { kind: 'count', short: 'v', help: 'say more' },
+  } as const
+  const k = commandKit({ globals })
+  const clean = k.command({
+    summary: 'delete things',
+    flags: {
+      force: { kind: 'boolean', short: 'f', help: 'do not ask' },
+      name: { kind: 'string', short: 'n', help: 'what to delete' },
+    },
+    positionals: [{ name: 'path', required: true }],
+    output: z.object({ ok: z.boolean() }),
+    run(input) {
+      ran.push({ ...input.flags, ...input.globals, path: input.positionals[0] })
+      return { ok: true }
+    },
+  })
+  const app = defineApp({
+    name: 't',
+    version: '1.0.0',
+    summary: 'a tool',
+    globals,
+    commands: { clean, sub: k.group({ summary: 'a group', commands: { clean } }) },
+  })
+  const run = async (...argv: string[]) => {
+    ran.length = 0
+    return { ...(await runApp(app, argv)), ran: [...ran] }
+  }
+
+  test.each([['-fh'], ['-hf'], ['-vfh'], ['-vh']])(
+    'clean %s shows help and does not run',
+    async (word) => {
+      for (const argv of [
+        ['clean', word],
+        ['clean', word, 'a'],
+      ]) {
+        const r = await run(...argv)
+        expect([r.exit, r.ran, r.err]).toEqual([0, [], ''])
+        expect(r.out).toContain('usage: t clean')
+      }
+    },
+  )
+
+  test('at the root, a group and before the command word too', async () => {
+    for (const argv of [['-vh'], ['sub', '-vh'], ['-hv', 'clean']]) {
+      const r = await run(...argv)
+      expect([argv, r.exit, r.ran, r.err]).toEqual([argv, 0, [], ''])
+      expect(r.out).toContain('usage: t')
+    }
+  })
+
+  test('a - inside a cluster starts a long flag, as the parser reads it', async () => {
+    const help = await run('clean', '-f-help', 'a')
+    expect([help.exit, help.ran]).toEqual([0, []])
+    expect((await run('clean', '-f-name', '--help', 'a')).ran).toMatchObject([
+      { force: true, name: '--help' },
+    ])
+    expect((await run('-v-dir', '../x', 'clean', 'a')).ran).toMatchObject([
+      { verbose: 1, dir: '../x' },
+    ])
+  })
+
+  test('a - at the end of a cluster is the -- terminator, as the parser reads it', async () => {
+    const r = await run('clean', '-f-', '--help')
+    expect([r.exit, r.ran]).toEqual([0, [{ force: true, verbose: 0, path: '--help' }]])
+    // The words after it are operands, so none of them is a command.
+    for (const [argv, command] of [
+      [['-v-', 'clean', 'a'], 'clean'],
+      [['sub', '-v-', 'clean', 'a'], 'sub clean'],
+    ] as const) {
+      const r = await run(...argv)
+      expect([r.exit, r.ran]).toEqual([2, []])
+      expect(r.err).toContain(`unknown command '${command}'`)
+    }
+  })
+
+  test('an h that is a value, or follows an undeclared letter, does not ask for help', async () => {
+    expect((await run('clean', '-nh', 'a')).ran).toMatchObject([{ name: 'h' }])
+    expect((await run('clean', '-fnh', 'a')).ran).toMatchObject([{ force: true, name: 'h' }])
+    const bad = await run('clean', '-xh', 'a')
+    expect([bad.exit, bad.ran]).toEqual([2, []])
+    expect(bad.err).toContain("unknown option '-xh'")
+  })
+
+  test('a value-taking short at the end takes the next word, before the command word too', async () => {
+    const want = [{ verbose: 1, dir: '../x', path: 'a' }]
+    expect((await run('-vC', '../x', 'clean', 'a')).ran).toMatchObject(want)
+    expect((await run('sub', '-vC', '../x', 'clean', 'a')).ran).toMatchObject(want)
+    expect((await run('sub', 'clean', '-vC', '../x', 'a')).ran).toMatchObject(want)
+    // The value is attached, so the next word is the command.
+    expect((await run('-vC../x', 'clean', 'a')).ran).toMatchObject(want)
+    const value = await run('clean', '-fn', '--help', 'a')
+    expect(value.ran).toMatchObject([{ name: '--help' }])
+  })
+})

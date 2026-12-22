@@ -1011,3 +1011,45 @@ describe('trust with a repository', () => {
     expect(requests.map((r) => r.method)).toEqual(['show'])
   })
 })
+
+describe('config over a store with a camelCase layer and unset settings', () => {
+  const store: ConfigStore = {
+    ...memoryStore(),
+    layers: ['user', 'projectLocal'],
+    defaultLayer: 'user',
+    async list() {
+      return {
+        settings: [
+          { key: 'runners.order', value: undefined, source: 'default' },
+          { key: 'web.port', value: 80, source: 'user' },
+          { key: 'web.host', value: undefined, source: 'default' },
+        ],
+      }
+    },
+  }
+  const app = defineApp({
+    name: 't',
+    version: '0.1.0',
+    summary: 'a tool',
+    commands: { config: configCommands(store) },
+  })
+
+  test('two layer flags are named as they are typed', async () => {
+    const r = await runApp(app, ['config', 'set', '--user', '--project-local', 'k', 'v'])
+    expect(r.exit).toBe(2)
+    expect(r.err).toContain('--user and --project-local name different files')
+  })
+
+  test('get of a key above settings with no value exits 1, as get of each does', async () => {
+    for (const key of ['runners', 'runners.order']) {
+      const r = await runApp(app, ['config', 'get', key])
+      expect([r.exit, r.out]).toEqual([1, ''])
+      expect(r.err).toContain(`no value for ${key}`)
+    }
+  })
+
+  test('get of a key above some set settings gives those, from their layers', async () => {
+    const r = await runApp(app, ['config', 'get', 'web', '--json'])
+    expect(r.json()).toMatchObject({ key: 'web', value: { port: 80 }, source: 'user' })
+  })
+})
