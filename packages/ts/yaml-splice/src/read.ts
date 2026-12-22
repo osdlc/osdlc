@@ -19,7 +19,7 @@
  * empty one at the next token; a block collection ends at the next token.
  */
 import { CST, Composer, Parser, isAlias, isMap, isScalar, isSeq } from 'yaml'
-import type { Document, Node as AstNode, YAMLMap } from 'yaml'
+import type { Document, Node as AstNode, Scalar, YAMLMap } from 'yaml'
 
 import { type YamlValue, copyValue, countNodes, keyText } from './value.ts'
 
@@ -195,7 +195,7 @@ class Builder {
     } else if (isSeq(node)) {
       value = node.items.map((item) => this.build(item as AstNode | null))
     } else if (isScalar(node)) {
-      value = scalarValue(node.value)
+      value = scalarValue(node)
     } else {
       throw new YamlLoadError('invalid_yaml', 'a node of an unknown kind')
     }
@@ -258,7 +258,13 @@ class Builder {
   }
 }
 
-function scalarValue(v: unknown): YamlValue {
+const FLOAT_TAG = 'tag:yaml.org,2002:float'
+
+function scalarValue(node: Scalar): YamlValue {
+  const v = node.value
+  // `yaml` takes `!!float` for a float only when the text has a `.` or an
+  // exponent. A core schema float needs neither: `!!float 3` is 3.0.
+  if (node.tag === FLOAT_TAG && typeof v === 'string' && /^[-+]?[0-9]+$/.test(v)) return Number(v)
   if (v === null || v === undefined) return null
   if (
     typeof v === 'boolean' ||

@@ -100,7 +100,8 @@ export function editYaml(
   if (!(source instanceof Uint8Array))
     throw new EditError('InvalidEdit', 'source must be a Uint8Array')
   if (!Array.isArray(edits)) throw new EditError('InvalidEdit', 'edits must be an array')
-  const checked = edits.map((e: unknown, i) => toEdit(e, i))
+  // `Array.from`, not `map`, which skips the holes of a sparse array.
+  const checked = Array.from(edits, (e: unknown, i) => toEdit(e, i))
   return edit(source, checked, { caseSensitive: options.caseSensitive === true })
 }
 
@@ -164,14 +165,14 @@ function toEdit(raw: unknown, i: number): Edit {
   const path = (): Segment[] => {
     const p = body['path']
     if (!Array.isArray(p)) throw invalidEdit(`${at}.path must be an array`)
-    return p.map((seg: unknown, n) => {
+    return Array.from(p, (seg: unknown, n) => {
       if (typeof seg === 'string') {
         if (hasLoneSurrogate(seg)) throw invalidEdit(`${at}.path[${n}] holds a lone surrogate`)
         return seg
       }
       if (typeof seg === 'number' && Number.isSafeInteger(seg) && seg >= 0) return seg
       throw invalidEdit(
-        `${at}.path[${n}] must be a string or a non-negative integer, got ${String(seg)}`,
+        `${at}.path[${n}] must be a string or a non-negative integer, got ${shown(seg)}`,
       )
     })
   }
@@ -193,6 +194,12 @@ function toEdit(raw: unknown, i: number): Edit {
     default:
       return { op: 'renamePath', path: path(), to: text('to') }
   }
+}
+
+/** A refused path segment, for the message. `String` can throw on an object or a function. */
+function shown(v: unknown): string {
+  if (typeof v === 'function') return 'a function'
+  return v !== null && typeof v === 'object' ? 'an object' : String(v)
 }
 
 function pathLabel(path: readonly Segment[]): string {
@@ -236,13 +243,19 @@ function toValue(v: unknown, at: string, where: string, open: Set<object>): Yaml
       throw invalidEdit(`${at} is a ${typeof v}, which is not a value`)
   }
   if (v === null) return null
+  if (!Array.isArray(v) && !(v instanceof Map)) {
+    // A `Date`, a `Set` or a typed array has no entries of its own to write, or
+    // only its indices: it would be written as `{}` or as a mapping of them.
+    const kind = Object.prototype.toString.call(v).slice('[object '.length, -1)
+    if (kind !== 'Object') throw invalidEdit(`${at} is a ${kind}, which is not a value`)
+  }
   if (open.has(v)) throw invalidEdit(`${at} holds itself`)
   if (open.size >= MAX_VALUE_DEPTH)
     throw invalidEdit(`${at} nests more than ${MAX_VALUE_DEPTH} collections deep`)
   open.add(v)
   try {
     if (Array.isArray(v))
-      return v.map((item: unknown, n) => toValue(item, `${at}[${n}]`, where, open))
+      return Array.from(v, (item: unknown, n) => toValue(item, `${at}[${n}]`, where, open))
     const out = new Map<string, YamlValue>()
     const entries: [unknown, unknown][] = v instanceof Map ? [...v] : Object.entries(v)
     for (const [k, item] of entries) {
