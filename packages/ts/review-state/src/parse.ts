@@ -2,6 +2,11 @@
  * `from-pr`: rebuild input from what GitHub returned for a PR. Pure; no git, no network.
  */
 
+import { parseJsonPages } from '@osdlc/typed-gh'
+
+const isRecord = (x: unknown): x is Record<string, unknown> =>
+  x !== null && typeof x === 'object' && !Array.isArray(x)
+
 /** The parts of a REST review that {@link parseReviewState} reads. */
 export interface RestReview {
   id?: number
@@ -44,45 +49,23 @@ export interface RebuildInput {
 }
 
 /**
- * Parse text holding one JSON value, several concatenated ones (what `gh api --paginate`
- * prints for arrays: `[..][..]`), or a `--slurp`ped array of arrays; return one flat array
- * of the elements.
+ * The elements of a REST list as `gh api --paginate` prints it on any gh version (read with
+ * typed-gh's `parseJsonPages`), or as a `--slurp`ped array of arrays, in one flat array.
+ * From a gh before 2.45, which prints pages one after another, output cut between two pages
+ * reads as complete, so check gh's exit code too.
+ *
+ * @throws When the text is empty (gh prints `[]` for an empty list, so empty text is a failed
+ *   read), is not JSON, is cut short inside a page, holds a top-level value that is not an array
+ *   (such as the error body gh prints for a failed read), or holds an item that is not an object.
  */
 export function parseJsonArrays(text: string): unknown[] {
-  const out: unknown[] = []
-  let i = 0
-  const n = text.length
-  while (i < n) {
-    while (i < n && /\s/.test(text[i]!)) i++
-    if (i >= n) break
-    if (text[i] !== '[' && text[i] !== '{') throw new Error(`unexpected character at offset ${i}`)
-    // Find the end of this top-level value, skipping over strings.
-    let depth = 0
-    let inStr = false
-    let j = i
-    for (; j < n; j++) {
-      const c = text[j]
-      if (inStr) {
-        if (c === '\\') j++
-        else if (c === '"') inStr = false
-      } else if (c === '"') inStr = true
-      else if (c === '[' || c === '{') depth++
-      else if (c === ']' || c === '}') {
-        depth--
-        if (depth === 0) break
-      }
-    }
-    if (depth !== 0) throw new Error('truncated JSON')
-    out.push(JSON.parse(text.slice(i, j + 1)))
-    i = j + 1
-  }
-  const flat: unknown[] = []
-  const walk = (v: unknown): void => {
-    if (Array.isArray(v)) v.forEach(walk)
-    else flat.push(v)
-  }
-  out.forEach(walk)
-  return flat
+  if (text.trim() === '') throw new Error('empty, where gh prints at least `[]`')
+  const pages = parseJsonPages(text)
+  if (pages === null) throw new Error('not the JSON `gh api --paginate` prints, or cut short')
+  if (!pages.every(Array.isArray)) throw new Error('holds a value that is not a list')
+  const items = pages.flat(Infinity) as unknown[]
+  if (!items.every(isRecord)) throw new Error('holds an item that is not an object')
+  return items
 }
 
 const REVIEW_MARKER = /<!--\s*pr-review:\s*head=(\S+)\s+base=(\S+)[^>]*-->/g
