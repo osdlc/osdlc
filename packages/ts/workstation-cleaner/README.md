@@ -1,11 +1,38 @@
 # @osdlc/workstation-cleaner
 
-Machine cleanup as plugins. A plugin proposes **candidates** (things that could
-be deleted) and **objects** to candidates. The core decides what runs, checks
-again, and has each owner delete its own candidates, with one flat plan and one
-receipt. The `git` plugin is [`@osdlc/repo-cleaner`](../repo-cleaner/README.md):
-its sweep supplies worktrees and branches, and its `removeCandidate` deletes them,
-under repo-cleaner's safety model.
+Get disk space back on a developer's machine, without losing work. Disks fill
+up with tool caches (`target/` and `node_modules` folders, package manager
+stores, Docker images, editor storage), git worktrees and branches whose work
+has landed, and local AI models nobody has used for weeks. workstation-cleaner
+finds them across the machine, says what deleting each one would cost, checks
+everything again just before it deletes, and deletes only what nothing objects
+to: a worktree an editor or an agent still has open stays, and so does a
+branch with commits no remote has, unless you allow it by name.
+
+It is for developers who keep many checkouts and worktrees, often made by
+coding agents, and want one command for the whole machine in place of one
+prune command per tool. It is also a library, for adding your own kinds of
+thing to clean, or your own reasons not to delete one.
+
+Do not use it:
+
+- for scheduled or unattended cleaning: it runs only when a person runs it,
+  and `clean` asks before it deletes;
+- to free space at once, by a set amount, whatever it takes: it skips what it
+  cannot check, and does not delete files in use;
+- for stores only root can clean, such as a system package cache;
+- as the only copy of work you care about: it keeps unlanded work by default,
+  but a worktree's ignored files, such as a local `.env`, go with it.
+
+### How it works
+
+A plugin proposes **candidates** (things that could be deleted) and
+**objects** to candidates. The core decides what runs, checks again, and has
+each owner delete its own candidates, with one flat plan and one receipt. The
+`git` plugin is
+[`@osdlc/repo-cleaner`](https://github.com/osdlc/osdlc/blob/main/packages/ts/repo-cleaner/README.md):
+its sweep supplies worktrees and branches, and its `removeCandidate` deletes
+them, under repo-cleaner's safety model.
 
 This release is the library, the `git`, `cargo`, `node`, `vscode`, `cursor`, `orca`, `docker`, `ollama`, `agent-history`, `jetbrains` and `toolchains` plugins, and the `workstation-cleaner` command.
 It runs only when a person runs it: there is no scheduled or unattended run
@@ -26,6 +53,36 @@ workstation-cleaner plan
 
 Node 22.22.2 or later (or 24.15.0+, or 26+). `status` and `plan` delete
 nothing; `clean` asks first, and `serve` opens a local web view.
+
+## Compared with
+
+workstation-cleaner puts many tools' leftovers in one plan, with one check
+before the delete and objections across tools. When you need only one part
+of that, a tool made for it can be the better pick:
+
+- **[npkill](https://github.com/voidcosmos/npkill)**: pick it to browse
+  `node_modules` and other build folders (its profiles cover Python, Rust and
+  more) in a fast interactive list and delete them by hand. It does not look
+  at git, open editors or caches outside your projects.
+- **[kondo](https://github.com/tbillington/kondo)**: pick it to clean the
+  build output of 20+ project types, by age, from a CLI or a GUI, on Windows
+  too. It is "essentially `rm -rf` with a prompt", in its own words: it does not
+  check what is in use.
+- **[disk-space-saviour](https://github.com/link-foundation/disk-space-saviour)**:
+  the closest in purpose. Pick it for the widest set of caches, for Docker
+  data inside running containers, or for an emergency mode that frees a set
+  amount. It protects git work, but does not remove landed worktrees or
+  branches, and its README describes no plugins of your own.
+- **Single-tool prune commands** (`docker system prune`, `brew cleanup`,
+  `cargo sweep`, `pnpm store prune`, `uv cache prune`): pick one when a single
+  tool's cache is the problem. They know their own data best; several of
+  workstation-cleaner's plugins and descriptors run such a command
+  (`pnpm store prune`, `uv cache prune`, `docker builder prune`) after their
+  own checks.
+- **[`@osdlc/repo-cleaner`](https://github.com/osdlc/osdlc/blob/main/packages/ts/repo-cleaner/README.md)
+  alone**: pick it when only git worktrees and branches matter, or to judge
+  remote branches and pull requests. It is workstation-cleaner's `git` plugin,
+  with the same safety rules, and has no caches or other plugins to wait for.
 
 ## Phases
 
