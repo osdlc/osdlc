@@ -152,21 +152,23 @@ export interface LandingEvidence {
   landingContentConfirmed?: boolean
   /** Commits of a partly landed branch that have no patch-equivalent commit. */
   unmatchedCommits?: string[]
-  /** The weaker check by commit subject and author, run only when no patch check passed. */
+  /** The weaker check by commit subject, author and author date, run only when no patch check passed. */
   subjectsLanded?: SubjectsLanded
 }
 
-/** How many of a branch's commits have a commit with the same subject and author on the default branch. */
+/** How many of a branch's commits have a commit with the same subject, author and author date on the default branch. */
 export interface SubjectsLanded {
-  /** Commits whose subject and author match a commit on the default branch since the merge base. */
+  /** Commits whose subject, author and author date match a commit on the default branch since the merge base. */
   matched: number
   /** Commits on the branch that are not on the default branch. */
   total: number
   /** The commits that did not match, as `<short sha> <subject>`; capped, so `total - matched` is the full count. */
   unmatched: string[]
   /**
-   * Set when every commit matched: true when each line the branch adds or
-   * removes is the same on the default branch, so the match is not by subject alone.
+   * Set when every commit of a local branch or a worktree matched: true when
+   * the change to each file is on the default branch too, so the match is not
+   * by subject alone. False also when a file could not be compared. Never set
+   * on a remote branch, whose verdict does not use it.
    */
   changesPresent?: boolean
 }

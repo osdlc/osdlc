@@ -782,11 +782,15 @@ default branch is used.
 A merged PR that fails the head or base check is kept in `evidence.pr` with
 `proof` set to `head-moved` or `other-base`. Fork PRs are ignored.
 
-Everything else is held back. A branch that is neither merged nor an ancestor
-is `review` with the reasons spelled out, not a guess. A worktree
-holding uncommitted or unpushed work is never proposed for removal whatever
-else is true of it — losing an hour of someone's work costs more than any
-amount of clutter. A worktree's commits are counted against its upstream, else
+Everything else is held back, but for a local branch or a clean worktree
+whose commits are all [matched by subject](#matched-by-subject) and whose
+changes are there: that row is `delete`, and still needs `--allow
+abandon-unmerged`. Any other branch that is neither merged nor an ancestor is
+`review` with the reasons spelled out, not a guess. A worktree with uncommitted
+files is never proposed for removal whatever else is true of it, and neither is
+one with unpushed commits that none of these checks finds on the default
+branch: losing an hour of someone's work costs more than any amount of clutter.
+A worktree's commits are counted against its upstream, else
 `<remote>/<default>`; when that does not resolve (a remote never fetched), or
 the worktree's HEAD does not (its branch deleted), the count is not known,
 which is not none: `evidence.aheadUnknown` is set, the reason names what did
@@ -970,8 +974,11 @@ with them, so they keep needing `--allow abandon-unmerged`.
 A commit rebased with a conflict resolved, or cherry-picked and then edited,
 has a new patch id, so the patch checks miss it. When no patch check passes,
 the sweep compares each commit of the branch with the default branch's
-commits since their merge base, by subject and author. Authors are read
-through the repository's `.mailmap`.
+commits since their merge base, by subject, author and author date. A rebase
+and a cherry-pick keep all three, and another commit that says the same thing
+has another date. A copy whose date was reset (`--reset-author`,
+`--ignore-date`) does not match. Authors are read through the repository's
+`.mailmap`.
 
 The result is in `evidence.subjectsLanded`:
 
@@ -979,30 +986,43 @@ The result is in `evidence.subjectsLanded`:
 { "matched": 2, "total": 3, "unmatched": ["4f1c2ab Wire the parser into the CLI"] }
 ```
 
-A subject is not content. So when every subject matches, the sweep also reads
-the files the branch changed: each line the branch adds must be in the default
-branch's copy of the file, and each line it removes must be gone from it.
-Where a line sits is not compared, so a conflict resolved by keeping both
-sides passes. A file that is not text must be the same on both. The outcome
-is `changesPresent`.
+A subject is not content. So when every commit matches, the sweep also looks
+at each path the branch changed. The outcome is `changesPresent`, and it is
+`true` only when every path passes:
 
-- Every subject matches and `changesPresent` is `true`: a local branch is
+- A path that is the same on both, or deleted on both, passes. This is the
+  only way for a symlink, a submodule, a file that is not text or is over
+  16 MiB, and a file whose lines the branch only reordered.
+- Any other file is compared by line: each line the branch adds must be in the
+  default branch's copy, and each line it removes must be gone from it. Where a
+  line sits is not compared, so a conflict resolved by keeping both sides
+  passes.
+- A file whose mode the branch changed, such as a script made executable, must
+  have that mode on the default branch.
+- A path that cannot be read or whose name is not UTF-8 does not pass, and
+  neither does a branch whose commits cancel out.
+
+The files are compared as they are on the default branch now, so a later edit
+there to a line the branch added often makes `changesPresent` `false` for work
+that did land; that row stays `review`.
+
+- Every commit matches and `changesPresent` is `true`: a local branch is
   `delete` with `abandon-unmerged`, and its reason says the subjects matched
   but not the patch. A clean worktree is removable the same way, even with
   unpushed commits. `clean` skips these rows unless you pass
   `--allow abandon-unmerged`.
-- Every subject matches but `changesPresent` is `false`, as when a new commit
-  shares the subject `Update the lockfile` with one on the default branch: the
-  row stays `review`, with a note.
-- Some subjects match: the row stays `review`, and a note gives the counts and
+- Every commit matches but `changesPresent` is `false`, as when the commit was
+  amended on the branch after it landed: the row stays `review`, with a note.
+- Some commits match: the row stays `review`, and a note gives the counts and
   the commits that did not match.
 
 These never match: a merge commit, a subject that starts with `wip`, `fixup!`,
 `squash!`, `amend!` or `Merge `, and a subject of fewer than three words (a
 word has a letter in it, so `Fix #12 crash` has two). Each commit on the
 default branch matches one commit of the branch at most. A branch the patch
-checks settle is judged by them alone. A remote branch records the evidence,
-but its verdict does not change. Squash merges are not covered here: their
+checks settle is judged by them alone. A remote branch records the counts, but
+its verdict does not change, so its files are not compared and it has no
+`changesPresent`. Squash merges are not covered here: their
 subject is the pull request's title.
 
 ### Locks and running processes

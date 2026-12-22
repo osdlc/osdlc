@@ -10,7 +10,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { type CommandResult } from '@osdlc/command-seam'
+import { spawnRunner, spawnRunnerBytes, type CommandResult } from '@osdlc/command-seam'
 import { Git } from '@osdlc/typed-git'
 import { IDENTITY, makeOriginAndCheckout } from '@osdlc/typed-git/testing'
 
@@ -936,7 +936,7 @@ describe('matched by subject when the patches changed', () => {
         unmatched: [],
         changesPresent: false,
       })
-      expect(item.notes.join(' ')).toContain('some of its changes are not')
+      expect(item.notes.join(' ')).toContain('not all of its changes were found there')
     }
   })
 
@@ -1090,5 +1090,374 @@ describe('matched by subject when the patches changed', () => {
     )
     expect(allowed.dropped).toEqual([])
     for (const id of ids) expect(allowed.steps.some((st) => st.row === id)).toBe(true)
+  })
+})
+
+describe('the content behind a full subject match', () => {
+  /** What a path holds: a plain file's text, or any mode with its text or, for a submodule, its commit. */
+  type Entry = string | { mode: string; text?: string | Buffer; commit?: string }
+  type Files = Record<string, Entry>
+
+  const exec = (text: string): Entry => ({ mode: '100755', text })
+  /** A PNG header, whose 0x89 is not UTF-8, and `last`. */
+  const image = (last: number): Entry => ({
+    mode: '100644',
+    text: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, last]),
+  })
+  const link = (text: string): Entry => ({ mode: '120000', text })
+  const pointer = (digit: string): Entry => ({ mode: '160000', commit: digit.repeat(40) })
+
+  /**
+   * A commit whose whole tree is `files`, made without the working tree, so it
+   * can hold a submodule pointer or a name no file system here would take. A
+   * path is as `update-index --index-info` reads it: `"\\377"` in quotes is a byte.
+   */
+  function commitTree(
+    dir: string,
+    files: Files,
+    opts: { parent: string; subject: string; date?: string },
+  ): string {
+    const index = join(dir, '.git', 'fixture-index')
+    const blob = join(dir, '.git', 'fixture-blob')
+    rmSync(index, { force: true })
+    const at = new Git(dir, {
+      env: {
+        ...IDENTITY,
+        ...(opts.date === undefined ? {} : { GIT_AUTHOR_DATE: opts.date }),
+        GIT_INDEX_FILE: index,
+      },
+    })
+    const run = (args: string[], input?: string): string => at.rawChecked(args, { input }).stdout
+    const lines = Object.entries(files).map(([path, entry]) => {
+      const {
+        mode,
+        text = '',
+        commit,
+      } = typeof entry === 'string' ? { mode: '100644', text: entry, commit: undefined } : entry
+      if (commit === undefined) writeFileSync(blob, text)
+      const sha = commit ?? run(['hash-object', '-w', '--no-filters', blob]).trim()
+      return `${mode} ${sha} 0\t${path}\n`
+    })
+    run(['update-index', '--index-info'], lines.join(''))
+    const tree = run(['write-tree']).trim()
+    return run(['commit-tree', tree, '-p', opts.parent, '-m', opts.subject]).trim()
+  }
+
+  /**
+   * `feat` takes `base` to `tip` in one commit, and `main` takes it to `landed`
+   * in a copy of that commit. The copy also adds a file, so no patch check
+   * can settle the branch.
+   */
+  function fixture(base: Files, tip: Files, landed: Files, landedDate?: string): string {
+    const dir = fresh('landing-content')
+    const root = commitTree(dir, base, { parent: 'HEAD', subject: 'Start the project files' })
+    const subject = 'Change the project files'
+    sh(dir, ['branch', 'feat', commitTree(dir, tip, { parent: root, subject })])
+    const main = commitTree(
+      dir,
+      { ...landed, 'also-landed.txt': 'more\n' },
+      { parent: root, subject, ...(landedDate === undefined ? {} : { date: landedDate }) },
+    )
+    sh(dir, ['update-ref', 'refs/heads/main', main])
+    return dir
+  }
+
+  /** The branch is held back, though each of its commits matched. */
+  function expectHeld(dir: string): void {
+    const item = branchRow(dir, 'feat')
+    expect(item.verdict).toBe('review')
+    expect(item.evidence.subjectsLanded).toMatchObject({ changesPresent: false })
+  }
+
+  /** The branch is `delete`, and only with the grant. */
+  function expectLanded(dir: string): void {
+    const item = branchRow(dir, 'feat')
+    expect(item.verdict).toBe('delete')
+    expect(needsGrant(item)).toBe(true)
+    expect(item.evidence.landing).toBeUndefined()
+    expect(item.evidence.subjectsLanded).toMatchObject({ changesPresent: true })
+  }
+
+  const held: Array<[string, Files, Files, Files]> = [
+    [
+      'a submodule moved to another commit than on main',
+      { sub: pointer('1') },
+      { sub: pointer('2') },
+      { sub: pointer('3') },
+    ],
+    [
+      'a submodule move that .gitmodules tells git diff to ignore',
+      {
+        '.gitmodules': '[submodule "sub"]\n\tpath = sub\n\turl = ./sub\n\tignore = all\n',
+        sub: pointer('1'),
+        'a.txt': 'one\n',
+      },
+      {
+        '.gitmodules': '[submodule "sub"]\n\tpath = sub\n\turl = ./sub\n\tignore = all\n',
+        sub: pointer('2'),
+        'a.txt': 'two\n',
+      },
+      {
+        '.gitmodules': '[submodule "sub"]\n\tpath = sub\n\turl = ./sub\n\tignore = all\n',
+        sub: pointer('1'),
+        'a.txt': 'two\n',
+      },
+    ],
+    [
+      'a script made executable while main did that to another',
+      { 'deploy.sh': 'deploy\n', 'build.sh': 'build\n' },
+      { 'deploy.sh': exec('deploy\n'), 'build.sh': 'build\n' },
+      { 'deploy.sh': 'deploy\n', 'build.sh': exec('build\n') },
+    ],
+    [
+      'a new script that is not executable on main',
+      { 'a.txt': 'a\n' },
+      { 'a.txt': 'a\n', 'run.sh': exec('run\n') },
+      { 'a.txt': 'a\n', 'run.sh': 'run\n' },
+    ],
+    [
+      'a name that is not UTF-8',
+      { 'a.txt': 'a\n' },
+      { 'a.txt': 'a\n', '"caf\\351.txt"': 'branch\n' },
+      { 'a.txt': 'a\n', '"caf\\351.txt"': 'main\n' },
+    ],
+    [
+      'two lines swapped while main still has the old order',
+      { 'a.txt': 'lock\nread\nend\n' },
+      { 'a.txt': 'read\nlock\nend\n' },
+      { 'a.txt': 'lock\nread\nend\nmain\n' },
+    ],
+    ['an image that differs', { i: image(1) }, { i: image(2) }, { i: image(3) }],
+    [
+      'a symlink to another target than on main',
+      { l: link('one') },
+      { l: link('two') },
+      { l: link('three') },
+    ],
+    [
+      'a file that main has since deleted',
+      { 'a.txt': 'a\nb\n' },
+      { 'a.txt': 'a\n' },
+      { 'b.txt': 'b\n' },
+    ],
+    [
+      'a file the branch deletes and main keeps',
+      { 'a.txt': 'a\n', 'b.txt': 'b\n' },
+      { 'b.txt': 'b\n' },
+      { 'a.txt': 'a\nmore\n', 'b.txt': 'b\n' },
+    ],
+  ]
+  test.each(held)('%s keeps the branch for review', (_name, base, tip, landed) => {
+    expectHeld(fixture(base, tip, landed))
+  })
+
+  const present: Array<[string, Files, Files, Files]> = [
+    [
+      'a submodule moved to the same commit',
+      { sub: pointer('1') },
+      { sub: pointer('2') },
+      { sub: pointer('2') },
+    ],
+    ['the same image', { i: image(1) }, { i: image(2) }, { i: image(2) }],
+    ['the same symlink', { l: link('one') }, { l: link('two') }, { l: link('two') }],
+    [
+      'a script made executable on both, edited on main',
+      { 'deploy.sh': 'deploy\n' },
+      { 'deploy.sh': exec('deploy\n') },
+      { 'deploy.sh': exec('deploy\nmain\n') },
+    ],
+    [
+      'the same lines in the same new order',
+      { 'a.txt': 'lock\nread\nend\n' },
+      { 'a.txt': 'read\nlock\nend\n' },
+      { 'a.txt': 'read\nlock\nend\n' },
+    ],
+    [
+      'a file deleted on both',
+      { 'a.txt': 'a\n', 'b.txt': 'b\n' },
+      { 'b.txt': 'b\n' },
+      { 'b.txt': 'b\nmain\n' },
+    ],
+    [
+      'an added line among lines main added',
+      { 'a.txt': 'one\n' },
+      { 'a.txt': 'one\nbranch\n' },
+      { 'a.txt': 'zero\none\nmain\nbranch\n' },
+    ],
+    [
+      'an unchanged file whose name is not UTF-8',
+      { 'a.txt': 'one\n', '"caf\\351.txt"': 'x\n' },
+      { 'a.txt': 'two\n', '"caf\\351.txt"': 'x\n' },
+      { 'a.txt': 'two\n', '"caf\\351.txt"': 'x\n' },
+    ],
+  ]
+  test.each(present)('%s counts as present', (_name, base, tip, landed) => {
+    expectLanded(fixture(base, tip, landed))
+  })
+
+  test('the same line added elsewhere by a commit of another date does not match', () => {
+    const base = { 't.py': 'def test_a():\n  a\ndef test_b():\n  b\n' }
+    const tip = { 't.py': 'def test_a():\n  a\n@skip\ndef test_b():\n  b\n' }
+    const landed = { 't.py': '@skip\ndef test_a():\n  a\ndef test_b():\n  b\n' }
+    const item = branchRow(fixture(base, tip, landed, '2021-05-06T07:08:09+0000'), 'feat')
+    expect(item.verdict).toBe('review')
+    expect(item.evidence.subjectsLanded).toMatchObject({ matched: 0, total: 1 })
+  })
+
+  test('a branch whose commits cancel out never counts', () => {
+    const dir = fresh('landing-content-empty')
+    const base = { 'a.txt': 'a\n' }
+    let tip = commitTree(dir, base, { parent: 'HEAD', subject: 'Start the project files' })
+    let main = tip
+    for (const [subject, files] of [
+      ['Try the new project layout', { ...base, 'b.txt': 'b\n' }],
+      ['Go back to the old layout', base],
+    ] as Array<[string, Files]>) {
+      tip = commitTree(dir, files, { parent: tip, subject })
+      main = commitTree(dir, { ...files, [`${subject}.txt`]: 'm\n' }, { parent: main, subject })
+    }
+    sh(dir, ['branch', 'feat', tip])
+    sh(dir, ['update-ref', 'refs/heads/main', main])
+    expectHeld(dir)
+  })
+
+  test('work landed and then reverted keeps the branch for review', () => {
+    const dir = fixture({ 'a.txt': 'one\n' }, { 'a.txt': 'two\n' }, { 'a.txt': 'two\n' })
+    expectLanded(dir)
+    const reverted = commitTree(
+      dir,
+      { 'a.txt': 'one\n' },
+      { parent: 'main', subject: 'Revert "Change the project files"' },
+    )
+    sh(dir, ['update-ref', 'refs/heads/main', reverted])
+    expectHeld(dir)
+  })
+
+  test('a file whose content is missing from the object store on both sides is not present', () => {
+    const dir = fixture({ 'a.txt': 'one\n' }, { 'a.txt': 'two\n' }, { 'a.txt': 'two\nmain\n' })
+    expectLanded(dir)
+    for (const ref of ['main', 'feat']) {
+      const sha = sh(dir, ['rev-parse', `${ref}:a.txt`])
+      rmSync(join(dir, '.git', 'objects', sha.slice(0, 2), sha.slice(2)))
+    }
+    expectHeld(dir)
+  })
+
+  test('a tree that cannot be read, or reads as nothing, keeps the branch for review', () => {
+    const dir = fixture({ 'a.txt': 'one\n' }, { 'a.txt': 'two\n' }, { 'a.txt': 'two\n' })
+    for (const answer of [failure(), printed('')]) {
+      for (const verb of ['ls-tree', 'diff']) {
+        // An empty `diff` alone is a real answer: the trees still name the change.
+        if (verb === 'diff' && answer.exitCode === 0) continue
+        const git = interposedRunner((argv) => (is(argv, verb) ? answer : undefined))
+        const item = branchRow(dir, 'feat', { git })
+        expect(item.verdict, verb).toBe('review')
+        expect(item.evidence.subjectsLanded?.changesPresent, verb).not.toBe(true)
+      }
+    }
+  })
+
+  test('a host that passes its own git runner gets the same answer', () => {
+    const dir = fixture({ 'a.txt': 'one\n' }, { 'a.txt': 'two\n' }, { 'a.txt': 'two\nmain\n' })
+    const git = interposedRunner(() => undefined)
+    expect(branchRow(dir, 'feat', { git }).verdict).toBe('delete')
+    const broken = interposedRunner((argv) => (is(argv, 'cat-file') ? failure() : undefined))
+    expect(branchRow(dir, 'feat', { git: broken }).verdict).toBe('review')
+  })
+
+  test('the number of git calls does not grow with the files changed', () => {
+    const calls = [2, 40].map((count) => {
+      const files = (text: string): Files =>
+        Object.fromEntries(
+          Array.from({ length: count }, (_, i) => [`${i}.txt`, `${i}\n${text}`] as const),
+        )
+      const dir = fixture(files('one\n'), files('two\n'), files('two\nmain\n'))
+      const repo = onto(dir)
+      let ran = 0
+      const text = spawnRunner('git', { absolutePathOnly: true })
+      const bytes = spawnRunnerBytes('git', { absolutePathOnly: true })
+      const git = new Git(dir, {
+        env: { ...IDENTITY },
+        runner: { run: (argv, opts) => (ran++, text.run(argv, opts)) },
+        bytesRunner: { run: (argv, opts) => (ran++, bytes.run(argv, opts)) },
+      })
+      expect(assessLanding(repo, 'feat', git)).toMatchObject({ subjects: { changesPresent: true } })
+      return ran
+    })
+    expect(calls[1]).toBe(calls[0])
+  })
+
+  test('a remote branch records the counts and compares no files', () => {
+    const dir = fixture({ 'a.txt': 'one\n' }, { 'a.txt': 'two\n' }, { 'a.txt': 'two\n' })
+    sh(dir, ['remote', 'add', 'origin', dir])
+    sh(dir, ['fetch', '-q', 'origin'])
+    sh(dir, ['remote', 'set-head', 'origin', 'main'])
+    const item = row(sweep(dir, { ...withRemote, offline: true }).rows, 'remote', 'origin/feat')
+    expect(item.verdict).toBe('review')
+    expect(item.evidence.subjectsLanded).toEqual({ matched: 1, total: 1, unmatched: [] })
+  })
+})
+
+describe('real rebases and cherry-picks keep the author date', () => {
+  /** `feat` with two commits, each written at its own time, and a main that conflicts with the first. */
+  function conflicting(prefix: string): string {
+    const dir = fresh(prefix)
+    commitFile(dir, 'shared.txt', 'base\n', 'Start the shared notes file')
+    sh(dir, ['checkout', '-q', '-b', 'feat'])
+    for (const [i, [file, text, subject]] of [
+      ['shared.txt', 'branch side\n', 'Teach the parser about comments'],
+      ['docs.txt', 'docs\n', 'Document the parser options'],
+    ].entries()) {
+      writeFileSync(join(dir, file!), text!)
+      const date = `2021-0${i + 1}-02T03:04:05+0100`
+      const at = new Git(dir, { env: { ...IDENTITY, GIT_AUTHOR_DATE: date } })
+      at.rawChecked(['add', '-A'])
+      at.rawChecked(['commit', '-q', '-m', subject!])
+    }
+    sh(dir, ['checkout', '-q', 'main'])
+    commitFile(dir, 'shared.txt', 'main side\n', 'Rewrite the shared notes file')
+    return dir
+  }
+
+  function expectDeleteWithGrant(dir: string): void {
+    const item = branchRow(dir, 'feat')
+    expect(item.verdict).toBe('delete')
+    expect(item.why).toContain('author date')
+    expect(needsGrant(item)).toBe(true)
+    expect(item.evidence.landing).toBeUndefined()
+    expect(item.evidence.subjectsLanded).toMatchObject({ matched: 2, changesPresent: true })
+  }
+
+  test('a rebase with a conflict resolved is delete with abandon-unmerged', () => {
+    const dir = conflicting('landing-real-rebase')
+    sh(dir, ['checkout', '-q', '-b', 'copy', 'feat'])
+    expect(git(['rebase', 'main'], dir)).toBe('')
+    writeFileSync(join(dir, 'shared.txt'), 'main side\nbranch side\n')
+    sh(dir, ['add', '-A'])
+    sh(dir, ['-c', 'core.editor=true', 'rebase', '--continue'])
+    sh(dir, ['checkout', '-q', 'main'])
+    sh(dir, ['merge', '-q', '--ff-only', 'copy'])
+    sh(dir, ['branch', '-q', '-D', 'copy'])
+    expectDeleteWithGrant(dir)
+
+    // The same commits in a worktree with no branch.
+    const wt = join(dir, 'wt', 'detached')
+    sh(dir, ['worktree', 'add', '-q', '--detach', wt, 'feat'])
+    const item = row(sweep(dir).rows, 'worktree', wt)
+    expect(item.verdict).toBe('delete')
+    expect(needsGrant(item)).toBe(true)
+  })
+
+  test('a cherry-pick edited afterwards is delete with abandon-unmerged', () => {
+    const dir = conflicting('landing-real-pick')
+    expect(git(['cherry-pick', 'feat~1'], dir)).toBe('')
+    writeFileSync(join(dir, 'shared.txt'), 'main side\nbranch side\n')
+    sh(dir, ['add', '-A'])
+    sh(dir, ['-c', 'core.editor=true', 'cherry-pick', '--continue'])
+    sh(dir, ['cherry-pick', 'feat'])
+    writeFileSync(join(dir, 'docs.txt'), 'docs\nand a line more\n')
+    sh(dir, ['add', '-A'])
+    sh(dir, ['commit', '-q', '--amend', '--no-edit'])
+    expectDeleteWithGrant(dir)
   })
 })

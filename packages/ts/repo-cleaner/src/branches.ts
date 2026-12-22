@@ -501,11 +501,14 @@ function classifyRemoteBranch(opts: {
   const pr = prs.get(branch)
   const { landed, gap } = recordPr(evidence, pr, sha, against)
   // A `sha` from `ls-remote` may not be in this clone; the check then finds
-  // nothing and the branch stays unlanded.
+  // nothing and the branch stays unlanded. A subject match does not change this
+  // row's verdict, so the files behind one are not read.
   const patch: Landing | null =
     landed || isAncestor
       ? null
-      : judgeLanding({ root: repo.root, ref: remoteMain }, sha, pr, gap, git)
+      : judgeLanding({ root: repo.root, ref: remoteMain }, sha, pr, gap, git, {
+          subjectContent: false,
+        })
   if (patch !== null) recordLanding(evidence, patch)
   const patchLanded = patch !== null && patch.check !== null
   const unmerged = !landed && !isAncestor && !landingConfirmed(patch)

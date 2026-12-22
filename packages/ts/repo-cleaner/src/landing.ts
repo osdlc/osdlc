@@ -23,11 +23,17 @@
  * shallow clone, a missing merge base, a commit that is not on the landed ref
  * and a patch that is empty all end the same way: no evidence.
  *
- * When no patch check passes, a weaker check compares commit subjects and
- * authors ({@link subjectsLanded}); a full match never drops `abandon-unmerged`.
+ * When no patch check passes, a weaker check compares commit subjects, authors
+ * and author dates ({@link subjectsLanded}); a full match never drops
+ * `abandon-unmerged`.
  */
 
-import type { Git, GitSyncCallOptions } from '@osdlc/typed-git'
+import {
+  UnsupportedRequest,
+  type Git,
+  type GitSyncCallOptions,
+  type TreeEntry,
+} from '@osdlc/typed-git'
 
 import type { LandingEvidence, PRInfo, PrEvidenceGap, SubjectsLanded } from './types.ts'
 
@@ -185,10 +191,25 @@ function describeCommits(at: Git, range: string, shas: string[]): string[] {
     .slice(0, UNMATCHED_SHOWN)
 }
 
+/** What {@link assessLanding} may leave out. */
+export interface LandingOptions {
+  /**
+   * False skips the read of the files behind a full subject match, for a row
+   * whose verdict does not use it: `changesPresent` is then not set.
+   */
+  subjectContent?: boolean
+}
+
 /** The check that passed, with `confirmed` not yet decided. */
 type Verdict = { check: LandingCheck } | Extract<Landing, { check: null }>
 
-function assess(onto: Onto, tip: string, git: Git, prHead: string | null): Verdict {
+function assess(
+  onto: Onto,
+  tip: string,
+  git: Git,
+  prHead: string | null,
+  opts: LandingOptions,
+): Verdict {
   const at = git.at(onto.root)
   const none: Verdict = { check: null, unmatched: [] }
 
@@ -202,7 +223,7 @@ function assess(onto: Onto, tip: string, git: Git, prHead: string | null): Verdi
 
   const verdict = assessPatches(at, landed, tipSha, prHead)
   if (verdict.check !== null) return verdict
-  const subjects = subjectsLanded(at, onto.root, landed, tipSha)
+  const subjects = subjectsLanded(at, onto.root, landed, tipSha, opts)
   return subjects === null ? verdict : { ...verdict, subjects }
 }
 
@@ -290,10 +311,11 @@ export function assessLanding(
   tip: string,
   git: Git,
   prHead: string | null = null,
+  opts: LandingOptions = {},
 ): Landing {
   let verdict: Verdict
   try {
-    verdict = assess(onto, tip, git, prHead)
+    verdict = assess(onto, tip, git, prHead, opts)
   } catch {
     return { check: null, unmatched: [] }
   }
@@ -312,9 +334,10 @@ export function judgeLanding(
   pr: PRInfo | undefined,
   gap: PrEvidenceGap | null,
   git: Git,
+  opts: LandingOptions = {},
 ): Landing {
   const prHead = pr !== undefined && gap === 'head-moved' ? pr.headOid : null
-  return assessLanding(onto, tip, git, prHead)
+  return assessLanding(onto, tip, git, prHead, opts)
 }
 
 /** True when the verdict is a patch match that the content check agreed with, so no grant is needed. */
@@ -382,14 +405,14 @@ export function genericSubject(subject: string): boolean {
 interface SubjectCommit {
   short: string
   merge: boolean
-  /** Author name, email and subject, joined: what two commits must share. */
+  /** Author name, email, author date and subject, joined: what two commits must share. */
   key: string
   subject: string
 }
 
 const FIELD = '\x1f'
 /** `%aN` and `%aE` apply the repository's mailmap, so one person under two addresses is one author. */
-const SUBJECT_FORMAT = ['%H', '%h', '%P', '%aN', '%aE', '%s'].join('%x1f')
+const SUBJECT_FORMAT = ['%H', '%h', '%P', '%aN', '%aE', '%at', '%s'].join('%x1f')
 
 /** The commits in `range`, newest first unless `reverse`. A line that cannot be read throws. */
 function subjectCommits(
@@ -399,10 +422,11 @@ function subjectCommits(
 ): SubjectCommit[] {
   return at.logLines({ range, format: SUBJECT_FORMAT, ...opts, ...CALL }).map((line) => {
     const parts = line.split(FIELD)
-    if (parts.length !== 6 || !/^[0-9a-f]{40,64}$/.test(parts[0]!)) {
+    if (parts.length !== 7 || !/^[0-9a-f]{40,64}$/.test(parts[0]!)) {
       throw new Error(`unreadable log line: ${line}`)
     }
-    const [, short, parents, name, email, raw] = parts as [
+    const [, short, parents, name, email, date, raw] = parts as [
+      string,
       string,
       string,
       string,
@@ -414,7 +438,7 @@ function subjectCommits(
     return {
       short,
       merge: parents.trim().split(/\s+/).length > 1,
-      key: [name, email, subject].join(FIELD),
+      key: [name, email, date, subject].join(FIELD),
       subject,
     }
   })
@@ -446,16 +470,19 @@ function subjectPool(at: Git, root: string, landed: string, base: string): Map<s
 }
 
 /**
- * Whether each commit in `landed..tipSha` has a commit with the same subject
- * and author on the landed ref, among the commits since their merge base.
+ * Whether each commit in `landed..tipSha` has a commit with the same subject,
+ * author and author date on the landed ref, among the commits since their
+ * merge base.
  *
  * A rebase with a conflict resolved, or a cherry-pick edited afterwards,
- * changes a commit's patch id but keeps its subject and author. Two commits
- * can share a subject and not a change, so a merge commit, or a subject that
+ * changes a commit's patch id but keeps its subject, author and author date.
+ * The date tells a copy of the commit from another commit that says the same
+ * (`Skip the flaky test`, twice). Two commits can still share all three and
+ * not a change, as after an amend, so a merge commit, or a subject that
  * is too generic ({@link genericSubject}), never matches, and each landed
  * commit matches at most one commit of the branch. When every commit matches,
- * {@link changesPresent} also reads the content, so a new commit that only
- * shares a subject (`Update the lockfile`) does not pass.
+ * {@link changesPresent} also reads the content, unless `subjectContent` is
+ * false, so an amend that never landed does not pass.
  *
  * Null when there is nothing to compare (no commits of its own), a missing
  * merge base, or any error.
@@ -465,6 +492,7 @@ function subjectsLanded(
   root: string,
   landed: string,
   tipSha: string,
+  opts: LandingOptions,
 ): SubjectsLanded | null {
   try {
     const base = at.mergeBase(landed, tipSha, CALL)
@@ -486,49 +514,141 @@ function subjectsLanded(
       total: own.length,
       unmatched: unmatched.slice(0, UNMATCHED_SHOWN),
     }
-    if (unmatched.length === 0) out.changesPresent = changesPresent(at, base, tipSha, landed)
+    if (unmatched.length === 0 && opts.subjectContent !== false) {
+      out.changesPresent = changesPresent(at, base, tipSha, landed)
+    }
     return out
   } catch {
     return null
   }
 }
 
-/** How often each line occurs in `text`; null for content that is not text. */
-function lineCounts(text: string | null): Map<string, number> | null {
+/** Every file, symlink and submodule in `rev`'s tree, by path. */
+function treeEntries(at: Git, rev: string): Map<string, TreeEntry> {
+  return new Map(at.lsTree(rev, { recursive: true, ...CALL }).map((e) => [e.path, e]))
+}
+
+/** True when both sides have the same mode, type and object, or both lack the path. */
+function sameEntry(a: TreeEntry | undefined, b: TreeEntry | undefined): boolean {
+  return a?.mode === b?.mode && a?.type === b?.type && a?.sha === b?.sha
+}
+
+/** A plain file, executable or not: the only entry whose lines mean anything. */
+function isRegularFile(entry: TreeEntry): boolean {
+  return entry.type === 'blob' && entry.mode.startsWith('100')
+}
+
+/** A larger file is not compared line by line, and so passes only when it is the same. */
+const MAX_TEXT_BYTES = 16 * 1024 * 1024
+/** Files compared per read, so a branch that changed thousands does not hold them all in memory. */
+const FILES_PER_READ = 500
+
+/** What a path the branch changed holds on each side; `was` is null for a file the branch adds. */
+interface ChangedText {
+  was: string | null
+  now: string
+  has: string
+}
+
+/** Each blob's text by object id; null for one that is missing, too large or binary. */
+function blobTexts(at: Git, shas: string[]): Map<string, string | null> {
+  const texts = new Map<string, string | null>()
+  try {
+    const entries = at.catFileBatch(shas, { maxBytes: MAX_TEXT_BYTES, ...CALL })
+    for (const [sha, entry] of entries) {
+      texts.set(sha, entry.kind === 'text' ? entry.bytes.toString('utf8') : null)
+    }
+  } catch (error) {
+    // A host that passes its own git runner has no bytes runner to batch with.
+    if (!(error instanceof UnsupportedRequest)) throw error
+    for (const sha of new Set(shas)) {
+      texts.set(sha, at.rawChecked(['cat-file', 'blob', sha], CALL).stdout)
+    }
+  }
+  return texts
+}
+
+/** How often each line occurs in `text`; null for content that is not text or was not read. */
+function lineCounts(text: string | null | undefined): Map<string, number> | null {
+  if (text === null || text === undefined) return null
+  if (text.includes('\0') || text.includes('\uFFFD')) return null
   const counts = new Map<string, number>()
-  if (text === null) return counts
-  if (text.includes('\0') || text.includes('�')) return null
   for (const line of text.split('\n')) counts.set(line, (counts.get(line) ?? 0) + 1)
   return counts
 }
 
+/** True when the landed text has each line the branch added and none it removed. See {@link changesPresent}. */
+function linesPresent(file: ChangedText, texts: Map<string, string | null>): boolean {
+  const before = file.was === null ? new Map<string, number>() : lineCounts(texts.get(file.was))
+  const after = lineCounts(texts.get(file.now))
+  const there = lineCounts(texts.get(file.has))
+  if (before === null || after === null || there === null) return false
+  let counted = false
+  for (const line of new Set([...before.keys(), ...after.keys()])) {
+    const was = before.get(line) ?? 0
+    const now = after.get(line) ?? 0
+    const has = there.get(line) ?? 0
+    if (now > was && has < now) return false
+    if (now < was && has > now) return false
+    if (now !== was) counted = true
+  }
+  // Lines only moved: the counts cannot show it, and the landed file is not the tip's.
+  return counted
+}
+
 /**
- * True when every change from `base` to `tip` is also in `landed`, line by
- * line and file by file: each line the branch adds occurs in the landed file
- * at least as often as in the tip's, and each line it removes occurs there no
- * more often than in the tip's. Where the line sits is not compared, so a
- * conflict resolved by keeping both sides passes, and a branch line that the
- * landed ref never got does not. A file that is not text passes only when the
- * landed copy is the same as the tip's.
+ * True when every change from `base` to `tip` is also in `landed`, path by
+ * path. A path passes when its entry (mode, type and object) is the same at
+ * the tip and landed, or both lack it. Otherwise only a regular file can pass:
+ * a mode the branch set must be the landed one, and its text is compared by
+ * line. Each line the branch adds occurs in the landed file at least as often
+ * as in the tip's, and each line it removes occurs there no more often than
+ * in the tip's. Where the line sits is not compared, so a conflict resolved
+ * by keeping both sides passes, and a branch line that the landed ref never
+ * got does not. A file whose lines the branch only reordered, and one that is
+ * not text, pass only when the landed copy is the same as the tip's.
+ *
+ * What cannot be read is never present: it answers false or throws. So does a
+ * branch whose commits cancel out, because it has no change to look for.
  */
 function changesPresent(at: Git, base: string, tip: string, landed: string): boolean {
-  const paths = at.diffNameOnly({ rangeArgs: [base, tip], noRenames: true, ...CALL })
+  const before = treeEntries(at, base)
+  const after = treeEntries(at, tip)
+  const there = treeEntries(at, landed)
+  // Every path would read as deleted on both sides.
+  if (after.size === 0 || there.size === 0) return false
+
+  // Both sources: `diff` leaves out a submodule that `.gitmodules` says to
+  // ignore, and two names that are not UTF-8 can decode to one key of the maps.
+  const paths = new Set(at.diffNameOnly({ rangeArgs: [base, tip], noRenames: true, ...CALL }))
+  for (const path of [...before.keys(), ...after.keys()]) {
+    if (!sameEntry(before.get(path), after.get(path))) paths.add(path)
+  }
+  if (paths.size === 0) return false
+
+  const files: ChangedText[] = []
   for (const path of paths) {
-    const tipText = at.showAtRev(tip, path, CALL)
-    const landedText = at.showAtRev(landed, path, CALL)
-    if (tipText === landedText && (tipText === null || !tipText.includes('�'))) continue
-    const before = lineCounts(at.showAtRev(base, path, CALL))
-    const after = lineCounts(tipText)
-    const there = lineCounts(landedText)
-    if (before === null || after === null || there === null) return false
-    const lines = new Set([...before.keys(), ...after.keys()])
-    for (const line of lines) {
-      const was = before.get(line) ?? 0
-      const now = after.get(line) ?? 0
-      const has = there.get(line) ?? 0
-      if (now > was && has < now) return false
-      if (now < was && has > now) return false
-    }
+    const was = before.get(path)
+    const now = after.get(path)
+    const has = there.get(path)
+    // A decoded name can stand for another file, and a changed path with the
+    // same entry on both sides means a tree was not read right.
+    if (path.includes('\uFFFD') || sameEntry(was, now)) return false
+    if (sameEntry(now, has)) continue
+    if (now === undefined || has === undefined) return false
+    if (!isRegularFile(now) || !isRegularFile(has)) return false
+    if (was !== undefined && !isRegularFile(was)) return false
+    if (was?.mode !== now.mode && has.mode !== now.mode) return false
+    // The branch changed only the mode, or only the landed mode differs.
+    if (was?.sha === now.sha || has.sha === now.sha) continue
+    files.push({ was: was?.sha ?? null, now: now.sha, has: has.sha })
+  }
+
+  for (let i = 0; i < files.length; i += FILES_PER_READ) {
+    const part = files.slice(i, i + FILES_PER_READ)
+    const shas = part.flatMap((f) => [f.was, f.now, f.has]).filter((sha) => sha !== null)
+    const texts = blobTexts(at, shas)
+    if (!part.every((file) => linesPresent(file, texts))) return false
   }
   return true
 }
@@ -547,18 +667,18 @@ export function subjectsAllLanded(subjects: SubjectsLanded | null): subjects is 
 
 /** The part of a row's reason for a branch that {@link subjectsAllLanded} accepts. */
 export function subjectsReason(subjects: SubjectsLanded, ref: string): string {
-  return `every commit's subject and author are on ${ref} (${subjects.matched} of ${subjects.total} subjects) and its changes are there, but not its patch, so abandon-unmerged is required`
+  return `every commit's subject, author and author date are on ${ref} (${subjects.matched} of ${subjects.total} subjects) and its changes are there, but not its patch, so abandon-unmerged is required`
 }
 
 /** One sentence on a branch whose commits matched by subject, wholly or partly, or null. */
 function subjectsSentence(subjects: SubjectsLanded | null, ref: string): string | null {
   if (subjects === null || subjects.matched === 0) return null
   if (subjects.matched < subjects.total) {
-    return `${subjects.matched} of ${subjects.total} commit subjects are on \`${ref}\` (by subject and author); these are not: ${subjects.unmatched.join('; ')}.`
+    return `${subjects.matched} of ${subjects.total} commit subjects are on \`${ref}\` (by subject, author and author date); these are not: ${subjects.unmatched.join('; ')}.`
   }
   return subjects.changesPresent === true
-    ? `Every commit's subject and author are on \`${ref}\` and its changes are there, but not its patch.`
-    : `Every commit's subject and author are on \`${ref}\`, but some of its changes are not, so it does not count.`
+    ? `Every commit's subject, author and author date are on \`${ref}\` and its changes are there, but not its patch.`
+    : `Every commit's subject, author and author date are on \`${ref}\`, but not all of its changes were found there, so it does not count.`
 }
 
 /** The notes on what of a branch is on the landed ref: the patch check's, then the subject check's. */
