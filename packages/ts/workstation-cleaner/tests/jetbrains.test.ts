@@ -813,6 +813,21 @@ describe('detection and roots', () => {
     expect(await plugin.roots!(own)).toEqual([join(cache, 'JetBrains')])
   })
 
+  test("on Linux, under a throwaway HOME, an XDG folder outside it is not read; the account's own home reads it", async () => {
+    const h = home()
+    // The real home's cache, which a throwaway HOME inherits.
+    const real = home()
+    const cache = join(real.home, '.cache')
+    put(join(cache, 'JetBrains', 'RustRover2020.1', 'x'))
+    const plugin = make(h, {
+      options: { platform: 'linux', apps: undefined, env: { HOME: h.home, XDG_CACHE_HOME: cache } },
+    })
+    const away = fakeContext({ cwd: '/', accountHome: real.home })
+    expect(await plugin.roots!(away)).toEqual([join(h.home, '.cache', 'JetBrains')])
+    const own = fakeContext({ cwd: '/', accountHome: h.home })
+    expect(await plugin.roots!(own)).toEqual([join(cache, 'JetBrains')])
+  })
+
   test('on another platform it has no roots and drops out', async () => {
     const h = twoVersions()
     const s = await survey([make(h, { options: { platform: 'win32' } })], ctx())

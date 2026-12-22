@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/workstation-cleaner",
-  "version": "0.10.4",
+  "version": "0.10.5",
   "description": "Machine cleanup as plugins: each plugin proposes candidates and objects to others, and one plan, one re-check and one receipt cover them all.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
@@ -72,6 +72,7 @@
     "@osdlc/cli-tool": "workspace:^",
     "@osdlc/command-seam": "workspace:^",
     "@osdlc/config-layers": "workspace:^",
+    "@osdlc/etag-write": "workspace:^",
     "@osdlc/path-guard": "workspace:^",
     "@osdlc/repo-cleaner": "workspace:^",
     "@osdlc/typed-git": "workspace:^",
