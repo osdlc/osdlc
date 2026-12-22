@@ -9,7 +9,7 @@ import { describeCorpus, describeType, listTypes } from './describe.ts'
 import { given } from './given.ts'
 import { MAX_BODY, QueryError } from './model.ts'
 import { openApi } from './openapi.ts'
-import { countFacets, type FacetQuery, findRecords, type Query } from './query.ts'
+import { countFacets, DEFAULT_LIMIT, type FacetQuery, findRecords, type Query } from './query.ts'
 import {
   getBacklinks,
   getReferences,
@@ -31,7 +31,7 @@ export interface RestOptions {
    * false, which sends no CORS header.
    */
   cors?: boolean | string
-  /** The most records or nodes one request may ask for. A larger `limit` is cut to it. Default 1000. */
+  /** The most records or nodes one request returns. A larger `limit`, or the default one, is cut to it. Default 1000. */
   maxLimit?: number
 }
 
@@ -162,13 +162,11 @@ export function createRestHandler(
       status,
       headers: { 'content-type': 'application/json; charset=utf-8', ...cors, ...headers },
     })
-  const capped = <Q extends { limit?: number }>(query: Q): Q =>
-    typeof query === 'object' &&
-    query !== null &&
-    typeof query.limit === 'number' &&
-    query.limit > maxLimit
-      ? { ...query, limit: maxLimit }
-      : query
+  const capped = (query: Query): Query => {
+    if (typeof query !== 'object' || query === null || Array.isArray(query)) return query
+    const { limit = DEFAULT_LIMIT } = query
+    return typeof limit === 'number' && limit > maxLimit ? { ...query, limit: maxLimit } : query
+  }
 
   async function bodyOf(request: Request): Promise<unknown> {
     const type = request.headers.get('content-type') ?? ''

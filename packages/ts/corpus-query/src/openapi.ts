@@ -8,7 +8,7 @@ const FILTER_HELP =
   '!= (not equal; with a list: none of), ~ (contains, any case), !~, >, >=, <, <=. ' +
   '"field=" holds when the field has no value and "field!=" when it has one. A field is a data ' +
   'field, a path into one (scope.since), or a record fact (@id, @type, @title, @path, @corpus, ' +
-  '@body). On a reference field the value names the record pointed at, by id or <type>/<id>. ' +
+  '@body). On a reference field, = and != name the record pointed at, by id or <type>/<id>. ' +
   'Examples: status=current, strength=strong,moderate, title~hook, decided>=2026-01-01, ' +
   'harness=Claude Code.'
 
@@ -124,15 +124,15 @@ const inPath = (name: string): Schema => ({
   schema: { type: 'string' },
 })
 
-const answers = (description: string): Schema => ({
-  '200': { description, content: { 'application/json': { schema: { type: 'object' } } } },
+const answers = (description: string, type: 'object' | 'array' = 'object'): Schema => ({
+  '200': { description, content: { 'application/json': { schema: { type } } } },
   '400': {
     description: 'The query cannot run. The message says what exists.',
     content: { 'application/json': { schema: ERROR } },
   },
 })
-const found = (description: string): Schema => ({
-  ...answers(description),
+const found = (description: string, type?: 'object' | 'array'): Schema => ({
+  ...answers(description, type),
   '404': { description: 'No such record.', content: { 'application/json': { schema: ERROR } } },
 })
 
@@ -165,7 +165,11 @@ export function openApi(model: LoadedCorpus, basePath: string): Schema {
         [],
         answers('A corpus summary.'),
       ),
-      '/types': get('The types, with record counts.', [CORPUS], answers('A list of types.')),
+      '/types': get(
+        'The types, with record counts.',
+        [CORPUS],
+        answers('A list of types.', 'array'),
+      ),
       '/types/{type}': get(
         'One type: its fields, their allowed values and which are references.',
         [inPath('type'), CORPUS],
@@ -206,9 +210,13 @@ export function openApi(model: LoadedCorpus, basePath: string): Schema {
       '/records/{type}/{id}/references': get(
         'What the record refers to.',
         RECORD,
-        found('A list.'),
+        found('A list.', 'array'),
       ),
-      '/records/{type}/{id}/backlinks': get('What refers to the record.', RECORD, found('A list.')),
+      '/records/{type}/{id}/backlinks': get(
+        'What refers to the record.',
+        RECORD,
+        found('A list.', 'array'),
+      ),
       '/records/{type}/{id}/traverse': get(
         'The records within a few hops.',
         [
@@ -228,7 +236,7 @@ export function openApi(model: LoadedCorpus, basePath: string): Schema {
           'Count the values of fields over the matching records.',
           [
             ...SELECT,
-            param('fields', 'The fields to count, joined with commas.'),
+            { ...param('fields', 'The fields to count, joined with commas.'), required: true },
             param('top', 'How many values for each field. Default 20.', { type: 'integer' }),
           ],
           answers('total and facets.'),

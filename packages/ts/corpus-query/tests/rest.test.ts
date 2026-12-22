@@ -149,6 +149,32 @@ describe('the handler', () => {
     ])
   })
 
+  test('the OpenAPI description says which answers are lists, and that facets need fields', async () => {
+    const { body } = await get('/openapi.json')
+    const id = encodeURIComponent('Too Like the Lightning')
+    const examples: Record<string, string> = {
+      '/': '/',
+      '/types': '/types',
+      '/types/{type}': '/types/books',
+      '/records': '/records',
+      '/records/{type}/{id}': `/records/books/${id}`,
+      '/records/{type}/{id}/references': `/records/books/${id}/references`,
+      '/records/{type}/{id}/backlinks': `/records/books/${id}/backlinks`,
+      '/records/{type}/{id}/traverse': `/records/books/${id}/traverse`,
+      '/facets': '/facets?fields=status',
+    }
+    for (const [path, url] of Object.entries(examples)) {
+      const { type } = body.paths[path].get.responses['200'].content['application/json'].schema
+      expect([path, type]).toEqual([
+        path,
+        Array.isArray((await get(url)).body) ? 'array' : 'object',
+      ])
+    }
+    expect(
+      body.paths['/facets'].get.parameters.find((p: { name: string }) => p.name === 'fields'),
+    ).toMatchObject({ required: true })
+  })
+
   test('errors are JSON with a status', async () => {
     const cases: [string, RequestInit | undefined, number, string][] = [
       ['/nope', undefined, 404, 'not-found'],
@@ -194,6 +220,9 @@ describe('the handler', () => {
     const small = createRestHandler(library, { maxLimit: 2 })
     const r = await small(new Request('http://corpus.test/records?limit=500'))
     expect(((await r.json()) as { limit: number }).limit).toBe(2)
+    // The default limit is cut too.
+    const bare = await small(new Request('http://corpus.test/records'))
+    expect(await bare.json()).toMatchObject({ total: 9, limit: 2, next: 2 })
   })
 
   test('comma-joined sort, fields and via work end to end', async () => {
@@ -229,7 +258,7 @@ describe('the handler', () => {
   })
 
   test('a value of the wrong shape is a bad-query', async () => {
-    for (const body of [{ sort: 1 }, { fields: [1] }, { type: 5 }, { type: [1] }]) {
+    for (const body of [{ sort: 1 }, { fields: [1] }, { type: 5 }, { type: [1] }, { corpus: 5 }]) {
       const r = await post('/query', body)
       expect([JSON.stringify(body), r.status, r.body.error.code]).toEqual([
         JSON.stringify(body),
@@ -358,6 +387,16 @@ describe('serveRest', () => {
       req.end()
     })
     expect(status).toBe(403)
+  })
+
+  test('a port that is taken leaves no watcher open', async () => {
+    const watchers = (): number =>
+      process.getActiveResourcesInfo().filter((r) => r.startsWith('FSEvent')).length
+    const before = watchers()
+    await expect(serveRest(LIBRARY, { port: server.port, watch: true })).rejects.toMatchObject({
+      code: 'EADDRINUSE',
+    })
+    await expect.poll(watchers).toBe(before)
   })
 
   test('a corpus given by path is loaded, and loaded again when a file changes', async () => {

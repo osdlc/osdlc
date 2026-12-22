@@ -27,7 +27,7 @@ export type ReferenceVia = 'reference' | 'link'
 export interface OutgoingReference {
   /** See {@link ReferenceVia}. */
   via: ReferenceVia
-  /** The field that holds the value. Null for a body link. */
+  /** The field that holds the value, as a path such as `scope.owner` when it is nested. Null for a body link. */
   field: string | null
   /** The value's place in the record's data, as a JSON Pointer. Null for a body link. */
   pointer: string | null
@@ -47,7 +47,7 @@ export interface OutgoingReference {
 export interface IncomingReference {
   /** See {@link ReferenceVia}. */
   via: ReferenceVia
-  /** The field of the holding record. Null for a body link. */
+  /** The field of the holding record, as `OutgoingReference` names it. Null for a body link. */
   field: string | null
   /** The value's place in the holding record's data, as a JSON Pointer. Null for a body link. */
   pointer: string | null
@@ -127,9 +127,12 @@ export interface TraverseResult {
   truncated: boolean
 }
 
-/** The field a JSON Pointer's first step names: `/sources/2` is `sources`. */
-const fieldOf = (pointer: string | null): string | null =>
-  pointer === null ? null : (pointer.split('/')[1] ?? '').replace(/~1/g, '/').replace(/~0/g, '~')
+/** The field a backlink's value is in, as the record that holds it names it. Null for a body link. */
+const fieldOf = (model: LoadedCorpus, back: CorpusRecord['incoming'][number]): string | null =>
+  back.pointer === null
+    ? null
+    : (recordOfTarget(model, back.from)?.references.find((r) => r.pointer === back.pointer)
+        ?.field ?? null)
 
 function outgoing(model: LoadedCorpus, record: CorpusRecord): OutgoingReference[] {
   return [
@@ -155,7 +158,7 @@ function outgoing(model: LoadedCorpus, record: CorpusRecord): OutgoingReference[
 const incoming = (model: LoadedCorpus, record: CorpusRecord): IncomingReference[] =>
   record.incoming.map((b) => ({
     via: b.via,
-    field: fieldOf(b.pointer),
+    field: fieldOf(model, b),
     pointer: b.pointer,
     from: headerOfTarget(model, b.from),
   }))
@@ -249,7 +252,7 @@ export function traverse(
     const next: typeof frontier = []
     for (const { header, record } of frontier) {
       const steps: { other: RecordTarget; via: ReferenceVia; field: string | null }[] = inward
-        ? record.incoming.map((b) => ({ other: b.from, via: b.via, field: fieldOf(b.pointer) }))
+        ? record.incoming.map((b) => ({ other: b.from, via: b.via, field: fieldOf(model, b) }))
         : [
             ...record.references.flatMap((r) =>
               r.target === null

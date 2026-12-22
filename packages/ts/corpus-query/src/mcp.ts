@@ -43,7 +43,7 @@ export interface McpOptions {
   name?: string
   /** How many records `find_records` returns when the call gives no `limit`. Default 20. */
   defaultLimit?: number
-  /** The most records, references or backlinks one call may ask for. Default 200. */
+  /** The most records, references or backlinks one call returns, whatever its `limit` or the default one. Default 200. */
   maxLimit?: number
   /** How many characters of a body `get_record` returns when the call gives no `bodyLimit`. Default 8000. */
   bodyLimit?: number
@@ -203,7 +203,7 @@ function need(args: Args, name: string): string {
 
 function whole(args: Args, name: string, otherwise: number, most = Infinity): number {
   const value = args[name]
-  if (value === undefined) return otherwise
+  if (value === undefined) return Math.min(otherwise, most)
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0)
     throw new QueryError('bad-query', `${name}: expected a whole number, 0 or more`)
   return Math.min(value, most)
@@ -360,11 +360,11 @@ export function createMcpServer(
   })
 
   const uriOf = (name: string, ref: string): string =>
-    `${SCHEME}//${name}/${ref.split('/').map(encodeURIComponent).join('/')}`
+    `${SCHEME}//${encodeURIComponent(name)}/${ref.split('/').map(encodeURIComponent).join('/')}`
   server.setRequestHandler(ListResourceTemplatesRequestSchema, () => ({
     resourceTemplates: [
       {
-        uriTemplate: `${SCHEME}//${model().name}/{type}/{id}`,
+        uriTemplate: `${SCHEME}//${encodeURIComponent(model().name)}/{type}/{id}`,
         name: 'record',
         description: 'One record of the corpus as JSON: its data, body and references.',
         mimeType: 'application/json',

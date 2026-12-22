@@ -63,7 +63,7 @@ export type RecordRef = string | { corpus?: string; type: string; id: string; pa
 
 /**
  * What every result says about a record: where it is, and `ref`, the string that names it to
- * every function, command, route and tool here.
+ * every function, command and tool here. A REST route takes the corpus key apart, as `?corpus=`.
  *
  * @experimental
  */
@@ -139,6 +139,9 @@ export function corpusOf(
   name: string,
   from: CorpusModel = model,
 ): CorpusModel {
+  // A query comes as JSON from REST and MCP, so the type is not checked before here.
+  if (typeof name !== 'string')
+    throw new QueryError('bad-query', `corpus: expected a string, got ${typeof name}`)
   const { corpora } = indexOf(model)
   const direct = from === model ? corpora.get(name) : undefined
   if (direct !== undefined) return direct

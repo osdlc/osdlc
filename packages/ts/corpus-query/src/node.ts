@@ -208,6 +208,11 @@ export async function serveRest(
       server.off('error', fail)
       done()
     })
+  }).catch((e: unknown) => {
+    // An open watcher would keep the process running.
+    clearTimeout(timer)
+    watcher?.close()
+    throw e
   })
   const address = server.address()
   const port = typeof address === 'object' && address !== null ? address.port : (options.port ?? 0)

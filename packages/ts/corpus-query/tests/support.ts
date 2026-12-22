@@ -1,5 +1,7 @@
 /** The corpora the tests read, by path, each loaded once. */
-import { join } from 'node:path'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 
 import { type LoadedCorpus, loadCorpus } from '@osdlc/corpus-schema'
 
@@ -21,4 +23,19 @@ export function corpus(root: string): LoadedCorpus {
   let model = loaded.get(root)
   if (model === undefined) loaded.set(root, (model = loadCorpus(root)))
   return model
+}
+
+/** A corpus of the given files, by path, written to a temporary folder and loaded. */
+export function corpusOfFiles(files: Record<string, string>): LoadedCorpus {
+  const root = mkdtempSync(join(tmpdir(), 'corpus-query-'))
+  try {
+    const all = { 'made.corpus-schema.md': '---\ncorpus-schema: 0\n---\n', ...files }
+    for (const [path, text] of Object.entries(all)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true })
+      writeFileSync(join(root, path), text)
+    }
+    return loadCorpus(root)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 }

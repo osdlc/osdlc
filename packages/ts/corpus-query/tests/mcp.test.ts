@@ -112,6 +112,15 @@ describe('tools', () => {
     expect((await call(small, 'find_records')).data).toMatchObject({ total: 9, limit: 2, next: 2 })
     expect((await call(small, 'find_records', { limit: 99 })).data['limit']).toBe(3)
     await small.close()
+    // The largest limit cuts the default one too.
+    const least = await connect(library, { maxLimit: 1 })
+    expect((await call(least, 'find_records')).data).toMatchObject({ total: 9, limit: 1, next: 1 })
+    const record = 'authors/Ada Palmer'
+    expect((await call(least, 'get_backlinks', { record })).data).toMatchObject({ limit: 1 })
+    expect((await call(least, 'traverse', { record, direction: 'in' })).data['nodes']).toHaveLength(
+      1,
+    )
+    await least.close()
   })
 
   test('get_record cuts a long body and says where the rest starts', async () => {
@@ -187,6 +196,9 @@ describe('tools', () => {
       (await call(client, 'get_record', { record: 'books/Cosmicomics', full: true })).text,
     ).toBe("no argument 'full' for get_record; arguments: record, body, bodyOffset, bodyLimit")
     expect((await call(client, 'find_records', { limit: -1 })).isError).toBe(true)
+    expect((await call(client, 'describe_type', { type: 'books', corpus: 5 })).text).toBe(
+      'corpus: expected a string, got number',
+    )
     await expect(client.callTool({ name: 'nope', arguments: {} })).rejects.toThrow(/no tool 'nope'/)
   })
 })
@@ -212,6 +224,18 @@ describe('resources', () => {
     await expect(client.readResource({ uri: 'corpus://library/books/Dune' })).rejects.toMatchObject(
       { code: -32002, message: expect.stringMatching(/no record 'Dune'/) as unknown },
     )
+    await client.close()
+  })
+
+  // The validator refuses such a name, but a corpus with errors still loads and answers.
+  test('a corpus name with a space makes a URI that reads back', async () => {
+    const client = await connect({ ...library, name: 'My Library' })
+    const { resources } = await client.listResources()
+    const uri = resources[0]?.uri as string
+    expect(uri).toBe('corpus://My%20Library/authors/Ada%20Palmer')
+    expect((await client.readResource({ uri })).contents).toHaveLength(1)
+    const { resourceTemplates } = await client.listResourceTemplates()
+    expect(resourceTemplates[0]?.uriTemplate).toBe('corpus://My%20Library/{type}/{id}')
     await client.close()
   })
 

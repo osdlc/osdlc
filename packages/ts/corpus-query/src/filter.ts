@@ -148,22 +148,28 @@ export function parseFilter(text: string): Filter[] {
 
 const quote = (v: unknown, inList: boolean): string => {
   const s = typeof v === 'string' ? v : JSON.stringify(v)
-  return s === '' || /[\s"]/.test(s) || (inList && s.includes(',')) || s.startsWith('"')
+  // A bare `=` in front would read as part of the operator after `>` or `<`.
+  return s === '' || /[\s"]/.test(s) || (inList && s.includes(',')) || s.startsWith('=')
     ? `"${s.replace(/[\\"]/g, '\\$&')}"`
     : s
 }
 
 /**
  * A filter in the string form. `parseFilter` reads it back to an equal filter when its values
- * are strings.
+ * are strings, but for a list of one value, which reads back as that value: `in` as `eq`, `nin` as
+ * `ne`.
  *
+ * @throws QueryError `bad-filter` for `in` or `nin` with an empty list, which no term can say.
  * @experimental
  */
 export function formatFilter(filter: Filter): string {
   if (filter.op === 'exists') return `${filter.field}${filter.value === false ? '=' : '!='}`
   const sign = SIGN.get(filter.op) as string
-  if (filter.op === 'in' || filter.op === 'nin')
-    return `${filter.field}${sign}${(Array.isArray(filter.value) ? filter.value : [filter.value]).map((v) => quote(v, true)).join(',')}`
+  if (filter.op === 'in' || filter.op === 'nin') {
+    const values: unknown[] = Array.isArray(filter.value) ? filter.value : [filter.value]
+    if (values.length === 0) throw bad(filter.field, `'${filter.op}' of an empty list has no term`)
+    return `${filter.field}${sign}${values.map((v) => quote(v, true)).join(',')}`
+  }
   return `${filter.field}${sign}${quote(filter.value, filter.op === 'eq' || filter.op === 'ne')}`
 }
 

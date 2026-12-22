@@ -125,6 +125,9 @@ export interface FacetResult {
   facets: Facet[]
 }
 
+/** How many records a query returns when it gives no `limit`. */
+export const DEFAULT_LIMIT = 50
+
 const FACTS = [
   'id',
   'type',
@@ -236,7 +239,7 @@ function at(value: unknown, path: readonly string[], i: number): unknown {
 }
 
 function valueOf(sel: Selector, m: Match): unknown {
-  if (sel.fact === undefined) return at(m.record.data[sel.top], sel.path, 0)
+  if (sel.fact === undefined) return at(m.record.data, [sel.top, ...sel.path], 0)
   if (sel.fact === 'corpus') return m.key
   if (sel.fact === 'ref') return refOf({ corpus: m.key, type: m.record.type, id: m.record.id })
   return m.record[sel.fact]
@@ -343,8 +346,16 @@ function holds(filter: Filter, sel: Selector, m: Match): boolean {
   }
 }
 
-/** Refuse a value the schema of every queried type rules out: a word for a number, a value outside an enum. */
-function checkValue(scope: readonly Scope[], filter: Filter, sel: Selector): void {
+/**
+ * Refuse a value that no record of the queried types can hold by its schema: a word for a number, a
+ * value outside an enum. A type whose records hold the field with no schema for it rules out nothing.
+ */
+function checkValue(
+  model: LoadedCorpus,
+  scope: readonly Scope[],
+  filter: Filter,
+  sel: Selector,
+): void {
   if (sel.fact !== undefined || sel.path.length > 0) return
   if (filter.op === 'exists' || filter.op === 'contains' || filter.op === 'ncontains') return
   const declared = scope.flatMap((s) => {
@@ -353,6 +364,12 @@ function checkValue(scope: readonly Scope[], filter: Filter, sel: Selector): voi
   })
   const first = declared[0]
   if (first === undefined || declared.some((d) => d.field.ref !== null)) return
+  const loose = scope.some(
+    (s) =>
+      !s.type.fields.some((f) => f.name === sel.top) &&
+      seenFields(model, s.corpus.key, s.type.name).has(sel.top),
+  )
+  if (loose) return
   const wanted = filter.op === 'in' || filter.op === 'nin' ? flat(filter.value) : [filter.value]
   if (declared.every((d) => isNumeric(d.field.schema))) {
     const word = wanted.find(
@@ -372,7 +389,8 @@ function checkValue(scope: readonly Scope[], filter: Filter, sel: Selector): voi
   const allowed = declared.map((d) => valuesOf(d.field.schema))
   if (allowed.some((a) => a === null)) return
   const values = allowed.flatMap((a) => a ?? []).map((a) => a.value)
-  const stray = wanted.find((w) => !values.some((v) => same(v, w)))
+  // A JSON null asks for a record without the field, whatever the enum lists.
+  const stray = wanted.find((w) => w !== null && !values.some((v) => same(v, w)))
   if (stray !== undefined)
     throw new QueryError(
       'bad-value',
@@ -388,7 +406,7 @@ function select(
   const scope = scopeOf(model, query)
   const filters = filtersOf(query.where).map((filter) => {
     const sel = selectorOf(model, scope, filter.field)
-    checkValue(scope, filter, sel)
+    checkValue(model, scope, filter, sel)
     return { filter, sel }
   })
   if (query.search !== undefined && typeof query.search !== 'string')
@@ -408,16 +426,19 @@ function select(
   return { scope, matches, terms }
 }
 
+const plain = (v: unknown): string | number =>
+  typeof v === 'number' || typeof v === 'string' ? v : JSON.stringify(v)
+
 const sortable = (v: unknown): string | number | undefined => {
   const first = flat(v).find((x) => x !== null && x !== undefined)
-  if (first === undefined) return undefined
-  return typeof first === 'number' || typeof first === 'string' ? first : JSON.stringify(first)
+  return first === undefined ? undefined : plain(first)
 }
 
+/** Numbers by size, then strings by code unit, then no value. */
 function order(a: string | number | undefined, b: string | number | undefined): number {
   if (a === undefined || b === undefined) return a === b ? 0 : a === undefined ? 1 : -1
-  if (typeof a === 'number' && typeof b === 'number') return a - b
-  return less(String(a), String(b))
+  if (typeof a === 'number') return typeof b === 'number' ? a - b : -1
+  return typeof b === 'number' ? 1 : less(a, b)
 }
 
 function count(name: string, value: unknown, otherwise: number): number {
@@ -467,7 +488,7 @@ function checkKeys(what: string, query: unknown, keys: readonly string[]): void 
  */
 export function findRecords(model: LoadedCorpus, query: Query = {}): QueryResult {
   checkKeys('query', query, QUERY_KEYS)
-  const limit = count('limit', query.limit, 50)
+  const limit = count('limit', query.limit, DEFAULT_LIMIT)
   const offset = count('offset', query.offset, 0)
   const { scope, matches, terms } = select(model, query)
 
@@ -555,7 +576,10 @@ export function countFacets(model: LoadedCorpus, query: FacetQuery): FacetResult
       }
     }
     const values = [...counts.entries()]
-      .sort(([a, x], [b, y]) => y.count - x.count || less(a, b))
+      .sort(
+        ([a, x], [b, y]) =>
+          y.count - x.count || order(plain(x.value), plain(y.value)) || less(a, b),
+      )
       .map(([, v]) => v)
     return { field, distinct: values.length, missing, values: values.slice(0, top) }
   })
