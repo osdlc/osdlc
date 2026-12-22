@@ -493,6 +493,118 @@ describe('reading the timeline', () => {
       expect(ids('2026-11-01T11:30:01Z')).toEqual([])
     })
 
+    // A pending review's replies are dated when they were drafted, the review
+    // when it was submitted.
+    describe('with replies in two threads, drafted before it was submitted', () => {
+      const submitted = { ...replyReview, submittedAt: '2026-11-01T12:30:00Z' }
+      const draft = (id: string, createdAt: string) => ({
+        ...reply,
+        id,
+        createdAt,
+        pullRequestReview: submitted,
+      })
+      const inThread = (node: ReturnType<typeof draft>) => ({
+        comments: { totalCount: 1, nodes: [node] },
+      })
+      const threads = [
+        inThread(draft('PRRC_9', '2026-11-01T11:30:00Z')),
+        inThread(draft('PRRC_10', '2026-11-01T11:40:00Z')),
+      ]
+
+      test('is one review, before both replies, placed by its own time', () => {
+        const all = prActivity(7).parse(paged([page([review, commit, ...events], threads)]))
+        expect(all?.rows.slice(0, 7).map((r) => r.id)).toEqual([
+          'PRR_1',
+          'PRRC_1',
+          'PRRC_2',
+          'PURC_1',
+          'PRR_2',
+          'PRRC_9',
+          'PRRC_10',
+        ])
+      })
+
+      test('is kept with a since between the drafting and the submitting', () => {
+        const ids = (since: string) =>
+          prActivity(7, { since })
+            .parse(paged([page([], threads)]))
+            ?.rows.map((r) => r.id)
+        expect(ids('2026-11-01T12:00:00Z')).toEqual(['PRR_2', 'PRRC_9', 'PRRC_10'])
+        expect(ids('2026-11-01T12:30:01Z')).toEqual([])
+      })
+
+      test('goes by its newest comment when it is pending and has no time', () => {
+        const later = { ...comment, id: 'IC_2', createdAt: '2026-11-01T11:35:00Z' }
+        const pending = [...threads].reverse().map((t) => ({
+          comments: {
+            ...t.comments,
+            nodes: t.comments.nodes.map((n) => ({
+              ...n,
+              pullRequestReview: { ...submitted, state: 'PENDING', submittedAt: null },
+            })),
+          },
+        }))
+        const read = prActivity(7).parse(paged([page([review, later, commit], pending)]))
+        expect(read?.rows.map((r) => r.id)).toEqual([
+          'PRR_1',
+          'PRRC_1',
+          'PRRC_2',
+          'IC_2',
+          'PRR_2',
+          'PRRC_10',
+          'PRRC_9',
+          'PURC_1',
+        ])
+      })
+    })
+
+    test('a reply with no time does not move its pending review to the end', () => {
+      const pending = { ...replyReview, state: 'PENDING', submittedAt: null }
+      const at = (id: string, createdAt: string | null) => ({
+        ...reply,
+        id,
+        createdAt,
+        pullRequestReview: pending,
+      })
+      const order = (...replies: unknown[]) =>
+        prActivity(7)
+          .parse(
+            paged([
+              page(
+                [review, commit],
+                [{ comments: { totalCount: replies.length, nodes: replies } }],
+              ),
+            ]),
+          )
+          ?.rows.map((r) => r.id)
+          .filter((id) => !id.startsWith('PRRC'))
+      const timed = at('PRRC_9', '2026-11-01T11:30:00Z')
+      const untimed = at('PRRC_10', null)
+      expect(order(timed, untimed)).toEqual(['PRR_1', 'PRR_2', 'PURC_1'])
+      expect(order(untimed, timed)).toEqual(['PRR_1', 'PRR_2', 'PURC_1'])
+      expect(order(untimed)).toEqual(['PRR_1', 'PURC_1', 'PRR_2'])
+    })
+
+    test("a comment past a timeline review's first hundred goes after that review", () => {
+      const more = {
+        ...inline,
+        id: 'PRRC_101',
+        createdAt: '2026-11-01T09:00:00Z',
+        pullRequestReview: review,
+      }
+      const read = prActivity(7).parse(
+        paged([page([comment, review, commit], [{ comments: { totalCount: 1, nodes: [more] } }])]),
+      )
+      expect(read?.rows.map((r) => r.id)).toEqual([
+        'IC_1',
+        'PRR_1',
+        'PRRC_1',
+        'PRRC_2',
+        'PRRC_101',
+        'PURC_1',
+      ])
+    })
+
     test('more threads, or thread comments, than were read is truncated', () => {
       const many = { totalCount: 101, nodes: [thread] }
       const long = { comments: { ...thread.comments, totalCount: 101 } }
