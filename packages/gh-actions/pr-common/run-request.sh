@@ -33,3 +33,24 @@ parse_run_request() {
     if [ -n "$RUN_INSTRUCTION" ]; then RUN_KIND=instruction; else RUN_APPLY=0; fi
   fi
 }
+
+# parse_model_flag reads $REQUEST. A standalone `--model <id>` (or `--model=<id>`) on the
+# first line overrides $MODEL for this run and is removed from $REQUEST, so it reaches
+# neither the focus nor the instruction. The id must match ^claude-[a-z0-9.-]+$ for claude
+# (^[a-z0-9][a-z0-9.-]*$ for codex and cursor), so a comment cannot inject arguments; otherwise MODEL_ERROR is set and the caller refuses the run.
+parse_model_flag() {
+  local first rest value re='^claude-[a-z0-9.-]+$'
+  if [ "$AGENT" != claude ]; then re='^[a-z0-9][a-z0-9.-]*$'; fi
+  MODEL_ERROR=""
+  first=$(printf '%s\n' "$REQUEST" | head -n 1)
+  if ! printf ' %s ' "$first" | grep -qE '[[:space:]]--model([[:space:]=]|$)'; then return 0; fi
+  value=$(printf ' %s ' "$first" | perl -ne 'print $1 if /\s--model(?:\s+|=)(\S+)/')
+  if ! [[ $value =~ $re ]]; then
+    MODEL_ERROR="The --model flag needs a model id matching $re, for example --model claude-fable-5-2."
+    return 0
+  fi
+  MODEL=$value
+  first=$(printf ' %s ' "$first" | perl -pe 's/\s--model(?:\s+|=)\S+(?=\s)//; s/^\s+|\s+$//g')
+  rest=$(printf '%s\n' "$REQUEST" | sed 1d)
+  REQUEST=$first${rest:+$'\n'$rest}
+}

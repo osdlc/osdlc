@@ -1,0 +1,465 @@
+{
+  "pack": "intent",
+  "version": "0.1.0",
+  "description": "Principles and standards, as a team might keep them in notes.",
+  "requires": {},
+  "records": {
+    "Generated": {
+      "props": {
+        "by": {
+          "type": "intent.Actor",
+          "required": true
+        },
+        "at": {
+          "type": "intent.DateTime"
+        }
+      }
+    },
+    "VerifiedEvent": {
+      "props": {
+        "by": {
+          "type": "intent.Actor",
+          "required": true
+        },
+        "at": {
+          "type": "intent.DateTime",
+          "required": true
+        }
+      }
+    },
+    "Source": {
+      "props": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "required": true
+        },
+        "resource": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "author": {
+          "type": "intent.Actor"
+        },
+        "usage_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_modified": {
+          "type": "intent.DateTime"
+        }
+      }
+    },
+    "UsageWindow": {
+      "props": {
+        "from": {
+          "type": "intent.DateTime",
+          "required": true
+        },
+        "to": {
+          "type": "intent.DateTime",
+          "required": true
+        }
+      }
+    },
+    "Entity": {
+      "description": "The frontmatter every entity carries. Kinds narrow type (by document.type), id and state.",
+      "props": {
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Dispatch tag.",
+          "required": true
+        },
+        "schema_version": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$"
+        },
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "state": {
+          "type": "string",
+          "required": true
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "required": true
+        },
+        "created": {
+          "type": "intent.IsoDate",
+          "required": true
+        },
+        "last_reviewed": {
+          "type": "intent.IsoDate"
+        },
+        "related": {
+          "list": {
+            "type": "string",
+            "minLength": 1
+          },
+          "default": []
+        },
+        "tags": {
+          "list": {
+            "type": "string",
+            "minLength": 1
+          },
+          "default": []
+        },
+        "need_human_review": {
+          "type": "boolean",
+          "default": false
+        },
+        "created_at": {
+          "type": "intent.DateTime"
+        },
+        "provenance": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": "intent.OkfStatus",
+          "description": "OKF document maturity; not the lifecycle state."
+        },
+        "description": {
+          "type": "string"
+        },
+        "resource": {
+          "type": "string"
+        },
+        "stale_after": {
+          "type": "intent.DateTime"
+        },
+        "generated": {
+          "type": "intent.Generated"
+        },
+        "verified": {
+          "list": {
+            "type": "intent.VerifiedEvent"
+          }
+        },
+        "sources": {
+          "list": {
+            "type": "intent.Source"
+          }
+        },
+        "usage_window": {
+          "type": "intent.UsageWindow"
+        }
+      }
+    },
+    "AppliesTo": {
+      "description": "Where a standard binds.",
+      "strict": true,
+      "props": {
+        "paths": {
+          "list": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "unique": true,
+          "required": true
+        }
+      }
+    }
+  },
+  "aliases": {
+    "IsoDate": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "ISO date YYYY-MM-DD."
+    },
+    "DateTime": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 timestamp with an offset."
+    },
+    "Actor": {
+      "type": "string",
+      "pattern": "^(?:[^\\s/:]+/\\S+|human:\\S+|process:\\S+)$",
+      "description": "<producer>/<version>, human:<id> or process:<id>."
+    }
+  },
+  "enums": {
+    "OkfStatus": [
+      {
+        "value": "draft"
+      },
+      {
+        "value": "stable"
+      },
+      {
+        "value": "deprecated"
+      }
+    ],
+    "PrincipleState": [
+      {
+        "value": "open/draft"
+      },
+      {
+        "value": "open/published"
+      },
+      {
+        "value": "closed/retired"
+      }
+    ],
+    "StandardState": [
+      {
+        "value": "open/draft"
+      },
+      {
+        "value": "open/proposed"
+      },
+      {
+        "value": "open/active"
+      },
+      {
+        "value": "closed/superseded"
+      },
+      {
+        "value": "closed/deprecated"
+      }
+    ],
+    "Enforcement": [
+      {
+        "value": "advise",
+        "description": "Findings never block."
+      },
+      {
+        "value": "block",
+        "description": "Findings block at the standard's own floor."
+      }
+    ],
+    "SeverityFloor": [
+      {
+        "value": "violation"
+      },
+      {
+        "value": "tension"
+      },
+      {
+        "value": "drift"
+      }
+    ]
+  },
+  "kinds": {
+    "principle": {
+      "description": "A belief that drives design judgment.",
+      "extends": [
+        "intent.Entity"
+      ],
+      "strict": true,
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^P-[0-9A-Z]{4}$",
+          "required": true
+        },
+        "state": {
+          "enum": "intent.PrincipleState",
+          "default": "open/draft"
+        },
+        "related": {
+          "list": {
+            "ref": [
+              "intent.principle",
+              "intent.standard"
+            ]
+          },
+          "default": []
+        },
+        "tags": {
+          "list": {
+            "type": "string",
+            "minLength": 1
+          },
+          "default": [
+            "principle/project"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "contains": {
+            "prop": "tags",
+            "pattern": "^principle/(product|technical|project|llm-ai)$",
+            "min": 1,
+            "max": 1,
+            "message": "tags must include exactly one principle/<category> tag (product | technical | project | llm-ai)"
+          }
+        }
+      ],
+      "version": "2",
+      "document": {
+        "type": "principle",
+        "links": "wikilink",
+        "body": {
+          "order": "strict",
+          "allowUnknown": false,
+          "sections": [
+            {
+              "name": "Summary"
+            },
+            {
+              "name": "Statement"
+            },
+            {
+              "name": "Why"
+            },
+            {
+              "name": "How it applies"
+            },
+            {
+              "name": "Examples",
+              "optional": true
+            },
+            {
+              "name": "Implications"
+            },
+            {
+              "name": "Notes",
+              "optional": true
+            }
+          ]
+        }
+      }
+    },
+    "standard": {
+      "description": "A prescriptive rule about the codebase.",
+      "extends": [
+        "intent.Entity"
+      ],
+      "strict": true,
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^S-[0-9A-Z]{4}$",
+          "required": true
+        },
+        "state": {
+          "enum": "intent.StandardState",
+          "default": "open/proposed"
+        },
+        "applies_to": {
+          "type": "intent.AppliesTo",
+          "required": true
+        },
+        "supersedes": {
+          "ref": [
+            "intent.standard"
+          ]
+        },
+        "superseded_by": {
+          "ref": [
+            "intent.standard"
+          ]
+        },
+        "enforcement": {
+          "enum": "intent.Enforcement"
+        },
+        "severity_floor": {
+          "enum": "intent.SeverityFloor"
+        },
+        "related": {
+          "list": {
+            "type": "string",
+            "pattern": "^\\[\\[[A-Za-z0-9][A-Za-z0-9._/-]*\\]\\]$"
+          },
+          "default": []
+        },
+        "deprecation_note": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "rules": [
+        {
+          "requiredWhen": {
+            "prop": "superseded_by",
+            "where": {
+              "state": "closed/superseded"
+            }
+          }
+        },
+        {
+          "requiredWhen": {
+            "prop": "deprecation_note",
+            "where": {
+              "state": "closed/deprecated"
+            }
+          }
+        },
+        {
+          "allowedWhen": {
+            "prop": "severity_floor",
+            "where": {
+              "enforcement": "block"
+            }
+          }
+        }
+      ],
+      "version": "2",
+      "document": {
+        "type": "standard",
+        "links": "wikilink",
+        "body": {
+          "order": "none",
+          "allowUnknown": true,
+          "sections": [
+            {
+              "name": "Summary"
+            },
+            {
+              "name": "Rule",
+              "aliases": [
+                "Standard",
+                "Statement"
+              ]
+            },
+            {
+              "name": "Why",
+              "aliases": [
+                "Rationale"
+              ]
+            },
+            {
+              "name": "How to apply",
+              "aliases": [
+                "Application",
+                "How this applies"
+              ]
+            },
+            {
+              "name": "Anti-examples",
+              "optional": true,
+              "aliases": [
+                "Counter-examples",
+                "Violations"
+              ]
+            },
+            {
+              "name": "Scope",
+              "optional": true
+            },
+            {
+              "name": "Notes",
+              "optional": true
+            },
+            {
+              "name": "References",
+              "optional": true
+            }
+          ]
+        }
+      }
+    }
+  },
+  "relations": {},
+  "augment": {}
+}

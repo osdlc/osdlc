@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -9,6 +10,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -2673,6 +2675,48 @@ describe('plan and clean', () => {
     })
     expect(readFileSync(join(dirs.logs, 'workstation-cleaner.log'), 'utf8')).toContain('"complete"')
   })
+
+  // Plans, receipts and the run log list paths in the home: only the owner may read them.
+  test.skipIf(process.platform === 'win32')(
+    'the state folders are made 0700, and the plan, the receipt and the log are written 0600',
+    async () => {
+      const { env, home, cwd } = setup()
+      const plugin = fake()
+      const mode = (path: string): number => statSync(path).mode & 0o777
+      const planFile = join(home, 'plan.json')
+      expect((await run(['plan', '-o', planFile], cwd, env, { plugins: [plugin] })).code).toBe(0)
+      expect(mode(planFile)).toBe(0o600)
+      // Folders and a log an older version made with the default modes are narrowed.
+      const dirs = hostDirs(env)
+      const log = join(dirs.logs, 'workstation-cleaner.log')
+      const receipts = join(dirs.state, 'receipts')
+      for (const dir of [dirs.logs, dirs.state, receipts]) {
+        mkdirSync(dir, { recursive: true })
+        chmodSync(dir, 0o755)
+      }
+      writeFileSync(log, '', { mode: 0o644 })
+      const r = await run(['clean', '--plan', planFile, '--yes'], cwd, env, { plugins: [plugin] })
+      expect(r.code).toBe(0)
+      expect(mode(dirs.state)).toBe(0o700)
+      expect(mode(receipts)).toBe(0o700)
+      expect(mode(dirs.logs)).toBe(0o700)
+      expect(mode(join(receipts, readdirSync(receipts)[0]!))).toBe(0o600)
+      expect(mode(log)).toBe(0o600)
+      // A folder `--receipt` names is yours, and keeps its mode.
+      const mine = join(home, 'mine')
+      mkdirSync(mine, { mode: 0o755 })
+      chmodSync(mine, 0o755)
+      const again = await run(
+        ['clean', '--plan', planFile, '--yes', '--receipt', join(mine, 'r.json')],
+        cwd,
+        env,
+        { plugins: [fake()] },
+      )
+      expect(again.code).toBe(0)
+      expect(mode(mine)).toBe(0o755)
+      expect(mode(join(mine, 'r.json'))).toBe(0o600)
+    },
+  )
 
   test('clean --plan checks the targets the plan was made over, whatever the directory', async () => {
     const { env } = setup()

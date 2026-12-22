@@ -1,0 +1,15 @@
+type: principle
+schema_version: '2'
+id: P-0004
+state: open/published
+title: Reuse a good tool before building one
+created: 2026-01-10
+related:
+  - '[[P-0001-prefer-plain-checks]]'
+  - '[[P-0003-keep-designs-small]]'
+tags:
+  - core
+  - architecture
+  - tooling
+  - principle/product
+need_human_review: true
