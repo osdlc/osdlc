@@ -355,6 +355,9 @@ Developed here, in this repository:
   tree that opens one level at a time over a paged node source, with branch
   caching, a multi-root scope that survives a failing item, reveal and a
   keyboard-navigable pane; themed through `--ds-*` variables)
+- `packages/ts/frontmatter-edit` (`@osdlc/frontmatter-edit`, not on npm yet: set or
+  remove top-level keys in a Markdown note's YAML frontmatter and rewrite only
+  those keys' lines, so a one-field change is a one-line diff)
 - `packages/ts/terminal-vue` (`@osdlc/terminal-vue`, not on npm yet: a Vue 3
   front end for a PTY terminal session host, with the binary frame codec,
   Tauri and WebSocket transports, an ack-paced client and an xterm 6 view,
