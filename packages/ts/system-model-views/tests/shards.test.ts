@@ -37,17 +37,30 @@ describe('createShardQuery', () => {
   })
 })
 
+describe('a failed request', () => {
+  it('is fetched again by the next call', async () => {
+    let calls = 0
+    const q = createShardQuery('http://host/api', async () => {
+      if (++calls === 1) throw new Error('500')
+      return { node: { id: 'a', kind: 'package', label: 'a', props: {} }, in: [], out: [] }
+    })
+    await expect(q.node('a')).rejects.toThrow('500')
+    expect((await q.node('a'))?.id).toBe('a')
+    expect(calls).toBe(2)
+  })
+})
+
 describe('the default fetch', () => {
   const answer = (status: number, body: string) =>
     vi.stubGlobal('fetch', async () => new Response(body, { status }))
 
-  it('parses JSON, treats 404 as absent and an empty body as null', async () => {
+  it('parses JSON, treats 404 as absent and an empty body as null (entity: undefined)', async () => {
     answer(200, '{"x":"/p"}')
     expect(await loadLinks('http://host')).toEqual({ x: '/p' })
     answer(404, '')
     expect(await loadView('http://host', 'v')).toBeUndefined()
     answer(200, '')
-    expect(await createDetailsClient('http://host').entity('a')).toBeNull()
+    expect(await createDetailsClient('http://host').entity('a')).toBeUndefined()
   })
 
   it('throws on another failure', async () => {

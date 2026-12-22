@@ -11,7 +11,7 @@
  * (`neighbourhood`, the default, or `repos`), `graph` (a {@link GraphView} the host wrote
  * as a view, such as a repo's structure), `height` in pixels.
  */
-import { defineComponent, defineCustomElement, h, onMounted, ref } from 'vue'
+import { defineComponent, defineCustomElement, h, ref, watch } from 'vue'
 import ModelGraph from '../components/ModelGraph.vue'
 import '@osdlc/graph-canvas-vue/style.css'
 import {
@@ -37,25 +37,38 @@ const Loader = defineComponent({
     const links = ref<Record<string, string>>({})
     const error = ref('')
     const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
-    onMounted(async () => {
-      try {
-        links.value = await loadLinks(props.data)
-        if (props.graph) {
-          graph.value = await loadView<GraphView>(props.data, props.graph)
-          if (!graph.value) throw new Error(`no view ${props.graph} in this build`)
-        } else if (props.view === 'repos') {
-          const v = await loadView<CrossRepoView>(props.data, 'cross-repo')
-          if (!v) throw new Error('no cross-repo view in this build')
-          graph.value = repoGraph(v)
-        } else {
-          if (!props.node) throw new Error('a neighbourhood needs a node attribute')
-          graph.value = await neighbourhoodGraph(createShardQuery(props.data), props.node)
-          if (!graph.value) throw new Error(`no node ${props.node}`)
+    let seq = 0
+    watch(
+      () => [props.data, props.node, props.view, props.graph] as const,
+      async ([data, node, view, name]) => {
+        const mine = ++seq
+        try {
+          let g: GraphView | undefined
+          const l = await loadLinks(data)
+          if (name) {
+            g = await loadView<GraphView>(data, name)
+            if (!g) throw new Error(`no view ${name} in this build`)
+          } else if (view === 'repos') {
+            const v = await loadView<CrossRepoView>(data, 'cross-repo')
+            if (!v) throw new Error('no cross-repo view in this build')
+            g = repoGraph(v)
+          } else {
+            if (!node) throw new Error('a neighbourhood needs a node attribute')
+            g = await neighbourhoodGraph(createShardQuery(data), node)
+            if (!g) throw new Error(`no node ${node}`)
+          }
+          if (mine !== seq) return
+          links.value = l
+          graph.value = g
+          error.value = ''
+        } catch (e) {
+          if (mine !== seq) return
+          graph.value = undefined
+          error.value = e instanceof Error ? e.message : String(e)
         }
-      } catch (e) {
-        error.value = e instanceof Error ? e.message : String(e)
-      }
-    })
+      },
+      { immediate: true },
+    )
     return () =>
       error.value
         ? h('p', { class: 'sm-graph-error' }, `Graph unavailable: ${error.value}`)

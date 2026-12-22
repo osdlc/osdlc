@@ -51,6 +51,25 @@ describe('EntityDetails and EntityOverview', () => {
     expect(w.text()).toContain('offline')
   })
 
+  it.each([
+    ['EntityDetails', EntityDetails],
+    ['EntityOverview', EntityOverview],
+  ])('%s drops the previous element when the next load fails', async (_name, Panel) => {
+    const flaky = {
+      entity: (id: string) =>
+        id === 'pkg:npm/app' ? client.entity(id) : Promise.reject(new Error('offline')),
+      level: client.level,
+    }
+    const w = mount(Panel, { props: { client: flaky, id: 'pkg:npm/app' } })
+    await flushPromises()
+    expect(w.text()).toContain('Tasks')
+    await w.setProps({ id: 'pkg:npm/other' })
+    await flushPromises()
+    expect(w.text()).toContain('offline')
+    expect(w.text()).not.toContain('At this level')
+    expect(w.text()).not.toContain('Tasks')
+  })
+
   it('EntityOverview loads the same package', async () => {
     const w = mount(EntityOverview, { props: { client, id: 'pkg:npm/app' } })
     await flushPromises()

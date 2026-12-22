@@ -10,8 +10,13 @@
  * Plain Vue: a host mounts it inside its inspector panel, and any
  * other host can mount it alone.
  */
-import { ref, watch } from 'vue'
-import type { DetailsClient, LevelView, PackageView, Ref } from '@osdlc/system-model-views'
+import type { DetailsClient, Ref } from '@osdlc/system-model-views'
+import {
+  fmt,
+  librariesByScope as byScope,
+  short,
+  useEntityLoad,
+} from '../composables/useEntityLoad.ts'
 import ModuleTreemap from './ModuleTreemap.vue'
 
 const props = defineProps<{
@@ -23,51 +28,14 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ select: [id: string] }>()
 
-const pkg = ref<PackageView>()
-const level = ref<LevelView>()
-const loading = ref(false)
-const error = ref('')
-let seq = 0
-watch(
+const { pkg, level, loading, error } = useEntityLoad(
+  () => props.client,
   () => props.id,
-  async (id) => {
-    const mine = ++seq
-    loading.value = true
-    error.value = ''
-    try {
-      const [p, l] = await Promise.all([props.client.entity(id), props.client.level(id)])
-      if (mine !== seq) return
-      pkg.value = p
-      level.value = l
-    } catch (e) {
-      if (mine === seq) error.value = e instanceof Error ? e.message : String(e)
-    } finally {
-      if (mine === seq) loading.value = false
-    }
-  },
-  { immediate: true },
 )
 
 const open = (r: Ref) => emit('select', r.id)
-const fmt = (n: number) => n.toLocaleString()
-/** 12,345 → 12.3k, for compact stats. */
-const short = (n: number) =>
-  n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${(n / 1e3).toFixed(1)}k` : fmt(n)
 const otherRoles = (by: { role: string; files: number; lines: number }[]) =>
   by.filter((r) => r.role !== 'source' && r.role !== 'tests').sort((a, b) => b.lines - a.lines)
-/** Libraries grouped by dependency scope (prod first, then dev, peer, …). */
-const SCOPE_ORDER = ['prod', 'dev', 'peer', 'optional', 'build']
-const byScope = (deps: PackageView['libraries']) => {
-  const m = new Map<string, PackageView['libraries']>()
-  for (const d of deps) m.set(d.scope || 'other', [...(m.get(d.scope || 'other') ?? []), d])
-  const rank = (s: string) => SCOPE_ORDER.indexOf(s) + 1 || 99
-  return [...m]
-    .sort((a, b) => rank(a[0]) - rank(b[0]))
-    .map(([scope, rows]) => ({
-      scope,
-      rows: rows.sort((a, b) => a.target.label.localeCompare(b.target.label)),
-    }))
-}
 const share = (code: number, of: number) => `${Math.max(2, Math.round((100 * code) / (of || 1)))}%`
 </script>
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { SHARD_PATHS, type Instance } from '@osdlc/system-model-contract'
 import { createInstanceQuery } from './support/query.ts'
 import { createModelHandler } from '../src/server/handler.ts'
@@ -64,5 +64,30 @@ describe('createModelHandler', () => {
     expect(await h(SHARD_PATHS.entity('nope'))).toBeUndefined()
     expect(await h(SHARD_PATHS.level('nope'))).toBeUndefined()
     expect(await h('nonsense/x.json')).toBeUndefined()
+  })
+
+  it('answers meta.json and links.json with a leading slash', async () => {
+    expect(await h(`/${SHARD_PATHS.meta}`)).toEqual(await h(SHARD_PATHS.meta))
+    expect(await h(`/${SHARD_PATHS.links}`)).toEqual({})
+  })
+
+  it('does not keep unknown paths, and retries a failed one', async () => {
+    let fail = true
+    const q = createInstanceQuery(inst)
+    const counted = createModelHandler({
+      ...q,
+      meta: async () => {
+        if (fail) throw new Error('boom')
+        return q.meta()
+      },
+    })
+    await expect(counted(SHARD_PATHS.meta)).rejects.toThrow('boom')
+    fail = false
+    expect(await counted(SHARD_PATHS.meta)).toBeDefined()
+    const del = vi.spyOn(Map.prototype, 'delete')
+    await counted('x/1.json')
+    await new Promise((r) => setTimeout(r))
+    expect(del).toHaveBeenCalledWith('x/1.json')
+    del.mockRestore()
   })
 })

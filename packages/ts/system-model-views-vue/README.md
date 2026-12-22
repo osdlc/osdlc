@@ -60,7 +60,7 @@ const client = createDetailsClient('/system-model-data/')
 </template>
 ```
 
-Draw a treemap as an SVG string, with no Vue at run time:
+Draw a treemap as an SVG string. The entry has no Vue components, but it imports `@osdlc/graph-canvas-vue/palette`, which imports `vue`, so `vue` must be installed:
 
 ```ts
 import { treemapSvg } from '@osdlc/system-model-views-vue/render/treemap-svg'
@@ -101,7 +101,7 @@ The code in `examples/` runs as part of the tests.
 
 ### `@osdlc/system-model-views-vue/render/treemap-svg`
 
-This entry does not import Vue.
+This entry imports Vue through `@osdlc/graph-canvas-vue/palette`, so `vue` must be installed. It has no components.
 
 - `treemapSvg`: renders a treemap as an SVG string. `TreemapSvgOptions` sets size, links and style.
 - `treemapLegend`: the languages and a package flag for a legend.

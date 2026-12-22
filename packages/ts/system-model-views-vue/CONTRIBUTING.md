@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for your interest in `@osdlc/system-model-contract`.
+Thank you for your interest in `@osdlc/system-model-views-vue`.
 
 ## Issues
 
@@ -11,7 +11,7 @@ Report security problems in private. See [SECURITY.md](./SECURITY.md).
 ## Pull requests
 
 This package lives in [osdlc/osdlc](https://github.com/osdlc/osdlc) under
-`packages/ts/system-model-contract`. Open pull requests there. They are reviewed and merged there.
+`packages/ts/system-model-views-vue`. Open pull requests there. They are reviewed and merged there.
 
 ## Running the tests
 
@@ -19,8 +19,8 @@ The repository is a pnpm workspace. The tests run on [Vitest](https://vitest.dev
 later.
 
 1. Install from the repository root: `pnpm install`.
-2. Build the package and what it depends on: `pnpm --filter @osdlc/system-model-contract... run build`.
-3. Work in the package directory: `cd packages/ts/system-model-contract`.
+2. Build the package and what it depends on: `pnpm --filter @osdlc/system-model-views-vue... run build`.
+3. Work in the package directory: `cd packages/ts/system-model-views-vue`.
 4. Run the tests: `pnpm test`.
 
 `pnpm run smoke` runs `tests/smoke.mjs`, a short check of the built package under Node. Build first.
@@ -33,11 +33,6 @@ pnpm run typecheck
 pnpm run lint
 pnpm run format:check
 ```
-
-## The registry snapshot
-
-The registry is read from `@osdlc/pack-system`. `tests/registry.snapshot.json` pins what it reads.
-When the pack changes on purpose, update the snapshot in the same pull request.
 
 ## Code style
 

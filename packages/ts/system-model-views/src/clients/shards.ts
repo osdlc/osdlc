@@ -49,6 +49,8 @@ export function createShardQuery(
     if (!p) {
       p = fetchJson(root + rel)
       cache.set(rel, p)
+      // A failed request is not kept: the next call fetches again.
+      p.catch(() => cache.delete(rel))
     }
     return p as Promise<T | undefined>
   }
@@ -125,7 +127,8 @@ export function createDetailsClient(
   const root = base.endsWith('/') ? base : `${base}/`
   return {
     entity: async (id) =>
-      (await fetchJson(root + SHARD_PATHS.entity(id))) as PackageView | undefined,
+      ((await fetchJson(root + SHARD_PATHS.entity(id))) as PackageView | null | undefined) ??
+      undefined,
     level: async (id) => (await fetchJson(root + SHARD_PATHS.level(id))) as LevelView | undefined,
   }
 }

@@ -46,10 +46,11 @@ export function createModelHandler(q: SystemModelQuery, opts: HandlerOptions = {
   }
   const cache = new Map<string, Promise<unknown>>()
   const compute = async (path: string): Promise<unknown> => {
-    const [head, file] = path.replace(/^\/+/, '').split('/', 2) as [string, string | undefined]
+    const rel = path.replace(/^\/+/, '')
+    const [head, file] = rel.split('/', 2) as [string, string | undefined]
     const key = file?.replace(/\.json$/, '')
-    if (path === SHARD_PATHS.meta) return q.meta()
-    if (path === SHARD_PATHS.links) return opts.links ?? {}
+    if (rel === SHARD_PATHS.meta) return q.meta()
+    if (rel === SHARD_PATHS.links) return opts.links ?? {}
     if (head === 'kind' && key) return q.nodes({ kind: decodeURIComponent(key) })
     if (head === 'view' && key === 'cross-repo') return crossRepoView(q)
     if (head === 'level' && key) {
@@ -78,7 +79,11 @@ export function createModelHandler(q: SystemModelQuery, opts: HandlerOptions = {
     if (!p) {
       p = compute(path)
       cache.set(path, p)
-      p.catch(() => cache.delete(path))
+      // Neither a failure nor an unknown path is kept, so scanning cannot grow the cache.
+      p.then(
+        (v) => v === undefined && cache.delete(path),
+        () => cache.delete(path),
+      )
     }
     return p
   }

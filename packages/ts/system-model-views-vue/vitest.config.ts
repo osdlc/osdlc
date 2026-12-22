@@ -27,6 +27,8 @@ export default defineConfig(({ mode }) => {
           cssFileName: 'system-model-graph',
         },
         cssCodeSplit: false,
+        // Writes dist/element/THIRD-PARTY-LICENSES.md with the notices of the bundled Vue, three.js and friends.
+        license: { fileName: 'THIRD-PARTY-LICENSES.md' },
       },
     }
   }

@@ -9,13 +9,13 @@
  * {@link EntityDetails}, so a host that registered one for its panel gets this too.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type {
-  DetailsClient,
-  LevelView,
-  ModuleCell,
-  PackageView,
-  Ref,
-} from '@osdlc/system-model-views'
+import type { DetailsClient, ModuleCell, PackageView, Ref } from '@osdlc/system-model-views'
+import {
+  fmt,
+  librariesByScope as groupLibraries,
+  short,
+  useEntityLoad,
+} from '../composables/useEntityLoad.ts'
 import ModuleTreemap from './ModuleTreemap.vue'
 
 const props = defineProps<{
@@ -26,29 +26,9 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ select: [id: string] }>()
 
-const pkg = ref<PackageView>()
-const level = ref<LevelView>()
-const loading = ref(false)
-const error = ref('')
-let seq = 0
-watch(
+const { pkg, level, loading, error } = useEntityLoad(
+  () => props.client,
   () => props.id,
-  async (id) => {
-    const mine = ++seq
-    loading.value = true
-    error.value = ''
-    try {
-      const [p, l] = await Promise.all([props.client.entity(id), props.client.level(id)])
-      if (mine !== seq) return
-      pkg.value = p
-      level.value = l
-    } catch (e) {
-      if (mine === seq) error.value = e instanceof Error ? e.message : String(e)
-    } finally {
-      if (mine === seq) loading.value = false
-    }
-  },
-  { immediate: true },
 )
 
 // The treemap takes the section's width, so it is redrawn to fit rather than scaled.
@@ -66,9 +46,6 @@ watch(box, (el) => el && observer?.observe(el))
 const height = computed(() => Math.round(Math.min(560, Math.max(260, width.value * 0.45))))
 
 const loc = computed(() => level.value?.loc)
-const fmt = (n: number) => n.toLocaleString()
-const short = (n: number) =>
-  n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${(n / 1e3).toFixed(1)}k` : fmt(n)
 const pct = (n: number, of: number) => `${Math.round((100 * n) / (of || 1))}%`
 const bar = (n: number, of: number) => `${Math.max(1, Math.round((100 * n) / (of || 1)))}%`
 const otherRoles = computed(() =>
@@ -91,19 +68,7 @@ const largestPackages = computed(() => {
   return out.sort((a, b) => b.logic - a.logic).slice(0, 12)
 })
 
-const SCOPE_ORDER = ['prod', 'dev', 'peer', 'optional', 'build']
-const librariesByScope = computed(() => {
-  const m = new Map<string, PackageView['libraries']>()
-  for (const d of pkg.value?.libraries ?? [])
-    m.set(d.scope || 'other', [...(m.get(d.scope || 'other') ?? []), d])
-  const rank = (s: string) => SCOPE_ORDER.indexOf(s) + 1 || 99
-  return [...m]
-    .sort((a, b) => rank(a[0]) - rank(b[0]))
-    .map(([scope, rows]) => ({
-      scope,
-      rows: [...rows].sort((a, b) => a.target.label.localeCompare(b.target.label)),
-    }))
-})
+const librariesByScope = computed(() => groupLibraries(pkg.value?.libraries ?? []))
 const undeclared = computed(() =>
   (pkg.value?.imports ?? []).filter((i) => i.declared === 'undeclared'),
 )
