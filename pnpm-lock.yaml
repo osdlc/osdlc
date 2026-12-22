@@ -2669,6 +2669,9 @@ importers:
       '@osdlc/config-layers':
         specifier: workspace:^
         version: link:../config-layers
+      '@osdlc/etag-write':
+        specifier: workspace:^
+        version: link:../etag-write
       '@osdlc/path-guard':
         specifier: workspace:^
         version: link:../path-guard

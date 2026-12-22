@@ -5,14 +5,17 @@
  */
 
 import {
-  appendFileSync,
+  closeSync,
   existsSync,
+  fchmodSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   readSync,
   realpathSync,
   writeFileSync,
+  writeSync,
 } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 
@@ -80,6 +83,8 @@ import { oldVariables, oldVariablesRefusal, oldVariableWarnings } from './old-na
 import {
   parsePlan,
   readPlan,
+  STATE_DIR_MODE,
+  STATE_FILE_MODE,
   writePlan,
   type DescriptorRecord,
   type Dropped,
@@ -1840,8 +1845,15 @@ const stamp = (d: Date): string => d.toISOString().replace(/[:.]/g, '-')
 
 function logRun(logs: string, entry: Record<string, unknown>): void {
   try {
-    mkdirSync(logs, { recursive: true })
-    appendFileSync(join(logs, `${NAME}.log`), `${JSON.stringify(entry)}\n`)
+    mkdirSync(logs, { recursive: true, mode: STATE_DIR_MODE })
+    const fd = openSync(join(logs, `${NAME}.log`), 'a', STATE_FILE_MODE)
+    try {
+      // A log an older version made 0644 is narrowed too.
+      fchmodSync(fd, STATE_FILE_MODE)
+      writeSync(fd, `${JSON.stringify(entry)}\n`)
+    } finally {
+      closeSync(fd)
+    }
   } catch {
     // A log that cannot be written must not fail a run that already happened.
   }
@@ -2077,7 +2089,7 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
   const receiptPath = v.receipt === undefined ? receiptIn(dirs, now) : resolve(ctx.cwd, v.receipt)
   let receipt: Receipt
   try {
-    mkdirSync(dirname(receiptPath), { recursive: true })
+    mkdirSync(dirname(receiptPath), { recursive: true, mode: STATE_DIR_MODE })
     // Only what the person saw as `delete`, as the exact selection: a block that clears while they decide must not add to it.
     const approved = { ...plan, select: preview.run.map((c) => c.id), pick: [] }
     receipt = await clean(approved, plugins, cctx, {
@@ -2539,7 +2551,7 @@ export function webData(
           if (planPath === undefined || planSaved) return
           planSaved = true
           try {
-            mkdirSync(dirname(planPath), { recursive: true })
+            mkdirSync(dirname(planPath), { recursive: true, mode: STATE_DIR_MODE })
             writePlan(planPath, { ...plan, select: ids, pick: [] })
           } catch (err) {
             planError = `the plan could not be saved to ${planPath}: ${errorText(err)}; History cannot size this clean's rows`
@@ -2548,7 +2560,7 @@ export function webData(
         let receipt: Receipt
         try {
           if (receiptPath !== undefined) {
-            mkdirSync(dirname(receiptPath), { recursive: true })
+            mkdirSync(dirname(receiptPath), { recursive: true, mode: STATE_DIR_MODE })
             // Whatever happens now, the survey no longer says what is on disk.
             kept.cleaned = true
           }

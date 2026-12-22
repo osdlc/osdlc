@@ -9,6 +9,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -2673,6 +2674,31 @@ describe('plan and clean', () => {
     })
     expect(readFileSync(join(dirs.logs, 'workstation-cleaner.log'), 'utf8')).toContain('"complete"')
   })
+
+  // Plans, receipts and the run log list paths in the home: only the owner may read them.
+  test.skipIf(process.platform === 'win32')(
+    'the state folders are made 0700, and the plan, the receipt and the log are written 0600',
+    async () => {
+      const { env, home, cwd } = setup()
+      const plugin = fake()
+      const mode = (path: string): number => statSync(path).mode & 0o777
+      const planFile = join(home, 'plan.json')
+      expect((await run(['plan', '-o', planFile], cwd, env, { plugins: [plugin] })).code).toBe(0)
+      expect(mode(planFile)).toBe(0o600)
+      // A log an older version wrote with the default mode is narrowed.
+      const dirs = hostDirs(env)
+      const log = join(dirs.logs, 'workstation-cleaner.log')
+      mkdirSync(dirs.logs, { recursive: true })
+      writeFileSync(log, '', { mode: 0o644 })
+      const r = await run(['clean', '--plan', planFile, '--yes'], cwd, env, { plugins: [plugin] })
+      expect(r.code).toBe(0)
+      const receipts = join(dirs.state, 'receipts')
+      expect(mode(dirs.state)).toBe(0o700)
+      expect(mode(receipts)).toBe(0o700)
+      expect(mode(join(receipts, readdirSync(receipts)[0]!))).toBe(0o600)
+      expect(mode(log)).toBe(0o600)
+    },
+  )
 
   test('clean --plan checks the targets the plan was made over, whatever the directory', async () => {
     const { env } = setup()

@@ -330,7 +330,9 @@ filesystem does: where it ignores case, as macOS's does, `~/documents` is
 is judged by its target, so a link pointing out is refused. A plugin's `delete`
 must act on the candidate's path alone. The core refuses one that is not
 (`outside-roots`, by `workstation-cleaner`) and checks again right before `delete`,
-failing that step if the path moved out since the re-check.
+failing that step if the path moved out since the re-check. The short gap
+between that last check and the delete is out of scope: only a program running
+as you could swap the path in it, and such a program can delete your files itself.
 `containedIn(roots, path)` is exported for plugin code that wants the same
 check.
 
@@ -1413,8 +1415,15 @@ config's `plugins.<name>.vars`, which is trusted, so a cache moved to another
 disk can be cleaned. An `XDG_*` folder your environment sets is trusted too, as
 your own setting, with nothing in the config, whether a folder uses the
 built-in or a variable with an `env: XDG_CACHE_HOME` source: a folder under
-`XDG_CACHE_HOME=/var/cache`, say, may be cleaned. Either must pass the checks on
-a descriptor's folders (no `..`, not a home folder or a root):
+`XDG_CACHE_HOME=/var/cache`, say, may be cleaned. That holds only when the run's
+home is your account's real home (the one your password entry gives, as for the
+plugins that read state outside home). A run with a throwaway `HOME` inherits
+your real `XDG_*` values, so there they are not trusted, and a folder under one
+outside that home is refused as outside home. `jetbrains` (its `XDG_*` folders
+on Linux) and `agent-history` (`CLAUDE_CONFIG_DIR`) follow the same rule: under
+a throwaway `HOME` they ignore a folder outside it and use the default under
+that home. A trusted folder must still pass the checks on a descriptor's
+folders (no `..`, not a home folder or a root):
 
 ```json
 { "plugins": { "go": { "vars": { "GOMODCACHE": "/Volumes/build/go/mod" } } } }
@@ -1433,7 +1442,10 @@ const store = fillTemplate('${STORE}', vars, home) // { path, trusted }, or { mi
 ```
 
 A code plugin published as a package runs when the config names it:
-`"plugins": { "podman": { "package": "@acme/workstation-cleaner-podman" } }`. Only a
+`"plugins": { "podman": { "package": "@acme/workstation-cleaner-podman" } }`.
+It runs in workstation-cleaner's process with your full permissions: it can
+read, change and delete anything you can, and the core's checks cover only the
+candidates it hands back. Name only packages you trust. Only a
 package the config names is loaded, by its npm name and never from a path: from
 the `node_modules` folders workstation-cleaner itself is installed in, then the global
 npm prefix, found as npm finds it for `npm i -g`: `npm_config_prefix`, else
