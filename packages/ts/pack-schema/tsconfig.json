@@ -1,0 +1,13 @@
+{
+  // Typechecks src/, tests/ and examples/. The build has its own include.
+  "extends": "@osdlc/tsconfig/node-lib",
+  "compilerOptions": {
+    // The fixture packs' generated modules import this package and each other by package
+    // name, as real packs do; these resolve those names to the fixtures.
+    "paths": {
+      "@osdlc/pack-schema": ["./src/index.ts"],
+      "@osdlc/pack-*/packs": ["./tests/fixtures/*/generated/packs.ts"]
+    }
+  },
+  "include": ["src", "tests", "examples", "vitest.config.ts"]
+}

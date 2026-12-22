@@ -13,6 +13,10 @@
  * is copied into the consumer project and imports the package by name, so it
  * runs against the installed tarball.
  *
+ * A Nuxt layer (`nuxtLayers`) is checked against the layer shape instead:
+ * source ships, `nuxt` `vue` and `@nuxt/ui` are peers, and its smoke script
+ * (`package-checks layer-smoke`) builds it in a Nuxt app.
+ *
  * The shared shape is defined in shape-ts.ts: dist-only ESM, no `bun`
  * export condition, no TypeScript source in the tarball, no bun in its
  * scripts, and no tsconfig `customConditions` or sibling `paths`. It also
@@ -55,6 +59,7 @@ import {
   DECLARES_EXPORT,
   conventionProblems,
   entryPoints,
+  layerShapeProblems,
   optionalPeers,
   packedManifestProblems,
   parseCatalog,
@@ -374,8 +379,9 @@ function checkPacked(
       }
       console.log(`packed ${tarball}`)
       const files = packedFiles(tarball)
+      const layer = settings.nuxtLayers.includes(basename(pkgDir))
       const shape = [
-        ...shapeProblems({
+        ...(layer ? layerShapeProblems : shapeProblems)({
           pkg,
           packedFiles: files,
           tsconfigs: tsconfigs(pkgDir),
@@ -416,7 +422,11 @@ function checkPacked(
         }
       }
       process.stdout.write(tool(publint, ['run', tarball, '--strict'], root))
-      if (shipsTypes(pkg)) {
+      if (layer) {
+        // A layer loads by path and ships source: no types, no entry to import.
+        // Its `smoke` script installs the tarball in a Nuxt app and builds it.
+        console.log('attw and consumer probe: skipped, a Nuxt layer; `pnpm run smoke` builds it')
+      } else if (shipsTypes(pkg)) {
         // An ESM-only package is not judged on CommonJS resolution.
         const profile = pkg.type === 'module' ? 'esm-only' : 'node16'
         // A stylesheet is a file a tool reads, not a module: it has no types.
@@ -426,7 +436,7 @@ function checkPacked(
       } else {
         console.log('attw: skipped, the package ships no types')
       }
-      cleanConsumer(pkg, pkgDir, tarball, packed)
+      if (!layer) cleanConsumer(pkg, pkgDir, tarball, packed)
     } catch (caught) {
       failed++
       console.error(failureLine(pkg.name, caught))
