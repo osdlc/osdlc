@@ -9,14 +9,25 @@ there.
 
 ## Layout
 
-| Folder                 | Holds                   | Ids      |
-| ---------------------- | ----------------------- | -------- |
-| [`backlog/`](backlog/) | Ideas not yet scheduled | `B-nnnn` |
+| Folder                     | Holds                                          | Ids            |
+| -------------------------- | ---------------------------------------------- | -------------- |
+| [`decisions/`](decisions/) | Choices that shape the package, for any reader | none, by topic |
+| [`backlog/`](backlog/)     | Ideas not yet scheduled                        | `B-nnnn`       |
 
-Ids are numbers in order of writing, zero-padded to four digits so they sort.
-They are never reused.
+Backlog ids are numbers in order of writing, zero-padded to four digits so
+they sort. They are never reused. A decision note is named by its topic and
+written for a reader outside the project, with no internal ids. Each has a
+`state`: `accepted` or `superseded`.
 
 How the package is built today is in [how-it-works.md](../guide/how-it-works.md).
+
+## Decisions
+
+- [plugin-model](decisions/plugin-model.md): cleanup is a flat set of
+  plugins under one core
+- [attended-only](decisions/attended-only.md): it runs only when a person
+  runs it
+- [name](decisions/name.md): the package is `@osdlc/workstation-cleaner`
 
 ## Backlog
 
