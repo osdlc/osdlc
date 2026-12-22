@@ -89,7 +89,9 @@ export type Candidate = PathCandidate | RefCandidate
 /** How much an objection weighs: `refuse` blocks, `protest` needs `--allow <code>`, `note` informs. */
 export const LEVELS = ['refuse', 'protest', 'note'] as const
 
-/** An objection's level: one of {@link LEVELS}. */
+/**
+ * An objection's level: one of {@link LEVELS}. More values may be added in a minor release, so handle one you do not know.
+ */
 export type Level = (typeof LEVELS)[number]
 
 /** One plugin's objection to one candidate. Objections only add up. */
@@ -263,7 +265,9 @@ export type MaybePromise<T> = T | Promise<T>
  */
 export const DELETE_OUTCOMES = ['removed', 'already-gone', 'freed-nothing'] as const
 
-/** What a delete came to: one of {@link DELETE_OUTCOMES}. */
+/**
+ * What a delete came to: one of {@link DELETE_OUTCOMES}. More values may be added in a minor release, so handle one you do not know.
+ */
 export type DeleteOutcome = (typeof DELETE_OUTCOMES)[number]
 
 /**
@@ -497,5 +501,7 @@ export const DROP_REASONS = [
   'ignored',
 ] as const
 
-/** Why the re-check left a candidate out: one of {@link DROP_REASONS}. */
+/**
+ * Why the re-check left a candidate out: one of {@link DROP_REASONS}. More values may be added in a minor release, so handle one you do not know.
+ */
 export type DropReason = (typeof DROP_REASONS)[number]

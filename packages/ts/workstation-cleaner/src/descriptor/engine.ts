@@ -490,7 +490,7 @@ const varSetting = z
  * declares variables, `vars` with one optional folder for each. A tier 1
  * descriptor has no `vars`, so `settings.vars` is then always undefined.
  */
-type DescriptorSettings = z.ZodObject<{
+export type DescriptorSettings = z.ZodObject<{
   idleHours: typeof idleHoursSetting
   vars: z.ZodOptional<z.ZodObject<Record<string, z.ZodOptional<typeof varSetting>>>>
 }>

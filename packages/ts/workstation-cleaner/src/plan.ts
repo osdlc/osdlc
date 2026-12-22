@@ -160,7 +160,9 @@ export type Step = z.infer<typeof StepSchema>
  */
 export const RUN_OUTCOMES = ['done', 'partly-done', 'nothing-deleted', 'stopped'] as const
 
-/** One of {@link RUN_OUTCOMES}. */
+/**
+ * What a run came to: one of {@link RUN_OUTCOMES}. More values may be added in a minor release, so handle one you do not know.
+ */
 export type RunOutcome = (typeof RUN_OUTCOMES)[number]
 
 /**
