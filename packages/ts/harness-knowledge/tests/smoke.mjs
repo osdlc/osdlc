@@ -1,7 +1,7 @@
 // Runs the BUILT package under Node. It imports the package by name, so Node
-// resolves it through `exports` as a consumer would. check-packages.ts copies
-// it into a clean project that installed the tarball, so it must not import
-// other repo files.
+// resolves it through `exports` as a consumer would. `package-checks ts`
+// copies it into a clean project that installed the tarball, so it must not
+// import other repo files.
 import { strict as assert } from 'node:assert'
 
 import { fact, loadKnowledge, lookup } from '@osdlc/harness-knowledge'
