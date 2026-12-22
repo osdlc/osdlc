@@ -9,7 +9,8 @@
  * `manageSharing`) sits behind a button, since whoever holds it can edit. The
  * form is likewise `manageSharing` only. Admin access (a link that lets its
  * holder run commands on the host) is a separate switch, off by default; only
- * while it is on does the admin link appear, under a warning.
+ * while it is on does the admin link appear, under a warning, behind its own
+ * reveal button so a screen share or screenshot does not show it.
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import QRCode from 'qrcode'
@@ -52,6 +53,7 @@ let qrRun = 0
 const { can } = useAccess()
 const canManage = computed(() => can('manageSharing'))
 const showFull = ref(false)
+const showAdmin = ref(false)
 
 const listen = computed<WebAccessListen>(() => {
   if (mode.value === 'specific') return { interfaces: [...selected.value] }
@@ -148,7 +150,10 @@ async function apply(): Promise<void> {
     actionError.value = 'Port must be a whole number from 1 to 65535.'
     return
   }
-  if (needsInterface.value) return
+  if (needsInterface.value) {
+    // Nothing is sent, so the server keeps listening on the previous setting.
+    return
+  }
   await run(() =>
     props.client.set({ enabled: enabled.value, listen: listen.value, port: n, admin: admin.value }),
   )
@@ -278,7 +283,8 @@ onMounted(load)
             class="pt-1 text-xs text-(--ds-status-warning-ink)"
             data-wa-needs-iface
           >
-            Choose at least one interface.
+            Not applied: choose at least one interface. The server is still listening on the
+            previous setting.
           </p>
         </div>
 
@@ -327,7 +333,13 @@ onMounted(load)
 
       <div v-if="status && status.shareUrls.read.length > 0" data-wa-links="read">
         <div class="px-4 pt-3 text-xs font-medium text-(--ds-text-primary)">View-only link</div>
-        <ShareLinkList :urls="status.shareUrls.read" :qr="qr" :copied="copied" @copy="copy" />
+        <ShareLinkList
+          group="read"
+          :urls="status.shareUrls.read"
+          :qr="qr"
+          :copied="copied"
+          @copy="copy"
+        />
         <DsSettingRow
           v-if="canManage"
           label="Regenerate view-only link"
@@ -349,7 +361,13 @@ onMounted(load)
           <p class="px-4 text-xs text-(--ds-status-warning-ink)" data-testid="wa-full-warning">
             Whoever has this link can edit everything. Share it with care.
           </p>
-          <ShareLinkList :urls="status.shareUrls.full" :qr="qr" :copied="copied" @copy="copy" />
+          <ShareLinkList
+            group="full"
+            :urls="status.shareUrls.full"
+            :qr="qr"
+            :copied="copied"
+            @copy="copy"
+          />
           <DsSettingRow
             label="Regenerate full-access link"
             description="Signs out every browser using the old link."
@@ -375,8 +393,19 @@ onMounted(load)
           Anyone with this link can run any command on this Mac as you. Web access is not encrypted,
           so use it only on a network you trust.
         </p>
-        <template v-if="status.shareUrls.admin.length > 0">
-          <ShareLinkList :urls="status.shareUrls.admin" :qr="qr" :copied="copied" @copy="copy" />
+        <div v-if="status.shareUrls.admin.length > 0" class="px-4 pb-3">
+          <DsButton size="xs" data-testid="wa-show-admin" @click="showAdmin = !showAdmin">
+            {{ showAdmin ? 'Hide admin link' : 'Show admin link' }}
+          </DsButton>
+        </div>
+        <template v-if="showAdmin && status.shareUrls.admin.length > 0">
+          <ShareLinkList
+            group="admin"
+            :urls="status.shareUrls.admin"
+            :qr="qr"
+            :copied="copied"
+            @copy="copy"
+          />
           <DsSettingRow
             label="Regenerate admin link"
             description="Signs out every browser using the old link."

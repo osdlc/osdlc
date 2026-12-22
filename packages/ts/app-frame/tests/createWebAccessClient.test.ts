@@ -41,13 +41,33 @@ describe('createWebAccessClient over HTTP', () => {
         return { ok: true, status: 200, json: async () => ({ port: 20026 }) }
       },
     })
-    expect(await client.status()).toEqual({ port: 20026 })
+    expect(await client.status()).toMatchObject({ port: 20026 })
     await client.interfaces()
     expect(paths).toEqual(['/api/web-access/status', '/api/web-access/interfaces'])
     await expect(
       client.set({ enabled: true, listen: 'loopback', port: 1, admin: false }),
     ).rejects.toThrow()
     await expect(client.rotateToken('full')).rejects.toThrow()
+  })
+
+  it('returns no share-link tokens even when the server sends them', async () => {
+    const client = createWebAccessClient({
+      fetch: async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          port: 20026,
+          shareUrls: {
+            read: ['http://h/?t=r'],
+            full: ['http://h/?t=f'],
+            admin: ['http://h/?t=a'],
+          },
+        }),
+      }),
+    })
+    const status = await client.status()
+    expect(status.shareUrls).toEqual({ read: [], full: [], admin: [] })
+    expect(JSON.stringify(status)).not.toContain('t=')
   })
 
   it('names the route and status when a read fails', async () => {

@@ -89,6 +89,19 @@ The frame reads `appConfig.shell`:
 
 An app that stored layouts under another prefix sets `storagePrefix` to it, and the saved layouts load as before.
 
+## Security
+
+app-frame has no server. It does no origin, `Host` or path checks itself. All of that comes from the host's server, such as the `web-access` crate. Before shipping, a host locks down these items.
+
+- **Server guard.** Put every route behind a `Host` allowlist, an `Origin` check and token auth. The `web-access` guard does these.
+- **Per-route policy.** Add a route policy such as `host_policy_layer`. `can()`, `requires` and the route middleware only gate the UI. `window-scope.global.ts` lets a gated page load while access is still unknown, and does not check again when it arrives.
+- **Read routes.** A `read` grant can call any `GET` unless your policy refuses it. The status route must return no share-link tokens: use `status.without_tokens()` or an empty `shareUrls`. Hiding links in the UI is not access control. Check `/api/web-access/interfaces`, which lists local IP addresses. Check `status.error`, which can name token file paths and survives `without_tokens()`.
+- **`/api/access`.** Derive it on the server from the guard's grant and context. Never grant `terminal` or `manageSharing` to a `read` link.
+- **Tauri commands.** `web_access_status`, `web_access_set` and `web_access_rotate_token` return or change credentials. By default Tauri lets every local window call the app's commands. Restrict them to the windows that show Settings, with an app manifest and capabilities. `shell-windows.json` does not do this.
+- **Content security policy.** Set one. A script in a `main`, `focus-*` or `surface-*` window can create webviews and call whatever commands that window may call.
+- **Untrusted params.** `restore(params)` gets values straight from the `view.state` URL parameter in a browser. Deep-link params are decoded text from whoever opened the link, and may contain `/` or `..`. Validate both before using them as paths or ids. Ask before a destructive action.
+- **Plain HTTP.** Traffic is not encrypted. Use a trusted network, a VPN or TLS. Keep admin access off unless you need it.
+
 ## Exports
 
 A layer has no `exports` map. Import by path. Nuxt also auto-imports the composables and utils inside your app.

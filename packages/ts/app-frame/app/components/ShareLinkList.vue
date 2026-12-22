@@ -2,6 +2,8 @@
 // @experimental
 /** Share URLs, each with its QR code and a Copy button. Copying is the parent's. */
 defineProps<{
+  /** Which list this is (`read`, `full`, `admin`), so test ids differ across lists. */
+  group: string
   urls: readonly string[]
   /** Pre-rendered QR SVG by URL; a URL with no entry shows no code. */
   qr: Record<string, string>
@@ -14,7 +16,7 @@ defineEmits<{ copy: [url: string] }>()
 
 <template>
   <div class="flex flex-col gap-3 px-4 py-3">
-    <div v-for="url in urls" :key="url" class="flex items-start gap-3" data-wa-share>
+    <div v-for="(url, index) in urls" :key="url" class="flex items-start gap-3" data-wa-share>
       <!-- Library-generated SVG, never user input. -->
       <div v-if="qr[url]" class="size-24 shrink-0 bg-white p-1" data-wa-qr v-html="qr[url]" />
       <div class="min-w-0 flex-1">
@@ -24,7 +26,7 @@ defineEmits<{ copy: [url: string] }>()
         <DsButton
           size="xs"
           class="mt-1"
-          :data-testid="`wa-copy-${url}`"
+          :data-testid="`wa-copy-${group}-${index}`"
           @click="$emit('copy', url)"
         >
           {{ copied === url ? 'Copied' : 'Copy' }}

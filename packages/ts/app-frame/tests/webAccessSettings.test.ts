@@ -287,6 +287,7 @@ describe('WebAccessSettings', () => {
     )
     const el = await mount(client)
     q(el, 'wa-show-full').click()
+    q(el, 'wa-show-admin').click()
     await settle()
     q(el, id).click()
     await settle()
@@ -307,7 +308,7 @@ describe('WebAccessSettings', () => {
     expect(calls).toEqual([{ enabled: true, listen: 'loopback', port: 7421, admin: true }])
   })
 
-  test('admin on: the warning, then the admin links with a QR code', async () => {
+  test('admin on: the warning shows, the link and QR stay hidden until revealed', async () => {
     const { client } = fakeClient(
       status({
         enabled: true,
@@ -321,6 +322,13 @@ describe('WebAccessSettings', () => {
     const warning = q(el, 'wa-admin-warning').textContent ?? ''
     expect(warning).toContain('run any command on this Mac')
     expect(warning).toContain('not encrypted')
+    expect(el.querySelector('[data-wa-links="admin"] [data-wa-url]')).toBeNull()
+    expect(el.querySelector('[data-wa-links="admin"] [data-wa-qr]')).toBeNull()
+    expect(el.innerHTML).not.toContain('t=admin')
+    q(el, 'wa-show-admin').click()
+    await settle()
+    expect(q(el, 'wa-show-admin').textContent).toContain('Hide admin link')
+    expect(q(el, 'wa-admin-warning')).not.toBeNull()
     expect(el.querySelector('[data-wa-links="admin"] [data-wa-url]')?.textContent).toBe(ADMIN1)
     expect(el.querySelector('[data-wa-links="admin"] [data-wa-qr] svg')).not.toBeNull()
   })
@@ -384,7 +392,7 @@ describe('WebAccessSettings', () => {
         status({ enabled: true, running: true, shareUrls: urls([URL1]) }),
       )
       const el = await mount(client)
-      q(el, `wa-copy-${URL1}`).click()
+      q(el, `wa-copy-read-0`).click()
       await settle()
       expect(writeText).toHaveBeenCalledWith(URL1)
     } finally {
@@ -402,7 +410,25 @@ describe('WebAccessSettings', () => {
     box.dispatchEvent(new Event('change'))
     await settle()
     expect(calls).toEqual([])
-    expect(el.querySelector('[data-wa-needs-iface]')).not.toBeNull()
+    expect(el.querySelector('[data-wa-needs-iface]')?.textContent).toContain(
+      'still listening on the previous setting',
+    )
+  })
+
+  test('share-link test ids use the list index, not the URL', async () => {
+    const { client } = fakeClient(
+      status({
+        enabled: true,
+        running: true,
+        shareUrls: urls([URL1, 'http://192.168.1.5:7421/?t=two']),
+      }),
+    )
+    const el = await mount(client)
+    const ids = [...el.querySelectorAll('[data-wa-share] [data-testid]')].map((n) =>
+      n.getAttribute('data-testid'),
+    )
+    expect(ids).toEqual(['wa-copy-read-0', 'wa-copy-read-1'])
+    expect(ids.join()).not.toContain('t=')
   })
 
   test('turning sharing off is sent even with no interface ticked', async () => {

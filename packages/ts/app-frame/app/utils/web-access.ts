@@ -106,9 +106,16 @@ export interface CreateWebAccessClientOptions {
 
 /**
  * The shared {@link WebAccessClient}: full over Tauri IPC when `invoke` is
- * given, otherwise read-only over HTTP (changing anything is refused there, and
- * the status carries no share links). Both speak the `web-access` crate's wire
- * shapes, so values pass through unchanged.
+ * given, otherwise read-only over HTTP (changing anything is refused there).
+ * Both speak the `web-access` crate's wire shapes, so values pass through
+ * unchanged, except that the HTTP client drops `shareUrls`.
+ *
+ * Security: the host's `GET /api/web-access/status` route MUST return no
+ * share-link tokens: the crate's `status.without_tokens()`, or an empty
+ * `shareUrls`. A view-only grant can call any `GET`, so a route that returns
+ * `SharingRuntime::status()` gives the admin token to view-only users. Hiding
+ * links in the UI is not access control. The HTTP client empties `shareUrls`
+ * itself so the UI shows no dead links, but that does not stop a leaking server.
  *
  * @experimental
  */
@@ -133,7 +140,10 @@ export function createWebAccessClient(options: CreateWebAccessClientOptions): We
   const desktopOnly = () =>
     Promise.reject(new Error('Web access can only be changed from the desktop app'))
   return {
-    status: () => get<WebAccessStatus>('status'),
+    status: async () => ({
+      ...(await get<WebAccessStatus>('status')),
+      shareUrls: { read: [], full: [], admin: [] },
+    }),
     interfaces: () => get<WebAccessInterface[]>('interfaces'),
     set: desktopOnly,
     rotateToken: desktopOnly,

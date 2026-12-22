@@ -259,6 +259,9 @@ export interface PanelContribution {
    * Apply state produced by `serialize`. Runs in the window that is about to
    * show the panel: before the detached view mounts, and in the main window on
    * dock or on a window close whose policy is `dock`.
+   *
+   * The params are untrusted: in a browser they come straight from the
+   * `view.state` URL parameter. Validate them before use.
    */
   restore?: (params: Record<string, string>, instanceKey: string) => void
   /**
