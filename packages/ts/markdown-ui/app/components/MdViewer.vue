@@ -67,7 +67,7 @@ const allPlugins = computed(() => mdMergePlugins(environment.value, props.plugin
 const mergedComponents = computed<ComponentMap>(() => ({
   'lang:mermaid': MdMermaidBlock,
   ...mdMergeComponents(allPlugins.value),
-  ...(props.components ?? {}),
+  ...props.components,
 }))
 
 // Same order for render options: plugins in registration order, the caller's
@@ -75,7 +75,7 @@ const mergedComponents = computed<ComponentMap>(() => ({
 // for both its viewer mounts, so the merge covers the surface too.
 const baseOptions = computed(() => ({
   ...mdMergeRenderOptions(allPlugins.value),
-  ...(props.renderOptions ?? {}),
+  ...props.renderOptions,
 }))
 
 // The renderer re-runs its pipeline on a new `options` identity, so a

@@ -1,6 +1,4 @@
-// The cached provider's contract with its sources. Polish's
-// usePolishMarkdownProvider.test.ts covers batching, invalidation and assets
-// through its adapter; this covers what an adapter relies on.
+// The cached provider's contract with its sources: what an adapter relies on.
 import { describe, expect, test } from 'vitest'
 import { createMdCachedProvider, type MdCachedSources } from '../app/utils/mdCachedProvider'
 

@@ -1,7 +1,7 @@
 /**
  * A `MarkdownProvider` that answers the renderer's synchronous questions from
  * a cache filled by async reads. The host supplies only the reads
- * ({@link MdCachedSources}); Polish reads the live vault, Backups a snapshot.
+ * ({@link MdCachedSources}); one host can read a live vault and another a snapshot.
  *
  * The renderer resolves links synchronously while it parses, over reads that
  * answer across a round trip. So `resolveLink` and `assetUrl` answer from the
@@ -69,7 +69,7 @@ const EXTERNAL_SCHEMES = new Set(['http', 'https', 'mailto'])
 /**
  * The cache key for a target: one trailing `.md` off, case-folded, as
  * Obsidian matches names. A backend may seed `links[].target` already
- * normalised (Polish's does), so the renderer's raw target is normalised the
+ * normalised (a host's may), so the renderer's raw target is normalised the
  * same way to hit.
  */
 function normalizeTarget(target: string): string {
