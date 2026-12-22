@@ -82,18 +82,27 @@ export function unwrapOr<T, E, U>(result: Result<T, E>, fallback: U): T | U {
 /**
  * The value of a success; a failure throws. A {@link Failure} error throws a
  * {@link FailureError} carrying it; any other error throws an `Error` whose
- * `cause` is that error.
+ * `cause` is that error. An error whose `kind`, `message` or `cause` throws
+ * when read counts as any other error.
  *
  * @throws {@link FailureError} or `Error`.
  */
 export function unwrap<T, E>(result: Result<T, E>): T {
   if (result.ok) return result.value
   const { error } = result
-  if (isFailure(error)) throw new FailureError(error)
-  throw new Error(`unwrap on an Err: ${textOf(error)}`, { cause: error })
+  let thrown: Error | undefined
+  try {
+    if (isFailure(error)) thrown = new FailureError(error)
+  } catch {
+    // The constructor threw while reading the failure, such as its `cause`.
+  }
+  throw thrown ?? new Error(`unwrap on an Err: ${textOf(error)}`, { cause: error })
 }
 
-/** `String(x)`, which throws for an object with no string form, such as one with no prototype. */
+/**
+ * `String(x)`, or `[object Object]` when that throws, as it does for an object
+ * with no string form, such as one with no prototype.
+ */
 function textOf(x: unknown): string {
   try {
     return String(x)
@@ -145,14 +154,21 @@ export class FailureError<F extends Failure = Failure> extends Error {
   }
 }
 
-/** Whether `x` has the shape of a {@link Failure}: a string `kind` and a string `message`. */
+/**
+ * Whether `x` has the shape of a {@link Failure}: a string `kind` and a string
+ * `message`. False when reading either throws, as on a revoked proxy.
+ */
 export function isFailure(x: unknown): x is Failure {
-  return (
-    typeof x === 'object' &&
-    x !== null &&
-    typeof (x as { kind?: unknown }).kind === 'string' &&
-    typeof (x as { message?: unknown }).message === 'string'
-  )
+  try {
+    return (
+      typeof x === 'object' &&
+      x !== null &&
+      typeof (x as { kind?: unknown }).kind === 'string' &&
+      typeof (x as { message?: unknown }).message === 'string'
+    )
+  } catch {
+    return false
+  }
 }
 
 /** One plain line for people: the message, then the hint when there is one. */
