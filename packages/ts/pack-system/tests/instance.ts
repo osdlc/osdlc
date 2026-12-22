@@ -1,9 +1,9 @@
 /**
- * Checks a system-model instance (`@sdlc/system-model-contract`'s `Instance`) against the
+ * Checks a system-model instance (an object with `nodes` and `edges`) against the
  * system pack: each node's kind is known and its envelope and props are valid, each ref it
  * holds names a node of a kind the ref allows, and each edge's relation is known, its ends
  * are nodes of kinds the relation allows, and its props and evidence are valid. A test
- * helper until the checker (packet 4) takes it over.
+ * helper.
  */
 import {
   checkValue,

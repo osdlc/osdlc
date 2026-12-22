@@ -90,7 +90,7 @@ describe('@osdlc/pack-system', () => {
 
 /**
  * Where an instance the engine emits today and the pack disagree. Each is a producer oddity
- * kept as it is (this packet changes no producer): the pack says what the vocabulary means, and
+ * kept as it is (no producer changes): the pack says what the vocabulary means, and
  * the producer follows up. Each matches on the offending value or the message as well, so a
  * gap that closes, or a new one, fails the fixture test.
  */

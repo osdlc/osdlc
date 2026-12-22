@@ -7,6 +7,11 @@ describe('shardKey', () => {
     expect(shardKey('')).toMatch(/^[0-9a-f]{16}$/)
   })
 
+  it('matches pinned values, including non-ASCII', () => {
+    expect(shardKey('pkg:npm/vue')).toBe('7e93d9d1982eded4')
+    expect(shardKey('pkg:npm/é')).toBe('682da79ea46522c5')
+  })
+
   it('is stable', () => {
     expect(shardKey('pkg:npm/vue')).toBe(shardKey('pkg:npm/vue'))
     expect(shardKey('repo:github.com/acme/monorepo')).toBe(

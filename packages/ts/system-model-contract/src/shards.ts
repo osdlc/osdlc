@@ -32,7 +32,8 @@ export interface NodeShard {
 }
 
 /**
- * A short, stable key for a node id: 64 bits of two FNV-1a passes, as 16 hex digits.
+ * A short, stable key for a node id: 64 bits as 16 hex digits, over the id's UTF-16 code units:
+ * a 32-bit FNV-1a, then a second pass with another seed that also XORs in `b >>> 7`.
  * Ids run long (a qualified package id is often 100+ characters), past what some
  * filesystems allow in one name, so the key is a hash rather than an encoding. A server
  * indexes the same key; a writer that meets a collision must fail, not overwrite. This function

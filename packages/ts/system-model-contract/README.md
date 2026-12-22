@@ -134,7 +134,7 @@ The experimental exports of `@osdlc/system-model-contract/registry`:
 
 - [`@osdlc/system-model`](https://github.com/osdlc/osdlc/tree/main/packages/ts/system-model) is the
   wire graph: five node kinds and evidence tiers. It has a Rust twin. This package sits beside it
-  and does not replace it. `Evidence` and `Aspect` have the same shape in both.
+  and does not replace it. `Evidence` has the same shape in both. `Aspect` here has no `tier`.
 - [`@backstage/catalog-model`](https://www.npmjs.com/package/@backstage/catalog-model) models
   entities of a Backstage catalog. It has no kind registry with standards alignments, no instance
   format and no query or producer ports.
