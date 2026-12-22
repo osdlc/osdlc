@@ -102,3 +102,45 @@ describe('the stability tier', () => {
     expect(section).not.toContain('The stable exports')
   })
 })
+
+describe('declared dependencies', () => {
+  test('every bare import under app/ and src/ is a dependency or a peer', () => {
+    const declared = new Set([
+      ...Object.keys(pkg.dependencies ?? {}),
+      ...Object.keys(pkg.peerDependencies ?? {}),
+    ])
+    // Resolved by Nuxt or the host build, not installed from npm.
+    const virtual = new Set(['#imports', '#components', '#app', '#build', 'nuxt', 'vue'])
+    const missing = new Set<string>()
+    const walk = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory()
+          ? walk(join(dir, e.name))
+          : /\.(ts|vue)$/.test(e.name)
+            ? [join(dir, e.name)]
+            : [],
+      )
+    for (const file of [...walk(join(root, 'app')), ...walk(join(root, 'src'))]) {
+      const text = readFileSync(file, 'utf8')
+      for (const m of text.matchAll(
+        /^(?:\s*(?:import|export)\b[^'"\n]*?|\s*\})\s*from\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]/gm,
+      )) {
+        const spec = m[1] ?? m[2]!
+        if (/^[.#]/.test(spec)) continue
+        if (spec.startsWith('node:')) continue
+        const name = spec.startsWith('@')
+          ? spec.split('/').slice(0, 2).join('/')
+          : spec.split('/')[0]!
+        if (!declared.has(name) && !virtual.has(name)) missing.add(name)
+      }
+    }
+    expect([...missing]).toEqual([])
+  })
+})
+
+describe('the default app config', () => {
+  test('supplies a product name, so a host without one still renders', () => {
+    const src = readFileSync(join(root, 'app/app.config.ts'), 'utf8')
+    expect(src).toContain("product: { name: 'App' }")
+  })
+})

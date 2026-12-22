@@ -9,9 +9,9 @@ import {
   type PaneConfig,
   type PaneIndicatorDefinition,
 } from '@osdlc/panes-vue'
-import { useScopeSelection, type ScopeItem } from '../composables/useScopeSelection'
-import { useActivePaneController } from '../composables/usePaneCommands'
-import type { PathSegment, PathVariant } from '../composables/useContextPath'
+import { useScopeSelection, type ScopeItem } from '../../app/composables/useScopeSelection'
+import { useActivePaneController } from '../../app/composables/usePaneCommands'
+import type { PathSegment, PathVariant } from '../../app/composables/useContextPath'
 
 // `/lab` — the design-system specimen page. It renders the `--ds-*` token
 // contract and the `D*` component set from the PUBLIC package API only — no
@@ -19,9 +19,8 @@ import type { PathSegment, PathVariant } from '../composables/useContextPath'
 // point: if this page renders, a foreign host (another host shell) that
 // supplies the same token layer gets the same design system for free.
 //
-// Deliberately UNLISTED, not dev-gated: it ships in production builds (so
-// Playwright can drive the built SPA) but is registered in no nav entry and no
-// command-palette command, so it is reachable only by typing the URL.
+// A test fixture, not a route: it is not in the shipped layer. A playground
+// app can mount it as a page.
 //
 // Every specimen carries stable query hooks:
 //   - `data-lab="<section>"`      on each section wrapper
@@ -34,8 +33,7 @@ import type { PathSegment, PathVariant } from '../composables/useContextPath'
 //   - `data-lab-pane="<id>"` on each pane's resolved-style readout, carrying
 //     `data-lab-pane-indicator="<style>"`; `data-lab-pane-control="…"` on each
 //     pane control; `data-lab-pane-body="<id>"` on the content inside a pane
-// These are the page's contract with the Playwright specs under
-//  — keep them stable.
+// These hooks are the page's contract with its tests — keep them stable.
 
 const { isDark, resolvedTheme, toggleTheme } = useDsTheme()
 

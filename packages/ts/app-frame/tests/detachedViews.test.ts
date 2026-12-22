@@ -1241,7 +1241,7 @@ describe('the region, the commands and a second context over BroadcastChannel', 
 
 // ── the detach-time measurement ─────────────────────────────────────────────
 
-describe('detach time, deterministic (docs/guide/detach-metrics.md)', () => {
+describe('detach time, deterministic (tests/metrics/detach-metrics.md)', () => {
   /**
    * `view.detach` to first paint with every real piece except the window: the
    * host, a real BroadcastChannel in each direction, serialize, restore and the

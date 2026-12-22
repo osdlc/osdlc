@@ -37,7 +37,7 @@ import {
 } from '@osdlc/panes-vue'
 import { useAppearance } from '@osdlc/ui/app/composables/useAppearance'
 import { useActivePaneController } from '../app/composables/usePaneCommands'
-import LabPage from '../app/pages/lab.vue'
+import LabPage from './fixtures/LabPage.vue'
 
 const globals = globalThis as Record<string, unknown>
 let slots: Map<string, Ref<unknown>>

@@ -10,6 +10,7 @@
 import { ref, type Component } from 'vue'
 import { UIcon } from '#components'
 import { NodeTreePane } from '@osdlc/node-tree-vue'
+import '@osdlc/node-tree-vue/style.css'
 
 const PackageNodeTreePane = NodeTreePane as unknown as Component
 

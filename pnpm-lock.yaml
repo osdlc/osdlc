@@ -335,6 +335,9 @@ importers:
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       '@nuxt/ui':
         specifier: 'catalog:'
@@ -399,9 +402,6 @@ importers:
       vue-tsc:
         specifier: ^3.3.14
         version: 3.3.14(typescript@6.0.3)
-      zod:
-        specifier: 'catalog:'
-        version: 4.6.7
 
   packages/ts/cli-tool:
     dependencies:

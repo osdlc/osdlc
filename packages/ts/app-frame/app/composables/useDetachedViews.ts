@@ -88,7 +88,7 @@ export interface ViewEntry extends DetachedViewRef {
 
 /**
  * One detach's time, as the detach budget defines it: `ms = firstPaintAt - t0`.
- * `docs/guide/detach-metrics.md` defines both ends and records the numbers.
+ * `tests/metrics/detach-metrics.md` defines both ends and records the numbers.
  *
  * @experimental
  */

@@ -64,7 +64,7 @@ the sub-view itself.
   state, and the panel returns to the region rendered fresh (`restore` is not called).
 - **Closing the main window.** Detached windows stay open; nothing docks or closes them.
 
-The measured detach time is in [Detach time](./docs/guide/detach-metrics.md). The protocol is in
+The protocol is in
 `app/composables/useDetachedViews.ts`; `stories/DetachedView.stories.ts` runs both windows.
 
 ## Keyboard shortcuts
@@ -118,8 +118,3 @@ after a close, and the bounded reopen stack.
 - [`shell:capture`](./docs/guide/shell-capture.md) — the extension point a module
   contributes its ⌘K capture surface into, and the contract the frame calls it
   through.
-- [Frame metrics baseline](./docs/guide/metrics-baseline.md) — registry boot and keydown
-  dispatch numbers before and after the module-runtime and `when` changes, and how to
-  rerun them.
-- [Detach time](./docs/guide/detach-metrics.md) — what `view.detach` to first paint measures, the
-  numbers, and how to rerun them.

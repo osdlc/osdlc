@@ -65,7 +65,8 @@
     "@osdlc/node-tree-vue": "workspace:^",
     "@osdlc/panes-vue": "workspace:^",
     "@osdlc/ui": "workspace:^",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "zod": "catalog:"
   },
   "peerDependencies": {
     "@nuxt/ui": "^4.13.3",

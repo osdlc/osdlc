@@ -1,6 +1,6 @@
 /**
  * Measurements of the module runtime and keydown dispatcher. Set
- * `FRAME_METRICS_OUT=<path>` to write the JSON that `docs/guide/metrics-baseline.md`
+ * `FRAME_METRICS_OUT=<path>` to write the JSON that `tests/metrics/metrics-baseline.md`
  * records. The assertions here are correctness checks (every command was
  * registered, the right command ran), never timing thresholds, so the suite is
  * not flaky on a loaded machine.

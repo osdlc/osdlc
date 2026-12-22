@@ -103,6 +103,8 @@ A layer has no `exports` map. Import by path. Nuxt also auto-imports the composa
 | `nuxt.config.ts`      | The layer config                                                                           |
 | `capabilities/`       | `shell-windows.json`, the Tauri capability that lets the frame open windows                |
 
+To let detached windows work in a Tauri app, copy `capabilities/shell-windows.json` into the app's `src-tauri/capabilities/` and copy it again when you upgrade. Without it a detached window has no permissions.
+
 The web access settings (`WebAccessSettings`, `ShareLinkList` and `app/utils/web-access.ts`) let a person share the app over the network. They are experimental, like everything else, and have had no security review. Read [SECURITY.md](./SECURITY.md) before you use them.
 
 ## Stability

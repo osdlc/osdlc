@@ -39,6 +39,7 @@ import {
   type TreeRow,
 } from '@osdlc/node-tree-vue'
 import '@osdlc/markdown-render/theme.css'
+import '@osdlc/node-tree-vue/style.css'
 import '@osdlc/markdown-ui/app/assets/css/reading.css'
 
 const props = defineProps<{
