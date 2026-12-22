@@ -14,7 +14,8 @@ import type { CommandRequest } from './contract.ts'
  * ({@link CommandRequest.sessionId}), so a process in the pane (a hook, a wrapper) can tell
  * which session it belongs to. Set through {@link commandArgv} and {@link commandLine} on POSIX
  * only: on Windows it would force the command through PowerShell (see `withEnv`), so pass it in
- * `env` there. A value the caller sets for this name in `env` wins.
+ * `env` there. The `terminal` host, which starts the process itself, and the `window` host, whose line is
+ * for a POSIX shell, set it on every platform. A value the caller sets for this name in `env` wins.
  */
 export const SESSION_ID_ENV = 'AGENT_SEAT_SESSION_ID'
 
