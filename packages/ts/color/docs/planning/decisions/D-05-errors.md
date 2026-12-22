@@ -11,12 +11,13 @@ created: 2026-10-18
 
 - There is no error class. Every message starts with `color:`.
 - A parse failure is a plain `Error`. That covers `parseColor`,
-  `contrastRatio` for a string side, and `fromPixel` for fewer than 4 entries.
+  `contrastRatio` and `colorDistance` for a string side, and `fromPixel` for
+  fewer than 4 entries.
 - `mixColors` throws a `RangeError` when `amount` is `NaN` or infinite, and
   `withAlpha` does the same for `alpha`. A finite value outside 0-1 is
   clamped.
-- `compositeOver` throws a `RangeError` when `ground.a` is below 1, or when
-  `src.a` is `NaN` or infinite. A finite `src.a` outside 0-1 is clamped.
+- `compositeOver` throws a `RangeError` when `ground.a` is below 1 or `NaN`, or
+  when `src.a` is `NaN` or infinite. A finite `src.a` outside 0-1 is clamped.
 - Each function's TSDoc says when it throws, with `@throws`.
 
 ## Why

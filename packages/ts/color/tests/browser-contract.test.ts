@@ -81,8 +81,10 @@ describe('parseColor against getComputedStyle', () => {
   )
 
   test.each(accepted.map((c) => [c.input, c.computed!]))('%s computes to %s', (input, computed) => {
-    // The browser writes rgb() channels as integers and alpha with up to
-    // three decimals, so allow half a step of each.
+    // The browser writes rgb() channels as integers, so allow half a step. It
+    // writes alpha with two decimals when they give the same 8-bit alpha, else
+    // with three, so 0x80/255 (0.50196) is written 0.5: up to half an 8-bit
+    // step off, just under 0.002.
     const ours = parseColor(input)
     const browser = readComputed(computed)
     for (const key of ['r', 'g', 'b'] as const) {

@@ -56,6 +56,39 @@ describe('parseColor', () => {
     expect(parseColor(' rgb( 1 , 2 , 3 ) ')).toEqual({ r: 1, g: 2, b: 3, a: 1 })
   })
 
+  test('every CSS whitespace character separates and trims', () => {
+    for (const ws of [' ', '\t', '\n', '\r', '\f']) {
+      const rgb = { r: 1, g: 2, b: 3, a: 1 }
+      expect(parseColor(`${ws}rgb(${ws}1${ws}2${ws}3${ws})${ws}`)).toEqual(rgb)
+      expect(parseColor(`rgb(1${ws},${ws}2,3)`)).toEqual(rgb)
+      expect(parseColor(`color(srgb${ws}1${ws}1${ws}1)`)).toEqual(WHITE)
+    }
+  })
+
+  // CSS Syntax 3 counts only space, tab and newlines (LF, CR, FF) as whitespace,
+  // so a browser rejects the rest of what JavaScript's `\s` and `trim()` match.
+  // This follows the specification; browser.json records no such input.
+  test('whitespace that CSS does not count as whitespace throws', () => {
+    const nonCss = Array.from({ length: 0x10000 }, (_, code) => String.fromCharCode(code)).filter(
+      (c) => /\s/.test(c) && !' \t\n\r\f'.includes(c),
+    )
+    expect(nonCss).toContain('\u00a0')
+    for (const ws of nonCss) {
+      for (const bad of [
+        `${ws}#fff`,
+        `#fff${ws}`,
+        `rgb(1${ws}2${ws}3)`,
+        `rgb(1,${ws}2, 3)`,
+        `rgb(1 2 3 /${ws}0.5)`,
+        `color(srgb${ws}1 0 0)`,
+      ]) {
+        expect(() => parseColor(bad)).toThrow(/unparseable colour/)
+      }
+    }
+    expect(() => parseColor('rgb(1\u00a02 3)')).toThrow(/U\+00A0 is not CSS whitespace$/)
+    expect(() => parseColor('rgb(1\v2 3)')).toThrow(/U\+000B is not CSS whitespace$/)
+  })
+
   test('rgb() and rgba(), in the comma form and the space form', () => {
     expect(parseColor('rgb(1, 2, 3)')).toEqual({ r: 1, g: 2, b: 3, a: 1 })
     expect(parseColor('rgb(1 2 3)')).toEqual({ r: 1, g: 2, b: 3, a: 1 })
@@ -270,8 +303,8 @@ describe('compositeOver', () => {
       b: 128,
       a: 1,
     })
-    // The same colour as getImageData reports it: alpha 128/255, just under a
-    // half, so the rounded channel lands one below.
+    // The same colour as getImageData reports it: alpha 128/255, just over a
+    // half, so the channel lands one below.
     expect(compositeOver(fromPixel([0, 0, 0, 128]), WHITE)).toEqual({
       r: 127,
       g: 127,
@@ -348,6 +381,7 @@ describe('contrastRatio', () => {
 
   test('a string that does not parse throws', () => {
     expect(() => contrastRatio('red', WHITE)).toThrow(/unsupported colour syntax/)
+    expect(() => contrastRatio(WHITE, '#000\u00a0')).toThrow(/U\+00A0 is not CSS whitespace$/)
   })
 })
 
@@ -371,5 +405,6 @@ describe('colorDistance', () => {
 
   test('a string that does not parse throws', () => {
     expect(() => colorDistance('red', WHITE)).toThrow(/unsupported colour syntax/)
+    expect(() => colorDistance(WHITE, '#000\u00a0')).toThrow(/U\+00A0 is not CSS whitespace$/)
   })
 })
