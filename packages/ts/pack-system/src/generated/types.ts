@@ -36,7 +36,7 @@ export interface Node {
   aspects?: Aspect[]
 }
 
-/** A technology an element uses, as an attribute with evidence: `lang:typescript`, `runtime:node@22`, or a bare category (`test`). The category is an AspectCategory. */
+/** A technology an element uses, as an attribute with evidence: `lang:typescript`, `runtime:node@22`, or a bare category (`test`). The category should be an AspectCategory; the pattern does not check it. */
 export interface Aspect {
   id: string
   evidence: Evidence[]

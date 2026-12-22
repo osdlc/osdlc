@@ -20,10 +20,12 @@ test('validate fills the defaults of a kind', () => {
 })
 
 test('validate reports each problem with its path and rule', () => {
-  const result = validate('package', { id: 'wrong', label: 'vue' })
+  const node = { id: 'pkg:npm/vue', label: 'vue', manifestKind: 'nope' }
+  const result = validate('package', node)
   expect(result.ok).toBe(false)
-  expect(result.issues.length).toBeGreaterThan(0)
-  expect(result.issues[0]).toHaveProperty('path')
+  expect(result.issues).toEqual([
+    { path: '/manifestKind', message: expect.any(String), rule: 'enum' },
+  ])
 })
 
 test('the pack is the system pack, and ir holds its kinds', () => {

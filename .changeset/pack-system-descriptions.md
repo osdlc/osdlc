@@ -8,4 +8,5 @@ Corrections to the descriptions in the pack, which `pack.json`, the types and th
 - `Loc` and `LocStats.byRole`: `byRole` counts every file group, not source and test files only. The description no longer promises the `FILE_GROUPS` order of `@osdlc/code-stats`, which producers do not follow.
 - `calls` rolls up from a package or a repo. `contained_by` can also be written as `contains` edges.
 - `library`: versions are on the edges to it, the range on `depends_on` and the resolved version on `calls`. `tool`: the node holds no version. `module.language` no longer names a package that is not published.
+- `Aspect`: the pattern does not check that the category is an `AspectCategory`.
 - README: which kinds are roots, what `./types` holds, the id of a `capability`, and what `validate` checks of a reference whose target kind declares no `id` pattern.

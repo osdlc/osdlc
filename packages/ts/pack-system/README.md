@@ -82,7 +82,8 @@ a release may change or remove it. The CHANGELOG lists each break.
 
 The experimental exports of `@osdlc/pack-system/types`:
 
-`Kinds`, and the interface of each kind. They are generated, so the tag is on the module.
+`Kinds`, the interface of each kind, and the record, enum and relation types. They are generated, so
+the tag is on the module.
 
 The experimental exports of `@osdlc/pack-system/packs`:
 

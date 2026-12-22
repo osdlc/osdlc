@@ -32,7 +32,7 @@
       }
     },
     "Aspect": {
-      "description": "A technology an element uses, as an attribute with evidence: `lang:typescript`, `runtime:node@22`, or a bare category (`test`). The category is an AspectCategory.",
+      "description": "A technology an element uses, as an attribute with evidence: `lang:typescript`, `runtime:node@22`, or a bare category (`test`). The category should be an AspectCategory; the pattern does not check it.",
       "strict": true,
       "props": {
         "id": {

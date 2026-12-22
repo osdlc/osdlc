@@ -141,12 +141,13 @@ describe('an instance the engine produced', () => {
   it('catches what it should', () => {
     const repo = inst.nodes.find((n) => n.kind === 'repo')!
     const pkg = inst.nodes.find((n) => n.kind === 'package' && n.parent === repo.id)!
+    const moon = { id: 'tool:moon', kind: 'tool', label: 'moon', props: { roles: ['runner'] } }
     const bad: Instance = {
       nodes: [
         repo,
         { ...pkg, props: { ...pkg.props, stray: 1, repo: 'repo:github.com/nowhere/x' } },
         { id: 'svc:x', kind: 'gadget', label: 'x', props: {} },
-        { id: 'tool:moon', kind: 'tool', label: 'moon', props: { roles: ['runner'] } },
+        { ...moon, loose: 1 } as typeof moon,
       ],
       edges: [
         { from: repo.id, to: pkg.id, rel: 'contains', evidence: [] },
@@ -161,6 +162,7 @@ describe('an instance the engine produced', () => {
       'package /stray strict',
       'package /repo resolves',
       'gadget  kind',
+      'tool /loose strict',
       'contains /from end',
       'contains /to end',
       'contains /from stored',
