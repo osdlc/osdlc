@@ -55,6 +55,7 @@ import { section } from './markdown.ts'
 /** A parsed package.json: only the fields the checks read. */
 export interface PackageJson {
   name?: string
+  main?: string
   author?: string
   type?: string
   sideEffects?: boolean
@@ -500,12 +501,119 @@ export function configPackageProblems(pkg: PackageJson, files: string[]): string
   return problems
 }
 
+/** The packages a Nuxt layer names as peers: the host app supplies them. */
+export const LAYER_PEERS = ['nuxt', 'vue', '@nuxt/ui']
+
+/** The script every Nuxt layer runs as its smoke check. */
+export const LAYER_SMOKE = 'package-checks layer-smoke'
+
+/** The layer's entry, which `main` names and `extends` loads. */
+export const LAYER_CONFIG = 'nuxt.config.ts'
+
+/** What is wrong with a Nuxt layer's `smoke` script. */
+export function layerScriptProblems(pkg: PackageJson): string[] {
+  if (pkg.scripts?.smoke === LAYER_SMOKE) return []
+  return [`scripts.smoke is not "${LAYER_SMOKE}"; a layer is smoked by installing it in a Nuxt app`]
+}
+
+/** True when the `files` allow-list entry covers the package-relative `file`. */
+function listed(files: string[], file: string): boolean {
+  return files.some((entry) => {
+    const e = posix.normalize(entry).replace(/^\.\//, '').replace(/\/$/, '')
+    return e === file || file.startsWith(`${e}/`)
+  })
+}
+
+/**
+ * What is wrong with the manifest of a Nuxt layer, one of `nuxtLayers`.
+ * `files` are the package's files relative to it. A layer is consumed by
+ * `extends` in `nuxt.config.ts`, which resolves the package root and loads
+ * its `nuxt.config.ts`, so `main` names that file and there is no `exports`.
+ */
+export function layerManifestProblems(pkg: PackageJson, files: string[]): string[] {
+  const problems: string[] = []
+  if (pkg.type !== 'module') problems.push('type is not "module"; set "type": "module"')
+  if (pkg.main !== `./${LAYER_CONFIG}`) {
+    problems.push(`main is ${JSON.stringify(pkg.main)}; set "main": "./${LAYER_CONFIG}"`)
+  }
+  if (pkg.exports !== undefined) {
+    problems.push(
+      'exports is set; a layer is loaded by path, so an exports map would hide its files',
+    )
+  }
+  for (const peer of LAYER_PEERS) {
+    if (pkg.peerDependencies?.[peer] === undefined) {
+      problems.push(`peerDependencies.${peer} is missing; the host app supplies it`)
+    }
+    for (const field of ['dependencies', 'optionalDependencies'] as const) {
+      if (pkg[field]?.[peer] !== undefined) {
+        problems.push(`${field}.${peer} is set; ${peer} is a peer, so a second copy cannot install`)
+      }
+    }
+  }
+  if (!Array.isArray(pkg.files) || pkg.files.length === 0) {
+    problems.push('files is missing; list what ships, since a layer ships source')
+  } else if (pkg.files.some((f) => ['.', './', '*', '**'].includes(f))) {
+    problems.push('files lists everything; name each file and folder that ships')
+  } else if (!listed(pkg.files, LAYER_CONFIG)) {
+    problems.push(`files does not list ${LAYER_CONFIG}`)
+  }
+  if (!files.includes(LAYER_CONFIG)) {
+    problems.push(`${LAYER_CONFIG} is missing at the package root`)
+  }
+  return problems
+}
+
+// Test and story folders at the package root, and test or story files anywhere. A folder deeper
+// in the layer may be named `tests` or `stories` (a page or component folder) and still ship.
+const NOT_SHIPPED =
+  /^(tests?|__tests__|stories|\.storybook)\/|(^|\/)__tests__\/|\.(test|spec|stories)\.[mc]?[jt]sx?$|\.stories\.vue$/
+
+/**
+ * What is wrong with the tarball of a Nuxt layer. It ships source, so it
+ * needs no `dist/`, but it carries no tests, stories or source maps.
+ */
+export function layerPackedProblems(packedFiles: string[]): string[] {
+  const problems: string[] = []
+  if (!packedFiles.includes(LAYER_CONFIG)) problems.push(`the tarball has no ${LAYER_CONFIG}`)
+  for (const f of packedFiles) {
+    if (NOT_SHIPPED.test(f)) problems.push(`the tarball ships a test or story: ${f}`)
+    else if (f.endsWith('.map')) problems.push(`the tarball ships a source map: ${f}`)
+  }
+  return problems
+}
+
+/**
+ * Every problem with a Nuxt layer's shape, in place of {@link shapeProblems}:
+ * source ships, so only the bun and tsconfig rules carry over.
+ */
+export function layerShapeProblems({
+  pkg,
+  packedFiles,
+  tsconfigs,
+}: {
+  pkg: PackageJson
+  packedFiles: string[]
+  tsconfigs: Record<string, Tsconfig>
+}): string[] {
+  const problems = layerPackedProblems(packedFiles)
+  for (const s of bunScripts(pkg.scripts)) problems.push(`script invokes bun, use Node: ${s}`)
+  if (pkg.devDependencies?.['@types/bun'] !== undefined) {
+    problems.push('@types/bun is a devDependency; tests run on Vitest under Node')
+  }
+  for (const [file, config] of Object.entries(tsconfigs)) {
+    problems.push(...tsconfigProblems(file, config))
+  }
+  return problems
+}
+
 /** The settings {@link conventionProblems} reads. */
 export type ConventionSettings = Pick<
   typeof OSDLC,
   | 'author'
   | 'baseEngine'
   | 'configPackages'
+  | 'nuxtLayers'
   | 'catalog'
   | 'license'
   | 'licenseFiles'
@@ -548,6 +656,7 @@ export function conventionProblems({
   settings?: ConventionSettings
 }): string[] {
   const config = settings.configPackages.includes(dir)
+  const layer = settings.nuxtLayers.includes(dir)
   const problems: string[] = [
     ...authorProblems(pkg, settings.author),
     ...docsProblems(files),
@@ -564,7 +673,13 @@ export function conventionProblems({
     )
   }
   if (config) problems.push(...configPackageProblems(pkg, files))
-  else {
+  else if (layer) {
+    problems.push(
+      ...enginesProblems(pkg, engines, settings.baseEngine),
+      ...layerScriptProblems(pkg),
+      ...layerManifestProblems(pkg, files),
+    )
+  } else {
     problems.push(
       ...enginesProblems(pkg, engines, settings.baseEngine),
       ...scriptProblems(pkg, files),

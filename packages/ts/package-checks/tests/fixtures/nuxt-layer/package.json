@@ -1,0 +1,28 @@
+{
+  "name": "@osdlc/fixture-nuxt-layer",
+  "version": "0.0.0",
+  "description": "A minimal Nuxt layer, the fixture for package-checks' layer checks and layer smoke.",
+  "license": "MIT OR Apache-2.0",
+  "author": "sksizer",
+  "type": "module",
+  "main": "./nuxt.config.ts",
+  "files": [
+    "nuxt.config.ts",
+    "app/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
+  ],
+  "scripts": {
+    "smoke": "package-checks layer-smoke"
+  },
+  "peerDependencies": {
+    "@nuxt/ui": "^4.0.0",
+    "nuxt": "^4.0.0",
+    "vue": "^3.5.0"
+  },
+  "engines": {
+    "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
+  }
+}
