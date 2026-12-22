@@ -92,6 +92,18 @@ if (!reply.ok) throw new Error(reply.errors.join('\n'))
   error, not only the first. `TypedFinding` and `TypedAnswer` are the shapes;
   `SEVERITIES` (`FindingSeverity`) and `ANSWER_ACTIONS` (`AnswerAction`) are
   the allowed values.
+- `postReview(gh, pr, payload, sink)` posts one `COMMENT` review built from a
+  payload that `checkReviewPayload(input)` checks (`ReviewPayload`), and refuses
+  with `PostError` kind `head-moved` when the payload's commit is not the PR's
+  head. `reply(gh, pr, thread, body, sink)` replies in a review thread,
+  `comment(gh, pr, body, sink)` posts a conversation comment and
+  `resolveThread(gh, thread)` resolves a thread and returns `{ resolved }`.
+  `gh` is a `Gh` of `@osdlc/typed-gh`. `postReview`, `reply` and `comment` each
+  return `Posted` and call the optional `SelfPostSink` with the timestamp
+  GitHub gave it. A refusal throws `PostError`, whose `kind` is `head-moved`,
+  `invalid` or `failed`; a failed `gh` call throws typed-gh's error instead.
+  If only the timestamp cannot be read after a post, nothing throws:
+  `stampedAt` is `null` and the sink is not called.
 - `ReviewState`, `Finding`, `FindingStatus` and `Claim` are the shape of the
   stored state.
 
@@ -104,7 +116,7 @@ experimental export.
 
 The experimental exports:
 
-None.
+`PostError`, `Posted`, `ReviewPayload`, `checkReviewPayload`, `comment`, `postReview`, `reply`, `resolveThread`.
 
 ## Runtimes and platforms
 
