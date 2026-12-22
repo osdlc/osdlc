@@ -102,6 +102,8 @@ if (!reply.ok) throw new Error(reply.errors.join('\n'))
   return `Posted` and call the optional `SelfPostSink` with the timestamp
   GitHub gave it. A refusal throws `PostError`, whose `kind` is `head-moved`,
   `invalid` or `failed`; a failed `gh` call throws typed-gh's error instead.
+  If only the timestamp cannot be read after a post, nothing throws:
+  `stampedAt` is `null` and the sink is not called.
 - `ReviewState`, `Finding`, `FindingStatus` and `Claim` are the shape of the
   stored state.
 
