@@ -1,0 +1,219 @@
+/**
+ * @determined/ui — EXPLORATION themes (design-system.md §8).
+ *
+ * NON-CANONICAL visual experiments for direction-picking. Every rule in
+ * this file is gated behind a `[data-exploration="…"]` attribute scope,
+ * so importing it costs nothing unless something stamps the attribute
+ * (Storybook `Explorations/*` stories do; production apps never should).
+ * Exploration themes carry no compatibility guarantees and may be
+ * deleted without notice. Components never reference `data-exploration`.
+ *
+ * Each scope overrides `--d-*` seed tokens (surface ladder, text tiers,
+ * borders, accent, status, focus) and lets the Nuxt UI bridge at the foot
+ * of tokens.css re-derive `--ui-*` from them — the same one-way
+ * `--ui-* ← --d-*` derivation production themes ride (design-system.md
+ * §12). Two direct `--ui-*` overrides remain per scope:
+ * `--ui-text-highlighted` and `--ui-text` both derive from the single
+ * seed `--d-text-primary`, and the explorations deliberately give them
+ * two different stops — a five-tier text spread the `--d-text-*` seeds
+ * cannot express, so those two are stated in Nuxt UI's own vocabulary.
+ *
+ * The attribute is stamped on <html> (explorationComposition.ts owns
+ * that), which is also what makes the bridge re-derivation work: the
+ * bridge substitutes `var()` on the element carrying its declarations
+ * (`:root, .dark, [data-theme]`), so seed overrides on a mid-tree
+ * wrapper would restyle `--d-*` consumers but leave `--ui-*` frozen at
+ * the root values. html-level stamping also themes teleported overlays
+ * (DCommandPalette's modal). Dark mode composes as
+ * `.dark[data-exploration=…]` — attr and .dark both on <html> (the
+ * descendant form is kept for completeness, with the wrapper caveat
+ * above).
+ *
+ * Scopes:
+ *   graphite   — near-monochrome graphite mac-minimal. Graphite surfaces,
+ *                hairline alpha borders, desaturated status hues; accent
+ *                survives only where the system already confines it
+ *                (selection washes + primary actions + focus).
+ *   palette-a  — warm stone neutrals + muted amber accent.
+ *   palette-b  — cool slate neutrals + violet accent.
+ */
+
+/* ───────────────────────── graphite ─────────────────────────
+   Near-monochrome mac-minimal: pure-gray neutral ramp (no zinc blue
+   cast), hairline borders as low-alpha ink instead of solid gray stops,
+   and a graphite-leaning, slightly desaturated indigo reserved for
+   selection and primary actions. Status hues are pulled ~40% toward
+   neutral so the canvas reads monochrome until something truly needs
+   attention. */
+
+[data-exploration='graphite'] {
+  /* Neutral ramp — pure gray */
+  --d-bg-base: var(--color-neutral-100);
+  --d-bg-surface: var(--color-neutral-100);
+  --d-bg-elevated: var(--color-white);
+  --d-bg-hover: var(--color-neutral-100);
+
+  /* Text — high-contrast ink over quiet grays. highlighted/text stay in
+     Nuxt UI's vocabulary (see the header). */
+  --ui-text-highlighted: var(--color-neutral-900);
+  --ui-text: var(--color-neutral-700);
+  --d-text-secondary: var(--color-neutral-600);
+  --d-text-muted: var(--color-neutral-500);
+  --d-text-dim: var(--color-neutral-400);
+
+  /* Hairline borders — alpha ink, not solid gray stops */
+  --d-border: color-mix(in srgb, var(--color-neutral-950) 12%, transparent);
+  --d-border-subtle: color-mix(in srgb, var(--color-neutral-950) 7%, transparent);
+  --d-border-control: color-mix(in srgb, var(--color-neutral-950) 18%, transparent);
+
+  /* Accent — graphite-leaning indigo; only selection/primary/focus
+     consume it, which is the whole point of this exploration */
+  --d-accent: color-mix(in oklab, var(--color-indigo-500) 72%, var(--color-neutral-600));
+  --d-accent-hover: color-mix(in oklab, var(--color-indigo-600) 72%, var(--color-neutral-700));
+
+  /* Status — pulled toward neutral so meaning stays legible but quiet.
+     Explorations are design studies, not AA-tuned, so their inks are their own status colours. */
+  --d-status-success: color-mix(in oklab, var(--color-emerald-600) 60%, var(--color-neutral-500));
+  --d-status-warning: color-mix(in oklab, var(--color-amber-600) 60%, var(--color-neutral-500));
+  --d-status-error: color-mix(in oklab, var(--color-rose-600) 60%, var(--color-neutral-500));
+  --d-status-info: color-mix(in oklab, var(--color-sky-600) 60%, var(--color-neutral-500));
+  --d-status-success-ink: var(--d-status-success);
+  --d-status-warning-ink: var(--d-status-warning);
+  --d-status-error-ink: var(--d-status-error);
+  --d-status-info-ink: var(--d-status-info);
+
+  --d-focus-ring-color: color-mix(in oklab, var(--color-indigo-400) 75%, var(--color-neutral-400));
+}
+
+.dark[data-exploration='graphite'],
+.dark [data-exploration='graphite'] {
+  /* Graphite dark — warm-free charcoal, mac-window depth steps */
+  --d-bg-base: #161616;
+  --d-bg-surface: #131313;
+  --d-bg-elevated: #1f1f1f;
+  --d-bg-hover: #282828;
+
+  --ui-text-highlighted: var(--color-neutral-100);
+  --ui-text: var(--color-neutral-300);
+  --d-text-secondary: var(--color-neutral-400);
+  --d-text-muted: var(--color-neutral-400);
+  --d-text-dim: var(--color-neutral-500);
+
+  --d-border: color-mix(in srgb, var(--color-white) 10%, transparent);
+  --d-border-subtle: color-mix(in srgb, var(--color-white) 6%, transparent);
+  --d-border-control: color-mix(in srgb, var(--color-white) 15%, transparent);
+
+  --d-accent: color-mix(in oklab, var(--color-indigo-400) 75%, var(--color-neutral-400));
+  --d-accent-hover: color-mix(in oklab, var(--color-indigo-300) 75%, var(--color-neutral-300));
+
+  /* Explorations are design studies, not AA-tuned, so their inks are their own status colours. */
+  --d-status-success: color-mix(in oklab, var(--color-emerald-400) 60%, var(--color-neutral-400));
+  --d-status-warning: color-mix(in oklab, var(--color-amber-400) 60%, var(--color-neutral-400));
+  --d-status-error: color-mix(in oklab, var(--color-rose-400) 60%, var(--color-neutral-400));
+  --d-status-info: color-mix(in oklab, var(--color-sky-400) 60%, var(--color-neutral-400));
+  --d-status-success-ink: var(--d-status-success);
+  --d-status-warning-ink: var(--d-status-warning);
+  --d-status-error-ink: var(--d-status-error);
+  --d-status-info-ink: var(--d-status-info);
+
+  --d-focus-ring-color: color-mix(in oklab, var(--color-indigo-400) 70%, var(--color-neutral-500));
+}
+
+/* ──────────────────────── palette-a ─────────────────────────
+   Warm stone + amber: paper-warm neutral ramp with a muted goldenrod
+   accent. Status hues stay canonical for comparability; only the
+   neutral temperature and the accent change. */
+
+[data-exploration='palette-a'] {
+  --d-bg-base: var(--color-stone-100);
+  --d-bg-surface: var(--color-stone-100);
+  --d-bg-elevated: var(--color-white);
+  --d-bg-hover: var(--color-stone-100);
+
+  --ui-text-highlighted: var(--color-stone-900);
+  --ui-text: var(--color-stone-700);
+  --d-text-secondary: var(--color-stone-600);
+  --d-text-muted: var(--color-stone-500);
+  --d-text-dim: var(--color-stone-400);
+
+  --d-border: color-mix(in srgb, var(--color-stone-950) 13%, transparent);
+  --d-border-subtle: color-mix(in srgb, var(--color-stone-950) 8%, transparent);
+  --d-border-control: color-mix(in srgb, var(--color-stone-950) 20%, transparent);
+
+  --d-accent: var(--color-amber-600);
+  --d-accent-hover: var(--color-amber-700);
+
+  --d-focus-ring-color: var(--color-amber-500);
+}
+
+.dark[data-exploration='palette-a'],
+.dark [data-exploration='palette-a'] {
+  --d-bg-base: var(--color-stone-900);
+  --d-bg-surface: #191614;
+  --d-bg-elevated: #262220;
+  --d-bg-hover: var(--color-stone-800);
+
+  --ui-text-highlighted: var(--color-stone-100);
+  --ui-text: var(--color-stone-300);
+  --d-text-secondary: var(--color-stone-400);
+  --d-text-muted: var(--color-stone-400);
+  --d-text-dim: var(--color-stone-500);
+
+  --d-border: color-mix(in srgb, var(--color-white) 10%, transparent);
+  --d-border-subtle: color-mix(in srgb, var(--color-white) 6%, transparent);
+  --d-border-control: color-mix(in srgb, var(--color-white) 15%, transparent);
+
+  --d-accent: var(--color-amber-500);
+  --d-accent-hover: var(--color-amber-400);
+
+  --d-focus-ring-color: color-mix(in srgb, var(--color-amber-400) 80%, transparent);
+}
+
+/* ──────────────────────── palette-b ─────────────────────────
+   Cool slate + violet: blue-cast slate neutral ramp with a muted
+   violet accent. Status hues stay canonical for comparability. */
+
+[data-exploration='palette-b'] {
+  --d-bg-base: var(--color-slate-100);
+  --d-bg-surface: var(--color-slate-100);
+  --d-bg-elevated: var(--color-white);
+  --d-bg-hover: var(--color-slate-100);
+
+  --ui-text-highlighted: var(--color-slate-900);
+  --ui-text: var(--color-slate-700);
+  --d-text-secondary: var(--color-slate-600);
+  --d-text-muted: var(--color-slate-500);
+  --d-text-dim: var(--color-slate-400);
+
+  --d-border: color-mix(in srgb, var(--color-slate-950) 13%, transparent);
+  --d-border-subtle: color-mix(in srgb, var(--color-slate-950) 8%, transparent);
+  --d-border-control: color-mix(in srgb, var(--color-slate-950) 20%, transparent);
+
+  --d-accent: color-mix(in oklab, var(--color-violet-500) 88%, var(--color-slate-500));
+  --d-accent-hover: var(--color-violet-600);
+
+  --d-focus-ring-color: var(--color-violet-400);
+}
+
+.dark[data-exploration='palette-b'],
+.dark [data-exploration='palette-b'] {
+  --d-bg-base: var(--color-slate-900);
+  --d-bg-surface: #0d1424;
+  --d-bg-elevated: var(--color-slate-800);
+  --d-bg-hover: #2b3a52;
+
+  --ui-text-highlighted: var(--color-slate-100);
+  --ui-text: var(--color-slate-300);
+  --d-text-secondary: var(--color-slate-400);
+  --d-text-muted: var(--color-slate-400);
+  --d-text-dim: var(--color-slate-500);
+
+  --d-border: color-mix(in srgb, var(--color-white) 11%, transparent);
+  --d-border-subtle: color-mix(in srgb, var(--color-white) 7%, transparent);
+  --d-border-control: color-mix(in srgb, var(--color-white) 16%, transparent);
+
+  --d-accent: var(--color-violet-400);
+  --d-accent-hover: var(--color-violet-300);
+
+  --d-focus-ring-color: color-mix(in srgb, var(--color-violet-400) 80%, transparent);
+}

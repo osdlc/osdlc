@@ -1,0 +1,91 @@
+/**
+ * useDConfirmPreference — the stored "hide this message in the future" set
+ * behind `DConfirmDialog`'s `rememberKey` checkbox.
+ *
+ * A key lands here once: the user checks the box on a `DConfirmDialog` and
+ * confirms (see `useDConfirm`'s `handleConfirm(remember)`), and every future
+ * `confirm({ rememberKey })` call sharing that key resolves `true`
+ * immediately, no dialog shown. `resetAll()` is the "Show confirmations
+ * again" a settings page offers; `show(key)` un-hides one key without
+ * touching the rest.
+ *
+ * Persisted as JSON under `localStorage['determined.confirm-hidden']` — the
+ * same `determined.` prefix and defensive access `useAppearance`'s
+ * localStorage-backed store uses (no window, quota, or malformed-JSON
+ * failure ever throws; each degrades to an empty set instead). Plain
+ * `window.localStorage`, not `useAppearance`'s swappable `DAppearanceStore`:
+ * one string set has no per-host backend to swap.
+ *
+ * Module-scope shared `ref`, not Nuxt's `useState`, for the same reason
+ * `useDToast`/`useDConfirm` are: this package runs identically under Nuxt
+ * and under its own plain-Vite Storybook rig, which has no Nuxt runtime to
+ * auto-import `useState`.
+ */
+
+import { ref, type Ref } from 'vue'
+
+const STORAGE_KEY = 'determined.confirm-hidden'
+
+function storage(): Storage | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null
+  } catch {
+    // Accessing `localStorage` can throw in locked-down environments.
+    return null
+  }
+}
+
+function load(): string[] {
+  const s = storage()
+  if (!s) return []
+  try {
+    const raw = s.getItem(STORAGE_KEY)
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function persist(keys: readonly string[]): void {
+  const s = storage()
+  if (!s) return
+  try {
+    s.setItem(STORAGE_KEY, JSON.stringify(keys))
+  } catch {
+    // Quota exceeded / serialization failure — drop the write silently,
+    // same as `createLocalStorageAppearanceStore`'s `set`.
+  }
+}
+
+// Module-scope: every `useDConfirmPreference()` call site (a `DConfirmDialog`
+// checking a box, a settings page listing/resetting keys) reads and writes
+// this one set.
+const hiddenKeys: Ref<string[]> = ref(load())
+
+function isHidden(key: string): boolean {
+  return hiddenKeys.value.includes(key)
+}
+
+function hide(key: string): void {
+  if (hiddenKeys.value.includes(key)) return
+  hiddenKeys.value = [...hiddenKeys.value, key]
+  persist(hiddenKeys.value)
+}
+
+function show(key: string): void {
+  if (!hiddenKeys.value.includes(key)) return
+  hiddenKeys.value = hiddenKeys.value.filter((k) => k !== key)
+  persist(hiddenKeys.value)
+}
+
+/** "Show confirmations again": un-hides every key at once. */
+function resetAll(): void {
+  hiddenKeys.value = []
+  persist([])
+}
+
+export function useDConfirmPreference() {
+  return { hiddenKeys, isHidden, hide, show, resetAll }
+}

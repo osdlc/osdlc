@@ -1,0 +1,496 @@
+<script lang="ts">
+export interface DPaletteScope {
+  key: string
+  label: string
+  /** A leading query character that selects this chip, e.g. `>` or `/`. */
+  prefix?: string
+}
+
+/** The modifier keys held when a row was chosen. */
+export interface DPaletteModifiers {
+  meta: boolean
+  ctrl: boolean
+  shift: boolean
+  alt: boolean
+}
+</script>
+
+<script setup lang="ts">
+// `DCommandPalette` — the ⌘K launcher: filter input + grouped
+// `DMenuRow`s with keyboard-hint chips, hosted in a modal. Presentational
+// only — items/groups arrive via props, filtering runs locally against
+// `item.label` and `item.trailingText`, and Up/Down/Enter/Escape/⌫ are
+// handled here. Wiring the actual ⌘K shortcut and building the item list
+// from app routes/actions is a consuming-app concern.
+//
+// Do NOT use for a persistently-open list (use `DMenu` directly) or a
+// single flat list with no search need (also `DMenu`) — this component's
+// value is search-and-navigate over a larger item set.
+//
+// Slots:
+// - `#lead` renders above the filter input, inside the modal — a mode chip or
+//   a breadcrumb.
+// - `#field-lead` renders in the field row, before the input — a scope token.
+//   Pair it with `@backspace-empty`, which fires on ⌫ in an empty field.
+// - `#item-lead="{ item }"` renders at the start of every row, in a
+//   `d-command-palette__lead` column — a severity mark, an icon. Passed at
+//   all, every row gets the column, so marks line up.
+// - `#foot` renders under the list — a line of key hints.
+// None renders without its slot.
+//
+// Server-ranked rows: `filter="none"` (Nuxt UI's `ignoreFilter`, cmdk's
+// `shouldFilter={false}`) shows `groups` as given, so a caller that ranks
+// elsewhere is not re-filtered. `loading` sets `aria-busy` and shows
+// "Searching…" when there are no rows; `error` shows its message above the
+// rows (`role="alert"`). The result count is announced through a polite live
+// region, 400 ms after it settles and not while `loading`. `item.secondary` is a second line and `item.icon` an icon name,
+// both per row. `select` also carries the modifier keys held, so ⌘↵ can open
+// a new tab. `presentation="sheet"` docks the palette to the bottom of the
+// screen below `sm` (44px rows); the modal is unchanged from `sm` up.
+//
+// Scope chips: `scopes` is the caller's chip list, rendered as a labelled
+// group of toggle buttons under the field. `v-model:scope` always holds the
+// chosen key: a null `scope` becomes the first chip's key on mount. The group
+// is a roving tabindex: Tab moves from the field to the active chip and on
+// out, Left/Right/Up/Down/Home/End move between chips and select, and a click
+// picks one. Typing a `scope.prefix` (`>`, `/`) as the first character of an
+// empty field selects that chip and is not inserted; paste, IME composition
+// and a prefix whose chip is already active are typed as text. ⌫ in an empty
+// field with a non-first chip returns to the first. The palette does not filter by
+// scope: the caller reads `scope` and supplies the matching `groups`.
+//
+// Hints: `item.trailingHint` renders as a `UKbd` chord; `item.trailingText`
+// renders as plain text (a folder path, "Review first").
+//
+// Restyling: `look` lands as `data-palette-look` on the modal content, which
+// always carries `d-command-palette`. The field row, input, list, section
+// heading, row, lead, hint and foot carry `d-command-palette__*` classes, and
+// the active row carries `data-active`, so a consumer's stylesheet can
+// restyle the surface without forking it. With no `look`, nothing changes.
+//
+// Semantics: the input is a `combobox` that controls the `listbox` list and
+// points `aria-activedescendant` at the active row; each row is an `option`
+// with an id and `aria-selected`, and each labelled group is a `group`
+// (`display: contents`, so the layout is unchanged).
+//
+// Consumes: DMenuRow, UModal, UInput, UKbd, `--d-text-muted`,
+// `--d-border`.
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+// Explicit value import for DMenuRow — see DMenu.vue's note on Storybook
+// portability; DMenuGroup/DMenuItem are type-only from DMenu.vue.
+import DMenuRow from './DMenuRow.vue'
+import type { DMenuGroup, DMenuItem } from './DMenu.vue'
+// Explicit, not auto-imported: same Storybook-portability reason as DMenuRow.
+import { isImeKeydown, isUnmodifiedKey } from '../utils/keys'
+import { stepTab } from '../utils/dTabSet'
+import { useCloseWatcher } from '../composables/useCloseWatcher'
+import { useDialogMount } from '../composables/useDialogMount'
+
+const props = withDefaults(
+  defineProps<{
+    modelValue: boolean
+    groups: DMenuGroup[]
+    placeholder?: string
+    /** Lands as `data-palette-look` on the modal content, for a consumer's CSS. */
+    look?: string
+    /** `none` shows `groups` as given, for rows a server already ranked. */
+    filter?: 'local' | 'none'
+    loading?: boolean
+    /** A message; set, it shows above the rows and is announced. */
+    error?: string
+    /** `sheet` docks to the bottom below `sm`. */
+    presentation?: 'modal' | 'sheet'
+    scopes?: DPaletteScope[]
+    /** Accessible name of the scope chip group. */
+    scopesLabel?: string
+  }>(),
+  {
+    placeholder: 'Type a command or search…',
+    filter: 'local',
+    presentation: 'modal',
+    scopesLabel: 'Search in',
+  },
+)
+
+const emit = defineEmits<{
+  'update:modelValue': [value: boolean]
+  select: [key: string, modifiers: DPaletteModifiers]
+  /** ⌫ in an empty field — the cue to drop a `#field-lead` token. */
+  'backspace-empty': []
+}>()
+
+const query = defineModel<string>('query', { default: '' })
+const activeKey = defineModel<string | null>('activeKey', { default: null })
+const scope = defineModel<string | null>('scope', { default: null })
+
+const open = computed({
+  get: () => props.modelValue,
+  set: (value: boolean) => emit('update:modelValue', value),
+})
+
+// Android's back button or gesture closes it; Escape also reaches the watcher (see useCloseWatcher).
+const { mounted, afterLeave } = useDialogMount(() => props.modelValue)
+useCloseWatcher(
+  () => props.modelValue,
+  () => (open.value = false),
+)
+
+const filteredGroups = computed<DMenuGroup[]>(() => {
+  const q = query.value.trim().toLowerCase()
+  if (!q || props.filter === 'none') return props.groups
+  return props.groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) =>
+        `${item.label} ${item.trailingText ?? ''}`.toLowerCase().includes(q),
+      ),
+    }))
+    .filter((group) => group.items.length > 0)
+})
+
+// `content` is spread onto the dialog element, so the look reaches the surface
+// a consumer restyles. Cast: the prop's type lists no `data-*` attributes.
+// The sheet pads its foot by the home indicator; the modal keeps inside the notch and the indicator
+// on both axes. All zero where the host sets no `viewport-fit=cover`.
+const SHEET_CONTENT =
+  'max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:h-[85dvh] max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-safe-0'
+const MODAL_SAFE_CONTENT =
+  'max-h-[calc(100dvh-2rem-2*max(env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px)))] w-[calc(100vw-2rem-2*max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px)))]'
+const contentClass = computed(
+  () =>
+    `d-command-palette z-50 sm:max-w-md ${MODAL_SAFE_CONTENT}${props.presentation === 'sheet' ? ` ${SHEET_CONTENT}` : ''}`,
+)
+const sheet = computed(() => props.presentation === 'sheet')
+
+const hasIcons = computed(() => props.groups.some((g) => g.items.some((item) => item.icon)))
+
+// The first chip shows as active until the watcher below has written it back.
+const activeScope = computed(() => scope.value ?? props.scopes?.[0]?.key ?? null)
+
+watch(
+  () => [scope.value, props.scopes] as const,
+  ([current, list]) => {
+    if (current === null && list?.length) scope.value = list[0]!.key
+  },
+  { immediate: true },
+)
+
+const chipGroup = ref<HTMLElement | null>(null)
+
+function moveScope(key: string) {
+  const list = props.scopes ?? []
+  const at = list.findIndex((s) => s.key === activeScope.value)
+  const last = list.length - 1
+  const target =
+    key === 'Home'
+      ? 0
+      : key === 'End'
+        ? last
+        : key === 'ArrowRight' || key === 'ArrowDown'
+          ? (at + 1) % list.length
+          : (at - 1 + list.length) % list.length
+  scope.value = list[target]!.key
+  nextTick(() =>
+    chipGroup.value?.querySelector<HTMLElement>(`[data-scope="${scope.value}"]`)?.focus(),
+  )
+}
+
+const CHIP_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']
+
+function onChipKeydown(event: KeyboardEvent) {
+  if (!CHIP_KEYS.includes(event.key) || !props.scopes?.length) return
+  event.preventDefault()
+  moveScope(event.key)
+}
+
+// A prefix is read from the keystroke, not from the query, so paste, IME
+// composition and programmatic changes never select a chip.
+function onBeforeInput(event: InputEvent) {
+  if (event.inputType !== 'insertText' || event.isComposing || !event.data) return
+  if ((event.target as HTMLInputElement).value !== '') return
+  const hit = props.scopes?.find((s) => s.prefix === event.data)
+  if (!hit || hit.key === activeScope.value) return
+  event.preventDefault()
+  scope.value = hit.key
+}
+
+const contentAttrs = computed(
+  () => (props.look ? { 'data-palette-look': props.look } : undefined) as never,
+)
+
+const listId = `d-command-palette-${useId()}`
+const optionId = (key: string) => `${listId}-${key.replace(/\s+/g, '-')}`
+const groupId = (gi: number) => `${listId}-group-${gi}`
+
+const flatItems = computed<DMenuItem[]>(() => filteredGroups.value.flatMap((group) => group.items))
+
+const countText = () => {
+  const count = flatItems.value.length
+  return count === 0 ? 'No matches' : `${count} ${count === 1 ? 'result' : 'results'}`
+}
+// Announced text trails the count by 400 ms, so typing does not read out a
+// count per keystroke; an error has its own `role="alert"` and loading stays
+// silent until it ends.
+const announcement = ref(props.error || props.loading ? '' : countText())
+let announceTimer: ReturnType<typeof setTimeout> | undefined
+watch(
+  () => (props.error || props.loading ? null : countText()),
+  (text) => {
+    clearTimeout(announceTimer)
+    if (text === null) {
+      announcement.value = ''
+      return
+    }
+    announceTimer = setTimeout(() => (announcement.value = text), 400)
+  },
+)
+onBeforeUnmount(() => clearTimeout(announceTimer))
+
+// With `filter="none"` the rows are the caller's ranking, so a changed result
+// set or query puts the active row back on the top hit instead of keeping a
+// row that is no longer first.
+const rowKeys = computed(() => flatItems.value.map((item) => item.key).join('\n'))
+
+function activateFirst() {
+  activeKey.value = flatItems.value[0]?.key ?? null
+}
+
+watch(flatItems, (items) => {
+  if (!items.some((item) => item.key === activeKey.value)) activateFirst()
+})
+watch([rowKeys, query], () => {
+  if (props.filter === 'none') activateFirst()
+})
+
+watch(
+  () => props.modelValue,
+  (value) => {
+    if (value) {
+      query.value = ''
+      // From the unfiltered groups, since the query was just cleared. With a
+      // parent-bound `v-model:query`, `query` (and so `flatItems`) keeps the old
+      // search until the parent re-renders, and its first hit would stick.
+      activeKey.value = props.groups.flatMap((group) => group.items)[0]?.key ?? null
+    }
+  },
+)
+
+// The pointer arm cannot reach a disabled item — `DMenuRow` renders a native
+// `<button :disabled>` — so the check lives here, where the keyboard arm meets
+// it: arrowing onto a disabled row and pressing Enter must be as inert as
+// clicking it.
+function modifiersOf(event: KeyboardEvent | MouseEvent): DPaletteModifiers {
+  return { meta: event.metaKey, ctrl: event.ctrlKey, shift: event.shiftKey, alt: event.altKey }
+}
+
+function choose(key: string, event: KeyboardEvent | MouseEvent) {
+  if (flatItems.value.find((item) => item.key === key)?.disabled) return
+  emit('select', key, modifiersOf(event))
+  open.value = false
+}
+
+function move(step: number) {
+  const items = flatItems.value
+  if (items.length === 0) return
+  const currentIndex = items.findIndex((item) => item.key === activeKey.value)
+  // No active item (the palette just opened, or the parent drove `activeKey` to
+  // a key that is not in the filtered list): enter the list from the end the
+  // key points at. Feeding `findIndex`'s -1 to the wrap arithmetic instead put
+  // ArrowUp on the SECOND-to-last row.
+  const nextIndex =
+    currentIndex < 0
+      ? step > 0
+        ? 0
+        : items.length - 1
+      : (currentIndex + step + items.length) % items.length
+  const nextItem = items[nextIndex]
+  if (!nextItem) return
+  activeKey.value = nextItem.key
+  // Focus stays in the input, and `aria-activedescendant` does not scroll, so
+  // the list is scrolled here or the row can sit below its visible area.
+  document.getElementById(optionId(nextItem.key))?.scrollIntoView?.({ block: 'nearest' })
+}
+
+// Arrows move the LIST, but only unmodified. ⌘↑/⌘↓, ⌥↑/⌥↓ and ⇧↑/⇧↓ are text
+// navigation inside the autofocused field this is bound to, and swallowing them
+// is what makes the palette's input behave unlike every other input on the
+// machine. Enter and Escape stay modifier-blind — neither has a text meaning
+// here that a modifier changes.
+function onKeydown(event: KeyboardEvent) {
+  if (isImeKeydown(event)) return
+  if (event.key === 'ArrowDown' && isUnmodifiedKey(event)) {
+    event.preventDefault()
+    move(1)
+  } else if (event.key === 'ArrowUp' && isUnmodifiedKey(event)) {
+    event.preventDefault()
+    move(-1)
+  } else if (event.key === 'Enter') {
+    event.preventDefault()
+    if (activeKey.value) choose(activeKey.value, event)
+  } else if (event.key === 'Escape') {
+    open.value = false
+  } else if (event.key === 'Backspace' && query.value === '') {
+    const first = props.scopes?.[0]?.key
+    if (first && activeScope.value !== first) scope.value = first
+    emit('backspace-empty')
+  }
+}
+</script>
+
+<template>
+  <UModal
+    v-if="mounted"
+    v-model:open="open"
+    :ui="{ overlay: 'z-50', content: contentClass }"
+    :content="contentAttrs"
+    @after:leave="afterLeave"
+  >
+    <template #content>
+      <div class="flex flex-col" :class="sheet ? 'max-sm:h-full max-sm:min-h-0' : ''">
+        <div v-if="$slots.lead" class="border-b border-(--d-border) px-2 py-1.5">
+          <slot name="lead" />
+        </div>
+        <!-- Flex only with a token: the plain row keeps its original box. -->
+        <div
+          class="d-command-palette__field border-b border-(--d-border) p-2"
+          :class="$slots['field-lead'] ? 'flex items-center gap-2' : ''"
+        >
+          <slot name="field-lead" />
+          <UInput
+            v-model="query"
+            autofocus
+            size="md"
+            class="d-command-palette__input w-full"
+            :placeholder="placeholder"
+            role="combobox"
+            aria-autocomplete="list"
+            :aria-expanded="flatItems.length > 0"
+            :aria-controls="listId"
+            :aria-activedescendant="activeKey ? optionId(activeKey) : undefined"
+            @keydown="onKeydown"
+            @beforeinput="onBeforeInput"
+          />
+        </div>
+        <div
+          v-if="scopes?.length"
+          ref="chipGroup"
+          role="group"
+          :aria-label="scopesLabel"
+          class="d-command-palette__scopes flex flex-wrap gap-1.5 border-b border-(--d-border) px-2 py-1.5"
+        >
+          <button
+            v-for="s in scopes"
+            :key="s.key"
+            type="button"
+            :tabindex="s.key === activeScope ? 0 : -1"
+            class="d-command-palette__scope rounded-(--d-radius-pill) px-2.5 py-0.5 text-xs transition-colors max-sm:min-h-8"
+            :class="
+              s.key === activeScope
+                ? 'bg-(--d-accent-wash) text-(--d-accent-text)'
+                : 'bg-(--d-bg-chip) text-(--d-text-muted) hover:text-(--d-text-primary)'
+            "
+            :aria-pressed="s.key === activeScope"
+            :data-scope="s.key"
+            @keydown="onChipKeydown"
+            @click="scope = s.key"
+          >
+            {{ s.label }}
+          </button>
+        </div>
+        <div
+          v-if="error"
+          role="alert"
+          class="d-command-palette__error px-3 py-3 mx-1 mt-1 text-center text-xs text-(--d-status-error-ink)"
+        >
+          {{ error }}
+        </div>
+        <!-- A listbox while it has rows or is loading them (`aria-busy`): an empty one
+             that is not busy is not a valid listbox, and "No matches" is then plain text. -->
+        <div
+          :id="listId"
+          :role="flatItems.length > 0 || loading ? 'listbox' : undefined"
+          :aria-busy="loading || undefined"
+          class="d-command-palette__list max-h-80 overflow-y-auto overscroll-contain p-1"
+          :class="sheet ? 'max-sm:max-h-none max-sm:min-h-0 max-sm:flex-1' : ''"
+        >
+          <div
+            v-if="flatItems.length === 0 && !error"
+            class="d-command-palette__empty px-3 py-6 text-center text-xs text-(--d-text-muted)"
+          >
+            {{ loading ? 'Searching…' : 'No matches' }}
+          </div>
+          <div
+            v-for="(group, gi) in filteredGroups"
+            :key="group.label ?? gi"
+            class="contents"
+            :role="group.label ? 'group' : undefined"
+            :aria-labelledby="group.label ? groupId(gi) : undefined"
+          >
+            <div
+              v-if="group.label"
+              :id="groupId(gi)"
+              role="presentation"
+              class="d-command-palette__section px-2 pt-2 pb-1 text-[11px] font-medium tracking-wide text-(--d-text-muted) uppercase"
+            >
+              {{ group.label }}
+            </div>
+            <DMenuRow
+              v-for="item in group.items"
+              :key="item.key"
+              :id="optionId(item.key)"
+              role="option"
+              :aria-selected="item.key === activeKey"
+              :aria-disabled="item.disabled || undefined"
+              class="d-command-palette__row"
+              :class="[
+                item.secondary ? 'h-auto! min-h-(--d-control-h-sm) py-1.5' : '',
+                sheet ? 'max-sm:min-h-11' : '',
+              ]"
+              :data-active="item.key === activeKey ? '' : undefined"
+              :selected="item.key === activeKey"
+              :disabled="item.disabled"
+              :intent="item.intent"
+              @click="choose(item.key, $event)"
+              @mouseenter="activeKey = item.key"
+            >
+              {{ item.label }}
+              <span
+                v-if="item.secondary"
+                class="d-command-palette__secondary block truncate text-[11px] text-(--d-text-muted)"
+              >
+                {{ item.secondary }}
+              </span>
+              <template v-if="$slots['item-lead'] || hasIcons" #leading>
+                <span
+                  class="d-command-palette__lead inline-flex shrink-0 items-center"
+                  :class="hasIcons ? 'min-w-4' : ''"
+                >
+                  <slot name="item-lead" :item="item">
+                    <UIcon v-if="item.icon" :name="item.icon" class="size-4" />
+                  </slot>
+                </span>
+              </template>
+              <template v-if="item.trailingHint" #trailing>
+                <UKbd class="d-command-palette__hint">{{ item.trailingHint }}</UKbd>
+              </template>
+              <template v-else-if="item.trailingText" #trailing>
+                <span class="d-command-palette__hint text-(--d-text-muted)">
+                  {{ item.trailingText }}
+                </span>
+              </template>
+            </DMenuRow>
+          </div>
+        </div>
+        <div class="sr-only" role="status" aria-live="polite" data-palette-status>
+          {{ announcement }}
+        </div>
+        <div
+          v-if="$slots.foot"
+          class="d-command-palette__foot border-t border-(--d-border) px-3 py-1.5 text-[11px] text-(--d-text-muted)"
+        >
+          <slot name="foot" />
+        </div>
+      </div>
+    </template>
+  </UModal>
+</template>
