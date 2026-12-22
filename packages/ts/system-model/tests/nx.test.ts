@@ -195,13 +195,36 @@ describe('targetDefaults, matched as Nx matches them', () => {
     expect(deps('named')).toEqual(['nx:a/project.json:byname'])
   })
 
-  test('the first key found is the only one used, even with no dependsOn', async () => {
+  test('a list of entries: the ones that apply, the last first, else the next key', async () => {
+    const build = [
+      { dependsOn: ['byexec'] },
+      { cache: true },
+      { filter: { executor: '@x:y' }, dependsOn: ['byname'] },
+      { filter: { executor: '@no:pe' }, dependsOn: ['bycmd'] },
+    ]
+    expect((await depsUnder({ build }))('build')).toEqual(['nx:a/project.json:byname'])
+    const filtered = [{ filter: { projects: ['zzz'] }, dependsOn: ['byexec'] }]
+    const deps = await depsUnder({ '@x:y': filtered, build: { dependsOn: ['byname'] } })
+    expect(deps('build')).toEqual(['nx:a/project.json:byname'])
+  })
+
+  test('an entry for another executor gives nothing', async () => {
+    const deps = await depsUnder({
+      build: { executor: '@other:z', dependsOn: ['byname'] },
+      byexec: { executor: '@other:z', dependsOn: ['byname'] },
+    })
+    expect(deps('build')).toBeUndefined()
+    // A target with no executor takes any entry.
+    expect(deps('byexec')).toEqual(['nx:a/project.json:byname'])
+  })
+
+  test('the first key that applies is the only one used, even with no dependsOn', async () => {
     const deps = await depsUnder({ '@x:y': { cache: true }, build: { dependsOn: ['byname'] } })
     expect(deps('build')).toBeUndefined()
   })
 })
 
-test('a dependsOn with a `:` names a project first, then an own target', async () => {
+test('a dependsOn with a `:` names an own target first, then another project', async () => {
   const { catalog } = await run({
     'nx.json': '{}',
     'a/project.json': JSON.stringify({
@@ -209,12 +232,16 @@ test('a dependsOn with a `:` names a project first, then an own target', async (
       targets: {
         'build:prod': {},
         'b:lint': {},
-        all: { dependsOn: ['build:prod', 'b:lint', 'c:none'] },
+        all: { dependsOn: ['build:prod', 'b:lint', 'b:test', 'c:none'] },
       },
     }),
-    'b/project.json': JSON.stringify({ name: 'b', targets: { lint: {} } }),
+    'b/project.json': JSON.stringify({ name: 'b', targets: { lint: {}, test: {} } }),
   })
   const all = named(tasks(catalog), 'all')
-  expect(all.dependsOn).toEqual(['nx:a/project.json:build:prod', 'nx:b/project.json:lint'])
+  expect(all.dependsOn).toEqual([
+    'nx:a/project.json:build:prod',
+    'nx:a/project.json:b:lint',
+    'nx:b/project.json:test',
+  ])
   expect(all.dependsOnUnresolved).toEqual(['c:none'])
 })

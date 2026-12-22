@@ -207,9 +207,9 @@ function crateDirs(ctx: RunnerContext): string[] {
  * Whether cargo treats the crate at `dir` as a member of a workspace above
  * it. A crate that declares `[workspace]` is its own root. Otherwise cargo
  * takes the nearest `[workspace]` root above that does not exclude it. A
- * root excludes it when its `exclude` holds a prefix of its path and
- * `members` does not name it outright. A `members` glob that matches it does
- * not bring it back.
+ * root excludes it when its `exclude` holds its path or a directory above it,
+ * and `members` does not. Cargo compares both as plain paths there, so a
+ * `members` glob that matches the crate does not bring it back.
  */
 function isMember(dir: string, facts: ReadonlyMap<string, CargoFact>): boolean {
   if (facts.get(dir)?.workspace === true) return false
@@ -217,17 +217,19 @@ function isMember(dir: string, facts: ReadonlyMap<string, CargoFact>): boolean {
     const root = facts.get(at)
     if (root?.workspace !== true) continue
     const rel = at === '.' ? dir : dir.slice(at.length + 1)
-    const plain = (entry: string): string => entry.replace(/^\.\//, '').replace(/\/+$/, '')
-    const excluded = (root.workspaceExclude ?? []).some((entry) => {
-      const prefix = plain(entry)
-      return rel === prefix || rel.startsWith(`${prefix}/`)
-    })
-    if (!excluded || (root.workspaceMembers ?? []).some((entry) => plain(entry) === rel)) {
-      return true
-    }
+    const holds = (entry: string): boolean => isWithin(rel, entry)
+    if (!(root.workspaceExclude ?? []).some(holds)) return true
+    if ((root.workspaceMembers ?? []).some(holds)) return true
     // Excluded here: cargo goes on to the next `[workspace]` root above.
   }
   return false
+}
+
+/** Whether `rel` is the path `entry` or below it, both relative to one directory. */
+function isWithin(rel: string, entry: string): boolean {
+  const prefix = entry.split('/').filter((segment) => segment !== '' && segment !== '.')
+  const segments = rel.split('/')
+  return prefix.every((segment, i) => segments[i] === segment)
 }
 
 /** `dir` and each directory above it, up to the root. */

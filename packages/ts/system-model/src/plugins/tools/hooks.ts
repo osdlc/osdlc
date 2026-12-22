@@ -7,9 +7,8 @@ import type { HookDef, Package } from '../../tool.ts'
 import { isTable, unique } from '../support/shared.ts'
 
 /**
- * The hooks `git help hooks` lists, without the ones that only a receiving
- * repository runs (`pre-receive`, `update`, `proc-receive`, `post-receive`,
- * `post-update`) and the `p4-*` ones.
+ * The hooks `git help hooks` lists, except `pre-receive`, `update`,
+ * `proc-receive`, `post-receive`, `post-update` and the `p4-*` ones.
  */
 export const GIT_HOOKS: readonly string[] = [
   'applypatch-msg',
@@ -93,10 +92,13 @@ export async function preCommitHooks(ctx: ProviderContext, config: string): Prom
 
 /**
  * husky 9 arms with `husky`; earlier majors with `husky install`. The major
- * comes from the root `package.json`'s husky specifier; with none, 9.
+ * comes from the root `package.json`'s husky specifier; with none, 9. An alias
+ * to a fork (`npm:@me/husky@^8`) goes by the fork's name in `deps`.
  */
 export function huskyArm(pkg: Package): string[] {
-  const spec = pkg.manifests.packageJson?.deps?.find((d) => d.name === 'husky')?.specifier
+  const spec = pkg.manifests.packageJson?.deps?.find((d) =>
+    /^(?:@[^/]+\/)?husky$/.test(d.name),
+  )?.specifier
   const major = spec === undefined ? undefined : Number(/(\d+)/.exec(spec)?.[1])
   return major !== undefined && Number.isFinite(major) && major < 9
     ? ['npx', 'husky', 'install']

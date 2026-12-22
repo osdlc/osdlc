@@ -441,6 +441,26 @@ describe('quotes and comments', () => {
     expect(cleaned('{"on":"a # b"} # note')).toBe('{"on":"a # b"}')
   })
 
+  test('an escaped quote does not end the string', () => {
+    expect(cleaned("desc: 'Don''t run # really' # note")).toBe("desc: 'Don''t run # really'")
+    expect(cleaned("x: ['a''b # c', d] # note")).toBe("x: ['a''b # c', d]")
+    expect(cleaned("'it''s # x': 1 # note")).toBe("'it''s # x': 1")
+    expect(cleaned("desc: '''quoted'' # x' # note")).toBe("desc: '''quoted'' # x'")
+    expect(scanLine("x: ['it''s *a thing']").anchor).toBe(false)
+  })
+
+  test('nested list items and spaced or escaped quoted keys', () => {
+    expect(cleaned('- - "a # b" # note')).toBe('- - "a # b"')
+    expect(cleaned('- - name: "x # y" # note')).toBe('- - name: "x # y"')
+    expect(cleaned('- "k" : "v # w" # note')).toBe('- "k" : "v # w"')
+    expect(cleaned('- "a \\"q\\" b": "v # w" # note')).toBe('- "a \\"q\\" b": "v # w"')
+  })
+
+  test('matchKey keeps an escape in a quoted key as written', () => {
+    expect(matchKey("'it''s # x':", 0)).toEqual({ key: "it''s # x", value: '' })
+    expect(matchKey('"a \\"q\\": b": 1', 0)).toEqual({ key: 'a \\"q\\": b', value: '1' })
+  })
+
   test('an alias in a flow mapping is flagged', () => {
     expect(scanLine('- {task: a, vars: *v}').anchor).toBe(true)
   })

@@ -267,7 +267,13 @@ describe('rootRelative', () => {
 
 test('a `run` entry that names other tasks is shown as the command for it', async () => {
   const dir = await root({ 'mise.toml': '' })
-  const run = [{ task: 'a', args: ['x', '-v'] }, { tasks: ['a', 'c'] }, 'echo b']
+  const run = [
+    { task: 'a', args: ['x', '-v'] },
+    { tasks: ['a', 'c'] },
+    { tasks: [] },
+    null,
+    'echo b',
+  ]
   const stdout = JSON.stringify([{ name: 'b', source: `${dir}/mise.toml`, run }])
   const { options } = opts([{ binary: 'mise', argv: ['tasks', '--json'], stdout }], {
     which: fakeWhich({ mise: '/usr/bin/mise' }),

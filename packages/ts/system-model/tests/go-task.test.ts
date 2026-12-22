@@ -836,6 +836,26 @@ describe('task names with a `:`', () => {
     expect(byName(found, 'docs:serve')?.dependsOn).toEqual(['go-task:Taskfile.yml:build:linux'])
   })
 
+  test('a quote or `#` in a quoted name does not split or cut `deps:`', () => {
+    const { tasks: found } = readTaskfile(
+      [
+        'tasks:',
+        '  a:',
+        "    deps: [don't, lint] # note",
+        '  b:',
+        '    deps: ["x # y", b]',
+        '  c:',
+        '    deps:',
+        '      - "x # y"',
+        "      - 'it''s # z'",
+        '',
+      ].join('\n'),
+    )
+    expect(found.get('a')?.deps).toEqual(["don't", 'lint'])
+    expect(found.get('b')?.deps).toEqual(['x # y', 'b'])
+    expect(found.get('c')?.deps).toEqual(['x # y', "it''s # z"])
+  })
+
   test('a listing without locations keeps a declared one and drops an included one', async () => {
     const dir = await root({ 'Taskfile.yml': TASKFILE })
     const names = ['build', 'build:linux', 'lib:test']

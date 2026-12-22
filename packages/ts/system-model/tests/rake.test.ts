@@ -559,6 +559,12 @@ test('a block that closes on its own line does not swallow the `end` of a namesp
     'def port = 80',
     'def url(path) = "http://#{path}"',
     'class Err < StandardError; end',
+    'def host; "a"; end;',
+    'if a then b end if c',
+    'if s == " # " then y end',
+    "if s =~ /it's/ then y end # the end",
+    'def ==(other) = true',
+    'while x do y end',
   ]
   for (const line of inside) {
     const text = ['namespace :db do', `  ${line}`, '  task :a', 'end', 'task :b', ''].join('\n')
@@ -575,6 +581,11 @@ test('a block that stays open still takes its own `end`', () => {
     ['if done # until the end', '  puts 1', 'end'],
     ['def host(a = 1)', '  a', 'end'],
     ['unless kind == :end', '  puts 1', 'end'],
+    ['module M; class C; end', 'end'],
+    ['module M; class C', 'end', 'end'],
+    ['while x do', '  puts 1', 'end'],
+    ['if x; list.each do |y|', '  puts y', 'end', 'end'],
+    ['def ==(other)', '  true', 'end'],
   ]
   for (const lines of inside) {
     const text = ['namespace :db do', ...lines, '  task :a', 'end', 'task :b', ''].join('\n')

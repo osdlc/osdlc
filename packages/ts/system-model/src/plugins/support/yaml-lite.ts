@@ -53,7 +53,7 @@ const KEY_END = /:(?=\s|$)/
  * on. The key part of the line is still scanned.
  */
 export function plainScalarStart(line: string): number {
-  const item = /^\s*(?:-\s+)?/.exec(line)![0]
+  const item = /^\s*(?:-\s+)*/.exec(line)![0]
   const rest = line.slice(item.length)
   const key = keyLength(rest)
   if (key === 0 && !item.includes('-')) return Infinity
@@ -66,9 +66,15 @@ export function plainScalarStart(line: string): number {
   return head
 }
 
+/**
+ * A leading quoted key, the text between its quotes as written, and its colon.
+ * `''` and `\\"` are escapes inside it.
+ */
+const QUOTED_KEY = /^(?:'([^']*(?:''[^']*)*)'|"([^"\\]*(?:\\.[^"\\]*)*)")\s*:/
+
 /** The length of a leading `key:`, its colon included, or 0 when there is none. */
 function keyLength(text: string): number {
-  const quoted = /^(?:'[^']*'|"[^"]*"):(?=\s|$)/.exec(text)
+  const quoted = QUOTED_KEY.exec(text)
   if (quoted !== null) return quoted[0].length
   if (!/^[^-'"#:\s[{]/.test(text)) return 0
   const end = KEY_END.exec(text)
@@ -108,7 +114,10 @@ export function scanLine(line: string): { cleaned: string; anchor: boolean; merg
 
     if (inSingle) {
       out += ch
-      if (ch === "'") inSingle = false
+      if (ch !== "'") continue
+      // `''` is an escaped quote, not the end.
+      if (line[i + 1] === "'") out += line[++i]
+      else inSingle = false
       continue
     }
     if (inDouble) {
@@ -118,8 +127,7 @@ export function scanLine(line: string): { cleaned: string; anchor: boolean; merg
       else if (ch === '"') inDouble = false
       continue
     }
-    const opens =
-      i < plainFrom ? prev === undefined || /[\s,:[{]/.test(prev) : quotedValue && i === plainFrom
+    const opens = (i < plainFrom || quotedValue) && (prev === undefined || /[\s,:[{]/.test(prev))
     if (ch === "'" && opens) {
       inSingle = true
       out += ch
@@ -217,10 +225,13 @@ export function unquoteValue(raw: string): string | undefined {
 export function matchKey(line: string, indent: number): { key: string; value: string } | null {
   const content = line.slice(indent)
   if (content.startsWith('-')) return null
-  let m = /^'([^']*)'\s*:\s*(.*)$/.exec(content)
-  if (m) return { key: m[1] ?? '', value: m[2] ?? '' }
-  m = /^"([^"]*)"\s*:\s*(.*)$/.exec(content)
-  if (m) return { key: m[1] ?? '', value: m[2] ?? '' }
+  const quoted = QUOTED_KEY.exec(content)
+  if (quoted !== null) {
+    return {
+      key: quoted[1] ?? quoted[2] ?? '',
+      value: content.slice(quoted[0].length).trimStart(),
+    }
+  }
   const end = /^[^:\s]/.test(content) ? KEY_END.exec(content) : null
   if (end === null) return null
   return {

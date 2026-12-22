@@ -71,7 +71,8 @@ const SCANNERS: Scanner[] = [
               aspect: 'rust',
               kind: 'manifest',
               source: 'Cargo.toml',
-              // A virtual workspace root has no `[package]` to quote.
+              // No name: a virtual workspace root has no `[package]` to quote. A file
+              // that did not parse reads the same way, in the Rust peer too.
               found: m.name !== null ? '[package]' : '[workspace]',
             },
           ]

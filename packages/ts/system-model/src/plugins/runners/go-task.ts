@@ -249,14 +249,14 @@ export function readTaskfile(text: string): ReadResult {
  * `- {task: name, vars: {...}}`. Anything else gives none.
  */
 function blockDep(line: string): string | undefined {
-  const m = /^\s*-(.*)$/.exec(line.replace(/\s#.*$/, ''))
+  const m = /^\s*-(.*)$/.exec(line)
   if (m === null) return undefined
   return depItem(m[1]!.trim())
 }
 
 /** The names in a flow `deps: [a, "b", {task: c, vars: {X: 1}}]`. Anything else gives none. */
 function flowDeps(value: string): string[] {
-  const t = value.replace(/\s#.*$/, '').trim()
+  const t = value.trim()
   if (!t.startsWith('[') || !t.endsWith(']')) return []
   return splitTopLevel(t.slice(1, -1))
     .map(depItem)
@@ -280,7 +280,10 @@ function depItem(raw: string): string | undefined {
   return unquote(item)
 }
 
-/** Split on commas outside brackets, braces and quotes. */
+/**
+ * Split on commas outside brackets, braces and quotes. A quote opens only at the
+ * start of an item, so the apostrophe of `[don't, lint]` is an ordinary character.
+ */
 function splitTopLevel(text: string): string[] {
   const parts: string[] = []
   let depth = 0
@@ -290,8 +293,9 @@ function splitTopLevel(text: string): string[] {
     const c = text[i]!
     if (quote !== null) {
       if (c === '\\' && quote === '"') i++
+      else if (c === "'" && quote === "'" && text[i + 1] === "'") i++
       else if (c === quote) quote = null
-    } else if (c === '"' || c === "'") quote = c
+    } else if ((c === '"' || c === "'") && (i === 0 || /[\s,:[{]/.test(text[i - 1]!))) quote = c
     else if (c === '[' || c === '{') depth++
     else if (c === ']' || c === '}') depth--
     else if (c === ',' && depth === 0) {

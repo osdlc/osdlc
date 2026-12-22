@@ -533,13 +533,10 @@ const END_LINE = /^\s*end\b/
 
 /** A line that opens some OTHER Ruby block a later `end` will close. */
 const OTHER_BLOCK_KEYWORD = /^\s*(if|unless|case|begin|while|until|def|class|module|for)\b/
-/**
- * A line whose block closes where it opened: `def host; "a"; end`. Tested on
- * the line without its trailing comment.
- */
-const CLOSES_ITSELF = /[\s;]end\s*$/
-/** A method with no `end`: `def host = "a"`. */
-const ENDLESS_DEF = /^\s*def\s+[\w.]+[?!]?\s*(?:\([^()]*\)\s*)?=\s/
+/** The word `end`, not a symbol, a method call, a hash key or part of a name. */
+const END_WORD = /(?<![\w.:@$])end\b(?![:?!])/g
+/** A method with no `end`: `def host = "a"`, `def ==(other) = true`. */
+const ENDLESS_DEF = /^\s*def\s+(?:[\w.]+[?!]?\s*(?:\([^()]*\)\s*)?|[^\s\w(]+\s*\([^()]*\)\s*)=\s/
 /** A line ending in a bare `do` (with optional block params), e.g. `task :t do |t|`. */
 const ENDS_WITH_DO = /\bdo\s*(?:\|[^|]*\|\s*)?(?:#.*)?$/
 
@@ -556,9 +553,37 @@ const MAX_TASK_PATH = 4096
  */
 type BlockEntry = { kind: 'namespace'; name: string } | { kind: 'other' }
 
-/** Whether a line that opens a block leaves none open. */
-function closesItself(line: string): boolean {
-  return CLOSES_ITSELF.test(line.replace(/\s#(?!\{).*$/, '')) || ENDLESS_DEF.test(line)
+/**
+ * How many blocks a line leaves open. `def host; "a"; end` leaves none, and
+ * `module M; class C; end` one.
+ */
+function blocksLeftOpen(line: string): number {
+  const last = ENDS_WITH_DO.test(line) ? 1 : 0
+  if (!OTHER_BLOCK_KEYWORD.test(line)) return last
+  const code = withoutText(line)
+  const statements = code.split(';')
+  const opened = statements.filter((s) => OTHER_BLOCK_KEYWORD.test(s) && !ENDLESS_DEF.test(s))
+  // The `do` of `while x do` belongs to its keyword.
+  const ownDo = OTHER_BLOCK_KEYWORD.test(statements.at(-1)!) ? 0 : last
+  return Math.max(0, opened.length + ownDo - (code.match(END_WORD)?.length ?? 0))
+}
+
+/** `line` with its quoted strings emptied and its trailing comment removed. */
+function withoutText(line: string): string {
+  let out = ''
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i]!
+    if (c === '#' && (i === 0 || /\s/.test(line[i - 1]!)) && line[i + 1] !== '{') break
+    out += c
+    if (c !== '"' && c !== "'") continue
+    let end = i + 1
+    while (end < line.length && line[end] !== c) end += line[end] === '\\' ? 2 : 1
+    // No closing quote: an ordinary character, and so is the rest of the line.
+    if (end >= line.length) return (out + line.slice(i + 1)).replace(/\s#(?!\{).*$/, '')
+    out += c
+    i = end
+  }
+  return out
 }
 
 /**
@@ -629,9 +654,7 @@ export function scanTasks(text: string): ScannedTask[] {
     // not attach to the next task.
     pendingDesc = undefined
 
-    if (ENDS_WITH_DO.test(raw) || (OTHER_BLOCK_KEYWORD.test(raw) && !closesItself(raw))) {
-      stack.push({ kind: 'other' })
-    }
+    for (let n = blocksLeftOpen(raw); n > 0; n--) stack.push({ kind: 'other' })
   }
 
   return out

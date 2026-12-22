@@ -540,6 +540,16 @@ describe('hook managers', () => {
     ])
   })
 
+  test('an alias to a husky fork arms by its own version', async () => {
+    const dir = await root({
+      '.husky/pre-commit': 'pnpm test\n',
+      'package.json': '{"devDependencies":{"husky":"npm:@example/husky@^8"}}',
+    })
+    expect(project.armHooks(await detect(dir)).map((a) => a.argv)).toEqual([
+      ['npx', 'husky', 'install'],
+    ])
+  })
+
   test('husky with no specifier arms with `npx husky`', async () => {
     const profile = await profileOf(['.husky/pre-commit'])
     expect(project.armHooks(profile)).toEqual([

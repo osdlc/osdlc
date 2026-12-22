@@ -7,8 +7,9 @@
  * `name` in project.json, then in package.json, then the directory's name.
  * `nx.json`'s `targetDefaults` give a target its `dependsOn` when it declares
  * none. As in Nx, the executor's key is looked up first and then the target's
- * name, and the first one found is the only one used. Glob keys and entries
- * with a `filter` are not read.
+ * name, and the first one with an entry that applies is the only one used.
+ * Glob keys are not read, and an entry whose `filter` names projects or a
+ * plugin is taken not to apply.
  *
  * Both files are read as JSONC, as Nx reads them: comments and trailing
  * commas are allowed. When two projects share a name, the first by directory
@@ -93,9 +94,7 @@ export const nxRunner: RunnerRole = {
       for (const t of p.targets) {
         const argv = ['nx', 'run', `${p.name}:${t.name}`]
         const executor = typeof t.def['executor'] === 'string' ? t.def['executor'] : undefined
-        const fallback = targetDefault(defaults, t)
-        const declared =
-          t.def['dependsOn'] ?? (isTable(fallback) ? fallback['dependsOn'] : undefined)
+        const declared = t.def['dependsOn'] ?? defaultDependsOn(defaults, t)
         const continuous = t.def['continuous'] === true
         tasks.push({
           id: taskId('nx', t.source, t.name),
@@ -126,16 +125,41 @@ export const nxRunner: RunnerRole = {
 }
 
 /**
- * The `targetDefaults` entry Nx uses for a target: its executor's, else its
- * name's. A target with a `command` runs through Nx's own `nx:run-commands`.
+ * The `dependsOn` that `targetDefaults` gives a target: from its executor's
+ * key, else its name's. A key holds one entry or a list of them, where a later
+ * one overrides. An entry for another executor gives nothing, but still stops
+ * the search, as in Nx.
  */
-function targetDefault(defaults: Record<string, unknown>, target: Target): unknown {
-  const { executor, command } = target.def
-  const effective = executor ?? (command === undefined ? undefined : 'nx:run-commands')
-  const key = [effective, target.name].find(
-    (k): k is string => typeof k === 'string' && Object.hasOwn(defaults, k),
-  )
-  return key === undefined ? undefined : defaults[key]
+function defaultDependsOn(defaults: Record<string, unknown>, target: Target): unknown {
+  const executor = executorOf(target.def)
+  for (const key of [executor, target.name]) {
+    if (key === undefined || !Object.hasOwn(defaults, key)) continue
+    const value = defaults[key]
+    const entries = (Array.isArray(value) ? value : [value]).filter(isTable).filter((entry) => {
+      const filter = isTable(entry['filter']) ? entry['filter'] : {}
+      return (
+        filter['projects'] === undefined &&
+        filter['plugin'] === undefined &&
+        (filter['executor'] === undefined || filter['executor'] === executor)
+      )
+    })
+    if (entries.length === 0) continue
+    return entries
+      .filter((entry) => {
+        const other = executorOf(entry)
+        return executor === undefined || other === undefined || other === executor
+      })
+      .map((entry) => entry['dependsOn'])
+      .filter((dependsOn) => dependsOn !== undefined)
+      .at(-1)
+  }
+  return undefined
+}
+
+/** The executor a target runs through: a `command` alone uses Nx's `nx:run-commands`. */
+function executorOf(def: Record<string, unknown>): string | undefined {
+  if (typeof def['executor'] === 'string') return def['executor']
+  return def['command'] === undefined ? undefined : 'nx:run-commands'
 }
 
 /** Every project with declared targets, sorted by directory. */
@@ -199,8 +223,8 @@ async function readTable(
  * `dependsOn` entries as `project:target` names, or as written when they name
  * no one task: `build` is the same project's, `^build` is every dependency's,
  * and `{ target, projects }` names projects outright. A string with a `:` is
- * `project:target`, or a target of the same project with a `:` in its name.
- * `known` holds every declared `project:target`.
+ * a target of the same project with that name, if there is one, and else
+ * `project:target`. `known` holds every declared `project:target`.
  */
 function depNames(
   dependsOn: unknown,
@@ -212,7 +236,7 @@ function depNames(
   for (const dep of dependsOn) {
     if (typeof dep === 'string') {
       const own = `${project}:${dep}`
-      const elsewhere = dep.includes(':') && (known.has(dep) || !known.has(own))
+      const elsewhere = dep.includes(':') && !known.has(own)
       out.push(dep.startsWith('^') || elsewhere ? dep : own)
       continue
     }
