@@ -1,0 +1,142 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+First public release. A Nuxt layer for the frame of a desktop-style app: panes and panel regions, a
+command palette, keybindings, and registries for modules, settings, context menus and deep links.
+
+### Added
+
+- `subjectDirectory()` and `registerScopeItemRoot`: the host directory for the file, scope item or
+  fallback item the window points at, from a host-registered root provider.
+- Admin web access: the `admin` grant and `terminal` permission, an "Admin access from other
+  devices" switch in `WebAccessSettings` (off by default), and `admin` on the web-access config,
+  status and `rotateToken`.
+- `contributes.panels` with panel regions at the bottom, left and right of the layout: tabs, a
+  `mod+j` toggle and `mod+shift+j` maximize for the bottom, a persisted size, and a `hidePanels`
+  chrome-override claim that hides all three regions.
+- Panel location: `view.moveToLeft`, `view.moveToRight` and `view.moveToBottom` move a panel between
+  regions. The move survives detach and dock, and each location keeps its own persisted size.
+
+### Changed
+
+- `useCommandPaletteContribution.ts` is now a window adapter over the design-system layer's
+  `utils/paletteContribution`: claims are keyed by shell window id, and every name and type it
+  exported still resolves. It also re-exports `PaletteSource`, `createPaletteSourceRunner` and
+  `sourceItemKey`.
+- The Markdown renderer comes from npm: `@osdlc/markdown-render` `^0.8.4` and
+  `@osdlc/markdown-render-vue` `^0.8.1`.
+- `trackOverlayContext(isOpen, take)` in `useShortcuts.ts` is now `trackSurfaceOpen(take)` in
+  `useCapture.ts`. It follows the command surface, takes any value, and its `current()` is reactive.
+- `ShellConfigNoteForm`'s json fields keep their drafts; emptied text unsets the key.
+
+### Fixed
+
+- A tab command picked from the command palette acts on the tab source that was the target before
+  the palette opened, such as the terminal's tabs, instead of the most recent `main` source.
+- A panel tab's context menu offers "Move to New Window" and the move-to-region rows only in the
+  workbench window, as the palette commands already did.
+
+## History before the first public release
+
+These versions were never published. They are rebuilt from the git history. Entries are limited to
+changes to the frame's own surface.
+
+### [0.11.0] - 2026-10-10 (unpublished)
+
+#### Added
+
+- Node-tree markers with a static source, and a help surface built on the node tree.
+
+### [0.10.0] - 2026-10-03 (unpublished)
+
+#### Added
+
+- A sidebar frame, window fidelity, folder scope and a workbench switch.
+- "Open in" available everywhere.
+
+### [0.9.0] - 2026-09-19 (unpublished)
+
+#### Changed
+
+- Breaking: the platform client package the frame reads job status from was renamed.
+
+### [0.8.0] - 2026-09-15 (unpublished)
+
+#### Added
+
+- Focused view without the rail, a stacked left panel, and a split primary stage.
+- Settings gear and layout-control placement; focus ring and panel radius.
+- "Open in" for files, and tabs that carry entity icons and views.
+- Shell capture and a capture provider.
+
+### [0.7.0] - 2026-09-07 (unpublished)
+
+#### Added
+
+- View state in the URL.
+- In-place help.
+- Toast house style.
+
+#### Changed
+
+- The frame typechecks against the design-system contract it requires.
+
+### [0.6.0] - 2026-08-30 (unpublished)
+
+#### Added
+
+- Rail appearance axis: flat, washed, chassis.
+- A host declares a hue and the chrome takes the tint.
+
+#### Changed
+
+- The identity hue moves from HSL to OKLCH.
+
+### [0.5.0] - 2026-08-27 (unpublished)
+
+#### Added
+
+- The arity vocabulary and the manifest fields nothing read.
+- A module says whether scope is a dimension for it.
+- A view narrows in its URL and the frame tiles the rest.
+
+#### Changed
+
+- Breaking: the legacy scope `mode` axis is dropped; `accepts` is the claim.
+- One icon language: lucide only.
+
+### [0.4.0] - 2026-08-23 (unpublished)
+
+#### Added
+
+- Modules contribute their own manual, read at `/help`.
+- One shell-window capability for Tauri apps.
+- Jobs that can be stopped.
+
+### [0.3.0] - 2026-08-22 (unpublished)
+
+#### Added
+
+- Scope across several vaults, and one channel so every window agrees on appearance and settings.
+
+### [0.2.0] - 2026-08-01 (unpublished)
+
+#### Added
+
+- Directory picker.
+
+#### Changed
+
+- Job status consolidated behind one seam.
+
+### [0.1.0] - 2026-07-19 (unpublished)
+
+#### Added
+
+- Initial app frame: scaffold, contracts and neutralised tokens.

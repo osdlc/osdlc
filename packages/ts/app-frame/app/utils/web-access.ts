@@ -1,0 +1,110 @@
+import type { Grant } from './access'
+
+/**
+ * The transport-agnostic contract behind the "Web access" settings section
+ * (`WebAccessSettings.vue`). An app supplies an adapter over its own transport
+ * (Tauri IPC, HTTP, ...); the section never learns which. The shapes match the
+ * `web-access` crate's serialized config, so an adapter can pass them through.
+ */
+
+/**
+ * Where the web server listens: loopback only, every interface, or the IPs in
+ * `interfaces`. The crate's serde form of its `Listen` enum.
+ */
+export type WebAccessListen = 'loopback' | 'allInterfaces' | { interfaces: string[] }
+
+export interface WebAccessShareUrls {
+  read: string[]
+  full: string[]
+  /** Empty while admin access is off. */
+  admin: string[]
+}
+
+export interface WebAccessStatus {
+  /** The user's switch: whether web access is turned on. */
+  enabled: boolean
+  listen: WebAccessListen
+  port: number
+  /** The admin-access switch: whether the admin link exists (once running). */
+  admin: boolean
+  /** Whether the server is actually accepting connections right now. */
+  running: boolean
+  /**
+   * Full URLs (token included) a peer can open, by what the link grants;
+   * all empty while not running.
+   */
+  shareUrls: WebAccessShareUrls
+  /** Why the server is not running, when it failed to start. */
+  error?: string
+}
+
+export interface WebAccessInterface {
+  name: string
+  ip: string
+  isLoopback: boolean
+}
+
+/** What `set` accepts: the settings the user controls. */
+export interface WebAccessConfig {
+  enabled: boolean
+  listen: WebAccessListen
+  port: number
+  /** Whether other devices may hold the admin grant (run commands on the host). */
+  admin: boolean
+}
+
+export interface WebAccessClient {
+  status(): Promise<WebAccessStatus>
+  interfaces(): Promise<WebAccessInterface[]>
+  /** Apply a config and return the resulting status. */
+  set(cfg: WebAccessConfig): Promise<WebAccessStatus>
+  /** Invalidate the `grant` link's token and return the status with new URLs. */
+  rotateToken(grant: Grant): Promise<WebAccessStatus>
+}
+
+/** Tauri's `invoke`, or any function with its shape. */
+export type WebAccessInvoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>
+
+/** The slice of `fetch` the HTTP client uses. */
+export type WebAccessFetch = (path: string) => Promise<Pick<Response, 'ok' | 'status' | 'json'>>
+
+export interface CreateWebAccessClientOptions {
+  /** Present on the desktop: the client drives the `web_access_*` IPC commands. */
+  invoke?: WebAccessInvoke
+  /** Used when `invoke` is absent: reads the tokenless `/api/web-access/*` routes. */
+  fetch: WebAccessFetch
+}
+
+/**
+ * The shared {@link WebAccessClient}: full over Tauri IPC when `invoke` is
+ * given, otherwise read-only over HTTP (changing anything is refused there, and
+ * the status carries no share links). Both speak the `web-access` crate's wire
+ * shapes, so values pass through unchanged.
+ */
+export function createWebAccessClient(options: CreateWebAccessClientOptions): WebAccessClient {
+  const { invoke, fetch: fetchJson } = options
+  if (invoke) {
+    return {
+      status: () => invoke<WebAccessStatus>('web_access_status'),
+      interfaces: () => invoke<WebAccessInterface[]>('web_access_interfaces'),
+      set: (cfg) =>
+        invoke<WebAccessStatus>('web_access_set', {
+          config: { enabled: cfg.enabled, listen: cfg.listen, port: cfg.port, admin: cfg.admin },
+        }),
+      rotateToken: (grant) => invoke<WebAccessStatus>('web_access_rotate_token', { grant }),
+    }
+  }
+  const get = async <T>(path: string): Promise<T> => {
+    const res = await fetchJson(`/api/web-access/${path}`)
+    if (!res.ok) throw new Error(`web access ${path}: HTTP ${res.status}`)
+    return (await res.json()) as T
+  }
+  const desktopOnly = () =>
+    Promise.reject(new Error('Web access can only be changed from the desktop app'))
+  return {
+    status: () => get<WebAccessStatus>('status'),
+    interfaces: () => get<WebAccessInterface[]>('interfaces'),
+    set: desktopOnly,
+    rotateToken: desktopOnly,
+  }
+}

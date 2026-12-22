@@ -1,0 +1,13 @@
+{
+  "identifier": "shell-windows",
+  "description": "CANONICAL — edit here, never in an app. Synced into every Tauri app's src-tauri/capabilities by scripts/sync-tauri-capabilities.ts and gated against drift. Grants a shell the right to open its own detached surface and focused windows, and to move a window from the titlebar ShellTitlebar paints. The window globs must match the labels shellWindowId() derives in @osdlc/app-frame, which is why this file lives with that function rather than with any one app: a window whose label matches no capability comes up with ZERO permissions, and that fails at runtime rather than at build time. close and start-dragging are listed explicitly because core:window:default includes neither. Without close a detached view cannot close its own window when it docks back (useDetachedViews), so the view shows in both windows. Without start-dragging every data-tauri-drag-region mousedown is refused, and a window with titleBarStyle Overlay — whose OS titlebar is gone — cannot be moved at all. It is inert on the focus-* and surface-* globs, which open OS-decorated and paint no drag region.",
+  "windows": ["main", "focus-*", "surface-*"],
+  "permissions": [
+    "core:default",
+    "core:webview:allow-create-webview-window",
+    "core:window:allow-close",
+    "core:window:allow-set-focus",
+    "core:window:allow-set-title",
+    "core:window:allow-start-dragging"
+  ]
+}

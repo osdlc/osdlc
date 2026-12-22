@@ -1,0 +1,122 @@
+{
+  "name": "@osdlc/app-frame",
+  "version": "0.12.0",
+  "description": "A Nuxt layer for an app's window chrome: sidebar, top bar, command palette and panes, plus registries for modules, commands, settings, context menus and deep links, keybindings with context keys, and detachable panel windows. Built on @osdlc/ui and @osdlc/panes-vue.",
+  "license": "MIT OR Apache-2.0",
+  "author": "sksizer",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/osdlc/osdlc.git",
+    "directory": "packages/ts/app-frame"
+  },
+  "homepage": "https://github.com/osdlc/osdlc/tree/main/packages/ts/app-frame#readme",
+  "bugs": "https://github.com/osdlc/osdlc/issues",
+  "keywords": [
+    "nuxt",
+    "nuxt-layer",
+    "vue",
+    "vue3",
+    "app-shell",
+    "command-palette",
+    "keybindings",
+    "panes",
+    "plugin-registry",
+    "tauri"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "./nuxt.config.ts",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "files": [
+    "nuxt.config.ts",
+    "app/",
+    "app-config.d.ts",
+    "docs/",
+    "capabilities/",
+    "src/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "SECURITY.md",
+    "CONTRIBUTING.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "coverage": "vitest run --coverage",
+    "smoke": "package-checks layer-smoke",
+    "typecheck": "nuxt prepare && vue-tsc --noEmit -p tsconfig.nuxt.json",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "oxlint ."
+  },
+  "dependencies": {
+    "@iconify-json/lucide": "^1.2.0",
+    "@osdlc/markdown-render": "workspace:^",
+    "@osdlc/markdown-render-vue": "workspace:^",
+    "@osdlc/markdown-ui": "workspace:^",
+    "@osdlc/node-tree-vue": "workspace:^",
+    "@osdlc/panes-vue": "workspace:^",
+    "@osdlc/ui": "workspace:^",
+    "qrcode": "^1.5.4"
+  },
+  "peerDependencies": {
+    "@nuxt/ui": "^4.13.3",
+    "@tauri-apps/api": "^2.8.0",
+    "@tauri-apps/plugin-deep-link": "^2.4.9",
+    "@tauri-apps/plugin-dialog": "^2.4.0",
+    "@tauri-apps/plugin-notification": "^2.3.3",
+    "@tauri-apps/plugin-opener": "^2.5.4",
+    "nuxt": "^4.7.1",
+    "tailwindcss": "^4.1.0",
+    "vue": "^3.5.2"
+  },
+  "peerDependenciesMeta": {
+    "@tauri-apps/api": {
+      "optional": true
+    },
+    "@tauri-apps/plugin-deep-link": {
+      "optional": true
+    },
+    "@tauri-apps/plugin-dialog": {
+      "optional": true
+    },
+    "@tauri-apps/plugin-notification": {
+      "optional": true
+    },
+    "@tauri-apps/plugin-opener": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@nuxt/ui": "catalog:",
+    "@osdlc/prettier-config": "workspace:^",
+    "@osdlc/tsconfig": "workspace:^",
+    "@tauri-apps/api": "^2.8.0",
+    "@tauri-apps/plugin-deep-link": "^2.4.9",
+    "@tauri-apps/plugin-dialog": "^2.4.0",
+    "@tauri-apps/plugin-notification": "^2.3.3",
+    "@tauri-apps/plugin-opener": "^2.5.4",
+    "@types/node": "catalog:",
+    "@types/qrcode": "^1.5.6",
+    "@vitejs/plugin-vue": "^6.0.10",
+    "@vitest/coverage-v8": "catalog:",
+    "jsdom": "^26.1.0",
+    "nuxt": "catalog:",
+    "oxlint": "catalog:",
+    "prettier": "catalog:",
+    "tailwindcss": "^4.1.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "vue": "^3.5.25",
+    "vue-tsc": "^3.3.14",
+    "zod": "catalog:"
+  }
+}

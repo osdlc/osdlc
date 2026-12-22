@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest'
+
+import { createWebAccessClient } from '../app/utils/web-access'
+
+const never = () => Promise.reject(new Error('unused'))
+
+describe('createWebAccessClient over IPC', () => {
+  it('sends the config and the rotated grant on the wire shape', async () => {
+    const calls: Array<[string, unknown]> = []
+    const client = createWebAccessClient({
+      invoke: (async (command: string, args?: unknown) => {
+        calls.push([command, args])
+        return {}
+      }) as never,
+      fetch: never,
+    })
+    await client.status()
+    await client.interfaces()
+    await client.set({ enabled: true, listen: 'allInterfaces', port: 20026, admin: true })
+    await client.rotateToken('read')
+    await client.rotateToken('admin')
+    expect(calls).toEqual([
+      ['web_access_status', undefined],
+      ['web_access_interfaces', undefined],
+      [
+        'web_access_set',
+        { config: { enabled: true, listen: 'allInterfaces', port: 20026, admin: true } },
+      ],
+      ['web_access_rotate_token', { grant: 'read' }],
+      ['web_access_rotate_token', { grant: 'admin' }],
+    ])
+  })
+})
+
+describe('createWebAccessClient over HTTP', () => {
+  it('reads the tokenless routes and refuses to change anything', async () => {
+    const paths: string[] = []
+    const client = createWebAccessClient({
+      fetch: async (path) => {
+        paths.push(path)
+        return { ok: true, status: 200, json: async () => ({ port: 20026 }) }
+      },
+    })
+    expect(await client.status()).toEqual({ port: 20026 })
+    await client.interfaces()
+    expect(paths).toEqual(['/api/web-access/status', '/api/web-access/interfaces'])
+    await expect(
+      client.set({ enabled: true, listen: 'loopback', port: 1, admin: false }),
+    ).rejects.toThrow()
+    await expect(client.rotateToken('full')).rejects.toThrow()
+  })
+
+  it('names the route and status when a read fails', async () => {
+    const client = createWebAccessClient({
+      fetch: async () => ({ ok: false, status: 401, json: async () => ({}) }),
+    })
+    await expect(client.status()).rejects.toThrow('web access status: HTTP 401')
+  })
+})
