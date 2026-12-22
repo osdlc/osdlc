@@ -346,6 +346,10 @@ Developed here, in this repository:
   tree that opens one level at a time over a paged node source, with branch
   caching, a multi-root scope that survives a failing item, reveal and a
   keyboard-navigable pane; themed through `--ds-*` variables)
+- `packages/ts/ui` (`@osdlc/ui`, not on npm yet: a Nuxt layer of Vue components
+  built on Nuxt UI that take colour, spacing and type from `--ds-*` design
+  tokens, with a neutral default theme, opt-in presets and a data grid and a
+  schema form; it ships as source, in the Nuxt layer shape)
 - `packages/ts/terminal-vue` (`@osdlc/terminal-vue`, not on npm yet: a Vue 3
   front end for a PTY terminal session host, with the binary frame codec,
   Tauri and WebSocket transports, an ack-paced client and an xterm 6 view,
