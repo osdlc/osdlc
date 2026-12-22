@@ -132,7 +132,9 @@ describe('DsCommandPalette slots and hints', () => {
     const mounted = mountComponent(DsCommandPalette, { modelValue: true, groups: GROUPS })
     expect(mounted.host.querySelector('.ds-command-palette__lead')).toBeNull()
     expect(mounted.host.querySelector('.ds-command-palette__foot')).toBeNull()
-    expect(mounted.host.querySelector('.ds-command-palette__field')!.className).not.toContain('flex')
+    expect(mounted.host.querySelector('.ds-command-palette__field')!.className).not.toContain(
+      'flex',
+    )
     mounted.unmount()
   })
 
@@ -385,7 +387,11 @@ describe('DsCommandPalette filter="none"', () => {
 
 describe('DsCommandPalette loading and error', () => {
   test('loading marks the list busy and says so when there are no rows', () => {
-    const mounted = mountComponent(DsCommandPalette, { modelValue: true, groups: [], loading: true })
+    const mounted = mountComponent(DsCommandPalette, {
+      modelValue: true,
+      groups: [],
+      loading: true,
+    })
     expect(mounted.host.querySelector('[role=listbox]')!.getAttribute('aria-busy')).toBe('true')
     expect(text(mounted.host.querySelector('.ds-command-palette__empty'))).toBe('Searching…')
     expect(text(mounted.host.querySelector('[role=status]'))).toBe('')

@@ -20,13 +20,13 @@ export function addOldComponentNames(
   componentsDir = join(import.meta.dirname, '..', 'app', 'components'),
 ): void {
   const taken = new Set(components.map((c) => c.pascalName))
-  for (const component of [...components]) {
+  for (const component of components.slice()) {
     if (!component.filePath.startsWith(componentsDir) || !/^Ds[A-Z]/.test(component.pascalName)) {
       continue
     }
     const pascalName = `D${component.pascalName.slice(2)}`
     if (taken.has(pascalName)) continue
-    const kebabName = pascalName.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
+    const kebabName = component.kebabName.replace(/^ds-/, 'd-')
     components.push({ ...component, pascalName, kebabName })
   }
 }

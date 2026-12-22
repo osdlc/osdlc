@@ -297,7 +297,12 @@ function openValue() {
     </div>
 
     <p v-if="row.hint" :id="`${id}-hint`" class="ds-pe-sub ds-pe-sub--hint">{{ row.hint }}</p>
-    <div v-if="notes.length" :id="`${id}-notes`" class="ds-pe-sub ds-pe-sub--notes" data-property-notes>
+    <div
+      v-if="notes.length"
+      :id="`${id}-notes`"
+      class="ds-pe-sub ds-pe-sub--notes"
+      data-property-notes
+    >
       <p v-for="n in notes" :key="n" class="ds-pe-note">
         <UIcon name="i-lucide-info" class="ds-pe-note__icon" aria-hidden="true" />
         {{ n }}

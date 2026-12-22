@@ -13,7 +13,10 @@ import {
   type DsGridRow,
   type DsGridSort,
 } from '../../app/utils/dataGrid'
-import DsDataGrid, { type DsGridEdit, type DsGridHeaderEdit } from '../../app/components/DsDataGrid.vue'
+import DsDataGrid, {
+  type DsGridEdit,
+  type DsGridHeaderEdit,
+} from '../../app/components/DsDataGrid.vue'
 
 const COLUMNS: DsGridColumn[] = [
   { id: 'name', label: 'Name', type: 'text' },

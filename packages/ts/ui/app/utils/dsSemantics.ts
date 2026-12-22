@@ -142,7 +142,8 @@ const SURFACE_CLASSES: Record<SurfaceTier, string> = {
     'rounded-(--ds-radius-lg) border border-(--ds-accent)/25 ' +
     'bg-(--ds-bg-surface) bg-linear-to-br from-(--ds-accent)/10 ' +
     'via-transparent to-transparent',
-  overlay: 'rounded-(--ds-radius-md) border border-(--ds-border) ' + 'bg-(--ds-bg-elevated) shadow-lg',
+  overlay:
+    'rounded-(--ds-radius-md) border border-(--ds-border) ' + 'bg-(--ds-bg-elevated) shadow-lg',
 }
 
 export function surfaceClasses(tier: SurfaceTier): string {

@@ -151,6 +151,7 @@ function fastest(fns: (() => unknown)[]): number[] {
 }
 
 function check(name: keyof typeof BUDGET_MS, ms: number) {
+  // oxlint-disable-next-line no-console -- PERF_LOG asks for the figures
   if (LOG) console.info(`[perf] ${name}: ${ms.toFixed(1)} ms`)
   if (ASSERT)
     expect(ms, `${name}: median ${ms.toFixed(1)} ms`).toBeLessThanOrEqual(BUDGET_MS[name] * SLACK)
@@ -193,6 +194,7 @@ describe('data grid logic budgets', { timeout: 180_000 }, () => {
     test(`${kind} cycle grows no worse than linearly from 10k to 50k rows`, () => {
       const [small, large] = fastest([CYCLES[kind]('10k'), CYCLES[kind]('50k')])
       const growth = large! / small!
+      // oxlint-disable-next-line no-console -- PERF_LOG asks for the figures
       if (LOG) console.info(`[perf] ${kind}: 50k / 10k = ${growth.toFixed(2)}`)
       expect(growth, `${kind}: 50k / 10k`).toBeLessThanOrEqual(MAX_GROWTH_50K_OVER_10K * SLACK)
     })

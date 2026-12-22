@@ -16,6 +16,7 @@
  * A test runs the check. The files are deprecated: the next release deletes
  * them, this script, and the hook.
  */
+/* oxlint-disable no-console -- a command-line tool reports on stdout and stderr */
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -150,7 +151,9 @@ export function upToDate() {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (process.argv.includes('--check')) {
     if (!upToDate()) {
-      console.error('generate-compat: the compat files are out of date; run scripts/generate-compat.mjs')
+      console.error(
+        'generate-compat: the compat files are out of date; run scripts/generate-compat.mjs',
+      )
       process.exit(1)
     }
   } else {

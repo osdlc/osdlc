@@ -730,7 +730,11 @@
        stronger than hover, never merely different — measured across every
        built-in theme in packages/ts/ui/scripts/token-contrast-check.ts. */
     --ds-bg-press: color-mix(in srgb, var(--ds-text-primary) 8%, var(--ds-bg-hover));
-    --ds-bg-control-press: color-mix(in srgb, var(--ds-text-primary) 8%, var(--ds-bg-control-hover));
+    --ds-bg-control-press: color-mix(
+      in srgb,
+      var(--ds-text-primary) 8%,
+      var(--ds-bg-control-hover)
+    );
 
     /* ── Inverted surface. A ground/ink pair for a surface that inverts
        AGAINST the page rather than sitting on it — badges, toasts, tooltips.
@@ -847,7 +851,11 @@
       var(--ds-status-error) var(--ds-wash-firm),
       transparent
     );
-    --ds-status-info-wash: color-mix(in srgb, var(--ds-status-info) var(--ds-wash-firm), transparent);
+    --ds-status-info-wash: color-mix(
+      in srgb,
+      var(--ds-status-info) var(--ds-wash-firm),
+      transparent
+    );
     --ds-status-success-edge: color-mix(
       in srgb,
       var(--ds-status-success) var(--ds-wash-edge),
@@ -863,7 +871,11 @@
       var(--ds-status-error) var(--ds-wash-edge),
       transparent
     );
-    --ds-status-info-edge: color-mix(in srgb, var(--ds-status-info) var(--ds-wash-edge), transparent);
+    --ds-status-info-edge: color-mix(
+      in srgb,
+      var(--ds-status-info) var(--ds-wash-edge),
+      transparent
+    );
 
     /* ── Diff tints. A text diff's added and removed lines, and the changed
        words inside them, over whatever surface the diff sits on. */

@@ -54,6 +54,7 @@
 // so a bare `playwright` import resolves to whatever hoisted copy is nearby —
 // in CI a different version from the one `install-browsers` downloads for, and
 // its launch dies with "Executable doesn't exist".
+/* oxlint-disable no-console -- a command-line tool reports on stdout and stderr */
 import { chromium } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

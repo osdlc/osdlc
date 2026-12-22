@@ -545,7 +545,9 @@ export function appearanceDefaults(): Readonly<DsAppearanceState> {
 let chosen: Partial<DsAppearanceState> = {}
 
 /** The axes of an untrusted partial whose values survive normalization unchanged. */
-function validAxes(input: Partial<DsAppearanceState> | null | undefined): Partial<DsAppearanceState> {
+function validAxes(
+  input: Partial<DsAppearanceState> | null | undefined,
+): Partial<DsAppearanceState> {
   if (!input) return {}
   const normalized = normalizeAppearance(input)
   const valid: Record<string, unknown> = {}

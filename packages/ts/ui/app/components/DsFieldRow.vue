@@ -96,7 +96,9 @@ const descriptionId = useId()
     :aria-describedby="description ? descriptionId : undefined"
   >
     <div class="flex items-center gap-1">
-      <span :id="labelId" class="text-[13px] font-medium text-(--ds-text-primary)">{{ label }}</span>
+      <span :id="labelId" class="text-[13px] font-medium text-(--ds-text-primary)">
+        {{ label }}
+      </span>
       <span v-if="required" aria-hidden="true" class="text-(--ds-status-error-ink)">*</span>
       <UPopover
         v-if="help || storedAs || note || docHref"

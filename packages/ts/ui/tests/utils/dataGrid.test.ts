@@ -275,7 +275,11 @@ describe('dsGridSortRows, more cases', () => {
 
   test('ungrouped rows in a grouped list form their own group', () => {
     const rows = [row('a', 1), row('b', 2, 'x'), row('c', 0)]
-    expect(keys(dsGridSortRows(rows, columns, { column: 'n', dir: 'asc' }))).toEqual(['c', 'a', 'b'])
+    expect(keys(dsGridSortRows(rows, columns, { column: 'n', dir: 'asc' }))).toEqual([
+      'c',
+      'a',
+      'b',
+    ])
   })
 
   test('null cells sort last inside a group too', () => {

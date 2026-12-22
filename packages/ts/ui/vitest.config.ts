@@ -20,7 +20,12 @@ const PERF_SUITES = ['tests/dataGridPerf.test.ts']
 export default defineConfig({
   plugins: [vue()],
   resolve: {
-    alias: { '#imports': fileURLToPath(new URL('./tests/setup/nuxtImports.ts', import.meta.url)) },
+    // `@osdlc/ui` names this package's own folder, so the examples import the layer by the name a
+    // consumer uses. A layer has no `exports` map: the rest of the specifier is a path.
+    alias: {
+      '#imports': fileURLToPath(new URL('./tests/setup/nuxtImports.ts', import.meta.url)),
+      '@osdlc/ui': fileURLToPath(new URL('.', import.meta.url)),
+    },
   },
   test: {
     environment: 'happy-dom',

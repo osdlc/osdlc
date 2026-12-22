@@ -99,12 +99,15 @@ describe('DsDataGridCell', () => {
     ['checkbox', 'maybe'],
     ['date', 'soon'],
     ['link', 'plain text'],
-  ] as [DsGridColumnType, DsGridValue][])('text in a %s column shows as mistyped', (type, value) => {
-    const el = render(type, value)
-    expect(el.classList.contains('dgc--mistyped')).toBe(true)
-    expect(el.getAttribute('title')).toBe(`Not a ${type}: ${value}`)
-    expect(text(el)).toBe(String(value))
-  })
+  ] as [DsGridColumnType, DsGridValue][])(
+    'text in a %s column shows as mistyped',
+    (type, value) => {
+      const el = render(type, value)
+      expect(el.classList.contains('dgc--mistyped')).toBe(true)
+      expect(el.getAttribute('title')).toBe(`Not a ${type}: ${value}`)
+      expect(text(el)).toBe(String(value))
+    },
+  )
 
   test('a valid date string is not mistyped; a 0 or false is not empty', () => {
     expect(render('date', '2026-01-02T10:00Z').classList.contains('dgc--mistyped')).toBe(false)
