@@ -119,9 +119,9 @@ the standard.
   `agent-call`, `agent-install`, `agent-observe`, `agent-router`,
   `agent-seat`, `config-layers`, `corpus-schema`, `detect-harness`,
   `etag-write`, `file-lock`, `frontmatter-lossless`, `gfm-table`,
-  `harness-knowledge`, `intersect`, `markdown-contract`, `markdown-link`,
-  `markdown-tags`, `path-guard`, `ref-lease`, `typed-git` and `yaml-splice`
-  are there.
+  `harness-knowledge`, `intersect`, `markdown-contract`, `markdown-corpus`,
+  `markdown-link`, `markdown-tags`, `path-guard`, `ref-lease`, `typed-git` and
+  `yaml-splice` are there.
 - **Each language's idiom.** An implementation does not copy the other's names or
   signatures when that breaks its own language's habits. Rust uses
   snake_case, `Result`, traits and the standard library's words. TypeScript
@@ -307,6 +307,11 @@ Developed here, in this repository:
   relative markdown link parsing with spans, and the code lexer that keeps
   links in code out; the TypeScript implementation of the parsing half of the
   `markdown-link` crate)
+- `packages/ts/markdown-corpus` (`@osdlc/markdown-corpus`, not on npm yet: a
+  one-time scan of a folder of markdown notes into each note's frontmatter,
+  tags, links, embeds and backlinks, or the same index built from note data;
+  the TypeScript side of the `markdown-corpus` crate, with known differences in
+  the walk, link resolution and symbolic links; every export is experimental)
 - `packages/ts/markdown-render` (`@osdlc/markdown-render` on npm, markdown to
   HTML on unified and remark for CommonMark, GFM and the Obsidian extensions,
   with injected link resolution and sanitized output; framework-free)
@@ -339,6 +344,10 @@ Developed here, in this repository:
 - `packages/ts/spec-query` (`@osdlc/spec-query` on npm, minimal diffs against a
   defaults object and a readable query string over them, so view state can
   live in a URL)
+- `packages/ts/pack-schema` (`@osdlc/pack-schema`, not on npm yet: reads packs,
+  versioned bundles of YAML files that declare kinds, records, enums and
+  relations, and emits TypeScript types, JSON Schema, zod schemas and
+  corpus-schema profiles; a library and a `pack-schema` command)
 - `packages/ts/panes-vue` (`@osdlc/panes-vue` on npm, a Vue 3 pane-layout primitive:
   resizable, collapsible and hideable regions in a row or column, themed
   through `--pane-*` variables)
@@ -346,6 +355,13 @@ Developed here, in this repository:
   tree that opens one level at a time over a paged node source, with branch
   caching, a multi-root scope that survives a failing item, reveal and a
   keyboard-navigable pane; themed through `--ds-*` variables)
+- `packages/ts/frontmatter-edit` (`@osdlc/frontmatter-edit`, not on npm yet: set or
+  remove top-level keys in a Markdown note's YAML frontmatter and rewrite only
+  those keys' lines, so a one-field change is a one-line diff)
+- `packages/ts/ui` (`@osdlc/ui`, not on npm yet: a Nuxt layer of Vue components
+  built on Nuxt UI that take colour, spacing and type from `--ds-*` design
+  tokens, with a neutral default theme, opt-in presets and a data grid and a
+  schema form; it ships as source, in the Nuxt layer shape)
 - `packages/ts/terminal-vue` (`@osdlc/terminal-vue`, not on npm yet: a Vue 3
   front end for a PTY terminal session host, with the binary frame codec,
   Tauri and WebSocket transports, an ack-paced client and an xterm 6 view,

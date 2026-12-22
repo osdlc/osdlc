@@ -12,5 +12,8 @@
   ],
   "rustTwinNames": {
     "gfm-pipe-table": "gfm-table"
-  }
+  },
+  "nuxtLayers": [
+    "ui"
+  ]
 }

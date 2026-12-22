@@ -4,6 +4,7 @@ export {
   TERMINAL_FOCUS_KEY,
   TERMINAL_MODULE_ID,
   TERMINAL_PANEL_ID,
+  TERMINAL_SETTINGS_TOPIC,
   createTerminalModule,
   type HostCommand,
   type OpenInTerminalTarget,
@@ -20,5 +21,5 @@ export {
   LAYOUT_STORAGE_PREFIX,
   type TerminalController,
 } from './controller.ts'
-export { useTerminalRuntime } from './runtime.ts'
+export { setTerminalRuntime, useTerminalRuntime } from './runtime.ts'
 export { framePolicy, layoutFromParams, tabInstanceKey, type FrameClosePolicy } from './detach.ts'
