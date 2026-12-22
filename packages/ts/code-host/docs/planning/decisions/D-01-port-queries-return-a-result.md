@@ -34,7 +34,8 @@ created: 2026-10-21
   `rate-limited`, anything else outside 2xx `http`.
 - Mutations (`postComment`, `updateComment`, `updateBranch`, `setDraft`,
   `mergePr`, `createPr`) still throw. What they throw is a `FailureError`
-  carrying the same `CodeHostFailure` (Forgejo) or `CommandFailed` (GitHub).
+  carrying the same `CodeHostFailure` (Forgejo, and GitHub's two comment
+  calls) or typed-gh's `GhFailure` (GitHub's other calls).
   Both are `FailureError`s, so a CLI renders them as it renders a returned
   failure.
 - `selectCodeHost` returns `Result<CodeHost, CodeHostFailure>`. Building an
