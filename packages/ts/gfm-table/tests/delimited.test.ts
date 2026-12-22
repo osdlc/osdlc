@@ -76,7 +76,7 @@ describe('parseDelimited', () => {
     expect(issues.map((i) => i.line)).toEqual([1])
   })
 
-  test('a quoted field may span 50 line breaks but not 51', () => {
+  test('a quoted field may hold 50 line feeds but not 51', () => {
     const fifty = parseDelimited('"' + 'x\n'.repeat(50) + '",1\n', ',')
     expect(fifty.records[0]!.fields).toEqual(['x\n'.repeat(50), '1'])
     expect(fifty.issues).toEqual([])

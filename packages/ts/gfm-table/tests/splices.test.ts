@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   deleteCellSplice,
+  EMPTY_ROW,
   hasTrailingPipe,
   insertCellSplice,
   type LineSplice,
@@ -107,6 +108,12 @@ describe('padRowSplice', () => {
 
   test('a wide enough row is left alone', () => {
     expect(pad('| a | b |', 2)).toBeNull()
+  })
+
+  test('a line with no pipe and no cell is not a row', () => {
+    expect(pad('', 2)).toBeNull()
+    expect(pad('  ', 2)).toBeNull()
+    expect(padRowSplice('', EMPTY_ROW, 1)).toBeNull()
   })
 
   test('content offsets of the new cells', () => {
