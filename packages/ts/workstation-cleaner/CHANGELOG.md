@@ -6,6 +6,12 @@ All notable changes to `@osdlc/workstation-cleaner` are listed here. The format 
 
 ## [Unreleased]
 
+## [0.10.5] - 2026-12-22
+
+### Changed
+
+- 4e0deac: CHANGELOG.md is in Keep a Changelog form, with a dated heading for each version and its changes grouped as Added, Changed and Fixed. It says that 0.10.2 was never published, so 0.10.3 lists its changes, and that the versions before 0.10.0 were never published.
+
 ## [0.10.4] - 2026-12-22
 
 ### Changed
