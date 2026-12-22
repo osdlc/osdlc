@@ -233,3 +233,63 @@ describe('duplicate block ids', () => {
     expect(out.match(/ id="x"/g)).toHaveLength(1)
   })
 })
+
+describe('one id per block, one block per id', () => {
+  /** Each element holding an id, as `tag#id`, in document order. */
+  const ids = (out: string): string[] =>
+    Array.from(out.matchAll(/<(\w+)[^>]*? id="([^"]*)"/g), (m) => `${m[1]}#${m[2]}`)
+
+  test('the first marker for an id owns it, inline or standalone', async () => {
+    const out = await html('a ^x\n\nb\n\n^x')
+    expect(out).toMatch(/<p[^>]*id="x"[^>]*>a<\/p>/)
+    expect(out).toContain('>^x</p>')
+    const quote = await html('> a ^x\n>\n> b ^x')
+    expect(ids(quote)).toEqual(['p#x'])
+    expect(quote).toContain('>b ^x</p>')
+  })
+
+  test('a standalone marker after a block with an id stays literal, and loses no id', async () => {
+    for (const block of ['para ^abc', 'para\n\n^abc', '# H ^abc', '> q ^abc', '> [!note] T ^abc']) {
+      const out = await html(`${block}\n\n^def`)
+      expect(ids(out), block).toEqual([expect.stringMatching(/#abc$/)])
+      expect(out, block).toContain('>^def</p>')
+    }
+  })
+
+  test('a list and its last item can each hold one', async () => {
+    expect(ids(await html('- a ^abc\n\n^def'))).toEqual(['ul#def', 'li#abc'])
+  })
+
+  test('a quote and the block that ends it can each hold one', async () => {
+    expect(ids(await html('> a ^x\n>\n> ^y'))).toEqual(['blockquote#x', 'p#y'])
+  })
+
+  test('a repeat does not stop its block from taking a standalone marker', async () => {
+    const out = await html('a ^x\n\nb ^x\n\n^y')
+    expect(ids(out)).toEqual(['p#x', 'p#y'])
+    expect(out).toContain('>b ^x</p>')
+  })
+
+  test('a marker that cannot anchor its tight item leaves the id to the next one', async () => {
+    const out = await html('- b ^b\n  > q ^a\n- c ^b')
+    expect(ids(out)).toEqual(['li#a', 'li#b'])
+    expect(out).toContain('b ^b')
+  })
+
+  test('of two marker lines ending a quote, only the last is an id', async () => {
+    const out = await html('> q ^a\n> ^b')
+    expect(ids(out)).toEqual(['blockquote#b'])
+    expect(out).toContain('q ^a')
+  })
+
+  test('a marker with nothing to own keeps its text', async () => {
+    expect(await html('# ^abc')).toContain('>^abc</h1>')
+    const out = await html('> <div>x</div>\n>\n> ^abc')
+    expect(out).toContain('>^abc</p>')
+    expect(ids(out)).toEqual([])
+  })
+
+  test('a marker line under a lone CR anchors its paragraph', async () => {
+    expect(ids(await html('para\r^abc'))).toEqual(['p#abc'])
+  })
+})

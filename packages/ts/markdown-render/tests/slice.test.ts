@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   renderToHtml,
+  renderToHtmlSync,
   sliceByBlockId,
   sliceByHeading,
   sliceEmbed,
@@ -820,4 +821,174 @@ describe('setext underline is not read again', () => {
     expect(sourceHeadings(md).map((h) => h.heading)).toEqual(['Title', 'Next'])
     expect(sliceByHeading(md, 'Title')).not.toBe('')
   })
+})
+
+describe('a source with a byte order mark', () => {
+  test('a heading on the first line is found', () => {
+    const md = '\uFEFF# Title\n\nbody\n\n# Next'
+    expect(sourceHeadings(md).map((h) => h.heading)).toEqual(['Title', 'Next'])
+    expect(sliceByHeading(md, 'Title')).toBe('# Title\n\nbody')
+  })
+})
+
+describe('a setext title and the block above it', () => {
+  test('indented code or raw HTML right above is not part of the title', () => {
+    for (const above of ['    code', '<!-- note -->']) {
+      const md = `${above}\nSet\n===\n\nbody`
+      expect(sourceHeadings(md)).toEqual([{ heading: 'Set', depth: 1, line: 2 }])
+      expect(sliceByHeading(md, 'Set')).toBe('Set\n===\n\nbody')
+    }
+  })
+
+  test('indented code right under an empty quote line is not a title', () => {
+    expect(sourceHeadings('>\n    code\n---')).toEqual([])
+  })
+
+  test('a --- right under a table is a thematic break', () => {
+    const md = '# A\n\n| a | b |\n| - | - |\n| 1 | 2 |\n---\n\nrest'
+    expect(sourceHeadings(md).map((h) => h.heading)).toEqual(['A'])
+    expect(sliceByHeading(md, 'A')).toBe(md)
+  })
+})
+
+describe('markers the renderer leaves as text are not ids', () => {
+  test('a marker in indented code or raw HTML does not hide the real one', () => {
+    expect(sliceByBlockId('    code ^x\n\npara ^x', 'x')).toBe('para')
+    expect(sliceByBlockId('<div>\ntext ^x\n</div>\n\npara ^x', 'x')).toBe('para')
+  })
+
+  test('a standalone marker after a block with an id', () => {
+    for (const block of [
+      'para ^abc',
+      'para\n\n^abc',
+      'para\n^abc',
+      '# H ^abc',
+      '> q ^abc',
+      'T ^abc\n===',
+    ]) {
+      expect(sliceByBlockId(`${block}\n\n^def`, 'def'), block).toBeNull()
+      expect(sliceByBlockId(`${block}\n\n^def`, 'abc'), block).not.toBeNull()
+    }
+    // The item's marker names the item, so the list still takes one.
+    expect(sliceByBlockId('- a ^abc\n\n^def', 'def')).toBe('- a')
+    expect(sliceByBlockId('- a\n\n  ^abc\n\n^def', 'def')).toBe('- a')
+    // A repeat names nothing, so its block still takes one.
+    expect(sliceByBlockId('a ^x\n\nb ^x\n\n^y', 'y')).toBe('b')
+  })
+
+  test('a quote, item or heading that holds only the marker', () => {
+    for (const md of ['> ^x', '- ^x', '# ^x', '> ^a\n> ^x', '> ^a\n>\n> ^x']) {
+      expect(sliceByBlockId(md, 'x'), md).toBeNull()
+      expect(sliceByBlockId(`${md}\n\npara ^x`, 'x'), md).toBe('para')
+    }
+    expect(sliceByBlockId('> q\n> ^x', 'x')).toBe('> q\n>')
+    expect(sliceByBlockId('> q\n>\n> ^x', 'x')).toBe('> q\n>\n>')
+    expect(sliceByBlockId('> q\nlazy\n> ^x', 'x')).toBe('> q\nlazy\n>')
+  })
+
+  test('a marker followed by an inline tag, or by === under a quote or item, is mid-paragraph', () => {
+    expect(sliceByBlockId('text ^x\n<b>more</b>', 'x')).toBeNull()
+    expect(sliceByBlockId('> q ^x\n===', 'x')).toBeNull()
+    expect(sliceByBlockId('- i ^x\n===', 'x')).toBeNull()
+    expect(sliceByBlockId('text ^x\n<div>', 'x')).toBe('text')
+  })
+
+  test('a marker right above a fence in a quote, a nested item or a table ends its block', () => {
+    const callout = '> [!note] Title\n> Some text ^x\n> ```js\n> code\n> ```'
+    expect(sliceByBlockId(callout, 'x')).toBe('> [!note] Title\n> Some text')
+    for (const md of ['- parent ^x\n\t- child', '- parent ^x\n    1. child']) {
+      expect(sliceByBlockId(md, 'x'), md).toBe('- parent')
+    }
+    expect(sliceByBlockId('- p\n\t- one ^x\n\t- two', 'x')).toBe('- p\n\t- one')
+    expect(sliceByBlockId('para ^x\n| a | b |\n| - | - |', 'x')).toBe('para')
+    // Indented under plain text, a `-` line is more of that text.
+    expect(sliceByBlockId('para ^x\n    - more', 'x')).toBeNull()
+    expect(sliceByBlockId('> > n ^x\n> > inner', 'x')).toBeNull()
+  })
+
+  test('an indented paragraph of a footnote is not code', () => {
+    expect(sliceByBlockId('Text[^1]\n\n[^1]: note\n\n    more ^x', 'x')).toBe('    more')
+  })
+
+  test('a long run of marker lines in a nested quote costs a flat amount per line', () => {
+    // Equal volume per window, 16x apart in length: a scan that walks the run
+    // again for each line reads about 16.
+    const cost = (length: number, passes: number): number => {
+      const note = Array.from({ length }, (_, i) => `> > ^a${i}`).join('\n')
+      let best = Infinity
+      for (let rep = 0; rep < 5; rep++) {
+        const start = performance.now()
+        for (let pass = 0; pass < passes; pass++) sliceByBlockId(note, 'x')
+        best = Math.min(best, performance.now() - start)
+      }
+      return best
+    }
+    cost(250, 16)
+    expect(cost(4000, 1)).toBeLessThan(cost(250, 16) * 6)
+  }, 60_000)
+
+  test('a marker line with only marker lines or a callout title above it', () => {
+    for (const md of [
+      '> ^a\n^x',
+      '- ^a\n  ^x',
+      '- ^a\n\n  ^x',
+      '> [!note] T\n> ^x',
+      '> [!note] ^x',
+    ]) {
+      expect(sliceByBlockId(md, 'x'), md).toBeNull()
+    }
+    expect(sliceByBlockId('- [ ] ^x\n\npara ^x', 'x')).toBe('para')
+    expect(sliceByBlockId('para\n\n^x\n===\n\nother ^x', 'x')).toBe('other')
+    expect(sliceByBlockId('para\n^x\n===', 'x')).toBe('para\n===')
+  })
+
+  test('a quote slice takes in lazy lines, and stops at an empty quote line above them', () => {
+    expect(sliceByBlockId('> one\nlazy\n> two ^x', 'x')).toBe('> one\nlazy\n> two')
+    expect(sliceByBlockId('> one\n>\ntext\n> two ^x', 'x')).toBe('> two')
+    expect(sliceByBlockId('>\nlazy\n> ^x', 'x')).toBeNull()
+    expect(sliceByBlockId('> q\n>\n^x', 'x')).toBe('> q\n>')
+  })
+
+  test('agree with the ids on the page', () => {
+    const blocks = [
+      'para ^a',
+      'p\n^b',
+      '^a',
+      '^b',
+      '> q ^a',
+      '> ^b',
+      '- i ^b',
+      '# h ^a',
+      '# ^b',
+      '> q\n>\n> ^b',
+      '- i\n\n  ^b',
+      'Title ^a\n===',
+      '^b\n---',
+      '  p ^a',
+      '- i\n---\np ^b',
+      '- i\n# h ^a',
+      '> - i\n>\n> p ^b',
+      '> q\n^a\n> ^b',
+      '> q\n^a\n> more',
+      '> ^a\n^b',
+      '- ^a\n  ^b',
+      '> [!note] T\n> ^b',
+      '> [!note] ^a',
+      '> [!note] T ^b',
+      '- [ ] ^b',
+      '    c ^a',
+    ]
+    for (const one of blocks) {
+      for (const two of blocks) {
+        for (const three of ['para ^a', '^b']) {
+          const md = [one, two, three].join('\n\n')
+          const page = renderToHtmlSync(md)
+          for (const id of ['a', 'b']) {
+            const onPage = page.includes(`data-block-id="${id}"`)
+            expect(sliceByBlockId(md, id) !== null, `${JSON.stringify(md)} ^${id}`).toBe(onPage)
+          }
+        }
+      }
+    }
+  }, 20_000)
 })

@@ -15,13 +15,16 @@
  *
  * The marker text is removed and the owning element gains `id` and
  * `data-block-id`. A marker with nothing to own stays ordinary text instead:
- * first inside its container, the whole content of one, or after a block that
- * renders no element to carry the id (raw HTML, a definition, a footnote
- * definition).
+ * first inside its container, the whole content of one (or of a heading), or
+ * after a block that renders no element to carry the id (raw HTML, a
+ * definition, a footnote definition).
  *
- * An element holds one id, so a paragraph ending in several marker lines
- * (`para\n^abc\n^def`) is anchored by the last; the others stay text, and
- * `sliceByBlockId` resolves only the last.
+ * An id names one element: the first marker for it in the document owns it, and
+ * a repeat stays text. An element holds one id: a paragraph ending in several
+ * marker lines (`para\n^abc\n^def`) is anchored by the last, and a standalone
+ * marker after a block that already has an id (`para ^abc`, blank line, `^def`)
+ * stays text. `sliceByBlockId` follows the same rules over the source's lines,
+ * as far as a line scan can: see `slice.ts`.
  */
 
 import { visit } from 'unist-util-visit'
@@ -66,6 +69,41 @@ function trailingTextNode(node: MdNode): MdNode | undefined {
 
 function attach(node: MdNode, id: string): void {
   setHProps(node, { id, dataBlockId: id })
+}
+
+/** A `^anchor` that ends a block's text: its text node, and what is left of the text without it. */
+interface InlineMarker {
+  text: MdNode
+  id: string
+  rest: string
+}
+
+/** The inline marker that ends `node`'s last line, whether or not its id is still free. */
+function inlineMarker(node: MdNode): InlineMarker | undefined {
+  if (!OWNS_BLOCK_ID.has(node.type)) return undefined
+  // A block that is nothing but a standalone marker paragraph has no content
+  // to own the reference, so the marker stays literal text rather than
+  // emptying the block.
+  if (markerOnlyId(node) !== undefined) return undefined
+  const title = bodylessCalloutTitle(node)
+  const last = trailingTextNode(title ?? node)
+  if (!last || typeof last.value !== 'string') return undefined
+  // A text run spans every line of its paragraph; the marker must end the
+  // last one, which may hold nothing else (`text\n^abc`), as `slice.ts`
+  // reads it.
+  const lineStart = Math.max(last.value.lastIndexOf('\n'), last.value.lastIndexOf('\r')) + 1
+  const match = BLOCK_ID_RE.exec(last.value.slice(lineStart))
+  const id = match?.[1]
+  if (!match || id === undefined) return undefined
+  const rest = last.value.slice(0, lineStart + match.index).replace(/[ \t\r\n]+$/, '')
+  // Marker lines with nothing else above them own nothing either.
+  if (rest && rest.split(/\r\n?|\n/).every((line) => STANDALONE_BLOCK_ID_RE.test(line))) {
+    return undefined
+  }
+  // A title or heading that is nothing but the marker would be emptied; keep it literal.
+  const line = title ?? (node.type === 'heading' ? node : undefined)
+  if (line && !rest && line.children?.length === 1) return undefined
+  return { text: last, id, rest }
 }
 
 /** The `^anchor` of a paragraph whose sole child is that marker's text. */
@@ -138,65 +176,78 @@ function tightItems(tree: MdNode): Set<MdNode> {
 /** Remark plugin: lift `^block-id` markers onto their block. */
 export function remarkBlockIds() {
   return (tree: MdNode) => {
-    // An id names one element. The first marker for an id owns it; a repeat
-    // stays literal text rather than minting a second element with that id.
-    const used = new Set<string>()
+    // An id names one element. The first marker for an id, in document order,
+    // owns it; a repeat stays literal text rather than minting a second element
+    // with that id. Each id maps to the node its marker was read from: the text
+    // node of an inline marker, the paragraph of a standalone one.
+    const owners = new Map<string, MdNode>()
+    const tight = tightItems(tree)
 
-    // Standalone `^id` paragraphs attach to the preceding block.
+    /** Does `block` keep an id of its own once the standalone marker after it is gone? */
+    const hasOwnId = (block: MdNode, isLast: boolean, parent: MdNode): boolean => {
+      if (block.data?.hProperties?.id !== undefined || standaloneId(block) !== undefined)
+        return true
+      const marker = inlineMarker(block)
+      if (!marker || owners.get(marker.id) !== marker.text) return false
+      // Removing the last block of a quote, item or callout leaves `block` at
+      // its end, and a container takes its last line's marker before the block
+      // inside does: `> a ^x`, `>`, `> ^y` gives the quote `x` and `a` `y`.
+      return !(isLast && ENDS_WITH_ITS_LAST_BLOCK.has(parent.type))
+    }
+
+    // In document order: claim each inline marker, and attach each standalone
+    // `^id` paragraph to the block before it.
     visit(
       tree as never,
-      'paragraph',
-      (node: MdNode, index: number | undefined, parent: MdParent) => {
-        if (index === undefined || !parent) return
+      (node: MdNode, index: number | undefined, parent: MdParent | undefined) => {
         const id = standaloneId(node)
-        if (id === undefined) return
+        if (id === undefined) {
+          // A container's marker is the one that ends its last block, so only the
+          // blocks that hold text themselves are asked.
+          if (node.type !== 'paragraph' && node.type !== 'heading' && !bodylessCalloutTitle(node)) {
+            return
+          }
+          const marker = inlineMarker(node)
+          if (!marker || owners.has(marker.id)) return
+          // Unwrapped into its tight item, a paragraph gives its marker to the
+          // item, unless the item's last line has one that is not a repeat.
+          const own = parent && tight.has(parent) ? inlineMarker(parent) : undefined
+          if (own && own.text !== marker.text && !owners.has(own.id)) return
+          owners.set(marker.id, marker.text)
+          return
+        }
+        if (index === undefined || !parent) return
         const previous = parent.children[index - 1]
-        // With no block above it — or one that cannot carry an id — the marker
-        // owns nothing, so it stays literal text.
-        if (!previous || CANNOT_CARRY_ID.has(previous.type) || used.has(id)) return
-        used.add(id)
+        // With no block above it, or one that cannot carry an id or has one, the
+        // marker owns nothing, so it stays literal text.
+        if (!previous || CANNOT_CARRY_ID.has(previous.type) || owners.has(id)) return
+        if (hasOwnId(previous, index === parent.children.length - 1, parent)) return
+        owners.set(id, node)
         attach(previous, id)
         parent.children.splice(index, 1)
         return index
       },
     )
 
-    const tight = tightItems(tree)
-
     // Inline trailing markers: `text… ^id` at the end of a block.
     visit(tree as never, (node: MdNode, _index: number | undefined, parent: MdNode | undefined) => {
-      if (!OWNS_BLOCK_ID.has(node.type)) return
-      // A block that is nothing but a standalone marker paragraph has no content
-      // to own the reference, so the marker stays literal text rather than
-      // emptying the block.
-      if (markerOnlyId(node) !== undefined) return
-      const title = bodylessCalloutTitle(node)
-      const last = title ? trailingTextNode(title) : trailingTextNode(node)
-      if (!last || typeof last.value !== 'string') return
-      // A text run spans every line of its paragraph; the marker must end the
-      // last one, which may hold nothing else (`text\n^abc`), as `slice.ts`
-      // reads it.
-      const lineStart = last.value.lastIndexOf('\n') + 1
-      const match = BLOCK_ID_RE.exec(last.value.slice(lineStart))
-      const id = match?.[1]
-      if (!match || id === undefined) return
-      const rest = last.value.slice(0, lineStart + match.index).replace(/[ \t\r\n]+$/, '')
-      // Marker lines with nothing else above them own nothing either.
-      if (rest && rest.split(/\r?\n/).every((line) => STANDALONE_BLOCK_ID_RE.test(line))) return
-      // A title that is nothing but the marker would be emptied; keep it literal.
-      if (title && !rest && title.children?.length === 1) return
+      const marker = inlineMarker(node)
+      if (!marker || owners.get(marker.id) !== marker.text) return
       // A tight item's paragraph is unwrapped into the `<li>`, so the item owns
-      // the marker. Only a paragraph above a nested list reaches here: an item
-      // ending in its paragraph took the marker when it was visited.
+      // the marker. Only a paragraph above another block in the item reaches
+      // here: an item ending in its paragraph took the marker when visited.
       const owner = node.type === 'paragraph' && parent && tight.has(parent) ? parent : node
-      if (owner !== node && owner.data?.hProperties?.id !== undefined) return
-      if (used.has(id)) return
-      used.add(id)
-      last.value = rest
-      attach(owner, id)
+      if (owner.data?.hProperties?.id !== undefined) return
+      // The line above may end in the same marker, which is a repeat now.
+      owners.delete(marker.id)
+      marker.text.value = marker.rest
+      attach(owner, marker.id)
     })
   }
 }
+
+/** Containers that take the marker ending their last block, ahead of that block. */
+const ENDS_WITH_ITS_LAST_BLOCK = new Set(['blockquote', 'listItem', 'calloutContent'])
 
 /** Block types that can own a block reference. */
 const OWNS_BLOCK_ID = new Set([
