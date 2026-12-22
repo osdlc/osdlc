@@ -22,7 +22,6 @@ import { parse as parseToml } from 'smol-toml'
 import type { ProviderContext, RunnerContext } from '../../contract.ts'
 import type { CargoFact } from '../../manifests.ts'
 import type { Diagnostic, ProviderResult, Task } from '../../model.ts'
-import { globMatches } from '../../roles.ts'
 import type { RunnerRole } from '../../tool.ts'
 import { dirOf, isTable, joinRel, looksPersistent, taskId } from '../support/shared.ts'
 
@@ -209,7 +208,8 @@ function crateDirs(ctx: RunnerContext): string[] {
  * it. A crate that declares `[workspace]` is its own root. Otherwise cargo
  * takes the nearest `[workspace]` root above that does not exclude it. A
  * root excludes it when its `exclude` holds a prefix of its path and
- * `members` does not list it.
+ * `members` does not name it outright. A `members` glob that matches it does
+ * not bring it back.
  */
 function isMember(dir: string, facts: ReadonlyMap<string, CargoFact>): boolean {
   if (facts.get(dir)?.workspace === true) return false
@@ -217,11 +217,12 @@ function isMember(dir: string, facts: ReadonlyMap<string, CargoFact>): boolean {
     const root = facts.get(at)
     if (root?.workspace !== true) continue
     const rel = at === '.' ? dir : dir.slice(at.length + 1)
+    const plain = (entry: string): string => entry.replace(/^\.\//, '').replace(/\/+$/, '')
     const excluded = (root.workspaceExclude ?? []).some((entry) => {
-      const prefix = entry.replace(/^\.\//, '').replace(/\/+$/, '')
+      const prefix = plain(entry)
       return rel === prefix || rel.startsWith(`${prefix}/`)
     })
-    if (!excluded || (root.workspaceMembers ?? []).some((glob) => globMatches(glob, rel))) {
+    if (!excluded || (root.workspaceMembers ?? []).some((entry) => plain(entry) === rel)) {
       return true
     }
     // Excluded here: cargo goes on to the next `[workspace]` root above.

@@ -164,3 +164,57 @@ describe('nx runner', () => {
     expect(catalog.reports).toEqual([])
   })
 })
+
+describe('targetDefaults, matched as Nx matches them', () => {
+  const targets = {
+    build: { executor: '@x:y' },
+    cmd: { command: 'make' },
+    named: { executor: '@other:z' },
+    byexec: {},
+    byname: {},
+    bycmd: {},
+  }
+  const depsUnder = async (targetDefaults: unknown) => {
+    const { catalog } = await run({
+      'nx.json': JSON.stringify({ targetDefaults }),
+      'a/project.json': JSON.stringify({ name: 'a', targets }),
+    })
+    return (name: string) => named(tasks(catalog), name).dependsOn
+  }
+
+  test("the executor's key wins over the target's name", async () => {
+    const deps = await depsUnder({
+      build: { dependsOn: ['byname'] },
+      cmd: { dependsOn: ['byname'] },
+      named: { dependsOn: ['byname'] },
+      '@x:y': { dependsOn: ['byexec'] },
+      'nx:run-commands': { dependsOn: ['bycmd'] },
+    })
+    expect(deps('build')).toEqual(['nx:a/project.json:byexec'])
+    expect(deps('cmd')).toEqual(['nx:a/project.json:bycmd'])
+    expect(deps('named')).toEqual(['nx:a/project.json:byname'])
+  })
+
+  test('the first key found is the only one used, even with no dependsOn', async () => {
+    const deps = await depsUnder({ '@x:y': { cache: true }, build: { dependsOn: ['byname'] } })
+    expect(deps('build')).toBeUndefined()
+  })
+})
+
+test('a dependsOn with a `:` names a project first, then an own target', async () => {
+  const { catalog } = await run({
+    'nx.json': '{}',
+    'a/project.json': JSON.stringify({
+      name: 'a',
+      targets: {
+        'build:prod': {},
+        'b:lint': {},
+        all: { dependsOn: ['build:prod', 'b:lint', 'c:none'] },
+      },
+    }),
+    'b/project.json': JSON.stringify({ name: 'b', targets: { lint: {} } }),
+  })
+  const all = named(tasks(catalog), 'all')
+  expect(all.dependsOn).toEqual(['nx:a/project.json:build:prod', 'nx:b/project.json:lint'])
+  expect(all.dependsOnUnresolved).toEqual(['c:none'])
+})

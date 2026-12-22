@@ -54,8 +54,8 @@ interface MiseTask {
   source?: string
   /** Set for a file task; the script mise will execute. */
   file?: string | null
-  /** Commands the task runs, one per line in the config. */
-  run?: string[]
+  /** What the task runs, in order: a command line, or other tasks by name. */
+  run?: Array<string | { task?: string; tasks?: string[]; args?: string[] }>
   depends?: string[]
   /** Hidden from listings: mise's version of a private recipe. */
   hide?: boolean
@@ -152,7 +152,7 @@ export const miseRunner: RunnerRole = {
         source,
         origin: 'declared',
         ...(task.description ? { doc: task.description } : {}),
-        ...(task.run?.length ? { detail: task.run.join(' && ') } : {}),
+        ...(task.run?.length ? { detail: task.run.map(runText).join(' && ') } : {}),
         tags: unique(['mise', dirOf(source), ...(task.file ? ['file-task'] : [])]),
         persistent: { value: looksPersistent(task.name), declared: false },
         executes: 'local',
@@ -201,4 +201,14 @@ export function rootRelative(
   const rel = paths.relative(root, absolute)
   const outside = rel === '..' || /^\.\.[\\/]/.test(rel) || paths.isAbsolute(rel)
   return outside ? absolute : rel.split('\\').join('/')
+}
+
+/**
+ * One `run` entry as text. An entry that runs other tasks is shown as the
+ * command that would: `mise run a ::: b`, where `:::` separates parallel tasks.
+ */
+function runText(entry: string | { task?: string; tasks?: string[]; args?: string[] }): string {
+  if (typeof entry === 'string') return entry
+  const names = entry.task === undefined ? (entry.tasks ?? []) : [entry.task]
+  return ['mise run', names.join(' ::: '), ...(entry.args ?? [])].filter(Boolean).join(' ')
 }

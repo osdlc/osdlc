@@ -533,8 +533,18 @@ const END_LINE = /^\s*end\b/
 
 /** A line that opens some OTHER Ruby block a later `end` will close. */
 const OTHER_BLOCK_KEYWORD = /^\s*(if|unless|case|begin|while|until|def|class|module|for)\b/
+/**
+ * A line whose block closes where it opened: `def host; "a"; end`. Tested on
+ * the line without its trailing comment.
+ */
+const CLOSES_ITSELF = /[\s;]end\s*$/
+/** A method with no `end`: `def host = "a"`. */
+const ENDLESS_DEF = /^\s*def\s+[\w.]+[?!]?\s*(?:\([^()]*\)\s*)?=\s/
 /** A line ending in a bare `do` (with optional block params), e.g. `task :t do |t|`. */
 const ENDS_WITH_DO = /\bdo\s*(?:\|[^|]*\|\s*)?(?:#.*)?$/
+
+/** The longest task path `scanTasks` reports. */
+const MAX_TASK_PATH = 4096
 
 /**
  * One entry on the block stack: a namespace (part of the task path) or some
@@ -544,10 +554,12 @@ const ENDS_WITH_DO = /\bdo\s*(?:\|[^|]*\|\s*)?(?:#.*)?$/
  * `namespace :ns do … end`, so a scanner that popped a namespace on every
  * `end` would go wrong at the first multi-line task.
  */
-/** The longest task path `scanTasks` reports. */
-const MAX_TASK_PATH = 4096
-
 type BlockEntry = { kind: 'namespace'; name: string } | { kind: 'other' }
+
+/** Whether a line that opens a block leaves none open. */
+function closesItself(line: string): boolean {
+  return CLOSES_ITSELF.test(line.replace(/\s#(?!\{).*$/, '')) || ENDLESS_DEF.test(line)
+}
 
 /**
  * Walk a Rakefile's lines, tracking open blocks and the most recent `desc`, so
@@ -617,7 +629,7 @@ export function scanTasks(text: string): ScannedTask[] {
     // not attach to the next task.
     pendingDesc = undefined
 
-    if (OTHER_BLOCK_KEYWORD.test(raw) || ENDS_WITH_DO.test(raw)) {
+    if (ENDS_WITH_DO.test(raw) || (OTHER_BLOCK_KEYWORD.test(raw) && !closesItself(raw))) {
       stack.push({ kind: 'other' })
     }
   }

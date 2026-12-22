@@ -9,7 +9,8 @@
  *
  * A task name starting with `_` is private and not listed. A task's `args`
  * become parameters: an option argument is a `flag` (`--host value`), a
- * `positional` one is positional, and `multiple` makes it variadic. A
+ * `positional` one (`true`, or the name poe's help shows for it) is
+ * positional, and `multiple` makes it variadic. A
  * `boolean` argument is a `switch`: its flag alone, given for `true`. `deps`
  * fill `dependsOn`. `include` files are not read.
  */
@@ -72,6 +73,8 @@ export const poeRunner: RunnerRole = {
       if (table === undefined) continue
 
       const names = Object.keys(table).filter((name) => !name.startsWith('_'))
+      // A malformed task is skipped below, so a dependency on it stays unresolved.
+      const listed = new Set(names.filter((name) => describeTask(table[name]) !== null))
       for (const name of names) {
         const def = table[name]
         const shape = describeTask(def)
@@ -102,7 +105,7 @@ export const poeRunner: RunnerRole = {
             deps
               .filter((d): d is string => typeof d === 'string')
               .map((d) => d.trim().split(/\s+/)[0]!),
-            (dep) => (names.includes(dep) ? taskId('poe', file, dep) : undefined),
+            (dep) => (listed.has(dep) ? taskId('poe', file, dep) : undefined),
           ),
           tags: ['poe', dir, shape.type],
           persistent: { value: looksPersistent(name), declared: false },
@@ -201,6 +204,9 @@ function paramsOf(args: unknown): Param[] {
       ? arg['choices'].map(scalar).filter((c): c is string => c !== undefined)
       : []
     const fallback = scalar(arg['default'])
+    const positional =
+      arg['positional'] === true ||
+      (typeof arg['positional'] === 'string' && arg['positional'] !== '')
     if (arg['type'] === 'boolean') {
       out.push({
         name,
@@ -216,7 +222,7 @@ function paramsOf(args: unknown): Param[] {
       required: arg['required'] === true,
       variadic: arg['multiple'] === true || typeof arg['multiple'] === 'number',
       ...(fallback === undefined ? {} : { default: fallback }),
-      ...(arg['positional'] === true ? {} : { binding: { kind: 'flag' as const, flag } }),
+      ...(positional ? {} : { binding: { kind: 'flag' as const, flag } }),
       ...(typeof arg['help'] === 'string' ? { doc: arg['help'] } : {}),
       ...(choices.length > 0 ? { choices } : {}),
     })

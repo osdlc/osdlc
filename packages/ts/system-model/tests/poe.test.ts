@@ -177,3 +177,27 @@ describe('poe runner', () => {
     expect(catalog.reports).toEqual([])
   })
 })
+
+test('`positional` with a name is positional, and an empty one is not', async () => {
+  const { catalog } = await run({
+    'pyproject.toml': [
+      '[tool.poe.tasks.greet]',
+      'cmd = "echo $n"',
+      'args = [{ name = "n", positional = "NAME" }, { name = "m", positional = "" }]',
+      '',
+    ].join('\n'),
+  })
+  expect(named(tasks(catalog), 'greet').parameters).toEqual([
+    { name: 'n', required: false, variadic: false },
+    { name: 'm', required: false, variadic: false, binding: { kind: 'flag', flag: '--m' } },
+  ])
+})
+
+test('a dependency on a malformed task stays unresolved', async () => {
+  const { catalog } = await run({
+    'pyproject.toml': '[tool.poe.tasks]\nbad = 5\na = { cmd = "x", deps = ["bad"] }\n',
+  })
+  const a = named(tasks(catalog), 'a')
+  expect(a.dependsOn).toBeUndefined()
+  expect(a.dependsOnUnresolved).toEqual(['bad'])
+})

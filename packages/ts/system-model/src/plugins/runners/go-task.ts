@@ -268,12 +268,13 @@ function depItem(raw: string): string | undefined {
   let item = raw.trim()
   if (item.startsWith('{') && item.endsWith('}')) {
     const task = splitTopLevel(item.slice(1, -1))
-      .map((part) => /^task\s*:\s*(.*)$/.exec(part.trim()))
+      .map((part) => /^task\s*:(?:\s+(.*))?$/.exec(part.trim()))
       .find((m) => m !== null)
     if (task === undefined) return undefined
-    item = task[1]!.trim()
+    item = (task[1] ?? '').trim()
   } else {
-    item = item.replace(/^task\s*:\s*/, '')
+    // `task:` with a space after it is the key; `task:lint` is a task's name.
+    item = item.replace(/^task\s*:(?:\s+|$)/, '')
   }
   if (item === '' || /^[{[]/.test(item) || item.endsWith(':')) return undefined
   return unquote(item)
@@ -420,12 +421,16 @@ async function rootForms(root: string): Promise<string[]> {
   return [...new Set(forms.map((r) => r.replace(/\\/g, '/').replace(/\/+$/, '')))]
 }
 
-/** Entries of `file`'s own listing that `file` — not another discovered Taskfile — owns. */
+/**
+ * Entries of `file`'s own listing that `file` — not another discovered
+ * Taskfile — owns. `declared` holds the names the reader found in `file`.
+ */
 function ownEntries(
   entries: ListedTask[],
   file: string,
   files: string[],
   roots: string[],
+  declared: ReadonlyMap<string, unknown>,
 ): { name: string; doc?: string }[] {
   const out: { name: string; doc?: string }[] = []
   const seen = new Set<string>()
@@ -446,11 +451,12 @@ function ownEntries(
       // include discovery never saw. This listing is the only place it
       // appears, so it is attributed to this file.
       if (owner !== undefined && owner !== file) continue
-    } else if (name.includes(':')) {
+    } else if (name.includes(':') && !declared.has(name)) {
       // No location. `:` is go-task's namespace separator for included
-      // Taskfiles, and the reader cannot produce such a name. So a namespaced
-      // name here comes from an include. It is dropped, so a task the
-      // included file's own invocation emits is not reported twice.
+      // Taskfiles, but a task may also be declared with one in its name
+      // (`docs:serve:`). A name the reader did not find in this file comes from
+      // an include. It is dropped, so a task the included file's own
+      // invocation emits is not reported twice.
       continue
     }
 
@@ -487,8 +493,9 @@ function priorityWinners(files: string[]): Set<string> {
 }
 
 /**
- * A dependency resolves to a task of the same Taskfile. One with a `:`
- * names a task of an included file, and stays unresolved.
+ * A task of `file`, without its dependencies. Those are added by the caller,
+ * and resolve to tasks of the same Taskfile only. One that names a task of an
+ * included file (`docs:build`) stays unresolved.
  */
 function makeTask(
   file: string,
@@ -592,7 +599,7 @@ export const goTaskRunner: RunnerRole = {
           // the one field the reader sees that the listing does not report, so
           // without this the two paths could disagree about which tasks exist.
           roots ??= await rootForms(ctx.root)
-          const own = ownEntries(listed.entries, file, files, roots).filter(
+          const own = ownEntries(listed.entries, file, files, roots, parsed).filter(
             ({ name }) => parsed.get(name)?.internal !== true,
           )
           const names = new Set(own.map((e) => e.name))

@@ -34,7 +34,13 @@ export function leadingSpaces(line: string): number {
 }
 
 /**
- * Where a plain (unquoted) scalar value begins on this line, or Infinity if
+ * The `:` that ends a plain key: the first one with whitespace or the end of
+ * the line after it. A `:` inside the key (`docs:serve:`) is part of it.
+ */
+const KEY_END = /:(?=\s|$)/
+
+/**
+ * Where a plain or quoted scalar value begins on this line, or Infinity if
  * the line has none.
  *
  * A YAML plain scalar runs to the end of the line, so `&` and `*` inside one
@@ -42,14 +48,16 @@ export function leadingSpaces(line: string): number {
  * An anchor or alias can appear only where a node begins, so the value's
  * first character decides. `image: *base` and `web: &base` start with the
  * indicator and are still scanned, and so is a flow collection
- * (`x: [*a, *b]`), which can hold aliases. Only a value that starts as a plain
- * or quoted scalar stops the scan, and only from that point on. The key part
- * of the line is still scanned.
+ * (`x: [*a, *b]`, `- {task: *a}`), which can hold aliases. Only a value that
+ * starts as a plain or quoted scalar stops the scan, and only from that point
+ * on. The key part of the line is still scanned.
  */
 export function plainScalarStart(line: string): number {
-  const m = /^(?:\s*(?:-\s+)?(?:'[^']*'|"[^"]*"|[^-'"#:\s][^:]*):(?:\s+|$)|\s*-\s+)/.exec(line)
-  if (m === null) return Infinity
-  const head = m[0].length
+  const item = /^\s*(?:-\s+)?/.exec(line)![0]
+  const rest = line.slice(item.length)
+  const key = keyLength(rest)
+  if (key === 0 && !item.includes('-')) return Infinity
+  const head = item.length + key + leadingWhitespace(rest.slice(key))
   const first = line[head]
   if (first === undefined) return Infinity
   // Node indicators: anything a real anchor, alias, flow collection, tag or
@@ -58,9 +66,27 @@ export function plainScalarStart(line: string): number {
   return head
 }
 
+/** The length of a leading `key:`, its colon included, or 0 when there is none. */
+function keyLength(text: string): number {
+  const quoted = /^(?:'[^']*'|"[^"]*"):(?=\s|$)/.exec(text)
+  if (quoted !== null) return quoted[0].length
+  if (!/^[^-'"#:\s[{]/.test(text)) return 0
+  const end = KEY_END.exec(text)
+  return end === null ? 0 : end.index + 1
+}
+
+function leadingWhitespace(text: string): number {
+  return /^\s*/.exec(text)![0].length
+}
+
 /**
  * One line with its comment stripped, flagging any anchor, alias or merge
  * key seen outside a quoted string.
+ *
+ * A quote opens a string only where a node can begin: at the start of a value,
+ * or after a space, `,`, `:`, `[` or `{` before it. Inside a plain scalar it is an
+ * ordinary character, so the apostrophe of `desc: Don't cache # note` does not
+ * hide the comment.
  *
  * The `plainScalarStart` check only removes false positives (the `&`/`*` in
  * `command: rm -rf *tmp`). A real anchor or alias sits at the start of a node,
@@ -68,6 +94,7 @@ export function plainScalarStart(line: string): number {
  */
 export function scanLine(line: string): { cleaned: string; anchor: boolean; merge: boolean } {
   const plainFrom = plainScalarStart(line)
+  const quotedValue = line[plainFrom] === "'" || line[plainFrom] === '"'
   let out = ''
   let inSingle = false
   let inDouble = false
@@ -91,12 +118,14 @@ export function scanLine(line: string): { cleaned: string; anchor: boolean; merg
       else if (ch === '"') inDouble = false
       continue
     }
-    if (ch === "'") {
+    const opens =
+      i < plainFrom ? prev === undefined || /[\s,:[{]/.test(prev) : quotedValue && i === plainFrom
+    if (ch === "'" && opens) {
       inSingle = true
       out += ch
       continue
     }
-    if (ch === '"') {
+    if (ch === '"' && opens) {
       inDouble = true
       out += ch
       continue
@@ -181,8 +210,9 @@ export function unquoteValue(raw: string): string | undefined {
 
 /**
  * A `key: value` line at a known indent, quoted or bare key, list items
- * excluded. The value part allows `:` on purpose, so `image: nginx:alpine`
- * yields the whole tag.
+ * excluded. A bare key ends at the first `:` with whitespace or the end of the
+ * line after it, so both `docs:serve:` and the value of `image: nginx:alpine`
+ * keep their inner `:`.
  */
 export function matchKey(line: string, indent: number): { key: string; value: string } | null {
   const content = line.slice(indent)
@@ -191,9 +221,12 @@ export function matchKey(line: string, indent: number): { key: string; value: st
   if (m) return { key: m[1] ?? '', value: m[2] ?? '' }
   m = /^"([^"]*)"\s*:\s*(.*)$/.exec(content)
   if (m) return { key: m[1] ?? '', value: m[2] ?? '' }
-  m = /^([^:\s][^:]*):\s*(.*)$/.exec(content)
-  if (m) return { key: (m[1] ?? '').trim(), value: m[2] ?? '' }
-  return null
+  const end = /^[^:\s]/.test(content) ? KEY_END.exec(content) : null
+  if (end === null) return null
+  return {
+    key: content.slice(0, end.index).trim(),
+    value: content.slice(end.index + 1).trimStart(),
+  }
 }
 
 /**

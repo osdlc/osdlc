@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from 'vitest'
 
 import { diagnostics, tasks, type Task } from '../src/model.ts'
 import { rake } from '../src/plugins/ruby/index.ts'
+import { scanTasks } from '../src/plugins/ruby/rake.ts'
 import { type Canned, collect, fakeRunners, fakeWhich, fixtureRoot, removeRoot } from './support.ts'
 
 const roots: string[] = []
@@ -549,4 +550,37 @@ describe('rake provider — the exec upgrade', () => {
       diagnostics(result).some((d) => d.message.includes('no Rakefile at the catalog root')),
     ).toBe(true)
   })
+})
+
+test('a block that closes on its own line does not swallow the `end` of a namespace', () => {
+  const inside = [
+    'def host; "a"; end',
+    'if ENV["X"] then puts 1 end # the end',
+    'def port = 80',
+    'def url(path) = "http://#{path}"',
+    'class Err < StandardError; end',
+  ]
+  for (const line of inside) {
+    const text = ['namespace :db do', `  ${line}`, '  task :a', 'end', 'task :b', ''].join('\n')
+    expect(
+      scanTasks(text).map((t) => t.path),
+      line,
+    ).toEqual(['db:a', 'b'])
+  }
+})
+
+test('a block that stays open still takes its own `end`', () => {
+  const inside = [
+    ['def x=(v)', '  @x = v', 'end'],
+    ['if done # until the end', '  puts 1', 'end'],
+    ['def host(a = 1)', '  a', 'end'],
+    ['unless kind == :end', '  puts 1', 'end'],
+  ]
+  for (const lines of inside) {
+    const text = ['namespace :db do', ...lines, '  task :a', 'end', 'task :b', ''].join('\n')
+    expect(
+      scanTasks(text).map((t) => t.path),
+      lines[0],
+    ).toEqual(['db:a', 'b'])
+  }
 })

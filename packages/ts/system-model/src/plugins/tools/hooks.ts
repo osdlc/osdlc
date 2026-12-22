@@ -6,7 +6,11 @@ import type { ProviderContext } from '../../contract.ts'
 import type { HookDef, Package } from '../../tool.ts'
 import { isTable, unique } from '../support/shared.ts'
 
-/** The client-side hooks `git help hooks` lists. */
+/**
+ * The hooks `git help hooks` lists, without the ones that only a receiving
+ * repository runs (`pre-receive`, `update`, `proc-receive`, `post-receive`,
+ * `post-update`) and the `p4-*` ones.
+ */
 export const GIT_HOOKS: readonly string[] = [
   'applypatch-msg',
   'pre-applypatch',

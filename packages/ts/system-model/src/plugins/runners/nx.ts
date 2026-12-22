@@ -6,7 +6,9 @@
  * `nx.targets`; for a name in both, project.json wins. Its name is the
  * `name` in project.json, then in package.json, then the directory's name.
  * `nx.json`'s `targetDefaults` give a target its `dependsOn` when it declares
- * none, matched by target name and then by executor.
+ * none. As in Nx, the executor's key is looked up first and then the target's
+ * name, and the first one found is the only one used. Glob keys and entries
+ * with a `filter` are not read.
  *
  * Both files are read as JSONC, as Nx reads them: comments and trailing
  * commas are allowed. When two projects share a name, the first by directory
@@ -91,12 +93,9 @@ export const nxRunner: RunnerRole = {
       for (const t of p.targets) {
         const argv = ['nx', 'run', `${p.name}:${t.name}`]
         const executor = typeof t.def['executor'] === 'string' ? t.def['executor'] : undefined
-        const fallback = [t.name, executor].map((k) => (k === undefined ? undefined : defaults[k]))
+        const fallback = targetDefault(defaults, t)
         const declared =
-          t.def['dependsOn'] ??
-          fallback
-            .map((d) => (isTable(d) ? d['dependsOn'] : undefined))
-            .find((d) => d !== undefined)
+          t.def['dependsOn'] ?? (isTable(fallback) ? fallback['dependsOn'] : undefined)
         const continuous = t.def['continuous'] === true
         tasks.push({
           id: taskId('nx', t.source, t.name),
@@ -109,7 +108,7 @@ export const nxRunner: RunnerRole = {
           source: t.source,
           origin: 'declared',
           ...detailOf(t.def, executor),
-          ...dependencies(depNames(declared, p.name), (dep) => ids.get(dep)),
+          ...dependencies(depNames(declared, p.name, ids), (dep) => ids.get(dep)),
           tags: ['nx', p.dir],
           persistent: {
             value: continuous || looksPersistent(t.name),
@@ -124,6 +123,19 @@ export const nxRunner: RunnerRole = {
 
   // Arguments after `--` reach the target, not nx.
   invoke: afterSeparator,
+}
+
+/**
+ * The `targetDefaults` entry Nx uses for a target: its executor's, else its
+ * name's. A target with a `command` runs through Nx's own `nx:run-commands`.
+ */
+function targetDefault(defaults: Record<string, unknown>, target: Target): unknown {
+  const { executor, command } = target.def
+  const effective = executor ?? (command === undefined ? undefined : 'nx:run-commands')
+  const key = [effective, target.name].find(
+    (k): k is string => typeof k === 'string' && Object.hasOwn(defaults, k),
+  )
+  return key === undefined ? undefined : defaults[key]
 }
 
 /** Every project with declared targets, sorted by directory. */
@@ -186,15 +198,22 @@ async function readTable(
 /**
  * `dependsOn` entries as `project:target` names, or as written when they name
  * no one task: `build` is the same project's, `^build` is every dependency's,
- * and `{ target, projects }` names projects outright.
+ * and `{ target, projects }` names projects outright. A string with a `:` is
+ * `project:target`, or a target of the same project with a `:` in its name.
+ * `known` holds every declared `project:target`.
  */
-function depNames(dependsOn: unknown, project: string): string[] {
+function depNames(
+  dependsOn: unknown,
+  project: string,
+  known: ReadonlyMap<string, unknown>,
+): string[] {
   if (!Array.isArray(dependsOn)) return []
   const out: string[] = []
   for (const dep of dependsOn) {
     if (typeof dep === 'string') {
-      if (dep.startsWith('^')) out.push(dep)
-      else out.push(dep.includes(':') ? dep : `${project}:${dep}`)
+      const own = `${project}:${dep}`
+      const elsewhere = dep.includes(':') && (known.has(dep) || !known.has(own))
+      out.push(dep.startsWith('^') || elsewhere ? dep : own)
       continue
     }
     if (!isTable(dep) || typeof dep['target'] !== 'string') continue

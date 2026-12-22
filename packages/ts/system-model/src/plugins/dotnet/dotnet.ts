@@ -17,6 +17,7 @@
 import type { ProviderContext } from '../../contract.ts'
 import type { ProviderResult, RunnerBrand, Task } from '../../model.ts'
 import type { Package, RunnerRole } from '../../tool.ts'
+import { readJsonc } from '../support/jsonc.ts'
 import { afterSeparator, isTable, taskId } from '../support/shared.ts'
 
 const CHAIN = [
@@ -43,7 +44,9 @@ const TEST_PROJECT =
 
 /** Whether `global.json` puts `dotnet test` in Microsoft.Testing.Platform mode. */
 async function testingPlatform(ctx: ProviderContext): Promise<boolean> {
-  const doc = await ctx.readJson('global.json')
+  // .NET allows comments in global.json.
+  const read = await readJsonc(ctx, 'global.json')
+  const doc = read !== null && 'value' in read ? read.value : undefined
   const test = isTable(doc) ? doc['test'] : undefined
   return isTable(test) && test['runner'] === 'Microsoft.Testing.Platform'
 }
