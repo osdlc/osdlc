@@ -358,6 +358,10 @@ Developed here, in this repository:
 - `packages/ts/frontmatter-edit` (`@osdlc/frontmatter-edit`, not on npm yet: set or
   remove top-level keys in a Markdown note's YAML frontmatter and rewrite only
   those keys' lines, so a one-field change is a one-line diff)
+- `packages/ts/ui` (`@osdlc/ui`, not on npm yet: a Nuxt layer of Vue components
+  built on Nuxt UI that take colour, spacing and type from `--ds-*` design
+  tokens, with a neutral default theme, opt-in presets and a data grid and a
+  schema form; it ships as source, in the Nuxt layer shape)
 - `packages/ts/terminal-vue` (`@osdlc/terminal-vue`, not on npm yet: a Vue 3
   front end for a PTY terminal session host, with the binary frame codec,
   Tauri and WebSocket transports, an ack-paced client and an xterm 6 view,
