@@ -26,8 +26,8 @@ range its dependency `hosted-git-info` needs, and a `git` executable on
 ## Runtimes and platforms
 
 Node.js, on macOS, Linux and Windows. CI runs the tests and the built package
-on Linux and macOS, on Node 22 and 24. Windows is supported but not tested in
-CI yet.
+on Linux and macOS, on Node 22, 24 and 26. It also runs the tests on Windows,
+on Node 22 and 24, but a failure there does not block a change or a release.
 
 It needs git 2.34 or later, the git of Ubuntu 22.04 LTS. See [Git versions](#git-versions).
 
@@ -125,9 +125,8 @@ This package exists for plain TypeScript callers that want a synchronous form,
 typed results and a declared absence value per verb.
 
 The Rust crate [`typed-git`](https://crates.io/crates/typed-git) is this
-package's twin. Its version number is behind this package's: a later release
-of the crate closes the gap and takes this package's number. Their APIs
-differ.
+package's twin. The two share one version line: the same minor means the same
+behaviour, and patch releases are independent. Their APIs differ.
 
 ## Quick look
 
@@ -250,10 +249,12 @@ const dirty = git.soft.statusPorcelain();   // string[] — [] on a broken repo 
 It is short for `const r = git.try.resolveRef(x); return r.ok ? r.value : null`.
 Verbs whose absence is not `null`, `[]` or `false` have no soft form: the
 outcome verbs such as `merge`, and `checkIgnore`, `aheadBehind` and `diffText`,
-plus every mutation. Use `try` for those. Boolean verbs fall back to
-`false`, which also means "could not ask". `soft.isDirty` reads a broken repo
-as clean, so do not base a destructive action on it. `soft` catches a thrown
-git failure only, like `try`. One table (`./soft.ts`, checked against both
+plus every mutation that returns nothing, and `configRemoveSection`. Use `try`
+for those. `configUnsetAll`, `worktreePrune`, `revertOnly` and `pushUpstream`
+write and do have one, so their fallback also means "the write failed".
+Boolean verbs fall back to `false`, which also means "could not ask".
+`soft.isDirty` reads a broken repo as clean, so do not base a destructive
+action on it. `soft` catches a thrown git failure only, like `try`. One table (`./soft.ts`, checked against both
 clients) defines it for `Git` and `AsyncGit`.
 
 ### Exit 128 means two things in git
@@ -263,11 +264,12 @@ tree" and for "this is not a repository". So `showAtRev` and `logSubject`
 must declare `absent: [128]`, and for those verbs absence and breakage look
 the same. This contract cannot separate them there.
 
-Eight verbs declare 128 as absence: `showAtRev`, `topLevel`, `gitCommonDir`,
-`gitDir`, `symbolicRef`, `logSubject`, `objectExists` and `configRemoveSection`. `try` and `soft` behave the same, because 128 is a declared absence
-there: `git.try.logSubject("HEAD")` outside a repository is `{ ok: true,
-value: null }`, not a failure. The contract reduces these cases. It does not
-remove them.
+Nine verbs declare 128 as absence: `showAtRev`, `fileBytesAt`, `topLevel`,
+`gitCommonDir`, `gitDir`, `symbolicRef`, `logSubject`, `objectExists` and
+`configRemoveSection`. `try` and `soft` behave the same, because 128 is a
+declared absence there: `git.try.logSubject("HEAD")` outside a repository is
+`{ ok: true, value: null }`, not a failure. The contract reduces these cases.
+It does not remove them.
 
 When a missing file is an error rather than an answer, use
 `showAtRevChecked(rev, path)`. It runs the same `show` and declares no
@@ -441,9 +443,10 @@ a root commit reports nothing unless you pass
 indistinguishable from "no matches".
 
 `diffTreeNumstat(rev, opts)` is the line-count version of `diffTree`, with the same
-options and rows of `{ path, linesAdded, linesDeleted }` (`null` counts for a
-binary file). Two verbs rather than one option, because git rejects
-`--numstat` together with `--name-status`.
+options except `findRenames`, which it ignores, and rows of
+`{ path, linesAdded, linesDeleted }` (`null` counts for a binary file). Two
+verbs rather than one option, because git rejects `--numstat` together with
+`--name-status`.
 
 `diffCheck` reports findings through its exit code, so it declares exits 1 and
 2 as absence. Findings come back as a value, not a throw:
@@ -521,7 +524,8 @@ conflict, before it stops again.
 `merge`, `rebase` and `rebaseContinue` run with `LC_ALL=C`, over the client,
 backend and call `env`, so `fastForward`, `alreadyUpToDate` and `conflicts` do
 not change with the caller's locale. `push` does the same for its
-reasons. Other verbs keep the caller's locale.
+reasons, `worktreePrune` for its lines, and `mergeBase` and `diffNoIndex` to
+tell an `error:` line. Other verbs keep the caller's locale.
 
 One trap in `checkoutSide`: on a path that is not conflicted, git exits 0 and
 does nothing. There is no error to catch, so take the path list from
@@ -885,10 +889,10 @@ absent. With it, git reports a missing path as `bad revision` rather than
 without it, a name that is no ref but matches a file restores that file from
 the index, discarding its changes, and exits 0.
 
-The three config reads also refuse a key with no section or no name: no `.`,
-or a leading or trailing `.`. git exits 1 for such a key, the code the reads
-take as unset. `clone` and `fetch` refuse a `depth` that is not a positive
-integer. Both checks throw a `TypeError` before git runs.
+`configGet`, `configGetAll`, `configGetBool`, `configAdd` and `configUnsetAll`
+also refuse a key with no section or no name: no `.`, or a leading or trailing
+`.`. git exits 1 for such a key, the code the reads take as unset. `clone` and
+`fetch` refuse a `depth` that is not a positive integer. Both checks throw a `TypeError` before git runs.
 
 ### Queries
 
@@ -917,7 +921,7 @@ exit throws the classified failure.
 | `statusPorcelain({ paths })` | `status --porcelain --untracked-files=normal`, so `status.showUntrackedFiles=no` hides nothing | none |
 | `statusEntries({ ignored })` | `status --porcelain -z --untracked-files=all [--ignored]` | none — `{ x, y, path }` rows; a rename is one row, with the source dropped; `ignored` adds each ignored file as a `!` row |
 | `statusReport({ paths, untrackedFiles, ignored, noRenames, ignoreSubmodules })` | `status --porcelain=v2 --branch -z --untracked-files=<all> --renames\|--no-renames --ahead-behind [--ignored] [--ignore-submodules=<when>] [-- paths]` | none — see [Status and repository state](#status-and-repository-state); `head` is `null` on an unborn branch |
-| `repoState()` | `gitPaths(markers)`, checked on disk, and `symbolic-ref -q HEAD` | none — `{ merging, rebasing, applyingMailbox, cherryPicking, reverting, bisecting, detached }` |
+| `repoState()` | `gitPaths(markers)`, checked on disk, and `symbolic-ref HEAD` | none — `{ merging, rebasing, applyingMailbox, cherryPicking, reverting, bisecting, detached }` |
 | `gitPath(name)` | `rev-parse --path-format=absolute --git-path <name>` | none — the path may not exist |
 | `gitPaths(names)` | `rev-parse --path-format=absolute --git-path <name>…` | none — one path per name, in order; an empty list throws a `TypeError`, and output with more or fewer paths than names throws the git failure |
 | `isDirty({ paths })` | `statusPorcelain().length > 0` | none |
@@ -940,9 +944,9 @@ exit throws the classified failure.
 | `checkAttr(attrs, paths)` | `check-attr --stdin -z <attr>...` | none — a `{ path, attr, value }` row per path and attribute; `value` is `set`, `unset`, `unspecified` or the text after `=` |
 | `lsFiles({ withTree, cached, others, excludeStandard, directory, paths })` | `ls-files -z [--with-tree=<rev>]` | none — `withTree` also lists the paths in that tree, as if they were in the index |
 | `lsFilesTagged()` | `ls-files -v -z` | none — `{ tag, path }` rows; `S` is skip-worktree, lowercase is assume-unchanged |
-| `submodules()` | `ls-files --stage -z` | none — `{ path, commit }` per gitlink in the index; whether one is checked out is on disk (its `.git`) |
+| `submodules()` | `ls-files --stage -z` | none — `{ path, commit }` per gitlink in the index, at or below the client's cwd and relative to it; whether one is checked out is on disk (its `.git`) |
 | `submoduleUpdate()` | `-c protocol.file.allow=never -c protocol.ext.allow=never submodule update --init --recursive --checkout` | none; refuses `file`/`ext` URLs — checks out each submodule, nested ones too, at the commit the tree pins; clones those not yet initialised, so a `.gitmodules` URL is fetched |
-| `forEachRef(pattern, { format, sort, count })` | `for-each-ref` | none — lines verbatim |
+| `forEachRef(pattern, { format, sort, count, contains })` | `for-each-ref` | none — lines verbatim |
 | `refs(pattern)` | `forEachRef` + `parseRefRows` | none |
 | `diffNameOnly({ cached, diffFilter, noRenames, renameThreshold, rangeArgs, paths })` | `diff --name-only -z [--cached] [--diff-filter=<f>] --find-renames[=<n>%]\|--no-renames [range…] [--] [paths]` | none — `--` is passed once, when there is a range token or a path; with `noRenames` a rename lists its old and new path |
 | `diffNameStatus({ cached, range, noRenames, renameThreshold, ignoreSubmodules, paths })` | `diff --no-color --no-relative --name-status -z [--cached] --find-renames[=<n>%]\|--no-renames [--ignore-submodules=<when>] [range] [--] [paths]` | none — `--` is passed once, when there is a range or a path, so git never reads the range as a path |
@@ -988,11 +992,13 @@ empty repository from a dangling HEAD or a missing object store. Use
 
 ### Mutations
 
-Every mutation except `configRemoveSection` declares no absence: a non-zero
-exit throws the classified failure, because the only sane handling of "the write did
-not happen" is to surface it. `configRemoveSection` declares 128 absent and
-returns `false` when there is no such section. `push`, listed under
-Integration, declares exit 1 absent and returns the rejected refs.
+Every mutation except `configRemoveSection` and `configUnsetAll` declares no
+absence: a non-zero exit throws the classified failure, because the only sane
+handling of "the write did not happen" is to surface it. `configRemoveSection`
+declares 128 absent and returns `false` when there is no such section.
+`configUnsetAll` declares 5 absent and returns `false` when the key was not
+set. `push`, listed under Integration, declares exit 1 absent and returns the
+rejected refs.
 
 | Method | git |
 | --- | --- |
@@ -1014,9 +1020,9 @@ Integration, declares exit 1 absent and returns the rejected refs.
 | `deleteBranch(name, { force })` | `branch -d` / `-D` |
 | `deleteRef(ref, { expected })` | `update-ref -d <ref> <expected>` — refuses when `ref` has moved |
 | `updateRef(ref, sha, { oldSha, reason })` | `update-ref [-m <reason>] <ref> <sha> <oldSha>` — refuses when `ref` is not at `oldSha`; `oldSha: null` refuses when `ref` exists. `ref` is `HEAD` or a full `refs/…` name, and `oldSha` a full sha; anything else throws a `TypeError` |
-| `worktreeAdd(path, { branch, resetBranch, startPoint, detach })` | `worktree add` — `branch` is `-b`; `resetBranch` picks `-B` (create, or reset an existing branch), as for `checkout` |
+| `worktreeAdd(path, { branch, resetBranch, startPoint, detach, hooksPath })` | `worktree add` — `branch` is `-b`; `resetBranch` picks `-B` (create, or reset an existing branch), as for `checkout`; `hooksPath` sets `core.hooksPath` for this one command |
 | `worktreeRemove(path, { force })` | `worktree remove` |
-| `worktreeMove(from, to, { force })` | `worktree move` |
+| `worktreeMove(from, to, { force })` | `worktree move` — `force` takes a `to` still registered to a worktree whose folder is gone; a locked worktree does not move even with it |
 | `worktreeUnlock(path)` | `worktree unlock` |
 | `worktreeLock(path, { reason })` | `worktree lock [--reason=<text>]` — a worktree already locked throws |
 | `worktreePrune({ dryRun, expire, strict })` | `worktree prune --verbose [--dry-run] [--expire=<time>]`, with `LC_ALL=C` — `{ name, reason }` per record removed, or that would be with `dryRun`; git's lines are read from stdout (git 2.34) and stderr (2.35 and later); other lines are skipped, or with `strict: true` any non-blank line on either stream that is not a `Removing worktrees/` line throws the classified failure, with the first such line in its `unreadable` |
@@ -1562,9 +1568,9 @@ shows how the answer covers the usual hand-written readers.
   `CommandFailed`, with the raw `result`.
 - `UnsupportedRequest` is not a git failure, so `try` and `soft` let it
   through.
-- `merge`, `rebase`, `rebaseContinue` and `push` run with `LC_ALL=C`. Any other verb
-  that reads git's messages assumes English output, so a localized git can
-  change what it returns.
+- `merge`, `rebase`, `rebaseContinue`, `push`, `mergeBase`, `diffNoIndex` and
+  `worktreePrune` run with `LC_ALL=C`. Any other verb that reads git's messages
+  assumes English output, so a localized git can change what it returns.
 - Test fixtures need a manual `cleanup()`.
 
 ## Licence
