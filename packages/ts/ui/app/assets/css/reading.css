@@ -98,10 +98,10 @@
 }
 
 /* Tailwind's preflight sets `list-style: none` on every `ul`/`ol`, so a
-   rendered list loses its markers in any host that ships preflight — which is
-   every host of this layer. The renderer's own theme.css does not fight it: it
-   is framework-free and has no business knowing about preflight. This layer is
-   the seam that does, so the markers are restored here.
+   rendered list loses its markers in any host that ships preflight, as Nuxt UI
+   hosts do. The renderer's own theme.css does not fight it: it is
+   framework-free and has no business knowing about preflight. This stylesheet
+   is the seam that does, so the markers are restored here.
 
    `:where()` keeps the selector at zero specificity for the list itself, so
    theme.css's `.markdown-render ul.contains-task-list { list-style: none }` still
@@ -178,8 +178,9 @@
 
 /* ── Math and diagrams ────────────────────────────────────────────────────
  *
- * KaTeX's own stylesheet (imported by the layer's nuxt.config, because the
- * renderer deliberately does not inject it) sizes and positions the glyphs
+ * KaTeX's own stylesheet (imported by `@osdlc/markdown-ui`'s nuxt.config; a
+ * host without that layer imports it itself, because the renderer deliberately
+ * does not inject it) sizes and positions the glyphs
  * and inherits `color`, so both themes come for free. What it does NOT do is
  * decide what happens to an equation wider than the column: its default is to
  * overflow the container. A display block scrolls instead.
