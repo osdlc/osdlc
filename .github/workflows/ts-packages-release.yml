@@ -1,17 +1,21 @@
-# Releases a pnpm workspace of packages with Changesets: either the Version
-# Packages pull request, or the publish of the versions not on npm yet. The
-# packages are TypeScript unless the caller sets `ts-checks: false` and
-# `package-globs`. Call it from the repository's own `packages-publish.yml` on
-# a push to the default branch, after that workflow's checks pass;
-# packages/gh-actions/ts-packages/README.md shows how. osdlc/osdlc's
-# packages-publish.yml calls it too.
+# Releases a pnpm workspace of packages with Changesets. On each push it
+# publishes the versions not on npm yet, then tags each one on the commit that
+# set it; and while changesets are pending it opens or updates the Version
+# Packages pull request. The pull request waits for the publish, so a version
+# set on the default branch reaches npm before the next Version Packages pull
+# request can replace it. The packages are TypeScript unless the caller sets
+# `ts-checks: false` and `package-globs`. Call it from the repository's own
+# `packages-publish.yml` on a push to the default branch, after that
+# workflow's checks pass; packages/gh-actions/ts-packages/README.md shows how.
+# osdlc/osdlc's packages-publish.yml calls it too.
 #
 # npm auth is trusted publishing (OIDC) only, with provenance. npm checks the
 # calling workflow, not this one, so each package's trusted publisher on
 # npmjs.com names the caller's file, and the caller must keep that file name
 # (https://docs.npmjs.com/trusted-publishers, Troubleshooting). The calling
 # job must grant `id-token: write` and `contents: write`; `publish` is the
-# only job here that takes them.
+# only job here that takes `id-token: write`, and `tag` the only one that
+# takes `contents: write`.
 #
 # `version` opens the Version Packages pull request as a GitHub App, so its
 # pull_request checks start without an approval click; a pull request opened
@@ -75,13 +79,46 @@ on:
 
 permissions: {}
 
+env:
+  # Prints one version's entry from a CHANGELOG.md, without its heading:
+  # `node -e "$CHANGELOG_ENTRY_JS" <file> <version>`. The heading is `## 1.2.3`,
+  # as changesets writes it, or `## [1.2.3] - <date>`, as Keep a Changelog
+  # does. Prints nothing when the file or the entry is missing. The Version
+  # Packages pull request body and the GitHub releases use it; the Changesets
+  # actions find only the first form.
+  CHANGELOG_ENTRY_JS: |
+    const fs = require('node:fs')
+    const [file, version] = process.argv.slice(1)
+    let text = ''
+    try { text = fs.readFileSync(file, 'utf8') } catch {}
+    const v = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const heading = new RegExp(`^## \\[?${v}\\]?(\\s+-\\s+.*)?\\s*$`)
+    const out = []
+    let found = false
+    let fence = null
+    for (const line of text.split('\n')) {
+      const f = /^\s*(`{3,}|~{3,})/.exec(line)?.[1]
+      if (fence) {
+        if (f && f[0] === fence[0] && f.length >= fence.length) fence = null
+      } else if (f) {
+        fence = f
+      } else if (/^##? /.test(line)) {
+        if (found) break
+        found = heading.test(line)
+        continue
+      }
+      if (found) out.push(line)
+    }
+    process.stdout.write(out.join('\n').trim())
+
 jobs:
   select-mode:
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
-      mode: ${{ steps.select-mode.outputs.mode }}
+      version: ${{ steps.plan.outputs.version }}
+      publish: ${{ steps.plan.outputs.publish }}
       publish-plan-artifact-id: ${{ steps.select-mode.outputs.publish-plan-artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -101,9 +138,46 @@ jobs:
       - id: select-mode
         uses: changesets/action/select-mode@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
 
+      # select-mode asks npm for the versions not published yet only when no
+      # changeset is pending. A Version Packages merge can land with
+      # changesets merged after the pull request was last updated, and its
+      # versions must publish all the same: the next Version Packages pull
+      # request would replace them, and they would never reach npm. So with
+      # changesets pending this step asks `changeset publish-plan` itself, and
+      # the run both publishes and versions.
+      - id: plan
+        env:
+          MODE: ${{ steps.select-mode.outputs.mode }}
+        run: |
+          set -euo pipefail
+          version=false
+          publish=false
+          case "$MODE" in
+            publish) publish=true ;;
+            version | none)
+              if [ "$MODE" = version ]; then version=true; fi
+              plan="$RUNNER_TEMP/unpublished/publish-plan.json"
+              pnpm exec changeset publish-plan --output "$plan"
+              if [ "$(jq '[.plan[][]] | length' "$plan")" -gt 0 ]; then publish=true; fi
+              ;;
+            *)
+              echo "::error::select-mode gave the mode '$MODE'; expected publish, version or none"
+              exit 1
+              ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
+  # Runs after the publish, and only when the publish was not needed or
+  # succeeded. While a version on the default branch is not on npm, the
+  # Version Packages pull request is not updated, so it cannot replace that
+  # version. Re-running the failed publish runs this job too.
   version:
-    needs: select-mode
-    if: needs.select-mode.outputs.mode == 'version'
+    needs: [select-mode, publish]
+    if: >-
+      !cancelled() && needs.select-mode.result == 'success' &&
+      needs.select-mode.outputs.version == 'true' &&
+      (needs.select-mode.outputs.publish != 'true' || needs.publish.result == 'success')
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     permissions:
@@ -149,14 +223,55 @@ jobs:
         if: inputs.version-prepare != ''
         run: eval "$VERSION_PREPARE"
 
-      - uses: changesets/action/version@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+      - id: version
+        uses: changesets/action/version@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
           github-token: ${{ steps.app-token.outputs.token }}
           script: ${{ inputs.version-script }}
 
+      # The action looks for each package's entry under a `## 1.2.3` heading,
+      # and puts the whole CHANGELOG.md in the body when there is none, as
+      # with a Keep a Changelog heading. So the body is written again here,
+      # from the packages whose version the version script changed in the
+      # working tree.
+      - name: Write the pull request body
+        if: steps.version.outputs.pr-number != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR: ${{ steps.version.outputs.pr-number }}
+        run: |
+          set -euo pipefail
+          root="$(pwd -P)"
+          notes="$RUNNER_TEMP/version-pr-notes.md"
+          body="$RUNNER_TEMP/version-pr-body.md"
+          : > "$notes"
+          while IFS=$'\t' read -r name dir; do
+            # The workspace root is not a package.
+            if [ "$dir" = "$root" ]; then continue; fi
+            dir="${dir#"$root"/}"
+            new="$(jq -r '.version // empty' "$dir/package.json")"
+            old="$(git show "$GITHUB_SHA:$dir/package.json" 2>/dev/null | jq -r '.version // empty' || true)"
+            if [ -z "$new" ] || [ "$new" = "$old" ]; then continue; fi
+            printf '## %s@%s\n\n%s\n\n' "$name" "$new" \
+              "$(node -e "$CHANGELOG_ENTRY_JS" "$dir/CHANGELOG.md" "$new")" >> "$notes"
+          done < <(pnpm -r ls --depth -1 --json | jq -r '.[] | select(.name != null and .path != null) | [.name, .path] | @tsv')
+          if ! [ -s "$notes" ]; then
+            echo "No package version changed in the working tree, so the body stays as the action wrote it."
+            exit 0
+          fi
+          intro="Merging this pull request publishes the versions below to npm. Each push to $GITHUB_REF_NAME with new changesets updates it."
+          printf '%s\n\n# Releases\n\n' "$intro" > "$body"
+          cat "$notes" >> "$body"
+          # GitHub refuses a body over 65536 characters.
+          if [ "$(wc -c < "$body")" -gt 60000 ]; then
+            printf '%s\n\n# Releases\n\nThe entries are left out: they are too long for the body.\n\n' "$intro" > "$body"
+            grep '^## ' "$notes" >> "$body"
+          fi
+          gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$body"
+
   pack:
     needs: select-mode
-    if: needs.select-mode.outputs.mode == 'publish'
+    if: needs.select-mode.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -247,6 +362,8 @@ jobs:
         if: inputs.ts-checks
         run: pnpm exec package-checks ts
 
+      # With changesets pending, select-mode made no publish plan, and the
+      # pack makes its own.
       - id: pack
         uses: changesets/action/pack@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
@@ -256,10 +373,11 @@ jobs:
     needs: pack
     runs-on: ubuntu-latest
     permissions:
-      # Tags and GitHub releases.
-      contents: write
+      contents: read
       # OIDC token for npm trusted publishing; provenance is attested with it.
       id-token: write
+    outputs:
+      packages: ${{ steps.publish.outputs.published-packages }}
     env:
       NPM_VERSION: ${{ inputs.npm-version }}
     steps:
@@ -286,8 +404,98 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - uses: changesets/action/publish@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+      # The action would tag the commit this run is on, and find the release
+      # notes only under a `## 1.2.3` heading; the `tag` job does both.
+      - id: publish
+        uses: changesets/action/publish@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         env:
           NPM_CONFIG_PROVENANCE: 'true'
         with:
           pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}
+          push-git-tags: false
+          create-github-releases: false
+
+  # Tags each version the publish put on npm, and makes its GitHub release
+  # with the version's CHANGELOG.md entry. The tag goes on the commit that set
+  # the version: the newest commit on the default branch's first-parent line
+  # that changed the package.json `version` line. When the package's folder
+  # changed after that commit, the published files came from this run's
+  # commit, so the tag goes there instead, with a warning. A tag or release
+  # that exists already is left as it is, so a re-run is safe.
+  tag:
+    needs: publish
+    # After a publish that failed part way too, for what it did publish.
+    if: ${{ !cancelled() && needs.publish.outputs.packages != '' && needs.publish.outputs.packages != '[]' }}
+    runs-on: ubuntu-latest
+    permissions:
+      # Tags and GitHub releases.
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The history, to find the commit that set each version.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGES: ${{ needs.publish.outputs.packages }}
+        run: |
+          set -euo pipefail
+          root="$(pwd -P)"
+          workspace="$RUNNER_TEMP/workspace.json"
+          notes="$RUNNER_TEMP/release-notes.md"
+          pnpm -r ls --depth -1 --json > "$workspace"
+          failed=0
+          while IFS=$'\t' read -r name version; do
+            tag="$name@$version"
+            dir="$(jq -r --arg name "$name" '.[] | select(.name == $name) | .path' "$workspace")"
+            if [ -z "$dir" ]; then
+              echo "::error::$name is not a package of this workspace, so $tag is not tagged"
+              failed=1
+              continue
+            fi
+            dir="${dir#"$root"/}"
+            sha="$(git log -1 --first-parent --diff-merges=first-parent --no-patch --format=%H \
+              -G'"version"' -- "$dir/package.json")"
+            if [ -z "$sha" ] || [ "$(git show "$sha:$dir/package.json" | jq -r .version)" != "$version" ]; then
+              echo "::warning::no commit sets $tag, so it goes on $GITHUB_SHA, the commit that was published"
+              sha="$GITHUB_SHA"
+            elif ! git diff --quiet "$sha" "$GITHUB_SHA" -- "$dir"; then
+              echo "::warning::$dir changed after ${sha:0:9} set $version, so $tag goes on $GITHUB_SHA, the commit that was published"
+              sha="$GITHUB_SHA"
+            fi
+            if gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$sha" > /dev/null; then
+              echo "Tagged $tag on $sha"
+            else
+              existing="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha 2> /dev/null || true)"
+              if [ -z "$existing" ]; then
+                echo "::error::could not create the tag $tag"
+                failed=1
+                continue
+              fi
+              if [ "$existing" != "$sha" ]; then
+                echo "::warning::$tag is already on $existing, not $sha; it stays there"
+              fi
+            fi
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+              continue
+            fi
+            node -e "$CHANGELOG_ENTRY_JS" "$dir/CHANGELOG.md" "$version" > "$notes"
+            prerelease=false
+            if [[ "$version" == *-* ]]; then prerelease=true; fi
+            if ! gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$tag" \
+              --notes-file "$notes" --prerelease="$prerelease"; then
+              echo "::error::could not create the GitHub release $tag"
+              failed=1
+            fi
+          done < <(jq -r '.[] | [.name, .version] | @tsv' <<< "$PACKAGES")
+          exit "$failed"

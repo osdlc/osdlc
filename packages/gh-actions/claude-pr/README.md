@@ -102,6 +102,12 @@ of the same meaning under `with:` overrides a variable.
 | `PR_AGENT_TRIGGER_USERS` | `trigger-users` | empty   | Logins that may call the agent, comma separated, no spaces. Empty: nobody. |
 | `PR_AGENT_APP_CLIENT_ID` | `app-client-id` | none    | Client ID of the GitHub App that pushes `--apply` commits. Not a secret.   |
 | `PR_AGENT_ENVIRONMENT`   | `environment`   | none    | Environment for the push job, for example one that holds the App key.      |
+| `PR_AGENT_MODEL`         | `model`         | empty   | Claude model id, for example `claude-fable-5-2`. Empty is Claude Code's default. |
+
+A comment picks the model for its own run with `--model <id>` on its first line
+(`@claude review --model claude-fable-5-2 error paths`; also in answer and skill
+mode). It beats the setting and is removed from the focus or request. The id must
+match `^claude-[a-z0-9.-]+$`; anything else fails the run with a message.
 
 Secrets: `ANTHROPIC_API_KEY` for the agent, and `PR_AGENT_APP_PRIVATE_KEY`, the App's
 private key, for `--apply`. `secrets: inherit` passes them inside one
@@ -155,7 +161,17 @@ that nothing was pushed.
 | `marketplaces`        | empty                 | Several marketplaces, one per line, as `name=https-git-url` with an optional ` ref`, in agent-setup's format. When set it **wins** over `marketplace-url`: agent-setup installs Claude Code and the plugins from them (claude cannot pin a ref), and every entry in `plugins` must name one of them.                                                                                                                                                                                                                                                           |
 | `plugins`             | `craft@osdlc`         | `plugin@marketplace`, separated by spaces or newlines. Review mode needs craft.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `max-turns`           | `60`                  |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `model`               | empty                 | Passed as `--model`, for example `claude-fable-5-2`. Empty is Claude Code's default. A `--model <id>` on a comment's first line overrides it for that run. |
 | `push-job`            | `false`               | `"true"` when a later job runs `pr-apply`; that job then posts the result of a patched `--apply` run. Left `false`, this action posts it and says nothing was pushed.                                                                                                                                                                                                                                                                                                                                                                                          |
+
+Review on Claude Fable 5.2:
+
+```yaml
+- uses: osdlc/osdlc/packages/gh-actions/claude-pr@main
+  with:
+    anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+    model: claude-fable-5-2
+```
 
 ## Shared scripts
 
