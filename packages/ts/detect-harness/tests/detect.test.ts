@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import type { AsyncCommandRunner } from '@osdlc/command-seam'
 
 import { createContext, forHarness } from '../src/context.ts'
-import type { HarnessProvider } from '../src/contract.ts'
+import type { HarnessProvider, ProviderResult } from '../src/contract.ts'
 import { parseVersion } from '../src/detect.ts'
 import { BUILTIN_HARNESSES } from '../src/harnesses.ts'
 import { builtinProviders } from '../src/providers/index.ts'
@@ -148,6 +148,26 @@ describe('detect', () => {
       diagnostics: [{ severity: 'error', message: 'boom', source: null }],
     })
     expect(catalog.reports).toHaveLength(7)
+  })
+
+  test('a field a provider gives as undefined takes the empty value', async () => {
+    // What a caller without `exactOptionalPropertyTypes` can return.
+    const result = { skills: undefined, configDirs: undefined, auth: undefined, status: undefined }
+    const mine: HarnessProvider = {
+      id: 'mine',
+      label: 'Mine',
+      kind: 'parse',
+      collect: () => result as unknown as ProviderResult,
+    }
+    const catalog = await f.detect({ providers: [mine] })
+    expect(HarnessCatalogSchema.parse(catalog)).toEqual(catalog)
+    expect(catalog.reports[0]).toMatchObject({
+      status: 'absent',
+      skills: [],
+      configDirs: [],
+      auth: { signedIn: 'unknown' },
+      diagnostics: [],
+    })
   })
 
   test('a custom provider finds its {system} app bundle', async () => {
