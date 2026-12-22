@@ -29,7 +29,7 @@ describe('CallError', () => {
     expect(readme).toContain('**The set of reasons is open.**')
   })
 
-  test('every reason a run produces is one of the four documented ones', async () => {
+  test('four kinds of failed run give four different reasons', async () => {
     const seen = new Set<CallError['reason']>()
     const exits = customAdapter({
       name: 'x',

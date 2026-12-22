@@ -79,6 +79,12 @@ describe('sessionIdFromArgv', () => {
     expect(sessionIdFromArgv('antigravity', ['agy', '--resume', ID])).toBeNull()
   })
 
+  test('null for a tool named like an inherited property', () => {
+    for (const tool of ['constructor', 'toString', '__proto__']) {
+      expect(sessionIdFromArgv(tool, [tool, '--resume', ID])).toBeNull()
+    }
+  })
+
   test('null for a fork: the id on the line is the parent session', () => {
     expect(sessionIdFromArgv('claude', ['claude', '--resume', ID, '--fork-session'])).toBeNull()
     expect(sessionIdFromArgv('opencode', ['opencode', '--session', 'ses_1', '--fork'])).toBeNull()
