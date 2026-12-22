@@ -11,10 +11,12 @@ uncommitted file for those settings, and the small pieces it needs to read
 the two together:
 
 - `machine::MachineConfigFile<T>` finds the machine file at
-  `<config home>/<tool>/config.yaml`, lets an env var move it, and loads it
-  into your `T`. `load()` never fails. A missing, unreadable or malformed file
-  gives `T::default()`. `read_strict()` reports the problem instead, for a
-  `doctor` or `config check` command.
+  `<config home>/<tool>/config.yaml`, or `config.yaml` in a folder you
+  resolved (`at`), lets an env var move it, and loads it into your `T`.
+  `load()` never fails. A missing, unreadable or malformed file gives
+  `T::default()`. `read_strict()` reports the problem instead, for a
+  `doctor` or `config check` command. `set` and `remove` change one setting
+  of the file and keep every other byte, a person's comments included.
 - `paths` reads a `paths:` map of named directories from both files (the
   machine's entry wins per name) and replaces `{name}` in any other path
   setting (`substitute_path_names`), so `~/Developer` is written once.
@@ -106,6 +108,60 @@ the `derive` feature. It runs as a doc-test. `examples/layered_files.rs` reads a
 project file and a machine file together, substitutes `{name}` path names and checks a
 need. Run it with `cargo run --example layered_files`.
 
+## A file in a folder you resolved, and a write
+
+`MachineConfigFile::at` takes the folder from the caller, such as an app's
+config folder in a suite from `tiered-dirs`. `set` writes one setting by
+dotted key and `remove` takes it back to its default.
+
+```rust
+use config_layers::machine::MachineConfigFile;
+use config_layers::serde_json::json;
+use config_layers::tiered_dirs::{BaseDirs, TieredDirs};
+use serde::Deserialize;
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct Library {
+    path: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct App {
+    library: Library,
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let scratch = tempfile::tempdir()?;
+    let dirs = TieredDirs::with_base_dirs("com.example", BaseDirs::rooted(scratch.path()))?;
+
+    // The suite's config folder for one of its apps.
+    let folder = dirs.suite("studio")?.config().app("automator")?.into_path();
+    let config = MachineConfigFile::<App>::at(&folder);
+    assert_eq!(config.path(), folder.join("config.yaml"));
+    // No variable moves it until `with_env` names one.
+    assert_eq!(config.env(), "");
+
+    // No file yet: `set` makes it, and its folder.
+    config.set("library.path", json!("~/Books"))?;
+    assert_eq!(config.load().library.path.as_deref(), Some("~/Books"));
+
+    // A person's comment stays through the next write.
+    std::fs::write(config.path(), "library:\n  path: ~/Books # on the NAS\n")?;
+    config.set("library.path", json!("~/Shelf"))?;
+    assert_eq!(
+        std::fs::read_to_string(config.path())?,
+        "library:\n  path: ~/Shelf # on the NAS\n"
+    );
+
+    // `remove` takes the setting back to its default.
+    config.remove("library.path")?;
+    assert_eq!(config.load().library.path, None);
+    Ok(())
+}
+```
+
 ## Behaviour to know
 
 - **The machine file never fails to load.** `MachineConfigFile::load` gives
@@ -119,9 +175,27 @@ need. Run it with `cargo run --example layered_files`.
   only when `T` has a field with no default, naming that field.
 - **`load` remembers the file's text** per resolved path, and parses it on
   every call. A changed env var gives a new path and a fresh read. A file
-  rewritten in place is not re-read until `clear_cache`. The cache uses a
-  `RefCell`, so a `MachineConfigFile` is not
-  `Sync`.
+  rewritten in place is not re-read until `clear_cache`, which `set` and
+  `remove` call themselves. The cache uses a `RefCell`, so a
+  `MachineConfigFile` is not `Sync`.
+- **`set` and `remove` edit the file in force**, the one `path` gives, so an
+  env var that moves the file moves the write too. Only the value at the key
+  changes: comments, key order, quoting and the other settings keep their
+  bytes ([`yaml-splice`](https://crates.io/crates/yaml-splice) does the edit).
+  `set` adds missing keys along the path and makes a missing file and its
+  folder. `remove` of a key, a parent or a file that is not there writes
+  nothing, and so does a `set` to the value already there. Keys match
+  exactly, as `load` reads them, and a `.` always splits the key.
+- **A file `set` cannot edit is left as it is.** A file that is not a YAML
+  mapping, an alias or a merge key on the key's path, several documents, or
+  a scalar where the key needs a mapping is `FileProblem::Malformed`, and the
+  file is not rewritten. So is a key that is empty or has an empty segment.
+- **A change on disk during a write is kept.** The write is atomic and checks
+  the file's etag ([`etag-write`](https://crates.io/crates/etag-write)): when
+  the file changed after it was read, `set` and `remove` read and edit it
+  once more. A second change is `FileProblem::Unwritable`, as is a file or
+  folder that cannot be written. The check is not a lock: a write that lands
+  between the check and the rename is not seen.
 - **The env var path is used as given.** When the variable (default
   `<TOOL>_MACHINE_CONFIG`, from `machine::env_stem`) holds a non-blank path,
   that path is the machine file. A blank value is ignored.
@@ -139,7 +213,9 @@ need. Run it with `cargo run --example layered_files`.
   `Unreadable` it is an `std::io::Error`. For `Malformed` it is the YAML
   error, a plain message for a top level that is not a mapping, or a
   `serde_json::Error` when `read_strict` reads an empty file into a `T` with
-  a field that has no default. The `Display` text names the file only, so a
+  a field that has no default. From `set` and `remove` it is the
+  `yaml_splice::EditError`, or a plain message for a bad key. For
+  `Unwritable` it is the `etag_write::WriteError`. The `Display` text names the file only, so a
   reporter that walks the chain prints the cause once. No file contents are
   quoted in an error. Downcast the source to `std::io::Error`,
   `serde_saphyr::Error` or `serde_json::Error` to look closer. The
@@ -186,13 +262,19 @@ need. Run it with `cargo run --example layered_files`.
 | An empty file is an empty mapping, and the machine file gives the serde field defaults | `an_empty_file_is_an_empty_mapping`, `an_empty_or_comment_only_file_gives_the_field_defaults`, `an_empty_file_gives_defaults_for_a_type_with_required_fields` |
 | The need message names the command, key, purpose, flag and file | `names_the_command_the_key_its_purpose_the_stand_in_and_the_project_file`, `a_camel_case_stand_in_renders_as_a_kebab_case_flag_no_command_is_this_command`, `a_key_both_files_carry_the_file_you_stand_in_leads_the_other_follows` |
 | Every case of the shared conformance suite gives what the TypeScript package gives | `every_case_in_the_suite_matches` |
+| `at` puts the file in the folder given, and the env var moves what `set` and `remove` write | `at_uses_the_folder_given`, `with_env_moves_the_file_at` |
+| `load` after `set` reads the change, with no `clear_cache` | `a_load_after_set_reads_the_change` |
+| `set` and `remove` keep comments and the other keys, and match keys exactly | `set_keeps_a_comment_and_other_keys`, `remove_keeps_the_rest_of_the_file`, `keys_match_exactly` |
+| `set` makes a missing file; an edit that changes nothing writes nothing | `set_makes_a_missing_file`, `set_with_no_change_writes_nothing`, `remove_of_a_missing_parent_writes_nothing` |
+| A file `set` cannot edit, and a bad key, are `Malformed` and the file is left as it is | `set_refuses_a_list`, `set_refuses_an_alias`, `set_refuses_several_documents`, `a_key_with_an_empty_segment_is_malformed` |
+| A change on disk between the read and the write is read again; a second is `Unwritable` | `a_change_between_read_and_write_is_read_again`, `a_file_that_appears_after_the_read_is_read_again`, `a_second_change_is_unwritable` |
 
 Coverage is not measured.
 
 ## Platforms
 
 The code uses only the standard library, `serde`, `serde_json`, `serde-saphyr`,
-`thiserror` and `tiered-dirs`. It has no platform-specific code of its own, and is written for
+`thiserror`, `tiered-dirs`, `yaml-splice` and `etag-write`. It has no platform-specific code of its own, and is written for
 Linux, macOS and Windows. CI runs the tests on all three. The `tiered-dirs` docs have a table of
 where the config home is on each OS.
 
@@ -206,7 +288,8 @@ the MSRV of the whole workspace.
   This crate layers two YAML files.
 - You want one config file per user with load and save. `confy` does that.
 - You need TOML or JSON files. This crate reads YAML only.
-- You need to write config files. This crate only reads.
+- You need to write whole config files, or write the project file. This
+  crate writes one setting of the machine file at a time.
 
 ## Compared with other crates
 
@@ -218,7 +301,7 @@ the MSRV of the whole workspace.
 | `{name}` path names | yes | no | no | no |
 | "Command needs this setting" check and message | yes | no | no | no |
 | Formats | YAML | many | many | TOML, YAML and more |
-| Writes files | no | no | no | yes |
+| Writes files | one machine-file setting at a time, comments kept | no | no | yes |
 
 This comparison is from each crate's documentation. Pick `config` or `figment`
 for general layered configuration. Pick this crate when a command-line tool
@@ -243,12 +326,18 @@ Only this crate has:
   merges the project file in `assembleConfig` instead.
 - `file::resolve_paths_at`, which resolves the path values at dotted keys of a
   mapping in place.
+- `MachineConfigFile::at`, `MachineConfigFile::set` and
+  `MachineConfigFile::remove`: the machine file in a folder the caller
+  resolved, and a write of one setting that keeps the file's other bytes.
 
 ## Stability
 
 The crate stays on 0.x for now. Every public item is marked "stable in 0.x"
-in its docs: `FileProblem`, `read_mapping`, `find_up`, `overlay_top_level`,
-`resolve_paths_at`, `env_stem`, `MachineConfigFile`, `Scope`, `KeySpec`,
+in its docs: `FileProblem` (with its variants `Unreadable`, `Malformed` and
+`Unwritable`), `read_mapping`, `find_up`, `overlay_top_level`,
+`resolve_paths_at`, `env_stem`, `MachineConfigFile` (with
+`MachineConfigFile::at`, `MachineConfigFile::set` and
+`MachineConfigFile::remove`), `Scope`, `KeySpec`,
 `Need`, `KeyScopes`, `Needs`, `resolve_config_path`, `PathNames`,
 `path_names`, `PathNameError`, `substitute_path_names`,
 `substitute_path_names_with_hint`, `value_at`, `value_is_set`, and the
@@ -262,9 +351,10 @@ ships only in a new 0.x minor release, with a CHANGELOG entry.
   in a new 0.x minor release.
 - The re-exports follow their crates: a new `tiered-dirs` minor release, or a
   new major `serde_json`, is a new minor release of this crate.
-- The public API names no YAML crate type. A YAML error is a boxed
-  `std::error::Error` in `FileProblem`, so changing the YAML crate does not
-  change the API.
+- The public API names no YAML crate type, and no `etag-write` type. A YAML
+  error, an edit error and a write error are a boxed `std::error::Error` in
+  `FileProblem`, and `set` takes a `serde_json::Value`, so changing the YAML
+  crate does not change the API.
 
 `tests/stability.rs` checks that every item carries the marker and that this
 section names it.

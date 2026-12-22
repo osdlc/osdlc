@@ -712,12 +712,14 @@ dependencies = [
 name = "config-layers"
 version = "0.8.4"
 dependencies = [
+ "etag-write",
  "serde",
  "serde-saphyr",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "tiered-dirs",
+ "yaml-splice",
 ]
 
 [[package]]

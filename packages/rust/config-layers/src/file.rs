@@ -45,7 +45,25 @@ pub enum FileProblem {
         /// type error, a plain message for a top level that is not a
         /// mapping, or a `serde_json::Error` when
         /// `MachineConfigFile::read_strict` reads an empty file into a type
-        /// with a field that has no default.
+        /// with a field that has no default. For
+        /// `MachineConfigFile::set` and `MachineConfigFile::remove` it is
+        /// also the `yaml_splice::EditError` for a file the edit refuses, or
+        /// a plain message for a key that is empty or has an empty segment.
+        #[source]
+        source: Box<dyn std::error::Error + Send + Sync>,
+    },
+    /// The file or its folder could not be written, or the file changed on
+    /// disk a second time while `MachineConfigFile::set` or
+    /// `MachineConfigFile::remove` edited it. The file was not replaced.
+    ///
+    /// **Stability:** stable in 0.x.
+    #[error("cannot write {}", path.display())]
+    Unwritable {
+        /// The path that was written.
+        path: PathBuf,
+        /// The `etag_write::WriteError`: `Io` for a file or folder that
+        /// cannot be written, `Conflict` or `ExistsWithoutEtag` for the
+        /// second change on disk.
         #[source]
         source: Box<dyn std::error::Error + Send + Sync>,
     },
@@ -72,6 +90,13 @@ impl FileProblem {
         Self::Malformed {
             path: path.to_path_buf(),
             source: err.into(),
+        }
+    }
+
+    pub(crate) fn unwritable(path: &Path, err: etag_write::WriteError) -> Self {
+        Self::Unwritable {
+            path: path.to_path_buf(),
+            source: Box::new(err),
         }
     }
 }
