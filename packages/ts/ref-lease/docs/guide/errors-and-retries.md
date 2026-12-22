@@ -18,7 +18,8 @@ Every error the library throws is a `RefLeaseError`. Branch on the class, or on 
 
 A `decode` function's own error is passed through unchanged. A `TypeError` means the call was wrong
 before git ran: a payload JSON cannot hold (`undefined`, a function, a `Map`, a value that contains
-itself), a ref outside your own namespace (under `refs/heads`, say), or an abbreviated sha.
+itself), a ref outside your own namespace (under `refs/heads`, say) or with a character no ref name
+may hold (such as `*`), or an abbreviated sha.
 
 ## Handling them
 
@@ -64,7 +65,8 @@ Pushes and fetches run git in the C locale, so this works whatever language the 
 
 ## Each call is one attempt
 
-The library never retries a write for you. Whether to retry depends on what you read next: a
+The five operations never retry a write for you; only the helpers `claim` and `updateWithRetry` do,
+a bounded number of times. Whether to retry depends on what you read next: a
 heartbeat should give up at once, a claim may try again, an update re-applies its change. See
 [Update with retry](./recipes.md#update-with-retry).
 

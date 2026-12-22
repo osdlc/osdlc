@@ -39,8 +39,8 @@ const inMinutes = (now: Date, minutes: number) =>
 lease. If `isLive` says it is no longer live (or `isMine` says it is yours), it replaces it, but
 only if it is still the lease it read. Otherwise it returns `{ won: false, payload }`, the lease
 that is held. The lease can change between any two of these calls, so it looks again up to
-`attempts` times (default 5) and then throws the last `CasFailed`. A payload it cannot read counts
-as not live. `build` gets the lease being replaced, or `null` for a create.
+`attempts` times (default 5) and then throws the last `CasFailed`. A lease with no payload file, or
+one that is not JSON, counts as not live. `build` gets the lease being replaced, or `null` for a create.
 
 <!-- snippet: claim -->
 ```ts
@@ -199,7 +199,7 @@ contention on one lease, pass `backoffMs(attempt)` to wait between attempts, wit
 For one record per key (per branch, per job) rather than one lease, `refStore` keeps a ref per key
 under a prefix you own. `refKey(prefix, key)` names the ref: the key with unsafe characters
 replaced by `_`, cut to 60 characters, then `--` and 10 hex digits of the key's sha256, so any
-string is a valid ref name and two keys never share one.
+string but the empty one gives a valid ref name, and two keys share one only if those digits collide.
 
 ```ts
 const store = refStore<Lease>({ remote: 'origin', prefix: 'refs/my-tool/jobs/', decode })
