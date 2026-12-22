@@ -13,7 +13,8 @@
  * folder), where the walk stops, and at a worktree the walk reaches itself,
  * wherever the store is. Each repository is resolved once, by its real common
  * directory, and a store's row is the worktree on its own HEAD branch, else
- * its first worktree by path (see `storeCheckout`). The same holds for a
+ * its first worktree by path (see `storeCheckout`), else, when git lists none
+ * on disk, the first one the walk reaches. The same holds for a
  * worktree of any bare repository the walk reaches.
  */
 
@@ -39,7 +40,8 @@ export interface LocatedCheckout {
    * The main checkout, absolute. A linked worktree under a root counts as its
    * main checkout. A repository kept as a bare store, which has no main
    * checkout, counts as the worktree on the store's HEAD branch, else its
-   * first worktree by path.
+   * first worktree by path, else, when git lists none on disk, the first one
+   * the walk reaches.
    */
   path: string
   /** What its `origin` names, with an SSH config alias resolved. */
@@ -159,7 +161,8 @@ export class CheckoutLocator {
     const runner = withoutRepositoryVars(this.opts.runner)
     const index: ScannedCheckout[] = []
     // The real common directory of each repository already met: its worktrees
-    // and its main checkout share it, so the rest of them cost two git calls.
+    // and its main checkout share it, so each of the rest costs two git calls, or three
+    // for a store's folder.
     const seen = new Set<string>()
     let depthLimited = 0
     for (const root of this.resolved.roots) {
@@ -181,9 +184,10 @@ export class CheckoutLocator {
         if (!commonDir.ok || commonDir.value === null) continue
         const common = realpathOr(commonDir.value)
         if (seen.has(common)) continue
-        seen.add(common)
         const path = top ? checkoutOf(git, dir, common, runner) : storeCheckout(git, common, runner)
+        // Not marked as met: a worktree the walk reaches later may still stand for the store.
         if (path === null) continue
+        seen.add(common)
         const url = gitAt(path, runner).try.remoteGetUrl('origin')
         if (!url.ok || url.value === null) continue
         const asWritten = readRemote(url.value, AS_WRITTEN)
@@ -207,11 +211,13 @@ function byPath(a: { path: string }, b: { path: string }): number {
  * to its main checkout, when git names one and it is the top of a working
  * tree. Otherwise (a bare store, or a `--separate-git-dir` repository whose
  * main worktree folder is gone) {@link storeCheckout} picks one of its
- * worktrees. typed-git's `mainCheckout` answers null for a
+ * worktrees, and `dir` itself stands when it finds none: a worktree moved
+ * without `git worktree move` works, but git lists it at its old path until
+ * `git worktree repair`. typed-git's `mainCheckout` answers null for a
  * store such as `proj/.bare`, but `proj` for a bare `proj/.git`, which is no
  * working tree, so its answer is checked.
  */
-function checkoutOf(git: Git, dir: string, common: string, runner: CommandRunner): string | null {
+function checkoutOf(git: Git, dir: string, common: string, runner: CommandRunner): string {
   if (common === join(dir, '.git')) return dir
   const main = git.try.mainCheckout()
   // A failed mainCheckout falls through to the store's worktrees, as a null one does.
@@ -219,7 +225,7 @@ function checkoutOf(git: Git, dir: string, common: string, runner: CommandRunner
     const path = realpathOr(main.value)
     if (path === dir || isWorkTreeTop(gitAt(path, runner))) return path
   }
-  return storeCheckout(git, common, runner)
+  return storeCheckout(git, common, runner) ?? dir
 }
 
 /** A resolver that resolves nothing, so `readRemote` reads a host as written. */
@@ -295,10 +301,12 @@ function storeCheckout(git: Git, common: string, runner: CommandRunner): string 
 /**
  * The branch the HEAD of the store at `common` names, as a short name, or
  * null when it names none. Read in the store, since in a worktree HEAD is the
- * worktree's.
+ * worktree's. The store is named with `--git-dir`: under
+ * `safe.bareRepository=explicit` git refuses a bare repository it finds only
+ * by running inside it.
  */
 function storeHead(common: string, runner: CommandRunner): string | null {
-  const ref = gitAt(common, runner).try.symbolicRef('HEAD')
+  const ref = new Git(common, { gitDir: common, runner }).try.symbolicRef('HEAD')
   if (!ref.ok || ref.value === null || !ref.value.startsWith('refs/heads/')) return null
   return ref.value.slice('refs/heads/'.length)
 }
