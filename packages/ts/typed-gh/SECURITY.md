@@ -35,9 +35,10 @@ not intend are in scope.
 - **No shell is involved.** The package starts `gh` directly and passes each
   value as one argument. Spaces and shell metacharacters in a title or a
   body have no effect.
-- **`gh` still parses its arguments.** A positional value that starts with `-`,
-  such as a label name, can be read as a flag. Check untrusted input before you
-  pass it.
+- **`gh` still parses its arguments.** A positional value that starts with `-`
+  can be read as a flag. The typed calls refuse one with `RangeError`. `raw` and
+  `rawChecked` pass their argv as it is, so check untrusted input before you put
+  it there.
 - **Endpoint strings are built from your input.** `api(endpoint)` puts the
   value into a REST path. Pass endpoints you built, not text from a user.
   `issueCommentEdit(commentId)` accepts only digits and throws `RangeError`
@@ -45,7 +46,7 @@ not intend are in scope.
 - **Without a `repo` option, `gh` chooses the repository.** It reads the
   working directory's git remotes, or `GH_REPO`. A checkout whose
   `.git/config` points `origin` at another repository sends mutations there.
-  Pass `repo` (and `hostname`) to name the target in argv. `ownerRepo` only parses a URL you
+  Pass `repo` (and `hostname`) to name the target. `ownerRepo` only parses a URL you
   give it. It does not check where `gh` will act.
 - **`raw` and `rawChecked` run any `gh` command.** They have no allow list.
 - **`CommandFailed` carries the full argv.** Its message quotes the arguments,

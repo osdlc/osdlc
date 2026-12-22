@@ -41,10 +41,13 @@ since a point in time, and asked whether the REST timeline under
   thread, and with it the reply. (On #632, the REST `pulls/<n>/comments`
   listed 6 inline comments and the timeline 3.) So the same query also
   reads `reviewThreads`, up to 100 threads of up to 100 comments, and
-  adds each comment the timeline did not have, after its review when that
-  review is missing too, placed by time. `truncated` covers these limits
-  too. Review threads take no `since`, so such a reply is kept when its
-  own time is at or after `since`.
+  adds each comment the timeline did not have, after its review. A review
+  that is missing too is placed by its own time. `truncated` covers these
+  limits too. Review threads take no `since`, so such a reply is kept when
+  its own time, or its review's, is at or after `since`. GitHub dates a reply
+  when it is drafted and a review when it is submitted, so a poll that went by
+  the reply's time alone would lose one drafted before the last poll and
+  submitted after it.
 - An inline comment carries `replyToRestId`, the REST id of the comment it
   replies to, besides the node id in `replyToId`.
 - `since` goes to GitHub's own `since` argument, normalized to UTC. The
