@@ -199,7 +199,8 @@ function mirrorIsAt(git: ReturnType<typeof client>, ref: string, sha: string | n
  *   agrees is the truth.
  * @throws CasFailed when the ref already exists, at any sha.
  * @throws GitFailed for any other git failure.
- * @throws TypeError for a ref outside your own namespace, or a sha that is not a full object id.
+ * @throws TypeError for a ref outside your own namespace, or a sha that is all zeros or not a full
+ *   object id.
  */
 export function casCreate(
   authority: string,
@@ -221,9 +222,11 @@ export function casCreate(
  * then `opts.onMirrorSkip` is told, and the mirror stays as it is until a fetch
  * of the ref.
  *
- * @throws CasFailed when the ref is not at `expectedSha`, or is gone.
+ * @throws CasFailed when the ref is not at `expectedSha`, or is gone. An `expectedSha` of all zeros
+ *   always loses: no ref is ever at it.
  * @throws GitFailed for any other git failure.
- * @throws TypeError for a ref outside your own namespace, or a sha that is not a full object id.
+ * @throws TypeError for a ref outside your own namespace, a sha that is not a full object id, or a
+ *   `newSha` of all zeros.
  */
 export function casReplace(
   authority: string,
@@ -238,7 +241,8 @@ export function casReplace(
 /**
  * Delete `ref` at the authority, only if it still points at `expectedSha`.
  *
- * @throws CasFailed when the ref is not at `expectedSha`, or is already gone.
+ * @throws CasFailed when the ref is not at `expectedSha`, or is already gone. An `expectedSha` of
+ *   all zeros always loses: no ref is ever at it.
  * @throws GitFailed for any other git failure.
  * @throws TypeError for a ref outside your own namespace, or a sha that is not a full object id.
  */

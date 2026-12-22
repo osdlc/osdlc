@@ -208,6 +208,8 @@ describe('a damaged object is not an unreadable payload', () => {
     }
     truncate(`${sha}:dir`)
     expect(at('dir/lease.json')).toThrow(GitFailed)
+    expect(at('dir/other.json')).toThrow(GitFailed)
+    expect(at('none/lease.json')).toThrow(PayloadUnreadable)
     const drop = { ...base(), ...mine, payloadFile: 'dir/lease.json' }
     expect(() => updateWithRetry<P>(env.authority, REF, () => null, drop)).toThrow(GitFailed)
     expect(env.authorityGit.resolveRef(REF)).toBe(sha)
