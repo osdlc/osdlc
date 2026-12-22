@@ -1,5 +1,12 @@
 # @osdlc/code-stats
 
+## 0.3.7
+
+### Patch Changes
+
+- Updated dependencies [04325d0]
+  - @osdlc/cli-tool@0.26.0
+
 ## 0.3.6
 
 ### Patch Changes
