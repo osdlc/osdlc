@@ -5,7 +5,7 @@
  * thing a host can be wrong about.
  */
 import { describe, expect, test } from 'vitest'
-import { h, nextTick, ref } from 'vue'
+import { createApp, h, nextTick, ref } from 'vue'
 
 import { mountComponent } from '../setup/mountComponent'
 import DsCaptureBar from '../../app/components/DsCaptureBar.vue'
@@ -236,5 +236,60 @@ describe('DsCaptureBar focus and leading slot', () => {
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
     mounted.unmount()
+  })
+})
+
+describe('DsCaptureBar proposal slot that changes after mount', () => {
+  function mountToggled(initial: boolean) {
+    const proposing = ref(initial)
+    let tabs = 0
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const app = createApp({
+      render: () =>
+        h(
+          DsCaptureBar,
+          { onTab: () => (tabs += 1) },
+          proposing.value ? { proposal: () => h('div', 'Back Squat') } : {},
+        ),
+    })
+    app.component('UKbd', { render: (ctx: any) => h('kbd', ctx.$slots.default?.()) })
+    app.mount(host)
+    const chips = () => [...host.querySelectorAll('kbd')].map((el) => el.textContent)
+    return {
+      proposing,
+      host,
+      chips,
+      tabs: () => tabs,
+      unmount: () => (app.unmount(), host.remove()),
+    }
+  }
+
+  test('a slot added later shows the ⇥ chip and claims Tab', async () => {
+    const m = mountToggled(false)
+    expect(m.chips()).not.toContain('⇥')
+
+    m.proposing.value = true
+    await nextTick()
+
+    expect(m.chips()).toContain('⇥')
+    const event = keydown(m.host.querySelector('input')!, 'Tab')
+    expect(m.tabs()).toBe(1)
+    expect(event.defaultPrevented).toBe(true)
+    m.unmount()
+  })
+
+  test('a slot removed later drops the chip and releases Tab', async () => {
+    const m = mountToggled(true)
+    expect(m.chips()).toContain('⇥')
+
+    m.proposing.value = false
+    await nextTick()
+
+    expect(m.chips()).not.toContain('⇥')
+    const event = keydown(m.host.querySelector('input')!, 'Tab')
+    expect(m.tabs()).toBe(0)
+    expect(event.defaultPrevented).toBe(false)
+    m.unmount()
   })
 })
