@@ -137,6 +137,11 @@
   line-height: 1.5;
 }
 
+/* `code` inside `pre` would otherwise shrink twice. */
+.md-reading .markdown-render pre code {
+  font-size: 1em;
+}
+
 .md-reading .markdown-render pre {
   border: 1px solid var(--ds-border, var(--markdown-hr, #e4e4e7));
   border-radius: var(--ds-radius-sm, 6px);
@@ -147,7 +152,7 @@
 /* An embedded note reads as a quotation of another document, not as part of
    this one — the left rule and the wash are the whole distinction. */
 .md-reading .markdown-render .markdown-embed-note {
-  background: color-mix(in srgb, var(--ds-accent, #1d59d8) 4%, transparent);
+  background: color-mix(in srgb, var(--ds-accent, var(--markdown-link, #1d59d8)) 4%, transparent);
   border-radius: 0 var(--ds-radius-sm, 6px) var(--ds-radius-sm, 6px) 0;
   padding: 2px 12px;
 }
@@ -220,7 +225,7 @@
 /* The source a failed diagram falls back to is still a code block. */
 .md-reading .markdown-render .markdown-mermaid-fallback {
   background: var(--ds-bg-elevated, var(--markdown-code-bg, #ffffff));
-  border: 1px solid var(--ds-status-warning, #b06a00);
+  border: 1px solid var(--ds-status-warning, var(--markdown-callout-warning, #b06a00));
   border-radius: var(--ds-radius-sm, 6px);
   padding: 8px 10px;
 }

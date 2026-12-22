@@ -35,6 +35,14 @@ describe('the layer manifest', () => {
     expect(existsSync(join(root, 'app/assets/css/reading.css'))).toBe(true)
   })
 
+  test('reading.css colour fallbacks follow dark mode through --markdown-* variables', () => {
+    const css = readFileSync(join(root, 'app/assets/css/reading.css'), 'utf8')
+    const colour = /var\(--ds-(text-[a-z-]+|border|bg-[a-z-]+|accent|status-[a-z-]+),\s*([^)]*)/g
+    const reads = [...css.matchAll(colour)]
+    expect(reads.length).toBeGreaterThan(0)
+    for (const [read, , fallback] of reads) expect(fallback, read).toMatch(/^var\(--markdown-/)
+  })
+
   test('has a shipped file for every `files` entry', () => {
     const present = new Set(readdirSync(root))
     for (const entry of pkg.files as string[]) {
