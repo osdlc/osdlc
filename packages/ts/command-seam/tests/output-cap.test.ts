@@ -31,6 +31,20 @@ const zeros = (n: number) => `printf '%0${n}d' 0`
  */
 const afterExit = (cmd: string) => `p=$$; (while kill -0 $p 2>/dev/null; do :; done; ${cmd}) &`
 
+/**
+ * Block until `pid` has ended. As `onSpawn`, it holds the event loop until the
+ * child is gone, so the runner reads its output only after that. What the
+ * child writes must fit the pipe.
+ */
+const untilZombie = (pid: number): void => {
+  const end = performance.now() + 5_000
+  while (performance.now() < end) {
+    const ps = spawnRunner('ps').run(['-o', 'stat=', '-p', String(pid)], { cwd: CWD })
+    if (ps.stdout.trim().startsWith('Z')) return
+  }
+  throw new Error(`${pid} is still running`)
+}
+
 describe('spawnRunnerAsync maxOutputBytes', () => {
   test('passing the cap on stdout kills the child and keeps the first bytes', async () => {
     const r = await sh.run(['-c', `${xs(100_000)}; exec sleep 10`], {
@@ -61,6 +75,41 @@ describe('spawnRunnerAsync maxOutputBytes', () => {
     expect(r.stdout).toBe('€'.repeat(33))
     expect(r.reason === 'output' || r.outputIncomplete === true).toBe(true)
   }, 10_000)
+
+  // POSIX only: Windows has no signals.
+  test.skipIf(process.platform === 'win32')(
+    'a child that dies of its own signal before the kill lands keeps that reason',
+    async () => {
+      const r = await sh.run(['-c', `${zeros(50)}; kill -TERM $$`], {
+        cwd: CWD,
+        maxOutputBytes: 10,
+        onSpawn: untilZombie,
+      })
+      expect(r).toMatchObject({ neverExited: true, reason: 'signal', signal: 'SIGTERM' })
+      expect(r.stdout).toBe('0'.repeat(10))
+    },
+    10_000,
+  )
+
+  // POSIX only: a Windows child may still be running when the kill lands.
+  test.skipIf(process.platform === 'win32')(
+    'a child that exits before the kill lands keeps its exit code, as on the sync runner',
+    async () => {
+      const r = await sh.run(['-c', `${zeros(50)}; exit 7`], {
+        cwd: CWD,
+        maxOutputBytes: 10,
+        onSpawn: untilZombie,
+      })
+      expect(r).toEqual({
+        exitCode: 7,
+        outputIncomplete: true,
+        stdout: '0'.repeat(10),
+        stderr: '',
+        error: 'stdout passed maxOutputBytes (10 bytes)',
+      })
+    },
+    10_000,
+  )
 
   // POSIX only: the test times its writes with `kill -0 $$`, which Git for Windows `sh` does not support the same way.
   test.skipIf(process.platform === 'win32')(

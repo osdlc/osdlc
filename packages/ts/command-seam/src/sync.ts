@@ -72,8 +72,8 @@ export interface CommandResult<Stdout extends string | Buffer = string> {
   /**
    * The signal that ended the child, when the runner knows it: always for
    * `reason: 'signal'`, and for a sync `'timeout'` or `'output'` (`SIGKILL`).
-   * The async runner settles a timeout, an abort or the output cap before the
-   * child is gone, so it leaves this unset there.
+   * The async runner settles a timeout or an abort before the child is gone,
+   * so it leaves this unset there, and for `'output'` too.
    */
   signal?: NodeJS.Signals | undefined
   /**
@@ -88,9 +88,9 @@ export interface CommandResult<Stdout extends string | Buffer = string> {
    *   deadline is lost, and it keeps running. Without `timeoutMs` the run
    *   waits for it to exit.
    * - Either capture runner: output passed the cap (`maxOutputBytes`, or the
-   *   sync runner's default of 256 MB) after the child had exited, or before
-   *   the runner's kill landed. On the async runner this is a process the
-   *   child started, still writing during the exit grace.
+   *   sync runner's default of 256 MB), and the child exited before the
+   *   runner's kill landed. On the async runner the output can also come from
+   *   a process the child started, still writing during the exit grace.
    *
    * The `bun test` capture path writes output to files and never waits on a
    * held pipe, so it never sets this flag.
@@ -423,7 +423,8 @@ export function cwdError(
     else problem = 'ENOENT: cwd %s does not exist'
   }
   assertNoNulByte(binary, argv, opts.env)
-  return `${spawnName} ${problem.replace('%s', JSON.stringify(opts.cwd))}`
+  // A function, so a `$&` or `$$` in the path is not read as a pattern.
+  return `${spawnName} ${problem.replace('%s', () => JSON.stringify(opts.cwd))}`
 }
 
 /** Whether `dir` has search permission, so a child can start in it. */
@@ -560,17 +561,22 @@ export class CommandFailed extends FailureError<CommandFailure> {
  * Whether `error` is a {@link CommandFailed}, by shape rather than `instanceof`:
  * a carried {@link CommandFailure} plus the `argv` and `result` of the run. Two
  * installed copies of this package (a monorepo consumer with mixed ranges) have
- * two `CommandFailed` classes, and `instanceof` is false across them.
+ * two `CommandFailed` classes, and `instanceof` is false across them. It is
+ * also false when reading `error` throws, as on a revoked proxy.
  */
 export function isCommandFailed(error: unknown): error is CommandFailed {
   if (typeof error !== 'object' || error === null) return false
   const e = error as { failure?: unknown; argv?: unknown; result?: unknown }
-  return (
-    isFailure(e.failure) &&
-    Array.isArray(e.argv) &&
-    typeof e.result === 'object' &&
-    e.result !== null
-  )
+  try {
+    return (
+      isFailure(e.failure) &&
+      Array.isArray(e.argv) &&
+      typeof e.result === 'object' &&
+      e.result !== null
+    )
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -864,7 +870,8 @@ export function notOnAbsolutePath(spawnName: string, binary: string): string {
  * the plan, or the spawn error message of the first check that fails.
  *
  * @param spawnName - The message prefix: `spawn` or `spawnSync`.
- * @throws `TypeError` for a NUL byte, as {@link cwdError} does.
+ * @throws `TypeError` for a NUL byte, as the spawn would, so a refusal does
+ * not hide it.
  */
 export function prepareSpawn(
   spawnName: 'spawn' | 'spawnSync',
@@ -874,11 +881,16 @@ export function prepareSpawn(
   options: SpawnRunnerOptions,
 ): { target: string; plan: SpawnPlan } | { refusal: string } {
   const target = lookupBinary(binary, options, opts)
-  if (target === undefined) return { refusal: notOnAbsolutePath(spawnName, binary) }
+  if (target === undefined) {
+    assertNoNulByte(binary, argv, opts.env)
+    return { refusal: notOnAbsolutePath(spawnName, binary) }
+  }
   const cwdMessage = cwdError(`${spawnName} ${target}`, target, argv, opts)
   if (cwdMessage !== undefined) return { refusal: cwdMessage }
   const plan = spawnPlan(target, argv, opts)
-  return 'refusal' in plan ? plan : { target, plan }
+  if (!('refusal' in plan)) return { target, plan }
+  assertNoNulByte(target, argv, opts.env)
+  return plan
 }
 
 /**
