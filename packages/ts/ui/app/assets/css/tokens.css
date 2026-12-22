@@ -2,7 +2,7 @@
  * @osdlc/ui — semantic token layer (`--ds-*`).
  *
  * Canonical definition per docs/guide/design-system.md §2 (vocabulary), §4
- * (dark/light). Every D-component consumes these tokens exclusively —
+ * (dark/light). Every Ds component consumes these tokens exclusively —
  * never `--ui-*` directly, never raw palette hexes.
  *
  * Colour tokens are bound to literal neutral (zinc) palette stops and declare an
@@ -1513,7 +1513,7 @@
 
   /* ── RADIUS. Soft is the un-attributed default.
      Only the six chrome radius tokens ride this axis; --ds-radius-xs…lg (the
-     D-component scale, which also feeds `--ui-radius`) stay put, because
+     Ds component scale, which also feeds `--ui-radius`) stay put, because
      os.css re-binds them per OS from outside this layer and would win on
      windows regardless — a half-applied axis is worse than a scoped one. */
   [data-radius='sharp'] {

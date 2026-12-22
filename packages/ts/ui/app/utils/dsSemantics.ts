@@ -37,7 +37,7 @@ export type DsSize = 'xs' | 'sm' | 'md' // 'sm' is the default everywhere
 
 /**
  * Nuxt UI `color`/`variant` pairing for each action intent. The ONLY
- * place button visuals are decided — D-components spread the result onto
+ * place button visuals are decided — Ds components spread the result onto
  * `UButton`, callers pass `intent`, and `color`/`variant` never appear at
  * call sites.
  */
