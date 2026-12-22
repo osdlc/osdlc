@@ -4,3 +4,6 @@ node_modules/
 coverage/
 test-results/
 tests/fixtures/
+app/utils/compatD.ts
+app/composables/compatD.ts
+app/assets/css/compat-d.css

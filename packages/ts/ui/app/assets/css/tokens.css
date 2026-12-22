@@ -1957,15 +1957,18 @@
  * only because it is later in the same layer — a component writes one or the
  * other, never both.
  *
- * `.ds-text-micro` takes the same leading rule.
+ * `.ds-text-micro` takes the same leading rule. `.d-text-caption` and
+ * `.d-text-micro` are the old names, kept for one release.
  */
 @layer utilities {
-  .ds-text-caption {
+  .ds-text-caption,
+  .d-text-caption {
     font-size: var(--ds-density-caption);
     line-height: calc(var(--ds-density-caption) + 4px);
   }
 
-  .ds-text-micro {
+  .ds-text-micro,
+  .d-text-micro {
     font-size: var(--ds-density-micro);
     line-height: calc(var(--ds-density-micro) + 4px);
   }

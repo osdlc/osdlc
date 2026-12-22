@@ -1,6 +1,8 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { addOldComponentNames } from './compat/oldComponentNames'
+
 // Layer gotcha: `~/` in a layer resolves against the *consuming* app, so the
 // layer's own assets must be referenced by absolute path.
 const layerDir = dirname(fileURLToPath(import.meta.url))
@@ -12,6 +14,7 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-07-01',
   devtools: { enabled: false },
   modules: ['@nuxt/ui'],
+  hooks: { 'components:extend': addOldComponentNames },
   css: [join(layerDir, 'app/assets/css/main.css')],
   typescript: {
     // Nuxt sweeps a layer's WHOLE `app/` tree into every consumer's generated

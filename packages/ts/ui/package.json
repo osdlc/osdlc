@@ -32,6 +32,7 @@
   "files": [
     "nuxt.config.ts",
     "app/",
+    "compat/",
     "src/index.ts",
     "docs/",
     "README.md",

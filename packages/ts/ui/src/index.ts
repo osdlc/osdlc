@@ -6,6 +6,7 @@
  * composables are also auto-imported.
  */
 export * from '../app/utils/chords'
+export * from '../app/utils/compatD'
 export * from '../app/utils/dataGrid'
 export * from '../app/utils/dataGridSources'
 export * from '../app/utils/dsSemantics'
