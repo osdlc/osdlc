@@ -106,12 +106,12 @@ All props are required.
 | Prop | Type | Meaning |
 | --- | --- | --- |
 | `nodes` | `N[]` | The nodes. `N` extends `GraphCanvasNode`; events return your own object. |
-| `edges` | `GraphCanvasEdge[]` | Links by node id (`source`, `target`). |
-| `nodeStyles` | `Map<string, ResolvedNodeStyle>` | Paint per node, keyed by node id. |
-| `edgeStyles` | `Map<object, ResolvedEdgeStyle>` | Paint per edge, keyed by the edge object itself, not a copy. |
+| `edges` | `GraphCanvasEdge[]` | Links by node id (`source`, `target`). Both ends must be in `nodes`; the renderer throws on a link to a missing one. |
+| `nodeStyles` | `Map<string, ResolvedNodeStyle>` | Paint per node, keyed by node id. A node with no entry is not drawn, nor are its links. |
+| `edgeStyles` | `Map<object, ResolvedEdgeStyle>` | Paint per edge, keyed by the edge object itself, not a copy. An edge with no entry is not drawn. |
 | `mode` | `'2d' \| '3d'` | The renderer. Switching keeps node positions. |
 | `layout` | `GraphCanvasLayout` | `charge`, `linkDistance`, `velocityDecay`, `alphaDecay` and `dagMode`, applied live. `dagMode` is a force-graph value (`'td'`, `'lr'`, `'radialout'`, ...) or `'off'`. |
-| `hoverHighlight` | `boolean` | Dim everything but the hovered node, its neighbours and their links. |
+| `hoverHighlight` | `boolean` | While a node is hovered, thicken its links and run particles along them. 2D also dims every node but it and its neighbours. |
 | `background` | `string` | The canvas ground as a CSS colour. `surface()` gives the palette's. |
 | `theme` | `'light' \| 'dark'` | Picks the palette's fallback literals. Where the tokens exist, the document's own mode decides. |
 | `focusRequest` | `{ id: string; at: number } \| null` | Centre on a node. A new `at` is a new request, so asking twice for the same node works. A request made before the renderer loads is applied once the node has a position. |
@@ -134,7 +134,8 @@ Put a ref on the component and type it `Ref<GraphCanvasHandle | null>`.
 
 The two renderers differ. Each `ResolvedNodeStyle` and `ResolvedEdgeStyle`
 field the 3D renderer cannot honour says so in its TSDoc (`shape`, `icon`,
-`labels`, `opacity`, `glow` and `dash`).
+`labels`, `opacity`, `glow` and `dash`). An edge's `opacity` fades its line in
+both, but in 3D its arrowhead fades less and its particles not at all.
 
 ## The palette
 
@@ -154,8 +155,10 @@ import { surface } from '@osdlc/graph-canvas-vue/palette'
 | `recencyColor(t, mode)` | A colour on a single-hue ramp for `t` from 0 (oldest) to 1 (newest). |
 | `assignCategorical(weights, fallbackMode?)` | A `{ color(key), legend }` pair: the first eight categories by weight get a slot each and the rest share the neutral. |
 
-Every function returns a plain `rgb()` or `rgba()` string. They work with no
-document, on the server, and then answer with the fallback literals.
+A colour read from a token is a plain `rgb()` or `rgba()` string. A fallback
+is the literal in the table below: hex, except `link`, which is `rgba()`.
+`recencyColor` always returns `rgb()`. The functions work with no document, on
+the server, and then answer with the fallback literals.
 
 Every accessor except `recencyColor` takes a `fallbackMode`, not a `mode`.
 Where the tokens are present the document already carries the colour mode, so
@@ -191,8 +194,9 @@ missing, the whole group falls back, so the colours never mix sources.
 | `--d-viz-ramp-5` | ramp | Stop 5 | |
 
 The ramp tokens run from low to high against the active surface: light to dark
-in a light document, dark to light in a dark one. `recencyColor` reads them
-that way and flips them so newer is darker on light and lighter on dark.
+in a light document, dark to light in a dark one. `recencyColor` tells the two
+apart by the brightness of the first and last stop, and walks them so that newer
+is darker for `'light'` and lighter for `'dark'`.
 
 The palette watches `<html>` for changes to `class`, `data-theme`,
 `data-flat` and `data-contrast`, then re-reads. A `computed()` that calls a

@@ -16,12 +16,15 @@ export interface GraphCanvasNode {
   /** Shown in the hover tip; '' for synthetic nodes. */
   path: string
   title: string
-  /** 'ghost' renders as a dashed ring (2D only); otherwise informational. */
+  /** 'ghost' draws the node's shape as a dashed outline, unfilled (2D only). Otherwise
+   *  informational: the hover tip shows it when `path` is empty, as "unresolved link" for a
+   *  ghost. */
   type: string
 }
 
-/** Minimal edge shape: endpoint node ids. Extra fields ride along untouched;
- *  edge styles are looked up by the edge object's identity.
+/** Minimal edge shape: endpoint node ids, both in the graph's nodes. Extra
+ *  fields ride along untouched; edge styles are looked up by the edge object's
+ *  identity.
  *
  *  @experimental The shape may gain required fields in any release. */
 export interface GraphCanvasEdge {
@@ -51,7 +54,8 @@ export interface ResolvedNodeStyle {
   size: number
   /** 2D only — 3D nodes are spheres. */
   shape: 'circle' | 'square' | 'triangle' | 'diamond' | 'star' | 'ring'
-  /** Glyph drawn inside the node. 2D only. */
+  /** Glyph drawn inside the node, in the canvas background colour on a filled node and in
+   *  the node's colour on an outlined one. An emoji keeps its own colours. 2D only. */
   icon: string | null
   /** Heading of the hover tip, in both modes. */
   label: string
@@ -70,7 +74,9 @@ export interface ResolvedEdgeStyle {
   width: number
   /** Folded into the alpha of the painted colour, so it holds in both modes —
    *  for a hex, `rgb()` or `hsl()` colour. A syntax the canvas cannot take
-   *  apart (a named colour, `oklch()`) is painted exactly as given. */
+   *  apart (a named colour, `oklch()`) is painted exactly as given. The 3D
+   *  renderer fades only the line this way: it paints an arrowhead at three
+   *  times that alpha, up to opaque, and particles always opaque. */
   opacity: number
   curvature: number
   particles: number

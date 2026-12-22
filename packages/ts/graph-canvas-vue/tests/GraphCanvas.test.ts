@@ -72,6 +72,12 @@ function makeInstance(kind: '2d' | '3d', el: HTMLElement): any {
         // only means something if the fake tells the same truth.
         if (prop === 'postProcessingComposer') return kind === '3d' ? () => composer : undefined
         if (prop === '_destructor') return () => {}
+        // What three-forcegraph 1.44.2 to 1.44.5 do, so 3D must not rely on it.
+        if (prop === 'd3ReheatSimulation' && kind === '3d') {
+          return () => {
+            throw new TypeError('state.resetCountdown is not a function')
+          }
+        }
         if (prop === 'graphData') {
           return (next?: any) => {
             if (next === undefined) return data
@@ -163,7 +169,7 @@ const edgeStyle = (): ResolvedEdgeStyle => ({
 let mounted: { app: App; host: HTMLElement } | null = null
 
 /** Three nodes, one a-b edge: `b` is a's neighbour and `c` is not. */
-function mount(over: Record<string, unknown> = {}) {
+function mount(over: Record<string, unknown> = {}, onError?: (error: unknown) => void) {
   const nodes: GraphCanvasNode[] = [
     { id: 'a', path: 'a.md', title: 'A', type: 'note' },
     { id: 'b', path: 'b.md', title: 'B', type: 'note' },
@@ -206,6 +212,7 @@ function mount(over: Record<string, unknown> = {}) {
         onDagError: (ids: string[]) => events.push(['dagError', ids]),
       }),
   })
+  if (onError) app.config.errorHandler = onError
   app.mount(host)
   mounted = { app, host }
   return {
@@ -258,6 +265,7 @@ const ready = (kind: '2d' | '3d') =>
 function fakeCtx() {
   const fills: number[] = []
   const texts: string[] = []
+  const textColors: string[] = []
   const ctx: any = {
     globalAlpha: 1,
     shadowColor: '',
@@ -283,11 +291,12 @@ function fakeCtx() {
     },
     fillText(text: string) {
       texts.push(text)
+      textColors.push(ctx.fillStyle)
     },
     strokeText() {},
     measureText: () => ({ width: 8 }),
   }
-  return { ctx: ctx as CanvasRenderingContext2D, fills, texts }
+  return { ctx: ctx as CanvasRenderingContext2D, fills, texts, textColors }
 }
 
 /** The alpha a node's body is filled at — 0.12 is the dimmed-out value. */
@@ -412,6 +421,100 @@ describe('painting and events', () => {
     expect(paint('oklch(0.7 0.1 200)', 0.5)).toBe('oklch(0.7 0.1 200)')
     expect(paint('red', 0.5)).toBe('red')
     expect(paint('rgb(255 0 0 / var(--a))', 0.5)).toBe('rgb(255 0 0 / var(--a))')
+  })
+
+  it('writes the space syntax’s own channel forms as the comma syntax takes them', async () => {
+    mount()
+    await ready('2d')
+    const linkColor = live().calls.get('linkColor')
+    const link = live().calls.get('graphData').links[0]
+    const paint = (color: string) => {
+      link.style = { ...link.style, color, opacity: 0.5 }
+      return linkColor(link)
+    }
+
+    // `hsla(120,50,50,0.5)` is not a colour: the comma syntax wants
+    // percentages there, and a canvas ignores a colour it cannot read.
+    expect(paint('hsl(120 50 50)')).toBe('hsla(120,50%,50%,0.500)')
+    expect(paint('hsl(0.5turn 50% 50%)')).toBe('hsla(180,50%,50%,0.500)')
+    expect(paint('hsl(-90deg 50% 50%)')).toBe('hsla(270,50%,50%,0.500)')
+    expect(paint('hsl(100grad 1e-7% 50%)')).toBe('hsla(90,0%,50%,0.500)')
+    expect(paint('hsl(none 0% 50%)')).toBe('hsla(0,0%,50%,0.500)')
+    expect(paint('rgb(none 128 255)')).toBe('rgba(0,128,255,0.500)')
+    expect(paint('rgb(100% 0 50%)')).toBe('rgba(255,0,127.5,0.500)')
+    // A channel that is not a plain value leaves the whole colour alone.
+    expect(paint('rgb(r 0 0)')).toBe('rgb(r 0 0)')
+    expect(paint('rgb(0x10 0 0)')).toBe('rgb(0x10 0 0)')
+  })
+
+  it('draws no node or link that has no style, instead of throwing on it', async () => {
+    const edges: GraphCanvasEdge[] = [
+      { source: 'a', target: 'b' },
+      { source: 'a', target: 'b' }, // no style of its own
+      { source: 'b', target: 'c' }, // styled, but `c` is not
+    ]
+    for (const mode of ['2d', '3d'] as const) {
+      const view = mount({
+        mode,
+        edges,
+        nodeStyles: new Map(['a', 'b'].map((id) => [id, nodeStyle(id)])),
+        edgeStyles: new Map<object, ResolvedEdgeStyle>([
+          [edges[0]!, edgeStyle()],
+          [edges[2]!, edgeStyle()],
+        ]),
+      })
+      const inst = await ready(mode)
+      const { nodes, links } = inst.calls.get('graphData')
+
+      // Once it has digested the data, neither renderer calls another accessor
+      // for what these answer false on…
+      expect(nodes.map(inst.calls.get('nodeVisibility'))).toEqual([true, true, false])
+      expect(links.map(inst.calls.get('linkVisibility'))).toEqual([true, false, false])
+      // …but one that has just lost its style can still be asked for its hover
+      // tip, and in 3D for the arrow it had…
+      expect(inst.calls.get('nodeLabel')(nodes[2])).toContain('C')
+      expect(inst.calls.get('linkLabel')(links[1])).toBe('')
+      expect(inst.calls.get('linkDirectionalArrowLength')(links[1])).toBe(0)
+      if (mode === '3d') expect(inst.calls.get('nodeVal')(nodes[2])).toBeGreaterThan(0)
+      // …and the 2D particle count, which it takes for every link.
+      inst.calls.get('onNodeHover')(nodes[0])
+      expect(links.map(inst.calls.get('linkDirectionalParticles'))).toEqual([2, 0, 0])
+      view.unmount()
+    }
+  })
+
+  it('does not count a node as a neighbour over an edge that is not drawn', async () => {
+    const edges: GraphCanvasEdge[] = [
+      { source: 'a', target: 'b' },
+      { source: 'a', target: 'c' }, // no style
+    ]
+    mount({
+      edges,
+      edgeStyles: new Map<object, ResolvedEdgeStyle>([[edges[0]!, edgeStyle()]]),
+    })
+    const inst = await ready('2d')
+    const { nodes } = inst.calls.get('graphData')
+    inst.calls.get('onNodeHover')(nodes[0])
+    expect(nodes.map((n: any) => fillAlpha(inst.calls.get('nodeCanvasObject'), n))).toEqual([
+      1, 1, 0.12,
+    ])
+  })
+
+  it('paints a node’s icon in another colour than the body under it', async () => {
+    mount()
+    const inst = await ready('2d')
+    const node = inst.calls.get('graphData').nodes[0]
+    const iconColor = (style: Partial<ResolvedNodeStyle>) => {
+      node.style = { ...nodeStyle('A'), icon: '★', ...style }
+      const { ctx, texts, textColors } = fakeCtx()
+      inst.calls.get('nodeCanvasObject')(node, ctx, 1)
+      expect(texts).toEqual(['★'])
+      return textColors[0]
+    }
+
+    expect(iconColor({ shape: 'circle' })).toBe('#0e1116') // the canvas background
+    // An outlined node has no body: the background colour would not show there.
+    expect(iconColor({ shape: 'ring' })).toBe('#2a78d6')
   })
 
   it('leaves the 3D renderer’s global link opacity out of the per-edge alpha', async () => {
@@ -757,7 +860,7 @@ describe('painting and events', () => {
     const sets = () => [inst.sets.get('linkWidth'), inst.sets.get('linkDirectionalParticles')]
 
     // three-forcegraph reads link accessors only in a digest, and only
-    // re-setting one starts a digest. The 2D renderer re-reads every frame.
+    // re-setting one starts a digest.
     // Re-setting linkWidth would also throw away and rebuild every link mesh;
     // re-setting particles digests the links, widths included, in place.
     const before = sets()
@@ -770,6 +873,52 @@ describe('painting and events', () => {
     const left = sets()
     expect(left[0]).toBe(before[0])
     expect(left[1]).toBeGreaterThan(hovered[1]!)
+  })
+
+  it('runs particles along the hovered node’s links in 2D, and stops them after', async () => {
+    mount()
+    const inst = await ready('2d')
+    const { nodes } = inst.calls.get('graphData')
+    const sets = () => inst.sets.get('linkDirectionalParticles')!
+
+    // force-graph makes a link's particles when the data or this accessor is
+    // set, not per frame like the other link accessors.
+    const before = sets()
+    inst.calls.get('onNodeHover')(nodes[0])
+    expect(sets()).toBe(before + 1)
+    inst.calls.get('onNodeHover')(null)
+    expect(sets()).toBe(before + 2)
+  })
+
+  it('leaves 2D particles running when the hover does not change how many there are', async () => {
+    const edges: GraphCanvasEdge[] = [{ source: 'a', target: 'b' }]
+    mount({
+      edges,
+      edgeStyles: new Map<object, ResolvedEdgeStyle>([
+        [edges[0]!, { ...edgeStyle(), particles: 2 }],
+      ]),
+    })
+    const inst = await ready('2d')
+    const before = inst.sets.get('linkDirectionalParticles')
+
+    // Setting the accessor starts every particle in the graph over.
+    inst.calls.get('onNodeHover')(inst.calls.get('graphData').nodes[0])
+    inst.calls.get('onNodeHover')(null)
+    expect(inst.sets.get('linkDirectionalParticles')).toBe(before)
+  })
+
+  it('repaints 3D links in the new default colour when the theme changes', async () => {
+    const view = mount({ mode: '3d' })
+    const inst = await ready('3d')
+    const link = inst.calls.get('graphData').links[0]
+    link.style = { ...link.style, color: null }
+    const before = inst.sets.get('linkColor')!
+
+    view.state.theme = 'light'
+    await flush()
+    // three-forcegraph keeps the old material until a digest re-reads this.
+    expect(inst.sets.get('linkColor')).toBe(before + 1)
+    expect(inst.calls.get('linkColor')(link)).toBe('rgba(70,80,95,0.9)')
   })
 
   it('does not re-digest the 3D links when the hover leaves their highlight unchanged', async () => {
@@ -858,6 +1007,35 @@ describe('painting and events', () => {
     expect(position.x).not.toBe(0)
   })
 
+  it('takes a focus request as new when its `at` changes, not when its object does', async () => {
+    const view = mount()
+    const inst = await ready('2d')
+    Object.assign(inst.calls.get('graphData').nodes[1], { x: 50, y: 60 })
+    const moves = () => inst.sets.get('centerAt') ?? 0
+
+    const request = shallowReactive({ id: 'b', at: 1 })
+    view.state.focusRequest = request
+    await flush()
+    expect(moves()).toBe(1)
+
+    // A template that writes the request inline makes a new object per render.
+    view.state.focusRequest = { id: 'b', at: 1 }
+    await flush()
+    expect(moves()).toBe(1)
+
+    view.state.focusRequest = request
+    request.at = 2
+    await flush()
+    expect(moves()).toBe(2)
+
+    // Another node is another request, whatever its `at`.
+    Object.assign(inst.calls.get('graphData').nodes[0], { x: 1, y: 2 })
+    view.state.focusRequest = { id: 'a', at: 2 }
+    await flush()
+    expect(moves()).toBe(3)
+    expect(inst.calls.get('centerAt')).toEqual([1, 2, 800])
+  })
+
   it('backs the 3D camera off a focused node that sits at the origin', async () => {
     const view = mount({ mode: '3d' })
     const inst = await ready('3d')
@@ -884,6 +1062,50 @@ async function waitUntil(cond: () => boolean, what: string, ms = 2000) {
 }
 
 describe('renderer refresh', () => {
+  it('applies a layout change in 3D by setting dagMode, which reheats the simulation', async () => {
+    const errors: unknown[] = []
+    const view = mount({ mode: '3d' }, (error) => errors.push(error))
+    const inst = await ready('3d')
+
+    const before = inst.sets.get('dagMode')!
+    view.state.layout = { ...view.state.layout, alphaDecay: 0.05 }
+    await flush()
+    expect(errors).toEqual([])
+    expect(inst.calls.get('d3AlphaDecay')).toBe(0.05)
+    expect(inst.sets.get('dagMode')).toBeGreaterThan(before)
+  })
+
+  it('follows the container’s size after a first renderer that failed to start', async () => {
+    const observers: (() => void)[] = []
+    const original = globalThis.ResizeObserver
+    ;(globalThis as any).ResizeObserver = class {
+      constructor(callback: () => void) {
+        observers.push(callback)
+      }
+      observe() {}
+      disconnect() {}
+    }
+    // What 3d-force-graph does in a browser without WebGL.
+    vi.doMock('3d-force-graph', () => ({
+      default: function ForceGraph3D() {
+        throw new Error('no WebGL')
+      },
+    }))
+    const errors: unknown[] = []
+    try {
+      const view = mount({ mode: '3d' }, (error) => errors.push(error))
+      await waitUntil(() => errors.length > 0, 'the 3D renderer to fail')
+      view.state.mode = '2d'
+      const inst = await ready('2d')
+
+      const before = inst.sets.get('width')!
+      for (const resized of observers) resized()
+      expect(inst.sets.get('width')).toBe(before + 1)
+    } finally {
+      globalThis.ResizeObserver = original
+    }
+  })
+
   it('re-sets the 3D link accessors when the hover changes', async () => {
     mount({ mode: '3d' })
     await waitUntil(() => live()?.calls.has('graphData') ?? false, 'the 3D instance')
