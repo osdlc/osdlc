@@ -73,7 +73,7 @@ const corpusCommand = command({
       kind: 'string',
       valueName: 'dir',
       required: true,
-      help: 'the profile folder; the build owns it and removes files it does not write',
+      help: 'the profile folder; the build removes the generated files it no longer writes, and no other file',
     },
     check: {
       kind: 'boolean',

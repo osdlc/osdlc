@@ -270,7 +270,10 @@ describe('compile', () => {
     expect(loadTree(files, 'b').errors).toEqual([])
     const bare = { ...files, 'b/pack.yaml': files['b/pack.yaml'].replace("'[[T-1]]'", 'T-1') }
     expect(loadTree(bare, 'b').errors).toEqual([
-      expect.objectContaining({ path: 'kinds.w.props.b.owner.default' }),
+      expect.objectContaining({
+        file: expect.stringMatching(/b\/pack\.yaml$/),
+        path: 'augment.a.w.props.owner.default',
+      }),
     ])
   })
 

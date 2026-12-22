@@ -11,16 +11,18 @@ import {
   ANY_KIND,
   CONSTRAINT_BASE,
   isBuiltin,
+  LINKS,
   originOf,
   ruleSpec,
   type Pack,
   type Prop,
+  type Rule,
   type KindDecl,
   type RecordDecl,
   type SchemaError,
   type Spec,
 } from './pack.ts'
-import { checkValue } from './validate.ts'
+import { checkValue, type Issue } from './validate.ts'
 import { regex } from './values.ts'
 import { idInner, idPattern } from './wikilink.ts'
 
@@ -110,7 +112,8 @@ export function compile(packs: readonly Pack[]): CompileResult {
 
   // Flatten: a record's props are its bases' in order, then its own (a same-named prop
   // replaces the inherited one where it stands), then props other packs add by `augment`.
-  // Rules and `strict` are inherited the same way: bases first, the record's own last.
+  // Rules and `strict` are inherited the same way: bases first, the record's own last. A rule
+  // two bases inherit from one record counts once.
   const done = new Map<string, RecordDef>()
   function flatten(name: string, stack: string[]): RecordDef | undefined {
     const hit = done.get(name)
@@ -125,10 +128,10 @@ export function compile(packs: readonly Pack[]): CompileResult {
       return undefined
     }
     const props: Record<string, Prop> = {}
-    const rules = []
+    const rules: Rule[] = []
     let strict = false
     for (const [i, base] of (decl.extends ?? []).entries()) {
-      // Loading resolves `extends` among records; a hand-built Pack may still name a kind.
+      // Loading resolves `extends` among records and aliases; a hand-built Pack may name a kind too.
       const b = decls.get(base)?.kind ? undefined : flatten(base, [...stack, name])
       if (!b) {
         if (!decls.has(base) || decls.get(base)!.kind)
@@ -136,7 +139,7 @@ export function compile(packs: readonly Pack[]): CompileResult {
         continue
       }
       Object.assign(props, b.props)
-      rules.push(...b.rules)
+      rules.push(...b.rules.filter((r) => !rules.includes(r)))
       strict ||= b.strict
     }
     Object.assign(props, decl.props)
@@ -355,6 +358,18 @@ function baseOf(ir: Ir, spec: Spec): string {
   return spec.type ?? 'unknown'
 }
 
+/**
+ * The issues of a value a pack writes, such as a default. A value that cannot be checked, because
+ * a pattern it meets does not compile or its records' defaults never end, is one issue.
+ */
+function valueIssues(ir: Ir, spec: Spec, value: unknown, links: Links): Issue[] {
+  try {
+    return checkValue(ir, spec, value, links)
+  } catch (e) {
+    return [{ path: '', message: `cannot be checked: ${(e as Error).message}`, rule: 'type' }]
+  }
+}
+
 function check(ir: Ir, packs: Map<string, Pack>, decls: Map<string, Decl>): SchemaError[] {
   const errors: SchemaError[] = []
 
@@ -413,8 +428,16 @@ function check(ir: Ir, packs: Map<string, Pack>, decls: Map<string, Decl>): Sche
 
   // A default is checked where it lands: in each kind that holds it, in that kind's ref
   // encoding; in a record, which has no encoding of its own, all but its refs. Each prop
-  // once per encoding.
+  // once per encoding. The default of a prop a pack adds is reported at its `augment` entry.
   const checked = new Map<Prop, Set<string>>()
+  const added = new Map<Prop, { file: string; path: string }>()
+  for (const p of packs.values())
+    for (const [target, e] of Object.entries(p.augment))
+      for (const [k, prop] of Object.entries(e.props))
+        added.set(prop, {
+          file: originOf(e, `pack ${p.pack}`),
+          path: `augment.${target}.props.${localName(k)}`,
+        })
   function defaults(
     ps: Record<string, Prop>,
     file: string,
@@ -426,13 +449,13 @@ function check(ir: Ir, packs: Map<string, Pack>, decls: Map<string, Decl>): Sche
       const seen = checked.get(p) ?? new Set()
       if (seen.has(links)) continue
       checked.set(p, seen.add(links))
-      const issues = checkValue(ir, p, p.default, links === 'record' ? 'id' : links).filter(
+      const issues = valueIssues(ir, p, p.default, links === 'record' ? 'id' : links).filter(
         (i) => links !== 'record' || i.rule !== 'ref',
       )
       if (issues.length)
         errors.push({
-          file,
-          path: `${path}.props.${k}.default`,
+          file: added.get(p)?.file ?? file,
+          path: `${added.get(p)?.path ?? `${path}.props.${k}`}.default`,
           message: `invalid default: ${issues[0]!.message}`,
         })
     }
@@ -468,9 +491,12 @@ function check(ir: Ir, packs: Map<string, Pack>, decls: Map<string, Decl>): Sche
           err(`'${w}' is not a property of ${r.name}`)
           continue
         }
-        const links = ir.kinds[name]?.document.links ?? 'id'
+        // A record has no ref encoding of its own, so a ref's value may be in any.
+        const kind = ir.kinds[name]
+        const forms = kind ? [kind.document.links] : LINKS
         for (const v of Array.isArray(want) ? want : [want]) {
-          const issue = checkValue(ir, p, v, links)[0]
+          const found = forms.map((links) => valueIssues(ir, p, v, links)[0])
+          const issue = found.includes(undefined) ? undefined : found[0]
           if (issue)
             errors.push({
               file,
@@ -494,7 +520,7 @@ function check(ir: Ir, packs: Map<string, Pack>, decls: Map<string, Decl>): Sche
       }
       if (kind === 'contains') {
         const p = r.props[body.prop]
-        if (p && !p.list) err(`'${body.prop}' is not a list`)
+        if (p && baseOf(ir, p) !== 'list') err(`'${body.prop}' is not a list`)
         checkPattern(body.pattern!, err)
         if (body.max !== undefined && (body.min ?? 1) > body.max)
           err(`min ${body.min ?? 1} is more than max ${body.max}; it can never hold`)
@@ -505,8 +531,9 @@ function check(ir: Ir, packs: Map<string, Pack>, decls: Map<string, Decl>): Sche
     for (const [target, e] of Object.entries(p.augment))
       props(e.props, originOf(e, `pack ${p.pack}`), `augment.${target}`)
   for (const r of Object.values(ir.relations)) {
-    const decl = packs.get(r.pack)!.relations[localName(r.name)]
-    if (!decl) continue // implied by a ref, which `spec` has checked
+    // Implied by a ref, which `spec` has checked, or of a pack not given, which is reported above.
+    const decl = packs.get(r.pack)?.relations[localName(r.name)]
+    if (!decl) continue
     const file = originOf(decl, `pack ${r.pack}`)
     const path = `relations.${localName(r.name)}`
     for (const end of ['from', 'to'] as const)
@@ -527,7 +554,7 @@ function check(ir: Ir, packs: Map<string, Pack>, decls: Map<string, Decl>): Sche
     }
     for (const [n, r] of Object.entries(p.records)) claim(n, `records.${n}`, r)
     for (const [n, a] of Object.entries(p.aliases)) claim(n, `aliases.${n}`, a)
-    for (const n of Object.keys(p.enums)) claim(n, `enums.${n}`, p)
+    for (const [n, e] of Object.entries(p.enums)) claim(n, `enums.${n}`, e)
     for (const [n, k] of Object.entries(p.kinds)) claim(pascal(n), `kinds.${n}`, k)
     for (const [n, r] of Object.entries(p.relations))
       claim(`${pascal(n)}Props`, `relations.${n}`, r)
