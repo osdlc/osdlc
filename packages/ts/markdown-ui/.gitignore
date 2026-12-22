@@ -1,0 +1,11 @@
+# Dependencies installed for the extracted package.
+node_modules/
+
+# Nuxt output (`nuxt prepare`, `nuxt build`).
+.nuxt/
+.output/
+components.d.ts
+
+# Test coverage (`pnpm run coverage`).
+coverage/
+test-results/

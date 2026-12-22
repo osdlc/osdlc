@@ -1,0 +1,102 @@
+/**
+ * `MdToolbar`'s overflow state machine: measure every bar group once per
+ * layout change, then let the container's ResizeObserver drive the pure
+ * prefix fit (`mdVisibleGroupCount`) on resize.
+ *
+ * Measuring is a two-phase render. `measuring` true renders EVERY group so
+ * each has a width to read; the next tick records `offsetWidth` per group and
+ * flips `measuring` false, after which only the fitting prefix renders. The
+ * measure runs on mount and whenever the group key changes — never from a
+ * watch on `measuring` itself, which cannot fire when the value is already
+ * true, so the bar would never collapse.
+ *
+ * No ResizeObserver (SSR, jsdom, old hosts) leaves `available` infinite,
+ * so everything stays visible.
+ */
+
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+  type ComputedRef,
+  type Ref,
+} from 'vue'
+import type { MdToolbarGroup } from '../utils/mdToolbarLayout'
+import { mdVisibleGroupCount } from '../utils/mdToolbarOverflow'
+
+export interface MdToolbarOverflowOptions {
+  /** The bar groups, in layout order. */
+  groups: Ref<readonly MdToolbarGroup[]>
+  /** The flex container the groups render into; its width is the budget. */
+  container: Ref<HTMLElement | null>
+  /** Look up a rendered group's element by id (undefined while unrendered). */
+  groupEl: (id: string) => HTMLElement | undefined
+  /** Gap between groups, px. */
+  gap: number
+  /** Width the ellipsis trigger needs when anything collapses, px. */
+  reserved: number
+  /**
+   * True when the trigger renders even with nothing collapsed (the layout has
+   * `more-actions` ids); the all-fit budget then includes `reserved`.
+   */
+  triggerAlways?: Ref<boolean>
+}
+
+export interface MdToolbarOverflow {
+  /** True while every group renders for measurement. */
+  measuring: Ref<boolean>
+  /** Groups that fit; while measuring, all of them. */
+  visibleCount: ComputedRef<number>
+  /** The trailing groups that did not fit. */
+  collapsed: ComputedRef<MdToolbarGroup[]>
+}
+
+export function useMdToolbarOverflow(options: MdToolbarOverflowOptions): MdToolbarOverflow {
+  const { groups, container, groupEl, gap, reserved, triggerAlways } = options
+
+  const measuring = ref(true)
+  const widths = ref<number[]>([])
+  const available = ref(Number.POSITIVE_INFINITY)
+
+  async function measure(): Promise<void> {
+    measuring.value = true
+    await nextTick()
+    widths.value = groups.value.map((group) => groupEl(group.id)?.offsetWidth ?? 0)
+    measuring.value = false
+  }
+
+  watch(
+    () => groups.value.map((group) => `${group.id}/${group.items.length}`).join(' '),
+    () => void measure(),
+  )
+
+  let observer: ResizeObserver | undefined
+  onMounted(() => {
+    void measure()
+    if (typeof ResizeObserver === 'undefined') return
+    observer = new ResizeObserver((entries) => {
+      const entry = entries[0]
+      if (entry) available.value = entry.contentRect.width
+    })
+    if (container.value) observer.observe(container.value)
+  })
+  onBeforeUnmount(() => observer?.disconnect())
+
+  const visibleCount = computed(() =>
+    measuring.value
+      ? groups.value.length
+      : mdVisibleGroupCount(
+          widths.value,
+          available.value,
+          gap,
+          reserved,
+          triggerAlways?.value ?? false,
+        ),
+  )
+  const collapsed = computed(() => groups.value.slice(visibleCount.value))
+
+  return { measuring, visibleCount, collapsed }
+}
