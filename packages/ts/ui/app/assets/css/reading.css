@@ -2,9 +2,10 @@
  * Reading styles for rendered markdown, under `.md-reading`.
  *
  * Plain CSS with no layer imports and no Nuxt or Tailwind dependency. It reads
- * only `--ds-*` tokens and `--md-*` knobs, each with a fallback (the token's
- * light-theme value), so a page that does not load `tokens.css` still reads
- * correctly. It adds to `@osdlc/markdown-render/theme.css`; import both.
+ * only `--ds-*` tokens and `--md-*` knobs, each with a fallback. Colour
+ * fallbacks go through the renderer's `--markdown-*` variables, which follow
+ * dark mode, and end in the token's light-theme value, so a page that does not
+ * load `tokens.css` still reads correctly. It adds to `@osdlc/markdown-render/theme.css`; import both.
  * Import it as `@osdlc/ui/app/assets/css/reading.css`.
  */
 
@@ -61,7 +62,7 @@
    strips its border, so a thematic break renders as nothing at all. */
 .md-reading .markdown-render hr {
   border: 0;
-  border-top: 1px solid var(--ds-border, #e4e4e7);
+  border-top: 1px solid var(--ds-border, var(--markdown-hr, #e4e4e7));
   margin: 1.5em 0;
 }
 
@@ -78,7 +79,7 @@
 .md-reading .markdown-render h4,
 .md-reading .markdown-render h5,
 .md-reading .markdown-render h6 {
-  color: var(--ds-text-primary, #18181b);
+  color: var(--ds-text-primary, var(--markdown-text, #18181b));
   font-weight: 600;
   line-height: 1.3;
   margin: 1.4em 0 0.5em;
@@ -102,7 +103,7 @@
 }
 .md-reading .markdown-render h6 {
   font-size: 0.9em;
-  color: var(--ds-text-muted, #52525b);
+  color: var(--ds-text-muted, var(--markdown-muted, #52525b));
 }
 
 /* Tailwind's preflight sets `list-style: none` on every `ul`/`ol`, so a
@@ -137,7 +138,7 @@
 }
 
 .md-reading .markdown-render pre {
-  border: 1px solid var(--ds-border, #e4e4e7);
+  border: 1px solid var(--ds-border, var(--markdown-hr, #e4e4e7));
   border-radius: var(--ds-radius-sm, 6px);
   overflow-x: auto;
   padding: 10px 12px;
@@ -152,13 +153,13 @@
 }
 
 .md-reading .markdown-render .markdown-embed-image {
-  border: 1px solid var(--ds-border, #e4e4e7);
+  border: 1px solid var(--ds-border, var(--markdown-hr, #e4e4e7));
   border-radius: var(--ds-radius-sm, 6px);
   max-width: 100%;
 }
 
 .md-reading .markdown-render .markdown-embed-video {
-  border: 1px solid var(--ds-border, #e4e4e7);
+  border: 1px solid var(--ds-border, var(--markdown-hr, #e4e4e7));
   border-radius: var(--ds-radius-sm, 6px);
   max-width: 100%;
 }
@@ -174,7 +175,7 @@
 .md-reading .markdown-render .markdown-embed-too-deep,
 .md-reading .markdown-render .markdown-embed-over-budget,
 .md-reading .markdown-render .markdown-embed-inert {
-  color: var(--ds-text-muted, #52525b);
+  color: var(--ds-text-muted, var(--markdown-muted, #52525b));
   font-size: 0.85em;
   font-style: italic;
 }
@@ -191,13 +192,14 @@
  *
  * This layer does not import KaTeX's stylesheet, and neither does the renderer:
  * the host must import `katex/dist/katex.min.css` itself, or math is unstyled.
- * That stylesheet sizes and positions the glyphs and inherits `color`, so both themes come for free. What it does NOT do is
- * decide what happens to an equation wider than the column: its default is to
- * overflow the container. A display block scrolls instead.
+ * That stylesheet sizes and positions the glyphs and inherits `color`, so
+ * both themes come for free. What it does NOT do is decide what happens to an
+ * equation wider than the column: its default is to overflow the container. A
+ * display block scrolls instead.
  *
- * Mermaid renders an SVG with its own theme baked in — `MermaidBlock`
- * binds that theme to the app's — and sizes it to its content, which on a
- * wide graph is wider than the prose measure. Same answer.
+ * Mermaid renders an SVG with its own theme baked in. `MermaidBlock` takes a
+ * `theme` prop; the host binds it to the app's theme. The SVG is sized to its
+ * content, which on a wide graph is wider than the prose measure. Same answer.
  */
 .md-reading .markdown-render .markdown-math-block {
   overflow-x: auto;
@@ -217,7 +219,7 @@
 
 /* The source a failed diagram falls back to is still a code block. */
 .md-reading .markdown-render .markdown-mermaid-fallback {
-  background: var(--ds-bg-elevated, #ffffff);
+  background: var(--ds-bg-elevated, var(--markdown-code-bg, #ffffff));
   border: 1px solid var(--ds-status-warning, #b06a00);
   border-radius: var(--ds-radius-sm, 6px);
   padding: 8px 10px;
