@@ -37,7 +37,7 @@ import {
 
 import type { LandingEvidence, PRInfo, PrEvidenceGap, SubjectsLanded } from './types.ts'
 
-/** Where a tip is judged: the repository's root, and the ref its work must be on (`origin/main`). */
+/** Where a tip is judged: the repository's root, and the ref its work must be on, whole (`refs/remotes/origin/main`). */
 export interface Onto {
   root: string
   ref: string

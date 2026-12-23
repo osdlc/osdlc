@@ -148,8 +148,10 @@ test('a patch on a local branch named like the remote default branch has not lan
   sh(root, ['checkout', '-q', 'main'])
   const worktree = join(parent, 'wt')
   sh(root, ['worktree', 'add', '-q', '--detach', worktree, tip])
-  const rows = rowsOf(swept(root))
-  for (const id of ['branch:topic', `worktree:${realpathSync(worktree)}`]) {
+  sh(root, ['push', '-q', 'origin', 'topic'])
+  const rows = rowsOf(swept(root, { remotes: [''], provider: 'none' }))
+  const ids = ['branch:topic', 'remote:origin/topic', `worktree:${realpathSync(worktree)}`]
+  for (const id of ids) {
     expect(rows.get(id)).toMatchObject({ verdict: 'review', evidence: { merged: false } })
   }
 })

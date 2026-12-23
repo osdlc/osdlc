@@ -635,9 +635,9 @@ branch is there, and only then deletes:
    holds.
 
 `--allow discard-archived` then takes the place of `abandon-unmerged` and
-`discard-changes` on a row whose work the archive holds. The row is still
-`review` and still runs only when picked. It keeps its own risk where the
-archive does not hold the work:
+`discard-changes` on a row whose work the archive holds. A `review` row still
+runs only when picked. A row keeps its own risk where the archive does not hold
+the work:
 
 - A worktree with a file the snapshot leaves out keeps `discard-changes`.
   Left out: secret-shaped files (`.env*`, `*.pem`, `*.key`,
@@ -728,7 +728,8 @@ A remote reached over git protocol v0 does not say which branches are symbolic,
 nor do remote-tracking refs, so there an alias is judged like any other branch.
 When its delete takes along the branch the remote's HEAD names, the step fails
 and gives the command that restores it, or the commit where the checkout does
-not have it; another branch lost that way is not noticed.
+not have it; another branch lost that way is not noticed, nor is this one when
+the remote cannot be listed right after the delete.
 
 The report shows `prune` for a `delete` row whose worktree directory is
 already gone: only the stale record goes. The record holds the worktree's
