@@ -17,6 +17,7 @@ import {
 import { split } from '@osdlc/frontmatter-lossless'
 import {
   fillTemplate,
+  filterNames,
   validateConfig,
   type BadgeColor,
   type CorpusSiteConfig,
@@ -37,7 +38,6 @@ import { defaultFormat, formatScalar } from './format.ts'
 import {
   defaultColumns,
   defaultControl,
-  defaultFilters,
   fieldSchemaAt,
   fieldShape,
   humanize,
@@ -310,17 +310,10 @@ export class Site {
       fields.push(siteField(name, shape, null, schema, config.fields, fields.length))
     }
     const visible = shapes.filter(({ field }) => config.fields?.[field.name]?.hidden !== true)
-    const byName = (name: string): SiteField | undefined => fields.find((f) => f.name === name)
     const columns = (config.columns ?? defaultColumns(visible)).filter(
-      (name) => name === 'title' || byName(name)?.hidden !== true,
+      (name) => name === 'title' || config.fields?.[name]?.hidden !== true,
     )
-    const orderOf = (name: string): number => byName(name)?.order ?? fields.length
-    const filters = (
-      config.filters ?? defaultFilters(visible).sort((a, b) => orderOf(a) - orderOf(b))
-    ).filter((name) => {
-      const field = byName(name)
-      return field !== undefined && field.control !== 'hidden'
-    })
+    const filters = filterNames(type, config, this.model)
     for (const field of fields) {
       field.column = columns.includes(field.name)
       field.filter = filters.includes(field.name)
@@ -452,14 +445,15 @@ export class Site {
         return through.flatMap((at) =>
           at.path === 'title' ? [at.record.title] : this.textOf(at.record, at.path, seen),
         )
-      const raw = valueAt(record.record.data, fieldName)
+      const raw = this.#visible(record.type, fieldName, valueAt(record.record.data, fieldName))
       const items = Array.isArray(raw) && raw.every((v) => !isObject(v)) ? raw : [raw]
       return items.map((v) => oneLine(v)).filter(Boolean)
     }
     if (field.derived !== null)
       return [formatScalar(this.derivedValue(record, field.name), field.format, this.locale)]
     if (field.kind === 'json') {
-      const text = oneLine(valueAt(record.record.data, fieldName))
+      const value = valueAt(record.record.data, fieldName)
+      const text = oneLine(this.#visible(record.type, fieldName, value))
       return text === '' ? [] : [text]
     }
     if (field.kind === 'reference')
@@ -483,6 +477,17 @@ export class Site {
           return field.options.find((o) => o.value === String(v))?.label ?? String(v)
         return formatScalar(v as string | number | boolean, field.format, this.locale)
       })
+  }
+
+  /** The value at `path` without the keys of its objects that the config hides. */
+  #visible(type: SiteType, path: string, value: unknown): unknown {
+    if (Array.isArray(value)) return value.map((v) => this.#visible(type, path, v))
+    if (!isObject(value)) return value
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([key]) => this.field(type, `${path}.${key}`)?.hidden !== true)
+        .map(([key, v]) => [key, this.#visible(type, `${path}.${key}`, v)]),
+    )
   }
 
   /**

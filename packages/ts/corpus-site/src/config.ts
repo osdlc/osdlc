@@ -3,7 +3,14 @@
  * value is JSON, so a config can live in a `.json` file as well as in a module.
  */
 import type { CorpusType, LoadedCorpus } from '@osdlc/corpus-schema'
-import { defaultFilters, fieldSchemaAt, fieldShape } from './schema.ts'
+import {
+  defaultControl,
+  defaultFilters,
+  fieldSchemaAt,
+  fieldShape,
+  holdsText,
+  type FieldShape,
+} from './schema.ts'
 import { slugify } from './slug.ts'
 
 /** How a filter is drawn. `hidden` keeps a field out of the filters. */
@@ -62,7 +69,7 @@ export interface FieldConfig {
   control?: ControlKind
   /**
    * The field's place on the record page and, when the type names no `filters`, among the
-   * filters. Lower comes first. Default: its place in the schema.
+   * filters it gets by default. Lower comes first. Default: its place in the schema.
    */
   order?: number
   /** Keep the field off the record page, the columns and the filters. */
@@ -78,7 +85,7 @@ export interface FieldConfig {
    * record beside its link. A list names fields of the record, shown after the link:
    * `['urls', 'publisher']`. Text with `{field}` places is written out in full, and `{title}`
    * in it is the link: `'{title} by {publisher}'`. A place with no value is left out with the
-   * text before it.
+   * text before it, and brackets with nothing left in them go too.
    */
   show?: string[] | string
   /**
@@ -267,7 +274,7 @@ export interface CorpusSiteConfig {
   locale?: string
   /**
    * Words search treats as one: a query word in a group finds a record that holds any word of
-   * the group. `[['call', 'invoke', 'run']]` lets "called" find "invocation".
+   * the group. `[['call', 'invoke', 'invocation']]` lets "called" find "invocation".
    */
   searchSynonyms?: string[][]
   /** Type metadata by type name. */
@@ -460,15 +467,7 @@ export function configProblems(config: CorpusSiteConfig, model: LoadedCorpus): s
       problems.push(`${where}.slug: "${type.slug}" must be lower-case letters, digits and "-"`)
 
     const referenceFields = corpusType.fields.filter((f) => f.ref !== null).map((f) => f.name)
-    // The filters the site gives the type (see `Site`), without the ones that are hidden.
-    const filters = (
-      type.filters ??
-      defaultFilters(
-        corpusType.fields
-          .filter((f) => type.fields?.[f.name]?.hidden !== true)
-          .map((field) => ({ field, shape: fieldShape(corpusType, field.name, model) })),
-      )
-    ).filter((f) => type.fields?.[f]?.hidden !== true && type.fields?.[f]?.control !== 'hidden')
+    const filters = filterNames(corpusType, type, model)
     for (const field of Object.keys(type.defaultFilters ?? {}))
       if (!filters.includes(field))
         problems.push(
@@ -492,8 +491,7 @@ export function configProblems(config: CorpusSiteConfig, model: LoadedCorpus): s
       }
       const refs = fromType.fields.filter((f) => f.ref !== null).map((f) => f.name)
       // A path into an object or a list may hold Markdown links to records.
-      const nested =
-        String(via).includes('.') && holdsText(fieldSchemaAt(fromType, String(via), model))
+      const nested = String(via).includes('.') && holdsText(fromType, String(via), model)
       if (!refs.includes(String(via)) && !nested) {
         problems.push(
           `${at}.via: type "${fromType.name}" has no reference field "${String(via)}". Reference fields: ${list(refs)}`,
@@ -685,7 +683,7 @@ export function configProblems(config: CorpusSiteConfig, model: LoadedCorpus): s
       if (
         (field.show !== undefined || field.linkText !== undefined) &&
         (own === undefined || own.ref === null) &&
-        !holdsText(fieldSchemaAt(corpusType, fieldName, model))
+        !holdsText(corpusType, fieldName, model)
       )
         problems.push(
           `${at}: "show" and "linkText" are for a field that names records. Reference fields: ${list(referenceFields)}`,
@@ -739,6 +737,35 @@ export function configProblems(config: CorpusSiteConfig, model: LoadedCorpus): s
   return problems
 }
 
+/**
+ * The fields of `type` that get a filter, in order: the ones the config lists, else the default
+ * ones by their `order`. Left out are a hidden field, one with no control, and one whose values
+ * are drawn with something beside them (`mark`, `show`, `linkText`), unless it has a text box.
+ */
+export function filterNames(type: CorpusType, config: TypeConfig, model: LoadedCorpus): string[] {
+  const shapeAt = (name: string): FieldShape =>
+    Object.hasOwn(config.derived ?? {}, name)
+      ? { kind: 'number', list: false, options: [] }
+      : fieldShape(type, name, model)
+  const orderOf = (name: string): number =>
+    config.fields?.[name]?.order ?? type.fields.findIndex((f) => f.name === name)
+  const visible = type.fields.filter((f) => config.fields?.[f.name]?.hidden !== true)
+  const names =
+    config.filters ??
+    defaultFilters(visible.map((field) => ({ field, shape: shapeAt(field.name) }))).sort(
+      (a, b) => orderOf(a) - orderOf(b),
+    )
+  return names.filter((name) => {
+    const { hidden, control, mark, show, linkText } = config.fields?.[name] ?? {}
+    const shape = shapeAt(name)
+    const drawn = control ?? defaultControl(shape)
+    const more =
+      mark !== undefined ||
+      (shape.kind === 'reference' && (show !== undefined || linkText !== undefined))
+    return hidden !== true && drawn !== 'hidden' && (!more || drawn === 'search')
+  })
+}
+
 /** The routes `injectRoute` adds in `integration.ts`, which a type's path may not take. */
 const RESERVED_SLUGS = ['data', 'search', 'ref']
 
@@ -758,20 +785,11 @@ function pathExists(model: LoadedCorpus, type: CorpusType, path: string): boolea
     return true
   // Text inside an object or a list may be a Markdown link to a record of any type.
   for (let i = 2; i < parts.length; i++)
-    if (holdsText(fieldSchemaAt(type, parts.slice(0, i).join('.'), model))) {
+    if (holdsText(type, parts.slice(0, i).join('.'), model)) {
       const rest = parts.slice(i).join('.')
       return rest === 'title' || model.types.some((t) => pathExists(model, t, rest))
     }
   return false
-}
-
-/** Whether a field schema is for a string, or for a list of strings. */
-function holdsText(schema: Record<string, unknown> | undefined): boolean {
-  if (schema === undefined) return false
-  const items = schema['items']
-  if (schema['type'] === 'array' && typeof items === 'object' && items !== null)
-    return (items as Record<string, unknown>)['type'] === 'string'
-  return schema['type'] === 'string'
 }
 
 /** Throw a `CorpusSiteConfigError` when `configProblems` finds any. */

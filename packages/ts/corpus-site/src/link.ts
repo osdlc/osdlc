@@ -3,9 +3,9 @@
 // A Markdown link as the validator reads one: escapes in the text, and a destination in `<...>`
 // or with balanced parentheses, with an optional title.
 const MARKDOWN =
-  /^\[((?:\\.|[^[\]\\\n])*)\]\(\s*(<[^<>\n]*>|(?:\\.|[^\s()\\]|\((?:\\.|[^\s()\\])*\))*)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)$/
+  /^\[((?:\\.|[^[\]\\\n])*)\]\(\s*(<[^<>\n]*>|(?:\\.|[^\s()\\]|\((?:\\.|[^\s()\\])*\))+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)$/
 // A looser one, for a path written with bare spaces.
-const LOOSE = /^\[([^\]]*)\]\(\s*<?([^)>]+?)>?\s*\)$/
+const LOOSE = /^\[([^\]]*)\]\(([^)]*)\)$/
 const WIKI = /^\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]$/
 
 const unescape = (text: string): string => text.replace(/\\(.)/g, '$1')
@@ -20,7 +20,10 @@ export function parseWholeLink(value: string): { text: string; href: string } | 
     return href === '' ? null : { text: unescape(md[1] as string), href }
   }
   const loose = LOOSE.exec(text)
-  if (loose !== null) return { text: loose[1] as string, href: loose[2] as string }
+  if (loose !== null) {
+    const href = (loose[2] as string).trim().replace(/^<|>$/g, '').trim()
+    return href === '' || href.includes('>') ? null : { text: loose[1] as string, href }
+  }
   const wiki = WIKI.exec(text)
   if (wiki !== null) return { text: wiki[2] || (wiki[1] as string), href: wiki[1] as string }
   return null

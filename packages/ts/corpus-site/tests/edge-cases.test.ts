@@ -36,7 +36,9 @@ file('base/_schema/rules/rules.schema.md', [
   'properties:',
   '  weight: { $ref: "#/$defs/weight" }',
   '  size: { $ref: "#/$defs/size" }',
+  '  box: { $ref: "#/$defs/box" }',
   '$defs:',
+  '  box: { type: object, properties: { lid: { enum: [on, off] } } }',
   '  weight: { enum: [light, heavy] }',
   '  size: { $ref: "#/$defs/count" }',
   '  count: { type: integer }',
@@ -85,9 +87,19 @@ file('shop/_schema/makers/makers.schema.md', [
   '  title: { type: string }',
   '  city: { type: string }',
   '  site: { type: string }',
+  '  name: { type: string }',
+  '  keys: { type: object }',
   '---',
 ])
-file('shop/makers/Smith A.md', ['---', 'title: Smith', 'city: Oslo', '---', 'Makes bolts.'])
+file('shop/makers/Smith A.md', [
+  '---',
+  'title: Smith',
+  'city: Oslo',
+  'name: Acme',
+  'keys: { properties: { grade: { title: Quality } } }',
+  '---',
+  'Makes bolts.',
+])
 file('shop/makers/Smith B.md', ['---', 'title: Smith', '---'])
 file('shop/_schema/parts/parts.schema.md', [
   '---',
@@ -115,6 +127,12 @@ file('shop/_schema/parts/parts.schema.md', [
   '    properties:',
   '      grade: { type: string }',
   '      secret: { type: string }',
+  '      when: { type: string, format: date }',
+  '  prices: { type: array, items: { $ref: "#/$defs/price" } }',
+  '  notes: { type: array, items: { $ref: "#/$defs/text" } }',
+  '$defs:',
+  '  price: { type: number }',
+  '  text: { type: string }',
   '---',
 ])
 file('shop/parts/Bolt.md', [
@@ -136,6 +154,8 @@ file('shop/parts/Bolt.md', [
   '    state: shut',
   '    see: "[Smith \\\\[A\\\\]](../makers/Smith%20A.md)"',
   'spec: { grade: "{size}", secret: hush }',
+  'prices: [0.5, 0.15, -9, -10, 1200]',
+  'notes: ["[Smith](../makers/Smith%20A.md)"]',
   '---',
 ])
 file('shop/parts/Nut.md', [
@@ -155,6 +175,15 @@ const site = shop()
 const part = (of: Site, slug: string) => recordBySlug(of, 'parts', slug)!
 const partsData = (of: Site) => typeData(of, of.type('parts')!)
 const tree = (of: Site, slug: string, path: string) => toTree(displayPath(of, part(of, slug), path))
+/** A site with one more part, `Extra`, which holds `lines`. */
+const withPart = (lines: string[], config: CorpusSiteConfig = {}): Site => {
+  file('shop/parts/Extra.md', ['---', ...lines, '---'])
+  try {
+    return shop(config)
+  } finally {
+    rmSync(join(root, 'shop/parts/Extra.md'))
+  }
+}
 const problems = (config: CorpusSiteConfig): string[] => configProblems(config, site.model)
 
 test('the corpora load', () => {
@@ -169,10 +198,12 @@ describe('the schemas', () => {
     expect(kinds('rules')).toEqual([
       ['weight', 'enum'],
       ['size', 'number'],
+      ['box', 'json'],
     ])
     expect(kinds('laws')).toEqual([
       ['weight', 'enum'],
       ['size', 'number'],
+      ['box', 'json'],
       ['since', 'date'],
     ])
   })
@@ -185,6 +216,25 @@ describe('the schemas', () => {
     }
     expect(shapeOf({ $ref: '#/$defs/a' }, null, { $defs: defs }).kind).toBe('enum')
     expect(shapeOf({ $ref: '#/$defs/c' }, null, { $defs: defs }).kind).toBe('json')
+    // Keywords beside a `$ref` win over the ones it leads to.
+    expect(
+      shapeOf({ $ref: '#/$defs/b', enum: ['y'] }, null, { $defs: defs }).options[0]!.value,
+    ).toBe('y')
+  })
+
+  test('the config check follows an inherited field and the items of a list too', () => {
+    expect(
+      problems({
+        types: {
+          laws: { columns: ['weight'], sort: 'size', fields: { weight: { values: {} } } },
+          parts: { fields: { notes: { show: ['title'] } } },
+          makers: { related: [{ label: 'R', from: 'parts', via: 'maker', columns: ['size'] }] },
+        },
+      }),
+    ).toEqual([])
+    const inside = problems({ types: { laws: { columns: ['box.lid'], filters: ['box.lid'] } } })
+    expect(inside).toEqual([])
+    expect(problems({ types: { rules: { columns: ['box.nope'] } } })).toHaveLength(1)
   })
 
   test('a path through a list holds a value from each item', () => {
@@ -216,8 +266,12 @@ describe('titles and templates', () => {
     expect(part(of, 'bolt').summary).toBe('{size} is 10')
   })
 
-  test('a place inside an object or a list gives the label of an enum value', () => {
+  test('a place inside an object or a list gives the label of an enum value, and a date in words', () => {
     expect(part(parts({ summary: '{steps.state}' }), 'bolt').summary).toBe('Wide open, shut')
+    const of = withPart(['spec: { when: 2026-01-02 }'], {
+      types: { parts: { summary: '{spec.when}' } },
+    })
+    expect(part(of, 'extra').summary).toBe('Jan 2, 2026')
   })
 })
 
@@ -230,6 +284,40 @@ describe('the config', () => {
     expect(partsData(of).columns).toEqual(['kind'])
     const spec = fieldSections(of, part(of, 'bolt'))[0]!.rows.find((r) => r.field.name === 'spec')!
     expect(treeText(toTree(spec.value))).toBe('Grade: {size}')
+  })
+
+  test('a hidden key is off the text of the object too, so search does not find it', () => {
+    const fields = { 'spec.secret': { hidden: true } }
+    const of = parts({ columns: ['spec'], summary: '{spec}', fields })
+    expect(part(of, 'bolt').summary).toBe('Grade: {size}')
+    expect(JSON.stringify(searchData(of))).not.toContain('hush')
+    // An item with nothing left to show gets no bullet.
+    const all = { 'steps.tool': { hidden: true }, 'steps.state': { hidden: true } }
+    const other = withPart(['steps: [{ tool: saw }, { tool: file, see: Look }]'], {
+      types: { parts: { fields: all } },
+    })
+    expect(displayPath(other, part(other, 'extra'), 'steps')).toMatchObject({
+      kind: 'list',
+      items: [{ kind: 'object', entries: [{ label: 'See' }] }],
+    })
+  })
+
+  test('a field drawn with something beside its value is no filter, unless it is a text box', () => {
+    const mark = { when: { size: 10 }, label: 'Top' }
+    const filters = ['kind', 'maker', 'size']
+    const fields = { kind: { mark }, maker: { show: ['city'] } }
+    const of = parts({ filters, fields })
+    expect(of.type('parts')!.filters).toEqual(['size'])
+    expect(
+      problems({
+        types: { parts: { filters, fields, defaultFilters: { maker: 'makers/smith-a' } } },
+      }),
+    ).toHaveLength(1)
+    const text = parts({ filters, fields: { maker: { show: ['city'], control: 'search' } } })
+    const data = partsData(text)
+    const filter = { kind: 'text' as const, value: 'oslo' }
+    const found = filterRecords(data, { ...emptyState(), filters: { maker: filter } })
+    expect(found.map((r) => r.id)).toEqual(['Bolt'])
   })
 
   test('order places the default filters, and a list of filters keeps its own order', () => {
@@ -261,6 +349,14 @@ describe('the config', () => {
     }
     const of = shop({ types: { makers } })
     expect(of.field(of.type('makers')!, 'made')).toMatchObject({ label: 'Made', note: 'Counted.' })
+    const unit = { label: 'Parts', format: { kind: 'number' as const, unit: 'parts' } }
+    const named = shop({
+      types: { makers: { derived, summary: '{made}', fields: { made: unit } } },
+    })
+    const smith = recordBySlug(named, 'makers', 'smith-a')!
+    expect(named.field(smith.type, 'made')!.label).toBe('Parts')
+    expect(smith.summary).toBe('1 parts')
+    expect(toTree(displayPath(named, smith, 'made'))).toBe('1 parts')
     const mark = { when: { city: 'Oslo' }, label: 'North' }
     expect(
       problems({ types: { makers: { columns, derived, fields: { made: { mark } } } } }),
@@ -276,6 +372,11 @@ describe('the config', () => {
     expect(
       problems({ types: { parts: { defaultFilters: { kind: 'method' }, fields } } }),
     ).toHaveLength(1)
+    // An object has no control, so listing it does not make it a filter.
+    const spec = { filters: ['spec', 'kind'], defaultFilters: { spec: 'x' } }
+    expect(problems({ types: { parts: spec } })).toEqual([
+      'types.parts.defaultFilters: "spec" is not one of the type\'s filters. Filters: kind',
+    ])
   })
 
   test('a synonym is a word: an empty one would match every record', () => {
@@ -302,13 +403,54 @@ describe('the data files', () => {
     expect(partsData(parts({ columns: ['page'] })).records[0]!.values['page']).toBe(LONG_URL)
   })
 
+  test('a matrix orders the values of a number field by number', () => {
+    const view = {
+      kind: 'matrix' as const,
+      label: 'M',
+      rows: 'kit',
+      columns: 'prices',
+      cell: 'size',
+    }
+    const of = parts({ views: [{ ...view, slug: 'm' }] })
+    const matrix = matrixData(of, of.views()[0]!)
+    expect(matrix.columns.map((c) => c.title)).toEqual(['-10', '-9', '0.15', '0.5', '1200'])
+  })
+
+  test('a list of values that the table draws as links is whole too', () => {
+    const long = 'x'.repeat(200)
+    const values = (lines: string[], fields = {}) => {
+      const columns = ['page', 'seen', 'contact']
+      const of = withPart(lines, { types: { parts: { columns, fields } } })
+      return partsData(of).records.find((r) => r.id === 'Extra')!.values
+    }
+    const mail = `mailto:${long}@example.com`
+    const web = `http://example.com/${long}`
+    expect(values([`contact: ${mail}`, `seen: ${web}`])).toMatchObject({ contact: mail, seen: web })
+    const cut = values([`seen: ${long}`], { seen: { format: 'link' } })['seen'] as string
+    expect(cut).toHaveLength(160)
+  })
+
   test('distinct counts two records with one title as two', () => {
     const count = { from: 'parts', via: 'kit', distinct: 'maker' }
     const of = shop({ types: { kits: { derived: { makers: { label: 'Makers', count } } } } })
     expect(of.derivedValue(recordBySlug(of, 'kits', 'starter')!, 'makers')).toBe(2)
   })
 
-  test('a matrix holds a record once in a cell, and groups rows by the title of their record', () => {
+  test('distinct counts what a link names once, and a reference that names nothing by its text', () => {
+    const makers = (distinct: string, more: string[] = []) => {
+      const count = { from: 'parts', via: 'kit', distinct }
+      const types = { kits: { derived: { n: { label: 'N', count } } } }
+      const of = withPart(['kit: "[Starter](../kits/Starter.md)"', ...more], { types })
+      return of.derivedValue(recordBySlug(of, 'kits', 'starter')!, 'n')
+    }
+    // Two labels for one record, and the same number twice.
+    expect(makers('notes', ['notes: ["[Another name](../makers/Smith%20A.md)"]'])).toBe(1)
+    expect(makers('size', ['size: 9'])).toBe(2)
+    expect(makers('maker', ['maker: "[Gone](../makers/Gone.md)"'])).toBe(3)
+    expect(makers('maker.title')).toBe(1)
+  })
+
+  test('a matrix holds a record once in a cell, and groups rows by the name of their record', () => {
     const view = {
       kind: 'matrix' as const,
       label: 'M',
@@ -316,10 +458,15 @@ describe('the data files', () => {
       columns: 'tags',
       cell: 'size',
     }
-    const of = parts({ views: [{ ...view, slug: 'm', groupRowsBy: 'name' }] })
-    const matrix = matrixData(of, of.views()[0]!)
-    expect(matrix.rows[0]!.cells[0]).toHaveLength(1)
-    expect(matrix.groups.map((g) => g.label)).toEqual(['Smith A', 'Smith B'])
+    const by = (groupRowsBy: string) => {
+      const of = parts({ views: [{ ...view, slug: 'm', groupRowsBy }] })
+      return matrixData(of, of.views()[0]!)
+    }
+    expect(by('id').rows[0]!.cells[0]).toHaveLength(1)
+    expect(by('id').groups.map((g) => g.label)).toEqual(['Smith A', 'Smith B'])
+    // The type has a `name` field, which one of the two makers fills.
+    expect(by('name').groups.map((g) => g.label)).toEqual(['Acme'])
+    expect(by('name').rows.map((row) => row.group)).toEqual(['acme', null])
   })
 })
 
@@ -349,7 +496,10 @@ describe('values as a page shows them', () => {
     expect(parseWholeLink('[x](../a_(b).md "T")')).toEqual({ text: 'x', href: '../a_(b).md' })
     expect(parseWholeLink('[x](with space.md)')).toEqual({ text: 'x', href: 'with space.md' })
     expect(parseWholeLink('[x](a.md) and [y](b.md)')).toBeNull()
-    expect(parseWholeLink('[x]()')).toBeNull()
+    expect(parseWholeLink("[x](a\\(b.md 'T')")).toEqual({ text: 'x', href: 'a(b.md' })
+    expect(parseWholeLink('[[A|]]')).toEqual({ text: 'A', href: 'A' })
+    for (const none of ['[x]()', '[x](<>)', '[x]( )', '[x](a > b)'])
+      expect(parseWholeLink(none), none).toBeNull()
     expect(oneLine('[Draft \\[old\\]](a.md)')).toBe('Draft [old]')
   })
 
@@ -381,13 +531,37 @@ describe('values as a page shows them', () => {
     ])
   })
 
-  test('show leaves out a bracket around an empty place, and never the record', () => {
-    const show = (text: string) => parts({ fields: { maker: { show: text } } })
-    expect(treeText(tree(show('{title} ({city}) made it'), 'bolt', 'maker'))).toBe(
-      'Smith ( Oslo ) made it',
-    )
-    expect(treeText(tree(show('{title} ({city}) made it'), 'nut', 'maker'))).toBe('Smith made it')
-    expect(tree(show('{city}'), 'nut', 'maker')).toEqual({ text: 'Smith', url: '/makers/smith-b/' })
+  test('show leaves out an empty place with its text, and brackets that hold nothing', () => {
+    // Smith A has a city and a name, Smith B neither.
+    const show = (text: string, slug: string) => {
+      const of = parts({ fields: { maker: { show: text } } })
+      return treeText(tree(of, slug, 'maker'))
+    }
+    for (const [template, both, none] of [
+      ['{title} ({city}) made it', 'Smith ( Oslo ) made it', 'Smith made it'],
+      ['{title} [{city}]', 'Smith [ Oslo ]', 'Smith'],
+      ['{title} ({city}, {name})', 'Smith ( Oslo , Acme )', 'Smith'],
+      ['{title} (from {city})', 'Smith (from Oslo )', 'Smith'],
+      ['{title} ([{city}])', 'Smith ([ Oslo ])', 'Smith'],
+      ['f() {title}', 'f() Smith', 'f() Smith'],
+      // Smith A has no site.
+      ['{title} ({city}) ({site})', 'Smith ( Oslo )', 'Smith'],
+      ['{title} ({site}, {city})', 'Smith ( Oslo )', 'Smith'],
+      ['{title} ({city}, {site})', 'Smith ( Oslo )', 'Smith'],
+      ['{title} [{city}]: {site}', 'Smith [ Oslo ]', 'Smith'],
+      ['{site}: {title}', 'Smith', 'Smith'],
+      ['{title}, see f() {site}', 'Smith', 'Smith'],
+    ] as const) {
+      expect(show(template, 'bolt'), template).toBe(both)
+      expect(show(template, 'nut'), template).toBe(none)
+    }
+  })
+
+  test('show with nothing to show keeps the link', () => {
+    for (const show of ['{city}', 'by {city}.']) {
+      const of = parts({ fields: { maker: { show } } })
+      expect(tree(of, 'nut', 'maker')).toEqual({ text: 'Smith', url: '/makers/smith-b/' })
+    }
   })
 
   test('a mark is drawn on a field inside an object', () => {
@@ -395,6 +569,10 @@ describe('values as a page shows them', () => {
     const of = parts({ fields: { 'spec.grade': { mark } } })
     expect(treeText(tree(of, 'bolt', 'spec.grade'))).toBe('{size} Top')
     expect(treeText(toTree(value(of, 'spec')))).toBe('Grade: {size} Top · Secret: hush')
+    // Also where another record's schema names the keys.
+    const keysFrom = { ref: 'maker', schemaAt: 'keys' }
+    const keyed = parts({ fields: { spec: { keysFrom }, 'spec.grade': { mark } } })
+    expect(treeText(toTree(value(keyed, 'spec')))).toBe('Quality: {size} Top · Secret: hush')
   })
 })
 
@@ -406,6 +584,14 @@ describe('searching and filtering', () => {
     expect(
       plainText('_so_ <b class="x">it</b> __is__<br/><!-- a > b --> <https://example.com/a>'),
     ).toBe('so it is https://example.com/a')
+  })
+
+  test('long runs of one character take no time to read', () => {
+    const start = performance.now()
+    plainText(`a${'_'.repeat(100_000)}b ${'<a '.repeat(20_000)}`)
+    parseWholeLink(`[x](${' '.repeat(100_000)}x y`)
+    parseWholeLink(`[x](${'('.repeat(20_000)}`)
+    expect(performance.now() - start).toBeLessThan(2000)
   })
 
   test('a type the index does not have finds nothing', () => {
@@ -440,6 +626,15 @@ describe('searching and filtering', () => {
     const data = partsData(parts({ filters: ['size'], fields: { size: { control: 'select' } } }))
     const size = data.fields.find((f) => f.name === 'size')!
     expect(filterOptions(size, data).map((o) => o.value)).toEqual(['9', '10', '100'])
+    const prices = parts({ filters: ['prices'], fields: { prices: { control: 'select' } } })
+    const [field] = partsData(prices).fields.filter((f) => f.name === 'prices')
+    expect(filterOptions(field!, partsData(prices)).map((o) => o.value)).toEqual([
+      '-10',
+      '-9',
+      '0.15',
+      '0.5',
+      '1200',
+    ])
   })
 })
 

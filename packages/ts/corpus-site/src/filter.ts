@@ -112,6 +112,10 @@ function matchesFilter(
       const needle = filter.value.trim().toLowerCase()
       return (
         needle === '' ||
+        (field.tree === true &&
+          treeText(record.values[field.name] as DataTree)
+            .toLowerCase()
+            .includes(needle)) ||
         values.some((v) => displayText(v, field, data).toLowerCase().includes(needle))
       )
     }
@@ -333,7 +337,7 @@ export interface FilterOption {
 
 /**
  * The values a `select` or `chips` control offers for `field`: an enum's values in schema
- * order, else the values the records of `data` hold, by label. Without data, an enum's values
+ * order, else the values the records of `data` hold, numbers by value and others by label. Without data, an enum's values
  * and nothing for other kinds.
  */
 export function filterOptions(field: DataField, data: TypeData | null): FilterOption[] {
@@ -351,7 +355,8 @@ export function filterOptions(field: DataField, data: TypeData | null): FilterOp
           color: null,
         })
     }
-  return [...seen.values()].sort((a, b) =>
-    a.label.localeCompare(b.label, undefined, { numeric: true }),
+  const byNumber = field.kind === 'number'
+  return [...seen.values()].sort(
+    (a, b) => (byNumber ? Number(a.value) - Number(b.value) : 0) || a.label.localeCompare(b.label),
   )
 }

@@ -101,29 +101,86 @@ function named(site: Site, target: SiteRecord, field: Shown, text = target.title
       path === 'title' ? [link] : flat(displayPath(site, target, path))
     let items: Display[]
     if (typeof show !== 'string') items = [link, ...show.flatMap(of)]
-    else {
-      items = []
-      const places = templateFields(show)
-      const pieces = show.split(/\{[^{}]+\}/)
-      let closing = ''
-      for (const [i, piece] of pieces.entries()) {
-        const next = places[i] === undefined ? null : of(places[i])
-        let words = piece.trim()
-        if (closing !== '' && words.startsWith(closing)) words = words.slice(1).trim()
-        closing = ''
-        // Text that leads up to an empty place goes with it, and so does the bracket after it.
-        if (next !== null && next.length === 0)
-          closing = words.endsWith('(') ? ')' : words.endsWith('[') ? ']' : ''
-        else if (words !== '') items.push({ kind: 'text', text: words, code: false })
-        items.push(...(next ?? []))
-      }
-    }
+    else items = fillShow(show, of)
     // With nothing to show, the record is still named.
     if (items.length === 0) return link
     return items.length === 1 ? (items[0] as Display) : { kind: 'group', items }
   } finally {
     showDepth--
   }
+}
+
+const CLOSER: Record<string, string> = { '(': ')', '[': ']' }
+
+/**
+ * The values of a `show` template in order, with the text between them. A place `of` gives
+ * nothing for is left out with the text before it. A bracket stays as long as its partner has
+ * something in it: `{title} ({city}, {land})` with no city is the title and `(`, the land, `)`.
+ * Empty when no place has a value.
+ */
+function fillShow(show: string, of: (path: string) => Display[]): Display[] {
+  const values = templateFields(show).map(of)
+  if (values.every((value) => value.length === 0)) return []
+  const pieces = show.split(/\{[^{}]+\}/)
+
+  // The offsets, over all the pieces, of each bracket that has a partner.
+  const partner = new Map<number, number>()
+  const open: { at: number; closer: string }[] = []
+  ;[...pieces.join('')].forEach((c, at) => {
+    if (CLOSER[c] !== undefined) open.push({ at, closer: CLOSER[c] })
+    else if (open.at(-1)?.closer === c) {
+      const { at: start } = open.pop() as { at: number }
+      partner.set(start, at).set(at, start)
+    }
+  })
+
+  // What is kept: values, and text one character at a time so brackets can still go.
+  const kept: (Display | { char: string; at: number })[] = []
+  let at = 0
+  // Where the last place with no value is, and whether no value has come after it.
+  let gapAt = -1
+  let gap = false
+  for (const [i, piece] of pieces.entries()) {
+    const value = values[i]
+    const dropped = value !== undefined && value.length === 0
+    const chars = [...piece]
+    const [start, end] = [at, at + chars.length]
+    for (const char of chars) {
+      const last = kept.at(-1)
+      const lastAt = last !== undefined && 'char' in last ? last.at : null
+      const other = partner.get(at)
+      if (other !== undefined && other === lastAt && gapAt > other) kept.pop()
+      else if (dropped) {
+        // The other half of a pair is outside this text, so something may still be in it.
+        if (other !== undefined && (other < start || other >= end)) kept.push({ char, at })
+      } else {
+        // A separator that came after an empty place has nothing in front of it now.
+        const first =
+          last === undefined || (lastAt !== null && (partner.get(lastAt) ?? -1) > lastAt)
+        if (other !== undefined || !(gap && first && /[\s\p{P}]/u.test(char)))
+          kept.push({ char, at })
+      }
+      at++
+    }
+    if (dropped) gapAt = at
+    gap = dropped
+    kept.push(...(value ?? []))
+  }
+
+  const items: Display[] = []
+  let text = ''
+  const flush = (): void => {
+    if (text.trim() !== '') items.push({ kind: 'text', text: text.trim(), code: false })
+    text = ''
+  }
+  for (const part of kept)
+    if ('char' in part) text += part.char
+    else {
+      flush()
+      items.push(part)
+    }
+  flush()
+  return items
 }
 
 /** `value` with the field's mark after it, when the record holds what the mark asks for. */
@@ -209,7 +266,7 @@ function scalar(
       const [path = '', fragment] = link.href.split('#')
       const target = site.linked(record, link.href)
       const shows = (field.show ?? null) !== null || (field.linkText ?? null) !== null
-      if (shows && target !== undefined && target.url !== null)
+      if (shows && target !== undefined)
         return named(site, target, field, link.text || target.title)
       const found = site.resolveLink(record.corpus, record.record.path, safeDecode(path))
       const text = link.text || found?.title || path
@@ -262,10 +319,10 @@ function display(
   if (Array.isArray(value)) {
     if (value.length === 0) return { kind: 'empty' }
     const items = isObject(keys?.['items']) ? keys['items'] : keys
-    return {
-      kind: 'list',
-      items: value.map((v) => display(site, record, path, v, items, shown)),
-    }
+    const drawn = value
+      .map((v) => display(site, record, path, v, items, shown))
+      .filter((item) => item.kind !== 'empty')
+    return drawn.length === 0 ? { kind: 'empty' } : { kind: 'list', items: drawn }
   }
   if (isObject(value)) {
     const entries = Object.entries(value).filter(

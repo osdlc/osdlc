@@ -130,7 +130,11 @@ For a type: `label`, `singular`, `icon`, `blurb`, `intro` (Markdown above the li
 `slug`, `title` and `summary` (text with `{field}` places), `columns`, `filters`,
 `defaultFilters`, `sort`, `sections` (groups of fields on the record page), `fields`, `derived`,
 `related`, `views` and `searchWeight`. For the site: `title`, `description`, `intro` (Markdown at
-the top of the home page), `typeOrder` and `searchSynonyms`.
+the top of the home page), `typeOrder`, `searchSynonyms`, `pageSize` (rows on a page of a type,
+50 by default), `locale` (for dates and numbers, `en` by default) and `corpora`. `corpora` is for
+the corpora this one references or extends, by key: `{ org: { href: 'https://org.example.com/' } }`
+links their records to the site that publishes them in place of pages here, and `hidden: true`
+gives them no page and no link.
 
 For a field:
 
@@ -197,8 +201,8 @@ fields: {
 
 Each document is then its title, which links to its page, its URLs as links out, and its
 publisher. `show` may also be text with `{field}` places, where `{title}` is the link:
-`'{title} by {publisher}'`. A place with no value is left out with the text before it, and so is
-a bracket around it.
+`'{title} by {publisher}'`. A place with no value is left out with the text before it, and
+brackets with nothing left in them go too.
 
 `linkText` changes the text of the link itself: `linkText: '{observed} · {kind}'` shows a study
 result as its date and kind in place of its long title.
@@ -207,7 +211,7 @@ Both work for a reference field and for Markdown links inside an object or a lis
 `'hasEvidenceLines.hasEvidenceItems'`. A record shown this way shows its own `show` fields too,
 one level down. A path can also step through such links, as it does through a reference:
 `hasEvidenceLines.hasEvidenceItems.reportedIn`. A reference column with `show` or `linkText` is
-drawn whole in a type's table, and is then not a filter.
+drawn whole in a type's table, and is then not a filter unless its `control` is `search`.
 
 `mark` adds a badge after a field's value on the records that hold certain values:
 
@@ -216,6 +220,9 @@ fields: {
   urls: { mark: { when: { url_status: 'dead' }, label: 'Dead link', color: 'red' } },
 }
 ```
+
+A field with a `mark` is drawn as a value and its badge, so it is not a filter either, unless its
+`control` is `search`.
 
 A type's `summary` that is one place holding links, such as `'{urls}'`, is drawn under the title
 of a record page as those links.

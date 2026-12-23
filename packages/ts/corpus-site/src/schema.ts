@@ -201,6 +201,15 @@ export function fieldShape(type: CorpusType, path: string, model?: LoadedCorpus)
   return at?.throughList === true && shape.kind !== 'json' ? { ...shape, list: true } : shape
 }
 
+/** Whether `path` in `type` leads to a string or to a list of strings, which may hold links. */
+export function holdsText(type: CorpusType, path: string, model?: LoadedCorpus): boolean {
+  const at = walk(type, path, model)
+  if (at?.schema === undefined) return false
+  const isList = typesOf(at.schema).join() === 'array'
+  const schema = isList ? deref(at.schema['items'], at.root) : at.schema
+  return schema !== undefined && typesOf(schema).join() === 'string'
+}
+
 /** The most enum values that are drawn as chips. More become a select. */
 export const MAX_CHIPS = 6
 

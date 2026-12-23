@@ -101,7 +101,7 @@ export function plainText(markdown: string): string {
       .replace(/^[ \t]*(#{1,6}|>|[-*+]|\d+\.)[ \t]+/gm, '')
       .replace(/[*`~|]+/g, ' ')
       // An underscore inside a word, as in `CLAUDE_HOME`, is part of it.
-      .replace(/(?<![\p{L}\p{N}_])_+|_+(?![\p{L}\p{N}_])/gu, ' ')
+      .replace(/(?<![\p{L}\p{N}_])_+|(?<!_)_+(?![\p{L}\p{N}_])/gu, ' ')
       .replace(/\s+/g, ' ')
       .trim()
   )

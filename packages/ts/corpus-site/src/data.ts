@@ -355,8 +355,23 @@ function matrixAxis(
   }
   const seen = new Set(records.flatMap((r) => site.textOf(r, fieldName)))
   const order = field.options.map((o) => o.label)
+  // A number sorts by its value, not by the text it is written as.
+  const numbers = new Map(
+    records.flatMap((r) => {
+      if (field.kind !== 'number') return []
+      const value =
+        field.derived === null ? valueAt(r.record.data, fieldName) : site.derivedValue(r, fieldName)
+      const texts = site.textOf(r, fieldName)
+      return (Array.isArray(value) ? value : [value])
+        .filter((v) => isScalar(v))
+        .map((v, i) => [texts[i] as string, Number(v)] as const)
+    }),
+  )
   const titles = [...seen].sort(
-    (a, b) => rank(order, a) - rank(order, b) || a.localeCompare(b, undefined, { numeric: true }),
+    (a, b) =>
+      rank(order, a) - rank(order, b) ||
+      (numbers.get(a) ?? 0) - (numbers.get(b) ?? 0) ||
+      a.localeCompare(b, undefined, { numeric: true }),
   )
   const keys = keysFor(titles)
   return {
@@ -416,7 +431,10 @@ export function matrixData(site: Site, view: SiteView): MatrixData {
   const shown = columns.items.filter((c) => usedColumns.has(c.key))
   const groupOf = (record: SiteRecord | null): string | null => {
     if (view.groupRowsBy === undefined || record === null) return null
-    return site.fill(`{${view.groupRowsBy}}`, record) || null
+    const by = view.groupRowsBy
+    // A field of the type comes before the record's own id, name or title.
+    const own = ['id', 'name', 'title'].includes(by) && site.field(record.type, by) === undefined
+    return (own ? site.fill(`{${by}}`, record) : site.textOf(record, by).join(', ')) || null
   }
   const withGroup = rows.items
     .map((item) => ({ item, group: groupOf(item.record) }))
