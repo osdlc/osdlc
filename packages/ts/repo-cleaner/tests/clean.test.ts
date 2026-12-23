@@ -15,6 +15,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
@@ -1328,6 +1329,22 @@ describe('check and run', () => {
     const { receipt } = apply(fx, makePlan(fx.root), { select: [wt(fx.worktree)] })
     expect(receipt.status).toBe('complete')
     expect(receipt.steps[0]!.verification).toBe('unregistered')
+  })
+
+  test('refuses to unregister a worktree whose directory is there again', () => {
+    const fx = buildFixture()
+    const away = `${fx.worktree}-away`
+    renameSync(fx.worktree, away)
+    // Back between the re-check and the step, as a drive mounted again.
+    const { receipt } = apply(
+      fx,
+      makePlan(fx.root),
+      { select: [wt(fx.worktree)] },
+      { onStep: () => renameSync(away, fx.worktree) },
+    )
+    expect(receipt.steps[0]).toMatchObject({ action: 'prune-worktrees', result: 'failed' })
+    expect(receipt.steps[0]!.error).toContain('is there again')
+    expect(existsSync(join(fx.worktree, '.git'))).toBe(true)
   })
 
   test('a worktree directory whose .git is gone is swept, then pruned and left in place', () => {

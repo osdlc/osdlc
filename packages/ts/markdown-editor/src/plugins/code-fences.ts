@@ -3,27 +3,34 @@
  * Owns the block.code fence toggle.
  */
 
-import type { ChangeSpec, StateCommand } from '@codemirror/state'
+import type { ChangeSpec, EditorState, Line, StateCommand } from '@codemirror/state'
 import { WidgetType } from '@codemirror/view'
-import { changeByRangeCommand } from '../commands.ts'
+import { changeByRangeCommand, selectionEnd } from '../commands.ts'
 import type { EditorCommand } from '../commands/catalogue.ts'
 import { defineEditorPlugin } from '../plugin.ts'
 import { enclosing } from '../tree.ts'
 
+/** A backtick fence longer than every backtick run in `lines`, so none can close it. */
+function fenceFor(state: EditorState, lines: readonly Line[]): string {
+  const text = state.sliceDoc(lines[0]!.from, lines.at(-1)!.to)
+  const longest = Math.max(2, ...(text.match(/`{3,}/g) ?? []).map((run) => run.length))
+  return '`'.repeat(longest + 1)
+}
+
 /**
  * Toggle a ``` fence around the selected lines. Inside a FencedCode, the
  * fence's marker lines are removed (the body stays); otherwise fence lines
- * are inserted above and below the selection.
+ * are inserted above and below the selection, with more backticks when the
+ * selection holds a fence itself.
  */
-export const toggleCodeFence: StateCommand = changeByRangeCommand((state, range) => {
-  const fence = enclosing(state, range.from, range.to, 'FencedCode')
+export const toggleCodeFence: StateCommand = changeByRangeCommand((state, range, lines) => {
+  const fence = enclosing(state, range.from, selectionEnd(state, range), 'FencedCode')
   if (!fence) {
-    const firstLine = state.doc.lineAt(range.from)
-    const lastLine = state.doc.lineAt(range.to)
+    const ticks = fenceFor(state, lines)
     // `state.lineBreak`, not '\n' — see `toggleCallout` in callouts.ts.
     return [
-      { from: firstLine.from, insert: `\`\`\`${state.lineBreak}` },
-      { from: lastLine.to, insert: `${state.lineBreak}\`\`\`` },
+      { from: lines[0]!.from, insert: `${ticks}${state.lineBreak}` },
+      { from: lines.at(-1)!.to, insert: `${state.lineBreak}${ticks}` },
     ]
   }
   const firstLine = state.doc.lineAt(fence.from)
@@ -69,8 +76,10 @@ const blockCode: EditorCommand = {
   group: 'block',
   scope: 'block',
   run: toggleCodeFence,
-  isActive: (state) =>
-    enclosing(state, state.selection.main.from, state.selection.main.to, 'FencedCode') !== null,
+  isActive: (state) => {
+    const { main } = state.selection
+    return enclosing(state, main.from, selectionEnd(state, main), 'FencedCode') !== null
+  },
   slash: { keywords: ['fence', 'codeblock', 'pre'], detail: '``` code block' },
 }
 

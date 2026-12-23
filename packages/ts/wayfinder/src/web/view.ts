@@ -81,11 +81,30 @@ function brandAttrs(runner: string): string {
  * found again by id after a rebuild reorders or drops rows.
  *
  * Every row starts at -1. markEnterTarget() sets exactly one to 0, so the
- * whole list is a single tab stop and the arrows move within it. This is the
- * same pattern rovingGroup() uses for the toolbar segments.
+ * rows are a single tab stop and the arrows move within it, as in the
+ * toolbar segments (see `rovingGroup` in input.ts). The run and copy buttons
+ * in the rows keep their own tab stops.
  */
 function rowAttrs(e: Task): string {
-  return brandAttrs(e.runner) + ' data-id="' + escapeHtml(e.id) + '" tabindex="-1"'
+  return (
+    brandAttrs(e.runner) +
+    ' data-id="' +
+    escapeHtml(e.id) +
+    '" data-task="' +
+    (drawnTasks.push(e) - 1) +
+    '" tabindex="-1"'
+  )
+}
+
+/** The task of each task row on screen. A row's `data-task` is its place here. */
+let drawnTasks: Task[] = []
+
+/**
+ * The task `row` was drawn from, or undefined for a skill row. Not looked up
+ * by id: two tasks can share one, and the catalog can be newer than the row.
+ */
+export function taskOfRow(row: HTMLElement): Task | undefined {
+  return drawnTasks[Number(row.dataset.task ?? -1)]
 }
 
 /** Wrap the matched character positions of `text` in <mark>. */
@@ -116,7 +135,7 @@ function highlight(raw: string, idx: number[] | null): string {
  * would get replaced, so a bidi override cannot make a row read differently
  * from what runs. `multiline` keeps tab and newline, for prose.
  */
-function shown(text: string, multiline = false): string {
+export function shown(text: string, multiline = false): string {
   return escapeHtml(terminalSafe(text, { multiline }))
 }
 
@@ -130,7 +149,7 @@ export function homepageLink(url: string | null, text = url ?? ''): string {
     '<a href="' +
     escapeHtml(url) +
     '" target="_blank" rel="noopener noreferrer">' +
-    escapeHtml(text) +
+    shown(text) +
     '</a>'
   )
 }
@@ -210,11 +229,11 @@ function renderNode(node: TreeNode, prefix: string[], loading: readonly string[]
       '</span>' +
       icon +
       '<span class="seg-name"' +
-      (meta ? ' title="' + escapeHtml(meta.label + ' - ' + meta.hint) + '"' : '') +
+      (meta ? ' title="' + shown(meta.label + ' - ' + meta.hint) + '"' : '') +
       '>' +
-      escapeHtml(treeStart() === 0 && depth === 0 ? runnerLabel(seg) : seg) +
+      shown(treeStart() === 0 && depth === 0 ? runnerLabel(seg) : seg) +
       '</span>' +
-      (meta ? '<span class="seg-kind">' + escapeHtml(meta.label) + '</span>' : '') +
+      (meta ? '<span class="seg-kind">' + shown(meta.label) + '</span>' : '') +
       '<span class="node-count">' +
       kid.count +
       '</span>' +
@@ -404,9 +423,7 @@ function cells(e: Task, nameHtml: string, depth = 0): string {
     // Each button is named for its task, so a list of them reads as a list
     // of different actions, not "copy, copy, copy".
     '<td class="act">' +
-    '<button class="runbtn" data-run-id="' +
-    escapeHtml(e.id) +
-    '" title="' +
+    '<button class="runbtn" title="' +
     escapeHtml(runTip(e)) +
     '" aria-label="' +
     shown('Run ' + e.display + ' in the terminal') +
@@ -644,7 +661,6 @@ function renderTreeRow(row: Row, depth: number): string {
   const covered = treeStart() + depth
   const rest = e.path.slice(covered)
   const restShown = displayPath(e.path, e.runner).slice(covered)
-  const shown = restShown.join(SEP)
   // labelHits index into path.join(" "); shift them onto the shown remainder,
   // accounting for SEP being wider than the single space they were built on.
   const skipped = covered > 0 ? e.path.slice(0, covered).join(' ').length + 1 : 0
@@ -662,7 +678,7 @@ function renderTreeRow(row: Row, depth: number): string {
     at += rest[i]!.length + 1
     if (i < rest.length - 1) html += '<span class="chain">' + SEP + '</span>'
   }
-  return '<tr' + rowAttrs(e) + '>' + cells(e, html || escapeHtml(shown), depth) + '</tr>'
+  return '<tr' + rowAttrs(e) + '>' + cells(e, html || shown(restShown.join(SEP)), depth) + '</tr>'
 }
 
 /** A ranked search hit stands alone, so it carries its whole chain. */
@@ -679,7 +695,7 @@ function renderSearchRow(row: Row): string {
     // explains itself on hover.
     const seg = chain[p]
     out += seg
-      ? '<span class="seg-hit" title="' + escapeHtml(seg.label + ' - ' + seg.hint) + '">'
+      ? '<span class="seg-hit" title="' + shown(seg.label + ' - ' + seg.hint) + '">'
       : '<span>'
     if (shownPath[p] !== e.path[p]) {
       // A runner id shown as its label: the hits index the id, so none apply.
@@ -691,7 +707,8 @@ function renderSearchRow(row: Row): string {
       }
       continue
     }
-    for (const ch of e.path[p]!) {
+    // Length-preserving, so the hits still point at the same characters.
+    for (const ch of terminalSafe(e.path[p]!)) {
       const on = idx.has(cursor)
       if (on && !open) {
         out += '<mark>'
@@ -702,7 +719,8 @@ function renderSearchRow(row: Row): string {
         open = false
       }
       out += escapeHtml(ch)
-      cursor++
+      // The hits count UTF-16 units, and an emoji is two of them.
+      cursor += ch.length
     }
     if (open) {
       out += '</mark>'
@@ -752,7 +770,7 @@ function renderSkillRow(hit: SkillHit, depth = 0): string {
     '</td>' +
     (showRuns()
       ? '<td class="doc">' +
-        escapeHtml(s.origin) +
+        shown(s.origin) +
         '<span class="detail" title="' +
         shown(s.path) +
         '">' +
@@ -829,8 +847,8 @@ let skillCounts = { shown: 0, total: 0 }
  * All three must agree, or the tab bar no longer matches the page below it.
  *
  * Grouped first (tasks, dependencies, tools, git hooks), then by
- * `runners.order` within a group. A drag writes `runners.order` to the user
- * config. The server sends the catalog in the configured order, so a runner
+ * `runners.order` within a group. A drag writes `runners.order` (see
+ * `saveRunnerOrder` in input.ts). The server sends the catalog in the configured order, so a runner
  * not in the order keeps its catalog place after the ones that are.
  */
 export function runnerOrder(): string[] {
@@ -861,12 +879,16 @@ function sortedRunnerOrder(key: SortKey, dir: 1 | -1): string[] {
       : key === 'count'
         ? count(a) - count(b)
         : shown(a) - shown(b)
-  return runnerOrder()
-    .slice()
-    .sort((a, b) => {
-      const by = rank(a, b)
-      return by !== 0 ? dir * by : a.localeCompare(b)
-    })
+  return (
+    runnerOrder()
+      .sort((a, b) => {
+        const by = rank(a, b)
+        return by !== 0 ? dir * by : a.localeCompare(b)
+      })
+      // The groups keep their own order, as in `runnerOrder`. Without this the
+      // sorted order never matches the live one, and the header shows no arrow.
+      .sort((a, b) => groupRank(a) - groupRank(b))
+  )
 }
 
 /**
@@ -905,7 +927,7 @@ export function sortRunners(key: SortKey, dir: 1 | -1): string[] {
   return sortedRunnerOrder(key, dir)
 }
 
-export function scopedReports(): RunnerReport[] {
+function scopedReports(): RunnerReport[] {
   const all = (state.catalog?.reports || []).filter(
     (s) => !state.enabled || state.enabled.has(s.runner),
   )
@@ -956,9 +978,8 @@ const TRUST_BUTTON =
 /**
  * One chip in place of the tabs of all folded runners. It shows how many, and
  * its title says which and why. It is not a menu of its own. The runner
- * picker already lists each one with its count and its (failed),
- * (needs --exec) or (not trusted) note, so this only opens the picker (see
- * input.ts).
+ * picker already lists each one with its count, so this only opens the
+ * picker (see input.ts).
  */
 function foldedChip(reports: RunnerReport[]): string {
   if (reports.length === 0) return ''
@@ -1063,10 +1084,28 @@ function loadingRows(runners: readonly string[]): string {
   return '<div class="loading-rows">' + runners.map(loadingRow).join('') + '</div>'
 }
 
+/** True while a runner is dragged. */
+let held = false
+
+/**
+ * Hold every render while a runner is dragged, or let them go on. A render
+ * removes the drag source, and Chromium then sends no `dragend`. Whoever ends
+ * the drag renders, which draws what came meanwhile.
+ */
+export function holdRender(on: boolean): void {
+  held = on
+}
+
+/** Draw the whole page from `state`. Does nothing once the page is signed out. */
 export function render(): void {
+  if (held || pageGone()) return
   const cat = state.catalog
   if (!cat) {
-    $('out').innerHTML = '<div class="empty">Loading…</div>'
+    $('out').innerHTML =
+      '<div class="empty">' +
+      (state.loading ? 'Loading…' : 'Nothing could be loaded. Refresh tries again.') +
+      '</div>'
+    syncCollapseButton()
     return
   }
   // Column widths are computed from this, so it must be measured before the
@@ -1090,15 +1129,17 @@ export function render(): void {
       state.knownRunners.add(s.runner)
       enabled.add(s.runner)
     }
-  // A disabled runner cannot stay selected, or the view is empty with no
-  // visible reason why.
+  // A runner that is disabled, or that the catalog no longer reports, cannot
+  // stay selected, or the view is empty with no visible reason why.
   const skillsTotal = cat.skills?.length ?? 0
+  const byOrder = runnerOrder()
   if (
-    state.runner === SKILLS ? skillsTotal === 0 : state.runner !== ALL && !enabled.has(state.runner)
+    state.runner === SKILLS
+      ? skillsTotal === 0
+      : state.runner !== ALL && !(enabled.has(state.runner) && byOrder.includes(state.runner))
   )
     state.runner = ALL
 
-  const byOrder = runnerOrder()
   const loadingSet = new Set(stillLoading(cat.reports))
   const on = byOrder
     .map((id) => cat.reports.find((s) => s.runner === id))
@@ -1142,10 +1183,16 @@ export function render(): void {
   )
   const chainOfRunner = (id: string): ChainSegment[] =>
     cat.reports.find((r) => r.runner === id)?.chain ?? []
-  $('tabs').innerHTML =
+  // Rebuilding the strip removes the focused tab, so its place is kept for a
+  // focus after the rebuild. Otherwise a poll would drop focus to <body>.
+  const strip = $('tabs')
+  const tabAt = strip.contains(document.activeElement)
+    ? (document.activeElement as HTMLElement)
+    : null
+  strip.innerHTML =
     tabs
       .map((t, i) => {
-        // A labelled break where one group ends and the next begins.
+        // A label where one group ends and the next begins.
         const prev = tabs[i - 1]
         const group = groupOf(t.runner)
         // Left out when the tab already says it: the Dependencies group's one
@@ -1178,7 +1225,7 @@ export function render(): void {
           (t.runner === state.runner) +
           '"' +
           draggable +
-          (tip ? ' title="' + escapeHtml(tip) + '"' : '') +
+          (tip ? ' title="' + shown(tip) + '"' : '') +
           '>' +
           iconHtml(t.runner) +
           escapeHtml(t.runner === ALL ? ALL : runnerLabel(t.runner)) +
@@ -1205,6 +1252,16 @@ export function render(): void {
       .join('') +
     skillsTab(skillsTotal) +
     foldedChip(foldable)
+  if (tabAt !== null) {
+    const { runner, infoRunner, openPicker } = tabAt.dataset
+    const same = [...strip.querySelectorAll<HTMLElement>('button')].find(
+      (b) =>
+        (runner !== undefined && b.dataset.runner === runner) ||
+        (infoRunner !== undefined && b.dataset.infoRunner === infoRunner) ||
+        (openPicker !== undefined && b.dataset.openPicker === openPicker),
+    )
+    same?.focus({ preventScroll: true })
+  }
   keepSelectedTabInView()
   // The picker is a toolbar control, not a tab, so it renders into the Scope
   // cluster in the search row rather than at the end of the tab strip.
@@ -1252,6 +1309,7 @@ export function render(): void {
   }
   measureRows(rows, terms.length > 0, skills)
 
+  drawnTasks = []
   let html = ''
   for (const sec of scope) {
     // Severity decides how a diagnostic is shown. An error is a banner, a
@@ -1264,10 +1322,10 @@ export function render(): void {
         '<div class="' +
         label +
         '">' +
-        escapeHtml(sec.runner) +
+        shown(sec.runner) +
         ': ' +
-        escapeHtml(d.message) +
-        (d.source ? '\n' + escapeHtml(d.source) : '') +
+        shown(d.message, true) +
+        (d.source ? '\n' + shown(d.source) : '') +
         '</div>'
     }
   }
@@ -1310,11 +1368,16 @@ export function render(): void {
   // Whether focus is in the list must be read before the html is replaced,
   // because replacing it moves focus to <body>. Focus is restored only if it
   // was in the list. Restoring it always would take focus from the search box
-  // on every 15s poll.
-  const focusWasInList = $('out').contains(document.activeElement)
+  // on every 15s poll. The row is read from the focus itself, because a click
+  // on a row or on its buttons moves focus there without setting `focusedId`.
+  const active = document.activeElement
+  const focusWasInList = $('out').contains(active)
+  const activeId = focusWasInList ? active?.closest('tr')?.dataset.id : undefined
+  const button = ['.runbtn', '.copy'].find((b) => focusWasInList && active?.matches(b))
   $('out').innerHTML = html
   markEnterTarget()
-  if (focusWasInList) restoreListFocus()
+  if (focusWasInList) restoreListFocus(activeId ?? state.focusedId, button)
+  syncCollapseButton()
   renderColHeads()
   searchPlaceholder()
   renderStatus(rows.length, inScope)
@@ -1331,21 +1394,24 @@ function searchPlaceholder(): void {
 }
 
 /**
- * Put keyboard focus back in the rebuilt list.
+ * Put keyboard focus back in the rebuilt list, on the row `id` names, or on
+ * the button in it that `button` selects.
  *
- * The focused row is found by task id. When that task is gone (a filter, the
+ * The row is found by task id. When that task is gone (a filter, the
  * 15s poll or a resize dropped it), focus would fall to <body> and the arrows
  * would stop working with no sign why. So the first remaining row takes
  * focus, and with no rows left focus goes back to the search box.
  */
-function restoreListFocus(): void {
+function restoreListFocus(id: string | null, button?: string): void {
   const rows = listRows()
-  const row =
-    (state.focusedId !== null ? rows.find((r) => r.dataset.id === state.focusedId) : undefined) ??
-    rows[0]
+  const same = rows.find((r) => r.dataset.id === id)
+  const row = same ?? rows[0]
   if (row) {
     setFocusedRow(row.dataset.id ?? null)
     row.focus()
+    // Only in the same row: Enter must not run a task nobody chose. A
+    // disabled button takes no focus, which leaves it on the row.
+    if (button !== undefined) same?.querySelector<HTMLButtonElement>(button)?.focus()
     return
   }
   ;($('q') as HTMLInputElement).focus()
@@ -1429,7 +1495,7 @@ export function helpHtml(): string {
     '<dt>Declared</dt><dd>Drops tasks no file declares, such as <code>cargo test</code> for a crate. <code>' +
       BIN +
       ' list --declared</code>.</dd>',
-    '<dt>Runners</dt><dd>Which runners this page shows, for this visit. Drag a runner, here or in the tab row, to reorder; the order is saved as <code>runners.order</code> in your user config.</dd>',
+    '<dt>Runners</dt><dd>Which runners this page shows, for this visit. Drag a runner, here or in the tab row, to reorder; the order is saved as <code>runners.order</code>, in the project file when that file sets it, else in your user config.</dd>',
     "<dt>Fuzzy / Exact</dt><dd>Terms are ANDed, so <code>photo dev</code> narrows to a photo app's dev server. A leading quote forces one term to match exactly.</dd>",
     '<dt>Filters</dt><dd>On a narrow window, Scope, Services, Declared and Runners fold into this one menu.</dd>',
     '<dt>Collapse, Refresh</dt><dd>Collapse folds the groups. Refresh reads every runner again (<code>' +
@@ -1458,7 +1524,7 @@ export function helpHtml(): string {
       ' config list</code>). Edits are staged until Save, which writes each one with <code>' +
       BIN +
       ' config set</code> and names the file it wrote. ',
-    'Trust this repository, or one tool, asks you to confirm first. <code>allowExec</code>, the trust policy and <code>tools</code> are changed from the command line only; the screen shows the command for each.</p>',
+    'Trust this repository, or one tool, asks you to confirm first. <code>allowExec</code>, the trust policy and <code>tools</code> are changed from the command line only; the screen shows them, with the commands that change them.</p>',
 
     '<h3>Why a runner might show nothing</h3>',
     "<p>Some runners can only be read by running them — <code>moon query tasks</code> evaluates this repository's own toolchain configuration. ",
@@ -1558,8 +1624,7 @@ export function renderSortHead(): string {
  *
  * A runner turned off here is still collected and only hidden. That keeps the
  * toggle instant, and its counts are current when you turn it back on. A
- * runner that failed to probe is still listed with its error, so unchecking
- * it hides a broken runner.
+ * runner that failed to probe is still listed, marked (failed).
  */
 function renderRunnerPicker(cat: Catalog): string {
   // Guaranteed non-null: `render()` seeds `state.enabled` before this runs,
@@ -1613,7 +1678,9 @@ function renderRunnerPicker(cat: Catalog): string {
       )
     })
     .join('')
-  const off = cat.reports.length - enabled.size
+  // Counted over the rows listed here. `enabled` also keeps the runners a
+  // later catalog no longer reports.
+  const off = cat.reports.filter((r) => !enabled.has(r.runner)).length
   return (
     '<div class="picker">' +
     '<button class="toolbtn" id="pickbtn" aria-expanded="false" title="Choose which runners to search and display">' +
@@ -1634,14 +1701,34 @@ function renderRunnerPicker(cat: Catalog): string {
   )
 }
 
-/** Every body row in #out, in document order across all of the group tables. */
+/**
+ * Every body row on screen in #out, in document order across all of the group
+ * tables. The rows of a collapsed group are left out: they are not displayed,
+ * so they can take neither focus nor the enter-target mark.
+ */
 export function listRows(): HTMLElement[] {
-  return [...$('out').querySelectorAll<HTMLElement>('tbody tr')]
+  return [...$('out').querySelectorAll<HTMLElement>('tbody tr')].filter(
+    (r) => r.closest('.node[data-collapsed="true"]') === null,
+  )
 }
 
-/** The task rows in #out: every body row but the skills'. */
-export function taskRows(): HTMLElement[] {
-  return listRows().filter((r) => !r.hasAttribute('data-skill'))
+/** Whether a group on screen is open, so its rows can still be folded away. */
+export function anyGroupOpen(): boolean {
+  return [...$('out').querySelectorAll<HTMLElement>('.node[data-collapsed="false"]')].some(
+    (n) => n.parentElement?.closest('.node[data-collapsed="true"]') == null,
+  )
+}
+
+/**
+ * Make the Collapse button say what a click does to the groups on screen:
+ * Collapse while one is open, Expand once none is. A view with no groups (a
+ * search, the Skills tab) leaves it nothing to do, so it is disabled there.
+ */
+export function syncCollapseButton(): void {
+  const button = $('expand') as HTMLButtonElement
+  const groups = $('out').querySelector('.node') !== null
+  button.disabled = !groups
+  button.textContent = groups && !anyGroupOpen() ? 'Expand' : 'Collapse'
 }
 
 /**
@@ -1652,15 +1739,17 @@ export function taskRows(): HTMLElement[] {
  * hit when `focusedId` is cleared, which the search box's focus handler does
  * (see input.ts). Moving to a toolbar button leaves the row marked, because
  * Enter there presses that button, not the list. The top hit is marked only
- * while a query is active. With no query there is no top hit, and a marked
- * first row would misstate what Enter does.
+ * while a query is active: with no query the first row is not a better match
+ * than any other.
  *
- * A focused row whose task no longer exists (a filter dropped it) clears
- * `focusedId` rather than leaving the list marked with a row that is gone.
+ * A focused row that is no longer on screen (a filter dropped it, or its
+ * group was collapsed) clears `focusedId` rather than leaving the list marked
+ * with a row that is gone.
  */
 function markEnterTarget(): void {
   const rows = listRows()
-  for (const r of rows) {
+  // Every row, so one in a group collapsed since then loses the mark too.
+  for (const r of $('out').querySelectorAll<HTMLElement>('tbody tr')) {
     r.classList.remove('enter-target')
     r.tabIndex = -1
   }
@@ -1700,7 +1789,7 @@ function toolAboutHtml(tool: ToolInfo): string {
   const link = homepageLink(tool.homepage)
   return (
     (tool.description !== null
-      ? '<p class="tool-desc">' + escapeHtml(tool.description) + '</p>'
+      ? '<p class="tool-desc">' + shown(tool.description, true) + '</p>'
       : '') +
     '<dl class="tool-facts"><dt>Language</dt><dd>' +
     escapeHtml(tool.language) +
@@ -1721,12 +1810,7 @@ export function showRunnerInfo(runner: string): void {
   const shape = report.chain.map((c, i) => (i === 0 ? runner : c.label)).join(' › ')
   const rows = report.chain
     .map(
-      (c, i) =>
-        '<dt>' +
-        escapeHtml(i === 0 ? runner : c.label) +
-        '</dt><dd>' +
-        escapeHtml(c.hint) +
-        '</dd>',
+      (c, i) => '<dt>' + shown(i === 0 ? runner : c.label) + '</dt><dd>' + shown(c.hint) + '</dd>',
     )
     .join('')
   const notes: string[] = []
@@ -1739,7 +1823,7 @@ export function showRunnerInfo(runner: string): void {
   }
   for (const d of report.diagnostics) {
     if (d.severity !== 'info') continue
-    notes.push('<p>' + escapeHtml(d.message) + '</p>')
+    notes.push('<p>' + shown(d.message, true) + '</p>')
   }
   $('help-body').innerHTML =
     '<h3 id="help-title">' +
@@ -1748,7 +1832,7 @@ export function showRunnerInfo(runner: string): void {
     (tool !== undefined ? toolAboutHtml(tool) : '') +
     (report.chain.length > 0
       ? '<p>A task from this runner reads <code>' +
-        escapeHtml(shape) +
+        shown(shape) +
         '</code>.</p>' +
         '<dl>' +
         rows +
@@ -1857,12 +1941,23 @@ export function withheldBar(reports: readonly RunnerReport[]): string {
   )
 }
 
-/** Paint the trust bar, and hide it entirely when there is nothing to say. */
+/** What the trust bar was last painted with, and where. */
+let trustBar: { host: HTMLElement; html: string } | null = null
+
+/**
+ * Paint the trust bar, and hide it entirely when there is nothing to say.
+ * Every poll calls this, so an unchanged bar is left alone and a changed one
+ * gives its button back the focus.
+ */
 export function renderTrustBar(): void {
   const host = $('trustbar')
   const html = withheldBar(state.catalog?.reports || [])
+  if (trustBar?.host === host && trustBar.html === html) return
+  trustBar = { host, html }
+  const focused = host.contains(document.activeElement)
   host.innerHTML = html
   host.hidden = html === ''
+  if (focused) host.querySelector<HTMLElement>('[data-trust-repo]')?.focus()
 }
 
 /** Say `text` to a screen reader, through the page's one polite live region. */
@@ -1904,9 +1999,11 @@ function loadingText(): string {
  * Kept separate from the table so an unchanged poll can update the clock
  * without touching the table. Otherwise Refresh on an unchanged repo would
  * look like nothing happened, and the timestamp would show data as older than
- * it is.
+ * it is. A timer can call this after the page signed out; there is no status
+ * line then.
  */
 export function renderStatus(shown: number, total: number): void {
+  if (pageGone()) return
   lastCounts = { shown, total }
   const errs = (state.catalog?.reports || [])
     .filter((s) => s.status === 'error')
@@ -1975,7 +2072,7 @@ export function showRunBar(task: Task): HTMLInputElement {
     '</div>' +
     '<div class="runbar-foot">' +
     '<span class="runbar-shape">' +
-    escapeHtml(shape) +
+    shown(shape) +
     '</span>' +
     '<span class="runbar-keys"><kbd>Enter</kbd> run &middot; <kbd>Esc</kbd> back</span>' +
     '</div>'
@@ -2006,7 +2103,7 @@ export function showHandoff(command: string): void {
   el.innerHTML =
     '<h2>Handed off to the terminal</h2>' +
     '<pre class="handoff-cmd">' +
-    escapeHtml(command) +
+    shown(command, true) +
     '</pre>' +
     '<p>It is running in the shell ' +
     escapeHtml(APP) +
@@ -2075,6 +2172,14 @@ export function showSignedOut(): void {
     escapeHtml(BIN) +
     ' serve</code>.</p>' +
     '</main>'
+}
+
+/**
+ * Whether {@link showSignedOut} has replaced the page. The listeners and the
+ * polls outlive it, and there is nothing left for them to draw on.
+ */
+export function pageGone(): boolean {
+  return document.getElementById('status') === null
 }
 
 /** The colour-scheme cycle: what a click on the theme button moves to. */

@@ -78,6 +78,13 @@ withDefaults(
 )
 
 defineEmits<{ select: [key: string] }>()
+
+/** A group's label and its count among the groups with that label, since two may share one. */
+function groupKey(groups: DsMenuGroup[], index: number): string {
+  const label = groups[index]!.label ?? ''
+  const nth = groups.slice(0, index).filter((g) => (g.label ?? '') === label).length
+  return `${label}-${nth}`
+}
 </script>
 
 <template>
@@ -89,7 +96,7 @@ defineEmits<{ select: [key: string] }>()
     :class="[surfaceClasses('overlay'), maxHeight ? 'overflow-y-auto overscroll-contain' : '']"
     :style="maxHeight ? { maxHeight } : undefined"
   >
-    <template v-for="(group, gi) in groups" :key="group.label ?? gi">
+    <template v-for="(group, gi) in groups" :key="groupKey(groups, gi)">
       <div
         v-if="group.label"
         class="px-2 pt-1.5 pb-1 text-[11px] font-medium tracking-wide text-(--ds-text-muted) uppercase"

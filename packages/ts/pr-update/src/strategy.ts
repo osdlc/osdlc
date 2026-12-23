@@ -142,7 +142,8 @@ export function chooseStrategy(signals: StrategySignals, cfg: PrUpdateConfig): S
 
   // 3. Preferences. They only step down from a rebase.
   if (cfg.strategy === 'rebase') {
-    if (signals.reviews > 0) {
+    // `rebase` is the guard's off value: the commit limit below still applies.
+    if (signals.reviews > 0 && cfg.guards.reviewed !== 'rebase') {
       const noun = signals.reviews === 1 ? 'review' : 'reviews'
       return {
         strategy: cfg.guards.reviewed,

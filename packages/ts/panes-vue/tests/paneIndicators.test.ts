@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { watchEffect } from 'vue'
 import {
   BUILT_IN_PANE_INDICATORS,
   createPaneIndicatorRegistry,
@@ -34,6 +35,53 @@ describe('createPaneIndicatorRegistry', () => {
     registry.register({ id: 'spine', label: 'Spine', width: 16 })
     expect(registry.get('spine')?.width).toBe(16)
     expect(registry.list().filter((d) => d.id === 'spine')).toHaveLength(1)
+  })
+
+  test('disposing a replacement brings back the style it replaced, in its menu place', () => {
+    const registry = createPaneIndicatorRegistry()
+    const dispose = registry.register({ id: 'tab', label: 'Tab', width: 44 })
+    expect(registry.get('tab')?.width).toBe(44)
+
+    dispose()
+    expect(registry.get('tab')?.width).toBe(21)
+    expect(registry.list().map((d) => d.id)).toEqual(['spine', 'tab', 'peek', 'rail'])
+  })
+
+  test('a disposer leaves a newer registration of its id alone', () => {
+    const registry = createPaneIndicatorRegistry()
+    const bar = { id: 'bar', label: 'Bar', width: 30 }
+    const disposeOld = registry.register(bar)
+    const disposeNew = registry.register(bar)
+
+    disposeOld()
+    disposeOld()
+    expect(registry.get('bar')?.width).toBe(30)
+    disposeNew()
+    expect(registry.has('bar')).toBe(false)
+  })
+
+  test('two effects that register one id do not trigger each other', () => {
+    const registry = createPaneIndicatorRegistry()
+    const runs = [0, 0]
+    const stops = runs.map((_, i) =>
+      watchEffect(
+        () => {
+          runs[i]!++
+          registry.register({ id: 'bar', label: `Bar ${i}` })
+        },
+        { flush: 'sync' },
+      ),
+    )
+    expect(runs).toEqual([1, 1])
+    for (const stop of stops) stop()
+  })
+
+  test('an id every object inherits is not a registered style until it is registered', () => {
+    const registry = createPaneIndicatorRegistry()
+    expect(registry.has('constructor')).toBe(false)
+    expect(registry.get('constructor')).toBeUndefined()
+    registry.register({ id: 'constructor', label: 'Constructor' })
+    expect(registry.list().at(-1)?.id).toBe('constructor')
   })
 
   test('can be created with no built-ins at all', () => {

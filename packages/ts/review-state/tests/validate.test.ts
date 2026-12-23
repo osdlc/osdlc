@@ -40,6 +40,81 @@ describe('diffFiles', () => {
   test('lists changed, added and deleted files by repo path', () => {
     expect([...diffFiles(DIFF)].sort()).toEqual(['src/a.ts', 'src/gone.ts', 'src/new.ts'])
   })
+
+  test('lists files git gives no --- and +++ lines: renames, copies, modes, binaries, empty files', () => {
+    const diff = `diff --git a/old name.ts b/new name.ts
+similarity index 100%
+rename from old name.ts
+rename to new name.ts
+diff --git a/one.ts b/two.ts
+similarity index 100%
+copy from one.ts
+copy to two.ts
+diff --git a/run it.sh b/run it.sh
+old mode 100644
+new mode 100755
+diff --git a/x.png b/x.png
+index bdc955b..8835708 100644
+Binary files a/x.png and b/x.png differ
+diff --git "a/caf\\303\\251.ts" "b/caf\\303\\251.ts"
+new file mode 100644
+index 0000000..e69de29
+`
+    expect([...diffFiles(diff)]).toEqual([
+      'new name.ts',
+      'two.ts',
+      'run it.sh',
+      'x.png',
+      'caf\u00e9.ts',
+    ])
+  })
+
+  test('a rename with changes counts by its new path only', () => {
+    const diff = `diff --git a/old.ts b/new.ts
+similarity index 90%
+rename from old.ts
+rename to new.ts
+--- a/old.ts
++++ b/new.ts
+@@ -1 +1 @@
+-a
++b
+`
+    expect([...diffFiles(diff)]).toEqual(['new.ts'])
+  })
+
+  test('undoes the quoting git puts around an unusual path', () => {
+    const quoted = String.raw`"b/a\"b \303\251\t\\.ts"`
+    expect([...diffFiles(`--- /dev/null\n+++ ${quoted}\n@@ -0,0 +1 @@\n+x\n`)]).toEqual([
+      'a"b \u00e9\t\\.ts',
+    ])
+  })
+
+  test('changed lines that look like file headers are not files', () => {
+    const diff = `diff --git a/q.sql b/q.sql
+--- a/q.sql
++++ b/q.sql
+@@ -1,2 +1,2 @@
+--- a comment
++++ b/other.ts
+ keep
+@@ -9 +9 @@
+-x
+\\ No newline at end of file
++++ b/another.ts
+\\ No newline at end of file
+`
+    expect([...diffFiles(diff)]).toEqual(['q.sql'])
+  })
+
+  test('reads CRLF, and a mail patch whose message has "rename to" in it', () => {
+    expect([...diffFiles(DIFF.replaceAll('\n', '\r\n'))].sort()).toEqual([
+      'src/a.ts',
+      'src/gone.ts',
+      'src/new.ts',
+    ])
+    expect([...diffFiles(`Subject: x\n\nrename to nothing.ts\n---\n${DIFF}`)]).toHaveLength(3)
+  })
 })
 
 describe('validateFindings', () => {
@@ -158,7 +233,7 @@ describe.each([[CLI.name, CLI] as const])('validate-* subcommands via %s', (_n, 
     expect(r.json).toEqual({ ok: true, findings: 1 })
   })
 
-  // The module's CLI prints the problems as JSON; the op prints them on stderr.
+  // The problems are in the JSON on stdout; stderr has only their count.
   const said = (r: { json: unknown; err: string }): string => JSON.stringify(r.json) + r.err
 
   test.each([

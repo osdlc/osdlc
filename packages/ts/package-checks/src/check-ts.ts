@@ -14,7 +14,7 @@
  * runs against the installed tarball.
  *
  * A Nuxt layer (`nuxtLayers`) is checked against the layer shape instead:
- * source ships, `nuxt` `vue` and `@nuxt/ui` are peers, and its smoke script
+ * source ships, `nuxt`, `vue` and `@nuxt/ui` are peers, and its smoke script
  * (`package-checks layer-smoke`) builds it in a Nuxt app.
  *
  * The shared shape is defined in shape-ts.ts: dist-only ESM, no `bun`
@@ -34,7 +34,9 @@
  *   package-checks ts [<package dir> ...]
  *
  * With no arguments it checks every package. With arguments it
- * checks only those, but still packs all of them. The tarballs go to a
+ * checks only those, but still packs all of them. One that is not checked and
+ * does not pack is named, since a package that depends on it then installs it
+ * from npm. The tarballs go to a
  * temporary directory. Run `pnpm run build` first, because the tarball must
  * contain dist/.
  */
@@ -349,6 +351,10 @@ function checkPacked(
       packed.set(pkgDir, { pkg, tarball: join(out, basename(packedName!)) })
     } catch (error) {
       packed.set(pkgDir, { pkg: { name: basename(pkgDir) }, error })
+      if (!dirs.includes(pkgDir))
+        console.error(
+          `not packed, so a package that depends on it gets it from npm: ${relative(root, pkgDir)}: ${String((error as Error).message).split('\n')[0]}`,
+        )
     }
   }
 

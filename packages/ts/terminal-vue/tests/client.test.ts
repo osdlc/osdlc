@@ -223,6 +223,17 @@ describe('attach', () => {
     expect(s.events).toContain('exit 3')
   })
 
+  it('does not report the exit of a session detached while its snapshot was parsed', async () => {
+    t = fakeTransport({ snapshot: bytes(5), exit: { code: 3, signal: null } })
+    const c = client()
+    const attached = c.attach()
+    await vi.waitFor(() => expect(s.written).toHaveLength(1))
+    await c.detach()
+    s.drain()
+    await attached
+    expect(s.events).toEqual(['resized 80x24'])
+  })
+
   it('routes the non-output frames to the sink', async () => {
     await client().attach()
     t.push({ seq: 1n, body: { type: 'Title', title: 'vim' } })
@@ -253,6 +264,28 @@ describe('ack cadence', () => {
     expect(t.acks).toEqual([3000])
     s.drain(1)
     expect(t.acks).toEqual([3000, 70_000])
+  })
+
+  it('sends no ack once detach has begun', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const c = new TerminalClient({
+      transport: {
+        ...t.transport,
+        attach: async (id, h) => ({ ...(await t.transport.attach(id, h)), detach: () => gate }),
+      },
+      sessionId: 's1',
+      sink: s.sink,
+      instrument: true,
+    })
+    await c.attach()
+    t.output(0, bytes(100))
+    const detached = c.detach()
+    s.drain() // the parser gets to the queued write while the host detaches
+    release()
+    await detached
+    expect(t.acks).toEqual([])
+    expect(c.flowStats()).toMatchObject({ frames: 1, acks: 0 })
   })
 
   it('does not count the snapshot toward acks', async () => {
@@ -292,6 +325,23 @@ describe('flow stats', () => {
     expect(stats.meanArrivalGapMs).toBeGreaterThanOrEqual(2)
     expect(stats.spanMs).toBeGreaterThanOrEqual(12)
     expect(stats.mibPerSecond).toBeGreaterThan(0)
+  })
+
+  it('averages the write time over the frames parsed so far, not those still queued', async () => {
+    const c = new TerminalClient({
+      transport: t.transport,
+      sessionId: 's1',
+      sink: s.sink,
+      instrument: true,
+    })
+    await c.attach()
+    t.output(0, bytes(1024))
+    t.output(1024, bytes(1024 * 1024))
+    vi.advanceTimersByTime(10)
+    s.drain(1)
+    const stats = c.flowStats()!
+    expect(stats.meanWriteMs).toBe(stats.maxWriteMs)
+    expect(stats.mibPerSecond).toBeCloseTo(1 / 1024 / (stats.spanMs / 1000))
   })
 
   it('counts a resync frame like any other', async () => {
@@ -337,6 +387,111 @@ describe('resize', () => {
     c.resize(80, 24)
     vi.advanceTimersByTime(100)
     expect(t.resizes).toEqual([[80, 24]])
+  })
+
+  it.each(['answers', 'refuses'])('waits until the host %s a focus call', async (how) => {
+    let settle!: () => void
+    const focus = () =>
+      new Promise<void>((resolve, reject) => {
+        settle = how === 'answers' ? resolve : () => reject(new Error('no session s1'))
+      })
+    const c = new TerminalClient({
+      transport: {
+        ...t.transport,
+        attach: async (id, h) => ({ ...(await t.transport.attach(id, h)), focus }),
+      },
+      sessionId: 's1',
+      sink: s.sink,
+    })
+    await c.attach()
+    // Over HTTP the focus can take longer than the debounce. A size from a view
+    // that does not own the PTY yet is answered with the owner's.
+    const focused = c.focus().catch(() => {})
+    c.resize(120, 40)
+    vi.advanceTimersByTime(100)
+    expect(t.resizes).toEqual([])
+    settle()
+    await focused
+    expect(t.resizes).toEqual([[120, 40]])
+  })
+
+  it('claims the size again when the owner’s arrives while a focus is answered', async () => {
+    let settle!: () => void
+    const c = new TerminalClient({
+      transport: {
+        ...t.transport,
+        attach: async (id, h) => ({
+          ...(await t.transport.attach(id, h)),
+          focus: () => new Promise<void>((resolve) => (settle = resolve)),
+        }),
+      },
+      sessionId: 's1',
+      sink: { ...s.sink, claimSize: () => c.resize(120, 40) },
+    })
+    await c.attach()
+    c.resize(120, 40)
+    vi.advanceTimersByTime(50) // sent as a non-owner's
+    const focused = c.focus()
+    t.push({ seq: 1n, body: { type: 'Resized', cols: 80, rows: 24 } }) // the host's answer to it
+    settle()
+    await focused
+    vi.advanceTimersByTime(50)
+    expect(t.resizes).toEqual([
+      [120, 40],
+      [120, 40],
+    ])
+  })
+
+  it('leaves the view alone when a focus is answered after detach', async () => {
+    let settle!: () => void
+    const claimSize = vi.fn()
+    const c = new TerminalClient({
+      transport: {
+        ...t.transport,
+        attach: async (id, h) => ({
+          ...(await t.transport.attach(id, h)),
+          focus: () => new Promise<void>((resolve) => (settle = resolve)),
+        }),
+      },
+      sessionId: 's1',
+      sink: { ...s.sink, claimSize },
+    })
+    await c.attach()
+    const focused = c.focus()
+    t.push({ seq: 1n, body: { type: 'Resized', cols: 80, rows: 24 } })
+    await c.detach()
+    settle()
+    await focused
+    expect(claimSize).not.toHaveBeenCalled()
+  })
+
+  it('sends one size, the last, once every overlapping focus call is answered', async () => {
+    const settle: (() => void)[] = []
+    const c = new TerminalClient({
+      transport: {
+        ...t.transport,
+        attach: async (id, h) => ({
+          ...(await t.transport.attach(id, h)),
+          focus: () => new Promise<void>((resolve) => settle.push(resolve)),
+        }),
+      },
+      sessionId: 's1',
+      sink: s.sink,
+    })
+    await c.attach()
+    const first = c.focus()
+    const second = c.focus()
+    c.resize(100, 30)
+    vi.advanceTimersByTime(50)
+    settle[0]!()
+    await first
+    expect(t.resizes).toEqual([])
+    c.resize(120, 40) // still debounced when the last focus is answered
+    settle[1]!()
+    await second
+    expect(t.resizes).toEqual([])
+    vi.advanceTimersByTime(50)
+    expect(t.resizes).toEqual([[120, 40]])
   })
 
   it('detaches the transport once however often detach is called', async () => {

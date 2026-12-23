@@ -13,6 +13,10 @@
 // `commit` fires when an edit is final on its own (a toggle, a pill added, a
 // field left). An at-rest widget writes on it; an open edit ignores it.
 //
+// `unreadable` fires with `true` when a date and time is left with text that
+// reads as no time, and with `false` once it reads again or the field is
+// removed. The draft does not hold that text, so a save must wait.
+//
 // Consumes: DsDateTimeInput, DsTagInput, USwitch, propertyKind.
 import { computed } from 'vue'
 
@@ -43,7 +47,7 @@ const props = withDefaults(
 )
 
 const model = defineModel<unknown>({ required: true })
-const emit = defineEmits<{ commit: [] }>()
+const emit = defineEmits<{ commit: []; unreadable: [unreadable: boolean] }>()
 
 const text = computed({
   get: () => (typeof model.value === 'string' ? model.value : ''),
@@ -114,6 +118,8 @@ const field = computed(() => ({
         v-model="checked"
         size="xs"
         :aria-label="label"
+        :aria-invalid="field['aria-invalid']"
+        :aria-describedby="describedby"
         :disabled="readonly"
         data-property-focus
       />
@@ -124,12 +130,18 @@ const field = computed(() => ({
       v-model="when"
       :label="label"
       :timezone="timezone"
+      :describedby="describedby"
+      :invalid="invalid"
       :disabled="readonly"
       data-property-focus
+      @unreadable="emit('unreadable', $event)"
     />
     <DsTagInput
       v-else-if="kind === 'list'"
       v-model="list"
+      :label="label"
+      :describedby="describedby"
+      :invalid="invalid"
       :suggestions="suggestions"
       :max-tag-length="512"
       normalize="none"

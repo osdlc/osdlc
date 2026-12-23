@@ -7,13 +7,15 @@ import { isMarkdown, walkFiles } from './walk.ts'
 
 /**
  * A single collection, indexed for resolution. `byKey` maps a normalised lookup
- * key (bare stem, content-relative path, or vault path) to the Astro `entry.id`
- * (used as the route slug).
+ * key (bare stem, content-relative path, or vault path) to the note's id: its
+ * path under the content dir without `.md`, as written. That is also the route
+ * slug. Astro's `glob` loader slugs each segment of its own `entry.id`, so the
+ * two agree only for a file whose name is a slug already.
  */
 export interface IndexedCollection {
   name: string
   route: string | null
-  /** lookup key -> content id (the Astro `entry.id`, used as the route slug). */
+  /** lookup key -> note id (the file's path stem, used as the route slug). */
   byKey: Map<string, string>
 }
 
@@ -85,7 +87,7 @@ function indexCollection(
     byKey.set(key, id)
   }
   if (existsSync(c.dir)) {
-    const ids = listMarkdown(c.dir).map((rel) => rel.replace(/\.md$/i, '')) // Astro entry.id
+    const ids = listMarkdown(c.dir).map((rel) => rel.replace(/\.md$/i, ''))
     // Exact paths first, so a nested file's bare name never takes the key of
     // a file whose own path it is.
     for (const id of ids) {
@@ -178,7 +180,8 @@ const SLUG_RE = /^[^\s/]+(?:\/[^\s/]+)*$/ // non-empty, no spaces; allows path s
  * `<slug>` is non-empty and contains no spaces. An optional Obsidian display
  * alias may follow the slug as `[[<type>/<slug>|Alias With Spaces]]`; the alias
  * is ignored for validation (only the `<slug>` before the `|` must be clean),
- * and downstream consumers (e.g. `parseWikiLink`) read it as the display label.
+ * and downstream consumers (e.g. `@osdlc/markdown-link`'s `parseTypedRef`) read
+ * it as the display label.
  * When an `index` is supplied, the target must additionally resolve (be
  * non-null) via {@link resolveRef}.
  */

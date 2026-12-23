@@ -50,6 +50,37 @@ async function scenario(
   }
 }
 
+describe('a value that will not apply', () => {
+  test('a relative WAYFINDER_CONFIG is ignored by a user-layer write, which says so', async () => {
+    const s = await scenario({}, { WAYFINDER_CONFIG: 'mine.json' })
+    const set = await s.run(['config', 'set', '--user', 'open', 'web'])
+    expect(set.exit).toBe(0)
+    expect(set.err).toMatch(/WAYFINDER_CONFIG=mine\.json is ignored/)
+    expect(await s.file(s.userFile)).toMatchObject({ open: 'web' })
+    expect((await s.run(['config', 'unset', '--user', 'open'])).err).toMatch(/ignored/)
+    const project = await s.run(['config', 'set', '--project', 'discovery', 'git'])
+    expect(project.err).not.toMatch(/WAYFINDER_CONFIG/)
+  })
+
+  test('a project runners.timeout above the user value warns when written and in explain', async () => {
+    const s = await scenario({ user: { runners: { timeout: 30 } } })
+    const why = 'a project file can only lower the limit below your user value (30)'
+    const set = await s.run(['config', 'set', '--project', 'runners.timeout', '60'])
+    expect(set.exit).toBe(0)
+    expect(set.err).toContain(why)
+    expect((await s.run(['config', 'explain', 'runners.timeout'])).out).toContain(why)
+    const lower = await s.run(['config', 'set', '--project', 'runners.timeout', '5'])
+    expect(lower.err).not.toContain('ignored')
+    expect((await s.run(['config', 'explain', 'runners.timeout'])).out).not.toContain(why)
+  })
+
+  test('explain says a project adds to tools instead of replacing them', async () => {
+    const s = await scenario({ user: { tools: ['/a.mjs'] }, project: { tools: ['./b.mjs'] } })
+    const ran = await s.run(['config', 'explain', 'tools'])
+    expect(ran.err).toContain('the modules in your user config load too')
+  })
+})
+
 describe('config list', () => {
   test('names the layer that supplied each value, defaults included', async () => {
     const s = await scenario({ user: { open: 'web' }, project: { discovery: 'git' } })

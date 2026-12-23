@@ -1,15 +1,15 @@
 <script setup lang="ts">
 /**
  * The system model's detail for one selected element, for a host's detail panel.
- * A package gets its full view (tools, tasks, capabilities, published identity,
- * mirrors, users in other repos); any level of containment (a repo, a directory, a
- * package) gets rollups of what is at or below it, lines of code included, and a package
- * a treemap of its modules. Both arrive computed from a {@link DetailsClient}, one
- * request each.
+ * A package gets its full view (tools, tasks, capabilities, libraries, published
+ * identity, mirrors, users in other repos); any level of containment (a repo, a directory, a
+ * package) gets rollups of what is at or below it, lines of code and a treemap of its
+ * modules included. Both arrive computed from a {@link DetailsClient}, one request each.
  *
  * Plain Vue: a host mounts it inside its inspector panel, and any
  * other host can mount it alone.
  */
+import { computed } from 'vue'
 import type { DetailsClient, Ref } from '@osdlc/system-model-views'
 import {
   fmt,
@@ -23,7 +23,7 @@ const props = defineProps<{
   client: DetailsClient
   /** The element id; for a package, its model id. */
   id: string
-  /** Where a referenced element links, when the host has pages or routes for it. */
+  /** Where a capability links, when the host has a page or route for it. */
   hrefOf?: (ref: Ref) => string | undefined
 }>()
 const emit = defineEmits<{ select: [id: string] }>()
@@ -32,6 +32,17 @@ const { pkg, level, loading, error } = useEntityLoad(
   () => props.client,
   () => props.id,
 )
+
+/** One row per package: the view has one per declaration, so two for a package with two scopes. */
+const usedElsewhere = computed(() => {
+  const rows = new Map<string, { source: Ref; ranges: string[] }>()
+  for (const u of pkg.value?.usedByElsewhere ?? []) {
+    const row = rows.get(u.source.id) ?? { source: u.source, ranges: [] }
+    if (u.range && !row.ranges.includes(u.range)) row.ranges.push(u.range)
+    rows.set(u.source.id, row)
+  }
+  return [...rows.values()]
+})
 
 const open = (r: Ref) => emit('select', r.id)
 const otherRoles = (by: { role: string; files: number; lines: number }[]) =>
@@ -168,12 +179,12 @@ const share = (code: number, of: number) => `${Math.max(2, Math.round((100 * cod
         <div v-if="pkg.usedByElsewhere.length" class="sm-sub">
           <h4>
             Used in other repos
-            <span class="sm-muted">{{ pkg.usedByElsewhere.length }}</span>
+            <span class="sm-muted">{{ usedElsewhere.length }}</span>
           </h4>
           <ul class="sm-list">
-            <li v-for="u in pkg.usedByElsewhere" :key="u.source.id">
+            <li v-for="u in usedElsewhere" :key="u.source.id">
               <a href="#" @click.prevent="open(u.source)">{{ u.source.label }}</a>
-              <code class="sm-muted">{{ u.range }}</code>
+              <code class="sm-muted">{{ u.ranges.join(', ') }}</code>
             </li>
           </ul>
         </div>
@@ -245,7 +256,7 @@ const share = (code: number, of: number) => `${Math.max(2, Math.round((100 * cod
             <span class="sm-muted">{{ g.rows.length }}</span>
           </h4>
           <ul class="sm-list">
-            <li v-for="d in g.rows" :key="d.target.id">
+            <li v-for="(d, i) in g.rows" :key="i">
               <span>{{ d.target.label }}</span>
               <code class="sm-muted">{{ d.range }}</code>
             </li>

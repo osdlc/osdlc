@@ -28,7 +28,7 @@ function clipboardText(text: string): string | null {
 /**
  * The line to paste for `task`: its argv quoted for `platform`'s shell, after
  * a change to the task's directory when it has its own. Null when the line
- * holds a control character, so it is not copied.
+ * holds a control character, or the task has no argv, so it is not copied.
  */
 export function taskCopyText(
   task: Pick<Task, 'argv' | 'cwd'>,
