@@ -3,6 +3,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { type App, createApp, defineComponent, h, nextTick } from 'vue'
 import { canvasToClient } from './_test-helpers.ts'
 import JsonCanvas from '../../../src/components/Canvas/index.vue'
+import {
+  registerMarkdownRenderer,
+  setActiveRenderer,
+  unregisterMarkdownRenderer,
+} from '../../../src/markdown.ts'
 
 /**
  * Pointer gestures that have to agree with the two things the board is made
@@ -103,6 +108,29 @@ describe('resizing a node on a committed board', () => {
     // `drawEdges()` runs at the tail of the resize branch: a throw before it
     // leaves the edge hanging where the node used to be.
     expect(edgePath()).not.toBe(before)
+  })
+})
+
+describe('resizing a node that is drawn again mid-gesture', () => {
+  it('commits what the pointer asked for', async () => {
+    const { host, changes } = mount({ nodes: [TEXT('a', 0, 0)], edges: [] })
+    await nextTick()
+    press(host, host.querySelector('#a')!, 200, 50)
+    await nextTick()
+    move(host, 260, 50)
+
+    // A markdown render lands, and Vue writes the node's styles again.
+    registerMarkdownRenderer({ id: 'late', name: 'Late', render: () => 'late' })
+    setActiveRenderer('late')
+    try {
+      await waitFor(() => host.querySelector('#a')!.textContent!.includes('late'), 'the render')
+      release(host, 260, 50)
+      await nextTick()
+    } finally {
+      unregisterMarkdownRenderer('late')
+    }
+
+    expect(nodeIn(changes[0]!, 'a')).toMatchObject({ x: 0, width: 260 })
   })
 })
 
@@ -608,4 +636,213 @@ describe('the context menu', () => {
     expect(menu.style.left).toBe('222px')
     expect(menu.style.top).toBe('292px')
   })
+})
+
+describe('a node at a position that is not a whole number', () => {
+  it('stays put when it is only clicked', async () => {
+    const { host, changes } = mount({ nodes: [TEXT('a', 10.5, 20.25)], edges: [] })
+    await nextTick()
+
+    await clickNode(host, 'a', 110, 70)
+
+    expect(changes).toEqual([])
+  })
+
+  it('stays put when its border is only clicked', async () => {
+    const { host, changes } = mount({ nodes: [TEXT('a', 10.5, 20.25)], edges: [] })
+    await nextTick()
+
+    await clickNode(host, 'a', 11, 70)
+
+    expect(changes).toEqual([])
+  })
+
+  it('keeps its place on the axis that a drag does not move along', async () => {
+    const { host, changes } = mount({ nodes: [TEXT('a', 0, 0.5)], edges: [] })
+    await nextTick()
+    // 60px to the right, and exactly level.
+    const { clientX, clientY } = canvasToClient(host, 100, 50)
+    const at = { bubbles: true, clientY }
+    const node = host.querySelector('#a')!
+    node.dispatchEvent(new MouseEvent('pointerdown', { ...at, clientX }))
+    window.dispatchEvent(new MouseEvent('pointermove', { ...at, clientX: clientX + 60 }))
+    window.dispatchEvent(new MouseEvent('pointerup', { ...at, clientX: clientX + 60 }))
+    await nextTick()
+
+    expect(nodeIn(changes[0]!, 'a')).toMatchObject({ x: 60, y: 0.5 })
+  })
+
+  it('does not take a node at a whole number off it when both are dragged', async () => {
+    const { host, changes } = mount({
+      nodes: [TEXT('a', 10.5, 0), TEXT('b', 400, 0)],
+      edges: [],
+    })
+    await nextTick()
+    await clickNode(host, 'a', 110, 50)
+    press(host, host.querySelector('#b')!, 500, 50, { shiftKey: true })
+    move(host, 560, 50)
+    release(host, 560, 50)
+    await nextTick()
+
+    expect(nodeIn(changes[0]!, 'b')).toMatchObject({ x: 460, y: 0 })
+  })
+
+  it('is not what a double-click on the background creates', async () => {
+    const { host, changes } = mount({ nodes: [TEXT('a', 0, 0, 3000, 1000)], edges: [] })
+    await nextTick()
+    const container = host.querySelector<HTMLElement>('.vjc-canvas-container')!
+
+    container.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: 11, clientY: 13 }))
+    await nextTick()
+
+    const made = changes[0]!.nodes.at(-1)!
+    expect([made.x, made.y].every(Number.isInteger)).toBe(true)
+  })
+})
+
+describe('a node body that uses the class name `node` itself', () => {
+  // What a diagram drawn as SVG does: Mermaid puts `class="node"` on each shape.
+  const Diagram = defineComponent({
+    render: () => h('svg', [h('g', { class: 'node', id: 'inner' }), h('g', { id: 'b' })]),
+  })
+
+  async function mountDiagrams() {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const changes: ICanvasContent[] = []
+    const app = createApp(JsonCanvas, {
+      canvasContent: { nodes: [TEXT('a', 100, 0), TEXT('b', 600, 0)], edges: [] },
+      nodeComponents: { text: Diagram },
+      onChange: (content: ICanvasContent) => changes.push(content),
+    })
+    app.mount(host)
+    mounted = { app, host }
+    await nextTick()
+    return { host, changes }
+  }
+
+  it('is still fitted into the board', async () => {
+    const { host } = await mountDiagrams()
+    // 1024 wide, less the 700 of the content at a scale of 1, less its left edge.
+    expect(panX(host)).toBe((window.innerWidth - 700) / 2 - 100)
+  })
+
+  it('is dragged by such an element, and is the only node that moves', async () => {
+    const { host, changes } = await mountDiagrams()
+
+    press(host, host.querySelector('.vjc-nodes > #b .node')!, 700, 50)
+    move(host, 700, 350)
+    release(host, 700, 350)
+    await nextTick()
+
+    expect(changes.length).toBe(1)
+    expect(nodeIn(changes[0]!, 'b').y).toBe(300)
+    expect(selectedIds(host)).toEqual(['b'])
+  })
+})
+
+describe('a click on the background', () => {
+  it('is not a pan: the board still fits itself when its frame resizes', async () => {
+    let resized = () => {}
+    const original = globalThis.ResizeObserver
+    globalThis.ResizeObserver = class {
+      constructor(callback: () => void) {
+        resized = callback
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver
+    try {
+      const { host } = mount({ nodes: [TEXT('a', 0, 0)], edges: [] })
+      await nextTick()
+      const container = host.querySelector<HTMLElement>('.vjc-canvas-container')!
+      // A hand is rarely still: 3px is a click, for the selection too.
+      const jitter = async (space: boolean) => {
+        if (space) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }))
+        press(host, space ? host.querySelector('#a')! : container, 100, 50)
+        move(host, 103, 50)
+        release(host, 103, 50)
+        window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }))
+        await nextTick()
+      }
+      container.focus()
+      await jitter(false)
+      await jitter(true)
+      container.getBoundingClientRect = () =>
+        ({ left: 0, top: 0, width: 400, height: 300 }) as DOMRect
+      resized()
+      await nextTick()
+      expect(panX(host)).toBe((400 - 200) / 2)
+
+      press(host, container, 300, 300)
+      move(host, 330, 300)
+      release(host, 330, 300)
+      resized()
+      await nextTick()
+      expect(panX(host)).toBe((400 - 200) / 2 + 30)
+
+      // Fit starts over, and a Space-drag counts as a pan too.
+      host.querySelector<HTMLButtonElement>('button[title^="Fit"]')!.click()
+      container.focus()
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }))
+      press(host, host.querySelector('#a')!, 100, 50)
+      move(host, 140, 50)
+      release(host, 140, 50)
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }))
+      resized()
+      await nextTick()
+      expect(panX(host)).toBe((400 - 200) / 2 + 40)
+    } finally {
+      globalThis.ResizeObserver = original
+    }
+  })
+})
+
+describe('a right-click in a text field on the board', () => {
+  it("keeps the browser's own menu", async () => {
+    const { host } = mount({ nodes: [TEXT('a', 0, 0)], edges: [] })
+    await nextTick()
+    await clickNode(host, 'a', 100, 50)
+    host.querySelector('#a')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    await nextTick()
+
+    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+    host.querySelector('[data-canvas-node-editor]')!.dispatchEvent(event)
+    await nextTick()
+
+    expect(event.defaultPrevented).toBe(false)
+    expect(host.querySelector('.context-menu')).toBeNull()
+  })
+})
+
+describe('a press on a node', () => {
+  it('keeps the dragging class through the redraw that the selection causes', async () => {
+    const { host } = mount({ nodes: [TEXT('a', 0, 0)], edges: [] })
+    await nextTick()
+    const node = host.querySelector('#a')!
+    press(host, node, 100, 50)
+    await nextTick()
+    move(host, 160, 50)
+    await nextTick()
+    expect(node.classList.contains('is-dragging')).toBe(true)
+    release(host, 160, 50)
+    expect(node.classList.contains('is-dragging')).toBe(false)
+  })
+
+  it.each(['', 'true', 'plaintext-only'])(
+    'drags nothing from inside contenteditable="%s"',
+    async (editable) => {
+      const { host, changes } = mount({ nodes: [TEXT('a', 0, 0)], edges: [] })
+      await nextTick()
+      const field = document.createElement('div')
+      field.setAttribute('contenteditable', editable)
+      host.querySelector('#a')!.appendChild(field)
+      press(host, field, 100, 50)
+      move(host, 160, 50)
+      release(host, 160, 50)
+      await nextTick()
+      expect(changes).toEqual([])
+    },
+  )
 })

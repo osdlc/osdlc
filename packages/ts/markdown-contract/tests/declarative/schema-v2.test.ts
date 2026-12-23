@@ -241,3 +241,17 @@ describe('compileObjectSchemaV2 — the frontmatter root', () => {
     expect(() => compileObjectSchemaV2({ type: 'string' })).toThrow(/explicit 'type: object'/)
   })
 })
+
+describe('compileSchemaV2 — names that every JavaScript object has', () => {
+  it('are not read as a v1 key, a format or a declared property', () => {
+    expect(() => compileSchemaV2({ type: 'string', constructor: 1 })).toThrow(
+      /unknown key 'constructor'/,
+    )
+    expect(() => compileSchemaV2({ type: 'string', format: 'toString' })).toThrow(
+      /unsupported string format 'toString'/,
+    )
+    expect(() =>
+      compileSchemaV2({ type: 'object', properties: {}, required: ['toString'] }),
+    ).toThrow(/names 'toString', which is not declared/)
+  })
+})
