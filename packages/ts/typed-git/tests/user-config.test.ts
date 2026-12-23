@@ -116,7 +116,8 @@ describe('states that must not be misread', () => {
       const fx = repo()
       fx.commit('base', { 'f.md': 'base\n', 'k.md': 'k\n' })
       fx.git.checkout('main', { branch: 'topic' })
-      fx.commit('one', { 'f.md': 'topic\n' })
+      // A rebase prints subjects, so one that reads like git's own words.
+      fx.commit('one: needs merge', { 'f.md': 'topic\n' })
       fx.commit('two', { 'new.md': 'new\n' })
       fx.git.checkout('main')
       fx.commit('moved', { 'f.md': 'main\n' })

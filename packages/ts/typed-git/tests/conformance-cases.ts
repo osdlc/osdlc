@@ -2614,6 +2614,20 @@ sections['verb_write'] = {
         ),
       ],
     }),
+    v(
+      'rebaseContinue stopped after a commit whose subject says needs merge',
+      'rebaseContinue',
+      [],
+      {
+        replies: [
+          exit(
+            1,
+            'error: The following untracked working tree files would be overwritten by merge:\n\tnew.txt\n',
+            '[detached HEAD 1a2b3c4] wip: needs merge\n 1 file changed, 1 insertion(+)\n',
+          ),
+        ],
+      },
+    ),
     v('rebaseContinue stopped by an untracked file', 'rebaseContinue', [], {
       replies: [
         exit(

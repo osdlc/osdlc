@@ -4171,6 +4171,8 @@ export function gc(opts: GcOptions = {}): GitVerb<void> {
 //   git rebase --continue, still conflicted 1
 //   git rebase --continue, next pick would
 //     overwrite an untracked file           1   (stdout names the last commit)
+//   git rebase --continue, a tracked file
+//     has an unstaged change                1   ("You must edit all merge conflicts")
 //   git rebase, unknown ref                 128
 //   git rebase/merge --abort, none running  128
 //
@@ -4232,15 +4234,17 @@ const INTEGRATION_ENV: Readonly<Record<string, string>> = Object.freeze({
 })
 
 /**
- * A line only a stop on conflicts prints on stdout: each conflict's own, the
- * last line of a stopped `merge`, and `rebase --continue`'s for each path
- * still unmerged. Two more look like one and are not: `Patch failed at`
- * follows any failure of the apply backend (`rebase.backend=apply`), and `You
- * must edit all merge conflicts` any unstaged change.
+ * What git prints on stdout only when it stops on conflicts: each conflict's
+ * own line, the last line of a stopped `merge`, and `rebase --continue`'s
+ * lines for paths still unmerged. Near misses that are no sign of one: `Patch
+ * failed at` follows any failure of the apply backend, `You must edit all
+ * merge conflicts` alone any unstaged change, and a commit subject, which a
+ * rebase prints, can end in `: needs merge`.
  */
-const CONFLICT_REPORT = /^(?:CONFLICT \(|Automatic merge failed|.+: needs merge$)/m
+const CONFLICT_REPORT =
+  /(?:^|\n)(?:CONFLICT \(|Automatic merge failed)|: needs merge\r?\nYou must edit all merge conflicts/
 /** The whole line: the apply backend prints commit subjects on stdout too. */
-const REBASE_UP_TO_DATE = /^(?:Current branch .+|HEAD) is up to date\.$/m
+const REBASE_UP_TO_DATE = /(?:^|\n)(?:Current branch [^\n]+|HEAD) is up to date\.\r?(?:\n|$)/
 /** `CONFLICT (content|add/add|…): Merge conflict in <path>` */
 const CONFLICT_MERGE_IN = /^CONFLICT \([^)]*\): Merge conflict in (.+)$/
 /** `CONFLICT (modify/delete): <path> deleted in <x> and modified in <y>…` */
@@ -4272,7 +4276,7 @@ function conflictPaths(stdout: string): string[] {
 /**
  * Read an exit-1 integration result: a conflict, or a refusal that must throw.
  *
- * stdout with no {@link CONFLICT_REPORT} line means git stopped for another
+ * stdout with no {@link CONFLICT_REPORT} means git stopped for another
  * reason — an unknown ref (nothing on stdout), or a hook that refused the
  * commit of a clean merge ("Auto-merging" lines alone). That is not an
  * answer, so it fails like any other broken invocation.

@@ -3216,6 +3216,39 @@
           }
         },
         {
+          "name": "rebaseContinue stopped after a commit whose subject says needs merge",
+          "input": {
+            "method": "rebaseContinue",
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "error: The following untracked working tree files would be overwritten by merge:\n\tnew.txt\n",
+                "stdout": "[detached HEAD 1a2b3c4] wip: needs merge\n 1 file changed, 1 insertion(+)\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "-c",
+                  "core.editor=true",
+                  "rebase",
+                  "--continue"
+                ],
+                "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: The following untracked working tree files would be overwritten by merge:"
+            }
+          }
+        },
+        {
           "name": "rebaseContinue stopped by an untracked file",
           "input": {
             "method": "rebaseContinue",

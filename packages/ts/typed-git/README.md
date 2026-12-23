@@ -500,7 +500,8 @@ The exit code alone cannot carry this. Measured against git 2.50.1:
 
 A ref git cannot resolve exits 1, exactly like a conflict. What separates
 them is a line of git's conflict report on stdout: `CONFLICT (…)`, `Automatic
-merge failed` or `<path>: needs merge`.
+merge failed`, or `<path>: needs merge` before `You must edit all merge
+conflicts`.
 Without one, exit 1 throws. After a hook refused the commit of a clean merge,
 the merge is still in progress, and `mergeAbort()` undoes it.
 

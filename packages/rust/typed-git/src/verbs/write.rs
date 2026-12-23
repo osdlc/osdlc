@@ -23,6 +23,8 @@
 //! git rebase --continue, still conflicted 1
 //! git rebase --continue, next pick would
 //!   overwrite an untracked file           1   (stdout names the last commit)
+//! git rebase --continue, a tracked file
+//!   has an unstaged change                1   ("You must edit all merge conflicts")
 //! git rebase, unknown ref                 128
 //! git rebase/merge --abort, none running  128
 //! ```
@@ -635,14 +637,17 @@ pub enum RebaseOutcome {
     Conflict(IntegrationConflict),
 }
 
-/// A line only a stop on conflicts prints on stdout: each conflict's own, the
-/// last line of a stopped `merge`, and `rebase --continue`'s for each path
-/// still unmerged. Two more look like one and are not: `Patch failed at`
-/// follows any failure of the apply backend (`rebase.backend=apply`), and `You
-/// must edit all merge conflicts` any unstaged change.
+/// What git prints on stdout only when it stops on conflicts: each conflict's
+/// own line, the last line of a stopped `merge`, and `rebase --continue`'s
+/// lines for paths still unmerged. Near misses that are no sign of one: `Patch
+/// failed at` follows any failure of the apply backend, `You must edit all
+/// merge conflicts` alone any unstaged change, and a commit subject, which a
+/// rebase prints, can end in `: needs merge`.
 static CONFLICT_REPORT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?m)^(?:CONFLICT \(|Automatic merge failed|.+: needs merge$)")
-        .expect("the pattern compiles")
+    Regex::new(
+        r"(?:^|\n)(?:CONFLICT \(|Automatic merge failed)|: needs merge\r?\nYou must edit all merge conflicts",
+    )
+    .expect("the pattern compiles")
 });
 /// `CONFLICT (content|add/add|…): Merge conflict in <path>`
 static CONFLICT_MERGE_IN: LazyLock<Regex> = LazyLock::new(|| {
@@ -666,7 +671,8 @@ static ALREADY_UP_TO_DATE: LazyLock<Regex> = LazyLock::new(|| {
 
 /// The whole line: the apply backend prints commit subjects on stdout too.
 static REBASE_UP_TO_DATE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?m)^(?:Current branch .+|HEAD) is up to date\.$").expect("the pattern compiles")
+    Regex::new(r"(?:^|\n)(?:Current branch [^\n]+|HEAD) is up to date\.\r?(?:\n|$)")
+        .expect("the pattern compiles")
 });
 
 /// Each captured path once, in first-seen order.
@@ -703,7 +709,7 @@ fn conflict_paths(stdout: &str) -> Vec<String> {
 
 /// Reads an exit-1 integration result: a conflict, or a refusal that fails.
 ///
-/// stdout with no [`CONFLICT_REPORT`] line means git stopped for another
+/// stdout with no [`CONFLICT_REPORT`] means git stopped for another
 /// reason: an unknown ref (nothing on stdout), or a hook that refused the
 /// commit of a clean merge ("Auto-merging" lines alone). That is not an
 /// answer, so it fails like any other broken invocation.
@@ -1850,6 +1856,7 @@ mod tests {
             "[detached HEAD 1a2b3c4] one\n",
             "Applying: two\nPatch failed at 0002 two\n",
             "You must edit all merge conflicts and then\nmark them as resolved using git add\n",
+            "[detached HEAD 1a2b3c4] wip: needs merge\n 1 file changed\n",
         ] {
             let (g, _) = replying(
                 CommandResult::exited(1)

@@ -177,7 +177,9 @@ fn stopped_by_an_untracked_file(backend: &str) {
     let git = fx.git();
     git.checkout("main", &CheckoutOptions::new().branch("topic"))
         .unwrap();
-    fx.commit("one", &[("f.md", "topic\n")]).unwrap();
+    // A rebase prints subjects, so one that reads like git's own words.
+    fx.commit("one: needs merge", &[("f.md", "topic\n")])
+        .unwrap();
     fx.commit("two", &[("new.md", "new\n")]).unwrap();
     git.checkout("main", &CheckoutOptions::new()).unwrap();
     fx.commit("moved", &[("f.md", "main\n")]).unwrap();
@@ -202,7 +204,8 @@ fn stopped_by_an_untracked_file(backend: &str) {
     // First, an unstaged change to another file: git's words speak of
     // conflicts, and there is none.
     fs::write(fx.dir().join("k.md"), "edited\n").unwrap();
-    assert!(git.rebase_continue().is_err(), "{backend}");
+    let failure = git.rebase_continue().unwrap_err();
+    assert_eq!(failure.kind(), GitFailureKind::Exit, "{backend}");
     fs::write(fx.dir().join("k.md"), "k\n").unwrap();
     fs::write(fx.dir().join("new.md"), "mine\n").unwrap();
     let failure = git.rebase_continue().unwrap_err();
