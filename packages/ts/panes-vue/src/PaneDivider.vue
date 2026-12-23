@@ -16,7 +16,7 @@
  * This is the divider's own focus-local behaviour, not a global key registry.
  * Row dividers stay pointer-only.
  */
-import { onUnmounted, ref } from 'vue'
+import { onUnmounted, ref, watch } from 'vue'
 import { applyDividerDrag } from './dividerDrag.ts'
 import { usePaneGroup } from './usePaneGroup.ts'
 
@@ -37,6 +37,8 @@ const KEY_STEP_LARGE = 64
  */
 const END_EVENTS = ['pointerup', 'pointercancel', 'lostpointercapture'] as const
 
+/** The pointer that started the drag. Any other pointer on the screen is ignored. */
+let dragPointer: number | undefined
 let startPos = 0
 let startLeft = 0
 let startRight = 0
@@ -48,6 +50,8 @@ function widthOf(id: string): number {
 
 function onPointerDown(e: PointerEvent) {
   if (e.button !== 0) return
+  if (dragging.value && e.pointerId !== dragPointer) return
+  dragPointer = e.pointerId
   dragging.value = true
   ctl.isDragging.value = true
   startPos = column ? e.clientY : e.clientX
@@ -55,11 +59,11 @@ function onPointerDown(e: PointerEvent) {
   startRight = widthOf(props.right)
   ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
   document.addEventListener('pointermove', onPointerMove)
-  for (const type of END_EVENTS) document.addEventListener(type, onPointerUp)
+  for (const type of END_EVENTS) document.addEventListener(type, onPointerEnd)
 }
 
 function onPointerMove(e: PointerEvent) {
-  if (!dragging.value) return
+  if (e.pointerId !== dragPointer) return
   applyDividerDrag(
     ctl,
     props.left,
@@ -70,11 +74,15 @@ function onPointerMove(e: PointerEvent) {
   )
 }
 
-function onPointerUp() {
+function onPointerEnd(e: PointerEvent) {
+  if (e.pointerId === dragPointer) endDrag()
+}
+
+function endDrag() {
   dragging.value = false
   ctl.isDragging.value = false
   document.removeEventListener('pointermove', onPointerMove)
-  for (const type of END_EVENTS) document.removeEventListener(type, onPointerUp)
+  for (const type of END_EVENTS) document.removeEventListener(type, onPointerEnd)
 }
 
 function onKeyDown(e: KeyboardEvent) {
@@ -90,10 +98,18 @@ function onKeyDown(e: KeyboardEvent) {
   applyDividerDrag(ctl, props.left, props.right, widthOf(props.left), widthOf(props.right), step)
 }
 
+// Hiding a neighbour can hand this divider another pane. The drag's start sizes
+// belong to the old pair, so the drag ends there.
+watch(
+  () => [props.left, props.right],
+  () => {
+    if (dragging.value) endDrag()
+  },
+)
+
+// Only this divider's own drag: another divider of the group may be mid-drag.
 onUnmounted(() => {
-  ctl.isDragging.value = false
-  document.removeEventListener('pointermove', onPointerMove)
-  for (const type of END_EVENTS) document.removeEventListener(type, onPointerUp)
+  if (dragging.value) endDrag()
 })
 </script>
 
@@ -122,6 +138,8 @@ onUnmounted(() => {
 
 <style scoped>
 .pane-divider {
+  /* 5px with the padding, the size the controller reserves for a divider. */
+  box-sizing: border-box;
   flex: 0 0 5px;
   display: flex;
   align-items: stretch;

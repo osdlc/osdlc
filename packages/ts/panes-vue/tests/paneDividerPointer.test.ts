@@ -28,7 +28,7 @@ afterEach(() => {
   cleanup = null
 })
 
-function mount() {
+function mount(panes = PAIR) {
   let ctl!: PaneGroupController
   const host = document.createElement('div')
   document.body.appendChild(host)
@@ -37,11 +37,11 @@ function mount() {
       h(
         PaneGroup,
         {
-          panes: PAIR.map((p) => ({ ...p })),
+          panes: panes.map((p) => ({ ...p })),
           animate: false,
           ref: (i: unknown) => i && (ctl = (i as { controller: PaneGroupController }).controller),
         },
-        { a: () => h('div', 'a'), b: () => h('div', 'b') },
+        { a: () => h('div', 'a'), b: () => h('div', 'b'), c: () => h('div', 'c') },
       ),
   })
   app.mount(host)
@@ -73,6 +73,62 @@ describe('divider pointer drag', () => {
 
     document.dispatchEvent(pointer('pointermove', 600))
     expect(ctl.state.a!.width, 'a stray move after the cancel resizes nothing').toBe(500)
+  })
+
+  test('a second pointer neither moves nor ends the drag', () => {
+    const { host, ctl } = mount()
+    const divider = host.querySelector('.pane-divider')!
+    const finger = (type: string, pointerId: number, clientX: number) =>
+      Object.assign(pointer(type, clientX), { pointerId })
+    divider.dispatchEvent(finger('pointerdown', 1, 500))
+    divider.dispatchEvent(finger('pointerdown', 2, 502))
+    document.dispatchEvent(finger('pointermove', 2, 700))
+    expect(ctl.state.a!.width).toBe(500)
+    document.dispatchEvent(finger('pointerup', 2, 700))
+    expect(ctl.isDragging.value).toBe(true)
+
+    document.dispatchEvent(finger('pointermove', 1, 540))
+    expect(ctl.state.a!.width).toBe(540)
+    document.dispatchEvent(finger('pointerup', 1, 540))
+    expect(ctl.isDragging.value).toBe(false)
+  })
+
+  test('a divider that goes away ends its own drag, not one of another divider', async () => {
+    const { host, ctl } = mount([
+      { id: 'a', mode: 'resizable', width: 300, minWidth: 200 },
+      { id: 'b', mode: 'flex', minWidth: 200 },
+      { id: 'c', mode: 'resizable', width: 300, minWidth: 200, collapsible: true },
+    ])
+    const [first, second] = host.querySelectorAll('.pane-divider')
+    first!.dispatchEvent(pointer('pointerdown', 300))
+    ctl.collapse('c')
+    await nextTick()
+    expect(host.querySelectorAll('.pane-divider')).toHaveLength(1)
+    expect(ctl.isDragging.value).toBe(true)
+    document.dispatchEvent(pointer('pointerup', 300))
+
+    ctl.expand('c')
+    await nextTick()
+    expect(second!.isConnected).toBe(false)
+    host.querySelectorAll('.pane-divider')[1]!.dispatchEvent(pointer('pointerdown', 700))
+    expect(ctl.isDragging.value).toBe(true)
+    ctl.collapse('c')
+    await nextTick()
+    expect(ctl.isDragging.value).toBe(false)
+  })
+
+  test('hiding a neighbour mid-drag ends the drag, so the pane that takes its place keeps its size', async () => {
+    const { host, ctl } = mount([
+      { id: 'a', mode: 'resizable', width: 300, minWidth: 100 },
+      { id: 'b', mode: 'resizable', width: 150, minWidth: 100 },
+      { id: 'c', mode: 'resizable', width: 400, minWidth: 100 },
+    ])
+    host.querySelector('.pane-divider')!.dispatchEvent(pointer('pointerdown', 300))
+    ctl.hide('b')
+    await nextTick()
+    document.dispatchEvent(pointer('pointermove', 301))
+    expect([ctl.state.a!.width, ctl.state.c!.width]).toEqual([300, 400])
+    expect(ctl.isDragging.value).toBe(false)
   })
 
   test('pointerup still ends the drag', async () => {
