@@ -174,6 +174,12 @@ test('a deeply nested frontmatter value can be sorted and grouped on', () => {
   expect(runView(two, base, 'V').groups?.length).toBe(1)
 })
 
+test('images nested past the limit are refused as lists are', () => {
+  const items = '1,'.repeat(5000) + '1'
+  const value = evaluateSafe(parseExpression(`[${items}].reduce(image(acc), 0)`), ctx)
+  expect(value).toEqual(new ErrorValue('Value is nested too deeply'))
+})
+
 test('a value of ordinary depth that shares its parts is not refused', () => {
   // Each step holds the last one twice: 40 levels deep, 2^40 paths through it.
   const items = '1,'.repeat(39) + '1'

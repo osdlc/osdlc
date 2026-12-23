@@ -142,7 +142,10 @@ async function run(argv: readonly string[]): Promise<number> {
   const [command, ...rest] = argv
   if (!command || command === '--help' || command === '-h') return usage(command ? 0 : 1)
   if (!Object.hasOwn(COMMAND_OPTIONS, command)) {
-    if (command.startsWith('-')) throw new Error(unknownOption(command))
+    if (command.startsWith('-')) {
+      const [name = command] = command.split('=')
+      throw new Error(OPTIONS.has(name) ? `${name} goes after the command` : unknownOption(command))
+    }
     return usage(1)
   }
   const flags = parseArgs(command as Command, rest)

@@ -191,6 +191,8 @@ describe('markdown-vault-bases cli', () => {
     expect(r.code).toBe(1)
     expect(r.err).toMatch(/^Unknown option --bogus\./)
     expect(r.err).not.toContain('Usage:')
+    expect(run('--json', 'filter', 'true').err).toBe('--json goes after the command')
+    expect(run('--vault=.', 'filter', 'true').err).toBe('--vault goes after the command')
   })
 
   test('--help wins over a bad option, and a single - or an argument after -- is positional', () => {
