@@ -8,6 +8,7 @@
  */
 import type { Node, NodeLoc, SystemModelQuery } from '@osdlc/system-model-contract'
 import { refOf } from './build.ts'
+import { levelDir, oneWalk, packagesIn, repoDir, repoOf, rootRepos } from './repo.ts'
 import type { LevelSpec, ModuleCell } from './types.ts'
 
 /**
@@ -48,16 +49,27 @@ export async function moduleTree(q: SystemModelQuery, id: string): Promise<Modul
   if (!n) return undefined
   const repo =
     n.kind === 'repo' ? n.id : typeof n.props.repo === 'string' ? n.props.repo : undefined
-  return codeTree(q, { id, label: n.label, dir: n.dir ?? '', ...(repo ? { repo } : {}) }, n)
+  const dir = n.kind === 'repo' ? await repoDir(q, n) : (n.dir ?? '')
+  return codeTree(q, { id, label: n.label, dir, ...(repo ? { repo } : {}) }, n)
 }
 
 /**
  * The code at one level as a tree: the modules of the package (or repo) that holds the
  * level's directory, those inside the directory, grouped by subdirectory, plus each
- * package directly under that owner as one block sized by its own total. The workspace
- * root of a combined model is its repos as blocks. `undefined` when nothing has logic
- * lines (or the loc producer did not run). Directory chains with one child collapse
- * into one cell (`src/lib`).
+ * package directly under that owner as one block sized by its own total. A repo and the
+ * package at its root hold one directory, so they count as one owner. When a repo
+ * owns the level, a repo nested in it is a block too, if its parent, or the model being of
+ * one walk, says that it is nested there; one with no line counts is drawn as what it holds.
+ * What is inside a block's directory is not drawn beside it; two packages that share a
+ * directory are two blocks. The workspace root of a model of several repos is its repos as
+ * blocks. `undefined` when nothing has logic lines (or the loc producer did not run).
+ * Directory chains with one child collapse into one cell (`src/lib`).
+ *
+ * The level names the repo that was walked, as the `repo` props of a combined model do. A
+ * nested repo named there owns what is beneath its directory when the nodes have no such prop.
+ *
+ * `ownerNode` names the owner instead of the directory; unless it is a repo, it is then the
+ * only owner.
  *
  * @experimental
  */
@@ -66,38 +78,114 @@ export async function codeTree(
   level: LevelSpec,
   ownerNode?: Node,
 ): Promise<ModuleCell | undefined> {
-  const base = level.dir
+  const base = await levelDir(q, level)
   const inside = (d: string) => base === '' || d === base || d.startsWith(`${base}/`)
-  const sameRepo = (n: Node) =>
-    level.repo === undefined || n.props.repo === undefined || n.props.repo === level.repo
-  let leaves: Node[] = []
-  let blocks: Node[]
-  if (level.repo === undefined && base === '' && !ownerNode) {
-    blocks = (await q.nodes({ kind: 'repo' })).filter((r) => r.dir === '')
+  const leaves: Node[] = []
+  let blocks: Node[] = []
+  const roots = await rootRepos(q)
+  if (roots.length > 1 && base === '' && level.repo === undefined && !ownerNode) {
+    blocks = roots
   } else {
-    const packages = (await q.nodes({ kind: 'package' })).filter(sameRepo)
-    // The deepest package whose directory holds the level's, else the repo.
+    // A single-repo model's levels name no repo: it is the one there is.
+    const repo =
+      level.repo !== undefined
+        ? await q.node(level.repo)
+        : roots.length === 1
+          ? roots[0]
+          : undefined
+    const near = await packagesIn(q, level.repo)
+    const top = repo ? await repoDir(q, repo) : ''
+    // The deepest package in the repo whose directory holds the level's, else the repo.
     const owner =
       ownerNode ??
-      packages
+      near
         .filter(
           (p) =>
-            p.dir !== undefined && (p.dir === '' || base === p.dir || base.startsWith(`${p.dir}/`)),
+            p.dir !== undefined &&
+            p.dir.length >= top.length &&
+            (p.dir === '' || base === p.dir || base.startsWith(`${p.dir}/`)),
         )
         .sort((a, b) => b.dir!.length - a.dir!.length)[0] ??
-      (level.repo ? await q.node(level.repo) : undefined)
+      repo
     if (!owner) return undefined
-    leaves = (await q.nodes({ kind: 'module', parent: owner.id })).filter((m) =>
-      inside(String(m.props.path)),
+    const at = owner.id === repo?.id ? top : (owner.dir ?? '')
+    // A workspace root's package sits beside its members under the repo, not above them.
+    const owners = new Set([owner.id])
+    if (!ownerNode || ownerNode.kind === 'repo') {
+      const holder = owner.kind === 'repo' ? owner.id : await repoOf(q, owner)
+      const same = new Set((await packagesIn(q, holder)).map((p) => p.id))
+      for (const p of near) if (p.dir === at && same.has(p.id)) owners.add(p.id)
+      if (repo && at === top) owners.add(repo.id)
+    }
+    const lines = (n: Node) => (n.props.loc as NodeLoc | undefined)?.total.logic ?? 0
+    const elements = [
+      ...(await q.nodes({ kind: 'package' })),
+      ...(await q.nodes({ kind: 'module' })),
+    ]
+    const pathOf = (n: Node) => String(n.props.path ?? n.dir ?? '')
+    // A repo can hold code of several walks: its own, and those of the repos it is nested in.
+    let walked: unknown = top === '' ? repo?.id : undefined
+    const ours = (n: Node) =>
+      walked === undefined || n.props.repo === undefined || n.props.repo === walked
+    const within = (n: Node) => n.dir !== undefined && inside(n.dir) && n.dir !== at
+    // Where the repo's node is of the walk it is nested in, so can those of the repos in it be:
+    // unless what such a repo holds in this walk does not fit the path without that prefix.
+    const outer = top === '' && repo?.dir ? `${repo.dir}/` : ''
+    const here = (r: Node) => {
+      const cut = r.dir!.slice(outer.length)
+      return elements.some(
+        (n) =>
+          n.parent === r.id && ours(n) && pathOf(n) !== cut && !pathOf(n).startsWith(`${cut}/`),
+      )
+    }
+    const nested = (await q.nodes({ kind: 'repo' }))
+      .filter((r) => r.dir && r.id !== repo?.id)
+      .map((r) =>
+        outer && r.dir!.startsWith(outer) && !here(r)
+          ? { ...r, dir: r.dir!.slice(outer.length) }
+          : r,
+      )
+      .filter(within)
+      .sort((a, b) => a.dir!.length - b.dir!.length)
+    // A nested repo may name no parent; in a model of one walk it is in whichever is around it.
+    const guess =
+      !!repo &&
+      owners.has(repo.id) &&
+      nested.some((r) => r.parent === undefined) &&
+      (await oneWalk(q))
+    const held = (n: Node) =>
+      n.parent !== undefined ? owners.has(n.parent) : n.kind === 'repo' && guess
+    // One with no counts cannot be a block: what it holds is drawn in its place.
+    for (const r of nested) if (!lines(r) && held(r)) owners.add(r.id)
+    // What is held at the level says which walk a nested repo is read from: that of its parents
+    // where it is one of them.
+    if (repo && walked === undefined) {
+      const found = new Set(
+        elements
+          .filter((n) => n.parent !== undefined && owners.has(n.parent) && inside(pathOf(n)))
+          .map((n) => n.props.repo),
+      )
+      const home = await repoOf(q, repo)
+      walked = found.has(home) ? home : [...found][0]
+    }
+    const below = [...(await q.nodes({ kind: 'package' })), ...nested].filter(
+      (n) => lines(n) > 0 && held(n) && within(n) && ours(n),
     )
-    blocks = packages.filter(
-      (p) =>
-        p.parent === owner.id &&
-        p.id !== owner.id &&
-        p.dir !== undefined &&
-        inside(p.dir) &&
-        p.dir !== owner.dir,
+    // A block counts all that is beneath its directory, so nothing there is drawn beside it. Of
+    // a nested repo and the package at its root, the package is the block.
+    const covers = (o: Node, path: string) => path.startsWith(`${o.dir}/`)
+    blocks = below.filter(
+      (n) =>
+        !below.some(
+          (o) =>
+            covers(o, n.dir!) || (n.kind === 'repo' && o.kind === 'package' && n.dir === o.dir),
+        ),
     )
+    for (const parent of owners)
+      for (const m of await q.nodes({ kind: 'module', parent })) {
+        const path = String(m.props.path)
+        if (ours(m) && inside(path) && !blocks.some((o) => covers(o, path))) leaves.push(m)
+      }
   }
   if (!leaves.length && !blocks.length) return undefined
   const rel = (path: string) =>
@@ -144,11 +232,11 @@ export async function codeTree(
     })
   for (const p of blocks) {
     const loc = p.props.loc as NodeLoc | undefined
-    // A repo block sits at the root; a package at its directory.
-    const at = p.kind === 'repo' ? '' : rel(p.dir!)
+    // A root repo's block sits at the root; a package or a nested repo at its directory.
+    const at = rel(p.dir!)
     ;(at ? dirFor(at) : root).children!.push({
       name: p.label,
-      path: p.kind === 'repo' ? p.label : p.dir!,
+      path: p.dir || p.label,
       kind: 'package',
       ref: refOf(p),
       logic: loc?.total.logic ?? 0,
@@ -220,18 +308,22 @@ export interface TreemapOptions {
   header?: number
   /** Inset of a directory's children from its edges. Default 2. */
   pad?: number
-  /** A directory smaller than this in either side is drawn as one block. Default 28. */
+  /**
+   * A directory narrower than this, or shorter than this plus `header`, is drawn as one
+   * block. Default 28.
+   */
   minSide?: number
   /**
-   * Cells that would be smaller than this many square units are folded, with their
-   * siblings below them, into one `N more` block. Default 64 (an 8 × 8 square).
+   * Two or more siblings that would each be smaller than this many square units are folded
+   * into one `N more` block. Default 64 (an 8 × 8 square).
    */
   minArea?: number
 }
 
 /**
- * Squarified treemap (Bruls, Huizing, van Wijk) of `root` in a `w` × `h` box: every
- * cell's rectangle, parents before children. The root itself is not included.
+ * Squarified treemap (Bruls, Huizing, van Wijk) of `root` in a `w` × `h` box: a rectangle
+ * for each cell with logic lines, parents before children. The cells below a folded one and
+ * the root itself are not included.
  *
  * @experimental
  */
@@ -247,8 +339,9 @@ export function layoutTreemap(
   const minArea = opts.minArea ?? 64
   const out: TreemapRect[] = []
   const lumps = new WeakSet<ModuleCell>()
-  /** Children are sorted largest first: keep the ones big enough, fold the rest into one. */
-  const visible = (cells: ModuleCell[], area: number): ModuleCell[] => {
+  /** Largest first, keep the ones big enough and fold the rest into one. No lines, no area. */
+  const visible = (all: ModuleCell[], area: number): ModuleCell[] => {
+    const cells = all.filter((c) => c.logic > 0).sort((a, b) => b.logic - a.logic)
     const total = cells.reduce((s, c) => s + c.logic, 0)
     const keep = cells.findIndex((c) => (c.logic / total) * area < minArea)
     if (keep === -1 || cells.length - keep < 2) return cells
@@ -274,11 +367,13 @@ export function layoutTreemap(
   ) => {
     for (const r of squarify(visible(cells, w * h), x, y, w, h)) {
       const kids = r.cell.children
-      const roomy = !lumps.has(r.cell) && r.w >= minSide && r.h >= minSide + header
+      const iw = r.w - 2 * pad
+      const ih = r.h - header - pad
+      const roomy =
+        !lumps.has(r.cell) && r.w >= minSide && r.h >= minSide + header && iw > 0 && ih > 0
       const rect = { ...r, depth, folded: !!kids?.length && !roomy }
       out.push(rect)
-      if (kids?.length && roomy)
-        place(kids, r.x + pad, r.y + header, r.w - 2 * pad, r.h - header - pad, depth + 1)
+      if (kids?.length && roomy) place(kids, r.x + pad, r.y + header, iw, ih, depth + 1)
     }
   }
   place(root.children ?? [], 0, 0, w, h, 0)

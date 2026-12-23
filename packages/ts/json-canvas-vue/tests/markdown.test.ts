@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { type App, createApp, h, nextTick, type Ref, ref } from 'vue'
 import CanvasNode from '../src/components/CanvasNode/index.vue'
 import {
+  getActiveRenderer,
   getActiveRendererId,
+  type MarkdownRenderer,
   registerMarkdownRenderer,
   renderedMarkdown,
   setActiveRenderer,
@@ -26,7 +28,7 @@ afterEach(() => {
   mounted?.host.remove()
   mounted = null
   setActiveRenderer('plaintext')
-  for (const id of ['naive', 'self-sanitizing', 'async', 'deferred']) {
+  for (const id of ['naive', 'self-sanitizing', 'async', 'deferred', 'instance']) {
     unregisterMarkdownRenderer(id)
   }
 })
@@ -60,6 +62,23 @@ function mountNode(node: Ref<ITextNode>) {
 }
 
 describe('renderedMarkdown', () => {
+  it('calls a renderer that is a class instance with private fields', async () => {
+    class Prefixed implements MarkdownRenderer {
+      readonly id = 'instance'
+      readonly name = 'Instance'
+      #prefix = 'private '
+      render(text: string) {
+        return this.#prefix + text
+      }
+    }
+    const renderer = new Prefixed()
+    registerMarkdownRenderer(renderer)
+    setActiveRenderer('instance')
+
+    expect(await renderedMarkdown('field')).toBe('private field')
+    expect(getActiveRenderer()).toBe(renderer)
+  })
+
   it('sanitizes the output of a renderer that does not claim to', async () => {
     registerMarkdownRenderer({
       id: 'naive',

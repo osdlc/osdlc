@@ -16,8 +16,9 @@ created: 2026-11-07
   template that names one of them fixes only its position.
 - The library always sets the fields the layout depends on: `os`, `cpu` and
   `preferUnplugged` on a platform package; `bin` and `optionalDependencies`
-  on the launcher. `files` and the launcher's `engines` are defaults the
-  template may replace.
+  on the launcher. The launcher's `engines` is a default the template may
+  replace. So is `files`, but the binary or the launcher is added to a
+  template's list that lacks it.
 - The template object is not changed.
 
 ## Why

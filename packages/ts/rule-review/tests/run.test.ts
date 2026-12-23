@@ -505,6 +505,25 @@ describe('review — a reply that is not a findings object', () => {
     })
   }
 
+  test('a failed judgement keeps the cost and token count the engine reported', async () => {
+    const spent = { costUsd: 0.25, usage: { inputTokens: 1234 } }
+    const prose = await run(async () => ({ ...reply('prose'), ...spent }) as AgentResult)
+    const failed = await run(
+      async () =>
+        ({
+          ...reply(undefined),
+          ...spent,
+          ok: false,
+          error: { reason: 'timeout', detail: 'killed' },
+        }) as AgentResult,
+    )
+
+    for (const o of [...prose.outcomes, ...failed.outcomes]) {
+      expect(o.error).toBeDefined()
+      expect(o).toMatchObject({ costUsd: 0.25, promptTokens: 1234 })
+    }
+  })
+
   test('a valid array with one malformed entry keeps the good ones and stays clean', async () => {
     const result = await run(async () =>
       reply({

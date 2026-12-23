@@ -27,7 +27,8 @@ function walk(node: Element | Root, entries: OutlineEntry[]): void {
       if (match && !isScreenReaderOnly(child)) {
         entries.push({
           depth: Number(match[1]),
-          text: headingText(child),
+          // Trimmed, as the slug is: a comment cut from the end leaves its space.
+          text: headingText(child).trim(),
           id: String(child.properties?.id ?? ''),
         })
       }

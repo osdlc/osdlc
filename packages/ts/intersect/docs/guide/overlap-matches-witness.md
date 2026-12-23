@@ -84,12 +84,13 @@ witness("src/api/**", "src/web/**");
 |---|---|---|---|
 | `src/api/**` | `src/**/handler.ts` | `"src/api/handler.ts"` | a concrete path both match |
 | `src/api/**` | `src/web/**` | `null` | no common path |
-| `*/*` | `*/{,.a}` | `null` | no string can write the only common path |
+| `*/*` | `*/{,.a}` | `null` | every common path ends in an empty segment |
 
 The last row is the one exception. A witness is always a path that matches both sides. When the
-first common path ends in an empty segment, no string can write it, because `parse` drops a
-trailing separator. So the search goes on to a longer path: `witness("a//**", "**")` is `"a//a"`.
-The witness is `null` only when no common path can be written as a string. In `*/{,.a}` against
+first common path ends in an empty segment, its segments joined with `/` would not read back as
+the same path, because `parse` drops one trailing separator. So the search goes on to a longer
+path: `witness("a//**", "**")` is `"a//a"`. The witness of two sets that overlap is `null` only
+when every common path ends in an empty segment. In `*/{,.a}` against
 `*/*`, `*` does not match `.a`, so the empty branch is the only shared second segment, and it comes
 last. `intersects` works on segment arrays rather than strings, so it still returns `true` for such
 a pair.

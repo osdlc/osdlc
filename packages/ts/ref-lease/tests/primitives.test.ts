@@ -6,6 +6,7 @@ import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs
 import { dirname, join } from 'node:path'
 
 import { managedProcessRunner } from '@osdlc/command-seam'
+import { Git } from '@osdlc/typed-git'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 
 import {
@@ -142,8 +143,39 @@ describe('compare-and-swap writes', () => {
     casCreate(env.authority, REF, sha0, at(env.worker))
     const reclaim = commit({ holder: 'worker-b' })
     env.workerGit.rawChecked(['update-ref', REF, reclaim])
-    casDelete(env.authority, REF, sha0, at(env.worker))
+    const skips: MirrorSkip[] = []
+    casDelete(env.authority, REF, sha0, { cwd: env.worker, onMirrorSkip: (s) => skips.push(s) })
     expect(localSha(REF)).toBe(reclaim)
+    expect(skips).toEqual([{ ref: REF, expectedSha: sha0, newSha: null }])
+  })
+
+  test('a mirror that is already where the write put it is not reported as skipped', () => {
+    const sha0 = commit()
+    casCreate(env.authority, REF, sha0, at(env.worker))
+    const sha1 = commit({ state: 'a' }, sha0)
+    const skips: MirrorSkip[] = []
+    const opts = { cwd: env.worker, onMirrorSkip: (s: MirrorSkip) => skips.push(s) }
+    // Another process sharing the ref store fetched our write before we moved the mirror.
+    env.workerGit.rawChecked(['update-ref', REF, sha1])
+    casReplace(env.authority, REF, sha0, sha1, opts)
+    // And one pruned it before we removed it.
+    env.workerGit.rawChecked(['update-ref', '-d', REF])
+    casDelete(env.authority, REF, sha1, opts)
+    expect(skips).toEqual([])
+  })
+
+  test('a repository that never had the mirror reports the skip', () => {
+    const sha0 = commit()
+    casCreate(env.authority, REF, sha0, at(env.worker))
+    const sha1 = commit({ state: 'a' }, sha0)
+    env.workerGit.rawChecked(['update-ref', '-d', REF])
+    const skips: MirrorSkip[] = []
+    casReplace(env.authority, REF, sha0, sha1, {
+      cwd: env.worker,
+      onMirrorSkip: (s) => skips.push(s),
+    })
+    expect(skips).toEqual([{ ref: REF, expectedSha: sha0, newSha: sha1 }])
+    expect(localSha(REF)).toBeNull()
   })
 })
 
@@ -201,7 +233,7 @@ describe('lost races raise CasFailed', () => {
 
   test('a delete from the wrong sha', () => {
     casCreate(env.authority, REF, commit(), at(env.worker))
-    expect(() => casDelete(env.authority, REF, '0'.repeat(40), at(env.worker))).toThrow(CasFailed)
+    expect(() => casDelete(env.authority, REF, 'f'.repeat(40), at(env.worker))).toThrow(CasFailed)
   })
 
   test('a replace of a ref that is gone', () => {
@@ -293,6 +325,14 @@ describe('other git failures raise GitFailed, never CasFailed', () => {
     expect((e.cause as { kind?: string } | undefined)?.kind).toBeTypeOf('string')
   })
 
+  test('git that never ran has no exit code', () => {
+    const e = expectGitFailed(() =>
+      casCreate(env.authority, REF, commit(), at(join(env.root, 'nowhere'))),
+    )
+    expect(e.exitCode).toBeNull()
+    expect(e.stderr).toContain('does not exist')
+  })
+
   test('a fetch from an authority that does not exist', () => {
     const e = expectGitFailed(() => fetchRef(join(env.root, 'nowhere'), REF, at(env.worker)))
     expect(e.op).toBe('FETCH-REF')
@@ -370,6 +410,43 @@ describe('fetchRef', () => {
     const e = thrownBy(() => fetchRef(env.authority, REF, at(env.worker)))
     expect(e).toBeInstanceOf(PayloadUnreadable)
     expect((e as Error).cause).toBeInstanceOf(SyntaxError)
+  })
+
+  test('raises PayloadUnreadable when the ref points at a blob', () => {
+    const blob = env.workerGit
+      .rawChecked(['hash-object', '-w', '--stdin'], { input: 'x' })
+      .stdout.trim()
+    env.workerGit.rawChecked(['push', env.authority, `${blob}:${REF}`])
+    expect(() => fetchRef(env.authority, REF, at(env.worker))).toThrow(PayloadUnreadable)
+  })
+
+  test('reads the payload from a subdirectory of the repository', () => {
+    const sha = commit()
+    casCreate(env.authority, REF, sha, at(env.worker))
+    const sub = join(env.worker, 'sub')
+    mkdirSync(sub)
+    expect(fetchRef(env.authority, REF, at(sub)).sha).toBe(sha)
+    const none = buildLeaseCommit({ a: 1 }, { cwd: env.worker, payloadFile: 'other.json' })
+    casReplace(env.authority, REF, sha, none, at(env.worker))
+    expect(() => fetchRef(env.authority, REF, at(sub))).toThrow(PayloadUnreadable)
+  })
+
+  test('brings no tags with it, so a tag of the same name does not fail it', () => {
+    const sha = commit()
+    casCreate(env.authority, REF, sha, at(env.worker))
+    env.workerGit.rawChecked(['push', env.authority, `${sha}:refs/tags/v1`])
+    const dir = env.reader('tags')
+    const reader = new Git(dir)
+    reader.rawChecked(['remote', 'add', 'origin', env.authority])
+    fetchRef('origin', REF, at(dir))
+    fetchNamespace('origin', 'refs/locks', at(dir))
+    expect(reader.resolveRef('refs/tags/v1')).toBeNull()
+
+    // A remote set to fetch every tag, and a local tag that differs.
+    reader.rawChecked(['config', 'remote.origin.tagOpt', '--tags'])
+    reader.rawChecked(['tag', 'v1'])
+    expect(fetchRef('origin', REF, at(dir)).sha).toBe(sha)
+    expect(fetchNamespace('origin', 'refs/locks', at(dir))).toEqual({ [REF]: sha })
   })
 
   test('concurrent readers in one ref store all succeed while the lease moves', async () => {

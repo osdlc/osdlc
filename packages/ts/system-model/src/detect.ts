@@ -23,8 +23,15 @@ import {
   GIT_TIMEOUT_MS,
 } from './context.ts'
 import type { DetectOptions, ProviderContext } from './contract.ts'
-import { createLister, resolveDiscovery, type WalkLimit } from './discovery.ts'
-import type { ManifestFacts } from './manifests.ts'
+import {
+  createLister,
+  excludeList,
+  matchesExclude,
+  normalizeExcludes,
+  resolveDiscovery,
+  type WalkLimit,
+} from './discovery.ts'
+import type { CargoFact, ManifestFacts } from './manifests.ts'
 import type { Evidence } from './aspect.ts'
 import { evidence, type Diagnostic } from './model.ts'
 import { compilePattern, dirOf, joinRel } from './pattern.ts'
@@ -83,6 +90,7 @@ export async function detectProject(
   })
   const { files: all, index } = await lister.index()
   const listed = new Set(all)
+  const excludes = normalizeExcludes(excludeList(excludePaths, useBuiltinExcludes))
   const diagnostics: Diagnostic[] = []
   const limit = lister.limit()
   if (limit !== undefined) diagnostics.push(walkLimitDiagnostic(limit))
@@ -102,9 +110,16 @@ export async function detectProject(
       out.push({ path: shown, base })
     }
     // An anchored literal is also checked on disk, so a gitignored local file
-    // such as `mise.local.toml` still counts.
-    if (out.length === 0 && compiled.anchored && compiled.literal && !listed.has(compiled.path)) {
-      if (await ctx.exists(compiled.path)) out.push({ path: compiled.path, base: '.' })
+    // such as `mise.local.toml` still counts. An excluded one does not.
+    if (
+      out.length === 0 &&
+      compiled.anchored &&
+      compiled.literal &&
+      !listed.has(compiled.path) &&
+      !matchesExclude(compiled.path, excludes) &&
+      (await ctx.exists(compiled.path))
+    ) {
+      out.push({ path: compiled.path, base: '.' })
     }
     return out
   }
@@ -183,6 +198,8 @@ export async function detectProject(
     }
   }
 
+  inheritWorkspaceRenames(builders)
+
   for (const hit of markerHits) addEvidence(nearest(hit.base), hit.tool, hit.ev)
 
   // One snapshot serves every `detect`: they read only manifests, and no later
@@ -232,6 +249,40 @@ export async function detectProject(
     diagnostics,
   }
   return profile
+}
+
+/**
+ * Give each crate's `foo = { workspace = true }` the real name that its
+ * workspace root's `[workspace.dependencies]` renames `foo` to. The root is
+ * the nearest `[workspace]` manifest at or above the crate; an explicit
+ * `package.workspace` path is not followed. The crate alone does not hold the
+ * rename, so its parser cannot apply it.
+ */
+function inheritWorkspaceRenames(builders: ReadonlyMap<string, Builder>): void {
+  for (const b of builders.values()) {
+    const cargo = b.manifests.cargo
+    if (cargo?.deps === undefined) continue
+    const renames = nearestWorkspace(builders, b.dir)?.workspaceRenames
+    if (renames === undefined) continue
+    const deps = cargo.deps.map((dep) =>
+      dep.specifierKind === 'workspace' && Object.hasOwn(renames, dep.name)
+        ? { ...dep, name: renames[dep.name]! }
+        : dep,
+    )
+    b.manifests.cargo = { ...cargo, deps }
+  }
+}
+
+/** The nearest parsed `Cargo.toml` with a `[workspace]` at or above `dir`. */
+function nearestWorkspace(
+  builders: ReadonlyMap<string, Builder>,
+  dir: string,
+): CargoFact | undefined {
+  for (let current = dir; ; current = dirOf(current)) {
+    const cargo = builders.get(current)?.manifests.cargo
+    if (cargo?.workspace === true && cargo.error === undefined) return cargo
+    if (current === '.') return undefined
+  }
 }
 
 async function describeTools(
@@ -309,9 +360,9 @@ function languagesOf(pkg: Package, ecosystems: EcosystemDef[], listed: Set<strin
   return out
 }
 
-/** Every dependency name any of the package's manifests declares. */
+/** Every dependency name any of the package's manifests declares, an npm alias under both its names. */
 function dependencyNames(pkg: Package): Set<string> {
-  const names = new Set<string>()
+  const names = new Set<string>(pkg.manifests.packageJson?.dependencies)
   for (const fact of Object.values(pkg.manifests) as Array<{ deps?: { name: string }[] }>) {
     for (const dep of fact?.deps ?? []) names.add(dep.name)
   }
