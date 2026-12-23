@@ -1,6 +1,7 @@
 relations:
   contained_by:
-    description: Containment tree. Stored as the parent pointer, not an edge.
+    description: Containment tree. Stored as the parent pointer; an instance may also carry it as
+      `contains` edges.
     from: '*'
     to: '*'
     inverse: contains
@@ -74,8 +75,8 @@ relations:
   calls:
     description:
       A call site. Symbol to symbol lives in the code index; the model holds the roll-up from
-      the package holding the caller to the package or library defining the callee, with the number
-      of call sites.
+      the package or repo holding the caller to the package or library defining the callee, with the
+      number of call sites.
     from: [symbol, package, repo]
     to: [symbol, package, library]
     inverse: called_by

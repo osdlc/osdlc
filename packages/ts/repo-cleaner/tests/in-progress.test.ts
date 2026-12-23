@@ -56,6 +56,14 @@ describe('operations in progress', () => {
     expect(branchesBusy(gitClient(root, undefined), root)).toEqual(new Map([['topic', root]]))
   })
 
+  test('a rebase with --update-refs holds the branches it carries along', () => {
+    const root = conflicting('busy-stack')
+    sh(root, ['switch', '-q', '-c', 'stacked', 'topic'])
+    commitFile(root, 'g.txt', 'g\n', 'more on topic')
+    git(['rebase', '--update-refs', 'main'], root)
+    expect(branchesBusyIn(gitDir(root)).sort()).toEqual(['stacked', 'topic'])
+  })
+
   test('a bisect holds the branch it started from', () => {
     const root = conflicting('busy-bisect')
     commitFile(root, 'g.txt', 'g\n', 'more')

@@ -62,6 +62,31 @@ test('countTree from a cwd reached through a symlink', () => {
   const link = join(mkdtempSync(join(tmpdir(), 'code-stats-link-')), 'repo')
   symlinkSync(r.dir, link)
   expect(countTree({ cwd: link, paths: ['src'] }).files).toBe(3)
+  // An absolute path keeps the symlink, as a shell's $PWD does.
+  expect(countTree({ cwd: link, paths: [join(link, 'src')] }).files).toBe(3)
+})
+
+test('countTree takes an absolute path that reaches the repository through a symlink', () => {
+  const { r } = sampleRepo()
+  symlinkSync('a.ts', join(r.dir, 'src', 'alias.ts'))
+  symlinkSync('src', join(r.dir, 'folder-link'), 'dir')
+  symlinkSync('.', join(r.dir, 'self'), 'dir')
+  r.commit('tracked links')
+  const outside = mkdtempSync(join(tmpdir(), 'code-stats-link-'))
+  const link = join(outside, 'repo')
+  symlinkSync(r.dir, link, 'junction')
+  symlinkSync(join(r.dir, 'src'), join(outside, 'src'), 'junction')
+  const count = (...paths: string[]) => countTree({ cwd: r.dir, paths })
+  expect(count(join(link, 'src')).files).toBe(count('src').files)
+  expect(count(join(link, 'src', 'a.ts')).files).toBe(1)
+  expect(count(link).files).toBe(count(r.dir).files)
+  expect(count(join(outside, 'src')).files).toBe(count('src').files)
+  // A tracked link is itself, as it is by its relative path, and not the file it leads to.
+  for (const tracked of ['src/alias.ts', 'folder-link', 'folder-link/', 'self'])
+    expect(count(`${link}/${tracked}`).files, tracked).toBe(count(tracked).files)
+  // A folder that is not on disk is still inside the repository.
+  expect(count(join(link, 'gone', 'deep')).files).toBe(0)
+  expect(() => count(join(tmpdir(), 'elsewhere'))).toThrow('is outside the repository')
 })
 
 describe('diffChange and compareChanges', () => {

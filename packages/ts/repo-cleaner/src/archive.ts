@@ -92,6 +92,9 @@ export function snapshotLeftOut(git: Git, opts: ArchiveOptions): LeftOut[] {
   return out
 }
 
+/** False for no HEAD, and for the all-zero id git lists for a branch with no commit. */
+const hasCommit = (head: string | null): boolean => head !== null && !/^0+$/.test(head)
+
 /** What the archive holds of a row, and so which of its risks `discard-archived` replaces. */
 export interface Coverage {
   covers: Risk[]
@@ -102,7 +105,8 @@ export interface Coverage {
  * Which of `row`'s risks an archive covers. A branch's or remote branch's
  * unlanded commits are. A worktree's unpushed commits and files are, except
  * submodule work and what only its git dir holds, which the archive does not
- * hold, a worktree whose directory is gone, and, for its files, a snapshot that
+ * hold, a worktree whose directory is gone or whose HEAD names no commit (its
+ * branch has none yet, or was deleted), and, for its files, a snapshot that
  * would leave one out.
  *
  * @param git The client for reading a worktree's files; unused for a branch.
@@ -115,7 +119,7 @@ export function coverageOf(row: Row, opts: ArchiveOptions, git: (path: string) =
     return { covers, leftOut }
   }
   const e = row.evidence
-  if (e.onDisk === false) return { covers, leftOut }
+  if (e.onDisk === false || !hasCommit(e.head)) return { covers, leftOut }
   const submodules = e.submodules ?? []
   const submoduleWork = submodules.some((s) => s.unpushedCommits > 0 || s.stashes > 0)
   // An unfinished operation's saved edits, or commits HEAD moved off: the
@@ -135,7 +139,9 @@ export function coverageOf(row: Row, opts: ArchiveOptions, git: (path: string) =
 /**
  * True when a row, or the candidate of one, could put something in an archive:
  * it risks `abandon-unmerged` or `discard-changes`, and is not a worktree whose
- * directory is gone, of which {@link pushArchive} holds nothing.
+ * directory is gone, of which {@link pushArchive} holds nothing. It holds
+ * nothing of one whose HEAD names no commit either; that one needs its own
+ * risks allowed ({@link coverageOf}).
  */
 export function mayContribute(row: {
   kind: string
@@ -199,38 +205,62 @@ export function worktreeStamp(git: Git, opts: ArchiveOptions, files: boolean): s
 
 const stampOf = (head: string | null, tree: string | null): string => `${head ?? ''}:${tree ?? ''}`
 
+const UNSHOWN = 'staged changes the files no longer show, or an ignore rule matches'
+
 /**
  * Commit the worktree `git` is at, uncommitted files included, without
  * touching its index or files. `sha` is null when nothing differs from HEAD;
- * `unheld` is true when something is dirty that a snapshot cannot hold, such
- * as a staged change the working file has since been reverted from; `stamp` is
+ * `unheld` names what is dirty that a snapshot cannot hold, such as a staged
+ * change the working file has since been reverted from, or is null; `stamp` is
  * the {@link worktreeStamp} of what was committed.
  */
 function snapshot(
   git: Git,
   opts: ArchiveOptions,
-): { sha: string | null; leftOut: LeftOut[]; unheld: boolean; stamp: string } {
+): { sha: string | null; leftOut: LeftOut[]; unheld: string | null; stamp: string } {
   const head = git.resolveRef('HEAD')
-  if (head === null) return { sha: null, leftOut: [], unheld: false, stamp: stampOf(null, null) }
+  if (head === null) {
+    return { sha: null, leftOut: [], unheld: 'HEAD names no commit', stamp: stampOf(null, null) }
+  }
   const leftOut = snapshotLeftOut(git, opts)
   const missing = missingSubmodules(git, git.cwd)
   const tree = snapshotTree(git, leftOut, missing)
   const stamp = stampOf(head, tree)
   if (tree === git.resolveRef('HEAD^{tree}')) {
     const changed = git.statusEntries().filter((e) => !missing.includes(e.path))
-    return { sha: null, leftOut, unheld: changed.length > leftOut.length, stamp }
+    return { sha: null, leftOut, unheld: changed.length > leftOut.length ? UNSHOWN : null, stamp }
   }
   const sha = git.commitTree(
     tree,
     { parents: [head], message: `snapshot of ${git.cwd}\n\nuncommitted files on top of ${head}` },
     { env: identityEnv(git) },
   )
-  return { sha, leftOut, unheld: false, stamp }
+  // Staged, and not in the snapshot: the file was since put back to what HEAD
+  // has, or an ignore rule matches it. Or staged, and the file since deleted.
+  const kept = new Set([
+    ...git.diffTree(sha, { noRenames: true }).map((e) => e.path),
+    ...leftOut.map((f) => f.path),
+  ])
+  const unheld = git.statusEntries().some(
+    (e) =>
+      (!' ?'.includes(e.x) && (e.x !== 'D' || e.y !== ' ') && !kept.has(e.path)) ||
+      // Added, or moved to its name, with `git add -N`.
+      (e.x === ' ' && 'ARC'.includes(e.y) && !kept.has(e.path)) ||
+      ('MARCT'.includes(e.x) && e.y === 'D'),
+  )
+  return { sha, leftOut, unheld: unheld ? UNSHOWN : null, stamp }
 }
 
-/** `<repo>-local-<YYYY-MM-DD>`, the branch name after `archive/`. */
+/**
+ * `archive/<repo>-local-<YYYY-MM-DD>`, with what git refuses in a branch name
+ * taken out of `<repo>`: a leading dot (`.dotfiles`) and two dots in a row.
+ */
 function branchBase(root: string, now: Date): string {
-  const repo = basename(root).replace(/[^A-Za-z0-9._-]/g, '-') || 'repo'
+  const repo =
+    basename(root)
+      .replace(/[^A-Za-z0-9._-]/g, '-')
+      .replace(/\.{2,}/g, '.')
+      .replace(/^\./, '') || 'repo'
   return `archive/${repo}-local-${now.toISOString().slice(0, 10)}`
 }
 
@@ -263,8 +293,9 @@ export function pushArchive(
   opts: ArchiveOptions,
   now: Date,
 ): { record: ArchiveRecord | null; stamps: Map<RowId, string> } {
-  const defaultTip = git.resolveRef(defaultRef)
-  const tree = git.resolveRef(`${defaultRef}^{tree}`)
+  // The whole ref: a local branch or tag may have the short name too.
+  const defaultTip = git.resolveRef(`refs/remotes/${defaultRef}`)
+  const tree = git.resolveRef(`refs/remotes/${defaultRef}^{tree}`)
   if (defaultTip === null || tree === null) throw new Error(`cannot read ${defaultRef}`)
   const held = new Map<string, Held>()
   const hold = (sha: string, source: string, row: RowId, leftOut: LeftOut[] = []): void => {
@@ -286,9 +317,9 @@ export function pushArchive(
     const at = git.at(row.name)
     if (row.risks.includes('discard-changes')) {
       const snap = snapshot(at, opts)
-      if ((snap.leftOut.length > 0 || snap.unheld) && !discardAllowed) {
+      if ((snap.leftOut.length > 0 || snap.unheld !== null) && !discardAllowed) {
         throw new Error(
-          `refused: ${row.name} has changes the archive cannot hold (${snap.leftOut.map((f) => f.path).join(', ') || 'staged changes the files no longer show'}); allow discard-changes for it`,
+          `refused: ${row.name} has changes the archive cannot hold (${snap.leftOut.map((f) => f.path).join(', ') || snap.unheld}); allow discard-changes for it`,
         )
       }
       // The stamp of the very tree that was committed, so a file written since is a change.
@@ -298,8 +329,12 @@ export function pushArchive(
         continue
       }
     } else stamps.set(row.id, worktreeStamp(at, opts, false))
-    const head = row.risks.includes('abandon-unmerged') ? at.resolveRef('HEAD') : null
+    if (!row.risks.includes('abandon-unmerged')) continue
+    const head = at.resolveRef('HEAD')
     if (head !== null) hold(head, row.id, row.id)
+    else if (hasCommit(row.evidence.head)) {
+      throw new Error(`refused: HEAD of ${row.name} no longer names a commit`)
+    }
   }
   if (held.size === 0) return { record: null, stamps }
   const parents = [...held.values()]

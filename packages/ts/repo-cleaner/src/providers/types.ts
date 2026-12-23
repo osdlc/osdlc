@@ -67,6 +67,12 @@ export interface ProviderStatus extends ForgeTarget, ProviderWords {
    * as after a failed listing.
    */
   incomplete?: string | undefined
+  /**
+   * True when `auto` chose GitHub for a host other than github.com only because
+   * the host is not GitLab's: `gh` may be signed in elsewhere, and may answer
+   * for another repository of the same name. Absent otherwise.
+   */
+  guessed?: boolean | undefined
 }
 
 /** A listing that answered, with what it could not read. */

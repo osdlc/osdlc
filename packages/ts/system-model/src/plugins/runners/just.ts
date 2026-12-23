@@ -248,8 +248,9 @@ function toParam(p: { name: string; kind?: string; default?: unknown }): Param {
   const variadic = p.kind === 'star' || p.kind === 'plus'
   return {
     name: p.name,
-    // A `+variadic` needs at least one argument; a `*variadic` accepts none.
-    required: p.kind === 'plus' || (!variadic && p.default == null),
+    // A `+variadic` needs at least one argument unless it has a default; a
+    // `*variadic` accepts none.
+    required: p.kind !== 'star' && p.default == null,
     variadic,
     // An expression default (`env=VERSION`) is still optional, but only just can
     // evaluate it, so it carries no literal and binding leaves the argument out.

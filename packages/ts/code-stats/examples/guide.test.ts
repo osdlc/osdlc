@@ -340,9 +340,16 @@ describe('library.md', () => {
       language: 'SQL',
       matches: (path) => path.endsWith('.sql'),
       scan: (text) =>
-        text.split('\n').map((line) => (line.trim().startsWith('--') ? 'comment' : 'logic')),
+        splitLines(text).map((line) => {
+          if (line.trim() === '') return 'blank'
+          return line.trim().startsWith('--') ? 'comment' : 'logic'
+        }),
     }
     const registry = createScannerRegistry({ scanners: [sql] })
+    expect(registry.scan('-- totals\nselect 1;\n', 'a.sql')).toMatchObject({
+      reader: 'scanner',
+      fallback: null,
+    })
     const report = countDirectory({ dir, paths: ['src'], registry, detail: true })
     expect(report.files).toBe(2)
     expect(report.fileList?.find((f) => f.path === 'src/a.sql')).toMatchObject({ language: 'SQL' })

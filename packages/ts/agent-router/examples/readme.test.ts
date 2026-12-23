@@ -14,7 +14,7 @@ test('the README example chooses an entry from a profile', () => {
     pins: { 'codex/max': 'gpt-6.1-sol' },
   })
 
-  const profile = parseProfile(['codex/max', 'claude/opus-5.5@high'])
+  const profile = parseProfile(['codex/max', 'claude/claude-opus-5-5@high'])
   if (!profile.ok) throw new Error(profile.error.message)
 
   const choice = chooseFromProfile(profile.value, {
@@ -26,4 +26,8 @@ test('the README example chooses an entry from a profile', () => {
 
   expect(['chosen', 'wait', 'person', 'none', 'invalid']).toContain(choice.kind)
   expect(typeof choice.summary).toBe('string')
+
+  // Every model the README names is one the shipped catalogue knows, so nothing warns.
+  const strict = { catalogue, strict: true, isAvailable: () => ({ ok: true }) as const }
+  expect(chooseFromProfile(profile.value, strict)).toMatchObject({ kind: 'chosen', warnings: [] })
 })

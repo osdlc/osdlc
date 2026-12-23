@@ -282,7 +282,7 @@ The built-in runners, and where their tasks come from:
 | `hatch` | `[tool.hatch.envs.<env>.scripts]` and `hatch.toml` | `hatch run <env>:<script>` |
 | `composer` | `composer.json` `scripts` | `composer run-script <name>` |
 | `deno-tasks` | `deno.json` `tasks` | `deno task <name>` |
-| `turbo` | `turbo.json` `tasks` | `turbo run <task>` |
+| `turbo` | `turbo.json` or `turbo.jsonc` `tasks` (v1 `pipeline`) | `turbo run <task>` |
 | `nx` | `project.json` targets, `package.json` `nx.targets`, `nx.json` `targetDefaults`, all read as JSONC | `nx run <project>:<target>` |
 | `maven` | each `pom.xml` (synthesized) | `mvn <phase>` |
 | `gradle` | `gradle tasks --all`, else the build files | `gradle <task>` |
@@ -495,7 +495,8 @@ safe to print as JSON.
 
 Runs under Node and Bun. It uses `node:fs`, `node:path`, `node:os` and
 `node:crypto`. Every subprocess goes through `@osdlc/command-seam`. It
-parses TOML with `smol-toml`.
+parses TOML with `smol-toml`, and `pnpm-workspace.yaml` and poe's YAML files
+with `yaml`.
 
 ## Stability
 

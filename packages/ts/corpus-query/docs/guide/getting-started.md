@@ -7,8 +7,9 @@ description: Ask questions of a corpus-schema corpus from TypeScript, the comman
 [corpus-schema](../../../corpus-schema/README.md) corpus: which types it has, which records match
 a filter or a search, what one record says, and how records refer to each other. This page walks
 through it on the harness reference, the corpus in `packages/corpora/harness-reference/corpus` of
-the [osdlc/osdlc](https://github.com/osdlc/osdlc) repository. It has 2,417 records: statements
-about coding-agent harnesses, the study results behind them, and the documents they cite.
+the [osdlc/osdlc](https://github.com/osdlc/osdlc) repository. It holds statements about
+coding-agent harnesses, the study results behind them, and the documents they cite. It had 2,417
+records when this page was written and has grown since, so your counts will be higher.
 
 The [README](../../README.md) is the reference: every key, operator, route and tool.
 

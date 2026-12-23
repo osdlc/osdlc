@@ -58,7 +58,7 @@ Each script runs from the repository root with these variables:
 | `CHECK_NAME` | the name after the number, e.g. `shell-syntax` |
 | `CHECK_ORDER` | the number, e.g. `20` |
 | `CHECK_DIR` | the check folder |
-| `CHECK_BASE` | the commit the changeset was measured from: `HEAD`, or with `--base` the fork point of that rev and `HEAD`, so `git diff "$CHECK_BASE"` shows the same change; empty with `--all` |
+| `CHECK_BASE` | the commit the changeset was measured from: `HEAD`, or with `--base` the fork point of that rev and `HEAD`, so `git diff "$CHECK_BASE"` shows the same change; empty with `--all`. Before the first commit, the empty tree |
 
 ## Running it
 
@@ -79,7 +79,7 @@ check fails or errors, 0 otherwise.
 | none | uncommitted work |
 | `--staged` | the staged files: use this in a pre-commit hook |
 | `--base <rev>` | the files changed since `<rev>` |
-| `--all` | every tracked file: run every check over its whole scope |
+| `--all` | every tracked file on disk: run every check over its whole scope |
 
 `--dry-run` lists what would run and what would be skipped. `--json` prints
 the results as one document (`kind: "checks"`, or `"checks-plan"` with
