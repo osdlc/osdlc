@@ -570,11 +570,16 @@ test('a block that closes on its own line does not swallow the `end` of a namesp
     'if /end/ =~ s then list.each do |x| x end end',
     'x = 1 # nothing to do',
     'if: true,',
+    'task :old # nothing to do',
+    'task :old => [] do; end # do',
+    'namespace :v1 do; end # nothing left to do',
   ]
   for (const line of inside) {
     const text = ['namespace :db do', `  ${line}`, '  task :a', 'end', 'task :b', ''].join('\n')
     expect(
-      scanTasks(text).map((t) => t.path),
+      scanTasks(text)
+        .map((t) => t.path)
+        .filter((path) => !path.endsWith(':old')),
       line,
     ).toEqual(['db:a', 'b'])
   }
@@ -602,6 +607,12 @@ test('a block that stays open still takes its own `end`', () => {
     ['def foo(a) = a.map do |x|', '  x', 'end'],
     ['def foo = begin', '  1', 'end'],
     ['if ready then list.each do |t|', '  t', 'end', 'end'],
+    ['log.scan(/ #(\\d+)/) do |n|', '  n', 'end'],
+    ['log.grep(/ # /) do', '  1', 'end'],
+    ['list.each do |x|# note', '  x', 'end'],
+    ['list.each do |x| #{note}', '  x', 'end'],
+    ["t.gsub(/'/) do |m| # it's", '  m', 'end'],
+    ["sh 'x' do# note", '  1', 'end'],
   ]
   for (const lines of inside) {
     const text = ['namespace :db do', ...lines, '  task :a', 'end', 'task :b', ''].join('\n')

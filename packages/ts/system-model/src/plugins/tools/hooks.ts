@@ -94,7 +94,7 @@ export async function preCommitHooks(ctx: ProviderContext, config: string): Prom
  * husky 9 arms with `husky`; earlier majors with `husky install`. The major
  * comes from the root `package.json`'s husky specifier; with none, 9. A
  * `husky` key that is an alias (`npm:@me/husky@^8`) is under the fork's name in
- * `deps`, and is found when that name ends in `/husky`.
+ * `deps`, and is found when that name contains `husky`.
  */
 export function huskyArm(pkg: Package): string[] {
   const manifest = pkg.manifests.packageJson
@@ -102,7 +102,7 @@ export function huskyArm(pkg: Package): string[] {
   const spec = (
     deps.find((d) => d.name === 'husky') ??
     (manifest?.dependencies.includes('husky')
-      ? deps.find((d) => d.specifier.startsWith('npm:') && d.name.endsWith('/husky'))
+      ? deps.find((d) => d.specifier.startsWith('npm:') && d.name.includes('husky'))
       : undefined)
   )?.specifier
   // An alias's own name may hold digits, so only its range is read.

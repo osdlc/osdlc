@@ -537,17 +537,18 @@ const OTHER_BLOCK_KEYWORD =
 /** A block keyword where a statement or an expression starts, not a modifier (`x if y`). */
 const OPENERS =
   /(?:^|;|\b(?:then|do|else)\b|\|[^|]*\||[({=]|&&)\s*(if|unless|case|begin|while|until|def|class|module|for)\b(?!:(?!:))/g
-/** The word `do` or `end`, not a symbol, a method call, a hash key or part of a name. */
+/**
+ * The word `do` or `end`, not a symbol, a method call, a hash key or part of a
+ * name. Nor an `end` right after `/`, `^` or `\`, which is inside a regex.
+ */
 const DO_WORD = /(?<![\w.:@$])do\b(?!:)/g
 const END_WORD = /(?<![\w.:@$/^\\])end\b(?![:?!])/g
 /** The line's last statement ends a block, with an optional modifier after it. */
-const CLOSES_AT_END = /[\s;]end[\s;]*(?:\s(?:if|unless)\s.*)?$/
-/** A line with no text and no comment whose last word is a block's `do`. */
-const OPENS_AT_END = /(?<![\w.:@$])do\s*(?:\|[^|]*\|\s*)?$/
+const CLOSES_AT_END = /[\s;]end[\s;]*(?:\s(?:if|unless)\s[^]*)?$/
 /** A method with no `end`: `def host = "a"`, `def ==(other) = true`. */
 const ENDLESS_DEF = /^\s*def\s+(?:[\w.]+[?!]?\s*(?:\([^()]*\)\s*)?|[^\s\w(]+\s*\([^()]*\)\s*)=\s/
 /** A line ending in a bare `do` (with optional block params), e.g. `task :t do |t|`. */
-const ENDS_WITH_DO = /\bdo\s*(?:\|[^|]*\|\s*)?(?:#.*)?$/
+const ENDS_WITH_DO = /\bdo\s*(?:\|[^|]*\|\s*)?(?:#[^]*)?$/
 
 /** The longest task path `scanTasks` reports. */
 const MAX_TASK_PATH = 4096
@@ -568,9 +569,9 @@ type BlockEntry = { kind: 'namespace'; name: string } | { kind: 'other' }
  * by opening another (`if x; list.each do |y|`).
  */
 function blocksLeftOpen(line: string): number {
+  const opensAtEnd = endsWithDo(line)
+  if (!OTHER_BLOCK_KEYWORD.test(line)) return opensAtEnd ? 1 : 0
   const code = withoutText(line)
-  const opensAtEnd = OPENS_AT_END.test(code)
-  if (!OTHER_BLOCK_KEYWORD.test(code)) return opensAtEnd ? 1 : 0
   const keywords = [...code.matchAll(OPENERS)].map((m) => m[1])
   const loops = keywords.filter((k) => k === 'while' || k === 'until' || k === 'for').length
   // The `do` of `while x do` belongs to its keyword.
@@ -585,12 +586,26 @@ function blocksLeftOpen(line: string): number {
 const WORD_LIST = /^%[wWiI]([[({<])$/
 const CLOSING: Readonly<Record<string, string>> = { '[': ']', '(': ')', '{': '}', '<': '>' }
 
-/** `line` with its quoted strings and `%w[…] lists emptied and its trailing comment removed. */
+/** Whether a line ends by opening a `do` block, rather than in a comment whose last word is `do`. */
+function endsWithDo(line: string): boolean {
+  const last = ENDS_WITH_DO.exec(line)
+  if (last === null) return false
+  // Block parameters are code: a comment does not end in `do |t|`.
+  if (/^do\s*\|/.test(last[0])) return true
+  return withoutText(line.slice(0, last.index + 'do'.length)).endsWith('do')
+}
+
+/**
+ * `line` with its quoted strings and `%w[…]` lists emptied and its trailing
+ * comment removed. A ` #` after an odd number of `/` is inside a regex.
+ */
 function withoutText(line: string): string {
   let out = ''
+  let inRegex = false
   for (let i = 0; i < line.length; i++) {
     const c = line[i]!
-    if (c === '#' && (i === 0 || /\s/.test(line[i - 1]!)) && line[i + 1] !== '{') break
+    if (c === '/' && line[i - 1] !== '\\') inRegex = !inRegex
+    if (c === '#' && !inRegex && /\s/.test(line[i - 1] ?? ' ') && line[i + 1] !== '{') break
     out += c
     const list = c === '%' ? WORD_LIST.exec(line.slice(i, i + 3)) : null
     if (list !== null) {
@@ -604,7 +619,11 @@ function withoutText(line: string): string {
     let end = i + 1
     while (end < line.length && line[end] !== c) end += line[end] === '\\' ? 2 : 1
     // No closing quote: an ordinary character, and so is the rest of the line.
-    if (end >= line.length) return (out + line.slice(i + 1)).replace(/\s#(?!\{).*$/, '')
+    if (end >= line.length) {
+      const rest = line.slice(i + 1)
+      const comment = rest.search(/\s#(?!\{)/)
+      return out + (comment === -1 ? rest : rest.slice(0, comment))
+    }
     out += c
     i = end
   }
@@ -635,7 +654,7 @@ export function scanTasks(text: string): ScannedTask[] {
       // by block params or a comment). `namespace :db do; end` closes on the
       // same line. Pushing it anyway would put every later task in the file
       // under `db`.
-      if (ns !== undefined && ENDS_WITH_DO.test(raw)) {
+      if (ns !== undefined && endsWithDo(raw)) {
         stack.push({ kind: 'namespace', name: ns })
         namespaces.push(ns)
         prefixLength += ns.length + 1
@@ -661,7 +680,7 @@ export function scanTasks(text: string): ScannedTask[] {
         out.push({ path, ...(pendingDesc ? { doc: pendingDesc } : {}), deps })
       }
       pendingDesc = undefined
-      if (ENDS_WITH_DO.test(raw)) stack.push({ kind: 'other' })
+      if (endsWithDo(raw)) stack.push({ kind: 'other' })
       continue
     }
 

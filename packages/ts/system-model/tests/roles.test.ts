@@ -549,6 +549,7 @@ describe('hook managers', () => {
       return project.armHooks(await detect(dir)).map((a) => a.argv.join(' '))
     }
     expect(await arm({ husky: 'npm:@example2/husky@^8' })).toEqual(['npx husky install'])
+    expect(await arm({ husky: 'npm:husky-v4@4.3.8' })).toEqual(['npx husky install'])
     expect(await arm({ husky: 'npm:@example2/husky@^9' })).toEqual(['npx husky'])
     // Another package that happens to be called husky says nothing.
     expect(await arm({ '@example/husky': '^1', husky: '^9.1.0' })).toEqual(['npx husky'])

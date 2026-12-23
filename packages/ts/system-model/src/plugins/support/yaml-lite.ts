@@ -81,6 +81,11 @@ function keyLength(text: string): number {
   return end === null ? 0 : end.index + 1
 }
 
+/** Whether the `:` at `i` ends a key: a space or the line's end follows, or a quoted key precedes. */
+function endsKey(line: string, i: number): boolean {
+  return /\s/.test(line[i + 1] ?? ' ') || /['"]/.test(line[i - 1] ?? '')
+}
+
 function leadingWhitespace(text: string): number {
   return /^\s*/.exec(text)![0].length
 }
@@ -90,8 +95,8 @@ function leadingWhitespace(text: string): number {
  * key seen outside a quoted string.
  *
  * A quote opens a string only where a node begins: at the start of the line, or
- * after `:`, `,`, `[`, `{` or a list dash, with only spaces, an anchor or a tag
- * between. Inside a plain scalar it is an ordinary character, so the apostrophe
+ * after a key's `:`, a `,`, `[`, `{` or a list dash, with only spaces, an anchor
+ * or a tag between. Inside a plain scalar it is an ordinary character, so the apostrophe
  * of `desc: Don't cache # note` does not hide the comment.
  *
  * The `plainScalarStart` check only removes false positives (the `&`/`*` in
@@ -157,7 +162,7 @@ export function scanLine(line: string): { cleaned: string; anchor: boolean; merg
       anchor = true
     }
     if (/\s/.test(ch)) property = false
-    else if (',:[{'.includes(ch)) nodeStart = true
+    else if (',[{'.includes(ch) || (ch === ':' && endsKey(line, i))) nodeStart = true
     else if (nodeStart && (ch === '&' || ch === '!')) property = true
     else if (!property) nodeStart = nodeStart && ch === '-' && /\s/.test(line[i + 1] ?? '')
     out += ch

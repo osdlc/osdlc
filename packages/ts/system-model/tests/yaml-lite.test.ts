@@ -459,6 +459,7 @@ describe('quotes and comments', () => {
   test('a quote after a space inside a plain scalar is ordinary', () => {
     expect(cleaned("deps: [a 'b] # note")).toBe("deps: [a 'b]")
     expect(cleaned(`a 'b: "c # d" # note`)).toBe(`a 'b: "c # d"`)
+    expect(cleaned("[don't, a:'b] # note")).toBe("[don't, a:'b]")
     expect(cleaned(`more text "quoted # note`)).toBe('more text "quoted')
   })
 
