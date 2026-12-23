@@ -195,6 +195,11 @@ export class TerminalClient {
       }
       case 'Resized':
         this.known = undefined
+        // This view's own size is newer and about to be sent. The host tells a new
+        // owner the size it last reported: drawing at that would leave the view
+        // there once the PTY has the newer one. A view that is no owner is answered
+        // with the owner's size when it sends its own.
+        if (this.resizeTimer !== undefined || this.heldSize) return
         this.following = true
         sink.resized?.(body.cols, body.rows)
         return
@@ -273,7 +278,7 @@ export class TerminalClient {
    * showing another attachment's size, refit it first so the size the host
    * applies is this element's. The size must reach the host after the claim: the
    * host answers a size from a non-owner with the owner's, and tells a new owner
-   * nothing. Input goes out at once, on the same stream as the size, which is
+   * only the size it reported before. Input goes out at once, on the same stream as the size, which is
    * debounced. A focus can be a call of its own (an HTTP request beside the
    * WebSocket), so `resize` also waits for the host's answer to it.
    */

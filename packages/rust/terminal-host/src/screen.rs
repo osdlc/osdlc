@@ -18,8 +18,10 @@ pub trait ScreenSnapshot: Send {
     fn feed(&mut self, bytes: &[u8]);
     /// The terminal's new size.
     fn resize(&mut self, cols: u16, rows: u16);
-    /// Bytes that redraw the current screen, scrollback included. Takes
-    /// `&mut self` because a model may have to switch screens to read one.
+    /// Bytes that redraw the current screen, scrollback included. The stream
+    /// goes on after them, so they end with any sequence or character that the
+    /// bytes fed so far left unfinished. Takes `&mut self` because a model may
+    /// have to switch screens to read one.
     fn snapshot(&mut self) -> Vec<u8>;
     /// What a terminal would write back for the queries in the bytes fed since
     /// the last call (device attributes, cursor position, mode reports). The
