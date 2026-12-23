@@ -476,6 +476,13 @@ const SIGNAL_EXIT = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 } as const
 const SIGNALS = Object.keys(SIGNAL_EXIT) as (keyof typeof SIGNAL_EXIT)[]
 
 /**
+ * The signal cleanups of every `withVm` run in this process. Each run's handler adds its own
+ * while the signal is delivered, then exits only when all have settled, so a run with nothing to
+ * delete does not end the process under another run's delete.
+ */
+const signalCleanups = new Set<Promise<void>>()
+
+/**
  * Clones, starts and waits as `bootVm` does (a VM that never answered is deleted whatever `keep`
  * says), runs `work`, then deletes the VM unless `keep` is set. On a signal in `SIGNAL_EXIT` the
  * same delete runs and the process exits with its code. When the delete fails after `work` threw,
@@ -504,9 +511,21 @@ export async function withVm<T>(
   let exiting: Promise<void> | undefined
   const onSignal = (signal: keyof typeof SIGNAL_EXIT): void => {
     if (exiting) return
+    const own = owned()
+    // The same signal can kill a `tart stop` the run's own delete is waiting on, so a shared
+    // delete that failed is tried once more, after it has settled.
+    const cleanup = own
+      ? deleteLogged(
+          own,
+          deleteOnce(own).catch(() => own.delete()),
+        )
+      : Promise.resolve()
+    signalCleanups.add(cleanup)
     exiting = (async () => {
-      const own = owned()
-      if (own) await deleteLogged(own, deleteOnce(own))
+      // Awaited first, so every other run's handler for this signal has added its cleanup.
+      await cleanup
+      await Promise.all(signalCleanups)
+      signalCleanups.delete(cleanup)
       process.exit(SIGNAL_EXIT[signal])
     })()
   }

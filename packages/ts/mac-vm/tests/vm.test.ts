@@ -1,4 +1,11 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -313,6 +320,23 @@ describe('records', () => {
     expect(() => vm.shares()).toThrow(/the record of 'macvm-test' at .* is not JSON/)
   })
 
+  test('a record that cannot be read is an error with its path', async () => {
+    const fake = fakeTart({ [VM]: 'stopped' })
+    mkdirSync(join(fake.stateDir, `${VM}.json`))
+    expect(() => MacVm.open(VM, opts(fake)).shares()).toThrow(
+      /cannot read the record of 'macvm-test' at .*macvm-test\.json/,
+    )
+  })
+
+  test('waitReady still says tart run ended when the record is not JSON', async () => {
+    const fake = fakeTart()
+    const { vm } = await running(fake)
+    writeFileSync(join(fake.stateDir, `${VM}.json`), '{"shares": [')
+    fake.onExec = () => ({ exitCode: 1, stderr: 'agent not ready' })
+    fake.process.exit({ exitCode: 1 })
+    await expect(vm.waitReady(60_000)).rejects.toThrow(/ended \(exit 1\).*see its log/)
+  })
+
   test('no record is no shares', () => {
     const fake = fakeTart({ [VM]: 'stopped' })
     expect(MacVm.open(VM, opts(fake)).shares()).toEqual([])
@@ -468,6 +492,65 @@ describe('withVm', () => {
       ['stop', VM],
       ['delete', VM],
     ])
+  })
+
+  test("a signal that kills the run's own tart stop gets the VM deleted on a second try", async () => {
+    const fake = fakeTart({ 'sequoia-base': 'stopped' })
+    const exits: number[] = []
+    vi.spyOn(process, 'exit').mockImplementation(((n?: number) => {
+      exits.push(n ?? 0)
+    }) as typeof process.exit)
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    let stops = 0
+    fake.onCall = (argv) => {
+      if (argv[0] !== 'stop') return
+      stops += 1
+      // The first stop dies of the signal that the terminal sends the whole process group.
+      if (stops === 1) {
+        fake.fail.stop = { exitCode: 143, stderr: 'terminated' }
+        process.emit('SIGHUP', 'SIGHUP')
+      } else {
+        delete fake.fail.stop
+      }
+    }
+    await expect(withVm('sequoia-base', VM, opts(fake), async () => 1)).rejects.toThrow()
+    expect(exits).toEqual([129])
+    expect(fake.vms.has(VM)).toBe(false)
+    // The first delete ended at its failed stop; only the retry reaches `tart delete`.
+    expect(fake.calls.filter((argv) => argv[0] === 'delete')).toEqual([['delete', VM]])
+  })
+
+  test('with two runs, a signal exits only when both have cleaned up', async () => {
+    const fake = fakeTart({ 'sequoia-base': 'stopped' })
+    const other = 'macvm-test-b'
+    const atExit: boolean[] = []
+    vi.spyOn(process, 'exit').mockImplementation((() => {
+      atExit.push(fake.vms.has(other))
+    }) as typeof process.exit)
+    let release: () => void = () => {}
+    const released = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const entered: Promise<void>[] = []
+    const work = () => {
+      let enter: () => void = () => {}
+      entered.push(new Promise<void>((resolve) => (enter = resolve)))
+      return async () => {
+        enter()
+        await released
+      }
+    }
+    // The kept run has nothing to delete, so its handler is done at once.
+    const kept = withVm('sequoia-base', VM, { ...opts(fake), keep: true }, work())
+    const deleted = withVm('sequoia-base', other, opts(fake), work())
+    await vi.waitFor(() => expect(entered.length).toBe(2))
+    await Promise.all(entered)
+    process.emit('SIGINT', 'SIGINT')
+    await vi.waitFor(() => expect(atExit.length).toBe(2))
+    expect(atExit).toEqual([false, false])
+    release()
+    await Promise.all([kept, deleted])
+    expect(fake.vms.get(VM)).toBe('running')
   })
 
   test('deletes the VM when the work throws', async () => {
