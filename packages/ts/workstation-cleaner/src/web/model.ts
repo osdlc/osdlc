@@ -14,7 +14,8 @@ export type { Explanation }
  * What a candidate does by default, with nothing picked or allowed beyond the
  * plan: `run` is deleted, `review` waits for a person (held by its owner, or a
  * protest not allowed), `refused` is blocked by an objection, `blocked` waits
- * on a candidate inside it that does not run, `spared` was left alone by name.
+ * on a candidate inside it that does not run, `spared` was left alone by name,
+ * `gone` was selected and is not among the plan's candidates.
  */
 export type Action = 'run' | 'review' | 'refused' | 'blocked' | 'spared' | 'gone'
 

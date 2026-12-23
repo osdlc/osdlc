@@ -1,8 +1,6 @@
 /**
- * `parseOutput`. The envelopes and expected fields follow the usage parser
- * tests in solutions/ontological/lib/services/usage/headless.test.ts, which
- * read claude, codex and cursor output a caller spawned itself. No test runs a
- * CLI.
+ * `parseOutput` over claude, codex and cursor output a caller spawned itself.
+ * No test runs a CLI.
  */
 
 import { describe, expect, test } from 'vitest'

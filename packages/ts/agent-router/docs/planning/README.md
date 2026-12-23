@@ -40,12 +40,12 @@ decision names the one that replaces it. A task is `open` or `done`. A term is `
 - [T-03](tasks/T-03-config-sections-take-meta-from-the-host.md): The config sections take their
   meta from the host
 - [T-04](tasks/T-04-availability-in-the-package.md): The availability check in the package
-- [T-05](tasks/T-05-vectors-into-the-conformance-suites.md): The shared vectors move into the
-  conformance suites
 
 ## Done tasks
 
 - [T-01](tasks/T-01-pi-effort-words.md): The catalogue speaks one set of effort words
+- [T-05](tasks/T-05-vectors-into-the-conformance-suites.md): The shared vectors move into the
+  conformance suites
 
 ## Terms
 

@@ -92,8 +92,7 @@ export function defaultRegistry(): LevelRegistry {
 /**
  * Builds the `Ctx` that rules use to make findings. `finding({id, message, level?, pos?, section?})`
  * sets the document `path` and fills `level` from the registry (`"error"` for an id not in
- * it). It sets `pos` and `section` only when given. A finding about something missing has no
- * `pos`.
+ * it). It sets `pos` and `section` only when given.
  */
 export function makeCtx(path: string, registry: LevelRegistry): Ctx {
   return {

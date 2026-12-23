@@ -145,11 +145,12 @@ const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
  * A sortable id: `prefix`, 10 base32 characters of the millisecond time `now`
  * (default `Date.now()`), then 16 of randomness. This is the ULID layout with a
  * prefix, written here so the package needs no ULID dependency. Ids created
- * later sort later as strings. Within one millisecond the order is random.
+ * later sort later as strings. Within one millisecond the order is random. `now`
+ * is a time from 1970 on; a fraction of a millisecond is dropped.
  */
 export function newSortableId(prefix: string, now: number = Date.now()): string {
   let time = ''
-  let rest = now
+  let rest = Math.floor(now)
   for (let i = 0; i < 10; i++) {
     time = CROCKFORD[rest % 32]! + time
     rest = Math.floor(rest / 32)

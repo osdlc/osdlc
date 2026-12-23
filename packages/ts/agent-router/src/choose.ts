@@ -54,8 +54,8 @@ export type Availability =
 
 /**
  * Every reason the walk passes an entry over: an availability reason, a
- * wildcard candidate's (`not-agent`, `missing-trait`, `unresolved`), a
- * withdrawn model, a context the model cannot reach on its tool
+ * wildcard candidate's (`not-agent`, `missing-trait`, `unresolved`, which the
+ * author rule's step 3 gives too), a withdrawn model, a context the model cannot reach on its tool
  * (`below-context`), a tier entry's missing trait, a wildcard that expands to
  * nothing (`no-candidate`), and the author rule's step 1 (`author-tool`).
  */
@@ -128,7 +128,7 @@ const AVAILABILITY: ReadonlySet<string> = new Set(AVAILABILITY_REASONS)
  * A skip's reason as one line: `author's tool`, `unavailable (cooling-down)`
  * or `unavailable (not-launchable: <detail>)` for an availability reason,
  * `below context: <detail>`, `wildcard expands to no candidate`, else the
- * detail (a withdrawn model, a wildcard candidate's), else the code.
+ * detail (a withdrawn model, why a candidate was passed over), else the code.
  */
 export function skipReasonText(s: Pick<ProfileSkip, 'reason' | 'detail'>): string {
   if (s.reason === 'author-tool') return "author's tool"
@@ -146,8 +146,9 @@ export type AuthorStep = 1 | 2 | 3 | 4
 /**
  * What {@link chooseFromProfile} decided. `chosen` holds the entry to run; `wait` means stop and
  * try later; `person` hands the work to a person; `none` means nothing was available; `invalid`
- * means the profile holds entries the catalogue refuses. Every kind carries the `skipped` entries,
- * a `trace` with a line per entry considered, and a one-line `summary`.
+ * means the profile holds entries the catalogue refuses, or the author's tool is not a tool id.
+ * Every kind carries the `skipped` entries, a `trace` that says why each entry reached was taken or
+ * skipped, and a one-line `summary`.
  */
 export type Choice =
   | {
@@ -165,7 +166,7 @@ export type Choice =
       authorStep?: AuthorStep
       /**
        * The catalogue's warnings about the chosen entry: an unknown or deprecated
-       * model, an effort moved one step, a context it cannot check.
+       * model, an effort moved one step, an effort or a context it cannot check.
        */
       warnings: string[]
       skipped: ProfileSkip[]
@@ -253,10 +254,11 @@ export function checkContext(
 }
 
 /**
- * A resolved entry and the trait filter a tier or wildcard entry asked for
- * (`[]` for a named model), which author rule step 3 applies again.
+ * A resolved entry with what its reference asked for: the trait filter of a
+ * tier or wildcard entry (`[]` for a named model) and its own `[ctx=]`. Author
+ * rule step 3 applies both again, to another model.
  */
-type Filtered = { entry: Resolved; traits: readonly Trait[] }
+type Filtered = { entry: Resolved; traits: readonly Trait[]; ctx: number | 'max' | undefined }
 
 /** A resolved entry ready for the walk; `skip` says why the walk passes it over. */
 type Prepared = Filtered & { skip?: Pick<ProfileSkip, 'reason' | 'detail'> }
@@ -276,7 +278,8 @@ function prepareEntries(
   const add = (ref: Ref, entry: Resolved): void => {
     const traits =
       ref.model !== undefined && isTier(ref.model) ? (ref.qualifiers?.traits ?? []) : []
-    const checked = checkContext(entry, ref.qualifiers?.ctx, profile.context, ctx.catalogue)
+    const want = ref.qualifiers?.ctx
+    const checked = checkContext(entry, want, profile.context, ctx.catalogue)
     // A wildcard asks for any model that reaches its `[ctx=]`: a candidate that cannot is skipped.
     const context: ContextCheck =
       checked.kind === 'error' && isWildcard(ref)
@@ -290,15 +293,14 @@ function prepareEntries(
     if (entry.from.kind === 'tier' && entry.from.pinned === true) {
       trace.push(`${entry.text}: pinned: ${entry.tool}/${entry.from.tier} is ${entry.model}`)
     }
-    if (entry.check.kind === 'warning') {
-      trace.push(`${entry.text}: warning: ${entry.check.message}`)
-    }
-    if (entry.effortAdjusted !== undefined) {
-      trace.push(`${entry.text}: ${effortAdjustedMessage(entry.effortAdjusted)}`)
-    }
-    if (entry.effortUnchecked) trace.push(`${entry.text}: warning: ${effortWarning(entry)}`)
+    trace.push(...noteLines(entry))
     if (context.kind === 'skip') {
-      entries.push({ entry, traits, skip: { reason: 'below-context', detail: context.message } })
+      entries.push({
+        entry,
+        traits,
+        ctx: want,
+        skip: { reason: 'below-context', detail: context.message },
+      })
       return
     }
     const ready: Resolved = {
@@ -310,8 +312,8 @@ function prepareEntries(
     const miss = entryTraitsMiss(ready, traits, ctx.catalogue)
     entries.push(
       miss === undefined
-        ? { entry: ready, traits }
-        : { entry: ready, traits, skip: { reason: 'missing-trait', detail: miss } },
+        ? { entry: ready, traits, ctx: want }
+        : { entry: ready, traits, ctx: want, skip: { reason: 'missing-trait', detail: miss } },
     )
   }
   for (const ref of profile.order) {
@@ -359,6 +361,17 @@ function contextWarning(r: Resolved): string {
   return `context${r.context !== undefined ? ` ${formatSize(r.context)}` : ''} is not checked: the catalogue knows no context size for the model`
 }
 
+/** The trace lines for what the catalogue says about `r`: a warning, a moved or unchecked effort. */
+function noteLines(r: Resolved): string[] {
+  return [
+    ...(r.check.kind === 'warning' ? [`${r.text}: warning: ${r.check.message}`] : []),
+    ...(r.effortAdjusted !== undefined
+      ? [`${r.text}: ${effortAdjustedMessage(r.effortAdjusted)}`]
+      : []),
+    ...(r.effortUnchecked ? [`${r.text}: warning: ${effortWarning(r)}`] : []),
+  ]
+}
+
 /**
  * Resolve every entry of the profile (expanding wildcards); returns one error
  * per entry that does not resolve, that the catalogue refuses, or that asks for
@@ -378,10 +391,10 @@ export function refProfile(ref: Ref): Profile {
 }
 
 /**
- * The walk's running record: one trace line per entry considered, the
- * structured skips, and the entry each skip of a resolved entry belongs to
- * (`owners`). Two entries can share a text (a wildcard candidate and a plain
- * entry), so a skip is matched to its entry by identity, never by text.
+ * The walk's running record: the trace lines, the structured skips, and the
+ * entry each skip of a resolved entry belongs to (`owners`). Two entries can
+ * share a text (a wildcard candidate and a plain entry), so a skip is matched to
+ * its entry by identity, never by text.
  */
 type Walk = { trace: string[]; skipped: ProfileSkip[]; owners: Map<ProfileSkip, Resolved> }
 
@@ -510,16 +523,19 @@ function takeCooling(
  *      `ifOnlyAuthorLeft` decides. `wait` and `person` apply whether or not
  *      the set-aside entries are available. `different-model` takes the first
  *      available author-tool entry whose explicit model differs from the
- *      author's known model. Two names for one catalogue model do not differ.
+ *      author's known model. Two names for one catalogue model do not differ,
+ *      nor do a dated release (`-20261014`, `-2026-10-14`) and its undated base.
  *   3. When no entry differs, look up the tier of the first available
  *      author-tool entry: a tier entry's own, or a named model's catalogue
  *      tier. Take the first model of that tier on the author's tool, in chain
- *      order, that passes the entry's trait filter, differs from the author's
- *      and is available. Never a lower tier.
+ *      order, that passes the entry's trait filter, takes the effort and reaches
+ *      the context asked for, differs from the author's and is available. Never
+ *      a lower tier.
  *   4. Otherwise take the first available author-tool entry and flag it
  *      `modelMayMatchAuthor`. This happens when the author's model is unknown,
- *      the entry's tier is unknown, or no model of the tier differs. With the
- *      author unknown, `sameToolAsAuthor` stays false: nobody knows the tool.
+ *      the entry's tier is unknown, or no other model of the tier can be taken.
+ *      With the author unknown, `sameToolAsAuthor` stays false: nobody knows the
+ *      tool.
  *
  * Cooldowns alone never return `none`, `wait` or `person`. When no entry is
  * available but some were only cooling down, the first of those is taken and
@@ -532,10 +548,16 @@ function takeCooling(
  * for the author rule (a profile whose entries were all skipped included), or
  * `different-model` found no author-tool entry to take.
  *
- * The trace has one line per entry considered, and `summary` holds the closing
- * statement. `skipped` lists every entry passed over, with its reason and the
- * author-rule step that decided it. It never holds the chosen entry. When the
- * author rule applied, a `chosen` result carries the deciding step (`authorStep`).
+ * The trace starts with what preparing the entries found: wildcard expansions
+ * and candidates passed over, pins, warnings and moved efforts. A line for each
+ * entry the walk reaches follows, with why it was taken or skipped. An entry can
+ * have more than one: under the author rule, one per step that looked at it, or
+ * when it was cooling down and is taken after all.
+ *
+ * `summary` holds the closing statement. `skipped` lists every entry passed
+ * over, with its reason and the author-rule step that decided it. It never
+ * holds the chosen entry. When the author rule applied, a `chosen` result
+ * carries the deciding step (`authorStep`).
  */
 export function chooseFromProfile(profile: Profile, ctx: ChooseContext): Choice {
   const walk: Walk = { trace: [], skipped: [], owners: new Map() }
@@ -559,11 +581,11 @@ export function chooseFromProfile(profile: Profile, ctx: ChooseContext): Choice 
   if (anyToolMayBeAuthors)
     trace.push("author unknown: any tool may be the author's (author rule step 1)")
 
-  /** Entries on the author's tool, set aside by step 1, with their trait filters. */
+  /** Entries on the author's tool, set aside by step 1, with their trait filters and `[ctx=]`. */
   const setAside: Filtered[] = []
   /** Entries that were usable but for a cooldown, in profile order. */
   const cooling: Resolved[] = []
-  for (const { entry, traits, skip } of prepared.entries) {
+  for (const { entry, traits, ctx: want, skip } of prepared.entries) {
     if (entry.check.kind === 'skip') {
       pass(walk, { ref: entry.text, reason: entry.check.code, detail: entry.check.message }, entry)
       continue
@@ -576,7 +598,7 @@ export function chooseFromProfile(profile: Profile, ctx: ChooseContext): Choice 
       anyToolMayBeAuthors ||
       (notTheAuthor && author !== undefined && entry.tool === author.tool)
     ) {
-      setAside.push({ entry, traits })
+      setAside.push({ entry, traits, ctx: want })
       pass(walk, { ref: entry.text, reason: 'author-tool', step: 1 }, entry)
       continue
     }
@@ -616,7 +638,9 @@ export function chooseFromProfile(profile: Profile, ctx: ChooseContext): Choice 
         walk,
         setAside,
         cooling,
-        { model: author?.model, unknown: anyToolMayBeAuthors },
+        // A host that reads the author from JSON may hand over null for an unknown model.
+        { model: author?.model ?? undefined, unknown: anyToolMayBeAuthors },
+        profile.context,
         ctx,
       )
   }
@@ -627,13 +651,14 @@ export function chooseFromProfile(profile: Profile, ctx: ChooseContext): Choice 
  * set aside (`setAside`, in profile order). When none of them is available,
  * the first cooling entry is taken: the walk's own first, else the author
  * tool's. An unknown author has no model, so nothing differs and step 4 takes
- * the first available entry.
+ * the first available entry. `required` is the profile's `context:`.
  */
 function authorFallback(
   walk: Walk,
   setAside: readonly Filtered[],
   cooling: readonly Resolved[],
   author: { model: string | undefined; unknown: boolean },
+  required: number | undefined,
   ctx: ChooseContext,
 ): Choice {
   const { trace } = walk
@@ -648,9 +673,10 @@ function authorFallback(
     !sameModel(e.tool, e.model, authorModel, ctx.catalogue)
 
   // Step 2: the first available author-tool entry whose model differs.
-  let held: (Filtered & { why: string }) | undefined
+  let held: { from: Filtered; why: string } | undefined
   const authorCooling: Resolved[] = []
-  for (const { entry, traits } of setAside) {
+  for (const from of setAside) {
+    const { entry } = from
     const avail = ctx.isAvailable(entry)
     if (!avail.ok) {
       if (isCooling(avail)) authorCooling.push(entry)
@@ -670,7 +696,7 @@ function authorFallback(
     trace.push(
       `author rule step 2 (different-model): ${entry.text}: available, model may match author (${why})`,
     )
-    held ??= { entry, traits, why }
+    held ??= { from, why }
   }
 
   if (held !== undefined) {
@@ -678,7 +704,7 @@ function authorFallback(
     const next =
       authorModel === undefined
         ? undefined
-        : nextInTier(held.entry, held.traits, authorModel, ctx, walk)
+        : nextInTier(held.from, authorModel, required, ctx, walk)
     if (next !== undefined) {
       return chosen(
         walk,
@@ -688,11 +714,12 @@ function authorFallback(
       )
     }
     // Step 4: the held entry, flagged.
-    trace.push(`author rule step 4: ${held.entry.text}: taken, model may match author`)
+    const { entry } = held.from
+    trace.push(`author rule step 4: ${entry.text}: taken, model may match author`)
     return chosen(
       walk,
-      held.entry,
-      `chosen: ${held.entry.text} (${author.unknown ? 'author unknown' : 'same tool as author'}, model may match: ${held.why})`,
+      entry,
+      `chosen: ${entry.text} (${author.unknown ? 'author unknown' : 'same tool as author'}, model may match: ${held.why})`,
       { sameToolAsAuthor, modelMayMatchAuthor: true, authorStep: 4 },
     )
   }
@@ -720,14 +747,45 @@ function authorFallback(
   )
 }
 
+/** The date that ends a dated release's id: `-20261014` or `-2026-10-14`. */
+const RELEASE_DATE = /-(?:\d{8}|\d{4}-\d{2}-\d{2})$/
+
 /**
- * Whether `a` and `b` name the same model on `tool`: the same catalogue model
- * (`opus` and `claude-opus-5-5` on claude), else the same text.
+ * Whether `a` and `b` may name the same model on `tool`: the same catalogue
+ * model (`opus` and `claude-opus-5-5` on claude), or a name, id or alias they
+ * share. A dated release and its undated base (`claude-opus-5-5-20261014`) count
+ * as one model too, whether the catalogue holds both, one or neither, and a
+ * context suffix (`opus[1m]`, as `contextArgs` writes it) is ignored. Models of
+ * two providers are two models, even with one id. So are two releases with
+ * different dates, unless the catalogue lists one as an alias of the base: its
+ * row then goes by the undated id, which the other date may name too.
  */
 function sameModel(tool: string, a: string, b: string, catalogue: CatalogueQuery): boolean {
-  if (a === b) return true
-  const ka = catalogue.findModel(tool, a)?.model.key
-  return ka !== undefined && ka === catalogue.findModel(tool, b)?.model.key
+  const x = spellings(tool, a, catalogue)
+  const y = spellings(tool, b, catalogue)
+  if (x.provider !== undefined && y.provider !== undefined && x.provider !== y.provider) {
+    return false
+  }
+  const undated = (name: string): string => name.replace(RELEASE_DATE, '')
+  return x.names.some((m) => y.names.some((n) => m === n || undated(m) === n || m === undated(n)))
+}
+
+/** The provider of the model `name` means on `tool`, when known, and the names it goes by. */
+function spellings(
+  tool: string,
+  name: string,
+  catalogue: CatalogueQuery,
+): { provider: string | undefined; names: string[] } {
+  const text = name.replace(/\[[^[\]]*\]$/, '')
+  const model = catalogue.findModel(tool, text)?.model
+  if (model !== undefined) {
+    return { provider: model.provider, names: [text, model.id, ...(model.aliases ?? [])] }
+  }
+  const slash = text.indexOf('/')
+  const prefix = slash > 0 ? text.slice(0, slash) : ''
+  return Object.hasOwn(catalogue.catalogue.providers, prefix)
+    ? { provider: prefix, names: [text.slice(slash + 1)] }
+    : { provider: undefined, names: [text] }
 }
 
 /** The tier of `entry`'s model: its tier reference, else its catalogue placement. */
@@ -743,15 +801,15 @@ function entryTier(entry: Resolved, catalogue: CatalogueQuery): Tier | undefined
 /**
  * Author rule step 3: the first model of `entry`'s tier on the author's tool,
  * in chain order (`expandChain` over `ctx.catalogue`), that carries the entry's
- * `traits`, differs from the author's and is available. It keeps the entry's
- * requested effort and context.
- * `undefined` (step 4 follows) when the tier is unknown or no such model is
- * available.
+ * `traits`, differs from the author's and is available. It keeps the effort and
+ * context the entry asked for, and the profile's `required` context; `ctx=max`
+ * is the next model's own largest size, not the entry's. `undefined` (step 4
+ * follows) when the tier is unknown or no such model is available.
  */
 function nextInTier(
-  entry: Resolved,
-  traits: readonly Trait[],
+  { entry, traits, ctx: want }: Filtered,
   authorModel: string,
+  required: number | undefined,
   ctx: ChooseContext,
   walk: Walk,
 ): Resolved | undefined {
@@ -771,9 +829,21 @@ function nextInTier(
       ...(effort !== undefined ? { effort } : {}),
     }
     const r = resolveRef(ref, ctx)
-    if (!r.ok || r.value.check.kind === 'skip') continue
-    const context = checkContext(r.value, undefined, entry.context, catalogue)
-    if (context.kind !== 'ok') continue
+    if (!r.ok) {
+      pass(walk, { ref: formatRef(ref), reason: 'unresolved', detail: r.error.message, step: 3 })
+      continue
+    }
+    const { check } = r.value
+    if (check.kind === 'skip') {
+      pass(walk, { ref: r.value.text, reason: check.code, detail: check.message, step: 3 })
+      continue
+    }
+    const context = checkContext(r.value, want, required, catalogue)
+    if (context.kind !== 'ok') {
+      const detail = context.message
+      pass(walk, { ref: r.value.text, reason: 'below-context', detail, step: 3 })
+      continue
+    }
     const next: Resolved = {
       ...r.value,
       ...(context.context !== undefined ? { context: context.context } : {}),
@@ -784,6 +854,9 @@ function nextInTier(
       pass(walk, unavailable(next.text, avail, 3), next)
       continue
     }
+    const notes = noteLines(next)
+    if (next.contextUnchecked) notes.push(`${next.text}: warning: ${contextWarning(next)}`)
+    walk.trace.push(...notes.map((line) => `author rule step 3: ${line}`))
     walk.trace.push(`author rule step 3: ${next.text}: taken, next ${tier} model on ${entry.tool}`)
     return next
   }

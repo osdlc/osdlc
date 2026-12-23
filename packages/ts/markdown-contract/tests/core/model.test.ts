@@ -1008,3 +1008,25 @@ describe('a labelled leaf in the typed model', () => {
     expect(files.rows).toEqual([{ Path: 'new' }])
   })
 })
+
+describe('a schema whose output is undefined', () => {
+  const dash = z.string().transform((s) => (s === '-' ? undefined : s))
+  const c = contract({
+    body: sections({}, [
+      section('Files', { content: table({ columns: ['Path', 'Note'], cells: { Note: dash } }) }),
+      section('Steps', { content: list({ everyItem: dash }) }),
+    ]),
+  })
+
+  test('reads back as undefined, not as the raw cell or item', () => {
+    const doc = c.read(
+      '## Files\n\n| Path | Note |\n| - | - |\n| a | - |\n| b | new |\n\n## Steps\n\n- \\-\n- go\n',
+      { path: 'x.md' },
+    )
+    expect(doc.body.Files.rows).toStrictEqual([
+      { Path: 'a', Note: undefined },
+      { Path: 'b', Note: 'new' },
+    ])
+    expect(doc.body.Steps.lists[0]!.items).toStrictEqual([undefined, 'go'])
+  })
+})

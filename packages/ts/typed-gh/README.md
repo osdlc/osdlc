@@ -110,8 +110,8 @@ A missing item is an answer, not a failure. A query for one thing (`prView`, `is
 `repoView`, `prActivity`, and `prFind` and `openPrFor`, which use them) returns `null` in all
 three call styles when GitHub says there is no such thing: "Could not resolve to a
 PullRequest" or "no pull requests found for branch" for `prView`, "Could not resolve to a
-PullRequest" for `prActivity`, "Could not resolve to an Issue" for `issueView`, "Could not resolve to a Repository" for
-`repoView`. `gh.try.prView(99)` is `{ ok: true, value: null }`. Every other
+PullRequest" for `prActivity`, "Could not resolve to an issue or pull request" (or "to an Issue")
+for `issueView`, "Could not resolve to a Repository" for `repoView`. `gh.try.prView(99)` is `{ ok: true, value: null }`. Every other
 failure is a failure, including a wrong repository. `prView(7)` against a
 mistyped `--repo` is a `not-found` failure, not an absent PR. The check reads
 stderr and stdout, as the classifier does.
@@ -222,9 +222,17 @@ the rest of the target. `at` on a client with no directory gives one rooted
 at that directory. `withRepo` keeps the client's form.
 
 A client that reads a clone asks gh which repository it is, with
-`gh repo view --json nameWithOwner,url`, before each call through the API:
+`gh repo view --json nameWithOwner,url`, before most calls through the API:
 one more `gh` run per call. The host comes from that URL, port included. A
 client that names `repo` makes no such run.
+
+`api`, `graphql`, `prActivity`, `prReviewThreads`, `createReview` and
+`issueCommentEdit` do not ask. gh fills in the clone's owner and name, but sends
+the call to its default host, not the clone's: `GH_HOST`, else the host gh is
+signed in to when there is just one, else github.com.
+`repoList` and `searchPrs` read no clone and go to the default host too. In a
+clone of a GitHub Enterprise repository, name the host:
+`new Gh(cwd, { hostname: 'github.acme.com' })`.
 
 `hostname` is any GitHub host: `github.com`, a GitHub Enterprise Server host,
 or a `<tenant>.ghe.com` host. An empty string means no host, so a value read
@@ -315,7 +323,8 @@ first answer misjudges every PR whose computation is slow.
 const pr = gh.prViewSettled(7, { attempts: 3 }) // 3 is the default
 ```
 
-`UNKNOWN` can still be the final answer, so callers must handle it.
+`UNKNOWN` can still be the final answer, so callers must handle it. With a `fields` list, it waits
+only for `mergeable` and `mergeStateStatus`, and only for the ones the list names.
 
 `prList` and `prView` read `mergeable`, `mergeStateStatus`, `reviewDecision`
 and `mergedAt` by default, through `gh api graphql`, so they work with every gh
@@ -385,8 +394,9 @@ gh.editLabel('status:triage', { description: 'Waiting for triage' })
 
 `issueList` returns open issues, up to `limit` (default 200). `labelList` returns up to `limit`
 labels (default 1000. `gh`'s own default is 30). `setIssueLabel` removes one label and adds
-another in one `gh issue edit` call. `createLabel` is safe to repeat, as `gh label create --force`
-is: an existing label gets the color and description you pass. A `#` before the color is dropped.
+another in one `gh issue edit` call, which sends GitHub two requests. A label name may hold a comma
+or a quote. `createLabel` is safe to repeat, as `gh label create --force` is: an existing label gets the color and description you pass (an empty description leaves the old
+one). A `#` before the color is dropped.
 `editLabel` with nothing to change throws `RangeError`.
 
 ## Diffs, reviews and comments
@@ -436,7 +446,8 @@ base branch.
 It reads the pull request's GraphQL `timelineItems` and follows every page. The list keeps
 GitHub's timeline order, and each review comes right before its inline comments. The timeline
 leaves out a review that only replies in an existing thread, so the same call also reads the pull
-request's review threads. Such a review and its replies go into the list by time. Up to 100 review
+request's review threads. Such a review, followed by its replies, goes into the list by the
+review's time, or by its newest reply's while it is pending. Up to 100 review
 threads are read, and up to 100 inline comments per review or thread. When there are more,
 `truncated` is `true`. The method returns `null` when there is no such pull request, and throws,
 as `graphql` does, when a call fails or a page cannot be read whole.
@@ -446,7 +457,8 @@ timeline itself, so a poll reads only what is new. GitHub's times are to the sec
 not say whether an item at exactly `since` is kept. To poll, pass the newest `at` you have seen and
 drop the ids you already have. GitHub does not say that an older comment edited later comes back
 either. Read without `since` to see edits. Review threads take no `since`, so a reply read from
-them is kept when its own time is at or after `since`. A `since` that is not a date and time with a zone throws
+them is kept when its own time, or its review's, is at or after `since`. A reply is dated when it was
+drafted, which can be before its review was submitted. A `since` that is not a date and time with a zone throws
 `RangeError`. `null` and `''` mean no `since`.
 
 ## Verbs and parsers, for running calls yourself
@@ -532,7 +544,7 @@ const diff = runVerb(prDiff(42), runner, opts)
 const files = runVerb(rawChecked(['api', 'repos/{owner}/{repo}/pulls/42/files']), runner, opts)
 ```
 
-Built with `bun build --minify`, those two calls take 14.4 KB through `runVerb` and 68.0 KB through
+Built with `bun build --minify`, those two calls take 17.0 KB through `runVerb` and 94.3 KB through
 `Gh` (7.6 KB of each is command-seam's runner). The verb path gives up `try`, `soft` and the
 helpers that make several calls (`prFind`, `openPrFor`, `prViewSettled`): catch the `FailureError`
 instead. A tool that already uses many methods loses little by constructing `Gh`. The measurements
@@ -818,8 +830,8 @@ as a pull request's `number`, a repository's `nameWithOwner` and the `headRefNam
 - `ghResult(payload)`: a `CommandResult` with exit code 0 and the payload as JSON on stdout.
 - `fakeGitHub`, with its types `FakeGitHub`, `FakeGitHubData` and `FakeGitHubCall`.
 - Row types: `GhPrJson`, `GhIssueJson`, `GhRepoJson`, `GhSearchPrJson`, `GhLabelJson`,
-  `GhCheckRunJson`, `GhStatusContextJson`, `GhCommentJson`, `GhReviewJson` and `GhActorJson`, and
-  `RowOverrides<T>`, what a builder takes.
+  `GhCheckRunJson`, `GhStatusContextJson`, `GhCommentJson`, `GhReviewJson`, `GhActorJson` and
+  `GhCommentAuthorJson`, and `RowOverrides<T>`, what a builder takes.
 
 Each builder takes typed overrides, merged shallowly. Pass a field as `undefined` to leave it out.
 A pull request's `url` follows its `number`, and a repository's its `nameWithOwner`. Assert on what

@@ -1,5 +1,5 @@
 import { lineCommentOpens, type Language } from './language.ts'
-import { FENCE } from './kinds.ts'
+import { fenceAfter } from './kinds.ts'
 import type { DocstringRule } from './overlay.ts'
 import type { QuoteSyntax } from './syntax.ts'
 
@@ -464,11 +464,11 @@ export function lexLines(
       facts.push(f)
       continue
     }
-    const fenceMark = syntax.fencedCode ? FENCE.exec(line)?.[1] : undefined
-    if (fenceMark !== undefined) {
-      if (fence === '') fence = fenceMark
-      else if (fenceMark[0] === fence[0] && fenceMark.length >= fence.length) fence = ''
-    }
+    const wasFenced = fence !== ''
+    // A fence inside a comment opens nothing.
+    if (syntax.fencedCode && block === null) fence = fenceAfter(fence, line)
+    /** The line is a fence, or inside one. */
+    const fenced = wasFenced || fence !== ''
     let i = 0
     scan: while (i < line.length) {
       if (block !== null) {
@@ -553,7 +553,7 @@ export function lexLines(
         i = j
         continue
       }
-      if (fence !== '' || fenceMark !== undefined) {
+      if (fenced) {
         f.code = true
         f.codeText += line.slice(i)
         addSpaces(f, line, i, line.length)

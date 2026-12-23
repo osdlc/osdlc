@@ -1,5 +1,7 @@
 /**
- * Rendering a sweep and a run, for a terminal and for a program.
+ * Rendering a sweep and a run, for a terminal and for a program. Names, paths
+ * and git's own words come from outside, so every text form strips terminal
+ * controls from them; `commands` and JSON carry them as they are.
  *
  * The text report is columnar because it is read by eye across repositories:
  * the eye finds a column, and a line-per-row paragraph gives it nothing to
@@ -9,7 +11,10 @@
 
 import { ansiColors, paint, stripControls } from '@osdlc/ux'
 
+import { keyOf } from './approval.ts'
 import type { Preview } from './clean.ts'
+import { notAskedWhy, prsFix, prsUnchecked } from './prs.ts'
+import type { ProviderChoice } from './providers/types.ts'
 import type { Dropped, Receipt, Step } from './receipt.ts'
 import {
   KINDS,
@@ -21,8 +26,10 @@ import {
   type Bucket,
   type DuplicateCheckout,
   type Kind,
+  type RepoInfo,
   type RepoSweep,
   type Row,
+  type RowId,
   type Sweep,
 } from './types.ts'
 import { formatBytes } from './size.ts'
@@ -131,6 +138,10 @@ function sizeCell(row: Row): string {
 }
 
 function repoHeader(sweep: RepoSweep): string {
+  return stripControls(headerText(sweep))
+}
+
+function headerText(sweep: RepoSweep): string {
   const name = sweep.repo?.root ?? sweep.path
   if (sweep.repo === null) return name
   const repo = sweep.repo
@@ -151,6 +162,11 @@ function repoHeader(sweep: RepoSweep): string {
 /** A repository's notes on what the sweep judged without, one line each under its header. */
 function noteLines(sweep: RepoSweep, style: Style): string[] {
   return sweep.notes.map((note) => `  ${style.review('note')}: ${stripControls(note)}`)
+}
+
+/** Why a repository has no rows, its line breaks kept. */
+function errorLine(error: string, style: Style): string {
+  return `  ${style.delete('error')}: ${stripControls(error, { newline: true })}`
 }
 
 /** The word a report shows for a row: its verdict, or `prune` for a `delete` that only prunes. */
@@ -193,7 +209,7 @@ export function renderRepo(sweep: RepoSweep, opts: { all?: boolean; style?: Styl
   const style = opts.style ?? PLAIN
   const lines = [style.strong(repoHeader(sweep)), ...noteLines(sweep, style)]
   if (sweep.error !== null) {
-    lines.push(`  ${style.delete('error')}: ${sweep.error}`)
+    lines.push(errorLine(sweep.error, style))
     return lines.join('\n')
   }
   const others = othersLeftOut(sweep.othersLeftOut)
@@ -207,7 +223,8 @@ export function renderRepo(sweep: RepoSweep, opts: { all?: boolean; style?: Styl
     return lines.join('\n')
   }
 
-  const nameWidth = Math.min(38, Math.max(...shown.map((r) => ellipsize(r.name, 38).length)))
+  const nameOf = (row: Row): string => ellipsize(stripControls(row.name), 38)
+  const nameWidth = Math.min(38, Math.max(...shown.map((r) => nameOf(r).length)))
   const kindWidth = Math.max(...shown.map((r) => r.kind.length))
   const sizeWidth = Math.max(...shown.map((r) => sizeCell(r).length))
   for (const row of shown) {
@@ -215,11 +232,13 @@ export function renderRepo(sweep: RepoSweep, opts: { all?: boolean; style?: Styl
     const note = risksNote(row)
     const size = sizeWidth === 0 ? '' : `${sizeCell(row).padStart(sizeWidth)}  `
     lines.push(
-      `  ${pad(row.kind, kindWidth)}  ${pad(ellipsize(row.name, 38), nameWidth)}  ${size}${wordStyle(style, word)(pad(word, 7))}  ${row.why}${note ? `; ${note}` : ''}`,
+      `  ${pad(row.kind, kindWidth)}  ${pad(nameOf(row), nameWidth)}  ${size}${wordStyle(style, word)(pad(word, 7))}  ${stripControls(row.why)}${note ? `; ${note}` : ''}`,
     )
     // A blocked row has no commands; what to do about each blocker goes there instead.
     const detail = row.verdict === 'blocked' ? row.notes : row.commands
-    for (const line of detail) lines.push(`  ${' '.repeat(kindWidth)}  ${style.muted(line)}`)
+    for (const line of detail) {
+      lines.push(`  ${' '.repeat(kindWidth)}  ${style.muted(stripControls(line))}`)
+    }
   }
   if (others !== null) lines.push(`  ${style.muted(others)}`)
   return lines.join('\n')
@@ -274,6 +293,112 @@ export function renderTotals(sweep: Sweep, style: Style = PLAIN): string {
   return `${line} Reclaimable: ${style.delete(formatBytes(freed.delete))} to delete, ${style.review(formatBytes(freed.review))} to review${unsized}.`
 }
 
+/**
+ * The line under a report that left remote branches out, saying what a
+ * local sweep did and did not do; '' when it judged remote branches, or no
+ * repository had a remote or a provider for its local rows. A provider CLI
+ * that is missing or could not sign in is said here once for the whole
+ * sweep, not once per repository.
+ */
+export function renderLocalOnly(sweep: Sweep, style: Style = PLAIN): string {
+  if (sweep.options.only.includes('remote')) return ''
+  // A repository with a default remote, or with other remotes and a provider
+  // named for its local rows.
+  const infos = sweep.repos.flatMap(({ repo }) => (repo != null && hasRemote(repo) ? [repo] : []))
+  if (infos.length === 0) return ''
+  const fetched = sweep.options.fetch ? '' : 'nothing fetched, '
+  return (
+    style.muted(
+      `Local only: ${fetched}remote branches not checked; --all adds the default remote's branches. ${stripControls(lookedUp(infos, sweep.options.provider))}`,
+    ) + '\n'
+  )
+}
+
+/** A default remote, or other remotes and a provider named for the local rows. */
+function hasRemote(repo: RepoInfo): boolean {
+  return repo.remote !== null || (repo.provider !== null && repo.allRemotes.length > 0)
+}
+
+/**
+ * For `clean`'s stderr: that local rows were judged with no pull request
+ * lookup, because the CLI is missing or not signed in, and what to do; '' when
+ * every lookup was made, or was turned off. A listing that failed has a note of
+ * its own. `saved`: the plan was read from a file, which fixed the provider.
+ */
+export function renderNotLookedUp(preview: Pick<Preview, 'plan' | 'repos'>, saved = false): string {
+  const { only, provider } = preview.plan.options
+  const infos = (preview.repos ?? []).filter(hasRemote)
+  const missing = infos.some(
+    (r) =>
+      r.notAsked !== undefined ||
+      (r.provider !== null && !(r.provider.available && r.provider.authenticated)),
+  )
+  // A remote row carries its own reason, and its repository a note.
+  return missing && !only.includes('remote')
+    ? lookedUp(infos, provider, saved ? 'plan again with' : 'pass')
+    : ''
+}
+
+/** What the local rows' pull request lookups came to across `infos`, as a sentence or two. */
+function lookedUp(
+  infos: readonly RepoInfo[],
+  choice: ProviderChoice,
+  how: 'pass' | 'plan again with' = 'pass',
+): string {
+  if (choice === 'none') return 'No pull requests looked up (--provider none).'
+  // One fact per outcome, in the order first met, with how many repositories had it.
+  const facts = new Map<string, { what: string; why: string | null; n: number }>()
+  const tools = new Set<string>()
+  const fixes = new Set<string>()
+  const passedOver = new Map<string, Set<string>>()
+  const add = (what: string, why: string | null): void => {
+    const key = `${what}\0${why ?? ''}`
+    const fact = facts.get(key) ?? { what, why, n: 0 }
+    fact.n += 1
+    facts.set(key, fact)
+  }
+  for (const { provider, notAsked } of infos) {
+    const unchecked = provider === null ? null : prsUnchecked(provider)
+    if (notAsked !== undefined) {
+      const hosts = passedOver.get(notAsked.tool) ?? new Set<string>()
+      passedOver.set(notAsked.tool, hosts.add(notAsked.host))
+      add('not looked up', notAskedWhy(notAsked))
+    } else if (provider === null) add('not looked up', "no provider for the default remote's host")
+    else if (unchecked === null) {
+      tools.add(`\`${provider.tool}\``)
+      add('looked up', null)
+    } else if (unchecked.kind === 'incomplete')
+      add('looked up in part', `${unchecked.why} (see the note)`)
+    else if (unchecked.kind === 'list-failed')
+      add('not looked up', `${unchecked.why} (see the note)`)
+    else {
+      fixes.add(prsFix(unchecked.kind, provider.tool))
+      add('not looked up', unchecked.why)
+    }
+  }
+  const of = (n: number): string => (infos.length > 1 ? ` for ${n} of ${infos.length}` : '')
+  const said = [...facts.values()].map(({ what, why, n }) =>
+    why === null ? `${what} with ${[...tools].join(' and ')}${of(n)}` : `${what}${of(n)}: ${why}`,
+  )
+  const fix =
+    fixes.size > 0
+      ? ` Without them, local rows are judged on git alone: ${[...fixes].join(', ')}, or ${how} --provider none to stop asking.`
+      : ''
+  return `Pull requests ${said.join('; ')}.${fix}${[...passedOver].map(signInFix).join('')}`
+}
+
+/**
+ * What to do about hosts `tool` is not signed in to, true of any host: whether
+ * one is a server `tool` knows (GitHub Enterprise, a self-managed GitLab), an
+ * SSH alias or no forge at all, its name does not say.
+ */
+function signInFix([tool, hosts]: [string, ReadonlySet<string>]): string {
+  const [first = ''] = hosts
+  const [which, host] = hosts.size === 1 ? [first, first] : ['one of them', '<host>']
+  const forge = tool === 'glab' ? 'GitLab' : 'GitHub'
+  return ` If ${which} is a ${forge} server, sign in with \`${tool} auth login --hostname ${host}\`; if it is another kind, or an SSH alias, --provider names its forge, or none.`
+}
+
 const KIND_LABEL: Record<Kind, string> = {
   branch: 'local branches',
   worktree: 'worktrees',
@@ -293,8 +418,9 @@ const COUNT_COLUMNS: ReadonlyArray<keyof Bucket> = [
 function renderUnresolved(sweep: Sweep): string | null {
   if (sweep.unresolved.length === 0) return null
   const lines = ['unresolved']
-  const width = Math.max(...sweep.unresolved.map((row) => row.entry.length))
-  for (const row of sweep.unresolved) lines.push(`  ${pad(row.entry, width)}   ${row.reason}`)
+  const rows = sweep.unresolved.map((row) => ({ ...row, entry: stripControls(row.entry) }))
+  const width = Math.max(...rows.map((row) => row.entry.length))
+  for (const row of rows) lines.push(`  ${pad(row.entry, width)}   ${row.reason}`)
   return lines.join('\n')
 }
 
@@ -317,7 +443,7 @@ export function renderSummary(sweep: Sweep, style: Style = PLAIN): string {
   const blocks = sweep.repos.map((r) => {
     const lines = [repoHeader(r), ...noteLines(r, style)]
     if (r.error !== null) {
-      lines.push(`  error: ${r.error}`)
+      lines.push(errorLine(r.error, style))
       return lines.join('\n')
     }
     const labelWidth = Math.max(...Object.values(KIND_LABEL).map((l) => l.length))
@@ -340,9 +466,10 @@ export function renderSummary(sweep: Sweep, style: Style = PLAIN): string {
 function renderDuplicates(duplicates: readonly DuplicateCheckout[]): string | null {
   if (duplicates.length === 0) return null
   const lines = ['Duplicate checkouts']
-  for (const { slug, roots } of duplicates) {
-    lines.push(`  ${slug}`)
-    for (const root of roots) lines.push(`    ${root}`)
+  for (const { slug, roots, renamedFrom } of duplicates) {
+    const renamed = renamedFrom === undefined ? '' : ` (renamed from ${renamedFrom.join(', ')})`
+    lines.push(`  ${stripControls(`${slug}${renamed}`)}`)
+    for (const root of roots) lines.push(`    ${stripControls(root)}`)
   }
   return lines.join('\n')
 }
@@ -492,13 +619,13 @@ export function renderFreed(s: RunSummary): string | null {
 
 /**
  * How to include a dropped row next time, for the reasons a person can act
- * on. A `not-allowed` detail is `needs <risk>, <risk>`.
+ * on. A `not-allowed` detail is `needs <risk>, <risk>`, then `: <why>` where there is more to say.
  */
 function dropHints(dropped: readonly Dropped[]): Partial<Record<string, string>> {
   const risks = new Set<string>()
   for (const d of dropped) {
     if (d.reason !== 'not-allowed') continue
-    for (const risk of d.detail.replace(/^needs /, '').split(', ')) if (risk) risks.add(risk)
+    for (const risk of d.detail.replace(/^needs |:.*$/gs, '').split(', ')) if (risk) risks.add(risk)
   }
   return {
     'needs-pick': 'name with --pick',
@@ -580,10 +707,21 @@ function shownRow(id: string): string {
  * approved.
  */
 export function renderPreview(
-  p: Pick<Preview, 'steps' | 'dropped'> & Partial<Pick<Preview, 'unusedAllows'>>,
+  p: Pick<Preview, 'steps' | 'dropped'> & Partial<Pick<Preview, 'unusedAllows' | 'approval'>>,
   style: Style = PLAIN,
 ): string {
   const repos = [...new Set([...p.steps.map((s) => s.repo), ...p.dropped.map((d) => d.repo)])]
+  const aged = new Map((p.approval?.aged ?? []).map((a) => [keyOf(a), a]))
+  const byAge = (repo: string, row: RowId): string[] => {
+    const a = aged.get(keyOf({ repo, id: row }))
+    if (a === undefined) return []
+    // The later date, which is the one it was picked by.
+    const last =
+      a.lastUsed !== undefined && Date.parse(a.lastUsed) > Date.parse(a.lastCommit)
+        ? `last used ${a.lastUsed}`
+        : `last commit ${a.lastCommit}`
+    return [`          ${style.muted(`picked by age: ${stripControls(last)}`)}`]
+  }
   const blocks: string[] = []
   for (const repo of repos) {
     const lines = [style.strong(stripControls(repo))]
@@ -592,10 +730,12 @@ export function renderPreview(
       const color = wordStyle(style, verb === 'unlock' || verb === 'verify' ? 'review' : verb)
       lines.push(`  ${color(pad(verb, 6))}  ${shownRow(s.row)}`)
       lines.push(`          ${style.muted(stripControls(s.command))}`)
+      if (s.action === 'delete-branch') lines.push(...byAge(repo, s.row))
     }
     for (const d of p.dropped.filter((d) => d.repo === repo)) {
       lines.push(`  ${style.review(pad('skip', 6))}  ${shownRow(d.row)}`)
       lines.push(`          ${d.reason}: ${stripControls(d.detail)}`)
+      lines.push(...byAge(repo, d.row))
     }
     blocks.push(lines.join('\n'))
   }

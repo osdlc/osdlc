@@ -1,7 +1,7 @@
 /**
  * Checks on the public surface as a whole: the export list is pinned, the
- * README names every export, its code blocks run, and the package has no
- * dependencies.
+ * README names every value export, its code blocks run, the examples import
+ * every export, and the package has no dependencies.
  */
 
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -84,6 +84,13 @@ test('the README names every value export', () => {
   // A code span that starts with the name, such as `stripCodeWith(text, rules)`, names it.
   const named = new Set([...README.matchAll(/`([A-Za-z_$][\w$]*)/g)].map((m) => m[1]!))
   expect(VALUES.filter((name) => !named.has(name))).toEqual([])
+})
+
+test('the examples import every export', () => {
+  const source = readFileSync(join(PACKAGE_DIR, 'examples', 'usage.test.ts'), 'utf-8')
+  const imports = /import \{([^}]*)\} from '@osdlc\/markdown-link'/.exec(source)![1]!
+  const imported = imports.split(',').map((name) => name.trim().replace(/^type /, ''))
+  expect(imported.filter((name) => name !== '').sort()).toEqual([...VALUES, ...TYPES].sort())
 })
 
 test('every README ts block runs against the package', async () => {

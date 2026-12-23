@@ -18,23 +18,24 @@ merged there.
 
 ## Running the tests
 
-The repository is a pnpm workspace. Install from the repository root, then
-work in the package directory. The tests run on Vitest under Node 22 or
-later, against the TypeScript source. The smoke check below runs the built
-package, so build before it.
+The repository is a pnpm workspace. Install from the repository root and build
+the package with the workspace packages it depends on, then work in the package
+directory. The tests run on Vitest under Node 22 or later, against the
+TypeScript source, but they import the built `@osdlc/command-seam`. The
+typecheck and the smoke check read this package's own `dist/` too.
 
 ```sh
 pnpm install
+pnpm --filter @osdlc/process-table... run build
 cd packages/ts/process-table
-pnpm run build
 pnpm test
 ```
 
 `pnpm run smoke` runs `tests/smoke.mjs`, a short check of the built package
 under Node. It is not published. `pnpm run coverage` reports test coverage.
 
-`tests/live.test.ts` reads this machine's own process table and starts one
-child process to read back. It needs `ps`, and `lsof` on macOS.
+`tests/live.test.ts` reads this machine's own process table and starts child
+processes to read back. It needs `ps`, and `lsof` on macOS.
 
 Other checks:
 

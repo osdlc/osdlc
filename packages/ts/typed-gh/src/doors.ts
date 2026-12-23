@@ -74,12 +74,24 @@ export function settle<T>(verb: GhVerb<T>, result: CommandResult, binary: string
 }
 
 /**
+ * Command-seam's `isCommandFailed`, but false when reading `error` throws, as
+ * on a revoked proxy. What a runner threw is then rethrown as it is.
+ */
+function isFailedRun(error: unknown): error is CommandFailed {
+  try {
+    return isCommandFailed(error)
+  } catch {
+    return false
+  }
+}
+
+/**
  * The error the methods that throw raise for a failed run: a `FailureError` carrying
  * the {@link GhFailure} that {@link classifyGhFailure} reads from it, with the
  * `CommandFailed` as its `cause`. Anything else is returned as it is.
  */
 export function ghFailureError(error: unknown): unknown {
-  return isCommandFailed(error) ? new FailureError(classifyGhFailure(error)) : error
+  return isFailedRun(error) ? new FailureError(classifyGhFailure(error)) : error
 }
 
 /**
@@ -211,20 +223,25 @@ export type Soft<C> = {
 /**
  * Whether `error` carries a failure to return, rather than a bug to rethrow.
  * Checked by shape, not `instanceof`, because two installed copies of
- * command-seam or result each have their own classes.
+ * command-seam or result each have their own classes. False when reading
+ * `error` throws, as on a revoked proxy, so the caller gets `error` itself.
  */
 function isGhFailure(error: unknown): error is { failure: Failure } {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    isFailure((error as { failure?: unknown }).failure)
-  )
+  try {
+    return (
+      typeof error === 'object' &&
+      error !== null &&
+      isFailure((error as { failure?: unknown }).failure)
+    )
+  } catch {
+    return false
+  }
 }
 
 /** The failure a caught `CommandFailed` or `FailureError` stands for. */
 export function failureOf(error: { failure: Failure }): GhFailure {
   const thrown: unknown = error
-  return isCommandFailed(thrown) ? classifyGhFailure(thrown) : (error.failure as GhFailure)
+  return isFailedRun(thrown) ? classifyGhFailure(thrown) : (error.failure as GhFailure)
 }
 
 /** The failure a thrown value carries, or `null` for a bug to rethrow. */

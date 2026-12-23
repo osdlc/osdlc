@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'vitest'
 
-import { CORE_LEGEND, ExplainedError } from '../src/explain.ts'
+import { CORE_LEGEND, ExplainedError, legendEntry } from '../src/explain.ts'
 import {
   BUILT_IN_PLUGINS,
   DEFAULT_SELECTION,
@@ -61,6 +61,14 @@ describe('the core explains', () => {
     expect(c.heldBecause?.todo?.map((t) => t.flag)).toEqual([
       '--pick t:a --allow discard-user-data',
     ])
+  })
+
+  test('a path with a $ fills a flag as it is', () => {
+    const legend = {
+      locked: { title: 'Locked', means: 'm', todo: [{ text: 't', flag: 'unlock <path> <id>' }] },
+    }
+    const x = legendEntry(legend, 'locked', 'w', { fill: { path: "/a$&b$$c$'", id: 'plain' } })
+    expect(x.todo?.[0]?.flag).toBe(`unlock '/a$&b$$c$'\\''' plain`)
   })
 
   test('each dropped row says why, and a protest not allowed names its flag', () => {

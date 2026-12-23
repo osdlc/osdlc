@@ -50,10 +50,10 @@ const PLANE_ORDER = ['frontmatter', 'structure', 'content', 'text', 'rule'] as c
 /**
  * The rank of a finding's plane, from its id prefix. Any prefix not in `PLANE_ORDER` (an id a
  * contract's `rule` or `docRule` chose, such as `task/...` or `summary/...`) ranks as `rule`, so
- * custom rule ids sort after `content` and `text`.
+ * custom rule ids sort after `content` and `text`. The prefix of an id with no `/` is the whole id.
  */
 function planeRank(id: string): number {
-  const area = id.slice(0, id.indexOf('/'))
+  const area = id.split('/', 1)[0]!
   const i = (PLANE_ORDER as readonly string[]).indexOf(area)
   return i === -1 ? PLANE_ORDER.indexOf('rule') : i
 }

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { unquoteCPath } from '../diff/parse.ts'
-import { compileGlobs } from '../glob.ts'
+import { compileGitPattern } from '../glob.ts'
 import { isLinguistAttribute, LINGUIST_ATTRIBUTES, linguistValue } from '../linguist.ts'
 import type { LinguistAttributes } from '../types.ts'
 import { gitDirOf } from './walk.ts'
@@ -63,27 +63,6 @@ function splitLine(line: string): [pattern: string, rest: string] {
   return space < 0 ? [line, ''] : [line.slice(0, space), line.slice(space)]
 }
 
-/**
- * Git's attribute matching, compiled once: a pattern with no `/` matches a
- * file's name at any depth; one with a `/` (a leading one dropped) matches
- * the path from the `.gitattributes` directory. Wildcards read as git's do:
- * `*` and `?` stop at `/` and match a leading dot, `**` spans directories,
- * and braces and extglobs are literal. Null for a pattern git never matches
- * to a file: a negated one, or one ending in `/`, which names a directory.
- */
-function compile(pattern: string): ((path: string) => boolean) | null {
-  if (pattern.startsWith('!') || pattern.endsWith('/')) return null
-  const anchored = pattern.includes('/')
-  const isMatch = compileGlobs([anchored ? pattern.replace(/^\//, '') : pattern], {
-    dot: true,
-    nobrace: true,
-    noextglob: true,
-    posix: true,
-  })
-  if (anchored) return isMatch
-  return (path) => isMatch(path.slice(path.lastIndexOf('/') + 1))
-}
-
 /** The lines of a `.gitattributes` that name a linguist attribute or one of `macros`. */
 function parseRules(text: string, macros: Macros): Rule[] {
   const rules: Rule[] = []
@@ -93,8 +72,9 @@ function parseRules(text: string, macros: Macros): Rule[] {
     const [pattern, rest] = splitLine(line)
     const tokens = tokensOf(rest).filter(([name]) => isLinguistAttribute(name) || macros.has(name))
     if (tokens.length === 0) continue
-    const matches = compile(pattern)
-    if (matches !== null) rules.push({ matches, tokens })
+    // Git matches neither to a file: a negated pattern, or one that names a directory.
+    if (pattern.startsWith('!') || pattern.endsWith('/')) continue
+    rules.push({ matches: compileGitPattern(pattern), tokens })
   }
   return rules
 }
@@ -124,7 +104,8 @@ function fillAll(known: Map<string, string>, macros: Macros, tokens: readonly To
  * a later line or a deeper file winning, `info/attributes` over them all.
  * `[attr]` macros from the top `.gitattributes` and `info/attributes` are
  * expanded; git ignores macros defined deeper. The system and user attributes
- * files are not read: they apply to every repository on the machine.
+ * files are not read: they apply to every repository on the machine. Letter
+ * case counts, whatever `core.ignoreCase` says.
  */
 export function linguistAttributesFrom(
   files: readonly string[],

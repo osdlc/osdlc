@@ -14,7 +14,8 @@ In the package:
 - The tests use Vitest on Node ([T-02](../tasks/T-02-vitest.md)). A probe that
   needs `bun` skips when no `bun` is on `PATH`.
 - The examples import the package by its name, as a user would. CI builds
-  before it tests, because under Node that name resolves to `dist/`.
+  before it tests, because `@osdlc/result` and `@osdlc/command-seam/quote`
+  resolve to `dist/`.
 - A test typechecks the code snippets in the README and in these decisions.
   It fails when one of its rules matches no snippet, so a stale rule cannot
   hide a broken snippet.

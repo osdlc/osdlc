@@ -4,8 +4,8 @@
  * workspace root, a Nuxt layer, a binary, and one deliberately malformed
  * manifest.
  *
- * The fixture tree is shared with the Rust peer, which arrives in a later
- * change and will walk the SAME directories and assert the same contract.
+ * The fixture tree is shared with the Rust peer, whose `tests/mini_repo.rs`
+ * walks the SAME directories and asserts the same contract.
  */
 
 import { beforeAll, describe, expect, test } from 'vitest'

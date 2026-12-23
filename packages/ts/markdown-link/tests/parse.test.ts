@@ -59,6 +59,10 @@ test('percentDecode decodes UTF-8 and keeps what does not decode', () => {
   // Not UTF-8: the whole string is kept as written.
   expect(percentDecode('%FF')).toBe('%FF')
   expect(percentDecode('a%20b%FF')).toBe('a%20b%FF')
+  // A lone surrogate has no UTF-8 bytes; a pair does.
+  expect(percentDecode('\ud83d%20a')).toBe('\ud83d%20a')
+  expect(percentDecode('\ud83d 100%')).toBe('\ud83d 100%')
+  expect(percentDecode('\ud83d\ude00%20a')).toBe('😀 a')
 })
 
 test('splitAlias splits at the first pipe and drops the escape before it', () => {
