@@ -11,9 +11,16 @@ crate in these ways:
   lists `node_modules`, and its content-note walk can apply Obsidian's excluded files.
 - **Link resolution.** `createLinkResolver` resolves a target by its own rules: the shortest path
   wins, an extensionless target means the `.md` note first, and a relative target is read from the
-  linking note's folder. The crate resolves links with the `LinkIndex` of `markdown-link`. Two
-  cases differ: a folder-qualified target with no file in that folder, and a relative target that
-  climbs out of the corpus. The conformance suite records both.
+  linking note's folder. The crate resolves links with the `LinkIndex` of `markdown-link`. The
+  conformance suite records these differences:
+  - A folder-qualified target with no file in that folder is unresolved here. The crate falls back
+    to a same-name note in another folder.
+  - A relative target with no file at its path, or that climbs out of the corpus, is unresolved
+    here. The crate falls back to a file that the name matches.
+  - When several files have the name, the shortest path wins here. The crate first prefers a file
+    in the linking note's folder.
+  - A `.md` note wins over a file with no extension here, also when the file has the shorter path.
+    The crate takes the shorter path.
 - **Symbolic links.** The scanner follows a link to a file or a folder, including one that points
   outside the root. It skips a link that loops or is broken. The crate can refuse links.
 

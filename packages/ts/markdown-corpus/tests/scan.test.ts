@@ -5,7 +5,13 @@ import nodePath from 'node:path'
 import { test } from 'vitest'
 
 import { createVaultIndex } from '../src/from-data.ts'
-import { createLinkResolver, extractInlineTags, extractLinks, scanVault } from '../src/scan.ts'
+import {
+  createLinkResolver,
+  extractInlineTags,
+  extractLinks,
+  parseFrontmatter,
+  scanVault,
+} from '../src/scan.ts'
 
 // An ASCII-only tag alphabet does not reject an accented tag; it cuts it short,
 // indexing `sant` for a note that reads `#santé` (the `ascii` dialect below).
@@ -504,4 +510,96 @@ test('scanVault rejects when a note cannot be read', async (t) => {
     await fs.chmod(file, 0o600)
     await fs.rm(root, { recursive: true, force: true })
   }
+})
+
+test('scanVault: a note whose extension is `.MD` is read as markdown', async ({
+  onTestFinished,
+}) => {
+  const root = await makeVault({
+    'A.MD': '---\nstatus: open\n---\nsee [[B]] #idea\n',
+    'B.md': 'body\n',
+  })
+  onTestFinished(() => fs.rm(root, { recursive: true, force: true }))
+
+  for (const includeNonMarkdown of [true, false]) {
+    const index = await scanVault(root, { includeNonMarkdown })
+    const note = index.byPath.get('A.MD')
+    assert.deepEqual(note?.properties, { status: 'open' })
+    assert.deepEqual(note?.tags, ['idea'])
+    assert.equal(note?.links[0]?.path, 'B.md')
+    assert.equal(note?.file.ext, 'MD')
+    assert.deepEqual(index.byPath.get('B.md')!.backlinks, ['A.MD'])
+  }
+})
+
+test('scanVault: a symlink to the folder above the root does not walk the root twice', async ({
+  onTestFinished,
+}) => {
+  const parent = await makeVault({ 'vault/A.md': 'body\n', 'beside.md': 'body\n' })
+  onTestFinished(() => fs.rm(parent, { recursive: true, force: true }))
+  await fs.symlink(parent, nodePath.join(parent, 'vault', 'up'))
+
+  const index = await scanVault(nodePath.join(parent, 'vault'))
+  assert.deepEqual(index.notes.map((n) => n.file.path).sort(), ['A.md', 'up/beside.md'])
+})
+
+test('scanVault: a file that is not markdown has no links of its own but can have backlinks', async ({
+  onTestFinished,
+}) => {
+  const root = await makeVault({ 'A.md': '![[pic.png]]\n', 'pic.png': '[[A]] #x' })
+  onTestFinished(() => fs.rm(root, { recursive: true, force: true }))
+
+  const pic = (await scanVault(root)).byPath.get('pic.png')!
+  assert.deepEqual([pic.properties, pic.tags, pic.links, pic.embeds], [{}, [], [], []])
+  assert.deepEqual(pic.backlinks, ['A.md'])
+})
+
+test('parseFrontmatter: YAML that gives a warning is read without one reaching the process', async ({
+  onTestFinished,
+}) => {
+  const warnings: string[] = []
+  const onWarning = (warning: Error): void => void warnings.push(warning.message)
+  process.on('warning', onWarning)
+  onTestFinished(() => void process.off('warning', onWarning))
+
+  assert.deepEqual(parseFrontmatter('---\nicon: !custom star\n---\n'), { icon: 'star' })
+  assert.deepEqual(parseFrontmatter('---\n? [a, b]\n: 1\n---\n'), { '[ a, b ]': 1 })
+  // Node emits a process warning on a later tick.
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(warnings, [])
+})
+
+test('resolveVaultLinks: the shortest path wins for a folder-qualified target too', () => {
+  const index = createVaultIndex(
+    [
+      { path: 'hub.md', links: ['b/note'], embeds: ['b/pic.png'] },
+      { path: 'archive/2019/b/note.md' },
+      { path: 'archive/2019/b/pic.png' },
+      { path: 'z/b/note.md' },
+      { path: 'z/b/pic.png' },
+    ],
+    { resolveLinks: true },
+  )
+  const hub = index.byPath.get('hub.md')!
+  assert.equal(hub.links[0]!.path, 'z/b/note.md')
+  assert.equal(hub.embeds[0]!.path, 'z/b/pic.png')
+})
+
+test('resolveVaultLinks: a bare file at the vault root does not shadow a note of that name', () => {
+  const index = createVaultIndex(
+    [
+      { path: 'hub.md', links: ['TODO', './TODO', 'LICENSE'] },
+      { path: 'LICENSE' },
+      { path: 'TODO' },
+      { path: 'docs/TODO.md' },
+      { path: 'license' },
+    ],
+    { resolveLinks: true },
+  )
+  const links = index.byPath.get('hub.md')!.links
+  assert.equal(links[0]!.path, 'docs/TODO.md')
+  // './TODO' names one path, and the bare file is what sits there.
+  assert.equal(links[1]!.path, 'TODO')
+  assert.equal(links[2]!.path, 'LICENSE')
+  assert.equal(createLinkResolver(index)('license')?.file.path, 'license')
 })

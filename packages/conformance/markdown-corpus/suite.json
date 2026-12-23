@@ -267,6 +267,74 @@
           "expect": {
             "path": "_templates/t.md"
           }
+        },
+        {
+          "name": "folder_qualified_shortest_path",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "archive/2019/b/Plan.md": "x\n",
+              "z/b/Plan.md": "x\n"
+            },
+            "from": "Home.md",
+            "target": "b/Plan"
+          },
+          "expect": {
+            "path": "z/b/Plan.md"
+          }
+        },
+        {
+          "name": "shortest_path_over_linking_folder",
+          "input": {
+            "files": {
+              "b/Plan.md": "x\n",
+              "notes/Home.md": "x\n",
+              "notes/Plan.md": "x\n"
+            },
+            "from": "notes/Home.md",
+            "target": "Plan"
+          },
+          "expect": {
+            "path": "b/Plan.md"
+          },
+          "skip": {
+            "rust": "the crate prefers a file in the linking note's folder before the shortest path (markdown-link's LinkIndex rules)"
+          }
+        },
+        {
+          "name": "note_before_file_with_no_extension",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "TODO": "x\n",
+              "docs/TODO.md": "x\n"
+            },
+            "from": "Home.md",
+            "target": "TODO"
+          },
+          "expect": {
+            "path": "docs/TODO.md"
+          },
+          "skip": {
+            "rust": "the crate takes the shorter path, a note or not (markdown-link's LinkIndex rules)"
+          }
+        },
+        {
+          "name": "relative_no_file_at_path",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "deep/sib.md": "x\n"
+            },
+            "from": "Home.md",
+            "target": "./sib"
+          },
+          "expect": {
+            "path": null
+          },
+          "skip": {
+            "rust": "the crate resolves a relative target with no file at its path to a file the name matches"
+          }
         }
       ]
     },
@@ -355,6 +423,21 @@
           "expect": {
             "backlinks": [
               "_t/T.md"
+            ]
+          }
+        },
+        {
+          "name": "link_from_uppercase_md_extension",
+          "input": {
+            "files": {
+              "A.MD": "See [[B]]\n",
+              "B.md": "x\n"
+            },
+            "note": "B.md"
+          },
+          "expect": {
+            "backlinks": [
+              "A.MD"
             ]
           }
         }

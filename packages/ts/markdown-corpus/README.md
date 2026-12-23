@@ -42,8 +42,9 @@ ESM only. Node 22 or later. The package is tested on Linux and macOS. Windows is
 
 ## Use
 
-Scan a folder. A scan returns every file in the folder. A note that is not markdown has empty
-properties, tags, links and backlinks.
+Scan a folder. A scan returns every file in the folder, except dot entries and `node_modules`. A
+file with the extension `md`, in any case, is markdown. Any other file has empty properties, tags,
+links and embeds. It can have backlinks, such as an image that a note embeds.
 
 ```ts
 import { scanVault } from '@osdlc/markdown-corpus'
@@ -140,8 +141,9 @@ A test checks that this list and the tags agree. The first exports to become sta
     keeps folders that start with an underscore. It ignores Obsidian's excluded-files setting. The
     crate sets its walk rules in `LoadOptions` and its default link walk lists `node_modules`.
   - **Link resolution.** This package resolves with its own rules, in `createLinkResolver`. The crate
-    uses the `LinkIndex` of `markdown-link`. A folder-qualified target with no file in that folder,
-    and a relative target that climbs out of the corpus, resolve differently.
+    uses the `LinkIndex` of `markdown-link`. The known differences are in
+    [decisions/link-rules.md](./decisions/link-rules.md): which of several same-name files wins, and
+    a folder-qualified or relative target with no file at that place.
   - **Symbolic links.** This package follows them, also out of the root. The crate can refuse them.
 - **`markdown-vault-fs` (Rust crate).** It walks files and applies Obsidian's hide rules. It parses
   nothing. This package walks and parses.
