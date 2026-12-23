@@ -62,7 +62,23 @@ function write(moved: Record<string, PanelLocation>): void {
 }
 
 /** Panels the user moved off their default, by id. Module-level: one per window. */
-const moved = ref<Record<string, PanelLocation>>(read())
+const moved = ref<Record<string, PanelLocation>>({})
+/** The key `moved` was read from; null before the first read. */
+let readFrom: string | null = null
+
+/**
+ * The moved panels, read on first use and again when the storage prefix changed.
+ * Not at import: a host module can import this file before the `storage-prefix`
+ * plugin runs, and would read the moves under the default prefix.
+ */
+function movedPanels(): Record<string, PanelLocation> {
+  const key = panelLocationStoreKey()
+  if (readFrom !== key) {
+    readFrom = key
+    moved.value = read()
+  }
+  return moved.value
+}
 
 /**
  * Where a panel sits now: the user's move if any, else its contribution's default.
@@ -72,7 +88,7 @@ const moved = ref<Record<string, PanelLocation>>(read())
 export function effectiveLocation(
   panel: Pick<PanelContribution, 'id' | 'location'>,
 ): PanelLocation {
-  return moved.value[panel.id] ?? panel.location
+  return movedPanels()[panel.id] ?? panel.location
 }
 
 /**
@@ -95,7 +111,7 @@ export function panelLocationOf(panelId: string): PanelLocation | undefined {
 export function movePanel(panelId: string, location: PanelLocation): boolean {
   const panel = permittedPanels().find((p) => p.id === panelId)
   if (!panel) return false
-  const next = { ...moved.value }
+  const next = { ...movedPanels() }
   if (location === panel.location) delete next[panelId]
   else next[panelId] = location
   moved.value = next
@@ -109,6 +125,7 @@ export function movePanel(panelId: string, location: PanelLocation): boolean {
  * @experimental
  */
 export function reloadPanelLocations(): void {
+  readFrom = panelLocationStoreKey()
   moved.value = read()
 }
 
@@ -118,6 +135,7 @@ export function reloadPanelLocations(): void {
  * @experimental
  */
 export function resetPanelLocations(): void {
+  readFrom = panelLocationStoreKey()
   moved.value = {}
   try {
     if (typeof window !== 'undefined') window.localStorage.removeItem(panelLocationStoreKey())
