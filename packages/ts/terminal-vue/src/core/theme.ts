@@ -136,12 +136,13 @@ export function readTerminalTheme(root: HTMLElement = document.documentElement):
   const foreground = resolveToken(root, CHROME_TOKENS.foreground)
   const cursor = resolveToken(root, CHROME_TOKENS.cursor)
   const ground = background ? toRgb(background) : undefined
-  // With no background token the ground is xterm's own, which is black.
+  // With no background token the ground is xterm's own, which is black. One whose
+  // luminance cannot be read (transparent) shows the page, so the page's scheme decides.
   const dark = !background
     ? true
     : ground
       ? luminance(ground) < 0.4
-      : root.classList.contains('dark') ||
+      : root.closest('.dark') !== null ||
         (typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches)
   const theme: ITheme = { ...(dark ? DARK_ANSI : LIGHT_ANSI) }
   if (background) theme.background = background

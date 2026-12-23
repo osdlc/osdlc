@@ -74,9 +74,18 @@ describe('a ground whose computed colour is not rgb()', () => {
     )
   }
 
-  it('does not read a transparent ground as black', () => {
+  it('goes by the page for a transparent ground, not by black', () => {
     stub({ '--terminal-background': 'rgba(0, 0, 0, 0)' })
-    expect(readTerminalTheme().red).toBe('#e45649') // the light palette: no dark class or scheme
+    // The element the view reads is its own, inside the page that carries the class.
+    const el = document.body.appendChild(document.createElement('div'))
+    expect(readTerminalTheme(el).red).toBe('#e45649') // the light palette's
+    document.documentElement.classList.add('dark')
+    try {
+      expect(readTerminalTheme(el).red).toBe('#f44747')
+    } finally {
+      document.documentElement.classList.remove('dark')
+      el.remove()
+    }
   })
 
   it('still picks the palette by its luminance, and tints the selection', async () => {

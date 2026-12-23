@@ -5,7 +5,7 @@
 Fixed:
 
 - `open` with a `command` runs the command. It was sent with the `defaultProfile` setting's profile, or the one the caller named, and the host then started that profile's shell and ignored the command.
-- Switching `<TerminalView>` to another session no longer leaves output of the old one, still queued in xterm, on the new session's screen, no longer types xterm's answer to a query in that output into the new session, no longer keeps the colours and cursor blink that output set, and no longer reports the old session's exit.
+- Switching `<TerminalView>` to another session no longer leaves output of the old one, still queued in xterm, on the new session's screen, no longer types xterm's answer to a query in that output into the new session, no longer keeps the colours, cursor blink and newline mode that output set, and no longer reports the old session's exit.
 - `<TerminalView>` tells the host it has focus when it was focused before the attach finished or kept focus through a session switch, so it owns the PTY size there. A focus the host refuses is no longer an unhandled rejection.
 - A client's size goes to the host after its focus, also when the focus call is slow. A size that came first was answered with the other window's, and the view then drew at that size while the PTY had its own.
 - The terminal follows a system light/dark switch, which `tokens.css` does with a media query, and picks the dark or light ANSI palette, and the selection colour, for grounds and cursors given as `oklch()`, `color-mix()` and the like. With no `--terminal-background` it uses the dark palette, on xterm's black ground.

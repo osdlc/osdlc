@@ -279,9 +279,10 @@ describe('TerminalView', () => {
     await until('the new session attached', () => expect(host.attachments).toHaveLength(2))
     // `term.reset()` would run before xterm parses 'old output', and leave it on screen.
     expect(v.written).toEqual(['old output', '\x1bc'])
-    // ESC c keeps colours (OSC 4, 10, 11) and the cursor blink the old output set.
+    // ESC c keeps colours (OSC 4, 10, 11), the cursor blink and the newline mode the old output set.
     expect(v.themes).toBe(1)
     expect(v.options).toEqual([['cursorBlink', true]])
+    expect(v.term.options.convertEol).toBe(false)
   })
 
   it('types no answer to a query in the old output into the new session', async () => {

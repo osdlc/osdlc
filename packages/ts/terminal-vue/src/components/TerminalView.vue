@@ -246,9 +246,11 @@ watch(
     // request) through `onData`, and there must be no new session to type it into.
     await new Promise<void>((resolve) => v.write(new TextEncoder().encode('\x1bc'), resolve))
     if (mine !== generation) return
-    // ESC c keeps the colours and the cursor blink that the old session's output set.
+    // ESC c keeps what xterm holds as options: the colours, the cursor blink and the
+    // newline mode (CSI 20 h) that the old session's output set.
     retheme()
     v.setOption('cursorBlink', props.cursorBlink)
+    v.term.options.convertEol = false
     await attach(id)
   },
 )

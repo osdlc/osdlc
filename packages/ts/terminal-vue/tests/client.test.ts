@@ -415,6 +415,62 @@ describe('resize', () => {
     expect(t.resizes).toEqual([[120, 40]])
   })
 
+  it('claims the size again when the owner’s arrives while a focus is answered', async () => {
+    let settle!: () => void
+    const c = new TerminalClient({
+      transport: {
+        ...t.transport,
+        attach: async (id, h) => ({
+          ...(await t.transport.attach(id, h)),
+          focus: () => new Promise<void>((resolve) => (settle = resolve)),
+        }),
+      },
+      sessionId: 's1',
+      sink: { ...s.sink, claimSize: () => c.resize(120, 40) },
+    })
+    await c.attach()
+    c.resize(120, 40)
+    vi.advanceTimersByTime(50) // sent as a non-owner's
+    const focused = c.focus()
+    t.push({ seq: 1n, body: { type: 'Resized', cols: 80, rows: 24 } }) // the host's answer to it
+    settle()
+    await focused
+    vi.advanceTimersByTime(50)
+    expect(t.resizes).toEqual([
+      [120, 40],
+      [120, 40],
+    ])
+  })
+
+  it('sends one size, the last, once every overlapping focus call is answered', async () => {
+    const settle: (() => void)[] = []
+    const c = new TerminalClient({
+      transport: {
+        ...t.transport,
+        attach: async (id, h) => ({
+          ...(await t.transport.attach(id, h)),
+          focus: () => new Promise<void>((resolve) => settle.push(resolve)),
+        }),
+      },
+      sessionId: 's1',
+      sink: s.sink,
+    })
+    await c.attach()
+    const first = c.focus()
+    const second = c.focus()
+    c.resize(100, 30)
+    vi.advanceTimersByTime(50)
+    settle[0]!()
+    await first
+    expect(t.resizes).toEqual([])
+    c.resize(120, 40) // still debounced when the last focus is answered
+    settle[1]!()
+    await second
+    expect(t.resizes).toEqual([])
+    vi.advanceTimersByTime(50)
+    expect(t.resizes).toEqual([[120, 40]])
+  })
+
   it('detaches the transport once however often detach is called', async () => {
     const c = client()
     await c.attach()
