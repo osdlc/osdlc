@@ -120,6 +120,10 @@ describe('tools', () => {
     expect((await call(least, 'traverse', { record, direction: 'in' })).data['nodes']).toHaveLength(
       1,
     )
+    // What the tools say of themselves is what they do.
+    const said = JSON.stringify((await least.listTools()).tools)
+    expect(said).toContain('By default 1 records')
+    expect(said).not.toMatch(/Default 50|By default 20/)
     await least.close()
   })
 

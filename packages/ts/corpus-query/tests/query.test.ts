@@ -1,8 +1,9 @@
 /** findRecords and countFacets: each operator, search, sort, paging, projection and each error. */
+import { loadCorpus } from '@osdlc/corpus-schema'
 import { describe, expect, test } from 'vitest'
 
 import { countFacets, findRecords, type Query, QueryError } from '../src/index.ts'
-import { corpus, corpusOfFiles, HARNESS, LIBRARY, STANDARD, XREF } from './support.ts'
+import { corpus, HARNESS, LIBRARY, STANDARD, withCorpus, XREF } from './support.ts'
 
 const library = corpus(LIBRARY)
 const ids = (query: Query): string[] => findRecords(library, query).records.map((r) => r.id)
@@ -408,6 +409,23 @@ describe('errors say what exists', () => {
     expect(count('in', ['reading', null])).toBe(4)
   })
 
+  test('a filter value that is an object is shown as JSON', () => {
+    const value = { toString: 1 }
+    expect(findRecords(library, { where: [{ field: 'title', op: 'contains', value }] }).total).toBe(
+      0,
+    )
+    for (const [field, op] of [
+      ['status', 'eq'],
+      ['pages', 'gt'],
+    ] as const)
+      expect(
+        fails(() => findRecords(library, { type: 'books', where: [{ field, op, value }] })),
+      ).toEqual(['bad-value', expect.stringMatching(/^'\{"toString":1\}' is not a /)])
+    expect(
+      fails(() => findRecords(library, { where: [{ field: 'title', op: value }] } as never))[0],
+    ).toBe('bad-query')
+  })
+
   test('a query of the wrong shape', () => {
     expect(fails(() => findRecords(library, { limit: -1 }))).toEqual([
       'bad-query',
@@ -531,22 +549,25 @@ describe('other corpora', () => {
   })
 })
 
-describe('fields a schema leaves open', () => {
-  const made = corpusOfFiles({
-    '_schema/cars/cars.schema.json': JSON.stringify({
-      type: 'object',
-      properties: { state: { enum: ['new', 'used'] }, doors: { type: 'integer' } },
-    }),
-    '_schema/people/people.schema.json': JSON.stringify({ type: 'object' }),
-    'cars/A.md': '---\nstate: new\ndoors: 3\nconstructor: Ferrari\nrev: 10\n---\n',
-    'cars/B.md': '---\nstate: used\nrev: 1a\n---\n',
-    'cars/C.md': '---\nrev: 9\n---\n',
-    'cars/D.md': '---\nrev: 2\n---\n',
-    'cars/E.md': '---\nrev: b c\n---\n',
-    'cars/F.md': '---\nrev: b\n---\n',
-    'people/Ann.md': '---\nstate: retired\ndoors: many\n---\n',
-    'people/Bo.md': '---\nage: 3\n---\n',
-  })
+describe('fields a schema leaves open', async () => {
+  const made = await withCorpus(
+    {
+      '_schema/cars/cars.schema.json': JSON.stringify({
+        type: 'object',
+        properties: { state: { enum: ['new', 'used'] }, doors: { type: 'integer' } },
+      }),
+      '_schema/people/people.schema.json': JSON.stringify({ type: 'object' }),
+      'cars/A.md': '---\nstate: new\ndoors: 3\nconstructor: Ferrari\nrev: 10\n---\n',
+      'cars/B.md': '---\nstate: used\nrev: 1a\n---\n',
+      'cars/C.md': '---\nrev: 9\n---\n',
+      'cars/D.md': '---\nrev: 2\n---\n',
+      'cars/E.md': '---\nrev: b c\n---\n',
+      'cars/F.md': '---\nrev: b\n---\n',
+      'people/Ann.md': '---\nstate: retired\ndoors: many\n---\n',
+      'people/Bo.md': '---\nage: 3\n---\n',
+    },
+    loadCorpus,
+  )
   const refs = (query: Query): string[] => findRecords(made, query).records.map((r) => r.ref)
 
   test('a value one type rules out is found in a type that does not declare the field', () => {

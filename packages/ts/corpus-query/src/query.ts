@@ -2,7 +2,7 @@
 import type { CorpusModel, CorpusRecord, CorpusType, LoadedCorpus } from '@osdlc/corpus-schema'
 
 import { isNumeric, valuesOf } from './describe.ts'
-import { type Filter, filtersOf } from './filter.ts'
+import { type Filter, filtersOf, textOf } from './filter.ts'
 import {
   corporaOf,
   fold,
@@ -331,7 +331,7 @@ function holds(filter: Filter, sel: Selector, m: Match): boolean {
     }
     case 'contains':
     case 'ncontains': {
-      const want = String(filter.value).toLowerCase()
+      const want = textOf(filter.value).toLowerCase()
       const found = leaves(value, []).some((v) => String(v).toLowerCase().includes(want))
       return found === (filter.op === 'contains')
     }
@@ -382,7 +382,7 @@ function checkValue(
     if (word !== undefined)
       throw new QueryError(
         'bad-value',
-        `'${String(word)}' is not a number; field '${sel.top}' of type '${first.type}' holds numbers`,
+        `'${textOf(word)}' is not a number; field '${sel.top}' of type '${first.type}' holds numbers`,
       )
   }
   if (filter.op !== 'eq' && filter.op !== 'in') return
@@ -394,7 +394,7 @@ function checkValue(
   if (stray !== undefined)
     throw new QueryError(
       'bad-value',
-      `'${String(stray)}' is not a value of field '${sel.top}' in type '${first.type}'; values: ${[...new Set(values.map(String))].join(', ')}`,
+      `'${textOf(stray)}' is not a value of field '${sel.top}' in type '${first.type}'; values: ${[...new Set(values.map(textOf))].join(', ')}`,
     )
 }
 
@@ -478,7 +478,7 @@ function checkKeys(what: string, query: unknown, keys: readonly string[]): void 
  *
  * Without `sort`, a search is ordered by score, best first, and anything else by corpus key,
  * type, id and path. Those four also break every tie, so the order is the same on every run.
- * A filter on a reference field compares the record it points at: `harness=Claude Code`,
+ * On a reference field, `=` and `!=` compare the record it points at: `harness=Claude Code`,
  * `harness=harnesses/Claude Code`. A filter on a list field holds when one item does.
  *
  * @throws QueryError `unknown-type`, `unknown-corpus` and `unknown-field` with the names that

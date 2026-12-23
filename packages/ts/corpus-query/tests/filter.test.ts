@@ -121,4 +121,13 @@ describe('formatFilter', () => {
     )
     expect(fails(() => formatFilter({ field: 'status', op: 'nin', value: [] }))).toMatch(/'nin'/)
   })
+
+  test('a field with a space reads back as a term, and one with an operator has none', () => {
+    const filter: Filter = { field: 'due date', op: 'eq', value: 'x' }
+    expect(parseTerm(formatFilter(filter))).toEqual(filter)
+    // `a>b=x` would read back as `a` over `b=x`.
+    expect(fails(() => formatFilter({ field: 'a>b', op: 'eq', value: 'x' }))).toBe(
+      "'a>b': a field with one of = ! ~ < > in its name has no term",
+    )
+  })
 })

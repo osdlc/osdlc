@@ -9,7 +9,7 @@ import { dirname, resolve } from 'node:path'
 import { findCorpora, type LoadedCorpus, loadCorpus } from '@osdlc/corpus-schema'
 
 import { type CorpusQuery, corpusQuery } from './index.ts'
-import { MAX_BODY } from './model.ts'
+import { ALLOW, MAX_BODY } from './model.ts'
 import { createRestHandler, type RestHandler, type RestOptions } from './rest.ts'
 
 const ROOT_FILE = /.\.corpus-schema\.(md|yaml|json)$/
@@ -127,18 +127,24 @@ function hostName(header: string | undefined): string {
   return (end <= 0 ? host : host.slice(0, end)).toLowerCase()
 }
 
-async function requestOf(req: IncomingMessage): Promise<Request | number> {
-  const url = `http://${req.headers.host ?? 'localhost'}${req.url ?? '/'}`
+async function requestOf(req: IncomingMessage): Promise<Request | Response> {
+  const target = req.url ?? '/'
+  const absolute = /^https?:\/\//i.test(target)
+  const url = absolute ? target : `http://${req.headers.host ?? 'localhost'}${target}`
+  if (!URL.canParse(url)) return refuse(400, 'bad-query', 'the URL does not parse')
   const headers = new Headers()
   for (const [name, value] of Object.entries(req.headers))
     if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(', ') : value)
   const method = req.method ?? 'GET'
+  // A `Request` cannot carry this method, so the handler never sees it.
+  if (method === 'TRACE')
+    return refuse(405, 'method-not-allowed', 'the API is read-only', { allow: ALLOW })
   if (method === 'GET' || method === 'HEAD') return new Request(url, { method, headers })
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of req as AsyncIterable<Buffer>) {
     size += chunk.length
-    if (size > MAX_BODY) return 413
+    if (size > MAX_BODY) return refuse(413, 'too-large', 'the body is over 1 MiB')
     chunks.push(chunk)
   }
   return new Request(url, { method, headers, body: Buffer.concat(chunks) })
@@ -149,8 +155,12 @@ async function send(res: ServerResponse, response: Response): Promise<void> {
   res.end(Buffer.from(await response.arrayBuffer()))
 }
 
-const refuse = (status: number, code: string, message: string): Response =>
-  Response.json({ error: { code, message } }, { status })
+const refuse = (
+  status: number,
+  code: string,
+  message: string,
+  headers: Record<string, string> = {},
+): Response => Response.json({ error: { code, message } }, { status, headers })
 
 /**
  * Serve a corpus over HTTP on `node:http`: the routes of `createRestHandler`. `corpus` is a
@@ -194,8 +204,7 @@ export async function serveRest(
       if (LOOPBACK.has(host) && !LOOPBACK.has(hostName(req.headers.host)))
         return send(res, refuse(403, 'forbidden', 'the Host header names another host'))
       const request = await requestOf(req)
-      if (typeof request === 'number')
-        return send(res, refuse(request, 'too-large', 'the body is over 1 MiB'))
+      if (request instanceof Response) return send(res, request)
       return send(res, (await options.before?.(request)) ?? (await handler(request)))
     })().catch(() => {
       if (!res.headersSent) res.writeHead(500)

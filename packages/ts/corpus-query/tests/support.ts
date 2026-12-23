@@ -25,8 +25,11 @@ export function corpus(root: string): LoadedCorpus {
   return model
 }
 
-/** A corpus of the given files, by path, written to a temporary folder and loaded. */
-export function corpusOfFiles(files: Record<string, string>): LoadedCorpus {
+/** A temporary corpus of the given files, by path, and what `use` makes of its folder. */
+export async function withCorpus<T>(
+  files: Record<string, string>,
+  use: (root: string) => T | Promise<T>,
+): Promise<T> {
   const root = mkdtempSync(join(tmpdir(), 'corpus-query-'))
   try {
     const all = { 'made.corpus-schema.md': '---\ncorpus-schema: 0\n---\n', ...files }
@@ -34,7 +37,7 @@ export function corpusOfFiles(files: Record<string, string>): LoadedCorpus {
       mkdirSync(dirname(join(root, path)), { recursive: true })
       writeFileSync(join(root, path), text)
     }
-    return loadCorpus(root)
+    return await use(root)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

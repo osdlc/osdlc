@@ -226,7 +226,7 @@ item   = bare | '"' text '"'             in quotes, \" is a quote and \\ a backs
 - `parseTerm(term)` reads one term. Its value runs to the end, so a term that is one command-line
   argument or one URL parameter needs no quotes: `'harness=Claude Code'`.
 - `formatFilter(filter)` writes a `Filter` back as a term. An `in` or `nin` with an empty list has
-  no term, so it throws.
+  no term, nor has a field with an operator's character in its name, so it throws.
 - A comma splits a list only after `=` and `!=`. Quote an item to keep its comma:
   `title="a, b",c`.
 - A value in the string form is text. It stands for a number, `true`, `false` or `null` when the
@@ -440,15 +440,15 @@ Every answer is JSON. An error is `{ "error": { "code", "message" } }`:
 
 | Status | When |
 | --- | --- |
-| 400 | The query cannot run: every `QueryError` code but the two below, and a body that is not JSON |
+| 400 | The query cannot run: every `QueryError` code but `not-found`, and a body or a URL that does not parse |
 | 404 | `not-found`: no such record, or no such route |
 | 405 | `method-not-allowed`: the API is read-only. It takes `GET`, `HEAD`, `OPTIONS`, and `POST` to `/query` and `/facets` |
-| 409 | `ambiguous`: a record name that fits more than one record |
 | 413 | `too-large`: a body over 1 MiB |
 | 415 | `unsupported-media-type`: a body that is not `application/json` |
 
 `RestOptions`: `basePath` (the path the API is mounted under), `cors` (`true` for any origin, or
-one origin; default off) and `maxLimit` (the most records one answer holds, default 1000). `ServeOptions` adds
+one origin; default off) and `maxLimit` (the most records `/records`, `/query` and
+`/traverse` return, default 1000). `ServeOptions` adds
 `host` (default `127.0.0.1`), `port` (default 0, any free port; the command's default is 4010),
 `watch` (load the corpus again when a file in its folder changes), `before` (routes of your own,
 tried first) and `log`. `serveRest` returns a `RestServer`: `url`, `host`, `port`, `server`,
@@ -509,7 +509,8 @@ as the record's JSON. The list is paged 100 at a time.
 
 In code, `createMcpServer(model, options?)` returns the SDK's `Server`, not yet connected.
 `serveMcpStdio(model, options?)` serves stdio until the client goes away. `mcpTools()` lists the
-tools. `McpOptions`: `name`, `defaultLimit` (20), `maxLimit` (200) and `bodyLimit` (8000).
+tools. `McpOptions`: `name`, `defaultLimit` (20), `maxLimit` (200) and `bodyLimit` (8000). The tools'
+descriptions say the numbers in force.
 
 For MCP over streamable HTTP, `corpus-query serve --mcp` adds the endpoint `/mcp` beside the REST
 routes. `createMcpHandler(model, options?)` is that endpoint as a `(Request) => Response`

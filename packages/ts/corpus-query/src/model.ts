@@ -41,6 +41,9 @@ export class QueryError extends Error {
   }
 }
 
+/** The methods the REST API takes. */
+export const ALLOW = 'GET, HEAD, POST, OPTIONS'
+
 /** The most bytes a POST body may hold. */
 export const MAX_BODY = 1024 * 1024
 

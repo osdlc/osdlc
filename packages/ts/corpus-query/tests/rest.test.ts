@@ -1,5 +1,6 @@
 /** The REST API: the handler called directly, and served on a free port. */
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { request, type RequestOptions } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -31,6 +32,9 @@ describe('queryFromParams', () => {
       queryFromParams(new URLSearchParams('sort=-rating,title&sort=pages&fields=a&fields=b,c')),
     ).toEqual({ sort: ['-rating', 'title', 'pages'], fields: ['a', 'b', 'c'] })
     expect(queryFromParams(new URLSearchParams(''))).toEqual({})
+    expect(() => queryFromParams(new URLSearchParams('q=a%3D1&where=b%3D2'))).toThrow(
+      'give q or where, not both',
+    )
     expect(
       queryFromParams(new URLSearchParams('q=status%3Dread+tags%3Dutopia&body=false')),
     ).toEqual({
@@ -374,7 +378,6 @@ describe('serveRest', () => {
     const r = await fetch(`${server.url}/`, { headers: { host: 'evil.example' } })
     // fetch may not let a caller set Host; a raw request always can.
     if (r.status !== 200) expect(r.status).toBe(403)
-    const { request } = await import('node:http')
     const status = await new Promise<number>((done, fail) => {
       const req = request(
         { host: '127.0.0.1', port: server.port, path: '/', headers: { host: 'evil.example' } },
@@ -387,6 +390,32 @@ describe('serveRest', () => {
       req.end()
     })
     expect(status).toBe(403)
+  })
+
+  test('a request the handler never sees is answered in JSON too', async () => {
+    const answer = (options: RequestOptions) =>
+      new Promise<Record<string, unknown>>((done, fail) => {
+        const req = request({ host: server.host, port: server.port, ...options }, (res) => {
+          let text = ''
+          res.on('data', (chunk: Buffer) => (text += chunk.toString()))
+          res.on('end', () => {
+            const { error } = JSON.parse(text) as { error?: { code: string } }
+            done({ status: res.statusCode, allow: res.headers.allow, code: error?.code })
+          })
+        })
+        req.on('error', fail)
+        req.end()
+      })
+    expect(await answer({ method: 'TRACE' })).toEqual({
+      status: 405,
+      allow: 'GET, HEAD, POST, OPTIONS',
+      code: 'method-not-allowed',
+    })
+    expect(await answer({ headers: { host: '127.0.0.1:99999' } })).toMatchObject({
+      status: 400,
+      code: 'bad-query',
+    })
+    expect(await answer({ path: `${server.url}/types` })).toMatchObject({ status: 200 })
   })
 
   test('a port that is taken leaves no watcher open', async () => {

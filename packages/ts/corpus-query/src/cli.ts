@@ -453,7 +453,7 @@ export function createApp(options: CliOptions = {}): App {
       const rows = o.records.map((r) => [
         r.ref,
         ...(r.title === r.id ? [] : [r.title]),
-        ...fields.map((f) => shown(r.data?.[f])),
+        ...fields.map((f) => shown(Object.hasOwn(r.data ?? {}, f) ? r.data?.[f] : undefined)),
         ...(search ? [r.snippet ?? ''] : []),
       ])
       const titled = o.records.some((r) => r.title !== r.id)

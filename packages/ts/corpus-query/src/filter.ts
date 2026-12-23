@@ -50,6 +50,9 @@ const SIGN = new Map<FilterOp, string>([
   ['nin', '!='],
 ])
 
+/** A character that ends a field's name in a term. */
+const OPERATOR = /[=!~<>]/
+
 const bad = (term: string, why: string): QueryError =>
   new QueryError('bad-filter', `'${term}': ${why}`)
 
@@ -100,7 +103,7 @@ function items(term: string, value: string, split: boolean): string[] {
  */
 export function parseTerm(term: string): Filter {
   if (term.trim() === '') throw new QueryError('bad-filter', 'empty filter term')
-  const at = term.search(/[=!~<>]/)
+  const at = term.search(OPERATOR)
   if (at === -1)
     throw bad(term, 'no operator; write <field><op><value> with one of = != ~ !~ > >= < <=')
   const found = OPS.find(([sign]) => term.startsWith(sign, at))
@@ -146,8 +149,11 @@ export function parseFilter(text: string): Filter[] {
   return terms.map(parseTerm)
 }
 
+/** A JSON value as text: a string as it is, anything else as JSON. */
+export const textOf = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v))
+
 const quote = (v: unknown, inList: boolean): string => {
-  const s = typeof v === 'string' ? v : JSON.stringify(v)
+  const s = textOf(v)
   // A bare `=` in front would read as part of the operator after `>` or `<`.
   return s === '' || /[\s"]/.test(s) || (inList && s.includes(',')) || s.startsWith('=')
     ? `"${s.replace(/[\\"]/g, '\\$&')}"`
@@ -157,12 +163,15 @@ const quote = (v: unknown, inList: boolean): string => {
 /**
  * A filter in the string form. `parseFilter` reads it back to an equal filter when its values
  * are strings, but for a list of one value, which reads back as that value: `in` as `eq`, `nin` as
- * `ne`.
+ * `ne`. `parseTerm` also reads back a field with a space in its name, where `parseFilter` splits it.
  *
- * @throws QueryError `bad-filter` for `in` or `nin` with an empty list, which no term can say.
+ * @throws QueryError `bad-filter` for what no term can say: `in` or `nin` with an empty list, and a
+ *   field with one of `= ! ~ < >` in its name.
  * @experimental
  */
 export function formatFilter(filter: Filter): string {
+  if (OPERATOR.test(filter.field))
+    throw bad(filter.field, 'a field with one of = ! ~ < > in its name has no term')
   if (filter.op === 'exists') return `${filter.field}${filter.value === false ? '=' : '!='}`
   const sign = SIGN.get(filter.op) as string
   if (filter.op === 'in' || filter.op === 'nin') {
@@ -199,7 +208,7 @@ export function filtersOf(where: unknown): Filter[] {
     if (!OP_NAMES.has(op))
       throw new QueryError(
         'bad-query',
-        `where[${i}]: no op '${String(op)}'; ops: ${[...OP_NAMES].join(', ')}`,
+        `where[${i}]: no op '${textOf(op)}'; ops: ${[...OP_NAMES].join(', ')}`,
       )
     if ((op === 'in' || op === 'nin') && !Array.isArray(f.value))
       throw new QueryError('bad-query', `where[${i}]: '${op}' takes a list of values`)

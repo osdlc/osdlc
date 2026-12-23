@@ -43,7 +43,10 @@ export interface McpOptions {
   name?: string
   /** How many records `find_records` returns when the call gives no `limit`. Default 20. */
   defaultLimit?: number
-  /** The most records, references or backlinks one call returns, whatever its `limit` or the default one. Default 200. */
+  /**
+   * The most records, references or backlinks `find_records`, `get_references`, `get_backlinks` and
+   * `traverse` return. A larger `limit`, or the default one, is cut to it. Default 200.
+   */
   maxLimit?: number
   /** How many characters of a body `get_record` returns when the call gives no `bodyLimit`. Default 8000. */
   bodyLimit?: number
@@ -63,14 +66,6 @@ const RECORD = {
   description:
     'The record, by its ref: <type>/<id>, as every result gives it. <corpus key>/<type>/<id> for a record of a referenced corpus.',
 }
-const PAGE = {
-  offset: { type: 'integer', minimum: 0, description: 'How many to skip. Default 0.' },
-  limit: {
-    type: 'integer',
-    minimum: 0,
-    description: `How many to return. Default ${DEFAULT_PAGE}.`,
-  },
-}
 const object = (properties: Record<string, object>, required: string[] = []): Schema => ({
   type: 'object',
   additionalProperties: false,
@@ -78,116 +73,139 @@ const object = (properties: Record<string, object>, required: string[] = []): Sc
   required,
 })
 
-const TOOLS: Tool[] = [
-  {
-    name: 'describe_corpus',
-    description:
-      'Start here. The corpus: its name and version, each type with its record count, and the corpora it references.',
-    inputSchema: object({}),
-  },
-  {
-    name: 'describe_type',
-    description:
-      'One type: each field with its kind, description and allowed values, and which fields are references to which types. Call it before filtering on a type.',
-    inputSchema: object(
-      {
-        type: { type: 'string', description: 'The type name, as describe_corpus lists it.' },
-        corpus: {
-          type: 'string',
-          description: 'The key of a referenced corpus. Absent: the loaded corpus.',
+/** The limits in force for a server's options, with the largest one cutting the defaults too. */
+const limitsOf = (options: McpOptions) => {
+  const most = options.maxLimit ?? 200
+  return {
+    most,
+    records: Math.min(options.defaultLimit ?? 20, most),
+    page: Math.min(DEFAULT_PAGE, most),
+    body: options.bodyLimit ?? DEFAULT_BODY_LIMIT,
+  }
+}
+
+function toolsFor(options: McpOptions): Tool[] {
+  const limits = limitsOf(options)
+  const page = {
+    offset: { type: 'integer', minimum: 0, description: 'How many to skip. Default 0.' },
+    limit: {
+      type: 'integer',
+      minimum: 0,
+      description: `How many to return. Default ${limits.page}.`,
+    },
+  }
+  return [
+    {
+      name: 'describe_corpus',
+      description:
+        'Start here. The corpus: its name and version, each type with its record count, and the corpora it references.',
+      inputSchema: object({}),
+    },
+    {
+      name: 'describe_type',
+      description:
+        'One type: each field with its kind, description and allowed values, and which fields are references to which types. Call it before filtering on a type.',
+      inputSchema: object(
+        {
+          type: { type: 'string', description: 'The type name, as describe_corpus lists it.' },
+          corpus: {
+            type: 'string',
+            description: 'The key of a referenced corpus. Absent: the loaded corpus.',
+          },
         },
-      },
-      ['type'],
-    ),
-  },
-  {
-    name: 'find_records',
-    description:
-      'Find records by type, conditions and full-text search. Returns total, the page of records and next, the offset of the next page (null on the last). ' +
-      'Each record has its ref (<type>/<id>), its title when that is not the id, and a snippet with search. By default 20 records and no data: name the fields you need in fields (or * for all), ' +
-      'pass body: true for Markdown bodies, raise limit, or page with offset. Read one record in full with get_record.',
-    inputSchema: QUERY_SCHEMA as Schema,
-  },
-  {
-    name: 'get_record',
-    description:
-      'One record in full: its data, its Markdown body, what it refers to and what refers to it. A long body is cut: bodyNext is the bodyOffset of the rest. ' +
-      'Only the first 20 backlinks are returned; backlinksTotal says how many there are, and get_backlinks pages through them.',
-    inputSchema: object(
-      {
-        record: RECORD,
-        body: { type: 'boolean', description: 'false leaves the body out. Default true.' },
-        bodyOffset: {
-          type: 'integer',
-          minimum: 0,
-          description: 'Where in the body to start. Default 0.',
+        ['type'],
+      ),
+    },
+    {
+      name: 'find_records',
+      description:
+        'Find records by type, conditions and full-text search. Returns total, the page of records and next, the offset of the next page (null on the last). ' +
+        'Each record has its ref (<type>/<id>), its title when that is not the id, and a snippet with search. ' +
+        `By default ${limits.records} records and no data: name the fields you need in fields (or * for all), ` +
+        `pass body: true for Markdown bodies, raise limit (at most ${limits.most}), or page with offset. Read one record in full with get_record.`,
+      inputSchema: QUERY_SCHEMA as Schema,
+    },
+    {
+      name: 'get_record',
+      description:
+        'One record in full: its data, its Markdown body, what it refers to and what refers to it. A long body is cut: bodyNext is the bodyOffset of the rest. ' +
+        'Only the first 20 backlinks are returned; backlinksTotal says how many there are, and get_backlinks pages through them.',
+      inputSchema: object(
+        {
+          record: RECORD,
+          body: { type: 'boolean', description: 'false leaves the body out. Default true.' },
+          bodyOffset: {
+            type: 'integer',
+            minimum: 0,
+            description: 'Where in the body to start. Default 0.',
+          },
+          bodyLimit: {
+            type: 'integer',
+            minimum: 0,
+            description: `How many characters of the body to return. Default ${limits.body}.`,
+          },
         },
-        bodyLimit: {
-          type: 'integer',
-          minimum: 0,
-          description: `How many characters of the body to return. Default ${DEFAULT_BODY_LIMIT}.`,
+        ['record'],
+      ),
+    },
+    {
+      name: 'get_references',
+      description:
+        'What a record refers to: each value of its reference fields and each link in its body, with the record it points at.',
+      inputSchema: object({ record: RECORD, ...page }, ['record']),
+    },
+    {
+      name: 'get_backlinks',
+      description:
+        'What refers to a record: each record whose reference field or body links to it, with the field.',
+      inputSchema: object({ record: RECORD, ...page }, ['record']),
+    },
+    {
+      name: 'traverse',
+      description:
+        'The records within a few hops of a record, following its references (direction out) or what refers to it (direction in). Returns nodes with their depth, and edges.',
+      inputSchema: object(
+        {
+          record: RECORD,
+          direction: { enum: ['out', 'in'], description: 'Default out.' },
+          via: {
+            anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
+            description: 'The reference field or fields to follow. Absent: every one.',
+          },
+          links: {
+            type: 'boolean',
+            description: 'Whether to follow links in Markdown bodies too. Default false.',
+          },
+          depth: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 10,
+            description: 'How many hops. Default 1.',
+          },
+          limit: {
+            type: 'integer',
+            minimum: 1,
+            description: `How many records at most. Default ${limits.page}.`,
+          },
         },
-      },
-      ['record'],
-    ),
-  },
-  {
-    name: 'get_references',
-    description:
-      'What a record refers to: each value of its reference fields and each link in its body, with the record it points at.',
-    inputSchema: object({ record: RECORD, ...PAGE }, ['record']),
-  },
-  {
-    name: 'get_backlinks',
-    description:
-      'What refers to a record: each record whose reference field or body links to it, with the field.',
-    inputSchema: object({ record: RECORD, ...PAGE }, ['record']),
-  },
-  {
-    name: 'traverse',
-    description:
-      'The records within a few hops of a record, following its references (direction out) or what refers to it (direction in). Returns nodes with their depth, and edges.',
-    inputSchema: object(
-      {
-        record: RECORD,
-        direction: { enum: ['out', 'in'], description: 'Default out.' },
-        via: {
-          anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
-          description: 'The reference field or fields to follow. Absent: every one.',
-        },
-        links: {
-          type: 'boolean',
-          description: 'Whether to follow links in Markdown bodies too. Default false.',
-        },
-        depth: {
-          type: 'integer',
-          minimum: 1,
-          maximum: 10,
-          description: 'How many hops. Default 1.',
-        },
-        limit: {
-          type: 'integer',
-          minimum: 1,
-          description: `How many records at most. Default ${DEFAULT_PAGE}.`,
-        },
-      },
-      ['record'],
-    ),
-  },
-  {
-    name: 'count_facets',
-    description:
-      'Count the values of one or more fields over the records a query selects, most frequent first. Use it to see which values a field has before filtering on it.',
-    inputSchema: FACET_SCHEMA as Schema,
-  },
-]
+        ['record'],
+      ),
+    },
+    {
+      name: 'count_facets',
+      description:
+        'Count the values of one or more fields over the records a query selects, most frequent first. Use it to see which values a field has before filtering on it.',
+      inputSchema: FACET_SCHEMA as Schema,
+    },
+  ]
+}
 
 /**
- * The tools the server offers, with their input schemas.
+ * The tools a server with the default options offers, with their input schemas.
  *
  * @experimental
  */
-export const mcpTools = (): Tool[] => TOOLS.map((t) => ({ ...t }))
+export const mcpTools = (): Tool[] => toolsFor({})
 
 const SCHEME = 'corpus:'
 
@@ -203,7 +221,7 @@ function need(args: Args, name: string): string {
 
 function whole(args: Args, name: string, otherwise: number, most = Infinity): number {
   const value = args[name]
-  if (value === undefined) return Math.min(otherwise, most)
+  if (value === undefined) return otherwise
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0)
     throw new QueryError('bad-query', `${name}: expected a whole number, 0 or more`)
   return Math.min(value, most)
@@ -219,9 +237,14 @@ function keys(args: Args, tool: Tool): void {
     )
 }
 
-function page<T>(all: T[], args: Args, most: number, name: string): Record<string, unknown> {
+function page<T>(
+  all: T[],
+  args: Args,
+  limits: { page: number; most: number },
+  name: string,
+): Record<string, unknown> {
   const offset = whole(args, 'offset', 0)
-  const limit = whole(args, 'limit', DEFAULT_PAGE, most)
+  const limit = whole(args, 'limit', limits.page, limits.most)
   const items = all.slice(offset, offset + limit)
   const end = offset + items.length
   return { total: all.length, offset, limit, next: end < all.length ? end : null, [name]: items }
@@ -264,7 +287,8 @@ export function createMcpServer(
   options: McpOptions = {},
 ): Server {
   const model = (): LoadedCorpus => (typeof corpus === 'function' ? corpus() : corpus)
-  const maxLimit = options.maxLimit ?? 200
+  const limits = limitsOf(options)
+  const tools = toolsFor(options)
   const first = model()
   const server = new Server(
     { name: options.name ?? 'corpus-query', version: VERSION },
@@ -285,14 +309,14 @@ export function createMcpServer(
       case 'describe_type':
         return describeType(m, need(args, 'type'), args['corpus'] as string | undefined)
       case 'find_records': {
-        const limit = whole(args, 'limit', options.defaultLimit ?? 20, maxLimit)
+        const limit = whole(args, 'limit', limits.records, limits.most)
         return findRecords(m, { ...(args as Query), limit })
       }
       case 'count_facets':
         return countFacets(m, args as unknown as FacetQuery)
       case 'get_record': {
         const offset = whole(args, 'bodyOffset', 0)
-        const limit = whole(args, 'bodyLimit', options.bodyLimit ?? DEFAULT_BODY_LIMIT)
+        const limit = whole(args, 'bodyLimit', limits.body)
         const {
           body,
           backlinks = [],
@@ -315,14 +339,14 @@ export function createMcpServer(
         }
       }
       case 'get_references':
-        return page(getReferences(m, need(args, 'record')), args, maxLimit, 'references')
+        return page(getReferences(m, need(args, 'record')), args, limits, 'references')
       case 'get_backlinks':
-        return page(getBacklinks(m, need(args, 'record')), args, maxLimit, 'backlinks')
+        return page(getBacklinks(m, need(args, 'record')), args, limits, 'backlinks')
       case 'traverse': {
         const { record: _record, ...rest } = args
         return traverse(m, need(args, 'record'), {
           ...(rest as TraverseOptions),
-          limit: Math.max(1, whole(args, 'limit', DEFAULT_PAGE, maxLimit)),
+          limit: Math.max(1, whole(args, 'limit', limits.page, limits.most)),
         })
       }
       default:
@@ -331,13 +355,13 @@ export function createMcpServer(
   }
 
   server.setRequestHandler(ListToolsRequestSchema, () => ({
-    tools: TOOLS.map((t) => ({
+    tools: tools.map((t) => ({
       ...t,
       annotations: { readOnlyHint: true, openWorldHint: false },
     })),
   }))
   server.setRequestHandler(CallToolRequestSchema, (request): CallToolResult => {
-    const tool = TOOLS.find((t) => t.name === request.params.name)
+    const tool = tools.find((t) => t.name === request.params.name)
     // The protocol names an unknown tool as a request error, not a tool result.
     if (tool === undefined)
       throw new McpError(ErrorCode.InvalidParams, `no tool '${request.params.name}'`)
