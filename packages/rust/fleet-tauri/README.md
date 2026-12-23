@@ -8,6 +8,13 @@ crate gives a Tauri product the product-tier directory (Tauri's own
 `app_data_dir()`) next to the vendor and suite directories, from one call in
 `setup()`. The vendor is a required reverse-DNS name, such as `com.example`.
 
+All that names a Tauri type is behind the `tauri` feature, which is off by
+default, so turn it on:
+
+```toml
+fleet-tauri = { version = "0.1", features = ["tauri"] }
+```
+
 ```rust
 use tauri::Manager;
 
@@ -37,4 +44,11 @@ a caller's lookup and applies neither.
 Deliberately thin: no single-instance, window-state, deep-link or notification
 helpers.
 
-On Linux, Tauri needs the system GTK and WebKit libraries to build.
+With the `tauri` feature the crate needs Rust 1.92 and, on Linux, the system GTK
+and WebKitGTK libraries (`libwebkit2gtk-4.1-dev` on Ubuntu).
+
+To run the tests that use Tauri's mock app:
+
+```sh
+cargo test -p fleet-tauri --features __tauri-test
+```

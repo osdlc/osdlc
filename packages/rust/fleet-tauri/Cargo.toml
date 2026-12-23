@@ -2,8 +2,9 @@
 name = "fleet-tauri"
 version = "0.1.0"
 edition.workspace = true
-# Tauri 2's gtk dependencies need Rust 1.92, above the workspace floor.
-rust-version = "1.92"
+# The floor for the default features. The `tauri` feature needs Rust 1.92, because Tauri's
+# gtk dependencies do.
+rust-version.workspace = true
 description = "The Tauri arm of the fleet path SDK: from a Tauri App handle and a vendor, the vendor and suite directories, the per-product directory (Tauri's app_data_dir() unless a fleet override moves durable), and the vendor debug assertion."
 license.workspace = true
 repository.workspace = true
@@ -11,13 +12,17 @@ repository.workspace = true
 # crates.io, and the owner publishes it by hand. See release-plz.toml.
 publish = false
 
+[features]
+# `AppDirs` and the rest that names a Tauri type. Needs Rust 1.92.
+tauri = ["dep:tauri"]
+# For this crate's own tests: the mock app. A dev-dependency would build Tauri in every
+# workspace test run.
+__tauri-test = ["tauri", "tauri/test"]
+
 [dependencies]
 osdlc-fleet = { path = "../osdlc-fleet", version = "0.1.0" }
-tauri = { workspace = true }
+tauri = { workspace = true, optional = true }
 thiserror = { workspace = true }
-
-[dev-dependencies]
-tauri = { workspace = true, features = ["test"] }
 
 [lints]
 workspace = true
