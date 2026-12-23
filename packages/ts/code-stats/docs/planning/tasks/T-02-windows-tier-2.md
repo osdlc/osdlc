@@ -33,4 +33,4 @@ were path normalisation in `countTree` and Windows skips in the tests.
 
 Result: the tests pass on Windows in tier-2 CI on Node 22 and 24, except the file names Windows
 forbids and the executable-bit check. Run
-[45358781696](https://github.com/osdlc/osdlc/actions/runs/45358781696).
+[51220717037](https://github.com/osdlc/osdlc/actions/runs/51220717037) of 2026-12-23 shows it.
