@@ -88,6 +88,15 @@ export interface PrProvider {
    */
   listPrs(root: string, target: ForgeTarget, branch?: string): PRInfo[] | PrListing | null
   /**
+   * The host and project path the forge gives `target`'s repository now,
+   * following a rename (`acme/old-name` answers `acme/new-name`); null when
+   * it cannot say. The host is the one that answered, which can be another
+   * than `target`'s; the sweep takes such an answer only for an SSH alias of
+   * it. A provider without it leaves a sweep keying duplicate checkouts by the
+   * remote URL.
+   */
+  canonicalName?(root: string, target: ForgeTarget): ForgeTarget | null
+  /**
    * The account the CLI is signed in as on `target`'s host, for `mine`; null
    * when it cannot say. The sweep asks once per host. A provider without it
    * leaves `mine` to the commit emails.

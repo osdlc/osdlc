@@ -737,8 +737,60 @@ describe('Checkpoint and revert', () => {
 
     const result = history.revertTo(checkpoint)
 
-    expect(result.success).toBe(false)
+    expect(result).toMatchObject({
+      success: false,
+      error: { message: 'Checkpoint state is not on the undo stack' },
+    })
     expect(history.current.nodes).toHaveLength(3)
+  })
+
+  it('should fail a checkpoint whose state an edit after an undo replaced', () => {
+    const history = new SnapshotHistory(createEmptyCanvas())
+    addNode(history, 'n1')
+    addNode(history, 'n2')
+    const checkpoint = history.checkpoint()
+    history.undo()
+    addNode(history, 'other')
+    addNode(history, 'another')
+
+    const result = history.revertTo(checkpoint)
+
+    expect(result).toMatchObject({ success: false, error: { code: 'INVALID_OPERATION' } })
+    expect(history.current.nodes.map((n) => n.id)).toEqual(['n1', 'other', 'another'])
+    expect(history.undoSize).toBe(3)
+  })
+
+  it('should fail a checkpoint that was undone, and take it again after redo', () => {
+    const history = new SnapshotHistory(createEmptyCanvas())
+    addNode(history, 'n1')
+    const checkpoint = history.checkpoint()
+    history.undo()
+
+    expect(history.revertTo(checkpoint).success).toBe(false)
+    expect(history.redoSize).toBe(1)
+
+    history.redo()
+    addNode(history, 'n2')
+    expect(history.revertTo(checkpoint).success).toBe(true)
+    expect(history.current.nodes.map((n) => n.id)).toEqual(['n1'])
+  })
+
+  it('should fail an undone checkpoint after clear and new edits', () => {
+    const history = new SnapshotHistory(createEmptyCanvas())
+    addNode(history, 'n1')
+    addNode(history, 'n2')
+    const undone = history.checkpoint()
+    history.undo()
+    const current = history.checkpoint()
+    history.clear()
+    addNode(history, 'n3')
+    addNode(history, 'n4')
+
+    expect(history.revertTo(undone).success).toBe(false)
+    expect(history.current.nodes.map((n) => n.id)).toEqual(['n1', 'n3', 'n4'])
+    // The state that was current when the history was cleared is still there.
+    expect(history.revertTo(current).success).toBe(true)
+    expect(history.current.nodes.map((n) => n.id)).toEqual(['n1'])
   })
 })
 

@@ -74,9 +74,9 @@
  *
  * The key is a path, not a hash of the repository's contents. mise does the
  * same. A trusted repository stays trusted if it later pulls hostile
- * changes, and {@link TrustStore.untrust} is the only way to remove the
- * grant. A hash of every config file in a monorepo would ask again after
- * ordinary edits. People asked that often learn to approve without reading,
+ * changes, until {@link TrustStore.untrust} or {@link TrustStore.untrustAll}
+ * removes the grant. A hash of every config file in a monorepo would ask
+ * again after ordinary edits. People asked that often learn to approve without reading,
  * which is less safe than a simple path rule.
  *
  * ## How it is stored
@@ -92,7 +92,9 @@
  * A whole-repository marker is named
  * `${basename(root)}-${sha256(root).slice(0, 16)}`, and a repository's
  * `${name}-${sha256('host/owner/name').slice(0, 16)}`: the same rule, with the
- * key in place of the root. The hash tells apart
+ * key in place of the root. In the name each character outside
+ * `A-Za-z0-9._-` becomes `-`, and the filesystem root, which has no basename,
+ * is `root`. The hash tells apart
  * repositories with the same name. The basename keeps an `ls` of the store
  * readable. The file contains the resolved absolute path and a newline. mise
  * uses a symlink to the path instead, which breaks once the repository is
@@ -114,7 +116,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { chmod, mkdir, readdir, readFile, rm, rmdir, stat } from 'node:fs/promises'
+import { chmod, lstat, mkdir, readdir, readFile, rm, rmdir, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 
 import { atomicWriteAsync } from '@osdlc/etag-write'
@@ -236,9 +238,9 @@ export function trustStoreDir(
  */
 export const WHOLE_REPO_SCOPE = '*'
 
-/** Whether `c` is a control character. */
+/** Whether `c` is a control character: U+0000-U+001F or U+007F-U+009F. */
 function isControl(c: string): boolean {
-  return c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f
+  return /\p{Cc}/u.test(c)
 }
 
 /**
@@ -247,7 +249,7 @@ function isControl(c: string): boolean {
  * grant: 1-200 characters with no control characters. An empty or
  * whitespace-only scope throws.
  */
-function normalizeScope(scope: string): string {
+export function normalizeScope(scope: string): string {
   const trimmed = typeof scope === 'string' ? scope.trim() : scope
   if (
     typeof trimmed !== 'string' ||
@@ -425,6 +427,11 @@ function markerName(resolved: string): string {
   const raw = basename(resolved)
   return `${slug(raw === '' ? 'root' : raw)}-${digest(resolved)}`
 }
+
+/** The form of every name {@link markerName} and {@link scopeFileName} make. */
+const MARKER_NAME = /^[A-Za-z0-9._-]+-[0-9a-f]{16}$/
+/** The form of the name of a folder of per-scope grants. */
+const SCOPES_NAME = /^[A-Za-z0-9._-]+-[0-9a-f]{16}\.scopes$/
 
 /** The file name of a per-scope grant, inside its root's `.scopes` folder. */
 function scopeFileName(scope: string): string {
@@ -623,10 +630,12 @@ export interface TrustStore {
    */
   listGrants(): Promise<TrustGrant[]>
   /**
-   * Set the store directory to 0700 and every marker to 0600 where they are
-   * looser. Returns the paths it changed. {@link trust} calls it. Changes
-   * nothing on Windows, where these modes do not apply. Throws only when
-   * {@link dir} does, on every platform.
+   * Set the store directory and each folder of per-scope grants to 0700, and
+   * every marker to 0600, where they are looser. Returns the paths it changed.
+   * Anything else in the directory is left alone: a file not named as a
+   * marker, any other folder, and a symlink, whose target can be outside the
+   * store. {@link trust} calls it. Changes nothing on Windows, where these
+   * modes do not apply. Throws only when {@link dir} does, on every platform.
    */
   tighten(): Promise<string[]>
 }
@@ -640,6 +649,16 @@ async function tightenOne(path: string, mode: number): Promise<boolean> {
     return true
   } catch {
     return false
+  }
+}
+
+/** What `path` itself is, a symlink not followed; `null` for anything but a file or a folder. */
+async function entryKind(path: string): Promise<'file' | 'folder' | null> {
+  try {
+    const info = await lstat(path)
+    return info.isFile() ? 'file' : info.isDirectory() ? 'folder' : null
+  } catch {
+    return null
   }
 }
 
@@ -693,10 +712,16 @@ export function trustStore(opts: TrustStoreOptions): TrustStore {
     await fix(d, DIR_MODE)
     for (const name of await entries(d)) {
       const path = join(d, name)
-      if (name.endsWith(SCOPES_SUFFIX)) {
+      const kind = await entryKind(path)
+      if (kind === 'folder' && SCOPES_NAME.test(name)) {
         await fix(path, DIR_MODE)
-        for (const inner of await entries(path)) await fix(join(path, inner), MARKER_MODE)
-      } else {
+        for (const inner of await entries(path)) {
+          const marker = join(path, inner)
+          if (MARKER_NAME.test(inner) && (await entryKind(marker)) === 'file') {
+            await fix(marker, MARKER_MODE)
+          }
+        }
+      } else if (kind === 'file' && MARKER_NAME.test(name)) {
         await fix(path, MARKER_MODE)
       }
     }

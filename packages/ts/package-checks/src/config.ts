@@ -45,6 +45,8 @@ export interface PackageChecksConfig {
   shared: string[]
   /** Rust crates whose TypeScript twin has another name: crate to package folder. */
   rustTwinNames: Record<string, string>
+  /** Crates that are never released to crates.io, by name. */
+  unreleasedCrates: string[]
   /** The npm scope `stage` publishes in, such as `@osdlc`, or null for any. */
   scope: string | null
 }
@@ -64,6 +66,7 @@ export const OSDLC: PackageChecksConfig = {
   families: 'packages/conformance/families.json',
   shared: [],
   rustTwinNames: {},
+  unreleasedCrates: [],
   scope: '@osdlc',
 }
 
@@ -113,6 +116,7 @@ const KEYS: Record<keyof PackageChecksConfig, (v: unknown) => boolean> = {
     }
   },
   rustTwinNames: (v) => isObject(v) && Object.values(v).every((x) => typeof x === 'string'),
+  unreleasedCrates: isStrings,
   scope: (v) => v === null || (typeof v === 'string' && /^@[a-z0-9-~][a-z0-9-._~]*$/.test(v)),
 }
 

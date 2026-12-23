@@ -5,7 +5,7 @@
 import type { ICanvasContent, INode } from '../../types.ts'
 import type { DistributeNodesOperation, HandlerResult } from '../types.ts'
 import { handlerFailure, handlerSuccess } from '../types.ts'
-import { distinctIds, getNode } from './helpers.ts'
+import { badNodePosition, distinctIds, getNode } from './helpers.ts'
 
 export function handleDistributeNodes(
   canvas: ICanvasContent,
@@ -63,5 +63,5 @@ export function handleDistributeNodes(
     }
   }
 
-  return handlerSuccess()
+  return badNodePosition(nodes, [op.direction === 'horizontal' ? 'x' : 'y']) ?? handlerSuccess()
 }
