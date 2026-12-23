@@ -110,7 +110,11 @@ function finish(code, signal) {
 // file that is not a program for this machine or is still being written.
 try {
   child = spawn(bin, process.argv.slice(2), { stdio: 'inherit' })
-  child.on('error', cannotRun)
+  child.on('error', (error) => {
+    // A signal that could not be forwarded (EPERM: the binary changed its user)
+    // is an error event too. The binary still runs, so keep waiting for it.
+    if (error.syscall !== 'kill') cannotRun(error)
+  })
   child.on('exit', finish)
 } catch (error) {
   cannotRun(error)

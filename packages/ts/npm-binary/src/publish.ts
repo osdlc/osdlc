@@ -9,8 +9,8 @@ import { join } from 'node:path'
 
 import {
   type AsyncCommandRunner,
+  failureText,
   spawnRunnerAsync,
-  stderrOrError,
   type StreamRunner,
   streamRunner,
 } from '@osdlc/command-seam'
@@ -44,7 +44,7 @@ export interface PublishOptions {
 interface PackageJson {
   name: string
   version: string
-  publishConfig?: Record<string, unknown>
+  publishConfig?: Record<string, unknown> | null
 }
 
 /**
@@ -53,14 +53,14 @@ interface PackageJson {
  * the two settings the answer is read from are fixed here: errors are printed,
  * and output is not JSON.
  */
-function viewArguments({ name, version, publishConfig = {} }: PackageJson): string[] {
+function viewArguments({ name, version, publishConfig }: PackageJson): string[] {
   const argv = ['view', `${name}@${version}`, 'version', '--loglevel=error', '--no-json']
-  // `npm publish` reads the registry from publishConfig; `npm view` does not,
-  // so ask the same one. As in npm, a registry for the package's scope wins.
-  const scope = /^@[^/]+(?=\/)/.exec(name)?.[0]
-  for (const key of ['registry', ...(scope === undefined ? [] : [`${scope}:registry`])]) {
-    const registry = publishConfig[key]
-    if (typeof registry === 'string') argv.push(`--${key}=${registry}`)
+  // `npm publish` reads `registry` and `@scope:registry` from publishConfig;
+  // `npm view` does not. Pass them all on, so npm picks the same one for both.
+  for (const [key, registry] of Object.entries(publishConfig ?? {})) {
+    if (/^(@.*:)?registry$/.test(key) && typeof registry === 'string') {
+      argv.push(`--${key}=${registry}`)
+    }
   }
   return argv
 }
@@ -92,10 +92,11 @@ export async function publishPackages({
       // E404 means this version (or the whole package) is not there. Any other
       // failure, such as no network or no login, leaves it unknown, so stop.
       if (view.exitCode !== 0 && !view.stderr.includes('E404')) {
-        throw new Error(`npm ${viewArgv.join(' ')} failed in ${dir}: ${stderrOrError(view)}`)
+        throw new Error(`npm ${viewArgv.join(' ')} failed in ${dir}: ${failureText(view)}`)
       }
-      // npm publishes `1.0.0+build` as `1.0.0`.
-      const published = view.exitCode === 0 && view.stdout.trim() === version.replace(/\+.*$/, '')
+      // npm publishes `v1.0.0` and `1.0.0+build` as `1.0.0`.
+      const asPublished = version.trim().replace(/^[=v]+|\+.*$/g, '')
+      const published = view.exitCode === 0 && view.stdout.trim() === asPublished
       return { dir, name, version, published }
     }),
   )

@@ -273,8 +273,8 @@ interface LauncherRun {
   selfKillThrows?: boolean
   /** Whether the binary file exists inside the platform package. */
   binaryExists?: boolean
-  /** An error the child emits instead of starting. */
-  spawnError?: Error
+  /** An error the child emits, such as when it could not start. */
+  childError?: Error
   /** An error `spawn` throws, as Node does for every failure but a few. */
   spawnThrows?: Error
 }
@@ -295,7 +295,7 @@ function runLauncher({
   exit,
   selfKillThrows = false,
   binaryExists = true,
-  spawnError,
+  childError,
   spawnThrows,
 }: LauncherRun = {}) {
   let stderr = ''
@@ -351,7 +351,7 @@ function runLauncher({
   new Function('require', 'process', launcherBody(ROOT, debugEnv))(req, proc)
   const listening = proc.eventNames().map(String)
   if (signal) proc.emit(signal, signal)
-  if (spawnError) child.emit('error', spawnError)
+  if (childError) child.emit('error', childError)
   if (exit) child.emit('exit', ...exit)
   return { stderr, exitCodes, childKills, selfKills, listening }
 }
@@ -387,7 +387,7 @@ describe('launcher', () => {
   })
 
   test('a binary that cannot start is reported, exit 1', () => {
-    const { stderr, exitCodes } = runLauncher({ spawnError: new Error('spawn /pkg/tool EACCES') })
+    const { stderr, exitCodes } = runLauncher({ childError: new Error('spawn /pkg/tool EACCES') })
     expect(stderr).toBe('tool: could not run /pkg/tool: spawn /pkg/tool EACCES\n')
     expect(exitCodes).toEqual([1])
   })
@@ -396,6 +396,13 @@ describe('launcher', () => {
     const { stderr, exitCodes } = runLauncher({ spawnThrows: new Error('spawn ETXTBSY') })
     expect(stderr).toBe('tool: could not run /pkg/tool: spawn ETXTBSY\n')
     expect(exitCodes).toEqual([1])
+  })
+
+  test('a signal that cannot be forwarded leaves the launcher waiting for the binary', () => {
+    const childError = Object.assign(new Error('kill EPERM'), { syscall: 'kill' })
+    const { stderr, exitCodes } = runLauncher({ signal: 'SIGTERM', childError, exit: [3, null] })
+    expect(stderr).toBe('')
+    expect(exitCodes).toEqual([3])
   })
 
   test('the child exit code passes through', () => {
@@ -593,23 +600,26 @@ describe('publishPackages', () => {
     expect(
       await lookup('@acme/tool', { registry, '@acme:registry': scoped, '@other:registry': 'x' }),
     ).toEqual([
-      `view @acme/tool@1.0.0 version --loglevel=error --no-json --registry=${registry} --@acme:registry=${scoped}`,
+      `view @acme/tool@1.0.0 version --loglevel=error --no-json --registry=${registry} --@acme:registry=${scoped} --@other:registry=x`,
     ])
-    expect(await lookup('tool', { '@acme:registry': scoped })).toEqual([
+    expect(await lookup('tool', { access: 'public', tag: 'next' })).toEqual([
       'view tool@1.0.0 version --loglevel=error --no-json',
     ])
   })
 
-  test('a published version with build metadata is skipped: npm publishes it without', async () => {
-    const { options, runs } = setup(['@acme/tool@1.0.0+5'])
-    writeFileSync(
-      join(options.launcherDir, 'package.json'),
-      JSON.stringify({ name: '@acme/tool', version: '1.0.0+5' }),
-    )
-    const result = await publishPackages({ ...options, platformDirs: [] })
-    expect(result).toEqual({ published: [], skipped: ['@acme/tool@1.0.0+5'] })
-    expect(runs).toEqual([])
-  })
+  test.each(['1.0.0+5', 'v1.0.0', '=v1.0.0+5'])(
+    'a published version written %s is skipped: npm publishes it as 1.0.0',
+    async (version) => {
+      const { options, runs } = setup([`@acme/tool@${version}`])
+      writeFileSync(
+        join(options.launcherDir, 'package.json'),
+        JSON.stringify({ name: '@acme/tool', version }),
+      )
+      const result = await publishPackages({ ...options, platformDirs: [] })
+      expect(result).toEqual({ published: [], skipped: [`@acme/tool@${version}`] })
+      expect(runs).toEqual([])
+    },
+  )
 
   test('the real npm finds what is published, whatever its config says', async () => {
     // A registry that has @acme/tool@1.0.0 and nothing else.
@@ -628,14 +638,18 @@ describe('publishPackages', () => {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     const registry = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
     const { options, runs, pkg } = setup([])
-    const withRegistry = (dir: string, name: string, key: string) =>
+    const configure = (dir: string, name: string, publishConfig: object) =>
       writeFileSync(
         join(dir, 'package.json'),
-        JSON.stringify({ name, version: '1.0.0', publishConfig: { [key]: registry } }),
+        JSON.stringify({ name, version: '1.0.0', publishConfig }),
       )
     const missing = pkg('@acme/missing')
-    withRegistry(missing, '@acme/missing', 'registry')
-    withRegistry(options.launcherDir, '@acme/tool', '@acme:registry')
+    configure(missing, '@acme/missing', { registry })
+    // As for `npm publish`, the scope's registry wins. Nothing listens on port 1.
+    configure(options.launcherDir, '@acme/tool', {
+      registry: 'http://127.0.0.1:1',
+      '@acme:registry': registry,
+    })
     // `npm run --silent` and `npm_config_json` reach the npm it runs this way.
     vi.stubEnv('npm_config_loglevel', 'silent')
     vi.stubEnv('npm_config_json', 'true')

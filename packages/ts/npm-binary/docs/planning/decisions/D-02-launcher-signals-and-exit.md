@@ -16,8 +16,9 @@ created: 2026-11-07
   waits for the child.
 - The handlers are installed before the child is spawned, so once the
   launcher has found the binary, a SIGTERM or SIGHUP is never lost and never
-  leaves the child running on its own. Other signals, such as SIGQUIT, are not
-  handled.
+  leaves the child running on its own. When the system refuses the signal,
+  because the child runs as another user, the launcher keeps waiting. Other
+  signals, such as SIGQUIT, are not handled.
 - The launcher exits with the child's exit code. When the child dies of a
   signal, the launcher removes its own handler and re-raises that signal on
   itself. If the signal does not end it (Node ignores SIGPIPE, and Windows

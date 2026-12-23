@@ -88,7 +88,9 @@ a signal, so forwarding would only cut its cleanup short.
 
 The launcher installs these handlers before it starts the binary, so once it
 has found the binary, a SIGTERM or SIGHUP is never lost and never leaves the
-binary running on its own.
+binary running on its own. One case is out of its hands: when the binary has
+switched to another user, as `sudo` does, the system refuses the signal. The
+launcher then keeps waiting for the binary.
 
 Why SIGINT is special: when you press Ctrl-C in a terminal, the terminal sends
 SIGINT to every process in the foreground job, the launcher and the binary
@@ -144,6 +146,6 @@ being written), the launcher prints the reason and exits 1:
 mytool: could not run /.../bin/mytool: spawn /.../bin/mytool EACCES
 ```
 
-A binary built for another CPU usually ends differently on Linux: the system's
-C library hands a file it cannot run to `/bin/sh`, so the user sees the shell's
+A binary built for another CPU ends differently on Linux with glibc: glibc
+hands a file the system cannot run to `/bin/sh`, so the user sees the shell's
 error, such as `Syntax error` or `not found`, and the shell's exit code.
