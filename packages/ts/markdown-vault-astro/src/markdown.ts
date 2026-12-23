@@ -26,13 +26,25 @@ import type { AssetIndex } from './assets.ts'
  * through the asset manifest.
  */
 
-/** Standard markdown image: `![alt](src "title")`. `d` reports the alt's span. */
-const MD_IMAGE_RE = /!\[((?:\\.|[^[\]\\])*)\]\(\s*([^()\s]+)(?:\s+"[^"]*")?\s*\)/g
+/**
+ * Standard markdown image: `![alt](src "title")`. The alt may hold one level
+ * of balanced brackets. The src may be in `<>`, or hold one level of balanced
+ * parentheses. The title may be in any of markdown's three quotes. A backslash
+ * escapes in all three. `d` reports the spans of the alt and the src.
+ */
+const MD_IMAGE_RE =
+  /!\[((?:\\[^]|[^[\]\\]|\[(?:\\[^]|[^[\]\\])*\])*)\]\(\s*(?:<((?:\\.|[^<>\\\n])*)>|((?!<)(?:\\\S|[^()\s\\]|\((?:\\\S|[^()\s\\])*\))+))(?:\s+(?:"(?:\\[^]|[^"\\])*"|'(?:\\[^]|[^'\\])*'|\((?:\\[^]|[^()\\])*\)))?\s*\)/dg
 
-/** Escape the characters that end or open an image's alt text. */
-const escapeAlt = (alt: string): string => alt.replace(/[\\[\]]/g, '\\$&')
-/** Undo {@link escapeAlt}. */
-const unescapeAlt = (alt: string): string => alt.replace(/\\([\\[\]])/g, '$1')
+/** Undo markdown's backslash escapes in an image's src. */
+const unescapeSrc = (src: string): string => src.replace(/\\([!-/:-@[-`{-~])/g, '$1')
+
+/**
+ * Escape the characters that end or open an image's alt text. A `\|` stays as
+ * it is: it is how a table cell writes a pipe, and `\\|` would end the cell.
+ */
+const escapeAlt = (alt: string): string => alt.replace(/\\(?!\|)|[[\]]/g, '\\$&')
+/** Undo {@link escapeAlt} and markdown's other escapes. A `\|` stays, as in {@link escapeAlt}. */
+const unescapeAlt = (alt: string): string => alt.replace(/\\([!-/:-@[-`{}~])/g, '$1')
 
 /**
  * `body` with fenced and inline code blanked to spaces, at the same UTF-16
@@ -50,11 +62,63 @@ function maskCode(body: string): string {
   return out
 }
 
+/** The number of cells in a table row, pipes at its ends or not. */
+function cellCount(row: string): number {
+  const inner = row.trim().replace(/^\|/, '')
+  const pipes = [...inner.matchAll(/\\[^]|\|/g)].filter((m) => m[0] === '|')
+  // A pipe that ends the row opens no further cell.
+  return pipes.length + (pipes.at(-1)?.index === inner.length - 1 ? 0 : 1)
+}
+
+/** A line's `>` markers and the text after them. */
+function unquote(line: string): { quotes: number; text: string } {
+  const prefix = /^[ \t>]*/.exec(line)![0]
+  return { quotes: prefix.split('>').length - 1, text: line.slice(prefix.length) }
+}
+
+/** The usual starts of another block, which end a table: a heading, a rule, a list item, a footnote, a fence, HTML. */
+const BLOCK_START_RE =
+  /^(?:(?:[-*_][ \t]*){3,}$|\[\^[^\]]+\]:|#{1,6}(?:\s|$)|[-*+]\s|\d{1,9}[.)]\s|```|~~~|<(?:!--|\/?(?:blockquote|details|div|dl|figure|h[1-6]|hr|ol|p|pre|section|table|ul)\b))/i
+
+/**
+ * The spans of the GFM tables in `body`: a delimiter row (`| --- | --- |`)
+ * and a header line above it with as many cells, down to the next blank line
+ * or other block. `masked` is `body` with its code blanked.
+ */
+function tableSpans(body: string, masked: string): Array<[start: number, end: number]> {
+  const spans: Array<[number, number]> = []
+  let header = { start: 0, line: '' }
+  let open: { span: [number, number]; quotes: number } | null = null
+  let start = 0
+  for (const line of masked.split('\n')) {
+    const end = start + line.length
+    const { quotes, text } = unquote(line)
+    if (open && (!text.trim() || quotes !== open.quotes || BLOCK_START_RE.test(text))) open = null
+    if (open) open.span[1] = end
+    else if (/^(?!-\s)[\s|:-]+$/.test(text) && /[|:]/.test(text) && text.includes('-')) {
+      // Read from the body: a pipe in a code span still ends a cell.
+      const above = unquote(header.line)
+      const row = above.text.replace(/^(?:[-*+]|\d{1,9}[.)])\s+/, '')
+      const heading = /^#{1,6}\s/.test(above.text)
+      if (above.quotes === quotes && row && !heading && cellCount(row) === cellCount(text)) {
+        open = { span: [header.start, end], quotes }
+        spans.push(open.span)
+      }
+    }
+    header = { start, line: body.slice(start, end) }
+    start = end + 1
+  }
+  return spans
+}
+
 /** A file copy the rewrite implies; paths are relative to direction-specific roots. */
 export interface CopyOp {
-  /** Source path (vault -> Astro: relative to vault root). */
+  /** Source path (vault -> Astro: relative to the vault root; Astro -> vault: to the public asset dir). */
   srcRel: string
-  /** Destination path (vault -> Astro: relative to the public asset dir). */
+  /**
+   * Destination path under the public asset dir. Astro -> vault it is the
+   * published path again, and the run picks the vault file it belongs to.
+   */
   destRel: string
 }
 
@@ -69,6 +133,30 @@ export function assetUrl(base: string, outSub: string): string {
     .map((seg) => encodeURIComponent(seg).replace(/\(/g, '%28').replace(/\)/g, '%29'))
     .join('/')
   return `${base}/${tail}`
+}
+
+/** A markdown image whose src is under the public asset base. */
+interface PublishedImage {
+  start: number
+  end: number
+  /** The alt text, unescaped but for a `\|`. */
+  alt: string
+  /** Path under the public asset dir, decoded. */
+  sub: string
+}
+
+/** The markdown images in `body` that point at the public asset base. `masked` is `body` with its code blanked. */
+function* publishedImages(body: string, masked: string, base: string): Generator<PublishedImage> {
+  for (const m of masked.matchAll(MD_IMAGE_RE)) {
+    // The alt and the src may hold what reads as a code span, so both are
+    // taken from the body.
+    const src = body.slice(...(m.indices![2] ?? m.indices![3]!))
+    const decoded = decodePath(unescapeSrc(src))
+    if (!decoded.startsWith(base + '/')) continue
+    const alt = unescapeAlt(body.slice(...m.indices![1]!))
+    const sub = decoded.slice(base.length + 1)
+    yield { start: m.index, end: m.index + m[0].length, alt, sub }
+  }
 }
 
 interface ToAstroResult {
@@ -100,6 +188,9 @@ interface ToAstroResult {
  * with any size dropped, else the target. The toVault rewrite drops an alt
  * that is just the file name, so the embed comes back as written.
  *
+ * A markdown image export-vault left as an image, because no embed can hold it,
+ * points at the public base already. It stays as written, and its file is copied.
+ *
  * Embeds come from `@osdlc/markdown-link`'s scanner, which skips code spans and
  * fences, so an embed shown in a code sample stays as written. The scan is
  * linear, so a long unterminated `![[` costs no more than its length.
@@ -109,6 +200,10 @@ export function embedsToImages(body: string, publicBase: string, index: AssetInd
   const copies: CopyOp[] = []
   const missing: string[] = []
   const assets: Record<string, string> = {}
+  for (const { sub } of publishedImages(body, maskCode(body), base)) {
+    const ref = index.resolve(sub)
+    if (ref.resolved && ref.outSub === sub) copies.push({ srcRel: ref.vaultPath, destRel: sub })
+  }
   let out = ''
   let last = 0
   for (const link of bodyLinksSpanned(body)) {
@@ -209,7 +304,7 @@ interface ToVaultResult {
   links: string[]
 }
 
-/** `[`, `]`, `|` and `#` break the `[[target|alias#fragment]]` syntax, so a name holding one cannot be an embed target. */
+/** `[`, `]`, `|` and `#` break the `[[target#fragment|alias]]` syntax, so a name holding one cannot be an embed target. */
 const embeddable = (sub: string): boolean => !/[[\]|#]/.test(sub)
 
 /**
@@ -217,9 +312,11 @@ const embeddable = (sub: string): boolean => !/[[\]|#]/.test(sub)
  * into Obsidian embeds. A sub-path under the base is preserved in the embed so
  * the asset round-trips. Other srcs (external URLs) are left as-is, and so is
  * every `![[embed]]` the forward rewrite left in place. An image in a code
- * span or fence is code, not an image, and stays as written. `mediaPath` is the
- * asset manifest lookup; a target it knows counts as a media file whatever its
- * extension.
+ * span or fence is code, not an image, and stays as written. So does an image
+ * no embed can hold: a name with `[`, `]`, `|` or `#` in it, or an alt with a
+ * bracket. Its file is still reported. An embed holds no title, so an image's
+ * title is dropped. `mediaPath` is the asset manifest lookup; a target it knows
+ * counts as a media file whatever its extension.
  */
 export function imagesToEmbeds(
   body: string,
@@ -230,23 +327,24 @@ export function imagesToEmbeds(
   const base = publicBase.replace(/\/+$/, '')
   let out = ''
   let last = 0
-  for (const m of maskCode(body).matchAll(MD_IMAGE_RE)) {
-    // The src holds no spaces, so none of it was masked; the alt may hold a
-    // code span, so it is read from the body.
-    const start = m.index!
-    const alt = unescapeAlt(body.slice(start + 2, start + 2 + m[1]!.length))
-    const decoded = decodePath(m[2]!)
-    if (!decoded.startsWith(base + '/')) continue
-    const sub = decoded.slice(base.length + 1)
+  const masked = maskCode(body)
+  const tables = tableSpans(body, masked)
+  let table = 0
+  for (const { start, end, alt, sub } of publishedImages(body, masked, base)) {
     assets.push(sub)
     if (!embeddable(sub)) continue
     // An alt that is only the file name is the default the forward rewrite
     // writes, not an alias. An alt that reads as a size (`300`, `x|200`) is
     // dropped: embedSize reads a numeric last `|` part as a size, so any alias
     // whose label is `300` also carries a size (`300|0` is width 0).
-    const alias = alt && basename(alt) !== basename(sub) && !embedSize(alt) ? alt : ''
-    out += body.slice(last, start) + (alias ? `![[${sub}|${alias}]]` : `![[${sub}]]`)
-    last = start + m[0].length
+    const isName = basename(alt).normalize('NFC') === basename(sub).normalize('NFC')
+    const alias = alt && !isName && !embedSize(alt) ? alt : ''
+    if (/[[\]]/.test(alias)) continue
+    while (table < tables.length && tables[table]![1] <= start) table++
+    // A bare `|` in a table ends the cell.
+    const pipe = table < tables.length && tables[table]![0] <= start ? '\\|' : '|'
+    out += body.slice(last, start) + (alias ? `![[${sub}${pipe}${alias}]]` : `![[${sub}]]`)
+    last = end
   }
   const embeds: string[] = []
   const links: string[] = []

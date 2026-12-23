@@ -41,7 +41,7 @@
  * a row by `(scopeId, address)` — `reveal` uses it.
  */
 import { computed, nextTick, ref, useSlots, watch, type Component } from 'vue'
-import type { TreeRow } from './useNodeTree.ts'
+import { branchKey, type TreeRow } from './useNodeTree.ts'
 import type { ScopeTarget } from './useScopedRead.ts'
 import { useRowWindow } from './useRowWindow.ts'
 import TreeGlyph from './TreeGlyph.vue'
@@ -214,7 +214,7 @@ const treeAria = computed(() => {
   for (const row of props.rows) {
     if (row.role !== 'node') continue
     hasTreeItems = true
-    const set = `${row.scopeId}\u0000${row.parent ?? ''}`
+    const set = branchKey(row.scopeId, row.parent)
     const keys = sets.get(set)
     if (keys) keys.push(row.key)
     else sets.set(set, [row.key])
@@ -367,7 +367,24 @@ function focusNode(scopeId: string, address: string): boolean {
 
 defineExpose({ rowBox, focusNode })
 
+const FIELD = 'input, textarea, select, [contenteditable]'
+/** The fields that have no use for the arrows, Home or End. */
+const PLAIN =
+  '[contenteditable="false"], [type="button"], [type="checkbox"], [type="file"], ' +
+  '[type="image"], [type="reset"], [type="submit"]'
+
+/** Whether `el` is in a field of a slot that uses the arrows itself, as a text input does. */
+function inArrowField(el: Element): boolean {
+  const field = el.closest?.(FIELD)
+  // A field around the pane is not a slot's: the pane may sit in an editor.
+  return !!field && !!listEl.value?.contains(field) && !field.matches(PLAIN)
+}
+
 function onKeydown(event: KeyboardEvent): void {
+  // Not the tree's: a key that a slot's content handled or needs, and a
+  // browser or system shortcut such as Alt+Left (Back).
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+  if (inArrowField(event.target as Element)) return
   const rows = focusable.value
   if (rows.length === 0) return
   // `cursorKey` is computed over this same list and falls back to its first
@@ -469,6 +486,9 @@ function onKeydown(event: KeyboardEvent): void {
           <slot name="section" :row="row">{{ row.label }}</slot>
         </div>
 
+        <!-- `aria-disabled` while its page loads, not `disabled`: the browser
+             takes focus away from a button that becomes disabled, and the
+             arrows would stop working. -->
         <button
           v-else-if="row.role === 'more'"
           type="button"
@@ -484,9 +504,9 @@ function onKeydown(event: KeyboardEvent): void {
           :data-node-more-total="row.total?.value"
           :data-node-more-exact="row.total ? String(row.total.exact) : undefined"
           :style="{ paddingLeft: `${8 + row.depth * indent}px` }"
-          :disabled="row.loading"
+          :aria-disabled="row.loading || undefined"
           :title="titleOf(row)"
-          @click="emit('load-more', row)"
+          @click="row.loading || emit('load-more', row)"
         >
           <TreeGlyph :name="row.loading ? 'loader' : 'chevron-down'" class="node-tree__glyph" />
           <span class="node-tree__more-text">{{ moreText(row) }}</span>
@@ -795,11 +815,11 @@ function onKeydown(event: KeyboardEvent): void {
   color: var(--ds-text-muted, #7b828c);
   cursor: pointer;
 }
-.node-tree__more:hover:not(:disabled) {
+.node-tree__more:hover:not([aria-disabled='true']) {
   border-color: var(--ds-accent, #3b82f6);
   color: var(--ds-text-primary, inherit);
 }
-.node-tree__more:disabled {
+.node-tree__more[aria-disabled='true'] {
   cursor: default;
   opacity: 0.6;
 }

@@ -18,7 +18,8 @@ The rule for MCP servers is:
 - Every value in an MCP server's `env` and in its `headers` is redacted,
   whatever its key.
 - In a server's `url`, the user part of the authority (`user:password@`, or a
-  token used as the user name) is redacted. The value of every query
+  token used as the user name) is redacted. It ends at the last `@` before the
+  first `/`, `?`, `#` or space. The value of every query
   parameter is redacted. Marketplace URLs get the same treatment.
 - MCP `args` are redacted when they look like secrets:
   - The value of a `--flag` whose name contains `token`, `secret`, `key`,
@@ -26,10 +27,12 @@ The rule for MCP servers is:
     and the `--flag=value` form. In the first form, a next argument that
     starts with `--` is another flag, not the value, and is kept.
   - The value of a `KEY=value` argument whose `KEY` contains `token`,
-    `secret`, `key` or `password`, in any case.
+    `secret`, `key` or `password`, in any case. `KEY` is all the text before
+    the first `=`, with no space or `://` in it.
   - The value of an `Authorization:` header argument, and the token of a
     `Bearer <token>` argument.
-  - The user part and the query values of any argument that contains `://`.
+  - The user part and the query values of every URL in an argument that
+    contains `://`.
 - Every other argument is returned as written.
 
 Other rules:

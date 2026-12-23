@@ -133,6 +133,15 @@ describe('insertAttachments', () => {
     view.destroy()
   })
 
+  test('read-only editor: nothing is uploaded or embedded', async () => {
+    const { view, calls } = mount('ab', { readOnly: true })
+    insertAttachments(view, [file()])
+    expect(calls).toHaveLength(0)
+    expect(pending(view)).toHaveLength(0)
+    expect(view.state.doc.toString()).toBe('ab')
+    view.destroy()
+  })
+
   test('no saveAttachment on the provider: silent no-op', () => {
     const { view } = mount('doc', { withSave: false, selection: 1 })
     insertAttachments(view, [file()])

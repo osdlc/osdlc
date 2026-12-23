@@ -24,7 +24,12 @@ test('with clock: false, performance.now and Date.now run in real time', async (
   expect(after.date - before.date).toBeGreaterThanOrEqual(250)
 })
 
-for (const timer of ['setTimeout', 'setInterval', 'requestAnimationFrame'] as const) {
+for (const timer of [
+  'setTimeout',
+  'setInterval',
+  'requestAnimationFrame',
+  'requestIdleCallback',
+] as const) {
   test(`an error thrown in ${timer} under the default clock is a page error`, async ({ page }) => {
     const pageErrors: string[] = []
     page.on('pageerror', (err) => pageErrors.push(err.message))

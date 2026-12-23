@@ -5,8 +5,8 @@
  *
  * Deliberately minimal and design-system-free — it exists so the package works
  * standalone. A host with its own menu system sets `indicator-menu="none"` on
- * <PaneGroup> and renders its own from the `indicator-menu` event, which
- * carries the same payload this component consumes.
+ * <PaneGroup> and renders its own from the `indicator-menu` event. Its
+ * payload carries the pane, the click and the styles to list.
  */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { PaneIndicatorDefinition, PaneIndicatorId } from './paneIndicators.ts'

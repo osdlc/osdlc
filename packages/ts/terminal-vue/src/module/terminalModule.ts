@@ -1,9 +1,9 @@
 /**
- * The terminal as a frame module
+ * The terminal as a frame module.
  *
  * `createTerminalModule` returns a plain manifest for `registerModule`. Everything
  * it needs from the frame comes in through `TerminalFrameHost` and the two
- * service keys, and the pure tab-list rules from `./tabList.ts`,
+ * service keys, and the pure tab-list rules are in `./tabList.ts`,
  * so the module type-checks and runs without the frame itself, in an app, a story or a unit test. The structural types below are the slice of the frame's `ModuleContext`
  * and `ModuleManifest` the module uses; the frame's own types are assignable to them.
  */
@@ -168,7 +168,7 @@ export interface TerminalDetachHost {
 export interface OpenInTerminalTarget {
   /** The context-menu target type, e.g. a folder row. */
   targetType: string
-  /** The directory a terminal should open in for this subject; undefined hides the row. */
+  /** The directory a terminal should open in for this subject; undefined or empty hides the row. */
   cwd(subject: unknown): string | undefined
 }
 
@@ -260,8 +260,8 @@ export interface TerminalModuleManifest {
   icon: string
   inject: readonly ServiceKeyLike<unknown>[]
   /**
-   * A shell is the host's, so the viewer needs the frame's `terminal` permission without it the frame shows no panel, commands or settings. The
-   * frame stamps it onto the commands, settings and menu rows `setup` registers.
+   * A shell is the host's, so the viewer needs the frame's `terminal` permission; without it the
+   * frame shows no panel, commands or settings. The frame stamps it onto the commands, settings and menu rows `setup` registers.
    */
   requiresPermissions: readonly TerminalPermission[]
   setup(ctx: TerminalModuleContext): void
@@ -415,6 +415,7 @@ export function createTerminalModule(options: TerminalModuleOptions): TerminalMo
             id: 'terminal.openHere',
             label: 'Open in Terminal',
             order: 90,
+            when: (subject) => Boolean(target.cwd(subject)),
             run: (subject) => {
               const cwd = target.cwd(subject)
               if (cwd) void controller.service.open({ cwd }).catch(warnOpenFailed)

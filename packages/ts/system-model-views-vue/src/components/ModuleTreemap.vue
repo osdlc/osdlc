@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /**
- * A package's module treemap in Vue: the shared SVG (`treemapSvg`, the same drawing a
- * static page can embed) with this theme's colours, a legend, and a click on a
- * nested package selecting it. Hover titles carry each cell's path and counts.
+ * A module treemap in Vue: the shared SVG (`treemapSvg`, the same drawing a static page
+ * can embed) with this theme's colours, a legend, and a click on a nested package or repo
+ * selecting it. Hover titles carry each cell's path and counts.
  */
 import { computed } from 'vue'
 import type { ModuleCell } from '@osdlc/system-model-views'
+import { blockNouns, blocksIn } from '../composables/useEntityLoad.ts'
 import { treemapLegend, treemapSvg, treemapVars } from '../render/treemap-svg.ts'
 
 const props = withDefaults(
@@ -17,9 +18,13 @@ const emit = defineEmits<{ select: [id: string] }>()
 const svg = computed(() => treemapSvg(props.root, { width: props.width, height: props.height }))
 const vars = computed(() => treemapVars(props.theme))
 const legend = computed(() => treemapLegend(props.root))
+const blockNoun = computed(() => blockNouns(blocksIn(props.root)).one)
 
 function click(e: MouseEvent) {
-  const id = (e.target as Element | null)?.closest('[data-id]')?.getAttribute('data-id')
+  const cell = (e.target as Element | null)?.closest('[data-id]')
+  // A host can have `data-id` on an element around the treemap (vue-flow's nodes do).
+  if (!cell || !(e.currentTarget as Element).contains(cell)) return
+  const id = cell.getAttribute('data-id')
   if (id) emit('select', id)
 }
 </script>
@@ -35,7 +40,7 @@ function click(e: MouseEvent) {
       </span>
       <span v-if="legend.packages">
         <i class="hatch" />
-        nested package
+        nested {{ blockNoun }}
       </span>
       <span class="sm-muted">area: logic lines</span>
     </figcaption>

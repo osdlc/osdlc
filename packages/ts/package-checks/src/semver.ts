@@ -22,7 +22,8 @@
  *   dependency it requires was yanked, the check runs again against the
  *   baseline's release tag, `<crate>/v<version>`, built from git.
  *
- * Crates not on crates.io yet, and crates with `publish = false`, are skipped.
+ * Crates not on crates.io yet, crates with no version there to compare with,
+ * and crates that `publish` keeps off crates.io are skipped.
  * cargo-semver-checks mostly cannot see a break that comes from a
  * dependency's types, such as a major bump of a dependency used in the API.
  * cargo-semver-checks must be installed. Prints a table of every crate (also
@@ -117,7 +118,13 @@ export async function semverCheck(
       .filter((v): v is Version => v !== null)
       .sort(compare)
     if (released.length === 0) {
-      row({ baseline: '-', result: 'skipped: not on crates.io' })
+      row({
+        baseline: '-',
+        result:
+          entries === null
+            ? 'skipped: not on crates.io'
+            : 'skipped: crates.io has only yanked versions and pre-releases',
+      })
       continue
     }
     const baseline = released[released.length - 1]!

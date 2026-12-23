@@ -23,6 +23,9 @@ import {
 } from './store.ts'
 
 const optStr = (x: unknown): boolean => x === undefined || x === null || typeof x === 'string'
+const optInt = (x: unknown): boolean => x === undefined || x === null || Number.isInteger(x)
+/** The text fields of a `rebuild --from` finding, each a string or null. */
+const TEXT_KEYS = ['path', 'title', 'comment', 'reason', 'fixedIn'] as const
 
 /** One finding as `record` takes it: ids and status are assigned here, never given. */
 export interface RecordInput {
@@ -47,7 +50,7 @@ export interface RebuildFindingInput {
 export interface RebuildSource {
   head?: string | null
   base?: string | null
-  round?: number
+  round?: number | null
   findings?: RebuildFindingInput[]
 }
 
@@ -80,9 +83,13 @@ export function checkRecordInput(input: unknown): RecordInput[] {
   if (!Array.isArray(input)) throw new Exit(1, 'findings file must be a JSON array')
   input.forEach((f: unknown, i) => {
     const o = isRecord(f) ? f : null
-    const line = o?.['line']
-    const lineOk = line === undefined || line === null || Number.isInteger(line)
-    if (!o || !optStr(o['path']) || !optStr(o['title']) || !optStr(o['comment']) || !lineOk) {
+    if (
+      !o ||
+      !optStr(o['path']) ||
+      !optStr(o['title']) ||
+      !optStr(o['comment']) ||
+      !optInt(o['line'])
+    ) {
       throw new Exit(
         1,
         `findings[${i}] must be an object with string path/title/comment and integer line`,
@@ -151,7 +158,19 @@ export function checkRebuildSource(src: unknown): RebuildSource {
   if (!isRecord(src) || (src['findings'] !== undefined && !Array.isArray(src['findings']))) {
     throw new Exit(1, 'rebuild file must be an object with a findings array')
   }
+  if (!optStr(src['head']) || !optStr(src['base'])) {
+    throw new Exit(1, 'rebuild file: head and base must be strings')
+  }
+  const round = src['round']
+  if (
+    round !== undefined &&
+    round !== null &&
+    !(Number.isSafeInteger(round) && (round as number) >= 0)
+  ) {
+    throw new Exit(1, 'rebuild file: round must be a non-negative integer')
+  }
   const input = (src['findings'] ?? []) as unknown[]
+  const seen = new Set<string>()
   input.forEach((f, i) => {
     const o = isRecord(f) ? f : null
     if (!o || typeof o['id'] !== 'string' || !/^r\d+-\d+$/.test(o['id'])) {
@@ -161,6 +180,12 @@ export function checkRebuildSource(src: unknown): RebuildSource {
     if (status !== undefined && !['open', 'fixed', 'declined'].includes(status as string)) {
       throw new Exit(1, `findings[${i}].status must be open, fixed or declined`)
     }
+    if (!TEXT_KEYS.every((k) => optStr(o[k])) || !optInt(o['line'])) {
+      throw new Exit(1, `findings[${i}] must have string ${TEXT_KEYS.join('/')} and integer line`)
+    }
+    // `answer` changes the first finding with an id, so a second one could never be closed.
+    if (seen.has(o['id'])) throw new Exit(1, `findings[${i}]: duplicate id ${o['id']}`)
+    seen.add(o['id'])
   })
   return src as RebuildSource
 }
@@ -200,7 +225,7 @@ export function rebuild(
         head: src.head ?? null,
         base: src.base ?? null,
         // Never below the highest round in an id, or a later record would reuse ids.
-        round: Math.max(Number(src.round) || 0, ...findings.map((f) => f.round)),
+        round: Math.max(src.round ?? 0, ...findings.map((f) => f.round)),
         claim: cur?.claim ?? null,
         findings,
       }

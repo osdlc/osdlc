@@ -200,6 +200,13 @@ describe('dsGridText, more cases', () => {
     expect(dsGridText(1969, 'number', true)).toBe('1,969')
     expect(dsGridText(50000, 'number', false)).toBe('50000')
   })
+  test('a number too small for six decimals is not shown as zero', () => {
+    expect(dsGridText(3.2e-8, 'number')).toBe('3.2e-8')
+    expect(dsGridText(-3.2e-8, 'number', true)).toBe('-3.2e-8')
+    expect(dsGridText(0.0000012, 'number')).toBe('0.000001')
+    expect(dsGridText(0, 'number')).toBe('0')
+  })
+
   test('a number in a non-number column prints as is', () => {
     expect(dsGridText(12345, 'text')).toBe('12345')
   })
@@ -307,6 +314,12 @@ describe('dsGridSortRows, a number column with a mistyped cell', () => {
 })
 
 describe('dsGridFits, numbers a float cannot hold as written', () => {
+  test('a number past the largest float stays as written', () => {
+    expect(dsGridFits('1e999', 'number')).toBe(false)
+    expect(dsGridCoerce('-1e999', 'number')).toBe('-1e999')
+    expect(dsGridCoerce('1e300', 'number')).toBe(1e300)
+  })
+
   test('zero-padded and unsafe integers are not numbers, so they stay as written', () => {
     for (const bad of ['02134', '00501', '-007', '12345678901234567891', '9007199254740993'])
       expect(dsGridFits(bad, 'number')).toBe(false)

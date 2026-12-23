@@ -31,7 +31,7 @@
  * re-stamps the resolved value on its own root, so a lab can render all three
  * treatments side by side while the document root still carries the user's
  * choice — same subtree-vs-root shape as the theme matrix. `panels` is handed
- * to `@osdlc/panes` as the USER layer of its indicator precedence chain, and
+ * to `@osdlc/panes-vue` as the USER layer of its indicator precedence chain, and
  * is an opaque id for the same reason `theme` is: the styles are a registry the
  * package here knows nothing about. `icons` selects an entry in the
  * icon-rendering catalogue below.
@@ -148,7 +148,7 @@ export type DsRail = 'flat' | 'washed' | 'chassis'
  *
  * `standard` is the design mocks verbatim — which were never contrast-audited
  * and put the three quiet tiers below WCAG AA everywhere except High Contrast
- * (all three tiers pass) and Mono dark (muted and label pass, 4.91:1). It
+ * (all three tiers pass) and Mono dark (muted and label pass, 5.17:1). It
  * never lowers anything: under High Contrast the axis is a no-op.
  */
 export type DsContrast = 'aa' | 'standard'
@@ -174,12 +174,12 @@ export type DsIconStyle = 'outline' | (string & {})
 /**
  * Collapsed-panel default, as an OPAQUE id.
  *
- * `@osdlc/panes` owns what these ids mean (`spine` / `tab` / `peek` / `rail`
+ * `@osdlc/panes-vue` owns what these ids mean (`spine` / `tab` / `peek` / `rail`
  * ship, and an app registers more), and this package deliberately does not
  * import it — a token layer must not depend on a pane primitive. What lives
  * here is the USER layer of that package's precedence chain: per-pane user
  * override → **user setting** → per-pane app config → group app config →
- * package default (`resolvePaneIndicatorStyle` in `@osdlc/panes`).
+ * package default (`resolvePaneIndicatorStyle` in `@osdlc/panes-vue`).
  *
  * `'auto'` is the default and means *no user choice*, which is not the same as
  * choosing the package default: it lets whatever the app configured stand. The
@@ -263,8 +263,8 @@ export interface DsIconRendering {
   description?: string
   /**
    * Whether this rendering can actually be selected. `false` keeps the entry
-   * in the catalogue and out of reach; {@link DsAppearanceApi.setIcons} refuses
-   * it, so an unavailable rendering can never be persisted.
+   * in the catalogue and out of reach: {@link DsAppearanceApi.setIcons}, `set()`
+   * and the `icons` ref refuse it.
    */
   available: boolean
   /** Why it is unavailable. Shown to the user on an unavailable entry. */
@@ -698,8 +698,8 @@ export interface DsAppearanceApi {
   setPath(value: DsPathStyle): void
   /**
    * Select an icon rendering. Refuses an id that is not registered or whose
-   * entry is `available: false`, so an unavailable rendering can never be
-   * persisted and a Settings surface never has to guard the call itself.
+   * entry is `available: false`, so a Settings surface never has to guard the
+   * call itself. `set()` and the `icons` ref keep the same rule.
    * Returns whether the change was accepted.
    */
   setIcons(value: DsIconStyle): boolean
@@ -756,8 +756,19 @@ let effectsInstalled = false
 export function useAppearance(): DsAppearanceApi {
   // Hydrate from the store on first construction. The store is guarded, so
   // this is a no-op returning defaults under SSR/prerender.
-  const state = useState<DsAppearanceState>(STATE_KEY, hydrate)
+  let initialized = false
+  const state = useState<DsAppearanceState>(STATE_KEY, () => {
+    initialized = true
+    return hydrate()
+  })
+  // After a server render the state arrives in the payload and the initializer
+  // does not run in the browser, so the first call there reads the store. The
+  // server never sees the store or the defaults a client plugin installs. Markup
+  // the server drew from this state (a settings pane's selected card) can then
+  // mismatch on hydration, so render such controls in the browser only.
+  const fromPayload = import.meta.client && !initialized && hydratedState === null
   hydratedState = state
+  if (fromPayload) state.value = hydrate()
 
   const themeList = useState<DsThemeDefinition[]>(THEMES_KEY, () => [])
   const themesSeeded = useState<boolean>(THEMES_SEEDED_KEY, () => false)
@@ -840,7 +851,16 @@ export function useAppearance(): DsAppearanceApi {
   const rail = axis('rail')
   const contrast = axis('contrast')
   const path = axis('path')
-  const icons = axis('icons')
+  /** Whether a rendering is registered and available, the rule `setIcons` states. */
+  const canUseIcons = (id: DsIconStyle) =>
+    iconList.value.find((r) => r.id === id)?.available === true
+  const iconAxis = axis('icons')
+  const icons = computed<DsIconStyle>({
+    get: () => iconAxis.value,
+    set: (value) => {
+      if (canUseIcons(value)) iconAxis.value = value
+    },
+  })
   const panels = axis('panels')
   const paneRadius = axis('paneRadius')
 
@@ -904,8 +924,7 @@ export function useAppearance(): DsAppearanceApi {
       path.value = value
     },
     setIcons: (value) => {
-      const entry = iconList.value.find((r) => r.id === value)
-      if (!entry?.available) return false
+      if (!canUseIcons(value)) return false
       icons.value = value
       return true
     },
@@ -921,6 +940,7 @@ export function useAppearance(): DsAppearanceApi {
       // axes that change are choices: an axis that was already showing is not
       // an edit (the same rule the single-axis setters follow).
       const valid = validAxes(patch)
+      if (valid.icons !== undefined && !canUseIcons(valid.icons)) delete valid.icons
       const next = { ...state.value, ...valid }
       const changed: Partial<DsAppearanceState> = {}
       for (const key of Object.keys(valid) as (keyof DsAppearanceState)[]) {

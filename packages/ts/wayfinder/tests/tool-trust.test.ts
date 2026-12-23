@@ -10,6 +10,7 @@ import { afterAll, describe, expect, test } from 'vitest'
 import type { Catalog } from '@osdlc/system-model/detect'
 
 import { CONFIG_ENV_VAR } from '../src/app.ts'
+import { mergeCatalogs } from '../src/catalog.ts'
 import { createSession, type Session } from '../src/core/session.ts'
 import { withheldLabel } from '../src/vocabulary.ts'
 import { captureIo } from '@osdlc/cli-tool'
@@ -157,6 +158,18 @@ describe('per-tool trust', () => {
     await session.catalog()
     const stored = await session.catalog({ cached: true })
     expect(withheld(stored.catalog)).toEqual(['moon'])
+  })
+
+  test('the two halves of a split listing are as old as the older one', () => {
+    const half = (generatedAt: string, runner: string) =>
+      ({ generatedAt, reports: [{ runner }] }) as unknown as Catalog
+    const old = '2026-01-01T00:00:00.000Z'
+    const later = '2026-01-01T01:00:00.000Z'
+    expect(mergeCatalogs(half(old, 'mise'), half(later, 'make'))).toMatchObject({
+      generatedAt: old,
+      reports: [{ runner: 'mise' }, { runner: 'make' }],
+    })
+    expect(mergeCatalogs(half(later, 'mise'), half(old, 'make')).generatedAt).toBe(old)
   })
 
   test('a granted runner that --exclude or --only leaves out is not collected, fresh or cached', async () => {

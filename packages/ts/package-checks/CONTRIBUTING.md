@@ -19,9 +19,9 @@ merged there.
 ## Running the tests
 
 The repository is a pnpm workspace. Install from the repository root, then
-work in the package directory. The tests run on Vitest under Node 22 or
-later, offline: crates.io is stubbed. Build first: the package imports its sibling libraries through
-their `dist/`.
+work in the package directory. The tests run on Vitest under the Node versions
+in `engines.node`, offline: npm, crates.io, cargo and `gh` are stand-ins. Build
+first: the package imports its sibling libraries through their `dist/`.
 
 ```sh
 pnpm install

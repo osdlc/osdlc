@@ -12,7 +12,7 @@ import { NOTE_FIND_CHORDS } from '../search.ts'
 import { type EditorCommand, runCommand } from './catalogue.ts'
 
 /**
- * A palette entry: the shape `registerModule` accepts as a command.
+ * One entry of a host's command palette.
  *
  * @experimental
  */

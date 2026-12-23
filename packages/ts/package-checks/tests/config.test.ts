@@ -1,11 +1,11 @@
 import { strict as assert } from 'node:assert'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { test } from 'vitest'
 
-import { loadConfig, OSDLC, readConfig } from '@osdlc/package-checks'
+import { loadConfig, OSDLC, pick, readConfig, readWorkspace } from '@osdlc/package-checks'
 
 test('no settings file gives osdlc rules', () => {
   assert.deepEqual(readConfig(undefined), OSDLC)
@@ -48,6 +48,29 @@ test('loadConfig reads package-checks.json at the root', () => {
     assert.deepEqual(loadConfig(root), OSDLC)
     writeFileSync(join(root, 'package-checks.json'), JSON.stringify({ tsDir: 'libs' }))
     assert.equal(loadConfig(root).tsDir, 'libs')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('a folder setting takes a leading ./ and a trailing slash, and affected still picks', () => {
+  const settings = readConfig({
+    tsDir: './libs/',
+    rustWorkspace: 'crates//',
+    families: './suites/families.json',
+  })
+  assert.equal(settings.tsDir, 'libs')
+  assert.equal(settings.rustWorkspace, 'crates')
+  assert.equal(settings.families, 'suites/families.json')
+  const root = mkdtempSync(join(tmpdir(), 'package-checks-config-'))
+  try {
+    mkdirSync(join(root, 'libs', 'a'), { recursive: true })
+    writeFileSync(join(root, 'libs', 'a', 'package.json'), '{"name":"@x/a"}')
+    const manifests = readWorkspace(root, settings)
+    const at = (file: string) => pick({ event: 'pull_request', files: [file], manifests, settings })
+    assert.deepEqual(at('libs/a/src/index.ts'), ['libs/a'])
+    assert.deepEqual(at('crates/a/src/lib.rs'), ['libs/a'])
+    assert.deepEqual(at('suites/families.json'), ['libs/a'])
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

@@ -10,7 +10,8 @@
  * `.nuxt`, `.output`, `dist` and `.git`. `--rename-files` also renames files whose
  * name is an old name, such as `DButton.vue`.
  *
- * What changes, by the layer's own lists and not by a loose pattern:
+ * What changes. Names, class names and state keys go by the layer's own lists, tokens and `data-d-*`
+ * attributes by their prefix:
  *
  *   DButton, DGridColumn, DOs     the listed components and types gain `Ds`
  *   useDTheme, useDToast          the listed composables gain `Ds`
@@ -19,15 +20,24 @@
  *   --d-bg-base                   becomes --ds-bg-base
  *   --dpe-bg, --dg-row-h          become --ds-pe-bg and --ds-grid-row-h
  *   data-d-zoom                   becomes data-ds-zoom
- *   .d-quiet-scroll, d-toast-*    class names and state keys gain `ds-`
+ *   <d-button>                    a listed component's tag gains `ds-`
+ *   .d-quiet-scroll, d-toast-*    the listed class names and state keys gain `ds-`
  *
- * Words such as `DOM` are not in the lists, so they stay as they are. Review the
+ * Words such as `DOM`, and class names such as `d-flex`, are not in the lists, so they stay as they are. Review the
  * diff, and run your typecheck, before you commit.
  */
 /* oxlint-disable no-console -- a command-line tool reports on stdout and stderr */
-import { existsSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs'
-import { basename, dirname, extname, join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
+import { basename, dirname, extname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 /** Every old name the layer exported, as the layer named it before the rename. */
 export const NAMES = [
@@ -226,8 +236,35 @@ export function renamed(name) {
 const byName = new Map(NAMES.map((name) => [name, renamed(name)]))
 const longestFirst = [...NAMES].sort((a, b) => b.length - a.length)
 const NAME_PATTERN = new RegExp(`\\b(?:${longestFirst.join('|')})\\b`, 'g')
-const TOKEN_PATTERN = /--d(pe|g)?-/g
+const TOKEN_PATTERN = /(?<![A-Za-z0-9_-])--d(pe|g)?-/g
 const TOKEN_REPLACEMENT = { '': '--ds-', pe: '--ds-pe-', g: '--ds-grid-' }
+
+/** Class names, id prefixes and state keys the layer owned, each without its `d-`. */
+const CLASSES = [
+  'appearance',
+  'command-palette',
+  'os-detected',
+  'os-override',
+  'os-stamped',
+  'quick-pick',
+  'quiet-scroll',
+  'text-caption',
+  'text-micro',
+  'toast',
+]
+const CLASS_PATTERN = new RegExp(
+  `(?<![A-Za-z0-9_-])d-(?=(?:${CLASSES.join('|')})(?![A-Za-z0-9]))`,
+  'g',
+)
+
+/** `DButton` as the rest of its kebab-case tag, `button`. */
+const kebab = (name) =>
+  name
+    .slice(1)
+    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+    .toLowerCase()
+const TAGS = NAMES.filter((name) => /^D[A-Z]/.test(name)).map(kebab)
+const TAG_PATTERN = new RegExp(`(?<=</?)d-(?=(?:${TAGS.join('|')})(?![A-Za-z0-9-]))`, 'g')
 
 /** Applies every rule to one file's text. */
 export function migrate(text) {
@@ -235,7 +272,8 @@ export function migrate(text) {
     .replace(NAME_PATTERN, (name) => byName.get(name))
     .replace(TOKEN_PATTERN, (_, kind = '') => TOKEN_REPLACEMENT[kind])
     .replace(/data-d-(?=[a-z])/g, 'data-ds-')
-    .replace(/(?<![A-Za-z0-9_-])d-(?=[a-z])/g, 'ds-')
+    .replace(CLASS_PATTERN, 'ds-')
+    .replace(TAG_PATTERN, 'ds-')
 }
 
 function* walk(path) {
@@ -286,6 +324,8 @@ function main(argv) {
   console.log(`migrate-ds: ${changed} file(s) ${write ? 'edited' : 'would change'}`)
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+// By real path: pnpm links `node_modules/@osdlc/ui`, and Node gives this module's URL with links
+// resolved but `argv[1]` as it was typed.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2))
 }

@@ -198,10 +198,15 @@ makes a server inactive.
     `--flag=value` form; a next arg that starts with `--` is another flag
     and is kept;
   - a `KEY=value` arg whose `KEY` contains `token`, `secret`, `key` or
-    `password` (any case);
+    `password` (any case). `KEY` is all the text before the first `=`, so
+    `X-Api-Key=x` and `-token=x` count; text with a space or `://` in it is no
+    `KEY`;
   - the value of an `Authorization:` header arg, and the token of a
     `Bearer <token>` arg;
-  - the user part and query values of any arg that contains `://`.
+  - the user part and query values of every URL in an arg that contains `://`.
+
+  A user part ends at the last `@` before the first `/`, `?`, `#` or space, so
+  write those four percent-encoded in a password, as a URL needs.
 
   Other args are returned as written.
 - Pass `includeValues: true` to keep every value above as written.

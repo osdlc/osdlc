@@ -17,11 +17,14 @@ that, see `@osdlc/markdown-render`, which it uses for embeds.
 ## Install
 
 ```sh
-npm install @osdlc/markdown-vault-astro zod
+npm install @osdlc/markdown-vault-astro zod @astrojs/markdown-remark
 ```
 
-ESM only. Node.js 22 or later. `zod` is a peer dependency (`^4`, the version Astro 7 uses); it is
-loaded only by `wikilinkRef`. Linux and macOS are supported; Windows is untested. The package ships
+ESM only. Node.js 22 or later. `zod` is a peer dependency (`^4`, the version Astro 7 uses). Only
+`wikilinkRef` uses it, but the package and its CLI load it at start, so it must be installed. Astro 7
+runs remark plugins on the processor in `@astrojs/markdown-remark`, which it does not install itself:
+without it, a config with `remarkPlugins` stops the build. Astro logs that key as deprecated in favour
+of `processor: unified({ remarkPlugins: [...] })`, with `unified` from that package. Linux and macOS are supported; Windows is untested. The package ships
 compiled JavaScript and type declarations, and runs on Node only.
 
 ## Quick start
@@ -59,7 +62,7 @@ transform. An image is sized when the last `|` part of its alias is a size (`|30
 back to the vault. The bundled remark plugin renders them at **build time**, so adding a link target
 never requires re-running the transform.
 
-An embed's kind comes from its target, by markdown-render's `embedKind`: `image`,
+An embed's kind comes from its target, by `embedKind`, the rule
 markdown-render uses: `image`, `video`, `audio`, `pdf`, `note`, `heading`
 (`![[Note#Heading]]`) or `block` (`![[Note#^id]]`). A media extension wins
 over a fragment, so `![[doc.pdf#page=3]]` is a PDF. An image embed's alt text
@@ -68,7 +71,8 @@ embed inside code is never touched.
 
 **Media embeds are resolved against the whole vault**, not just
 `_attachments/`. A bare `![[photo.png]]` is found wherever it lives; an
-explicit `![[images/photo.png]]` is honoured. Assets under `_attachments/`
+explicit `![[images/photo.png]]` is honoured. `./`, `../` and a leading `/`
+are read as in a note link: resolved, and dropped at the start. Assets under `_attachments/`
 flatten to `/_media/photo.png` (unless a file outside `_attachments/` already
 has that path, in which case the prefix is kept); assets elsewhere keep their sub-path
 (`images/photo.png` → `/_media/images/photo.png`) and are copied there. Every
@@ -89,10 +93,30 @@ assets:
   publicBase: /_media # URL prefix in the rewritten markdown
   vaultDir: _attachments # folder in the vault holding the assets
 frontmatterAssets: [cover]
+danglingRefPolicy: error # or `warn`: what a link to no note does to the build
 collections:
   - { name: posts, vaultDir: Posts, contentDir: src/content/posts, route: /posts/:slug }
-  - { name: people, vaultDir: People, contentDir: src/content/people, route: null }
+  - { name: people, vaultDir: People, contentDir: src/content/people, route: null, type: person }
 ```
+
+Only `collections` is required, with a `name`, `vaultDir` and `contentDir` each. Without the other
+keys, `astroRoot` is the config file's folder, `publicDir` is `public/assets`, `publicBase` is
+`/assets`, the vault's asset folder is `_attachments`, and `danglingRefPolicy` is `error`.
+
+`:slug` in a `route` is the note's path under `contentDir` without `.md`, as the file is named.
+Astro's `glob` loader slugs its entry ids (`Oak Lane Guide.md` has the id `oak-lane-guide`), so
+either name notes as [slugs](#slugs), or keep the path as the id:
+
+```js
+glob({
+  pattern: '**/*.md',
+  base: './src/content/posts',
+  generateId: ({ entry }) => entry.replace(/\.md$/, ''),
+})
+```
+
+A collection's `type` is a prefix that always picks it: `[[person/ada]]` is `ada` in `people`,
+whatever the order of the collections.
 
 The vault is, first match wins: the `vault` option of `loadConfig(path, { vault })` or the CLI's
 `--vault <dir>`; the file's `vault:`, relative to `astroRoot`; then `<astroRoot>/vault`. A host
@@ -103,12 +127,23 @@ with its own vault lookup passes its answer as the option.
 ```sh
 markdown-vault-astro transform      # vault  ->  src/content  (build input)
 markdown-vault-astro export-vault   # src/content  ->  vault   (one-time canonicalisation)
-markdown-vault-astro check          # dry run: resolve everything, write nothing; exits 1 if assets are missing
+markdown-vault-astro check          # dry run: resolve embeds and frontmatter assets, write nothing; exits 1 if a file is missing
 ```
+
+`check` does not look at `[[links]]`. The build reports those (see `danglingRefPolicy`).
 
 Options: `-c, --config <path>`, `--vault <dir>`, `--clean`, `--yes`, `--dry-run`, `-q, --quiet`, `--version`.
 
-`--clean` builds each destination collection in a sibling directory (`<dst>.markdown-vault-astro-tmp`),
+`export-vault` turns the images the transform wrote back into embeds and copies their files into
+`_attachments/`, over the file there that the transform publishes under the same path. An asset still
+where it was published from in the rest of the vault, with the same bytes, stays the only copy. If it differs from the published
+file, it is kept, and a warning names both. When the site publishes both `x.png` and
+`_attachments/x.png`, the first goes to the vault root. An embed holds no title, so
+an image's title is dropped. An image that no embed can hold (a name with `[`, `]`, `|` or `#`, or an
+alt text with a bracket) stays a markdown image, and its file is still copied.
+
+`--clean` refuses a destination that is, contains or lies in another collection's folder on either
+side, links resolved. It builds each destination collection in a sibling directory (`<dst>.markdown-vault-astro-tmp`),
 compares it with the current one, then swaps it in. A run that fails partway leaves the destination
 as it was. It does not clean when the source has no notes.
 
@@ -142,7 +177,11 @@ collection that owns a matching key wins:
 - resolvable but `route: null` → `<span class="wikilink">` (relation, not clickable)
 - no note, but a media file the transform published (`[[report.pdf]]`) → `<a class="wikilink">` to
   its copy
-- no match anywhere                                → `<span class="wikilink wikilink-missing">`
+- no match anywhere → the build fails and names the link; with `danglingRefPolicy: warn`, a warning
+  and `<span class="wikilink wikilink-missing">`
+
+The collections are read once, when Astro loads its config, so restart `astro dev` after the
+transform adds or renames a note.
 
 A target can be a **bare name** (`[[some-file]]`) or a **vault-relative path**
 (`[[00/posts/some-file]]`, optionally with `.md`); `./` and `../` segments
@@ -234,7 +273,7 @@ TSDoc says `@experimental`.
 
 Experimental: `rewriteFile`, `buildRefIndex`, `resolveRef`, `pathKey`, `exportVault`
 
-Errors are plain `Error`s with a one-line message. One named error class is planned for 0.9.
+Errors are plain `Error`s. The package has no error class of its own yet.
 
 ## Prior art
 
@@ -256,6 +295,7 @@ Errors are plain `Error`s with a one-line message. One named error class is plan
 | Assets flatten from `_attachments/` unless that would collide | `tests/assets.test.ts` |
 | The first collection that owns a key wins | `tests/remark-wikilinks.test.ts` |
 | The manifest holds copied media only, and is re-read on change | `tests/run.test.ts`, `tests/remark-embeds.test.ts` |
+| `export-vault` keeps two files of one name apart, and keeps a vault file outside the asset folder that differs | `tests/run.test.ts` |
 | Embeds over the depth or count limit render a placeholder | `tests/remark-embeds.test.ts` |
 | A sized image or non-image embed stays as written | `tests/markdown.test.ts` |
 | Pathological input does not hang a build | `tests/redos.test.ts` |

@@ -14,9 +14,14 @@ export class Exit extends Error {
   }
 }
 
-/** The text of a thrown value: a typed-git or typed-gh failure's full output when it has one. */
+/**
+ * The text of a thrown value: a typed-git or typed-gh failure's full output when it has one. The
+ * output of a call that succeeded but could not be read is no error text, so the message leads it.
+ */
 export function errText(e: unknown): string {
-  const detail = (e as { failure?: { detail?: unknown } } | null)?.failure?.detail
-  if (typeof detail === 'string' && detail.trim() !== '') return detail.trim()
-  return e instanceof Error ? e.message : String(e)
+  const failure = (e as { failure?: { kind?: unknown; detail?: unknown } } | null)?.failure
+  const message = e instanceof Error ? e.message : String(e)
+  const detail = typeof failure?.detail === 'string' ? failure.detail.trim() : ''
+  if (detail === '') return message
+  return failure?.kind === 'unreadable' ? `${message} ${detail}` : detail
 }

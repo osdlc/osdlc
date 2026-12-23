@@ -1,22 +1,30 @@
 import {
+  closeSync,
   copyFileSync,
   existsSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
+  readSync,
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, parse, resolve } from 'node:path'
 import {
   ASSET_MANIFEST,
+  assetDirPrefix,
   assetManifestReader,
   buildAssetIndex,
   writeAssetManifest,
 } from './assets.ts'
+import type { VaultAssetIndex } from './assets.ts'
+import { overlaps } from './config.ts'
 import type { MarkdownVaultAstroConfig } from './config.ts'
 import type { CopyOp } from './markdown.ts'
 import { rewriteFile } from './rewrite.ts'
@@ -27,16 +35,19 @@ import type { Direction } from './rewrite.ts'
 export interface RunStats {
   direction: Direction
   files: number
+  /** Asset files copied, or that a dry run would copy. */
   assetsCopied: number
+  /** Assets the notes name that match no file. */
   assetsMissing: string[]
+  /** Files written per collection name; a collection with none has no entry. */
   byCollection: Record<string, number>
   /** Output files that were new, i.e. not in the destination before the run. */
   added: number
   /** Output files whose text differs from the destination's copy. */
   changed: number
-  /** With `clean`: destination files with no counterpart in the build, as paths under the destination dir. A dry run only reports them; a real run deletes them (needs `yes`). */
+  /** With `clean`: destination files with no counterpart in the build, as paths that start with the destination dir. A dry run only reports them; a real run deletes them (needs `yes`). */
   removed: string[]
-  /** Without `clean`: destination files with no counterpart in the build, as paths under the destination dir; left in place. */
+  /** Without `clean`: destination files with no counterpart in the build, as paths that start with the destination dir; left in place. */
   orphans: string[]
 }
 
@@ -49,7 +60,8 @@ export interface RunOptions {
   /**
    * Replace the destination collection/vault dir with a fresh build: built
    * aside in a sibling dir, then swapped in; skipped when the source has no
-   * notes. A real run that would remove destination files with no counterpart
+   * notes. A destination that is a symlink stays one, and the directory it
+   * names is replaced. A real run that would remove destination files with no counterpart
    * in the build throws, naming them, unless `yes` is set.
    */
   clean?: boolean
@@ -134,29 +146,59 @@ function realish(path: string): string {
   }
 }
 
-/** True when `file` resolves to somewhere under `dir`; a file removed since the walk is not. */
-function reachesInto(dir: string, file: string): boolean {
-  try {
-    return isInside(dir, realpathSync.native(file))
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false
-    throw err
+/** The path a symlink at `path` leads to, whether or not it exists; `path` itself when it is no symlink. */
+function followLink(path: string): string {
+  let at = path
+  // 40 is Linux's own limit; more than that is a loop.
+  for (let hops = 0; hops < 40; hops++) {
+    let target: string
+    try {
+      target = readlinkSync(at)
+    } catch {
+      return at
+    }
+    at = resolve(realish(dirname(at)), target)
   }
+  return path
+}
+
+/** A collection's source, its links resolved once for every {@link assertCleanSafe} check. */
+interface CleanSource {
+  src: string
+  real: string
+  /** Where each file the walk reaches really is; one removed since the walk is left out. */
+  files: string[]
+}
+
+function cleanSource(src: string): CleanSource {
+  const files: string[] = []
+  for (const { full } of existsSync(src) ? walkFiles(src) : []) {
+    try {
+      files.push(realpathSync.native(full))
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+    }
+  }
+  return { src, real: realish(src), files }
 }
 
 /**
  * Refuse `--clean` when deleting `dst` would delete more than the collection:
- * notes in `src` (the two are the same or nested once links are resolved, or a
- * file the walk of `src` reaches lives inside `dst`), or a directory that is,
- * or contains, the vault, the Astro project, an asset directory, the working
+ * notes in one of `srcs`, every collection's source (the two are the same or
+ * nested once links are resolved, or a file the walk of the source reaches
+ * lives inside `dst`), or a directory that is, or contains, the vault, the Astro project, an asset directory, the working
  * directory, the home directory or a filesystem root, or that is a git root.
  */
-function assertCleanSafe(config: MarkdownVaultAstroConfig, src: string, dst: string): void {
-  const realSrc = realish(src)
-  const realDst = realish(dst)
-  const nested = isInside(realSrc, realDst) || isInside(realDst, realSrc)
-  if (nested || (existsSync(src) && walkFiles(src).some((f) => reachesInto(realDst, f.full)))) {
-    throw new Error(`--clean refused: ${src} and ${dst} are the same or nested (links resolved)`)
+function assertCleanSafe(
+  config: MarkdownVaultAstroConfig,
+  srcs: readonly CleanSource[],
+  dst: string,
+): void {
+  const realDst = realish(followLink(dst))
+  for (const { src, real, files } of srcs) {
+    if (overlaps(real, realDst) || files.some((f) => isInside(realDst, f))) {
+      throw new Error(`--clean refused: ${src} and ${dst} are the same or nested (links resolved)`)
+    }
   }
   const protectedDirs = [
     config.vault,
@@ -178,24 +220,96 @@ function ensureDir(dir: string): void {
   mkdirSync(dir, { recursive: true })
 }
 
+/** True when `path` is a regular file, or a link to one. A path no file system takes is none. */
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile()
+  } catch {
+    return false
+  }
+}
+
+/** True when both files exist and hold the same bytes. */
+function sameFile(a: string, b: string): boolean {
+  if (!isFile(a) || !isFile(b) || statSync(a).size !== statSync(b).size) return false
+  const [fa, fb] = [openSync(a, 'r'), openSync(b, 'r')]
+  try {
+    const [ba, bb] = [Buffer.alloc(1 << 16), Buffer.alloc(1 << 16)]
+    for (;;) {
+      const n = readSync(fa, ba)
+      if (n !== readSync(fb, bb) || !ba.subarray(0, n).equals(bb.subarray(0, n))) return false
+      if (n === 0) return true
+    }
+  } finally {
+    closeSync(fa)
+    closeSync(fb)
+  }
+}
+
+/** A place for one published file in the vault, or `null` when another file has it. */
+interface VaultPlace {
+  to: { root: string; rel: string } | null
+  /** The vault's own file, kept, that the exported `![[embed]]` names instead of the published one. */
+  taken?: string
+}
+
+/**
+ * Where export-vault puts the file published at `sub`, so that the vault's
+ * `![[sub]]` names it again. That is the asset dir, except for:
+ *
+ *   - a file the vault already has, with the same bytes, at the path the
+ *     transform publishes there (`images/d.png`): it stays the only copy.
+ *   - `x.png` published beside `_attachments/x.png`, which has that prefix
+ *     only because the flat path was taken: `x.png` goes to the vault root and
+ *     the other to the asset dir.
+ *
+ * The one file this replaces with another is the file in the asset dir that the
+ * transform publishes at `sub`, or that `sub` names in full. `removed` holds
+ * what `--clean` takes out of the vault, which a dry run still finds there.
+ */
+function vaultPlace(
+  config: MarkdownVaultAstroConfig,
+  index: VaultAssetIndex,
+  published: ReadonlySet<string>,
+  removed: ReadonlySet<string>,
+  from: string,
+  sub: string,
+): VaultPlace {
+  const prefix = assetDirPrefix(config.assets.vaultDir)
+  const vaultFile = (rel: string): string => join(config.vault, rel)
+  const inVault = (rel: string) => ({ to: { root: config.vault, rel } })
+  const isGone = (rel: string) => removed.has(vaultFile(rel)) || !existsSync(vaultFile(rel))
+  if (prefix && published.has(prefix + sub)) {
+    const free = isGone(sub) || sameFile(from, vaultFile(sub))
+    return free ? inVault(sub) : { to: null, taken: sub }
+  }
+  const existing = index.vaultPathOf(sub)
+  if (existing?.startsWith(prefix)) return inVault(existing)
+  const rel = sub.startsWith(prefix) ? sub.slice(prefix.length) : sub
+  const to = { root: resolve(config.vault, config.assets.vaultDir), rel }
+  if (existing === undefined) return { to }
+  const gone = isGone(existing)
+  if (!gone && sameFile(from, vaultFile(existing))) return inVault(existing)
+  const target = join(to.root, rel)
+  const free = !existsSync(target) || sameFile(from, target)
+  if (gone) return free ? { to } : { to: null, taken: prefix + rel }
+  return { to: free ? to : null, taken: existing }
+}
+
 /** Core engine shared by `transform` (toAstro) and `exportVault` (toVault). */
 function run(config: MarkdownVaultAstroConfig, direction: Direction, opts: RunOptions): RunStats {
   const log = (msg: string) => {
     if (opts.verbose) console.log(msg)
   }
 
-  // Copy roots. toAstro: assets live anywhere in the vault, so the source root
-  // is the vault root (embeds are resolved to vault-relative paths). toVault:
-  // pull from the published public dir into the vault's attachment folder.
-  const copySrcRoot =
-    direction === 'toAstro' ? config.vault : resolve(config.astroRoot, config.assets.publicDir)
-  const copyDstRoot =
-    direction === 'toAstro'
-      ? resolve(config.astroRoot, config.assets.publicDir)
-      : resolve(config.vault, config.assets.vaultDir)
+  // toAstro: assets live anywhere in the vault, so the source root is the vault
+  // root (embeds are resolved to vault-relative paths). toVault: pull from the
+  // published public dir; vaultPlace says where each file goes.
+  const publicDir = resolve(config.astroRoot, config.assets.publicDir)
+  const copySrcRoot = direction === 'toAstro' ? config.vault : publicDir
 
-  const assetIndex =
-    direction === 'toAstro' ? buildAssetIndex(config.vault, config.assets.vaultDir) : undefined
+  const vaultIndex = buildAssetIndex(config.vault, config.assets.vaultDir)
+  const assetIndex = direction === 'toAstro' ? vaultIndex : undefined
   // toVault: the transform's manifest says where each media embed was published.
   const mediaPath =
     direction === 'toVault'
@@ -221,9 +335,18 @@ function run(config: MarkdownVaultAstroConfig, direction: Direction, opts: RunOp
 
   // Checked before anything is deleted, so a bad collection cannot leave a half-cleaned tree.
   if (opts.clean && !opts.dryRun) {
-    for (const col of config.collections) {
-      const [src, dst] = collectionDirs(config, direction, col)
-      assertCleanSafe(config, src, dst)
+    const dirs = config.collections.map((col) => collectionDirs(config, direction, col))
+    const srcs = dirs.map(([src]) => cleanSource(src))
+    for (const [i, [, dst]] of dirs.entries()) {
+      assertCleanSafe(config, srcs, dst)
+      // Links can make two destinations one, and each swap would delete the other's build.
+      for (const [, other] of dirs.slice(i + 1)) {
+        if (overlaps(realish(followLink(dst)), realish(followLink(other)))) {
+          throw new Error(
+            `--clean refused: ${dst} and ${other} are the same or nested (links resolved)`,
+          )
+        }
+      }
     }
   }
 
@@ -231,7 +354,9 @@ function run(config: MarkdownVaultAstroConfig, direction: Direction, opts: RunOp
     for (const col of config.collections) {
       const [srcDir, dstDir] = collectionDirs(config, direction, col)
 
-      if (!opts.dryRun) recoverInterruptedSwap(dstDir)
+      // Only the swap needs the link's target: reads and writes go through the link.
+      const realDst = followLink(dstDir)
+      if (!opts.dryRun) recoverInterruptedSwap(realDst)
       const files = listMarkdown(srcDir)
       if (!files.length) {
         log(`  · ${col.name}: no files in ${srcDir}`)
@@ -242,11 +367,11 @@ function run(config: MarkdownVaultAstroConfig, direction: Direction, opts: RunOp
         continue
       }
 
-      const outDir = swapClean ? `${dstDir}${TMP_SUFFIX}` : dstDir
+      const outDir = swapClean ? `${realDst}${TMP_SUFFIX}` : dstDir
       if (swapClean) {
         rmSync(outDir, { recursive: true, force: true })
         ensureDir(outDir)
-        staged.push({ dst: dstDir, tmp: outDir })
+        staged.push({ dst: realDst, tmp: outDir })
       }
       const existing = new Set(listAllFiles(dstDir))
       const built = new Set<string>()
@@ -309,21 +434,36 @@ function run(config: MarkdownVaultAstroConfig, direction: Direction, opts: RunOp
 
   // Copy only the assets actually referenced, preserving sub-paths.
   const failed = new Set<string>()
+  const published = new Set(
+    [...copies.values()].filter((c) => isFile(join(copySrcRoot, c.srcRel))).map((c) => c.destRel),
+  )
+  const removed = new Set(stats.removed)
   for (const c of copies.values()) {
     const from = join(copySrcRoot, c.srcRel)
+    const { to: place, taken }: VaultPlace =
+      direction === 'toAstro'
+        ? { to: { root: publicDir, rel: c.destRel } }
+        : vaultPlace(config, vaultIndex, published, removed, from, c.destRel)
     // A `..` in a published URL must not reach outside the copy roots.
     if (
       !isInside(copySrcRoot, from) ||
-      !isInside(copyDstRoot, join(copyDstRoot, c.destRel)) ||
-      !existsSync(from)
+      !isFile(from) ||
+      (place && !isInside(place.root, join(place.root, place.rel)))
     ) {
       missing.add(c.srcRel)
       failed.add(c.destRel)
       continue
     }
+    if (taken !== undefined) {
+      const where = place ? `was put at ${join(place.root, place.rel)}` : 'was not copied'
+      console.warn(
+        `${join(config.vault, taken)} is not the file published as ${c.destRel} and was kept; the published file ${where}, and the exported notes show the vault's own`,
+      )
+    }
+    if (!place) continue
     if (!opts.dryRun) {
-      const to = join(copyDstRoot, c.destRel)
-      ensureDir(join(to, '..'))
+      const to = join(place.root, place.rel)
+      ensureDir(dirname(to))
       copyFileSync(from, to)
     }
     stats.assetsCopied += 1

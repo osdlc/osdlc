@@ -1,8 +1,9 @@
 /**
  * The shape every crate in the Cargo workspace keeps, as checks over data
  * that checkWorkspace reads from disk. The standard is S-package-shape-rs in
- * osdlc/osdlc. The licence files are a setting (`licenseFiles`), osdlc's
- * LICENSE-MIT and LICENSE-APACHE by default.
+ * osdlc/osdlc. The licence and its files are settings (`license`,
+ * `licenseFiles`): osdlc's MIT and Apache-2.0, in LICENSE-MIT and
+ * LICENSE-APACHE, by default.
  *
  * A published crate (the default):
  *
@@ -19,21 +20,21 @@
  *     and `## License` naming MIT and Apache. CHANGELOG.md starts `# Changelog`
  *     (release-plz writes it).
  *
- * A crate with `publish = false` is not on crates.io, so it keeps only the
- * code-health subset: the workspace fields and lints, the name, a description,
+ * A crate that `publish` keeps off crates.io (`false`, or a list without
+ * `crates-io`) keeps only the code-health subset: the workspace fields and lints, the name, a description,
  * the licence files and src/. It needs no README, CHANGELOG, examples, keywords,
  * categories or `include`.
  *
  * Each check returns a list of problems, empty when the crate is fine.
  * tests/shape-rs.test.ts tests them.
  */
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, globSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { basename, join, posix, resolve, sep } from 'node:path'
 
 import { parse } from 'smol-toml'
 
 import { OSDLC } from './config.ts'
-import { section } from './markdown.ts'
+import { linesOf, section, showsInstall } from './markdown.ts'
 
 /** A parsed TOML table. Fields are read defensively, so values are loosely typed. */
 // oxlint-disable-next-line typescript/no-explicit-any
@@ -55,7 +56,7 @@ export function parseToml(text: string): Table {
   return JSON.parse(JSON.stringify(parse(text))) as Table
 }
 
-/** The `members` of the workspace Cargo.toml text. */
+/** The `members` of the workspace Cargo.toml text, as written: globs are not expanded. */
 export function workspaceMembers(text: string): string[] {
   const members = parseToml(text).workspace?.members
   return Array.isArray(members) ? members : []
@@ -71,9 +72,13 @@ const fromWorkspace = (value: unknown): boolean =>
   !Array.isArray(value) &&
   (value as Table)['workspace'] === true
 
-/** True for a crate that is not published to crates.io. */
+/**
+ * True for a crate that is not published to crates.io: `publish = false`, or a
+ * list of registries without `crates-io`, such as the empty one.
+ */
 export function isUnpublished(manifest: Table): boolean {
-  return manifest.package?.publish === false
+  const publish = manifest.package?.publish
+  return publish === false || (Array.isArray(publish) && !publish.includes('crates-io'))
 }
 
 /** What is wrong with the [package] and [lints] fields shared by every crate. */
@@ -163,13 +168,13 @@ export function readmeProblems(
   license: string = OSDLC.license,
 ): string[] {
   const problems: string[] = []
-  const first = readme.split('\n')[0]
+  const first = linesOf(readme)[0]
   if (first !== `# ${name}`)
     problems.push(`README.md starts ${JSON.stringify(first)}; start it "# ${name}"`)
   const install = section(readme, 'Install')
   if (install === null) {
     problems.push(`README.md has no "## Install" section; add one with \`cargo add ${name}\``)
-  } else if (!install.split('\n').some((l) => l.includes('cargo add') && l.includes(name))) {
+  } else if (!showsInstall(install, 'cargo add', name)) {
     problems.push(`README.md "## Install" does not show \`cargo add ${name}\``)
   }
   const words = licenceWords(license)
@@ -186,7 +191,7 @@ export function readmeProblems(
 
 /** What is wrong with CHANGELOG.md's first line. */
 export function changelogProblems(changelog: string): string[] {
-  const first = changelog.split('\n')[0]
+  const first = linesOf(changelog)[0]
   return first === '# Changelog'
     ? []
     : [`CHANGELOG.md starts ${JSON.stringify(first)}; start it "# Changelog"`]
@@ -231,6 +236,29 @@ export function crateProblems({
 // ---------------------------------------------------------------------------
 // Reading the workspace from disk.
 
+/** A folder as written in the workspace Cargo.toml, without a leading `./` or a trailing `/`. */
+const folder = (path: string): string => posix.normalize(path).replace(/(?<=.)\/$/, '')
+
+/**
+ * The folders of the workspace's `members`, relative to `rustDir`. A glob gives
+ * the folders it matches that hold a Cargo.toml and are not in `exclude`. One
+ * that matches none stays as written, so it is reported. Unlike Cargo, a glob
+ * skips a folder with no Cargo.toml, and one whose name starts with a dot.
+ */
+function memberFolders(rustDir: string, manifest: string): string[] {
+  const exclude: string[] = (parseToml(manifest).workspace?.exclude ?? []).map(folder)
+  const excluded = (dir: string) => exclude.some((e) => dir === e || dir.startsWith(`${e}/`))
+  const folders = workspaceMembers(manifest).flatMap((member) => {
+    if (!/[*?[]/.test(member)) return [folder(member)]
+    const matches = globSync(member, { cwd: rustDir })
+      .map((dir) => folder(dir.split(sep).join('/')))
+      .filter((dir) => existsSync(join(rustDir, dir, 'Cargo.toml')) && !excluded(dir))
+      .sort()
+    return matches.length > 0 ? matches : [member]
+  })
+  return [...new Set(folders)]
+}
+
 /**
  * The problems of every member of the Cargo workspace at
  * `settings.rustWorkspace` under `root`, as `{ member, problems }`.
@@ -243,7 +271,7 @@ export function checkWorkspace(
   const rustDir = join(root, ws)
   let members: string[]
   try {
-    members = workspaceMembers(readFileSync(join(rustDir, 'Cargo.toml'), 'utf8'))
+    members = memberFolders(rustDir, readFileSync(join(rustDir, 'Cargo.toml'), 'utf8'))
   } catch (err) {
     return [
       {
@@ -282,7 +310,7 @@ export function checkWorkspace(
     results.push({
       member,
       problems: crateProblems({
-        dirName: member,
+        dirName: basename(resolve(dir)),
         manifest,
         entries,
         readme: read('README.md'),

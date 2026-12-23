@@ -10,10 +10,10 @@
  * # Addresses are opaque
  *
  * A {@link NodeAddress} is a string this file never splits, joins, compares for
- * prefixes, or interprets. A child is related to its parent by
- * {@link TreeNode.parent}, which is why that field exists: a tree reassembles
- * from a flat page without anyone splitting on a separator. Every row that
- * refers to a branch carries that branch's address as a field
+ * prefixes, or interprets. A page's nodes go under the container the page was
+ * asked for, so placing a child never takes its address apart, and
+ * {@link TreeNode.parent} names the container for a host that needs it. Every
+ * row that refers to a branch carries that branch's address as a field
  * ({@link TreeRow.parent}), so no code path ever has to recover an address by
  * taking a key apart.
  *
@@ -64,6 +64,7 @@ import {
   type ScopedReadFailure,
   type ScopeTarget,
 } from './useScopedRead.ts'
+import { until } from './until.ts'
 
 /**
  * A node's address inside a scope item. **Opaque**: obtained from a source and
@@ -86,7 +87,10 @@ export interface NodeCount {
  */
 export interface TreeNode {
   address: NodeAddress
-  /** The address of this node's container, or `null` at the level that was asked for. */
+  /**
+   * The address of this node's container, or `null` at the top. For the host:
+   * the tree places a node under the container it listed, and does not read this.
+   */
   parent: NodeAddress | null
   label: string
   kind: 'container' | 'leaf'
@@ -192,14 +196,13 @@ interface Branch {
  *
  * The `\u0000` separator is the device `scopeSignature` uses, for the same
  * reason — neither half can contain it, so two different pairs do not
- * collide into one key, except a `null` parent and `''` (see the TODO below).
+ * collide into one key. The item's root (`null`) has no separator, which keeps
+ * it apart from a node at the address `''`: the top folder of absolute paths.
  * It is a key, and nothing splits it back apart; every consumer that needs the
  * address has it as a field instead.
  */
-// TODO: `parent ?? ''` makes the address '' share a key with the item's root (`null`), so
-// expanding a '' container loads and recurses on the root. Encode null and '' apart.
 export function branchKey(scopeId: string, parent: NodeAddress | null): string {
-  return `${scopeId}\u0000${parent ?? ''}`
+  return parent === null ? scopeId : `${scopeId}\u0000${parent}`
 }
 
 function asMessage(value: unknown): string {
@@ -216,7 +219,7 @@ const EMPTY_BRANCH: Branch = {
 }
 
 /**
- * `loaded` alone is not a cache hit: a branch whose only fetch threw is written
+ * `loaded` alone is not a cache hit: a branch whose last fetch threw is written
  * back loaded-with-an-error, and reaching it again is a request to retry.
  */
 function isCacheHit(branch: Branch | undefined): boolean {
@@ -227,7 +230,10 @@ function isCacheHit(branch: Branch | undefined): boolean {
  * Options for {@link useNodeTree}.
  */
 export interface UseNodeTreeOptions<T> {
-  /** Transport handed to the source. Required — this package knows no host. */
+  /**
+   * Transport handed to the source. Required — this package knows no host.
+   * Read from the options object for every read, so a getter can swap it.
+   */
   transport: T
   /** Read on creation and on every scope change. Default `true`. */
   immediate?: boolean
@@ -249,7 +255,10 @@ export interface UseNodeTree<Item extends ScopeTarget = ScopeTarget> {
   rows: ComputedRef<TreeRow<Item>[]>
   /** Whether headers are being drawn — see {@link UseNodeTreeOptions.sections}. */
   sectioned: ComputedRef<boolean>
-  /** A root-level read is in flight. */
+  /**
+   * A fan-out run over the roots is in flight. The direct re-read of a root
+   * that `invalidate` or `invalidateItem` starts does not set it.
+   */
   pending: Ref<boolean>
   /**
    * A root-level read has completed for the current scope and its result is
@@ -279,7 +288,8 @@ export interface UseNodeTree<Item extends ScopeTarget = ScopeTarget> {
   /**
    * Expand every address in `chain` (an ancestor chain the consumer computed —
    * address arithmetic never happens here) and load what is not yet loaded,
-   * waiting for any read of the chain already in flight. Marks happen
+   * waiting for any direct read of the chain or of the item's root already in
+   * flight, and for a direct read that replaces it meanwhile. Marks happen
    * synchronously, so a scope change mid-chain wins; fetches run in parallel.
    * An item no longer in scope opens nothing. `hasChildren` is never consulted
    * — the chain is derived from a path known to exist, and a stale `false` must
@@ -356,11 +366,6 @@ export function useNodeTree<Item extends ScopeTarget = ScopeTarget, T = unknown>
   // last one. A read whose root was marked stale (and so re-read directly)
   // since it started is older than what the cache holds, and writes nothing.
   const rootReadGeneration = new WeakMap<object, number>()
-  // Branch key → the direct fetch currently filling it, so `expandChain`
-  // behind a click can wait for that page to land rather than resolving while
-  // it is still out. An entry is removed only by its own fetch, so a
-  // replacement fetch's entry survives the old one settling.
-  const inFlight = new Map<string, Promise<void>>()
 
   function generationOf(key: string): number {
     return generations.get(key)?.count ?? 0
@@ -425,7 +430,10 @@ export function useNodeTree<Item extends ScopeTarget = ScopeTarget, T = unknown>
   }
 
   const roots = useScopedRead<NodePage, Item, T>(rootCommand, scope, {
-    transport: options.transport,
+    // Read per run, as `fetchPage` reads it per call.
+    get transport() {
+      return resolveTransport()
+    },
     ...(options.immediate === undefined ? {} : { immediate: options.immediate }),
   })
 
@@ -542,16 +550,21 @@ export function useNodeTree<Item extends ScopeTarget = ScopeTarget, T = unknown>
   /**
    * Fetch one page into a branch. `cursor === null` replaces; else appends. A
    * branch already loading is left to the fetch in flight, and this resolves
-   * at once; `inFlight` holds that fetch for a caller that must wait.
+   * at once; a caller that must wait for that one uses `landed`.
    */
   function fetchInto(item: Item, parent: NodeAddress | null, cursor: string | null): Promise<void> {
     const key = branchKey(item.id, parent)
     if (branches.value.get(key)?.loading) return Promise.resolve()
-    const fetch = fetchPage(item, parent, cursor, key).finally(() => {
-      if (inFlight.get(key) === fetch) inFlight.delete(key)
-    })
-    inFlight.set(key, fetch)
-    return fetch
+    return fetchPage(item, parent, cursor, key)
+  }
+
+  /**
+   * Resolve once no direct read is filling this branch. It watches the branch
+   * rather than one read's promise: a read that was replaced may never settle,
+   * and the one that replaced it is waited for.
+   */
+  function landed(key: string): Promise<void> {
+    return until(() => branches.value.get(key)?.loading !== true).done
   }
 
   async function fetchPage(
@@ -572,7 +585,7 @@ export function useNodeTree<Item extends ScopeTarget = ScopeTarget, T = unknown>
     const { error: _cleared, ...carried } = before
     // A retry of a branch whose read failed (it was written loaded-with-an-
     // error) is a load again, not a re-read: it is written not-`loaded`, so
-    // its row shows the spinner and no "empty" row renders while it is out.
+    // its row says `loading` and no "empty" row renders while it is out.
     // A `loadMore` retry keeps its pages and its `more` row, so it stays as
     // it was.
     const retrying = before.error !== undefined && cursor === null
@@ -661,16 +674,15 @@ export function useNodeTree<Item extends ScopeTarget = ScopeTarget, T = unknown>
         node,
         ...(node.kind === 'container' ? { expanded: isOpen } : {}),
         // A re-read of a branch already on screen is not a load: its rows
-        // stay, so its row shows no spinner.
+        // stay, so its row does not say `loading`.
         ...(child?.loading && !child.loaded ? { loading: true } : {}),
       })
       if (node.kind !== 'container' || !isOpen) continue
       emit(item, node.address, depth + 1, out)
-      // The same test the root's empty row makes: not while a retry is in
-      // flight (a failed fetch leaves `loaded`), and never beside a `more` row.
+      // Not while a load or a retry is in flight (neither is `loaded`), and
+      // never beside a `more` row. A re-read keeps the row, as it keeps nodes.
       if (
         child?.loaded &&
-        !child.loading &&
         !child.truncated &&
         child.nodes.length === 0 &&
         child.error === undefined
@@ -739,10 +751,10 @@ export function useNodeTree<Item extends ScopeTarget = ScopeTarget, T = unknown>
       const before = out.length
       emit(item, null, 0, out)
       // Nothing at all under this item — distinct from "not read yet" and from
-      // "being re-read", which `settled` reports for the whole tree, and from a
-      // direct refetch of this item's root, which empties one branch while
-      // every other item is untouched.
-      if (out.length === before && settled.value && !branchOf(item.id, null).loading) {
+      // "being refreshed", which `settled` reports for the whole tree, and from
+      // a direct load of this item's root that has no last listing to keep.
+      const root = branchOf(item.id, null)
+      if (out.length === before && settled.value && (root.loaded || !root.loading)) {
         out.push({
           key: `empty\u0001${branchKey(item.id, null)}`,
           role: 'empty',
@@ -809,22 +821,17 @@ export function useNodeTree<Item extends ScopeTarget = ScopeTarget, T = unknown>
     // Marks for an item the scope has dropped would sit unpruned until the
     // next scope change, with fetches nobody shows.
     if (!toValue(scope).some((each) => each.id === item.id)) return []
-    const toLoad: NodeAddress[] = []
-    const waits: Promise<void>[] = []
     const opened: NodeAddress[] = []
     for (const address of chain) {
       const key = branchKey(item.id, address)
       if (!expanded.has(key)) opened.push(address)
       expanded.set(key, { item, address })
-      const branch = branches.value.get(key)
-      if (isCacheHit(branch)) continue
-      // A branch already loading is waited for, so this resolves only once
-      // every chain page is in.
-      const fetch = branch?.loading ? inFlight.get(key) : undefined
-      if (fetch) waits.push(fetch)
-      else toLoad.push(address)
+      // Left alone when it is already loading: the wait below covers it.
+      if (!isCacheHit(branches.value.get(key))) void fetchInto(item, address, null)
     }
-    await Promise.all([...waits, ...toLoad.map((address) => fetchInto(item, address, null))])
+    // Every chain page, and the root's: a node the caller has just created is
+    // only in the re-read that its `invalidate` started.
+    await Promise.all([null, ...chain].map((address) => landed(branchKey(item.id, address))))
     return opened
   }
 

@@ -85,8 +85,8 @@ three families:
   `cm-h1`..`cm-h6` heading lines, `cm-strong` / `cm-em` /
   `cm-strikethrough` / `cm-highlight` / `cm-inline-code`, `cm-wikilink`
   (with `cm-wikilink-resolved` vs `cm-wikilink-missing` via the injected
-  resolver), `cm-hashtag`, `cm-link` / `cm-url`, callout accent lines,
-  code-fence backgrounds.
+  resolver), `cm-hashtag`, `cm-link` / `cm-url`. Callout accent lines and
+  code-fence backgrounds are line decorations too, but in live mode only.
 - **Widgets** — task checkboxes, image embeds as block widgets, `---` as a
   rule, callout chrome, code-fence language labels, rendered tables, math,
   mermaid diagrams, sanitized HTML blocks, `<details>` toggles, and
@@ -159,7 +159,7 @@ const {
   commandStates,   // ShallowRef<Record<string, CommandState>> — refreshed on doc/selection change
   anchors,         // ShallowRef<EditorAnchors | null> — live overlay anchor rects
   runCommand,      // (id, payload?) => boolean
-  outline,         // ShallowRef<OutlineEntry[]> — refreshed on doc change
+  outline,         // ShallowRef<OutlineEntry[]> — refreshed on doc change; a long note's later headings follow shortly
   getOutline,      // kept for compat; prefer `outline`
   modeForced,      // Ref<'large-file' | null>
   vimMode,         // ShallowRef<VimMode | null> — null while unmounted or with vim off
@@ -268,8 +268,9 @@ Block commands edit only the marker prefixes of the selected lines; every
 structural decision reads the Lezer tree, never a regex over document
 structure. There is no `link.set` entry — setting a link needs a target the
 editor cannot prompt for, so chrome calls the exported helpers
-(`setLinkAt`, `removeLinkAt`) directly. `editor.toggle-mode` carries no
-chord; the mode chord belongs to the hosting chrome.
+(`setLinkAt`, `removeLinkAt`) directly. They do nothing in a read-only
+editor. `editor.toggle-mode` carries no chord; the mode chord belongs to the
+hosting chrome.
 
 ### Keybindings
 
@@ -302,9 +303,12 @@ callback. Host plugin click handlers fire whether or not `onOpenLink` is set.
 
 - `[[` triggers note completion through `provider.searchNotes`: labels are
   titles, `detail` is the path, aliases are their own entries.
-- `[[#` completes the current note's headings from the open document;
+- `[[#` completes the current note's headings from the open document, as far
+  as CodeMirror has parsed it (about 100,000 characters past the viewport);
   `[[note#` completes another note's headings through the optional
-  `provider.searchHeadings`.
+  `provider.searchHeadings`. A link target cannot hold `[`, `]` or `|`, so a
+  heading with one of them is linked by its text without them, which
+  `@osdlc/markdown-render` still finds.
 - `#` triggers tag completion through `provider.searchTags` where the tag
   dialect lets a tag open (the rule `@osdlc/markdown-tags` parses with), and
   never inside `[[#`.
@@ -459,7 +463,7 @@ breaks as spaces) and `text/html` as a `<table>` of the shown text, each
 cell also carrying its markdown in `data-markdown-cell`. Cut copies, then
 empties the cells.
 
-Paste with a cell editor open or a range set reads the clipboard as a grid. It tries three formats
+Paste with a cell editor open or a range set reads the clipboard as a grid. It tries four formats
 in this order:
 
 1. An HTML `<table>` with no other text beside it. It is parsed with `DOMParser`, as text only, and
@@ -467,6 +471,8 @@ in this order:
 2. TSV: the same tab count on every line, and some line with two non-empty cells.
 3. Markdown table rows, parsed by the Lezer markdown parser: a whole table, or rows that each start
    with a pipe.
+4. CSV with CRLF line breaks: two or more records of the same width, at least two fields wide, and
+   no field with spaces around it.
 
 Tab-indented code and a shell pipeline stay text. The grid fills from the open cell or the top-left
 cell of the range. A one-cell clipboard fills every cell of a larger range. When the grid overflows,
