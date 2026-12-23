@@ -27,7 +27,7 @@ describe('languageOf', () => {
     expect(languageOf('bin/tool', '#![allow(x)]')).toBeNull()
   })
 
-  test("covers every extension the one-line heuristic treats as source", () => {
+  test('covers every extension the one-line heuristic treats as source', () => {
     for (const ext of SOURCE_EXT) expect(languageOf(`x${ext}`), ext).not.toBeNull()
   })
 
