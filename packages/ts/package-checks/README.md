@@ -96,7 +96,9 @@ package-checks first-release --dry-run new-crate
   of them. Then it adds each crate's trusted publisher (`--workflow`, default
   `release-plz.yml`; `--environment`, default `crates-io`) and creates the tag
   and GitHub release `<crate>/v<version>` with the CHANGELOG section as its
-  notes. A step already done is skipped. `--yes` does not ask. The token is
+  notes. A step already done is skipped. crates.io takes five new crates at
+  once, then one every ten minutes: with more, the publish stops partway, and
+  the same command run again after about an hour goes on. `--yes` does not ask. The token is
   `CARGO_REGISTRY_TOKEN` or the one `cargo login` stored, with the scopes
   `publish-new` and `trusted-publishing`. A dry run needs neither the token
   nor `gh`.

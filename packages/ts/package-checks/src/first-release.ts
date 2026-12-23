@@ -52,6 +52,9 @@ export const CRATE_ENVIRONMENT = 'crates-io'
 /** The branch on `origin` a first release is made from. */
 const BRANCH = 'main'
 
+/** crates.io takes this many new crates from one account at once, then one more every ten minutes. */
+const NEW_CRATE_BURST = 5
+
 const CONFIGS_URL = 'https://crates.io/api/v1/trusted_publishing/github_configs'
 
 /** What {@link firstRelease} takes besides the crates. */
@@ -335,6 +338,11 @@ export async function firstRelease(
       if (problems.length > 0) throw new Error(problems.join('\n'))
 
       const list = pending.map((t) => `${t.pkg.name} ${t.pkg.version}`).join(', ')
+      if (pending.length > NEW_CRATE_BURST)
+        console.log(
+          `crates.io takes ${NEW_CRATE_BURST} new crates at once, then one every ten minutes, so publishing ` +
+            `${pending.length} stops partway. Run this again after about an hour to go on.`,
+        )
       if (dryRun) console.log('Dry run: nothing is uploaded or changed.')
       else if (
         !options.yes &&
