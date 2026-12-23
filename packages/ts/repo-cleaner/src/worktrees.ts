@@ -744,8 +744,9 @@ function classifyWorktree(opts: {
   }
 
   // A full subject match is not landed work: a clean worktree with unpushed
-  // commits is removed right below, with abandon-unmerged, before any other
-  // delete can give it a reason that leaves the commits out.
+  // commits is a delete below, with abandon-unmerged, before any other delete
+  // can give it a reason that leaves the commits out. A detached one first
+  // waits `DETACHED_IDLE_DAYS`.
   const bySubjects = unlanded && subjectsLanded
   if (dirty || (unlanded && !bySubjects) || submoduleWork) {
     return row({

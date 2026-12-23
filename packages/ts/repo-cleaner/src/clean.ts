@@ -1051,7 +1051,8 @@ function assertNotWorkedOn(at: Git, e: WorktreeEvidence): void {
       head,
     })
   if (!e.detached) {
-    if (at.headRef() !== 'HEAD') return
+    // Not `headRef`, which fails when the branch is gone.
+    if (at.symbolicRef('HEAD') !== null) return
     throw moved(`was detached at ${head}, judged on ${e.branch ?? 'a branch'}`)
   }
   if (head !== e.head) throw moved(`moved to ${head}, judged at ${e.head}`)

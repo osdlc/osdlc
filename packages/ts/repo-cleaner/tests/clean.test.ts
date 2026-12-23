@@ -2072,6 +2072,21 @@ describe('candidatesOf and removeCandidate', () => {
       expect(existsSync(join(fx.worktree, 'late.txt'))).toBe(true)
     })
 
+    test('a worktree whose branch was deleted is still removed once its risks are allowed', () => {
+      const fx = buildFixture()
+      const branch = sh(fx.worktree, ['symbolic-ref', '--short', 'HEAD'])
+      sh(fx.root, ['update-ref', '-d', `refs/heads/${branch}`])
+      const p = planWorktrees(fx)
+      const row = p.repos[0]!.rows.find((r) => r.id === wt(fx.worktree))!
+      const { receipt } = apply(fx, p, {
+        pick: [wt(fx.worktree)],
+        allow: row.risks.map((risk) => ({ risk })),
+      })
+      expect(receipt.steps.map((s) => s.error ?? null)).toEqual([null])
+      expect(receipt.status).toBe('complete')
+      expect(existsSync(fx.worktree)).toBe(false)
+    })
+
     test('operation-in-progress names what was begun since', () => {
       const fx = buildFixture()
       const snap = snapshot(fx)
