@@ -8,7 +8,7 @@
  */
 import type { Node, NodeLoc, SystemModelQuery } from '@osdlc/system-model-contract'
 import { refOf } from './build.ts'
-import { packagesIn, repoOf, rootRepos } from './repo.ts'
+import { levelDir, packagesIn, repoOf, rootRepos } from './repo.ts'
 import type { LevelSpec, ModuleCell } from './types.ts'
 
 /**
@@ -77,7 +77,7 @@ export async function codeTree(
   level: LevelSpec,
   ownerNode?: Node,
 ): Promise<ModuleCell | undefined> {
-  const base = level.dir
+  const base = await levelDir(q, level)
   const inside = (d: string) => base === '' || d === base || d.startsWith(`${base}/`)
   const leaves: Node[] = []
   let blocks: Node[] = []

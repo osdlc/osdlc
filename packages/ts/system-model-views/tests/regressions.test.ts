@@ -680,6 +680,26 @@ describe('codeTree in a workspace whose root is a package', () => {
     const q = query([repo(), repo('repo:n', loc(9), 'vendor/n'), pkg('i', 'vendor/n/i', loc(3))])
     const v = await levelView(q, { id: 'n', label: 'n', repo: 'repo:n', dir: 'vendor/n' })
     expect(v.loc).toMatchObject({ logic: 9, basis: 'tree' })
+    const bare = query([repo(), repo('repo:n', loc(9), 'vendor/n'), pkg('n', 'vendor/n')])
+    const n = { id: 'n', label: 'n', repo: 'repo:n' }
+    expect((await levelView(bare, { ...n, dir: 'vendor/n' })).loc?.logic).toBe(9)
+    expect((await levelView(bare, { ...n, dir: 'vendor/n/src' })).loc).toBeUndefined()
+  })
+
+  it('reads an empty directory of a nested repo as its own', async () => {
+    const q = query([
+      repo('repo:r', loc(100)),
+      pkg('a', 'a', loc(70)),
+      { ...repo('repo:n', loc(30), 'vendor/n'), parent: 'repo:r' },
+      pkg('i', 'vendor/n/i', loc(10), 'repo:n'),
+      mod('vendor/n/n.ts', 20, 'repo:n'),
+    ])
+    const v = await levelView(q, { id: 'n', label: 'n', repo: 'repo:n', dir: '' })
+    expect([v.packages, v.loc, v.modules?.logic]).toMatchObject([
+      1,
+      { logic: 30, basis: 'tree' },
+      30,
+    ])
   })
 
   it('draws nothing beside a block that counts it', async () => {

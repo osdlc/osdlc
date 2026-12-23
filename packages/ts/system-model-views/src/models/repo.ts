@@ -1,5 +1,6 @@
 /** Which repo an element is in. Internal: the view models share it. */
 import type { Node, SystemModelQuery } from '@osdlc/system-model-contract'
+import type { LevelSpec } from './types.ts'
 
 /** The repo an element belongs to: its `repo` prop, else the root of its parent chain. */
 export async function repoOf(q: SystemModelQuery, n: Node): Promise<string | undefined> {
@@ -37,4 +38,13 @@ export async function packagesIn(q: SystemModelQuery, repo: string | undefined):
     }),
   )
   return packages.filter((_, i) => keep[i])
+}
+
+/**
+ * The directory a level sits at, from the root of the walked repo. An empty `dir` is the named
+ * repo's own directory, which is not the root when the repo is nested in another.
+ */
+export async function levelDir(q: SystemModelQuery, level: LevelSpec): Promise<string> {
+  if (level.dir !== '' || level.repo === undefined) return level.dir
+  return (await q.node(level.repo))?.dir ?? ''
 }

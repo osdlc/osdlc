@@ -2,7 +2,7 @@
 import type { LocStats, Node, NodeLoc, SystemModelQuery } from '@osdlc/system-model-contract'
 import { refOf } from './build.ts'
 import { codeTree } from './modules.ts'
-import { packagesIn } from './repo.ts'
+import { levelDir, packagesIn } from './repo.ts'
 import type { LevelSpec, LevelView } from './types.ts'
 
 function count(xs: string[]): { id: string; count: number }[] {
@@ -93,10 +93,11 @@ async function levelLoc(
       .filter((x) => x !== undefined)
     if (all.length) return { ...sumLoc(all), basis: 'tree' }
   }
-  const repo = repos.find((r) => r.id === level.repo && (r.dir ?? '') === level.dir)
-  const owner =
-    level.dir === '' ? repo : (packages.find((p) => (p.dir ?? '') === level.dir) ?? repo)
-  const own = locOf(owner)
+  const owners = [
+    ...(level.dir === '' ? [] : packages.filter((p) => p.dir === level.dir)),
+    ...repos.filter((r) => r.id === level.repo && (r.dir ?? '') === level.dir),
+  ]
+  const own = owners.map(locOf).find((x) => x !== undefined)
   if (own) return { ...own.total, basis: 'tree' }
   const inside = packages.map((p) => locOf(p)?.own).filter((x) => x !== undefined)
   return inside.length ? { ...sumLoc(inside), basis: 'packages' } : undefined
@@ -108,7 +109,8 @@ async function levelLoc(
  * @experimental
  */
 export async function levelView(q: SystemModelQuery, level: LevelSpec): Promise<LevelView> {
-  const packages = packagesAt(await packagesIn(q, level.repo), level)
+  const at = { ...level, dir: await levelDir(q, level) }
+  const packages = packagesAt(await packagesIn(q, level.repo), at)
   const tools = new Map<string, number>()
   const tasks = new Map<string, string>()
   let services = 0
@@ -129,7 +131,7 @@ export async function levelView(q: SystemModelQuery, level: LevelSpec): Promise<
     for (const e of await q.edges({ from: p.id, rel: 'depends_on' }))
       if ((await q.node(e.to))?.kind === 'library') libraries.add(e.to)
   }
-  const loc = await levelLoc(q, level, packages)
+  const loc = await levelLoc(q, at, packages)
   const modules = await codeTree(q, level)
   const skipped = (await q.meta()).onDemand.find((r) => r.kind === 'task')?.skipped ?? []
   return {

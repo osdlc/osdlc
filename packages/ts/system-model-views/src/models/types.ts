@@ -321,8 +321,8 @@ export interface CrossRepoView {
 }
 
 /**
- * Where a level of containment sits: a repo (`dir` empty), a directory inside one, or
- * a package. `repo` is absent for a single-repo model, and for the workspace root of a
+ * Where a level of containment sits: a repo (`dir` empty, or its own), a directory inside
+ * one, or a package. `repo` is absent for a single-repo model, and for the workspace root of a
  * combined one (`dir` empty too).
  *
  * @experimental
@@ -364,7 +364,8 @@ export interface LevelView {
   /**
    * Lines of code at or below the level, when the loc producer ran. `tree` counts every
    * file beneath the directory; `packages` sums the packages inside it, for a directory
-   * the model has no counts for, so files outside any package are left out.
+   * where neither a package nor the level's repo has counts, so files outside any package
+   * are left out.
    */
   loc?: LocStats & { basis: 'tree' | 'packages' }
   /** The code at the level by directory and module, for a treemap; see `codeTree`. */
