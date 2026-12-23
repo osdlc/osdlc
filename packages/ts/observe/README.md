@@ -321,14 +321,16 @@ const found: TaggedProcess[] | null = scanTaggedProcesses(ps, { platform: 'darwi
 - **Redactor.** `createRedactor(options)` takes `RedactorOptions` and returns a
   `Redactor`, whose `redact` scrubs a string and `redactJson` every string in
   a parsed JSON value, keys included. Both return the per-rule `Redactions`
-  and never throw: a pass that fails replaces the whole value with
-  `[REDACTED:redactor-error]`. `redact` returns `Redacted`, a branded string
-  only the redactor mints, so a field typed `Redacted` refuses a plain string
-  at compile time. `mergeRedactions` adds one count into another.
+  and never throw: a pass that fails replaces the whole string it was reading
+  with `[REDACTED:redactor-error]`, and a `toJSON` or getter that throws
+  replaces the whole value. The `text` that `redact` returns is a
+  `Redacted`, a branded string only the redactor mints, so a field typed
+  `Redacted` refuses a plain string at compile time. `mergeRedactions` adds one count into another.
   `RedactionRange` is what the `lint` stand-in returns.
 - **Writer.** `appendRedactedJsonl(path, line, redactor)` redacts every field
   of `line` but the envelope's own (`v`, `ts`, `kind`, `writer`, `source`,
-  `session`, `run`, `subject`), then appends it as `appendJsonl` does. Lines
+  `session`, `run`, `subject`), then appends it as `appendJsonl` does. The
+  envelope's strings go through `redact` alone, which leaves an id as it is. Lines
   reach a file in the order of the calls, even when they are not awaited one
   by one.
 - **Patterns.** `redactPatternProblem(regex)` says why an extra pattern would be
@@ -382,7 +384,8 @@ adds regexes, reported as `custom:<id>`. `redactJson` also blanks the value of
 a secret-named key whatever it holds, except a number under a key that reads
 as a count: `"max_tokens": 100` and `"tokensUsed": 9` stay. A value with a `toJSON`
 method (a `URL`, a `Buffer`) is replaced by what that returns, then redacted,
-and an `Error` keeps its own fields and `cause`.
+and an `Error` keeps its own fields, `cause` and `errors` (a `cause` that is
+one of the `errors` is written there alone).
 
 What it misses: a secret with no shape or context (a bare 40-character AWS
 secret key with no key name or access key id nearby looks like any other
@@ -519,7 +522,7 @@ const result = await runHeadlessSession(ports, async (onSpawn) => {
   `identity` argument is `false`.
 - Commands (`ps`, `ioreg`, `reg`, `git`) run with argument arrays and no shell.
 - The redactor never returns or logs what it matched, only counts. It fails
-  closed: if secretlint cannot load or a pass throws, the whole value is
+  closed: if secretlint cannot load or a pass throws, the whole string is
   replaced. No built-in regex nests an unbounded quantifier, and each is tested
   to finish a hostile 100 KiB input quickly. An `extraPatterns` regex is checked for the common
   catastrophic shapes when the redactor is built, but it is yours and runs
