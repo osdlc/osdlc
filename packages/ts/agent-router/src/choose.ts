@@ -638,7 +638,8 @@ export function chooseFromProfile(profile: Profile, ctx: ChooseContext): Choice 
         walk,
         setAside,
         cooling,
-        { model: author?.model, unknown: anyToolMayBeAuthors },
+        // A host that reads the author from JSON may hand over null for an unknown model.
+        { model: author?.model ?? undefined, unknown: anyToolMayBeAuthors },
         profile.context,
         ctx,
       )
@@ -754,9 +755,10 @@ const RELEASE_DATE = /-(?:\d{8}|\d{4}-\d{2}-\d{2})$/
  * model (`opus` and `claude-opus-5-5` on claude), or a name, id or alias they
  * share. A dated release and its undated base (`claude-opus-5-5-20261014`) count
  * as one model too, whether the catalogue holds both, one or neither, and a
- * context suffix (`opus[1m]`, as `contextArgs` writes it) is ignored. Two
- * releases with different dates are two models, and so are models of two
- * providers, even with one id.
+ * context suffix (`opus[1m]`, as `contextArgs` writes it) is ignored. Models of
+ * two providers are two models, even with one id. So are two releases with
+ * different dates, unless the catalogue lists one as an alias of the base: its
+ * row then goes by the undated id, which the other date may name too.
  */
 function sameModel(tool: string, a: string, b: string, catalogue: CatalogueQuery): boolean {
   const x = spellings(tool, a, catalogue)
@@ -774,7 +776,7 @@ function spellings(
   name: string,
   catalogue: CatalogueQuery,
 ): { provider: string | undefined; names: string[] } {
-  const text = name.replace(/\[[^\]]*\]$/, '')
+  const text = name.replace(/\[[^[\]]*\]$/, '')
   const model = catalogue.findModel(tool, text)?.model
   if (model !== undefined) {
     return { provider: model.provider, names: [text, model.id, ...(model.aliases ?? [])] }

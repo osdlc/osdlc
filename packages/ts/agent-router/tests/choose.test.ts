@@ -745,6 +745,12 @@ describe('a dated release and its undated base are the same model', () => {
     ['neither held, one with its provider', 'pi/anthropic/new-20260101', 'new'],
     ['a context suffix on the author', 'claude/opus', 'opus[1m]'],
     ['a context suffix on an id', 'claude/opus', 'claude-opus-5-5[1m]'],
+    ['a tool alias with its provider', 'claude/opus', 'anthropic/opus'],
+    [
+      'another date of a row with a dated alias',
+      'claude/claude-opus-4-5-20260101',
+      'claude-opus-4-5-20251101',
+    ],
   ])('%s is not a different model', (_name, entry, author) => {
     const c = chooseFromProfile(profile([entry], { notTheAuthor: true }), {
       catalogue,
@@ -758,6 +764,9 @@ describe('a dated release and its undated base are the same model', () => {
     ['another version', 'claude/opus', 'claude-opus-5'],
     ['a number that is no date', 'claude/new', 'new-202601'],
     ['two dates with hyphens', 'codex/gpt-4o-2024-05-13', 'gpt-4o-2024-08-06'],
+    ['a date inside the id', 'claude/new-20260101-preview', 'new-preview'],
+    ['a provider the catalogue lacks', 'claude/opus', 'corp/claude-opus-5-5'],
+    ['another provider, neither held', 'pi/openai/new', 'anthropic/new'],
   ])('%s is a different model', (_name, entry, author) => {
     const c = chooseFromProfile(profile([entry], { notTheAuthor: true }), {
       catalogue,
@@ -765,6 +774,11 @@ describe('a dated release and its undated base are the same model', () => {
       author: { tool: entry.slice(0, entry.indexOf('/')), model: author },
     })
     expect(c).toMatchObject({ kind: 'chosen', authorStep: 2 })
+  })
+
+  test('an author model of null is an unknown model', () => {
+    const c = walk(catalogue, 'claude/opus', null as never)
+    expect(c).toMatchObject({ kind: 'chosen', authorStep: 4, modelMayMatchAuthor: true })
   })
 
   test('two rows of which one lists the other as an alias are one model', () => {
