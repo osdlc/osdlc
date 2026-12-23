@@ -92,10 +92,17 @@ const HOTKEY_NAMES: Record<string, LogicalKey> = {
   ' ': 'Space',
 }
 
-/** A chord string as the object TanStack Hotkeys reads. */
-function toHotkey(chord: string): RawHotkeyChord {
+/**
+ * A chord string as the object TanStack Hotkeys reads. `pressed` is the key of
+ * the event to match: it gives the spelling of a named key the table does not
+ * list, such as `ContextMenu`.
+ */
+function toHotkey(chord: string, pressed?: string): RawHotkeyChord {
   const { mod, ctrl = false, shift, alt, key } = parseChord(chord)
-  return { mod, ctrl, shift, alt, key: HOTKEY_NAMES[key] ?? (key.toUpperCase() as LogicalKey) }
+  // `ß` has no one-letter uppercase form.
+  const upper = key.length === 1 && key.toUpperCase().length > 1 ? key : key.toUpperCase()
+  const name = key.length > 1 && pressed?.toLowerCase() === key ? pressed : upper
+  return { mod, ctrl, shift, alt, key: HOTKEY_NAMES[key] ?? (name as LogicalKey) }
 }
 
 /**
@@ -163,7 +170,7 @@ export function matchChord(
 ): boolean {
   if (!options?.allowEditable && isEditableTarget(eventTarget(e))) return false
 
-  return matchesKeyboardEvent(e, toHotkey(chord), os)
+  return matchesKeyboardEvent(e, toHotkey(chord, e.key), os)
 }
 
 const TEXT_EDITING_LETTERS = new Set(['a', 'c', 'v', 'x', 'z', 'y'])

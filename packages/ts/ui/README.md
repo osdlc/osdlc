@@ -135,6 +135,29 @@ Four presentational components. None of them reads a file, writes one or keeps s
 <DsPathChange kind="rename" from="docs/guide/intro.md" to="docs/guide/start.md" />
 ```
 
+### Keyboard shortcuts
+
+A chord is a string such as `mod+shift+p`: one key, with `mod`, `ctrl`, `shift` and `alt` in any order. `mod` is ⌘ on macOS and Ctrl elsewhere. `left`, `esc` and `space` are short names for keys. `matchChord` checks a key press, and `chordHint` gives the label:
+
+```ts
+const { os } = useDsOs()
+
+function onKeydown(event: KeyboardEvent) {
+  if (!matchChord(event, 'mod+shift+p', os.value)) return
+  event.preventDefault()
+  openCommands()
+}
+
+chordHint('mod+shift+p', 'mac') // '⇧⌘P'
+chordHint('mod+shift+p', 'windows') // 'Ctrl+Shift+P'
+```
+
+[TanStack Hotkeys](https://tanstack.com/hotkeys) does the matching and most of the labels. The rules are:
+
+- A modifier the chord does not name must not be held, except a Shift that the layout needs to type the symbol or digit. `/` matches Shift+7 on a German keyboard.
+- When the key does not type the letter, its position counts: Ctrl+K works on a Russian keyboard, and `alt+k` works on macOS, where Option types another character.
+- A press in a text field does not match, unless you pass `{ allowEditable: true }`. A press during input-method composition never does.
+
 ### The headless entry
 
 Some modules need no Nuxt: chord parsing, the data-grid model, the schema-form helpers and others. `@osdlc/ui/src/index.ts` exports them. A layer has no `exports` map, so import by path. The entry ships as TypeScript, so use a bundler or a runtime that reads TypeScript.

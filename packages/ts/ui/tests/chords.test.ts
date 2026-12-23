@@ -215,6 +215,13 @@ describe('matchChord on other keyboard layouts', () => {
     expect(matchChord(shifted, 'mod+1', 'windows')).toBe(true)
   })
 
+  test('a named key outside the table, and a letter with no one-letter uppercase form', () => {
+    expect(matchChord(keydown({ key: 'ContextMenu' }), 'contextmenu', 'windows')).toBe(true)
+    expect(matchChord(keydown({ key: 'PrintScreen' }), 'contextmenu', 'windows')).toBe(false)
+    expect(matchChord(keydown({ key: 'ß', ctrlKey: true }), 'mod+ß', 'windows')).toBe(true)
+    expect(chordHint('mod+ß', 'windows')).toBe('Ctrl+ß')
+  })
+
   test('nothing matches while an input method is composing', () => {
     const e = keydown({ key: 'k', code: 'KeyK', ctrlKey: true })
     expect(matchChord(e, 'mod+k', 'windows')).toBe(true)
