@@ -23,15 +23,15 @@ accept the report, and credit you in the release notes if you want that.
 ## Threat model
 
 This package runs `gh`, `git` and `curl` and reads what they print. It can
-comment on, update and merge pull requests, so a wrong argument can change a
-repository. Reports about arguments reaching those tools in a form the caller
-did not intend are in scope.
+open, comment on, update and merge pull requests, so a wrong argument can
+change a repository. Reports about arguments reaching those tools in a form
+the caller did not intend are in scope.
 
 - **No shell is involved.** Each value is passed as one argument.
 - **GitHub credentials belong to `gh`.** The package reads no GitHub token.
 - **The Forgejo token is read from the environment** (`FORGEJO_TOKEN` by default, or the variable
-  the `forgejoTokenEnv` option names) and sent to `curl`. The child process inherits the caller's
-  environment.
+  the `forgejoTokenEnv` option names) and given to `curl` on its standard input. `forgejoAuthChecks`
+  sends it with `fetch`. The child process inherits the caller's environment.
 - **The remote picks the host.** `origin` decides which adapter and which
   repository mutations go to. A checkout whose `.git/config` points `origin`
   elsewhere sends them there.

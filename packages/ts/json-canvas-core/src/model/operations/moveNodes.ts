@@ -5,7 +5,7 @@
 import type { ICanvasContent, INode } from '../../types.ts'
 import type { HandlerResult, MoveNodesOperation } from '../types.ts'
 import { handlerFailure, handlerSuccess } from '../types.ts'
-import { badPosition, distinctIds, getNode } from './helpers.ts'
+import { badNodePosition, badPosition, distinctIds, getNode } from './helpers.ts'
 
 export function handleMoveNodes(canvas: ICanvasContent, op: MoveNodesOperation): HandlerResult {
   const badDelta = badPosition('deltaX', op.deltaX) ?? badPosition('deltaY', op.deltaY)
@@ -32,5 +32,5 @@ export function handleMoveNodes(canvas: ICanvasContent, op: MoveNodesOperation):
     node.y += op.deltaY
   }
 
-  return handlerSuccess()
+  return badNodePosition(nodes, ['x', 'y']) ?? handlerSuccess()
 }

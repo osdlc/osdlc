@@ -20,7 +20,8 @@ const query = { cwd: '/work/my-repo', sessionId: 'todo-1' }
 With `sessionId`, the host reaches the pane it opened for that id, even when
 another session runs in the same directory. Without it, the host picks the
 session at `cwd`. That is fine when one session per directory is the rule, and
-ambiguous otherwise.
+ambiguous otherwise. On `tmux` a query without an id reaches only a session that
+was opened without one, because the id is part of the session's name.
 
 How a host finds the pane again depends on the app:
 
@@ -31,9 +32,10 @@ How a host finds the pane again depends on the app:
 | `herdr-app` | Labels the terminal with the id (`agent-seat.session`); the app keeps the label |
 | `otty` | Puts a tag derived from the id in the tab title |
 | `vscode` | Sends the id to the companion extension, which binds the terminal |
-| `cmux`, `jetbrains` | Cannot bind a pane to an id; they use `cwd` |
+| `cmux` | Puts a marker derived from the id in the workspace's description. Reading it back needs cmux's control socket; without that, or with no marked workspace, it uses `cwd` |
+| `jetbrains` | Cannot bind a pane to an id; it uses `cwd` |
 
-tmux and otty name a session by the id's first 12 characters followed by a
+tmux, otty and cmux name a session by the id's first 12 characters followed by a
 hash of the whole id, so `build-step-001` and `build-step-002` get separate
 sessions.
 
@@ -51,7 +53,7 @@ const receipt = requirePart(hosts.tmux, 'send')({
 ```
 
 The text is typed into the session as if the person typed it, then submitted.
-Multi-line text stays one message.
+Multi-line text stays one message, except on `cmux`, which refuses it.
 
 `send` never throws. It answers with a `SendReceipt`:
 
@@ -59,7 +61,7 @@ Multi-line text stays one message.
 |---|---|---|---|---|
 | `false` | `false` | | Nothing was sent: no session, or the app refused | Try another route, or tell the person |
 | `true` | `true` | | The app confirmed the agent took the message (Orca, herdr, the Herdr app) | Done |
-| `true` | `false` | | Sent, but the app cannot confirm it (tmux, WezTerm, VS Code, JetBrains) | Treat as unconfirmed; check later with `capture` |
+| `true` | `false` | | Sent, but the app cannot confirm it (tmux, WezTerm, cmux, otty, VS Code, JetBrains) | Treat as unconfirmed; check later with `capture` where the host has it |
 | `true` | `false` | `true` | The app accepted it but cannot say whether it landed | Do not send it again: it may be there |
 
 `host.acksSend` tells you in advance whether a host can ever return `ack: true`.
@@ -75,9 +77,10 @@ requirePart(hosts.orca, 'send')({ cwd: '/work/my-repo', harness: 'codex', text: 
 ## Find, focus, read, interrupt and close
 
 ```ts
-const found = requirePart(hosts.tmux, 'find')({ cwd: '/work/my-repo' })
+const found = requirePart(hosts.tmux, 'find')(query)
 // [{ cwd: '/work/my-repo', harness: null, alive: true, lastOutputAt: null,
-//    handle: 'sd-todo-1-d7071d09', sessionId: 'todo-1', title: 'claude' }]
+//    handle: 'sd-todo-1-d7071d09', sessionId: 'todo-1', title: 'claude',
+//    pid: 4242, tty: '/dev/ttys004' }]
 
 requirePart(hosts.tmux, 'focus')(query) // true: switched to it (inside tmux)
 requirePart(hosts.tmux, 'capture')(query) // the pane's visible text, or null
@@ -96,7 +99,11 @@ on any other host `requirePart` throws `HostPartMissing`.
 
 `interrupt` and `close` are stricter than the others. Given a `sessionId`, they
 act only on the pane bound to that id and never fall back to "whatever runs in
-this directory", so they cannot reach a session the person started by hand.
+this directory", so they cannot reach a session the person started by hand. Two
+hosts are looser. When no workspace carries the id's marker, `cmux` closes the one
+workspace at `cwd` that runs an agent. It leaves out one marked for another session
+only when it can read the workspace list. When no terminal is bound to the id, the VS Code extension answers `close` from the
+terminals it opened without one.
 
 ## Why a session was not brought forward
 
@@ -181,7 +188,8 @@ folders to ask about. `list` returns every session the host shows:
 ```ts
 const { sessions, complete } = requirePart(hosts.tmux, 'list')()
 // sessions: [{ cwd: '/work/my-repo', harness: null, alive: true, lastOutputAt: null,
-//              handle: 'sd-todo-1-d7071d09', sessionId: 'todo-1', title: 'claude' }, ...]
+//              handle: 'sd-todo-1-d7071d09', sessionId: 'todo-1', title: 'claude',
+//              pid: 4242, tty: '/dev/ttys004' }, ...]
 ```
 
 Each session has the folder the host reports for it and, in `sessionId`, the id it was
@@ -222,10 +230,11 @@ its own.
 
 On macOS and Linux a launch with a `sessionId` sets `AGENT_SEAT_SESSION_ID` for the process
 in the pane (exported as `SESSION_ID_ENV`). A hook or a wrapper script there can read it to
-report back under the right id. Your own value for that name in `env` wins.
+report back under the right id. Your own value for that name in `env` wins. On Windows only
+the `terminal` and `window` hosts set it.
 
-A host that runs the command itself (tmux, WezTerm, the Herdr app) puts the variable under
-`env`. A host that types the command into your shell (Orca, cmux, otty, herdr, a new window)
+A host that runs the command itself (tmux, WezTerm, the Herdr app, VS Code, JetBrains) puts the
+variable under `env`; `terminal` sets it in the process's environment. A host that types the command into your shell (Orca, cmux, otty, herdr, a new window)
 writes it as a plain prefix, `AGENT_SEAT_SESSION_ID=todo-1 claude ...`, so a `claude` that is
 a shell alias or function still runs.
 

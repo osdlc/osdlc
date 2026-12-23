@@ -111,8 +111,11 @@ it took the lock. When the lock is held, it reads it and asks `isStale`:
 
 `{ ok: false, holder: null }` means the lock could not be settled: it kept
 changing under every attempt, or it is stale and another claimant's takeover
-is still in progress. Try again shortly. The directory must exist; any error other than "already held" is
-thrown.
+is still in progress. Try again shortly. The directory must exist; any error
+other than "already held" is thrown. That includes `EPERM` for a stale lock
+that this process may not delete, such as another user's in a sticky directory
+like `/tmp`. (On Windows, `EPERM` or `EBUSY` in a takeover means a file in use,
+so there the result is `holder: null`.)
 
 The held lock is read only if it is a regular file: `lstat` checks that before
 it is opened, and `fstat` again after. Anything else at the path, a symlink, a
@@ -124,10 +127,12 @@ takeover marker name, since it would block every takeover of that lock.
 
 `mode` sets the lock file's permission bits, such as `0o600` for a lock only
 its owner can read. It is applied exactly, so the umask does not narrow it, and
-the lock keeps it through updates, takeovers and the release. It must include
-`0o400`: a lock its owner cannot read could never be checked or released, so
-such a mode throws a `RangeError` before anything is written. Without `mode`
-the file gets `0o666` less the umask, as any new file does.
+the lock keeps it through updates and the release. (The system may still drop
+the setgid bit, for a file whose group this process is not in.) A takeover makes a new lock,
+with the taker's `mode`. It must include `0o400`: a lock its owner cannot read
+could never be checked or released, so such a mode throws a `RangeError` before
+anything is written. Without `mode` the file gets `0o666` less the umask, as any
+new file does.
 
 The content is read back unchecked, cast to the type you name, so a rule should
 check the type of each field it reads. A lock written by another program
@@ -276,9 +281,10 @@ The lock records this process's `pid` (`SectionHolder`), and its rule is
 | `mode` | `0o666` less the umask | the lock file's permission bits, as for `claimLock` |
 
 When the lock stays held, it throws `LockTimeoutError`, whose message is
-`timed out waiting for lock <path>`, with the `path` and the last `holder`
-seen. Something other than a lock file at the path throws `NotALockError` at
-once instead of waiting out `timeoutMs`. `LockOptions` is the options type.
+`timed out waiting for lock <path>`, with the `path` and the `holder` its last
+attempt found, or null when that attempt could not settle the lock. Something other than a lock file at the path throws `NotALockError` at
+once instead of waiting out `timeoutMs`, and so does any other error
+`claimLock` would throw. `LockOptions` is the options type.
 
 Waiting blocks the thread with `Atomics.wait`, so the section is for short,
 synchronous work. `fn` must not be async: the lock would be released when it
@@ -327,11 +333,19 @@ withLock(`${path}.lock`, () => {
   its own. One whose lock is still there blocks the takeover of that lock until
   its mtime is `MARKER_STALE_MS` (10 s) old; then the next claimant removes it.
   A marker left after its lock was removed blocks nothing and is safe to delete.
-- **The content is pretty-printed JSON** with a trailing newline, and the
-  `token` field last.
+- **The content is pretty-printed JSON** with a trailing newline. A claim puts
+  the `token` field last, unless the content has a `token` of its own, whose
+  place it takes. A field that an update adds to the current content comes
+  after it.
 - **`updateLock` checks the token, then renames.** A takeover that lands
   between the two is overwritten. A rule that never judges a live holder stale,
   such as `holderGone`, closes that window.
+- **A release that meets another user's lock can replace a newer one.** When a
+  lock is taken over in the instant between `releaseLock`'s token check and its
+  rename, it is hard-linked back, which never replaces a newer claim. Linux
+  refuses to link another user's file that this process may not write
+  (`fs.protected_hardlinks`), so that lock is renamed back, and a claim landing
+  in the same microseconds is replaced.
 - **A takeover removes only the lock it judged:** the same bytes and the same
   mtime, so a holder that touches its lock just in time keeps it.
 - **A reaper paused mid-takeover for longer than `MARKER_STALE_MS`** (a
@@ -382,8 +396,10 @@ implements the same protocol, so a Rust process and a Node.js process can hold
 one lock file in turn: a lock written by either is claimed, taken over and
 released by the other. The two form the `file-lock` family, held to one
 [conformance suite](https://github.com/osdlc/osdlc/tree/main/packages/conformance/file-lock),
-whose `SPEC.md` states the protocol. Its README lists what each has that the
-other does not.
+whose `SPEC.md` states the protocol. The crate's README lists what each has that
+the other does not. Two failures are handled only here so far: the crate reports
+a stale lock it may not delete as held by nobody it can name, and its release
+does not rename back a lock that the system will not hard-link.
 
 ## Stability
 
@@ -400,11 +416,12 @@ The experimental exports:
 ## Runtimes and platforms
 
 Node.js 22 or later, ESM only. Bun works too, through the compiled `dist/`.
-The tests run on Linux and macOS. Windows is not tested: `pidAlive` relies on
-signal 0, the takeover relies on hard links, and Node has no
-`O_NOFOLLOW` there, so a symlink swapped in at the lock path between the
-`lstat` check and the open is followed. `processStartedAt` returns null on
-Windows, so `sameProcess` falls back to `pidAlive` there.
+The tests run on Linux, macOS and Windows. A failure on Windows is reported but
+does not block a release, and the tests of symlinks, FIFOs, sockets, file modes
+and files that may not be deleted are skipped there. Node has no `O_NOFOLLOW` on Windows, so a symlink
+swapped in at the lock path between the `lstat` check and the open is followed.
+`processStartedAt` returns null on Windows, so `sameProcess` falls back to
+`pidAlive` there.
 
 ## Licence
 

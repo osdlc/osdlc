@@ -10,8 +10,9 @@ created: 2026-11-22
 ## Decision
 
 An operation never changes the canvas it is given. Each handler edits a draft inside immer's
-`produce`, and the result is a new canvas that shares every unchanged object with the old one. A
-batch runs all its handlers inside one `produce`, so a failure part way leaves nothing applied.
+`produce`, and the result is a new canvas that shares every unchanged object with the old one, or
+the old one itself when nothing changed. A batch runs all its handlers inside one `produce`, so a
+failure part way leaves nothing applied.
 
 ## Alternatives
 
@@ -30,4 +31,5 @@ batch runs all its handlers inside one `produce`, so a failure part way leaves n
 ## Consequences
 
 - `immer` is a runtime dependency.
-- A canvas that comes out of an operation is frozen by immer. Copy it to edit it by hand.
+- A canvas that comes out of an operation is frozen by immer, with every part it shares with the
+  input. Copy it to edit it by hand.

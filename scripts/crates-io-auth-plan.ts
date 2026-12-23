@@ -24,7 +24,7 @@
 // `publish` field allows crates.io (unset, or a list that names `crates-io`).
 import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
-import { indexEntries, publishesToCratesIo } from '@osdlc/package-checks'
+import { indexEntries, publishesToCratesIo, swappedName } from '@osdlc/package-checks'
 import type { CargoMetadata } from '@osdlc/package-checks'
 
 const manifest = process.argv[2]
@@ -47,9 +47,6 @@ async function publishedVersions(name: string): Promise<Set<string> | null> {
   return entries === null ? null : new Set(entries.map((e) => e.vers))
 }
 
-/** The name with every `-` turned into `_` and every `_` into `-`. */
-const swapped = (name: string): string => name.replace(/[-_]/g, (c) => (c === '-' ? '_' : '-'))
-
 const rows: { name: string; version: string; exists: boolean; published: boolean }[] = []
 const clashes: string[] = []
 for (const id of metadata.workspace_members) {
@@ -57,8 +54,8 @@ for (const id of metadata.workspace_members) {
   if (!publishesToCratesIo(pkg)) continue
   const versions = await publishedVersions(pkg.name)
   const exists = versions !== null
-  if (!exists && swapped(pkg.name) !== pkg.name) {
-    if ((await publishedVersions(swapped(pkg.name))) !== null) clashes.push(pkg.name)
+  if (!exists && swappedName(pkg.name) !== pkg.name) {
+    if ((await publishedVersions(swappedName(pkg.name))) !== null) clashes.push(pkg.name)
   }
   const published = versions !== null && versions.has(pkg.version)
   rows.push({ name: pkg.name, version: pkg.version, exists, published })
@@ -83,7 +80,7 @@ let problem: string | null = null
 if (clashes.length > 0) {
   auth = 'refused'
   problem =
-    `crates.io already has ${clashes.map((n) => `${swapped(n)} (for ${n})`).join(', ')}. ` +
+    `crates.io already has ${clashes.map((n) => `${swappedName(n)} (for ${n})`).join(', ')}. ` +
     'crates.io treats `-` and `_` as the same, so the first publish would fail. ' +
     'Rename the crate.'
 } else if (pending.length === 0) auth = 'none'
