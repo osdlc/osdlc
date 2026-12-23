@@ -77,7 +77,8 @@ user's process reads as null too.
 ## Where it cannot read at all
 
 The read needs macOS and a Node.js with `node:ffi`: 26.9 or later, or 26.1 to
-26.8 started with `--experimental-ffi`. `procArgsSupport()` says whether both are there:
+26.8 started with `--experimental-ffi`. `procArgsSupport()` says whether both
+are there:
 
 ```ts
 import { procArgsSupport } from '@osdlc/macos-procargs'

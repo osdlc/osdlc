@@ -195,17 +195,41 @@ test('a title over the arguments of a process with no environment: still an empt
   }
 })
 
-test('no environment, for a program the kernel adds MallocNanoZone for', () => {
-  // Added after `pfz`, which start-up clears, so it is the first string left.
-  const kernel = ['MallocNanoZone=1', 'ptr_munge=', 'main_stack=']
-  const data = concat([
-    int32(1),
-    paddedPath('/bin/tool'),
-    ...strings(['tool']),
-    new Uint8Array(20),
-    ...strings(kernel),
-  ])
-  expect(parseProcArgs(data)?.env).toEqual({})
+test('no environment, however far start-up has cleared the kernel\u2019s strings', () => {
+  // `MallocNanoZone=1` is there for some programs, after `pfz`. Start-up leaves it alone.
+  for (const nano of [[], ['MallocNanoZone=1']]) {
+    const kernel = strings([KERNEL_STRINGS[0]!, ...nano, ...KERNEL_STRINGS.slice(1)])
+    for (let cleared = 0; cleared < kernel.length; cleared++) {
+      const left = kernel.map((bytes, i) =>
+        i < cleared && !(nano.length > 0 && i === 1) ? new Uint8Array(bytes.length) : bytes,
+      )
+      // The arguments end off a pointer boundary, then on one.
+      for (const args of [['tool'], ['tool', 'ab']]) {
+        const area = concat(strings(args))
+        const padding = new Uint8Array((8 - (area.length % 8)) % 8)
+        const head = [int32(args.length), paddedPath('/bin/tool'), area, padding]
+        expect(parseProcArgs(concat([...head, ...left]))?.env).toEqual({})
+      }
+    }
+  }
+})
+
+test('a variable that only starts like MallocNanoZone=1, first after a title', () => {
+  const data = procArgs('/bin/node', ['node', 'x'], ['MallocNanoZone=10', 'A=1'])
+  expect(parseProcArgs(retitle(data, '/bin/node', ['node', 'x'], 't'))?.env).toEqual({
+    MallocNanoZone: '10',
+    A: '1',
+  })
+})
+
+test('a process that blanked many arguments keeps its environment', () => {
+  const argv = Array.from({ length: 200 }, () => 'a')
+  for (const age of ['new', 'settled'] as const) {
+    const some = procArgs('/bin/node', argv, ['A=1'], age)
+    expect(parseProcArgs(retitle(some, '/bin/node', argv, ''))?.env).toEqual({ A: '1' })
+    const none = procArgs('/bin/node', argv, [], age)
+    expect(parseProcArgs(retitle(none, '/bin/node', argv, ''))?.env).toEqual({})
+  }
 })
 
 test('no arguments at all', () => {

@@ -23,6 +23,8 @@ export interface ProcArgs {
    *
    * A program can write over its arguments while it runs, as Node.js does when a script sets
    * `process.title`. This is then what it wrote: the title, and usually empty entries after it.
+   * After a title almost as long as the arguments, the last entries are environment entries,
+   * and `env` lacks them.
    */
   argv: string[]
   /**
@@ -42,7 +44,7 @@ export type ProcArgsSupport =
        * - `not-macos`: the system is not macOS.
        * - `no-ffi`: the runtime has no `node:ffi` module (Node.js before 26.1, Node.js 26.1 to
        *   26.8 started without `--experimental-ffi`, any Node.js started with
-       *   `--no-experimental-ffi`, Bun).
+       *   `--no-experimental-ffi` or built without FFI, Bun).
        * - `ffi-refused`: `node:ffi` is there and would not make the call, as under Node.js's
        *   permission model without `--allow-ffi`.
        */
@@ -86,6 +88,7 @@ const KERNEL_STRINGS_LEFT =
  * as there are arguments, and so runs on into what follows by one string for each.
  */
 function environmentLeftOut(data: Uint8Array, at: number, argv: string[]): boolean {
+  if (at >= data.length) return true
   const named = argv.findIndex((arg) => arg !== '')
   let extra = named === -1 ? argv.length : named
   // With only empty arguments, the kernel's skip goes on through the NULs after them.
@@ -94,7 +97,8 @@ function environmentLeftOut(data: Uint8Array, at: number, argv: string[]): boole
     const end = data.indexOf(0, at)
     at = end === -1 ? data.length : end + 1
   }
-  return at >= data.length
+  // Bytes that end before the kernel's count does have the whole environment in them.
+  return extra === 0 && at >= data.length
 }
 
 /**
@@ -260,8 +264,8 @@ export function procArgsSupport(): ProcArgsSupport {
  * Returns null when that is not known: the process has gone, has exited and not yet been
  * collected, or belongs to another user (root reads every process); `pid` is not a process id;
  * its arguments and environment come within about a kilobyte of the kernel's limit, 1 MB
- * together; or the call cannot be made here at all, which {@link procArgsSupport} tells apart.
- * It never throws.
+ * together (the arguments alone, where the kernel leaves the environment out); or the call
+ * cannot be made here at all, which {@link procArgsSupport} tells apart. It never throws.
  *
  * A pid is given to a new process after its process exits, so check that the answer is the
  * program you expected.

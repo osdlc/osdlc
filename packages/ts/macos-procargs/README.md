@@ -22,7 +22,7 @@ apart in `/proc/<pid>/cmdline`. macOS keeps them apart too, and gives them
 only through a system call: `sysctl` with `KERN_PROCARGS2`.
 
 Until now, making that call from Node.js meant a native addon, a helper
-binary, or a script in another language. Node.js 26 has `node:ffi`, which
+binary, or a script in another language. Node.js 26.1 added `node:ffi`, which
 calls a system function from JavaScript. This package is that call and a
 parser for what it returns.
 
@@ -140,13 +140,15 @@ library. To hide it, start Node.js with
 - **Close to 1 MB of arguments and environment reads as null.** The kernel
   takes a buffer of that size and no larger, and data that does not fit comes
   back cut at the wrong end. The package returns null, not wrong arguments.
+  For a program whose environment the kernel leaves out, only the arguments
+  count.
 - **A program can write over its own arguments.** You read what is there now.
   Node.js does it when a script sets `process.title`, as many command-line
   tools do: `argv` is then the title and, usually, empty entries in place of
   the other arguments. `env` still holds the environment. But a title almost
   as long as all the arguments together leaves too few NULs, and the last
-  entries of `argv` are then environment entries. A program that writes over
-  its environment too leaves `env` empty or in part.
+  entries of `argv` are then environment entries, which `env` lacks. A
+  program that writes over its environment too leaves `env` empty or in part.
 - **`executable` is the path the starter gave.** It can be relative
   (`./tool`), and a link in it is not followed. For a script it is the
   interpreter, and the script's own path is `argv[1]`, or comes later when

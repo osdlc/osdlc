@@ -77,6 +77,13 @@ and what exactly does the kernel return?
   `security_config=`. Half a second later the first three were NULs: they
   are cleared as the program starts up. A process started
   with no environment has these strings too.
+- **Docs-only.** Start-up clears `stack_guard=` and `malloc_entropy=` whole,
+  names included (`__guard_setup` in Apple's Libc, `__malloc_init` in
+  libmalloc), and only the value of `ptr_munge=` (`parse_ptr_munge_params` in
+  libpthread). So with no environment, the first string after the cleared
+  ones is `ptr_munge=`, or `MallocNanoZone=1` where the kernel added that.
+  The parser knows these names, the two that follow, and the three that are
+  cleared, for a process still starting up.
 - **Docs-only.** `exec_add_apple_strings` adds `pfz=` first, always, and
   `stack_guard=` always. Between them it adds `MallocNanoZone=1` when the
   starter asked for it with a spawn flag.
@@ -161,7 +168,9 @@ and what exactly does the kernel return?
 
 - A process started with the spawn flag that adds `MallocNanoZone=1`. It
   comes after `pfz=`, so the parser stops before it, or takes it for the
-  kernel's when it is the first string after a run of NULs.
+  kernel's when it is the first string after a run of NULs. So a process
+  that wrote a title over its arguments, and whose own first variable is
+  exactly `MallocNanoZone=1`, reads as having no environment.
 - A Mac with System Integrity Protection off.
 - An Intel Mac, and a macOS before 26.
 - Running as root.

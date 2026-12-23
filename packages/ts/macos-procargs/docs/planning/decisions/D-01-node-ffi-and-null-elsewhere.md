@@ -68,8 +68,8 @@ created: 2026-12-13
   after the path also skips an empty first argument, and then returns the
   first environment entry as the last argument. Returning the wrong
   arguments without a sign is the failure this package exists to remove.
-- The `env` rule follows what the kernel does: it either stops at the last
-  argument or goes on through the environment and its own strings
+- The `env` rule follows what the kernel does: it either stops at the end of
+  the arguments, as it counts them, or goes on through the environment and its own strings
   ([R-01](../research/R-01-kern-procargs2.md)).
 - One string later for each empty first argument: the kernel miscounts there
   ([R-01](../research/R-01-kern-procargs2.md)). Without the rule, the first
