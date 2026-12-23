@@ -3,7 +3,7 @@
  * home and a fake SSH alias resolver.
  */
 
-import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { CommandRunner } from '@osdlc/command-seam'
@@ -347,6 +347,45 @@ describe('locateCheckout', () => {
     expect(locateCheckout('acme/widgets', sb.opts).map((c) => c.path)).toEqual([
       join(dir, 'feature-x'),
     ])
+  })
+
+  test('a worktree of a bare store moved without git stands for it when git lists no other', () => {
+    const { dir } = bareStore('dev/widgets', 'git@github.com:acme/widgets.git', ['main'])
+    // git still lists it at dev/widgets/main; the walk meets the store first, then the worktree.
+    const moved = join(sb.home, 'work', 'widgets-main')
+    renameSync(join(dir, 'main'), moved)
+    expect(new CheckoutLocator(sb.opts).checkouts()).toEqual([
+      { path: moved, origin: { host: 'github.com', owner: 'acme', repo: 'widgets' } },
+    ])
+  })
+
+  test('a worktree git lists stands for a bare store before one moved without git', () => {
+    const { dir } = bareStore(
+      '../elsewhere/widgets',
+      'git@github.com:acme/widgets.git',
+      ['main', 'feature-x'],
+      { gitFile: false },
+    )
+    renameSync(join(dir, 'main'), join(sb.home, 'work', 'widgets-main'))
+    expect(locateCheckout('acme/widgets', sb.opts).map((c) => c.path)).toEqual([
+      join(sb.root, 'elsewhere', 'widgets', 'feature-x'),
+    ])
+  })
+
+  test('safe.bareRepository=explicit does not hide the HEAD branch of a bare store', () => {
+    const { dir } = bareStore('dev/widgets', 'git@github.com:acme/widgets.git', [
+      'main',
+      'feature-x',
+    ])
+    writeFileSync(join(sb.root, 'gitconfig'), '[safe]\n\tbareRepository = explicit\n')
+    expect(locateCheckout('acme/widgets', sb.opts).map((c) => c.path)).toEqual([join(dir, 'main')])
+  })
+
+  test('a root that is itself a checkout gives that checkout alone', () => {
+    const home = sb.checkout('', 'git@github.com:me/dotfiles.git')
+    sb.checkout('dev/widgets', 'git@github.com:acme/widgets.git')
+    sb.writeFile("roots:\n  - '~'\n")
+    expect(new CheckoutLocator(sb.opts).checkouts().map((c) => c.path)).toEqual([home.dir])
   })
 
   test('a .git file pointing at a missing or empty bare store is skipped', () => {

@@ -20,7 +20,9 @@ roots:
 
 `resolveRoots(opts)` reads them. An absolute entry or one starting `~/` is a
 root. A relative entry is dropped with a warning naming the file, a root that
-does not exist is skipped without one, and `roots: []` means scan nothing.
+does not exist is skipped without one, and `roots: []` means scan nothing. A
+root that is itself a checkout, such as a home directory kept in git, gives
+that checkout alone, since the walk does not enter a checkout.
 
 ```ts
 import { resolveRoots } from '@osdlc/ecosystem/repositories'
@@ -35,7 +37,7 @@ them through your tool's output.
 ## 2. With no file: the default roots
 
 When the file is missing or has no `roots`, `defaultRoots` works them out from
-`caller`, a path inside the caller's own checkout:
+`caller`, a path inside the caller's own checkout (a directory or a file):
 
 1. Find the main checkout (a linked worktree counts as its main checkout). A
    repository kept as a bare store has none, so the store's folder takes its
@@ -48,7 +50,9 @@ When the file is missing or has no `roots`, `defaultRoots` works them out from
 
 It never steps to or above the home directory. `~/widgets` gives `~`,
 `~/acme/widgets` gives `~/acme`, and a checkout that is the home directory
-gives no root. Without `caller` there are no default roots.
+gives no root. Outside the home directory, a folder others can write to, such
+as `/tmp`, is never a default root (not checked on Windows). Without `caller` there are no default
+roots.
 
 ## 3. Matching a checkout
 
@@ -61,12 +65,13 @@ const matches = locator.locate('github.com/acme/widgets')
 
 The first `locate` walks each root with typed-git's `scanForCheckouts`
 (three levels deep by default, `maxDepth` to change it), resolves each
-checkout to its main checkout, and reads its `origin` with `readRemote`. A
+checkout to its main checkout, and reads its `origin` as written. A
 repository kept as a bare store has no main checkout; it resolves to the
 worktree on the store's HEAD branch, else its first worktree by path. An
 `origin` such as `git@github-work:acme/widgets.git` uses an SSH config alias;
-`readRemote` asks `ssh -G` for the host behind it. Pass `resolveAlias` to
-answer without ssh.
+`readRemote` asks `ssh -G` for the host behind it, only for a checkout whose
+owner and name match the target (`checkouts()`, which lists them all, asks for
+every one). Pass `resolveAlias` to answer without ssh.
 
 A target matches when `sameRepo` says so: owner and name in any letter case,
 and the host when both name one. `acme/widgets` names no host, so it matches
@@ -80,7 +85,7 @@ git cannot use, such as an empty or half-made folder, sends git upward to a
 repository around it, such as a dotfiles repository at the home directory;
 that answer is dropped. git runs with `GIT_CEILING_DIRECTORIES` set to the
 directory's parent, but that alone is not enough: the variable cannot hold a
-path with `:` (`;` on Windows) in it. No paths are compared, so a root spelled
+path with `:` (`;` on Windows) in it. This check compares no paths, so a root spelled
 in another letter case on a case-insensitive disk finds the same checkouts.
 
 Every git call the package makes, for the default roots too, runs without an
@@ -96,7 +101,9 @@ entering the folder. The worktree on the store's own HEAD branch (what `git
 symbolic-ref HEAD` names in the store, such as `main`) is the repository's
 checkout. With none on that branch, the first by path is. Either way git must
 say it is the top of a working tree: git lists a worktree whose folder is gone
-until it is pruned. A worktree of the store that the walk reaches on its own,
+until it is pruned. When git lists none on disk, the first worktree the walk
+reaches stands: git lists one moved without `git worktree move` at its old path
+until `git worktree repair`. A worktree of the store that the walk reaches on its own,
 inside `proj`, under another root, or with the store outside every root,
 resolves to the same checkout. Each repository is resolved once, by its real
 common directory, so each store gives one row. A `.git` file pointing at a
@@ -143,7 +150,8 @@ file.writeRoots(['~/dev/repos'], { etag: current?.etag ?? null })
 
 The write is a compare-and-swap: if the file changed since `read`, it throws
 `WriteConflictError`, which `@osdlc/ecosystem/repositories` re-exports from
-`@osdlc/etag-write`, and writes nothing. It edits only the `roots` entry:
+`@osdlc/etag-write`, and writes nothing. A file deleted since is made again,
+holding only `roots`. It edits only the `roots` entry:
 every other line stays as written, comments included. The comments inside the
 old list go, and the old value's trailing comment replaces the one on the
 `roots:` line. It refuses a root the reader would drop.

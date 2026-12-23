@@ -1,6 +1,6 @@
 # json-canvas-core planning
 
-Why `@osdlc/json-canvas-core` has the shape it has, and the work still open on it. The
+Why `@osdlc/json-canvas-core` has the shape it has, and the work planned on it. The
 [README](../../README.md) says how to use the package.
 
 These files are maintained in [osdlc/osdlc](https://github.com/osdlc/osdlc). Open an issue or a
@@ -37,8 +37,10 @@ decision names the one that replaces it. A task is `open` or `done`.
 - [D-11](decisions/D-11-code-from-vue-json-canvas.md): Some code descends from vue-json-canvas, and
   its MIT notice ships
 
-## Open tasks
+## Tasks
 
-- [T-01](tasks/T-01-checkpoints-name-a-state.md): Checkpoints name a state
-- [T-02](tasks/T-02-hit-testing-follows-paint-order.md): Hit testing follows paint order
-- [T-03](tasks/T-03-generated-ids-can-collide.md): Generated ids can collide
+None is open.
+
+- [T-01](tasks/T-01-checkpoints-name-a-state.md): Checkpoints name a state (done)
+- [T-02](tasks/T-02-hit-testing-follows-paint-order.md): Hit testing follows paint order (done)
+- [T-03](tasks/T-03-generated-ids-can-collide.md): Generated ids can collide (done)

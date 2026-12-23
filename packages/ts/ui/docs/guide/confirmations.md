@@ -1,4 +1,6 @@
-# Confirmations and refusals
+---
+title: Confirmations and refusals
+---
 
 Two components cover the two shapes a destructive or consequential action
 needs: `DsConfirmDialog` for "are you sure", and `DsConflictDialog` for "this

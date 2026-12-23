@@ -10,7 +10,10 @@ agent installed. There are two ways, depending on what you want to check.
 
 Every host runs its app's CLI through a `CommandRunner` from
 [`@osdlc/command-seam`](https://www.npmjs.com/package/@osdlc/command-seam), and
-every factory takes one as `runner`. Give it a fake that records the calls:
+its factory takes one as `runner`. Three differ: `makeTerminalHost` takes a
+`streamRunner`, `makeVscodeHost` takes a `transport`, and `makeHerdrAppHost`
+takes `runner` for `hc` and `appRunner` for `herdr-app`. Give it a fake that
+records the calls:
 
 ```ts
 import type { CommandRunner } from '@osdlc/command-seam'
