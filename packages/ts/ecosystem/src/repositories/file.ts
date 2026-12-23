@@ -83,7 +83,8 @@ export interface WriteRootsOptions {
   /**
    * The etag {@link RepositoriesFile.read} gave, or `null` when it found no
    * file. The write throws {@link WriteConflictError}, and writes nothing,
-   * when the file changed since.
+   * when the file changed since, or was made since a `null`. A file deleted
+   * since is made again, holding only `roots`.
    */
   etag: string | null
 }
@@ -172,7 +173,12 @@ export function repositoriesFile(opts: RepositoriesFileOptions = {}): Repositori
       return withLock(
         `${at}.lock`,
         () => {
-          const text = setPath(read()?.text ?? '', ['roots'], [...roots])
+          const current = read()
+          // Before the edit, which throws an error of its own on a file that is now broken YAML.
+          if (current !== null && current.etag !== o.etag) {
+            throw new WriteConflictError(at, o.etag === null ? 'exists-without-etag' : 'changed')
+          }
+          const text = setPath(current?.text ?? '', ['roots'], [...roots])
           return file.write(text, { etag: o.etag })
         },
         { isStale: rootsLockStale },
