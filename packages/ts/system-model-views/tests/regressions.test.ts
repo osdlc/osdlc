@@ -12,6 +12,7 @@ import {
   type Node,
   type OnDemandResolver,
 } from '@osdlc/system-model-contract'
+import { combineInstances } from './support/combine.ts'
 import { createInstanceQuery } from './support/query.ts'
 import {
   codeTree,
@@ -684,6 +685,31 @@ describe('codeTree in a workspace whose root is a package', () => {
     const n = { id: 'n', label: 'n', repo: 'repo:n' }
     expect((await levelView(bare, { ...n, dir: 'vendor/n' })).loc?.logic).toBe(9)
     expect((await levelView(bare, { ...n, dir: 'vendor/n/src' })).loc).toBeUndefined()
+  })
+
+  it('reads the root of a repo that was walked itself, though another holds a copy', async () => {
+    const outer = instance([
+      repo('repo:o', loc(100)),
+      { ...repo('repo:n', loc(40), 'vendor/n'), parent: 'repo:o' },
+      mod('vendor/n/n.ts', 10, 'repo:n'),
+    ])
+    const inner = instance([
+      repo('repo:n', loc(40)),
+      pkg('top', '', loc(40), 'repo:n'),
+      pkg('i', 'packages/i', loc(30), 'repo:n'),
+      mod('n.ts', 10, 'pkg:npm/top'),
+    ])
+    // The combined model keeps the first node of the two.
+    for (const parts of [
+      [outer, inner],
+      [inner, outer],
+    ]) {
+      const q = createInstanceQuery(combineInstances(parts))
+      const v = await levelView(q, { id: 'n', label: 'n', repo: 'repo:n', dir: '' })
+      expect([v.packages, v.loc, v.modules?.logic]).toMatchObject([2, { logic: 40 }, 40])
+      expect((await moduleTree(q, 'pkg:npm/top?repo=n'))?.logic).toBe(10)
+      expect((await moduleTree(q, 'repo:n'))?.logic).toBe(40)
+    }
   })
 
   it('reads an empty directory of a nested repo as its own', async () => {

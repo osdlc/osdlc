@@ -41,10 +41,20 @@ export async function packagesIn(q: SystemModelQuery, repo: string | undefined):
 }
 
 /**
- * The directory a level sits at, from the root of the walked repo. An empty `dir` is the named
- * repo's own directory, which is not the root when the repo is nested in another.
+ * A repo's directory in the paths of what it holds: its `dir` when it is nested in the repo
+ * that was walked, and the root when it was walked itself. A combined model can hold one that
+ * was both: its node may be the nested one, but its elements name it in their `repo` prop.
  */
+export async function repoDir(q: SystemModelQuery, r: Node): Promise<string> {
+  if (!r.dir) return ''
+  const walked = (n: Node) => n.props.repo === r.id
+  if ((await q.nodes({ kind: 'package' })).some(walked)) return ''
+  return (await q.nodes({ kind: 'module', parent: r.id })).some(walked) ? '' : r.dir
+}
+
+/** The directory a level sits at: an empty `dir` is the named repo's own directory. */
 export async function levelDir(q: SystemModelQuery, level: LevelSpec): Promise<string> {
   if (level.dir !== '' || level.repo === undefined) return level.dir
-  return (await q.node(level.repo))?.dir ?? ''
+  const repo = await q.node(level.repo)
+  return repo ? repoDir(q, repo) : ''
 }

@@ -364,8 +364,8 @@ export interface LevelView {
   /**
    * Lines of code at or below the level, when the loc producer ran. `tree` counts every
    * file beneath the directory; `packages` sums the packages inside it, for a directory
-   * where neither a package nor the level's repo has counts, so files outside any package
-   * are left out.
+   * where neither the level's repo nor, below the root, a package has counts, so files
+   * outside any package are left out.
    */
   loc?: LocStats & { basis: 'tree' | 'packages' }
   /** The code at the level by directory and module, for a treemap; see `codeTree`. */
