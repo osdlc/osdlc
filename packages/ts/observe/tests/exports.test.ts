@@ -294,6 +294,7 @@ test('the functions that can throw say so with @throws, and no others do', () =>
       'appendRedactedJsonl',
       'createRedactor',
       'readJsonl',
+      'readJsonlFrom',
       'runHeadlessSession',
       'runInteractiveSession',
     ].sort(),

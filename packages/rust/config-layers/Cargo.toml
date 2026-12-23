@@ -3,7 +3,7 @@ name = "config-layers"
 version = "0.8.4"
 edition.workspace = true
 rust-version.workspace = true
-description = "Layered config files: a committed project file and a per-machine file read as YAML, merged by key, with named-directory substitution, dotted-key lookup and the check a program runs for the settings it needs."
+description = "Layered config files: a committed project file and a per-machine file read as YAML, merged by key, a write of one machine setting that keeps its comments, with named-directory substitution, dotted-key lookup and the check a program runs for the settings it needs."
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
@@ -22,10 +22,14 @@ include = [
 # 1.0.220 to match the dev-dependency below.
 serde = "1.0.220"
 serde_json = { workspace = true }
-# Only the deserializer: this crate reads YAML and never writes it.
+# Only the deserializer: this crate reads YAML with serde-saphyr and writes
+# through yaml-splice, which edits a file's bytes in place.
 serde-saphyr = { version = "2.0.0", default-features = false, features = ["deserialize"] }
+etag-write = { workspace = true }
 thiserror = { workspace = true }
 tiered-dirs = { workspace = true }
+# `serde_json` for `From<&serde_json::Value>`, which `set` converts with.
+yaml-splice = { workspace = true, features = ["serde_json"] }
 
 [dev-dependencies]
 # 1.0.220 is the first serde that pins its own serde_derive. With an older

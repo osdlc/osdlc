@@ -141,3 +141,10 @@ describe('headings without a slug', () => {
     expect(extractOutline(tree).map((e) => e.id)).toEqual(['', '', 'real'])
   })
 })
+
+describe('outline text', () => {
+  test('does not keep the space a stripped comment leaves', async () => {
+    const tree = await renderToHast('# Title %%hidden%%')
+    expect(extractOutline(tree)).toEqual([{ depth: 1, text: 'Title', id: 'title' }])
+  })
+})

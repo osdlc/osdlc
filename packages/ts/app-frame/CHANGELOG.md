@@ -52,6 +52,13 @@ command palette, keybindings, and registries for modules, settings, context menu
 - A panel tab's context menu offers "Move to New Window" and the move-to-region rows only in the
   workbench window, as the palette commands already did.
 
+## [0.12.1] - 2026-12-23
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/ui@0.13.0
+
 ## History before the first public release
 
 These versions were never published. They are rebuilt from the git history. Entries are limited to

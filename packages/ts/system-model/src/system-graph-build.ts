@@ -2,7 +2,7 @@
  * The `SystemGraph` wire payload: a walk of one project, flattened into the
  * shape the system-graph viewer reads.
  *
- * Peer of the Rust `system_graph` module, which arrives in a later change.
+ * Peer of the Rust `system-model` crate's `system_graph` module.
  * The shape itself is `@osdlc/system-model`'s; what lives here is the walk
  * that fills it in.
  *

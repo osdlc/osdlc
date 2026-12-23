@@ -18,7 +18,8 @@ import {
 
 import type { PRInfo } from '../types.ts'
 import { OPEN_PR_LIMIT, PR_LIMIT } from './github.ts'
-import type { PrProvider } from './types.ts'
+import { timedOut } from './limits.ts'
+import { forgeRepository, type PrProvider } from './types.ts'
 
 const PER_PAGE = 100
 
@@ -95,11 +96,43 @@ function succeeded(result: CommandResult): boolean {
 /**
  * A provider over `glab`. It needs `target.project`. A listing it cannot
  * make or read throws with the reason: no project in the remote URL, `glab`'s
- * own error, or a page that cannot be read.
+ * own error, or a page that cannot be read. By commit it asks
+ * `projects/<path>/repository/commits/<sha>/merge_requests`.
  */
 export function gitlabProvider(glab: CommandRunner): PrProvider {
   const run = (root: string, argv: string[]): CommandResult => glab.run(argv, { cwd: root })
   const hostArgs = (host: string | null): string[] => (host === null ? [] : ['--hostname', host])
+  /**
+   * `glab api <path>` read as a list, or a throw that says why: `glab`'s own
+   * error, an answer cut short, or one that is not a list. `what` names the
+   * answer (`page 2`). A failure whose output matches `none` is an empty list.
+   */
+  const apiList = (
+    root: string,
+    host: string | null,
+    path: string,
+    what: string,
+    none?: RegExp,
+  ): unknown[] => {
+    const result = run(root, ['api', ...hostArgs(host), path])
+    if (!succeeded(result)) {
+      const reason = stderrOrError(result)
+      if (none !== undefined && none.test(`${reason} ${result.stdout}`)) return []
+      // Not stdout: an answer cut short is half a JSON listing, not a reason.
+      throw new Error(
+        result.outputIncomplete === true
+          ? `${what} was cut short`
+          : timedOut(result)
+            ? '`glab` timed out and was stopped.'
+            : reason || `glab exited ${String(result.exitCode)}`,
+      )
+    }
+    const listed = parseJsonResult(result)
+    if (!listed.ok || !Array.isArray(listed.value)) {
+      throw new Error(`${what} is not a merge request list`)
+    }
+    return listed.value
+  }
   /** `glab api <endpoint>` on `host`, parsed; null when it failed or is not JSON. */
   const api = (root: string, host: string | null, endpoint: string): unknown => {
     const parsed = runJson(glab, ['api', ...hostArgs(host), endpoint], { cwd: root })
@@ -109,7 +142,9 @@ export function gitlabProvider(glab: CommandRunner): PrProvider {
     name: 'gitlab',
     words: { tool: 'glab', noun: 'merge request', listing: 'glab api' },
     probe(root, target) {
-      const available = succeeded(run(root, ['--version']))
+      const version = run(root, ['--version'])
+      if (timedOut(version)) return { available: true, authenticated: false }
+      const available = succeeded(version)
       const authenticated =
         available && succeeded(run(root, ['auth', 'status', ...hostArgs(target.host)]))
       return { available, authenticated }
@@ -126,26 +161,14 @@ export function gitlabProvider(glab: CommandRunner): PrProvider {
           sort: 'desc',
         })
         if (branch !== undefined) query.set('source_branch', branch)
-        const result = run(root, [
-          'api',
-          ...hostArgs(target.host),
-          `projects/${project}/merge_requests?${query.toString()}`,
-        ])
         // A failed, cut-short or unreadable page fails the listing: a missing
         // open MR would read as no MR.
-        if (!succeeded(result)) {
-          // Not stdout: a page cut short is half a JSON listing, not a reason.
-          throw new Error(
-            result.outputIncomplete === true
-              ? `page ${number} was cut short`
-              : stderrOrError(result) || `glab exited ${String(result.exitCode)}`,
-          )
-        }
-        const listed = parseJsonResult(result)
-        if (!listed.ok || !Array.isArray(listed.value)) {
-          throw new Error(`page ${number} is not a merge request list`)
-        }
-        return listed.value
+        return apiList(
+          root,
+          target.host,
+          `projects/${project}/merge_requests?${query.toString()}`,
+          `page ${number}`,
+        )
       }
       const prs: PRInfo[] = []
       /** Reads pages of `state` until one is short or `limit` is reached; true when it stopped at the limit. */
@@ -155,7 +178,7 @@ export function gitlabProvider(glab: CommandRunner): PrProvider {
           for (const row of rows) {
             if (!isMergeRequest(row)) continue
             const pr = mergeRequestToPr(row)
-            if (pr !== null) prs.push(pr)
+            if (pr !== null) prs.push({ ...pr, repository: forgeRepository(target) })
           }
           if (rows.length < PER_PAGE) return false
         }
@@ -175,6 +198,22 @@ export function gitlabProvider(glab: CommandRunner): PrProvider {
       return cut
         ? { prs, incomplete: `the project has ${OPEN_PR_LIMIT} or more open merge requests` }
         : prs
+    },
+    prsForCommit(root, target, sha) {
+      if (target.project === null) throw new Error('the remote URL names no GitLab project')
+      const project = encodeURIComponent(target.project)
+      const rows = apiList(
+        root,
+        target.host,
+        `projects/${project}/repository/commits/${sha}/merge_requests?per_page=${PER_PAGE}`,
+        'the answer',
+        // A commit GitLab does not have, such as one never pushed, has no merge requests.
+        /Commit Not Found/i,
+      )
+      return rows.flatMap((row) => {
+        const pr = isMergeRequest(row) ? mergeRequestToPr(row) : null
+        return pr === null ? [] : [{ ...pr, repository: forgeRepository(target) }]
+      })
     },
     /**
      * `glab api user`: the username, and the addresses GitLab shows the

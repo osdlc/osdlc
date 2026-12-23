@@ -10,7 +10,8 @@ created: 2026-11-22
 ## Decision
 
 - **Out.** The board emits `change` with the new immutable canvas once per committed operation,
-  undo, redo or history jump. It emits nothing for a failed operation or a view change.
+  undo, redo or history jump. It emits nothing for a failed operation, an operation that changes
+  nothing, or a view change.
 - **In.** A new `canvasContent` value replaces the board and clears its history. A value that is
   the same object as the board's own last `change` payload is recognised and ignored, so a host
   that stores each payload and passes it back loses no history and loops nowhere. The two are
@@ -21,7 +22,8 @@ created: 2026-11-22
   keyboard shortcuts bound on `window`, and the exposed `execute`, `executeBatch`, `undo` and
   `redo`. Panning, zooming and fitting stay on.
 - **Exposed.** `execute`, `executeBatch`, `undo`, `redo` and `fitToView` are exposed for a host that
-  drives the board from outside. Each emits `change` like the built-in controls.
+  drives the board from outside. Each emits `change` like the built-in controls, except `fitToView`,
+  which changes only the view.
 - **Optional arrays.** A canvas that omits `nodes` or `edges` is accepted, as the format allows. The
   board normalises it.
 

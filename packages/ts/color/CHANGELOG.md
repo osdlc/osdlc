@@ -1,5 +1,13 @@
 # @osdlc/color
 
+## [Unreleased]
+
+## [1.1.1] - 2026-12-23
+
+### Fixed
+
+- 63b6c84: `parseColor`, and `contrastRatio` and `colorDistance` for a string side, throw on whitespace that CSS does not count as whitespace, such as a no-break space, as a browser rejects it. They read it as a space, so a colour the browser ignores got a contrast number. The README now also says when `compositeOver` throws for `src.a`.
+
 ## 1.1.0
 
 ### Minor Changes

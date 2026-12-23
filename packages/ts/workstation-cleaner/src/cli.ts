@@ -1318,7 +1318,7 @@ async function runConfig(
         '',
         pkg === undefined
           ? `plugins.${n}`
-          : `plugins.${n}  from ${pkg.package}${pkg.version === undefined ? '' : ` ${pkg.version}`} at ${pkg.path}`,
+          : `plugins.${n}  from ${pkg.package}${pkg.version === null ? '' : ` ${pkg.version}`} at ${pkg.path}`,
       )
       for (const r of rows) {
         lines.push(
@@ -2278,13 +2278,6 @@ const CleanRequestSchema = z
   })
   .strict()
 
-/**
- * What the web view reads, from the same functions as `plugins`, `config` and
- * `plan`, and the receipts and log in the state folder. The survey is
- * `plan`'s, which stops before `clean`. Only `clean` deletes: it runs the
- * ticked rows of the last survey's plan as `clean --plan` runs a saved one,
- * with `clean -i`'s yes per row for each held row ticked.
- */
 /** {@link webData}'s answer: the routes' data, and the clean running, for a server that stops. */
 export interface WebData extends DataSource {
   /**
@@ -2296,6 +2289,13 @@ export interface WebData extends DataSource {
   settled(): Promise<void>
 }
 
+/**
+ * What the web view reads, from the same functions as `plugins`, `config` and
+ * `plan`, and the receipts and log in the state folder. The survey is
+ * `plan`'s, which stops before `clean`. Only `clean` deletes: it runs the
+ * ticked rows of the last survey's plan as `clean --plan` runs a saved one,
+ * with `clean -i`'s yes per row for each held row ticked.
+ */
 export function webData(
   v: SweepValues,
   positionals: readonly string[],

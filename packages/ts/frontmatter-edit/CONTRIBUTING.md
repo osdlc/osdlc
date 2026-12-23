@@ -21,13 +21,13 @@ cd packages/ts/frontmatter-edit
 pnpm test
 ```
 
-The package depends on `@osdlc/frontmatter-lossless`. Build that package first, so the typecheck and the build can read its declarations.
+The package depends on `@osdlc/frontmatter-lossless`. Build that package first: the tests, the typecheck and the build read its `dist/`.
 
 - `pnpm run build` compiles `dist/`.
 - `pnpm run smoke` runs `tests/smoke.mjs`, a short check of the built package under Node. It is not published.
 - `pnpm run coverage` reports test coverage.
 
-Other checks:
+Other checks. Run the build first, because the examples import the package by name and the typecheck reads its `dist/`:
 
 ```sh
 pnpm run typecheck

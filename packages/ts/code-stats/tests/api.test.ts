@@ -304,3 +304,173 @@ test("Rust's pub use re-exports are API: removing one is reported", () => {
     changed: [],
   })
 })
+
+describe('what is not a declaration here, and what a signature holds', () => {
+  const keys = (lang: 'ts' | 'rust', source: string) => [
+    ...extractApi(lang, source, lang === 'ts' ? 'x.ts' : 'x.rs', null).keys(),
+  ]
+  const changed = (lang: 'ts' | 'rust', before: string, after: string) =>
+    diffApi(extractApi(lang, before, 'x', null), extractApi(lang, after, 'x', null)).changed
+
+  test('a file with CRLF line ends has the API it has with LF', () => {
+    const tsSource = "export const a = 1\nexport function f() {}\nexport { b } from './b'\n"
+    const rustSource = 'pub fn f() {}\npub use a::B;\n'
+    for (const [lang, source] of [
+      ['ts', tsSource],
+      ['rust', rustSource],
+    ] as const) {
+      const lf = extractApi(lang, source, 'x', null)
+      expect(lf.size).toBeGreaterThan(1)
+      expect(extractApi(lang, source.replaceAll('\n', '\r\n'), 'x', null)).toEqual(lf)
+    }
+  })
+
+  test('code inside a string is not this file’s API', () => {
+    const template = 'const code = `\nexport const inner = 1\nexport { a }\nexport default 1\n`\n'
+    expect(keys('ts', `${template}export const real = code\n`)).toEqual(['real'])
+    expect(keys('ts', "const s = 'export { a }'\nconst t = \"export * from 'x'\"\n")).toEqual([])
+    expect(keys('ts', 'const a = 1; export { a }\n')).toEqual(['a'])
+    expect(keys('rust', 'const T: &str = r#"\npub fn inner() {}\n"#;\npub fn real() {}\n')).toEqual(
+      ['fn real'],
+    )
+  })
+
+  test('a lone backtick, which opens no template, hides no export after it', () => {
+    const source = (text: string) =>
+      `export const Hint = () => <p>Press ${text}</p>\nexport const B = 1\nexport function C() {}\n`
+    expect(keys('ts', source('the key'))).toEqual(['Hint', 'B', 'C'])
+    expect(keys('ts', source('the ` key'))).toEqual(['Hint', 'B', 'C'])
+  })
+
+  test('the parser, when there is one, says which lines are quoted', () => {
+    const ts = loadTypeScript(import.meta.dirname)
+    const parsed = (source: string) => [...extractApi('ts', source, 'x.tsx', ts).keys()]
+    // Two backticks no template opens, and then one that a template does.
+    const lone = 'export const A = () => <p>Press ` now</p>\n'
+    const other = 'export const Z = () => <p>Or ` again</p>\n'
+    expect(parsed(`${lone}export const b = 1\n${other}export const c = 1\n`)).toEqual([
+      'A',
+      'b',
+      'Z',
+      'c',
+    ])
+    const template =
+      '\uFEFFconst t = `\r\nexport const zero = 0 ${x}\r\nexport const one = 1\r\n${y}\r\nexport const two = 2\r\n`\r\nexport const real = "a\\\r\nexport const three = 3"\r\nexport const last = `\r\n`\r\n'
+    expect(parsed(template)).toEqual(['real', 'last'])
+    // The lexer, out of step after the lone backtick, takes the template's lines for code.
+    expect(parsed(`${lone}const t = \`\nexport const no = 1\n\`\nexport const b = 1\n`)).toEqual([
+      'A',
+      'b',
+    ])
+    expect(parsed('const t = `\n`; export { t }\n')).toEqual(['t'])
+    expect(parsed('const t = `\n${"a"} /* `; export { t }\n')).toEqual(['t'])
+    expect(parsed('type T = `\nexport const no = 1\n${string}`; export { T }\n')).toEqual(['T'])
+    expect(parsed('const a = <p title="\nexport const no = 1\n" />\nexport { a }\n')).toEqual(['a'])
+    expect(parsed('const t = `\n${1} export { no }\n`\nexport { t }\n')).toEqual(['t'])
+    // The end of a string is no start of a regex, which would run on into the next `/`.
+    const slashes =
+      '" />{`/api/${1}`}</p>\nexport const r = [`/v1/*`, `/v2/*`]\nexport const b = 1\n'
+    expect(parsed(`export const a = <p><hr className="\n${slashes}`)).toEqual(['a', 'r', 'b'])
+    // Nor does JSX text open a string or a comment.
+    const after = 'export const b = 1\n'
+    expect(parsed(`export const a = <>src/* don't\nexport const no = 1</>\n${after}`)).toEqual([
+      'a',
+      'b',
+    ])
+    expect(parsed(`export const a = <p>Don't <I t={\`/api/*\n\`} /></p>\n${after}`)).toEqual([
+      'a',
+      'b',
+    ])
+    const tags =
+      'export const a = <p><b>x</b> and/or <i t={`/v1/${1}`}>y</i></p>\nexport const r = `/v1/*`\n'
+    expect(parsed(tags + after)).toEqual(['a', 'r', 'b'])
+    expect(parsed(`export const a = <p><b>x</b> don't /*</p>\n${after}`)).toEqual(['a', 'b'])
+    // Nor does a backtick in a regex the lexer takes for a division.
+    const regex = 'export function f(s) {\n  if (s) /`/.test(s)\n}\n'
+    expect(parsed(`${regex}${after}${regex.replace('f(', 'g(')}`)).toEqual(['f', 'b', 'g'])
+    const nested = '(\n<p>\n<b>x</b>\nexport const no = 1\n</p>\n)\n'
+    expect(parsed(`export const a = ${nested}${after}`)).toEqual(['a', 'b'])
+    // A JSX attribute has no escapes: this backslash is the whole of it.
+    expect(parsed(`export const a = <p t="\\" u="/*" />\n${after}`)).toEqual(['a', 'b'])
+    const fallback = (text: string) =>
+      extractApi('ts', `export function f(x = <i>${text}</i>) {}\n`, 'x.tsx', ts)
+    expect(diffApi(fallback('it’s'), fallback("it's")).changed).toEqual(['f'])
+    expect(parsed(`const s = \`x; export { no }\n\`\n${after}`)).toEqual(['b'])
+    // With a syntax error the parser's ends are guesses, and the lexer reads the file alone.
+    for (const start of ['`\n', '`${1}\n', '`\n${1}\n', '`x ${`y\n']) {
+      expect(parsed(`const u = ${start}export const b = 1\n`)).toEqual(['b'])
+    }
+    // `<T>` of a Flow function reads as a tag; ended by the next closing tag, quoted or not.
+    for (const open of [
+      '<T>(x: T): T => x',
+      '<p>hi',
+      '<>hi',
+      '<p><b>hi</b>',
+      '<p a="b"',
+      '<p>hi</p',
+    ]) {
+      expect(parsed(`export const a = ${open}\nexport const b = 1\nexport { c }\n`)).toEqual([
+        'a',
+        'b',
+        'c',
+      ])
+    }
+    const quotedTag = "export const m = 1\nconst h = '</b>'\n"
+    expect(parsed(`export const a = <T>(x: T): T => x\n${quotedTag}${after}`)).toEqual([
+      'a',
+      'm',
+      'b',
+    ])
+    const type = (path: string) => extractApi('ts', `export type P = \`${path}\n/x\`\n`, 'x.ts', ts)
+    expect(diffApi(type('/v1/${string}'), type('/v2/${string}')).changed).toEqual(['P'])
+    const deep = `const t = \`\n\`\nexport const s = ${'"a" + '.repeat(8000)}"a"\n`
+    expect(parsed(deep)).toEqual(['s'])
+  })
+
+  test('a type-only star export is read, and is not the same as a plain one', () => {
+    const plain = "export * from './a'\nexport * as ns from './b'\n"
+    const typed = plain.replaceAll('export *', 'export type *')
+    expect(keys('ts', typed)).toEqual(['* from ./a', 'ns'])
+    expect(changed('ts', plain, typed)).toEqual(['* from ./a', 'ns'])
+  })
+
+  test('the members of a one-line `const enum` are left out, as an `enum`’s are', () => {
+    expect(changed('ts', 'export enum E { A }', 'export enum E { A, B }')).toEqual([])
+    expect(changed('ts', 'export const enum E { A }', 'export const enum E { A, B }')).toEqual([])
+  })
+
+  test('Rust: a new `const` or `static` value is no change, a new type is', () => {
+    expect(changed('rust', 'pub const A: u32 = 1;', 'pub const A: u32 = 2;')).toEqual([])
+    expect(changed('rust', 'pub static A: &str = "a";', 'pub static A: &str = "b;";')).toEqual([])
+    expect(changed('rust', 'pub const A: u32 = 1;', 'pub const A: u64 = 1;')).toEqual(['const A'])
+    expect(changed('rust', 'pub type T = u8;', 'pub type T = u16;')).toEqual(['type T'])
+    const signature = (source: string) => [...extractApi('rust', source, 'x', null).values()]
+    expect(signature('pub const F: fn(u8) -> Vec<<T as I<Item = u8>>::X> = f;')).toEqual([
+      'const F: fn(u8) -> Vec<<T as I<Item = u8>>::X>',
+    ])
+    expect(signature('pub const M: [u8; 1 << 4] = m();')).toEqual(['const M: [u8; 1 << 4]'])
+    for (const type of [
+      'Foo<{ 8 >> 1 }, Item = u8>',
+      'Foo<{ 1 < 2 }>',
+      'Foo<fn() -> u8, Item = u8>',
+    ]) {
+      expect(signature(`pub const T: ${type} = t;`)).toEqual([`const T: ${type}`])
+    }
+  })
+
+  test('Rust: the `;` of an array type does not end the signature', () => {
+    const before = 'pub fn f(x: [u8; 4], y: u8) -> [u8; 2] {}'
+    expect(extractApi('rust', before, 'x', null).get('fn f')).toBe(
+      'fn f(x: [u8; 4], y: u8) -> [u8; 2]',
+    )
+    expect(changed('rust', before, before.replace('y: u8', 'y: u16'))).toEqual(['fn f'])
+    const braced = 'pub fn g(x: Foo<{ N }>, y: u8) -> u8 { 1 }'
+    expect(extractApi('rust', braced, 'x', null).get('fn g')).toBe(
+      'fn g(x: Foo<{ N }>, y: u8) -> u8',
+    )
+    expect(changed('rust', braced, braced.replace('y: u8', 'y: u16'))).toEqual(['fn g'])
+    expect(changed('rust', 'pub struct S(pub [u8; 4]);', 'pub struct S(pub [u8; 8]);')).toEqual([
+      'struct S',
+    ])
+  })
+})

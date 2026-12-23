@@ -9,8 +9,7 @@
  *
  * The rewrite reuses `wikilinkProps`, so the anchor is the same shape a
  * `[[wikilink]]` produces and routes to the same component. The link's own
- * children survive — a markdown link's label can be rich (`[**Alpha**](…)`),
- * unlike a wikilink alias.
+ * children survive — a markdown link's label can be rich (`[**Alpha**](…)`).
  *
  * The reference spellings (`[label][ref]` with `[ref]: Note.md`) are rewritten
  * too, through their definition: one more way to write the same link.
