@@ -379,6 +379,7 @@ function endsBlock(line: string, next: string | undefined, inItem: boolean): boo
     HTML_BLOCK_START.test(following) ||
     CONTAINER_START.test(following) ||
     opensFence(following) ||
+    FOOTNOTE_START.test(following) ||
     THEMATIC_BREAK.test(following)
   )
 }
@@ -804,10 +805,13 @@ export function sliceByBlockId(markdown: string, blockId: string): string | null
     // A table at the margin under a quote or an item is more of its lazy text.
     const isLazy = inQuote(i) || (inItem[i] && !/^[ \t]/.test(lines[i + 1] ?? ''))
     const nextIsBlock = fenced[i + 1] || (tableRow[i + 1] && !tableRow[i] && !isLazy)
-    const ends = nextIsBlock || endsBlock(line, next, inItem[i] ?? false)
+    // Right under a quote or an item, not in it, a lone inline tag opens raw HTML.
+    const tagBelow = isLazy && !inQuote(i + 1) && HTML_TAG_LINE.test(lines[i + 1] ?? '')
+    const ends = nextIsBlock || tagBelow || endsBlock(line, next, inItem[i] ?? false)
     if (!STANDALONE_BLOCK_ID_RE.test(line)) {
       // A table row's trailing text is a cell, never the table's own text.
-      const isHeading = heading !== undefined || (inQuote(i) && ATX_START.test(text(i)))
+      const isHeading =
+        heading !== undefined || ATX_START.test(text(i).replace(LIST_ITEM_START, ''))
       if (tableRow[i] || !(isHeading || ends)) return -1
       return isBareMarker(line) && !marksQuote(i) ? -1 : i
     }
@@ -831,7 +835,10 @@ export function sliceByBlockId(markdown: string, blockId: string): string | null
     // With no block above it, or one that has an id already, the marker owns
     // nothing, so it stays literal text — and a later marker with the same id
     // may still be the real one.
-    let end = above < 0 || refusesMarker(above, i) ? -1 : above
+    // Raw HTML and a footnote definition hold no id.
+    const isHtml = nonText[above] && !INDENTED_CODE.test(lines[above] ?? '')
+    const holdsNoId = isHtml || FOOTNOTE_START.test(lines[above] ?? '')
+    let end = above < 0 || holdsNoId || refusesMarker(above, i) ? -1 : above
     // Under an item's own marker paragraph, the item ends where that one's block does.
     const item = alone.get(above) ?? -1
     if (end >= 0 && item >= 0) end = item

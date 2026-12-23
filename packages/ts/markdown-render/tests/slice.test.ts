@@ -904,6 +904,12 @@ describe('markers the renderer leaves as text are not ids', () => {
     expect(sliceByBlockId('- p ^x\n\t```\n\tc\n\t```', 'x')).toBe('- p')
     expect(sliceByBlockId('- p\n\t- n ^x\n\t  > q', 'x')).toBe('- p\n\t- n')
     expect(sliceByBlockId('> # h ^x\n> body', 'x')).toBe('> # h')
+    expect(sliceByBlockId('- ## h ^x\n  body', 'x')).toBe('- ## h')
+    expect(sliceByBlockId('para ^x\n[^1]: note', 'x')).toBe('para')
+    // A lone tag at the margin opens raw HTML under an item or a quote, not under plain text.
+    expect(sliceByBlockId('- i ^x\n<br>', 'x')).toBe('- i')
+    expect(sliceByBlockId('> q ^x\n<br>', 'x')).toBe('> q')
+    expect(sliceByBlockId('para ^x\n<br>', 'x')).toBeNull()
     expect(sliceByBlockId('> T ^x\n> ===', 'x')).toBe('> T')
     // A row at the margin under a quote or an item is lazy text, not a table.
     for (const open of ['> q', '- q']) {
@@ -920,6 +926,14 @@ describe('markers the renderer leaves as text are not ids', () => {
     const callout = '> [!a] T\n> ```\n> c\n> ```\n> ^a'
     expect(sliceByBlockId(`${callout}\n\n^b`, 'b')).toContain('> [!a] T')
     expect(sliceByBlockId('> # h\n> ^a\n\n^b', 'b')).not.toBeNull()
+  })
+
+  test('a standalone marker after raw HTML or a footnote definition is text', () => {
+    for (const block of ['<iframe></iframe>', '<div>\nx\n</div>', '[^1]: note']) {
+      expect(sliceByBlockId(`${block}\n\n^x`, 'x'), block).toBeNull()
+      expect(sliceByBlockId(`${block}\n\n^x\n\npara ^x`, 'x'), block).toBe('para')
+    }
+    expect(sliceByBlockId('    code\n\n^x', 'x')).toBe('    code')
   })
 
   test('an indented paragraph of a footnote is not code', () => {
