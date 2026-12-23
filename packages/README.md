@@ -378,6 +378,11 @@ Developed here, in this repository:
   built on Nuxt UI that take colour, spacing and type from `--ds-*` design
   tokens, with a neutral default theme, opt-in presets and a data grid and a
   schema form; it ships as source, in the Nuxt layer shape)
+- `packages/ts/markdown-ui` (`@osdlc/markdown-ui`, not on npm yet: a Nuxt layer
+  for viewing and editing Markdown notes, with one `MdSurface` component in
+  read, live and source modes and the toolbar, find, outline and link chrome
+  around it; built on `@osdlc/ui`, `@osdlc/markdown-editor` and
+  `@osdlc/markdown-render`; it ships as source, in the Nuxt layer shape)
 - `packages/ts/terminal-vue` (`@osdlc/terminal-vue`, not on npm yet: a Vue 3
   front end for a PTY terminal session host, with the binary frame codec,
   Tauri and WebSocket transports, an ack-paced client and an xterm 6 view,
