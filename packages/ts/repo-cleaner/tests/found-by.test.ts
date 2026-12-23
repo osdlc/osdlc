@@ -12,7 +12,16 @@ import { Gh } from '@osdlc/typed-gh'
 import { Git } from '@osdlc/typed-git'
 import { makeOriginAndCheckout } from '@osdlc/typed-git/testing'
 
-import { cannedGh, cannedGlab, commit, git, sh, withRemotes, type CannedPr } from './helpers.ts'
+import {
+  cannedGh,
+  cannedGlab,
+  commit,
+  git,
+  settleHead,
+  sh,
+  withRemotes,
+  type CannedPr,
+} from './helpers.ts'
 import { check } from '../src/clean.ts'
 import { plan } from '../src/plan.ts'
 import { COMMIT_LOOKUP_LIMIT, prFinder } from '../src/prs.ts'
@@ -290,11 +299,19 @@ describe('finding a PR by upstream and by tip commit', () => {
     expect(row?.why).toBe('clean; PR #25 merged')
   })
 
-  test('a detached worktree is found by its HEAD', () => {
-    const row = rowOf(swept.rows, 'worktree', detached)
-    expect(row?.evidence.pr?.number).toBe(26)
-    expect(row?.verdict).toBe('delete')
-    expect(row?.why).toBe('clean; PR #26 merged')
+  test('a detached worktree is found by its HEAD, and still waits for HEAD to sit still', () => {
+    // Its HEAD file was written by this test's fixture, just now.
+    const young = rowOf(swept.rows, 'worktree', detached)
+    expect(young?.evidence.pr?.number).toBe(26)
+    expect(young?.verdict).toBe('review')
+    expect(young?.notes.join('\n')).toContain(
+      'Detached at the head of merged PR #26, but its HEAD moved 0 days ago',
+    )
+    settleHead(detached)
+    const old = rowOf(sweep([checkout], options()).repos[0]!.rows, 'worktree', detached)
+    expect(old?.verdict).toBe('delete')
+    expect(old?.why).toMatch(/^clean; PR #26 merged, and HEAD has not moved for \d+ days$/)
+    expect(old?.risks).toEqual([])
   })
 
   test('a branch sweep lists the upstream name on its own', () => {
@@ -664,6 +681,43 @@ describe("a PR that is not the row's own", () => {
   })
 
   test(
+    'a row that only matched by subject is asked about: an open PR keeps it, a merged one is proof',
+    () => {
+      const fx = originAndCheckout(parent)
+      const d = fx.dir
+      fx.commit('Start the shared notes file', { 'shared.txt': 'base\n' })
+      sh(d, ['switch', '-q', '-c', 'feat'])
+      const tip = fx.commit('Teach the parser about comments', { 'shared.txt': 'branch side\n' })
+      sh(d, ['switch', '-q', 'main'])
+      fx.commit('Rewrite the shared notes file', { 'shared.txt': 'main side\n' })
+      // Landed with its conflict resolved by hand: the same subject, another patch.
+      writeFileSync(join(d, 'shared.txt'), 'main side\nbranch side\n', 'utf-8')
+      sh(d, ['commit', '-q', '-a', '-C', tip])
+      sh(d, ['push', '-q', 'origin', 'main'])
+      const path = join(d, 'wt')
+      sh(d, ['worktree', 'add', '-q', '-b', 'wt-feat', path, tip])
+      const rowsFor = (prs: CannedPr[]) => {
+        const { rows } = run(d, cannedGh([], { commits: { [tip]: prs } }))
+        return [rowOf(rows, 'branch', 'feat'), rowOf(rows, 'worktree', path)]
+      }
+      for (const row of rowsFor([])) {
+        expect(row?.verdict).toBe('delete')
+        expect(row?.risks).toEqual(['abandon-unmerged'])
+      }
+      for (const row of rowsFor([open(40, 'pushed', tip)])) {
+        expect(row?.verdict).toBe('keep')
+        expect(row?.why).toContain('open PR #40')
+      }
+      for (const row of rowsFor([merged(41, 'pushed', tip)])) {
+        expect(row?.verdict).toBe('delete')
+        expect(row?.why).toContain('PR #41 merged')
+        expect(row?.risks).toEqual([])
+      }
+    },
+    HOOK_TIMEOUT_MS,
+  )
+
+  test(
     "judged against another remote, a PR merged on this one's default branch is no proof",
     () => {
       const remotes = withRemotes('repo-cleaner-found-by-fork', { origin: {}, upstream: {} })
@@ -711,6 +765,7 @@ describe('a lookup by commit that was not made', () => {
     sh(d, ['worktree', 'add', '-q', '--detach', wt])
     commit(wt, 'wt')
     wtTip = sh(wt, ['rev-parse', 'HEAD'])
+    settleHead(wt)
     pushed = join(d, 'pushed')
     sh(d, ['worktree', 'add', '-q', '-b', 'pushed', pushed])
     commit(pushed, 'pushed')

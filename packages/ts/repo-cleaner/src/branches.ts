@@ -13,11 +13,16 @@
 import { shellJoin } from '@osdlc/command-seam'
 import { forceWithLeaseArg, type Git } from '@osdlc/typed-git'
 
+import { branchesBusy } from './in-progress.ts'
 import {
   confirmationNote,
   judgeLanding,
   landingConfirmed,
+  landingNotes,
   recordLanding,
+  subjectsAllLanded,
+  subjectsOf,
+  subjectsReason,
   unmatchedSentence,
   type Landing,
 } from './landing.ts'
@@ -144,6 +149,10 @@ export function resolveBranch(value: string, git: Git): string {
 /** Why a branch checked out in a worktree is kept. */
 export const HELD_BY_WORKTREE = 'checked out in a worktree (handle via that worktree)'
 
+/** Why a branch that an unfinished rebase or bisect will come back to is kept. */
+export const HELD_BY_OPERATION =
+  'held by an unfinished rebase or bisect (finish or abort it in its worktree)'
+
 /**
  * Delete local branch `name` only while it still points at `sha` (the full
  * sha). Same caveats as `deleteRef` in `@osdlc/typed-git`. A sweep proposes a
@@ -176,6 +185,7 @@ export function gatherLocalBranches(
   tick?: (done: number, total: number) => void,
 ): BranchRow[] {
   const rows = git.at(repo.root).forEachRef('refs/heads/', { format: LOCAL_FORMAT })
+  const busy = branchesBusy(git, repo.root)
   const items: BranchRow[] = []
   for (const [i, line] of rows.entries()) {
     tick?.(i, rows.length)
@@ -199,6 +209,7 @@ export function gatherLocalBranches(
         repo,
         prs,
         worktreeBranches,
+        busy,
         git,
       }),
     )
@@ -215,9 +226,10 @@ function classifyLocalBranch(opts: {
   repo: RepoInfo
   prs: PrFinder
   worktreeBranches: ReadonlySet<string>
+  busy: ReadonlyMap<string, string>
   git: Git
 }): BranchRow {
-  const { name, upstream, track, lastCommit, sha, repo, prs, worktreeBranches, git } = opts
+  const { name, upstream, track, lastCommit, sha, repo, prs, worktreeBranches, busy, git } = opts
   let found = prs.byBranch(name)
   /** How the PR was found, when not by name, and why it was not asked by commit: notes whatever the verdict. */
   let lookupNotes: string[] = []
@@ -247,7 +259,9 @@ function classifyLocalBranch(opts: {
       ? 'current HEAD'
       : worktreeBranches.has(name)
         ? HELD_BY_WORKTREE
-        : null
+        : busy.has(name)
+          ? HELD_BY_OPERATION
+          : null
   if (held !== null) {
     // Never deletable here, but still counted as merged or not: by ancestry or
     // an exact-head merged PR, without the patch checks a deletable row gets.
@@ -293,6 +307,7 @@ function classifyLocalBranch(opts: {
   const pr = found?.pr
   if (patch !== null) recordLanding(evidence, patch)
   const patchLanded = patch !== null && patch.check !== null
+  const subjects = subjectsOf(patch)
   const unmerged = !landed && !isAncestor && !landingConfirmed(patch)
   evidence.merged = mergedFact({ landed, ancestor: isAncestor, patchLanded })
   if (!landed && !isAncestor) {
@@ -322,6 +337,7 @@ function classifyLocalBranch(opts: {
   if (pr && pr.state === 'OPEN') {
     return row({ verdict: 'keep', action: 'delete', why: `open PR #${pr.number}`, commands, risks })
   }
+  if (subjectsAllLanded(subjects)) return deletes(subjectsReason(subjects, compareRef))
 
   const lead =
     ancestor === null
@@ -337,8 +353,7 @@ function classifyLocalBranch(opts: {
   if (pr) notes.push(`Associated PR #${pr.number} is ${pr.state} (${pr.url}).`)
   else if (missed === null) notes.push(noPrSentence(repo.provider))
   if (pr && gap) notes.push(gapSentence(pr, gap, against))
-  const unmatched = patch === null ? null : unmatchedSentence(patch, compareRef)
-  if (unmatched !== null) notes.push(unmatched)
+  notes.push(...landingNotes(patch, compareRef))
   notes.push(`Last commit: ${lastCommit} (${sha}).`)
   return row({
     verdict: 'review',
@@ -530,11 +545,14 @@ function classifyRemoteBranch(opts: {
     against,
   )
   // A `sha` from `ls-remote` may not be in this clone; the check then finds
-  // nothing and the branch stays unlanded.
+  // nothing and the branch stays unlanded. A subject match does not change this
+  // row's verdict, so the files behind one are not read.
   const patch: Landing | null =
     landed || isAncestor
       ? null
-      : judgeLanding({ root: repo.root, ref: remoteMain }, sha, pr, gap, git)
+      : judgeLanding({ root: repo.root, ref: remoteMain }, sha, pr, gap, git, {
+          subjectContent: false,
+        })
   if (patch !== null) recordLanding(evidence, patch)
   const patchLanded = patch !== null && patch.check !== null
   const unmerged = !landed && !isAncestor && !landingConfirmed(patch)

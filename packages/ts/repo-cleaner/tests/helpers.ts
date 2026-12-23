@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -41,6 +41,22 @@ export function newRepo(prefix: string): string {
   makeGitFixture({ dir, initialBranch: 'main' })
   commitFile(dir, 'README.md', '# fixture\n', 'initial commit')
   return dir
+}
+
+/** The git dir of the checkout at `dir`. */
+export const gitDirOf = (dir: string): string => sh(dir, ['rev-parse', '--absolute-git-dir'])
+
+/**
+ * Date the `HEAD` file of the checkout at `dir`, which git writes each time
+ * HEAD moves: by default when {@link IDENTITY} dates the reflog. `daysAgo`
+ * counts back from now.
+ */
+export function settleHead(dir: string, daysAgo?: number): void {
+  const at =
+    daysAgo === undefined
+      ? new Date('2020-01-01T00:00:00Z')
+      : new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000)
+  utimesSync(join(gitDirOf(dir), 'HEAD'), at, at)
 }
 
 export interface CannedPr {

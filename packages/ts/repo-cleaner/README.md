@@ -638,6 +638,9 @@ archive does not hold the work:
   and `discard-changes`: the archive holds none of them. Neither does it hold
   the worktree's stashes. A worktree whose directory is gone has nothing to
   snapshot.
+- A worktree with a git operation in progress, or with commits only its HEAD
+  reflog holds, keeps `abandon-unmerged`: the archive holds its HEAD and files,
+  not those.
 
 An unattended run should not grant `discard-archived`.
 
@@ -725,7 +728,7 @@ you approve them by name with `--allow`:
 
 | Risk | Meaning |
 | --- | --- |
-| `abandon-unmerged` | Commits not on the default branch and not captured by an exact-head merged PR, or a worktree's (or its submodules') commits and stashes that no remote has. `evidence.uniqueCommits` counts the commits: on a branch row against `evidence.landedAgainst` (`origin/main`, not a local `main` that may be stale or missing), or against the local default branch named in `evidence.uniqueCommitsAgainst` when `origin/main` is missing; on a worktree row, the commits ahead of `evidence.compareAgainst`. It is null when they cannot be counted. |
+| `abandon-unmerged` | Commits not on the default branch and not captured by an exact-head merged PR, or a worktree's (or its submodules') commits and stashes that no remote has. Also what only a worktree's git dir holds: a git operation in progress (`evidence.operations`), or commits its detached HEAD moved off (`evidence.reflogOnlyCommits`). `evidence.uniqueCommits` counts the commits: on a branch row against `evidence.landedAgainst` (`origin/main`, not a local `main` that may be stale or missing), or against the local default branch named in `evidence.uniqueCommitsAgainst` when `origin/main` is missing; on a worktree row, the commits ahead of `evidence.compareAgainst`. It is null when they cannot be counted. |
 | `discard-changes` | Uncommitted or untracked files in the worktree or any of its submodules. |
 | `discard-archived` | With `--archive`, stands for `abandon-unmerged` and `discard-changes` on a row whose work the archive holds. See [Archive before delete](#archive-before-delete). |
 | `confirm-open-pr` | The branch has an open pull request, or open pull requests could not be checked (the CLI is missing or signed out, or the listing failed) so one cannot be ruled out; deleting the remote branch closes it. |
@@ -883,8 +886,9 @@ origin/main` makes one that tracks the branch it was started from:
   open PR that does is used instead.
 
 The commit lookup is one call per row, so it is made only for a row that
-nothing else settled, which would be `review` without it or kept only for such
-an upstream's open PR, and that a PR could settle: not a worktree with
+nothing else settled, which would be `review` without it, kept only for such
+an upstream's open PR, or `delete` only on a [subject
+match](#matched-by-subject), and that a PR could settle: not a worktree with
 uncommitted files or submodule work, nor one whose HEAD is on the default
 branch already. A worktree just made from `main` can sit at the head of the PR
 that was merged last, which says nothing about the worktree. It is made for at
@@ -912,11 +916,15 @@ alone, which is already the PR's head.
 A `--branch` sweep lists only that branch's PRs, so an upstream with another
 name is listed on its own; when that listing fails, the repository has a note.
 
-Everything else is held back. A branch that is neither merged nor an ancestor
-is `review` with the reasons spelled out, not a guess. A worktree
-holding uncommitted or unpushed work is never proposed for removal whatever
-else is true of it — losing an hour of someone's work costs more than any
-amount of clutter. A worktree's commits are counted against its upstream, else
+Everything else is held back, but for a local branch or a clean worktree
+whose commits are all [matched by subject](#matched-by-subject) and whose
+changes are there: that row is `delete`, and still needs `--allow
+abandon-unmerged`. Any other branch that is neither merged nor an ancestor is
+`review` with the reasons spelled out, not a guess. A worktree with uncommitted
+files is never proposed for removal whatever else is true of it, and neither is
+one with unpushed commits that none of these checks finds on the default
+branch: losing an hour of someone's work costs more than any amount of clutter.
+A worktree's commits are counted against its upstream, else
 `<remote>/<default>`; when that does not resolve (a remote never fetched), or
 the worktree's HEAD does not (its branch deleted), the count is not known,
 which is not none: `evidence.aheadUnknown` is set, the reason names what did
@@ -968,6 +976,55 @@ remotes have the same path and one's host may be an SSH alias of the other's,
 they count as one. So do an SSH and an HTTP(S) remote with the same path on two
 hosts, unless either is a public forge such as github.com: a self-hosted server
 can have a name for each.
+
+A clean worktree with a detached HEAD can go once a ref keeps its commit and
+its HEAD has sat still. Tools make these on purpose, as read-only snapshots of
+a repository at a commit. One whose HEAD is on the default branch, or on a
+branch of a remote the sweep fetched (named in `evidence.recoverableFrom`), is
+`delete` once its HEAD has not moved for 7 days: "clean; detached at a commit
+on origin/main, and HEAD has not moved for 12 days". So is one whose own
+commits landed by a patch match or as a merged PR's head, and one whose commits are all [matched by
+subject](#matched-by-subject), which still needs `--allow abandon-unmerged`.
+Another fetched remote's default branch does
+not count: one only on `upstream/main`, swept against `origin/main`, stays
+`review` with `abandon-unmerged`. The wait is there because `git worktree add
+../x origin/main` also makes a detached worktree, for work about to start, and
+removing it would lose its ignored files.
+
+The wait only says that HEAD has not moved, not that nobody uses the worktree.
+Editing an ignored file such as `.env`, running a build, stashing, or moving
+the worktree does not start it again. Ignored files are deleted with the
+worktree; a note on the `delete` row names them. Lock a worktree to keep it
+(`git worktree lock`).
+
+`evidence.headMovedAt` is when HEAD last moved: the later of the newest time in
+the worktree's HEAD reflog and the time its `HEAD` file was written. The file
+counts because a commit can carry an old date, and because a reflog expires. A
+younger worktree, one with a time in the future, or one where neither can be
+read (`null`), stays `review`, and a note says why.
+
+One whose HEAD no ref holds stays `review` with `abandon-unmerged`. So does one
+whose HEAD was at a commit before that no branch, tag or remote-tracking branch
+holds, after `git checkout --detach origin/main` or an amend, say: only its
+HEAD reflog has that commit, and the reflog goes with the worktree.
+`evidence.reflogOnlyCommits` lists them, a note names a few, and `null` means it
+could not be told, which is held the same way. Two cases are not looked for: a
+worktree that is on a branch now, whose HEAD reflog may hold commits made while
+it was detached (after a rebase or an amend it nearly always holds some, so
+every used worktree would be held), and a commit that only a `refs/worktree/`
+ref holds. A dirty one stays `review` with
+`discard-changes`; a lock or a running process still blocks it.
+
+A worktree with a rebase, `git am`, bisect, merge, cherry-pick or revert left
+unfinished is never `delete`, on a branch or detached: "clean, but a rebase is
+in progress". git detaches HEAD for a rebase, so it can look like a finished
+snapshot, while its git dir holds the only copy of the edits `--autostash` put
+aside. The row is `review`, `evidence.operations` names the operation, and even
+a pick needs `--allow abandon-unmerged`. Finish or abort it, then sweep again.
+A prune of a worktree whose directory is gone is held the same way, by an
+unfinished operation and by commits only its reflog has. A local branch that an
+unfinished rebase or bisect will come back to is `keep`, though git lists it as
+checked out nowhere: "held by an unfinished rebase or bisect".
 
 Some worktrees are held back whatever their branch says and whatever is
 allowed. Each lands in `row.blockers`, the row's verdict is `blocked`, and it
@@ -1103,6 +1160,80 @@ also made independently, an indentation-only difference, or work that landed
 and was then reverted all match by patch id; the content check does not agree
 with them, so they keep needing `--allow abandon-unmerged`.
 
+### Matched by subject
+
+A commit rebased with a conflict resolved, or cherry-picked and then edited,
+has a new patch id, so the patch checks miss it. When no patch check passes,
+the sweep compares each commit of the branch with the default branch's
+commits since their merge base, by subject, author and author date. A rebase
+and a cherry-pick keep all three, and another commit that says the same thing
+has another date. A copy whose date was reset (`--reset-author`,
+`--ignore-date`) does not match. Authors are read through the repository's
+`.mailmap`.
+
+The result is in `evidence.subjectsLanded`:
+
+```json
+{ "matched": 2, "total": 3, "unmatched": ["4f1c2ab Wire the parser into the CLI"] }
+```
+
+A subject is not content. So when every commit matches, the sweep also looks
+at each path that any of the branch's commits changed, also one that a later
+commit put back. The outcome is `changesPresent`, and it is `true` only when
+every path passes:
+
+- A path that is the same on both, or deleted on both, passes. This is the
+  only way for a symlink, a submodule, a file that is not text or is over
+  16 MiB, and a file whose lines the branch only reordered.
+- Any other file is compared by line: each line a commit adds, and the tip
+  still has, must be in the default branch's copy as often as in the tip's, and
+  each line one removes must be there no more often than in the tip's. For an
+  added line that is in the file more than once, such as `enabled: true`, a
+  line next to it must be the same, so one that somebody else added to another
+  block does not count for it.
+- A file whose mode the branch changed, such as a script made executable, must
+  have that mode on the default branch.
+- A path that cannot be read or whose name is not UTF-8 does not pass, and
+  neither does a branch whose commits cancel out, or one of more than 50
+  commits.
+- The commit on the default branch that a commit matched must itself make the
+  same line changes: add each line as many times, and remove each as many times
+  or leave none. So the same text added or removed by another commit, elsewhere
+  in the file, does not count, and neither does a line the default branch
+  already had, unless the whole file is the same. The lines that both commits
+  leave in the file as often must also be in the same order, so a line moved or
+  added somewhere else does not pass. Lines only the default branch has are
+  ignored, so a conflict resolved by keeping both sides passes.
+
+Some work that did land is held back too, because the lines cannot tell it from
+work that did not: when the default branch had itself reordered lines of the
+file, or when the matched commit leaves a line that the branch removed in part,
+such as `}` or a blank line, in the file more or fewer times than the branch
+does.
+
+The files are compared as they are on the default branch now, so a later edit
+there to a line the branch added often makes `changesPresent` `false` for work
+that did land; that row stays `review`.
+
+- Every commit matches and `changesPresent` is `true`: a local branch is
+  `delete` with `abandon-unmerged`, and its reason says the subjects matched
+  but not the patch. A clean worktree is removable the same way, even with
+  unpushed commits. `clean` skips these rows unless you pass
+  `--allow abandon-unmerged`.
+- Every commit matches but `changesPresent` is `false`, as when the commit was
+  amended on the branch after it landed: the row stays `review`, with a note.
+- Some commits match: the row stays `review`, and a note gives the counts and
+  the commits that did not match.
+
+These never match: a merge commit, a subject that starts with `wip`, `fixup!`,
+`squash!`, `amend!` or `Merge `, and a subject of fewer than three words (a
+word has a letter in it, so `Fix #12 crash` has two). Each commit on the
+default branch matches one commit of the branch at most. A branch the patch
+checks settle is judged by them alone. A remote branch records the counts, but
+its verdict does not change, so its files are not compared and it has no
+`changesPresent`. Squash merges are not covered here: their
+subject is the pull request's title.
+
 ### Locks and running processes
 
 A crashed coding agent leaves its worktree locked. The sweep reads one generic
@@ -1141,7 +1272,11 @@ reason, so a free-form reason such as `keep, build running` always blocks.
 - Before the unlock and again before the remove, `clean` asks again, and reads
   the process table afresh. If the owner is alive by then, or a process other
   than an idle shell works in the directory, or the table cannot be read, the
-  step fails, and the steps that depend on it are skipped. A row dropped at the re-sweep touches nothing;
+  step fails, and the steps that depend on it are skipped. So does a remove
+  when a git operation such as a rebase was begun in the worktree since, when a
+  detached worktree's HEAD is no longer the commit it was judged at or was at
+  new commits in between, or when a worktree that was on a branch is detached
+  now. A row dropped at the re-sweep touches nothing;
   a step that fails at the unlock leaves the lock in place. `stale_lock` is part
   of a worktree row's fingerprint, so a lock taken after the plan was written
   drops the row too.
@@ -1472,8 +1607,8 @@ older version is refused, not translated: sweep again.
 Before it deletes anything, `clean` sweeps again, with the plan's options, and
 drops a row that is gone (`gone`), that can no longer be deleted (`blocked`,
 `keep`, or `held` for a branch whose worktree this run does not remove), that
-was not picked and is no longer `delete` (`needs-pick`), whose evidence moved
-(`changed`), or that carries a risk you did not `--allow` (`not-allowed`). The
+was not picked and was not `delete` both in the plan and now (`needs-pick`),
+whose evidence moved (`changed`), or that carries a risk you did not `--allow` (`not-allowed`). The
 re-check reads only the kinds the selected rows are in, so running a plan of
 local rows does not compare every remote branch again, and it fetches when the
 plan's sweep did, so it judges against the same, current default branch.
@@ -1568,7 +1703,7 @@ const receipt = run(preview)
 | `run(preview, opts?)` | Sweep once more and take the preview's steps, writing a `Receipt` (to `receiptPath` after every step, when given). `onNotes` hears what its own re-check judged without. Each worktree it removes is measured with `du` first, into the step's `freedBytes` |
 | `inspectWorktree(path, opts?)` | One worktree judged as a sweep judges it, submodules included |
 | `candidatesOf(sweep)` | The sweep's deletable or objecting rows as plain data (`CleanCandidate`): id, kind, path, evidence, fingerprint, `requires`, blockers, risks, and the row's `notes` (on a blocked row, one per blocker) |
-| `removeCandidate(candidate, opts?)` | Delete one candidate as `run` takes one row: archive first with `archive`, the live-process and unsafe-force checks, the removal, its verification. Returns a `CandidateRemoval` (`ok`, `steps`, `error`, `reason`, and `archiveFailed` for a failed archive push, which a host should treat as fatal). `reason` is `error` as a code with its facts, such as `{ code: 'prune-drops-others', others }` or `{ code: 'live-process', path, processes }`; `REMOVAL_CODES` lists every code and `RemovalReason` documents each. With `inRun`, the paths of the repository's other worktrees in the caller's run, a `git worktree prune` for the candidate keeps their records: each is locked for the prune and unlocked after, so it goes only by its own removal. What the prune would drop is read from `git worktree prune --verbose --dry-run` (typed-git's `worktreePrune({ dryRun: true, strict: true })`), run with `LC_ALL=C` and after the locks are taken, so a record `git worktree list` does not show (one whose `gitdir` file is missing) counts too; a prune that would drop any record outside `inRun` is refused, and a worktree no longer registered completes as gone. The dry run must list the candidate itself and every line it prints must be read, or the prune is refused as `prune-unreadable`. With `archived`, an `archiveCandidates` answer, nothing is pushed, and a candidate whose unlanded work it does not hold as it is now is refused. Never throws for a refused or failed delete |
+| `removeCandidate(candidate, opts?)` | Delete one candidate as `run` takes one row: archive first with `archive`, the live-process, unsafe-force and worked-on (`operation-in-progress`, `head-moved`) checks, the removal, its verification. Returns a `CandidateRemoval` (`ok`, `steps`, `error`, `reason`, and `archiveFailed` for a failed archive push, which a host should treat as fatal). `reason` is `error` as a code with its facts, such as `{ code: 'prune-drops-others', others }` or `{ code: 'live-process', path, processes }`; `REMOVAL_CODES` lists every code and `RemovalReason` documents each. With `inRun`, the paths of the repository's other worktrees in the caller's run, a `git worktree prune` for the candidate keeps their records: each is locked for the prune and unlocked after, so it goes only by its own removal. What the prune would drop is read from `git worktree prune --verbose --dry-run` (typed-git's `worktreePrune({ dryRun: true, strict: true })`), run with `LC_ALL=C` and after the locks are taken, so a record `git worktree list` does not show (one whose `gitdir` file is missing) counts too; a prune that would drop any record outside `inRun` is refused, and a worktree no longer registered completes as gone. The dry run must list the candidate itself and every line it prints must be read, or the prune is refused as `prune-unreadable`. With `archived`, an `archiveCandidates` answer, nothing is pushed, and a candidate whose unlanded work it does not hold as it is now is refused. Never throws for a refused or failed delete |
 | `prunableWorktrees(git)` | What a `git worktree prune` would drop now, as git says (`git worktree prune --verbose --dry-run`, through typed-git's strict `worktreePrune`): each record's admin id and folder, the checkout its `gitdir` file names (null when that file is missing, so `git worktree list` does not show it), and git's reason. A locked worktree is not in it. Runs with `LC_ALL=C` and reads both streams, as git 2.34 prints its `Removing worktrees/` lines on stdout and 2.35 and later on stderr; throws `PruneListUnreadable`, naming the first, for any other non-blank line on either |
 | `archiveCandidates(candidates, opts)` | Push one archive of the unlanded work of one repository's candidates, as `run` does, and check the remote has it. Returns a `CandidateArchive`; throws when it cannot be made. Deletes nothing |
 | `archiveProblem(candidate, archived)` | Why a candidate may not be deleted on that archive, or null when it may |
