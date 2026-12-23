@@ -41,8 +41,12 @@ These cases are recorded:
     before a note that adds `.md` to it. The crate takes the shorter path.
   - The crate decodes percent escapes in a target. TypeScript reads them as
     written.
-  - TypeScript ignores a leading `/` in a target. The crate finds no file for
-    it.
+  - TypeScript ignores a leading `/` in a target. The crate finds no file for a
+    plain name with one, such as `/Plan`.
+  - A target that ends in `.md` never means a file with no extension in
+    TypeScript. The crate drops the `.md` and finds the file.
+- **Backlinks.** The crate counts a relative Markdown link (`[x](b.md)`). The
+  TypeScript package reads wikilinks and embeds only.
 
 Differences that this suite does not cover yet:
 
@@ -50,6 +54,7 @@ Differences that this suite does not cover yet:
   applies it in its content-note walk.
 - The TypeScript package follows a symbolic link out of the root, and the crate
   can refuse it.
+- The crate trims a target and folds `//` in it. TypeScript does not.
 - The crate keeps the model current as files change. TypeScript scans once.
 
 The versions differ too (TypeScript 0.3, Rust 0.7). `config.json` lists the

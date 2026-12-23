@@ -25,7 +25,9 @@ crate in these ways:
   - `[[paper.pdf]]` means `paper.pdf` in any folder here, before a note `paper.pdf.md`. The crate
     takes the shorter path.
   - A target with percent escapes (`[[A%20B]]`) is read as written here. The crate decodes it.
-  - A leading `/` is ignored here. The crate finds no file for such a target.
+  - A leading `/` is ignored here. The crate finds no file for a plain name with one (`[[/Plan]]`).
+  - `[[LICENSE.md]]` never means a file `LICENSE` here. The crate drops the `.md` and finds it.
+  - A relative Markdown link (`[x](b.md)`) is not a link here. The crate counts it.
 - **Symbolic links.** The scanner follows a link to a file or a folder, including one that points
   outside the root. It skips a link that loops or is broken. The crate can refuse links.
 

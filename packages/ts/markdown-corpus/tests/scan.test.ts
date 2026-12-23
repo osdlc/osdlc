@@ -643,7 +643,7 @@ test('resolveVaultLinks: a `.MD` note is found by its plain name, before a file 
   assert.equal(createLinkResolver(index)('guide')?.file.path, 'docs/Guide.MD')
 })
 
-test('resolveVaultLinks: between files that differ only in letter case, the one written wins', () => {
+test('resolveVaultLinks: between paths that differ only in letter case, the one written wins', () => {
   const index = createVaultIndex([
     { path: 'A.md' },
     { path: 'a.md' },
@@ -663,4 +663,41 @@ test('resolveVaultLinks: between files that differ only in letter case, the one 
   ] as const) {
     assert.equal(resolve(target)?.file.path, path, target)
   }
+})
+
+test('resolveVaultLinks: a `.md` target does not land on a file with no extension', () => {
+  const index = createVaultIndex([
+    { path: 'LICENSE' },
+    { path: 'x/Makefile' },
+    { path: 'deep/plan.md.md' },
+  ])
+  const resolve = createLinkResolver(index)
+  assert.equal(resolve('LICENSE.md'), null)
+  assert.equal(resolve('Makefile.md'), null)
+  assert.equal(resolve('plan.md')?.file.path, 'deep/plan.md.md')
+})
+
+test('resolveVaultLinks: the first note in the index wins between paths of one length', () => {
+  const index = createVaultIndex([{ path: 'b/note.md' }, { path: 'a/note.md' }])
+  assert.equal(createLinkResolver(index)('note')?.file.path, 'b/note.md')
+})
+
+test('parseFrontmatter: invalid YAML gives {}, not the part that could be read', () => {
+  assert.deepEqual(parseFrontmatter('---\na: [1\nb: 2\n---\n'), {})
+  assert.deepEqual(parseFrontmatter('---\na: 1\na: 2\n---\n'), {})
+})
+
+test('scanVault: a wikilink or a #tag inside frontmatter is not one of the body', async ({
+  onTestFinished,
+}) => {
+  const root = await makeVault({
+    'A.md': '---\nrel: "[[B]]"\nnote: "see #inner"\ntags: [x]\n---\nbody #x #y\n',
+    'B.md': 'body\n',
+  })
+  onTestFinished(() => fs.rm(root, { recursive: true, force: true }))
+
+  const index = await scanVault(root)
+  assert.deepEqual(index.byPath.get('A.md')!.links, [])
+  assert.deepEqual(index.byPath.get('A.md')!.tags, ['x', 'y'])
+  assert.deepEqual(index.byPath.get('B.md')!.backlinks, [])
 })

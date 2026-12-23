@@ -142,8 +142,9 @@ A test checks that this list and the tags agree. The first exports to become sta
     crate sets its walk rules in `LoadOptions` and its default link walk lists `node_modules`.
   - **Link resolution.** This package resolves with its own rules, in `createLinkResolver`. The crate
     uses the `LinkIndex` of `markdown-link`. The known differences are in
-    [decisions/link-rules.md](./decisions/link-rules.md): which of several same-name files wins, and
-    a folder-qualified or relative target with no file at that place.
+    [decisions/link-rules.md](./decisions/link-rules.md): which of several same-name files wins, a
+    target with no file at the place it names, and how a target is read. The crate also counts a
+    relative Markdown link (`[x](b.md)`) as a link. This package reads wikilinks and embeds only.
   - **Symbolic links.** This package follows them, also out of the root. The crate can refuse them.
 - **`markdown-vault-fs` (Rust crate).** It walks files and applies Obsidian's hide rules. It parses
   nothing. This package walks and parses.

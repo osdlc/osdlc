@@ -385,7 +385,24 @@
             "path": "a/Plan.md"
           },
           "skip": {
-            "rust": "the crate finds no file for a target that starts with a slash"
+            "rust": "the crate finds no file for a plain name that starts with a slash"
+          }
+        },
+        {
+          "name": "md_target_is_not_a_file_with_no_extension",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "LICENSE": "x\n"
+            },
+            "from": "Home.md",
+            "target": "LICENSE.md"
+          },
+          "expect": {
+            "path": null
+          },
+          "skip": {
+            "rust": "the crate drops a trailing `.md` from a target, so it finds the file (markdown-link's normalize_target)"
           }
         }
       ]
@@ -491,6 +508,22 @@
             "backlinks": [
               "A.MD"
             ]
+          }
+        },
+        {
+          "name": "markdown_link_is_not_a_link",
+          "input": {
+            "files": {
+              "A.md": "[x](B.md)\n",
+              "B.md": "x\n"
+            },
+            "note": "B.md"
+          },
+          "expect": {
+            "backlinks": []
+          },
+          "skip": {
+            "rust": "the crate counts a relative Markdown link; the TypeScript package reads wikilinks and embeds only"
           }
         }
       ]

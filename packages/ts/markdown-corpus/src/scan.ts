@@ -408,8 +408,8 @@ export function createLinkResolver(
       return shortestPath(candidates)
     }
 
-    // In each step the file at exactly the path written comes first, so letter
-    // case decides between two files that differ only in it.
+    // In each step the file at exactly the path written comes first, so between
+    // two paths that differ only in letter case, the one written wins.
 
     // A target that names an extension ('note.png', 'note.md') means the file of
     // that name, wherever it is, before a note that adds '.md' to it
@@ -423,13 +423,13 @@ export function createLinkResolver(
       if (named) return named
     }
 
-    // Then the '.md' note. The bucket is the name with a trailing '.md' removed,
-    // which is what an extensionless target ('note') and a dotted basename
-    // ('v1.2') both key on. Last a file with no extension ('Makefile'), since a
-    // target that names no extension cannot mean 'note.png'.
+    // Then the '.md' note, which an extensionless target ('note') and a dotted
+    // basename ('v1.2') both name by its key. Last a file with no extension
+    // ('Makefile'). A target that names no extension cannot mean 'note.png', and
+    // one that names '.md' cannot mean 'Makefile'.
     const note = index.byPath.get(`${clean}.md`)
     if (note) return note
-    const bucket = byName().get(name.replace(/\.md$/, '')) ?? []
+    const bucket = byName().get(name) ?? []
     return (
       pick(bucket.filter((c) => isMarkdown(c.file.ext))) ??
       index.byPath.get(clean) ??
