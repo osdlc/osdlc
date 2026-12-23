@@ -125,6 +125,9 @@ examples/** -linguist-documentation
 packages/*/docs/** linguist-documentation
 ```
 
+`diff` puts a change to these files in the `docs` category, and leaves them out of the public API
+delta and the complexity.
+
 A documentation page's lines keep their kinds, so the markup of an HTML page is still in the
 report's `logic` total. The file-group table is what tells it from the logic of your source.
 

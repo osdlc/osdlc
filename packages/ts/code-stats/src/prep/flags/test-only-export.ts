@@ -27,7 +27,7 @@ import { parseSource } from '../../analysis/typescript.ts'
 
 import { hasModifier, lineAt, type Node, type SourceFile } from '../ast.ts'
 import type { FlagContext, RawFlag } from './context.ts'
-import { groupOf } from '../checkout.ts'
+import { isTestPath } from '../../test-file.ts'
 
 const SCANNED = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|vue|svelte|astro)$/
 const COMPONENT = /\.(?:vue|svelte|astro)$/
@@ -175,7 +175,7 @@ export function testOnlyExports(cx: FlagContext): RawFlag[] {
       const who = [
         ...new Set([...(importers.get(e.name) ?? []), ...(importers.get('*') ?? [])]),
       ].sort()
-      if (who.length === 0 || !who.every((p) => groupOf(p) === 'tests')) continue
+      if (who.length === 0 || !who.every(isTestPath)) continue
       out.push({
         kind: 'test-only-export',
         basis: 'heuristic',
