@@ -18,6 +18,8 @@ struct Recorder {
     cv: Condvar,
     /// While set, `send` answers `Lagging` for output frames.
     lag: AtomicBool,
+    /// The output frames refused while `lag` was set.
+    refused: Mutex<Vec<Frame>>,
     /// Output payload bytes received, kept apart so a poll does not copy every frame.
     out_bytes: std::sync::atomic::AtomicU64,
 }
@@ -25,6 +27,7 @@ struct Recorder {
 impl FrameSink for Recorder {
     fn send(&self, frame: &Frame) -> Delivery {
         if self.lag.load(Ordering::SeqCst) && matches!(frame.body, Body::Output { .. }) {
+            self.refused.lock().unwrap().push(frame.clone());
             return Delivery::Lagging;
         }
         let mut frames = self.frames.lock().unwrap();
@@ -64,6 +67,15 @@ impl Recorder {
             g = self.cv.wait_timeout(g, left).unwrap().0;
         }
         g.clone()
+    }
+
+    /// Waits until the frames refused so far meet `f`.
+    fn wait_refused(&self, what: &str, f: impl Fn(&[Frame]) -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while !f(&self.refused.lock().unwrap()) {
+            assert!(Instant::now() < deadline, "timed out waiting for {what}");
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
 
     fn output(&self) -> Vec<u8> {
@@ -487,14 +499,16 @@ fn flow_control_pauses_above_the_high_watermark_and_resumes_below_the_low() {
 #[test]
 fn attach_snapshot_and_seq_lose_and_repeat_nothing_under_concurrent_output() {
     let h = host();
+    // The script waits for a line, so nothing is printed before A attaches.
     let id = sh(
         &h,
-        "i=0; while [ $i -lt 4000 ]; do echo line$i; i=$((i+1)); \
+        "read go; i=0; while [ $i -lt 4000 ]; do echo line$i; i=$((i+1)); \
          if [ $((i % 200)) -eq 0 ]; then sleep 0.02; fi; done",
     );
     let (a_info, a) = attach(&h, &id);
     assert_eq!(a_info.seq, 0);
-    a.wait_until("some output", |f| !output_of(f).is_empty());
+    h.write(&id, Some(a_info.attachment), b"\n").unwrap();
+    a.wait_until("some output", |f| contains(&output_of(f), "line"));
 
     let (b_info, b) = attach(&h, &id);
     assert!(b_info.seq > 0, "attach landed before any output");
@@ -537,14 +551,23 @@ fn attach_snapshot_and_seq_lose_and_repeat_nothing_under_concurrent_output() {
 fn a_lagging_secondary_is_resynced_with_a_reset_and_a_fresh_snapshot() {
     let h = host();
     let id = sh(&h, "cat");
-    let (a, ra) = attach(&h, &id);
+    let (a, _ra) = attach(&h, &id);
     let (_b, rb) = attach(&h, &id);
     h.write(&id, Some(a.attachment), b"one\n").unwrap();
     rb.wait_until("one", |f| contains(&output_of(f), "one"));
 
     rb.lag.store(true, Ordering::SeqCst);
     h.write(&id, Some(a.attachment), b"two\n").unwrap();
-    ra.wait_until("two on primary", |f| contains(&output_of(f), "two"));
+    // `two` comes twice, as the terminal's echo and from cat. Both must have
+    // reached this sink: one that comes after `lag` is cleared is delivered, or
+    // is resynced before `three`. If they come in two frames, the second is
+    // refused as a snapshot of the whole screen, so one frame holds both.
+    rb.wait_refused("both twos", |frames| {
+        frames.iter().any(|f| {
+            let out = output_of(std::slice::from_ref(f));
+            String::from_utf8_lossy(&out).matches("two").count() == 2
+        })
+    });
     assert!(
         !contains(&rb.output(), "two"),
         "the lagging sink should have dropped it"
