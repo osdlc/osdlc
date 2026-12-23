@@ -137,6 +137,22 @@ describe.each(['branch', 'tag'])('a local %s named like the remote default branc
   })
 })
 
+test('a patch on a local branch named like the remote default branch has not landed', () => {
+  const { root, parent } = buildFixture()
+  const tip = unmergedBranch(root, 'topic')
+  // The same patch under another commit id, only on the local `origin/main`.
+  sh(root, ['checkout', '-q', '-b', 'origin/main', 'main'])
+  commitFile(root, 'other.txt', 'other\n', 'other')
+  sh(root, ['cherry-pick', tip])
+  sh(root, ['checkout', '-q', 'main'])
+  const worktree = join(parent, 'wt')
+  sh(root, ['worktree', 'add', '-q', '--detach', worktree, tip])
+  const rows = rowsOf(swept(root))
+  for (const id of ['branch:topic', `worktree:${realpathSync(worktree)}`]) {
+    expect(rows.get(id)).toMatchObject({ verdict: 'review', evidence: { merged: false } })
+  }
+})
+
 describe('what HEAD and the default branch are read from', () => {
   test('a checkout on a branch with no commit yet is swept', () => {
     const { root } = buildFixture()
@@ -247,8 +263,29 @@ test('a delete that took the remote’s default branch along fails, and says how
     ['remote:origin/master', 'failed'],
     ['remote:origin/zold', 'ok'],
   ])
+  expect(receipt.steps[0]!.error).toContain('the default branch main went from origin with it')
   expect(receipt.steps[0]!.error).toContain(
     `restore it with \`git push origin ${main}:refs/heads/main\``,
+  )
+})
+
+test('the default branch is the remote’s own, whatever the refs on disk say', () => {
+  const { root } = buildFixture()
+  const bare = git(['remote', 'get-url', 'origin'], root)
+  // The remote's default is `trunk`, `alias` points to it, and `main` is an ordinary branch.
+  sh(root, ['push', '-q', 'origin', 'main:trunk'])
+  sh(bare, ['symbolic-ref', 'HEAD', 'refs/heads/trunk'])
+  sh(bare, ['symbolic-ref', 'refs/heads/alias', 'refs/heads/trunk'])
+  sh(root, ['config', 'protocol.version', '0'])
+  sh(root, ['config', 'remote.origin.fetch', '+refs/heads/main:refs/remotes/origin/main'])
+  const tip = git(['rev-parse', 'refs/heads/main'], root)
+  const s = swept(root, { only: ['remote'], provider: 'none' })
+  const receipt = run(check(plan(s), { select: ['remote:origin/alias'] }, { cwd: root }), {
+    cwd: root,
+  })
+  expect(receipt.steps.map((step) => step.result)).toEqual(['failed'])
+  expect(receipt.steps[0]!.error).toContain(
+    `restore it with \`git push origin ${tip}:refs/heads/trunk\``,
   )
 })
 

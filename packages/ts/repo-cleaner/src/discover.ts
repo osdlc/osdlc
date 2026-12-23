@@ -344,7 +344,7 @@ function remoteHead(at: Git, remote: string): string | null {
  * none. One `for-each-ref` reads them all, where asking each remote took up to
  * three calls.
  */
-export function remoteDefaults(at: Git, remotes: readonly string[]): Map<string, string | null> {
+function remoteDefaults(at: Git, remotes: readonly string[]): Map<string, string | null> {
   const out = new Map<string, string | null>()
   if (remotes.length === 0) return out
   const lines = at.forEachRef(

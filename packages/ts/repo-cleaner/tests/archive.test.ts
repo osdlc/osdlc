@@ -7,7 +7,7 @@
  */
 
 import { afterEach, describe, expect, test } from 'vitest'
-import { chmodSync, existsSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
@@ -187,7 +187,13 @@ describe('archive before delete', () => {
     writeFileSync(join(fx.worktree, 'kept.log'), 'only here\n')
     sh(fx.worktree, ['add', '-N', '-f', 'kept.log'])
     expect(stage().steps[0]!.error).toContain('or an ignore rule matches')
+    // And moved to an ignored name with it.
     sh(fx.worktree, ['rm', '-q', '--cached', 'kept.log'])
+    renameSync(join(fx.worktree, 'tracked.txt'), join(fx.worktree, 'tracked.log'))
+    sh(fx.worktree, ['add', '-N', '-f', 'tracked.log'])
+    expect(sh(fx.worktree, ['status', '--porcelain'])).toContain('R tracked.txt -> tracked.log')
+    expect(stage().steps[0]!.error).toContain('or an ignore rule matches')
+    sh(fx.worktree, ['reset', '-q', '--hard'])
     // A staged deletion is held, also of a file that is still there.
     sh(fx.worktree, ['rm', '-q', '--cached', 'tracked.txt'])
     writeFileSync(join(fx.worktree, 'new.txt'), 'new\n')

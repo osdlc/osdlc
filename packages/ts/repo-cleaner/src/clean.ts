@@ -61,7 +61,6 @@ import {
   type ResolvedApproval,
 } from './approval.ts'
 import { localDeleteCommand, remoteDeleteCommand } from './branches.ts'
-import { remoteDefaults } from './discover.ts'
 import { gitClient } from './git-client.ts'
 import type { Annotate } from './hooks.ts'
 import type { CleanCandidate } from './candidates.ts'
@@ -1063,17 +1062,32 @@ class Gone {
 }
 
 /**
- * The default branch of the remote `row` is on, as the sweep judged it by, or
- * as the refs on disk say when it was judged by another remote's; null when
- * that is `row`'s own branch, or not known.
+ * What `remote` lists now: its default branch, as a whole ref, or null where
+ * HEAD names no branch that is there; and whether it lists `branch`, a whole ref too. HEAD is the
+ * one symbolic ref every git protocol version reports.
  */
-function defaultBeside(at: Git, row: RemoteRow): string | null {
-  const { remote, branch, landedAgainst } = row.evidence
-  const main =
-    landedAgainst?.startsWith(`${remote}/`) === true
-      ? landedAgainst.slice(remote.length + 1)
-      : (remoteDefaults(at, [remote]).get(remote) ?? null)
-  return main === branch ? null : main
+function askRemote(
+  at: Git,
+  remote: string,
+  branch?: string,
+): { main: string | null; lists: boolean } {
+  const { stdout } = at.rawChecked([
+    'ls-remote',
+    '--symref',
+    '--',
+    remote,
+    'HEAD',
+    ...(branch === undefined ? [] : [branch]),
+  ])
+  const rows = stdout.split('\n').map((line) => line.split('\t'))
+  const shown = (name: string): string[] =>
+    rows.flatMap(([value = '', ref]) => (ref === name ? [value] : []))
+  const head = shown('HEAD')
+  const target = head.find((v) => v.startsWith('ref: '))?.slice('ref: '.length) ?? null
+  return {
+    main: head.some((v) => !v.startsWith('ref: ')) ? target : null,
+    lists: branch !== undefined && shown(branch).length > 0,
+  }
 }
 
 /**
@@ -1096,6 +1110,8 @@ function execute(
     /** Each archived worktree's stamp, by `<repo>\0<row>`. */
     stamps: Map<string, string>
   },
+  /** Each remote's default branch as last asked, by `<repo>\0<remote>`. */
+  mains: Map<string, string | null>,
 ): string | Gone {
   const at = git.at(step.repo)
   const remoteTip = (remote: string, ref: string) =>
@@ -1261,10 +1277,8 @@ function execute(
       const ref = `refs/heads/${row.evidence.branch}`
       // A remote need not say that a branch is an alias (git protocol v0 does
       // not), and deleting an alias of the default branch deletes that branch.
-      const main = defaultBeside(at, row)
-      const mainRef = `refs/heads/${main}`
-      const mainTip = main === null ? null : at.resolveRef(`refs/remotes/${remote}/${main}`)
-      const mainAtRisk = mainTip === step.expectedSha && remoteTip(remote, mainRef)?.sha === mainTip
+      const key = `${step.repo}\0${remote}`
+      const main = mains.has(key) ? mains.get(key)! : askRemote(at, remote).main
       const report = at.push(remote, `:${ref}`, {
         forceWithLease: { ref, expect: step.expectedSha! },
       })
@@ -1286,10 +1300,12 @@ function execute(
           { code: 'push-rejected' },
         )
       }
-      if (remoteTip(remote, ref) !== undefined) throw new Error(`ls-remote still lists ${ref}`)
-      if (mainAtRisk && remoteTip(remote, mainRef) === undefined) {
+      const after = askRemote(at, remote, ref)
+      mains.set(key, after.main)
+      if (after.lists) throw new Error(`ls-remote still lists ${ref}`)
+      if (main !== null && main !== ref && after.main === null) {
         throw new Error(
-          `the default branch ${main} went from ${remote} with it, so ${row.evidence.branch} was an alias of it; restore it with \`${shellJoin(['git', 'push', remote, `${mainTip}:${mainRef}`])}\``,
+          `the default branch ${main.replace(/^refs\/heads\//, '')} went from ${remote} with it, so ${row.evidence.branch} was an alias of it; restore it with \`${shellJoin(['git', 'push', remote, `${step.expectedSha!}:${main}`])}\``,
         )
       }
       return 'ls-remote lists nothing'
@@ -1311,6 +1327,8 @@ interface StepContext {
   unlocked: Set<string>
   /** Each archived worktree's stamp, by `<repo>\0<row>`. */
   stamps: Map<string, string>
+  /** Each remote's default branch as the last delete there left it, by `<repo>\0<remote>`. */
+  mains: Map<string, string | null>
   /** Why each failed step failed, by step, when `removeCandidate` asks. */
   reasons?: Map<Step, RemovalReason>
   /** Worktrees whose records a prune keeps, locked for it, by resolved path: `removeCandidate`'s `inRun`. */
@@ -1337,6 +1355,7 @@ function runStep(
         ...archive,
         stamps: ctx.stamps,
       },
+      ctx.mains,
     )
     if (done instanceof Gone) {
       step.verification = done.verification
@@ -1440,7 +1459,7 @@ export function run(preview: Preview, opts: RunOptions = {}): Receipt {
   const stamps = new Map<string, string>()
   const measure = (path: string): number | null =>
     sizeOf(path, { du: opts.du, timeoutMs: opts.sizeTimeoutMs })
-  const ctx: StepContext = { git, probe, removedHere, measure, unlocked, stamps }
+  const ctx: StepContext = { git, probe, removedHere, measure, unlocked, stamps, mains: new Map() }
   for (const [i, [step, a]] of plannedSteps.entries()) {
     const cause = blocked.find((b) => dependsOn(step, a, b.step, b.a))
     if (cause !== undefined) {
@@ -1856,6 +1875,7 @@ export function removeCandidate(
     measure: (path) => sizeOf(path, { du: opts.du }),
     unlocked: new Set(),
     stamps,
+    mains: new Map(),
     reasons: new Map(),
   }
   const taken: Step[] = []
