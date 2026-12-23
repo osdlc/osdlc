@@ -486,6 +486,17 @@ describe('migrateV1ToV2 branches the corpus contracts do not use', () => {
       })
     })
 
+    it('an alias of an empty value stays in a list, and no anchor is written twice', () => {
+      const v1 =
+        'mcVersion: 1\nkind: contract\nfrontmatter:\n  fields:\n' +
+        '    a: { type: string, nullable: true, default: &d }\n' +
+        '    b: { type: array, of: { type: string, nullable: true }, default: [*d, *d] }\n'
+      const { out } = migrateV1ToV2(v1, 'f.yaml')
+      assertLoads(out)
+      expect(parseYaml(out).frontmatter.properties.b.default).toEqual([null, null])
+      expect(out.match(/&d/g)).toHaveLength(1)
+    })
+
     it('optional and repeatable allows none and warns when a minimum above 0 is lost', () => {
       const { out, warnings } = body('      optional: true\n      repeatable: true\n      min: 2')
       expect(warnings).toHaveLength(1)

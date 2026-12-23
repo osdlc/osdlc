@@ -64,15 +64,20 @@ function setScalar(map: YAMLMap, key: string, value: unknown): void {
  * list stays.
  */
 function writeOutScalarAliases(doc: Document): void {
-  visit(doc, {
-    Alias: (_, alias) => {
-      const target = alias.resolve(doc)
-      if (!(target instanceof Scalar)) return undefined
-      const copy = target.clone() as Scalar
-      delete copy.anchor
-      const { commentBefore, comment } = alias
-      return Object.assign(copy, { commentBefore, comment })
-    },
+  const anchored = new Map<string, unknown>()
+  visit(doc, (_, node) => {
+    if (!isNode(node)) return undefined
+    if (!isAlias(node)) {
+      if (node.anchor !== undefined) anchored.set(node.anchor, node)
+      return undefined
+    }
+    const target = anchored.get(node.source)
+    if (!(target instanceof Scalar)) return undefined
+    const copy = target.clone() as Scalar
+    delete copy.anchor
+    if (copy.value === null) copy.source = 'null' // an empty value would vanish from a list
+    const { commentBefore, comment } = node
+    return Object.assign(copy, { commentBefore, comment })
   })
 }
 /** Removes a key. A comment on it goes too, so a warning repeats its text. */
