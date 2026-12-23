@@ -269,4 +269,28 @@ describe('missingToolFailure and badRemoteFailure', () => {
     expect(f).toMatchObject({ kind: 'bad-remote', host: 'github' })
     expect(JSON.stringify(f)).not.toContain('secret')
   })
+
+  test.each([
+    ['https://user:made@up@git.example.com/onlyrepo', 'https://***@git.example.com/onlyrepo'],
+    ['https://user:made/up@git.example.com/onlyrepo', 'https://***@git.example.com/onlyrepo'],
+    ['https://user:made/u@p@git.example.com/onlyrepo', 'https://***@git.example.com/onlyrepo'],
+    ['  https://user:made-up@git.example.com', '  https://***@git.example.com'],
+    // No scheme, so not a URL, but a person can write it by mistake.
+    ['user:made-up@git.example.com/onlyrepo', '***@git.example.com/onlyrepo'],
+    ['made-up@git.example.com/onlyrepo', '***@git.example.com/onlyrepo'],
+    ['//made-up@git.example.com/onlyrepo', '***@git.example.com/onlyrepo'],
+    ['git.example.com?private_token=made-up', 'git.example.com?***'],
+    ['git@git.example.com:onlyrepo', 'git@git.example.com:onlyrepo'],
+    ['/srv/git/only', '/srv/git/only'],
+    ['https://git.example.com/one?private_token=made-up', 'https://git.example.com/one?***'],
+    ['https://user:pw@git.example.com/one#made-up', 'https://***@git.example.com/one#***'],
+    ['https://git.example.com/one?private_token=made@up', 'https://***'],
+    ['https://user:made?up@git.example.com/one', 'https://***'],
+    // Too little rather than too much: this `@` is in the path.
+    ['https://git.example.com/on@ly', 'https://***@ly'],
+  ])('a bad remote %s is shown as %s', (url, shown) => {
+    expect(badRemoteFailure('forgejo', 'origin', url).message).toBe(
+      `The \`origin\` remote (${shown}) names no host, owner and repository.`,
+    )
+  })
 })
