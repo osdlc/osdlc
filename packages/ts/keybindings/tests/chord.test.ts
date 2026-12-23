@@ -127,6 +127,9 @@ describe('matchChord', () => {
     // German types [ with AltGr+8, which is also what the chord names.
     const bracket = press('[', { ctrlKey: true, altKey: true, code: 'Digit8' })
     expect(matchChord({ ...bracket, getModifierState: altGr }, 'mod+alt+[')).toBe(false)
+    // The dead ~ on a Spanish layout.
+    const dead = press('Dead', { ctrlKey: true, altKey: true, code: 'Digit4' })
+    expect(matchChord({ ...dead, getModifierState: altGr }, 'mod+alt+4')).toBe(false)
     // A named key types nothing.
     const arrow = press('ArrowLeft', { ctrlKey: true, altKey: true, getModifierState: altGr })
     expect(matchChord(arrow, 'mod+alt+left')).toBe(true)

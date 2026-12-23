@@ -117,7 +117,9 @@ const NON_LATIN = /^(?!\p{Script=Latin})[\p{L}\p{M}\p{Nd}]+$/u
 function keyMatches(event: ChordEvent, chord: ParsedChord): boolean {
   // Windows reports AltGr as Ctrl+Alt, but it types a character, such as `€`. Without Ctrl it is
   // ⌥ in Firefox on macOS, which reports that as AltGraph too.
-  if (event.ctrlKey && event.key.length === 1 && event.getModifierState?.('AltGraph')) return false
+  // A dead key, such as `~` on Spanish AltGr+4, types too.
+  const types = event.key.length === 1 || event.key === 'Dead'
+  if (event.ctrlKey && types && event.getModifierState?.('AltGraph')) return false
   const pressed = event.key.toLowerCase() === chord.key
   // Some layouts need Shift for a symbol: German types `/` with ⇧7.
   if (pressed) return event.shiftKey === chord.shift || (!chord.shift && isSymbol(chord.key))
