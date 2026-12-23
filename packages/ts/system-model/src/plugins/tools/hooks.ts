@@ -100,7 +100,7 @@ export function huskyArm(pkg: Package): string[] {
   const manifest = pkg.manifests.packageJson
   const deps = manifest?.deps ?? []
   const spec = (
-    deps.find((d) => d.name === 'husky') ??
+    deps.find((d) => d.name === 'husky' && !d.specifier.startsWith('npm:')) ??
     (manifest?.dependencies.includes('husky')
       ? deps.find((d) => d.specifier.startsWith('npm:') && d.name.includes('husky'))
       : undefined)

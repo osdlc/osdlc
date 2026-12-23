@@ -551,6 +551,8 @@ describe('hook managers', () => {
     expect(await arm({ husky: 'npm:@example2/husky@^8' })).toEqual(['npx husky install'])
     expect(await arm({ husky: 'npm:husky-v4@4.3.8' })).toEqual(['npx husky install'])
     expect(await arm({ husky: 'npm:@example2/husky@^9' })).toEqual(['npx husky'])
+    // Nor does an old version kept under another key.
+    expect(await arm({ 'git-husky4': 'npm:husky@^4', husky: '^9' })).toEqual(['npx husky'])
     // Another package that happens to be called husky says nothing.
     expect(await arm({ '@example/husky': '^1', husky: '^9.1.0' })).toEqual(['npx husky'])
   })

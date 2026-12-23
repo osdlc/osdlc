@@ -545,8 +545,11 @@ const DO_WORD = /(?<![\w.:@$])do\b(?!:)/g
 const END_WORD = /(?<![\w.:@$/^\\])end\b(?![:?!])/g
 /** The line's last statement ends a block, with an optional modifier after it. */
 const CLOSES_AT_END = /[\s;]end[\s;]*(?:\s(?:if|unless)\s[^]*)?$/
-/** A method with no `end`: `def host = "a"`, `def ==(other) = true`. */
-const ENDLESS_DEF = /^\s*def\s+(?:[\w.]+[?!]?\s*(?:\([^()]*\)\s*)?|[^\s\w(]+\s*\([^()]*\)\s*)=\s/
+/**
+ * A method with no `end`: `def host = "a"`, `def ==(other) = true`. An `=` right
+ * after a bare name is a setter instead: `def host= value`.
+ */
+const ENDLESS_DEF = /^\s*def\s+(?:[\w.]+[?!]?(?:\s+|\s*\([^()]*\)\s*)|[^\s\w(]+\s*\([^()]*\)\s*)=\s/
 /** A line ending in a bare `do` (with optional block params), e.g. `task :t do |t|`. */
 const ENDS_WITH_DO = /\bdo\s*(?:\|[^|]*\|\s*)?(?:#[^]*)?$/
 
@@ -595,17 +598,31 @@ function endsWithDo(line: string): boolean {
   return withoutText(line.slice(0, last.index + 'do'.length)).endsWith('do')
 }
 
+/** Whether the `/` at `i` can open a regex: after an operator or a bracket, or as ` /x`, not `a / b`. */
+function opensRegex(line: string, i: number): boolean {
+  const spaced = line[i - 1] === ' '
+  return /[(,=~!|&[{;]/.test(line[spaced ? i - 2 : i - 1] ?? '(') || (spaced && line[i + 1] !== ' ')
+}
+
 /**
  * `line` with its quoted strings and `%w[…]` lists emptied and its trailing
- * comment removed. A ` #` after an odd number of `/` is inside a regex.
+ * comment removed. A ` #` between a `/` that can open a regex and a later `/`
+ * is taken to be inside that regex.
  */
 function withoutText(line: string): string {
   let out = ''
   let inRegex = false
+  const lastSlash = line.lastIndexOf('/')
   for (let i = 0; i < line.length; i++) {
     const c = line[i]!
-    if (c === '/' && line[i - 1] !== '\\') inRegex = !inRegex
-    if (c === '#' && !inRegex && /\s/.test(line[i - 1] ?? ' ') && line[i + 1] !== '{') break
+    if (c === '/' && line[i - 1] !== '\\') inRegex = !inRegex && opensRegex(line, i)
+    if (
+      c === '#' &&
+      !(inRegex && i < lastSlash) &&
+      /\s/.test(line[i - 1] ?? ' ') &&
+      line[i + 1] !== '{'
+    )
+      break
     out += c
     const list = c === '%' ? WORD_LIST.exec(line.slice(i, i + 3)) : null
     if (list !== null) {
