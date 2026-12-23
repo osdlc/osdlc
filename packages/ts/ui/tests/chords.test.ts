@@ -47,6 +47,7 @@ function keydown(init: {
   ctrlKey?: boolean
   shiftKey?: boolean
   altKey?: boolean
+  modifierAltGraph?: boolean
   target?: FakeTarget
 }): KeyboardEvent {
   return {
@@ -56,6 +57,7 @@ function keydown(init: {
     ctrlKey: init.ctrlKey ?? false,
     shiftKey: init.shiftKey ?? false,
     altKey: init.altKey ?? false,
+    getModifierState: (name: string) => name === 'AltGraph' && (init.modifierAltGraph ?? false),
     target: init.target ?? fakePlainDiv(),
   } as unknown as KeyboardEvent
 }
@@ -145,6 +147,10 @@ describe('an alt chord', () => {
     expect(matchChord(keydown(typed), 'alt+l', 'linux')).toBe(false)
     expect(matchChord(withCtrlAlt, 'alt+l', 'windows')).toBe(false)
     expect(matchChord(withCtrlAlt, 'mod+alt+l', 'windows')).toBe(false)
+    // German AltGr+Q types `@`, so the modifiers that typed it do not count.
+    const at = { key: '@', code: 'KeyQ', ctrlKey: true, altKey: true }
+    expect(matchChord(keydown({ ...at, modifierAltGraph: true }), '@', 'windows')).toBe(true)
+    expect(matchChord(keydown(at), '@', 'windows')).toBe(false)
   })
 })
 
