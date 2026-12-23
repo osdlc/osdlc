@@ -118,16 +118,32 @@ export async function codeTree(
       if (repo && at === top) owners.add(repo.id)
     }
     const lines = (n: Node) => (n.props.loc as NodeLoc | undefined)?.total.logic ?? 0
-    // A repo can hold code of two walks: its own, and that of a repo it is nested in.
-    const walked = repo && (top === '' ? repo.id : repo.parent ? await repoOf(q, repo) : undefined)
+    // A repo can hold code of several walks: its own, and those of the repos it is nested in.
+    // Its own elements say which: the first that is at the level.
+    const elements = [
+      ...(await q.nodes({ kind: 'package' })),
+      ...(await q.nodes({ kind: 'module' })),
+    ]
+    const pathOf = (n: Node) => String(n.props.path ?? n.dir ?? '')
+    const walked =
+      top === '' && repo
+        ? repo.id
+        : elements.find((n) => repo && n.parent === repo.id && inside(pathOf(n)))?.props.repo
     const ours = (n: Node) =>
       walked === undefined || n.props.repo === undefined || n.props.repo === walked
     const within = (n: Node) => n.dir !== undefined && inside(n.dir) && n.dir !== at
-    // Where the repo's node is of the walk it is nested in, so are those of the repos in it.
+    // Where the repo's node is of the walk it is nested in, so can those of the repos in it be:
+    // unless what such a repo holds is at that path in this walk too.
     const outer = top === '' && repo?.dir ? `${repo.dir}/` : ''
+    const here = (r: Node) =>
+      elements.some((n) => n.parent === r.id && ours(n) && pathOf(n).startsWith(`${r.dir}/`))
     const nested = (await q.nodes({ kind: 'repo' }))
       .filter((r) => r.dir && r.id !== repo?.id)
-      .map((r) => (r.dir!.startsWith(outer) ? { ...r, dir: r.dir!.slice(outer.length) } : r))
+      .map((r) =>
+        outer && r.dir!.startsWith(outer) && !here(r)
+          ? { ...r, dir: r.dir!.slice(outer.length) }
+          : r,
+      )
       .filter(within)
       .sort((a, b) => a.dir!.length - b.dir!.length)
     // A nested repo may name no parent; in a model of one walk it is in whichever is around it.

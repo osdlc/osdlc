@@ -758,6 +758,44 @@ describe('codeTree in a workspace whose root is a package', () => {
     expect(t!.logic).toBe(40)
   })
 
+  it('goes by what a nested repo holds, not by its parents, for the walk it is read from', async () => {
+    const holds = (r: string, dir: string) =>
+      instance([
+        repo(r, loc(40)),
+        { ...repo('repo:n', loc(40), dir), parent: r },
+        mod(`${dir}/n.ts`, 40, 'repo:n'),
+      ])
+    const level = (dir: string) => ({ id: 'n', label: 'n', repo: 'repo:n', dir })
+    // The same repo at two paths.
+    const two = combineInstances([holds('repo:o', 'vendor/n'), holds('repo:p', 'libs/n')])
+    for (const dir of ['vendor/n', 'libs/n'])
+      expect((await codeTree(createInstanceQuery(two), level(dir)))?.logic).toBe(40)
+    // The repo around it is nested in a third.
+    const p = instance([repo('repo:p'), { ...repo('repo:o', {}, 'x/o'), parent: 'repo:p' }])
+    const q = createInstanceQuery(combineInstances([p, holds('repo:o', 'vendor/n')]))
+    expect((await codeTree(q, level('vendor/n')))?.logic).toBe(40)
+    expect((await moduleTree(q, 'repo:n'))?.logic).toBe(40)
+  })
+
+  it('keeps the path of a nested repo that starts like the path of the repo around it', async () => {
+    const outer = instance([repo('repo:o'), { ...repo('repo:n', {}, 'vendor'), parent: 'repo:o' }])
+    const inner = instance([
+      repo('repo:n', loc(40)),
+      { ...repo('repo:m', loc(40), 'vendor/m'), parent: 'repo:n' },
+      mod('vendor/m/m.ts', 40, 'repo:m'),
+      pkg('top', '', {}, 'repo:n'),
+    ])
+    const q = createInstanceQuery(combineInstances([outer, inner]))
+    const t = await codeTree(q, { id: 'v', label: 'v', repo: 'repo:n', dir: 'vendor' })
+    expect(flat(t)).toEqual(['package vendor/m'])
+  })
+
+  it('does not place a nested repo with no parent in a package that owns the level', async () => {
+    const q = query([...nodes, repo('repo:n', loc(5), 'packages/a/n')])
+    const t = await codeTree(q, { id: 'a', label: 'a', repo: 'repo:r', dir: 'packages/a' })
+    expect(flat(t)).toEqual(['module packages/a/a.ts'])
+  })
+
   it('reads an empty directory of a nested repo as its own', async () => {
     const q = query([
       repo('repo:r', loc(100)),
