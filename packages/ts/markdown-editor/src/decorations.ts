@@ -11,7 +11,8 @@
  *
  * Hides and widgets only apply in `'live'` mode and are suppressed on any
  * line intersecting a selection range, so markup reappears for editing.
- * Marks and line decorations apply in both modes.
+ * Marks and line decorations apply in both modes, unless the plugin adds them
+ * in `'live'` only, as callouts and code fences do.
  *
  * A second builder ({@link buildBlockDecorations}) dispatches to the block
  * handlers to compute widgets that render BELOW their line, shipped from a
@@ -53,7 +54,8 @@ interface BuildRange {
 }
 
 /**
- * Build every mark, line, and replace decoration for the given ranges.
+ * Build every mark, line, and replace decoration for the given ranges, which
+ * must be sorted and disjoint, as `view.visibleRanges` is.
  * Reads mode, options, and the plugin set from the state's facets. Pure: no
  * view required, which is what makes the whole live-preview behavior
  * testable headless.
@@ -126,20 +128,34 @@ export function buildInlineDecorations(
     },
   }
 
+  // CodeMirror splits the viewport where a long replacement hides text (a
+  // link's URL, say), so one node can lie in two ranges. Its handlers run in
+  // the first; `skipped` keeps their "no children" answer for the next.
+  let doneTo = -1
+  let rangeTo = -1
+  const skipped = new Set<string>()
+  const keyOf = (ref: SyntaxNodeRef): string => `${ref.name} ${ref.from} ${ref.to}`
+
   const enter = (ref: SyntaxNodeRef): boolean | void => {
     const handlers = compiled.inline.get(ref.name)
     if (!handlers) return
+    if (ref.from <= doneTo) return skipped.has(keyOf(ref)) ? false : undefined
     cx.active = suppressed(ref.from, ref.to)
     let skipChildren = false
     for (const handler of handlers) {
       if (handler(ref, cx) === false) skipChildren = true
     }
-    if (skipChildren) return false
+    if (skipChildren) {
+      if (ref.to >= rangeTo) skipped.add(keyOf(ref))
+      return false
+    }
   }
 
   const tree = syntaxTree(state)
   for (const range of ranges) {
+    rangeTo = range.to
     tree.iterate({ from: range.from, to: range.to, enter })
+    doneTo = range.to
   }
 
   // Replace decorations must never partially overlap. The single tree pass

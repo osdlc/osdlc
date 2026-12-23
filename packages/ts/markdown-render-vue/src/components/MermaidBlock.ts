@@ -1,5 +1,5 @@
 /**
- * A mermaid diagram. Rendering is `../../mermaid.ts`; this component owns the
+ * A mermaid diagram. Rendering is `renderMermaid` in `@osdlc/markdown-render`; this component owns the
  * host element and the fallback. Failure degrades to the source text rather
  * than to nothing — a broken diagram is still readable markdown.
  *

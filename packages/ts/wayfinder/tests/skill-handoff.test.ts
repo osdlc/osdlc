@@ -232,6 +232,18 @@ describe.skipIf(!POSIX)('way run /<skill> --agent', () => {
     })
   })
 
+  test('takes the line `way list` printed for the skill, argument hint included', async () => {
+    const dir = await root(REPO)
+    const path = await bin({ claude: NOOP })
+    const res = await way(
+      ['run', '/review [pr-number]', '--agent', '--dry-run', '--json', '-C', dir],
+      dir,
+      { PATH: path },
+    )
+    expect(res.code).toBe(0)
+    expect(JSON.parse(res.out)).toMatchObject({ task: 'skill:.claude/skills/review/SKILL.md' })
+  })
+
   test('starts the CLI with the prompt and exits with its code', async () => {
     const dir = await root(REPO)
     const out = join(dir, 'argv.txt')

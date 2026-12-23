@@ -453,6 +453,39 @@ describe('the executor against real git', () => {
     expect(git.resolveRef('origin/nothing')).toBe(before!)
   })
 
+  test.each(['merge', 'rebase'] as const)(
+    'a tag and a local branch named like the tracking refs do not stand in for them (%s)',
+    async (strategy) => {
+      const oid = makeBehindPr('shade', { 'a.txt': 'branch\n' }, { 'b.txt': 'main\n' })
+      const { git } = fx.worker
+      git.rawChecked(['tag', 'origin/main', 'refs/remotes/origin/main~1'])
+      git.rawChecked(['branch', 'origin/shade', 'refs/remotes/origin/main~1'])
+      const previews: PushPreview[] = []
+      const results = await updateAll(
+        git,
+        [target({ head: 'shade', headOid: oid, strategy })],
+        settings({
+          confirmPush: (p) => {
+            previews.push(p)
+            return true
+          },
+        }),
+        recorder(),
+        { apply: true, worktreeRoot: wtRoot },
+      )
+      expect(results.map((r) => r.outcome)).toEqual([
+        expect.objectContaining({ status: 'updated', pushed: true }),
+      ])
+      // A rebase asks first, and shows what the push does to the remote's branch.
+      expect(previews.map((p) => [p.commits.length, p.replaced])).toEqual(
+        strategy === 'rebase' ? [[2, 1]] : [],
+      )
+      git.fetch('origin')
+      expect(git.showAtRev('refs/remotes/origin/shade', 'a.txt')).toBe('branch\n')
+      expect(git.showAtRev('refs/remotes/origin/shade', 'b.txt')).toBe('main\n')
+    },
+  )
+
   test('a rebase with no known head sha is refused rather than force-pushed blind', async () => {
     // Without a sha the lease has nothing to check. The executor does not
     // force-push on someone's behalf without one.
@@ -778,6 +811,14 @@ describe('the executor against real git', () => {
         git.fetch('origin')
         expect(git.showAtRev('origin/rr', 'shared.ts')).toBe('repaired\n')
         expect(git.logSubject('origin/rr')).toBe('two')
+      })
+
+      test('a stop the repair fixed is not counted as resolved by a resolver', async () => {
+        const oid = makeTwoStopPr('cnt', 'shared.ts')
+        const out = await run('cnt', oid, { resolvers, repair: stopRepair() })
+        if (out.status !== 'updated') throw new Error(`not updated: ${describeOutcome(out)}`)
+        expect(out.resolved.map((p) => p.path)).not.toContain('shared.ts')
+        expect(out.resolved.every((p) => p.kind !== 'unclaimed')).toBe(true)
       })
 
       test('past max_rebase_stops the rebase is aborted and reported, not merged', async () => {
@@ -2649,6 +2690,25 @@ describe('submodules in the update worktree', () => {
     expect(urls()).toBe('submodule.deps/sub.url /nowhere/else\n')
   })
 
+  test("a PR's submodule update setting is not left in the repository config", async () => {
+    const { git } = fx.worker
+    git.checkout('main', { branch: 'sub-pr' })
+    pin(s1, true)
+    git.rawChecked(['config', '-f', '.gitmodules', 'submodule.deps/sub.update', 'rebase'])
+    git.add(['.gitmodules'])
+    git.commit({ message: 'update by rebase' })
+    git.push('origin', 'sub-pr')
+    git.checkout('main')
+    moveMain()
+    git.push('origin', 'main')
+    git.fetch('origin')
+    const keys = (): string => git.raw(['config', '--get-regexp', '^submodule\\.']).stdout
+    const before = keys()
+    const out = await update({}, recorder())
+    expect(out.status).toBe('updated')
+    expect(keys()).toBe(before)
+  })
+
   test("the previous PR's submodule is gone before the next PR's resolution is staged", async () => {
     const { git } = fx.worker
     git.checkout('main', { branch: 'sub-pr' })
@@ -2758,6 +2818,7 @@ describe('updateAll', () => {
     git.checkout('main')
     git.fetch('origin')
 
+    const skipped: unknown[] = []
     const results = await updateAll(
       git,
       [target({ number: 1, head: 'a' }), target({ number: 2, head: 'b' })],
@@ -2769,10 +2830,14 @@ describe('updateAll', () => {
         onResult: () => {
           forwarded.signal = 'SIGINT'
         },
+        onSkip: (s) => skipped.push(s),
       },
     )
-    expect(results.map((r) => r.number)).toEqual([1])
     forwarded.signal = undefined
+    expect(results.map((r) => r.number)).toEqual([1])
+    expect(skipped).toEqual([
+      { repo: 'o/r', number: 2, head: 'b', reason: 'not updated: the run was stopped by SIGINT' },
+    ])
   })
 
   test('with a lock, it lets go once the worktree is added and takes it again to remove it', async () => {

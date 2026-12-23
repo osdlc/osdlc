@@ -20,9 +20,10 @@
 // on a header's sort button (or a double-click on it) renames the column. A
 // cell whose text holds a line break edits in a textarea: Enter commits,
 // Shift+Enter or Alt+Enter adds a line. The row being edited stays mounted
-// while it scrolls out of the window, and an edit whose cell the host has
+// while it scrolls out of the window, and an edit whose row the host has
 // since changed (a reload, a change on disk) is cancelled, never written into
-// whatever record now holds that key.
+// whatever record now holds that key. The host applying the grid's own edits
+// to that row does not count as a change.
 //
 // An edit carries both the parsed `value` and the `text` as typed. A file
 // host writes the `text`, so `1.50` stays `1.50`; `editText` gives the text
@@ -47,6 +48,7 @@ import {
   type DsGridSort,
   type DsGridValue,
 } from '../utils/dataGrid'
+import { isImeKeydown } from '../utils/keys'
 
 export interface DsGridEdit {
   rowKey: string
@@ -86,7 +88,7 @@ const props = withDefaults(
     emptyTitle?: string
     emptyDescription?: string
     rowHeight?: number
-    /** Window the rows from this many on. */
+    /** Window the rows from this many on, group headers included. */
     virtualizeAt?: number
     overflow?: 'ellipsis' | 'wrap'
     rowNumbers?: boolean
@@ -126,7 +128,10 @@ defineSlots<{
     /** The column's digit grouping; pass it to `DsDataGridCell` so every row groups alike. */
     grouping: boolean | undefined
   }) => unknown
-  /** Replaces the footer's counts. */
+  /**
+   * Replaces the footer's counts. `range` holds the mounted rows' positions in
+   * the sorted list, from the first up to but not including the second.
+   */
   footer?: (props: { rows: number; windowed: boolean; range: [number, number] }) => unknown
 }>()
 
@@ -147,14 +152,16 @@ type Item =
 const sorted = computed(() => dsGridSortRows(props.rows, props.columns, sort.value))
 
 const items = computed<Item[]>(() => {
+  // Once any row has a group, rows without one form the group `''`, as `dsGridSortRows` orders them.
+  const hasGroups = sorted.value.some((r) => r.group !== undefined)
   const counts = new Map<string, number>()
-  for (const r of sorted.value)
-    if (r.group !== undefined) counts.set(r.group, (counts.get(r.group) ?? 0) + 1)
+  if (hasGroups)
+    for (const r of sorted.value) counts.set(r.group ?? '', (counts.get(r.group ?? '') ?? 0) + 1)
   const out: Item[] = []
   let group: string | undefined
   sorted.value.forEach((row, n) => {
-    if (row.group !== undefined && row.group !== group) {
-      group = row.group
+    if (hasGroups && (row.group ?? '') !== group) {
+      group = row.group ?? ''
       out.push({
         kind: 'group',
         key: `group:${group}`,
@@ -236,10 +243,17 @@ const OVERSCAN = 8
 const range = computed<[number, number]>(() => {
   const total = items.value.length
   if (!windowed.value) return [0, total]
-  const top = Math.max(0, scrollTop.value - headHeight.value)
+  // Fewer rows can leave `scrollTop` past the end until the browser clamps the scroller.
+  const max = Math.max(0, total * props.rowHeight - viewport.value)
+  const top = Math.min(max, Math.max(0, scrollTop.value - headHeight.value))
   const start = Math.max(0, Math.floor(top / props.rowHeight) - OVERSCAN)
   const end = Math.min(total, Math.ceil((top + viewport.value) / props.rowHeight) + OVERSCAN)
   return [start, end]
+})
+/** `range` in row positions, leaving out the group headers. */
+const rowRange = computed<[number, number]>(() => {
+  const rows = items.value.slice(...range.value).filter((i) => i.kind === 'row')
+  return rows.length > 0 ? [rows[0]!.n, rows.at(-1)!.n + 1] : [0, 0]
 })
 /** The item index of the row being edited, or -1. */
 const editingIndex = computed(() => {
@@ -292,7 +306,13 @@ function observed(target: Ref<HTMLElement | null>) {
     if (next) observer?.observe(next)
   }
 }
-const scrollerRef = observed(scroller)
+const observeScroller = observed(scroller)
+function scrollerRef(el: unknown): void {
+  const was = scroller.value
+  observeScroller(el)
+  // A new scroller starts at the top.
+  if (scroller.value !== was) scrollTop.value = 0
+}
 const headRef = observed(head)
 onBeforeUnmount(() => {
   observer?.disconnect()
@@ -337,8 +357,20 @@ function startResize(event: PointerEvent, col: DsGridColumn): void {
   handle.addEventListener('pointercancel', up)
 }
 
+/** A column has no widest width; a screen reader needs some `aria-valuemax` past the width it reads. */
+const RESIZE_ARIA_MAX = 1000
+
 function resizeBy(col: DsGridColumn, delta: number): void {
   widths.value = { ...widths.value, [col.id]: Math.max(DGRID_MIN_WIDTH, widthOf(col) + delta) }
+}
+
+/** Left and Right resize; with Alt, Ctrl or Meta they are the browser's own chords. */
+function onResizeKeydown(event: KeyboardEvent, col: DsGridColumn): void {
+  if (event.altKey || event.ctrlKey || event.metaKey) return
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+  event.preventDefault()
+  event.stopPropagation()
+  resizeBy(col, event.key === 'ArrowLeft' ? -16 : 16)
 }
 
 function resetWidth(col: DsGridColumn): void {
@@ -384,10 +416,11 @@ function isTabStop(r: number, c: number): boolean {
   return r === tabRow.value && c === Math.min(active.value.c, props.columns.length - 1)
 }
 
-async function focusActive(): Promise<void> {
+/** Scroll the active cell's row into the window, and give the cell, when it is mounted. */
+function revealActive(): HTMLElement | null {
   const { r, c } = active.value
   const el = scroller.value
-  if (!el) return
+  if (!el) return null
   if (windowed.value) {
     const top = headHeight.value + r * props.rowHeight
     const bottom = top + props.rowHeight
@@ -395,8 +428,28 @@ async function focusActive(): Promise<void> {
     else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight
     scrollTop.value = el.scrollTop
   }
+  return el.querySelector<HTMLElement>(`[data-r="${r}"][data-c="${c}"]`)
+}
+
+async function focusActive(): Promise<void> {
+  revealActive()
   await nextTick()
-  el.querySelector<HTMLElement>(`[data-r="${r}"][data-c="${c}"]`)?.focus()
+  revealActive()?.focus()
+}
+
+/**
+ * Focus a cell by row key and column id, wherever the rows and columns now put
+ * it. When it is gone, focus the active cell.
+ */
+async function focusCell(key: string, columnId: string): Promise<void> {
+  // The host applies an edit before the next tick, and that can sort the row elsewhere.
+  await nextTick()
+  const r = items.value.findIndex((i) => i.kind === 'row' && i.row.key === key)
+  const c = props.columns.findIndex((col) => col.id === columnId)
+  if (r >= 0 && c >= 0) active.value = { r, c }
+  const cell = revealActive()
+  if (cell) cell.focus()
+  else await focusActive()
 }
 
 function onCellFocus(r: number, c: number): void {
@@ -431,6 +484,10 @@ function onKeydown(event: KeyboardEvent): void {
         : { r, c: last },
   }
   const move = moves[event.key]
+  // Alt, Ctrl and Meta with a move key are the browser's (Alt+Left goes back),
+  // except Ctrl or Meta with Home and End.
+  const jump = event.key === 'Home' || event.key === 'End'
+  if (move && (event.altKey || (!jump && (event.ctrlKey || event.metaKey)))) return
   if (move) {
     event.preventDefault()
     active.value = move()
@@ -458,6 +515,16 @@ function onKeydown(event: KeyboardEvent): void {
 
 const editing = ref<{ key: string; col: string; initial: string } | null>(null)
 const draft = ref('')
+/** The texts of the edited row's cells when the edit opened, by column id. */
+let openTexts = new Map<string, string>()
+/** The edits emitted, by row key and column id. */
+const sent = new Map<string, Map<string, DsGridEdit>>()
+
+function emitEdit(edit: DsGridEdit): void {
+  const cells = sent.get(edit.rowKey) ?? new Map<string, DsGridEdit>()
+  sent.set(edit.rowKey, cells.set(edit.columnId, edit))
+  emit('edit', edit)
+}
 
 function canEdit(col: DsGridColumn): boolean {
   return props.editable && col.editable !== false && col.type !== 'link'
@@ -487,7 +554,7 @@ function beginEdit(row: DsGridRow, col: DsGridColumn): void {
     // word `dsGridCheckboxText` knows; a known word keeps its own pair.
     const own = textOf(row, col)
     const samples = props.rows.slice(0, CHECKBOX_SAMPLE).map((r) => textOf(r, col))
-    emit('edit', {
+    emitEdit({
       rowKey: row.key,
       columnId: col.id,
       value: next,
@@ -497,6 +564,7 @@ function beginEdit(row: DsGridRow, col: DsGridColumn): void {
   }
   draft.value = textOf(row, col)
   editing.value = { key: row.key, col: col.id, initial: draft.value }
+  openTexts = new Map(props.columns.map((c) => [c.id, textOf(row, c)]))
   void nextTick(() => {
     const input = scroller.value?.querySelector<HTMLInputElement | HTMLTextAreaElement>(
       '.dg__editor',
@@ -517,6 +585,22 @@ const draftBreak = computed(() => {
 
 /** The textarea's height in lines: the draft's, from 2 to 8. */
 const draftLines = computed(() => Math.min(8, Math.max(2, draft.value.split(/\r\n|\r|\n/).length)))
+
+/**
+ * Enter commits and Escape cancels, unless the key belongs to an input method:
+ * during composition Enter accepts a candidate and Escape discards it.
+ */
+function onEditorKeydown(event: KeyboardEvent): void {
+  if (isImeKeydown(event)) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    cancelEdit()
+  } else if (event.key === 'Enter') {
+    if (multiline.value) return onMultilineEnter(event)
+    event.preventDefault()
+    commitEdit()
+  }
+}
 
 /** Enter commits a multi-line edit; Shift+Enter (the textarea's own) and Alt+Enter add a line. */
 function onMultilineEnter(event: KeyboardEvent): void {
@@ -546,6 +630,10 @@ function parseDraft(text: string, col: DsGridColumn): DsGridValue {
   return t
 }
 
+function plainBreaks(text: string): string {
+  return text.replace(/\r\n|\r/g, '\n')
+}
+
 /** Emit the draft unless it is unchanged; `refocus` returns focus to the cell. */
 function commitEdit(refocus = true): void {
   const e = editing.value
@@ -553,20 +641,23 @@ function commitEdit(refocus = true): void {
   const col = props.columns.find((c) => c.id === e.col)
   // A textarea's value holds `\n` only: put the cell's own line break back.
   const text = multiline.value ? draft.value.replace(/\r\n|\r|\n/g, draftBreak.value) : draft.value
+  // Line breaks compare as one: a cell that mixes them is unchanged until its text is.
+  const changed = plainBreaks(text) !== plainBreaks(e.initial)
   editing.value = null
-  if (col && text !== e.initial)
-    emit('edit', {
+  if (col && changed)
+    emitEdit({
       rowKey: e.key,
       columnId: col.id,
       value: parseDraft(text, col),
       text,
     })
-  if (refocus) void focusActive()
+  if (refocus) void focusCell(e.key, e.col)
 }
 
 function cancelEdit(): void {
+  const e = editing.value
   editing.value = null
-  void focusActive()
+  if (e) void focusCell(e.key, e.col)
 }
 
 function isEditing(row: DsGridRow, col: DsGridColumn): boolean {
@@ -574,11 +665,37 @@ function isEditing(row: DsGridRow, col: DsGridColumn): boolean {
 }
 
 /**
+ * Whether `row` still reads as it did when the open edit began. Another cell
+ * may also have taken the value this grid sent for it, since a host can apply
+ * one edit after the next has opened. A read-only column counts too, since it
+ * is often the id that tells two records apart, unless such a value has landed:
+ * the host may then have changed a total or an "updated" time with it.
+ */
+function sameRecord(row: DsGridRow, columnId: string): boolean {
+  let landed = false
+  let readOnlyChanged = false
+  for (const col of props.columns) {
+    const was = openTexts.get(col.id)
+    const now = textOf(row, col)
+    const same = was === undefined || now === was
+    const own = sent.get(row.key)?.get(col.id)
+    const holdsOwn =
+      !!own && (now === own.text || String(row.cells[col.id] ?? null) === String(own.value))
+    if (holdsOwn && (same || col.id !== columnId)) landed = true
+    else if (same) continue
+    else if (col.id !== columnId && (col.editable === false || col.type === 'link'))
+      readOnlyChanged = true
+    else return false
+  }
+  return landed || !readOnlyChanged
+}
+
+/**
  * Cancel an open edit whose target changed under it. Row keys can be
  * positions (`r12` from `dsGridFromRecords`), so after a reload the key may
  * name another record: committing then would write the draft into it. An
- * edit stays open only while its cell still opens with the text it opened
- * with; the same for a header.
+ * edit stays open only while its row is the same record (`sameRecord`); a
+ * header, while its own text is the same.
  */
 watch(
   () => [props.rows, props.columns, props.editText, props.headerText] as const,
@@ -587,7 +704,7 @@ watch(
     if (e) {
       const row = props.rows.find((r) => r.key === e.key)
       const col = props.columns.find((c) => c.id === e.col)
-      if (!row || !col || textOf(row, col) !== e.initial) dropEdit(false)
+      if (!row || !col || !sameRecord(row, e.col)) dropEdit(false)
     }
     const h = headerEditing.value
     if (h) {
@@ -610,13 +727,20 @@ function dropEdit(header: boolean): void {
 }
 
 /**
- * A date picker only for text it can hold: a date input empties a value
- * that is not a plain `YYYY-MM-DD`, so a date with a time edits as text.
+ * A date picker only for text it can hold: a date input empties a value that
+ * is not a real day as `YYYY-MM-DD`, so a date with a time, or `2026-02-30`,
+ * edits as text.
  */
 function editorType(col: DsGridColumn): 'date' | 'text' {
-  return col.type === 'date' && /^(\d{4}-\d{2}-\d{2})?$/.test(editing.value?.initial ?? '')
-    ? 'date'
-    : 'text'
+  const text = editing.value?.initial ?? ''
+  return col.type === 'date' && (text === '' || isCalendarDay(text)) ? 'date' : 'text'
+}
+
+function isCalendarDay(text: string): boolean {
+  if (!/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(text)) return false
+  const day = new Date(`${text}T00:00:00Z`)
+  // An impossible day is invalid, or rolls over into the next month.
+  return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(text)
 }
 
 const headerEditing = ref<{ col: string; initial: string } | null>(null)
@@ -668,6 +792,14 @@ function commitHeaderEdit(refocus = true): void {
   if (refocus) focusHeader(e.col)
 }
 
+function onHeaderEditorKeydown(event: KeyboardEvent): void {
+  if (isImeKeydown(event)) return
+  if (event.key !== 'Enter' && event.key !== 'Escape') return
+  event.preventDefault()
+  if (event.key === 'Enter') commitHeaderEdit()
+  else cancelHeaderEdit()
+}
+
 function cancelHeaderEdit(): void {
   const e = headerEditing.value
   headerEditing.value = null
@@ -699,6 +831,10 @@ const sortedLabel = computed(() => {
 const issueCount = computed(
   () => props.rows.filter((r) => r.issue || Object.keys(r.cellIssues ?? {}).length > 0).length,
 )
+
+function counted(n: number, noun: string): string {
+  return `${n.toLocaleString('en-US')} ${noun}${n === 1 ? '' : 's'}`
+}
 
 defineExpose({
   /** Scroll a row (by its position in the sorted list) into view and focus its first cell. */
@@ -755,9 +891,7 @@ defineExpose({
             class="dg__editor dg__header-editor"
             type="text"
             :aria-label="`Rename column ${col.label}`"
-            @keydown.enter.prevent.stop="commitHeaderEdit()"
-            @keydown.escape.prevent.stop="cancelHeaderEdit"
-            @keydown.stop
+            @keydown.stop="onHeaderEditorKeydown"
             @blur="commitHeaderEdit(false)"
           />
           <button
@@ -789,11 +923,13 @@ defineExpose({
             aria-orientation="vertical"
             :aria-label="`Resize ${col.label}`"
             :aria-valuenow="widthOf(col)"
+            :aria-valuemin="Math.min(DGRID_MIN_WIDTH, widthOf(col))"
+            :aria-valuemax="Math.max(RESIZE_ARIA_MAX, widthOf(col))"
+            :aria-valuetext="`${widthOf(col)} pixels`"
             tabindex="0"
             @pointerdown="startResize($event, col)"
             @dblclick="resetWidth(col)"
-            @keydown.left.prevent.stop="resizeBy(col, -16)"
-            @keydown.right.prevent.stop="resizeBy(col, 16)"
+            @keydown="onResizeKeydown($event, col)"
           />
         </div>
       </div>
@@ -844,7 +980,7 @@ defineExpose({
               :aria-keyshortcuts="editKeys(col)"
               :title="item.row.cellIssues?.[col.id]"
               @focus="onCellFocus(r, c)"
-              @dblclick="beginEdit(item.row, col)"
+              @dblclick="isEditing(item.row, col) || beginEdit(item.row, col)"
             >
               <textarea
                 v-if="isEditing(item.row, col) && multiline"
@@ -853,9 +989,7 @@ defineExpose({
                 :rows="draftLines"
                 :aria-label="`Edit ${col.label}`"
                 aria-keyshortcuts="Enter Shift+Enter Alt+Enter Escape"
-                @keydown.enter.stop="onMultilineEnter"
-                @keydown.escape.prevent.stop="cancelEdit"
-                @keydown.stop
+                @keydown.stop="onEditorKeydown"
                 @blur="commitEdit(false)"
               />
               <input
@@ -865,9 +999,7 @@ defineExpose({
                 :type="editorType(col)"
                 :inputmode="col.type === 'number' ? 'decimal' : undefined"
                 :aria-label="`Edit ${col.label}`"
-                @keydown.enter.prevent.stop="commitEdit()"
-                @keydown.escape.prevent.stop="cancelEdit"
-                @keydown.stop
+                @keydown.stop="onEditorKeydown"
                 @blur="commitEdit(false)"
               />
               <slot
@@ -893,12 +1025,14 @@ defineExpose({
     </div>
 
     <div v-if="footer && status === 'success'" class="dg__footer">
-      <slot name="footer" :rows="rows.length" :windowed="windowed" :range="range">
-        <span>{{ rows.length.toLocaleString('en-US') }} rows · {{ columns.length }} columns</span>
+      <slot name="footer" :rows="rows.length" :windowed="windowed" :range="rowRange">
+        <span>{{ counted(rows.length, 'row') }} · {{ counted(columns.length, 'column') }}</span>
         <span v-if="sortedLabel">· {{ sortedLabel }}</span>
-        <span v-if="issueCount" class="dg__footer-issues">· {{ issueCount }} rows flagged</span>
+        <span v-if="issueCount" class="dg__footer-issues">
+          · {{ counted(issueCount, 'row') }} flagged
+        </span>
         <span v-if="windowed" class="dg__footer-right">
-          windowed · rows {{ range[0] + 1 }}–{{ range[1] }} mounted
+          windowed · rows {{ rowRange[0] + 1 }}–{{ rowRange[1] }} mounted
         </span>
       </slot>
     </div>

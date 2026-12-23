@@ -15,9 +15,9 @@
  *   - anything that cannot render: a placeholder `div` saying why
  *
  * Embedded text is parsed by the host's own processor, so the site's syntax
- * extensions apply to it, and it is spliced into the page's tree, so every
- * later remark and rehype pass (wikilink resolution, code highlighting) runs
- * over it too.
+ * extensions apply to it. Its links and embeds are found in its own source,
+ * before it is spliced into the page's tree. Every later remark and rehype
+ * pass (code highlighting) runs over it as part of the page.
  */
 
 import { readFileSync } from 'node:fs'
@@ -44,6 +44,11 @@ export interface EmbedLookups {
   notePath(target: string): string | null
   /** A media target to its public URL. */
   mediaUrl(target: string): string | null
+  /**
+   * Tokenize the `[[links]]` of the page or of one embedded note. `file` holds
+   * that text's source as `{ value }`, and `notePath` is the note it is from.
+   */
+  links(tree: MdNode, file: unknown, notePath: string | undefined): void
   /**
    * The host processor's parser, for transcluded text. Without one (the
    * plugin run outside a processor) a note embed renders the app's inert
@@ -81,10 +86,10 @@ function embedResolver(lookups: EmbedLookups): WikilinkResolver {
 }
 
 /**
- * Render every `![[embed]]` in `tree`. `notePath` is the absolute path of the
- * page's own file, when the host knows it. It seeds the cycle guard, so a
- * same-note embed (`![[#Heading]]`) renders the cycle placeholder, as in the
- * app.
+ * Resolve every `[[link]]` and render every `![[embed]]` in `tree`. `notePath`
+ * is the absolute path of the page's own file, when the host knows it. It
+ * seeds the cycle guard, so a same-note embed (`![[#Heading]]`) renders the
+ * cycle placeholder, as in the app.
  */
 export function renderEmbeds(
   tree: MdNode,
@@ -106,7 +111,10 @@ function renderTree(
   resolveLink: WikilinkResolver,
   file?: unknown,
 ): void {
-  // The scanner reads the source text, not the tree: `file` holds it as `{ value }`.
+  // The scanners read the source text, not the tree: `file` holds it as `{ value }`.
+  // Links go first, as in markdown-render's own pipeline: that pass also puts back
+  // together an `![[Note]]` remark took apart because the text defines `[Note]: url`.
+  lookups.links(tree, file, notePath)
   remarkEmbeds({ resolveLink, ...(notePath !== undefined ? { notePath } : {}) })(tree, file)
   const walk = (parent: MdNode): void => {
     const children = parent.children
@@ -163,9 +171,11 @@ function renderEmbed(
   if (slice === null) return placeholder('missing', target)
 
   const nested = lookups.parse(slice)
+  // The links and embeds are placed by position and by reference label, so the
+  // two passes that change those come after.
+  renderTree(nested, path, [...ancestors, path], page, lookups, resolveLink, { value: slice })
   stripPositions(nested)
   scopeReferences(nested, `embed-${++page.spliced}-`)
-  renderTree(nested, path, [...ancestors, path], page, lookups, resolveLink, { value: slice })
   return {
     type: 'wikiEmbed',
     children: nested.children ?? [],

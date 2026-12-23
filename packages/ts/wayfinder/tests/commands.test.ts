@@ -3,7 +3,7 @@
  * schemas, the filters, `run`, and the framework's help, schema and version.
  */
 
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 
 import { afterAll, describe, expect, test, vi } from 'vitest'
@@ -112,6 +112,39 @@ describe('list progress lines', () => {
       report: { runner: 'boom', status: 'error' },
     })
     expect(lines[2]).toEqual({ pending: [], total: 2, omitted: 'make' })
+  })
+
+  test('a runner line keeps only the tasks that pass the filter', () => {
+    const session = { runnerOrder: () => [], unknowns: () => [] } as unknown as Session
+    const lines: CatalogProgressBody[] = []
+    const task = (name: string, service: boolean): RunnerReport['tasks'][number] => ({
+      id: `make:${name}`,
+      runner: 'make',
+      path: ['make', name],
+      argv: ['make', name],
+      cwd: '.',
+      display: `make ${name}`,
+      parameters: [],
+      source: 'Makefile',
+      origin: 'declared',
+      tags: [],
+      persistent: { value: service, declared: service },
+      executes: 'local',
+    })
+    const progress = progressLines(session, (l) => lines.push(l), undefined, { servicesOnly: true })
+    progress.onRunners!(['make'])
+    progress.onRunner!(
+      {
+        runner: 'make',
+        status: 'ok',
+        chain: [],
+        tasks: [task('build', false), task('dev', true)],
+        skippedForExec: false,
+        diagnostics: [],
+      },
+      { runner: 'make', state: 'fresh', ageMs: 0, estimateMs: 1, slow: false },
+    )
+    expect(lines[1]!.report).toMatchObject({ tasks: [{ id: 'make:dev' }] })
   })
 
   test('the skills get a line of their own, after the line that names the runners', () => {
@@ -447,13 +480,14 @@ describe('run', () => {
     })
   })
 
-  test('a binary that cannot start is a spawn error; from --cached it says to probe again', async () => {
+  test('a binary that cannot start is a spawn error, from --cached too', async () => {
     const dir = await root({
       'picky.txt': '',
       'picky-tools.mjs': pickyTool('way-no-such-binary'),
     })
     const config = join(dir, 'picky-tools.mjs')
-    const hint = 'the task came from a stored probe and may no longer exist; run without --cached'
+    // A run from --cached reads the runner again first, so the row is not old.
+    const hint = 'stored probe'
     const fresh = await way(['--config', config, 'run', 'picky:picky.txt:web'], dir)
     expect(fresh.code).toBe(1)
     expect(fresh.err).toContain('way-no-such-binary: ')
@@ -461,7 +495,52 @@ describe('run', () => {
     const cached = await way(['--config', config, 'run', '--cached', 'picky:picky.txt:web'], dir)
     expect(cached.code).toBe(1)
     expect(cached.err).toContain('way-no-such-binary: ')
-    expect(cached.err).toContain(hint)
+    expect(cached.err).not.toContain(hint)
+  })
+
+  /** A tool module whose two tasks share the id `dup:f:a`. */
+  const DUPLICATES = `
+const t = (word) => ({
+  id: 'dup:f:a', runner: 'dup', path: ['dup', 'f', word], argv: ['node', '-e', '', word], cwd: '.',
+  display: 'dup ' + word, parameters: [], source: 'dup.txt', origin: 'declared', tags: [],
+  persistent: { value: false, declared: false }, executes: 'local',
+})
+export const tools = [{
+  id: 'dup', binary: 'node', markers: [{ files: '/dup.txt', tier: 'files' }],
+  roles: { runner: { kind: 'parse', async collect() {
+    return { status: 'ok', diagnostics: [], tasks: [t('one'), t('two')] }
+  }, invoke: () => [] } },
+}]
+`
+
+  test('--cached runs one of two tasks with the same id by its line', async () => {
+    const dir = await root({ 'dup.txt': '', 'dup-tools.mjs': DUPLICATES })
+    const tools = ['--config', join(dir, 'dup-tools.mjs')]
+    const listed = (await way([...tools, 'list'], dir)).out.split('\n')
+    const line = listed.find((l) => l.endsWith('two'))!
+    const ran = await way([...tools, 'run', '--cached', line], dir)
+    expect(ran.err).not.toContain('not found')
+    expect(ran.code).toBe(0)
+  })
+
+  test('--seen refuses a task that runs something else than its row showed', async () => {
+    const dir = await root({ Procfile: 'web: echo one\n' })
+    const doc = (await way(['list', '--json'], dir)).json() as {
+      reports: { tasks: { id: string; argv: string[]; cwd: string }[] }[]
+    }
+    const { id, argv, cwd } = doc.reports.flatMap((r) => r.tasks)[0]!
+    const dry = (seen: unknown) =>
+      way(['run', '--dry-run', '--json', id, '--seen', JSON.stringify(seen)], dir)
+    expect((await dry({ argv, cwd })).code).toBe(0)
+    await writeFile(join(dir, 'Procfile'), 'web: echo two\n')
+    const changed = await dry({ argv, cwd })
+    expect(changed.code).toBe(1)
+    expect(changed.json()).toMatchObject({
+      code: 'task-changed',
+      message: expect.stringContaining('echo two'),
+    })
+    for (const bad of ['{', { argv }, { argv: 'x', cwd }]) expect((await dry(bad)).code).toBe(2)
+    expect((await way(['run', '--dry-run', id, '--seen', '{'], dir)).code).toBe(2)
   })
 
   test('a real run is refused to the adapters; a dry run is not', async () => {

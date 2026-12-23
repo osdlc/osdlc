@@ -125,9 +125,12 @@ export interface TerminalViewOptions {
   gpu?: boolean
   /** Start hidden: no WebGL until `setVisible(true)`. Default false. */
   hidden?: boolean
-  /** Which click opens a web link: with cmd or ctrl held (the default), or any click. */
+  /** Which click opens a link: with cmd or ctrl held (the default), or any click. */
   linkActivation?: LinkActivation
-  /** A web link was activated, as `linkActivation` allows. Default `window.open`. */
+  /**
+   * A link was activated, as `linkActivation` allows: a URL in the text, or an
+   * OSC 8 hyperlink once the user confirmed its address. Default `window.open`.
+   */
   onOpenLink?(event: MouseEvent, uri: string): void
   /**
    * Return false to keep a chord from the shell. The seam for the keyboard
@@ -197,8 +200,10 @@ export interface TerminalViewHandle extends TerminalSink {
 }
 
 /**
- * Create the xterm 6 view in `element`: WebGL renderer with a DOM fallback, addons and live theming.
- * Resolves once xterm has loaded.
+ * Create the xterm 6 view in `element`: WebGL renderer with a DOM fallback, and addons.
+ * Resolves once xterm has loaded. It draws with `theme` until `setTheme`: to follow the
+ * `--terminal-*` tokens, pass `readTerminalTheme` and call it again from `observeTheme`, as
+ * `<TerminalView>` does.
  *
  * @experimental
  */
@@ -211,6 +216,11 @@ export async function createTerminalView(
   let linkActivation = opts.linkActivation ?? 'modClick'
   const recorder = new MetricsRecorder()
 
+  const openLink = opts.onOpenLink ?? ((_e, uri) => window.open(uri, '_blank', 'noopener'))
+  // xterm activates a link on any click; the modifier check is ours.
+  const activates = (event: MouseEvent) =>
+    linkActivation === 'click' || event.metaKey || event.ctrlKey
+
   const term = new x.Terminal({
     fontFamily: opts.fontFamily ?? DEFAULT_FONT_FAMILY,
     fontSize: opts.fontSize ?? 13,
@@ -219,6 +229,24 @@ export async function createTerminalView(
     macOptionIsMeta: opts.macOptionIsMeta ?? false,
     // unicode11 and the image addon use proposed APIs.
     allowProposedApi: true,
+    // OSC 8 hyperlinks. Their text can hide the address, so it is shown and
+    // confirmed first, as xterm's own handler does. xterm passes on http(s) only.
+    linkHandler: {
+      activate(event, uri) {
+        if (!activates(event)) return
+        // Tauri's dialog plugin replaces `confirm` with one that returns a promise.
+        void Promise.resolve(
+          window.confirm(`Open ${uri}?\n\nThe link's text can differ from this address.`),
+        )
+          .then((ok) => {
+            if (ok) openLink(event, uri)
+          })
+          .catch((error: unknown) => {
+            // oxlint-disable-next-line no-console
+            console.warn('[terminal] could not open a link', error)
+          })
+      },
+    },
     ...(opts.theme ? { theme: opts.theme } : {}),
   })
 
@@ -228,12 +256,9 @@ export async function createTerminalView(
   term.loadAddon(searchAddon)
   term.loadAddon(new x.Unicode11Addon())
   term.unicode.activeVersion = '11'
-  const openLink = opts.onOpenLink ?? ((_e, uri) => window.open(uri, '_blank', 'noopener'))
   term.loadAddon(
-    // The addon activates a link on any click; the modifier check is ours.
     new x.WebLinksAddon((event, uri) => {
-      if (linkActivation === 'modClick' && !event.metaKey && !event.ctrlKey) return
-      openLink(event, uri)
+      if (activates(event)) openLink(event, uri)
     }),
   )
   term.loadAddon(new x.ClipboardAddon(undefined, writeOnlyClipboard()))
@@ -299,6 +324,8 @@ export async function createTerminalView(
 
   /** True while `resized` resizes the terminal to the host's size. */
   let adopting = false
+  /** The terminal has had the host's size at least once. */
+  let adopted = false
 
   // The size last passed to `onResize` listeners: this view's own, never an adopted one.
   let reported: { cols: number; rows: number } | undefined
@@ -330,14 +357,11 @@ export async function createTerminalView(
       // host's size meanwhile), report it: the host hands this size over when
       // the owner closes.
       const fitted = fitAddon.proposeDimensions?.()
-      if (
-        fitted &&
-        reported &&
-        fitted.cols === term.cols &&
-        fitted.rows === term.rows &&
-        (fitted.cols !== reported.cols || fitted.rows !== reported.rows)
-      )
-        reportSize(fitted.cols, fitted.rows)
+      if (!fitted || fitted.cols !== term.cols || fitted.rows !== term.rows) return
+      if (fitted.cols === reported?.cols && fitted.rows === reported.rows) return
+      // The element fits the size xterm opened with: this view's own, but no change.
+      if (!reported && !adopted) reported = { cols: fitted.cols, rows: fitted.rows }
+      else reportSize(fitted.cols, fitted.rows)
     } catch {
       // Mid-transition sizes can throw; the next observation fits.
     }
@@ -379,7 +403,10 @@ export async function createTerminalView(
           recorder.pendingKeydown = undefined
           // Output long after a key is not its echo.
           if (now - keydown < 1000)
-            requestAnimationFrame(() => recorder.echo(performance.now() - keydown))
+            requestAnimationFrame(() => {
+              recorder.echo(performance.now() - keydown)
+              notify()
+            })
         }
         notify()
         done()
@@ -391,6 +418,7 @@ export async function createTerminalView(
       // echo the PTY's size back as if it were the element's, and a view that
       // later inherits ownership would then have nothing to apply.
       adopting = true
+      adopted = true
       try {
         term.resize(cols, rows)
       } finally {

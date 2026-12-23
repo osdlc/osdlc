@@ -1,5 +1,6 @@
 /**
- * Every key the terminal UI and the web view answer, in one table. The
+ * The keys the terminal UI and the web view answer, in one table. A second
+ * key for the same thing, such as `q` for `esc`, can be left out. The
  * terminal UI's footer and `?` screen, the web view's key help and the
  * `browse` command's help all read it, so a key is described in one place.
  *
@@ -197,7 +198,7 @@ export const KEY_TABLE: readonly KeyBinding[] = Object.freeze([
     surface: 'tui',
     view: 'settings',
     keys: ['space', 'enter'],
-    action: 'turn a runner on or off, or change discovery',
+    action: 'change the selected line: a runner on or off, discovery, a new path, or trust',
     hint: 'space change',
     rank: 1,
   },
@@ -205,7 +206,7 @@ export const KEY_TABLE: readonly KeyBinding[] = Object.freeze([
     surface: 'tui',
     view: 'settings',
     keys: ['[', ']'],
-    action: 'move a runner earlier / later in the order',
+    action: 'move a runner earlier / later in its group',
     hint: '[ ] order',
     rank: 3,
   },

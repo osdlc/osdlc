@@ -23,7 +23,7 @@ it in cannot choose the code that runs.
 
 A checkout is a directory that holds the wayfinder source (`src/cli.ts`) and a
 `package.json` whose `name` is `@osdlc/wayfinder`. The installed package ships
-only `dist/`, so it never counts as one. A layer
+no `src/`, so it never counts as one. A layer
 naming a directory that is no longer a checkout is skipped. The shim prints
 which entry it chose on stderr. `WAY_QUIET=1` silences that.
 
@@ -54,8 +54,8 @@ one as `missing`.
 
 ## Where the state lives
 
-In `${XDG_CONFIG_HOME:-~/.config}/way` on Linux and macOS, and
-`%APPDATA%\way` on Windows. `WAYFINDER_ROOT` moves it to
+In `${XDG_CONFIG_HOME:-~/.config}/way`. `way dev` does not run on Windows.
+`WAYFINDER_ROOT` moves it to
 `$WAYFINDER_ROOT/config/way`, and `WAYFINDER_CONFIG_DIR` moves the config
 directory it sits in. `way dev status` says how to move a link it finds in
 the old macOS place, `~/Library/Application Support/way`. `home` holds the active link.

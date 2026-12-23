@@ -184,3 +184,45 @@ test('adopting a snapshot with no state changes nothing', async () => {
   expect(mem.saved()).toEqual({ density: 'compact' })
   expect(appearance.snapshot().chosen).toEqual({ density: 'compact' })
 })
+
+/** Shared state as Nuxt hands it to the browser after a server render: no initializer runs. */
+function serverPayload(state: DsAppearanceState) {
+  states.set('ds-appearance', ref({ ...state }))
+}
+
+test('after a server render the saved choices and the product defaults still apply', async () => {
+  const { DS_APPEARANCE_DEFAULTS, setAppearanceStore, setAppearanceDefaults, useAppearance } =
+    await freshModule()
+  const mem = memoryStore()
+  mem.store.set('appearance', { density: 'compact' })
+  serverPayload(DS_APPEARANCE_DEFAULTS)
+  setAppearanceStore(mem.store)
+  setAppearanceDefaults({ theme: 'graphite' })
+
+  const appearance = useAppearance()
+
+  expect(appearance.state.value.density).toBe('compact')
+  expect(appearance.state.value.theme).toBe('graphite')
+})
+
+test('an edit after a server render keeps the choices saved before it', async () => {
+  const { DS_APPEARANCE_DEFAULTS, setAppearanceStore, useAppearance } = await freshModule()
+  const mem = memoryStore()
+  mem.store.set('appearance', { density: 'compact' })
+  serverPayload(DS_APPEARANCE_DEFAULTS)
+  setAppearanceStore(mem.store)
+
+  useAppearance().setRadius('round')
+  await until(() => mem.saved()?.radius === 'round', 'the radius edit was persisted')
+
+  expect(mem.saved()).toEqual({ density: 'compact', radius: 'round' })
+})
+
+test('a later call does not read the store again', async () => {
+  const { DS_APPEARANCE_DEFAULTS, setAppearanceStore, useAppearance } = await freshModule()
+  serverPayload(DS_APPEARANCE_DEFAULTS)
+  setAppearanceStore({ get: () => null, set: () => {} })
+  useAppearance().setDensity('compact')
+
+  expect(useAppearance().state.value.density).toBe('compact')
+})

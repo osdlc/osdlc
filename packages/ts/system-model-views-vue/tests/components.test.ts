@@ -13,7 +13,7 @@ vi.mock('@osdlc/graph-canvas-vue', async (original) => ({
   GraphCanvas: defineComponent({
     props: ['nodes', 'edges'],
     setup: (props, { expose }) => {
-      expose({ zoomToFit: zoom })
+      expose({ zoomToFit: zoom, zoomLevel: () => 1 })
       return () => h('div', { class: 'stub-canvas' }, `${props.nodes.length} nodes`)
     },
   }),

@@ -273,3 +273,62 @@ describe('DsDateTimeInput', () => {
     mounted.unmount()
   })
 })
+
+describe('DsDateTimeInput — what it tells the host', () => {
+  function mountHeld(extra: Record<string, unknown> = {}) {
+    const said: boolean[] = []
+    const props: Record<string, unknown> = reactive({
+      timezone: 'America/Chicago',
+      modelValue: '2026-09-07T02:30:00Z',
+      ...extra,
+    })
+    props['onUpdate:modelValue'] = (value: string | null) => (props.modelValue = value)
+    props.onUnreadable = (left: boolean) => said.push(left)
+    const mounted = mountComponent(DsDateTimeInput, props)
+    return { said, props, mounted, input: mounted.host.querySelector('input')! as HTMLInputElement }
+  }
+
+  test('each commit says whether it left text that reads as no time', async () => {
+    const { said, mounted, input } = mountHeld()
+    await type(input, 'sometime')
+    keydown(input, 'Enter')
+    expect(said).toEqual([true])
+    await type(input, '2026-09-07 07:30')
+    keydown(input, 'Enter')
+    await nextTick()
+    expect(said).toEqual([true, false])
+    await type(input, '')
+    keydown(input, 'Enter')
+    await nextTick()
+    expect(said).toEqual([true, false, false])
+    mounted.unmount()
+  })
+
+  test('"Set to now" and a new value from the host replace unreadable text', async () => {
+    const { said, props, mounted, input } = mountHeld()
+    await type(input, 'sometime')
+    keydown(input, 'Enter')
+    mounted.host.querySelector('button')!.click()
+    await nextTick()
+    expect(input.value).toBe(input.value.match(/^\d{4}-\d{2}-\d{2} [\d:]+$/)?.[0])
+    expect(said).toEqual([true, false])
+
+    await type(input, 'sometime')
+    keydown(input, 'Enter')
+    props.modelValue = '2026-09-07T02:30:00Z'
+    await nextTick()
+    expect(input.value).toBe('2026-09-06 21:30')
+    expect(input.getAttribute('aria-invalid')).toBe('false')
+    expect(said).toEqual([true, false, true, false])
+    mounted.unmount()
+  })
+
+  test('the host can mark it invalid and point it at an error text', () => {
+    const { mounted, input } = mountHeld({ invalid: true, describedby: 'taken-error' })
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    expect(input.getAttribute('aria-describedby')).toBe('taken-error')
+    // The field's own message is for text it cannot read.
+    expect(mounted.host.textContent).not.toContain('Not a time.')
+    mounted.unmount()
+  })
+})

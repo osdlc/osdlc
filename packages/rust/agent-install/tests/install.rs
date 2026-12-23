@@ -3,10 +3,16 @@
 
 mod common;
 
+use std::cell::RefCell;
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
-use agent_install::{ErrorKind, InstallOptions, RunOptions, install_agent, plan_install, run_plan};
+use agent_install::{
+    ErrorKind, InstallOptions, InstallPlan, InstallStep, RunOptions, install_agent, plan_install,
+    run_plan,
+};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
@@ -251,4 +257,63 @@ fn a_folder_that_cannot_be_made_is_an_io_error() {
     assert!(err.to_string().starts_with("cannot create "), "{err}");
     assert!(std::error::Error::source(&err).is_some());
     assert!(Path::new(&d.home).is_file());
+}
+
+/// The plan a default work folder gets: a private folder made for the install
+/// and removed after it.
+fn with_private_work(d: &Dirs) -> InstallPlan {
+    let mut plan = plan_install(&options(d, "claude")).unwrap();
+    plan.steps[1] = InstallStep::Mkdir {
+        path: d.work.clone(),
+        private: true,
+    };
+    plan.steps.push(InstallStep::Remove {
+        path: d.work.clone(),
+    });
+    plan
+}
+
+#[test]
+fn a_private_work_folder_is_open_to_this_user_only_and_gone_after() {
+    let d = dirs();
+    let fake = Fake::default();
+    let answer = fake.factory();
+    let modes = Rc::new(RefCell::new(Vec::new()));
+    let factory = {
+        let (work, modes) = (d.work.clone(), Rc::clone(&modes));
+        move |binary: &str| {
+            let mode = fs::metadata(&work).unwrap().permissions().mode();
+            modes.borrow_mut().push(mode & 0o777);
+            answer(binary)
+        }
+    };
+    run_plan(
+        &with_private_work(&d),
+        RunOptions {
+            runner: Some(&factory),
+            ..RunOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(*modes.borrow(), [0o700, 0o700, 0o700]);
+    assert!(!d.work.exists());
+}
+
+#[test]
+fn a_private_work_folder_that_is_already_there_is_refused_before_anything_runs() {
+    let d = dirs();
+    fs::create_dir_all(&d.work).unwrap();
+    let fake = Fake::default();
+    let factory = fake.factory();
+    let err = run_plan(
+        &with_private_work(&d),
+        RunOptions {
+            runner: Some(&factory),
+            ..RunOptions::default()
+        },
+    )
+    .unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::Io);
+    assert!(err.message().contains("cannot create"), "{err}");
+    assert!(fake.calls().is_empty());
 }

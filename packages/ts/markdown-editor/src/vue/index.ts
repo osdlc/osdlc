@@ -32,7 +32,6 @@ import {
 } from '../commands/catalogue.ts'
 import { markdownEditorExtensions, vimCompartment } from '../extensions.ts'
 import { type MutableOptions, setOptions as setViewOptions } from '../options.ts'
-import { extractOutline } from '../outline.ts'
 import { insertAttachments as insertViewAttachments } from '../plugins/attachments.ts'
 import {
   lineSeparatorCompartment,
@@ -42,6 +41,7 @@ import {
 } from '../state.ts'
 import type { EditorMode, MarkdownEditorOptions, OutlineEntry } from '../types.ts'
 import { vimModeListener, type VimMode } from '../vim.ts'
+import { OutlineTracker } from './outline-tracker.ts'
 
 /**
  * What {@link useMarkdownEditor} takes: the refs it keeps in sync and the editor options.
@@ -64,6 +64,10 @@ export interface UseMarkdownEditorOptions {
 export interface UseMarkdownEditorReturn {
   view: ShallowRef<EditorView | null>
   focus(): void
+  /**
+   * The current outline, as `outline`. In a host's own update listener, which
+   * runs before the wrapper's, a long note's is only as far as it is parsed.
+   */
   getOutline(): OutlineEntry[]
   /** 1-based line of the main selection head. */
   cursorLine: Ref<number>
@@ -75,7 +79,10 @@ export interface UseMarkdownEditorReturn {
   anchors: ShallowRef<EditorAnchors | null>
   /** Run a catalogue command against the live view; false when unmounted. */
   runCommand(id: string, payload?: unknown): boolean
-  /** Document outline, refreshed on doc changes; empty while unmounted. */
+  /**
+   * Document outline, refreshed on doc changes; empty while unmounted. A long
+   * note's later headings follow a moment after the first ones.
+   */
   outline: ShallowRef<OutlineEntry[]>
   /** Why the editor is pinned to source mode; null when it is not. */
   modeForced: Ref<'large-file' | null>
@@ -124,22 +131,46 @@ export function useMarkdownEditor(
   const vimMode: ShallowRef<VimMode | null> = shallowRef(null)
   /** Torn down and reattached per `create()`/`destroy()`, unlike a CM extension. */
   let stopVimMode: (() => void) | null = null
+  const outlineTracker = new OutlineTracker((entries) => {
+    outline.value = entries
+  })
   const stops: WatchStopHandle[] = []
 
+  /**
+   * Hand `set` the live state, if the editor is still there. A sync watcher on
+   * one of the refs may change or close the view between two of these.
+   */
+  function withState(set: (state: EditorState) => void): void {
+    if (view.value) set(view.value.state)
+  }
+
   const updateListener = EditorView.updateListener.of((update) => {
+    // Read before `doc` is written, since a sync watcher on that may call
+    // `getOutline`, and stored after, so one on `outline` sees the new `doc`.
+    const outlined = view.value !== null && outlineTracker.update(update)
     if (update.docChanged) {
-      const text = update.state.sliceDoc()
+      // The view's own state: a host listener that ran earlier may have
+      // dispatched, and this update is then older than the text on screen.
+      const text = update.view.state.sliceDoc()
       if (text !== opts.doc.value) opts.doc.value = text
-      // TODO: The syntax tree may be only a parsed prefix here, so the outline stays cut short and never
-      // catches up when the parse finishes. Re-extract once the parse completes (`ensureSyntaxTree`).
-      outline.value = extractOutline(update.state)
+    }
+    if (outlined) {
+      withState((state) => {
+        outline.value = outlineTracker.outlineOf(state)
+      })
     }
     if (update.selectionSet || update.docChanged) {
-      cursorLine.value = update.state.doc.lineAt(update.state.selection.main.head).number
-      commandStates.value = commandStatesOf(update.state)
+      withState((state) => {
+        cursorLine.value = state.doc.lineAt(state.selection.main.head).number
+      })
+      withState((state) => {
+        commandStates.value = commandStatesOf(state)
+      })
     }
     // Cheap derived read; also catches reconfigures (e.g. a separator swap).
-    modeForced.value = modeForcedOf(update.state)
+    withState((state) => {
+      modeForced.value = modeForcedOf(state)
+    })
   })
 
   /**
@@ -173,23 +204,36 @@ export function useMarkdownEditor(
         }),
         updateListener,
         anchorsListener((next) => {
-          anchors.value = next
+          // Runs after `updateListener`, whose watchers may have closed the view.
+          if (view.value) anchors.value = next
         }),
       ],
     })
     const created = new EditorView({ state, parent: el })
+    outlineTracker.start(state)
     view.value = created
-    cursorLine.value = state.doc.lineAt(state.selection.main.head).number
-    commands.value = allCommands(state)
-    commandStates.value = commandStatesOf(state)
-    outline.value = extractOutline(state)
-    modeForced.value = modeForcedOf(state)
-    // The listener only fires on updates; seed the initial anchors directly.
-    anchors.value = readAnchors(created)
-    if (opts.options.vim) attachVim(created)
+    // The listener only fires on updates; seed the refs directly.
+    withState((live) => {
+      cursorLine.value = live.doc.lineAt(live.selection.main.head).number
+    })
+    withState((live) => {
+      commands.value = allCommands(live)
+    })
+    withState((live) => {
+      commandStates.value = commandStatesOf(live)
+    })
+    withState((live) => {
+      outline.value = outlineTracker.outlineOf(live)
+    })
+    withState((live) => {
+      modeForced.value = modeForcedOf(live)
+    })
+    if (view.value === created) anchors.value = readAnchors(created)
+    if (opts.options.vim && view.value === created) attachVim(created)
   }
 
   function destroy(): void {
+    outlineTracker.stop()
     view.value?.destroy()
     view.value = null
     commands.value = []
@@ -269,7 +313,7 @@ export function useMarkdownEditor(
   return {
     view,
     focus: () => view.value?.focus(),
-    getOutline: () => (view.value ? extractOutline(view.value.state) : []),
+    getOutline: () => (view.value ? outlineTracker.outlineOf(view.value.state) : []),
     cursorLine,
     commands,
     commandStates,

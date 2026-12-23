@@ -113,18 +113,36 @@ export const toggleHighlight: StateCommand = toggleInlineWrap('Highlight', '==')
 export const toggleInlineCode: StateCommand = toggleInlineWrap('InlineCode', '`')
 
 /**
+ * A function giving the lines each range covers, less those it already gave:
+ * called for every selection range in turn, it gives each line once.
+ */
+export function lineTaker(state: EditorState): (range: SelectionRange) => Line[] {
+  let lastLine = 0
+  return (range) => {
+    const lines = selectedLines(state, range).filter((line) => line.number > lastLine)
+    lastLine = lines.at(-1)?.number ?? lastLine
+    return lines
+  }
+}
+
+/**
  * Run `build` per selection range as one transaction, mapping each range
  * through its own changes. The shared skeleton of every block command; used
  * directly by plugins whose edits aren't strictly per-line (callouts, fences).
+ * `build` gets the lines the range touches, less those an earlier range
+ * touched, and does not run when none is left: two cursors on one line toggle
+ * it once.
  */
 export function changeByRangeCommand(
-  build: (state: EditorState, range: SelectionRange) => ChangeSpec[],
+  build: (state: EditorState, range: SelectionRange, lines: Line[]) => ChangeSpec[],
 ): StateCommand {
   return ({ state, dispatch }) => {
     if (state.readOnly) return false
     let changed = false
+    const takeLines = lineTaker(state)
     const spec = state.changeByRange((range) => {
-      const changes = state.changes(build(state, range))
+      const lines = takeLines(range)
+      const changes = state.changes(lines.length > 0 ? build(state, range, lines) : [])
       if (!changes.empty) changed = true
       return {
         changes,
@@ -149,21 +167,25 @@ export function insertedLength(state: EditorState, text: string): number {
 }
 
 /**
- * Every line a range touches. A non-empty range ending exactly at a line
+ * The end of what a range covers. A non-empty range ending exactly at a line
  * start (triple-click, `selectLine`, Shift+Down) covers none of that line, so
- * it is left out, as CodeMirror's own `selectedLineBlocks` does.
+ * it ends at the line before, as in CodeMirror's own `selectedLineBlocks`.
  */
+export function selectionEnd(state: EditorState, range: SelectionRange): number {
+  return !range.empty && state.doc.lineAt(range.to).from === range.to ? range.to - 1 : range.to
+}
+
+/** Every line a range covers; see {@link selectionEnd}. */
 export function selectedLines(state: EditorState, range: SelectionRange): Line[] {
   const lines: Line[] = []
-  const end = !range.empty && state.doc.lineAt(range.to).from === range.to ? range.to - 1 : range.to
-  const last = state.doc.lineAt(end).number
+  const last = state.doc.lineAt(selectionEnd(state, range)).number
   for (let n = state.doc.lineAt(range.from).number; n <= last; n++) lines.push(state.doc.line(n))
   return lines
 }
 
 /** {@link changeByRangeCommand} specialized to the lines the range touches. */
 function lineCommand(build: (state: EditorState, lines: Line[]) => ChangeSpec[]): StateCommand {
-  return changeByRangeCommand((state, range) => build(state, selectedLines(state, range)))
+  return changeByRangeCommand((state, _range, lines) => build(state, lines))
 }
 
 /** First non-whitespace position of a line — where its block marker, if any, sits. */
@@ -179,8 +201,10 @@ export interface HeadingInfo {
    */
   markFrom: number
   markTo: number
-  /** Marker plus its following space, i.e. everything a clear removes. */
+  /** End of the marker and the whitespace after it: the prefix a clear removes. */
   prefixEnd: number
+  /** ATX only: the closing `#` run, when there is one, with the whitespace before it. */
+  closing?: { from: number; to: number }
   /**
    * Setext only: its `===`/`---` underline line plus the line break before
    * it. Any change to the heading removes it, since it stops being an
@@ -244,8 +268,16 @@ export function headingAt(state: EditorState, lineFrom: number): HeadingInfo | n
       softBreaks,
     }
   }
-  const prefixEnd = state.sliceDoc(mark.to, mark.to + 1) === ' ' ? mark.to + 1 : mark.to
-  return { level, markFrom: mark.from, markTo: mark.to, prefixEnd }
+  let prefixEnd = mark.to
+  while (prefixEnd < line.to && markerSpace(state, prefixEnd)) prefixEnd++
+  const info: HeadingInfo = { level, markFrom: mark.from, markTo: mark.to, prefixEnd }
+  const closingMark = node.getChildren('HeaderMark')[1]
+  if (closingMark) {
+    let from = closingMark.from
+    while (from > prefixEnd && markerSpace(state, from - 1)) from--
+    info.closing = { from, to: closingMark.to }
+  }
+  return info
 }
 
 /**
@@ -269,24 +301,27 @@ function blockInsertPos(state: EditorState, line: Line): number {
   return pos
 }
 
-/** Remove a heading's marks, and a setext heading's underline. */
+/** Remove a heading's marks, its closing `#` run and a setext heading's underline. */
 function clearSpecs(heading: HeadingInfo): ChangeSpec[] {
   const specs: ChangeSpec[] = [{ from: heading.markFrom, to: heading.prefixEnd }]
+  if (heading.closing) specs.push(heading.closing)
   if (heading.underline) specs.push(heading.underline)
   return specs
 }
 
+/** A selected line with its heading, null for a plain line. */
+interface HeadingLine {
+  line: Line
+  heading: HeadingInfo | null
+}
+
 /**
- * Each selected line with its heading (null for a plain line). A heading
- * owning more than one selected line (a setext heading and its underline)
- * comes once, at its first line.
+ * Each selected line with its heading. A heading owning more than one
+ * selected line (a setext heading and its underline) comes once, at its first
+ * line; `seen` holds the ones already given.
  */
-function selectedHeadings(
-  state: EditorState,
-  lines: Line[],
-): { line: Line; heading: HeadingInfo | null }[] {
-  const seen = new Set<number>()
-  const out: { line: Line; heading: HeadingInfo | null }[] = []
+function selectedHeadings(state: EditorState, lines: Line[], seen: Set<number>): HeadingLine[] {
+  const out: HeadingLine[] = []
   for (const line of lines) {
     const heading = headingAt(state, line.from)
     if (heading && seen.has(heading.markFrom)) continue
@@ -296,15 +331,25 @@ function selectedHeadings(
   return out
 }
 
+/** {@link lineCommand} over the selected lines and their headings, each heading once. */
+function headingCommand(
+  build: (state: EditorState, selected: HeadingLine[]) => ChangeSpec[],
+): StateCommand {
+  return (target) => {
+    const seen = new Set<number>()
+    return lineCommand((state, lines) => build(state, selectedHeadings(state, lines, seen)))(target)
+  }
+}
+
 /**
  * Set the selected lines to heading `level`. A line already at that level
  * toggles back to plain text; other heading levels are re-marked in place,
  * a setext heading becoming ATX on one line.
  */
 export function setHeading(level: number): StateCommand {
-  return lineCommand((state, lines) => {
+  return headingCommand((state, selected) => {
     const specs: ChangeSpec[] = []
-    for (const { line, heading } of selectedHeadings(state, lines)) {
+    for (const { line, heading } of selected) {
       if (heading && heading.level === level) {
         specs.push(...clearSpecs(heading))
       } else if (heading?.underline) {
@@ -320,14 +365,10 @@ export function setHeading(level: number): StateCommand {
   })
 }
 
-/** Strip the heading prefix (and a setext underline) from every selected heading line. */
-export const clearHeading: StateCommand = lineCommand((state, lines) => {
-  const specs: ChangeSpec[] = []
-  for (const { heading } of selectedHeadings(state, lines)) {
-    if (heading) specs.push(...clearSpecs(heading))
-  }
-  return specs
-})
+/** Strip the heading marks (and a setext underline) from every selected heading line. */
+export const clearHeading: StateCommand = headingCommand((_state, selected) =>
+  selected.flatMap(({ heading }) => (heading ? clearSpecs(heading) : [])),
+)
 
 interface ListLineInfo {
   kind: 'bullet' | 'ordered' | 'task'
@@ -341,16 +382,27 @@ function markerSpace(state: EditorState, pos: number): boolean {
   return /[ \t]/.test(state.sliceDoc(pos, pos + 1))
 }
 
+/**
+ * Where `line`'s text starts inside its leading quote marks. `inside` is past
+ * the last mark and one space after it, or the line start when there is no
+ * mark; `text` is past all whitespace too.
+ */
+function quotePrefix(state: EditorState, line: Line): { inside: number; text: number } {
+  const tree = syntaxTree(state)
+  let inside = line.from
+  let text = contentStart(line)
+  for (;;) {
+    const node = tree.resolveInner(text, 1)
+    if (node.name !== 'QuoteMark' || node.from !== text) return { inside, text }
+    text = node.to
+    inside = text < line.to && markerSpace(state, text) ? text + 1 : text
+    while (text < line.to && markerSpace(state, text)) text++
+  }
+}
+
 /** First position on `line` past whitespace and any leading quote marks. */
 function afterQuoteMarks(state: EditorState, line: Line): number {
-  const tree = syntaxTree(state)
-  let pos = contentStart(line)
-  for (;;) {
-    const node = tree.resolveInner(pos, 1)
-    if (node.name !== 'QuoteMark' || node.from !== pos) return pos
-    pos = node.to
-    while (pos < line.to && markerSpace(state, pos)) pos++
-  }
+  return quotePrefix(state, line).text
 }
 
 /**
@@ -394,8 +446,9 @@ function listNeutral(state: EditorState, line: Line, info: ListLineInfo | null):
 /**
  * A uniform marker toggle: when every selected line already carries `kind`'s
  * marker the markers come off; otherwise every line gets one (replacing any
- * other list marker in place). Blank and continuation lines are skipped
- * either way, unless they are all the selection holds.
+ * other list marker in place, and inside a line's quote marks). Blank and
+ * continuation lines are skipped either way, unless they are all the
+ * selection holds.
  */
 function toggleListKind(kind: ListLineInfo['kind'], marker: (n: number) => string): StateCommand {
   return lineCommand((state, lines) => {
@@ -414,7 +467,7 @@ function toggleListKind(kind: ListLineInfo['kind'], marker: (n: number) => strin
       } else if (info) {
         specs.push({ from: info.markFrom, to: info.prefixEnd, insert: marker(++n) })
       } else {
-        specs.push({ from: line.from, insert: marker(++n) })
+        specs.push({ from: quotePrefix(state, line).inside, insert: marker(++n) })
       }
     })
     return specs
@@ -539,13 +592,14 @@ function writeDestination(target: string): string {
  * existing text, then to the target; a wikilink whose alias equals its target
  * is written without the pipe. A markdown link's `title` is link-title markup
  * as written (`"t"`, `'t'` or `(t)`), placed after the destination verbatim;
- * wikilinks have no title and ignore it.
+ * wikilinks have no title and ignore it. No-op in a read-only editor.
  */
 export function setLinkAt(
   view: EditorView,
   range: { from: number; to: number },
   spec: { kind: 'wikilink' | 'markdown'; target: string; alias?: string; title?: string },
 ): void {
+  if (view.state.readOnly) return
   const alias = spec.alias ?? (view.state.sliceDoc(range.from, range.to) || spec.target)
   const insert =
     spec.kind === 'wikilink'
@@ -570,10 +624,11 @@ export function setLinkAt(
 /**
  * Replace the Link/Wikilink node enclosing `[from, to)` with its display
  * text (a markdown link's label; a wikilink's alias, else its target).
- * No-op when no link encloses the range.
+ * No-op when no link encloses the range, and in a read-only editor.
  */
 export function removeLinkAt(view: EditorView, range: { from: number; to: number }): void {
   const { state } = view
+  if (state.readOnly) return
   const node = enclosingLink(state, range.from, range.to)
   if (!node) return
   let text: string

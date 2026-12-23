@@ -16,8 +16,11 @@
  *   package-checks unpublished               list the libraries that need `stage` or `first-release`, with the commands
  *   package-checks config <key>              print one setting, with the default filled in
  *
- * Every command runs in the repository root, the working directory, and reads
- * its settings from `package-checks.json` there.
+ * Every command but `layer-smoke` runs in the repository root, the working
+ * directory, and reads its settings from `package-checks.json` there;
+ * `first-release` reads the copy on `origin/main`. `layer-smoke` takes the
+ * layer's folder, the working directory by default. It and `semver` read no
+ * settings.
  */
 
 import { appendFileSync } from 'node:fs'
@@ -59,6 +62,10 @@ const USAGE = `usage: package-checks ts [<package dir> ...]
 /** Runs the command with `argv` (without the program name) and resolves to its exit code. */
 export async function main(argv: string[], root: string = process.cwd()): Promise<number> {
   const [command, ...rest] = argv
+  // These take no options, so a stray one is not read as a folder or a revision.
+  const option = rest.find((a) => a.startsWith('-'))
+  if (option !== undefined && ['ts', 'layer-smoke', 'semver', 'affected'].includes(command!))
+    return usage(`${command} takes no option ${option}`)
   try {
     switch (command) {
       case 'ts':

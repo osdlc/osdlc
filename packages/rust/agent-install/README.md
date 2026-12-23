@@ -47,7 +47,9 @@ do in the TypeScript command, and print the same text and JSON documents.
 Exit codes: `0` installed, `1` the install failed, `2` the command cannot run
 as typed. On a GitHub Actions runner (`GITHUB_PATH` and `GITHUB_OUTPUT` set)
 it adds `~/.local/bin` to `GITHUB_PATH` and writes `cli-path` and `version` to
-`GITHUB_OUTPUT`. Downloads go to `$RUNNER_TEMP/agent-install`. The TypeScript
+`GITHUB_OUTPUT`. Downloads go to `$RUNNER_TEMP/agent-install`; without
+`RUNNER_TEMP`, to a new folder in the system temp folder that only you can open,
+deleted when the install succeeds. The TypeScript
 package's [guide](https://github.com/osdlc/osdlc/blob/main/packages/ts/agent-install/docs/guide/agent-install.md)
 covers a workflow step and moving to a new version; it holds for this command
 too.
@@ -91,7 +93,7 @@ fn main() -> Result<(), agent_install::Error> {
 
 `InstallOptions` takes `harness`, and optionally `version`, `sha256`, `home`
 (default: the user's home), `work_dir` (default: `agent-install` in
-`$RUNNER_TEMP` or the system temp folder), `platform` and `arch` (default:
+`$RUNNER_TEMP`, or a new private folder in the system temp folder), `platform` and `arch` (default:
 this machine's, named as Node names them: `darwin`, `win32`, `x64`, `arm64`).
 `RunOptions` takes a `runner` factory that makes a
 [`command-seam`](../command-seam/) `CommandRunner` for each program, so a test

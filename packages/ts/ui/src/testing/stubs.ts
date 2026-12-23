@@ -1,6 +1,6 @@
 /**
- * Stand-ins for the Nuxt UI primitives the `DsSchema*` components render, for a suite that mounts
- * them in happy-dom. Inside a Nuxt app the real components are auto-imported; here each is a
+ * Stand-ins for the Nuxt and Nuxt UI components the `DsSchema*` components render, for a suite that
+ * mounts them in happy-dom. Inside a Nuxt app the real components are auto-imported; here each is a
  * plain element that keeps the props and events a test drives: a text box takes what is typed and
  * a choice takes what is picked.
  *
@@ -127,5 +127,31 @@ export const FORM_STUBS: Record<string, Component> = {
         disabled: ctx.disabled,
         onClick: () => ctx.$emit('update:modelValue', !ctx.modelValue),
       }),
+  },
+  // A click on the default slot, the trigger, emits `update:open` as the real one does; the `content`
+  // slot is drawn while `open`.
+  UPopover: {
+    props: { open: { type: Boolean, default: false } },
+    emits: ['update:open'],
+    render: (ctx: {
+      open: boolean
+      $slots: { default?: () => unknown; content?: () => unknown }
+      $emit: (event: 'update:open', value: boolean) => void
+    }) =>
+      h('span', [
+        h(
+          'span',
+          { onClick: () => ctx.$emit('update:open', !ctx.open) },
+          ctx.$slots.default?.() as never,
+        ),
+        ctx.open ? h('span', ctx.$slots.content?.() as never) : null,
+      ]),
+  },
+  // Nuxt's own link, auto-registered inside an app. The `href` is what a test reads, so it is a real
+  // `<a>`.
+  NuxtLink: {
+    props: { to: { type: [String, Object], default: '' } },
+    render: (ctx: { to: string | Record<string, unknown>; $slots: { default?: () => unknown } }) =>
+      h('a', { href: typeof ctx.to === 'string' ? ctx.to : '#' }, ctx.$slots.default?.() as never),
   },
 }

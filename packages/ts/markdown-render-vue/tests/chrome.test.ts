@@ -105,7 +105,13 @@ describe('RENDER_CHROME_SELECTOR', () => {
     expect(isChrome(host, '.markdown-table-sort-name')).toBe(true)
   })
 
-  test('covers both fold toggles and not the headings or items they sit beside', async () => {
+  test('covers a callout’s fold toggle and not its title', async () => {
+    const host = await mount({ source: '> [!note]+ Title\n> body\n' })
+    expect(isChrome(host, '.callout-fold-toggle')).toBe(true)
+    expect(need(host, '.callout-title').closest(RENDER_CHROME_SELECTOR)).toBeNull()
+  })
+
+  test('covers the heading and list fold toggles and not the headings or items they sit beside', async () => {
     const host = await mount({
       source: '# One\n\nBody.\n\n- Parent\n  - Child\n',
       foldable: true,

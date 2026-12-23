@@ -46,7 +46,7 @@ export const edges: Edge[] = [
     from: 'pkg:npm/app',
     to: 'pkg:npm/vue',
     rel: 'depends_on',
-    props: { scope: 'dependencies', range: '^3.5.0' },
+    props: { scope: 'prod', range: '^3.5.0' },
     evidence: [],
   },
 ]

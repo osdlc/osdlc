@@ -119,6 +119,29 @@ describe('client-side fan-out', () => {
     expect(read.settled.value).toBe(true)
   })
 
+  test('byScope groups under any id, also one that names an Object.prototype member', async () => {
+    const ids = ['constructor', '__proto__', 'toString']
+    const answers: Record<string, string[]> = Object.create(null)
+    answers['constructor'] = ['c1', 'c2']
+    answers['__proto__'] = ['p1']
+    const scope = ref<ScopeTarget[]>(ids.map((id) => ({ id })))
+    const read = useScopedRead(
+      defineScopedCommand<string, ScopeTarget, MockTransport>({
+        id: 'by-id',
+        read: async ({ item }) => answers[item.id] ?? [],
+      }),
+      scope,
+      { transport: mockTransport({}) },
+    )
+    await settle()
+    expect(Object.entries(read.byScope.value)).toEqual([
+      ['constructor', ['c1', 'c2']],
+      ['__proto__', ['p1']],
+    ])
+    // An item with no rows has no group, whatever its id is.
+    expect(read.byScope.value['toString']).toBeUndefined()
+  })
+
   test('merge order follows the scope, not completion order', async () => {
     // '/a' is slow, '/b' is instant — '/a' must still come first.
     const transport = mockTransport({ '/a': { delayMs: 20, rows: ['a1'] }, '/b': ['b1'] })
@@ -262,6 +285,60 @@ describe('staleness', () => {
 
     expect(aborted[0]).toBe(true)
     expect(aborted[1]).toBe(false)
+  })
+
+  test('with immediate: false, a run that resolves after the scope changed writes nothing', async () => {
+    const transport = mockTransport({ '/slow': { delayMs: 20, rows: ['stale'] } })
+    const scope = ref<ScopeTarget[]>([{ id: '/slow' }])
+    const read = useScopedRead(listIssues, scope, { transport, immediate: false })
+
+    const abandoned = read.refresh()
+    scope.value = [{ id: '/other' }]
+    await nextTick()
+    // Nothing reads the new scope until the next refresh().
+    expect(read.pending.value).toBe(false)
+
+    await abandoned
+    expect(read.rows.value).toEqual([])
+    expect(read.settled.value).toBe(false)
+  })
+
+  test('with immediate: false, refresh() in the tick that changes the scope reads the new one', async () => {
+    const transport = mockTransport({ '/a': ['a1'], '/b': ['b1'] })
+    const scope = ref<ScopeTarget[]>([{ id: '/a' }])
+    const read = useScopedRead(listIssues, scope, { transport, immediate: false })
+    await read.refresh()
+
+    scope.value = [{ id: '/b' }]
+    const reading = read.refresh()
+    await nextTick()
+    // The old scope's run no longer counts, and the new one is still out.
+    expect(read.pending.value || read.settled.value).toBe(true)
+    await reading
+    expect(read.rows.value.map((r) => r.row)).toEqual(['b1'])
+    expect(read.settled.value).toBe(true)
+    expect(transport.recorded.calls).toEqual(['/a', '/b'])
+
+    // An empty scope settles inside refresh(), before the watcher runs.
+    scope.value = []
+    await read.refresh()
+    await nextTick()
+    expect(read.rows.value).toEqual([])
+    expect(read.settled.value).toBe(true)
+  })
+
+  test('with immediate: false, `settled` is false while the first read of a new scope is out', async () => {
+    const transport = mockTransport({ '/a': ['a1'], '/b': { delayMs: 20, rows: ['b1'] } })
+    const scope = ref<ScopeTarget[]>([{ id: '/a' }])
+    const read = useScopedRead(listIssues, scope, { transport, immediate: false })
+    await read.refresh()
+    scope.value = [{ id: '/b' }]
+    const reading = read.refresh()
+    await settle()
+    expect(read.pending.value).toBe(true)
+    expect(read.settled.value).toBe(false)
+    await reading
+    expect(read.settled.value).toBe(true)
   })
 
   test('cancel() abandons the run in flight and leaves the last settled state', async () => {

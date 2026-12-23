@@ -46,12 +46,10 @@ const emit = defineEmits<{ retry: [] }>()
 
 const errorMessage = computed(() => {
   const err = props.error
-  if (err instanceof Error) return err.message
-  if (err && typeof err === 'object' && 'message' in err) {
-    return String((err as { message: unknown }).message)
-  }
-  if (err !== undefined && err !== null) return String(err)
-  return 'Something went wrong.'
+  const said =
+    err && typeof err === 'object' && 'message' in err ? (err as { message: unknown }).message : err
+  const text = said === undefined || said === null ? '' : String(said)
+  return text.trim() ? text : 'Something went wrong.'
 })
 
 // Primary, never danger: a retry repeats the action, it does not destroy anything.

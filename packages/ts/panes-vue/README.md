@@ -139,15 +139,22 @@ label of the collapsed indicator and its expand button. Default `true`.
 
 | mode        | size behaviour (along the axis)                                   |
 | ----------- | ----------------------------------------------------------------- |
-| `fixed`     | always `width` (200px if omitted), along the axis; not resizable  |
+| `fixed`     | always `width` (200px if omitted); not resizable                  |
 | `resizable` | drag-resizable; starts at `width`, floored at `minWidth`          |
 | `flex`      | fills remaining space; `minWidth` enforced                        |
+
+`minWidth` is 120px if omitted. A `resizable` pane without a `width` starts at its `minWidth`, or at
+240px with neither set.
 
 Any pane with `collapsible: true` gets a collapse chevron unless it sets
 `header: false`. Collapsing animates
 the pane's size along the axis on the `--pane-motion-panel` curve while its children stay
 laid out at full width (min-width + clip) and cross-fade — they slide out of
-view rather than reflowing through every intermediate width.
+view rather than reflowing through every intermediate width. A `flex` pane is the
+exception. It has no tracked size, so its children are held at its configured `width`
+instead, never below its `minWidth`. Without a `width` that is `minWidth`, or 240px with
+neither set. Only its minimum size slides: it closes from there, and opens to its full
+size at once.
 
 ### Collapsed indicators
 
@@ -302,13 +309,14 @@ need it.
 ## Testing in your application
 
 `@osdlc/panes-vue/testing/headlessRenderer` mounts a component into a plain-object tree, so a suite can
-mount a `PaneGroup` and assert on emitted events and structure without a DOM:
+mount a `PaneGroup` and assert on emitted events and structure without a DOM. `PaneGroup` measures
+itself with a `ResizeObserver`, so define a stub of that global first, as `examples/` does:
 
 ```ts
 import { mountHeadless, waitFor } from '@osdlc/panes-vue/testing/headlessRenderer'
 ```
 
-Runnable versions of every snippet are in [`examples/`](./examples/); the test suite runs them.
+Runnable examples are in [`examples/`](./examples/); the test suite runs them.
 
 ## Alternatives
 

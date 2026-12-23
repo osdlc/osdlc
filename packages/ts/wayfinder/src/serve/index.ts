@@ -4,14 +4,15 @@
  * It is a server rather than a generated file, because a file goes out of date
  * as soon as a task is added. The page calls the command tree over cli-tool's
  * HTTP adapter (`routes.ts`), so each request reads the repository as it is
- * now, with the same rules as the command line. The catalog the server holds
+ * now, with the same rules as the command line. A tool module is the
+ * exception: Node loads it once per process. The catalog the server holds
  * between those requests is `catalog-share.ts`. The page signs in with a
  * one-shot boot token (`auth.ts`).
  */
 
 import type { App } from '@osdlc/cli-tool/command'
 import { createHttpApi, serveHttp, type HttpServer } from '@osdlc/cli-tool/http'
-import { commandString, spawnRunnerAsync } from '@osdlc/command-seam'
+import { commandString, managedProcessRunner } from '@osdlc/command-seam'
 import { humanAge } from '@osdlc/system-model/duration'
 
 import { APP, BIN } from '../app.ts'
@@ -24,16 +25,16 @@ import { terminalSafe } from '../terminal-text.ts'
 import { WITHHELD, runnerLabel, staleLabel } from '../vocabulary.ts'
 import { createSignIn, type SignIn } from './auth.ts'
 import type { CatalogShare } from './catalog-share.ts'
-import { createRoutes, type RunResolution } from './routes.ts'
+import { createRoutes, type RunResolution, type SeenTask } from './routes.ts'
 import { readTerminalLines, type JobSignals } from './terminal-input.ts'
 
 /** The HTTP status for each `run` error code the page can act on. */
 const RUN_STATUS: Record<string, number> = {
   'task-not-found': 404,
-  'ambiguous-task': 409,
+  // Not 409, here and below: the page reads 409 as another run holding the terminal.
+  'ambiguous-task': 422,
   'not-runnable': 422,
   'bad-arguments': 400,
-  // Not 409: the page reads 409 as another run holding the terminal.
   'task-changed': 412,
   usage: 400,
 }
@@ -124,12 +125,25 @@ export async function startServer(options: ServeOptions): Promise<WebServer> {
     )
   })
 
-  const resolveRun = async (id: string, args: string[]): Promise<RunResolution> => {
+  const resolveRun = async (
+    id: string,
+    args: string[],
+    seen: SeenTask | undefined,
+  ): Promise<RunResolution> => {
     const result = await app.call(
       ['run'],
       // From the saved listing, then its runner probed again, so a task that
-      // changed since the page drew it is refused rather than run.
-      { id, rest: args, dryRun: true, cached: true, check: true },
+      // changed since that listing is refused rather than run. Another `way`
+      // can have saved a newer listing than the page drew, so the task is
+      // also compared with what the page says its row showed.
+      {
+        id,
+        rest: args,
+        dryRun: true,
+        cached: true,
+        check: true,
+        ...(seen !== undefined ? { seen: JSON.stringify(seen) } : {}),
+      },
       context,
       { surface: 'http', globals },
     )
@@ -266,7 +280,7 @@ export function startupSummary(
   return out
 }
 
-/** How long the browser opener may run before it is left to the browser. */
+/** An opener that fails later than this is taken to have opened a browser first. */
 const OPENER_TIMEOUT_MS = 10_000
 
 /** The program that opens a URL in the default browser on `platform`, before the URL. */
@@ -313,6 +327,7 @@ export async function serve(options: ServeOptions): Promise<number | null> {
   options.stdout(startupSummary(address, first, session.root))
   options.stdout(`  live       the page refreshes on focus and every 15s; Refresh re-reads\n`)
   options.stdout(`  stop       Ctrl-C\n`)
+  let stopped = false
   /** Open the current link, or print it when there is no browser to open. */
   const show = (): void => {
     if (options.open === false) {
@@ -324,16 +339,22 @@ export async function serve(options: ServeOptions): Promise<number | null> {
     }
     // Best effort: a headless or remote shell has no browser. Not awaited: a
     // generic xdg-open can wait on the browser it starts, and the server must
-    // answer meanwhile. An opener still running at the deadline is taken to
-    // have opened one.
+    // answer meanwhile. That browser is the person's, so it is never stopped:
+    // it runs in its own process group, which this terminal's Ctrl-C does not
+    // reach, and it outlives the server.
     const url = bootUrl()
     const opener = browserOpener(process.platform)
-    void spawnRunnerAsync(opener.binary, { absolutePathOnly: true })
-      .run([...opener.args, url], { cwd: options.session.root, timeoutMs: OPENER_TIMEOUT_MS })
-      .then((proc) => {
-        if (proc.reason !== 'timeout' && proc.exitCode !== 0) {
-          options.stdout(`  (could not open a browser; visit ${url} within 60 seconds)\n`)
-        }
+    const started = Date.now()
+    void managedProcessRunner(opener.binary, { absolutePathOnly: true })
+      .run([...opener.args, url], {
+        cwd: options.session.root,
+        processGroup: true,
+        unref: true,
+        stdio: 'ignore',
+      })
+      .exited.then((ended) => {
+        if (ended.exitCode === 0 || stopped || Date.now() - started > OPENER_TIMEOUT_MS) return
+        options.stdout(`  (could not open a browser; visit ${url} within 60 seconds)\n`)
       })
   }
   // Enter prints a new link. Read only in the foreground: see terminal-input.ts.
@@ -349,7 +370,10 @@ export async function serve(options: ServeOptions): Promise<number | null> {
         )
       : undefined
   // Stop reading before a task gets the terminal, and when the server stops.
-  void web.stopped.then(() => lines?.stop())
+  void web.stopped.then(() => {
+    stopped = true
+    lines?.stop()
+  })
   if (lines !== undefined && (await lines.ready)) {
     options.stdout(`  new tab    press Enter here for a new sign-in link\n`)
   }

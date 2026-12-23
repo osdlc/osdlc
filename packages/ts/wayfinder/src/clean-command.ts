@@ -9,7 +9,7 @@
  * | `--trust` | the repositories you trusted: consent, asked again |
  * | `--user-config` | your user config: the only store a person wrote, so it needs `--yes` |
  * | `--dev` | `way dev` link state, and the `way dev install` shims on PATH |
- * | `--legacy` | files kept under the tool's name before its first release |
+ * | `--legacy` | files kept under the tool's name before its first release, and where releases before 0.8 kept them on macOS and Windows |
  *
  * `--everything` is every one of them, and needs `--yes`. A store that is only
  * listed when it holds something (shims, old files) is left out of the report
@@ -29,7 +29,8 @@
  * a store cannot make it hold the home or another store unseen; the home check
  * also refuses when the text alone says the store holds the home.
  * A file `WAYFINDER_CONFIG` names is removed only when its `$schema` names
- * wayfinder's config schema, which every file wayfinder writes has.
+ * wayfinder's config schema. A file wayfinder creates has it; one that names
+ * another schema keeps that when wayfinder edits it, and is not removed.
  */
 
 import { lstat, readFile, readdir, rm, rmdir, stat } from 'node:fs/promises'
@@ -52,7 +53,7 @@ import { nodeGuard } from '@osdlc/path-guard/node'
 
 import { APP, BIN, CONFIG_ENV_VAR } from './app.ts'
 import { commandEnv, type CommandEnvOptions } from './config-command.ts'
-import { configLocations } from './config.ts'
+import { configLocations, envIgnoredWarning } from './config.ts'
 import { WAYFINDER_SPEC } from './devlink.ts'
 import { terminalSafe } from './terminal-text.ts'
 import { appDirs, appTieredDirs, pre08Bases } from './xdg.ts'
@@ -137,7 +138,8 @@ async function writtenByWayfinder(path: string): Promise<boolean> {
   const info = await stat(path).catch(() => null)
   if (info === null || !info.isFile() || info.size > MARKER_READ_LIMIT) return false
   try {
-    const value: unknown = JSON.parse(await readFile(path, 'utf8'))
+    // A byte order mark is allowed, as when the file is read as config.
+    const value: unknown = JSON.parse((await readFile(path, 'utf8')).replace(/^\uFEFF/, ''))
     const schema = (value as { $schema?: unknown } | null)?.$schema
     return typeof schema === 'string' && SCHEMA_MARKER.test(schema)
   } catch {
@@ -174,7 +176,7 @@ async function refusal(store: Store, home: string): Promise<string | null> {
   if (store.file) {
     if (!info.isFile() && !info.isSymbolicLink()) return 'it is not a file'
     if (store.envVar !== undefined && !(await writtenByWayfinder(path))) {
-      return `its "$schema" does not name ${APP}'s config schema, so ${APP} did not write it; remove it yourself`
+      return `its "$schema" does not name ${APP}'s config schema, so it may not be ${APP}'s; remove it yourself`
     }
   } else if (!info.isDirectory()) {
     return 'it is not a directory'
@@ -355,7 +357,7 @@ const FLAGS = {
   },
   legacy: {
     kind: 'boolean',
-    help: "remove files kept under the tool's name before its first release",
+    help: "remove files kept under the tool's name before its first release, and where releases before 0.8 kept them on macOS and Windows",
   },
   everything: { kind: 'boolean', help: 'every store above (needs --yes)' },
   yes: { kind: 'boolean', help: 'confirm removing something that cannot be regenerated' },
@@ -397,6 +399,9 @@ export function cleanCommand<G extends FlagSpec = Record<never, never>>(
       const chosen = chosenOf(flags)
       const home = env.home(ctx)
       const stores = storesFor(ctx.env, home, platform)
+      // The report and the removal are about the default file, not the one the variable names.
+      const ignored = envIgnoredWarning(configLocations(home, ctx.env, home))
+      if (ignored !== null && (chosen.size === 0 || chosen.has('config'))) ctx.warn(ignored)
 
       if (chosen.size === 0) {
         const reports: StoreReport[] = []

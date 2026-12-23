@@ -13,9 +13,9 @@
  * The module also bundles into a standalone script that runs under plain node, so it imports
  * nothing Bun-only.
  */
-import { existsSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 import { spawnRunner, type CommandRunner } from '@osdlc/command-seam'
 import {
@@ -77,17 +77,44 @@ export interface Store {
 }
 
 /**
+ * The cache folder of this user, open to nobody else. The temp dir can be shared, so a folder that
+ * another user made or can open is refused.
+ */
+function ownCacheDir(): string {
+  const uid = process.getuid?.()
+  // Absolute, since git may run in another folder than this process.
+  const dir = resolve(tmpdir(), uid === undefined ? 'review-state-git' : `review-state-git-${uid}`)
+  try {
+    mkdirSync(dirname(dir), { recursive: true })
+    mkdirSync(dir, { mode: 0o700 })
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EEXIST')
+      throw new Exit(1, `cannot make the cache folder ${dir}: ${errText(e)}`)
+  }
+  const st = lstatSync(dir)
+  // Windows has no uid, and its temp dir normally belongs to one user.
+  if (!st.isDirectory() || (uid !== undefined && (st.uid !== uid || (st.mode & 0o077) !== 0)))
+    throw new Exit(
+      1,
+      `the cache folder ${dir} is not a private folder of this user; remove it, or set TMPDIR to a folder of your own`,
+    )
+  return dir
+}
+
+/**
  * Where state work runs for `cwd`. Outside a git repository every git call would fail, even with
  * a URL remote, so point git at a cached bare repository under the temp dir instead; it only holds
- * the state refs and objects.
+ * the state refs and objects. Each user has their own, since git runs what a repository's config
+ * says.
  */
 export function openGit(cwd: string, runner: CommandRunner = spawnRunner('git')): GitOptions {
   const probe = new Git(cwd, { runner })
   if (probe.soft.gitDir() !== null) return { cwd, runner }
-  const dir = join(tmpdir(), 'review-state-git')
+  const dir = ownCacheDir()
   if (!existsSync(join(dir, 'HEAD'))) {
     try {
-      probe.rawChecked(['init', '--bare', '--quiet', dir])
+      // Without --shared=umask, a user's core.sharedRepository would open the folder to others.
+      probe.rawChecked(['init', '--bare', '--quiet', '--shared=umask', dir])
     } catch (e) {
       throw new Exit(1, `git init failed: ${errText(e)}`)
     }

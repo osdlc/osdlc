@@ -113,6 +113,19 @@ describe('tauri transport', () => {
     await vi.waitFor(() => expect(f.calls.filter((c) => c.cmd.endsWith('|detach'))).toHaveLength(1))
   })
 
+  it('does not detach or report the close again when a broken stream is detached', async () => {
+    const f = fakeApi()
+    const onClose = vi.fn()
+    const a = await createTauriTransport({ ...f.api, onError() {} }).attach('s1', {
+      onFrame() {},
+      onClose,
+    })
+    f.channel().onmessage(buffer(Uint8Array.of(0xff)))
+    await a.detach()
+    expect(f.calls.filter((c) => c.cmd.endsWith('|detach'))).toHaveLength(1)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   it('detaches without rejecting when the host has already forgotten the session', async () => {
     const f = fakeApi()
     const invoke = f.api.invoke

@@ -29,6 +29,12 @@ const props = withDefaults(
      * `alpha one` because a properties panel round-tripped it.
      */
     normalize?: 'lowercase' | 'none'
+    /** Accessible name of the text field. Without it the placeholder names it. */
+    label?: string
+    /** The id of what describes the field, such as an error under it. */
+    describedby?: string
+    /** The tags do not save as they are: sets `aria-invalid` on the field. */
+    invalid?: boolean
   }>(),
   {
     suggestions: () => [],
@@ -36,6 +42,9 @@ const props = withDefaults(
     maxTagLength: 30,
     disabled: false,
     normalize: 'lowercase',
+    label: undefined,
+    describedby: undefined,
+    invalid: false,
   },
 )
 
@@ -44,6 +53,16 @@ const emit = defineEmits<{ 'update:modelValue': [value: string[]] }>()
 const inputText = ref('')
 const showSuggestions = ref(false)
 const inputEl = ref<HTMLInputElement | null>(null)
+
+/** Each tag with a key of its own: the tag, and which of its duplicates it is. */
+const pills = computed(() => {
+  const seen = new Map<string, number>()
+  return props.modelValue.map((tag) => {
+    const nth = seen.get(tag) ?? 0
+    seen.set(tag, nth + 1)
+    return { tag, key: `${nth}:${tag}` }
+  })
+})
 
 const filteredSuggestions = computed(() => {
   const query = inputText.value.toLowerCase().trim()
@@ -63,7 +82,9 @@ function addTag(raw: string) {
     0,
     props.maxTagLength,
   )
-  if (!tag || props.modelValue.includes(tag)) return
+  // The model may hold a tag the caller wrote in another case.
+  const same = (t: string) => (props.normalize === 'none' ? t : t.toLowerCase()) === tag
+  if (!tag || props.modelValue.some(same)) return
   emit('update:modelValue', [...props.modelValue, tag])
   inputText.value = ''
   showSuggestions.value = false
@@ -113,8 +134,8 @@ function onBlur() {
       :aria-disabled="disabled ? 'true' : undefined"
     >
       <span
-        v-for="(tag, index) in modelValue"
-        :key="tag"
+        v-for="({ tag, key }, index) in pills"
+        :key="key"
         class="inline-flex items-center gap-1 rounded-full bg-(--ds-accent)/15 px-2.5 py-0.5 text-xs font-medium text-(--ds-accent-text)"
       >
         {{ tag }}
@@ -137,6 +158,9 @@ function onBlur() {
         class="min-w-[80px] flex-1 border-0 bg-transparent p-0 text-sm text-(--ds-text-primary) outline-none placeholder:text-(--ds-text-muted)"
         :class="focusRing"
         :placeholder="placeholder"
+        :aria-label="label"
+        :aria-describedby="describedby"
+        :aria-invalid="invalid ? 'true' : undefined"
         :maxlength="maxTagLength"
         :disabled="disabled"
         @keydown="onKeydown"
