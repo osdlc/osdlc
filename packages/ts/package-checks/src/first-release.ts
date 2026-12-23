@@ -6,12 +6,13 @@
  *   package-checks first-release [--dry-run] [--yes] [--workflow <file>] [--environment <name>] <crate> ...
  *
  * It releases `main` as it is on `origin`, from a temporary worktree, so it
- * neither reads nor changes the checkout it runs in. For each crate it:
+ * neither reads nor changes the checkout it runs in. It refuses a crate whose
+ * `publish` list names only other registries. For each crate it:
  *
  * 1. removes `publish = false` from the crate's Cargo.toml, in the worktree
  *    only, and checks the crate's shape as a published crate;
- * 2. publishes every named crate with one `cargo publish`, which orders them
- *    by dependency, and waits when crates.io takes no more new crates;
+ * 2. publishes every named crate to crates.io with one `cargo publish`, which
+ *    orders them by dependency, and waits when crates.io takes no more new crates;
  * 3. adds the GitHub Actions trusted publisher through the crates.io API;
  * 4. creates the tag `<crate>/v<version>` and its GitHub release with `gh`.
  *

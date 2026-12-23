@@ -106,7 +106,7 @@ package-checks first-release --dry-run new-crate
   worktree, so the checkout is not read or changed. It refuses a crate whose
   `publish` list names only other registries. It drops `publish = false`
   there, checks each crate's shape, asks, and runs one `cargo publish` for all
-  of them. Then it adds each crate's trusted publisher (`--workflow`, default
+  of them, always to crates.io. Then it adds each crate's trusted publisher (`--workflow`, default
   `release-plz.yml`; `--environment`, default `crates-io`) and creates the tag
   and GitHub release `<crate>/v<version>` with the CHANGELOG section as its
   notes. A step already done is skipped. crates.io takes five new crates at
