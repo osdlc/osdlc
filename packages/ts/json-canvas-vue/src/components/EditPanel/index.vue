@@ -124,6 +124,7 @@ import {
   type PresetColor,
 } from '@osdlc/json-canvas-core'
 import { computed, type PropType, ref, watch } from 'vue'
+import { toLongHex } from '../../hex.ts'
 
 const props = defineProps({
   selectedNodes: {
@@ -228,8 +229,8 @@ const currentHexColor = computed(() => {
   if (color in Colors) {
     return Colors[color as PresetColor]
   }
-  // Otherwise it's already hex
-  return color
+  // Otherwise it's already hex. The colour field takes only #RRGGBB.
+  return toLongHex(color)
 })
 
 // Panel position - appears above or near selection
@@ -362,7 +363,8 @@ function setCustomColor(e: Event) {
 
 function setBackgroundImage() {
   const group = soleGroup(props.selectedNodes)
-  if (group) {
+  // An empty field stands for an empty value as well as for none.
+  if (group && backgroundUrl.value !== (group.background ?? '')) {
     emit('update:node', withOptional(group, 'background', backgroundUrl.value || undefined))
   }
 }
@@ -394,7 +396,7 @@ function toggleToArrow() {
 }
 
 function setEdgeLabel() {
-  if (props.selectedEdge) {
+  if (props.selectedEdge && edgeLabel.value !== (props.selectedEdge.label ?? '')) {
     emit('update:edge', withOptional(props.selectedEdge, 'label', edgeLabel.value || undefined))
   }
 }

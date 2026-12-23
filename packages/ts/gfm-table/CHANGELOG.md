@@ -1,5 +1,15 @@
 # @osdlc/gfm-table
 
+## [Unreleased]
+
+## [0.5.2] - 2026-12-23
+
+### Fixed
+
+- 8f8a127: `padRowSplice` returns `null` for a line with no pipe and no cell, such as an empty line. It threw a `TypeError`.
+
+  Fixed: `rectangular` no longer overflows the stack on very large grids, from about 100,000 rows.
+
 ## 0.5.1
 
 ### Patch Changes

@@ -3,13 +3,12 @@
  *
  * The reading and parsing of `Cargo.toml`/`package.json` happens once, in
  * `detect`. This file turns the profile's
- * packages into this package's `ManifestInfo` shape, which the Rust-parity
- * fixture suite (`tests/manifest-graph.test.ts`) holds to
- * byte-for-byte agreement with the Rust peer's output on those fixtures only.
+ * packages into this package's `ManifestInfo` shape. The Rust peer
+ * (the `system-model` crate's `walk.rs`) must read a manifest the same way:
+ * `tests/manifest-graph.test.ts` and the crate's `tests/mini_repo.rs`
+ * assert the same facts on one shared tree, and `tests/manifest-parity.test.ts`
+ * repeats the cases of the crate's `tests/scratch_trees.rs`.
  */
-// TODO: this walker lacks fixes the Rust peer will have. They disagree on target-table deps, GitHub
-// shorthand, npm aliases, `publish = []`, workspace renames and empty names, and no parity test
-// covers them. Port the fixes and add fixtures for each case.
 
 import { basename, join } from 'node:path'
 import { builtins } from './builtins.ts'
@@ -119,8 +118,6 @@ function emptyManifest(
   }
 }
 
-// TODO: a non-string package.json specifier shows as '[object Object]', because
-// parsePackageJson in src/plugins/node/package-json.ts calls String(spec).
 /** `DepFact[]` is field-for-field `DepDecl[]` (see `DepFact`'s own doc) — no mapping needed. */
 function asDeps(deps: DepFact[] | undefined): DepDecl[] {
   return deps ?? []

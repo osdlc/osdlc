@@ -1,5 +1,35 @@
 # @osdlc/repo-cleaner
 
+## [Unreleased]
+
+## [0.31.0] - 2026-12-23
+
+### Changed
+
+- ea45f21: A clean worktree with a detached HEAD on the default branch, or on a branch of a fetched remote, is now `delete` once its HEAD has not moved for 7 days ("clean; detached at a commit on origin/main, and HEAD has not moved for 12 days"), not `review`. A younger one stays `review`, since `git worktree add ../x origin/main` makes one for work about to start; a detached one whose commits landed by a patch match, or all match by subject, now waits the 7 days too. `evidence.headMovedAt` gives the later of the newest time in its HEAD reflog and the time its `HEAD` file was written, and a note on the `delete` row names the ignored files that go with it. One whose HEAD no ref holds stays `review` with `abandon-unmerged`.
+
+  A worktree with a rebase, `git am`, bisect, merge, cherry-pick or revert in progress is no longer `delete`, on a branch or detached: it is `review` with `abandon-unmerged`, and `evidence.operations` names the operation. So is a detached worktree whose HEAD reflog alone holds commits (`evidence.reflogOnlyCommits`). Both hold for a worktree whose directory is gone too. A local branch that an unfinished rebase or bisect will come back to is `keep`; it could be `delete`, since git lists it as checked out nowhere.
+
+  A row planned as `review` no longer runs without a pick when it has become `delete` by the time the plan runs. A remove stops when a git operation was begun in the worktree since it was judged, or its detached HEAD moved; `RemovalReason` has the new codes `operation-in-progress` and `head-moved`, and workstation-cleaner explains both.
+- a4188fc: A local branch or worktree finds its pull request by its own name, then by its upstream's name (`origin/feature/x` → `feature/x`, also when the remote branch is gone, and not when it is a default branch, which is where the branch was started), then by its tip commit (`gh api repos/<owner>/<name>/commits/<sha>/pulls`, or GitLab's `projects/<path>/repository/commits/<sha>/merge_requests`). `evidence.pr.foundBy` says which (`name`, `upstream`, `commit`), and a row found by upstream or commit has a note saying so, which names the head branch of a PR found by commit. Fork PRs are never used, and a fork's PRs to its parent are not found by commit. The commit lookup is made only for a row that would otherwise be `review`, `delete` only on a subject match, or kept only for an open PR of its upstream whose head is not the tip, and that a PR could settle (not a worktree with uncommitted files or submodule work, nor one whose HEAD is on the default branch already), for at most 50 commits per repository. The first commit lookup that fails, such as on a rate limit, stops the rest for that repository. A row left out by the cap or a failure says so, and the repository has a note with the reason and the count. Of several PRs that hold a commit, one merged at the tip into the branch the row is judged against comes first, then an open one whose head is the tip, then one whose head is the branch's name or its upstream's, then the most live. `PrProvider` has an optional `prsForCommit`, and `PrFoundBy` is exported.
+- 3e8c804: A sweep with remote rows asks the signed-in provider for each remote's current name (`gh api repos/<owner>/<name>`, once per distinct name), so a checkout whose remote still uses a renamed repository's old name is listed as a duplicate of one that uses the new name. This is the call the PR listing already makes, so `--all` adds none; a remote whose PRs are not listed, such as the default remote under `--remote=<name>`, costs one more. `DuplicateCheckout` gains `renamedFrom`, and `RemoteInfo` gains the optional `address` and `canonical`. Checkouts are matched by host, port and whole path, ignoring case only on GitHub and GitLab hosts; before, two GitLab-style groups or two ports could be taken for one repository. An answer from another host counts only for an SSH alias that `ssh -G` maps to it (`Runners.ssh` replaces the `ssh` that is run).
+
+  A repository's remote branches are now judged once per sweep, in the first of its checkouts by path and the first of its remotes there; the others note where they were judged, so the totals and `clean --all` count each remote branch once. The first checkout decides even when it knows less than a later one (a single-branch clone, a stale default branch, another `user.email` with `--mine`). With `--offline` each checkout still judges its own tracking refs. With `--provider none`, checkouts are matched by the remote URL.
+
+  `clean` no longer removes a worktree whose work only a remote branch holds when the same run deletes that branch through another checkout or another remote of the same repository, unless `abandon-unmerged` is allowed. Plans gain an optional `canonical` per repository for this; older plans still load, and match remotes by URL. An SSH and an HTTP(S) remote with the same path on two hosts count as one repository here, unless either host is a public forge, since a self-hosted server can have a name for each.
+
+  An open PR from a fork that moved to another owner is found in its parent.
+- 2bd058a: Recognise rebased work whose patches changed, by commit subject. When no patch check passes, a local branch or a worktree is `delete` with `abandon-unmerged` if every commit has a commit with the same subject, author and author date on the default branch and every change the branch makes is there too: each line it adds or removes, each mode it sets, and the same symlink, submodule commit or binary file. The commits it matched must have made those line changes themselves. A partial match, or a full match whose changes are not all found there, stays `review` with a note. The result is in `evidence.subjectsLanded`; a remote branch records only the counts, and its verdict does not change. Merge commits and generic subjects (`wip`, `fixup!`, `squash!`, `Merge …`, fewer than three words) never match.
+- Updated dependencies:
+  - @osdlc/cli-tool@0.26.1
+  - @osdlc/command-seam@0.16.1
+  - @osdlc/file-lock@0.5.1
+  - @osdlc/path-guard@0.3.2
+  - @osdlc/process-table@0.1.1
+  - @osdlc/typed-gh@0.22.1
+  - @osdlc/typed-git@0.25.1
+  - @osdlc/ux@0.1.2
+
 ## 0.30.0
 
 ### Minor Changes

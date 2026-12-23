@@ -10,6 +10,10 @@
  * leaves the branch for a person to look at.
  */
 
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { failureOf } from '@osdlc/cli-tool'
 import { shellJoin } from '@osdlc/command-seam'
 import { forceWithLeaseArg, type Git } from '@osdlc/typed-git'
 
@@ -27,6 +31,7 @@ import {
   type Landing,
 } from './landing.ts'
 import {
+  fullRefOf,
   landedFor,
   refOf,
   makeRow,
@@ -59,11 +64,12 @@ import type { ProviderStatus } from './providers/types.ts'
 import { errorText, plural } from './util.ts'
 
 /**
- * Five fields in one pass, so a repository costs one `for-each-ref`. The full
- * sha, so it compares with a PR's `headRefOid`.
+ * Six fields in one pass, so a repository costs one `for-each-ref`. The full
+ * sha, so it compares with a PR's `headRefOid`. Not `refname:short`: that is
+ * `heads/x` for a branch `x` when a tag has the same name.
  */
 const LOCAL_FORMAT =
-  '%(refname:short)%09%(upstream:short)%09%(upstream:track)%09%(committerdate:iso8601-strict)%09%(objectname)'
+  '%(refname:lstrip=2)%09%(upstream:short)%09%(upstream:track)%09%(committerdate:iso8601-strict)%09%(objectname)%09%(symref)'
 
 /**
  * True when `pr` was merged in the repository rows of `remote` (local rows,
@@ -223,6 +229,36 @@ export function remoteDeleteCommand(remote: string, name: string, sha: string): 
 
 // ── local branches ─────────────────────────────────────────────────────────
 
+/**
+ * When branch `name` was last made or moved: the newest time in its own
+ * reflog, or null when it has none. Read from the file, since typed-git's
+ * `reflog` gives no times. A repository with reftable refs has no such file, so
+ * there git is asked, at one call a branch. A line that cannot be read is passed
+ * over. A time after `now`, or a reflog that is there and cannot be read, counts
+ * as now, so neither makes a branch look older than it may be.
+ */
+function lastUsedOf(at: Git, commonDir: string | null, name: string, now: number): string | null {
+  if (commonDir === null) return null
+  let log: string
+  // `<old> <new> <name> <<email>> <seconds> <zone>\t<message>`
+  let entry = /^[^\t\n]*> ([0-9]+) [+-][0-9]{4}(?:\t|$)/gm
+  if (existsSync(join(commonDir, 'reftable'))) {
+    const read = at.raw(['log', '-g', '--date=unix', '--format=%gd', `refs/heads/${name}`, '--'])
+    if (read.exitCode !== 0) return new Date(now).toISOString()
+    log = read.stdout
+    entry = /@\{([0-9]+)\}$/gm
+  } else {
+    try {
+      log = readFileSync(join(commonDir, 'logs', 'refs', 'heads', name), 'utf-8')
+    } catch (err) {
+      return (err as NodeJS.ErrnoException).code === 'ENOENT' ? null : new Date(now).toISOString()
+    }
+  }
+  const times = [...log.matchAll(entry)].map((m) => Math.min(Number(m[1]) * 1000, now))
+  if (times.length === 0) return null
+  return new Date(times.reduce((a, b) => Math.max(a, b))).toISOString()
+}
+
 export function gatherLocalBranches(
   repo: RepoInfo,
   prs: PrFinder,
@@ -231,14 +267,23 @@ export function gatherLocalBranches(
   only?: string,
   tick?: (done: number, total: number) => void,
 ): BranchRow[] {
+  const commonDir = git.at(repo.root).soft.gitCommonDir()
+  const now = Date.now()
   const rows = git.at(repo.root).forEachRef('refs/heads/', { format: LOCAL_FORMAT })
   const busy = branchesBusy(git, repo.root)
+  const aliases = aliasReasons(
+    rows.map((line) => {
+      const parts = line.split('\t')
+      return { name: parts[0]!, symref: parts[5] ?? '' }
+    }),
+  )
   const items: BranchRow[] = []
   for (const [i, line] of rows.entries()) {
     tick?.(i, rows.length)
     const parts = line.split('\t')
-    if (parts.length !== 5) continue
+    if (parts.length !== 6) continue
     const [name, upstream, track, lastCommit, sha] = parts as [
+      string,
       string,
       string,
       string,
@@ -252,11 +297,13 @@ export function gatherLocalBranches(
         upstream,
         track,
         lastCommit,
+        lastUsed: lastUsedOf(git.at(repo.root), commonDir, name, now),
         sha,
         repo,
         prs,
         worktreeBranches,
         busy,
+        aliased: aliases.get(name) ?? null,
         git,
       }),
     )
@@ -264,16 +311,37 @@ export function gatherLocalBranches(
   return items
 }
 
+/**
+ * Why each branch that is a symbolic ref, or that one points to, is kept: git
+ * deletes the target of a symbolic branch, not the alias, and a deleted target
+ * leaves the alias broken. A symbolic ref's `symref` is the ref it ends at.
+ */
+function aliasReasons(
+  refs: ReadonlyArray<{ name: string; symref: string }>,
+): ReadonlyMap<string, string> {
+  const out = new Map<string, string>()
+  for (const { name, symref } of refs) {
+    if (symref !== '') out.set(symref.replace(/^refs\/heads\//, ''), `${name} is an alias of it`)
+  }
+  for (const { name, symref } of refs) {
+    if (symref !== '') out.set(name, `an alias of ${symref}`)
+  }
+  return out
+}
+
 function classifyLocalBranch(opts: {
   name: string
   upstream: string
   track: string
   lastCommit: string
+  lastUsed: string | null
   sha: string
   repo: RepoInfo
   prs: PrFinder
   worktreeBranches: ReadonlySet<string>
   busy: ReadonlyMap<string, string>
+  /** Why it is kept, from {@link aliasReasons}; null for an ordinary branch. */
+  aliased: string | null
   git: Git
 }): BranchRow {
   const { name, upstream, track, lastCommit, sha, repo, prs, worktreeBranches, busy, git } = opts
@@ -285,6 +353,7 @@ function classifyLocalBranch(opts: {
     upstream: upstream || null,
     track: track || null,
     lastCommit,
+    ...(opts.lastUsed === null ? {} : { lastUsed: opts.lastUsed }),
     sha,
   }
   const row = (r: RowFields<BranchRow>): BranchRow =>
@@ -298,9 +367,11 @@ function classifyLocalBranch(opts: {
   const pinned = (why: string): BranchRow => row({ verdict: 'keep', action: null, why })
 
   if (name === repo.mainBranch) return pinned('default branch')
+  if (opts.aliased !== null) return pinned(opts.aliased)
   const against = landedFor(repo)
   const compareRef = refOf(against)
-  const onto = { root: repo.root, ref: compareRef }
+  const landedRef = fullRefOf(against)
+  const onto = { root: repo.root, ref: landedRef }
   const held =
     name === repo.currentBranch
       ? 'current HEAD'
@@ -318,7 +389,7 @@ function classifyLocalBranch(opts: {
     evidence.landedAgainst = compareRef
     evidence.merged = mergedFact({
       landed: recorded.landed,
-      ancestor: git.at(repo.root).soft.isAncestor(sha, compareRef),
+      ancestor: git.at(repo.root).soft.isAncestor(sha, landedRef),
       patchLanded: false,
     })
     return pinned(held)
@@ -327,7 +398,7 @@ function classifyLocalBranch(opts: {
   // Work merged only into an unpushed local default has not landed. A missing
   // remote-tracking ref exits 128: ancestry unknown (null).
   evidence.landedAgainst = compareRef
-  const ancestry = git.at(repo.root).try.isAncestor(name, compareRef)
+  const ancestry = git.at(repo.root).try.isAncestor(sha, landedRef)
   const ancestor = ancestry.ok ? ancestry.value : null
   evidence.ancestorOfRemoteMain = ancestor
   const isAncestor = ancestor === true
@@ -360,7 +431,7 @@ function classifyLocalBranch(opts: {
   if (!landed && !isAncestor) {
     // Against the ref the row is judged against, not a local default branch
     // that may be stale or absent. Null ancestry: `compareRef` is missing.
-    let count = ancestor === null ? null : uniqueCommitsAgainst(git, repo.root, compareRef, sha)
+    let count = ancestor === null ? null : uniqueCommitsAgainst(git, repo.root, landedRef, sha)
     // Without it, the local default branch still says roughly how much work
     // a delete drops. The full ref, so nothing else of that name stands in.
     if (count === null && against.remote !== null) {
@@ -468,22 +539,24 @@ export function gatherRemoteBranches(
   const remote = remoteInfo.name
   const { only, tick } = opts
   let tips: Array<{ name: string; sha: string }> | null = null
+  let aliases: ReadonlyMap<string, string> = new Map()
   let note: string | null = null
   if (opts.live) {
-    const pattern = only === undefined ? undefined : `refs/heads/${only}`
-    const listed = git
-      .at(repo.root)
-      .try.lsRemote(remote, pattern, { heads: true, timeoutMs: opts.timeoutMs })
-    if (listed.ok) {
-      tips = listed.value.flatMap(({ sha, ref }) =>
-        ref.startsWith('refs/heads/') ? [{ name: ref.slice('refs/heads/'.length), sha }] : [],
-      )
-    } else if (opts.strict === true) {
-      throw new Error(
-        `\`git ls-remote ${remote}\` failed (${errorText(listed.error)}); clean deletes on a remote only after asking it, so nothing was run`,
-      )
-    } else {
-      note = `\`git ls-remote ${remote}\` failed (${errorText(listed.error)}); remote branches are read from the remote-tracking refs on disk.`
+    // Every branch, also for `only`: an alias of it is a branch of another name.
+    try {
+      const heads = remoteHeads(git.at(repo.root), remote, opts.timeoutMs)
+      tips = heads.map(({ name, sha }) => ({ name, sha }))
+      aliases = aliasReasons(heads)
+    } catch (err) {
+      const failure = failureOf(err)
+      if (failure === null) throw err
+      const failed = `\`git ls-remote ${remote}\` failed (${errorText(failure)})`
+      if (opts.strict === true) {
+        throw new Error(
+          `${failed}; clean deletes on a remote only after asking it, so nothing was run`,
+        )
+      }
+      note = `${failed}; remote branches are read from the remote-tracking refs on disk.`
     }
   }
   if (tips === null) {
@@ -512,6 +585,7 @@ export function gatherRemoteBranches(
       remote: remoteInfo,
       prs,
       localBranchNames,
+      aliased: aliases.get(name) ?? null,
       git,
     })
     if (note !== null) {
@@ -523,6 +597,38 @@ export function gatherRemoteBranches(
     items.push(row)
   }
   return { rows: items, note }
+}
+
+/**
+ * `remote`'s branches, asked of the remote. A server that tells which of them
+ * are symbolic says so on a line before the branch's own:
+ * `ref: refs/heads/main<TAB>refs/heads/master`.
+ *
+ * @throws git's classified failure when the remote cannot be listed.
+ */
+function remoteHeads(
+  git: Git,
+  remote: string,
+  timeoutMs: number | undefined,
+): Array<{ name: string; sha: string; symref: string }> {
+  const { stdout } = git.rawChecked(['ls-remote', '--symref', '--heads', '--', remote], {
+    timeoutMs,
+  })
+  const symrefs = new Map<string, string>()
+  const out: Array<{ name: string; sha: string; symref: string }> = []
+  for (const line of stdout.split('\n')) {
+    const [value = '', ref = ''] = line.split('\t')
+    if (!ref.startsWith('refs/heads/')) continue
+    if (value.startsWith('ref: ')) symrefs.set(ref, value.slice('ref: '.length))
+    else {
+      out.push({
+        name: ref.slice('refs/heads/'.length),
+        sha: value,
+        symref: symrefs.get(ref) ?? '',
+      })
+    }
+  }
+  return out
 }
 
 /**
@@ -557,6 +663,8 @@ function classifyRemoteBranch(opts: {
   remote: RemoteInfo
   prs: Map<string, PRInfo>
   localBranchNames: ReadonlySet<string>
+  /** Why it is kept, from {@link aliasReasons}; null for an ordinary branch. */
+  aliased: string | null
   git: Git
 }): RemoteRow {
   const { name: branch, sha, repo, prs, localBranchNames, git } = opts
@@ -574,14 +682,16 @@ function classifyRemoteBranch(opts: {
   if (branch === opts.remote.defaultBranch) {
     return row({ verdict: 'keep', action: null, why: 'default branch' })
   }
+  if (opts.aliased !== null) return row({ verdict: 'keep', action: null, why: opts.aliased })
 
   const against = landedFor(repo, opts.remote)
   const remoteMain = refOf(against)
+  const landedRef = fullRefOf(against)
   evidence.landedAgainst = remoteMain
   // `soft`: `sha` may come from `ls-remote`, so the clone may never have
   // fetched it, and `remoteMain` may not exist either. Both exit 128; this row
   // renders "cannot tell" as false.
-  const isAncestor = git.at(repo.root).soft.isAncestor(sha, remoteMain)
+  const isAncestor = git.at(repo.root).soft.isAncestor(sha, landedRef)
   evidence.ancestorOfRemoteMain = isAncestor
 
   const pr = prs.get(branch)
@@ -598,7 +708,7 @@ function classifyRemoteBranch(opts: {
   const patch: Landing | null =
     landed || isAncestor
       ? null
-      : judgeLanding({ root: repo.root, ref: remoteMain }, sha, pr, gap, git, {
+      : judgeLanding({ root: repo.root, ref: landedRef }, sha, pr, gap, git, {
           subjectContent: false,
         })
   if (patch !== null) recordLanding(evidence, patch)
@@ -607,7 +717,7 @@ function classifyRemoteBranch(opts: {
   evidence.merged = mergedFact({ landed, ancestor: isAncestor, patchLanded })
   if (!landed && !isAncestor) {
     // Unknown (null) when the clone lacks `sha` or `remoteMain`, as above.
-    evidence.uniqueCommits = uniqueCommitsAgainst(git, repo.root, remoteMain, sha)
+    evidence.uniqueCommits = uniqueCommitsAgainst(git, repo.root, landedRef, sha)
   }
   const status = opts.remote.provider
   // `--provider none` is a choice that this remote has no forge; anything else

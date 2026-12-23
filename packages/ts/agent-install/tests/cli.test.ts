@@ -137,4 +137,15 @@ describe('agent-install', () => {
     expect(out.stdout).toBe('')
     expect(out.stderr).toContain('could not resolve host')
   })
+
+  test.runIf(posix)("a folder that cannot be made exits 1 with code 'error'", async () => {
+    writeFileSync(join(dir, 'home'), 'a file where the home folder should be')
+    const { ctx, out, calls } = context()
+    expect(await main(['codex', '--json'], ctx, '0.1.0')).toBe(1)
+    const doc = JSON.parse(out.stdout)
+    expect(doc).toMatchObject({ kind: 'error', code: 'error', exit: 1 })
+    expect(doc.message).toContain('ENOTDIR')
+    expect(doc).not.toHaveProperty('hint')
+    expect(calls).toEqual([])
+  })
 })

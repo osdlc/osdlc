@@ -11,14 +11,15 @@ Every error the library throws is a `RefLeaseError`. Branch on the class, or on 
 |---|---|---|---|
 | `cas-failed` | `CasFailed` | Another writer changed the lease after you read it (or, for a create, it already existed). | Yes, after reading the lease again. |
 | `ref-not-found` | `RefNotFound` | There is no lease at that ref. | No. Create it if you meant to. |
-| `git-failed` | `GitFailed` | git failed for another reason: the authority is unreachable, a hook declined the push, the URL is wrong, you lack permission. `stderr` has git's message. | No, until the cause is fixed. |
+| `git-failed` | `GitFailed` | git failed for another reason: the authority is unreachable, a hook declined the push, the URL is wrong, you lack permission, or a local object cannot be read. `stderr` has git's message. | No, until the cause is fixed. |
 | `payload-unreadable` | `PayloadUnreadable` | The lease commit has no payload file, or it is not JSON. | No. Something wrote that ref without this library. |
 | `namespace-conflict` | `NamespaceConflict` | A literal ref sits at the namespace path. | No. Delete that ref. |
 | `other` | `RefLeaseError` | Your own code's lease error, if you extend the base class. | Your call. |
 
 A `decode` function's own error is passed through unchanged. A `TypeError` means the call was wrong
 before git ran: a payload JSON cannot hold (`undefined`, a function, a `Map`, a value that contains
-itself), a ref outside your own namespace (under `refs/heads`, say), or an abbreviated sha.
+itself), a ref outside your own namespace (under `refs/heads`, say) or with a character no ref name
+may hold (such as `*`), or an abbreviated sha.
 
 ## Handling them
 
@@ -37,7 +38,7 @@ function explain(e: unknown): { message: string; retry: boolean } {
     case 'git-failed':
       return { message: `git failed: ${(e as GitFailed).stderr}`, retry: false }
     case 'payload-unreadable':
-      return { message: `the lease commit is damaged: ${e.message}`, retry: false }
+      return { message: `the lease holds no readable payload: ${e.message}`, retry: false }
     case 'namespace-conflict':
       return { message: e.message, retry: false }
     default:
@@ -64,7 +65,8 @@ Pushes and fetches run git in the C locale, so this works whatever language the 
 
 ## Each call is one attempt
 
-The library never retries a write for you. Whether to retry depends on what you read next: a
+The five operations never retry a write for you; only the helpers `claim` and `updateWithRetry` do,
+a bounded number of times. Whether to retry depends on what you read next: a
 heartbeat should give up at once, a claim may try again, an update re-applies its change. See
 [Update with retry](./recipes.md#update-with-retry).
 

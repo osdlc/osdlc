@@ -20,7 +20,7 @@ import {
   type ProviderChoice,
   type ProviderName,
 } from './providers/index.ts'
-import { repositoryAddress } from './repository.ts'
+import { readableUrl, repositoryAddress } from './repository.ts'
 import type { RemoteInfo, RepoInfo } from './types.ts'
 
 /**
@@ -100,7 +100,7 @@ export function discoverRepo(
   let mainBranch = remote === null ? null : remoteHead(at, remote)
   if (mainBranch === null) {
     for (const candidate of ['main', 'master']) {
-      if (at.resolveRef(candidate) !== null) {
+      if (at.resolveRef(`refs/heads/${candidate}`) !== null) {
         mainBranch = candidate
         break
       }
@@ -186,7 +186,7 @@ export function discoverRepo(
     slug,
     mainBranch,
     remote,
-    currentBranch: at.headRef() ?? '',
+    currentBranch: at.currentBranch() ?? 'HEAD',
     provider,
     ...(passedOver === null ? {} : { notAsked: { tool: passedOver, host: host! } }),
     fetchedRemotes: [],
@@ -404,7 +404,7 @@ function remoteDefaults(at: Git, remotes: readonly string[]): Map<string, string
  */
 function remoteSlugOf(url: string | null): string | null {
   if (url === null) return null
-  const remote = parseRemoteRepo(url)
+  const remote = parseRemoteRepo(readableUrl(url))
   if (remote === null) return null
   return slugAt(remote.host, `${remote.owner}/${remote.repo}`)
 }
