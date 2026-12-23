@@ -39,6 +39,14 @@
       { "language": "rust", "dir": "packages/rust/agent-seat", "name": "agent-seat" }
     ]
   },
+  "cli-tool": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/cli-tool conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/cli-tool", "name": "@osdlc/cli-tool" },
+      { "language": "rust", "dir": "packages/rust/osdlc-cli-tool", "name": "osdlc-cli-tool" }
+    ]
+  },
   "config-layers": {
     "reference": "ts",
     "generator": "pnpm --filter @osdlc/config-layers conformance:write",
