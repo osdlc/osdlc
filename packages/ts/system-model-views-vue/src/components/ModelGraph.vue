@@ -9,6 +9,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import {
   GraphCanvas,
   categorical,
+  ink,
   link as linkColor,
   neutral,
   surface,
@@ -108,19 +109,24 @@ const layout = computed<GraphCanvasLayout>(() => ({
   dagMode: props.graph.focus ? 'lr' : 'off',
 }))
 
-/** Kinds on this graph, for the legend. */
+/** Kinds on this graph that have a colour of their own, for the legend. */
 const present = computed(() => {
   const kinds = new Set(props.graph.nodes.map((n) => n.kind))
   return Object.entries(KIND_SLOT).filter(([k]) => kinds.has(k))
 })
 const crosses = computed(() => props.graph.edges.some((e) => e.crossRepo))
 
-// Frame the graph once the simulation has mostly settled, and again when it has.
+// Frame the graph once the simulation has mostly settled, and again when it has. The renderer
+// loads on demand: with none there yet (`zoomLevel()` is null), start counting again.
 const canvas: Ref<GraphCanvasHandle | null> = ref(null)
 const timers: ReturnType<typeof setTimeout>[] = []
 function frame() {
   timers.splice(0).forEach(clearTimeout)
-  for (const ms of [800, 2500]) timers.push(setTimeout(() => canvas.value?.zoomToFit(), ms))
+  for (const ms of [800, 2500]) timers.push(setTimeout(fit, ms))
+}
+function fit() {
+  if (canvas.value?.zoomLevel() === null) frame()
+  else canvas.value?.zoomToFit()
 }
 onMounted(frame)
 watch(() => props.graph, frame)
@@ -134,7 +140,10 @@ function open(n: CanvasNode) {
 </script>
 
 <template>
-  <div class="sm-graph" :style="{ height: `${height}px`, background: surface(theme) }">
+  <div
+    class="sm-graph"
+    :style="{ height: `${height}px`, background: surface(theme), color: ink(theme) }"
+  >
     <GraphCanvas
       ref="canvas"
       :nodes="nodes"
