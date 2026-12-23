@@ -78,10 +78,12 @@ package-checks first-release --dry-run new-crate
   first, so a package's workspace dependencies install from local tarballs in
   the clean consumer, not from npm.
 - `layer-smoke` packs a Nuxt layer, installs the tarball in a scratch Nuxt app
-  that `extends` it, and runs `nuxt build`. A layer's `smoke` script is this
-  command. A package in `nuxtLayers` is checked against the layer shape: source
-  ships, `nuxt`, `vue` and `@nuxt/ui` are peers, `files` is an allow-list that
-  lists `nuxt.config.ts`, and the tarball has no tests or stories.
+  that `extends` it, and runs `nuxt build`. The layer's workspace dependencies,
+  and theirs, install from local tarballs too, so build them first. A layer's
+  `smoke` script is this command. A package in `nuxtLayers` is checked against
+  the layer shape: source ships, `nuxt`, `vue` and `@nuxt/ui` are peers, `files`
+  is an allow-list that lists `nuxt.config.ts`, and the tarball has no tests or
+  stories.
 - `semver` runs `cargo semver-checks` on each crate that is on crates.io and
   changed since the base revision, and fails naming the version to set. It
   writes a table to `$GITHUB_STEP_SUMMARY` when that is set.
