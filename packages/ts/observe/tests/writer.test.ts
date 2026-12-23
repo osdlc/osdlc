@@ -101,6 +101,12 @@ describe('readJsonlFrom', () => {
     expect(readJsonlFrom(path, stale).offset).toBe(jsonlSize(path))
   })
 
+  test('a path that opens but cannot be read, such as a directory, throws', () => {
+    // A size of 0, as some file systems give an empty directory, would read as an empty file.
+    writeFileSync(join(dir, 'x'), '')
+    expect(() => readJsonlFrom(dir, 0)).toThrow('EISDIR')
+  })
+
   test('a missing file reads nothing and keeps the offset; a size of 0 is returned for it', () => {
     const path = join(dir, 'none.jsonl')
     expect(readJsonlFrom(path, 7)).toEqual({ values: [], lines: [], lineCount: 0, offset: 7 })

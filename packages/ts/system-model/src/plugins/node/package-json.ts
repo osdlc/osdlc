@@ -61,9 +61,21 @@ function parsePin(field: unknown): { manager: string; version: string } | undefi
 function classifySpecifier(spec: string): DepFactSpecifierKind {
   if (spec.startsWith('workspace:')) return 'workspace'
   if (spec.startsWith('file:')) return 'file'
-  // git, github, http, npm-alias and link specifiers carry a ':' or start like a path.
-  if (spec.includes(':') || spec.startsWith('.') || spec.startsWith('/')) return 'other'
+  // git, http, npm-alias and link specifiers carry a ':', paths start with '.'
+  // or '/', and GitHub shorthand is `owner/repo`. A registry range or dist-tag
+  // has none of these.
+  if (spec.includes(':') || spec.includes('/') || spec.startsWith('.')) return 'other'
   return 'registry'
+}
+
+/** The package an `npm:<name>[@<range>]` alias installs, or `undefined` for any other specifier. */
+function aliasTarget(spec: string): string | undefined {
+  if (!spec.startsWith('npm:')) return undefined
+  const rest = spec.slice('npm:'.length)
+  // An `@` at the start opens a scope, not the range.
+  const at = rest.lastIndexOf('@')
+  const name = at > 0 ? rest.slice(0, at) : rest
+  return name === '' ? undefined : name
 }
 
 function nodeDeps(pkg: Record<string, unknown>): DepFact[] {
@@ -71,8 +83,9 @@ function nodeDeps(pkg: Record<string, unknown>): DepFact[] {
   for (const [field, kind] of NODE_DEP_FIELDS) {
     const table = pkg[field]
     if (!isTable(table)) continue
-    for (const [name, spec] of sortedEntries(table)) {
-      const specifier = typeof spec === 'string' ? spec : String(spec)
+    for (const [key, spec] of sortedEntries(table)) {
+      const specifier = typeof spec === 'string' ? spec : JSON.stringify(spec)
+      const name = aliasTarget(specifier) ?? key
       deps.push({ name, kind, specifier, specifierKind: classifySpecifier(specifier) })
     }
   }

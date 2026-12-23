@@ -1,6 +1,9 @@
 /** The OpenAPI description of the REST routes, and the JSON Schemas the MCP tools share with it. */
 import type { LoadedCorpus } from '@osdlc/corpus-schema'
 
+import { DEFAULT_LIMIT } from './query.ts'
+import { DEFAULT_WALK, MAX_WALK } from './record.ts'
+
 type Schema = Record<string, unknown>
 
 const FILTER_HELP =
@@ -8,7 +11,7 @@ const FILTER_HELP =
   '!= (not equal; with a list: none of), ~ (contains, any case), !~, >, >=, <, <=. ' +
   '"field=" holds when the field has no value and "field!=" when it has one. A field is a data ' +
   'field, a path into one (scope.since), or a record fact (@id, @type, @title, @path, @corpus, ' +
-  '@body). On a reference field the value names the record pointed at, by id or <type>/<id>. ' +
+  '@body). On a reference field, = and != name the record pointed at, by id or <type>/<id>. ' +
   'Examples: status=current, strength=strong,moderate, title~hook, decided>=2026-01-01, ' +
   'harness=Claude Code.'
 
@@ -124,15 +127,15 @@ const inPath = (name: string): Schema => ({
   schema: { type: 'string' },
 })
 
-const answers = (description: string): Schema => ({
-  '200': { description, content: { 'application/json': { schema: { type: 'object' } } } },
+const answers = (description: string, type: 'object' | 'array' = 'object'): Schema => ({
+  '200': { description, content: { 'application/json': { schema: { type } } } },
   '400': {
     description: 'The query cannot run. The message says what exists.',
     content: { 'application/json': { schema: ERROR } },
   },
 })
-const found = (description: string): Schema => ({
-  ...answers(description),
+const found = (description: string, type?: 'object' | 'array'): Schema => ({
+  ...answers(description, type),
   '404': { description: 'No such record.', content: { 'application/json': { schema: ERROR } } },
 })
 
@@ -147,7 +150,11 @@ const SELECT = [
 const RECORD = [inPath('type'), inPath('id'), CORPUS]
 
 /** An OpenAPI 3.1 description of the routes `createRestHandler` serves for `model`. */
-export function openApi(model: LoadedCorpus, basePath: string): Schema {
+export function openApi(model: LoadedCorpus, basePath: string, maxLimit: number): Schema {
+  const limitText = (what: string, otherwise: number, most: number): string =>
+    `${what} Default ${Math.min(otherwise, most)}, at most ${most}.`
+  const records = limitText('How many records to return.', DEFAULT_LIMIT, maxLimit)
+  const walk = limitText('How many records to reach.', DEFAULT_WALK, Math.min(maxLimit, MAX_WALK))
   const get = (summary: string, parameters: Schema[], responses: Schema): Schema => ({
     get: { summary, parameters, responses },
   })
@@ -165,7 +172,11 @@ export function openApi(model: LoadedCorpus, basePath: string): Schema {
         [],
         answers('A corpus summary.'),
       ),
-      '/types': get('The types, with record counts.', [CORPUS], answers('A list of types.')),
+      '/types': get(
+        'The types, with record counts.',
+        [CORPUS],
+        answers('A list of types.', 'array'),
+      ),
       '/types/{type}': get(
         'One type: its fields, their allowed values and which are references.',
         [inPath('type'), CORPUS],
@@ -176,7 +187,7 @@ export function openApi(model: LoadedCorpus, basePath: string): Schema {
         [
           ...SELECT,
           param('sort', 'Fields to sort by, joined with commas. A leading - sorts descending.'),
-          param('limit', 'How many records to return. Default 50.', { type: 'integer' }),
+          param('limit', records, { type: 'integer' }),
           param('offset', 'How many matches to skip.', { type: 'integer' }),
           param('fields', 'The data fields to return, joined with commas, or * for all.'),
           param('body', "Whether to return each record's Markdown body.", { type: 'boolean' }),
@@ -186,6 +197,7 @@ export function openApi(model: LoadedCorpus, basePath: string): Schema {
       '/query': {
         post: {
           summary: 'Find records, from a JSON query.',
+          description: `limit: ${records}`,
           requestBody: {
             required: true,
             content: { 'application/json': { schema: QUERY_SCHEMA } },
@@ -206,9 +218,13 @@ export function openApi(model: LoadedCorpus, basePath: string): Schema {
       '/records/{type}/{id}/references': get(
         'What the record refers to.',
         RECORD,
-        found('A list.'),
+        found('A list.', 'array'),
       ),
-      '/records/{type}/{id}/backlinks': get('What refers to the record.', RECORD, found('A list.')),
+      '/records/{type}/{id}/backlinks': get(
+        'What refers to the record.',
+        RECORD,
+        found('A list.', 'array'),
+      ),
       '/records/{type}/{id}/traverse': get(
         'The records within a few hops.',
         [
@@ -219,7 +235,7 @@ export function openApi(model: LoadedCorpus, basePath: string): Schema {
           param('via', 'The reference fields to follow, joined with commas.'),
           param('links', 'Whether to follow body links too.', { type: 'boolean' }),
           param('depth', 'How many hops, 1 to 10. Default 1.', { type: 'integer' }),
-          param('limit', 'How many records at most. Default 200.', { type: 'integer' }),
+          param('limit', walk, { type: 'integer' }),
         ],
         found('root, nodes, edges and truncated.'),
       ),
@@ -228,7 +244,7 @@ export function openApi(model: LoadedCorpus, basePath: string): Schema {
           'Count the values of fields over the matching records.',
           [
             ...SELECT,
-            param('fields', 'The fields to count, joined with commas.'),
+            { ...param('fields', 'The fields to count, joined with commas.'), required: true },
             param('top', 'How many values for each field. Default 20.', { type: 'integer' }),
           ],
           answers('total and facets.'),

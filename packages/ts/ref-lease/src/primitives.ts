@@ -12,8 +12,9 @@
  * | `fetchNamespace` | `fetch --prune +<prefix>/*:<prefix>/*` | |
  *
  * Every ref and namespace must be a path under `refs/` outside `refs/heads`,
- * `refs/tags` and `refs/remotes`, and every sha a full lowercase object id;
- * anything else throws a `TypeError` before git runs. A fetch force-updates
+ * `refs/tags` and `refs/remotes`, with no character git allows in no ref name
+ * (such as `*`), and every sha a full lowercase object id; anything else throws
+ * a `TypeError` before git runs. A fetch force-updates
  * the local copy of the refs it reads (and `fetchNamespace` prunes the ones the
  * authority lacks), so this keeps it away from the caller's own branches.
  *
@@ -30,7 +31,7 @@
 import { type GitFailure } from '@osdlc/typed-git'
 
 import { fetchFailure, pushOutcome } from './classify.ts'
-import { checkLeaseRef, checkSha } from './refs.ts'
+import { checkLeaseRef, checkSha, isZeroOid } from './refs.ts'
 import { CasFailed, PayloadUnreadable, RefNotFound } from './errors.ts'
 import {
   C_LOCALE,
@@ -48,7 +49,10 @@ export const DEFAULT_PAYLOAD_FILE = 'lease.json'
 const FETCH_LOCK_ATTEMPTS = 6
 const FETCH_LOCK_BACKOFF_MS = 25
 
-/** A local mirror ref that a write left alone, because another process had moved it. */
+/**
+ * A local mirror ref that a write left alone, because it was not at the sha the
+ * write replaced: another process had moved it, or this repository never had it.
+ */
 export interface MirrorSkip {
   ref: string
   /** The sha the mirror was expected to hold before the update; all zeros for a create. */
@@ -61,7 +65,8 @@ export interface MirrorSkip {
 export interface CasOptions extends GitOptions {
   /**
    * Called when the local mirror of the ref could not be brought to the written
-   * state, because another process had moved it. The write itself succeeded.
+   * state, because it was not at the sha the write replaced: another process
+   * had moved it, or this repository never had it. The write itself succeeded.
    * The mirror stays as it is until a fetch of the ref; see {@link casReplace}.
    */
   onMirrorSkip?: (skip: MirrorSkip) => void
@@ -83,7 +88,16 @@ function cas(
   const label = `CAS-${op.toUpperCase()}`
   checkLeaseRef(ref, `${label}: ref`)
   if (expectedSha !== null) checkSha(expectedSha, `${label}: expected sha`)
-  if (newSha !== null) checkSha(newSha, `${label}: new sha`)
+  if (newSha !== null) {
+    checkSha(newSha, `${label}: new sha`)
+    if (isZeroOid(newSha)) {
+      throw new TypeError(`${label}: new sha is all zeros, which names no commit`)
+    }
+  }
+  // git takes an all-zero lease as "must not exist", so on an absent ref a
+  // replace would create it and a delete would report a success. No ref is ever
+  // at that id: the write has lost.
+  if (expectedSha !== null && isZeroOid(expectedSha)) throw new CasFailed({ ref, expectedSha })
   const git = client(opts)
   const pushed = git.try.push(authority, newSha === null ? ref : `${newSha}:${ref}`, {
     forceWithLease: { ref, expect: expectedSha },
@@ -147,7 +161,8 @@ function cas(
  * rewinding it. A skipped mirror stays as it is until a fetch of the ref
  * (`fetchRef`, `fetchNamespace`) brings it to the authority's value: later
  * writes are guarded the same way and skip it too. A failed update never fails
- * the write, which has already succeeded: it is reported to `onMirrorSkip`.
+ * the write, which has already succeeded: it is reported to `onMirrorSkip`,
+ * unless the mirror is already where the write would have put it.
  */
 function syncLocalMirror(
   git: ReturnType<typeof client>,
@@ -159,15 +174,21 @@ function syncLocalMirror(
   if (newSha === null) {
     // A delete always has the sha it expected.
     const expected = oldSha as string
-    if (!git.try.deleteRef(ref, { expected }).ok) {
+    if (!git.try.deleteRef(ref, { expected }).ok && !mirrorIsAt(git, ref, null)) {
       opts.onMirrorSkip?.({ ref, expectedSha: expected, newSha })
     }
     return
   }
   // `oldSha: null` is "must not exist"; the skip reports it as the zero oid.
-  if (!git.try.updateRef(ref, newSha, { oldSha }).ok) {
+  if (!git.try.updateRef(ref, newSha, { oldSha }).ok && !mirrorIsAt(git, ref, newSha)) {
     opts.onMirrorSkip?.({ ref, expectedSha: oldSha ?? '0'.repeat(newSha.length), newSha })
   }
+}
+
+/** Whether the local mirror of `ref` is at `sha` (`null`: absent). */
+function mirrorIsAt(git: ReturnType<typeof client>, ref: string, sha: string | null): boolean {
+  const now = git.try.resolveRef(ref)
+  return now.ok && now.value === sha
 }
 
 /**
@@ -178,7 +199,8 @@ function syncLocalMirror(
  *   agrees is the truth.
  * @throws CasFailed when the ref already exists, at any sha.
  * @throws GitFailed for any other git failure.
- * @throws TypeError for a ref outside your own namespace, or a sha that is not a full object id.
+ * @throws TypeError for a ref outside your own namespace, or a sha that is all zeros or not a full
+ *   object id.
  */
 export function casCreate(
   authority: string,
@@ -195,13 +217,16 @@ export function casCreate(
  * `expectedSha` (see `buildLeaseCommit`), so the ref's log is the lease's
  * history, but the protocol does not require it.
  *
- * On success the local mirror of the ref moves too, unless another process
- * moved it first; then `opts.onMirrorSkip` is told, and the mirror keeps that
- * other value until a fetch of the ref.
+ * On success the local mirror of the ref moves too, unless it was not at
+ * `expectedSha` (another process moved it, or this repository never had it);
+ * then `opts.onMirrorSkip` is told, and the mirror stays as it is until a fetch
+ * of the ref.
  *
- * @throws CasFailed when the ref is not at `expectedSha`, or is gone.
+ * @throws CasFailed when the ref is not at `expectedSha`, or is gone. An `expectedSha` of all zeros
+ *   always loses: no ref is ever at it.
  * @throws GitFailed for any other git failure.
- * @throws TypeError for a ref outside your own namespace, or a sha that is not a full object id.
+ * @throws TypeError for a ref outside your own namespace, a sha that is not a full object id, or a
+ *   `newSha` of all zeros.
  */
 export function casReplace(
   authority: string,
@@ -216,7 +241,8 @@ export function casReplace(
 /**
  * Delete `ref` at the authority, only if it still points at `expectedSha`.
  *
- * @throws CasFailed when the ref is not at `expectedSha`, or is already gone.
+ * @throws CasFailed when the ref is not at `expectedSha`, or is already gone. An `expectedSha` of
+ *   all zeros always loses: no ref is ever at it.
  * @throws GitFailed for any other git failure.
  * @throws TypeError for a ref outside your own namespace, or a sha that is not a full object id.
  */
@@ -269,13 +295,65 @@ export interface FetchRefOptions<T> extends GitOptions {
 }
 
 /**
+ * Internal: the text of `payloadFile` in the commit `sha`, or `null` when that
+ * commit has no such file.
+ *
+ * git exits 128 both for a missing file and for a read that failed, so a miss
+ * counts only once every tree on the way to the file is known to be readable: a
+ * lease read as having no payload may be taken over, and a failed read says
+ * nothing about the lease.
+ *
+ * @throws GitFailed when git cannot read it.
+ */
+export function readPayloadFile(
+  git: ReturnType<typeof client>,
+  op: string,
+  sha: string,
+  payloadFile: string,
+): string | null {
+  const what = `git failed reading ${payloadFile} at ${JSON.stringify(sha)}`
+  const shown = git.try.showAtRev(sha, payloadFile)
+  if (!shown.ok) throw gitFailedFrom(op, what, shown.error)
+  if (shown.value !== null) return shown.value
+  const resolve = (rev: string): string | null => {
+    const found = git.try.resolveRef(rev)
+    if (!found.ok) throw gitFailedFrom(op, what, found.error)
+    return found.value
+  }
+  // The trees first, then the file: a tree that was unreadable only for a moment must not leave
+  // behind a lookup that failed on it.
+  if (isMissing(resolve, sha, payloadFile) && resolve(`${sha}:${payloadFile}`) === null) return null
+  // The file is there, or a tree on the way cannot be read: read again, for the text or git's error.
+  const again = git.try.showAtRevChecked(sha, payloadFile)
+  if (!again.ok) throw gitFailedFrom(op, what, again.error)
+  return again.value
+}
+
+/**
+ * Whether a failed lookup of `path` in `rev` would mean that it is absent.
+ * `false` when an object on the way is damaged or gone: a lookup fails then too.
+ */
+function isMissing(resolve: (rev: string) => string | null, rev: string, path: string): boolean {
+  let tree = resolve(`${rev}^{tree}`)
+  // A blob holds no files: the ref points at one, or the path runs through one.
+  if (tree === null) return resolve(`${rev}^{blob}`) !== null
+  for (const dir of path.split('/').slice(0, -1)) {
+    const entry = resolve(`${tree}:${dir}`)
+    if (entry === null) return true
+    tree = resolve(`${entry}^{tree}`)
+    if (tree === null) return resolve(`${entry}^{blob}`) !== null
+  }
+  return true
+}
+
+/**
  * Fetch `ref` from the authority into the local repository (`+<ref>:<ref>`) and
- * read the payload from the commit it points at.
+ * read the payload from the commit it points at. No tags are fetched with it.
  *
  * @throws RefNotFound when the authority has no such ref.
  * @throws PayloadUnreadable when the commit has no payload file or it is not JSON.
  * @throws GitFailed for any other git failure.
- * @throws TypeError for a ref outside your own namespace, or a sha that is not a full object id.
+ * @throws TypeError for a ref outside your own namespace.
  */
 export function fetchRef<T = unknown>(
   authority: string,
@@ -286,7 +364,11 @@ export function fetchRef<T = unknown>(
   const git = client(opts)
   const payloadFile = opts.payloadFile ?? DEFAULT_PAYLOAD_FILE
   const fetched = fetchWithLockRetry(() =>
-    git.try.fetch(authority, `+${ref}:${ref}`, { noWriteFetchHead: true, ...C_LOCALE }),
+    git.try.fetch(authority, `+${ref}:${ref}`, {
+      noTags: true,
+      noWriteFetchHead: true,
+      ...C_LOCALE,
+    }),
   )
   if (!fetched.ok) {
     if (fetchFailure(failureResult(fetched.error).stderr) === 'ref-not-found') {
@@ -298,27 +380,28 @@ export function fetchRef<T = unknown>(
       fetched.error,
     )
   }
-  // The fetch succeeded but left no local ref: treat it as not found.
   const rev = git.try.resolveRef(ref)
-  if (!rev.ok || rev.value === null) throw new RefNotFound({ ref })
+  if (!rev.ok) {
+    throw gitFailedFrom(
+      'FETCH-REF',
+      `git rev-parse failed for FETCH-REF on ${JSON.stringify(ref)}`,
+      rev.error,
+    )
+  }
+  // The fetch succeeded but left no local ref: treat it as not found.
+  if (rev.value === null) throw new RefNotFound({ ref })
   const sha = rev.value
-  // `showAtRev` declares a missing path absent, so it is null rather than a throw.
-  const show = git.try.showAtRev(sha, payloadFile)
-  if (!show.ok || show.value === null) {
-    const res = show.ok ? null : failureResult(show.error)
-    const detail =
-      res === null
-        ? `no ${payloadFile} in that commit`
-        : `exit=${res.exitCode} stderr=${JSON.stringify(res.stderr)}`
+  const text = readPayloadFile(git, 'FETCH-REF', sha, payloadFile)
+  if (text === null) {
     throw new PayloadUnreadable({
       ref,
       sha,
-      message: `git show failed reading ${payloadFile} at ${JSON.stringify(sha)}: ${detail}`,
+      message: `no ${payloadFile} in ${JSON.stringify(sha)}, which ${JSON.stringify(ref)} points at`,
     })
   }
   let parsed: unknown
   try {
-    parsed = JSON.parse(show.value)
+    parsed = JSON.parse(text)
   } catch (exc) {
     throw new PayloadUnreadable({
       ref,
@@ -336,7 +419,7 @@ export function fetchRef<T = unknown>(
  * Fetch every ref under `prefix` from the authority (`+<prefix>/*:<prefix>/*`,
  * pruning local refs under it that the authority no longer has) and list them.
  * A prefix with no refs gives `{}`. Only refs strictly under the prefix are
- * listed, never a ref at the prefix itself.
+ * listed, never a ref at the prefix itself. No tags are fetched with them.
  *
  * @param prefix A ref path such as `refs/locks`; a trailing `/` is ignored.
  * @returns Each ref under the prefix, mapped to the sha it points at.
@@ -354,6 +437,7 @@ export function fetchNamespace(
   const fetched = fetchWithLockRetry(() =>
     git.try.fetch(authority, `+${base}/*:${base}/*`, {
       prune: true,
+      noTags: true,
       noWriteFetchHead: true,
       ...C_LOCALE,
     }),

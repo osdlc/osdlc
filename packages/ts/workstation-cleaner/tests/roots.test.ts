@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -122,6 +123,53 @@ describe('a machine-scope plugin through plan, check, run and receipt', () => {
     expect(existsSync(join(other, 'precious'))).toBe(true)
     expect(JSON.parse(readFileSync(receiptPath, 'utf8')).status).toBe('complete')
   })
+
+  test('a root that is a file, or below one, is left out with a warning, and the run goes on', async () => {
+    const base = temp()
+    const file = join(base, 'cache')
+    writeFileSync(file, 'x')
+    const root = join(base, 'other')
+    mkdirSync(root)
+    writeFileSync(join(root, 'old'), 'x')
+    const roots = [file, join(file, 'below'), root]
+    const p = cachePlugin(roots, [join(root, 'old')])
+    p.roots = () => [...roots, { path: file, self: true }]
+    const s = await survey([p], { ...ctx, home: join(base, 'home') })
+    expect(s.objections).toEqual([])
+    expect(s.candidates.map((c) => c.path)).toEqual([join(root, 'old')])
+    expect(s.warnings).toEqual([
+      `cache: roots: left out the root ${file}: it is not a folder`,
+      `cache: roots: left out the root ${join(file, 'below')}: it is not a folder`,
+      `cache: roots: left out the root ${file}: it is not a folder`,
+    ])
+    expect(existsSync(file)).toBe(true)
+  })
+
+  test.skipIf(process.getuid?.() === 0)(
+    'a root or a candidate in a folder that cannot be read is refused, and the run goes on',
+    async () => {
+      const base = temp()
+      const shut = join(base, 'shut')
+      mkdirSync(join(shut, 'cache'), { recursive: true })
+      const root = join(base, 'open')
+      mkdirSync(root)
+      writeFileSync(join(root, 'old'), 'x')
+      const inShut = join(shut, 'cache')
+      const p = cachePlugin([inShut, root], [join(root, 'old'), inShut])
+      chmodSync(shut, 0o000)
+      try {
+        const s = await survey([p], { ...ctx, home: join(base, 'home') })
+        expect(s.warnings).toEqual([
+          `cache: roots: left out the root ${inShut}: it cannot be read (EACCES)`,
+        ])
+        expect(s.objections).toEqual([
+          expect.objectContaining({ candidate: `file:${inShut}`, code: OUTSIDE_ROOTS }),
+        ])
+      } finally {
+        chmodSync(shut, 0o700)
+      }
+    },
+  )
 
   test('a root refused after the re-check fails its step and says why the root was refused', async () => {
     const base = temp()
@@ -319,6 +367,29 @@ describe('a plugin with no roots is held to the targets', () => {
     const s = await survey([p], { ...ctx, targets: [root] })
     expect(refused(s)).toEqual([`file:${root}`, `file:${elsewhere}`])
   })
+
+  test.skipIf(process.getuid?.() === 0)(
+    'a linked worktree in a folder that cannot be read does not end the run',
+    async () => {
+      const base = temp()
+      const repo = join(base, 'repo')
+      const shut = join(base, 'shut')
+      makeGitFixture({ dir: repo, initialBranch: 'main' })
+      sh(repo, ['commit', '--allow-empty', '-m', 'initial'])
+      sh(repo, ['worktree', 'add', '-q', join(shut, 'wt'), '-b', 'wt'])
+      const root = join(base, 'cache')
+      mkdirSync(root)
+      writeFileSync(join(root, 'old'), 'x')
+      const p = cachePlugin([root], [join(root, 'old'), join(shut, 'wt')])
+      chmodSync(shut, 0o000)
+      try {
+        const s = await survey([p], { ...ctx, targets: [repo], home: join(base, 'home') })
+        expect(refused(s)).toEqual([`file:${join(shut, 'wt')}`])
+      } finally {
+        chmodSync(shut, 0o700)
+      }
+    },
+  )
 
   test('a linked worktree made in a root after the re-check refuses that root at the delete', async () => {
     const root = temp()

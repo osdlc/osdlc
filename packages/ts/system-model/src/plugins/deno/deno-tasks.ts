@@ -27,7 +27,7 @@ const CHAIN = [
 
 // No `brand`: simple-icons' `deno` icon has its own `license: MIT` (Deno's
 // logo license), not the set's CC0-1.0. `cargo.ts` notes the same problem for
-// the `rust` icon. `brand` is optional (see `RunnerRole` in `tool.ts`), so this
+// the `rust` icon. `brand` is optional (see `ToolDef` in `tool.ts`), so this
 // omits it rather than ship a non-CC0 mark or make up a substitute glyph.
 
 interface DenoTaskObject {

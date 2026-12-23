@@ -34,7 +34,13 @@ export {
 export { parseExpression, ExpressionError } from './expr/parser.ts'
 export type * from './expr/ast.ts'
 export { tokenize, type Token, type TokenType } from './expr/lexer.ts'
-export { evaluate, evaluateSafe, resolveNote, type EvalContext } from './expr/eval.ts'
+export {
+  evaluate,
+  evaluateSafe,
+  resolveNote,
+  runLinkResolver,
+  type EvalContext,
+} from './expr/eval.ts'
 export {
   DateValue,
   DurationValue,
@@ -45,7 +51,7 @@ export {
   ImageValue,
   IconValue,
   ErrorValue,
-  EvalError,
+  ExpressionEvalError,
   isTruthy,
   isEmptyValue,
   valueEquals,
@@ -56,6 +62,7 @@ export {
   parseDate,
   parseDuration,
   fromFrontmatter,
+  type LinkResolver,
   type Value,
 } from './expr/values.ts'
 export { formatDateMoment, formatRelative } from './expr/format-date.ts'

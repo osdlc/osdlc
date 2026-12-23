@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from 'vitest'
 
 import { diagnostics, tasks, type Task } from '../src/model.ts'
 import { rake } from '../src/plugins/ruby/index.ts'
+import { scanTasks } from '../src/plugins/ruby/rake.ts'
 import { type Canned, collect, fakeRunners, fakeWhich, fixtureRoot, removeRoot } from './support.ts'
 
 const roots: string[] = []
@@ -549,4 +550,85 @@ describe('rake provider — the exec upgrade', () => {
       diagnostics(result).some((d) => d.message.includes('no Rakefile at the catalog root')),
     ).toBe(true)
   })
+})
+
+test('a block that closes on its own line does not swallow the `end` of a namespace', () => {
+  const inside = [
+    'def host; "a"; end',
+    'if ENV["X"] then puts 1 end # the end',
+    'def port = 80',
+    'def url(path) = "http://#{path}"',
+    'class Err < StandardError; end',
+    'def host; "a"; end;',
+    'if a then b end if c',
+    'if s == " # " then y end',
+    "if s =~ /it's/ then y end # the end",
+    'def ==(other) = true',
+    'while x do y end',
+    'if x / 2 == 0 then y end # done',
+    'def half; a / b; end # done',
+    'def total = list.sum { |x| x }',
+    'def all = begin; 1; end',
+    'if /end/ =~ s then list.each do |x| x end end',
+    'x = 1 # nothing to do',
+    'x = a / b # nothing to do',
+    'if: true,',
+    'task :old # nothing to do',
+    'task :old => [] do; end # do',
+    'namespace :v1 do; end # nothing left to do',
+  ]
+  for (const line of inside) {
+    const text = ['namespace :db do', `  ${line}`, '  task :a', 'end', 'task :b', ''].join('\n')
+    expect(
+      scanTasks(text)
+        .map((t) => t.path)
+        .filter((path) => !path.endsWith(':old')),
+      line,
+    ).toEqual(['db:a', 'b'])
+  }
+})
+
+test('a block that stays open still takes its own `end`', () => {
+  const inside = [
+    ['def x=(v)', '  @x = v', 'end'],
+    ['if done # until the end', '  puts 1', 'end'],
+    ['def host(a = 1)', '  a', 'end'],
+    ['unless kind == :end', '  puts 1', 'end'],
+    ['module M; class C; end', 'end'],
+    ['while x do', '  puts 1', 'end'],
+    ['if x; list.each do |y|', '  puts y', 'end', 'end'],
+    ['def ==(other)', '  true', 'end'],
+    ['if line =~ /^end/', '  puts 1', 'end'],
+    ['unless %w[begin end].include?(word)', '  puts 1', 'end'],
+    ['if %w[a end].any?; begin; 1; end', '  puts 1', 'end'],
+    ['if %i(do end).any? then list.each do |t|', '  t', 'end', 'end'],
+    ["if s =~ /it's/ && t == 'end'", '  puts 1', 'end'],
+    ['if x; [1].each do |z| z end', 'end'],
+    ['if list.any? do |x| x end', '  puts 1', 'end'],
+    ['if a then while b do c end', 'end'],
+    ['if x && (y = begin; 1; end)', '  puts 1', 'end'],
+    ['def foo(a) = a.map do |x|', '  x', 'end'],
+    ['def foo = begin', '  1', 'end'],
+    ['if ready then list.each do |t|', '  t', 'end', 'end'],
+    ['log.scan(/ #(\\d+)/) do |n|', '  n', 'end'],
+    ['log.grep(/ # /) do', '  1', 'end'],
+    ['list.each do |x|# note', '  x', 'end'],
+    ['list.each do |x| #{note}', '  x', 'end'],
+    ["t.gsub(/'/) do |m| # it's", '  m', 'end'],
+    ['def self.last_error= error', '  @e = error', 'end'],
+    ['if n / 2 > 1 # stop at the end', '  1', 'end'],
+    ['if n / 2 > 1 # the a/b end', '  1', 'end'],
+    ['if x / 2 # what to do', '  1', 'end'],
+    ['if path =~ %r{^/} # slash at the end', '  1', 'end'],
+    ['if path =~ %r{/} # slash at the end', '  1', 'end'],
+    ['if "a" == b # list #{x} at the end', '  1', 'end'],
+    ["sh 'x' do# note", '  1', 'end'],
+  ]
+  for (const lines of inside) {
+    const text = ['namespace :db do', ...lines, '  task :a', 'end', 'task :b', ''].join('\n')
+    expect(
+      scanTasks(text).map((t) => t.path),
+      lines[0],
+    ).toEqual(['db:a', 'b'])
+  }
 })

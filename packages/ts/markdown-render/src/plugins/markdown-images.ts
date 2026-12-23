@@ -24,7 +24,7 @@
  * (`embedKind`) decides the element for both spellings.
  *
  * Deliberately narrow, mirroring `splitMarkdownLink`: only a *relative* target
- * naming a file the dialect can embed is claimed. An absolute path is a host
+ * naming an attachment (`ATTACHMENT_EXTENSIONS`) is claimed. An absolute path is a host
  * route, a scheme-bearing URL is an external image the browser should fetch
  * itself, and an extensionless target is not an attachment reference.
  *
@@ -68,7 +68,7 @@ export function splitMarkdownImage(url: string): string | null {
   const hash = url.indexOf('#')
   const target = percentDecode(hash === -1 ? url : url.slice(0, hash))
   if (!target) return null
-  // Extension required, and it has to be one the dialect actually embeds.
+  // Extension required, and it has to be an attachment's.
   // This is also what keeps `![](Some Note)` — which is not an attachment
   // reference at all — out of the rewrite.
   if (!ATTACHMENT_EXTENSIONS.includes(noteExtension(target))) return null

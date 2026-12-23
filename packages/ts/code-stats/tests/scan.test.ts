@@ -930,6 +930,9 @@ describe('splitLines', () => {
     expect(splitLines('a\n')).toEqual(['a'])
     expect(splitLines('a\r\nb\r\n')).toEqual(['a', 'b'])
     expect(splitLines('\n\n')).toEqual(['', ''])
+    // Git shows a file of only a byte-order mark as one line.
+    expect(splitLines('\uFEFF')).toEqual([''])
+    expect(splitLines('\uFEFFa\n')).toEqual(['a'])
   })
 })
 
@@ -986,6 +989,33 @@ describe('second-review hazards', () => {
       D <!-- inside -->
       D \`\`\`\`
       C <!-- outside -->
+      `,
+    )
+  })
+
+  test('a Markdown fence with an info string closes nothing', () => {
+    expectScan(
+      'a.md',
+      `
+      D \`\`\`
+      D \`\`\`js
+      D ~~~
+      D \`\`\`
+      C <!-- outside -->
+      `,
+    )
+  })
+
+  test('inline code that starts a line, and a fence inside an HTML comment, open no Markdown fence', () => {
+    expectScan(
+      'a.md',
+      `
+      D \`\`\`inline\`\`\` code
+      C <!-- a comment
+      C \`\`\`
+      C -->
+      D text
+      C <!-- another -->
       `,
     )
   })

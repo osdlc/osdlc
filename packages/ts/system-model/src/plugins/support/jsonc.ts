@@ -1,6 +1,7 @@
 /**
  * JSON with comments and trailing commas, the dialect VS Code's `tasks.json`,
- * devbox's `devbox.json` and Nx's `nx.json` and `project.json` accept.
+ * devbox's `devbox.json`, `turbo.json`, .NET's `global.json` and Nx's `nx.json`
+ * and `project.json` accept.
  */
 
 import { stripBom } from './shared.ts'

@@ -598,3 +598,11 @@ describe('compileBodyV2 — description capture', () => {
     )
   })
 })
+
+describe('compileBodyV2 — a key that every JavaScript object has', () => {
+  it('is an unknown key, not a v1 spelling', () => {
+    expect(() => compileBodyV2({ sections: [{ section: 'A', constructor: 1 }] })).toThrow(
+      /unknown key 'constructor'/,
+    )
+  })
+})

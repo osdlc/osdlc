@@ -359,6 +359,53 @@ candidates:
     ])
   })
 
+  test('a folder that is a file proposes nothing, says why, and leaves the other plugins alone', async () => {
+    const TOOL = `descriptor: 1
+paths:
+  cache: { all: ~/.cache/tool }
+candidates:
+  - path: cache
+    costDescription: re-download
+inUse:
+  locks: [~/.cache/tool/.lock]
+`
+    const b = build('tool', TOOL, { fill: false })
+    mkdirSync(join(b.home, '.cache'), { recursive: true })
+    writeFileSync(b.folder('cache'), 'x')
+    const other: Plugin = {
+      name: 'other',
+      detect: () => true,
+      discover: () => [
+        { id: 'thing:a', kind: 'thing', ref: 'a', owner: 'other', why: 'idle', evidence: {} },
+      ],
+      delete: () => 'removed',
+    }
+    const s = await survey([b.plugin, other], ctxOf({ home: b.home }))
+    expect(s.candidates.map((c) => c.id)).toEqual(['thing:a'])
+    expect(s.objections).toEqual([])
+    expect(s.warnings.some((w) => w.startsWith('tool: ') && w.includes('ENOTDIR'))).toBe(true)
+  })
+
+  test('{path} is the folder itself when its name has a $', async () => {
+    const TOOL = `descriptor: 1
+paths:
+  cache: { all: '~/.cache/a$&b$$c' }
+candidates:
+  - path: cache
+    costDescription: re-download
+    command: [tool, wipe, '{path}']
+    env: { TOOL_CACHE: '{path}' }
+    removes: all
+`
+    const b = build('tool', TOOL, { programs: { tool: () => ({}) } })
+    await surveyAndClean(b.plugin)
+    const folder = b.folder('cache')
+    expect(folder.endsWith('/a$&b$$c')).toBe(true)
+    expect(b.calls.map((c) => [c.argv, c.opts.env?.TOOL_CACHE])).toEqual([
+      [['tool', 'wipe', folder], folder],
+    ])
+  })
+
   test('a wipe keeps the idle check, and without its tool removes the folder', async () => {
     const WIPE = `descriptor: 1
 paths:

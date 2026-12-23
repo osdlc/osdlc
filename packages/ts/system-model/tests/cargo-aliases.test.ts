@@ -154,3 +154,21 @@ describe('cargo-aliases runner', () => {
     expect(catalog.reports.map((r) => r.runner)).not.toContain('cargo-aliases')
   })
 })
+
+test('`exclude` holds against a `members` glob, but not against a plain `members` path', async () => {
+  const crate = (dir: string) => ({
+    [`${dir}/Cargo.toml`]: `[package]\nname = "${dir.split('/')[1]}"\n`,
+    [`${dir}/.cargo/config.toml`]: '[alias]\nzz = "build"\n',
+  })
+  const { catalog } = await run({
+    'Cargo.toml':
+      '[workspace]\nmembers = ["crates/*", "./crates/kept/", "tools"]\nexclude = ["crates/foo", "crates/kept", "tools/gen"]\n',
+    ...crate('crates/foo'),
+    ...crate('crates/kept'),
+    ...crate('crates/bar'),
+    'tools/Cargo.toml': '[package]\nname = "tools"\n',
+    ...crate('tools/gen'),
+  })
+  const found = tasks(catalog).filter((t) => t.runner === 'cargo-aliases')
+  expect(found.map((t) => t.cwd)).toEqual(['crates/foo'])
+})

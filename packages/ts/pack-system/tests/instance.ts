@@ -64,10 +64,10 @@ const idsOf = (v: unknown): string[] =>
       ? Object.values(v).flatMap(idsOf)
       : []
 
-/** A node's envelope and props together, as `validate` reads it. */
+/** A node's envelope and props together, as `validate` reads it: every key but `kind`. */
 function envelope(n: Node): Record<string, unknown> {
-  const { id, label, parent, dir, aspects } = n
-  const value: Record<string, unknown> = { id, label, parent, dir, aspects, ...n.props }
+  const { kind: _kind, props, ...own } = n
+  const value: Record<string, unknown> = { ...own, ...props }
   for (const k of Object.keys(value)) if (value[k] === undefined) delete value[k]
   return value
 }

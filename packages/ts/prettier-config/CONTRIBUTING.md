@@ -19,8 +19,8 @@ merged there.
 
 The repository is a pnpm workspace. Install from the repository root, then work
 in the package directory. The package is one JSON file, `index.json`, and ships
-no code, so it has no build and no tests. Every other package in the workspace
-formats with it, so a change shows up in their `format:check`:
+no code, so it has no build and no tests. Every other package under
+`packages/ts/` formats with it, so a change shows up in their `format:check`:
 
 ```sh
 pnpm install

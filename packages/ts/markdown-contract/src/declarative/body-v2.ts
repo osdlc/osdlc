@@ -46,7 +46,7 @@ const isMap = (v: unknown): v is Record<string, unknown> =>
 
 // ── Allowed keys ────────────────────────────────────────────────────
 
-/** The keys of `body:`. Its `requires` and `forbids` become a contract rule (see `load.ts`). */
+/** The keys of `body:`. Its `requires` and `forbids` become a contract rule (see `compile.ts`). */
 const LEVEL_KEYS = new Set([
   'order',
   'additionalSections',
@@ -99,7 +99,7 @@ const V1_BODY_SPELLINGS: Record<string, string> = {
 function assertClosedKeys(n: Record<string, unknown>, allowed: Set<string>, path: string): void {
   for (const key of Object.keys(n)) {
     if (allowed.has(key)) continue
-    const v1 = V1_BODY_SPELLINGS[key]
+    const v1 = Object.hasOwn(V1_BODY_SPELLINGS, key) ? V1_BODY_SPELLINGS[key] : undefined
     if (v1 !== undefined) {
       throw new DeclarativeError(
         `${path}: '${key}' is the v1 spelling — v2 uses ${v1} (markdown-contract migrate rewrites v1 files)`,
