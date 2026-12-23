@@ -177,7 +177,7 @@ describe.skipIf(!support.supported)('this machine', () => {
       argv: ['my title', '', '', ''],
       env: ENV,
     })
-  })
+  }, 30_000)
 
   test('a script: the interpreter is the first argument, the script path the next', async () => {
     const script = join(dir, 'my tool')
@@ -207,7 +207,7 @@ describe.skipIf(!support.supported)('this machine', () => {
     const pid = await start(process.execPath, ['-e', script], { env: { KEPT: 'k', GONE: 'g' } })
     await expect.poll(() => existsSync(marker), { timeout: 20_000 }).toBe(true)
     expect(readProcArgs(pid)?.env).toEqual({ KEPT: 'k', GONE: 'g' })
-  })
+  }, 30_000)
 
   test('null for an exited process its parent has not collected', async () => {
     // The shell starts a child that exits at once, then becomes a `sleep` that never
@@ -229,7 +229,7 @@ describe.skipIf(!support.supported)('this machine', () => {
       )
       .toBeDefined()
     expect(readProcArgs(exited!)).toBeNull()
-  })
+  }, 30_000)
 
   test('null for a process that has exited, and for what is not a pid', async () => {
     const child = spawn(process.execPath, ['-e', ''], { stdio: 'ignore' })

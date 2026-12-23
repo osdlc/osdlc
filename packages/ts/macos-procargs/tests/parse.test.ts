@@ -34,7 +34,8 @@ function paddedPath(path: string): Uint8Array {
 
 /** The strings the kernel adds after the environment, as a new process has them. */
 const KERNEL_STRINGS = [
-  'pfz=0xffffff000',
+  // Not a multiple of 8 bytes, so the next string is off a pointer boundary.
+  'pfz=0xfffffc000000',
   'stack_guard=0x1f2e3d4c5b6a7988',
   'malloc_entropy=0x1122334455667788,0x99aabbccddeeff00',
   'ptr_munge=0x3',

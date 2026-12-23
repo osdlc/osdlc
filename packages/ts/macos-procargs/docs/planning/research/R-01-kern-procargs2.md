@@ -15,9 +15,15 @@ kernel statements marked Docs-only are from Apple's published xnu source,
 Node.js statements marked Docs-only are from `doc/api/ffi.md` and
 `doc/api/cli.md` in <https://github.com/nodejs/node>.
 
-Added 2026-12-23, without a Mac: the statements marked **Verified on Linux**.
-They were run on Linux x64, with official Node.js builds. Where they needed
-`sysctl`, a stand-in library answered in its place.
+Added 2026-12-23, without a Mac: the statements marked **Verified on Linux**,
+and the Docs-only ones on empty first arguments, `#!` options, what start-up
+clears, and libuv. The first were run on Linux x64, with official Node.js
+builds. Where they needed `sysctl`, a stand-in library answered in its place.
+The others are from the `main` branches of xnu, `Libc`, `libmalloc` and
+`libpthread` in <https://github.com/apple-oss-distributions>, and the `v1.x`
+branch of <https://github.com/libuv/libuv>. `tests/live.test.ts` has tests
+for a `#!` option, a title, and an empty first argument of a program that
+ships with macOS; none of the three has run on a Mac yet.
 
 The question: can TypeScript alone read a macOS process's exact arguments,
 and what exactly does the kernel return?
@@ -109,8 +115,7 @@ and what exactly does the kernel return?
   may have multiple null bytes after it for alignment", then as many strings
   as there are arguments. An empty first argument is one of those NULs, so
   the walk ends one string late, after the first environment entry. Each
-  further empty argument at the start adds one. The parser allows for it, and
-  `tests/live.test.ts` has the case, not yet run on a Mac.
+  further empty argument at the start adds one. The parser allows for it.
 - So data that ends there means "environment left out", and
   data that goes on means the environment is there, even when it is empty.
   This is an inference from the two statements above; the kernel has no flag
