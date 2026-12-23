@@ -59,10 +59,10 @@ export async function moduleTree(q: SystemModelQuery, id: string): Promise<Modul
  * package at its root hold one directory, so they count as one owner. When a repo
  * owns the level, a repo nested in it is a block too, if its parent, or there being no other
  * root repo, says that it is nested there; one with no line counts is drawn as what it holds.
- * Nothing beneath a block is drawn beside it. The workspace root
- * of a model of several repos is its repos as blocks. `undefined` when nothing has logic
- * lines (or the loc producer did not run). Directory chains with one child collapse
- * into one cell (`src/lib`).
+ * What is inside a block's directory is not drawn beside it; two packages that share a
+ * directory are two blocks. The workspace root of a model of several repos is its repos as
+ * blocks. `undefined` when nothing has logic lines (or the loc producer did not run).
+ * Directory chains with one child collapse into one cell (`src/lib`).
  *
  * The level names the repo that was walked, as the `repo` props of a combined model do. A
  * nested repo named there owns what is beneath its directory when the nodes have no such prop.

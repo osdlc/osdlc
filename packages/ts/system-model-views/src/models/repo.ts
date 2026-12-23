@@ -24,13 +24,16 @@ export async function packagesIn(q: SystemModelQuery, repo: string | undefined):
   const packages = await q.nodes({ kind: 'package' })
   if (repo === undefined) return packages
   const roots = new Set((await rootRepos(q)).map((r) => r.id))
+  // The root repo around a nested one, when its parent names it.
+  const nested = roots.has(repo) ? undefined : await q.node(repo)
+  const home = (nested && (await repoOf(q, nested))) ?? repo
   // Reading the parents costs a request for each over the read API: only where they decide.
-  const apart = roots.size > 1 && roots.has(repo)
+  const apart = roots.size > 1 && roots.has(home)
   const keep = await Promise.all(
     packages.map(async (p) => {
       if (p.props.repo !== undefined) return p.props.repo === repo
       const own = apart ? await repoOf(q, p) : undefined
-      return own === undefined || own === repo || !roots.has(own)
+      return own === undefined || own === home || !roots.has(own)
     }),
   )
   return packages.filter((_, i) => keep[i])

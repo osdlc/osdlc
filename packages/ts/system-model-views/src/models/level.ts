@@ -76,8 +76,8 @@ export function sumLoc(xs: LocStats[]): LocStats {
 }
 
 /**
- * Lines of code for a level: the node that owns its directory when there is one (a repo at
- * its root, a package below it), every root repo for the workspace root, otherwise the packages inside.
+ * Lines of code for a level: the node that owns its directory when there is one (the level's
+ * repo, a package), every root repo for the workspace root, otherwise the packages inside.
  */
 async function levelLoc(
   q: SystemModelQuery,
@@ -93,10 +93,9 @@ async function levelLoc(
       .filter((x) => x !== undefined)
     if (all.length) return { ...sumLoc(all), basis: 'tree' }
   }
+  const repo = repos.find((r) => r.id === level.repo && (r.dir ?? '') === level.dir)
   const owner =
-    level.dir === ''
-      ? repos.find((r) => r.id === level.repo)
-      : packages.find((p) => (p.dir ?? '') === level.dir)
+    level.dir === '' ? repo : (packages.find((p) => (p.dir ?? '') === level.dir) ?? repo)
   const own = locOf(owner)
   if (own) return { ...own.total, basis: 'tree' }
   const inside = packages.map((p) => locOf(p)?.own).filter((x) => x !== undefined)

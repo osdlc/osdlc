@@ -465,7 +465,12 @@ describe('levelView', () => {
         repo(),
         pkg('a', 'a'),
         pkg('b', 'b'),
-        { id: 'task:lint', kind: 'task', label: 'lint', props: { runner: 'moon' } },
+        {
+          id: 'task:lint',
+          kind: 'task',
+          label: 'lint',
+          props: { runner: 'moon', persistent: { value: true }, executes: 'remote' },
+        },
         { id: 'cap:C-0001', kind: 'capability', label: 'pay', props: {} },
       ],
       [
@@ -476,7 +481,12 @@ describe('levelView', () => {
       ],
     )
     const v = await at(q, '')
-    expect(v.tasks).toMatchObject({ total: 1, byRunner: [{ runner: 'moon', count: 1 }] })
+    expect(v.tasks).toMatchObject({
+      total: 1,
+      services: 1,
+      ci: 1,
+      byRunner: [{ runner: 'moon', count: 1 }],
+    })
     expect(v.capabilities).toBe(1)
   })
 })
@@ -622,13 +632,12 @@ describe('codeTree in a workspace whose root is a package', () => {
   })
 
   it('does not read the parents of every package when there is one root repo', async () => {
-    const all = [...nodes, pkg('self', 'self', {}, 'pkg:npm/self')]
-    const q = query(all)
+    const q = query([...nodes, pkg('kid', 'packages/b/kid', {}, 'pkg:npm/b')])
     const asked: string[] = []
     const counting = { ...q, node: (id: string) => (asked.push(id), q.node(id)) }
-    expect((await packageView(counting, 'pkg:npm/a'))!.ref.label).toBe('a')
+    const v = await levelView(counting, { id: 'r', label: 'r', repo: 'repo:r', dir: '' })
+    expect(v.packages).toBe(4)
     expect(asked).not.toContain('pkg:npm/b')
-    expect(asked).not.toContain('pkg:npm/self')
   })
 
   it('draws a level that names a nested repo without the packages around or beside it', async () => {
@@ -646,8 +655,31 @@ describe('codeTree in a workspace whose root is a package', () => {
       pkg('s', 'vendor/n', loc(5), 'repo:s'),
       mod('vendor/n/s.ts', 5, 'pkg:npm/s'),
     ]
-    const t = await codeTree(query([...nodes, ...n, ...s]), level)
-    expect(flat(t)).toEqual(['module vendor/n/n.ts'])
+    for (const model of [
+      [...nodes, ...n, ...s],
+      [...s, ...n, ...nodes],
+    ]) {
+      const v = await levelView(query(model), level)
+      expect([v.packages, flat(v.modules)]).toEqual([1, ['module vendor/n/n.ts']])
+    }
+  })
+
+  it('goes by the `repo` prop where there is one, also for a nested repo', async () => {
+    const q = query([
+      repo('repo:r', loc(5)),
+      { ...repo('repo:n', loc(5), 'vendor/n'), parent: 'repo:r' },
+      pkg('in', 'vendor/n/in', { repo: 'repo:r', ...loc(5) }, 'repo:n'),
+    ])
+    const at = (r: string) => levelView(q, { id: 'l', label: 'l', repo: r, dir: 'vendor/n' })
+    expect([(await at('repo:r')).packages, (await at('repo:n')).packages]).toEqual([1, 0])
+    expect((await structureGraph(q, 'repo:r')).nodes.map((n) => n.label)).toEqual(['in'])
+    expect((await structureGraph(q, 'repo:n')).nodes).toEqual([])
+  })
+
+  it('takes the counts of a nested repo that owns the level', async () => {
+    const q = query([repo(), repo('repo:n', loc(9), 'vendor/n'), pkg('i', 'vendor/n/i', loc(3))])
+    const v = await levelView(q, { id: 'n', label: 'n', repo: 'repo:n', dir: 'vendor/n' })
+    expect(v.loc).toMatchObject({ logic: 9, basis: 'tree' })
   })
 
   it('draws nothing beside a block that counts it', async () => {
