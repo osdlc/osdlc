@@ -77,23 +77,30 @@ const step = (rules: Rules[], depth: number, under: (schema: Data) => unknown): 
   }))
 
 /**
- * An object with every required field, in schema order, the furthest type's first, and each type's
- * `default` object merged over them.
+ * An object with every required field, in schema order, the furthest type's first, then every other
+ * key of a type's `default` object. Such a key is its type's `default` for that field.
  */
 function object(rules: Rules[], depth: number): Data {
   const out: Data = {}
-  for (const { schemas } of depth < MAX_DEPTH ? [...rules].reverse() : [])
-    for (const name of schemas.flatMap((s) => (Array.isArray(s['required']) ? s['required'] : [])))
-      if (!Object.hasOwn(out, String(name))) {
-        const properties = (s: Data): Data => asMap(s['properties'])
-        const field = step(rules, depth, (s) =>
-          Object.hasOwn(properties(s), String(name)) ? properties(s)[String(name)] : undefined,
-        )
-        set(out, String(name), build(field, depth + 1))
-      }
-  for (const { schemas } of [...rules].reverse()) {
-    const over = schemas.find((s) => 'default' in s)?.['default']
-    if (plain(over)) merge(out, structuredClone(over))
+  const defaults = rules.map(({ schemas }) =>
+    asMap(schemas.find((s) => 'default' in s)?.['default']),
+  )
+  if (depth >= MAX_DEPTH)
+    return defaults.reduceRight((into, d) => merge(into, structuredClone(d)), out)
+  const required = [...rules]
+    .reverse()
+    .flatMap(({ schemas }) =>
+      schemas.flatMap((s) => (Array.isArray(s['required']) ? s['required'].map(String) : [])),
+    )
+  for (const name of [...required, ...[...defaults].reverse().flatMap((d) => Object.keys(d))]) {
+    if (Object.hasOwn(out, name)) continue
+    const field = step(rules, depth, (s) => {
+      const properties = asMap(s['properties'])
+      return Object.hasOwn(properties, name) ? properties[name] : undefined
+    })
+    for (const [i, own] of defaults.entries())
+      if (Object.hasOwn(own, name)) field[i]?.schemas.unshift({ default: own[name] })
+    set(out, name, build(field, depth + 1))
   }
   return out
 }
@@ -134,24 +141,31 @@ function fits(value: unknown, schema: Data): boolean {
 
 /**
  * The value the rules of a chain of types, nearest first, ask for: the nearest `const`, else the
- * nearest `default`, that fits the rules of every type. Else a placeholder for the nearest `enum`
- * with a value that fits, or an empty value: of the first `type` that every type allows, those the
- * nearest one names first and `null` last, else of the one it names.
- * So a type that only requires, describes or narrows a field leaves its value to the types it
- * builds on. An object holds the required fields of every type, with each `default` over them.
+ * nearest `default`, that fits the rules of every type, where a `const` in a `oneOf` or `anyOf`
+ * branch counts only after every `default`. Else a placeholder for the nearest `enum` with values
+ * that fit, or an empty value: of the first `type` that every type allows, those the nearest one
+ * names first and `null` last, else of the one it names. So a type that only requires, describes or
+ * narrows a field leaves its value to the types it builds on. An object holds the required fields
+ * of every type and the keys of each `default` object, each chosen the same way.
  */
 function build(rules: Rules[], depth: number): unknown {
   const everywhere = rules.flatMap((r) => r.schemas)
   const binding = rules.flatMap((r) => r.binding)
-  for (const key of ['const', 'default'])
-    for (const s of everywhere) {
+  const passes = (value: unknown): boolean => binding.every((b) => fits(value, b))
+  for (const [key, schemas] of [
+    ['const', binding],
+    ['default', everywhere],
+    ['const', everywhere],
+  ] as const)
+    for (const s of schemas) {
       const value = s[key]
-      if (value === undefined || !binding.every((b) => fits(value, b))) continue
+      if (value === undefined || !passes(value)) continue
       return key === 'default' && plain(value) ? object(rules, depth) : structuredClone(value)
     }
-  for (const { enum: values } of everywhere)
-    if (Array.isArray(values) && values.some((v) => binding.every((b) => fits(v, b))))
-      return placeholder(values)
+  for (const { enum: values } of everywhere) {
+    const left = Array.isArray(values) ? values.filter(passes) : []
+    if (left.length > 0) return placeholder(left)
+  }
   const types = (schemas: Data[]): unknown[] => {
     const all = schemas.flatMap((s) => s['type'] ?? [])
     return [...all.filter((t) => t !== 'null'), ...all.filter((t) => t === 'null')]

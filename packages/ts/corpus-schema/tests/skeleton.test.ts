@@ -304,6 +304,54 @@ properties:
     assert.deepEqual(report('c').errors, [])
   })
 
+  test('a nearer type wins over a key of a default object, and a default over a branch', () => {
+    root('c')
+    put(
+      'c/_schema/a/a.schema.yaml',
+      `required: [cfg]
+default: { kind: base, note: hi, more: { x: 1, y: 2 } }
+properties:
+  kind: { type: string }
+  more: { type: object }
+  cfg: { type: object, default: { mode: slow, size: 1, left: 7 } }
+  status: { oneOf: [{ const: draft }, { const: final }] }
+  pick: { enum: [b, c] }
+  nil: { type: ["null", string] }
+  two: { type: array, minItems: 1, items: { type: string } }
+  num: { type: integer }
+`,
+    )
+    put(
+      'c/_schema/b/b.schema.yaml',
+      `x-extends: a
+required: [kind, cfg, status, pick, nil, two, num]
+properties:
+  kind: { const: sub }
+  more: { properties: { x: { default: 5 } } }
+  cfg:
+    required: [mode, size]
+    properties: { mode: { const: fast }, size: { enum: [2, 3] } }
+  status: { default: final }
+  pick: { enum: [a, b, c] }
+  two: { minItems: 2 }
+  num: { type: [boolean, number] }
+`,
+    )
+    assert.deepEqual(recordSkeleton(at('c'), 'b'), {
+      cfg: { mode: 'fast', size: '<2 | 3>', left: 7 },
+      kind: 'sub',
+      status: 'final',
+      pick: '<b | c>',
+      nil: '',
+      two: ['', ''],
+      num: 0,
+      note: 'hi',
+      more: { x: 5, y: 2 },
+    })
+    newRecord(at('c'), 'b', 'X', { values: { pick: 'b', cfg: { size: 2 } } })
+    assert.deepEqual(report('c').errors, [])
+  })
+
   test('a default that another oneOf or anyOf branch allows stays', () => {
     root('c')
     put(
