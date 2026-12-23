@@ -92,9 +92,9 @@ const STOP_MS = 120_000
 const STATE_APP = 'mac-vm'
 
 /**
- * `env.MAC_VM_STATE_DIR` when set, which must be absolute, else `mac-vm`'s directory in the osdlc family's state home, as
- * the osdlc machine-files standard places it: `osdlcDirs` from `@osdlc/ecosystem`, pinned to the
- * Xdg convention, then `.app('mac-vm')`. On macOS and Linux with no variable set that is
+ * `env.MAC_VM_STATE_DIR` when set, which must be absolute, else `mac-vm`'s directory in the osdlc
+ * family's state home, as the osdlc machine-files standard places it: `osdlcDirs` from
+ * `@osdlc/ecosystem`, pinned to the Xdg convention, then `.app('mac-vm')`. On macOS and Linux with no variable set that is
  * `~/.local/state/osdlc/mac-vm`; `XDG_STATE_HOME`, `OSDLC_STATE_DIR` and `OSDLC_ROOT` move it.
  * A given `env` other than `process.env` is the only environment read.
  * @experimental
