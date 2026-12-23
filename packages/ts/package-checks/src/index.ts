@@ -50,7 +50,13 @@ export {
   type FirstReleaseOptions,
   type TrustedPublisher,
 } from './first-release.ts'
-export { appConfig, appManifest, layerSmoke } from './layer-smoke.ts'
+export {
+  appConfig,
+  appManifest,
+  appWorkspace,
+  layerSmoke,
+  workspaceDependencies,
+} from './layer-smoke.ts'
 export { cratesIoLogin, githubLogin, logins, npmLogin, type Login } from './logins.ts'
 export { section } from './markdown.ts'
 export {
