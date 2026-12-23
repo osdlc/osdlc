@@ -299,7 +299,8 @@ copies of the remote's record and lease. It runs its merges and rebases with
 git's rerere off, so it adds nothing to `rr-cache/` and replays nothing from it
 (see [Replaying a resolution](#replaying-a-resolution-rerere)). A kept tree with a verify log adds
 `/.pr-update-verify.log` to `info/exclude` once, and with submodules the
-`submodule.*` URLs are set for the update and put back after it. A run that is
+`submodule.*` keys git copies from `.gitmodules` (`url`, `active`, `update`) are
+set for the update and put back after it. A run that is
 killed can leave its worktree's entry and scratch branch, which the next run
 on that checkout removes, and `submodule.*` keys that were not put back.
 [D-0005's Build notes](docs/planning/decisions/D-0005-managed-bare-mirror-checkout.md#build-notes)
@@ -768,11 +769,11 @@ repaired is reported as a conflict.
 
 `repair` is the only step that uses judgement, and it is opt-in. With `repair.agent`,
 `repair.command` or a host's `repair` port, `update --apply` calls it once for whatever the
-resolvers left: an unclaimed `conflict` (on a merge only), and a failed verify step when `repair.on`
+resolvers left: an unclaimed `conflict` (on a merge, or at each rebase stop with `on_rebase_conflict: repair`), and a failed verify step when `repair.on`
 lists `verify-failed` (for either strategy). It is async, because an agent run takes minutes.
 `repair.timeout_seconds` kills one that runs too long. The repair only edits files. `update`
-rejects it if HEAD moved or a ref was created, or if conflict markers or `git diff --check` errors
-remain. Otherwise `update` stages, commits, re-runs `verify` and pushes. The result lists each fix
+rejects it if HEAD moved or a ref was created, or if conflict markers, an undecided
+[submodule pointer](#git-submodules) or `git diff --check` errors remain. Otherwise `update` stages, commits, re-runs `verify` and pushes. The result lists each fix
 under `repaired`. A rehearsal never calls the repair.
 
 A conflict marker, here and for a replayed path, is a line that starts with a run of exactly the
@@ -879,7 +880,11 @@ A submodule that will not check out ends that PR as `failed` with
 `submodule setup failed: <detail>`. It says nothing about the PR, so it is not
 recorded as a failed attempt and the next run tries again. A pointer both sides
 moved has no built-in resolver; the conflict names the two commits, so a person
-or `repair` can pick one.
+or `repair` can pick one. A repair picks by checking the commit out in the
+submodule, by `git add`ing the path to keep the commit already checked out (at a
+rebase stop that can be another commit than either side's), or by removing the folder to drop
+the submodule. One that does none of these is rejected, and so is an agent that runs
+no shell commands and leaves the folder alone.
 
 ## Checking before a push
 
@@ -947,7 +952,7 @@ PR has failed `max_failed_attempts` times (default `1`) at its current key, late
 `skipped` with the reason `failed N time(s) at this head and base; waiting for either to move`, and
 do not check it out. A new commit on either branch changes the key, so the next run attempts it
 again. A PR whose head or base sha is unknown has no key and is never skipped. An `updated` or
-`up-to-date` result clears the record for that head and base. Entries older than 30 days are dropped.
+`up-to-date` result clears the record for that head and base. An entry older than 30 days no longer counts.
 
 Each PR's record is written as soon as that PR finishes (a failure recorded, or an `updated` result
 clearing it), not after the whole batch, so a run killed by a job timeout keeps what it learned.
@@ -1143,8 +1148,8 @@ some other way than the terminal.
 
 `update --report <file>` writes the run's result as JSON (the same document
 `--json` prints, `schemaVersion` and `kind` included) through a temp file and a
-rename, so a reader never sees half of it. Any report left by an earlier run is
-removed first, so a file that is there belongs to this run. It is written
+rename, so a reader never sees half of it. Once the command line
+parses, any report left by an earlier run is removed first, so a file that is there belongs to this run. It is written
 whenever the run produced a result, on a clean exit and on a conflict or failure
 alike. Each PR's entry carries its `repo` and `number`, `status`, the `strategy`
 that ran, `strategyFallback`, `repaired`, `conflicts` and `localCheckout`, so a
@@ -1155,8 +1160,8 @@ outcome and carries `worktreeLeft` with why; the text adds
 alone, each with its `repo`, `number` and `reason`. `notFound` lists the `--pr`
 selectors no surveyed PR matched (`#N` or `owner/name#N`). `repos` lists the
 repositories surveyed, exactly as `survey` reports them. A run that throws
-writes `{ "error": "<message>" }` instead. A run refused before it starts (a
-flag usage error, or no trust) writes none.
+writes an error report instead (its shape: [Exit codes](#exit-codes)). A run refused before it starts (a
+flag that does not parse, a missing tool or no trust) writes none.
 
 There is no interactive checklist. `--confirm-push` is the way to ask before a
 force-push.

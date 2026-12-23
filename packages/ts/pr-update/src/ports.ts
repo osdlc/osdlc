@@ -81,6 +81,9 @@ export interface RepairResult {
 /**
  * Edits the worktree to fix one problem. It must not commit, move HEAD or
  * create refs: the executor checks that, then stages, commits and verifies.
+ * To settle a conflicted submodule pointer it checks the commit out in the
+ * submodule, stages the path (`git add`) to keep the one checked out, or
+ * removes the folder to drop the submodule.
  * Async because the usual repair is an agent run, which takes minutes.
  */
 export type Repair = (req: RepairRequest) => Promise<RepairResult>

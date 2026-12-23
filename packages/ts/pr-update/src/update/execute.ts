@@ -42,7 +42,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
 import {
@@ -77,6 +77,7 @@ import {
   letGoRunTree,
   runAlive,
 } from '../run-trees.ts'
+import { trackingRef } from '../tracking-ref.ts'
 import { keepWorktree, type KeptPlace } from './kept.ts'
 import { PRUNE_ALL, removeWorktree, type WorktreeRecords } from './registrations.ts'
 import { takeRerere, type RerereCache } from './rerere.ts'
@@ -147,6 +148,11 @@ export interface UpdateTarget {
 
 /** The ref a target's base is integrated from. */
 function baseRef(target: UpdateTarget, remote: string): string {
+  return target.onto?.oid ?? trackingRef(remote, target.base)
+}
+
+/** {@link baseRef} as messages and a repair's request name it: `<remote>/<base>`, or the sha. */
+function baseLabel(target: UpdateTarget, remote: string): string {
   return target.onto?.oid ?? `${remote}/${target.base}`
 }
 
@@ -393,12 +399,12 @@ function withGitlinkCommits<T extends { path: string; why: string }>(
 }
 
 /** The `submodule.*` keys `submodule sync` and `update --init` write to the repository's config. */
-const SUBMODULE_CONFIG = '^submodule\\..*\\.(url|active)$'
+const SUBMODULE_CONFIG = '^submodule\\..*\\.(url|active|update)$'
 
 /**
- * The repository's `submodule.*` URL and `active` keys, with their values; empty when there are
- * none or git cannot read them. A key written with no value is left out: there is no value to
- * put back.
+ * The repository's `submodule.*` URL, `active` and `update` keys, with their values; empty when
+ * there are none or git cannot read them. A key written with no value is left out: there is no
+ * value to put back.
  */
 function submoduleConfig(git: Git): Map<string, string> {
   const keys = new Map<string, string>()
@@ -429,8 +435,9 @@ interface UpdateOneOptions {
 
 /**
  * `updateOneUnscoped`, then put the repository's `submodule.*` config back. A linked worktree
- * shares the repository's config, so the URLs of a PR's `.gitmodules` that the submodule setup
- * wrote there would outlive the temporary worktree and be used by the user's own checkout.
+ * shares the repository's config, so what the submodule setup wrote there from a PR's
+ * `.gitmodules` (its URLs, say) would outlive the temporary worktree and be used by the user's
+ * own checkout.
  *
  * Name the folder at `opts.worktree` `${process.pid}.${Date.now()}`, as the CLI names its run
  * folders. A tree of any other name is not a run's, so nothing cleans it up after a kill; one
@@ -487,7 +494,8 @@ async function updateOneUnscoped(
   opts: UpdateOneOptions,
 ): Promise<UpdateOutcome> {
   const base = baseRef(target, settings.remote)
-  const head = `${settings.remote}/${target.head}`
+  const head = trackingRef(settings.remote, target.head)
+  const headLabel = `${settings.remote}/${target.head}`
 
   try {
     // `noTrack`: `head` is a remote-tracking branch, and git would otherwise write
@@ -500,7 +508,7 @@ async function updateOneUnscoped(
       noTrack: true,
     })
   } catch (e) {
-    return { status: 'failed', reason: `checkout ${head}: ${errorLine(e)}` }
+    return { status: 'failed', reason: `checkout ${headLabel}: ${errorLine(e)}` }
   }
   // A forced checkout keeps untracked files. Whatever the previous PR left (a
   // verify verb's report, say) would otherwise be committed by this PR's `add .`.
@@ -513,7 +521,7 @@ async function updateOneUnscoped(
   if (target.headOid !== null && tracked !== target.headOid) {
     return {
       status: 'failed',
-      reason: `tracking ref ${head} does not match the PR head; re-run with a fetch`,
+      reason: `tracking ref ${headLabel} does not match the PR head; re-run with a fetch`,
     }
   }
 
@@ -665,6 +673,7 @@ async function rebaseThroughRungs(
     return unrecorded ? { kind: 'failed', reason, unrecorded } : { kind: 'failed', reason }
   }
 
+  const onto = baseLabel(limits.target, settings.remote)
   const resolved: PathPlan[] = []
   const replayed: string[] = []
   const repaired: Repaired[] = []
@@ -679,12 +688,12 @@ async function rebaseThroughRungs(
       ...(limits.upstream === undefined ? { forkPoint: true } : { upstream: limits.upstream }),
     })
   } catch (e) {
-    return failed(`rebase ${base}: ${errorLine(e)}`)
+    return failed(`rebase ${onto}: ${errorLine(e)}`)
   }
   try {
     for (let stops = 0; outcome.status === 'conflict'; stops += 1) {
       if (stops >= limits.maxStops)
-        return failed(`rebase ${base}: no progress after ${stops} stops`)
+        return failed(`rebase ${onto}: no progress after ${stops} stops`)
       const stop = planStop(git, settings, worktree, limits.rerere ? outcome : null, earlier)
       earlier.push(...stop.paths)
       const { plans } = stop
@@ -713,7 +722,7 @@ async function rebaseThroughRungs(
             limits.target,
             worktree,
             needsHuman,
-            sha === null ? undefined : { sha, subject: git.logSubject(sha) ?? '', onto: base },
+            sha === null ? undefined : { sha, subject: git.logSubject(sha) ?? '', onto },
           ),
         )
         if (!res.ok) return stuck(needsHuman.map((c) => ({ path: c.path, why: res.reason })))
@@ -731,7 +740,7 @@ async function rebaseThroughRungs(
       } catch (e) {
         return failed(`continuing the rebase: ${errorLine(e)}`)
       }
-      resolved.push(...plans)
+      resolved.push(...plans.filter((p) => p.kind !== 'unclaimed'))
       for (const path of stop.replayed) if (!replayed.includes(path)) replayed.push(path)
     }
   } catch (e) {
@@ -774,7 +783,7 @@ async function integrateAndPush(
   rebaseRepaired: Repaired[] = [],
 ): Promise<UpdateOutcome> {
   const base = baseRef(target, settings.remote)
-  const head = `${settings.remote}/${target.head}`
+  const head = trackingRef(settings.remote, target.head)
   const rerere = opts.cache?.on === true
   const env = integrationEnv(rerere)
 
@@ -791,7 +800,10 @@ async function integrateAndPush(
       })
     } catch (e) {
       git.try.mergeAbort({ env })
-      return { status: 'failed', reason: `merge ${base}: ${errorLine(e)}` }
+      return {
+        status: 'failed',
+        reason: `merge ${baseLabel(target, settings.remote)}: ${errorLine(e)}`,
+      }
     }
   }
 
@@ -1343,20 +1355,37 @@ function conflictMarker(sizes: readonly number[] = [DEFAULT_MARKER_SIZE]): RegEx
   return new RegExp(`^(${runs.join('|')})( |$)`, 'm')
 }
 
+/** Whether `path` is a file, or a link to one. A submodule's folder, or a link to a folder, is not. */
+function isFile(path: string): boolean {
+  try {
+    return statSync(path, { throwIfNoEntry: false })?.isFile() === true
+  } catch {
+    // A link that leads back to itself.
+    return false
+  }
+}
+
 function hasConflictMarkers(file: string, sizes?: readonly number[]): boolean {
-  return existsSync(file) && conflictMarker(sizes).test(readFileSync(file, 'utf8'))
+  return isFile(file) && conflictMarker(sizes).test(readFileSync(file, 'utf8'))
 }
 
 function refNames(git: Git): Set<string> {
   return new Set(git.forEachRef('refs', { format: '%(refname)' }))
 }
 
-/** Each changed or untracked path, with a hash of its content (empty when deleted). */
+/**
+ * Each changed or untracked path, with a hash of its content: empty when deleted, `folder` for a
+ * path that is no file (a submodule), which holds no text to check.
+ */
 function dirtyFiles(git: Git, worktree: string): Map<string, string> {
   const out = new Map<string, string>()
   for (const { path } of git.statusEntries()) {
     const file = join(worktree, path)
-    const hash = existsSync(file) ? createHash('sha1').update(readFileSync(file)).digest('hex') : ''
+    const hash = isFile(file)
+      ? createHash('sha1').update(readFileSync(file)).digest('hex')
+      : existsSync(file)
+        ? 'folder'
+        : ''
     out.set(path, hash)
   }
   return out
@@ -1368,9 +1397,30 @@ function touchedSince(before: Map<string, string>, after: Map<string, string>): 
   return [...touched, ...[...before.keys()].filter((p) => !after.has(p))]
 }
 
+/** The conflicted submodule pointers among `paths`, each with the commit its folder is at. */
+function conflictedPointers(
+  git: Git,
+  worktree: string,
+  paths: readonly string[],
+): Map<string, string | null> {
+  const links = new Set(
+    git
+      .lsFilesUnmerged()
+      .filter((e) => e.mode === '160000' && paths.includes(e.path))
+      .map((e) => e.path),
+  )
+  return new Map(
+    [...links].map((path) => {
+      const folder = join(worktree, path)
+      return [path, existsSync(folder) ? git.at(folder).soft.resolveRef('HEAD') : null]
+    }),
+  )
+}
+
 /**
  * Call the repair once, then reject it if it broke the {@link Repair} contract
- * or left conflict markers or `git diff --check` errors behind.
+ * or left conflict markers, an undecided submodule pointer or `git diff --check`
+ * errors behind.
  */
 async function tryRepair(
   git: Git,
@@ -1380,6 +1430,8 @@ async function tryRepair(
   const headBefore = git.resolveRef('HEAD')
   const refsBefore = refNames(git)
   const dirtyBefore = dirtyFiles(git, req.worktree)
+  const pointersBefore =
+    req.kind === 'conflict' ? conflictedPointers(git, req.worktree, req.paths) : null
   // What a rejected repair's own git commands recorded in a clone's cache is cleared with the
   // PR's failure (`RerereCache.clear`).
   let res: RepairResult
@@ -1402,6 +1454,20 @@ async function tryRepair(
   const created = [...refNames(git)].filter((r) => !refsBefore.has(r))
   if (created.length > 0) return rejected(`created refs: ${created.join(', ')}`)
   if (!res.ok) return rejected('gave up')
+  // A pointer conflict leaves no marker. Its folder is still at the commit it was at before, which
+  // `add .` would stage as if someone had picked it.
+  if (pointersBefore !== null && pointersBefore.size > 0) {
+    const undecided = [...conflictedPointers(git, req.worktree, req.paths)]
+      .filter(([path, at]) => pointersBefore.get(path) === at)
+      .map(([path]) => path)
+    if (undecided.length > 0) {
+      return rejected(
+        `did not pick a commit for the submodule ${undecided.join(', ')} ` +
+          '(check it out in the submodule, `git add` the path to keep the one there, ' +
+          'or remove the folder to drop the submodule)',
+      )
+    }
+  }
   // Only what the repair wrote. Output from a rebuild that ran earlier is not its fault.
   const touched = [
     ...new Set([...req.paths, ...touchedSince(dirtyBefore, dirtyFiles(git, req.worktree))]),
@@ -1544,7 +1610,8 @@ export async function updateAll(
     onResult?: (r: UpdateResult) => void
     /**
      * Receives each PR left alone because another run holds its branch's lease, or, under
-     * `skipOnLeaseError`, because the lease could not be taken.
+     * `skipOnLeaseError`, because the lease could not be taken, and each PR the run did not reach
+     * because it stopped early (a forwarded signal, or no worktree to go on in).
      */
     onSkip?: (s: { repo: string; number: number; head: string; reason: string }) => void
     /**
@@ -1583,7 +1650,7 @@ export async function updateAll(
   }
 
   const records = opts.records ?? PRUNE_ALL
-  const start = `${settings.remote}/${targets[0]!.base}`
+  const start = trackingRef(settings.remote, targets[0]!.base)
   try {
     releaseStaleScratch(git, records)
     // The folders above the worktree are made here, not by git, which would make them under the
@@ -1613,8 +1680,8 @@ export async function updateAll(
   let wt = git.at(root)
   // Whether `root` is still the run's to remove: a kept tree is not, once its keep succeeded.
   let ownsRoot = true
-  // Set when no run worktree is left to go on in: the rest of the PRs are not attempted.
-  let stopped = false
+  // Set when the run stops early, to why: the rest of the PRs are not attempted.
+  let stopped: string | undefined
   let cache: RerereCache | null = null
   try {
     // Taken once the worktree is there, and while the run still holds the clone's lock, before
@@ -1625,7 +1692,17 @@ export async function updateAll(
     try {
       for (const planned of targets) {
         // The host was signalled and is stopping: update no further PR.
-        if (forwardedSignal() !== undefined) break
+        const signal = forwardedSignal()
+        if (signal !== undefined) stopped ??= `the run was stopped by ${signal}`
+        if (stopped !== undefined) {
+          opts.onSkip?.({
+            repo: planned.repo,
+            number: planned.number,
+            head: planned.head,
+            reason: `not updated: ${stopped}`,
+          })
+          continue
+        }
         const target = opts.prepare === undefined ? planned : opts.prepare(planned, results)
         if (target === null) continue
         // A rehearsal never takes a lease: it pushes nothing.
@@ -1699,7 +1776,7 @@ export async function updateAll(
               result.keepError =
                 `kept at ${kept}, but the next run worktree could not be added (${errorLine(e)}), ` +
                 "so the run's other PRs in this repository were not updated"
-              stopped = true
+              stopped = 'the next run worktree could not be added'
               return
             }
             root = next
@@ -1715,7 +1792,6 @@ export async function updateAll(
         // Reported as each PR finishes, not only at the end. A run over fifty
         // PRs takes minutes, and a caller showing progress needs each result.
         opts.onResult?.(result)
-        if (stopped) break
       }
     } finally {
       // Order matters. The scratch branch is checked out in the worktree, and

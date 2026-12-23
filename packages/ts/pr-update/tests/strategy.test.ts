@@ -174,6 +174,19 @@ describe('preference guards step down from rebase', () => {
     expect(out.rule).toBe('guard:max-rebase-commits')
   })
 
+  test('reviewed: rebase turns the review guard off, and leaves the commit limit on', () => {
+    const d = defaults()
+    const off = cfg({ guards: { ...d.guards, reviewed: 'rebase' } })
+    expect(chooseStrategy(signals({ reviews: 3 }), off)).toMatchObject({
+      strategy: 'rebase',
+      rule: 'default',
+    })
+    expect(chooseStrategy(signals({ reviews: 3, ahead: 21 }), off)).toMatchObject({
+      strategy: 'merge',
+      rule: 'guard:max-rebase-commits',
+    })
+  })
+
   test('exactly at the limit still rebases', () => {
     expect(chooseStrategy(signals({ ahead: 20 }), defaults()).strategy).toBe('rebase')
   })
