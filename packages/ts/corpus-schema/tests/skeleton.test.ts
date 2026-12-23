@@ -410,7 +410,7 @@ properties:
   })
 
   test('a new record takes the branch that fits what the types say', () => {
-    const cases: [string, string, Record<string, unknown>][] = [
+    const cases: [string, string, Record<string, unknown>, Record<string, unknown>?][] = [
       // A base type's default among labelled constants.
       [
         'required: [s]\nproperties: { s: { type: string, default: draft } }',
@@ -453,6 +453,81 @@ properties: { s: { oneOf: [{ const: open, title: Open }, { const: draft, title: 
         'properties: { kind: { enum: [file, dir] } }',
         { kind: 'file', path: '' },
       ],
+      // A branch that forbids what the record holds is out, with not, false or a pattern beside it.
+      [
+        `required: [status]
+properties: { status: { enum: [open, done] }, closed: { type: string } }
+oneOf:
+  - { required: [closed], properties: { status: { const: done } } }
+  - { properties: { status: { not: { const: done } } } }`,
+        'properties: { status: { const: done } }',
+        { status: 'done', closed: '' },
+      ],
+      [
+        `oneOf:
+  - required: [start, end]
+  - not: { anyOf: [{ required: [start] }, { required: [end] }] }`,
+        'required: [start]',
+        { start: '', end: '' },
+      ],
+      [
+        `oneOf:
+  - required: [start, end]
+  - properties: { start: false, end: false }`,
+        'required: [start]',
+        { start: '', end: '' },
+      ],
+      [
+        'required: [s]\nproperties: { s: { type: string, default: ok } }',
+        'properties: { s: { anyOf: [{ const: no }, { type: string, not: { pattern: "^x" } }] } }',
+        { s: 'ok' },
+      ],
+      // A value the writer has yet to pick keeps the first branch.
+      [
+        `required: [status]
+properties: { status: { enum: [open, done] }, closed: { type: string } }
+oneOf:
+  - { not: { required: [status], properties: { status: { const: done } } } }
+  - { required: [closed] }`,
+        'title: b',
+        { status: '<open | done>' },
+        { status: 'open' },
+      ],
+      // Enums that share no value rule a branch out, though only the base type requires the field.
+      [
+        `required: [status]
+properties: { status: { enum: [open, done, dropped] }, closed: { type: string } }
+oneOf:
+  - { properties: { status: { enum: [open] } } }
+  - { required: [closed], properties: { status: { const: done } } }`,
+        'properties: { status: { enum: [done, dropped] } }',
+        { status: 'done', closed: '' },
+      ],
+      // The const of a field that nothing asks for picks no branch.
+      [
+        `default: { url: u }
+properties: { local: { const: true }, url: { type: string } }
+oneOf: [{ required: [local] }, { required: [url] }]`,
+        'title: b',
+        { url: 'u' },
+      ],
+      // The default of a required field does, and a closed branch without a required field is out.
+      [
+        `required: [kind]
+properties: { kind: { enum: [web, file], default: file } }
+oneOf:
+  - { properties: { kind: { const: web } } }
+  - { required: [path], properties: { kind: { const: file }, path: { type: string } } }`,
+        'title: b',
+        { kind: 'file', path: '' },
+      ],
+      [
+        `oneOf:
+  - { required: [kind, url], properties: { kind: { const: web }, url: {} }, additionalProperties: false }
+  - { required: [kind, path], properties: { kind: { const: file }, path: {} }, additionalProperties: false }`,
+        'required: [path]',
+        { kind: 'file', path: '' },
+      ],
       // Two unions that share one value.
       [
         'required: [s]\nproperties: { s: { oneOf: [{ const: p }, { const: q }] } }',
@@ -468,12 +543,12 @@ properties: { s: { oneOf: [{ const: open, title: Open }, { const: draft, title: 
         { a: 0, b: null },
       ],
     ]
-    for (const [i, [a, b, want]] of cases.entries()) {
+    for (const [i, [a, b, want, values = {}]] of cases.entries()) {
       root(`c${i}`)
       put(`c${i}/_schema/a/a.schema.yaml`, `${a}\n`)
       put(`c${i}/_schema/b/b.schema.yaml`, `x-extends: a\n${b}\n`)
       assert.deepEqual(recordSkeleton(at(`c${i}`), 'b'), want, `case ${i}`)
-      newRecord(at(`c${i}`), 'b', 'X', { values: {} })
+      newRecord(at(`c${i}`), 'b', 'X', { values })
       assert.deepEqual(report(`c${i}`).errors, [])
     }
   })

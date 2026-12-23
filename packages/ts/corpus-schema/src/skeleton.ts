@@ -67,6 +67,10 @@ const property = (schema: Data, name: string): unknown => {
   return Object.hasOwn(properties, name) ? properties[name] : undefined
 }
 
+/** The fields `schema` requires. */
+const requiredBy = (schema: Data): string[] =>
+  Array.isArray(schema['required']) ? schema['required'].map(String) : []
+
 /** The rules each type gives the value one step down, whose schemas `under` takes from a schema. */
 const step = (rules: Rules[], under: (schema: Data) => unknown): Rules[] =>
   rules.map(({ schemas, root }) => ({
@@ -112,48 +116,81 @@ function fits(value: unknown, schema: Data): boolean {
   )
 }
 
+/** The keywords `accepts` checks in full, and those that check nothing. A `not` is in neither. */
+const CHECKED = new Set(
+  '$ref $comment title description default examples type enum const minimum maximum minLength maxLength minItems maxItems required properties allOf anyOf'.split(
+    ' ',
+  ),
+)
+
+/** Whether `accepts` checks every keyword of `node`, so what it takes does pass `node`. */
+function exact(node: unknown, root: Data, seen: Data[] = []): boolean {
+  return parts(node, root).every(
+    (s) =>
+      !seen.includes(s) &&
+      Object.keys(s).every((k) => CHECKED.has(k)) &&
+      [...unions(s).flat(), ...Object.values(asMap(s['properties']))].every((n) =>
+        exact(n, root, [...seen, s]),
+      ),
+  )
+}
+
 /**
- * Whether `value` fits `node`, its branches and the fields an object holds. With `more`, the names
- * of fields an object gets as well, it must also have every required field. `seen` holds the
- * schemas on the way, so a recursive one ends.
+ * Whether `value` fits `node`, its branches and the fields an object holds. `more` names fields an
+ * object gets as well, their values not known. With `whole` it must have every required field, and
+ * with `sure` no rule may hang on a value not known. `seen` holds the schemas on the way, so a
+ * recursive one ends.
  */
 function accepts(
   value: unknown,
   node: unknown,
   root: Data,
-  more?: unknown[],
+  more: string[] = [],
+  how: 'partly' | 'whole' | 'sure' = 'partly',
   seen: Data[] = [],
 ): boolean {
+  if (node === false) return false
   return parts(node, root).every((s) => {
     if (seen.includes(s)) return true
     if (!fits(value, s)) return false
-    if (!unions(s).every((u) => u.some((b) => accepts(value, b, root, more, [...seen, s]))))
-      return false
+    const inside = (b: unknown, as: typeof how): boolean =>
+      accepts(value, b, root, more, as, [...seen, s])
+    if (!unions(s).every((u) => u.some((b) => inside(b, how)))) return false
+    if ('not' in s && exact(s['not'], root) && inside(s['not'], 'sure')) return false
     if (!plain(value)) return true
-    const properties = asMap(s['properties'])
+    const names = [...Object.keys(value), ...more]
     const closed = s['additionalProperties'] === false && s['patternProperties'] === undefined
-    const required = more !== undefined && Array.isArray(s['required']) ? s['required'] : []
+    const field = (name: string): boolean => {
+      const under = property(s, name)
+      if (Object.hasOwn(value, name)) return accepts(value[name], under, root, [], how)
+      return under !== false && (how !== 'sure' || parts(under, root).length === 0)
+    }
     return (
-      required.every((name) => Object.hasOwn(value, String(name)) || more?.includes(name)) &&
-      (!closed || (more ?? []).every((name) => Object.hasOwn(properties, String(name)))) &&
-      Object.entries(value).every(([name, v]) =>
-        Object.hasOwn(properties, name) ? accepts(v, properties[name], root, more && []) : !closed,
-      )
+      (how === 'partly' || requiredBy(s).every((name) => names.includes(name))) &&
+      names.every((name) => (Object.hasOwn(asMap(s['properties']), name) ? field(name) : !closed))
     )
   })
 }
 
 /**
- * What the types say an object holds: the keys of their `default` objects and the fields with a
- * `const`, the nearest type's first and a `const` before a `default`.
+ * What the types say an object holds: the keys of their `default` objects, and the `default` and
+ * `const` of each field it gets, the nearest type's first and a `const` before a `default`.
  */
 function held(rules: Rules[]): Data {
   const out: Data = {}
-  for (const d of defaults(rules).filter(plain).reverse()) merge(out, structuredClone(d))
-  for (const { schemas, root } of [...rules].reverse())
-    for (const s of schemas)
-      for (const [name, field] of Object.entries(asMap(s['properties'])))
-        for (const p of parts(field, root)) if ('const' in p) set(out, name, p['const'])
+  const needed = rules.flatMap((r) => r.schemas.flatMap(requiredBy))
+  const add = (name: string, key: 'const' | 'default', i: number): void => {
+    const field = step(rules, (s) => property(s, name))
+    const value = field[i]?.schemas.find((s) => key in s)?.[key]
+    if (value !== undefined && passes(value, field)) set(out, name, structuredClone(value))
+  }
+  const own = defaults(rules)
+  for (const i of [...rules.keys()].reverse()) {
+    for (const name of needed) add(name, 'default', i)
+    merge(out, structuredClone(asMap(own[i])))
+  }
+  for (const i of [...rules.keys()].reverse())
+    for (const name of [...needed, ...Object.keys(out)]) add(name, 'const', i)
   return out
 }
 
@@ -163,10 +200,11 @@ const passes = (value: unknown, rules: Rules[]): boolean =>
     r.schemas.every((s) => (plain(value) ? fits(value, s) : accepts(value, s, r.root))),
   )
 
-/** Whether the `const`, `enum` or `type` of `node`, and of each field it requires, passes `rules`. */
+/** Whether the `const`, `enum` or `type` of `node`, and of each field an object gets, passes `rules`. */
 const possible = (node: unknown, root: Data, rules: Rules[], depth = 0): boolean =>
+  node !== false &&
   parts(node, root).every((p) => {
-    const { const: only, enum: values, type, required } = p
+    const { const: only, enum: values, type } = p
     const some =
       only !== undefined
         ? passes(only, rules)
@@ -174,7 +212,7 @@ const possible = (node: unknown, root: Data, rules: Rules[], depth = 0): boolean
           ? values.some((v) => passes(v, rules))
           : type === undefined ||
             [type].flat().some((t) => rules.every((r) => r.schemas.every((s) => allows(s, t))))
-    const names = depth === 0 && Array.isArray(required) ? required.map(String) : []
+    const names = depth === 0 ? [p, ...rules.flatMap((r) => r.schemas)].flatMap(requiredBy) : []
     return (
       some &&
       names.every((name) => {
@@ -187,8 +225,8 @@ const possible = (node: unknown, root: Data, rules: Rules[], depth = 0): boolean
 /**
  * Add to each type's schemas one branch of every `oneOf` and `anyOf` in them, one that the other
  * rules allow if there is any: the first that takes a value the types state, which is a `const`, a
- * `default`, an `enum` value or what an object holds, in that order. Else the first that is not
- * only `null`, else the first.
+ * `default`, an `enum` value or what an object holds, in that order, and then rather a branch that
+ * asks for no further field. Else the first that is not only `null`, else the first.
  */
 function choose(rules: Rules[]): void {
   const stated = (): unknown[] => {
@@ -205,10 +243,10 @@ function choose(rules: Rules[]): void {
   const pick = (union: unknown[], root: Data): unknown => {
     const allowed = union.filter((b) => possible(b, root, rules))
     const from = allowed.length > 0 ? allowed : union
-    const required = rules.flatMap((r) => r.schemas.flatMap((s) => s['required'] ?? []))
+    const more = rules.flatMap((r) => r.schemas.flatMap(requiredBy))
     for (const value of stated())
-      for (const more of [required, undefined]) {
-        const taken = from.find((b) => accepts(value, b, root, more))
+      for (const how of ['whole', 'partly'] as const) {
+        const taken = from.find((b) => accepts(value, b, root, more, how))
         if (taken !== undefined) return taken
       }
     const onlyNull = (b: unknown): boolean =>
@@ -238,7 +276,7 @@ function object(rules: Rules[], depth: number): Data {
   const required = [...rules]
     .reverse()
     .flatMap((r) => r.schemas)
-    .flatMap((s) => (Array.isArray(s['required']) ? s['required'].map(String) : []))
+    .flatMap(requiredBy)
   for (const name of [...required, ...[...stated].reverse().flatMap((d) => Object.keys(d))]) {
     if (Object.hasOwn(out, name)) continue
     const field = step(rules, (s) => property(s, name))
