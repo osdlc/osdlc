@@ -16,7 +16,7 @@ story-shots <package dir> [--update] [--include p1,p2] [--exclude p3] [--settle-
 | Flag | Meaning |
 |---|---|
 | (none) | Check: shoot each story and compare it with its baseline. Fails on any difference. |
-| `--update` | Write the baselines instead of comparing. Also deletes the baselines of stories that no longer exist, among those the filter covers. |
+| `--update` | Write the baselines instead of comparing. Also deletes the baselines of stories that no longer exist or are now skipped, among those the filter covers. |
 | `--include p1,p2` | Only stories whose id starts with one of these prefixes. |
 | `--exclude p3` | Leave out stories whose id starts with these prefixes. Applied after `--include`. |
 | `--settle-ms N` | Wait this long after a story's `play` finishes. Default 1500. A story's own `parameters.screenshot.settleMs` wins over it. |
@@ -38,10 +38,9 @@ This is also why the check can use a very tight tolerance. The only slack is a c
 
 For each story id and theme, the check:
 
-1. opens `iframe.html?id=<id>&viewMode=story&globals=theme:<theme>` at 1440x900;
-2. starts the clock at 2026-09-28 12:00 UTC (it keeps running) and seeds `Math.random`, so
-   relative dates and
-   generated data are the same every run;
+1. starts the clock at 2026-09-28 12:00 UTC (it keeps running) and seeds `Math.random`, so
+   relative dates and generated data are the same every run;
+2. opens `iframe.html?id=<id>&viewMode=story&globals=theme:<theme>` at 1440x900;
 3. waits for Storybook to say the story (and its `play`) finished, then for fonts, the
    network, and the settle time;
 4. fails the story if it threw, if its `play` threw, or if the page reported an error;
@@ -139,6 +138,6 @@ changelog says so. After such an upgrade, run `storybook:baseline` once and comm
 as its own change.
 
 `--update` rewrites only the shots that no longer match, so a story you did not touch keeps its
-file byte for byte. It also deletes the baselines of stories it did not shoot: stories that are
-gone, or now skipped. The npm cache the container uses is the Docker volume
+file byte for byte. Among the stories the filter covers, it also deletes the baselines of
+those it did not shoot: stories that are gone or now skipped, and narrow shots no longer asked for. The npm cache the container uses is the Docker volume
 `story-shots-npm-cache`; `docker volume rm story-shots-npm-cache` removes it.
