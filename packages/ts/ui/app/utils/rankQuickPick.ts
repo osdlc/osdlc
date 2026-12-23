@@ -26,7 +26,7 @@ export interface QuickPickItem {
   id: string
   /** The row's primary text. Matched by the query. */
   label: string
-  /** Muted second line — muscle group, brand, unit. Also matched. */
+  /** Muted text at the row's end — muscle group, brand, unit. Also matched. */
   secondary?: string
   /** ISO8601 of the last use. Absent means never used. */
   lastUsedAt?: string

@@ -17,7 +17,7 @@ npm install @osdlc/markdown-render-vue @osdlc/markdown-render vue
 `vue` (^3.5) is a required peer dependency. `katex` (math) and `mermaid`
 (diagrams) are optional peers of `@osdlc/markdown-render`, which loads them;
 this package never imports them, so install the ones you use beside the core.
-Node 22 or later for SSR and builds, and any modern browser at
+Node 22 or later for builds, and any modern browser at
 runtime.
 
 ## Who it is for
@@ -93,7 +93,8 @@ accessible name from the header content it wraps (never an `aria-label`, which w
 `<th>` for every cell in the column), and the wrapper gains `markdown-table-scrolls` once the table
 overflows `--markdown-table-max-height`. A table with a `colspan` or `rowspan` gets the copy button
 but no sort controls: a span means the n-th header no longer names the n-th value in each row, and
-sorting the wrong column under a confident label is worse than not sorting. The wrapper adds no
+sorting the wrong column under a confident label is worse than not sorting. So does a table with
+more than one `<tbody>`: one order cannot rank rows across groups. The wrapper adds no
 margin of its own, so a table short enough not to scroll occupies exactly the space it did before.
 All three are lenses: sort state is per-table and ephemeral (it resets when the table's source
 changes, not on a host redraw of the same source), a cell contributes its DISPLAY text to both the
@@ -113,11 +114,14 @@ unchanged. A fence claimed by a `lang:` route (`mermaid`, `math`, a host's
 `MermaidBlock` takes either `node` (the fence, as routed) or `source` (diagram
 text, for a host that has no hast node: `<MermaidBlock :source="code" theme="dark" />`).
 `theme` applies to both; when both are given, `source` is the text and `node`
-only supplies `data-line`. A mermaid error shows the source text in
+only supplies `data-line` and the fence's block id. A mermaid error shows the source text in
 `<pre class="markdown-mermaid-fallback">` instead of the diagram.
 
 Rendering is asynchronous; the previous tree stays on screen until the next one
 is ready, and a monotonic render id drops stale results.
+
+`link-hover` carries `{ resolution, el }` when the pointer enters a wikilink, and
+`null` when it leaves, or when the link under it is removed or becomes another one.
 
 `<Embed>` loads through `NoteSource.loadNote`, slices by heading or block
 id, and renders a nested `<MarkdownRender>`. Three guards bound it, and all
@@ -139,6 +143,9 @@ Styling comes from `@osdlc/markdown-render/theme.css`, which defines the
 
 ## Known deviations
 
+- Server rendering emits only the empty `<div class="markdown-render">`: the note
+  appears once the client has rendered it. For HTML from a server, use
+  `renderToHtml` from `@osdlc/markdown-render`.
 - `useNoteSource()` returns `undefined` when no host installed one; the renderer
   still works, it just cannot resolve links or load embeds.
 - Task checkboxes render enabled (GFM emits them disabled). The component
@@ -154,7 +161,8 @@ pnpm test
 pnpm run typecheck
 ```
 
-Both commands work from this package, under Node. Components are mounted against jsdom:
+Both commands work from this package, under Node, once the workspace packages it
+uses are built (see [CONTRIBUTING.md](./CONTRIBUTING.md)). Components are mounted against jsdom:
 the component test files opt in with a `// @vitest-environment jsdom` docblock
 (jsdom replaces the global `URL`, which breaks file-URL tests, so it is not
 the default), and `tests/setup-dom.ts` hands out Vue via a dynamic import

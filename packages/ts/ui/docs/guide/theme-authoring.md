@@ -25,8 +25,8 @@ entry registered through `registerTheme()`. Nothing else. There is no component 
 ## 1. The seed contract
 
 A theme covers 26 colour seeds per colour mode. They are the colour half of the bare `:root` block.
-Graphite states all 26 in both modes, and a block that also carries Tier-2 exceptions (§3) runs
-longer. The default theme states all but nothing: it IS the shared seeds (§8).
+Graphite states 22 of them and inherits the four status seeds, and a block that also carries Tier-2
+exceptions (§3) runs longer. The default theme states all 26: it IS the shared seeds (§8).
 
 You must have a position on all 26. You need not state all 26. State a seed when you have an
 opinion about it and inherit it when you do not — a preset that restates values it does not care
@@ -122,7 +122,7 @@ theme has a genuine opinion about its charts, state the anchor and the whole lad
 
 Chart chroma and lightness are not yours to set through the accent. They come from the projection,
 because a chart inside a monochrome theme still has to be readable — Mono and Graphite would
-otherwise render eight greys. If your anchor sits far from the two the package ships, some steps
+otherwise render eight greys. If your anchor sits far from the one the package ships, some steps
 can exceed the sRGB gamut at the projection's fixed chroma; override `--ds-viz-c-1` through `-8`
 alongside the anchor in that case.
 
@@ -166,9 +166,8 @@ states one as a relationship in the light block only. Mono is the extreme case �
 expresses every surface tier as an alias of one literal, so its dark block changes that literal and
 the whole ramp re-resolves. Counts above 26 are Tier-2 exceptions, covered in §3.
 
-Do not treat the low counts as permission to omit seeds. The intersection across all ten light
-blocks is only twelve properties, and across all ten dark blocks only three — that collapse is
-Mono's shape, not a contract.
+Do not treat the low counts as permission to omit seeds. The dark blocks of the four opt-in presets
+have only three properties in common — that collapse is Mono's shape, not a contract.
 
 ## 2. Both modes are required
 
@@ -228,7 +227,7 @@ genuinely breaks for the theme:
 | `--ds-icon-tile-bg` | mono (both modes), flat-lo | a mode-invariant dock tile, or a tile lifted off the accent |
 | `--ds-main-bg` | the default, dark only | the stage seam: sunk below the chrome |
 | `--ds-warning-fill` | contrast (both modes) | the warning button fill, picked in light so its `--ds-bg-base` label clears 4.5:1 and restated in dark so that value cannot leak (§2) |
-| `--ds-status-*-ink` | contrast dark (all four) | status text at AA (§8) |
+| `--ds-status-*-ink` | contrast, both modes (all four) | its raw status already clears AA as text (§8) |
 
 Keep each to a few lines and comment why.
 
@@ -282,7 +281,7 @@ Do not restate a derived value in your preset.
 `'default'`, and `appearanceAttributes()` removes the attribute at the default value rather
 than stamping it. The bare `:root` and `.dark` blocks hold the default theme's values: every seed
 `[data-theme='default']` states also appears in `:root` with a byte-identical value, and the
-same holds for the dark pair.
+same holds for the dark pair. `tests/themePresets.test.ts` checks both.
 
 The explicit `[data-theme='default']` block is therefore a duplicate, and it is not redundant.
 It is what a subtree opts back into. The failure it prevents:
@@ -343,7 +342,7 @@ whole description becomes the sub-label, so keep it short either way. The built-
 { id: 'graphite', label: 'Graphite',
   description: 'Desaturated pro-tool grays, muted accent, quieter chrome.' }
 { id: 'mono', label: 'Mono',
-  description: 'Flat white/black — one surface color, hairline separations.' }
+  description: 'Flat white/black — one surface color, hairline separations; vault dots are the only color.' }
 ```
 
 The default's description opens with `The default — `.
@@ -361,7 +360,7 @@ it is what lets `[data-theme='acme']` at (0,1,0) outrank the layered `.dark` blo
 states. Abridged, with the shape intact:
 
 ```css
-/* ── SDF, light ── literals first, then the relationships that cover the rest. */
+/* ── Acme, light ── literals first, then the relationships that cover the rest. */
 [data-theme='acme'] {
   --ds-bg-base:     #eaecf0;   /* the reflected ground                        */
   --ds-bg-surface:  #eef0f4;   /* holds its 1.034:1 step above the ground     */
@@ -400,7 +399,7 @@ states. Abridged, with the shape intact:
   --ds-status-info:      var(--ds-accent);
 }
 
-/* ── SDF, dark ── only literals. The relationships above re-resolve here. */
+/* ── Acme, dark ── only literals. The relationships above re-resolve here. */
 .dark[data-theme='acme'] {
   --ds-bg-base:     #0f1115;   /* shell / page background       */
   --ds-bg-surface:  #12151b;   /* sidebar, panels, rails        */
@@ -443,33 +442,27 @@ export default defineNuxtPlugin({
   name: 'acme-appearance',
   enforce: 'pre',
   setup() {
-    const appearance = useAppearance()
+    setAppearanceDefaults({ theme: 'acme' })
 
-    appearance.registerTheme({
+    useAppearance().registerTheme({
       id: 'acme',
-      label: 'SDF',
+      label: 'Acme',
       description: 'Cool blue-grey control-plane chrome with a Tailwind-blue accent.',
     })
-
-    if (appearance.theme.value === DS_APPEARANCE_DEFAULTS.theme) {
-      appearance.setTheme('acme')
-    }
   },
 })
 ```
 
-`useAppearance` and `DS_APPEARANCE_DEFAULTS` are Nuxt auto-imports from `@osdlc/ui`. A host
+`useAppearance` and `setAppearanceDefaults` are Nuxt auto-imports from `@osdlc/ui`. A host
 that is not configured for auto-import imports them from that package explicitly.
 
 `enforce: 'pre'` runs the plugin before the first paint, so the attribute is stamped rather than
 applied a frame late.
 
-The active-theme set is conditional. `useAppearance()` persists the user's axes, so a bare
-`setTheme('acme')` on every boot would overwrite a deliberate choice on the next reload. Setting it
-only while the state still holds the package default makes `acme` the host's default theme without
-taking the picker away. The cost is real and accepted: a user who explicitly selects the package
-default is returned to `acme` on the next load, because "chose the default" and "never chose" are
-the same persisted value.
+`setAppearanceDefaults()` makes `acme` the host's default theme without taking the picker away. The
+store holds only what the person chose, so a saved choice outranks it, the package default
+included, and `reset()` returns to `acme`. Do not call `setTheme('acme')` at boot instead: that
+records a choice the person never made, over any they did make.
 
 Registering the theme puts it in `useAppearance().themes`, which the settings theme picker and a
 theme matrix both enumerate. Neither needs an edit.
@@ -489,8 +482,8 @@ derive a light palette from dark seeds, and they generalise.
 3. **Where the ramp saturates, stop at or near white.** A light ground has about 1.19:1 of
    headroom above it where a dark ground has about 19:1, so the upper surface tiers converge
    instead of stepping. Every built-in light theme does this, and how far it goes varies: the default
-   collapses elevated, control and stage onto `#ffffff`; High contrast and Mono alias four tiers
-   onto a white base; Graphite converges three onto `#fbfbfc`. Converge the top of the
+   collapses elevated, control and stage onto `#ffffff`; High contrast and Mono alias every
+   other tier onto a white base; Graphite converges three onto `#fbfbfc`. Converge the top of the
    ramp, and match the built-ins on how many tiers go.
 4. **State the hover washes as relationships, not literals.** An ink wash over the ground lightens
    on dark and darkens on light, so one declaration is correct in both modes.
@@ -509,13 +502,13 @@ white in dark — the smallest round step that carries every theme past 4.5:1 ag
 case. The binding theme is Flat-hi dark at 4.55:1; the rest sit between 4.7:1 and 15.7:1. Every
 surface that paints the accent as small TEXT reads this token; `--ds-accent` stays the fill. The rail
 axis has its own always-on bar: chassis ink-secondary, the scope pane's header label, holds ≥ 4.5:1
-and lands between 7.31 and 13.34 across themes and modes. Both derive from the seeds, so both are
+and lands between 7.47 and 13.34 across themes and modes. Both derive from the seeds, so both are
 correct when the seeds are — and both are worth measuring under a new theme rather than assumed.
 
 **AA is the default; `standard` is the opt-out.** Your theme's `--ds-text-muted`, `--ds-text-label`
 and `--ds-text-dim` seeds are its AA values (absence of `data-contrast`). The design mocks, which
 were never contrast-audited and sit below AA everywhere except High contrast (all three tiers pass)
-and Mono dark (muted and label pass, 4.91:1), are `data-contrast='standard'`. The AA values move
+and Mono dark (muted and label pass, 5.17:1), are `data-contrast='standard'`. The AA values move
 OKLCH lightness only, place `dim` just clear of 4.5:1, then step each louder tier 0.02 further in L.
 Status text reads `--ds-status-*-ink` for the four non-neutral statuses; neutral text reads
 `--ds-text-muted`. A theme seeds the inks beside its `--ds-status-*` the same way (the shared seeds in
@@ -538,7 +531,7 @@ For the accent: clear 4.5:1 against your own `--ds-bg-base`. Hold dark accents a
 the measurement inline at the declaration:
 
 ```css
---ds-accent: #6a9bff;   /* 6.34:1 on --ds-bg-base */
+--ds-accent: #6a9bff;   /* 6.53:1 on --ds-bg-base */
 ```
 
 The bar binds in LIGHT mode too, and it is where a light-first mock is most likely to miss: a light

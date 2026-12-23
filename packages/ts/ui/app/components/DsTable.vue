@@ -28,7 +28,8 @@ const props = withDefaults(
     striped?: boolean
     caption?: string
   }>(),
-  { data: () => [], columns: () => [], striped: false, caption: undefined },
+  // `columns` stays undefined when left out: `UTable` then makes one column per key of the first row.
+  { data: () => [], columns: undefined, striped: false, caption: undefined },
 )
 
 // Compact-density + token-routed chrome. A caller `ui` passed through

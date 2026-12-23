@@ -60,6 +60,9 @@ const client = createDetailsClient('/system-model-data/')
 </template>
 ```
 
+`EntityDetails` and `EntityOverview` load when `id` or `client` changes. Make the client once, not in
+the template, where each render would make a new one and load again.
+
 Draw a treemap as an SVG string. The entry has no Vue components, but it imports `@osdlc/graph-canvas-vue/palette`, which imports `vue`, so `vue` must be installed:
 
 ```ts
@@ -81,9 +84,11 @@ Use the custom element on a page that has no Vue. It bundles Vue and the graph r
 ```
 
 The attributes are `data` (the base URL of the read API), `node` (the focus), `view` (`repos` for
-the repo graph), `graph` (the name of a view that the host wrote) and `height`. The files are the
-`./element` and `./element.css` entries of the package. The element is built in `dist/element`, with
-a few chunks beside it that load on demand.
+the repo graph), `graph` (the name of a view that the host wrote) and `height` in pixels. The
+element draws in dark colours while `<html>` has `data-theme="dark"`, and in light ones otherwise.
+Where the page sets the `--d-viz-*` tokens of `@osdlc/graph-canvas-vue`, those decide the colours.
+The files are the `./element` and `./element.css` entries of the package. The element is built in
+`dist/element`, with a few chunks beside it that load on demand.
 
 The code in `examples/` runs as part of the tests.
 
@@ -91,9 +96,10 @@ The code in `examples/` runs as part of the tests.
 
 ### `@osdlc/system-model-views-vue`
 
-- `ModelGraph`: draws a `GraphView`. Props: `graph`, `links`, `height` and `theme`.
-- `EntityDetails`: the detail panel for one element. Props: `client`, `id` and `hrefOf`. Emits
-  `select`.
+- `ModelGraph`: draws a `GraphView`. Props: `graph`, `links` (element id to URL, opened by a click),
+  `height` and `theme`.
+- `EntityDetails`: the detail panel for one element. Props: `client`, `id` and `hrefOf` (where a
+  capability links). Emits `select`.
 - `EntityOverview`: the overview page for one element. Props: `client`, `id` and `hrefOf`. Emits
   `select`.
 - `ModuleTreemap`: draws a `ModuleCell` as a treemap. Props: `root`, `width`, `height` and `theme`.
@@ -104,7 +110,7 @@ The code in `examples/` runs as part of the tests.
 This entry imports Vue through `@osdlc/graph-canvas-vue/palette`, so `vue` must be installed. It has no components.
 
 - `treemapSvg`: renders a treemap as an SVG string. `TreemapSvgOptions` sets size, links and style.
-- `treemapLegend`: the languages and a package flag for a legend.
+- `treemapLegend`: the languages, and whether there is a nested package or repo, for a legend.
 - `treemapVars`: the CSS custom properties of a theme.
 - `standaloneTreemapStyle`: CSS for an SVG that is used as a file on its own.
 

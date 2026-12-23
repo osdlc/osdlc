@@ -6,17 +6,24 @@
 //
 // Unlike `DsConfirmDialog`, each caller mounts its own instance with
 // `v-model:open` and supplies its way-forward buttons through the `actions`
-// slot. A refusal never gets a `rememberKey`. ../../docs/confirmations.md
+// slot. A refusal never gets a `rememberKey`. docs/guide/confirmations.md
 // ("DsConflictDialog: a refusal is not a question") gives the reasons.
+//
+// Mounted from opening until its leave animation ends (useDialogMount), so it is above a dialog
+// that was already open.
 //
 // `title` also goes to `UModal` itself: the visible `<h3>` inside `#content`
 // cannot give the modal an accessible name.
 //
 // Consumes: STATUS_LABELS, STATUS_WASH, statusInkVar (`--ds-status-*-wash`,
 // `--ds-status-*-ink`), `--ds-text-*`, `--ds-border`, `--ds-bg-surface`,
-// `--ds-radius-sm`, DsIconButton.
+// `--ds-radius-sm`, DsIconButton, useCloseWatcher.
 import { computed } from 'vue'
+import { useCloseWatcher } from '../composables/useCloseWatcher'
+import { useDialogMount } from '../composables/useDialogMount'
 import { STATUS_LABELS, STATUS_WASH, statusInkVar, type StatusKind } from '../utils/dsSemantics'
+import { escapeToWatcher } from '../utils/overlay/escapeToWatcher'
+import { keepOpenOnToastPress } from '../utils/overlay/toastPress'
 import DsIconButton from './DsIconButton.vue'
 
 const props = withDefaults(
@@ -38,8 +45,25 @@ const emit = defineEmits<{ 'update:open': [value: boolean] }>()
 
 const isOpen = computed({
   get: () => props.open,
-  set: (value: boolean) => emit('update:open', value),
+  set: (value: boolean) => {
+    if (!value && escape.leaveToWatcher()) return
+    emit('update:open', value)
+  },
 })
+// Android's back button or gesture closes it, and not a dialog under it; Escape also reaches the
+// watcher (see useCloseWatcher).
+const escape = escapeToWatcher(
+  useCloseWatcher(
+    () => props.open,
+    () => emit('update:open', false),
+  ),
+)
+const { mounted, afterLeave } = useDialogMount(() => props.open)
+// Cast: the modal's content prop type lists no listeners.
+const content = {
+  onEscapeKeyDown: escape.onEscapeKeyDown,
+  onPointerDownOutside: keepOpenOnToastPress,
+} as never
 
 // design-system.md §2c's wash/ink pair, the same map `DsToast` uses for its
 // status glyph. `neutral` has no wash token in the system and is not a
@@ -55,13 +79,16 @@ const STATUS_ICON: Partial<Record<StatusKind, string>> = {
 
 <template>
   <UModal
+    v-if="mounted"
     v-model:open="isOpen"
     :title="title ?? STATUS_LABELS[status]"
-    :ui="{ content: 'sm:max-w-md' }"
+    :content="content"
+    :ui="{ overlay: 'z-50', content: 'z-50 sm:max-w-md' }"
+    @after:leave="afterLeave"
   >
     <template #content>
       <div class="flex flex-col gap-4 p-4">
-        <div class="flex items-start gap-3" role="alertdialog" aria-modal="true">
+        <div class="flex items-start gap-3">
           <span
             v-if="STATUS_ICON[status]"
             class="flex size-8 shrink-0 items-center justify-center rounded-full"
@@ -82,7 +109,7 @@ const STATUS_ICON: Partial<Record<StatusKind, string>> = {
               v-if="details.length"
               class="mt-2 rounded-(--ds-radius-sm) border border-(--ds-border) bg-(--ds-bg-surface) p-2 font-mono text-xs text-(--ds-text-secondary)"
             >
-              <p v-for="line in details" :key="line" class="m-0">{{ line }}</p>
+              <p v-for="(line, i) in details" :key="i" class="m-0">{{ line }}</p>
             </div>
           </div>
           <DsIconButton

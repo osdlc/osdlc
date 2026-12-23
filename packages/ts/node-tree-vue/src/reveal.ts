@@ -6,7 +6,8 @@
  * The host passes the ancestor chain (from `useMarkerRollup.ancestorsOf`, or
  * its own address arithmetic): nothing here takes an address apart.
  */
-import { nextTick, watch } from 'vue'
+import { nextTick } from 'vue'
+import { until } from './until.ts'
 import type { MarkerRollup } from './useMarkerRollup.ts'
 import type { NodeAddress, TreeRow, UseNodeTree } from './useNodeTree.ts'
 import type { ScopeTarget } from './useScopedRead.ts'
@@ -35,28 +36,15 @@ export interface RevealTarget<Item extends ScopeTarget = ScopeTarget> {
 /** Pages loaded per reveal at most, so a source that never ends cannot spin forever. */
 const MAX_PAGES = 100
 
-function until(test: () => boolean): Promise<void> {
-  return new Promise((done) => {
-    const stop = watch(
-      test,
-      (ok) => {
-        if (!ok) return
-        queueMicrotask(() => stop())
-        done()
-      },
-      { immediate: true },
-    )
-  })
-}
-
 /** The latest reveal per tree. An older reveal still running stops at its next step. */
 const latest = new WeakMap<object, number>()
 
 /**
  * Open `ancestors` (top first), load further pages of any branch on the way
  * whose `more` row hides the next step, then focus `address`. Resolves to
- * whether the row was found (and, with a pane, focused). A later reveal on the
- * same tree supersedes this one: it then resolves `false` and focuses nothing.
+ * whether the row was found (and, with a pane, focused). It stops at a page
+ * that fails. A later reveal on the same tree supersedes this one: it then
+ * resolves `false` and focuses nothing.
  *
  * @experimental
  */
@@ -85,38 +73,62 @@ async function run<Item extends ScopeTarget>(
   // read is in flight: until then the flags still describe the old scope.
   await nextTick()
   if (!current()) return null
-  if (tree.pending.value && !tree.settled.value) {
-    await until(() => tree.settled.value || !tree.pending.value)
-    if (!current()) return null
+  const rootsLand = async (): Promise<void> => {
+    if (tree.pending.value && !tree.settled.value) {
+      await until(() => tree.settled.value || !tree.pending.value).done
+    }
   }
-  await tree.expandChain(item, ancestors)
+  await rootsLand()
   if (!current()) return null
   const path = [...ancestors, address]
+  /** The first step of the path that has no row; -1 when all of it shows. */
+  const missingStep = (): number => {
+    const shown = new Set<NodeAddress>()
+    for (const row of tree.rows.value) {
+      if (row.role === 'node' && row.scopeId === item.id) shown.add(row.node!.address)
+    }
+    return path.findIndex((step) => !shown.has(step))
+  }
   const isMore = (row: TreeRow<Item>, branch: NodeAddress | null) =>
     row.role === 'more' && row.scopeId === item.id && row.parent === branch
+  const failed = (branch: NodeAddress | null) =>
+    tree.rows.value.some(
+      (row) => row.role === 'error' && row.scopeId === item.id && row.parent === branch,
+    )
+
+  // A further page of the root that failed before this reveal is asked for once
+  // more. An ancestor needs no such note: `expandChain` reads it again.
+  let retryRoot = failed(null)
+  // `expandChain` waits for every direct read of the chain, re-reads included.
+  // A row that shows before they are all in needs no more waiting.
+  if (missingStep() >= 0) {
+    const shows = until(() => missingStep() < 0)
+    await Promise.race([tree.expandChain(item, ancestors), shows.done])
+    shows.stop()
+    // A `refresh` meanwhile took over the root's read from `expandChain`.
+    if (current() && missingStep() >= 0) await rootsLand()
+    if (!current()) return null
+  }
 
   let found = false
   for (let pages = 0; pages <= MAX_PAGES; pages++) {
-    const rows = tree.rows.value
-    const shown = new Set<NodeAddress>()
-    for (const row of rows) {
-      if (row.role === 'node' && row.scopeId === item.id) shown.add(row.node!.address)
-    }
-    const missing = path.findIndex((step) => !shown.has(step))
+    const missing = missingStep()
     if (missing < 0) {
       found = true
       break
     }
     if (pages === MAX_PAGES) break
     const branch = missing === 0 ? null : path[missing - 1]!
-    const more = rows.find((row) => isMore(row, branch))
+    // A page that fails leaves its `more` row, for the user to retry. Asking
+    // again here would send the same failing call up to MAX_PAGES times.
+    if (failed(branch) && !(branch === null && retryRoot)) break
+    if (branch === null) retryRoot = false
+    const more = tree.rows.value.find((row) => isMore(row, branch))
     if (!more) break
     // A page already in flight (a click, an earlier reveal): wait for it.
     if (more.loading) {
-      await until(() => !tree.rows.value.some((row) => isMore(row, branch) && row.loading))
+      await until(() => !tree.rows.value.some((row) => isMore(row, branch) && row.loading)).done
     } else {
-      // TODO: A page that fails leaves its `more` row in place, so this retries it up to MAX_PAGES
-      // times. Stop when the branch ends in an error row.
       await tree.loadMore(more)
     }
     if (!current()) return null

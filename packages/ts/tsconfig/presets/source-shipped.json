@@ -1,14 +1,14 @@
 {
-  // The shared bar plus two options for packages consumed as source. Such a
-  // package resolves through a `bun` export condition to TypeScript, not to a
-  // built `dist/`, so an import may name its `.ts` extension.
+  // The shared bar plus two options for source whose imports name the `.ts`
+  // file, as in `./x.ts`. The package may ship that source, or build it to
+  // `dist/` with ./build.json, which rewrites the extension to `.js`.
   //
-  // These two options are kept out of ./base.json because an outside consumer
-  // would not want them. A package that builds with tsc and imports `./x.js`
-  // uses base. A package consumed as source uses this file, directly or through
-  // ./node-lib.json, ./bun-lib.json or ./vue.json.
+  // These two options are kept out of ./base.json because a package that
+  // imports `./x.js` does not need them. A package that imports `./x.ts` uses
+  // this file, directly or through ./node-lib.json, ./bun-lib.json or
+  // ./vue.json, which accept `./x.js` too.
   //
-  // The two options must be set together. TypeScript rejects
+  // The first option needs the second. TypeScript rejects
   // `allowImportingTsExtensions` unless one of `noEmit`, `emitDeclarationOnly`
   // or `rewriteRelativeImportExtensions` is set (TS5096). ./build.json sets
   // `rewriteRelativeImportExtensions`, so an emitting build can override this

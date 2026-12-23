@@ -1,13 +1,13 @@
 import { strict as assert } from 'node:assert'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 
-import { test } from 'vitest'
+import { test, vi } from 'vitest'
 
 import { githubRepository, readTarget, stage, trustArgs } from '@osdlc/package-checks'
 
-import { prepareSteps, runSteps } from '../src/stage.ts'
+import { listsPublisher, prepareSteps, runSteps } from '../src/stage.ts'
 
 test('the GitHub repository comes from any form of repository.url', () => {
   for (const url of [
@@ -18,10 +18,26 @@ test('the GitHub repository comes from any form of repository.url', () => {
     'git://github.com/osdlc/markdown.git',
     'github:osdlc/markdown',
     'osdlc/markdown',
+    'https://github.com/osdlc/markdown/',
+    'https://github.com/osdlc/markdown/tree/main/packages/x',
+    'https://user@github.com/osdlc/markdown.git',
+    'https://GitHub.com/osdlc/markdown',
+    'git+ssh://git@github.com/osdlc/markdown.git#main',
+    'github:osdlc/markdown#main',
+    'osdlc/markdown#semver:^1',
+    'osdlc/markdown.git',
   ]) {
     assert.equal(githubRepository(url), 'osdlc/markdown', url)
   }
-  assert.equal(githubRepository('https://gitlab.com/osdlc/markdown.git'), null)
+  for (const url of [
+    'https://gitlab.com/osdlc/markdown.git',
+    'https://github.com@example.com/osdlc/markdown',
+    'https://example.com/github.com/osdlc/markdown',
+    'https://github.com/osdlc/markdown/issues',
+    'https://github.com/osdlc',
+  ]) {
+    assert.equal(githubRepository(url), null, url)
+  }
 })
 
 test('a target is public, in its scope, licensed, and on GitHub', () => {
@@ -122,3 +138,76 @@ test('the first failing step is named and later steps do not run', () => {
     null,
   )
 })
+
+test('npm trust list --json prints one object for each publisher, and nothing for none', () => {
+  const at = (stdout: string, exitCode = 0) => listsPublisher({ exitCode, stdout })
+  const one = '\n{\n  "id": "a1",\n  "type": "github",\n  "file": "p.yml"\n}\n\n'
+  assert.equal(at(one), true)
+  // Two objects in a row are not one JSON text.
+  assert.equal(at(one + one), true)
+  assert.equal(at(''), false)
+  assert.equal(at('[]\n'), false)
+  assert.equal(at('{ "error": { "code": "EOTP" } }', 1), false)
+})
+
+// The stand-in for npx has a `#!` line, which Windows does not run.
+test.skipIf(process.platform === 'win32')(
+  'a package that has its trusted publisher is left as it is',
+  () => {
+    const root = mkdtempSync(join(tmpdir(), 'stage-trusted-'))
+    const path = process.env['PATH']
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      const calls = join(root, 'calls')
+      const npx = join(root, 'npx')
+      // argv is `-y npm@<version> <command> ...`.
+      writeFileSync(
+        npx,
+        `#!${process.execPath}
+const argv = process.argv.slice(4).join(' ')
+require('node:fs').appendFileSync(${JSON.stringify(calls)}, argv + '\\n')
+const asked = require('node:fs').readFileSync(${JSON.stringify(calls)}, 'utf8').includes('trust github')
+const needsLogin = process.env.OTP === 'always' || (process.env.OTP === 'first' && !asked)
+if (argv.startsWith('trust list') && needsLogin) {
+  console.log('{ "error": { "code": "EOTP" } }')
+  console.error('npm error code EOTP')
+  process.exit(1)
+} else if (argv.startsWith('trust list')) console.log('\\n{ "id": "a1", "type": "github" }\\n')
+else if (argv.startsWith('trust')) process.exit(1)
+`,
+      )
+      chmodSync(npx, 0o755)
+      process.env['PATH'] = `${root}${delimiter}${path}`
+      writeFileSync(
+        join(root, 'package.json'),
+        JSON.stringify({ name: '@osdlc/x', license: 'MIT', repository: 'osdlc/markdown' }),
+      )
+      assert.equal(stage(['.'], { root }), 0)
+      assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n'), [
+        'whoami',
+        'view @osdlc/x name',
+        'trust list @osdlc/x --json',
+      ])
+
+      // npm lists them only after the login that adding one asks for.
+      process.env['OTP'] = 'first'
+      writeFileSync(calls, '')
+      assert.equal(stage(['.'], { root }), 0)
+      assert.match(String(err.mock.calls[0]?.[0]), /could not list .*\nnpm error code EOTP/)
+      assert.match(String(log.mock.calls.at(-1)?.[0]), /already has a trusted publisher/)
+
+      // npm never lists them: the add failed, and it says when that is fine.
+      process.env['OTP'] = 'always'
+      writeFileSync(calls, '')
+      assert.equal(stage(['.'], { root }), 1)
+      assert.match(String(err.mock.calls.at(-1)?.[0]), /a 409.*nothing is\n/)
+    } finally {
+      process.env['PATH'] = path
+      delete process.env['OTP']
+      log.mockRestore()
+      err.mockRestore()
+      rmSync(root, { recursive: true, force: true })
+    }
+  },
+)

@@ -2,20 +2,21 @@
 // @experimental
 // `DsSchemaMap` — a map of `DsSchemaForm`: rows of a name and a value's control, with "Remove", and
 // "Add" under the rows. A name is typed in place and written when its box is left or Enter is
-// pressed: one that another key has, or none, is refused, the row says why ("This name is used",
-// "A name is needed") as it is typed, and nothing is written; any other renames the key in its
-// place. While a row shows a refused name the map tells the form it holds input it has not written
+// pressed: one that another key has, or none, is refused, the row says why ("This name is used", "A
+// name is needed") as it is typed, and nothing is written; any other renames the key in its place.
+// While a row shows a refused name the map tells the form it holds input it has not written
 // (`DsSchemaUnwritten`, `held`, at the map's pointer), until the name is written or reverted, the
-// row is removed, or the map is unmounted. "Add" opens a row with an empty name, which holds
-// nothing until a name is typed, and nothing is written until a name is; the key then goes last,
-// holding `schemaFormEmpty` of the values' schema. A name that is an array index, such as "8080",
-// is the exception: JS puts such keys first, in number order, so there it is renamed or added
-// (`commit` keeps the focus with it). After "Remove" the focus goes where
-// `schemaRowFocusAfterRemove` says. Read-only, the rows are drawn with no buttons and the
-// names cannot be typed in.
+// row is removed, or the map is unmounted. A name refused when its box was left that is free later,
+// as when the key that had it is removed, is held too, and the row says how to write it. "Add"
+// opens a row with an empty name, which holds nothing until a name is typed, and nothing is written
+// until a name is; the key then goes last, holding `schemaFormEmpty` of the values' schema. A name
+// that is an array index, such as "8080", is the exception: JS puts such keys first, in number
+// order, so there it is renamed or added (`commit` keeps the focus with it). After "Remove" the
+// focus goes where `schemaRowFocusAfterRemove` says. Read-only, the rows are drawn with no buttons
+// and the names cannot be typed in.
 //
-// Consumes: DsFieldRow, DsIconButton, DsInput, DsSchemaNode, DsSchemaSection, schemaForm,
-// useSchemaRowIds, useSchemaUnwritten, `--ds-*` tokens.
+// Consumes: DsFieldRow, DsIconButton, DsInput, DsSchemaNode, DsSchemaSection, isImeKeydown,
+// schemaForm, useSchemaRowIds, useSchemaUnwritten, `--ds-*` tokens.
 import { computed, inject, nextTick, ref, useId, type ComponentPublicInstance } from 'vue'
 
 import DsFieldRow from './DsFieldRow.vue'
@@ -33,6 +34,7 @@ import {
   type DsSchema,
 } from '../utils/schemaForm'
 import { schemaFormMemoryRow } from '../utils/schemaForm/internal'
+import { isImeKeydown } from '../utils/keys'
 
 const props = defineProps<{
   /** The map's schema, its `$ref` already followed. */
@@ -67,6 +69,8 @@ const {
 interface NameDraft {
   text: string
   from: string | undefined
+  /** It was refused when its box was left, so it is not written even once the name is free. */
+  refused?: boolean
 }
 const drafts = ref<Record<number, NameDraft>>({})
 /** The row "Add" opened, before a name is written from it. */
@@ -100,7 +104,10 @@ const rows = computed<Row[]>(() => {
       id,
       key,
       text: draft?.text ?? key ?? '',
-      error: draft && refusal(draft.text, key),
+      error:
+        draft &&
+        (refusal(draft.text, key) ??
+          (draft.refused ? 'Not written yet. Press Enter to use this name' : undefined)),
     }
   })
 })
@@ -140,7 +147,11 @@ const nameAt = (index: number) =>
  */
 async function commit(row: Row, index: number): Promise<void> {
   const draft = draftOf(row.id, row.key)
-  if (!draft || refusal(draft.text, row.key)) return
+  if (!draft) return
+  if (refusal(draft.text, row.key)) {
+    draft.refused = true
+    return
+  }
   delete drafts.value[row.id]
   let next: Record<string, unknown>
   if (row.key === undefined) {
@@ -225,6 +236,7 @@ const rowName = (row: Row, index: number) => row.key ?? `new ${index + 1}`
             :disabled="form.readonly"
             @update:model-value="type(row, $event)"
             @change="commit(row, index)"
+            @keydown.enter="isImeKeydown($event) ? undefined : commit(row, index)"
           />
           <p
             v-if="row.error"

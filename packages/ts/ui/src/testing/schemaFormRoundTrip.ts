@@ -8,9 +8,9 @@
  * between edits, as a host gives it a value from outside. A leaf is driven through its own node:
  * the generated one where a host's field for a part shares its pointer. A text box gets one
  * character more, a number one more, a switch is flipped and a choice takes its next option. The
- * control is the first `input`, `select` or switch in the node, other than a union's shape choice,
- * which drives a leaf only when it is the node's one control: a new shape may hold another JSON
- * type, so only that edit may change the leaf's type. A leaf a raw JSON block draws is
+ * control is the first `input`, `textarea`, `select` or switch in the node, other than a union's
+ * shape choice, which drives a leaf only when it is the node's one control: a new shape may hold
+ * another JSON type, so only that edit may change the leaf's type. A leaf a raw JSON block draws is
  * edited through the block's text, by its JSON type: text gains a character, a number one, and
  * `true` and `false` swap.
  *
@@ -218,13 +218,15 @@ async function edit(
     await fire(raw, 'input')
     return 'value'
   }
-  const controls = [...drawer.node.querySelectorAll<HTMLElement>('input, select, [role="switch"]')]
+  const controls = [
+    ...drawer.node.querySelectorAll<HTMLElement>('input, textarea, select, [role="switch"]'),
+  ]
   const control = controls.find((c) => !c.matches('[data-schema-variant]')) ?? controls[0]
   if (!control) return 'none'
   if (control.tagName === 'SELECT') {
     await pickNext(run, control as HTMLSelectElement)
-  } else if (control.tagName === 'INPUT') {
-    const input = control as HTMLInputElement
+  } else if (control.tagName === 'INPUT' || control.tagName === 'TEXTAREA') {
+    const input = control as HTMLInputElement | HTMLTextAreaElement
     input.value = typeof value === 'number' ? String(value + 1) : `${input.value}x`
     await fire(control, 'input')
     await fire(control, 'change')

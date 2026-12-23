@@ -60,8 +60,15 @@ export interface MarkerRollup<M, R> {
 
 interface Pass<R> {
   rolled: Map<NodeAddress, R>
-  /** Every address on a marked chain → its children on those chains. `''` is the top. */
-  children: Map<NodeAddress | '', NodeAddress[]>
+  /** Every address on a marked chain → its children on those chains. `null` is the top. */
+  children: Map<NodeAddress | null, NodeAddress[]>
+}
+
+interface Order {
+  /** The marked addresses, in tree order. */
+  marked: NodeAddress[]
+  /** Every address on a marked chain → how many marked addresses come before it. */
+  before: Map<NodeAddress, number>
 }
 
 /**
@@ -78,7 +85,7 @@ export function useMarkerRollup<M, R>(
 
   const pass = computed<Pass<R>>(() => {
     const rolled = new Map<NodeAddress, R>()
-    const children = new Map<NodeAddress | '', NodeAddress[]>()
+    const children = new Map<NodeAddress | null, NodeAddress[]>()
     // Each placed address → its parent. Doubles as the `parentOf` cache: an
     // ancestor is reached once per marker under it, and is asked only once.
     const parents = new Map<NodeAddress, NodeAddress | null>()
@@ -86,12 +93,9 @@ export function useMarkerRollup<M, R>(
     const place = (address: NodeAddress, parent: NodeAddress | null): boolean => {
       if (parents.has(address)) return false
       parents.set(address, parent)
-      // TODO: `''` is both the top sentinel and a possible address, so an address '' loops the
-      // `addresses` walk below. Key the top apart from every address.
-      const key = parent ?? ''
-      const list = children.get(key)
+      const list = children.get(parent)
       if (list) list.push(address)
-      else children.set(key, [address])
+      else children.set(parent, [address])
       return true
     }
     for (const [address, marker] of toValue(markers)) {
@@ -116,22 +120,25 @@ export function useMarkerRollup<M, R>(
   // A depth-first walk of the marked chains, each level sorted with `compare`.
   // It sorts siblings only, so it calls `compare` far less than sorting the
   // marked addresses against each other would.
-  const addresses = computed<readonly NodeAddress[]>(() => {
+  const order = computed<Order>(() => {
     const map = toValue(markers)
     const { children } = pass.value
-    const out: NodeAddress[] = []
-    const stack: NodeAddress[] = [...(children.get('') ?? [])].sort(compare).reverse()
+    const marked: NodeAddress[] = []
+    const before = new Map<NodeAddress, number>()
+    const stack: NodeAddress[] = [...(children.get(null)?.sort(compare) ?? [])].reverse()
     while (stack.length > 0) {
       const address = stack.pop()!
-      if (map.has(address)) out.push(address)
+      before.set(address, marked.length)
+      if (map.has(address)) marked.push(address)
       const below = children.get(address)
       if (below) {
         below.sort(compare)
         for (let i = below.length - 1; i >= 0; i--) stack.push(below[i]!)
       }
     }
-    return out
+    return { marked, before }
   })
+  const addresses = computed<readonly NodeAddress[]>(() => order.value.marked)
 
   function ancestorsOf(address: NodeAddress): NodeAddress[] {
     const chain: NodeAddress[] = []
@@ -139,45 +146,43 @@ export function useMarkerRollup<M, R>(
     return chain.reverse()
   }
 
-  /** Tree order over any two addresses, marked or not. */
-  function treeCompare(a: NodeAddress, b: NodeAddress): number {
-    if (a === b) return 0
-    const ca = [...ancestorsOf(a), a]
-    const cb = [...ancestorsOf(b), b]
-    const n = Math.min(ca.length, cb.length)
-    for (let i = 0; i < n; i++) {
-      if (ca[i] !== cb[i]) return compare(ca[i]!, cb[i]!)
+  /**
+   * How many marked addresses come before `from` in tree order. An address off
+   * the marked chains goes after the siblings that `compare` does not put
+   * after it, there or at the nearest level above that has any.
+   */
+  function countBefore(from: NodeAddress): number {
+    const { marked, before } = order.value
+    const { children } = pass.value
+    const own = before.get(from)
+    if (own !== undefined) return own
+    for (let step: NodeAddress | null = from; step !== null;) {
+      const address: NodeAddress = step
+      const parent = parentOf(address)
+      const siblings = children.get(parent) ?? []
+      const following = before.has(address)
+        ? siblings[siblings.indexOf(address) + 1]
+        : siblings.find((sibling) => compare(sibling, address) > 0)
+      if (following !== undefined) return before.get(following)!
+      step = parent
     }
-    return ca.length - cb.length
-  }
-
-  /** The index of the first marked address after `from` (`after`) or at/after it. */
-  function lowerBound(list: readonly NodeAddress[], from: NodeAddress, after: boolean): number {
-    let lo = 0
-    let hi = list.length
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1
-      const c = treeCompare(list[mid]!, from)
-      if (c < 0 || (after && c === 0)) lo = mid + 1
-      else hi = mid
-    }
-    return lo
+    return marked.length
   }
 
   function next(from: NodeAddress | null): NodeAddress | null {
     const list = addresses.value
     if (list.length === 0) return null
     if (from === null) return list[0]!
-    const at = lowerBound(list, from, true)
-    return list[at % list.length]!
+    const before = countBefore(from)
+    // A marked `from` is itself the one at `before`.
+    return list[(list[before] === from ? before + 1 : before) % list.length]!
   }
 
   function previous(from: NodeAddress | null): NodeAddress | null {
     const list = addresses.value
     if (list.length === 0) return null
     if (from === null) return list[list.length - 1]!
-    const at = lowerBound(list, from, false) - 1
-    return list[(at + list.length) % list.length]!
+    return list[(countBefore(from) - 1 + list.length) % list.length]!
   }
 
   return {

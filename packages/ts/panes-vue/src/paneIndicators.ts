@@ -18,7 +18,7 @@
  *
  * Nothing here knows what a pane *means*; a style is pure presentation data.
  */
-import { reactive } from 'vue'
+import { reactive, toRaw } from 'vue'
 
 /** Opaque, caller-chosen indicator style id (e.g. 'spine', 'tab', 'peek'). */
 export type PaneIndicatorId = string
@@ -43,7 +43,7 @@ export interface PaneIndicatorDefinition {
   width?: number
   /** Render the pane's icon/expand glyph. */
   icon?: boolean
-  /** Render the pane's title as a rotated rail label. */
+  /** Render the pane's title as a label: rotated in a row, horizontal in a column. */
   showLabel?: boolean
   /** Render the drag-grip texture (a hover affordance). */
   grip?: boolean
@@ -60,7 +60,7 @@ export interface PaneIndicatorDefinition {
   peekWidth?: number
   /** Extra class on the indicator root, so an app can style its own style. */
   className?: string
-  /** Keep this style out of the built-in right-click menu. */
+  /** Keep this style out of the override menu, and out of {@link PaneIndicatorMenuRequest.styles}. */
   hidden?: boolean
 }
 
@@ -139,8 +139,10 @@ export const DEFAULT_PANE_INDICATOR: PaneIndicatorId = 'spine'
  */
 export interface PaneIndicatorRegistry {
   /**
-   * Register (or replace) a style. Returns a disposer that removes it again —
-   * an app that registers from a component scope can call it on unmount.
+   * Register a style, or replace the one that has its id. Returns a disposer
+   * that takes back this registration only: a style it replaced applies again,
+   * and a later registration of the same id stays. An app that registers from a
+   * component scope can call it on unmount.
    */
   register(definition: PaneIndicatorDefinition): () => void
   /** Look a style up by id. */
@@ -159,29 +161,35 @@ export interface PaneIndicatorRegistry {
 export function createPaneIndicatorRegistry(
   definitions: PaneIndicatorDefinition[] = BUILT_IN_PANE_INDICATORS,
 ): PaneIndicatorRegistry {
-  const byId = reactive<Record<string, PaneIndicatorDefinition>>({})
-  const order = reactive<string[]>([])
+  // Every live registration of each id, oldest first. The last one applies. A
+  // Map keeps the ids in the order they were first registered, and has no
+  // inherited keys that an id such as 'constructor' could match.
+  const byId = reactive(new Map<PaneIndicatorId, { definition: PaneIndicatorDefinition }[]>())
 
   function register(definition: PaneIndicatorDefinition): () => void {
-    const existed = definition.id in byId
-    byId[definition.id] = definition
-    if (!existed) order.push(definition.id)
-    // TODO: The disposer removes whatever holds this id now, including a newer registration or a
-    // built-in. Remove only if `byId[definition.id] === definition`.
+    const { id } = definition
+    // A wrapper of its own, so registering one definition twice makes two registrations.
+    const registration = { definition }
+    // Reads go through the raw map: an effect that registers a style must not
+    // depend on the entry it writes.
+    const live = () => toRaw(byId).get(id) ?? []
+    byId.set(id, [...live(), registration])
     return () => {
-      delete byId[definition.id]
-      const i = order.indexOf(definition.id)
-      if (i !== -1) order.splice(i, 1)
+      const rest = live().filter((r) => r !== registration)
+      if (rest.length > 0) byId.set(id, rest)
+      else byId.delete(id)
     }
   }
 
   for (const definition of definitions) register(definition)
 
+  const get = (id: PaneIndicatorId) => byId.get(id)?.at(-1)?.definition
+
   return {
     register,
-    get: (id) => byId[id],
-    has: (id) => id in byId,
-    list: () => order.map((id) => byId[id]).filter((d): d is PaneIndicatorDefinition => !!d),
+    get,
+    has: (id) => byId.has(id),
+    list: () => [...byId.keys()].map(get).filter((d): d is PaneIndicatorDefinition => !!d),
   }
 }
 
@@ -213,7 +221,11 @@ export interface PaneIndicatorMenuRequest {
   styles: PaneIndicatorDefinition[]
   /** The style currently in effect for this pane. */
   current: PaneIndicatorId
-  /** True when the current value comes from a per-pane override. */
+  /**
+   * True when the current value comes from a per-pane override. An override that
+   * names a style no longer registered does not count, because the pane follows
+   * the next layer.
+   */
   overridden: boolean
   /** The style this pane would show with the override removed. */
   inherited: PaneIndicatorId

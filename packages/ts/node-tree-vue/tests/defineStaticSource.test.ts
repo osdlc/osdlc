@@ -215,6 +215,33 @@ describe('defineStaticSource', () => {
     expect(source.parentOf('a')).toBeNull()
   })
 
+  test('compare puts siblings with one label in the order list shows them', async () => {
+    const source = defineStaticSource<ScopeTarget, null>(
+      's',
+      entriesFromTree([
+        { key: 'q', label: 'Setup' },
+        { key: 'p', label: 'Setup' },
+      ]),
+    )
+    const shown = (await list(source, null)).nodes.map((n) => n.address)
+    expect(shown).toEqual(['q', 'p'])
+    expect(['p', 'q'].sort(source.compare)).toEqual(shown)
+  })
+
+  test('absolute paths nest under the address `` that starts them', async () => {
+    const source = defineStaticSource<ScopeTarget, null>(
+      's',
+      entriesFromPaths(['/etc/hosts', '/usr', 'relative.md']),
+    )
+    expect(await walk(source)).toEqual([
+      'container::/:true',
+      '  container:/etc:etc:true',
+      '    leaf:/etc/hosts:hosts:false',
+      '  leaf:/usr:usr:false',
+      'leaf:relative.md:relative.md:false',
+    ])
+  })
+
   test("compare: 'input' keeps the order given", async () => {
     const entries: StaticEntry[] = [
       { address: 'z', parent: null, label: 'z', kind: 'leaf' },

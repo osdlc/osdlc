@@ -49,7 +49,7 @@ function toggle() {
           focusRingCompact,
         ]"
         :aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
-        :aria-pressed="collapsed"
+        :aria-expanded="!collapsed"
         @click="toggle"
       >
         <UIcon

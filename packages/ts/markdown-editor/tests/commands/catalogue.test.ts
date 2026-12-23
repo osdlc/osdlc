@@ -13,7 +13,7 @@ if (typeof globalThis.document === 'undefined') {
 }
 
 const { describe, expect, test } = await import('vitest')
-const { ensureSyntaxTree } = await import('@codemirror/language')
+const { ensureSyntaxTree, syntaxTree } = await import('@codemirror/language')
 const { EditorView } = await import('@codemirror/view')
 const { allCommands, commandStates, findCommand, runCommand } =
   await import('../../src/commands/catalogue.ts')
@@ -451,6 +451,32 @@ describe('block.code', () => {
     expect(back.doc.toString()).toBe('a\ncode\nb')
   })
 
+  test('a selection ending at a line start leaves that line outside', () => {
+    const state = makeState('a\nb\nc', { selection: { anchor: 0, head: 2 } })
+    expect(runById(state, 'block.code').doc.toString()).toBe('```\na\n```\nb\nc')
+    expect(runById(state, 'block.details').doc.toString()).toBe(
+      '<details>\n<summary>Details</summary>\n\na\n\n</details>\n\nb\nc',
+    )
+  })
+
+  test('a toggle after a whole-line selection takes the block off again', () => {
+    for (const id of ['block.code', 'block.callout', 'block.quote']) {
+      const state = makeState('a\nb\nc', { selection: { anchor: 0, head: 2 } })
+      const on = runById(state, id)
+      expect(active(on, id), id).toBe(true)
+      expect(runById(on, id).doc.toString(), id).toBe('a\nb\nc')
+    }
+  })
+
+  test('fencing text that holds a fence uses a longer one', () => {
+    const inner = '```js\ncode\n```\ntext'
+    const state = makeState(inner, { selection: { anchor: 0, head: inner.length } })
+    const on = runById(state, 'block.code')
+    expect(on.doc.toString()).toBe(`\`\`\`\`\n${inner}\n\`\`\`\``)
+    expect(syntaxTree(on).topNode.firstChild?.to).toBe(on.doc.length)
+    expect(runById(on, 'block.code').doc.toString()).toBe(inner)
+  })
+
   test('unwrapping a fence that opens a list item keeps the list marker', () => {
     const cases: [string, string][] = [
       ['- ```js\n  code\n  ```', '- code'],
@@ -651,6 +677,15 @@ describe('link commands and helpers', () => {
     removeLinkAt(view, { from: 5, to: 5 })
     expect(view.state.sliceDoc()).toBe('x\r\na\r\nb')
     expect(view.state.selection.main.head).toBe(view.state.doc.length)
+    view.destroy()
+  })
+
+  test('setLinkAt and removeLinkAt leave a read-only editor alone', () => {
+    const view = makeView('a [b](c)', { overrides: { readOnly: true } })
+    setLinkAt(view, { from: 0, to: 1 }, { kind: 'wikilink', target: 'Alpha' })
+    expect(view.state.doc.toString()).toBe('a [b](c)')
+    removeLinkAt(view, { from: 4, to: 4 })
+    expect(view.state.doc.toString()).toBe('a [b](c)')
     view.destroy()
   })
 
