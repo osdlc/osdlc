@@ -77,6 +77,7 @@ type Pkg = PackageJson & {
   name: string
   version?: string
   license?: string
+  private?: boolean
   main?: string
   types?: string
   typings?: string
@@ -369,6 +370,11 @@ function checkPacked(
   for (const pkgDir of dirs) {
     const { pkg, tarball: packedTarball, error } = packed.get(pkgDir)!
     console.log(`\n== ${pkg.name}@${pkg.version} (${relative(root, pkgDir)})`)
+    // A private package is never published, so the published shape does not apply to it.
+    if (pkg.private === true) {
+      console.log('skipped: the package is private')
+      continue
+    }
     try {
       if (error) throw error
       const tarball = packedTarball!
