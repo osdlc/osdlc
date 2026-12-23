@@ -673,8 +673,8 @@ export function sliceByHeading(markdown: string, heading: string): string | null
  * numbered 1 right after a marker line reads as a new block, a marker on the
  * title line of a callout that has a body is taken for the callout's, and one
  * after a link definition or a footnote of several lines for that block's. A
- * lone tag right under a nested item, indented less than its text, hides the
- * item's marker.
+ * lone tag right under a nested item or quote, but still inside the outer one,
+ * hides the marker above it.
  */
 export function sliceByBlockId(markdown: string, blockId: string): string | null {
   const lines = splitLines(markdown)
@@ -744,6 +744,21 @@ export function sliceByBlockId(markdown: string, blockId: string): string | null
     return owned.has(at) || (alone.has(at) && !ATX_START.test(lines[at] ?? ''))
   }
 
+  /** Is line `at` indented to the content of a list item open above it? */
+  const heldByItem = (at: number): boolean => {
+    const above = lines[at] ?? ''
+    let indent = above.length - above.trimStart().length
+    for (let k = at - 1; k >= 0 && inItem[k] && indent > 0; k--) {
+      const opener = lines[k] ?? ''
+      const content = listItemContent(opener)
+      if (content === undefined) continue
+      if (content <= indent) return true
+      // An item closes the ones above it that it is not nested in.
+      indent = Math.min(indent, opener.length - opener.trimStart().length)
+    }
+    return false
+  }
+
   /**
    * Is the block ending at line `at`, above a standalone marker on line `i`, raw
    * HTML or a footnote definition? Neither renders an element to hold the id.
@@ -752,7 +767,7 @@ export function sliceByBlockId(markdown: string, blockId: string): string | null
    */
   const holdsNoId = (at: number, i: number): boolean => {
     const above = lines[at] ?? ''
-    if (inItem[at] && !inItem[i] && /^[ \t]/.test(above)) return false
+    if (inItem[at] && !inItem[i] && heldByItem(at)) return false
     if (FOOTNOTE_START.test(above)) return !INDENTED_CODE.test(lines[i] ?? '')
     return !!nonText[at] && !INDENTED_CODE.test(above)
   }
@@ -824,15 +839,18 @@ export function sliceByBlockId(markdown: string, blockId: string): string | null
     const nextIsBlock = fenced[i + 1] || (tableRow[i + 1] && !tableRow[i] && !isLazy)
     // Right under a quote or an item, not in it, a lone inline tag opens raw HTML.
     const tagBelow =
-      (isLazy || underLazyQuoteLine(i + 1)) &&
       !inQuote(i + 1) &&
-      HTML_TAG_LINE.test(lines[i + 1] ?? '')
+      HTML_TAG_LINE.test(lines[i + 1] ?? '') &&
+      (isLazy || underLazyQuoteLine(i + 1))
     const ends = nextIsBlock || tagBelow || endsBlock(line, next, inItem[i] ?? false)
     if (!STANDALONE_BLOCK_ID_RE.test(line)) {
+      // An indented line after a blank one is a footnote's or an item's, or it
+      // would be code.
+      const inContainer = inQuote(i) || inItem[i] || !lines[i - 1]?.trim()
       // A table row's trailing text is a cell, never the table's own text.
       const isHeading =
         heading !== undefined ||
-        ((inQuote(i) || inItem[i]) && ATX_START.test(text(i).replace(LIST_ITEM_START, '')))
+        (inContainer && ATX_START.test(text(i).replace(LIST_ITEM_START, '')))
       if (tableRow[i] || !(isHeading || ends)) return -1
       return isBareMarker(line) && !marksQuote(i) ? -1 : i
     }

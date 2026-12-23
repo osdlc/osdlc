@@ -943,7 +943,13 @@ describe('markers the renderer leaves as text are not ids', () => {
     }
     expect(sliceByBlockId('- a\n\n  <div>x</div>\n\n  ^x', 'x')).toBeNull()
     expect(sliceByBlockId('- a\n<!-- c -->\n\n^x', 'x')).toBeNull()
+    // Indented less than the item's text, they are outside the list.
+    expect(sliceByBlockId('1. o\n\n  <img src="a.png">\n\n^x', 'x')).toBeNull()
+    expect(sliceByBlockId('- a\n10. o\n\n   <img src="a.png">\n\n^x', 'x')).toBeNull()
+    expect(sliceByBlockId('1. o\n   - b\n\n   <img src="a.png">\n\n^x', 'x')).toContain('<img')
     expect(sliceByBlockId('T[^1]\n\n[^1]: note\n\n    ^x', 'x')).toBe('[^1]: note')
+    const heading = sliceByBlockId('T[^1]\n\n[^1]: note\n\n    # h ^x\n    more', 'x')
+    expect(heading).toBe('    # h')
   })
 
   test('an indented paragraph of a footnote is not code', () => {
@@ -965,6 +971,7 @@ describe('markers the renderer leaves as text are not ids', () => {
     }
     for (const line of [
       (i: number) => `> > ^a${i}`,
+      (i: number) => `text ^a${i}`,
       (i: number) => (i % 2 === 0 ? `^a${i}` : `> > ^a${i}`),
     ]) {
       cost(line, 250, 16)
