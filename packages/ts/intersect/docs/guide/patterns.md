@@ -42,7 +42,7 @@ Each segment between separators is a glob. The wildcards inside a segment never 
 | `**` | zero or more whole segments — the only token that crosses `/` |
 | `{a,b}` | alternation: `a` or `b` (e.g. `*.{vue,html,jsx}`) |
 | `[abc]`, `[a-z]` | one character from the class |
-| `[!abc]` | one character not in the class |
+| `[!abc]`, `[^abc]` | one character not in the class |
 | literal text | itself |
 
 ## Options
@@ -53,7 +53,7 @@ The segment core and the path API take the same options. All are off by default 
 | Option | Default | Effect |
 |---|---|---|
 | `caseInsensitive` | `false` | Match paths ignoring ASCII case. |
-| `dot` | `false` | Let `*`, `?` and `**` match a segment that starts with `.`. Off, so dotfiles are excluded. |
+| `dot` | `false` | Let `*`, `?`, `[...]` and `**` match a leading `.`. Off, so dotfiles are excluded. |
 | `globstarMatchesZero` | `true` | Let `**` match zero segments, so `a/**/b` matches `a/b`. |
 
 ```ts

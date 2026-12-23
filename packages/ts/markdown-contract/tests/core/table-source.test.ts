@@ -108,3 +108,11 @@ describe('rawTableRow — the literal, unpadded cell array for one row', () => {
     expect(rawTableRows(table, doc).rows).toEqual([['x \\| y', 'z']])
   })
 })
+
+describe('a byte order mark before a table on the first line', () => {
+  test('is not read as a cell', () => {
+    const doc = '\uFEFF| A | B |\n| - | - |\n| `x` | y |\n'
+    const table = blocksOfKind(parse(doc).root, 'table')[0]!
+    expect(rawTableRows(table, doc)).toEqual({ header: ['A', 'B'], rows: [['`x`', 'y']] })
+  })
+})

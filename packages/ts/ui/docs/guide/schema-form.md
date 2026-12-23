@@ -1,4 +1,6 @@
-# DsSchemaForm
+---
+title: DsSchemaForm
+---
 
 `DsSchemaForm` draws a JSON document as a form from its JSON Schema. It checks no value and builds
 no code at run time: the host's engine checks the document and hands the form its issues, and a

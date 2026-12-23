@@ -700,7 +700,7 @@ export class Git {
    * way, and whether HEAD is detached. Two git calls: one `rev-parse
    * --git-path` for the marker files, read in this worktree's own git dir
    * (a linked worktree does not see the main checkout's merge), then
-   * `symbolic-ref -q HEAD`. The markers are checked on the local file system.
+   * `symbolic-ref HEAD`. The markers are checked on the local file system.
    */
   repoState(opts: GitSyncCallOptions = {}): RepoState {
     const paths = this.gitPaths(REPO_STATE_MARKERS, opts)
@@ -957,7 +957,8 @@ export class Git {
 
   /**
    * Per-file line counts for one commit (`diff-tree --numstat -z`); `null`
-   * counts for a binary file. Same options as {@link Git.diffTree}.
+   * counts for a binary file. Same options as {@link Git.diffTree}, except
+   * `findRenames`, which it ignores.
    */
   diffTreeNumstat(rev: string, opts: GitSyncCallOptions & DiffTreeOptions = {}): NumstatEntry[] {
     return this.exec(v.diffTreeNumstat(rev, opts), opts)

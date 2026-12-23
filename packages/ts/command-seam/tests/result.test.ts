@@ -277,6 +277,30 @@ describe('runJson parse', () => {
     })
   })
 
+  test('a thrown value with no string form is invalid too, not a throw', () => {
+    const thrown: unknown = Object.create(null)
+    const r = parseJsonResult(res({ stdout: '{}' }), {
+      parse: () => {
+        throw thrown
+      },
+    })
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.error.kind).toBe('invalid')
+    expect(r.error.message).toBe('stdout JSON was rejected: a value with no string form')
+    expect(r.error.cause).toBe(thrown)
+  })
+
+  test('so is an Error whose message has no string form', () => {
+    const thrown = Object.assign(new Error('x'), { message: Object.create(null) as string })
+    const r = parseJsonResult(res({ stdout: '{}' }), {
+      parse: () => {
+        throw thrown
+      },
+    })
+    expect(!r.ok && r.error.kind).toBe('invalid')
+  })
+
   test('parse is not called when the run failed or stdout is not JSON', () => {
     let calls = 0
     const parse = (v: unknown) => (calls++, v)

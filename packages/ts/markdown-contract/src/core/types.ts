@@ -584,8 +584,8 @@ export interface TableView<Row = Record<string, string>> extends Iterable<Row> {
 }
 
 /**
- * A list in the typed model. Iterating it yields its items. `Item` is the raw `ListItem` unless
- * the list leaf's `everyItem` schema transforms the text, in which case it is that output.
+ * A list in the typed model. Iterating it yields its items. `Item` is the raw `ListItem`, or the
+ * output of the list leaf's `everyItem` schema when it has one: `z.string()` gives strings.
  */
 export interface ListView<Item = ListItem> extends Iterable<Item> {
   kind: 'list'
@@ -640,8 +640,8 @@ export interface SectionGroup {
  * A heading section in the typed model. Each table leaf of a `content` record also appears as a
  * field named by its record key, for example `doc.body.decision.components`.
  *
- * `LI` is the list item type: `ListItem`, or the output of a transforming `everyItem` schema
- * when the section's only content is that list leaf.
+ * `LI` is the list item type: `ListItem`, or the output of the `everyItem` schema when the
+ * section's only content is a list leaf with one.
  */
 export interface SectionView<LI = ListItem> {
   name: string
@@ -694,10 +694,10 @@ type UnionToIntersection<U> = (U extends unknown ? (k: U) => void : never) exten
 
 /**
  * The value a declared section reads back as in the typed model, given its `section()` options.
- * A section whose only content is a table leaf with transforming cells reads back as
- * `TableView<Row>`. One whose only content is a list leaf with a transforming `everyItem` reads
- * back as `SectionView<Item>`. Any other section reads back as `SectionView`. A repeatable
- * section reads back as an array of these.
+ * A section whose only content is a table leaf reads back as `TableView<Row>`, where `Row` is
+ * `Record<string, string>` for a leaf without `cells`. One whose only content is a list leaf with
+ * an `everyItem` schema reads back as `SectionView<Item>`. Any other section reads back as
+ * `SectionView`. A repeatable section reads back as an array of these.
  */
 export type SectionValue<O> = O extends { repeatable: true }
   ? SectionValueBase<O>[]

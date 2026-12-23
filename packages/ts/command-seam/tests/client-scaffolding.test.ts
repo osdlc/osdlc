@@ -138,11 +138,62 @@ describe('methodFacade', () => {
     expect(names).toEqual(['value'])
   })
 
+  test('an object made from the facade takes its own properties', () => {
+    const client = { m: () => 1 }
+    const made = Object.create(methodFacade(client, (call) => call()) as object) as object
+    Object.assign(made, { extra: 1 })
+    expect(Object.keys(made)).toEqual(['extra'])
+    expect(Object.keys(client)).toEqual(['m'])
+  })
+
   test('wrap may skip the call', () => {
     const client = new Client()
     const proxy = methodFacade(client, () => 'skipped') as { value(): unknown }
     expect(proxy.value()).toBe('skipped')
     expect(client.calls).toBe(0)
+  })
+})
+
+describe('a frozen client', () => {
+  test('is wrapped like any other, and reads the same', () => {
+    const client = Object.freeze(Object.assign(new Client(), { own: () => 'own' }))
+    const tried = tryMethods(client, recognize)
+    expect(tried.own()).toEqual({ ok: true, value: 'own' })
+    expect(tried.fail().ok).toBe(false)
+    expect(Object.keys(tried)).toEqual(Object.keys(client))
+    expect(tried).toBeInstanceOf(Client)
+  })
+
+  test('a getter still runs on the client', () => {
+    const client = Object.freeze({
+      get self(): object {
+        return this
+      },
+    })
+    expect((methodFacade(client, (call) => call()) as typeof client).self).toBe(client)
+  })
+
+  test('a write throws, as on the client itself', () => {
+    const facade = methodFacade(Object.freeze({ count: 0, m: () => 1 }), (call) => call()) as {
+      count: number
+      other?: number
+    }
+    expect(() => (facade.count = 1)).toThrow(TypeError)
+    expect(() => (facade.other = 1)).toThrow(TypeError)
+  })
+
+  test('one with no method of its own is not copied', () => {
+    const list = methodFacade(Object.freeze([1, 2]), (call) => call())
+    expect(Array.isArray(list)).toBe(true)
+    expect(Object.isFrozen(list)).toBe(true)
+  })
+
+  test('a frozen function can still be called', () => {
+    const facade = methodFacade(
+      Object.freeze(() => 'called'),
+      (call) => call(),
+    ) as () => string
+    expect(facade()).toBe('called')
   })
 })
 

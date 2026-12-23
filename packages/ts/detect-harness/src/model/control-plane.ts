@@ -27,6 +27,7 @@
 import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { compareNames } from '../collate.ts'
 import { asObject, loadJson, strings } from '../json.ts'
 import { eventsOf, parseNestedHooks } from '../read/hooks.ts'
 import { manifestObjects, type ManifestReader } from '../read/manifest.ts'
@@ -105,9 +106,9 @@ function parseMcpServers(value: unknown, source: string, redact: boolean): Harne
 function sortHooks(hooks: HarnessHook[]): HarnessHook[] {
   const sorted = [...hooks].sort(
     (a, b) =>
-      a.event.localeCompare(b.event) ||
-      (a.matcher ?? '').localeCompare(b.matcher ?? '') ||
-      a.action.localeCompare(b.action),
+      compareNames(a.event, b.event) ||
+      compareNames(a.matcher ?? '', b.matcher ?? '') ||
+      compareNames(a.action, b.action),
   )
   return sorted.filter((h, i) => {
     const prev = sorted[i - 1]
@@ -119,7 +120,7 @@ function sortHooks(hooks: HarnessHook[]): HarnessHook[] {
 function mergeServers(...lists: HarnessMcpServer[][]): HarnessMcpServer[] {
   const byName = new Map<string, HarnessMcpServer>()
   for (const list of lists) for (const s of list) byName.set(s.name, s)
-  return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name))
+  return [...byName.values()].sort((a, b) => compareNames(a.name, b.name))
 }
 
 /** Concatenate rule lists in increasing precedence, dropping repeats. */

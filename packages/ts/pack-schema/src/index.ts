@@ -1,7 +1,7 @@
 /**
  * `@osdlc/pack-schema`, the pack harness. Load packs, compile them into one IR, validate
- * values against it, and emit TypeScript types, JSON Schema and the pack as JSON. The zod
- * emitter is the `./zod` subpath.
+ * values against it, and emit TypeScript types, JSON Schema, the pack as JSON and
+ * corpus-schema profiles. The zod emitter is the `./zod` subpath.
  */
 export type {
   Constraints,

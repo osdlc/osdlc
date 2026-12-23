@@ -3,12 +3,12 @@
     {
       "id": "business",
       "label": "Business and motivation",
-      "summary": "Why the system exists: products, the drivers and goals behind them, who cares, and the capabilities the business needs."
+      "summary": "Why the system exists: products, the drivers, goals and principles behind them, who cares, and the capabilities the business needs."
     },
     {
       "id": "architecture",
       "label": "Architecture (intended)",
-      "summary": "How the system is meant to be built: logical components, contracts between them, and the decisions, principles and standards that bind them."
+      "summary": "How the system is meant to be built: logical components, contracts between them, and the decisions and standards that bind them."
     },
     {
       "id": "built",
@@ -237,6 +237,38 @@
           "std": "arc42",
           "element": "Building block view",
           "fit": "partial"
+        }
+      ],
+      "props": [
+        {
+          "name": "capabilityKind",
+          "type": "string",
+          "required": false,
+          "description": "The capability document’s kind (its grain)."
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "required": true,
+          "description": "The document’s state."
+        },
+        {
+          "name": "locations",
+          "type": "Count",
+          "required": true,
+          "description": "How many code locations the document names."
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "required": false,
+          "description": "The docs-site page slug."
+        },
+        {
+          "name": "repo",
+          "type": "ref repo",
+          "required": false,
+          "description": "The repo a combined instance walked it in."
         }
       ]
     },
@@ -506,6 +538,64 @@
           "element": "Document",
           "fit": "equal"
         }
+      ],
+      "props": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "description": "Root-relative."
+        },
+        {
+          "name": "language",
+          "type": "string",
+          "required": true,
+          "description": "The language’s name: TypeScript, Rust, Vue, …"
+        },
+        {
+          "name": "role",
+          "type": "ModuleRole",
+          "required": true
+        },
+        {
+          "name": "lines",
+          "type": "Count",
+          "required": true
+        },
+        {
+          "name": "logic",
+          "type": "Count",
+          "required": true
+        },
+        {
+          "name": "boilerplate",
+          "type": "Count",
+          "required": true
+        },
+        {
+          "name": "comment",
+          "type": "Count",
+          "required": true,
+          "description": "Comment and doc-comment lines."
+        },
+        {
+          "name": "imports",
+          "type": "Count",
+          "required": false,
+          "description": "Import sites, when the code index ran."
+        },
+        {
+          "name": "packages",
+          "type": "list of string",
+          "required": false,
+          "description": "Names of the packages it imports, sorted."
+        },
+        {
+          "name": "repo",
+          "type": "ref repo",
+          "required": false,
+          "description": "The repo a combined instance walked it in."
+        }
       ]
     },
     {
@@ -540,6 +630,42 @@
           "element": "Location",
           "fit": "partial"
         }
+      ],
+      "props": [
+        {
+          "name": "revision",
+          "type": "string",
+          "required": false,
+          "description": "The commit walked."
+        },
+        {
+          "name": "url",
+          "type": "string",
+          "required": false,
+          "description": "The remote, as a web URL."
+        },
+        {
+          "name": "root",
+          "type": "string",
+          "required": false,
+          "description": "The checkout walked, by absolute path; set in a combined instance."
+        },
+        {
+          "name": "loc",
+          "type": "Loc",
+          "required": false
+        },
+        {
+          "name": "builtinImports",
+          "type": "Count",
+          "required": false,
+          "description": "Imports of the language runtime’s own modules (node:fs)."
+        },
+        {
+          "name": "codeIndex",
+          "type": "CodeIndexFile",
+          "required": false
+        }
       ]
     },
     {
@@ -566,13 +692,74 @@
           "element": "component",
           "fit": "equal"
         }
+      ],
+      "props": [
+        {
+          "name": "ecosystem",
+          "type": "string or null",
+          "required": false,
+          "description": "node, rust, python, jvm, …; null when detect names none."
+        },
+        {
+          "name": "manifestKind",
+          "type": "ManifestKind",
+          "required": true
+        },
+        {
+          "name": "description",
+          "type": "string or null",
+          "required": false
+        },
+        {
+          "name": "private",
+          "type": "boolean",
+          "required": false
+        },
+        {
+          "name": "hasBin",
+          "type": "boolean",
+          "required": false
+        },
+        {
+          "name": "nuxtLayer",
+          "type": "boolean",
+          "required": false
+        },
+        {
+          "name": "error",
+          "type": "string or null",
+          "required": false,
+          "description": "Why the manifest could not be read."
+        },
+        {
+          "name": "manifests",
+          "type": "list of string",
+          "required": false,
+          "description": "The manifest files detect read, for a detect package."
+        },
+        {
+          "name": "loc",
+          "type": "Loc",
+          "required": false
+        },
+        {
+          "name": "builtinImports",
+          "type": "Count",
+          "required": false
+        },
+        {
+          "name": "repo",
+          "type": "ref repo",
+          "required": false,
+          "description": "The repo a combined instance walked it in."
+        }
       ]
     },
     {
       "id": "library",
       "layer": "package",
       "label": "Library",
-      "summary": "A third-party package the project consumes, named by a manifest and resolved by a lockfile. Identified by purl without version; versions live on the dependency edge.",
+      "summary": "A third-party package the project consumes, named by a manifest and resolved by a lockfile. Identified by purl without version; versions live on the edges to it.",
       "origin": "observed",
       "aligns": [
         {
@@ -597,13 +784,20 @@
           "fit": "equal",
           "provisional": true
         }
+      ],
+      "props": [
+        {
+          "name": "ecosystem",
+          "type": "string or null",
+          "required": false
+        }
       ]
     },
     {
       "id": "tool",
       "layer": "package",
       "label": "Tool",
-      "summary": "A build, run or dev tool the project uses: a package manager, task runner, tool manager, hook manager or CI system (pnpm, sbt, moon, mise, GitHub Actions). Has a role and, when pinned, a version.",
+      "summary": "A build, run or dev tool the project uses: a package manager, task runner, tool manager, hook manager or CI system (pnpm, sbt, moon, mise, GitHub Actions). Its roles say what it does; the node does not hold a version.",
       "origin": "observed",
       "aligns": [
         {
@@ -615,6 +809,19 @@
           "std": "cyclonedx",
           "element": "formulation (tools)",
           "fit": "partial"
+        }
+      ],
+      "props": [
+        {
+          "name": "roles",
+          "type": "list of ToolRole",
+          "required": false,
+          "description": "What the tool does for the repos that use it."
+        },
+        {
+          "name": "ecosystem",
+          "type": "string or null",
+          "required": false
         }
       ]
     },
@@ -635,6 +842,70 @@
           "std": "cyclonedx",
           "element": "formulation (workflow task)",
           "fit": "partial"
+        }
+      ],
+      "props": [
+        {
+          "name": "runner",
+          "type": "string",
+          "required": true,
+          "description": "The tool, or a synthesized runner group, that owns it."
+        },
+        {
+          "name": "path",
+          "type": "list of string",
+          "required": true,
+          "description": "The display chain, runner first."
+        },
+        {
+          "name": "display",
+          "type": "string",
+          "required": true,
+          "description": "The command as shown; may hold parameter placeholders."
+        },
+        {
+          "name": "detail",
+          "type": "string",
+          "required": false,
+          "description": "What it executes, when that differs from display."
+        },
+        {
+          "name": "argv",
+          "type": "list of string",
+          "required": true
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "required": true,
+          "description": "The file that declares it."
+        },
+        {
+          "name": "doc",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "persistent",
+          "type": "Persistence",
+          "required": true
+        },
+        {
+          "name": "executes",
+          "type": "TaskTarget",
+          "required": true
+        },
+        {
+          "name": "parameters",
+          "type": "list of string",
+          "required": true,
+          "description": "Parameter names, in order."
+        },
+        {
+          "name": "repo",
+          "type": "ref repo",
+          "required": false,
+          "description": "The repo a combined instance walked it in."
         }
       ]
     },
@@ -1084,7 +1355,7 @@
       "inverse": "contained_by",
       "from": ["*"],
       "to": ["*"],
-      "summary": "Containment tree. Stored as the parent pointer, not an edge.",
+      "summary": "Containment tree. Stored as the parent pointer; an instance may also carry it as `contains` edges.",
       "aligns": [
         {
           "std": "archimate",
@@ -1177,8 +1448,8 @@
       "inverse": "called_by",
       "from": ["symbol", "package", "repo"],
       "to": ["symbol", "package", "library"],
+      "summary": "A call site. Symbol to symbol lives in the code index; the model holds the roll-up from the package or repo holding the caller to the package or library defining the callee, with the number of call sites.",
       "refines": "references",
-      "summary": "A call site. Symbol to symbol lives in the code index; the model holds the roll-up from the package holding the caller to the package or library defining the callee, with the number of call sites.",
       "aligns": [
         {
           "std": "archimate",
@@ -1519,6 +1790,14 @@
       "to": ["*"],
       "summary": "Two ids name one thing (repo, image, Helm release, DNS name, service.name). Carries evidence.",
       "aligns": []
+    },
+    {
+      "id": "in_repo",
+      "inverse": "repo_of",
+      "from": ["package", "module", "task", "capability"],
+      "to": ["repo"],
+      "summary": "The repo a node of a combined instance was walked in. Stored as the node's `repo`, not an edge.",
+      "aligns": []
     }
   ],
   "ASPECT_CATEGORIES": [
@@ -1526,7 +1805,7 @@
       "id": "lang",
       "label": "Language",
       "summary": "A language the element is written in.",
-      "on": ["package", "module", "service", "image"],
+      "on": ["repo", "package", "module", "service", "image"],
       "examples": "lang:typescript, lang:scala@3.4, lang:rust",
       "existing": ["rust", "typescript", "javascript"],
       "aligns": [

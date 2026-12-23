@@ -57,7 +57,7 @@ created: 2026-10-18
   were captured from real runs against a local fake model server, since no API
   key was used. cursor's fixtures come from its real CLI run against a fake
   Cursor backend, because its backend speaks Cursor's own protocol. The live
-  suite has no case for the new adapters until someone with credentials runs
-  them.
+  suite has a case for each new adapter, which calls the CLI only with
+  `AGENT_CALL_LIVE=1` and where that CLI is installed.
 - DeepSeek Harness is a developer preview. Its adapter targets the version
   the README names, and later releases may break it.

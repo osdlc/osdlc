@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { runDevCli, type CliIo } from '../../src/devlink/cli.ts'
+import { runDevCli, usage, type CliIo } from '../../src/devlink/cli.ts'
+import type { ToolSpec } from '../../src/devlink/spec.ts'
 import { readActive } from '../../src/devlink/state.ts'
 import { SHA_A, SPEC, sandbox, seedCheckout, seedGit, type Sandbox } from './support.ts'
 
@@ -190,5 +191,35 @@ describe('runDevCli on Windows', () => {
   test('runs elsewhere', () => {
     const io = capture()
     expect(runDevCli(SPEC, ['status', '--json'], { ...base(), io, platform: 'linux' })).toBe(0)
+  })
+})
+
+describe('usage names each layer the spec has on, in order', () => {
+  const order = (spec: ToolSpec) => {
+    const text = usage(spec).replaceAll('\n', ' ')
+    return text.slice(text.indexOf('Resolution order'))
+  }
+  const project = "a copy in the project's node_modules ($TOOLY_PROJECT=0 turns that off)"
+  const { packageName: _name, cwdLayer: _cwd, ...bare } = SPEC
+
+  test.each<[string, Partial<ToolSpec>, string]>([
+    ['neither', {}, '$TOOLY_HOME, the linked checkout, the local install.'],
+    [
+      'project',
+      { packageName: '@x/tooly' },
+      `$TOOLY_HOME, the linked checkout, ${project}, the local install.`,
+    ],
+    [
+      'project turned off',
+      { packageName: '@x/tooly', projectLayer: false },
+      '$TOOLY_HOME, the linked checkout, the local install.',
+    ],
+    [
+      'cwd and project',
+      { cwdLayer: true, packageName: '@x/tooly' },
+      `$TOOLY_HOME, a checkout above the cwd ($TOOLY_CWD_DEV=0 turns that off), the linked checkout, ${project}, the local install.`,
+    ],
+  ])('%s', (_what, extra, want) => {
+    expect(order({ ...bare, ...extra }).trim()).toBe(`Resolution order, first hit wins: ${want}`)
   })
 })

@@ -1,7 +1,7 @@
 {
   "family": "tiered-dirs",
   "reference": "ts",
-  "referenceVersion": "0.5.0",
+  "referenceVersion": "0.5.1",
   "sections": {
     "resolve": {
       "description": "Resolve a directory: a tier (with its key), a home, then the optional scope and app narrowing, under base directories stubbed with the rooted layout at /stub. `relative` is the path below the home's base directory, /-separated.",

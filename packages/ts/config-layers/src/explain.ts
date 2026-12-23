@@ -27,6 +27,7 @@ import { z } from 'zod'
 
 import { closestMatches, didYouMean } from './did-you-mean.ts'
 import {
+  ConfigKeyMetaSchema,
   readConfigMeta,
   type MetaTerms,
   type MetaValidator,
@@ -102,7 +103,8 @@ export function resolveKeyPath<T extends MetaTerms = MetaTerms>(
 ): ResolvedKey<T> {
   const metas = topLevelKeys(shape, opts.vocabulary)
   const [section, ...rest] = path as [string, ...string[]]
-  const top = shape[section]
+  // Own keys only: `constructor` must not resolve to Object.prototype's.
+  const top = Object.hasOwn(shape, section) ? shape[section] : undefined
   if (top === undefined) {
     const hint = didYouMean(section, Object.keys(metas))
     throw new Error(
@@ -188,16 +190,15 @@ export function nestedFields(schema: z.ZodType): NestedField[] {
   }))
 }
 
-/** Keys `z.toJSONSchema` emits that describe prose/meta, not shape. */
-const NON_SHAPE_KEYS = new Set([
+/** Keys `z.toJSONSchema` emits that describe prose/meta, not shape: zod's own, and every meta key. */
+const NON_SHAPE_KEYS: ReadonlySet<string> = new Set([
   '$schema',
   'description',
   'default',
-  'category',
-  'consumers',
-  'layers',
-  'applies_via',
-  'runs_in',
+  'title',
+  'examples',
+  'deprecated',
+  ...Object.keys(ConfigKeyMetaSchema.shape),
 ])
 
 /**
@@ -213,14 +214,17 @@ export function jsonSchemaOf(schema: z.ZodType): Record<string, unknown> {
   return stripNonShape(raw) as Record<string, unknown>
 }
 
+/** The JSON Schema keywords whose value maps names (a field's, a definition's) to schemas. */
+const NAME_MAPS: ReadonlySet<string> = new Set(['properties', 'patternProperties', '$defs'])
+
 function stripNonShape(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(stripNonShape)
   if (v === null || typeof v !== 'object') return v
   const out: Record<string, unknown> = {}
   for (const [k, child] of Object.entries(v as Record<string, unknown>)) {
     if (NON_SHAPE_KEYS.has(k)) continue
-    // `properties` maps field names to schemas. Never strip a name.
-    if (k === 'properties' && child !== null && typeof child === 'object') {
+    // These map names to schemas. Never strip a name.
+    if (NAME_MAPS.has(k) && child !== null && typeof child === 'object') {
       out[k] = Object.fromEntries(
         Object.entries(child as Record<string, unknown>).map(([name, s]) => [
           name,
@@ -327,5 +331,6 @@ export function omitPath(
   }
   const child = obj[head]
   if (child === null || typeof child !== 'object' || Array.isArray(child)) return obj
-  return { ...obj, [head]: omitPath(child as Record<string, unknown>, rest) }
+  const next = omitPath(child as Record<string, unknown>, rest)
+  return next === child ? obj : { ...obj, [head]: next }
 }

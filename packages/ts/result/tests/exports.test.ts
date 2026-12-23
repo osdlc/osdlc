@@ -67,6 +67,15 @@ test('every export is used by examples/, which imports the package name only', (
   expect([...EXPORTS.keys()].filter((name) => !imported.has(name))).toEqual([])
 })
 
+test('the README experimental list matches the @experimental tags', () => {
+  const start = README.indexOf('The experimental exports:')
+  expect(start).toBeGreaterThan(-1)
+  const list = README.slice(start).split('\n\n')[1] ?? ''
+  const listed = [...list.matchAll(/`([A-Za-z_$][\w$]*)`/g)].map((m) => m[1]!)
+  const tagged = [...EXPORTS].filter(([, experimental]) => experimental).map(([name]) => name)
+  expect([...listed].sort()).toEqual([...tagged].sort())
+})
+
 test('the README names every export', () => {
   // A code span that starts with the name, such as `unwrap(r)`, names it.
   const named = new Set([...README.matchAll(/`([A-Za-z_$][\w$]*)/g)].map((m) => m[1]!))

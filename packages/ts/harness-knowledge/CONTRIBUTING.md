@@ -20,13 +20,14 @@ merged there.
 
 The repository is a pnpm workspace. Install from the repository root, then
 work in the package directory. The tests run on Vitest under Node 22 or
-later. Build first: the workspace packages and the examples resolve each other
-through `dist/`.
+later. Build first, with the workspace packages this one needs: the build
+compiles the data file the source imports, and the workspace packages resolve
+each other through `dist/`.
 
 ```sh
 pnpm install
+pnpm --filter '@osdlc/harness-knowledge...' run build
 cd packages/ts/harness-knowledge
-pnpm run build
 pnpm test
 ```
 
@@ -44,14 +45,13 @@ pnpm run format:check
 
 ## Code style
 
-- TypeScript, ES modules, and explicit `.ts` import paths.
+- TypeScript, ES modules, and explicit file extensions in imports: `.js` for a
+  file in `src/`, `.ts` for a script or a test helper.
 - Prettier formats the code and oxlint checks it. Run `pnpm run format` and
   `pnpm run lint` before you commit.
 - Add a test for each behaviour change or bug fix.
 - A new export gets TSDoc and a use in `examples/`, which imports the package
-  by name. A test fails if an export has no example.
-- An experimental export carries `@experimental` and is listed in the
-  README's Stability section. A test checks that the two agree.
+  by name.
 - For a change users can see, add a changeset: run `pnpm changeset` at the
   repository root. Start a breaking change's summary with `**Breaking:**`.
   Do not edit `CHANGELOG.md` or `version` by hand; the release writes them.

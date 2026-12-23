@@ -18,4 +18,5 @@ That is how Obsidian registers a block reference. Treating a mid-line caret as a
 ## Consequences
 
 - A block id on a list item stays on that item. An id after raw HTML, a definition or a footnote stays literal.
+- The first marker for an id owns it, and a block holds one id. A repeat, or a standalone marker after a block that has an id, stays literal.
 - A block id reserves its spelling before heading ids are slugged; a heading that would take it gets a numbered suffix.

@@ -10,7 +10,14 @@ import { z } from 'zod'
 
 import { closestMatches } from '@osdlc/config-layers/did-you-mean'
 
-import { defineCli, type FlagSpec, type FlagValues } from '../define-cli.ts'
+import {
+  defineCli,
+  flagWords,
+  readFlagWord,
+  type FlagSpec,
+  type FlagValues,
+  type FlagWords,
+} from '../define-cli.ts'
 import { EXIT, type ExitCode } from '../exit.ts'
 import { exitCodeFor, failureOf, renderError, renderFailure } from '../failure.ts'
 import { colorEnabled, type CliContext } from '../io.ts'
@@ -245,22 +252,6 @@ function walk(node: Placed): Placed[] {
   return [node, ...node.children.flatMap(walk)]
 }
 
-/**
- * The value-taking spellings of `flags`: `--dir`, `-C`. A list that takes its
- * value only after `=` (`valueAfterEquals`) never takes the next word.
- */
-function valueTaking(flags: FlagSpec): Set<string> {
-  const out = new Set<string>()
-  for (const [name, decl] of Object.entries(flags)) {
-    const nextWord = decl.kind === 'list' ? decl.valueAfterEquals !== true : true
-    if ((decl.kind === 'string' || decl.kind === 'enum' || decl.kind === 'list') && nextWord) {
-      out.add(`--${kebab(name)}`)
-      if (decl.short !== undefined) out.add(`-${decl.short}`)
-    }
-  }
-  return out
-}
-
 /** The document kind of the command at `path`. */
 function kindOf(command: DataCommand, path: readonly string[], appName: string): string {
   return command.kind ?? (path.length === 0 ? appName : path.join('-'))
@@ -477,7 +468,7 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
   }
 
   // The builtins count too: `--output json config get` routes like `--json`.
-  const globalValueFlags = valueTaking({ ...globals, ...BUILTIN_FLAGS })
+  const globalWords = flagWords({ ...globals, ...BUILTIN_FLAGS })
 
   /** Find the node the command line selects, and the words left for its parser. */
   const route = (argv: readonly string[]): { node: Placed; words: string[]; rest: string[] } => {
@@ -488,11 +479,16 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
     const kept: string[] = []
     let i = 0
     while (i < head.length) {
-      // Global flags may come before the command word.
+      // Global flags may come before the command word. The command is not known
+      // yet, so a value-taking flag of its own is not seen as one here.
       let j = i
-      while (j < head.length && head[j]!.startsWith('-')) {
-        j += globalValueFlags.has(head[j]!) ? 2 : 1
+      let ended = false
+      while (!ended && j < head.length && head[j]!.startsWith('-')) {
+        const { takesNext, ends } = readFlagWord(head[j]!, globalWords)
+        j += takesNext ? 2 : 1
+        ended = ends
       }
+      if (ended) break
       const word = head[j]
       const child = word === undefined ? undefined : node.children.find((c) => c.name === word)
       if (child === undefined) break
@@ -528,7 +524,7 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
     // The builtins are read from flag positions only, so `--name --help` gives
     // `--name` the value `--help` rather than asking for help. The scan reads
     // the same flags the parser takes.
-    const scanned = scanWords(words, valueTaking(flags))
+    const scanned = scanWords(words, flagWords(flags))
     const has = (word: string): boolean => scanned.flags.includes(word)
     const wantsHelp = has('--help') || has('-h')
     // The mode `--output` names. Where the command does not take `--output`
@@ -537,7 +533,9 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
     // `--output --help` asks for help.
     const outputMode =
       scanned.values.get('--output') ??
-      (has('--output') ? words[words.indexOf('--output') + 1] : undefined)
+      (words.includes('--output') && has('--output')
+        ? words[words.indexOf('--output') + 1]
+        : undefined)
     const wantsJson = has('--json') || outputMode === 'json' || has('--output=json')
     const wantsJsonl = outputMode === 'jsonl' || has('--output=jsonl')
     const width = helpWidth(base.terminal?.stdout === true ? base.terminal.columns : undefined)
@@ -906,11 +904,11 @@ export function defineApp<G extends FlagSpec = Record<never, never>>(spec: AppSp
 /**
  * The words of a command line split into flags (with the value each
  * value-taking flag was given) and operands. The value after a value-taking
- * flag is neither.
+ * flag is neither. A cluster of shorts, `-vh`, gives each one: `-v`, `-h`.
  */
 function scanWords(
   words: readonly string[],
-  valueFlags: ReadonlySet<string>,
+  spelled: FlagWords,
 ): { flags: string[]; values: Map<string, string>; operands: string[] } {
   const flags: string[] = []
   const values = new Map<string, string>()
@@ -921,9 +919,14 @@ function scanWords(
       operands.push(word)
       continue
     }
-    flags.push(word)
-    if (valueFlags.has(word) && i + 1 < words.length) {
-      values.set(word, words[i + 1]!)
+    const read = readFlagWord(word, spelled)
+    flags.push(...read.flags)
+    if (read.ends) {
+      operands.push(...words.slice(i + 1))
+      break
+    }
+    if (read.takesNext && i + 1 < words.length) {
+      values.set(read.flags.at(-1)!, words[i + 1]!)
       i += 1
     }
   }

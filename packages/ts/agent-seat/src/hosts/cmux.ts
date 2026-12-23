@@ -11,7 +11,8 @@
  * workspaces whose listed `description` (or `name`/`title`) holds it. The list
  * shapes are docs-only (cmux was not installed where this was written), so when
  * no workspace carries the marker, or the list is denied, `find` falls back to
- * `cwd`, leaving out workspaces marked for another session.
+ * `cwd`. It leaves out workspaces marked for another session, which it can tell
+ * only when the list is not denied.
  *
  * Socket access: send/focus/capture and the workspace-list half of `find` use
  * the cmux control socket, which by default (`automation.socketControlMode`

@@ -1,7 +1,7 @@
 {
   "family": "intersect",
   "reference": "ts",
-  "referenceVersion": "0.3.1",
+  "referenceVersion": "0.3.2",
   "sections": {
     "parse": {
       "description": "Split a path or glob string into segments. Input: `path` (string), and optionally `opts.separator` (string). Expect: the segment array.",
@@ -2100,6 +2100,89 @@
             ".env",
             ".github/workflows/ci.yml",
             "src/.hidden.ts",
+            "src/a.ts"
+          ]
+        },
+        {
+          "name": "filesInScope: a directory whose name holds a line break is walked",
+          "input": {
+            "tree": [
+              "a\nb/c.ts",
+              "a\nb/sub/d.ts",
+              "\r/e.ts",
+              "i.ts"
+            ],
+            "patterns": [
+              "**"
+            ]
+          },
+          "expect": [
+            "\r/e.ts",
+            "a\nb/c.ts",
+            "a\nb/sub/d.ts",
+            "i.ts"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "filesInScope: a cwd with a backslash in its name is that directory",
+          "input": {
+            "tree": [
+              "x\\y/right.ts",
+              "x/y/wrong.ts"
+            ],
+            "cwd": "x\\y",
+            "patterns": [
+              "**"
+            ]
+          },
+          "expect": [
+            "right.ts"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "filesInScope: a cwd whose name ends in a backslash is walked below its top level",
+          "input": {
+            "tree": [
+              "x\\/top.ts",
+              "x\\/sub/inner.ts",
+              "x\\sub/wrong.ts",
+              "x/sub/wrong.ts"
+            ],
+            "cwd": "x\\",
+            "patterns": [
+              "**"
+            ]
+          },
+          "expect": [
+            "sub/inner.ts",
+            "top.ts"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "filesInScope: onlyFiles:false with dot:true does not list cwd itself",
+          "input": {
+            "tree": [
+              "src/a.ts"
+            ],
+            "patterns": [
+              "**"
+            ],
+            "opts": {
+              "onlyFiles": false,
+              "dot": true
+            }
+          },
+          "expect": [
+            "src",
             "src/a.ts"
           ]
         }

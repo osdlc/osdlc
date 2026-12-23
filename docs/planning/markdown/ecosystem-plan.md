@@ -104,9 +104,9 @@ the query layer (task 15).
 | Layer | TypeScript | Rust |
 |---|---|---|
 | Render, edit, sites | markdown-render, markdown-render-vue, markdown-vault-astro, corpus-site (osdlc); markdown-editor, markdown-ui (dev) | none |
-| Query and store | corpus-query (osdlc); markdown-vault-query (dev) | markdown-store, ontogen (rust-ontogen) |
+| Query and store | corpus-query, markdown-vault-bases (osdlc) | markdown-store, ontogen (rust-ontogen) |
 | Types | model-schema and its packs (dev, open PRs); corpus-schema (osdlc) | none |
-| Corpus model | markdown-vault, vault-graph-core (dev) | markdown-corpus, markdown-relink (osdlc) |
+| Corpus model | markdown-corpus (osdlc); markdown-vault, vault-graph-core (dev) | markdown-corpus, markdown-relink (osdlc) |
 | Note parts | markdown-link, frontmatter-lossless, markdown-contract, markdown-tags, gfm-table, yaml-splice (osdlc) | a twin of each (osdlc) |
 | Files | etag-write, path-guard (osdlc) | markdown-vault-fs, vfs-walk, vfs-seam, etag-write, path-guard (osdlc) |
 
@@ -150,7 +150,7 @@ use the same rules.
 | F6 | Two ways to lay out typed records | markdown-store and corpus-schema use different folders and links |
 | F7 | markdown-store parses notes itself | its own frontmatter and wikilink code |
 | F8 | The validator walks the folder itself | corpus-schema doesn't use the corpus model |
-| F9 | Two query layers | markdown-vault-query exists; corpus-schema plans a loader |
+| F9 | Two query layers | markdown-vault-bases exists; corpus-schema plans a loader |
 | F10 | The old name sounded like a database | fixed: the spec is now corpus-schema |
 | F11 | Packages in the wrong place | `@osdlc` packages that live in dev, including a private copy of markdown-tags; vault-graph-core is `@sdlc` |
 

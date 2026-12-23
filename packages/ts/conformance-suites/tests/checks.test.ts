@@ -200,7 +200,7 @@ test('a pending changeset that levels a family counts as level', () => {
   assert.deepEqual(versionProblems('f', now, now, none), [
     'f: implementations do not share major.minor: ts 0.3.0, rs 0.4.0',
   ])
-  // a listed entry is stale once the versions agree, now or after the changesets
+  // a listed entry is stale once the versions agree after the changesets
   assert.deepEqual(versionProblems('f', now, now, { f: 'x' }), [])
   assert.deepEqual(versionProblems('f', after, after, { f: 'x' }), [
     'f: listed in catchingUp but its versions agree; remove it',
@@ -304,6 +304,50 @@ test('suite readers and cross-language reads are found in test sources', () => {
     readsAcross('crates.v1/x', ['"../../crates[/x"'], { ts: 'a[', rust: 'crates.v1' }),
     false,
   )
+})
+
+test('a folder in a path is matched whole, not as the end of a longer name', () => {
+  // `ts/` is the end of `tests/`, and `rust/` of `trust/`.
+  assert.equal(readsAcross('packages/rust/x', ['"tests/data/fixtures/a.md"']), false)
+  assert.equal(readsAcross('packages/ts/x', ["'../../trust/x/tests/fixtures/a.json'"]), false)
+  assert.equal(readsAcross('packages/ts/x', ["'../../my-rust/x/tests/fixtures/a.json'"]), false)
+  assert.equal(readsAcross('packages/rust/x', ['"out.ts/x/fixtures/a.md"']), false)
+  assert.equal(readsAcross('packages/rust/x', ['"ts/x/fixtures/a.md"']), true)
+  const named = (text: string) => [...(suiteReaders(new Map([['d', [text]]])).get('d') ?? [])]
+  assert.deepEqual(named("'../nonconformance/dirs/suite.json'"), [])
+  assert.deepEqual(named("'conformance/dirs/suite.json'"), ['dirs'])
+  const atRoot = new Map([['d', ["'../../../../dirs/suite.json'"]]])
+  assert.deepEqual([...(suiteReaders(atRoot, '.').get('d') ?? [])], ['dirs'])
+})
+
+test('a crate folder and a section file may have any usual name', () => {
+  assert.equal(readsAcross('packages/ts/x', ["'../../rust/my_crate/tests/fixtures/a.json'"]), true)
+  assert.equal(readsAcross('packages/rust/x', ['"../../ts/My_lib/corpus/a.md"']), true)
+  for (const file of ['split-row', 'splitRow', 'split.row', 'split_row']) {
+    const files = new Map([['d', [`'../../../conformance/dirs/${file}.json'`]]])
+    assert.deepEqual([...(suiteReaders(files).get('d') ?? [])], ['dirs'], file)
+  }
+})
+
+test('a suite records a whole version', () => {
+  const at = (referenceVersion: unknown) =>
+    suiteProblems('f', { ...SUITE, referenceVersion }, 'dirs', 'ts')
+  for (const v of ['0.2.0', '0.2.0-beta.1', '0.2.0-x-y', '0.2.0+build.5', '0.2.0-rc.1+b'])
+    assert.deepEqual(at(v), [], v)
+  for (const v of ['0.2.0 or so', '0.2.0.1', '0.2.0-', '0.2', 'v0.2.0', 2])
+    assert.deepEqual(at(v), ['f: referenceVersion is not a version'], String(v))
+})
+
+test('released may hold only the versions that change', () => {
+  const now = { ts: '0.4.0', rs: '0.4.0' }
+  assert.deepEqual(versionProblems('f', now, { ts: '0.5.0' }), [
+    'f: implementations share major.minor now, but the pending changesets would push them apart (ts 0.4.0 -> 0.5.0); level the bumps or add a catchingUp entry',
+  ])
+  assert.deepEqual(versionProblems('f', { ts: '0.3.0', rs: '0.4.0' }, { ts: '0.4.0' }), [])
+})
+
+test('a family named constructor is not listed in catchingUp by accident', () => {
+  assert.equal(versionProblems('constructor', { ts: '0.3.0', rs: '0.4.0' }).length, 1)
 })
 
 test('a suite path is read under the suites directory name', () => {

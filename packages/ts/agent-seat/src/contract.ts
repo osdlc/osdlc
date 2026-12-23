@@ -104,8 +104,9 @@ export interface SessionRequest extends ClaudeLaunchFlags {
   wait?: WaitRequest | undefined
   /**
    * Whether the new pane comes to the front. Defaults to true; `false` opens it in the
-   * background, and `host.focus` brings it forward later. A host that cannot open a pane in
-   * the background ignores `false`.
+   * background on `orca` and `herdr-app`, and `host.focus` brings it forward later. `window`
+   * does not raise the app for `false`, but the app may still come forward. Every other host
+   * ignores this field: `tmux`, `cmux`, `herdr` and `otty` always open in the background.
    */
   focus?: boolean | undefined
 }
@@ -146,8 +147,8 @@ export interface CommandRequest {
   title: string
   /**
    * Env vars set on the command, as {@link SessionRequest.env} is on a harness. Hosts
-   * apply it with `commandArgv`, so the agents started from a workspace shell inherit
-   * them. `wrapperSession` folds a session's env into `argv` itself and leaves this unset.
+   * apply it with `commandArgv` or `commandLine`, so the agents started from a workspace
+   * shell inherit them. `wrapperSession` folds a session's env into `argv` itself and leaves this unset.
    */
   env?: EnvOverrides | undefined
   /**
@@ -166,9 +167,10 @@ export interface CommandRequest {
  * turns the request into its own target at send time. With `sessionId` it
  * resolves the pane bound to that session at launch (tmux names its
  * session from the id, otty tags the title, wezterm/orca/herdr remember the pane
- * id, herdr-app labels the terminal, vscode tracks the terminal); without one, or on a host that cannot bind
- * an id (cmux, jetbrains), it falls back to `cwd`: Orca lists the worktree's
- * terminals and sends to a live agent's runtime handle; otherwise tmux derives
+ * id, herdr-app labels the terminal, cmux marks the workspace's description, vscode
+ * tracks the terminal); without one, or on a host that cannot bind
+ * an id (jetbrains), it falls back to `cwd`: Orca lists the worktree's
+ * terminals and sends to a live agent's runtime handle; tmux derives
  * the fallback session name from `cwd` (`tmuxSessionName`).
  */
 export interface SendRequest extends FindQuery {
@@ -366,9 +368,9 @@ export interface SendReceipt {
  * "what's live at this cwd right now", so a caller can tell whether a
  * recorded hands-off session is still open — it never opens
  * or delivers anything. Each throws `Error` carrying the host's stderr on
- * failure — except `send`, `find`, `focus`, `capture`, `close` and `interrupt`, which report a failed attempt
+ * failure — except `send`, `find`, `list`, the focus parts, `capture`, `close` and `interrupt`, which report a failed attempt
  * through their own return value (`SendReceipt.accepted: false`, an empty
- * `FoundSession[]`, `false`) rather than throwing, since "the target session is
+ * `FoundSession[]`, `complete: false`, a `FocusFailure`, `null`, `false`) rather than throwing, since "the target session is
  * gone/unreachable" and "nothing is running there" are both ordinary,
  * expected outcomes for a caller trying the next delivery route or
  * reconciling stale state, not exceptional ones.

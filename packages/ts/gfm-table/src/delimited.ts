@@ -164,7 +164,7 @@ export function sniffDelimiter(text: string): Delimiter {
   return best
 }
 
-/** The closing quote of a quoted field, skipping `""`; -1 past 50 line breaks or the end. */
+/** The closing quote of a quoted field, skipping `""`; -1 past 50 line feeds or the end. */
 function findClosingQuote(text: string, from: number): number {
   let breaks = 0
   for (let i = from; i < text.length; i++) {
@@ -198,9 +198,13 @@ const isEnd = (ch: string | undefined, delim: string) =>
 /**
  * RFC 4180 records, tolerant of bad input. A leading BOM is dropped. A
  * quoted field may hold delimiters, `""` and line breaks. An unclosed quote
- * is read as literal text up to the next delimiter or line end. Text after a
- * closing quote is kept. Blank lines add no record; a line holding only `""`
- * is a record of one empty field. Records end at CRLF, LF or CR.
+ * is read as literal text up to the next delimiter or line end. A quote also
+ * counts as unclosed when there are more than 50 line feeds before it closes,
+ * or when there is at least one line feed and text follows the closing quote.
+ * Other text after a closing quote is kept. A CR alone is not a line feed, so
+ * neither rule, nor `line`, counts one inside quotes. Blank lines add no
+ * record; a line holding only `""` is a record of one empty field. Records end
+ * at CRLF, LF or CR.
  * Each record carries the offsets of its fields, so a caller can rewrite one
  * field without touching the rest of the text.
  *
@@ -318,7 +322,9 @@ export interface ReadDelimitedOptions {
  * Read a delimited file: sniff the delimiter, detect a header, parse
  * tolerantly. A row whose field count differs from the header's (or, with no
  * header, the widest row's) is reported as an issue on its line and kept as
- * written: short rows are not padded, long rows keep their extra fields.
+ * written: short rows are not padded, long rows keep their extra fields. A row
+ * with a quoting problem reports only its quoting problems, not its field
+ * count.
  *
  * @experimental
  */

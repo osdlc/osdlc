@@ -34,8 +34,8 @@ test('emitCorpusProfile writes the files of a corpus-schema profile', () => {
   const profile: CorpusProfile = emitCorpusProfile(ir, 'notes', options)
   expect(Object.keys(profile).sort()).toEqual([
     'README.md',
+    '_schema/notes/notes.schema.json',
     'notes.corpus-schema.md',
-    'notes/notes.schema.json',
   ])
   expect(profile['notes.corpus-schema.md']).toContain(`corpus-schema: ${CORPUS_SCHEMA_VERSION}`)
   expect(folderOf(ir.kinds['notes.note']!)).toBe('notes')

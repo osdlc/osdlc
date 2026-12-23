@@ -40,7 +40,7 @@ import type { RunnerRole } from '../../tool.ts'
 import { readJsonc } from '../support/jsonc.ts'
 import {
   baseName,
-  dependencies,
+  dependenciesIn,
   dirOf,
   isTable,
   joinRel,
@@ -121,8 +121,8 @@ export const vscodeTasksRunner: RunnerRole = {
       const top = isTable(doc) ? withOverrides(doc, {}) : {}
       const defaults = isTable(top['options']) ? { options: top['options'] } : {}
       const folder = dirOf(dirOf(file))
-      const labels = list.map(labelOf).filter((l): l is string => l !== undefined)
       const skipped: string[] = []
+      const listed: Array<{ label: string; task: Task; deps: string[] }> = []
       const seen = new Set<string>()
 
       for (const raw of list) {
@@ -162,7 +162,7 @@ export const vscodeTasksRunner: RunnerRole = {
         }
         const background = entry['isBackground'] === true
         const deps = entry['dependsOn']
-        tasks.push({
+        const task: Task = {
           id: taskId('vscode-tasks', file, label),
           runner: 'vscode-tasks',
           path: ['vscode-tasks', folder, label],
@@ -177,16 +177,22 @@ export const vscodeTasksRunner: RunnerRole = {
           origin: 'declared',
           ...(typeof entry['detail'] === 'string' ? { doc: entry['detail'] } : {}),
           ...(run.detail === undefined ? {} : { detail: run.detail }),
-          ...dependencies(
-            (typeof deps === 'string' ? [deps] : Array.isArray(deps) ? deps : []).filter(
-              (d): d is string => typeof d === 'string',
-            ),
-            (dep) => (labels.includes(dep) ? taskId('vscode-tasks', file, dep) : undefined),
-          ),
           tags: ['vscode-tasks', folder, run.type],
           persistent: { value: background, declared: background },
           executes: 'local',
+        }
+        listed.push({
+          label,
+          task,
+          deps: (typeof deps === 'string' ? [deps] : Array.isArray(deps) ? deps : []).filter(
+            (d): d is string => typeof d === 'string',
+          ),
         })
+      }
+      // Resolved once every task is read: one that was skipped has no id to name.
+      const names = new Set(listed.map((l) => l.label))
+      for (const { task, deps } of listed) {
+        tasks.push({ ...task, ...dependenciesIn('vscode-tasks', file, deps, names) })
       }
       if (skipped.length > 0) {
         diagnostics.push({

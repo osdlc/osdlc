@@ -121,6 +121,36 @@ describe('the git plugin', () => {
     expect(existsSync(fx.worktree)).toBe(true)
   })
 
+  test('looks no pull request up for local rows, on github.com too, unless its caller names a provider', async () => {
+    const fx = fixture()
+    const real = spawnRunner('git')
+    const git: CommandRunner = {
+      run: (argv, o) =>
+        argv.includes('get-url')
+          ? { exitCode: 0, stdout: 'https://github.com/acme/app.git\n', stderr: '' }
+          : real.run(argv, o),
+    }
+    const calls: string[] = []
+    const gh: CommandRunner = {
+      run: (argv) => {
+        calls.push(argv.join(' '))
+        return { exitCode: 1, stdout: '', stderr: 'not signed in' }
+      },
+    }
+    const found = async (sweep: NonNullable<GitPluginOptions['sweep']> = {}) =>
+      (await survey([gitPlugin({ probe: idle, git, gh, sweep })], fx.ctx)).candidates.map(
+        (c) => c.name,
+      )
+    expect(await found()).toContain('unmerged')
+    expect(calls).toEqual([])
+    // Remote branches keep repo-cleaner's default: an open pull request holds one.
+    await found({ remotes: [''], offline: true })
+    expect(calls).toContain('--version')
+    calls.length = 0
+    await found({ provider: 'github' })
+    expect(calls).toContain('--version')
+  })
+
   test('gitDefinitionWith builds the plugin with its options, copied when the definition is made', async () => {
     const fx = fixture()
     const sweep = { only: ['worktree' as Kind] }

@@ -35,10 +35,13 @@ The rule for MCP servers is:
 Other rules:
 
 - Credential files are tested for existence and never read for values.
-- From `~/.claude.json`, only the `mcpServers` maps are read, plus whether an
-  `oauthAccount` key exists.
+- From `~/.claude.json`, only the `mcpServers` maps and this project's
+  `enabledMcpjsonServers` and `disabledMcpjsonServers` are read, plus whether
+  an `oauthAccount` key exists.
 - A pi auth file is read for its top-level key names, which are provider
   names, never its values.
+- The error reported for a JSON or TOML file that does not parse never quotes
+  the file, because the text around the error can hold a secret.
 - Hook commands are returned as written. Redaction does not cover them.
 
 ## Why

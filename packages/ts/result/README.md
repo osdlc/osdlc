@@ -152,6 +152,10 @@ Pre-1.0. The API above is small and meant to stay, but a minor version may
 change it. See [docs/planning](./docs/planning/README.md) for why it has this
 shape.
 
+The experimental exports:
+
+- none
+
 ## Licence
 
 `MIT OR Apache-2.0`, at your option. See [LICENSE-MIT](./LICENSE-MIT) and [LICENSE-APACHE](./LICENSE-APACHE).
