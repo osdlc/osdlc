@@ -497,8 +497,9 @@ The core refuses a root, plain or self, that is not an absolute path or has a
 `..` in it, is the filesystem root (`/`), is or holds the home folder, is a
 personal folder (`PERSONAL_FOLDERS`: `~/Documents`, `~/Desktop`,
 `~/Downloads`, `~/Pictures`, `~/Music`, `~/Movies`, `~/Library`, `~/.ssh`,
-`~/.config`), is or holds a target or a linked worktree, or is a checkout
-(holds `.git`), and a self root that is a symlink. It leaves such a root out
+`~/.config`), is or holds a target or a linked worktree, is a checkout
+(holds `.git`), or is a file or cannot be looked into, and a self root that is a
+symlink. It leaves such a root out
 with a warning (`<plugin>: roots: left out the root <path>: <why>`), so its
 candidates are refused `outside-roots`. The same check runs again right before
 `delete`, against the linked worktrees git lists then, and in `kit.remove`, so a
@@ -1432,7 +1433,7 @@ repositories, worktrees, build folders and editor state to try it on.
 
 The text output writes the home folder in an id as `~`
 (`worktree:~/dev/wt`, `branch:~/dev/repo:main`), and `--pick` and `--spare`
-take that form, also when `HOME` goes through a symlink. `status`, `plan`, `clean` and `plugins` refuse to run as root (exit 1); `config` still answers. `status`,
+take that form, also when `HOME` goes through a symlink. `status`, `plan`, `clean`, `plugins` and `serve` refuse to run as root (exit 1); `config` and `report` still answer. `status`,
 `plan` and `clean` print each plugin's `detect` note as a warning line naming
 the plugin, with the survey's warnings. A plan's `warnings`, which its receipt
 copies, hold what the setup warned of too: a descriptor the run leaves out, a

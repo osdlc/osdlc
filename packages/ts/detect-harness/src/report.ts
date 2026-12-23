@@ -78,7 +78,7 @@ export const PluginSchema = z.object({
   version: z.string().nullable(),
   installPath: z.string().nullable(),
   gitCommitSha: z.string().nullable(),
-  /** In the install registry; `null` when the registry was not read (`project` mode). */
+  /** In the install registry; `null` when it could not be read, or in `project` mode. */
   installed: z.boolean().nullable(),
   /** The effective `enabledPlugins` value; `null` when no file read decides it. */
   enabled: z.boolean().nullable(),
@@ -253,7 +253,7 @@ export type HarnessReport = z.infer<typeof HarnessReportSchema>
 export const HarnessCatalogSchema = z.object({
   generatedAt: z.string(),
   projectRoot: z.string(),
-  /** `null` in `project` mode. */
+  /** `null` in `project` mode, and when no home folder was found. */
   home: z.string().nullable(),
   mode: DetectModeSchema,
   allowExec: z.boolean(),

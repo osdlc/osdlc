@@ -43,7 +43,8 @@ Accepted 2026-11-12.
   and the starter corpus in `packages/corpora/*`, as pnpm workspace members,
   for now.
 - **Nothing moves out of sksizer/dev yet.** Its markdown packages,
-  model-schema and the packs stay there for now.
+  model-schema and the packs stay there for now. (Amended 2026-12-22; see
+  the end.)
 - **`markdown-store` stays in sksizer/rust-ontogen for now.**
 - **Two repositories stay as places to publish from.** osdlc/marketplace
   publishes the skill plugins. osdlc/skillwright publishes skillwright, the
@@ -124,3 +125,12 @@ the profile and corpus packages, and three path-filtered workflows. In short:
 4. Bring the profiles and the starter corpus, once their place is decided.
 5. Empty osdlc/markdown and osdlc/models down to their READMEs. They stay
    open.
+
+## Amended 2026-12-22: the Bases query package comes from sksizer/dev
+
+`markdown-vault-query` is developed here now, under the name
+`@osdlc/markdown-vault-bases`, at `packages/ts/markdown-vault-bases`
+([osdlc/osdlc#1450](https://github.com/osdlc/osdlc/pull/1450)). It runs on
+`@osdlc/markdown-corpus`, which is dev's `markdown-vault` under its new name.
+For these two, this replaces "Nothing moves out of sksizer/dev yet". dev keeps
+its copies until its users switch to the published packages.

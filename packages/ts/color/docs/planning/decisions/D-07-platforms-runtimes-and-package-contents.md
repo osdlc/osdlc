@@ -16,9 +16,9 @@ created: 2026-10-18
 - The package ships compiled ESM and `.d.ts` files only, under `dist/`. It
   does not ship its TypeScript source, and `exports` has no `bun` condition.
   There is no CommonJS build.
-- Tests run on Vitest under Node: CI runs the unit tests on Node 22 and 24,
-  the smoke check against the built package, and the clean-consumer check on
-  the packed tarball.
+- Tests run on Vitest under Node: CI runs the unit tests on Node 22, 24 and
+  26, the smoke check against the built package, and the clean-consumer check
+  on the packed tarball.
 - Another runtime, such as Bun, Deno or a browser, is claimed only once a
   test runs on it.
 
@@ -34,7 +34,8 @@ created: 2026-10-18
 
 ## Consequences
 
-- In this repository, `tsconfig.json` and `vitest.config.ts` map the
-  package's own name to `src/index.ts`, so the examples and the README blocks run
-  before a build.
+- In this repository, `vitest.config.ts` maps the package's own name to
+  `src/index.ts`, so the examples and the README blocks run before a build.
+  The typecheck resolves the name through `exports` to `dist/`, so it needs a
+  build first.
 - Dropping Node 22 is a breaking change, made in a major release.

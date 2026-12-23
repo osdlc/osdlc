@@ -405,3 +405,82 @@ describe('CRLF', () => {
     expect(out.lines).toEqual(['a: 1'])
   })
 })
+
+describe('a `:` inside a plain key', () => {
+  test('matchKey ends the key at the `:` that whitespace or the line end follows', () => {
+    expect(matchKey('  docs:serve:', 2)).toEqual({ key: 'docs:serve', value: '' })
+    expect(matchKey('a:b: c:d', 0)).toEqual({ key: 'a:b', value: 'c:d' })
+    // No key at all: the whole line is one plain scalar.
+    expect(matchKey('nginx:alpine', 0)).toBeNull()
+  })
+
+  test('plainScalarStart finds the value after it', () => {
+    expect(plainScalarStart('docs:serve: rm *tmp')).toBe('docs:serve: '.length)
+    expect(plainScalarStart('- docs:serve')).toBe('- '.length)
+  })
+})
+
+describe('quotes and comments', () => {
+  const cleaned = (line: string) => scanLine(line).cleaned.trimEnd()
+
+  test('a quote inside a plain scalar does not hide the comment after it', () => {
+    expect(cleaned("desc: Don't cache # note")).toBe("desc: Don't cache")
+    expect(cleaned('desc: 5" disk # note')).toBe('desc: 5" disk')
+    expect(cleaned("- don't # note")).toBe("- don't")
+    expect(cleaned("don't: x # note")).toBe("don't: x")
+  })
+
+  test('a `#` inside a quoted scalar is kept, in a flow collection too', () => {
+    expect(cleaned("desc: 'a # b' # note")).toBe("desc: 'a # b'")
+    expect(cleaned('desc: "a # b" # note')).toBe('desc: "a # b"')
+    expect(cleaned('- "a # b" # note')).toBe('- "a # b"')
+    expect(cleaned('deps: ["a # b","c # d"] # note')).toBe('deps: ["a # b","c # d"]')
+    expect(cleaned('- {task: a, vars: {X: "a # b"}} # note')).toBe(
+      '- {task: a, vars: {X: "a # b"}}',
+    )
+    expect(cleaned('{"on":"a # b"} # note')).toBe('{"on":"a # b"}')
+  })
+
+  test('an escaped quote does not end the string', () => {
+    expect(cleaned("desc: 'Don''t run # really' # note")).toBe("desc: 'Don''t run # really'")
+    expect(cleaned("x: ['a''b # c', d] # note")).toBe("x: ['a''b # c', d]")
+    expect(cleaned("'it''s # x': 1 # note")).toBe("'it''s # x': 1")
+    expect(cleaned("desc: '''quoted'' # x' # note")).toBe("desc: '''quoted'' # x'")
+    expect(scanLine("x: ['it''s *a thing']").anchor).toBe(false)
+  })
+
+  test('nested list items and spaced or escaped quoted keys', () => {
+    expect(cleaned('- - "a # b" # note')).toBe('- - "a # b"')
+    expect(cleaned('- - name: "x # y" # note')).toBe('- - name: "x # y"')
+    expect(cleaned('- "k" : "v # w" # note')).toBe('- "k" : "v # w"')
+    expect(cleaned('- "a \\"q\\" b": "v # w" # note')).toBe('- "a \\"q\\" b": "v # w"')
+  })
+
+  test('a quote after a space inside a plain scalar is ordinary', () => {
+    expect(cleaned("deps: [a 'b] # note")).toBe("deps: [a 'b]")
+    expect(cleaned(`a 'b: "c # d" # note`)).toBe(`a 'b: "c # d"`)
+    expect(cleaned("[don't, a:'b] # note")).toBe("[don't, a:'b]")
+    expect(cleaned(`more text "quoted # note`)).toBe('more text "quoted')
+  })
+
+  test('an anchor or a tag before a quoted scalar', () => {
+    expect(cleaned('x: !!str "a # b" # note')).toBe('x: !!str "a # b"')
+    expect(cleaned('x: &id "a # b" # note')).toBe('x: &id "a # b"')
+    expect(cleaned('x: [&id "a # b", !t "c # d"] # note')).toBe('x: [&id "a # b", !t "c # d"]')
+  })
+
+  test('a plain key may start with a dash', () => {
+    expect(matchKey("-x: 'a # b'", 0)).toEqual({ key: '-x', value: "'a # b'" })
+    expect(cleaned("- -x: 'a # b' # note")).toBe("- -x: 'a # b'")
+    expect(matchKey('- x: 1', 0)).toBeNull()
+  })
+
+  test('matchKey keeps an escape in a quoted key as written', () => {
+    expect(matchKey("'it''s # x':", 0)).toEqual({ key: "it''s # x", value: '' })
+    expect(matchKey('"a \\"q\\": b": 1', 0)).toEqual({ key: 'a \\"q\\": b', value: '1' })
+  })
+
+  test('an alias in a flow mapping is flagged', () => {
+    expect(scanLine('- {task: a, vars: *v}').anchor).toBe(true)
+  })
+})

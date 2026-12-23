@@ -106,7 +106,8 @@ unmet need.
 `machineConfigFile({ tool, schema, vendorDirs })` describes the file
 `<config>/<tool>/config.yaml` in the tool's standalone config home
 ([`@osdlc/tiered-dirs`](https://www.npmjs.com/package/@osdlc/tiered-dirs):
-`~/Library/Application Support` on macOS, `${XDG_CONFIG_HOME:-~/.config}` elsewhere).
+`~/Library/Application Support` on macOS, `%APPDATA%` on Windows, `${XDG_CONFIG_HOME:-~/.config}`
+elsewhere).
 `vendorDirs` is `{ vendor, envVars }`: the vendor and the override variables (`<PREFIX>_ROOT`,
 `<PREFIX>_CONFIG_DIR`) that move the config home. Whoever ships the tool supplies them.
 
@@ -135,7 +136,8 @@ which the loader returns for a missing, unreadable or non-mapping file. When a f
 schema, the loader keeps what it can. It drops each unknown key, then gives each section that is
 still invalid its default, and keeps the rest. Every drop is a `MachineConfigIssue` with a `path`,
 a `code` and a `message`. The code is `unknown_key`, `invalid`, `unreadable`, `yaml`,
-`not_mapping` or `newer_version`. An unknown key is found only when every object in the schema is
+`not_mapping` or `newer_version`. A file whose migration step throws gives the defaults and one
+`invalid` issue. An unknown key is found only when every object in the schema is
 `.strict()`; a plain `z.object` drops it silently, with no issue. The loader never prints issues. The tool decides how to show
 them. Options `app`, `env`, `fileName` and `dirs` change the directory under the tool's, the
 variable, the file name and how the directories are resolved (a test passes a rooted one).
@@ -249,7 +251,8 @@ step yet). Then:
   text }` per file that exists. Each write is a compare-and-swap against the text it read: an edit
   saved in between throws `WriteConflictError` and that file is left as it is. The project file is
   written first, so a conflict on the overlay leaves the project file migrated; each file carries
-  its own version, so the pair loads as before and a second run migrates the overlay. A file that cannot
+  its own version, so the pair loads as before and a second run migrates the overlay. When a layer
+  file is a symlink, the file it points to is rewritten and the link stays. A file that cannot
   be read or parsed, is not a mapping or has a bad `version` throws `ConfigInvalidError` before
   anything is written. It keeps no `.bak`; the project file is in version control.
 
@@ -266,7 +269,7 @@ Any field, top-level or nested, may carry `label`, `help`, `control` and `hidden
 (`FieldMeta`). Without them, `label` is the last path segment, `help` is the `.describe()` text and
 `control` comes from the type (`defaultControl`: `toggle`, `number`, `select`, `list`, `map`,
 `text`). A `control` is free text, since the widgets belong to the tool. `hidden` and `secret` on an object
-apply to everything under it; an optional or defaulted object makes its fields `optional`, and its default value wins over a field's own. Only `hidden` is read from an object's own meta; its `label` and `help` are not used. A malformed value throws, naming the path. Objects are walked into. A record,
+apply to everything under it; an optional or defaulted object makes its fields `optional`, and its default value wins over a field's own. An object's own `label`, `help` and `control` are not used. A malformed value throws, naming the path. Objects are walked into. A record,
 an array, a union and a scalar are leaves.
 
 <!-- snippet: fields -->
@@ -316,7 +319,7 @@ and whether a project file exists at `projectRoot`. A key only the project
 schema carries names the project file. A key only the machine schema carries
 names the machine file by path. A key both carry names both. The project file
 comes first when one exists at `projectRoot`. Otherwise the machine file comes
-first, and the project file is described ("a tooly.yaml at the project root
+first, and the project file is described ("an app.yaml at the project root
 (none above /here)") instead of given as a path.
 
 ## Named directories
@@ -564,12 +567,14 @@ is left out of the suite and listed in this table.
 |---|---|---|
 | Shape of the config | zod schemas, in sections | `serde` types and a `KeySpec` table |
 | Machine file `load()` | keeps the valid sections and reports what it dropped | gives `T::default()` for any problem; `read_strict` reports it |
+| Machine file path that cannot be reached, or that names a directory | an `unreadable` issue | reads as missing |
 | Machine file under an app directory | `app` option: `<config>/<tool>/<app>/<fileName>` | not provided |
 | Project file | `assembleConfig` loads, validates and memoizes it, with a `.local` overlay deep-merged first | `read_mapping` reads it; `overlay_top_level` fills a missing or unset top-level key from the machine file, one level deep |
 | Finding the project file | the caller passes the project root (`resolveConfigFile(projectRoot, ...)`); there is no `findUp` | `find_up(cwd, file_name)` |
 | `substitutePathNames` | `substitutePathNames(value, names, where, { defineHint })`: one function, with the hint in an options object | `substitute_path_names(value, names, setting)` and `substitute_path_names_with_hint(value, names, setting, define_hint)` |
 | Home for `~` | `home` option, default `$HOME` (`%USERPROFILE%` on Windows), else the OS account's home (unset, empty or relative) | `home` argument, required; the crate never reads `$HOME` |
 | `1_000` and `0b11` | read as the strings `1_000` and `0b11` | read as the numbers 1000 and 3 |
+| `017` | reads as the integer 17 | reads as the float 17.0 |
 | Integers beyond 2^53 | read as a number and lose precision | read as `u64`, then as a lossy float |
 | Empty file | `readParsedFile` gives `null`; `readMappingFile` gives `{}` | `read_mapping` gives an empty map; there is no `readParsedFile` counterpart |
 | `1e999` | read as the string `1e999` | read as the string `.inf` |
@@ -658,11 +663,12 @@ They stay exported here and may move to a package of their own later.
 ## Platforms and runtimes
 
 Linux and macOS for the 0.x line. Windows support is planned before 1.0. The
-machine file path follows the platform's convention on macOS and XDG elsewhere,
-and no test runs on Windows.
+machine file path follows the platform's convention on macOS and Windows, and
+XDG on Linux.
 
-Node.js 22 or later, ESM only. The tests run on Vitest under Node.js 22 and 24, on Linux and
-macOS. Bun is not tested.
+Node.js 22 or later, ESM only. The tests run on Vitest under Node.js 22, 24 and 26, on Linux and
+macOS. CI also runs them on Windows under Node.js 22 and 24, where a failure is reported and does
+not block a release. Bun is not tested.
 
 ## Licence
 

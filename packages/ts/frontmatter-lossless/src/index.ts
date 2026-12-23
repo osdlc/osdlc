@@ -13,7 +13,7 @@
  *
  * It is the TypeScript version of the `frontmatter-lossless` Rust crate. It
  * follows the crate's algorithm function for function (`split`, `compose`,
- * `split_lenient`), and both run one shared conformance suite.
+ * `new_shape`, `split_lenient`), and both run one shared conformance suite.
  *
  * It handles three cases that real notes contain:
  *
@@ -52,6 +52,11 @@ export type CloseEol = '' | '\n' | '\r\n'
  * note with no source text, take it from {@link newShape}. Do not build one by
  * hand. A minor release may add a field, which would break an object literal
  * typed as `NoteShape`.
+ *
+ * A note with no block has no fences to record. Its shape has the note's BOM
+ * and the defaults of {@link newShape}: LF fences, even when the body's lines
+ * end in `\r\n`. To add a block to a CRLF note, use
+ * `newShape({ eol: '\r\n', bom: shape.bom })`.
  */
 export interface NoteShape {
   /** The byte-order mark, if the file had one. */
@@ -92,7 +97,8 @@ export interface Split {
   readonly yaml: string | null
   /** Range of `yaml` within the source (empty when `yaml` is `null`). */
   readonly yamlRange: SourceRange
-  /** Everything after the closing fence. */
+  /** Everything after the closing fence. When `yaml` is `null`, the whole
+   *  note after any BOM. */
   readonly body: string
   /** Offset of `body` within the source. */
   readonly bodyStart: number
@@ -101,9 +107,10 @@ export interface Split {
   /** `true` when the note opens a frontmatter block that never closes: it
    *  starts with a valid opening fence (`---` and a line break, after an
    *  optional BOM) and no closing `---` line follows. `yaml` is still `null`
-   *  and `body` the whole text, as for a note with no block, so a reader of
-   *  many notes keeps going. A caller that requires valid frontmatter can read
-   *  this to report the note as malformed instead. `false` otherwise.
+   *  and `body` the whole text after any BOM, as for a note with no block, so
+   *  a reader of many notes keeps going. A caller that requires valid
+   *  frontmatter can read this to report the note as malformed instead.
+   *  `false` otherwise.
    *  Optional so a `Split` built by hand, such as a test fake, still
    *  type-checks. {@link split} always sets it. */
   readonly unterminated?: boolean | undefined
@@ -275,9 +282,10 @@ export function compose(frontmatter: string | null, body: string, shape: NoteSha
  * the yaml text keeps its own line endings, so end its lines in `\r\n` and
  * the text itself in `\r`, as {@link split} returns a CRLF block.
  *
- * An empty `yaml` gives `---\n\n---\n`. The separator before the closing
- * fence is kept, so the block holds one blank line. It round-trips through
- * {@link split}.
+ * With the default `eol`, an empty `yaml` gives `---\n\n---\n`. The separator
+ * before the closing fence is kept, so the block holds one blank line. It
+ * round-trips through {@link split}. With `eol: '\r\n'`, pass `'\r'` for that
+ * block, or its blank line ends in a bare `\n`.
  *
  * @example
  * ```ts
@@ -295,14 +303,14 @@ export function newShape(opts: NewShapeOptions = {}): NoteShape {
  *
  * {@link split} is strict and lossless, and is the one to use before a write.
  * This function also accepts things hand-written notes often contain and a
- * reader can safely ignore: a leading BOM, blank lines or indentation before
- * the opening fence, and trailing whitespace on the `---` fence lines. The
- * closing fence must not be indented. It returns `{ yaml, body }`, or `null`
- * when there is no block (where {@link split} gives a result with
- * `yaml: null`). It records no framing, so its result cannot be written back
- * exactly. Use it to read, never to rewrite. A fence still closes only on
- * `---` alone on its line (trailing whitespace aside), so a `---heading` in
- * the body does not end the block.
+ * reader can safely ignore: blank lines or indentation before the opening
+ * fence, and trailing whitespace on the `---` fence lines. Like `split`, it
+ * accepts a leading BOM. The closing fence must not be indented. It returns
+ * `{ yaml, body }`, or `null` when there is no block (where {@link split}
+ * gives a result with `yaml: null`). It records no framing, so its result
+ * cannot be written back exactly. Use it to read, never to rewrite. The block
+ * still closes only on `---` alone on its line (trailing whitespace aside), so
+ * a `---heading` in the block does not end it.
  */
 export function splitLenient(content: string): LenientSplit | null {
   const afterBom = content.startsWith(BOM) ? content.slice(BOM.length) : content

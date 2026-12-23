@@ -24,15 +24,29 @@ The two implementations do not agree yet. Each case where they differ has a
 `skip.rust` that gives the reason. The crate does not run that case. A later
 release of one side removes the difference and the `skip` with it.
 
-Three cases are recorded, one for the walk and two for link resolution:
+These cases are recorded:
 
 - **Walk.** The crate's default walk lists files under `node_modules`. The
   TypeScript package never reads them.
-- **Link resolution.** A folder-qualified target with no file in that folder
-  stays unresolved in TypeScript. The crate resolves it to a same-name note in
-  another folder. A relative target that climbs out of the corpus is
-  unresolved in TypeScript. The crate resolves it to the file that the name
-  matches.
+- **Link resolution.**
+  - A folder-qualified target with no file in that folder stays unresolved in
+    TypeScript. The crate resolves it to a same-name file in another folder.
+  - A relative target with no file at its path, or that climbs out of the
+    corpus, is unresolved in TypeScript. The crate resolves it to a file that
+    the name matches.
+  - When several notes have the name, TypeScript takes the shortest path. The
+    crate first prefers a file in the linking note's folder.
+  - A target with no extension means a note before a file with no extension in
+    TypeScript, and a target with an extension means the file of that name
+    before a note that adds `.md` to it. The crate takes the shorter path.
+  - The crate decodes percent escapes in a target. TypeScript reads them as
+    written.
+  - TypeScript ignores a leading `/` in a target. The crate finds no file for a
+    plain name with one, such as `/Plan`.
+  - A target that ends in `.md` never means a file with no extension in
+    TypeScript. The crate drops the `.md` and finds the file.
+- **Backlinks.** The crate counts a relative Markdown link (`[x](b.md)`). The
+  TypeScript package reads wikilinks and embeds only.
 
 Differences that this suite does not cover yet:
 
@@ -40,6 +54,7 @@ Differences that this suite does not cover yet:
   applies it in its content-note walk.
 - The TypeScript package follows a symbolic link out of the root, and the crate
   can refuse it.
+- The crate trims a target and folds `//` in it. TypeScript does not.
 - The crate keeps the model current as files change. TypeScript scans once.
 
 The versions differ too (TypeScript 0.3, Rust 0.7). `config.json` lists the

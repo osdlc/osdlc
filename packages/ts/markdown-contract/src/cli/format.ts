@@ -108,7 +108,8 @@ function sarifLevel(level: FindingLevel): 'error' | 'warning' | 'note' {
 /**
  * The SARIF 2.1.0 report: one run whose `tool.driver` is `markdown-contract`. `driver.rules`
  * lists each distinct finding id once. Each finding becomes one `result` with its `ruleId`,
- * `level`, `message.text` and a `physicalLocation` for the file. The location has
+ * `level`, `message.text` and a `physicalLocation` for the file, whose `uri` is the
+ * percent-encoded path, as SARIF asks. The location has
  * `region.startLine` when the finding has a `pos`, and no region for a whole-document finding.
  * A finding's `hint` goes in the result's `properties: { hint }`.
  */
@@ -139,7 +140,7 @@ export function formatSarif(findings: Finding[]): string {
             artifactLocation: { uri: string }
             region?: { startLine: number }
           } = {
-            artifactLocation: { uri: f.path },
+            artifactLocation: { uri: f.path.split('/').map(encodeURIComponent).join('/') },
           }
           if (f.pos) physicalLocation.region = { startLine: f.pos.line }
           return {

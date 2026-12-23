@@ -31,8 +31,8 @@ export default defineConfig({
     // The examples import the package by name; run them on the source, so a
     // fresh checkout needs no build first.
     alias: [
-      { find: /^@osdlc\/graph-canvas$/, replacement: path('./src/index.ts') },
-      { find: /^@osdlc\/graph-canvas\/palette$/, replacement: path('./src/palette.ts') },
+      { find: /^@osdlc\/graph-canvas-vue$/, replacement: path('./src/index.ts') },
+      { find: /^@osdlc\/graph-canvas-vue\/palette$/, replacement: path('./src/palette.ts') },
     ],
     include: ['tests/**/*.test.ts', 'examples/**/*.test.ts'],
     coverage: {

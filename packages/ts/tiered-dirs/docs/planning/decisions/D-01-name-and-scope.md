@@ -36,8 +36,8 @@ created: 2026-10-18
   `runtime` homes that are never the cache, or a scratch root for tests.
 - Both twins must give the same relative path for the same input, or a Rust
   program and a TypeScript program over the same state would split it. A
-  parity fixture, `packages/rust/tiered-dirs/tests/fixtures/parity.json`, is
-  read by both test suites.
+  conformance suite, `packages/conformance/tiered-dirs/suite.json`, is run by
+  both packages' tests.
 
 ## Consequences
 

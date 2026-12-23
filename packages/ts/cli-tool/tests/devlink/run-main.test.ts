@@ -210,3 +210,38 @@ describe('runMain --where with devlink', () => {
     expect(readFileSync(report, 'utf-8')).toContain(`${join(other, 'src/cli.ts')} --where`)
   })
 })
+
+describe('runMain when the devlink hook throws', () => {
+  test('the error is one line on stderr and exit 1, and main does not run', async () => {
+    const context = captureContext({ cwd: sb.root, env: {} })
+    let called = false
+    await runMain(
+      () => {
+        called = true
+        return 0
+      },
+      {
+        name: 'tooly',
+        context,
+        argv: ['dev', 'link'],
+        devlink: () => {
+          throw new Error('TOOLY_CONFIG_DIR must be absolute')
+        },
+      },
+    )
+    expect([process.exitCode, called]).toEqual([1, false])
+    expect(context.io.err).toBe('tooly: TOOLY_CONFIG_DIR must be absolute\n')
+  })
+
+  test('so is one thrown by its describe, which --where asks', async () => {
+    const context = captureContext({ cwd: sb.root, env: {} })
+    const devlink = Object.assign(() => null, {
+      describe: () => {
+        throw new Error('no link file')
+      },
+    })
+    await runMain(() => 0, { name: 'tooly', context, argv: ['--where'], devlink })
+    expect(process.exitCode).toBe(1)
+    expect([context.io.out, context.io.err]).toEqual(['', 'tooly: no link file\n'])
+  })
+})

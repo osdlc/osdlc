@@ -115,3 +115,8 @@ describe('composer runner', () => {
     }
   })
 })
+
+test('a composer.json with a BOM is read', async () => {
+  const dir = await root({ 'composer.json': '\uFEFF{"scripts":{"lint":"phpcs"}}' })
+  expect(byName(tasks(await collect(dir, opts().options)), 'lint')?.argv).toContain('lint')
+})

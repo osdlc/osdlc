@@ -112,10 +112,13 @@ export function createContext(args: {
   }
 }
 
-/** Returns `null` rather than throwing: a malformed file is a diagnostic, not a crash. */
+/**
+ * Returns `null` rather than throwing: a malformed file is a diagnostic, not a
+ * crash. A leading BOM is dropped, since `JSON.parse` rejects one.
+ */
 function safeParse(text: string): unknown {
   try {
-    return JSON.parse(text)
+    return JSON.parse(text.replace(/^\uFEFF/, ''))
   } catch {
     return null
   }

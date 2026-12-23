@@ -287,4 +287,22 @@ export const WRITES: readonly Scenario[] = [
     name: 'setIssueLabel',
     run: async (gh) => gh.setIssueLabel(1, 'status:triage', 'status:define'),
   },
+  {
+    name: 'setIssueLabel, a label with a comma and a quote',
+    run: async (gh) => {
+      const name = 'size "s", m'
+      await gh.createLabel({ name, color: 'ffffff', description: 'Small or medium' })
+      await gh.setIssueLabel(1, 'status:define', name)
+      return (await gh.issueView(1))?.labels.map((l) => l.name)
+    },
+  },
+  {
+    name: 'issueList, a label with a comma',
+    run: async (gh) => {
+      const name = 'a, b'
+      await gh.createLabel({ name, color: 'ffffff', description: 'Two letters' })
+      await gh.setIssueLabel(1, null, name)
+      return (await gh.issueList({ label: name })).rows.map((r) => r.number)
+    },
+  },
 ]

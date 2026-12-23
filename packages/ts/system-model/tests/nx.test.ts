@@ -164,3 +164,86 @@ describe('nx runner', () => {
     expect(catalog.reports).toEqual([])
   })
 })
+
+describe('targetDefaults, matched as Nx matches them', () => {
+  const targets = {
+    build: { executor: '@x:y' },
+    cmd: { command: 'make' },
+    named: { executor: '@other:z' },
+    byexec: {},
+    byname: {},
+    bycmd: {},
+  }
+  const depsUnder = async (targetDefaults: unknown) => {
+    const { catalog } = await run({
+      'nx.json': JSON.stringify({ targetDefaults }),
+      'a/project.json': JSON.stringify({ name: 'a', targets }),
+    })
+    return (name: string) => named(tasks(catalog), name).dependsOn
+  }
+
+  test("the executor's key wins over the target's name", async () => {
+    const deps = await depsUnder({
+      build: { dependsOn: ['byname'] },
+      cmd: { dependsOn: ['byname'] },
+      named: { dependsOn: ['byname'] },
+      '@x:y': { dependsOn: ['byexec'] },
+      'nx:run-commands': { dependsOn: ['bycmd'] },
+    })
+    expect(deps('build')).toEqual(['nx:a/project.json:byexec'])
+    expect(deps('cmd')).toEqual(['nx:a/project.json:bycmd'])
+    expect(deps('named')).toEqual(['nx:a/project.json:byname'])
+  })
+
+  test('a list of entries: the ones that apply, the last first, else the next key', async () => {
+    const build = [
+      { dependsOn: ['byexec'] },
+      { cache: true },
+      { filter: { executor: '@x:y' }, dependsOn: ['byname'] },
+      { filter: { executor: '@no:pe' }, dependsOn: ['bycmd'] },
+    ]
+    expect((await depsUnder({ build }))('build')).toEqual(['nx:a/project.json:byname'])
+    const filtered = [{ filter: { projects: ['zzz'] }, dependsOn: ['byexec'] }]
+    const deps = await depsUnder({ '@x:y': filtered, build: { dependsOn: ['byname'] } })
+    expect(deps('build')).toEqual(['nx:a/project.json:byname'])
+  })
+
+  test('an entry for another executor gives nothing', async () => {
+    const deps = await depsUnder({
+      build: { executor: '@other:z', dependsOn: ['byname'] },
+      byexec: { executor: '@other:z', dependsOn: ['byname'] },
+    })
+    expect(deps('build')).toBeUndefined()
+    // A target with no executor takes any entry.
+    expect(deps('byexec')).toEqual(['nx:a/project.json:byname'])
+  })
+
+  test('the first key that applies is the only one used, even with no dependsOn', async () => {
+    for (const entry of [{ cache: true }, null]) {
+      const deps = await depsUnder({ '@x:y': entry, build: { dependsOn: ['byname'] } })
+      expect(deps('build')).toBeUndefined()
+    }
+  })
+})
+
+test('a dependsOn with a `:` names an own target first, then another project', async () => {
+  const { catalog } = await run({
+    'nx.json': '{}',
+    'a/project.json': JSON.stringify({
+      name: 'a',
+      targets: {
+        'build:prod': {},
+        'b:lint': {},
+        all: { dependsOn: ['build:prod', 'b:lint', 'b:test', 'c:none'] },
+      },
+    }),
+    'b/project.json': JSON.stringify({ name: 'b', targets: { lint: {}, test: {} } }),
+  })
+  const all = named(tasks(catalog), 'all')
+  expect(all.dependsOn).toEqual([
+    'nx:a/project.json:build:prod',
+    'nx:a/project.json:b:lint',
+    'nx:b/project.json:test',
+  ])
+  expect(all.dependsOnUnresolved).toEqual(['c:none'])
+})

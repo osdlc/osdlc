@@ -4,8 +4,8 @@
  * as the delete.
  */
 
-import { lstatSync } from 'node:fs'
-import { basename, resolve } from 'node:path'
+import { existsSync, lstatSync } from 'node:fs'
+import { basename, isAbsolute, resolve } from 'node:path'
 
 import { shellJoin } from '@osdlc/command-seam'
 import { nodeGuard } from '@osdlc/path-guard/node'
@@ -297,6 +297,18 @@ export const GIT_LEGEND: Legend = {
       'Removing it takes a forced remove, and it now holds files or submodule work that the plan did not show or that were not allowed. It was not removed.',
     todo: [SWEEP_AGAIN],
   },
+  'fail:operation-in-progress': {
+    title: 'A git operation is in progress in it',
+    means:
+      'A rebase, bisect or the like was begun in the worktree after it was judged. Its git folder may hold the only copy of work put aside for it. It was not removed.',
+    todo: [{ text: 'Finish or abort it; git status there says how' }, SWEEP_AGAIN],
+  },
+  'fail:head-moved': {
+    title: 'Its commit changed',
+    means:
+      'The worktree is on no branch, and it was at another commit since it was judged, so removing it could lose new commits. It was not removed.',
+    todo: [{ text: 'Make a branch there for commits to keep' }, SWEEP_AGAIN],
+  },
   'fail:prune-drops-others': {
     title: 'Other broken worktrees would go too',
     means:
@@ -323,7 +335,8 @@ export const GIT_LEGEND: Legend = {
   },
   'fail:checked-out-elsewhere': {
     title: 'Branch checked out in a worktree',
-    means: 'The branch is checked out in a worktree now, so it was not deleted.',
+    means:
+      'The branch is checked out in a worktree now, or an unfinished rebase or bisect there will come back to it, so it was not deleted.',
     todo: [{ text: 'Remove or switch that worktree first' }, SWEEP_AGAIN],
   },
   'fail:push-rejected': {
@@ -544,6 +557,8 @@ const REFUSAL_KEYS: Record<RemovalReason['code'], string> = {
   'process-unknown': 'fail:process-unknown',
   'live-process': 'fail:live-process',
   'unsafe-force': 'fail:unsafe-force',
+  'operation-in-progress': 'fail:operation-in-progress',
+  'head-moved': 'fail:head-moved',
   'prune-drops-others': 'fail:prune-drops-others',
   'prune-unreadable': 'fail:prune-unreadable',
   'checked-out-elsewhere': 'fail:checked-out-elsewhere',
@@ -829,7 +844,23 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
       return true
     },
     discover(ctx) {
-      const found = candidatesOf(sweep(ctx.targets, { ...opts.sweep, ...runners, cwd: ctx.cwd }))
+      // Local rows are judged on git alone unless the caller names a provider:
+      // this command has no flag to turn repo-cleaner's pull request lookup
+      // off. Remote branches (asked for, or a URL's) keep its default, since
+      // an open pull request is what keeps one from being deleted.
+      const { remotes = [], only = [], provider } = opts.sweep ?? {}
+      const local =
+        remotes.length === 0 &&
+        !only.includes('remote') &&
+        ctx.targets.every((t) => isAbsolute(t) || existsSync(resolve(ctx.cwd, t)))
+      const found = candidatesOf(
+        sweep(ctx.targets, {
+          ...opts.sweep,
+          ...runners,
+          provider: provider ?? (local ? 'none' : undefined),
+          cwd: ctx.cwd,
+        }),
+      )
       rows = new Map(found.map((row) => [candidateId(row), row]))
       archives.clear()
       return found.map((row): Candidate => {

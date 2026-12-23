@@ -779,7 +779,6 @@ async function startedAt(
   }
 }
 
-/** Whether the editor runs, or may, and while it does, what it may have open. */
 /** Where the editor keeps its state for a run's home; each undefined where the plugin does not know it. */
 interface Place {
   /** `workspaceStorage`, the storage folders' parent. */
@@ -788,6 +787,7 @@ interface Place {
   stateFile: string | undefined
 }
 
+/** Whether the editor runs, or may, and while it does, what it may have open. */
 interface Windows {
   /** Where the editor's state was read. */
   place: Place

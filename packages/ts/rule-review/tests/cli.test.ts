@@ -168,9 +168,46 @@ describe('rule-review scope patterns', () => {
       const { code, err } = await run(['-C', root, '--dry-run', '--exclude', 'src/**'])
 
       expect(code).toBe(0)
-      expect(err).toContain('no CLAUDE.md or AGENTS.md governs any')
+      expect(err).toContain('1 changed file, but --exclude drops every one that a CLAUDE.md')
     } finally {
       rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test('a change no rule file governs says so', async () => {
+    const { root } = makeRepo({ 'docs/CLAUDE.md': 'Rule.\n', 'src/a.ts': 'a\n' })
+    try {
+      writeRepoFile(root, 'src/a.ts', 'a2\n')
+
+      const { code, err } = await run(['-C', root, '--dry-run', '--exclude', 'x/**'])
+
+      expect(code).toBe(0)
+      expect(err).toContain('1 changed file, but no CLAUDE.md or AGENTS.md governs any of them')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test('the report counts the files that were judged, not every changed file', async () => {
+    const { root } = makeRepo({ 'src/CLAUDE.md': 'Rule.\n', 'lib/CLAUDE.md': 'Rule.\n' })
+    // Fails the judgement of lib/, and answers the other with no findings.
+    const bin = fakeAgent(
+      `case "$*$(cat)" in *lib/CLAUDE.md*) exit 1;; esac
+echo '{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":{"findings":[]}}'`,
+    )
+    try {
+      for (const f of ['src/a.ts', 'src/b.ts', 'lib/c.ts', 'top.ts']) writeRepoFile(root, f, 'x\n')
+
+      const dry = await run(['-C', root, '--dry-run', '--exclude', '**/b.ts'])
+      expect(dry.err).toContain('would judge 2 of 4 changed files against HEAD in 2 jobs')
+
+      const real = await withPath(bin, () => run(['-C', root, '--exclude', '**/b.ts']))
+      expect(real.err).toContain(
+        '1/2 judgements over 2 rule sources covered 1 of 4 changed files against HEAD',
+      )
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+      rmSync(bin, { recursive: true, force: true })
     }
   })
 })
@@ -251,6 +288,7 @@ describe('rule-review --strict and --engine', () => {
     try {
       const text = await run(['-C', nested, '--dry-run', '--strict', '--blocking'])
       expect(text.code).toBe(0)
+      expect(text.err).toContain('would judge 0 of 1 changed file against HEAD')
       expect(text.err).toContain('not judged: none of its files has a diff')
 
       const json = await run(['-C', nested, '--dry-run', '--strict', '--blocking', '--json'])

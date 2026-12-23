@@ -53,19 +53,23 @@ export interface RemarkWikilinksOptions {
    * heading/blockId and the computed label — exactly what the default builder
    * renders from. `rawTarget`/`rawAlias` are the text as written, before any
    * trimming — for hosts reproducing a legacy emission exactly.
+   *
+   * Behind `remarkEscapes`, an escaped character in `alias`, `rawAlias`,
+   * `label`, `resolution.display` and `children` still has its sentinels around it, so a later
+   * tokenizer leaves it alone. Put them in the tree as they are:
+   * `remarkUnescape` removes the sentinels.
    */
   buildNode?: (link: {
     target: string
-    /** Capture group 1 verbatim — the target before any trim. */
+    /** The target as written, before any trim. */
     rawTarget: string
     heading: string | null
     blockId: string | null
     alias: string | null
     /**
-     * Capture group 3 verbatim — the alias before any trim. `null` when the
-     * link had no `|` segment; `''` when the segment existed but was empty
-     * (`[[x|]]`). For an alias that carried markup there is no capture, so this
-     * is `children` flattened to plain text, untrimmed.
+     * The alias before any trim. `null` when the link had no `|` segment; `''`
+     * when the segment existed but was empty (`[[x|]]`). For an alias that
+     * carried markup, this is `children` flattened to plain text, untrimmed.
      */
     rawAlias: string | null
     label: string
@@ -303,16 +307,23 @@ export function remarkWikilinks(options: RemarkWikilinksOptions = {}) {
 
   /** One link: what the plugin builds for the text between its brackets. */
   const buildLink = ({ inner, aliasNodes }: FoundLink): MdNode | MdNode[] | null => {
-    const { rawTarget, rawFragment, rawAlias } = splitInner(inner)
+    const { rawTarget: maskedTarget, rawFragment, rawAlias } = splitInner(inner)
+    // The resolver and a host builder are host code: hand them the author's
+    // target and fragment, not a sentinel. The label goes back into the tree as
+    // text, so it stays masked until `remarkUnescape`.
+    const rawTarget = unmaskEscaped(maskedTarget)
     const target = rawTarget.trim()
-    const fragment = splitFragment(rawFragment)
-    const { heading, blockId } = fragment
+    // Split while masked: in `[[Note#\^id]]` the caret is text, not a block id.
+    const { heading, blockId } = splitFragment(rawFragment)
+    const fragment: { heading?: string; blockId?: string } = {
+      ...(heading !== undefined ? { heading: unmaskEscaped(heading) } : {}),
+      ...(blockId !== undefined ? { blockId: unmaskEscaped(blockId) } : {}),
+    }
     const alias = rawAlias?.trim() || undefined
-    const label = defaultDisplay(target, rawFragment, alias)
+    const label = defaultDisplay(maskedTarget, rawFragment, alias)
 
     const resolved: LinkResolution = target
-      ? // The resolver is host code: hand it the author's text, not a sentinel.
-        resolve(unmaskEscaped(target), options.notePath)
+      ? resolve(target, options.notePath)
       : // A fragment-only link points at the current note.
         {
           kind: 'note',
@@ -323,8 +334,8 @@ export function remarkWikilinks(options: RemarkWikilinksOptions = {}) {
     return build({
       target,
       rawTarget,
-      heading: heading ?? null,
-      blockId: blockId ?? null,
+      heading: fragment.heading ?? null,
+      blockId: fragment.blockId ?? null,
       alias: alias ?? null,
       rawAlias,
       label,

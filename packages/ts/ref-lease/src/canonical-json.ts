@@ -17,13 +17,16 @@
  * orders integer-like keys (`"1"`, `"10"`, `"2"`) numerically whatever the
  * insertion order. Objects are therefore written key by key here.
  *
- * A value with a `toJSON` method is encoded as what it returns, as
- * `JSON.stringify` does, so a `Date` becomes its ISO string.
+ * A value with a `toJSON` method is encoded as what that returns, so a `Date`
+ * becomes its ISO string. What it returns follows the same rules, a `toJSON` of
+ * its own included (`JSON.stringify` calls only the first). A plain object or
+ * array whose `toJSON` returns the value itself is encoded without the method.
  *
- * @throws TypeError for a value JSON cannot hold: `undefined`, a function, a
- *   symbol or a bigint, at any depth; an object that is not a plain object or
- *   an array (a `Map`, a `Set`, a class instance) and has no `toJSON`; or a
- *   value that contains itself.
+ * @throws TypeError for a value JSON cannot hold: `undefined` (a hole in an
+ *   array included), a function, a symbol or a bigint, at any depth; an object
+ *   that is not a plain object or an array (a `Map`, a `Set`, a class instance)
+ *   and has no `toJSON`, or one that returns the object itself; or a value that
+ *   contains itself.
  */
 export function canonicalJson(value: unknown): string {
   return encode(value, new Set())
@@ -38,11 +41,18 @@ function encode(value: unknown, path: Set<object>): string {
       return JSON.stringify(value)
     case 'object': {
       const toJSON = (value as { toJSON?: unknown }).toJSON
-      if (typeof toJSON === 'function') return encode(toJSON.call(value), path)
+      if (typeof toJSON === 'function') {
+        const json: unknown = toJSON.call(value)
+        // A `toJSON` that returns its own object asks for the object as it is.
+        if (json !== value) return encode(json, path)
+      }
       if (path.has(value)) throw new TypeError('canonicalJson: the value contains itself')
       path.add(value)
       try {
-        if (Array.isArray(value)) return '[' + value.map((v) => encode(v, path)).join(',') + ']'
+        if (Array.isArray(value)) {
+          // `Array.from` visits a hole as `undefined`, which throws; `map` would skip it.
+          return '[' + Array.from(value, (v: unknown) => encode(v, path)).join(',') + ']'
+        }
         const proto = Object.getPrototypeOf(value) as unknown
         if (proto !== Object.prototype && proto !== null) {
           const kind = (value as object).constructor?.name ?? 'object'
@@ -51,6 +61,8 @@ function encode(value: unknown, path: Set<object>): string {
         const obj = value as Record<string, unknown>
         const parts: string[] = []
         for (const key of Object.keys(obj).sort()) {
+          // Reached with a method here only when it returned `value` itself.
+          if (key === 'toJSON' && typeof obj[key] === 'function') continue
           parts.push(JSON.stringify(key) + ':' + encode(obj[key], path))
         }
         return '{' + parts.join(',') + '}'

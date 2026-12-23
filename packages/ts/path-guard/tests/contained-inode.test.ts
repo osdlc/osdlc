@@ -31,17 +31,33 @@ describe('readContainedFile inode check', () => {
   })
 
   it('refuses when the path now resolves to a different file than the one opened', async () => {
-    hook.lstatIno = 1
+    hook.lstatIno = 1n
     await expect(
       readContainedFile(realContentDir, join(realContentDir, 'note.md')),
     ).resolves.toBeNull()
   })
 
   it('refuses when only the device differs and the inode is the same', async () => {
-    hook.lstatDev = -1
+    hook.lstatDev = -1n
     await expect(
       readContainedFile(realContentDir, join(realContentDir, 'note.md')),
     ).resolves.toBeNull()
+  })
+
+  // Both inodes round to 2^60 as numbers.
+  it('refuses when the inodes differ only past the precision of a number', async () => {
+    hook.handleIno = 2n ** 60n
+    hook.lstatIno = 2n ** 60n + 1n
+    await expect(
+      readContainedFile(realContentDir, join(realContentDir, 'note.md')),
+    ).resolves.toBeNull()
+  })
+
+  it('reads when both report the same inode above 2^53', async () => {
+    hook.handleIno = 2n ** 60n + 1n
+    hook.lstatIno = 2n ** 60n + 1n
+    const content = await readContainedFile(realContentDir, join(realContentDir, 'note.md'))
+    expect(content?.toString()).toBe('x')
   })
 
   it('throws when the file is missing', async () => {

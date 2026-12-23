@@ -47,5 +47,7 @@ two implementations' messages differ by design, so a case never sets
 - A file that exists but cannot be read, such as one with mode `000`. Root
   reads it anyway, so a case would differ by who runs it. A directory at the
   path stands in for it: it exists and cannot be read as a file.
-- `atomicWriteAsync` and the `mode` option of the write functions exist only
-  in TypeScript.
+- `atomicWriteAsync`, which exists only in TypeScript.
+- The `mode` option. In Rust only `write_atomic_opts` takes it, and it keeps
+  the `0o777` bits alone, where TypeScript also asks for setuid, setgid and
+  sticky, which the system may refuse or drop.

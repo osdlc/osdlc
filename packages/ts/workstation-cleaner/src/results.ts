@@ -206,6 +206,12 @@ function deletedText(step: Step, tilde: Tilde): string | null {
   const old = OLD_GIT_TEXT[said]
   if (old !== undefined) return old
   // The kit's own sentence names the folder and its size, which the row shows.
+  // The folder by the row's id first, as its name may have a space.
+  const path = step.id.slice(step.id.indexOf(':') + 1)
+  const own = `removed ${path}`
+  if (path.startsWith('/') && said.startsWith(own)) {
+    if (/^(; freed \d+ bytes)?$/.test(said.slice(own.length))) return null
+  }
   if (/^removed \/\S+(; freed \d+ bytes)?$/.test(said)) return null
   return plainText(said, formatBytes, tilde)
 }

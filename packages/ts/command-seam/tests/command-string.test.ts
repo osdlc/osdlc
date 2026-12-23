@@ -5,7 +5,7 @@
 
 import { join } from 'node:path'
 
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 
 import { commandString, shellJoin, spawnRunner, which } from '../src/index.ts'
 
@@ -130,6 +130,28 @@ describe('commandString', () => {
     }
   })
 
+  test('PowerShell quotes a word it would split at a dot', () => {
+    const line = (w: string) => commandString(['mvn', w], { shell: 'powershell' })
+    expect(line('-Dmaven.test.skip=true')).toBe("& mvn '-Dmaven.test.skip=true'")
+    expect(line('-DskipTests=true')).toBe('& mvn -DskipTests=true')
+    expect(line('--config=a.b')).toBe('& mvn --config=a.b')
+    expect(commandString(['git'], { shell: 'powershell', cwd: '-x.y' })).toBe(
+      "if (Set-Location -LiteralPath '-x.y' -PassThru) { & git }",
+    )
+  })
+
+  test('needs no `process` global when the platform or the shell is given', () => {
+    const lines: string[] = []
+    vi.stubGlobal('process', undefined)
+    try {
+      lines.push(commandString(['a b'], { shell: 'posix' }))
+      lines.push(commandString(['a b'], { platform: 'win32' }))
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    expect(lines).toEqual(["'a b'", "& 'a b'"])
+  })
+
   test('shell overrides platform', () => {
     expect(commandString(['a b'], { platform: 'linux', shell: 'powershell' })).toBe("& 'a b'")
     expect(commandString(['a b'], { platform: 'win32', shell: 'posix' })).toBe("'a b'")
@@ -147,6 +169,15 @@ describe.skipIf(powershell === undefined)('a real PowerShell', () => {
 
   test('runs the command after a change of folder that works', () => {
     expect(run(process.cwd()).stdout).toContain('ran')
+  }, 30_000)
+
+  test('an argument with one leading dash and a dot arrives whole', () => {
+    const argv = ['node', '-p', 'process.argv[1]', '--', '-Dmaven.test.skip=true']
+    const line = commandString(argv, { shell: 'powershell' })
+    const r = shell.run(['-NoProfile', '-NonInteractive', '-Command', line], {
+      cwd: process.cwd(),
+    })
+    expect(r.stdout.trim()).toBe('-Dmaven.test.skip=true')
   }, 30_000)
 
   test('does not run the command when Set-Location fails', () => {

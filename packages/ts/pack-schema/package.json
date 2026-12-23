@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/pack-schema",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "The pack harness: reads packs (versioned bundles of YAML schema files that declare kinds, records, enums and relations), resolves them into one model, validates values against it, and emits TypeScript types, JSON Schema, zod schemas, the pack as JSON and corpus-schema profiles. A library and a pack-schema command.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
@@ -76,6 +76,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@osdlc/corpus-schema": "workspace:^",
     "@osdlc/prettier-config": "workspace:^",
     "@osdlc/tsconfig": "workspace:^",
     "@types/node": "catalog:",

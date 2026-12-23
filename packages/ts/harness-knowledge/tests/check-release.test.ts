@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 
-import { namesPackage, withoutSource } from '../scripts/check-release.ts'
+import { releasesPackage, withoutSource } from '../scripts/check-release.ts'
 
 const compiled = (repo: string, commit: string, path: string, strength = 'strong'): string =>
   JSON.stringify({
@@ -31,10 +31,25 @@ test('withoutSource refuses a basis outside the corpus the file names', () => {
   expect(() => withoutSource(JSON.stringify(k))).toThrow(/outside the corpus/)
 })
 
-test('namesPackage reads the front matter only', () => {
+test('releasesPackage reads the front matter only', () => {
   const name = '@osdlc/harness-knowledge'
-  expect(namesPackage(`---\n"${name}": patch\n---\n\nFix.\n`, name)).toBe(true)
-  expect(namesPackage(`---\n"@osdlc/other": patch\n---\n\nMentions ${name}: here.\n`, name)).toBe(
-    false,
-  )
+  expect(releasesPackage(`---\n"${name}": patch\n---\n\nFix.\n`, name)).toBe(true)
+  expect(
+    releasesPackage(`---\n"@osdlc/other": patch\n---\n\nMentions ${name}: here.\n`, name),
+  ).toBe(false)
+})
+
+test('releasesPackage does not count a bump of none', () => {
+  const name = '@osdlc/harness-knowledge'
+  expect(releasesPackage(`---\n"${name}": none\n---\n\nTests only.\n`, name)).toBe(false)
+  expect(releasesPackage(`---\n'${name}': none # tests only\n---\n\nTests.\n`, name)).toBe(false)
+  expect(releasesPackage(`---\n'${name}': minor\n---\n\nNone.\n`, name)).toBe(true)
+})
+
+test('releasesPackage reads the front matter forms Changesets accepts', () => {
+  const name = '@osdlc/harness-knowledge'
+  expect(releasesPackage(`---\r\n"${name}": patch\r\n---\r\n\r\nFix.\r\n`, name)).toBe(true)
+  expect(releasesPackage(`\n--- \n"${name}" : "patch"\n---\n\nFix.\n`, name)).toBe(true)
+  expect(releasesPackage(`---\n---\n"${name}": patch\n---\n`, name)).toBe(false)
+  expect(releasesPackage(`---\n"${name}-extra": patch\n---\n\nFix.\n`, name)).toBe(false)
 })

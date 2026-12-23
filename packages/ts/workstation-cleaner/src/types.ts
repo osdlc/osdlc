@@ -1,7 +1,7 @@
 /**
  * The plugin contract: what a plugin proposes, what it objects to, and the
- * phases the core calls it in. Phases run in this order: scope,
- * discover, object, decide, re-check, prepare, delete, deleted.
+ * phases the core calls it in. Phases run in this order: detect,
+ * scope, discover, roots, object, decide, re-check, prepare, delete, deleted.
  */
 
 import { z } from 'zod'
