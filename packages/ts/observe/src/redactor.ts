@@ -62,8 +62,8 @@ export interface Redactor {
    *   (`input_tokens`, `tokensUsed`). Booleans are kept.
    * - A `Date` becomes its ISO string, an `Error` its name, message, stack,
    *   own fields, `cause` and (an `AggregateError`) `errors`, a `Map` an
-   *   object, a `Set` an array and a `BigInt` its decimal string. A `cause`
-   *   that is one of the `errors` is written there alone.
+   *   object, a `Set` an array and a `BigInt` its decimal string. An
+   *   `AggregateError`'s `cause` that is one of its `errors` is written there alone.
    * - A value with a `toJSON` method (a `URL`, a `Buffer`) is replaced by what
    *   it returns, then redacted. Other functions and symbols are dropped, as
    *   JSON drops them, so nothing runs at write time.

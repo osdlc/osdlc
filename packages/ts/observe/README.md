@@ -384,8 +384,8 @@ adds regexes, reported as `custom:<id>`. `redactJson` also blanks the value of
 a secret-named key whatever it holds, except a number under a key that reads
 as a count: `"max_tokens": 100` and `"tokensUsed": 9` stay. A value with a `toJSON`
 method (a `URL`, a `Buffer`) is replaced by what that returns, then redacted,
-and an `Error` keeps its own fields, `cause` and `errors` (a `cause` that is
-one of the `errors` is written there alone).
+and an `Error` keeps its own fields and `cause`. An `AggregateError` keeps its
+`errors` too, and a `cause` that is one of them is written there alone.
 
 What it misses: a secret with no shape or context (a bare 40-character AWS
 secret key with no key name or access key id nearby looks like any other
