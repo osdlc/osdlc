@@ -285,8 +285,8 @@ describe('edge arrow markers', () => {
       expect(polygons).toHaveLength(2)
       // No package rule may override the marker's own `fill` attribute.
       for (const polygon of polygons) expect(getComputedStyle(polygon).fill).toBe('')
-      // The uncolored edge takes the dark theme's --vjc-color-ui-3.
-      expect(polygons[1]!.getAttribute('fill')).toBe('#b40e7a')
+      // The uncolored edge takes --vjc-color-ui-3, whichever theme declares it.
+      expect(polygons[1]!.getAttribute('fill')).toBe('var(--vjc-color-ui-3)')
     } finally {
       style.remove()
     }
