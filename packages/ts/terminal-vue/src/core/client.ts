@@ -184,8 +184,9 @@ export class TerminalClient {
         const arrivedAt = flow?.arrived(body.data.length) ?? 0
         sink.write(data, () => {
           flow?.done(arrivedAt, body.data.length)
+          if (!this.attachment) return
           flow?.acked()
-          this.attachment?.ack(body.data.length)
+          this.attachment.ack(body.data.length)
         })
         return
       }

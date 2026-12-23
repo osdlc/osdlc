@@ -61,9 +61,13 @@ export function fakeView(el: HTMLElement, opts: TerminalViewOptions) {
       },
       hasSelection: () => false,
     },
+    /** Set to queue writes, as a busy parser does; `drain` parses them. */
+    queue: undefined as (() => void)[] | undefined,
+    drain: () => v.queue?.splice(0).forEach((parsed) => parsed()),
     write(data: Uint8Array, done: () => void) {
       v.written.push(new TextDecoder().decode(data))
-      done()
+      if (v.queue) v.queue.push(done)
+      else done()
     },
     resized() {},
     holdFit() {},
@@ -272,6 +276,25 @@ describe('TerminalView', () => {
     await until('the new session attached', () => expect(host.attachments).toHaveLength(2))
     // `term.reset()` would run before xterm parses 'old output', and leave it on screen.
     expect(v.written).toEqual(['old output', '\x1bc'])
+  })
+
+  it('types no answer to a query in the old output into the new session', async () => {
+    const { host, props } = await mountView()
+    await attached(host)
+    await nextTick()
+    const v = fake.views[0]!
+    v.queue = []
+    // The old session asked for the cursor position; xterm answers as it parses that.
+    v.write(new TextEncoder().encode('\x1b[6n'), () => v.type('\x1b[1;1R'))
+    props.sessionId = 's2'
+    await new Promise((r) => setTimeout(r, 10))
+    v.drain()
+    v.queue = undefined
+    await until('the new session attached', () => expect(host.attachments).toHaveLength(2))
+    await new Promise((r) => setTimeout(r, 10))
+    expect(host.attachments.map((a) => a.writes)).toEqual([[], []])
+    v.type('ls')
+    expect(host.attachments[1]!.writes).toEqual(['ls'])
   })
 
   it('attaches once when the session changes as xterm finishes loading', async () => {

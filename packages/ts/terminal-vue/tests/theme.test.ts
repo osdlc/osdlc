@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { luminance, observeTheme, parseRgb, withAlpha } from '../src/core/theme.ts'
+import {
+  luminance,
+  observeTheme,
+  parseRgb,
+  readTerminalTheme,
+  withAlpha,
+} from '../src/core/theme.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -63,19 +69,24 @@ describe('a ground whose computed colour is not rgb()', () => {
     )
   }
 
+  it('does not read a transparent ground as black', () => {
+    stub({ '--terminal-background': 'rgba(0, 0, 0, 0)' })
+    expect(readTerminalTheme().red).toBe('#e45649') // the light palette: no dark class or scheme
+  })
+
   it('still picks the palette by its luminance, and tints the selection', async () => {
     vi.resetModules() // the canvas is cached per module
-    const { readTerminalTheme } = await import('../src/core/theme.ts')
+    const { readTerminalTheme: read } = await import('../src/core/theme.ts')
     stub({
       '--terminal-background': 'oklch(0.2 0 0)',
       '--terminal-cursor': 'oklch(0.6 0.2 260)',
     })
-    expect(readTerminalTheme()).toMatchObject({
+    expect(read()).toMatchObject({
       background: 'oklch(0.2 0 0)',
       red: '#f44747', // the dark palette's
       selectionBackground: 'rgba(57, 119, 241, 0.3)',
     })
     stub({ '--terminal-background': 'oklch(0.98 0 0)' })
-    expect(readTerminalTheme().red).toBe('#e45649') // the light palette's
+    expect(read().red).toBe('#e45649') // the light palette's
   })
 })

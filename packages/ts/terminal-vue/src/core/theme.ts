@@ -61,15 +61,19 @@ export function parseRgb(color: string): [number, number, number] | undefined {
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : undefined
 }
 
+/** `rgba(…, 0)`: what a browser serializes `transparent` as. */
+const TRANSPARENT = /^rgba\([^,]+,[^,]+,[^,]+,\s*0(?:\.0*)?\s*\)$/
+
 let pixel: CanvasRenderingContext2D | null | undefined
 
 /**
  * The sRGB channels of any computed colour. A browser serializes `oklch()`,
- * `lab()` and `color-mix()` in their own notation, not as `rgb()`, so those are
- * painted on one canvas pixel and read back. Undefined for a fully transparent
+ * `lab()` and most `color-mix()` colours as `oklch()`, `lab()` or `color()`, not
+ * as `rgb()`, so those are painted on one canvas pixel and read back. Undefined for a fully transparent
  * colour, and where there is no canvas.
  */
 export function toRgb(color: string): [number, number, number] | undefined {
+  if (TRANSPARENT.test(color)) return undefined
   const parsed = parseRgb(color)
   if (parsed) return parsed
   if (pixel === undefined) {

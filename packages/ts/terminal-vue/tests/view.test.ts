@@ -336,27 +336,42 @@ describe('links', () => {
 
 describe('OSC 8 hyperlinks', () => {
   type Handler = { activate(event: MouseEvent, uri: string): void }
-  const click = (init: MouseEventInit = {}) =>
-    (FakeTerminal.last.options.linkHandler as Handler).activate(
+  const click = async (init: MouseEventInit = {}) => {
+    ;(FakeTerminal.last.options.linkHandler as Handler).activate(
       new MouseEvent('mouseup', init),
       'https://example.com',
     )
+    await new Promise((r) => setTimeout(r, 0))
+  }
 
   it('follow linkActivation and go to onOpenLink, once their address is confirmed', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const onOpenLink = vi.fn()
     const view = await createTerminalView(el, { deps, onOpenLink })
-    click()
+    await click()
     expect(confirm).not.toHaveBeenCalled()
-    click({ metaKey: true })
+    await click({ metaKey: true })
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('https://example.com'))
     expect(onOpenLink).toHaveBeenCalledTimes(1)
     view.setOption('linkActivation', 'click')
-    click()
+    await click()
     expect(onOpenLink).toHaveBeenCalledTimes(2)
     confirm.mockReturnValue(false)
-    click()
+    await click()
     expect(onOpenLink).toHaveBeenCalledTimes(2)
+    view.dispose()
+  })
+
+  it('wait for a confirm that answers with a promise, as the Tauri dialog plugin makes it', async () => {
+    const confirm = vi.spyOn(window, 'confirm')
+    const onOpenLink = vi.fn()
+    const view = await createTerminalView(el, { deps, onOpenLink })
+    confirm.mockReturnValue(Promise.resolve(false) as never)
+    await click({ metaKey: true })
+    expect(onOpenLink).not.toHaveBeenCalled()
+    confirm.mockReturnValue(Promise.resolve(true) as never)
+    await click({ metaKey: true })
+    expect(onOpenLink).toHaveBeenCalledTimes(1)
     view.dispose()
   })
 })

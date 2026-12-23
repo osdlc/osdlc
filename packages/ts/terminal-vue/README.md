@@ -52,6 +52,8 @@ import {
   createTauriTransport,
   createTerminalView,
   isTauri,
+  observeTheme,
+  readTerminalTheme,
 } from '@osdlc/terminal-vue/core'
 import '@osdlc/terminal-vue/style.css'
 
@@ -60,7 +62,8 @@ const transport = isTauri()
   : await connectBrowserTransport(window.location.origin)
 const { id } = await transport.spawn({ profile: 'zsh', cols: 120, rows: 40 })
 
-const view = await createTerminalView(element)
+const view = await createTerminalView(element, { theme: readTerminalTheme(element) })
+observeTheme(() => view.setTheme(readTerminalTheme(element))) // returns the unsubscribe
 const client = new TerminalClient({ transport, sessionId: id, sink: view })
 view.onData((data) => client.input(data))
 view.onBinary((data) => client.input(data)) // mouse reports
@@ -96,9 +99,11 @@ view.fit() // attach draws at the PTY's size; go back to the element's
   hyperlink also asks first, because its text can hide its address. `keyHandler` is the seam for the keyboard policy.
 - **Metrics** (`view.metrics()`). Keydown to echo painted (p50, p95), parse time per write, bytes
   parsed, the active renderer and the page's live WebGL contexts.
-- **Theme.** Background, foreground and cursor come from `--terminal-background`,
+- **Theme.** `readTerminalTheme` builds the xterm theme and `observeTheme` says when to read it again;
+  `<TerminalView>` does both by itself. Background, foreground and cursor come from `--terminal-background`,
   `--terminal-foreground` and `--terminal-cursor`, so a theme change restyles every terminal. The 16
-  ANSI colours are a fixed pair (VS Code dark, One Light) picked by the ground's luminance: programs
+  ANSI colours are a fixed pair (VS Code dark, One Light) picked by the ground's luminance (without
+  the background token, by a `dark` class on the element or the system's scheme): programs
   depend on `ESC[31m` being red.
 
 ### A Tauri host

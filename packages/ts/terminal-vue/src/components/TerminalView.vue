@@ -241,8 +241,11 @@ watch(
     await old?.detach()
     if (mine !== generation) return
     // ESC c, not `term.reset()`: a reset at once would leave the old session's
-    // queued output to be parsed after it, onto the new session's screen.
-    v.write(new TextEncoder().encode('\x1bc'), () => {})
+    // queued output to be parsed after it, onto the new session's screen. Attach
+    // only once that is parsed: xterm answers a query in it (a cursor position
+    // request) through `onData`, and there must be no new session to type it into.
+    await new Promise<void>((resolve) => v.write(new TextEncoder().encode('\x1bc'), resolve))
+    if (mine !== generation) return
     await attach(id)
   },
 )

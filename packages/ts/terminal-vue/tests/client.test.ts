@@ -276,6 +276,7 @@ describe('ack cadence', () => {
       },
       sessionId: 's1',
       sink: s.sink,
+      instrument: true,
     })
     await c.attach()
     t.output(0, bytes(100))
@@ -284,6 +285,7 @@ describe('ack cadence', () => {
     release()
     await detached
     expect(t.acks).toEqual([])
+    expect(c.flowStats()).toMatchObject({ frames: 1, acks: 0 })
   })
 
   it('does not count the snapshot toward acks', async () => {

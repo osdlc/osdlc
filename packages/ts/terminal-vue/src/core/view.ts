@@ -200,8 +200,10 @@ export interface TerminalViewHandle extends TerminalSink {
 }
 
 /**
- * Create the xterm 6 view in `element`: WebGL renderer with a DOM fallback, addons and live theming.
- * Resolves once xterm has loaded.
+ * Create the xterm 6 view in `element`: WebGL renderer with a DOM fallback, and addons.
+ * Resolves once xterm has loaded. It draws with `theme` until `setTheme`: to follow the
+ * `--terminal-*` tokens, pass `readTerminalTheme` and call it again from `observeTheme`, as
+ * `<TerminalView>` does.
  *
  * @experimental
  */
@@ -232,8 +234,12 @@ export async function createTerminalView(
     linkHandler: {
       activate(event, uri) {
         if (!activates(event)) return
-        if (window.confirm(`Open ${uri}?\n\nThe link's text can differ from this address.`))
-          openLink(event, uri)
+        // Tauri's dialog plugin replaces `confirm` with one that returns a promise.
+        void Promise.resolve(
+          window.confirm(`Open ${uri}?\n\nThe link's text can differ from this address.`),
+        ).then((ok) => {
+          if (ok) openLink(event, uri)
+        })
       },
     },
     ...(opts.theme ? { theme: opts.theme } : {}),
