@@ -18,6 +18,9 @@ them only on folders and files you trust.
   and reads each file whole. See its SECURITY.md.
 - An expression runs in a small interpreter. It cannot read files or reach the network. Its
   `repeat` method has a size cap. An expression can still be slow on a large vault.
+- A regular expression in a base or a filter runs with JavaScript's backtracking matcher. A pattern
+  such as `/^(a+)+$/` can take unbounded time, and the package has no guard against that. Evaluate
+  bases or expressions from a party you do not trust only in a worker that you can stop.
 
 ## Supported versions
 

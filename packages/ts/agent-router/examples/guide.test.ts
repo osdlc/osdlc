@@ -9,11 +9,16 @@ import {
   parseProfiles,
   parseRef,
   parseRouting,
+  layerCatalogue,
+  queryCatalogue,
   resolveBinding,
   resolveRef,
+  SNAPSHOT_LAYER,
   type Availability,
+  type CatalogueLayer,
   type ChooseContext,
   type Profile,
+  validateProfile,
 } from '@osdlc/agent-router'
 
 // The examples in docs/guide/getting-started.md, run as written. A change here means the guide needs the same
@@ -72,7 +77,11 @@ describe('step 2: resolving', () => {
     const resolved = resolveText('antigravity@xhigh')
     if (!resolved.ok) throw new Error(resolved.error.message)
     expect(resolved.value.effort).toBe('high')
-    expect(resolved.value.effortAdjusted).toMatchObject({ requested: 'xhigh', direction: 'down' })
+    expect(resolved.value.effortAdjusted).toEqual({
+      requested: 'xhigh',
+      direction: 'down',
+      used: 'high',
+    })
   })
 })
 
@@ -174,7 +183,7 @@ describe('step 6: config', () => {
     const profiles = parseProfiles({
       mechanical: ['pi/qwen2.5-coder:7b', 'claude/fast', 'codex/fast'],
       author: { order: ['claude/standard', 'codex/standard'], context: '1m' },
-      reviewer: ['codex/max', 'claude/opus-5.5@high'],
+      reviewer: ['codex/max', 'claude/claude-opus-5-5@high'],
     })
     if (!profiles.ok) throw new Error(profiles.error.message)
     expect(Object.keys(profiles.value).sort()).toEqual(
@@ -183,6 +192,9 @@ describe('step 6: config', () => {
     const ctx: ChooseContext = { catalogue: BUILTIN_QUERY, isAvailable: all }
     const choice = resolveBinding({ profile: 'reviewer' }, profiles.value, ctx)
     expect(choice.ok && choice.value.kind).toBe('chosen')
+    // The pinned model is one the catalogue knows: no warning, so `strict` accepts it.
+    const reviewer = profiles.value['reviewer']!
+    expect(validateProfile(reviewer, { ...ctx, strict: true })).toEqual([])
   })
 
   test('the first matching routing rule wins', () => {
@@ -195,5 +207,41 @@ describe('step 6: config', () => {
       index: 0,
       rule: { when: { workflow: 'review' }, profile: 'reviewer' },
     })
+  })
+})
+
+describe('bringing your own catalogue', () => {
+  const mine: CatalogueLayer = {
+    source: 'config',
+    observed_at: '2026-11-07',
+    providers: { acme: { kind: 'openai-compatible' } },
+    tools: { runner: { serves: ['acme'], openness: 'closed', modes: ['headless'] } },
+    models: {
+      'acme/pro-1': { family: 'acme-pro', traits: ['agent'], release_date: '2026-02-01' },
+    },
+  }
+
+  test('a tool, a provider and a model layered on top', () => {
+    const catalogue = queryCatalogue(layerCatalogue([SNAPSHOT_LAYER, mine]), {
+      classify: [{ provider: 'acme', families: { 'acme-pro': 'max' } }],
+      pins: { 'claude/max': 'claude-opus-5-5' },
+    })
+    expect(catalogue.tierModel('runner', 'max')).toBe('pro-1')
+    expect(catalogue.tierModel('claude', 'max')).toBe('claude-opus-5-5')
+    expect(catalogue.catalogue.problems).toEqual([])
+  })
+
+  test('an incomplete row is left out, a dangling one stays, and both are problems', () => {
+    const bad: CatalogueLayer = {
+      ...mine,
+      tools: {
+        runner: { serves: ['nobody'], openness: 'closed', modes: ['headless'] },
+        half: { serves: ['acme'] },
+      },
+    }
+    const { catalogue } = queryCatalogue(layerCatalogue([SNAPSHOT_LAYER, bad]))
+    expect(Object.keys(catalogue.tools)).toContain('runner')
+    expect(Object.keys(catalogue.tools)).not.toContain('half')
+    expect(catalogue.problems.map((p) => p.key)).toEqual(['half', 'runner'])
   })
 })

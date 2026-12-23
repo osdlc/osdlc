@@ -1,5 +1,18 @@
 # @osdlc/markdown-tags
 
+## [Unreleased]
+
+## [0.4.5] - 2026-12-23
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/markdown-link@0.12.1
+
+### Fixed
+
+- cd08514: `inlineTags` and `tagAt` throw the documented `RangeError` for every unknown dialect. A `BigInt`, an object that refers to itself or an object whose `toJSON` throws gave another error, and the message for a symbol, a function, `NaN` or `Infinity` named the wrong value.
+
 ## 0.4.4
 
 ### Patch Changes

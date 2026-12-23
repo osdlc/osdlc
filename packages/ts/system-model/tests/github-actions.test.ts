@@ -610,3 +610,25 @@ describe('github-actions runner', () => {
     expect(report?.tool).toEqual({ binary: 'gh', found: true, path: '/usr/bin/gh' })
   })
 })
+
+describe('a block sequence at the same indent as `on:`', () => {
+  const workflow = (...on: string[]) =>
+    [...on, 'jobs:', '  a:', '    runs-on: ubuntu-latest', ''].join('\n')
+
+  test('is read, so only the dispatchable workflow is listed', async () => {
+    const dir = await root({
+      '.github/workflows/push.yml': workflow('on:', '- push'),
+      '.github/workflows/both.yml': workflow('on:', '- push', '- workflow_dispatch'),
+    })
+    const catalog = await collect(dir, opts())
+    expect(names(catalog)).toEqual(['both.yml'])
+    expect(messages(catalog)).toEqual([expect.stringMatching(/^1 workflow cannot be dispatched/)])
+  })
+
+  test('an alias inside it still warns', async () => {
+    const dir = await root({ '.github/workflows/a.yml': workflow('on:', '- *trigger') })
+    expect(messages(await collect(dir, opts()))).toContainEqual(
+      expect.stringMatching(/anchors and aliases/),
+    )
+  })
+})

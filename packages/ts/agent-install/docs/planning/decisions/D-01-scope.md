@@ -61,5 +61,7 @@ the install from somewhere else. The actions already run
 - The actions move to the package in a later change, once it is on npm:
   `agent-setup` keeps its inputs and runs the package, then skillwright;
   `pr-update` calls the package directly and no longer needs `../agent-setup`.
-- Until then the versions and checksums live in two places, `setup.sh` and
-  `src/harnesses.ts`. A change to one changes the other.
+- Until then the versions and checksums live in `setup.sh` as well as in
+  `src/harnesses.ts`. A change to one changes the other. The
+  [guide](../../guide/agent-install.md#moving-to-a-new-version) lists every
+  place.

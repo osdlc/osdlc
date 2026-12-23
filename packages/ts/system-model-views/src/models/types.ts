@@ -53,7 +53,7 @@ export interface ToolUse {
 export interface TaskRow {
   task: Ref
   runner: string
-  /** The command line the runner shows for it. */
+  /** What it executes, or the command as the runner shows it when the two are the same. */
   runs: string
   requires: Ref[]
   /** Keeps running until stopped: a dev server or a watcher. */
@@ -88,7 +88,7 @@ export interface PackageView {
   private: boolean
   repo?: Ref
   parent?: Ref
-  /** The library identity this package is the source of, when any repo consumes it. */
+  /** The library identity this package is a source of, when it has an `alias_of` edge to one. */
   publishedAs?: Ref
   /** Other packages that are sources of the same identity: copies in other repos. */
   mirrors: Ref[]
@@ -102,20 +102,21 @@ export interface PackageView {
   libraries: Dependency[]
   usedBy: { source: Ref; scope: string }[]
   /**
-   * What the package's code imports, from the code index's roll-up; absent when the
-   * index did not run. Each row says where the dependency is declared, if anywhere.
+   * What the package's code imports from other packages and libraries, from the code
+   * index's roll-up; absent when the index did not run, or read no imports for the
+   * package's ecosystem. Each row says where the dependency is declared, if anywhere.
    */
   imports?: ImportUse[]
   /** Declared dependencies no module imports: unused, or used by tooling only. */
   unusedDeps?: Dependency[]
-  /** Packages whose code imports this one. */
+  /** Packages (or a repo, for code outside any package) whose code imports this one. */
   importedBy?: { source: Ref; modules: number; sites: number }[]
   /**
    * What the package's functions call in other packages and libraries, from SCIP; absent
    * when the index has no symbols. `version` is the callee's, as the indexer saw it.
    */
   calls?: { target: Ref; calls: number; modules: number; version?: string }[]
-  /** Packages whose functions call into this one. */
+  /** Packages (or a repo, for code outside any package) whose functions call into this one. */
   calledBy?: { source: Ref; calls: number; modules: number }[]
   contains: Ref[]
   realizes: Ref[]
@@ -139,7 +140,8 @@ export interface ImportUse {
   typeOnly: boolean
   /**
    * Where it is declared: `self` in this package's manifest (with the scope), `ancestor`
-   * in an enclosing package's (a hoisted monorepo root), or `undeclared`.
+   * in an enclosing package's (a hoisted monorepo root), or `undeclared`. The scope of one
+   * declared in two is the one that is not `dev`.
    */
   declared: 'self' | 'ancestor' | 'undeclared'
   scope?: string
@@ -147,22 +149,23 @@ export interface ImportUse {
 
 /**
  * One cell of a package's module tree: a directory, a module (a source or test file),
- * or a nested package drawn as one block. `logic` sums the cells below it.
+ * or a nested package or repo drawn as one block. A directory's
+ * `logic` and `files` sum the cells below it.
  *
  * @experimental
  */
 export interface ModuleCell {
   name: string
-  /** Root-relative path. */
+  /** Root-relative path; a root repo's label; empty for an `N more` block. */
   path: string
   kind: 'dir' | 'module' | 'package'
   logic: number
   files: number
-  /** A module's language; a nested package's largest. */
+  /** A module's language; a nested package's or repo's largest. */
   language?: string
   /** A module's file role: `source` or `tests`. */
   role?: string
-  /** The nested package, for a `package` cell. */
+  /** The nested package or repo, for a `package` cell. */
   ref?: Ref
   children?: ModuleCell[]
 }
@@ -180,6 +183,7 @@ export interface PackageRow {
   deps: number
   libraries: number
   tasks: number
+  /** What the package realizes: capabilities, or components, services and interface contracts. */
   capabilities: number
 }
 
@@ -195,14 +199,14 @@ export interface PackagesIndex {
 }
 
 /**
- * One library with the packages that use it.
+ * One library with the packages that use it, each listed once.
  *
  * @experimental
  */
 export interface LibraryRow {
   ref: Ref
   usedBy: Ref[]
-  /** Distinct declared ranges; more than one means the repo declares it inconsistently. */
+  /** Distinct declared ranges; more than one means the packages declare it inconsistently. */
   ranges: string[]
   /** Packages in the model that are this library's source. */
   sources: Ref[]
@@ -219,7 +223,7 @@ export interface LibrariesView {
 }
 
 /**
- * One tool with its roles and the number of packages that use it.
+ * One tool with its roles and the number of packages and repos that use it.
  *
  * @experimental
  */
@@ -302,7 +306,10 @@ export interface CrossRepoDependency {
  */
 export interface CrossRepoView {
   repos: Ref[]
-  /** Repo to repo, with how many package dependencies make up each link. */
+  /**
+   * Repo to repo, with how many package dependencies make up each link; one declared in two
+   * scopes counts once.
+   */
   links: { from: Ref; to: Ref; count: number }[]
   dependencies: CrossRepoDependency[]
   /**
@@ -314,8 +321,10 @@ export interface CrossRepoView {
 }
 
 /**
- * Where a level of containment sits: a repo (`dir` empty), a directory inside one, or
- * a package. `repo` is absent for a single-repo model.
+ * Where a level of containment sits: a repo (`dir` empty), a directory inside
+ * one, or a package. `repo` is absent for a single-repo model, and for the workspace root of a
+ * combined one (`dir` empty too). `dir` is a path from the root of the repo that was walked, so
+ * a level of a repo nested in it can also give that repo's own directory.
  *
  * @experimental
  */
@@ -337,7 +346,10 @@ export interface LevelView {
   ecosystems: { id: string; count: number }[]
   aspects: { id: string; count: number }[]
   tools: { tool: Ref; packages: number }[]
-  /** On demand: resolved when the view was built. */
+  /**
+   * The tasks that target a package at or below the level, each counted once; a task that
+   * targets the repo itself is not counted. On demand: resolved when the view was built.
+   */
   tasks: {
     total: number
     /** Tasks that run until stopped (dev servers, watchers). */
@@ -347,12 +359,14 @@ export interface LevelView {
     byRunner: { runner: string; count: number }[]
     skipped: string[]
   }
+  /** What the packages realize: capabilities, or components, services and interface contracts. */
   capabilities: number
   libraries: number
   /**
    * Lines of code at or below the level, when the loc producer ran. `tree` counts every
    * file beneath the directory; `packages` sums the packages inside it, for a directory
-   * the model has no counts for, so files outside any package are left out.
+   * where neither the level's repo nor, below the root, a package has counts, so files
+   * outside any package are left out.
    */
   loc?: LocStats & { basis: 'tree' | 'packages' }
   /** The code at the level by directory and module, for a treemap; see `codeTree`. */

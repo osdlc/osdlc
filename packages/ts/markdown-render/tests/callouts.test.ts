@@ -127,3 +127,13 @@ describe('an untitled callout is titled the same however its type is spelled', (
     expect(out).not.toContain('<p')
   })
 })
+
+describe('line endings', () => {
+  test('the title ends at a CRLF or a lone CR, and does not keep it', async () => {
+    for (const eol of ['\r\n', '\r']) {
+      const out = await html(`> [!tip] Title${eol}> body`)
+      expect(out).toContain('<div class="callout-title">Title</div>')
+      expect(out).toMatch(/<div class="callout-content"><p[^>]*data-line="2"[^>]*>body<\/p>/)
+    }
+  })
+})

@@ -11,11 +11,12 @@
  * cross sibling nodes: the offsets say which siblings it covers.
  *
  * A node's value is not always its source. Escapes, entities, a blockquote's
- * `>` and the escape sentinels of `escapes.ts` change the text, so the source
- * range is aligned with the value ({@link align}) to turn a source offset into
- * a value index. When a node has no source range, or its value cannot be
- * aligned with it (`remarkComments` cut part of it out), the node's own value
- * is scanned instead and only links inside that one node are found.
+ * `>`, the escape sentinels of `escapes.ts` and a comment `remarkComments` cut
+ * out change the text, so the source range is aligned with the value
+ * ({@link align}) to turn a source offset into a value index. When a node has
+ * no source range, or its value cannot be aligned with it (it starts with the
+ * tail of a comment opened in an earlier node), the node's own value is scanned
+ * instead and only links inside that one node are found.
  */
 
 import { visit, SKIP } from 'unist-util-visit'
@@ -93,7 +94,8 @@ function docOf(file: unknown): Doc | null {
   const value = (file as { value?: unknown }).value
   const source =
     typeof value === 'string'
-      ? value
+      ? // The parser drops a leading byte order mark and counts offsets after it.
+        value.replace(/^\uFEFF/, '')
       : value instanceof Uint8Array
         ? new TextDecoder().decode(value)
         : null
@@ -138,7 +140,9 @@ const ENTITY = /&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);/y
  * The differences it allows are the ones the parse makes in a paragraph's
  * text: a backslash before an escaped character, a character reference
  * (`&amp;`), the sentinels of `escapes.ts` in the value, spaces and tabs
- * dropped at a line's start or end, and a blockquote's `>` markers.
+ * dropped at a line's start or end, a blockquote's `>` markers, and a
+ * `%%comment%%` that `remarkComments` removed, up to the end of the node when
+ * it closes in a later one.
  */
 function align(source: string, from: number, to: number, value: string): Int32Array | null {
   const map = new Int32Array(to - from + 1)
@@ -184,7 +188,14 @@ function align(source: string, from: number, to: number, value: string): Int32Ar
       map[si - from] = vi
       si++
       vi++
-      lineStart = sc === 10
+      lineStart = sc === 10 || sc === 13
+      continue
+    }
+    if (sc === 37 && source.startsWith('%%', si)) {
+      const close = source.indexOf('%%', si + 2)
+      const next = close < 0 || close + 2 > to ? to : close + 2
+      for (; si < next; si++) map[si - from] = vi
+      lineStart = false
       continue
     }
     if (sc === 92) {

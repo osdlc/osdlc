@@ -370,6 +370,8 @@ export interface RemoteSpec {
   defaultBranch?: string
   /** `owner/name` on GitHub: `git remote get-url` reports it there, so its pull requests are looked up with `gh --repo`. */
   github?: string
+  /** The host in that URL, as an SSH alias: `git@<alias>:owner/name.git`. */
+  alias?: string
 }
 
 export interface Remotes {
@@ -404,7 +406,10 @@ export function withRemotes(prefix: string, remotes: Record<string, RemoteSpec>)
     const dir = join(parent, `${name}.git`)
     const head = spec.defaultBranch ?? 'main'
     makeGitFixture({ dir, bare: true, initialBranch: head })
-    sh(root, ['remote', 'add', name, dir])
+    // Not `git remote add`: newer git refuses a name inside another's, such as
+    // `origin/mirror` beside `origin`, though a config that has both still works.
+    sh(root, ['config', `remote.${name}.url`, dir])
+    sh(root, ['config', `remote.${name}.fetch`, `+refs/heads/*:refs/remotes/${name}/*`])
     sh(root, ['push', '-q', name, `main:${head}`])
     sh(root, ['remote', 'set-head', name, '--auto'])
     bare[name] = dir
@@ -420,10 +425,11 @@ export function withRemotes(prefix: string, remotes: Record<string, RemoteSpec>)
   }
   const git = interposedRunner((argv) => {
     const named = getUrlOf(argv)
-    const project = named === null ? undefined : remotes[named]?.github
+    const { github: project, alias } = (named === null ? undefined : remotes[named]) ?? {}
+    const base = alias === undefined ? 'https://github.com/' : `git@${alias}:`
     return project === undefined
       ? undefined
-      : { exitCode: 0, stdout: `https://github.com/${project}.git\n`, stderr: '' }
+      : { exitCode: 0, stdout: `${base}${project}.git\n`, stderr: '' }
   })
   return {
     root,

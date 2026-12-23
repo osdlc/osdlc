@@ -23,7 +23,10 @@ export type DepFactSpecifierKind = 'workspace' | 'file' | 'path' | 'registry' | 
  * @experimental
  */
 export interface DepFact {
-  /** The real package name (a cargo rename's `package = "…"`, not its alias). */
+  /**
+   * The real package name: a cargo rename's `package = "…"` or an npm alias's
+   * `npm:<name>@…`, not the key it is declared under.
+   */
   name: string
   kind: DepFactKind
   /** The raw specifier, verbatim. */
@@ -43,7 +46,7 @@ export interface PackageJsonFact {
   types?: string | undefined
   /** String-valued `scripts` entries. */
   scripts: Record<string, string>
-  /** Names under the four dependency tables, unioned and sorted. */
+  /** The keys of the four dependency tables, unioned and sorted. An alias keeps its key here. */
   dependencies: string[]
   /** The `packageManager` field, parsed: `pnpm@9.0.0` is `{ manager: 'pnpm', version: '9.0.0' }`. */
   packageManagerPin?: { manager: string; version: string } | undefined
@@ -66,20 +69,27 @@ export interface PackageJsonFact {
  */
 export interface CargoFact {
   manifestPath: string
-  /** Whether it declares a `[workspace]` table. */
+  /** Whether it declares a `[workspace]` table, `[workspace.dependencies]` and the like included. */
   workspace: boolean
   /** `[package].name`. Absent for a virtual workspace root. */
   name?: string | undefined
   version?: string | undefined
-  /** `[package].publish = false`. */
+  /** `[package].publish` is `false` or `[]`. */
   private?: boolean | undefined
   description?: string | undefined
   /** `[workspace].members`. Omitted when empty. */
   workspaceMembers?: string[] | undefined
   /** `[workspace].exclude`. Omitted when empty. */
   workspaceExclude?: string[] | undefined
+  /**
+   * `[workspace.dependencies]` entries with a `package = "…"` rename: key to
+   * real crate name. Omitted when there are none. Detection has already
+   * applied them to the `deps` of the workspace's crates.
+   */
+  workspaceRenames?: Record<string, string> | undefined
   /** `[[bin]]` sections present. */
   hasBin?: boolean | undefined
+  /** Every dependency: the top-level tables, then each `[target.…]` platform's. Omitted when none. */
   deps?: DepFact[] | undefined
   /** Set when the file could not be read or parsed. `workspace` is then `false`, or found by a regex. */
   error?: string | undefined

@@ -47,6 +47,7 @@ import {
   type SubmoduleReport,
 } from './submodules.ts'
 import {
+  fullRefOf,
   landedFor,
   refOf,
   makeRow,
@@ -466,6 +467,7 @@ function judgeWorktree(opts: {
   const { path, branch, head, isBare, isDetached, isPrimary, repo, prs, cwd, git } = opts
   const against = landedFor(repo)
   const landedOn = refOf(against)
+  const landedRef = fullRefOf(against)
   const evidence: WorktreeEvidence = {
     path,
     branch: branch || null,
@@ -535,36 +537,35 @@ function judgeWorktree(opts: {
     dirtyLines = submodules.worktreeDirtyLines
     if (submodules.missing.length > 0) evidence.missingSubmodules = submodules.missing
 
-    let compareAgainst = ''
+    let compareAgainst = landedOn
+    /** `compareAgainst` as git is asked for it. */
+    let compareRef = landedRef
     if (branch) {
       // `try`: a branch with no upstream exits 128, which is an ordinary state
       // here, not a failure.
       const upstream = git.at(path).try.revParse('--abbrev-ref', `${branch}@{upstream}`)
-      if (upstream.ok && upstream.value) compareAgainst = upstream.value
-    }
-    if (!compareAgainst) {
-      compareAgainst = landedOn
+      if (upstream.ok && upstream.value) compareAgainst = compareRef = upstream.value
     }
     // `try`: `compareAgainst` is a guess — the fallback `origin/main` need not
     // exist locally (a remote never fetched). A range that does not resolve
     // leaves the count unknown, which is not none.
-    const range = git.at(path).try.logLines({ range: `${compareAgainst}..HEAD`, format: '%h %s' })
+    const range = git.at(path).try.logLines({ range: `${compareRef}..HEAD`, format: '%h %s' })
     if (range.ok) unpushed = range.value
     else {
       evidence.aheadUnknown = true
       // A deleted branch leaves HEAD unborn while the base resolves.
-      unresolved = git.at(path).resolveRef(compareAgainst) === null ? compareAgainst : 'HEAD'
+      unresolved = git.at(path).resolveRef(compareRef) === null ? compareAgainst : 'HEAD'
     }
     evidence.compareAgainst = compareAgainst
   }
   evidence.dirtyFiles = dirtyFiles
   evidence.unpushedCommits = unpushed.length
 
-  const branchExists = !!branch && git.at(repo.root).resolveRef(branch) !== null
+  const branchExists = !!branch && git.at(repo.root).resolveRef(`refs/heads/${branch}`) !== null
   evidence.branchExists = branchExists
 
   const pr = found?.pr
-  const { landed, gap, note } = recordPr(evidence, found, head ?? '', against)
+  const { landed, gap, note } = recordPr(evidence, found, head ?? '', repo)
   foundNote = note
   if (unpushed.length > 0) evidence.uniqueCommits = unpushed.length
   // A merged PR at HEAD lands every commit, even ones the fallback
@@ -575,7 +576,7 @@ function judgeWorktree(opts: {
   const patch: Landing | null =
     landed || !onDisk || head === null
       ? null
-      : judgeLanding({ root: repo.root, ref: landedOn }, head, pr, gap, git)
+      : judgeLanding({ root: repo.root, ref: landedRef }, head, pr, gap, git)
   if (patch !== null) recordLanding(evidence, patch)
   const patchLanded = patch !== null && patch.check !== null
   const subjects = subjectsOf(patch)
@@ -588,7 +589,7 @@ function judgeWorktree(opts: {
     evidence.merged = mergedFact({
       landed,
       patchLanded,
-      ancestor: git.at(repo.root).soft.isAncestor(head, landedOn),
+      ancestor: git.at(repo.root).soft.isAncestor(head, landedRef),
     })
   }
   const dirty = dirtyFiles > 0 || submoduleDirty > 0
@@ -899,7 +900,7 @@ function judgeWorktree(opts: {
   if (pr && landed && !isDetached) return deletes(`clean; PR #${pr.number} merged${forced}`)
   if (patchLanded && !isDetached) {
     return deletes(
-      `clean; patch-equivalent to commits on ${landedOn} (${patch.check}); ${confirmationNote(patch)}${forced}`,
+      `clean; patch-equivalent to commits on ${landedOn} (${patch.check}); ${confirmationNote(patch, held.against)}${forced}`,
     )
   }
   if (branch && !branchExists) {
@@ -927,7 +928,7 @@ function judgeWorktree(opts: {
   const notes = [`Worktree \`${path}\` is clean.`]
   if (branch) notes.push(`Branch: \`${branch}\`.`)
   notes.push(pr ? `PR #${pr.number} is ${pr.state}.` : NO_PR)
-  if (pr && gap) notes.push(gapSentence(pr, gap, against))
+  if (pr && gap) notes.push(gapSentence(pr, gap, repo))
   notes.push(...landingNotes(patch, landedOn))
   if (remoteNote !== null) notes.push(remoteNote)
   if (detachedNote !== null) notes.push(detachedNote)
