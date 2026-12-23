@@ -1,4 +1,6 @@
-# Field info — `DsFieldRow`
+---
+title: Field info — DsFieldRow
+---
 
 `DsFieldRow` is a labelled form field for an entity-editing surface: a label,
 an optional info popover, the caller's control, and helper text. It exists
