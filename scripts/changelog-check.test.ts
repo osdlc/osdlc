@@ -2,7 +2,12 @@
 //
 //   node --test scripts/changelog-check.test.ts
 import { strict as assert } from 'node:assert'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 
 import { changelogProblems, dateVersion, workspaceProblems } from './changelog-check.ts'
 
@@ -58,6 +63,12 @@ test('an older version: a bare heading passes, a bracketed one needs a date', ()
   ])
 })
 
+test('a yanked release keeps its heading', () => {
+  const text = '# t\n\n## [0.1.0] - 2026-01-02 [YANKED]\n\n- It.\n'
+  assert.deepEqual(changelogProblems(text, '0.1.0'), [])
+  assert.equal(dateVersion(text, '0.1.0', '2026-03-04'), text)
+})
+
 test('notes left above a later release are reported, and not moved', () => {
   const text = '# t\n\n## [Unreleased]\n\n- First.\n\n## [0.1.1] - 2026-01-02\n\n- Next.\n'
   assert.match(changelogProblems(text, '0.1.1').join('\n'), /^there are notes under Unreleased/)
@@ -82,4 +93,43 @@ test('workspaceProblems names the file, and skips private packages', () => {
       'packages/tool/CHANGELOG.md: missing',
     ],
   )
+})
+
+test('the commands: both stop on a problem, and --write fixes only public packages', () => {
+  const root = mkdtempSync(join(tmpdir(), 'changelog-check-'))
+  try {
+    const changelog = (name: string): string => join(root, 'packages', name, 'CHANGELOG.md')
+    const run = (script: string, ...args: string[]) =>
+      spawnSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args], {
+        cwd: root,
+        encoding: 'utf8',
+      })
+    writeFileSync(join(root, 'package.json'), '{"name":"root","private":true}')
+    writeFileSync(join(root, 'pnpm-workspace.yaml'), 'packages: [packages/*]\n')
+    for (const name of ['open', 'closed']) {
+      mkdirSync(join(root, 'packages', name), { recursive: true })
+      writeFileSync(
+        join(root, 'packages', name, 'package.json'),
+        JSON.stringify({ name, version: '0.1.0', private: name === 'closed' }),
+      )
+      writeFileSync(changelog(name), firstRelease)
+    }
+
+    const check = run('./changelog-check.ts')
+    assert.equal(check.status, 1, check.stderr)
+    assert.match(check.stderr, /open.CHANGELOG\.md: the 0\.1\.0 notes are under Unreleased/)
+
+    // There is no changesets here, so getting past the check would fail another way.
+    const version = run('./changeset-version.ts')
+    assert.equal(version.status, 1, version.stderr)
+    assert.match(version.stderr, /^Fix these first/m)
+    assert.equal(readFileSync(changelog('open'), 'utf8'), firstRelease)
+
+    const write = run('./changelog-check.ts', '--write')
+    assert.equal(write.status, 0, write.stderr)
+    assert.match(readFileSync(changelog('open'), 'utf8'), /^## \[0\.1\.0\] - \d{4}-\d{2}-\d{2}$/m)
+    assert.equal(readFileSync(changelog('closed'), 'utf8'), firstRelease)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

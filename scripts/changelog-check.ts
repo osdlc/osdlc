@@ -87,7 +87,7 @@ function parse(lines: string[]): Heading[] {
       line,
       version: version?.[2] ?? null,
       unreleased: /^## \[?unreleased\]?\s*$/i.test(text),
-      dated: / - \d{4}-\d{2}-\d{2}\s*$/.test(text),
+      dated: / - \d{4}-\d{2}-\d{2}(\s+\[YANKED\])?\s*$/i.test(text),
       bracketed: version?.[1] === '[',
       notes: lines.slice(line + 1, at[n + 1]).some((l) => l.trim() !== ''),
     }
