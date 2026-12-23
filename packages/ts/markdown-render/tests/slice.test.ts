@@ -917,6 +917,7 @@ describe('markers the renderer leaves as text are not ids', () => {
     expect(sliceByBlockId('- - b ^x\n  <br>', 'x')).toBe('- - b')
     expect(sliceByBlockId('-   w\n\n  p ^x\n  <br>', 'x')).toBeNull()
     expect(sliceByBlockId('1. o\n\n  p ^x\n <br>', 'x')).toBeNull()
+    expect(sliceByBlockId('- a\n  2024. b ^x\n  <br>', 'x')).toBeNull()
     const code = '1. r\n   ```yaml\n   - a: 1\n   ```\n   then ^x\n   <br>'
     expect(sliceByBlockId(code, 'x')).toBeNull()
     expect(sliceByBlockId('> q\nlazy ^x\n<br>', 'x')).toBe('> q\nlazy')
@@ -962,12 +963,37 @@ describe('markers the renderer leaves as text are not ids', () => {
     expect(heading).toBe('    # h')
   })
 
+  test('a rule under a later paragraph of a list item is not an underline', () => {
+    for (const item of ['- a\n  <!-- c -->\n  more', '- a\n\n  more', '- a\n  - b\n\n  more']) {
+      const md = `## S\n${item}\n---\nrest`
+      expect(
+        sourceHeadings(md).map((h) => h.heading),
+        item,
+      ).toEqual(['S'])
+      expect(
+        sourceHeadings(`${item}\n  ---`).map((h) => h.heading),
+        item,
+      ).toEqual(['more'])
+    }
+  })
+
+  test('an underline below a list, or one that is lazy text of its item', () => {
+    for (const above of ['* * *\n  T', '- a\n  <div>\nT', '- a\n# b\n  T']) {
+      expect(sourceHeadings(`${above}\n===`).at(-1)?.heading, above).toBe('T')
+    }
+    expect(sourceHeadings('- a\nT\n===\n---')).toEqual([])
+    expect(sliceByBlockId('---\n2. o ^x\n <br>', 'x')).toBe('2. o')
+  })
+
   test('raw HTML in a list item ends with the item', () => {
     const image = '1. a\n\n   <img src="a.png">\n'
     expect(sliceByBlockId(`${image}2. b ^x`, 'x')).toContain('2. b')
     expect(sliceByBlockId(`${image}2. b\n\n^x`, 'x')).toContain('2. b')
     expect(sliceByBlockId('- a\n  <div>x</div>\n- b ^x', 'x')).toContain('- b')
     expect(sliceByHeading(`${image}## Next\ntext`, 'Next')).toBe('## Next\ntext')
+    // The fence at the margin closed the list, so the HTML goes on.
+    const fence = '1. a\n\n```\nb\n```\n\n   <img src="a.png">\n'
+    expect(sliceByHeading(`${fence}## Next\ntext`, 'Next')).toBeNull()
     // Still inside the block, or below HTML that no item holds.
     expect(sliceByBlockId('- a\n  <div>\n  - b ^x\n  </div>', 'x')).toBeNull()
     expect(sliceByBlockId('1. o\n\n <br>\n- a ^x', 'x')).toBeNull()

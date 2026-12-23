@@ -231,6 +231,8 @@ function nonTextLines(lines: string[], fenced: boolean[]): boolean[] {
     }
     if (blank || fenced[i]) {
       inCode = false
+      // A fence closes the items it is indented less than.
+      if (fenced[i] && !fenced[i - 1]) items.read(line, true)
       continue
     }
     const previous = i > 0 ? lines[i - 1] : undefined
@@ -256,7 +258,14 @@ function nonTextLines(lines: string[], fenced: boolean[]): boolean[] {
     const ownBlock = oneLineBlock(lines, i)
     if ((LIST_ITEM_START.test(line) || FOOTNOTE_START.test(line)) && !ownBlock) inList = true
     else if ((afterBreak || ownBlock) && !/^[ \t]/.test(line)) inList = false
-    if (inList) items.read(line, afterBreak || ownBlock)
+    const starts =
+      afterBreak ||
+      ownBlock ||
+      !!skip[i - 1] ||
+      QUOTE_MARKER.test(line) ||
+      QUOTE_MARKER.test(previous ?? '') ||
+      FOOTNOTE_START.test(line)
+    if (inList) items.read(line, starts)
     else items.clear()
   }
   return skip
@@ -480,7 +489,11 @@ function openItems(): OpenItems {
     read(line, starts) {
       const opened: number[] = []
       let column = indentOf(line)
-      let content = listItemContent(line.slice(column))
+      const rest = line.slice(column)
+      // In a paragraph of the open item, only some markers open one of their own.
+      const isText = !starts && column >= (columns.at(-1) ?? 0) && !interruptsParagraph(rest)
+      const opensNone = isText || THEMATIC_BREAK.test(rest)
+      let content = opensNone ? undefined : listItemContent(rest)
       if (starts || content !== undefined) {
         while ((columns.at(-1) ?? 0) > column) columns.pop()
       }
@@ -496,6 +509,34 @@ function openItems(): OpenItems {
       columns.length = 0
     },
   }
+}
+
+/**
+ * The column the text of the innermost open list item starts at, by line, or 0.
+ * `code` marks the lines of indented code and raw HTML.
+ */
+function itemColumns(lines: string[], fenced: boolean[], code: boolean[]): number[] {
+  const items = openItems()
+  let column = 0
+  /** Is no paragraph open for the next line to continue? */
+  let afterBreak = true
+  return lines.map((line, i) => {
+    if (!line.trim() || (fenced[i] && fenced[i - 1])) {
+      afterBreak = true
+      return column
+    }
+    const indent = indentOf(line)
+    const isBlock = !!(fenced[i] || code[i] || ATX_START.test(line) || THEMATIC_BREAK.test(line))
+    const starts = afterBreak || isBlock || QUOTE_MARKER.test(line) || FOOTNOTE_START.test(line)
+    // Code and raw HTML open no item, whatever they look like.
+    const text = fenced[i] || code[i] ? line.slice(0, indent) : line
+    // A `===` indented less than the item's text is more of its paragraph.
+    const isUnderline = !afterBreak && SETEXT_UNDERLINE.test(line) && indent >= column
+    column = items.read(text, starts)
+    // A quote's paragraph is its own, so it is not open for an item below it.
+    afterBreak = isBlock || isUnderline || QUOTE_MARKER.test(line)
+    return column
+  })
 }
 
 /**
@@ -536,6 +577,7 @@ function headings(lines: string[], fenced: boolean[]): Heading[] {
   const commented = commentedLines(lines, fenced).hidden
   const code = nonTextLines(lines, fenced)
   const tableRow = tableLines(lines, fenced)
+  const itemColumn = itemColumns(lines, fenced, code)
   for (let i = 0; i < lines.length; i++) {
     // `---` right under a table's last row is a thematic break, not an underline.
     if (fenced[i] || code[i] || commented[i] || tableRow[i]) continue
@@ -559,7 +601,7 @@ function headings(lines: string[], fenced: boolean[]): Heading[] {
     const opener = lines[start] ?? ''
     if (QUOTE_MARKER.test(opener)) continue
     const content = listItemContent(opener)
-    if (content !== undefined && under.length - under.trimStart().length < content) continue
+    if (indentOf(under) < Math.max(itemColumn[i] ?? 0, content ?? 0)) continue
     const title = lines
       .slice(start, i + 1)
       .map((text, at) => (at === 0 && content !== undefined ? text.slice(content) : text).trim())
@@ -771,15 +813,9 @@ export function sliceByBlockId(markdown: string, blockId: string): string | null
     return !ATX_START.test(text(at)) && !THEMATIC_BREAK.test(text(at)) && !CODE_FENCE.test(text(at))
   }
   const inItem = itemLines(lines, headingStart)
-  const items = openItems()
+  const columns = itemColumns(lines, fenced, nonText)
   /** The column the text of the innermost open list item starts at, by line, or 0. */
-  const itemColumn = lines.map((line, i) => {
-    if (!inItem[i]) items.clear()
-    if (!inItem[i] || fenced[i] || !line.trim()) return items.read('', false)
-    const starts =
-      !!nonText[i] || ATX_START.test(line) || FOOTNOTE_START.test(line) || !lines[i - 1]?.trim()
-    return items.read(line, starts)
-  })
+  const itemColumn = columns.map((column, i) => (inItem[i] ? column : 0))
   /** Is line `i` indented less than the text of the item line above it? */
   const isOutdented = (i: number): boolean => indentOf(lines[i] ?? '') < (itemColumn[i - 1] ?? 0)
 
