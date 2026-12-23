@@ -1,7 +1,6 @@
 // models.dev rows as catalogue model rows: the one mapper the snapshot release
 // step and a machine-catalogue refresh share. Pure: the caller fetches `api.json`.
 import { isEffortLevel } from '../ref.ts'
-import { undatedId } from './dated.ts'
 import { ModelRowSchema, NATIVE_NAME_PATTERN } from './schema.ts'
 import type { ModelRow, ProviderRow } from './types.ts'
 
@@ -39,6 +38,7 @@ function firstIssue(issues: readonly { path: readonly PropertyKey[]; message: st
     ? issue.message
     : `${issue.path.map(String).join('.')}: ${issue.message}`
 }
+const DATED = /^(.+)-(\d{8})$/
 const ISO_DAY = /^(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?$/
 
 /** The calendar day of an ISO date or date-time (`2026-10-08`), or null when it is neither. */
@@ -183,7 +183,7 @@ export function modelsDevRows(
     }
     const dated: [string, ModelsDevModel][] = []
     for (const m of listed) {
-      const base = undatedId(m.id)
+      const base = DATED.exec(m.id)?.[1]
       if (base !== undefined && ids.has(base)) dated.push([base, m])
       else add(m)
     }

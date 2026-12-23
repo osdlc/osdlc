@@ -1,6 +1,5 @@
 import type { AuthorRule } from './author-rule.ts'
 import { expandChain } from './chains.ts'
-import { undatedId } from './catalogue/dated.ts'
 import type { CatalogueQuery } from './catalogue/query.ts'
 import { formatSize } from './context.ts'
 import { effortAdjustedMessage } from './effort.ts'
@@ -129,7 +128,7 @@ const AVAILABILITY: ReadonlySet<string> = new Set(AVAILABILITY_REASONS)
  * A skip's reason as one line: `author's tool`, `unavailable (cooling-down)`
  * or `unavailable (not-launchable: <detail>)` for an availability reason,
  * `below context: <detail>`, `wildcard expands to no candidate`, else the
- * detail (a withdrawn model, a candidate that does not resolve), else the code.
+ * detail (a withdrawn model, why a candidate was passed over), else the code.
  */
 export function skipReasonText(s: Pick<ProfileSkip, 'reason' | 'detail'>): string {
   if (s.reason === 'author-tool') return "author's tool"
@@ -525,7 +524,7 @@ function takeCooling(
  *      the set-aside entries are available. `different-model` takes the first
  *      available author-tool entry whose explicit model differs from the
  *      author's known model. Two names for one catalogue model do not differ,
- *      nor do a dated release and its undated base.
+ *      nor do a dated release (`-20261014`, `-2026-10-14`) and its undated base.
  *   3. When no entry differs, look up the tier of the first available
  *      author-tool entry: a tier entry's own, or a named model's catalogue
  *      tier. Take the first model of that tier on the author's tool, in chain
@@ -747,36 +746,44 @@ function authorFallback(
   )
 }
 
+/** The date that ends a dated release's id: `-20261014` or `-2026-10-14`. */
+const RELEASE_DATE = /-(?:\d{8}|\d{4}-\d{2}-\d{2})$/
+
 /**
- * Whether `a` and `b` name the same model on `tool`: the same catalogue model
- * (`opus` and `claude-opus-5-5` on claude), or the same text. A dated release and
- * its undated base (`claude-opus-5-5-20261014`) are one model too, whether the
- * catalogue holds both, one or neither, and so are two rows of which one lists
- * the other's id as an alias. Two releases with different dates are not.
+ * Whether `a` and `b` may name the same model on `tool`: the same catalogue
+ * model (`opus` and `claude-opus-5-5` on claude), or a name, id or alias they
+ * share. A dated release and its undated base (`claude-opus-5-5-20261014`) count
+ * as one model too, whether the catalogue holds both, one or neither, and a
+ * context suffix (`opus[1m]`, as `contextArgs` writes it) is ignored. Two
+ * releases with different dates are two models, and so are models of two
+ * providers, even with one id.
  */
 function sameModel(tool: string, a: string, b: string, catalogue: CatalogueQuery): boolean {
-  if (a === b) return true
-  const ma = catalogue.findModel(tool, a)?.model
-  const mb = catalogue.findModel(tool, b)?.model
-  if (ma !== undefined && mb !== undefined) {
-    if (ma.key === mb.key) return true
-    if (ma.provider !== mb.provider) return false
+  const x = spellings(tool, a, catalogue)
+  const y = spellings(tool, b, catalogue)
+  if (x.provider !== undefined && y.provider !== undefined && x.provider !== y.provider) {
+    return false
   }
-  const ia = ma?.id ?? bareId(a, mb?.provider)
-  const ib = mb?.id ?? bareId(b, ma?.provider)
-  return (
-    undatedId(ia) === ib ||
-    undatedId(ib) === ia ||
-    ma?.aliases?.includes(ib) === true ||
-    mb?.aliases?.includes(ia) === true
-  )
+  const undated = (name: string): string => name.replace(RELEASE_DATE, '')
+  return x.names.some((m) => y.names.some((n) => m === n || undated(m) === n || m === undated(n)))
 }
 
-/** `name` without a leading `provider/`. */
-function bareId(name: string, provider: string | undefined): string {
-  return provider !== undefined && name.startsWith(`${provider}/`)
-    ? name.slice(provider.length + 1)
-    : name
+/** The provider of the model `name` means on `tool`, when known, and the names it goes by. */
+function spellings(
+  tool: string,
+  name: string,
+  catalogue: CatalogueQuery,
+): { provider: string | undefined; names: string[] } {
+  const text = name.replace(/\[[^\]]*\]$/, '')
+  const model = catalogue.findModel(tool, text)?.model
+  if (model !== undefined) {
+    return { provider: model.provider, names: [text, model.id, ...(model.aliases ?? [])] }
+  }
+  const slash = text.indexOf('/')
+  const prefix = slash > 0 ? text.slice(0, slash) : ''
+  return Object.hasOwn(catalogue.catalogue.providers, prefix)
+    ? { provider: prefix, names: [text.slice(slash + 1)] }
+    : { provider: undefined, names: [text] }
 }
 
 /** The tier of `entry`'s model: its tier reference, else its catalogue placement. */

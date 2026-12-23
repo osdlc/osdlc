@@ -733,13 +733,54 @@ describe('a dated release and its undated base are the same model', () => {
     expect(c).toMatchObject({ authorStep: 3, resolved: { model: 'claude-opus-5' } })
   })
 
+  // Only the entry is available, so step 4 takes it, flagged, unless it counts as another model.
   test.each([
-    ['the author', 'claude/opus', 'claude-opus-5-5-20261014'],
-    ['the author, with its provider', 'claude/opus', 'anthropic/claude-opus-5-5-20261014'],
-    ['the entry', 'claude/claude-opus-5-5-20261014', 'opus'],
-  ])('a dated id the catalogue lacks, as %s', (_name, entry, author) => {
-    const c = walk(catalogue, entry, author)
-    expect(c.kind === 'chosen' && c.authorStep).not.toBe(2)
+    ['a dated author the catalogue lacks', 'claude/opus', 'claude-opus-5-5-20261014'],
+    ['the same with its provider', 'claude/opus', 'anthropic/claude-opus-5-5-20261014'],
+    ['a dated entry the catalogue lacks', 'claude/claude-opus-5-5-20261014', 'opus'],
+    ['a dated entry with its provider', 'pi/anthropic/claude-opus-5-5-20261014', 'claude-opus-5-5'],
+    ['a date with hyphens, both held', 'codex/gpt-4o', 'gpt-4o-2024-08-06'],
+    ['a date with hyphens, one held', 'codex/gpt-5', 'gpt-5-2025-08-07'],
+    ['neither held', 'claude/new', 'new-20260101'],
+    ['neither held, one with its provider', 'pi/anthropic/new-20260101', 'new'],
+    ['a context suffix on the author', 'claude/opus', 'opus[1m]'],
+    ['a context suffix on an id', 'claude/opus', 'claude-opus-5-5[1m]'],
+  ])('%s is not a different model', (_name, entry, author) => {
+    const c = chooseFromProfile(profile([entry], { notTheAuthor: true }), {
+      catalogue,
+      isAvailable: (r) => (r.text === entry ? { ok: true } : { ok: false, reason: 'over-budget' }),
+      author: { tool: entry.slice(0, entry.indexOf('/')), model: author },
+    })
+    expect(c).toMatchObject({ kind: 'chosen', authorStep: 4, modelMayMatchAuthor: true })
+  })
+
+  test.each([
+    ['another version', 'claude/opus', 'claude-opus-5'],
+    ['a number that is no date', 'claude/new', 'new-202601'],
+    ['two dates with hyphens', 'codex/gpt-4o-2024-05-13', 'gpt-4o-2024-08-06'],
+  ])('%s is a different model', (_name, entry, author) => {
+    const c = chooseFromProfile(profile([entry], { notTheAuthor: true }), {
+      catalogue,
+      isAvailable: () => ({ ok: true }),
+      author: { tool: entry.slice(0, entry.indexOf('/')), model: author },
+    })
+    expect(c).toMatchObject({ kind: 'chosen', authorStep: 2 })
+  })
+
+  test('two rows of which one lists the other as an alias are one model', () => {
+    const query = queryCatalogue(
+      layerCatalogue([
+        SNAPSHOT_LAYER,
+        {
+          source: 'config',
+          observed_at: '2026-10-09',
+          models: { 'anthropic/big-2': { aliases: ['big-x', 'big'] }, 'anthropic/big-x': {} },
+        },
+      ]),
+    )
+    expect(walk(query, 'claude/big-2', 'big-x')).toMatchObject({ authorStep: 4 })
+    expect(walk(query, 'claude/big-x', 'big-2')).toMatchObject({ authorStep: 4 })
+    expect(walk(query, 'claude/big', 'big-20260101')).toMatchObject({ authorStep: 4 })
   })
 
   test('two dates, or two providers, are two models', () => {

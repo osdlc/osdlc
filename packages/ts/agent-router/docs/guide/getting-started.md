@@ -83,8 +83,8 @@ parseRef('claude/opus@ultra')
 // { ok: false, error: { kind: 'unknown-effort', … } }   (the levels run none … max)
 ```
 
-The parsers, `resolveRef` and `resolveBinding` all return this shape, the `Result` type from
-`@osdlc/result`: check `ok`, then read `value` or `error`.
+`parseRef`, the other parsers used here, `resolveRef` and `resolveBinding` all return this shape,
+the `Result` type from `@osdlc/result`: check `ok`, then read `value` or `error`.
 
 ## Step 2: resolve it against the catalogue
 
