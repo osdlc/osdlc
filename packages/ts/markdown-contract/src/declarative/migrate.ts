@@ -53,15 +53,27 @@ function renameKey(map: YAMLMap, from: string, to: string): void {
   const p = getPair(map, from)
   if (p) (p.key as Scalar).value = to
 }
-/**
- * Changes a scalar value in place, which keeps a comment on it. Its anchor goes, since an alias
- * to it means the old value: the document is then refused instead of changing the alias too.
- */
+/** Changes a scalar value in place, which keeps a comment on it. */
 function setScalar(map: YAMLMap, key: string, value: unknown): void {
   const p = getPair(map, key)
-  if (!(p?.value instanceof Scalar)) return
-  p.value.value = value
-  delete p.value.anchor
+  if (p?.value instanceof Scalar) p.value.value = value
+}
+/**
+ * Writes out each alias of a scalar (`strict: *t` as `strict: true`), so the rewrite reads its
+ * value and a later change to the anchored scalar does not reach it. An alias of a mapping or a
+ * list stays.
+ */
+function writeOutScalarAliases(doc: Document): void {
+  visit(doc, {
+    Alias: (_, alias) => {
+      const target = alias.resolve(doc)
+      if (!(target instanceof Scalar)) return undefined
+      const copy = target.clone() as Scalar
+      delete copy.anchor
+      const { commentBefore, comment } = alias
+      return Object.assign(copy, { commentBefore, comment })
+    },
+  })
 }
 /** Removes a key. A comment on it goes too, so a warning repeats its text. */
 function deleteKey(cx: Cx, map: YAMLMap, key: string): void {
@@ -313,7 +325,7 @@ function transformContractObject(cx: Cx, raw: YAMLMap, path: string): void {
 
 /**
  * Rewrites one `mcVersion: 1` contract or config document as `mcVersion: 2`, keeping key order
- * and comments. `file` labels the warnings and errors. A warning names a v1 spelling that has no
+ * and comments. An alias of a single value is written out. `file` labels the warnings and errors. A warning names a v1 spelling that has no
  * exact v2 form, a v1 key that had no effect and was dropped so the findings stay the same, or a
  * comment that was dropped with its key.
  *
@@ -326,6 +338,7 @@ export function migrateV1ToV2(text: string, file: string): { out: string; warnin
     throw new Error(`${file}: invalid YAML: ${doc.errors[0]!.message.split('\n')[0]}`)
   }
   const cx: Cx = { doc, file, warnings: [], optional: new Set() }
+  writeOutScalarAliases(doc)
   visit(doc, {
     Map: (_, map) => {
       if (scalarOf(map, 'optional') === true) cx.optional.add(map)

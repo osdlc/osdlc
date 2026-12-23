@@ -449,11 +449,41 @@ describe('migrateV1ToV2 branches the corpus contracts do not use', () => {
       expect(parseYaml(out).frontmatter.required).toEqual(['c'])
     })
 
-    it('an alias of a type that changes is refused, not changed too', () => {
-      const v1 =
-        'mcVersion: 1\nkind: contract\nfrontmatter:\n  fields:\n' +
-        '    a: { type: &t number, int: true }\n    b: { type: *t }\n'
-      expect(() => migrateV1ToV2(v1, 'f.yaml')).toThrow(/Unresolved alias/)
+    it('an alias of a single value is read as that value and keeps it', () => {
+      const v1 = [
+        'mcVersion: 1',
+        'kind: contract',
+        'frontmatter:',
+        '  strict: &t true',
+        '  fields:',
+        '    a: { type: &n number, int: *t }',
+        '    b: { type: *n, min: &two 2 }',
+        '    c: { type: string, optional: *t, nullable: *t }',
+        'body:',
+        '  sections:',
+        '    - section: S',
+        '      repeatable: *t # often',
+        '      max: *two',
+        '',
+      ].join('\n')
+      const { out, warnings } = migrateV1ToV2(v1, 'f.yaml')
+      assertLoads(out)
+      expect(warnings).toEqual(["f.yaml: dropped the comment on 'repeatable': often"])
+      expect(parseYaml(out)).toEqual({
+        mcVersion: 2,
+        kind: 'contract',
+        frontmatter: {
+          type: 'object',
+          required: ['a', 'b'],
+          additionalProperties: false,
+          properties: {
+            a: { type: 'integer' },
+            b: { type: 'number', minimum: 2 },
+            c: { type: ['string', 'null'] },
+          },
+        },
+        body: { sections: [{ section: 'S', minContains: 1, maxContains: 2 }] },
+      })
     })
 
     it('optional and repeatable allows none and warns when a minimum above 0 is lost', () => {
