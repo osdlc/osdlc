@@ -198,7 +198,7 @@ Developed here, in this repository:
 - `packages/rust/harness-knowledge` (`harness-knowledge`, the Rust twin of
   `@osdlc/harness-knowledge`: the compiled harness facts, shipped as a committed
   copy, and their lookup; not on crates.io yet)
-- `packages/rust/idle-guard` (`idle-guard`, not on crates.io yet: idle-exit for a
+- `packages/rust/idle-guard` (`idle-guard` on crates.io: idle-exit for a
   long-running server, with busy tokens, an idle timer, a tower layer and a
   clean shutdown routine)
 - `packages/rust/markdown-contract` (`markdown-contract` on crates.io, the Rust implementation
@@ -222,7 +222,7 @@ Developed here, in this repository:
 - `packages/rust/path-guard` (`path-guard` on crates.io)
 - `packages/rust/ref-lease` (`ref-lease`, not on crates.io yet, the Rust twin of
   `@osdlc/ref-lease`: the protocol's pure half, not the git push and fetch)
-- `packages/rust/schedule-spec` (`schedule-spec`, not on crates.io yet: cron and
+- `packages/rust/schedule-spec` (`schedule-spec` on crates.io: cron and
   interval schedule math, and a plan for missed occurrences)
 - `packages/rust/signed-request` (`signed-request`, not on crates.io yet:
   HMAC-SHA256 request signing and verification between two services, with a
@@ -637,7 +637,7 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    Held now (each crate's `Cargo.toml` names what it waits for):
    - `gfm-pipe-table`, until its first release can have a release-plz run of
      its own: it needs `CARGO_REGISTRY_TOKEN` (rules 3, 4 and 7).
-   - `idle-guard`, `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
+   - `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
      `osdlc-agent-call`, `agent-seat`, `agent-observe` and `typed-gh`, until their owner
      publishes each one's first release from their machine (rule 3).
 
