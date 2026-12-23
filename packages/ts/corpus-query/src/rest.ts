@@ -35,7 +35,8 @@ export interface RestOptions {
   cors?: boolean | string
   /**
    * The most records `/records`, `/query` and `/traverse` return. A larger `limit`, or the default
-   * one, is cut to it. The references and backlinks of one record are not cut. Default 1000.
+   * one, is cut to it, and a traversal to 5000 at most. The references and backlinks of one record
+   * are not cut. Default 1000.
    */
   maxLimit?: number
 }

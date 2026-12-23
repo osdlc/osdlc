@@ -46,7 +46,8 @@ export interface McpOptions {
   defaultLimit?: number
   /**
    * The most records, references or backlinks `find_records`, `get_references`, `get_backlinks` and
-   * `traverse` return. A larger `limit`, or the default one, is cut to it. Default 200.
+   * `traverse` return. A larger `limit`, or the default one, is cut to it, and a traversal to 5000
+   * at most. Default 200.
    */
   maxLimit?: number
   /** How many characters of a body `get_record` returns when the call gives no `bodyLimit`. Default 8000. */

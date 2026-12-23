@@ -189,8 +189,8 @@ in no package), `data` when `fields` asks for any, `body` with `body: true`, and
 `snippet` with `search`. The body and the data are left out by default because of their size.
 
 Without `sort`, a search is ordered by score, best first. Anything else is ordered by corpus key,
-type, id and path. Those four break every tie, so the order is the same on every run. A sort puts
-numbers first, by size, then strings by code unit. A record with no value for a sort field comes
+type, id and path. Those four break every tie, so the order is the same on every run. A field
+that holds both sorts numbers, by size, before strings, by code unit; `-field` turns that round. A record with no value for a sort field comes
 last in both directions.
 
 ### Filters
