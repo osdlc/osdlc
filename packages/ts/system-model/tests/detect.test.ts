@@ -611,3 +611,17 @@ describe('findRoot', () => {
     expect(await project.findRoot(join(dir, 'tools'))).toBe(join(dir, 'tools'))
   })
 })
+
+test('excludePaths also holds for a marker found on disk rather than in the listing', async () => {
+  const dir = await root({
+    'mise.toml': '',
+    '.husky/pre-commit': 'x',
+    'mise-tasks/a': 'x',
+    'package.json': '{}',
+  })
+  const excludePaths = ['mise.toml', '.husky', 'mise-tasks']
+  expect((await detect(dir)).tools).toEqual(expect.arrayContaining(['mise', 'husky']))
+  const { tools } = await detect(dir, { excludePaths })
+  expect(tools).not.toContain('mise')
+  expect(tools).not.toContain('husky')
+})
