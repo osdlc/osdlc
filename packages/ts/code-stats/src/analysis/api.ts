@@ -158,58 +158,47 @@ const LEXED_AS: Record<ApiLanguage, string> = { ts: 'TypeScript', rust: 'Rust' }
  * which knows strings, regex literals and Rust lifetimes. A line that starts
  * inside a string, as in a template that holds code, is left empty: what it
  * quotes is not declared here. The lexer can misread one, since a backtick in
- * JSX text opens no template. So `quoted`, when given, is asked instead; without
- * it every line of a file that ends inside a string is kept, and two misread
- * backticks still hide the lines between them.
+ * JSX text opens no template. So every line is kept in a file that ends inside
+ * a string, and where `unquoted` says {@link emptyLongStrings} has been over
+ * it. In others two misread backticks still hide the lines between them.
  */
-function stripComments(
-  language: ApiLanguage,
-  source: string,
-  quoted: (() => ReadonlyMap<number, number>) | null = null,
-): string {
+function stripComments(language: ApiLanguage, source: string, unquoted = false): string {
   const lexed = languageNamed(LEXED_AS[language])
   if (lexed === null) throw new Error(`${LEXED_AS[language]} is missing from the language table`)
   // The line added at the end shows whether a string is still open there.
   const facts = lexLines(lexed, [...splitLines(source), ''])
-  const misread = facts.pop()!.startsInString
-  if (quoted !== null && facts.some((f) => f.startsInString)) {
-    const ends = quoted()
-    return facts.map((f, i) => f.codeText.slice(ends.get(i) ?? 0)).join('\n')
-  }
-  return facts.map((f) => (f.startsInString && !misread ? '' : f.codeText)).join('\n')
+  const keep = facts.pop()!.startsInString || unquoted
+  return facts.map((f) => (f.startsInString && !keep ? '' : f.codeText)).join('\n')
 }
 
 /**
- * The lines, from 0, that start inside a template or a string of a TypeScript
- * or JavaScript `source`, each with the column its code starts at: after the
- * closing quote, or never when the line holds none.
+ * A TypeScript or JavaScript `source` with each string and template that spans
+ * lines emptied, quotes included, and its newlines kept.
  */
-function quotedLines(ts: TypeScript, path: string, source: string): Map<number, number> {
-  const strings: { from: number; to: number; closed: boolean }[] = []
+function emptyLongStrings(ts: TypeScript, path: string, source: string): string {
+  const strings: { from: number; to: number }[] = []
   const sf = parseSource(ts, path, source)
   // Not by recursion: a long concatenation nests one level for each `+`.
   const left: import('typescript').Node[] = [sf]
   for (let node = left.pop(); node !== undefined; node = left.pop()) {
-    const closed = ts.isStringLiteralLike(node) || ts.isTemplateTail(node)
-    if (closed || ts.isTemplateHead(node) || ts.isTemplateMiddle(node)) {
-      strings.push({ from: node.getStart(sf), to: node.end, closed })
-    }
-    ts.forEachChild(node, (child) => void left.push(child))
+    if (
+      ts.isStringLiteralLike(node) ||
+      ts.isTemplateExpression(node) ||
+      ts.isTemplateLiteralTypeNode(node)
+    ) {
+      strings.push({ from: node.getStart(sf), to: node.end })
+    } else ts.forEachChild(node, (child) => void left.push(child))
   }
   strings.sort((a, b) => a.from - b.from)
-  const out = new Map<number, number>()
+  let out = ''
   let at = 0
-  let next = 0
-  for (const [i, line] of source.split('\n').entries()) {
-    while (next < strings.length && strings[next]!.to <= at) next += 1
-    const string = strings[next]
-    if (string !== undefined && string.from < at) {
-      const ends = string.closed && string.to <= at + line.length
-      out.set(i, ends ? string.to - at : Infinity)
-    }
-    at += line.length + 1
+  for (const { from, to } of strings) {
+    const text = source.slice(from, to)
+    if (!text.includes('\n')) continue
+    out += source.slice(at, from) + text.replace(/[^\n]+/g, '')
+    at = to
   }
-  return out
+  return out + source.slice(at)
 }
 
 const RUST_OPENER: Readonly<Record<string, string>> = {
@@ -270,11 +259,9 @@ export function extractApi(
     return out
   }
   // Strip comments first: doc text often quotes `export { … }`.
-  const stripped = stripComments(
-    'ts',
-    source,
-    ts === null || !/\bexport\b/.test(source) ? null : () => quotedLines(ts, path, source),
-  )
+  // With a parser it says what is quoted. A file with no `export` needs neither.
+  const parsed = ts !== null && /\bexport\b/.test(source)
+  const stripped = stripComments('ts', parsed ? emptyLongStrings(ts, path, source) : source, parsed)
   for (const line of stripped.split('\n')) {
     const m = TS_DECL.exec(line)
     if (m === null) continue

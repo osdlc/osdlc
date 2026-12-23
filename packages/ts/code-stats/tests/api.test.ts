@@ -363,6 +363,9 @@ describe('what is not a declaration here, and what a signature holds', () => {
       'b',
     ])
     expect(parsed('const t = `\n`; export { t }\n')).toEqual(['t'])
+    expect(parsed('const t = `\n${"a"} /* `; export { t }\n')).toEqual(['t'])
+    expect(parsed('type T = `\nexport const no = 1\n${string}`; export { T }\n')).toEqual(['T'])
+    expect(parsed('const a = <p title="\nexport const no = 1\n" />\nexport { a }\n')).toEqual(['a'])
     expect(parsed('const t = `\n${1} export { no }\n`\nexport { t }\n')).toEqual(['t'])
     const deep = `const t = \`\n\`\nexport const s = ${'"a" + '.repeat(8000)}"a"\n`
     expect(parsed(deep)).toEqual(['s'])
