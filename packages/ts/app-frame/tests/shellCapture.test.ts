@@ -185,7 +185,9 @@ describe('the commands', () => {
   })
 
   test('the surface answers ⇧⌘P itself while the bar has focus', () => {
-    expect(shellCapture).toContain('isCommandsChord')
+    expect(shellCapture).toContain(
+      "matchChord(event, 'mod+shift+p', os.value, { allowEditable: true })",
+    )
     expect(shellCapture).toContain('capture.switchToCommands()')
   })
 })

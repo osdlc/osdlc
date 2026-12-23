@@ -124,8 +124,7 @@ const hints = computed(() => [
  * second `switchToCommands` changes nothing.
  */
 function isCommandsChord(event: KeyboardEvent): boolean {
-  const mod = os.value === 'mac' ? event.metaKey : event.ctrlKey
-  return mod && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'p'
+  return matchChord(event, 'mod+shift+p', os.value, { allowEditable: true })
 }
 
 function onKeydown(event: KeyboardEvent): void {

@@ -8,8 +8,9 @@
  *
  * A chord is a string like `'mod+shift+n'` — `mod` resolves to ⌘ on mac /
  * Ctrl on windows and linux, by the `os` the caller passes. A modifier the
- * chord does not name must be absent, except a Shift that the keyboard layout
- * needs to type the chord's symbol or digit.
+ * chord does not name must be absent, except one the keyboard layout needs to
+ * type the chord's symbol or digit: Shift, or AltGr, which Windows can report as
+ * Ctrl and Alt.
  *
  * @experimental
  */
@@ -158,10 +159,10 @@ export function isEditableEvent(e: KeyboardEvent): boolean {
 }
 
 /**
- * Exact-match a `KeyboardEvent` against a portable chord for the given OS.
- * `mod` resolves to `metaKey` on mac / `ctrlKey` elsewhere; the OTHER
- * cross-platform modifier key must also be false, so an accidental extra
- * modifier doesn't over-match a chord that didn't ask for it.
+ * Match a `KeyboardEvent` against a portable chord for the given OS. An extra
+ * modifier does not match, except as the file header says. A key that does not
+ * type a character a chord can name, such as a Russian letter, counts by its
+ * position.
  *
  * By default a typing user, per `isEditableTarget`, never matches, regardless of whether the
  * modifiers/key otherwise match. The keybinding dispatcher passes

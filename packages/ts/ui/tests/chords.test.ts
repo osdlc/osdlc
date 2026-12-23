@@ -147,6 +147,7 @@ describe('an alt chord', () => {
     expect(matchChord(keydown(typed), 'alt+l', 'linux')).toBe(false)
     expect(matchChord(withCtrlAlt, 'alt+l', 'windows')).toBe(false)
     expect(matchChord(withCtrlAlt, 'mod+alt+l', 'windows')).toBe(false)
+    expect(matchChord(withCtrlAlt, 'mod+alt+l', 'linux')).toBe(false)
     // German AltGr+Q types `@`, so the modifiers that typed it do not count.
     const at = { key: '@', code: 'KeyQ', ctrlKey: true, altKey: true }
     expect(matchChord(keydown({ ...at, modifierAltGraph: true }), '@', 'windows')).toBe(true)

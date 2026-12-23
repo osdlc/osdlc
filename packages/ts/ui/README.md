@@ -154,7 +154,7 @@ chordHint('mod+shift+p', 'windows') // 'Ctrl+Shift+P'
 
 [TanStack Hotkeys](https://tanstack.com/hotkeys) does the matching and most of the labels. The rules are:
 
-- A modifier the chord does not name must not be held, except a Shift that the layout needs to type the symbol or digit. `/` matches Shift+7 on a German keyboard.
+- A modifier the chord does not name must not be held, except one that the layout needs to type the symbol or digit. On a German keyboard, `/` matches Shift+7 and `@` matches AltGr+Q.
 - When the key does not type the letter, its position counts: Ctrl+K works on a Russian keyboard, and `alt+k` works on macOS, where Option types another character.
 - A press in a text field does not match, unless you pass `{ allowEditable: true }`. A press during input-method composition never does.
 
