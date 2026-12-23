@@ -24,15 +24,25 @@ The two implementations do not agree yet. Each case where they differ has a
 `skip.rust` that gives the reason. The crate does not run that case. A later
 release of one side removes the difference and the `skip` with it.
 
-Three cases are recorded, one for the walk and two for link resolution:
+These cases are recorded:
 
 - **Walk.** The crate's default walk lists files under `node_modules`. The
   TypeScript package never reads them.
-- **Link resolution.** A folder-qualified target with no file in that folder
-  stays unresolved in TypeScript. The crate resolves it to a same-name note in
-  another folder. A relative target that climbs out of the corpus is
-  unresolved in TypeScript. The crate resolves it to the file that the name
-  matches.
+- **Link resolution.**
+  - A folder-qualified target with no file in that folder stays unresolved in
+    TypeScript. The crate resolves it to a same-name file in another folder.
+  - A relative target with no file at its path, or that climbs out of the
+    corpus, is unresolved in TypeScript. The crate resolves it to a file that
+    the name matches.
+  - When several notes have the name, TypeScript takes the shortest path. The
+    crate first prefers a file in the linking note's folder.
+  - A target with no extension means a note before a file with no extension in
+    TypeScript, and a target with an extension means the file of that name
+    before a note that adds `.md` to it. The crate takes the shorter path.
+  - The crate decodes percent escapes in a target. TypeScript reads them as
+    written.
+  - TypeScript ignores a leading `/` in a target. The crate finds no file for
+    it.
 
 Differences that this suite does not cover yet:
 

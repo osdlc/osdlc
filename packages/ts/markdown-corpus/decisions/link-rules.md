@@ -10,17 +10,22 @@ crate in these ways:
   `.obsidian/app.json`. The crate takes its walk rules from `LoadOptions`. Its default link walk
   lists `node_modules`, and its content-note walk can apply Obsidian's excluded files.
 - **Link resolution.** `createLinkResolver` resolves a target by its own rules: the shortest path
-  wins, an extensionless target means the `.md` note first, and a relative target is read from the
+  wins, a target with an extension means the file of that name first, an extensionless target means
+  the `.md` note first, and a relative target is read from the
   linking note's folder. The crate resolves links with the `LinkIndex` of `markdown-link`. The
   conformance suite records these differences:
   - A folder-qualified target with no file in that folder is unresolved here. The crate falls back
-    to a same-name note in another folder.
+    to a same-name file in another folder.
   - A relative target with no file at its path, or that climbs out of the corpus, is unresolved
     here. The crate falls back to a file that the name matches.
-  - When several files have the name, the shortest path wins here. The crate first prefers a file
+  - When several notes have the name, the shortest path wins here. The crate first prefers a file
     in the linking note's folder.
   - A `.md` note wins over a file with no extension here, also when the file has the shorter path.
     The crate takes the shorter path.
+  - `[[paper.pdf]]` means `paper.pdf` in any folder here, before a note `paper.pdf.md`. The crate
+    takes the shorter path.
+  - A target with percent escapes (`[[A%20B]]`) is read as written here. The crate decodes it.
+  - A leading `/` is ignored here. The crate finds no file for such a target.
 - **Symbolic links.** The scanner follows a link to a file or a folder, including one that points
   outside the root. It skips a link that loops or is broken. The crate can refuse links.
 

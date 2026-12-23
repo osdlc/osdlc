@@ -206,7 +206,7 @@
             "path": null
           },
           "skip": {
-            "rust": "the crate resolves a folder-qualified target with no file in that folder to a same-name note in another folder (markdown-link's LinkIndex rules)"
+            "rust": "the crate resolves a folder-qualified target with no file in that folder to a same-name file in another folder (markdown-link's LinkIndex rules)"
           }
         },
         {
@@ -334,6 +334,58 @@
           },
           "skip": {
             "rust": "the crate resolves a relative target with no file at its path to a file the name matches"
+          }
+        },
+        {
+          "name": "named_file_before_note_named_after_it",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "files/paper.pdf": "x\n",
+              "paper.pdf.md": "x\n"
+            },
+            "from": "Home.md",
+            "target": "paper.pdf"
+          },
+          "expect": {
+            "path": "files/paper.pdf"
+          },
+          "skip": {
+            "rust": "the crate takes the shorter path, a note or not (markdown-link's LinkIndex rules)"
+          }
+        },
+        {
+          "name": "percent_escape_is_read_as_written",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "A B.md": "x\n"
+            },
+            "from": "Home.md",
+            "target": "A%20B"
+          },
+          "expect": {
+            "path": null
+          },
+          "skip": {
+            "rust": "the crate decodes percent escapes in a target (markdown-link's normalize_target)"
+          }
+        },
+        {
+          "name": "leading_slash_is_ignored",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "a/Plan.md": "x\n"
+            },
+            "from": "Home.md",
+            "target": "/Plan"
+          },
+          "expect": {
+            "path": "a/Plan.md"
+          },
+          "skip": {
+            "rust": "the crate finds no file for a target that starts with a slash"
           }
         }
       ]

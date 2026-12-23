@@ -342,8 +342,10 @@ function relativeToFolder(folder: string, target: string): string | null {
  * target ('./sib', '../b/note') is read from `from`'s folder, or from the vault
  * root when no `from` is given.
  *
- * When more than one file matches, the shortest path wins, wherever the link is
- * written. The basename table is built on the first target that needs it and
+ * A target with an extension means the file of that name first. Then, and for
+ * a target with none, a markdown note comes before a file with no extension.
+ * When several files of the same kind match, the shortest path wins, wherever
+ * the link is written. The basename table is built on the first target that needs it and
  * reused after that, so build a resolver per pass over an index rather than
  * holding one across changes to it.
  *
@@ -381,39 +383,15 @@ export function createLinkResolver(
     const withoutExt = name.replace(/\.[^.]+$/, '')
     const hasExtension = withoutExt !== name
 
-    // An extensionless target means the '.md' note before a bare file of that
-    // name. A target with no folder can name a note in any folder, so a bare file
-    // at the vault root ('TODO') waits until no note matches.
     const qualified = anchored || lastSlash !== -1
-    const bareAtPath = hasExtension ? undefined : index.byPath.get(clean)
-    const direct = hasExtension
-      ? (index.byPath.get(clean) ?? index.byPath.get(`${clean}.md`))
-      : (index.byPath.get(`${clean}.md`) ?? (qualified ? bareAtPath : undefined))
-    if (direct) return direct
-
-    // `byName` is keyed on basename — the file name with its extension removed —
-    // so a target that names a file with its extension ('note.png') only reaches
-    // that file once the extension comes off. Those exact-file-name matches are
-    // tried first, so an image embed can't land on a same-basename note. The
-    // fallback bucket is the name with a trailing '.md' removed, which is what an
-    // extensionless target ('note') and a dotted basename ('v1.2') both key on;
-    // it holds '.md' notes, then files with no extension ('Makefile'), since a
-    // target that names no extension cannot mean 'note.png'.
-    const exact = hasExtension
-      ? (byName().get(withoutExt) ?? []).filter((c) => c.file.name.toLowerCase() === name)
-      : []
-    const looseBucket = byName().get(name.replace(/\.md$/, '')) ?? []
-    const loose = looseBucket.filter((c) => isMarkdown(c.file.ext))
-    const bare = looseBucket.filter((c) => c.file.ext === '')
 
     const pick = (candidates: VaultNote[]): VaultNote | null => {
       if (qualified) {
         // A folder-qualified target names a run of whole path segments, so a
         // match has to start on a segment boundary: 'aab/note.md' ends with the
-        // string 'b/note.md' but sits in no folder named 'b'. An extensionless
-        // target means the '.md' file first; one written with an extension means
-        // that file first. A folder that matches no candidate leaves the target
-        // unresolved rather than falling back to any same-basename file.
+        // string 'b/note.md' but sits in no folder named 'b'. A folder that
+        // matches no candidate leaves the target unresolved rather than falling
+        // back to any same-basename file.
         const lower = clean.toLowerCase()
         const suffixes = hasExtension ? [lower, `${lower}.md`] : [`${lower}.md`, lower]
         for (const suffix of suffixes) {
@@ -430,7 +408,33 @@ export function createLinkResolver(
       return shortestPath(candidates)
     }
 
-    return pick(exact) ?? pick(loose) ?? bareAtPath ?? pick(bare)
+    // In each step the file at exactly the path written comes first, so letter
+    // case decides between two files that differ only in it.
+
+    // A target that names an extension ('note.png', 'note.md') means the file of
+    // that name, wherever it is, before a note that adds '.md' to it
+    // ('note.png.md'). `byName` is keyed on the file name with its extension
+    // removed, so the extension comes off for the lookup.
+    if (hasExtension) {
+      const atPath = index.byPath.get(clean)
+      if (atPath) return atPath
+      const sameName = byName().get(withoutExt) ?? []
+      const named = pick(sameName.filter((c) => c.file.name.toLowerCase() === name))
+      if (named) return named
+    }
+
+    // Then the '.md' note. The bucket is the name with a trailing '.md' removed,
+    // which is what an extensionless target ('note') and a dotted basename
+    // ('v1.2') both key on. Last a file with no extension ('Makefile'), since a
+    // target that names no extension cannot mean 'note.png'.
+    const note = index.byPath.get(`${clean}.md`)
+    if (note) return note
+    const bucket = byName().get(name.replace(/\.md$/, '')) ?? []
+    return (
+      pick(bucket.filter((c) => isMarkdown(c.file.ext))) ??
+      index.byPath.get(clean) ??
+      pick(bucket.filter((c) => c.file.ext === ''))
+    )
   }
 }
 

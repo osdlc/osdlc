@@ -603,3 +603,64 @@ test('resolveVaultLinks: a bare file at the vault root does not shadow a note of
   assert.equal(links[2]!.path, 'LICENSE')
   assert.equal(createLinkResolver(index)('license')?.file.path, 'license')
 })
+
+test('resolveVaultLinks: a note comes before a bare file for folder-qualified and relative targets', () => {
+  const index = createVaultIndex([
+    { path: 'sub/TODO' },
+    { path: 'x/sub/TODO.md' },
+    { path: 'NEWS' },
+    { path: 'NEWS.MD' },
+  ])
+  const resolve = createLinkResolver(index)
+  assert.equal(resolve('sub/TODO')?.file.path, 'x/sub/TODO.md')
+  assert.equal(resolve('sub/todo')?.file.path, 'x/sub/TODO.md')
+  // A relative target names one path, so only a note right there comes first.
+  assert.equal(resolve('./sub/TODO')?.file.path, 'sub/TODO')
+  assert.equal(resolve('./NEWS')?.file.path, 'NEWS.MD')
+})
+
+test('resolveVaultLinks: a target with an extension means that file before a note named after it', () => {
+  const index = createVaultIndex([
+    { path: 'paper.pdf.md' },
+    { path: 'files/paper.pdf' },
+    { path: 'files/pic.png.md' },
+    { path: 'z/files/pic.png' },
+    { path: 'plan.md.md' },
+    { path: 'deep/plan.md' },
+    { path: 'only.pdf.md' },
+  ])
+  const resolve = createLinkResolver(index)
+  assert.equal(resolve('paper.pdf')?.file.path, 'files/paper.pdf')
+  assert.equal(resolve('files/pic.png')?.file.path, 'z/files/pic.png')
+  assert.equal(resolve('plan.md')?.file.path, 'deep/plan.md')
+  assert.equal(resolve('paper.pdf.md')?.file.path, 'paper.pdf.md')
+  // With no such file, the note is what is left.
+  assert.equal(resolve('only.pdf')?.file.path, 'only.pdf.md')
+})
+
+test('resolveVaultLinks: a `.MD` note is found by its plain name, before a file with no extension', () => {
+  const index = createVaultIndex([{ path: 'Guide' }, { path: 'docs/Guide.MD' }])
+  assert.equal(createLinkResolver(index)('guide')?.file.path, 'docs/Guide.MD')
+})
+
+test('resolveVaultLinks: between files that differ only in letter case, the one written wins', () => {
+  const index = createVaultIndex([
+    { path: 'A.md' },
+    { path: 'a.md' },
+    { path: 'v1.B.md' },
+    { path: 'v1.b.md' },
+    { path: 'P.png' },
+    { path: 'p.png' },
+  ])
+  const resolve = createLinkResolver(index)
+  for (const [target, path] of [
+    ['A', 'A.md'],
+    ['a', 'a.md'],
+    ['v1.B', 'v1.B.md'],
+    ['v1.b', 'v1.b.md'],
+    ['P.png', 'P.png'],
+    ['p.png', 'p.png'],
+  ] as const) {
+    assert.equal(resolve(target)?.file.path, path, target)
+  }
+})
