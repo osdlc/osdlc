@@ -15,3 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `agent-install` command (`cli` feature, on by default) with the same
   arguments, output and exit codes. Checked against the shared conformance
   suite `packages/conformance/agent-install/suite.json`.
+
+### Security
+
+- Without `RUNNER_TEMP`, downloads go to a new folder in the system temp folder
+  that only the current user can open, deleted when the install succeeds.
+  `InstallStep::Mkdir` has a `private` field for it.

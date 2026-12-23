@@ -24,6 +24,7 @@ import { err, FailureError, ok, unwrap, type Result } from '@osdlc/result'
 import { rollupChecks, type CheckEntry } from './checks.ts'
 import type { CodeHostFailure } from './failure.ts'
 import { prHost } from './pr-ref.ts'
+import { tokenLine } from './token.ts'
 import { CodeHostUnsupported, CommentNotFoundError } from './types.ts'
 import type {
   Actor,
@@ -471,15 +472,12 @@ export class ForgejoCodeHost implements CodeHost {
    *
    * Quoting follows `curl(1)`'s config-file syntax: a value with a space needs
    * double quotes, and `\` and `"` inside it must be escaped, or they would end
-   * the quoted value early. CR and LF are dropped: the config is read line by
-   * line, so a newline in the token (a CRLF `.env`, say) would start another
+   * the quoted value early. CR and LF are dropped ({@link tokenLine}): the
+   * config is read line by line, so a newline in the token would start another
    * curl option, such as `url =` or `output =`.
    */
   private authConfig(): string {
-    const escaped = this.token
-      .replace(/[\r\n]/g, '')
-      .replace(/\\/g, '\\\\')
-      .replace(/"/g, '\\"')
+    const escaped = tokenLine(this.token).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
     return `header = "Authorization: token ${escaped}"\n`
   }
 

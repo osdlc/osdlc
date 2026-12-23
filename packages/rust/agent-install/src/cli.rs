@@ -24,7 +24,7 @@ use serde::Serialize;
 use crate::error::{Error, ErrorKind};
 use crate::harnesses::HARNESSES;
 use crate::install::{InstallResult, RunOptions, RunnerFactory, run_plan};
-use crate::plan::{InstallOptions, InstallPlan, default_work_dir, describe_step, plan_install};
+use crate::plan::{InstallOptions, InstallPlan, describe_step, plan_with};
 
 /// What the command takes besides its arguments and streams, so a test can
 /// run it in process.
@@ -169,7 +169,7 @@ where
         version: wanted,
         sha256: args.sha256,
         home: options.home,
-        work_dir: Some(default_work_dir(ctx.env("RUNNER_TEMP"))),
+        work_dir: None,
         platform: None,
         arch: None,
     };
@@ -193,7 +193,7 @@ fn install_and_report(
     dry_run: bool,
     runner: Option<&RunnerFactory>,
 ) -> Result<(), Error> {
-    let plan = plan_install(options)?;
+    let plan = plan_with(options, ctx.env("RUNNER_TEMP"))?;
     if dry_run {
         let text = if json {
             document::<&InstallPlan>("agent-install-plan", &plan)

@@ -14,14 +14,16 @@ import { asObject } from '../json.ts'
 export const REDACTED = '<redacted>'
 
 /**
- * Redact the secret parts of a URL: the whole user part (`user:password@` or a
- * token used as the username, `token@`), and the value of every query
- * parameter. Works on the text, so a URL with a `${VAR}` template (which
- * `new URL` rejects) is covered too.
+ * Redact the secret parts of every URL in `url`: the whole user part
+ * (`user:password@` or a token used as the username, `token@`), and the value
+ * of every query parameter. The user part ends at the last `@` before the first
+ * `/`, `?`, `#` or space, so an `@` in a password does not end it. Works on the
+ * text, so a URL with a `${VAR}` template (which `new URL` rejects) is covered
+ * too.
  */
 export function redactUrl(url: string): string {
   return url
-    .replace(/(\/\/)[^/@\s?#]+@/, `$1${REDACTED}@`)
+    .replace(/(\/\/)[^/\s?#]+@/g, `$1${REDACTED}@`)
     .replace(/([?&][^=&#\s]+=)[^&#\s]*/g, `$1${REDACTED}`)
 }
 
@@ -39,26 +41,31 @@ export function stringRecord(value: unknown, redact: boolean): Record<string, st
 /** A flag whose value is a secret: `--` and a name that contains one of these words. */
 const SECRET_FLAG = /^--[^=\s]*(token|secret|key|password|auth)/i
 
-/** An HTTP credential header written as one argument, such as `Authorization: Bearer x`. */
-const AUTH_HEADER = /^(.*?\bauthorization\s*:\s*).+$/i
+/** An HTTP credential header written as one argument, such as `Authorization: Bearer x` or `-HAuthorization: Bearer x`. */
+const AUTH_HEADER = /^((?:-H|[^]*?\b)authorization\s*:\s*)[^]+$/i
 
 /** A bearer credential written as one argument, such as `Bearer x`. */
-const BEARER = /^(bearer\s+).+$/i
+const BEARER = /^(bearer\s+)[^]+$/i
 
-/** A `KEY=value` argument whose key names a secret. */
-const SECRET_ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)=/
+/** A `KEY=value` argument: the key is all the text before the first `=`, without a space. */
+const ASSIGNMENT = /^([^\s=]+)=/
 const SECRET_KEY_NAME = /token|secret|key|password/i
+/** A key that is the start of a URL or of a header, whose own rule applies. */
+const NOT_A_KEY = /:\/\/|(?:^-H|\b)authorization:/i
 
 /**
  * Redact the arguments of an MCP command that look like secrets:
- *   - a URL (`scheme://…`) through {@link redactUrl};
+ *   - every URL (`scheme://…`) through {@link redactUrl};
  *   - the value of a `--flag` whose name contains `token`, `secret`, `key`,
  *     `password` or `auth` (ignoring case), in both the `--flag value` and
  *     `--flag=value` forms. A next argument that starts with `--` is another
  *     flag, not the value, and is kept;
  *   - the value of a `KEY=value` argument whose `KEY` contains `token`,
- *     `secret`, `key` or `password`, ignoring case;
- *   - the value of an `Authorization:` header argument, and the token of a
+ *     `secret`, `key` or `password`, ignoring case. `KEY` is all the text
+ *     before the first `=`, so `X-Api-Key=x` and `-token=x` count; text with a
+ *     space or `://` in it is no `KEY`;
+ *   - the value of an `Authorization:` header argument, also when it is
+ *     written onto its `-H` flag, and the token of a
  *     `Bearer <token>` argument.
  * Every other argument is returned as written.
  */
@@ -79,14 +86,14 @@ export function redactArgs(args: readonly string[]): string[] {
       }
       continue
     }
-    const assignment = SECRET_ASSIGNMENT.exec(arg)
-    if (assignment && SECRET_KEY_NAME.test(assignment[1]!)) {
-      out.push(`${assignment[1]}=${REDACTED}`)
+    const key = ASSIGNMENT.exec(arg)?.[1]
+    if (key !== undefined && SECRET_KEY_NAME.test(key) && !NOT_A_KEY.test(key)) {
+      out.push(`${redactUrl(key)}=${REDACTED}`)
       continue
     }
     const header = AUTH_HEADER.exec(arg) ?? BEARER.exec(arg)
     if (header) {
-      out.push(`${header[1]}${REDACTED}`)
+      out.push(`${redactUrl(header[1]!)}${REDACTED}`)
       continue
     }
     out.push(arg.includes('://') ? redactUrl(arg) : arg)
