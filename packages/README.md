@@ -198,7 +198,7 @@ Developed here, in this repository:
 - `packages/rust/harness-knowledge` (`harness-knowledge`, the Rust twin of
   `@osdlc/harness-knowledge`: the compiled harness facts, shipped as a committed
   copy, and their lookup; not on crates.io yet)
-- `packages/rust/idle-guard` (`idle-guard`, not on crates.io yet: idle-exit for a
+- `packages/rust/idle-guard` (`idle-guard` on crates.io: idle-exit for a
   long-running server, with busy tokens, an idle timer, a tower layer and a
   clean shutdown routine)
 - `packages/rust/markdown-contract` (`markdown-contract` on crates.io, the Rust implementation
@@ -222,7 +222,7 @@ Developed here, in this repository:
 - `packages/rust/path-guard` (`path-guard` on crates.io)
 - `packages/rust/ref-lease` (`ref-lease`, not on crates.io yet, the Rust twin of
   `@osdlc/ref-lease`: the protocol's pure half, not the git push and fetch)
-- `packages/rust/schedule-spec` (`schedule-spec`, not on crates.io yet: cron and
+- `packages/rust/schedule-spec` (`schedule-spec` on crates.io: cron and
   interval schedule math, and a plan for missed occurrences)
 - `packages/rust/signed-request` (`signed-request`, not on crates.io yet:
   HMAC-SHA256 request signing and verification between two services, with a
@@ -282,6 +282,11 @@ Developed here, in this repository:
   process table on macOS and Linux: every process with its parent and command
   line, and per process the terminal, start time, environment, working folder
   and exact arguments; read-only, used by `agent-seat`)
+- `packages/ts/mac-vm` (`@osdlc/mac-vm` on npm once published, throwaway macOS
+  VMs on Tart for tests that need a real login session, launchd and restarts:
+  clone, run headless with shared folders, exec, copy files, reboot, delete;
+  it touches only VMs named `macvm-…` and runs only `tart` on the host; a
+  library and a `mac-vm` command)
 - `packages/ts/macos-procargs` (`@osdlc/macos-procargs` on npm, reads how a macOS
   process was started: every argument apart and whole, the executable path and
   the starting environment, from the kernel through Node.js's `node:ffi`;
@@ -550,10 +555,15 @@ mistake caught within hours, such as a leaked secret, and the owner does it.
 
 ### Publishing a new library for the first time
 
-`pnpm exec package-checks unpublished` lists every library, TypeScript and
-Rust, that still needs its owner's first step, and prints the commands to run:
-`stage` for npm packages (below) and `first-release` for crates
-([Releasing a Rust crate](#releasing-a-rust-crate), rule 3).
+`pnpm exec package-checks publish` finds every library, TypeScript and Rust,
+that needs its first release and publishes it (build the package checks first:
+`pnpm run build:tooling`). It shows the plan, checks the npm, crates.io and
+GitHub logins, and asks before it starts. `--dry-run` publishes nothing. When
+crates.io takes no more new crates for a while, it waits and goes on. It does
+the steps below for npm packages, and those of
+[Releasing a Rust crate](#releasing-a-rust-crate), rule 3, for crates.
+`package-checks unpublished` only lists the libraries, and
+`package-checks logins` only checks the logins.
 
 npm can only set up trusted publishing on a package that already exists, so
 CI cannot publish a new library's first version. Before its first release
@@ -640,7 +650,7 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    Held now (each crate's `Cargo.toml` names what it waits for):
    - `gfm-pipe-table`, until its first release can have a release-plz run of
      its own: it needs `CARGO_REGISTRY_TOKEN` (rules 3, 4 and 7).
-   - `idle-guard`, `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
+   - `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
      `osdlc-agent-call`, `agent-seat`, `agent-observe` and `typed-gh`, until their owner
      publishes each one's first release from their machine (rule 3).
 

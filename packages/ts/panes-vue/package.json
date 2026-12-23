@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/panes-vue",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Vue 3 pane-layout primitive: N configurable regions in a row or column with drag-resize, collapse to an indicator, hidden panes and viewport clamping, themed through a --pane-* CSS variable contract.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",

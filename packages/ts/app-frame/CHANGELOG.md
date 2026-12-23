@@ -52,6 +52,21 @@ command palette, keybindings, and registries for modules, settings, context menu
 - A panel tab's context menu offers "Move to New Window" and the move-to-region rows only in the
   workbench window, as the palette commands already did.
 
+## [0.12.2] - 2026-12-23
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/markdown-render@0.8.6
+  - @osdlc/markdown-render-vue@0.8.2
+  - @osdlc/node-tree-vue@0.4.1
+  - @osdlc/panes-vue@0.4.1
+  - @osdlc/ui@0.14.0
+
+### Fixed
+
+- 269fd90: a panel moved to another region stays there after a reload when the host sets `appConfig.shell.storagePrefix`. The moves were saved under the host's prefix but read under `frame`, because they were read at import, before the prefix was set.
+
 ## [0.12.1] - 2026-12-23
 
 ### Changed
