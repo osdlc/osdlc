@@ -124,6 +124,15 @@ describe('packageView', () => {
     )
     const v = (await packageView(q, 'pkg:npm/a'))!
     expect(v.usedByElsewhere.map((u) => u.source.label)).toEqual(['c'])
+    const { parent: __, ...nowhere } = pkg('a', 'a')
+    const unknown = query(
+      [repo(), nowhere, pkg('b', 'b'), lib('a-id')],
+      [
+        edge('pkg:npm/a', 'pkg:npm/a-id', 'alias_of'),
+        edge('pkg:npm/b', 'pkg:npm/a-id', 'depends_on'),
+      ],
+    )
+    expect((await packageView(unknown, 'pkg:npm/a'))!.usedByElsewhere).toEqual([])
   })
 
   it('leaves out what a package imports from and calls in itself', async () => {
@@ -589,6 +598,39 @@ describe('codeTree in a workspace whose root is a package', () => {
     expect((await moduleTree(q, 'repo:r'))!.logic).toBe(81)
   })
 
+  it('draws a repo nested in a nested repo, and one with no counts inside another', async () => {
+    const inner = [repo('repo:n', loc(12), 'vendor/n'), repo('repo:d', loc(10), 'vendor/n/d')]
+    const t = await moduleTree(
+      query([...nodes, ...inner, mod('vendor/n/n.ts', 2, 'repo:n')]),
+      'repo:n',
+    )
+    expect(flat(t)).toEqual(['package vendor/n/d', 'module vendor/n/n.ts'])
+    // Listed inner first, each reached through the one around it.
+    const bare = [
+      { ...repo('repo:d', {}, 'vendor/n/d'), parent: 'repo:n' },
+      { ...repo('repo:n', {}, 'vendor/n'), parent: 'repo:r' },
+      mod('vendor/n/d/d.ts', 3, 'repo:d'),
+    ]
+    expect((await moduleTree(query([...nodes, ...bare]), 'repo:r'))!.logic).toBe(68)
+  })
+
+  it('draws the modules of a nested repo that has counts only inside its block', async () => {
+    const n = [repo('repo:n', loc(30), 'vendor/n'), mod('vendor/n/n.ts', 30, 'repo:n')]
+    const t = await moduleTree(query([...nodes, ...n]), 'repo:r')
+    expect(flat(t)).toContain('package vendor/n')
+    expect(flat(t)).not.toContain('module vendor/n/n.ts')
+  })
+
+  it('does not read the parents of every package when there is one root repo', async () => {
+    const all = [...nodes, pkg('self', 'self', {}, 'pkg:npm/self')]
+    const q = query(all)
+    const asked: string[] = []
+    const counting = { ...q, node: (id: string) => (asked.push(id), q.node(id)) }
+    expect((await packageView(counting, 'pkg:npm/a'))!.ref.label).toBe('a')
+    expect(asked).not.toContain('pkg:npm/b')
+    expect(asked).not.toContain('pkg:npm/self')
+  })
+
   it('draws nothing beside a block that counts it', async () => {
     const q = query([
       ...nodes,
@@ -605,8 +647,10 @@ describe('codeTree in a workspace whose root is a package', () => {
       ...nodes,
       repo('repo:n', loc(30), 'vendor/n'),
       pkg('n', 'vendor/n', loc(30)),
-      pkg('in', 'vendor/n/in', loc(10), 'pkg:npm/n'),
+      pkg('in', 'vendor/n/in', loc(10), 'repo:n'),
       mod('vendor/n/n.ts', 20, 'pkg:npm/n'),
+      // Around the nested repo, not in it.
+      pkg('v', 'vendor', loc(30)),
     ])
     const v = await levelView(q, { id: 'n', label: 'n', repo: 'repo:n', dir: 'vendor/n' })
     const inside = ['module vendor/n/n.ts', 'package vendor/n/in']

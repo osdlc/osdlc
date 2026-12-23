@@ -17,16 +17,21 @@ export async function rootRepos(q: SystemModelQuery): Promise<Node[]> {
 /**
  * The packages that can be in `repo`; every package when it is undefined. The `repo` prop
  * decides where there is one. Without it, only a package of another root repo is left out:
- * directories say the rest, as those of a nested repo are paths in the repo around it.
+ * directories say the rest, as those of a nested repo are paths in the repo around it. So a
+ * caller that passes a nested repo filters by directory too.
  */
 export async function packagesIn(q: SystemModelQuery, repo: string | undefined): Promise<Node[]> {
   const packages = await q.nodes({ kind: 'package' })
   if (repo === undefined) return packages
   const roots = new Set((await rootRepos(q)).map((r) => r.id))
-  const repos = await Promise.all(packages.map((p) => repoOf(q, p)))
-  return packages.filter((p, i) => {
-    const own = repos[i]
-    if (own === undefined || own === repo) return true
-    return p.props.repo === undefined && !(roots.has(repo) && roots.has(own))
-  })
+  // Reading the parents costs a request for each over the read API: only where they decide.
+  const apart = roots.size > 1 && roots.has(repo)
+  const keep = await Promise.all(
+    packages.map(async (p) => {
+      if (p.props.repo !== undefined) return p.props.repo === repo
+      const own = apart ? await repoOf(q, p) : undefined
+      return own === undefined || own === repo || !roots.has(own)
+    }),
+  )
+  return packages.filter((_, i) => keep[i])
 }

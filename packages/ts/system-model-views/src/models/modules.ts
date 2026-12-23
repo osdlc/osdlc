@@ -64,6 +64,9 @@ export async function moduleTree(q: SystemModelQuery, id: string): Promise<Modul
  * lines (or the loc producer did not run). Directory chains with one child collapse
  * into one cell (`src/lib`).
  *
+ * The level names the repo that was walked, as the `repo` props of a combined model do. A
+ * nested repo named there owns what is beneath its directory when the nodes have no such prop.
+ *
  * `ownerNode` names the owner instead of the directory; unless it is a repo, it is then the
  * only owner.
  *
@@ -90,13 +93,16 @@ export async function codeTree(
           ? roots[0]
           : undefined
     const near = await packagesIn(q, level.repo)
-    // The deepest package whose directory holds the level's, else the repo.
+    const top = repo?.dir ?? ''
+    // The deepest package in the repo whose directory holds the level's, else the repo.
     const owner =
       ownerNode ??
       near
         .filter(
           (p) =>
-            p.dir !== undefined && (p.dir === '' || base === p.dir || base.startsWith(`${p.dir}/`)),
+            p.dir !== undefined &&
+            p.dir.length >= top.length &&
+            (p.dir === '' || base === p.dir || base.startsWith(`${p.dir}/`)),
         )
         .sort((a, b) => b.dir!.length - a.dir!.length)[0] ??
       repo
@@ -107,15 +113,15 @@ export async function codeTree(
     if (!ownerNode || ownerNode.kind === 'repo') {
       const same = new Set((await packagesIn(q, await repoOf(q, owner))).map((p) => p.id))
       for (const p of near) if (p.dir === at && same.has(p.id)) owners.add(p.id)
-      if (at === '' && repo) owners.add(repo.id)
+      if (repo && at === top) owners.add(repo.id)
     }
     const lines = (n: Node) => (n.props.loc as NodeLoc | undefined)?.total.logic ?? 0
     const within = (n: Node) => n.dir !== undefined && inside(n.dir) && n.dir !== at
-    // A nested repo may name no parent; with one root repo it can only be in that one.
+    // A nested repo may name no parent; with one root repo it is in whichever is around it.
     const held = (n: Node) =>
       n.parent !== undefined
         ? owners.has(n.parent)
-        : n.kind === 'repo' && roots.length === 1 && owners.has(roots[0]!.id)
+        : n.kind === 'repo' && roots.length === 1 && !!repo && owners.has(repo.id)
     // One with no counts cannot be a block: what it holds is drawn in its place.
     const nested = (await q.nodes({ kind: 'repo' }))
       .filter(within)

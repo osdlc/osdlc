@@ -176,6 +176,8 @@ const STRUCTURE_RELS = ['calls', 'imports', 'depends_on'] as const
  * packages with no links are left out (a force layout flings them to the edges and shrinks
  * the rest) and listed in `unlinked`; when none is, every package is drawn.
  *
+ * `repo` is a repo that was walked. The packages of a repo nested in it count as its own.
+ *
  * @experimental
  */
 export async function structureGraph(
