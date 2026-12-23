@@ -225,11 +225,14 @@ interface Item {
   readonly value: { readonly range?: readonly [number, number, number] | null } | null
 }
 
-/** Quote each text of only spaces, tabs and line breaks. `yaml` prints some with a space lost. */
+/**
+ * Quote each text that is only line breaks and spaces or tabs, with at least one of both. `yaml`
+ * prints some of them as a block with a space lost.
+ */
 function quoteBlank(doc: Document): Document {
   visit(doc, {
     Scalar(_, node) {
-      if (typeof node.value === 'string' && /^[ \t\n]*[ \t][ \t\n]*$/.test(node.value))
+      if (typeof node.value === 'string' && /^(?=.*\n)\n*[ \t][ \t\n]*$/.test(node.value))
         node.type = 'QUOTE_DOUBLE'
     },
   })

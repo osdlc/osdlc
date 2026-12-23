@@ -8,7 +8,7 @@ Fixed: edits that changed another key, wrote YAML that does not parse, or left w
 - Changing or removing both keys of `{a: 1, b: 2}` in one call works, and no longer cuts text from the lines below.
 - When an indented comment or a blank line would become part of a new value with line breaks, the new texts with line breaks in that call are printed in quotes.
 - A comment below a value whose last item is empty (`a:`, then `  k:`, then `# about b`) stays when that value changes or goes. It was cut.
-- A text of only spaces, tabs and line breaks is printed in quotes. Some lost a space, such as `' \n'`. A quoted text is printed on one line, because a line of one space in a long one turned into a backslash.
+- A text of line breaks and spaces or tabs, and nothing else, is printed in quotes. Some lost a space, such as `' \n'`. A text in double quotes is printed on one line, because a line of one space in a long one turned into a backslash.
 - A key added after a last value in `|+` that ends in blank lines no longer takes one of them.
 - In a note with mixed line endings, a changed line keeps its own.
 - A block whose keys are all indented can be edited. The new lines were written with no indent, which broke the block.

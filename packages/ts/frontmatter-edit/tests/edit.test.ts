@@ -162,6 +162,9 @@ describe('the lines around an edit', () => {
   test('an empty nested key does not reach the next key of an indented block', () => {
     expect(editYaml('  a:\n    ? k\n  b: 2', { a: 3 })).toBe('  a: 3\n  b: 2')
   })
+  test('a comment in the column of indented keys stays', () => {
+    expect(editYaml('  a:\n    k:\n  # c', { a: 1 })).toBe('  a: 1\n  # c')
+  })
   test('changes apply in any order', () => {
     expect(editYaml('a: 1\nb: 2\nc: 3', { c: 7, a: 'a longer value', b: null })).toBe(
       'a: a longer value\nc: 7',
@@ -257,6 +260,9 @@ describe('the style of a new value', () => {
       const out = editYaml('a: 1\nb: 2', { a: text, b: [text, { c: text }] })
       expect(parse(`${out}\n`)).toEqual({ a: text, b: [text, { c: text }] })
     }
+  })
+  test('a text of only spaces has the quote style of the block', () => {
+    expect(editYaml("a: 'x'", { b: ' ' })).toBe("a: 'x'\nb: ' '")
   })
   test('a long quoted text with a line of one space reads back the same', () => {
     const text = `${'long '.repeat(10)}\n \nend`
