@@ -384,17 +384,21 @@ describe('what is not a declaration here, and what a signature holds', () => {
     const tags =
       'export const a = <p><b>x</b> and/or <i t={`/v1/${1}`}>y</i></p>\nexport const r = `/v1/*`\n'
     expect(parsed(tags + after)).toEqual(['a', 'r', 'b'])
+    expect(parsed(`export const a = <p><b>x</b> don't /*</p>\n${after}`)).toEqual(['a', 'b'])
+    // Nor does a backtick in a regex the lexer takes for a division.
+    const regex = 'export function f(s) {\n  if (s) /`/.test(s)\n}\n'
+    expect(parsed(`${regex}${after}${regex.replace('f(', 'g(')}`)).toEqual(['f', 'b', 'g'])
     // A JSX attribute has no escapes: this backslash is the whole of it.
     expect(parsed(`export const a = <p t="\\" u="/*" />\n${after}`)).toEqual(['a', 'b'])
     const fallback = (text: string) =>
       extractApi('ts', `export function f(x = <i>${text}</i>) {}\n`, 'x.tsx', ts)
     expect(diffApi(fallback('it’s'), fallback("it's")).changed).toEqual(['f'])
     expect(parsed(`const s = \`x; export { no }\n\`\n${after}`)).toEqual(['b'])
-    // One never closed quotes nothing for certain.
+    // With a syntax error the parser's ends are guesses, and the lexer reads the file alone.
     for (const start of ['`\n', '`${1}\n', '`\n${1}\n', '`x ${`y\n']) {
       expect(parsed(`const u = ${start}export const b = 1\n`)).toEqual(['b'])
     }
-    // `<T>` of a Flow function reads as a tag; no tag is closed here.
+    // `<T>` of a Flow function reads as a tag; its end is the next closing tag, quoted or not.
     for (const open of [
       '<T>(x: T): T => x',
       '<p>hi',
@@ -402,6 +406,7 @@ describe('what is not a declaration here, and what a signature holds', () => {
       '<p><b>hi</b>',
       '<p a="b"',
       '<p>hi</p',
+      "<T>(x: T): T => x\nconst h = '</b>'",
     ]) {
       expect(parsed(`export const a = ${open}\nexport const b = 1\nexport { c }\n`)).toEqual([
         'a',

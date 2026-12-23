@@ -171,51 +171,41 @@ function stripComments(language: ApiLanguage, source: string, unquoted = false):
   return facts.map((f) => (f.startsInString && !keep ? '' : f.codeText)).join('\n')
 }
 
-/** Where a node whose text is not code ends, or null: a string or template, or a whole JSX element, that is closed. */
-function textEnd(ts: TypeScript, node: import('typescript').Node): number | null {
-  const last = ts.isStringLiteralLike(node)
-    ? node
-    : ts.isTemplateExpression(node) || ts.isTemplateLiteralTypeNode(node)
-      ? node.templateSpans.at(-1)!.literal
-      : ts.isJsxElement(node)
-        ? node.closingElement
-        : ts.isJsxFragment(node)
-          ? node.closingFragment
-          : ts.isJsxSelfClosingElement(node)
-            ? node
-            : null
-  // For a `}` or closing tag that is not there, the parser makes up an empty node.
-  if (last === null || last.pos === last.end) return null
-  const closed =
-    ts.isLiteralExpression(last) || ts.isTemplateTail(last) || ts.isTemplateMiddle(last)
-      ? last.isUnterminated !== true
-      : node.getSourceFile().text[last.end - 1] === '>'
-  return closed ? last.end : null
-}
-
 /**
  * A TypeScript or JavaScript `source`, line for line, with each JSX element,
  * and each string and template that spans lines, as a plain string of its first
  * line, which may be part of a signature, and an empty one after its last
- * newline, so a `/` there still divides. One never closed stays as it is.
+ * newline, so a `/` there still divides. Null for a source with a syntax error,
+ * whose strings and tags may end where the parser only guessed: Flow's `<T>`
+ * before an arrow reads as a tag.
  */
-function withoutText(ts: TypeScript, path: string, source: string): string {
+function withoutText(ts: TypeScript, path: string, source: string): string | null {
   const texts: { from: number; to: number }[] = []
   const sf = parseSource(ts, path, source)
   // Not by recursion: a long concatenation nests one level for each `+`.
   const left: import('typescript').Node[] = [sf]
   for (let node = left.pop(); node !== undefined; node = left.pop()) {
-    const to = textEnd(ts, node)
-    if (to === null) ts.forEachChild(node, (child) => void left.push(child))
-    else texts.push({ from: node.getStart(sf), to })
+    if ((node.flags & ts.NodeFlags.ThisNodeHasError) !== 0) return null
+    if (
+      ts.isStringLiteralLike(node) ||
+      ts.isTemplateExpression(node) ||
+      ts.isTemplateLiteralTypeNode(node) ||
+      ts.isJsxElement(node) ||
+      ts.isJsxFragment(node) ||
+      ts.isJsxSelfClosingElement(node)
+    ) {
+      texts.push({ from: node.getStart(sf), to: node.end })
+    }
+    ts.forEachChild(node, (child) => void left.push(child))
   }
   texts.sort((a, b) => a.from - b.from)
   let out = ''
   let at = 0
   for (const { from, to } of texts) {
     const lines = source.slice(from, to).split('\n')
+    const inside = from < at
     const jsx = source[from] === '<'
-    if (!jsx && lines.length === 1) continue
+    if (inside || (!jsx && lines.length === 1)) continue
     const first = lines[0]!.replace(/['"`\\;{}\r]/g, ' ')
     const rest = lines.length === 1 ? '' : `${'\n'.repeat(lines.length - 1)}''`
     out += `${source.slice(at, from)}'${first}'${rest}`
@@ -283,8 +273,8 @@ export function extractApi(
   }
   // Strip comments first: doc text often quotes `export { … }`.
   // With a parser it says what is quoted. A file with no `export` needs neither.
-  const parsed = ts !== null && /\bexport\b/.test(source)
-  const stripped = stripComments('ts', parsed ? withoutText(ts, path, source) : source, parsed)
+  const text = ts !== null && /\bexport\b/.test(source) ? withoutText(ts, path, source) : null
+  const stripped = stripComments('ts', text ?? source, text !== null)
   for (const line of stripped.split('\n')) {
     const m = TS_DECL.exec(line)
     if (m === null) continue
