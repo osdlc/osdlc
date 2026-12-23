@@ -352,11 +352,11 @@ Developed here, in this repository:
 - `packages/ts/spec-query` (`@osdlc/spec-query` on npm, minimal diffs against a
   defaults object and a readable query string over them, so view state can
   live in a URL)
-- `packages/ts/pack-schema` (`@osdlc/pack-schema`, not on npm yet: reads packs,
+- `packages/ts/pack-schema` (`@osdlc/pack-schema` on npm, reads packs,
   versioned bundles of YAML files that declare kinds, records, enums and
   relations, and emits TypeScript types, JSON Schema, zod schemas and
   corpus-schema profiles; a library and a `pack-schema` command)
-- `packages/ts/pack-system` (`@osdlc/pack-system`, not on npm yet: the system
+- `packages/ts/pack-system` (`@osdlc/pack-system` on npm, the system
   pack for pack-schema, the kinds and relations of a system model, with
   TypeScript types, JSON Schema and a validator)
 - `packages/ts/system-model-contract` (`@osdlc/system-model-contract` on npm, the
