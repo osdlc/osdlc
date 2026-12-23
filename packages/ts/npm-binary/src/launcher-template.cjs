@@ -85,12 +85,13 @@ for (const signal of signals) {
     }
   })
 }
-child = spawn(bin, process.argv.slice(2), { stdio: 'inherit' })
-child.on('error', (error) => {
+
+function cannotRun(error) {
   process.stderr.write(`${BINARY}: could not run ${bin}: ${error.message}\n`)
   process.exit(1)
-})
-child.on('exit', (code, signal) => {
+}
+
+function finish(code, signal) {
   if (signal) {
     // Restore default handling so the re-raise ends this process like the child.
     process.removeAllListeners(signal)
@@ -103,4 +104,18 @@ child.on('exit', (code, signal) => {
     process.exit(128 + (os.constants.signals[signal] ?? 0))
   }
   process.exit(code ?? 1)
-})
+}
+
+// spawn() emits some failures (ENOENT, EACCES) and throws the others, such as a
+// file that is not a program for this machine or is still being written.
+try {
+  child = spawn(bin, process.argv.slice(2), { stdio: 'inherit' })
+  child.on('error', (error) => {
+    // A signal that could not be forwarded (EPERM: the binary changed its user)
+    // is an error event too. The binary still runs, so keep waiting for it.
+    if (error.syscall !== 'kill') cannotRun(error)
+  })
+  child.on('exit', finish)
+} catch (error) {
+  cannotRun(error)
+}

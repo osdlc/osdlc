@@ -13,7 +13,9 @@ export type { DepKind, Ecosystem, NodeKind, SpecifierKind }
 export interface DepDecl {
   /**
    * The depended-on package's real name. For a cargo dependency renamed via
-   * `package = "…"`, this is the real crate name, not the alias.
+   * `package = "…"` (in the manifest or in the workspace root it inherits
+   * from) or an npm alias (`npm:<name>@…`), this is the real name, not the
+   * alias.
    */
   name: string
   kind: DepKind
@@ -33,7 +35,7 @@ export interface ManifestInfo {
   name: string | null
   /** Declared version, when it is a plain string. */
   version: string | null
-  /** Node `"private": true`, or cargo `publish = false`. */
+  /** Node `"private": true`, or cargo `publish = false` or `publish = []`. */
   private: boolean
   description: string | null
   /** Workspace declarations: node `workspaces` globs, or cargo `[workspace].members`. */

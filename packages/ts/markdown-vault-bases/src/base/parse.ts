@@ -13,12 +13,20 @@ import YAML from 'yaml'
 import { parseExpression, ExpressionError } from '../expr/parser.ts'
 import type { Expr } from '../expr/ast.ts'
 
-/** @experimental */
+/**
+ * Thrown by {@link parseBase} for a file that is not valid YAML or does not match the schema.
+ * `path` says where in the file, and `cause` holds the underlying error when there is one.
+ *
+ * @experimental
+ */
 export class BaseParseError extends Error {
   path: string
 
   constructor(message: string, path: string, cause?: Error) {
-    super(`${message} at ${path}${cause ? `: ${cause.message}` : ''}`)
+    super(
+      `${message} at ${path}${cause ? `: ${cause.message}` : ''}`,
+      cause ? { cause } : undefined,
+    )
     this.name = 'BaseParseError'
     this.path = path
   }
@@ -197,8 +205,8 @@ function parseView(raw: unknown, index: number): BaseViewDef {
   }
 
   if (obj.limit !== undefined && obj.limit !== null) {
-    if (typeof obj.limit !== 'number' || obj.limit < 0) {
-      throw new BaseParseError('"limit" must be a non-negative number', `${path}.limit`)
+    if (typeof obj.limit !== 'number' || !Number.isInteger(obj.limit) || obj.limit < 0) {
+      throw new BaseParseError('"limit" must be a non-negative integer', `${path}.limit`)
     }
     view.limit = obj.limit
   }
@@ -215,11 +223,25 @@ function parseView(raw: unknown, index: number): BaseViewDef {
 }
 
 /**
- * Parse .base file source (YAML) into a BaseDef.
+ * Parse .base file source (YAML) into a BaseDef. Throws {@link BaseParseError}, also for a file
+ * whose filter groups or expressions are nested too deeply for the stack.
  *
  * @experimental
  */
 export function parseBase(source: string): BaseDef {
+  try {
+    return parseBaseSource(source)
+  } catch (e) {
+    // The only RangeError that reaches here is a stack overflow from recursion over the
+    // parsed file. One inside the YAML parser is reported as invalid YAML.
+    if (e instanceof RangeError) {
+      throw new BaseParseError('Base file is nested too deeply', 'root', e)
+    }
+    throw e
+  }
+}
+
+function parseBaseSource(source: string): BaseDef {
   let raw: unknown
   try {
     raw = YAML.parse(source) ?? {}

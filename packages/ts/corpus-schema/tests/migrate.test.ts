@@ -154,6 +154,38 @@ describe('migrateCorpus', () => {
     assert.deepEqual(validateCorpus(dir).errors, [])
   })
 
+  test('a schema keeps a link outside its prose, such as the default of an x-ref field', () => {
+    const schema = (link: string): string =>
+      `description: "Start at [B](${link})."\nproperties:\n  next: { type: string, x-ref: notes, default: "[B](B.md)" }\n`
+    put('notes/notes.schema.yaml', schema('B.md'))
+    put('notes/B.md', '---\n---\n')
+    const r = migrate()
+    assert.deepEqual([r.errors, r.rewritten], [[], ['_schema/notes/notes.schema.yaml']])
+    assert.equal(read('_schema/notes/notes.schema.yaml'), schema('../../notes/B.md'))
+  })
+
+  test('x-abstract: false says nothing, so a type with no records still gets x-abstract: true', () => {
+    put('a/a.schema.yaml', 'x-abstract: false\ntype: object\n')
+    put('b/b.schema.json', '{ "x-abstract": false }\n')
+    put(
+      'c/c.schema.md',
+      '---\n# kept\nx-abstract: false\ntype: object\n---\n\nProse: x-abstract: false.\n',
+    )
+    const r = migrate()
+    assert.deepEqual(r.errors, [])
+    assert.deepEqual(r.abstract, [
+      '_schema/c/c.schema.md',
+      '_schema/a/a.schema.yaml',
+      '_schema/b/b.schema.json',
+    ])
+    assert.equal(read('_schema/b/b.schema.json'), '{ "x-abstract": true }\n')
+    assert.equal(
+      read('_schema/c/c.schema.md'),
+      '---\n# kept\nx-abstract: true\ntype: object\n---\n\nProse: x-abstract: false.\n',
+    )
+    assert.deepEqual(validateCorpus(dir).errors, [])
+  })
+
   test('a schema file whose place is taken is not moved, and one below the root is left', () => {
     put('notes/notes.schema.md', '---\n---\n')
     put('_schema/notes/notes.schema.md', '---\n---\n')

@@ -112,6 +112,10 @@ function matchesFilter(
       const needle = filter.value.trim().toLowerCase()
       return (
         needle === '' ||
+        (field.tree === true &&
+          treeText(record.values[field.name] as DataTree)
+            .toLowerCase()
+            .includes(needle)) ||
         values.some((v) => displayText(v, field, data).toLowerCase().includes(needle))
       )
     }
@@ -122,7 +126,9 @@ function matchesFilter(
 function searchText(record: DataRecord, fields: DataField[], data: TypeData | null): string {
   const parts = [record.title, record.id, record.summary ?? '']
   for (const field of fields)
-    if (field.tree === true) parts.push(treeText(record.values[field.name] as DataTree))
+    // A field that is there only to sort by is not shown.
+    if (!field.column && !field.filter) continue
+    else if (field.tree === true) parts.push(treeText(record.values[field.name] as DataTree))
     else
       for (const value of scalars(record.values[field.name]))
         parts.push(displayText(value, field, data))
@@ -223,7 +229,8 @@ export function facetCounts(
   const out: Record<string, Record<string, number>> = {}
   for (const field of data.fields) {
     if (!field.filter || filterKind(field.control) !== 'set') continue
-    const counts: Record<string, number> = {}
+    // No prototype, so a value such as `constructor` starts from nothing.
+    const counts = Object.create(null) as Record<string, number>
     const matches = matcher(data, state, field.name)
     for (const record of data.records) {
       if (!matches(record)) continue
@@ -330,7 +337,7 @@ export interface FilterOption {
 
 /**
  * The values a `select` or `chips` control offers for `field`: an enum's values in schema
- * order, else the values the records of `data` hold, by label. Without data, an enum's values
+ * order, else the values the records of `data` hold, numbers by value and others by label. Without data, an enum's values
  * and nothing for other kinds.
  */
 export function filterOptions(field: DataField, data: TypeData | null): FilterOption[] {
@@ -348,5 +355,8 @@ export function filterOptions(field: DataField, data: TypeData | null): FilterOp
           color: null,
         })
     }
-  return [...seen.values()].sort((a, b) => a.label.localeCompare(b.label))
+  const byNumber = field.kind === 'number'
+  return [...seen.values()].sort(
+    (a, b) => (byNumber ? Number(a.value) - Number(b.value) : 0) || a.label.localeCompare(b.label),
+  )
 }

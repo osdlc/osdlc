@@ -196,6 +196,13 @@ describe('modelsDevRows: rows that may head a tier', () => {
     const out = rows(api(agent('claude-x', '9999-01-01'), agent('claude-x-20261001', '2026-10-01')))
     expect(Object.keys(out.models)).toEqual(['anthropic/claude-x-20261001'])
   })
+
+  test('a dated id whose base fails to map stays a row of its own', () => {
+    const base = { ...agent('claude-x'), cost: { input: 'free', output: 1 } }
+    const out = rows(api(base as never, agent('claude-x-20261001', '2026-10-01')))
+    expect(Object.keys(out.models)).toEqual(['anthropic/claude-x-20261001'])
+    expect(out.rejected.map((r) => r.key)).toEqual(['anthropic/claude-x'])
+  })
 })
 
 describe('native names in config', () => {

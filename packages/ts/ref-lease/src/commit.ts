@@ -43,8 +43,8 @@ export interface BuildLeaseCommitOptions extends GitOptions {
   payloadFile?: string
   /**
    * Further files in the commit's tree, by name, written as given. A name is
-   * one path segment: no `/`, no control characters, not `.` or `..`, and not
-   * the payload file's name.
+   * one path segment: no `/`, no control characters, not `.` or `..`, not a
+   * name git reads as `.git` (`.GIT`, `git~1`), and not the payload file's name.
    */
   files?: Readonly<Record<string, string>>
   /** Default {@link DEFAULT_IDENTITY}. */

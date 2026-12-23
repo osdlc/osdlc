@@ -22,7 +22,13 @@ import {
   section,
   sections,
 } from '../../src/core/index.js'
-import { type CorpusConfig, compileMatcher, runCorpus, walkSync } from '../../src/runner/corpus.js'
+import {
+  type CorpusConfig,
+  compileMatcher,
+  escapeGlob,
+  runCorpus,
+  walkSync,
+} from '../../src/runner/corpus.js'
 
 const made: string[] = []
 
@@ -515,5 +521,39 @@ describe('walkSync — symbolic links, .git and node_modules are skipped', () =>
     expect(walkSync(root)).toEqual(['a.md'])
     const r = runCorpus({ rules: [] }, { cwd: root })
     expect(r.stats.filesScanned).toBe(1)
+  })
+})
+
+describe('escapeGlob', () => {
+  it('makes a glob that matches the path itself and nothing else', () => {
+    const names = [
+      'plain',
+      'notes (old)',
+      '[draft]',
+      '{a,b}',
+      'a*b',
+      'a?b',
+      '!x',
+      '@(x)',
+      '+(x)',
+      'a|b',
+      '"q"',
+      "it's",
+      'a\\b',
+      '$a^',
+      'a.b',
+      '#1',
+      'x/(y) z',
+    ]
+    for (const name of names) {
+      const match = compileMatcher([`${escapeGlob(name)}/**/*.md`])
+      expect(match(`${name}/a.md`), name).toBe(true)
+      expect(match(`${name}/deep/a.md`), name).toBe(true)
+      expect(match('other/a.md'), name).toBe(false)
+    }
+  })
+
+  it('leaves an ordinary path as it is', () => {
+    expect(escapeGlob('docs/api-v1/my notes')).toBe('docs/api-v1/my notes')
   })
 })

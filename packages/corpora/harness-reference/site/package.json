@@ -1,7 +1,7 @@
 {
   "name": "harness-reference-site",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.0.1",
   "type": "module",
   "description": "The harness reference as a static site, built with @osdlc/corpus-site.",
   "license": "MIT OR Apache-2.0",

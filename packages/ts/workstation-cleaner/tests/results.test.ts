@@ -126,6 +126,18 @@ describe('the outcome and its headline', () => {
     expect(summarize(r, { plan: p }).headline).toBe('Dry run: 1 would be deleted, 2 KB')
   })
 
+  test("the kit's own sentence is left out, for a path with a space too", async () => {
+    const path = '/Users/me/Library/Application Support/Code/User/workspaceStorage/ab'
+    const words = async (id: string, said: string) =>
+      summarize(await cleaned([plugin([cand(id)], () => said)])).sections[0]!.cards[0]!.rows[0]!
+        .text
+    expect(await words(`a:${path}`, `removed ${path}; freed 2048 bytes`)).toBeNull()
+    expect(await words(`a:${path}`, `removed ${path}`)).toBeNull()
+    expect(await words(`a:${path}`, `removed ${path}; freed 2048 bytes, and its log`)).toContain(
+      'and its log',
+    )
+  })
+
   test('an older receipt, with no outcome, is read from its steps', () => {
     const old = ReceiptSchema.parse({
       version: 1,
@@ -425,5 +437,9 @@ describe('short names', () => {
         (n) => `${n / 1024} KB`,
       ),
     ).toBe('requires app · .worktrees/app/x, which did not complete; freed 2 KB')
+    // A web address is no candidate id.
+    expect(plainText('push to https://git.example/me/app.git failed', String)).toBe(
+      'push to https://git.example/me/app.git failed',
+    )
   })
 })

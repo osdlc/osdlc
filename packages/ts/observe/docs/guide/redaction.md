@@ -77,8 +77,10 @@ The file gets:
 ```
 
 The envelope's own fields (`v`, `ts`, `kind`, `writer`, `source`, `session`,
-`run`, `subject`) are written as they are. They are ids and structure, and a
-reader needs them to join one log to another. Every other field is redacted.
+`run`, `subject`) keep their keys and values. They are ids and structure, and a
+reader needs them to join one log to another. A string in one still goes through
+`redact`, which leaves an id as it is and takes a secret out of free text in
+`subject`. Every other field goes through `redactJson`.
 
 That split matters for one key in particular. Inside free-form data,
 `redactJson` treats a string under `session` as a secret, because there it is
@@ -171,13 +173,17 @@ The check is a heuristic. Keep your patterns simple and bounded.
 ## When something goes wrong
 
 The redactor fails closed. If a pass throws, or secretlint cannot be loaded,
-the whole value is replaced:
+the whole string is replaced:
 
 ```ts
 { text: '[REDACTED:redactor-error]', redactions: { 'redactor-error': 1 } }
 ```
 
-You lose that line's content, not your secrets. Count `redactor-error` if you
+You lose that string, not your secrets. In a line written by
+`appendRedactedJsonl` that can include the envelope's own strings, such as `ts`.
+If a `toJSON` or a getter in the value throws, `redactJson` replaces the whole
+value. When that happens in one of a line's fields, `appendRedactedJsonl` writes
+the envelope's fields alone. Count `redactor-error` if you
 want to know it happened. If secretlint failed to load, the next call tries
 again.
 

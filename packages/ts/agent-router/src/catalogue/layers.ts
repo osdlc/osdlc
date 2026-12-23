@@ -20,11 +20,12 @@ function servesProvider(entry: ServesEntry): string {
 /**
  * `serves` adds across layers (`opencode: { serves: [corp] }` adds a provider
  * to the built-in list); an entry for a provider already served replaces it,
- * so a layer can change its `via`. Every other field is replaced whole.
+ * so a layer can change its `via`. Every other field is replaced whole. The
+ * result shares no object with a layer.
  */
 function mergeServes(prev: unknown, next: ServesEntry[]): ServesEntry[] {
   const out = Array.isArray(prev) ? [...(prev as ServesEntry[])] : []
-  for (const entry of next) {
+  for (const entry of structuredClone(next)) {
     const at = out.findIndex((e) => servesProvider(e) === servesProvider(entry))
     if (at >= 0) out[at] = entry
     else out.push(entry)
