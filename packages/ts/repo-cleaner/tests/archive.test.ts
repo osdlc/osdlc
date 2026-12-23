@@ -7,7 +7,15 @@
  */
 
 import { afterEach, describe, expect, test } from 'vitest'
-import { chmodSync, existsSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
@@ -360,6 +368,84 @@ describe('archive before delete', () => {
     ])
     expect(receipt.steps[1]!.error).toContain('changed since it was archived')
     expect(existsSync(join(fx.worktree, 'late.txt'))).toBe(true)
+  })
+
+  test.each(['late.txt', '.env.late'])(
+    'a file saved while the size is measured stops the remove (%s)',
+    (name) => {
+      const fx = buildFixture()
+      dirty(fx)
+      const late = join(fx.worktree, name)
+      const { receipt } = apply(
+        fx,
+        makePlan(fx.root),
+        { select: [wt(fx.worktree)], allow: ['discard-archived'] },
+        {
+          du: {
+            run: (argv) => {
+              writeFileSync(late, 'late\n')
+              return { exitCode: 0, stdout: `4\t${argv.at(-1)!}\n`, stderr: '' }
+            },
+          },
+        },
+      )
+      expect(receipt.steps.map((s) => [s.action, s.result])).toEqual([
+        ['archive', 'ok'],
+        ['remove-worktree', 'failed'],
+      ])
+      expect(receipt.steps[1]!.error).toContain('changed since it was archived')
+      expect(readFileSync(late, 'utf-8')).toBe('late\n')
+    },
+  )
+
+  test.each(['undone in the file', 'deleted', 'ignored'])(
+    'a change staged after the archive and then %s stops the remove',
+    (how) => {
+      const fx = buildFixture()
+      dirty(fx)
+      if (how === 'ignored') {
+        writeFileSync(join(fx.root, '.git', 'info', 'exclude'), 'late.txt\n')
+      }
+      const file = join(fx.worktree, how === 'undone in the file' ? 'tracked.txt' : 'late.txt')
+      const { receipt } = apply(
+        fx,
+        makePlan(fx.root),
+        { select: [wt(fx.worktree)], allow: ['discard-archived'] },
+        {
+          onStepDone: (_i, _n, step) => {
+            if (step.action !== 'archive') return
+            const was = existsSync(file) ? readFileSync(file) : null
+            writeFileSync(file, 'late\n')
+            sh(fx.worktree, ['add', '-f', file])
+            if (was !== null) writeFileSync(file, was)
+            else if (how === 'deleted') rmSync(file)
+          },
+        },
+      )
+      expect(receipt.steps.map((s) => [s.action, s.result])).toEqual([
+        ['archive', 'ok'],
+        ['remove-worktree', 'failed'],
+      ])
+      expect(receipt.steps[1]!.error).toContain('changed since it was archived')
+    },
+  )
+
+  test('a left-out file that is gone since the archive does not stop the remove', () => {
+    const fx = buildFixture()
+    dirty(fx)
+    const left = join(fx.worktree, '.env.local')
+    writeFileSync(left, 'TOKEN=1\n')
+    const { receipt } = apply(
+      fx,
+      makePlan(fx.root),
+      { select: [wt(fx.worktree)], allow: ['discard-changes'] },
+      {
+        onStepDone: (_i, _n, step) => {
+          if (step.action === 'archive') rmSync(left)
+        },
+      },
+    )
+    expect(receipt.status).toBe('complete')
   })
 
   test('a change made after an archive that had nothing to hold stops the remove', () => {
