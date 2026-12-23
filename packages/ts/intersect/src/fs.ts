@@ -35,7 +35,8 @@ export interface FsOptions extends Options {
   /**
    * Directory the globs resolve against. Default `process.cwd()`. A directory
    * that is missing, is not a directory, or cannot be read throws
-   * `IntersectError` with code `IO_ERROR`.
+   * `IntersectError` with code `IO_ERROR`, and one that is not a string
+   * throws `INVALID_ARGUMENT`.
    */
   cwd?: string
   /**
@@ -76,9 +77,9 @@ function byCodePoint(a: string, b: string): number {
 /**
  * List every file under `cwd`, then keep those the path API says match
  * `patterns` and not `ignore`. Returns paths relative to `cwd`, sorted by code
- * point. The listing always runs with `dot: true`, so dotfiles reach the
- * filter. Whether `*` and `**` match a dot segment is then decided by the path
- * API's `dot` option, in one place.
+ * point, or absolute ones when `opts.absolute` is set. The listing always runs
+ * with `dot: true`, so dotfiles reach the filter. Whether a wildcard matches a
+ * leading `.` is then decided by the path API's `dot` option, in one place.
  *
  * `opts` is passed to `compile` as its `Options`. `FsOptions` extends
  * `Options`, and the path API reads only the matching keys. It ignores the
@@ -91,7 +92,7 @@ async function filesMatching(
 ): Promise<string[]> {
   // Compile first: a bad pattern or argument must fail before the walk starts.
   const include = compile(patterns, opts)
-  const ignore = opts?.ignore?.length ? compile(opts.ignore, opts) : null
+  const ignore = compile(opts?.ignore ?? [], opts)
   const given: unknown = opts?.cwd ?? process.cwd()
   if (typeof given !== 'string') {
     throw new IntersectError(
@@ -141,16 +142,12 @@ async function filesMatching(
   const survivors = entries.filter((rel) => {
     if (!include.matches(rel)) return false
     if (also && !also.matches(rel)) return false
-    return ignore === null || !ignore.matches(rel)
+    return !ignore.matches(rel)
   })
-  return survivors.sort(byCodePoint)
-}
-
-/** Make cwd-relative paths absolute when `opts.absolute` is set. Otherwise return them as they are. */
-function absolutize(rel: readonly string[], opts: FsOptions | undefined): string[] {
-  if (!(opts?.absolute ?? false)) return [...rel]
-  const cwd = opts?.cwd ?? process.cwd()
-  return rel.map((r) => resolve(cwd, r))
+  survivors.sort(byCodePoint)
+  // Sorted first: `resolve` uses the platform separator. This `cwd`, not a new
+  // `resolve(opts.cwd)`, which would differ if the process changed directory.
+  return opts?.absolute ? survivors.map((rel) => resolve(cwd, rel)) : survivors
 }
 
 /**
@@ -162,7 +159,9 @@ function absolutize(rel: readonly string[], opts: FsOptions | undefined): string
  * @returns The matching files, sorted by code point. Paths are relative to
  * `cwd`, unless `opts.absolute` is set, which gives `resolve(cwd, path)`.
  * @throws {@link IntersectError} with code `IO_ERROR` when `cwd` is missing, is
- * not a directory, or when any directory under it cannot be read.
+ * not a directory, or when any directory under it cannot be read. Also with
+ * the codes `compile` throws, for `patterns` and `ignore`, and with
+ * `INVALID_ARGUMENT` for a `cwd` that is not a string.
  * @remarks Matching works as in the path API: a bare path is an exact match and
  * a subtree needs `**`. tinyglobby only lists the tree. The path API decides
  * every include and exclude. `patterns` are globs, not file names: escape
@@ -181,8 +180,7 @@ function absolutize(rel: readonly string[], opts: FsOptions | undefined): string
  * ```
  */
 export async function filesInScope(patterns: Patterns, opts?: FsOptions): Promise<string[]> {
-  const rel = await filesMatching(patterns, opts)
-  return absolutize(rel, opts)
+  return filesMatching(patterns, opts)
 }
 
 /**
@@ -193,7 +191,7 @@ export async function filesInScope(patterns: Patterns, opts?: FsOptions): Promis
  * @param opts - {@link FsOptions}: the matching options, plus where and what to list.
  * @returns The files matching both `a` and `b`, sorted by code point. Paths are
  * relative to `cwd` unless `opts.absolute` is set.
- * @throws {@link IntersectError} with code `IO_ERROR`, as {@link filesInScope}.
+ * @throws {@link IntersectError}, as {@link filesInScope}.
  * @remarks The same rules as {@link filesInScope}: the patterns are globs, not
  * file names, the whole tree is listed, and symbolic links are skipped.
  * @example
@@ -207,8 +205,5 @@ export async function resolveIntersection(
   b: Patterns,
   opts?: FsOptions,
 ): Promise<string[]> {
-  // Match on relative paths (whatever `opts.absolute` says), so the relative
-  // patterns match. Make them absolute once, at the end.
-  const rel = await filesMatching(a, opts, compile(b, opts))
-  return absolutize(rel, opts)
+  return filesMatching(a, opts, compile(b, opts))
 }

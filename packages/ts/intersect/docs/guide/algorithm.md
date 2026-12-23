@@ -26,8 +26,8 @@ arrays. `parse` drops one trailing separator (`"src/"` → `["src"]`). So an arr
 joined with `/`, would read back as `["src"]`, and the path API's `witness` does not return it. It
 keeps searching for a longer common path whose last segment is not empty. It returns `null` only
 when no such path exists, while `intersects`, which works on arrays, still says `true`. That happens
-when every common path ends in an empty segment, as with `a/{,x}` against `a/{,y}`, or `a//` against
-`**`.
+when every common path has two or more segments and ends in an empty one, as with `a/{,x}` against
+`a/{,y}`, or `a//` against `**`.
 
 ## Two automata, two products
 

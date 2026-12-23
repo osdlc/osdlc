@@ -10,6 +10,9 @@ import * as root from '../src/index.ts'
 import * as segments from '../src/segments/index.ts'
 import { IntersectError } from '../src/index.ts'
 
+/** An array of length 1 with nothing in it, which `every` alone calls valid. */
+const hole = Object.assign([], { length: 1 })
+
 /** Run `body` and return the `IntersectError` it throws, failing if it throws anything else. */
 function thrown(body: () => unknown): IntersectError {
   try {
@@ -91,7 +94,7 @@ describe('IntersectError', () => {
   })
 
   test('a wrong argument type throws INVALID_ARGUMENT, not a TypeError', () => {
-    const bad: unknown[] = [undefined, null, 123, {}, [1], ['a', 2], new Array(1)]
+    const bad: unknown[] = [undefined, null, 123, {}, [1], ['a', 2], hole]
     for (const value of bad) {
       const v = value as string
       expect(thrown(() => intersects(v, 'a')).code, `intersects(${String(value)})`).toBe(
@@ -126,7 +129,7 @@ describe('IntersectError', () => {
 
   test('the ./segments functions throw INVALID_ARGUMENT, not a TypeError', () => {
     // A glob string is what the root functions of the same names take.
-    for (const value of ['src/**', undefined, null, 123, [1], ['a', 2], new Array(1)]) {
+    for (const value of ['src/**', undefined, null, 123, [1], ['a', 2], hole]) {
       const v = value as never
       for (const call of [segments.intersects, segments.matches, segments.witness]) {
         const what = `${call.name}(${JSON.stringify(value)})`
@@ -168,6 +171,12 @@ describe('./fs compiles the patterns before it walks', () => {
     await expect(filesInScope('a', { cwd: 123 as never })).rejects.toMatchObject({
       code: 'INVALID_ARGUMENT',
     })
+    // An `ignore` that is no pattern list must not be dropped without a word.
+    for (const ignore of [new Set(['*']), 5]) {
+      await expect(filesInScope('a', { cwd, ignore: ignore as never })).rejects.toMatchObject({
+        code: 'INVALID_ARGUMENT',
+      })
+    }
     // A good pattern still reaches the walk and reports the bad cwd.
     await expect(filesInScope('a', { cwd })).rejects.toMatchObject({ code: 'IO_ERROR' })
   })

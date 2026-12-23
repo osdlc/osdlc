@@ -89,6 +89,8 @@ export function intersects(a: SegmentPattern, b: SegmentPattern, opts?: Options)
  * @param pattern - The segment pattern to test against.
  * @param opts - Matching options ({@link Options}). Defaults apply when omitted.
  * @returns `true` when `path` falls within `pattern`, else `false`.
+ * @throws {@link IntersectError} with code `UNSUPPORTED_SYNTAX`, `PATTERN_TOO_DEEP` or
+ * `INVALID_ARGUMENT`.
  * @remarks Unlike the root `matches`, `path` is read as a pattern here, not as
  * a literal name. Escape glob characters in it yourself.
  * @example
@@ -110,6 +112,8 @@ export function matches(path: SegmentPattern, pattern: SegmentPattern, opts?: Op
  * @param b - The second segment pattern.
  * @param opts - Matching options ({@link Options}). Defaults apply when omitted.
  * @returns A `SegmentPattern` both `a` and `b` match, or `null` if none exists.
+ * @throws {@link IntersectError} with code `UNSUPPORTED_SYNTAX`, `PATTERN_TOO_DEEP` or
+ * `INVALID_ARGUMENT`.
  * @remarks Takes segment arrays. The root `witness` takes strings. A segment of
  * the result may be the empty string, which is valid for segment arrays. The
  * root `witness` joins the segments into a string. It skips a result whose

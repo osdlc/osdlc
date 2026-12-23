@@ -67,7 +67,7 @@ describe('specifiersOf', () => {
   test('finds each import form, on one line or over several', () => {
     expect(specifiersOf("import { a } from 'one'")).toEqual(['one'])
     expect(specifiersOf("import {\n  a,\n  type B,\n} from 'many'")).toEqual(['many'])
-    expect(specifiersOf("import {\n  a, // why\n} from 'noted'")).toEqual(['noted'])
+    expect(specifiersOf("import {\n  a, // don't; why\n} from 'noted'")).toEqual(['noted'])
     expect(specifiersOf("export {\n  a as $b,\n} from 'again'")).toEqual(['again'])
     expect(specifiersOf("export * from 'star'")).toEqual(['star'])
     expect(specifiersOf("import 'effect'")).toEqual(['effect'])
