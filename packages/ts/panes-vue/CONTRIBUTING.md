@@ -20,7 +20,8 @@ merged there.
 
 The repository is a pnpm workspace. Install from the repository root, then
 work in the package directory. The tests run on Vitest in jsdom under Node 22
-or later and need no network or build. The typecheck needs no build either.
+or later and need no network. They run on the source, so they need no build.
+The typecheck reads the package's own `dist/`, so build before you run it.
 
 ```sh
 pnpm install
