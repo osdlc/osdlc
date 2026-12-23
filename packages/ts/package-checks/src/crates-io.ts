@@ -3,6 +3,9 @@
  * `cargo metadata` the Rust release checks read.
  */
 
+/** crates.io refuses a request without a User-Agent that names the client. */
+export const USER_AGENT = '@osdlc/package-checks (https://github.com/osdlc/osdlc)'
+
 /** One published version of a crate. */
 export interface IndexEntry {
   vers: string
@@ -17,12 +20,15 @@ export interface CargoPackage {
   manifest_path: string
   /** null when unset, [] for `publish = false`, or a registry list. */
   publish: string[] | null
+  repository?: string | null
   dependencies?: CargoDependency[]
 }
 
 /** The fields of a `cargo metadata` dependency these scripts read. */
 export interface CargoDependency {
   name: string
+  /** The version requirement, `*` when none is written. */
+  req?: string
   /** null for a normal dependency, else "dev" or "build". */
   kind: string | null
   /** The dependency's directory, set only for a path dependency. */
@@ -35,6 +41,13 @@ export interface CargoMetadata {
   workspace_members: string[]
   packages: CargoPackage[]
 }
+
+/**
+ * The name with every `-` turned into `_` and every `_` into `-`. crates.io
+ * treats the two as one name.
+ */
+export const swappedName = (name: string): string =>
+  name.replace(/[-_]/g, (c) => (c === '-' ? '_' : '-'))
 
 /** The sparse-index path of a crate name, per the cargo registry index format. */
 export function indexPath(name: string): string {
@@ -50,7 +63,7 @@ export function indexPath(name: string): string {
  */
 export async function indexEntries(name: string): Promise<IndexEntry[] | null> {
   const res = await fetch(`https://index.crates.io/${indexPath(name)}`, {
-    headers: { 'User-Agent': '@osdlc/package-checks (https://github.com/osdlc/osdlc)' },
+    headers: { 'User-Agent': USER_AGENT },
     signal: AbortSignal.timeout(30_000),
   })
   if (res.status === 404) return null
