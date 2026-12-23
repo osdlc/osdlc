@@ -140,7 +140,7 @@ for (const changed of regenerate(process.cwd(), { reference: 'ts' })) console.lo
 The checks are also exported as functions over data: `registryProblems`,
 `suiteProblems`, `configProblems`, `versionProblems` and `unlistedPairs` each
 return a list of problems. `pendingBumps`, `suiteReaders`, `readsAcross` and
-others compute what those checks take.
+others return data that `checkRepo` and `regenerate` use.
 
 ## Licence
 
