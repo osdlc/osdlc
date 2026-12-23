@@ -40,7 +40,7 @@ nothing else.
 
 When the user runs `mytool`, Node starts the launcher. It finds the platform
 package that npm installed, runs its binary with the same arguments, and exits
-with the binary's exit code. esbuild, Biome, SWC and Turborepo ship this way.
+with the binary's exit code. esbuild, Biome and Turborepo ship this way.
 
 `@osdlc/npm-binary` writes those six packages for you and publishes them in a
 safe order. Your release script still builds the binaries; the library takes
@@ -178,6 +178,7 @@ const platformDirs = NPM_PLATFORMS.map((platform) => {
   "description": "The mytool binary for linux-x64. Install \"mytool\" instead.",
   "license": "MIT",
   "repository": "github:you/mytool",
+  "publishConfig": { "access": "public" },
   "os": ["linux"],
   "cpu": ["x64"],
   "files": ["bin/mytool"],
@@ -192,7 +193,8 @@ const platformDirs = NPM_PLATFORMS.map((platform) => {
 - `preferUnplugged` makes Yarn Plug'n'Play extract the binary to a real file,
   so it can be run.
 - `copyExecutable` copies the file and sets mode `755`. Without the executable
-  bit, the binary cannot be run on macOS and Linux.
+  bit, the binary cannot be run on macOS and Linux. Windows has no such bit, so
+  run the release script on macOS or Linux.
 
 ### The template
 
@@ -242,6 +244,7 @@ The launcher's `package.json`:
   "description": "A fast tool.",
   "license": "MIT",
   "repository": "github:you/mytool",
+  "publishConfig": { "access": "public" },
   "bin": { "mytool": "bin/mytool.js" },
   "files": ["bin/mytool.js", "README.md"],
   "optionalDependencies": {
@@ -283,7 +286,8 @@ the rest. If that check itself fails for any reason other than "not found"
 
 It uses the `npm` on your `PATH`, logged in as you are. Registry, access and
 tag settings come from npm's own config and each package's `publishConfig`;
-the check asks the same `publishConfig.registry` that `npm publish` will use.
+the check asks the same registry that `npm publish` will use, whether
+`publishConfig` sets `registry` or `@mytool:registry`.
 `dryRun: true` passes `--dry-run`, so you can see what would be published.
 
 ### Prereleases
@@ -327,8 +331,9 @@ Pack the launcher and your machine's platform package, install the tarballs
 into an empty project, and run the command:
 
 ```sh
+mkdir /tmp/try-pkgs /tmp/try
 npm pack ./dist-npm/mytool ./dist-npm/linux-x64 --pack-destination /tmp/try-pkgs
-mkdir /tmp/try && cd /tmp/try && npm init -y
+cd /tmp/try && npm init -y
 npm install /tmp/try-pkgs/*.tgz
 npx mytool --version
 MYTOOL_DEBUG=1 npx mytool --version   # also prints which binary it ran

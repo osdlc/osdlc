@@ -1,11 +1,13 @@
 import { EventEmitter } from 'node:events'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import type { StreamRunner } from '@osdlc/command-seam'
 import { fakeRunner } from '@osdlc/command-seam/testing'
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import {
   type BinaryProduct,
@@ -175,6 +177,29 @@ describe('template precedence', () => {
 })
 
 describe('launcherManifest', () => {
+  test('an .mjs launcher path is refused: Node would run the CommonJS launcher as ESM', () => {
+    for (const template of [{}, { type: 'module' }]) {
+      expect(() =>
+        launcherManifest(ROOT, NPM_PLATFORMS, {
+          version: '1.0.0',
+          description: 'd',
+          launcherPath: 'bin/tool.mjs',
+          template,
+        }),
+      ).toThrow(/"bin\/tool\.mjs" as an ES module/)
+    }
+  })
+
+  test("a template's engines replaces the default whole", () => {
+    const m = launcherManifest(ROOT, NPM_PLATFORMS, {
+      version: '1.0.0',
+      description: 'd',
+      launcherPath: 'bin/tool.js',
+      template: { engines: { npm: '>=9' } },
+    })
+    expect(m.engines).toEqual({ npm: '>=9' })
+  })
+
   test('defaults files and engines; every platform is optional at the same version', () => {
     const m = launcherManifest(ROOT, NPM_PLATFORMS, {
       version: '2.0.0',
@@ -250,6 +275,8 @@ interface LauncherRun {
   binaryExists?: boolean
   /** An error the child emits instead of starting. */
   spawnError?: Error
+  /** An error `spawn` throws, as Node does for every failure but a few. */
+  spawnThrows?: Error
 }
 
 /**
@@ -269,6 +296,7 @@ function runLauncher({
   selfKillThrows = false,
   binaryExists = true,
   spawnError,
+  spawnThrows,
 }: LauncherRun = {}) {
   let stderr = ''
   const exitCodes: number[] = []
@@ -304,7 +332,12 @@ function runLauncher({
     },
   })
   const modules: Record<string, unknown> = {
-    'node:child_process': { spawn: () => child },
+    'node:child_process': {
+      spawn: () => {
+        if (spawnThrows) throw spawnThrows
+        return child
+      },
+    },
     'node:fs': { existsSync: () => binaryExists },
     'node:os': { constants: { signals: { SIGTERM: 15 } } },
     'node:path': { join: (...p: string[]) => p.join('/'), dirname: () => '/pkg' },
@@ -356,6 +389,12 @@ describe('launcher', () => {
   test('a binary that cannot start is reported, exit 1', () => {
     const { stderr, exitCodes } = runLauncher({ spawnError: new Error('spawn /pkg/tool EACCES') })
     expect(stderr).toBe('tool: could not run /pkg/tool: spawn /pkg/tool EACCES\n')
+    expect(exitCodes).toEqual([1])
+  })
+
+  test('a spawn that throws is reported the same way, with no stack trace', () => {
+    const { stderr, exitCodes } = runLauncher({ spawnThrows: new Error('spawn ETXTBSY') })
+    expect(stderr).toBe('tool: could not run /pkg/tool: spawn ETXTBSY\n')
     expect(exitCodes).toEqual([1])
   })
 
@@ -521,21 +560,98 @@ describe('publishPackages', () => {
     expect(runs).toEqual([])
   })
 
-  test("the lookup asks the package's publishConfig.registry", async () => {
+  test('a lookup that could not run npm says why', async () => {
+    const { options, runs } = setup([])
+    const { asyncRunner } = fakeRunner(() => ({
+      exitCode: 1,
+      neverExited: true,
+      reason: 'spawn',
+      error: 'spawn npm ENOENT',
+    }))
+    await expect(publishPackages({ ...options, viewRunner: asyncRunner })).rejects.toThrow(
+      /failed in .*: spawn npm ENOENT$/,
+    )
+    expect(runs).toEqual([])
+  })
+
+  test("the lookup asks the registries in the package's publishConfig", async () => {
     const { options, views } = setup([])
+    const lookup = async (name: string, publishConfig: object) => {
+      views.length = 0
+      writeFileSync(
+        join(options.launcherDir, 'package.json'),
+        JSON.stringify({ name, version: '1.0.0', publishConfig }),
+      )
+      await publishPackages({ ...options, platformDirs: [] })
+      return views.map((c) => c.argv.join(' '))
+    }
+    const registry = 'https://npm.example.com'
+    const scoped = 'https://acme.example.com'
+    expect(await lookup('@acme/tool', { registry })).toEqual([
+      `view @acme/tool@1.0.0 version --loglevel=error --no-json --registry=${registry}`,
+    ])
+    expect(
+      await lookup('@acme/tool', { registry, '@acme:registry': scoped, '@other:registry': 'x' }),
+    ).toEqual([
+      `view @acme/tool@1.0.0 version --loglevel=error --no-json --registry=${registry} --@acme:registry=${scoped}`,
+    ])
+    expect(await lookup('tool', { '@acme:registry': scoped })).toEqual([
+      'view tool@1.0.0 version --loglevel=error --no-json',
+    ])
+  })
+
+  test('a published version with build metadata is skipped: npm publishes it without', async () => {
+    const { options, runs } = setup(['@acme/tool@1.0.0+5'])
     writeFileSync(
       join(options.launcherDir, 'package.json'),
-      JSON.stringify({
-        name: '@acme/tool',
-        version: '1.0.0',
-        publishConfig: { registry: 'https://npm.example.com' },
-      }),
+      JSON.stringify({ name: '@acme/tool', version: '1.0.0+5' }),
     )
-    await publishPackages(options)
-    expect(views.map((c) => c.argv.join(' '))).toContain(
-      'view @acme/tool@1.0.0 version --registry https://npm.example.com',
-    )
+    const result = await publishPackages({ ...options, platformDirs: [] })
+    expect(result).toEqual({ published: [], skipped: ['@acme/tool@1.0.0+5'] })
+    expect(runs).toEqual([])
   })
+
+  test('the real npm finds what is published, whatever its config says', async () => {
+    // A registry that has @acme/tool@1.0.0 and nothing else.
+    const server = createServer((request, response) => {
+      const name = decodeURIComponent(request.url!.slice(1))
+      response.statusCode = name === '@acme/tool' ? 200 : 404
+      response.setHeader('content-type', 'application/json')
+      response.end(
+        JSON.stringify({
+          name,
+          'dist-tags': { latest: '1.0.0' },
+          versions: { '1.0.0': { name, version: '1.0.0' } },
+        }),
+      )
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const registry = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    const { options, runs, pkg } = setup([])
+    const withRegistry = (dir: string, name: string, key: string) =>
+      writeFileSync(
+        join(dir, 'package.json'),
+        JSON.stringify({ name, version: '1.0.0', publishConfig: { [key]: registry } }),
+      )
+    const missing = pkg('@acme/missing')
+    withRegistry(missing, '@acme/missing', 'registry')
+    withRegistry(options.launcherDir, '@acme/tool', '@acme:registry')
+    // `npm run --silent` and `npm_config_json` reach the npm it runs this way.
+    vi.stubEnv('npm_config_loglevel', 'silent')
+    vi.stubEnv('npm_config_json', 'true')
+    vi.stubEnv('npm_config_noproxy', '127.0.0.1')
+    vi.stubEnv('npm_config_cache', join(missing, 'cache'))
+    try {
+      const { publishRunner, launcherDir } = options
+      const result = await publishPackages({ platformDirs: [missing], launcherDir, publishRunner })
+      expect(result).toEqual({ published: ['@acme/missing@1.0.0'], skipped: ['@acme/tool@1.0.0'] })
+      expect(runs).toEqual(['@acme/missing publish'])
+    } finally {
+      vi.unstubAllEnvs()
+      server.close()
+    }
+    // Two runs of npm, which overrun the 5 s default on a busy CI runner.
+  }, 30_000)
 
   test('a failed publish stops the run before the launcher', async () => {
     const { options, runs } = setup([], '@acme/tool-linux-x64')
