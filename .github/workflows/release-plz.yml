@@ -59,6 +59,12 @@ env:
   # The release-plz binary the action installs. Keep it at the version
   # checked locally. rust-ci.yml reads this line for its dry run.
   RELEASE_PLZ_VERSION: 0.3.172
+  # Each release-plz/action step sets CARGO_BUILD_TARGET and
+  # BINSTALL_MAXIMUM_RESOLUTION_TIMEOUT. The action installs the binary with
+  # cargo-binstall, which takes the musl build when the glibc one is slow to
+  # resolve, and the musl build fails on this workspace's changelogs ("stack
+  # limit reached"). With the target set, only the glibc build is accepted. If
+  # it is not found within the timeout, cargo compiles it.
 
 jobs:
   release-pr:
@@ -100,6 +106,8 @@ jobs:
           version: ${{ env.RELEASE_PLZ_VERSION }}
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+          CARGO_BUILD_TARGET: x86_64-unknown-linux-gnu
+          BINSTALL_MAXIMUM_RESOLUTION_TIMEOUT: 60
 
       # The rest of this job reruns the conformance generators whose reference
       # is a crate, on the release branch. A version bump changes each suite's
@@ -277,3 +285,5 @@ jobs:
           dry_run: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'true' || '' }}
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+          CARGO_BUILD_TARGET: x86_64-unknown-linux-gnu
+          BINSTALL_MAXIMUM_RESOLUTION_TIMEOUT: 60
