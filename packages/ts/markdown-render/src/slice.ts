@@ -670,8 +670,11 @@ export function sliceByHeading(markdown: string, heading: string): string | null
  * A line scan, so it can still differ from the page on a rare shape: a marker
  * in indented code or a table inside a quote or an item reads as text, one
  * followed by a `%%comment%%` on its line is not seen, an ordered item not
- * numbered 1 right after a marker line reads as a new block, and a marker on
- * the title line of a callout that has a body is taken for the callout's.
+ * numbered 1 right after a marker line reads as a new block, a marker on the
+ * title line of a callout that has a body is taken for the callout's, and one
+ * after a link definition or a footnote of several lines for that block's. A
+ * lone tag right under a nested item, indented less than its text, hides the
+ * item's marker.
  */
 export function sliceByBlockId(markdown: string, blockId: string): string | null {
   const lines = splitLines(markdown)
@@ -706,6 +709,7 @@ export function sliceByBlockId(markdown: string, blockId: string): string | null
     let at = i - 1
     while (at >= 0 && !inQuote(at) && lines[at]?.trim()) {
       if (fenced[at] || nonText[at] || headingStart.has(at)) return false
+      if (HTML_TAG_LINE.test(lines[at] ?? '')) return false
       if (interruptsParagraph(lines[at] ?? '') || THEMATIC_BREAK.test(lines[at] ?? '')) return false
       at--
     }
@@ -738,6 +742,19 @@ export function sliceByBlockId(markdown: string, blockId: string): string | null
   const refusesMarker = (at: number, i: number): boolean => {
     if (inItem[at] && (owned.has(at) || !inItem[i])) return false
     return owned.has(at) || (alone.has(at) && !ATX_START.test(lines[at] ?? ''))
+  }
+
+  /**
+   * Is the block ending at line `at`, above a standalone marker on line `i`, raw
+   * HTML or a footnote definition? Neither renders an element to hold the id.
+   * Inside an item, the block above a marker outside it is the list, which does;
+   * a marker indented into a footnote names the note's paragraph.
+   */
+  const holdsNoId = (at: number, i: number): boolean => {
+    const above = lines[at] ?? ''
+    if (inItem[at] && !inItem[i] && /^[ \t]/.test(above)) return false
+    if (FOOTNOTE_START.test(above)) return !INDENTED_CODE.test(lines[i] ?? '')
+    return !!nonText[at] && !INDENTED_CODE.test(above)
   }
 
   /**
@@ -806,12 +823,16 @@ export function sliceByBlockId(markdown: string, blockId: string): string | null
     const isLazy = inQuote(i) || (inItem[i] && !/^[ \t]/.test(lines[i + 1] ?? ''))
     const nextIsBlock = fenced[i + 1] || (tableRow[i + 1] && !tableRow[i] && !isLazy)
     // Right under a quote or an item, not in it, a lone inline tag opens raw HTML.
-    const tagBelow = isLazy && !inQuote(i + 1) && HTML_TAG_LINE.test(lines[i + 1] ?? '')
+    const tagBelow =
+      (isLazy || underLazyQuoteLine(i + 1)) &&
+      !inQuote(i + 1) &&
+      HTML_TAG_LINE.test(lines[i + 1] ?? '')
     const ends = nextIsBlock || tagBelow || endsBlock(line, next, inItem[i] ?? false)
     if (!STANDALONE_BLOCK_ID_RE.test(line)) {
       // A table row's trailing text is a cell, never the table's own text.
       const isHeading =
-        heading !== undefined || ATX_START.test(text(i).replace(LIST_ITEM_START, ''))
+        heading !== undefined ||
+        ((inQuote(i) || inItem[i]) && ATX_START.test(text(i).replace(LIST_ITEM_START, '')))
       if (tableRow[i] || !(isHeading || ends)) return -1
       return isBareMarker(line) && !marksQuote(i) ? -1 : i
     }
@@ -835,10 +856,7 @@ export function sliceByBlockId(markdown: string, blockId: string): string | null
     // With no block above it, or one that has an id already, the marker owns
     // nothing, so it stays literal text — and a later marker with the same id
     // may still be the real one.
-    // Raw HTML and a footnote definition hold no id.
-    const isHtml = nonText[above] && !INDENTED_CODE.test(lines[above] ?? '')
-    const holdsNoId = isHtml || FOOTNOTE_START.test(lines[above] ?? '')
-    let end = above < 0 || holdsNoId || refusesMarker(above, i) ? -1 : above
+    let end = above < 0 || holdsNoId(above, i) || refusesMarker(above, i) ? -1 : above
     // Under an item's own marker paragraph, the item ends where that one's block does.
     const item = alone.get(above) ?? -1
     if (end >= 0 && item >= 0) end = item

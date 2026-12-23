@@ -909,6 +909,8 @@ describe('markers the renderer leaves as text are not ids', () => {
     // A lone tag at the margin opens raw HTML under an item or a quote, not under plain text.
     expect(sliceByBlockId('- i ^x\n<br>', 'x')).toBe('- i')
     expect(sliceByBlockId('> q ^x\n<br>', 'x')).toBe('> q')
+    expect(sliceByBlockId('> q\nlazy ^x\n<br>', 'x')).toBe('> q\nlazy')
+    expect(sliceByBlockId('para\n    # h ^x\nmore', 'x')).toBeNull()
     expect(sliceByBlockId('para ^x\n<br>', 'x')).toBeNull()
     expect(sliceByBlockId('> T ^x\n> ===', 'x')).toBe('> T')
     // A row at the margin under a quote or an item is lazy text, not a table.
@@ -934,6 +936,14 @@ describe('markers the renderer leaves as text are not ids', () => {
       expect(sliceByBlockId(`${block}\n\n^x\n\npara ^x`, 'x'), block).toBe('para')
     }
     expect(sliceByBlockId('    code\n\n^x', 'x')).toBe('    code')
+    // Inside a list, they belong to the list, which holds the id.
+    for (const inside of ['\n  <img src="a.png">', '  <div>x</div>', '  [^1]: note']) {
+      const slice = sliceByBlockId(`- a\n${inside}\n\n^x\n\nlater ^x`, 'x')
+      expect(slice, inside).toContain(inside.trim())
+    }
+    expect(sliceByBlockId('- a\n\n  <div>x</div>\n\n  ^x', 'x')).toBeNull()
+    expect(sliceByBlockId('- a\n<!-- c -->\n\n^x', 'x')).toBeNull()
+    expect(sliceByBlockId('T[^1]\n\n[^1]: note\n\n    ^x', 'x')).toBe('[^1]: note')
   })
 
   test('an indented paragraph of a footnote is not code', () => {
