@@ -673,8 +673,8 @@ export function sliceByHeading(markdown: string, heading: string): string | null
  * numbered 1 right after a marker line reads as a new block, a marker on the
  * title line of a callout that has a body is taken for the callout's, and one
  * after a link definition or a footnote of several lines for that block's. A
- * lone tag right under a nested item or quote, but still inside the outer one,
- * hides the marker above it.
+ * lone tag in a quote, right under an item or a quote nested in it, hides the
+ * marker above it.
  */
 export function sliceByBlockId(markdown: string, blockId: string): string | null {
   const lines = splitLines(markdown)
@@ -717,6 +717,23 @@ export function sliceByBlockId(markdown: string, blockId: string): string | null
     return !ATX_START.test(text(at)) && !THEMATIC_BREAK.test(text(at)) && !CODE_FENCE.test(text(at))
   }
   const inItem = itemLines(lines, headingStart)
+  /** The column the text of the innermost open list item starts at, by line. */
+  let open = 0
+  const itemContent = lines.map((line, i) => {
+    if (!inItem[i]) return (open = 0)
+    const opener = line.trimStart()
+    const indent = line.length - opener.length
+    const content = listItemContent(opener)
+    if (content !== undefined) open = indent + content
+    // Past a blank line, a paragraph indented less is outside that item.
+    else if (opener && !lines[i - 1]?.trim()) open = Math.min(open, indent)
+    return open
+  })
+  /** Is line `i` indented less than the text of the item line above it? */
+  const isOutdented = (i: number): boolean => {
+    const line = lines[i] ?? ''
+    return line.length - line.trimStart().length < (itemContent[i - 1] ?? 0)
+  }
 
   // The first marker for an id owns it, and a block holds one id, so which
   // markers count depends on the ones above them.
@@ -841,7 +858,7 @@ export function sliceByBlockId(markdown: string, blockId: string): string | null
     const tagBelow =
       !inQuote(i + 1) &&
       HTML_TAG_LINE.test(lines[i + 1] ?? '') &&
-      (isLazy || underLazyQuoteLine(i + 1))
+      (isLazy || isOutdented(i + 1) || underLazyQuoteLine(i + 1))
     const ends = nextIsBlock || tagBelow || endsBlock(line, next, inItem[i] ?? false)
     if (!STANDALONE_BLOCK_ID_RE.test(line)) {
       // An indented line after a blank one is a footnote's or an item's, or it

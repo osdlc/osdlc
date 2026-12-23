@@ -909,6 +909,12 @@ describe('markers the renderer leaves as text are not ids', () => {
     // A lone tag at the margin opens raw HTML under an item or a quote, not under plain text.
     expect(sliceByBlockId('- i ^x\n<br>', 'x')).toBe('- i')
     expect(sliceByBlockId('> q ^x\n<br>', 'x')).toBe('> q')
+    // Nor does it need the margin, only less indent than the item's text.
+    expect(sliceByBlockId('1. s ^x\n  <img src="a.png">', 'x')).toBe('1. s')
+    expect(sliceByBlockId('1. s\n  ^x\n  <br>\n2. t', 'x')).toBe('1. s')
+    expect(sliceByBlockId('- a\n  - b ^x\n  <br>', 'x')).toBe('- a\n  - b')
+    expect(sliceByBlockId('1. s ^x\n   <br>', 'x')).toBeNull()
+    expect(sliceByBlockId('-   w\n\n  p ^x\n  <br>', 'x')).toBeNull()
     expect(sliceByBlockId('> q\nlazy ^x\n<br>', 'x')).toBe('> q\nlazy')
     expect(sliceByBlockId('para\n    # h ^x\nmore', 'x')).toBeNull()
     expect(sliceByBlockId('para ^x\n<br>', 'x')).toBeNull()
