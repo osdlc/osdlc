@@ -11,8 +11,9 @@
 export { default as ModelGraph } from './components/ModelGraph.vue'
 
 /**
- * The detail panel for one selected element: a package's full view, or the rollup of a
- * level, with a treemap of its modules. Props: `client`, `id` and `hrefOf`. Emits `select`.
+ * The detail panel for one selected element: the rollup of its level with a treemap of its
+ * modules, and for a package its full view too. Props: `client`, `id` and `hrefOf`. Emits
+ * `select`.
  *
  * @experimental
  */
@@ -28,7 +29,7 @@ export { default as EntityOverview } from './components/EntityOverview.vue'
 
 /**
  * Draws a `ModuleCell` as a treemap. Props: `root`, `width`, `height` and `theme`. Emits
- * `select` with the id of a clicked package.
+ * `select` with the id of a clicked package or repo.
  *
  * @experimental
  */

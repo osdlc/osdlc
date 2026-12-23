@@ -29,7 +29,10 @@ export interface DocumentGroup {
   runners: string[]
 }
 
-/** The groups with rows, in display order: the report groups, then Skills when there are skills. */
+/**
+ * The groups with a runner in `reports`, in display order, then Skills when
+ * there are skills. A runner with no tasks still counts.
+ */
 export function documentGroups(
   reports: readonly { runner: string }[],
   skillCount: number,

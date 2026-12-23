@@ -52,6 +52,8 @@ import {
   createTauriTransport,
   createTerminalView,
   isTauri,
+  observeTheme,
+  readTerminalTheme,
 } from '@osdlc/terminal-vue/core'
 import '@osdlc/terminal-vue/style.css'
 
@@ -60,11 +62,14 @@ const transport = isTauri()
   : await connectBrowserTransport(window.location.origin)
 const { id } = await transport.spawn({ profile: 'zsh', cols: 120, rows: 40 })
 
-const view = await createTerminalView(element)
+const view = await createTerminalView(element, { theme: readTerminalTheme(element) })
+observeTheme(() => view.setTheme(readTerminalTheme(element))) // returns the unsubscribe
 const client = new TerminalClient({ transport, sessionId: id, sink: view })
 view.onData((data) => client.input(data))
+view.onBinary((data) => client.input(data)) // mouse reports
 view.onResize(({ cols, rows }) => client.resize(cols, rows))
 await client.attach()
+view.fit() // attach draws at the PTY's size; go back to the element's
 ```
 
 - **Frame codec.** One type byte, a big-endian u64 `seq` (a `bigint`) and a payload. The tests decode
@@ -89,12 +94,16 @@ await client.attach()
   importing the package never touches the DOM. The view uses xterm 6 with the WebGL addon, and uses
   the DOM renderer after a context loss. A hidden view (`setVisible(false)`) releases its WebGL
   context and takes one back when it is shown. Fit follows a
-  `ResizeObserver`, one fit per frame. The view loads the search, unicode 11, web links, clipboard and image addons. `keyHandler` is the seam for the keyboard policy.
+  `ResizeObserver`, one fit per frame. The view loads the search, unicode 11, web links, clipboard and image addons.
+  A link opens on a cmd or ctrl click, or on any click with `linkActivation: 'click'`; an OSC 8
+  hyperlink also asks first, because its text can hide its address. `keyHandler` is the seam for the keyboard policy.
 - **Metrics** (`view.metrics()`). Keydown to echo painted (p50, p95), parse time per write, bytes
   parsed, the active renderer and the page's live WebGL contexts.
-- **Theme.** Background, foreground and cursor come from `--terminal-background`,
+- **Theme.** `readTerminalTheme` builds the xterm theme and `observeTheme` says when to read it again;
+  `<TerminalView>` does both by itself. Background, foreground and cursor come from `--terminal-background`,
   `--terminal-foreground` and `--terminal-cursor`, so a theme change restyles every terminal. The 16
-  ANSI colours are a fixed pair (VS Code dark, One Light) picked by the ground's luminance: programs
+  ANSI colours are a fixed pair (VS Code dark, One Light) picked by the ground's luminance (dark
+  without a background token that xterm can read, since its own ground is black): programs
   depend on `ESC[31m` being red.
 
 ### A Tauri host
@@ -141,14 +150,14 @@ import '@osdlc/terminal-vue/tokens.css'
 Props: `transport`, `sessionId`, `visible`, `gpu`, `fontSize`, `fontFamily`, `scrollback`,
 `cursorBlink`, `macOptionIsMeta`, `linkActivation`, `keyHandler`, `showHud`, `instrument`. Events:
 `ready`, `exit`, `title`, `cwd`, `error`, `focus`. It re-themes from the tokens when `<html>`'s
-theme attributes change. `defineExpose` gives `view`, `client`, `metrics` (a ref of `ViewMetrics`:
+theme attributes change or the system switches between light and dark. `defineExpose` gives `view`, `client`, `metrics` (a ref of `ViewMetrics`:
 the performance HUD's data) and `retheme`. `show-hud` draws renderer, echo p95 and mean parse time
 in the corner.
 
 ### Theming
 
-`<TerminalView>` and the xterm theme read these custom properties, each with a fallback, so the view
-renders without `tokens.css`. `tokens.css` gives a neutral light and dark default; a host with a
+`<TerminalView>` and the xterm theme read these custom properties. Without `tokens.css` the view still
+renders, as light text on xterm's own black ground. `tokens.css` gives a neutral light and dark default; a host with a
 design system maps them onto its own tokens instead.
 
 | Variable | Used for |

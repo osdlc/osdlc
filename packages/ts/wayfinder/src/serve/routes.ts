@@ -14,7 +14,7 @@
  * set`. Run is a route of its own because it ends the server: it resolves the
  * task with `run --dry-run`, answers, stops listening and then runs it.
  *
- * Every route passes the adapter's Host and Origin checks first.
+ * Every route passes the adapter's Host, Origin and Sec-Fetch-Site checks first.
  */
 
 import { randomBytes } from 'node:crypto'
@@ -89,6 +89,16 @@ export type RunResolution =
     }
   | { ok: false; status: number; error: Record<string, unknown> }
 
+/** What the page's row showed the task run: its argv, without added arguments, and its cwd. */
+export interface SeenTask {
+  argv: string[]
+  cwd: string
+}
+
+function isStrings(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((v) => typeof v === 'string')
+}
+
 /** What {@link createRoutes} needs. */
 export interface RoutesOptions {
   api: HttpApi
@@ -98,8 +108,11 @@ export interface RoutesOptions {
    * checkout's edit needs a reload, not a restart.
    */
   page(nonce: string): Promise<string>
-  /** Resolve task `id` with `args` the way `run --dry-run` does. */
-  resolveRun(id: string, args: string[]): Promise<RunResolution>
+  /**
+   * Resolve task `id` with `args` the way `run --dry-run` does. `seen` is
+   * only compared with the task: one that runs something else is refused.
+   */
+  resolveRun(id: string, args: string[], seen: SeenTask | undefined): Promise<RunResolution>
   /**
    * Called once, after the run's answer is sent, with the plan to run. It
    * stops the server and hands the terminal to the task.
@@ -130,20 +143,28 @@ export function createRoutes(opts: RoutesOptions): (request: Request) => Promise
         handedOff = false
         return body
       }
-      // An id and trailing arguments, nothing else. The task, from a catalog
-      // this server built, supplies the binary, the leading arguments and the
-      // cwd, so a caller can at most pass arguments to a task in the catalog.
+      // An id and trailing arguments. The task, from a catalog this server
+      // built, supplies the binary, the leading arguments and the cwd, so a
+      // caller can at most pass arguments to a task in the catalog. `seen` is
+      // what the row on the page showed. It can only refuse a run.
       const id = isRecord(body) ? body['id'] : undefined
       const args = isRecord(body) ? (body['args'] ?? []) : undefined
+      const seen = isRecord(body) ? body['seen'] : undefined
       if (
         typeof id !== 'string' ||
-        !Array.isArray(args) ||
-        !args.every((a) => typeof a === 'string')
+        !isStrings(args) ||
+        !(
+          seen === undefined ||
+          (isRecord(seen) && isStrings(seen['argv']) && typeof seen['cwd'] === 'string')
+        )
       ) {
         handedOff = false
-        return text('expected { id: string, args?: string[] }', 400)
+        return text(
+          'expected { id: string, args?: string[], seen?: { argv: string[], cwd: string } }',
+          400,
+        )
       }
-      resolved = await opts.resolveRun(id, args as string[])
+      resolved = await opts.resolveRun(id, args, seen as SeenTask | undefined)
     } catch (err) {
       handedOff = false
       throw err

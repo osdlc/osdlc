@@ -18,7 +18,7 @@ way serve
 
 This opens a page with the same catalog the terminal UI shows: a collapsible
 tree by call chain, sticky group headers, fuzzy and exact search, and run and
-copy buttons on every row.
+copy buttons on every task. A skill has a copy button only.
 
 <img
   class="dark:sl-hidden"
@@ -34,8 +34,8 @@ every command needs a token. See [Security](#security).
 
 Every action on the page is a command of `way`, called over HTTP. The list
 and **Refresh** are `way list`, a trust grant is `way trust`, a saved setting
-is `way config set`, and the tool info is `way providers`. The page and the command line read and write the same
-files with the same rules.
+is `way config set`, and the tool info is `way providers`. The page and the
+command line read and write the same files with the same rules.
 
 `--port N` fixes the port. `--no-open` prints the URL instead of opening a
 browser. Ctrl-C stops the server and any probe it is running.
@@ -44,7 +44,7 @@ browser. Ctrl-C stops the server and any probe it is running.
 
 There is an `all` tab and one tab per runner, each with a task count. Tabs
 follow the row groups: Tasks, then Dependencies, Tools and Git hooks, then
-Skills, with a labelled break where one group ends and the next begins.
+Skills.
 
 A runner's **i** button opens what the tool is: its description, its
 language and its homepage, then what each segment of its path means. The
@@ -61,8 +61,10 @@ Drag a tab to reorder it. The order is saved as `runners.order`, so `list`,
 `query` and the terminal UI use it too. It goes to the project file when that
 file sets `runners.order`, else to your user config, as the terminal UI's
 settings screen saves it. It applies to the tab row, the runner picker and the
-top of the combined tree. A saved order applies within a group. Groups always keep their own order. A runner
-missing from the saved order goes at the end of its group.
+top of the combined tree. A saved order applies within a group. Groups always
+keep their own order. A runner missing from the saved order goes at the end of
+its group. A runner the saved order names and the page does not show, such as
+one turned off for the project, keeps its place in the saved order.
 
 ## Skills
 
@@ -86,7 +88,9 @@ sideways.
 
 Tasks are grouped by call chain, with sticky headers.
 
-- **Collapse** folds every group at once.
+- **Collapse** folds every group on screen at once. With all of them folded
+  the button says **Expand** and opens them. It is off during a search, which
+  shows a flat list.
 - **Scope** (Root, +2, +3, All) limits how deep to look, by where a task is
   declared. Root shows only what the repository root declares.
 - **Declared** hides tasks no file declares. `cargo test` for a crate is
@@ -96,7 +100,7 @@ Tasks are grouped by call chain, with sticky headers.
 
 ## Run in terminal
 
-Each row has a **run** button beside its copy button. It does not run the
+Each task row has a **run** button beside its copy button. It does not run the
 task in the browser. It hands the terminal `way` is running in to the task.
 
 After that the page is done. The server spawns the task and exits, so the
@@ -105,11 +109,13 @@ to the terminal" and the command that ran.
 
 What happens:
 
-1. The page sends `POST /run` with the task's id and a list of argument
-   strings. It never sends argv, a command string or a directory.
-2. The server resolves it as `way run <id> --dry-run -- <args>` does. The
+1. The page sends `POST /run` with the task's id, a list of argument strings,
+   and the command and directory its row showed.
+2. The server resolves the id as `way run <id> --dry-run -- <args>` does. The
    binary, the leading arguments and the working directory come only from
-   the catalog. An unknown id is a `404`.
+   the catalog. What the row showed is only compared with them: a task that
+   runs something else now is refused. An unknown id is a `404`. The page reads
+   its rows again after either.
 3. The server sends its response, stops, prints the command line, and runs
    the task on its own stdin, stdout and stderr, without a shell. `way serve`
    exits with the task's exit code.
@@ -168,10 +174,11 @@ In the list, `↑` and `↓` move between rows and `Enter` copies the focused
 row's command. Copy puts the argument vector on the clipboard quoted for the
 server's shell, as the terminal UI copies it, not the Command column. A
 command or skill name that holds a control character cannot be copied: its
-copy button is disabled and says why. `Shift+Enter` runs the top hit or the focused row. `Escape`
-returns to the search box and keeps the query. A second `Escape` in the
-search box clears it. `?` opens the help, which lists the same keys. Every
-copy button is also reachable with `Tab`.
+copy button is disabled and says why. `Shift+Enter` runs the top hit or the
+focused row. With nothing typed and no row focused there is no top hit, and it
+does nothing. `Escape` returns to the search box and keeps the query. A second
+`Escape` in the search box clears it. `?` opens the help, which lists the same
+keys. Every run and copy button is also reachable with `Tab`.
 
 ## Startup and the cache
 
@@ -195,15 +202,16 @@ So does a runner past its [time limit](configuration.md#runnerstimeout):
 soon as they are read, after the runner tabs. A screen reader hears when
 loading starts and when it ends, with the task count and how many runners
 failed.
+
 The lines come over the same API as every other call, as NDJSON (one JSON
-line per runner, one for the skills, then the catalog document), with the same token and checks. **Refresh** always starts a probe. **Run** probes the
-task's runner again first, and refuses a task that changed since the page
-drew it.
+line per runner, one for the skills, then the catalog document), with the same
+token and checks. **Refresh** always starts a probe. **Run** probes the task's
+runner again first, and refuses a task that changed since the page drew it.
 
 The status area reports stored rows the same way the terminal UI does:
 
 - **Fresh**: nothing.
-- **Stale**: `cached: just 35s old - re-probing`.
+- **Stale**: `cached: just (stale: its files changed, 35s old) - re-probing`.
 - **Stale and slow to probe here**, in the error colour.
 
 The startup banner in the terminal reports the same thing.
@@ -227,8 +235,8 @@ names each key and the file it went to. **Revert** drops the edits, and so
 does closing the dialog. The project file is usually committed, so a change
 to it should be a deliberate act.
 
-`allowExec`, the `trust` policy and `tools` are shown read-only, each with
-the command that changes it. The server refuses a write of them over HTTP.
+`allowExec`, the `trust` policy and `tools` are shown read-only, with examples
+of the commands that change them. The server refuses a write of them over HTTP.
 
 Each runner row also says what its tool is, its language and, for an `http`
 or `https` homepage, a link to it.
@@ -270,9 +278,11 @@ The server binds to `127.0.0.1`. That is not a boundary on its own. Other
 local users can reach the port and read a process's argv, and any site the
 browser visits can send requests to it.
 
-Every request passes two checks first. The `Host` header must name a
+Every request passes three checks first. The `Host` header must name a
 loopback address and this port, which stops DNS rebinding. An `Origin`
-header, when present, must be this server's own. Either failing is a `403`.
+header, when present, must be this server's own. A `Sec-Fetch-Site` header,
+when present, must not say the request comes from another site. Any of them
+failing is a `403`.
 
 **The boot token** signs a browser in. It is 128 random bits in hex. It
 appears only in the URL `way` opens (`/?boot=…`). The page removes it from

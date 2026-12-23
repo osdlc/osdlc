@@ -22,11 +22,17 @@ accept the report, and credit you in the release notes if you want that.
 
 ## What this library does that matters for security
 
-- It runs the `git` CLI with argument arrays, never through a shell. Refs, shas and the authority
-  are passed as arguments, so a caller that takes them from untrusted input should validate them:
-  an authority string is any URL git accepts, including transports such as `ext::` where git's
-  `protocol.allow` setting permits them.
-- It writes git objects and refs in the local repository it is given, and pushes to the authority
-  it is given. It writes no other files and no temp files.
-- A lease payload is stored in plain text in a git commit. Anyone who can fetch the authority's refs
-  can read it. Put no secrets in a payload.
+- It runs other programs (`pnpm`, `npm`, `npx`, `node`, `tar`, `git`, `cargo`, `gh`) with argument
+  arrays, not through a shell. On Windows a `.cmd` file, such as `npm` or `pnpm`, runs through
+  `cmd.exe`, with each argument escaped. File names, versions and revisions are passed as arguments.
+- Most commands run the repository's code. `ts` and `layer-smoke` run a package's own `pnpm pack`
+  scripts, its built entry points, its smoke check or `nuxt build`, and what npm installs for it. `ts`
+  installs with `--ignore-scripts`. `stage` runs the install and the build. `semver` and
+  `first-release` compile crates, build scripts included. Run them only on a repository you trust.
+- `stage` and `first-release` publish under the logins of the person who runs them. `first-release`
+  reads the crates.io token from `CARGO_REGISTRY_TOKEN` or from cargo's credentials file, and sends it
+  only to crates.io. It prints and stores no token. `stage` leaves the npm login to npm.
+- It works in temporary folders and removes them. In the checkout, `stage` installs and builds the
+  package, writes the placeholder version to `package.json` and puts the file back after packing.
+  `first-release` fetches `main` and builds in the checkout's `target` folder, and `semver` can fetch a
+  release tag.

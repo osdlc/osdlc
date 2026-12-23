@@ -8,7 +8,7 @@
  * `<dir>/walk/<story>/walk.json` into `<dir>/walk-report.json`. Run by
  * `story-shots.sh` inside the container, so it imports node built-ins only.
  */
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { WalkRecord } from './walk.ts'
 
@@ -25,6 +25,9 @@ if (!results || (mode !== 'a11y' && mode !== 'walk')) {
   console.error('usage: aggregate-report.js <a11y | walk> <test-results dir>')
   process.exit(2)
 }
+
+// A run that broke before any story has no results folder: its report is empty.
+mkdirSync(results, { recursive: true })
 
 if (mode === 'a11y') {
   const dir = join(results, 'a11y')

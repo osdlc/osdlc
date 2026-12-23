@@ -10,8 +10,9 @@
 import { afterAll, describe, expect, test, vi } from 'vitest'
 import { PassThrough } from 'node:stream'
 import { request as httpRequest } from 'node:http'
-import { readFile, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { delimiter, join } from 'node:path'
 
 import type { HttpApi } from '@osdlc/cli-tool/http'
 import { resolveTrustRoot } from '@osdlc/trust-repo'
@@ -26,7 +27,7 @@ import { viewPath } from '../src/core/saved-view.ts'
 import { createRoutes } from '../src/serve/routes.ts'
 import { browserOpener, serve, startServer, type WebServer } from '../src/serve/index.ts'
 import { appTrustStore } from '../src/trust-store.ts'
-import { fixtureRoot, removeRoot } from './support.ts'
+import { CONFIG_HOME, USER_CONFIG, fixtureRoot, removeRoot } from './support.ts'
 
 const roots: string[] = []
 afterAll(async () => {
@@ -640,6 +641,63 @@ describe('POST /run', () => {
     }
   })
 
+  test("refuses a task that runs something else than the page's row showed", async () => {
+    const s = await start({ Procfile: 'web: echo one\n' })
+    try {
+      const listed = (await (await s.call(['list'])).json()) as {
+        reports: { tasks: { id: string; argv: string[]; cwd: string }[] }[]
+      }
+      const id = 'procfile:Procfile:web'
+      const { argv, cwd } = listed.reports.flatMap((r) => r.tasks).find((t) => t.id === id)!
+      const seen = { argv, cwd }
+      // Another `way` lists after the edit, so the saved listing is newer than the page.
+      await writeFile(join(s.dir, 'Procfile'), 'web: echo two\n')
+      await s.call(['list'])
+      const changed = await run(s, { id, seen })
+      expect(changed.status).toBe(412)
+      expect(await changed.json()).toMatchObject({
+        code: 'task-changed',
+        message: expect.stringContaining('echo two'),
+      })
+      expect(s.handed).toEqual([])
+      await writeFile(join(s.dir, 'Procfile'), 'web: echo one\n')
+      await s.call(['list'])
+      expect((await run(s, { id, seen })).status).toBe(200)
+    } finally {
+      await s.web.stop()
+    }
+  })
+
+  /** A tool module whose two tasks share the id `dup:f:a`. */
+  const DUPLICATES = `
+const t = (word) => ({
+  id: 'dup:f:a', runner: 'dup', path: ['dup', 'f', word], argv: ['node', word], cwd: '.',
+  display: 'dup ' + word, parameters: [], source: 'dup.txt', origin: 'declared', tags: [],
+  persistent: { value: false, declared: false }, executes: 'local',
+})
+export const tools = [{
+  id: 'dup', binary: 'node', markers: [{ files: '/dup.txt', tier: 'files' }],
+  roles: { runner: { kind: 'parse', async collect() {
+    return { status: 'ok', diagnostics: [], tasks: [t('one'), t('two')] }
+  } } },
+}]
+`
+
+  test('an id two tasks share is 422, so the page does not read it as a taken terminal', async () => {
+    const s = await start({ 'dup.txt': '' })
+    try {
+      const tools = join(s.home, 'dup-tools.mjs')
+      await writeFile(tools, DUPLICATES)
+      await mkdir(join(s.home, CONFIG_HOME, 'wayfinder'), { recursive: true })
+      await writeFile(join(s.home, USER_CONFIG), JSON.stringify({ tools: [tools] }))
+      const res = await run(s, { id: 'dup:f:a' })
+      expect(await res.json()).toMatchObject({ code: 'ambiguous-task' })
+      expect(res.status).toBe(422)
+    } finally {
+      await s.web.stop()
+    }
+  })
+
   test('an unknown id is 404, and a later run still works', async () => {
     const s = await start()
     try {
@@ -653,11 +711,24 @@ describe('POST /run', () => {
     }
   })
 
+  test('a --depth that is not a number is 400', async () => {
+    const s = await start()
+    try {
+      const res = await s.call(['list'], { depth: 'deep' })
+      expect(res.status).toBe(400)
+      expect(await res.json()).toMatchObject({ code: 'usage' })
+    } finally {
+      await s.web.stop()
+    }
+  })
+
   test('a malformed body is 400', async () => {
     const s = await start()
     try {
       expect((await run(s, { id: 3 })).status).toBe(400)
       expect((await run(s, { id: 'x', args: [1] })).status).toBe(400)
+      expect((await run(s, { id: 'x', seen: { argv: 'x', cwd: '.' } })).status).toBe(400)
+      expect((await run(s, { id: 'x', seen: { argv: ['x'] } })).status).toBe(400)
     } finally {
       await s.web.stop()
     }
@@ -731,6 +802,54 @@ describe('the browser opener', () => {
       binary: 'rundll32',
       args: ['url.dll,FileProtocolHandler'],
     })
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('the opened browser', () => {
+  test('is in its own process group and outlives the server', async () => {
+    const dir = await root({ 'package.json': JSON.stringify({ name: 'p', scripts: {} }) })
+    const home = await root()
+    const { binary } = browserOpener(process.platform)
+    // An opener that becomes the browser, as a generic xdg-open does.
+    const bin = await root({ [binary]: `#!/bin/sh\necho $$ > "$0.pid"\nexec sleep 30\n` })
+    await chmod(join(bin, binary), 0o755)
+    const path = process.env['PATH']!
+    const env = { HOME: home, PATH: path }
+    const { app, share } = createWayApp({ home })
+    const session = await createSession({ dir, cwd: dir, env, home })
+    const aborter = new AbortController()
+    let out = ''
+    let pid = 0
+    process.env['PATH'] = `${bin}${delimiter}${path}`
+    try {
+      const finished = serve({
+        session,
+        app,
+        share,
+        globals: {},
+        cwd: dir,
+        signal: aborter.signal,
+        stdout: (text) => (out += text),
+        stderr: () => {},
+      })
+      await vi.waitFor(
+        async () => {
+          pid = Number(await readFile(join(bin, `${binary}.pid`), 'utf-8'))
+          expect(pid).toBeGreaterThan(0)
+        },
+        { timeout: 10_000 },
+      )
+      aborter.abort(130)
+      expect(await finished).toBeNull()
+      const group = (id: number): number =>
+        Number(spawnSync('ps', ['-o', 'pgid=', '-p', String(id)], { encoding: 'utf-8' }).stdout)
+      expect(group(pid)).toBe(pid)
+      expect(group(pid)).not.toBe(group(process.pid))
+      expect(out).not.toContain('could not open a browser')
+    } finally {
+      process.env['PATH'] = path
+      if (pid > 0) process.kill(pid)
+    }
   })
 })
 
@@ -929,7 +1048,8 @@ describe('the held catalog', () => {
     expect(await finished).toBeNull()
   })
 
-  const body = (generatedAt: string): CatalogBody => ({ generatedAt }) as never
+  const body = (generatedAt: string): CatalogBody =>
+    ({ generatedAt, cache: [], unknowns: [] }) as never
   const held = (): {
     promise: Promise<CatalogBody>
     resolve: (b: CatalogBody) => void
@@ -1267,9 +1387,69 @@ describe('the held catalog', () => {
   test('a request under other trust or settings does not get the held catalog', () => {
     const share = createCatalogShare()
     share.activate()
-    share.remember('a', { generatedAt: 't' } as never)
+    share.remember('a', body('t'))
     expect(share.cached('a')).toMatchObject({ source: 'cached', storedAt: 't' })
     expect(share.cached('b')).toBeNull()
+  })
+
+  test("a held catalog's runners age, and none says it was probed in this call", () => {
+    vi.useFakeTimers()
+    try {
+      const share = createCatalogShare()
+      share.activate()
+      const entry = { state: 'fresh', estimateMs: 1, slow: false }
+      share.remember('k', {
+        generatedAt: 't',
+        cache: [
+          { runner: 'just', ...entry, ageMs: 1000, probeMs: 20 },
+          { runner: 'make', ...entry, state: 'miss' },
+        ],
+        unknowns: [{ kind: 'stale', runner: 'just', ageMs: 1000, label: 'stale: 1s old' }],
+      } as never)
+      vi.advanceTimersByTime(5000)
+      expect(share.cached('k')!.unknowns).toEqual([
+        { kind: 'stale', runner: 'just', ageMs: 6000, label: 'stale: 6s old' },
+      ])
+      expect(share.cached('k')!.cache).toEqual([
+        { runner: 'just', ...entry, ageMs: 6000 },
+        { runner: 'make', ...entry, state: 'miss' },
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('a saved runner order applies to the held catalog', async () => {
+    const dir = await root({
+      'package.json': JSON.stringify({ name: 'p', scripts: { build: 'echo b' } }),
+      Procfile: 'web: echo a\n',
+    })
+    const home = await root()
+    const env = { HOME: home, PATH: process.env['PATH'] }
+    const { app, share } = createWayApp({ home })
+    share.activate()
+    const list = async (input: object = { cached: true }): Promise<string[]> => {
+      const res = await app.call(['list'], { ...input }, { cwd: dir, env }, { surface: 'http' })
+      const reports = (
+        res as unknown as { document: { reports: { runner: string; tasks: unknown[] }[] } }
+      ).document.reports
+      return reports.map((r) => r.runner).filter((r) => r !== 'package-manager')
+    }
+    await app.call(['list'], {}, { cwd: dir, env }, { surface: 'http' })
+    expect(await list()).toEqual(['node-scripts', 'procfile'])
+    const session = await createSession({ dir, cwd: dir, env, home })
+    await session.saveSetting('runners.order', ['procfile', 'node-scripts'])
+    expect(await list()).toEqual(['procfile', 'node-scripts'])
+
+    // A poll that joins a probe begun before the order was saved gets the new order too.
+    const held = share.cached(session.viewKey())!
+    let release: () => void = () => {}
+    const gate = new Promise<void>((done) => (release = done))
+    void share.fresh(session.viewKey(), () => gate.then(() => held), { join: false })
+    const joined = list({ join: true })
+    await vi.waitFor(() => expect(share.waiting(session.viewKey())).toBe(2))
+    release()
+    expect(await joined).toEqual(['procfile', 'node-scripts'])
   })
 })
 

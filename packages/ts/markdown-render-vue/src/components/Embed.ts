@@ -79,7 +79,7 @@ export const Embed = defineComponent({
     const attrs = computed(() => props.node.properties ?? {})
     const target = computed(() => String(attrs.value.dataEmbedTarget ?? ''))
     const kind = computed(() => String(attrs.value.dataEmbedKind ?? 'note'))
-    // `data-embed-path` is the resolver's answer — `plugins/provenance.ts` is
+    // `data-embed-path` is the resolver's answer — the pipeline's provenance pass is
     // what makes that true, by dropping any `<markdown-embed>` a note wrote
     // itself. The scheme check is the backstop for a host that assembles hast
     // some other way (its own pipeline, `sanitize: false`, a hand-built tree):
@@ -166,7 +166,7 @@ export const Embed = defineComponent({
         state.value = 'ready'
         return
       }
-      // The shared guard order — see `plugins/embed-render.ts`.
+      // The guard order `@osdlc/markdown-vault-astro` shares.
       const blocker = embedBlocker(noteSource ? resolved : undefined, ancestors, funded.value)
       if (blocker || !resolved || !noteSource) {
         state.value = blocker ?? 'missing'
@@ -198,7 +198,7 @@ export const Embed = defineComponent({
 
     // `funded` joins the sources: an embed that claims a released charge has to
     // drop its over-budget placeholder and actually load. So does the ancestor
-    // chain, which `MarkdownRender` rewrites when its `notePath` changes: a
+    // chain, which `MarkdownRender` rewrites when it renders another note: a
     // chain that moved changes the cycle and depth verdicts for an embed whose
     // own attributes are untouched.
     const chainKey = () => ancestors.join('\u0000')
@@ -253,9 +253,9 @@ export const Embed = defineComponent({
       // would paint an `<img>` at an app page — a permanently broken image
       // instead of a missing-attachment placeholder.
       //
-      // The fallback survives only for hosts with no `NoteSource` at all, such
-      // as the string renderer, where `data-embed-path` is the only URL in
-      // play. The Astro build renders embeds itself and never reaches here.
+      // The fallback survives only for hosts with no `NoteSource` at all, where
+      // `data-embed-path` is the only URL in play. The Astro build renders
+      // embeds itself and never reaches here.
       const src = noteSource
         ? noteSource.assetUrl(target.value, ancestors[ancestors.length - 1])
         : path.value

@@ -3,7 +3,7 @@
 // TypeScript.
 import { chmodSync, copyFileSync } from 'node:fs'
 
-for (const name of ['story-shots.sh', 'platform.sh']) {
+for (const name of ['story-shots.sh', 'platform.sh', 'prune.sh']) {
   const to = new URL(`../dist/runner/${name}`, import.meta.url)
   copyFileSync(new URL(`../src/runner/${name}`, import.meta.url), to)
   chmodSync(to, 0o755)

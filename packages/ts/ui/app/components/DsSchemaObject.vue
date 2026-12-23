@@ -110,13 +110,18 @@ const drawn = computed<Field[]>(() => {
 
 const notSet = computed(() =>
   Object.keys(properties.value)
-    .filter((key) => !schemaObjectDraws(form.root, props.schema, props.value, key))
+    // A property whose schema is `false` allows no value to add.
+    .filter(
+      (key) =>
+        properties.value[key] !== false &&
+        !schemaObjectDraws(form.root, props.schema, props.value, key),
+    )
     .map((key) => ({ value: key, label: fieldOf(key).label })),
 )
 
 function add(key: unknown): void {
-  if (typeof key !== 'string' || !schemaFormIsObject(properties.value[key])) return
-  form.set(pointerOf(key), schemaFormEmpty(form.root, properties.value[key]))
+  if (typeof key !== 'string' || !Object.hasOwn(properties.value, key)) return
+  form.set(pointerOf(key), schemaFormEmpty(form.root, fieldOf(key).schema))
 }
 
 const issues = computed(() => form.issuesShownAt(props.pointer))

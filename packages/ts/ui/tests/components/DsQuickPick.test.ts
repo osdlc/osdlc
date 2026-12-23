@@ -8,7 +8,8 @@
  * server-backed path.
  */
 import { describe, expect, test } from 'vitest'
-import { nextTick } from 'vue'
+import { createSSRApp, h, nextTick, reactive } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 
 import { mountComponent } from '../setup/mountComponent'
 import type { QuickPickItem } from '../../app/utils/rankQuickPick'
@@ -32,7 +33,116 @@ async function type(input: HTMLInputElement, value: string): Promise<void> {
   await nextTick()
 }
 
+describe('DsQuickPick options', () => {
+  const activeText = (host: HTMLElement) =>
+    host.querySelector('[aria-selected="true"]')?.textContent?.replace(/\s+/g, ' ').trim()
+
+  test('are not tab stops: focus stays in the field', async () => {
+    const mounted = mountComponent(DsQuickPick, {
+      items: ITEMS,
+      query: 'b',
+      createLabel: 'Create',
+    })
+    const options = [...mounted.host.querySelectorAll<HTMLElement>('[role="option"]')]
+    expect(options.map((el) => el.tabIndex)).toEqual([-1, -1, -1, -1])
+    mounted.unmount()
+  })
+
+  test('cannot be clicked while the picker is disabled', async () => {
+    const got: unknown[] = []
+    const mounted = mountComponent(DsQuickPick, {
+      items: ITEMS,
+      query: 'b',
+      createLabel: 'Create',
+      disabled: true,
+      'onUpdate:modelValue': (item: unknown) => got.push(item),
+      onCreate: (text: string) => got.push(text),
+    })
+    for (const el of mounted.host.querySelectorAll<HTMLElement>('[role="option"]')) el.click()
+    await nextTick()
+    expect(got).toEqual([])
+    mounted.unmount()
+  })
+
+  test('the one an arrow lands on is scrolled into view', async () => {
+    const scrolled: string[] = []
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.id)
+    }
+    try {
+      const mounted = mountComponent(DsQuickPick, { items: ITEMS })
+      const input = mounted.host.querySelector('input')!
+      keydown(input, 'ArrowUp')
+      await nextTick()
+      expect(scrolled).toEqual([input.getAttribute('aria-activedescendant')])
+      mounted.unmount()
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
+  test('the highlight follows its row when the items change', async () => {
+    const props = reactive({ items: [...ITEMS] })
+    const mounted = mountComponent(DsQuickPick, props)
+    const input = mounted.host.querySelector('input')!
+    keydown(input, 'ArrowDown')
+    keydown(input, 'ArrowDown')
+    await nextTick()
+    expect(activeText(mounted.host)).toContain('Back Squat')
+    // The same rows in a new array.
+    props.items = [...ITEMS]
+    await nextTick()
+    expect(activeText(mounted.host)).toContain('Back Squat')
+    // One row fewer above it.
+    props.items = ITEMS.filter((item) => item.id !== 'row')
+    await nextTick()
+    expect(activeText(mounted.host)).toContain('Back Squat')
+    // Gone: back to the top.
+    props.items = ITEMS.filter((item) => item.id !== 'squat')
+    await nextTick()
+    expect(activeText(mounted.host)).toContain('Barbell Row')
+    mounted.unmount()
+  })
+
+  test('the highlight on the top row stays on top when a better row arrives', async () => {
+    const props = reactive({ items: ITEMS.filter((item) => item.id !== 'row') })
+    const mounted = mountComponent(DsQuickPick, props)
+    expect(activeText(mounted.host)).toContain('Bench Press')
+    props.items = [...ITEMS]
+    await nextTick()
+    expect(activeText(mounted.host)).toContain('Barbell Row')
+    mounted.unmount()
+  })
+})
+
+describe('DsQuickPick on a server', () => {
+  test('the ids it renders are the ids it hydrates with', async () => {
+    const app = () => {
+      const a = createSSRApp({ render: () => h(DsQuickPick, { items: ITEMS }) })
+      a.component('UIcon', { render: () => h('i') })
+      return a
+    }
+    const [first, second] = [await renderToString(app()), await renderToString(app())]
+    expect(first).toContain('aria-activedescendant')
+    expect(second).toBe(first)
+  })
+})
+
 describe('DsQuickPick keyboard', () => {
+  test('Escape during composition is left to the input method, not to a dialog around the picker', () => {
+    const mounted = mountComponent(DsQuickPick, { items: ITEMS, query: 'b' })
+    let reached = 0
+    mounted.host.addEventListener('keydown', () => reached++)
+    const input = mounted.host.querySelector('input')!
+    keydown(input, 'Escape', { isComposing: true })
+    expect(reached).toBe(0)
+    expect(input.value).toBe('b')
+    keydown(input, 'Escape')
+    expect(reached).toBe(1)
+    mounted.unmount()
+  })
+
   test('Enter picks the top-ranked row with no arrowing at all', async () => {
     const picked: (QuickPickItem | null)[] = []
     const mounted = mountComponent(DsQuickPick, {

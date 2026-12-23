@@ -34,7 +34,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['tests/setup.ts'],
-    // The examples and the smoke test import the package by name; run them on the source.
+    // The examples import the package by name; run them on the source.
     alias: [
       { find: /^@osdlc\/terminal-vue\/core$/, replacement: path('./src/core/index.ts') },
       { find: /^@osdlc\/terminal-vue\/module$/, replacement: path('./src/module/index.ts') },

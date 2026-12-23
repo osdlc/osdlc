@@ -326,12 +326,16 @@ function runAsync(
     // in flight for the host's exit handler.
     let stopping = false
     const signalChild = (sig: NodeJS.Signals) => {
+      // The child never started. `child.kill()` would still signal whatever pid
+      // the native handle holds, which is unset memory in some Node.js
+      // versions. A 0 there signals the host's own process group.
+      if (child.pid === undefined) return
       stopping = true
-      if (windowsTree && child.pid !== undefined && exited === undefined) {
+      if (windowsTree && exited === undefined) {
         killWindowsTree(child.pid, opts, () => child.kill(sig))
         return
       }
-      if (group && child.pid !== undefined) {
+      if (group) {
         try {
           process.kill(-child.pid, sig)
           return

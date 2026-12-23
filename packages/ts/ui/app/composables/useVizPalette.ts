@@ -95,7 +95,8 @@ export type DsVizMode = 'light' | 'dark'
  * the same numbers the browser computes from the `oklch()` and `color-mix()`
  * declarations in `tokens.css`, written out because a host with no token
  * layer has nothing to compute them from. Regenerate them if the region's
- * lightness, chroma table or chrome derivations change.
+ * lightness, chroma table or chrome derivations, or the default theme's surface, text or border
+ * seeds, change.
  */
 const FALLBACK: Record<DsVizMode, DsVizPalette> = {
   light: {
@@ -117,17 +118,17 @@ const FALLBACK: Record<DsVizMode, DsVizPalette> = {
       'rgb(56,77,119)',
     ],
     chrome: {
-      surface: 'rgb(248,248,250)',
-      ink: 'rgb(26,26,28)',
-      axis: 'rgb(123,123,131)',
-      grid: 'rgb(235,235,240)',
-      neutral: 'rgb(173,173,179)',
-      link: 'rgba(123,123,131,0.700)',
+      surface: 'rgb(250,250,250)',
+      ink: 'rgb(24,24,27)',
+      axis: 'rgb(82,82,91)',
+      grid: 'rgb(239,239,241)',
+      neutral: 'rgb(149,149,155)',
+      link: 'rgba(82,82,91,0.700)',
       tooltipBg: 'rgb(255,255,255)',
-      tooltipFg: 'rgb(26,26,28)',
-      tooltipBorder: 'rgb(224,224,230)',
-      bandA: 'rgb(250,250,250)',
-      bandB: 'rgb(244,244,244)',
+      tooltipFg: 'rgb(24,24,27)',
+      tooltipBorder: 'rgb(228,228,231)',
+      bandA: 'rgb(245,245,246)',
+      bandB: 'rgb(239,239,239)',
     },
   },
   dark: {
@@ -142,24 +143,24 @@ const FALLBACK: Record<DsVizMode, DsVizPalette> = {
       'rgb(6,195,232)',
     ],
     ramp: [
-      'rgb(42,48,63)',
-      'rgb(66,80,112)',
-      'rgb(95,121,174)',
+      'rgb(41,46,58)',
+      'rgb(65,79,108)',
+      'rgb(95,121,171)',
       'rgb(133,174,255)',
       'rgb(166,197,255)',
     ],
     chrome: {
-      surface: 'rgb(26,27,32)',
-      ink: 'rgb(234,234,238)',
-      axis: 'rgb(142,143,152)',
-      grid: 'rgb(39,40,49)',
-      neutral: 'rgb(96,97,104)',
-      link: 'rgba(142,143,152,0.700)',
-      tooltipBg: 'rgb(36,37,45)',
-      tooltipFg: 'rgb(234,234,238)',
-      tooltipBorder: 'rgb(49,50,60)',
-      bandA: 'rgb(35,36,43)',
-      bandB: 'rgb(43,44,51)',
+      surface: 'rgb(24,24,27)',
+      ink: 'rgb(236,236,239)',
+      axis: 'rgb(166,166,175)',
+      grid: 'rgb(39,39,43)',
+      neutral: 'rgb(109,109,116)',
+      link: 'rgba(166,166,175,0.700)',
+      tooltipBg: 'rgb(39,39,42)',
+      tooltipFg: 'rgb(236,236,239)',
+      tooltipBorder: 'rgb(49,49,54)',
+      bandA: 'rgb(30,30,33)',
+      bandB: 'rgb(39,39,42)',
     },
   },
 }

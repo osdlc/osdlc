@@ -22,7 +22,12 @@ import { computed, ref, useAttrs, watch, type StyleValue } from 'vue'
 
 import DsIconButton from './DsIconButton.vue'
 import { focusRing } from '../utils/dsSemantics'
-import { displayQuantity, parseQuantity, type CanonicalUnit } from '../utils/parseQuantity'
+import {
+  CANONICAL_PRECISION,
+  displayQuantity,
+  parseQuantity,
+  type CanonicalUnit,
+} from '../utils/parseQuantity'
 
 const props = withDefaults(
   defineProps<{
@@ -68,9 +73,19 @@ const props = withDefaults(
 const model = defineModel<number | null>({ default: null })
 
 const emit = defineEmits<{
-  /** On each commit: whether the box keeps text that reads as no number, which is not written. */
+  /**
+   * On each commit: whether the box keeps text that reads as no number, which is not written. Also
+   * `false` when a step or a new `modelValue` replaces such text.
+   */
   unreadable: [unreadable: boolean]
 }>()
+
+/** The last `unreadable` sent. */
+let isUnreadable = false
+function reportUnreadable(value: boolean): void {
+  isUnreadable = value
+  emit('unreadable', value)
+}
 
 // `class` and `style` describe the box, so they stay on the wrapper;
 // everything else a caller passes — `data-*`, `name`, `id`, a listener —
@@ -112,6 +127,7 @@ watch(
   (value) => {
     text.value = value === null ? '' : String(value)
     edited.value = false
+    if (isUnreadable) reportUnreadable(false)
   },
   { immediate: true },
 )
@@ -130,7 +146,7 @@ function commit(): void {
   } else {
     const parsed = parseQuantity(text.value, props.canonical, props.unit)
     if (parsed === null) {
-      emit('unreadable', true)
+      reportUnreadable(true)
       return
     }
     const next = clamp(parsed)
@@ -140,7 +156,15 @@ function commit(): void {
     text.value = String(asShown(next))
     edited.value = false
   }
-  emit('unreadable', false)
+  reportUnreadable(false)
+}
+
+/** `value` moved to the next canonical value the model can hold, up (1) or down (-1). */
+function nextCanonical(value: number, direction: number): number {
+  const scale = 10 ** CANONICAL_PRECISION[props.canonical]
+  // Rounded first, so float noise in 1.1 * 10 is not taken for a fraction.
+  const units = Math.round(value * scale * 1e6) / 1e6
+  return (direction > 0 ? Math.floor(units) + 1 : Math.ceil(units) - 1) / scale
 }
 
 /**
@@ -150,6 +174,9 @@ function commit(): void {
  * Steps from the field's text when it was edited and reads, since the arrow
  * keys do not commit it first: stepping the stored value would throw the
  * typed one away.
+ *
+ * A step smaller than the canonical rounding (a foot, on whole metres) moves
+ * by one canonical unit, since rounding would put it back where it started.
  */
 function nudge(direction: number): void {
   const typedDiffers = text.value !== (shown.value === null ? '' : String(shown.value))
@@ -163,7 +190,10 @@ function nudge(direction: number): void {
   const next = Math.round((from + direction * props.step) * 1e6) / 1e6
   const canonical = parseQuantity(String(next), props.canonical, props.unit)
   if (canonical === null) return
-  const stepped = clamp(canonical)
+  const base = typed ?? model.value ?? 0
+  const sign = Math.sign(direction * props.step)
+  const moved = sign === 0 || (canonical - base) * sign > 0
+  const stepped = clamp(moved ? canonical : nextCanonical(base, sign))
   model.value = stepped
   // Edited text is replaced by the stepped value, as commit() does. The
   // `shown` watcher cannot be left to it: a step from typed text can land on
@@ -173,6 +203,7 @@ function nudge(direction: number): void {
     text.value = String(asShown(stepped))
     edited.value = false
   }
+  if (isUnreadable) reportUnreadable(false)
 }
 
 function onKeydown(event: KeyboardEvent): void {

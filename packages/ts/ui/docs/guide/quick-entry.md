@@ -10,11 +10,11 @@ They are shared UI, not domain UI. Any form can use them.
 
 | Component | Use it for |
 |---|---|
-| [`DsQuickPick`](#dquickpick) | A list too long to scan — exercises, foods, activity kinds, locations, people |
-| [`DsNumberStepper`](#dnumberstepper) | A number with a unit — weight, reps, RPE, duration, distance, quantity |
-| [`DsChipChoice`](#dchipchoice) | A small closed set — set type, meal slot, RPE 6–10, lap kind |
-| [`DsDateTimeInput`](#ddatetimeinput) | A timestamp — `taken_at`, `consumed_at`, `started_at` |
-| [`DsDescriptionList`](#ddescriptionlist) | A read-only detail panel — nutrients, an observation's readings |
+| [`DsQuickPick`](#dsquickpick) | A list too long to scan — exercises, foods, activity kinds, locations, people |
+| [`DsNumberStepper`](#dsnumberstepper) | A number with a unit — weight, reps, RPE, duration, distance, quantity |
+| [`DsChipChoice`](#dschipchoice) | A small closed set — set type, meal slot, RPE 6–10, lap kind |
+| [`DsDateTimeInput`](#dsdatetimeinput) | A timestamp — `taken_at`, `consumed_at`, `started_at` |
+| [`DsDescriptionList`](#dsdescriptionlist) | A read-only detail panel — nutrients, an observation's readings |
 
 On `DsQuickPick` and `DsNumberStepper` every attribute except `class` and
 `style` lands on the inner `input`, so a `data-*` test hook or a form `name`
@@ -172,10 +172,13 @@ field is showing:
 `step` is expressed in the **display** unit, because that is what a step means:
 a 2.5 lb plate, a 1 kg plate, one rep, half an RPE point, five seconds.
 Stepping converts back afterwards. `min` and `max` are canonical and clamp both
-the steps and typed values.
+the steps and typed values. The model holds whole grams, metres, seconds and
+counts, so a step too small to change it moves by one of those instead: `+` on
+a metres field shown in feet adds one metre.
 
-Unreadable text emits nothing and stays in the field for the person to fix.
-An emptied field emits `null` — an empty field means "unset", not zero.
+Unreadable text is not written to the model and stays in the field for the
+person to fix. An emptied field emits `null` — an empty field means "unset",
+not zero.
 
 ### Props
 
@@ -189,6 +192,9 @@ An emptied field emits `null` — an empty field means "unset", not zero.
 | `label` | `string?` | — | Accessible name. |
 | `placeholder` | `string?` | — | |
 | `disabled` | `boolean` | `false` | |
+
+Event: `unreadable`, on each commit, with whether the field keeps text it could
+not read. A step or a new value that replaces such text sends `false`.
 
 ## DsChipChoice
 
@@ -234,7 +240,7 @@ emits ISO8601 UTC to the second.
 
 | Typed | Meaning |
 |---|---|
-| *(empty)*, `now` | The current instant |
+| `now` | The current instant |
 | `-1d`, `+2h`, `-30m`, `-1w` | Offset from now |
 | `yesterday`, `today 07:30`, `tomorrow 7pm` | That day, that clock time |
 | `2026-09-07`, `2026-09-07T07:30`, `2026-09-07 07:30:15` | That wall clock in the zone |
@@ -249,6 +255,9 @@ steps — the same wall clock, N days earlier — so they stay at the same time 
 day across a daylight-saving change; `-2h` is an instant step, because an hour
 is an hour.
 
+A wall clock that a daylight-saving change repeats is read as the first of the
+two. One it skips moves forward by the gap, so 02:30 is 03:30.
+
 A bare day word keeps the current clock time, so `yesterday` and `-1d` mean the
 same thing.
 
@@ -257,7 +266,8 @@ too ambiguous to guess at, so a clock time needs a colon or an am/pm.
 
 Under the field a hint names the weekday and the zone (`Sun · America/Chicago`),
 so a value that landed on the wrong day is visible without doing the arithmetic.
-Unreadable text marks the field invalid and emits nothing.
+Unreadable text marks the field invalid and is not written to the model.
+Clearing the field emits `null`.
 
 There is no calendar popover. A capture screen asks for a time several times a
 minute, and reaching for a grid of dates to say "an hour ago" is slower than
@@ -271,6 +281,12 @@ typing it.
 | `label` | `string` | `When` | Accessible name. |
 | `placeholder` | `string` | `now, -1d, yesterday 7pm, 19:30` | |
 | `disabled` | `boolean` | `false` | |
+| `describedby` | `string?` | — | Ids for the field's `aria-describedby`, such as the page's own error text. |
+| `invalid` | `boolean` | `false` | Marks the field invalid when the page refuses the value. |
+
+Event: `unreadable`, on each commit, with whether the field keeps text it could
+not read. "Set to now", a new value that replaces such text, or removing the field while
+it holds such text sends `false`.
 
 An unknown `timezone` throws `RangeError` from `Intl`. That is a programming
 error — the zone comes from stored person data, not from the field — so it
@@ -341,6 +357,9 @@ that output back to the same instant, which is what lets a field rewrite itself
 from the parsed value without changing it. The exception is the repeated
 fall-back hour: its wall clock names two instants and `parseWhen` reads the
 first, so `DsDateTimeInput` does not re-read text the person has not edited.
+
+Empty text is the current instant, the same as `now`. Text that is not a time,
+or a time outside the years 0100 to 9999, is `null`.
 
 The zone arithmetic runs on `Intl.DateTimeFormat` parts. There is no date
 library, and none is needed for this.

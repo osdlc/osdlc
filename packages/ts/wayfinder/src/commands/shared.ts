@@ -94,7 +94,7 @@ export function filterFrom(flags: {
   if (flags.declared) filter.declaredOnly = true
   if (flags.depth !== undefined) {
     if (!/^\d+$/.test(flags.depth.trim())) {
-      throw new CommandError('--depth needs a whole number', { exit: 2, code: 'usage' })
+      throw new UsageError('--depth needs a whole number')
     }
     filter.maxDepth = Number.parseInt(flags.depth.trim(), 10)
   }

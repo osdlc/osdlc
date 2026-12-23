@@ -47,8 +47,13 @@ const KEY_ALIASES: Record<string, string> = {
   space: ' ',
 }
 
-/** Splits a chord string like `'mod+shift+n'` into its modifier flags + key. */
+/**
+ * Splits a chord string like `'mod+shift+n'` into its modifier flags + key. A last `+` with
+ * nothing or another `+` before it is the plus key: `'mod++'`. A layout that types `+` with Shift, as
+ * a US keyboard does, needs `'mod+shift++'`: an unlisted modifier must be absent.
+ */
 export function parseChord(chord: string): ParsedChord {
+  const plus = /(?:^|\+)\s*\+\s*$/.test(chord)
   const tokens = chord.split('+').map((t) => t.trim().toLowerCase())
   let mod = false
   let ctrl = false
@@ -62,6 +67,7 @@ export function parseChord(chord: string): ParsedChord {
     else if (token === 'alt') alt = true
     else key = KEY_ALIASES[token] ?? token
   }
+  if (plus) key = '+'
   return { mod, ...(ctrl ? { ctrl: true as const } : {}), shift, alt, key }
 }
 
@@ -141,16 +147,21 @@ export function matchChord(
   if (e.altKey !== parsed.alt) return false
   if (e.key.toLowerCase() === parsed.key) return true
   // Shift changes `e.key` for punctuation and digits (⇧[ reports `{`), so a
-  // shifted chord naming one also matches the physical key. Unshifted chords
-  // match `e.key` only: on other layouts the same physical key types another
-  // character (German `Slash` types `-`).
-  if (!parsed.shift) return false
+  // shifted chord naming one also matches the physical key. On mac Option
+  // changes it for letters too (⌥K reports `˚`, ⌥E `Dead`), so an `alt` chord
+  // there matches the physical key, letters included, unless the press still
+  // typed a plain letter or digit. Other chords match `e.key` only: on other
+  // layouts the same physical key types another character (German `Slash`
+  // types `-`).
+  const option = parsed.alt && os === 'mac' && !/^[a-z0-9]$/i.test(e.key)
+  if (option && /^[a-z]$/.test(parsed.key)) return e.code === `Key${parsed.key.toUpperCase()}`
+  if (!option && !parsed.shift) return false
   const code =
     KEY_CODES[parsed.key] ?? (/^[0-9]$/.test(parsed.key) ? `Digit${parsed.key}` : undefined)
   return code !== undefined && e.code === code
 }
 
-/** `KeyboardEvent.code` for the punctuation keys a chord may name. */
+/** `KeyboardEvent.code` for the punctuation keys and the space bar. */
 const KEY_CODES: Record<string, string> = {
   '[': 'BracketLeft',
   ']': 'BracketRight',
@@ -163,6 +174,7 @@ const KEY_CODES: Record<string, string> = {
   '-': 'Minus',
   '=': 'Equal',
   '`': 'Backquote',
+  ' ': 'Space',
 }
 
 const TEXT_EDITING_LETTERS = new Set(['a', 'c', 'v', 'x', 'z', 'y'])
@@ -199,9 +211,9 @@ export function isAppChord(chord: string): boolean {
  * is not a chord anyone recognises. Two tables because this file already
  * honours two platform conventions: mac concatenates glyphs (⌘⇧), so the key is
  * a glyph too; windows joins words with `+` (Ctrl+Shift), so the key is a word.
- * Display only: parsing and matching never read these. U+21A9 (↩) has emoji
- * presentation on macOS, so it carries the text variation selector U+FE0E; the
- * arrows and ⇥ ⎋ ⌫ ␣ are text by default.
+ * Display only: parsing and matching never read these. ↩ ↖ ↘ have an emoji
+ * form that macOS can pick, so they carry the text variation selector U+FE0E;
+ * the other glyphs have none.
  */
 const KEY_GLYPHS_MAC: Record<string, string> = {
   arrowleft: '←',
@@ -211,6 +223,11 @@ const KEY_GLYPHS_MAC: Record<string, string> = {
   enter: '\u21A9\uFE0E',
   escape: '⎋',
   backspace: '⌫',
+  delete: '⌦',
+  home: '\u2196\uFE0E',
+  end: '\u2198\uFE0E',
+  pageup: '⇞',
+  pagedown: '⇟',
   tab: '⇥',
   ' ': '␣',
 }
@@ -223,6 +240,11 @@ const KEY_WORDS_WINDOWS: Record<string, string> = {
   enter: 'Enter',
   escape: 'Esc',
   backspace: 'Backspace',
+  delete: 'Delete',
+  home: 'Home',
+  end: 'End',
+  pageup: 'PageUp',
+  pagedown: 'PageDown',
   tab: 'Tab',
   ' ': 'Space',
 }
