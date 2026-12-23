@@ -347,9 +347,10 @@ installGroupSignalForwarding() // SIGINT, SIGTERM, SIGHUP; graceMs defaults to 1
 While a group is live, one of those signals sends `SIGTERM` to every live
 group (async and managed runners with `processGroup: true`), then `SIGKILL` to
 those still registered after `graceMs`, and the process exits with
-`128 + signal number`. A second signal during the grace skips to `SIGKILL`. An
-`exit` handler also `SIGKILL`s every group whose run is still in flight, so a
-host that exits first leaves none behind.
+`128 + signal number`. A second signal during the grace skips to `SIGKILL`. A
+host listener for only the second signal does not stop the exit, which keeps
+the first signal's code. An `exit` handler also `SIGKILL`s every group whose
+run is still in flight, so a host that exits first leaves none behind.
 
 The listeners are attached just before the first group starts and removed
 when the last one is gone, so a host with no live group keeps each signal's

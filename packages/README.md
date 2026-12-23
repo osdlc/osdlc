@@ -198,6 +198,9 @@ Developed here, in this repository:
 - `packages/rust/harness-knowledge` (`harness-knowledge`, the Rust twin of
   `@osdlc/harness-knowledge`: the compiled harness facts, shipped as a committed
   copy, and their lookup; not on crates.io yet)
+- `packages/rust/idle-guard` (`idle-guard`, not on crates.io yet: idle-exit for a
+  long-running server, with busy tokens, an idle timer, a tower layer and a
+  clean shutdown routine)
 - `packages/rust/markdown-contract` (`markdown-contract` on crates.io, the Rust implementation
   of `@osdlc/markdown-contract`: contracts for markdown documents, checked
   against the package's corpus)
@@ -219,6 +222,8 @@ Developed here, in this repository:
 - `packages/rust/path-guard` (`path-guard` on crates.io)
 - `packages/rust/ref-lease` (`ref-lease`, not on crates.io yet, the Rust twin of
   `@osdlc/ref-lease`: the protocol's pure half, not the git push and fetch)
+- `packages/rust/schedule-spec` (`schedule-spec`, not on crates.io yet: cron and
+  interval schedule math, and a plan for missed occurrences)
 - `packages/rust/signed-request` (`signed-request`, not on crates.io yet:
   HMAC-SHA256 request signing and verification between two services, with a
   clock-skew window, a bounded replay cache and key rotation; optional axum
@@ -373,6 +378,16 @@ Developed here, in this repository:
   built on Nuxt UI that take colour, spacing and type from `--ds-*` design
   tokens, with a neutral default theme, opt-in presets and a data grid and a
   schema form; it ships as source, in the Nuxt layer shape)
+- `packages/ts/markdown-ui` (`@osdlc/markdown-ui`, not on npm yet: a Nuxt layer
+  for viewing and editing Markdown notes, with one `MdSurface` component in
+  read, live and source modes and the toolbar, find, outline and link chrome
+  around it; built on `@osdlc/ui`, `@osdlc/markdown-editor` and
+  `@osdlc/markdown-render`; it ships as source, in the Nuxt layer shape)
+- `packages/ts/app-frame` (`@osdlc/app-frame`, not on npm yet: a Nuxt layer for
+  the frame of a desktop-style app, with a sidebar, title bar, command palette
+  and panes, and registries that modules fill in for commands, panels,
+  settings, context menus and deep links; built on `@osdlc/ui`; it ships as
+  source, in the Nuxt layer shape)
 - `packages/ts/terminal-vue` (`@osdlc/terminal-vue`, not on npm yet: a Vue 3
   front end for a PTY terminal session host, with the binary frame codec,
   Tauri and WebSocket transports, an ack-paced client and an xterm 6 view,
@@ -604,7 +619,7 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    Held now (each crate's `Cargo.toml` names what it waits for):
    - `gfm-pipe-table`, until its first release can have a release-plz run of
      its own: it needs `CARGO_REGISTRY_TOKEN` (rules 3, 4 and 7).
-   - `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
+   - `idle-guard`, `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
      `osdlc-agent-call`, `agent-seat`, `agent-observe` and `typed-gh`, until their owner
      publishes each one's first release from their machine (a
      `CARGO_REGISTRY_TOKEN` step, as above) and adds its trusted publisher.

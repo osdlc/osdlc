@@ -45,7 +45,13 @@
 
 import { resolveExecGate, type ExecGate, type ResolveExecGateArgs } from './gate.ts'
 import { normalizeTrustPath, resolveTrustRoot } from './paths.ts'
-import { WHOLE_REPO_SCOPE, parseTrustRepo, type TrustKey, type TrustStore } from './store.ts'
+import {
+  WHOLE_REPO_SCOPE,
+  normalizeScope,
+  parseTrustRepo,
+  type TrustKey,
+  type TrustStore,
+} from './store.ts'
 
 /**
  * Converts a glob to a regular expression for string matching. It does not
@@ -80,7 +86,9 @@ export function pathGlobToRegExp(pattern: string): RegExp {
       src += c.replace(/[.+^${}()|[\]\\]/g, '\\$&')
     }
   }
-  return new RegExp(`^${src}$`)
+  // `s`: a folder name may hold a newline, and `.` must cross it. `u`: `?` is one
+  // character, also one that takes two UTF-16 units.
+  return new RegExp(`^${src}$`, 'su')
 }
 
 /**
@@ -110,7 +118,7 @@ export interface TrustRules {
  */
 export interface TrustPolicy extends TrustRules {
   /**
-   * Rules for one scope each, keyed by scope (a tool id). They trust that
+   * Rules for one scope each, keyed by scope (a tool id, trimmed). They trust that
    * scope only, and are checked after the top-level rules.
    */
   scopes?: Record<string, TrustRules> | undefined
@@ -184,15 +192,16 @@ export interface PolicyDecisionOptions {
   /**
    * A {@link TrustStore} whose `resolveRoot` resolves the root before path
    * matching. {@link trustDecision} passes its own store here. Without it,
-   * {@link resolveTrustRoot} is used, which is the function a store's
-   * `resolveRoot` is. Either way a marker key and a path match use the same
-   * resolved path.
+   * {@link resolveTrustRoot} is used, which a store's `resolveRoot` calls for
+   * a path. Either way a marker key and a path match use the same resolved
+   * path.
    */
   store?: TrustStore
   /**
    * The scope to decide for, `*` (the whole repository) by default. A scope
    * other than `*` is also trusted by `policy.scopes[scope]` and by that
-   * scope's own marker.
+   * scope's own marker. Trimmed and checked as every store method does it, so
+   * `'just '` is `'just'` and an empty scope throws a `TypeError`.
    */
   scope?: string
 }
@@ -209,18 +218,16 @@ export async function policyDecision(
   policy: TrustPolicy,
   opts: PolicyDecisionOptions = {},
 ): Promise<PolicyDecision> {
-  const scope = opts.scope ?? WHOLE_REPO_SCOPE
+  const scope = normalizeScope(opts.scope ?? WHOLE_REPO_SCOPE)
   const repo = typeof root === 'string' ? null : parseTrustRepo(root.repo)
   const layers: [string, TrustRules][] = [[WHOLE_REPO_SCOPE, policy]]
-  // An own key only, so a scope named `constructor` or `__proto__` does not
-  // read the prototype chain.
-  const scoped =
-    scope === WHOLE_REPO_SCOPE ||
-    policy.scopes === undefined ||
-    !Object.hasOwn(policy.scopes, scope)
-      ? undefined
-      : policy.scopes[scope]
-  if (scoped !== undefined) layers.push([scope, scoped])
+  if (scope !== WHOLE_REPO_SCOPE) {
+    // Own keys only, so a scope named `constructor` or `__proto__` does not read
+    // the prototype chain. A key is trimmed as the scope is.
+    for (const [key, rules] of Object.entries(policy.scopes ?? {})) {
+      if (rules !== undefined && key.trim() === scope) layers.push([scope, rules])
+    }
+  }
 
   let resolvedRoot: string | undefined
   // Looked up at most once, and only when an `owners` rule needs it.
@@ -277,7 +284,7 @@ export async function trustDecision(
   policy: TrustPolicy,
   opts: PolicyDecisionOptions = {},
 ): Promise<TrustDecision> {
-  const scope = opts.scope ?? WHOLE_REPO_SCOPE
+  const scope = normalizeScope(opts.scope ?? WHOLE_REPO_SCOPE)
   if (await store.isTrusted(root)) return { trusted: true, by: 'marker', scope: WHOLE_REPO_SCOPE }
   if (scope !== WHOLE_REPO_SCOPE && (await store.isTrusted(root, scope))) {
     return { trusted: true, by: 'marker', scope }
