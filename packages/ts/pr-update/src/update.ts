@@ -636,6 +636,10 @@ export async function runUpdate(args: UpdateArgs, env: UpdateEnv): Promise<Updat
 
 async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput> {
   const confirmPush = bindConfirmPush(args, env.ports, env.dryRun)
+  if (args.keepFailed === true && !args.apply)
+    throw new UpdateUsageError('--keep-failed needs --apply')
+  if (args.discardKept === true && !args.apply)
+    throw new UpdateUsageError('--discard-kept needs --apply')
   const effectiveCfg = applyStrategyOverride(env.cfg, args.strategy)
   const writes = wantsWrite(args, env.dryRun)
   const resolved = surveyTargets(args, env)
@@ -702,10 +706,6 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
   })
 
   const keepFailed = (args.keepFailed ?? effectiveCfg.keep_failed) && writes
-  if (args.keepFailed === true && !args.apply)
-    throw new UpdateUsageError('--keep-failed needs --apply')
-  if (args.discardKept === true && !args.apply)
-    throw new UpdateUsageError('--discard-kept needs --apply')
 
   const groups = new Map<string, Group>()
   for (const t of targets) {
