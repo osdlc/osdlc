@@ -54,7 +54,7 @@
           <path v-if="edgeDraftPath" :d="edgeDraftPath" class="vjc-edge-draft" />
         </svg>
 
-        <div class="vjc-nodes">
+        <div ref="nodesLayerRef" class="vjc-nodes">
           <template v-for="node in sortedNodes" :key="node.id">
             <!-- `nodeComponents` is bound only when set, rather than as a
                  plain `:node-components`. Vue treats a passed `undefined` as
@@ -164,9 +164,13 @@
 
         <!-- Canvas toolbar -->
         <div v-if="!readonly" class="vjc-toolbar">
-          <button class="toolbar-btn" title="Add text node" @click="handleAddTextNode">
-            <span class="toolbar-icon">+</span>
-            <span class="toolbar-label">Add Note</span>
+          <button
+            class="vjc-toolbar-btn toolbar-btn"
+            title="Add text node"
+            @click="handleAddTextNode"
+          >
+            <span class="vjc-toolbar-icon toolbar-icon">+</span>
+            <span class="vjc-toolbar-label toolbar-label">Add Note</span>
           </button>
         </div>
 
@@ -359,6 +363,7 @@ function releasePointer() {
 }
 
 const canvasContainerRef = ref<HTMLElement | null>(null)
+const nodesLayerRef = ref<HTMLElement | null>(null)
 
 function scopedQuerySelector<T extends Element>(selector: string): T | null {
   return canvasContainerRef.value?.querySelector<T>(selector) ?? null
@@ -384,23 +389,37 @@ function isBackgroundTarget(target: EventTarget | null): boolean {
   return target.closest('.vjc-edges, .vjc-snap-guides') !== null
 }
 
-// Look a node up inside this board. Two boards on one page can hold nodes with the same id, so a
-// lookup never reaches the global document.
-function scopedGetElementById(id: string): HTMLElement | null {
-  // An attribute selector rather than `#${CSS.escape(id)}`: node ids come
-  // from canvas files and can hold any characters, and `CSS.escape` is
-  // missing in some DOM implementations (jsdom).
-  return (
-    canvasContainerRef.value?.querySelector<HTMLElement>(
-      `[id="${id.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"]`,
-    ) ?? null
-  )
+// The board finds its nodes as the children of its own nodes layer, never by a selector. A node's
+// body is host content or rendered text, which can hold the class `node` (Mermaid's shapes do) or an
+// id that is also a node's. Another board on the page can hold the same node ids too.
+function nodeElements(): HTMLElement[] {
+  return [...(nodesLayerRef.value?.children ?? [])] as HTMLElement[]
 }
+
+function nodeElementById(id: string): HTMLElement | null {
+  return nodeElements().find((element) => element.id === id) ?? null
+}
+
+/** Every node element by node id, for a caller that looks up many. */
+function nodeElementsById(): Map<string, HTMLElement> {
+  return new Map(nodeElements().map((element) => [element.id, element]))
+}
+
+/** The node element that holds `target`, or null. */
+function nodeElementAt(target: Element): HTMLElement | null {
+  let element: Element | null = target
+  while (element && element.parentElement !== nodesLayerRef.value) element = element.parentElement
+  return element as HTMLElement | null
+}
+
+/** What the user types into. It keeps its own keys, wheel and context menu. */
+const TEXT_FIELDS = 'textarea, input, select, [contenteditable]:not([contenteditable="false"])'
 
 const emit = defineEmits<{
   /**
    * The board changed through a committed operation — an edit, an undo, a
-   * redo, a history jump. The payload is the new immutable canvas snapshot;
+   * redo, a history jump. An operation that succeeds and changes nothing does
+   * not fire it. The payload is the new immutable canvas snapshot;
    * a host that persists boards writes THIS, not the prop it passed in.
    * The prop watch below skips a value that is identity-equal to the current
    * snapshot, so echoing the payload straight back is free.
@@ -436,11 +455,14 @@ const READONLY_REFUSAL = {
  * below are also switched off one by one, but even a path that is missed —
  * or added later — cannot reach the history stack through this seam.
  *
- * Refusing leaves the history empty, so `canUndo`/`canRedo` stay false and
- * undo/redo are no-ops for the same reason.
+ * Undo, redo and the history jump do not come through here. `undo` and `redo`
+ * check `readonly` themselves, because a board that turns read-only keeps its
+ * history. Only the history panel jumps, and a read-only board does not draw it.
  *
  * A committed change is also the output seam: `change` fires here (and in
- * the undo/redo/goto wrappers) with the new snapshot, never anywhere else.
+ * the undo/redo/goto wrappers) with the new snapshot, never anywhere else. An
+ * operation that changes nothing succeeds with the same snapshot, and `change`
+ * does not fire for it.
  */
 function execute(operation: CanvasOperation): OperationResult {
   if (props.readonly) {
@@ -449,8 +471,9 @@ function execute(operation: CanvasOperation): OperationResult {
       error: { ...READONLY_REFUSAL, details: { operation: operation.type } },
     }
   }
+  const before = canvasContent.value
   const result = executeOperation(operation)
-  if (result.success) emit('change', canvasContent.value)
+  if (result.success && canvasContent.value !== before) emit('change', canvasContent.value)
   return result
 }
 
@@ -462,8 +485,9 @@ function executeBatch(operations: CanvasOperation[]): OperationResult {
       error: { ...READONLY_REFUSAL, details: { operations: operations.length } },
     }
   }
+  const before = canvasContent.value
   const result = executeBatchOperation(operations)
-  if (result.success) emit('change', canvasContent.value)
+  if (result.success && canvasContent.value !== before) emit('change', canvasContent.value)
   return result
 }
 
@@ -596,19 +620,31 @@ function handleFocusOut(e: FocusEvent) {
   })
 }
 
+/** A node's data in the shape `getAnchorPoint` reads. */
+function nodeBox(node: INode) {
+  return {
+    style: { left: `${node.x}px`, top: `${node.y}px` },
+    offsetWidth: node.width,
+    offsetHeight: node.height,
+  }
+}
+
 // Calculate midpoint for selected edge (for panel positioning)
 const selectedEdgeMidpoint = computed(() => {
   const edge = selectedEdgeObject.value
   if (!edge) return null
 
-  const fromNode = scopedGetElementById(edge.fromNode)
-  const toNode = scopedGetElementById(edge.toNode)
+  // From the data, not the DOM: a node can move while the edge stays selected
+  // (an undo, an operation from the host), and only the data is reactive.
+  const { nodes } = canvasContent.value
+  const fromNode = nodes.find((n: INode) => n.id === edge.fromNode)
+  const toNode = nodes.find((n: INode) => n.id === edge.toNode)
   if (!fromNode || !toNode) return null
 
   const fromSide = edge.fromSide ?? 'right'
   const toSide = edge.toSide ?? 'left'
-  const fromPoint = getAnchorPoint(fromNode, fromSide)
-  const toPoint = getAnchorPoint(toNode, toSide)
+  const fromPoint = getAnchorPoint(nodeBox(fromNode), fromSide)
+  const toPoint = getAnchorPoint(nodeBox(toNode), toSide)
 
   // Use core geometry functions for bezier calculations
   const { control1, control2 } = calculateControlPoints(fromPoint, toPoint, fromSide, toSide)
@@ -621,8 +657,24 @@ const selectedEdgeMidpoint = computed(() => {
   })
 })
 
+/**
+ * Move focus from the edit panel to the board, before a press on a node moves
+ * the selection. That can remove the focused control, and the browser reports
+ * it as the board losing focus, which ends the drag the press began. A text
+ * field also commits on `change`, which would come too late: the panel no
+ * longer edits the item the text was typed for.
+ */
+function leaveEditPanel() {
+  const control = document.activeElement
+  if (!canvasContainerRef.value?.contains(control) || !control?.closest('.edit-panel')) return
+  if (control.matches('.text-input')) control.dispatchEvent(new Event('change'))
+  // `focusVisible`: a pointer moved it, so the board needs no focus ring.
+  canvasContainerRef.value.focus({ preventScroll: true, focusVisible: false })
+}
+
 // Selection functions - wrap ViewModel methods and update DOM visuals
 function selectNode(nodeId: string, addToSelection = false) {
+  leaveEditPanel()
   vmSelectNode(nodeId, addToSelection)
   updateSelectionVisuals()
 }
@@ -630,10 +682,10 @@ function selectNode(nodeId: string, addToSelection = false) {
 function selectEdge(edgeId: string) {
   vmSelectEdge(edgeId)
   updateSelectionVisuals()
-  updateEdgeSelectionVisuals()
 }
 
 function toggleNodeSelection(nodeId: string) {
+  leaveEditPanel()
   vmToggleNodeSelection(nodeId)
   updateSelectionVisuals()
 }
@@ -641,7 +693,6 @@ function toggleNodeSelection(nodeId: string) {
 function clearSelection() {
   vmClearSelection()
   updateSelectionVisuals()
-  updateEdgeSelectionVisuals()
 }
 
 function selectAllNodes() {
@@ -650,8 +701,9 @@ function selectAllNodes() {
 }
 
 function updateSelectionVisuals() {
-  scopedQuerySelectorAll<HTMLElement>('.node').forEach((node) => {
-    const element = node as HTMLElement
+  // Selecting a node ends an edge selection, and the other way round.
+  updateEdgeSelectionVisuals()
+  nodeElements().forEach((element) => {
     const nodeId = element.id
     if (selectedNodeIds.value.has(nodeId)) {
       element.classList.add('is-selected')
@@ -712,7 +764,7 @@ function updateSelectionFromMarquee(addToSelection: boolean) {
 // Resize State
 // ============================================================================
 
-const RESIZE_BOUNDARY = 8
+const RESIZE_BOUNDARY = 8 // screen pixels: divided by the scale where it is used
 
 const hoverResizeDirection = ref<ResizeDirection>(null)
 const isResizing = ref(false)
@@ -724,6 +776,10 @@ const resizeStartNode = ref<{
   height: number
 } | null>(null)
 const resizeStartMouse = ref({ x: 0, y: 0 })
+// The geometry the preview currently shows, or null until the pointer moves. The commit reads this,
+// not the node's inline styles: a browser rounds those, and Vue writes the data's values back into
+// them when the node is drawn again mid-gesture (a slow markdown render lands).
+let resizePreview: { x: number; y: number; width: number; height: number } | null = null
 
 // Data positions, at drag start, of every node the drag moves: the selection
 // plus the children of each selected group. The preview places each one at
@@ -770,7 +826,7 @@ function findNodeAtPoint(x: number, y: number): INode | null {
 // Snap and Alignment
 // ============================================================================
 
-const SNAP_THRESHOLD = 8 // pixels (in canvas coordinates)
+const SNAP_THRESHOLD = 8 // screen pixels: divided by the scale where it is used
 const activeSnapGuides = ref<SnapGuide[]>([])
 const isAltPressed = ref(false) // Alt disables snapping
 const isCtrlPressed = ref(false) // Ctrl also disables snapping
@@ -801,7 +857,12 @@ function applySnap(dx: number, dy: number): { dx: number; dy: number; guides: Sn
   )
 
   // Use core snap calculation with scale-adjusted threshold
-  return calculateSnap(dragBounds, targetNodes, dx, dy, SNAP_THRESHOLD / scale.value)
+  const snapped = calculateSnap(dragBounds, targetNodes, dx, dy, SNAP_THRESHOLD / scale.value)
+  if (dragAxis.value === null) return snapped
+  // Shift locked the other axis, so a snap may not move the node along it.
+  return dragAxis.value === 'x'
+    ? { ...snapped, dy, guides: snapped.guides.filter((guide) => guide.type === 'vertical') }
+    : { ...snapped, dx, guides: snapped.guides.filter((guide) => guide.type === 'horizontal') }
 }
 
 // ============================================================================
@@ -837,7 +898,7 @@ function handleAlign(direction: AlignDirection) {
     // Update DOM to reflect changes
     for (const nodeId of nodeIds) {
       const node = canvasContent.value.nodes.find((n: INode) => n.id === nodeId)
-      const el = scopedGetElementById(nodeId)
+      const el = nodeElementById(nodeId)
       if (node && el) {
         el.style.left = `${node.x}px`
         el.style.top = `${node.y}px`
@@ -862,7 +923,7 @@ function handleDistribute(direction: DistributeDirection) {
     // Update DOM to reflect changes
     for (const nodeId of nodeIds) {
       const node = canvasContent.value.nodes.find((n: INode) => n.id === nodeId)
-      const el = scopedGetElementById(nodeId)
+      const el = nodeElementById(nodeId)
       if (node && el) {
         el.style.left = `${node.x}px`
         el.style.top = `${node.y}px`
@@ -887,7 +948,7 @@ function handleMatchSize(dimension: SizeDimension) {
     // Update DOM to reflect changes
     for (const nodeId of nodeIds) {
       const node = canvasContent.value.nodes.find((n: INode) => n.id === nodeId)
-      const el = scopedGetElementById(nodeId)
+      const el = nodeElementById(nodeId)
       if (node && el) {
         el.style.width = `${node.width}px`
         el.style.height = `${node.height}px`
@@ -942,8 +1003,9 @@ function createTextNode(x: number, y: number, text = 'New note') {
     type: 'createNode',
     node: {
       type: 'text',
-      x: x - width / 2,
-      y: y - height / 2,
+      // The format's positions are integers, and a zoomed board's points are not.
+      x: Math.round(x - width / 2),
+      y: Math.round(y - height / 2),
       width,
       height,
       text,
@@ -1053,7 +1115,7 @@ const edgeDraft = ref<{
 const edgeDraftPath = computed(() => {
   const draft = edgeDraft.value
   if (!draft) return null
-  const fromEl = scopedGetElementById(draft.fromNode)
+  const fromEl = nodeElementById(draft.fromNode)
   if (!fromEl) return null
   const from = getAnchorPoint(fromEl, draft.fromSide)
   return `M ${from.x} ${from.y} L ${draft.toPoint.x} ${draft.toPoint.y}`
@@ -1101,7 +1163,8 @@ function finishEdgeDraft(e: PointerEvent) {
  * The properties of `updated` that differ from `current`. A key `current` has
  * and `updated` lacks was REMOVED — that is how the edit panel clears an
  * optional property ("No color", an emptied label) — and maps to `undefined`,
- * which the core update operations apply as a deletion.
+ * which the core update operations keep as a key with no value. JSON leaves
+ * such a key out.
  */
 function diffItem<T extends { id: string }>(current: T, updated: T): Record<string, unknown> {
   const updates: Record<string, unknown> = {}
@@ -1159,55 +1222,74 @@ function handleEdgeUpdate(updatedEdge: IEdge) {
   }
 }
 
+/**
+ * Put nodes back where the data has them. A drag or a resize previews in inline
+ * styles, which Vue writes again only when the node's data changes. A commit
+ * that was refused, or that rounded back to where the node was, changes none.
+ */
+function resetNodeStyles(nodeIds: string[]) {
+  const moved = new Set(nodeIds)
+  const elements = nodeElementsById()
+  for (const node of canvasContent.value.nodes) {
+    const element = moved.has(node.id) ? elements.get(node.id) : undefined
+    if (!element) continue
+    element.style.left = `${node.x}px`
+    element.style.top = `${node.y}px`
+    element.style.width = `${node.width}px`
+    element.style.height = `${node.height}px`
+  }
+}
+
 function commitDragOperation() {
-  if (dragStartPositions.value.size === 0) return
-
-  // Get the first node to calculate delta (all moved by same amount)
-  const firstEntry = dragStartPositions.value.values().next().value
-  if (!firstEntry) return
-
-  // Round to integers for data model (canvas data uses integer positions)
+  const starts = [...dragStartPositions.value.values()]
+  const nodeIds = [...dragStartPositions.value.keys()]
   const offset = dragOffset.value
+  dragStartPositions.value.clear()
   dragOffset.value = { x: 0, y: 0 }
-  const deltaX = Math.round(firstEntry.x + offset.x) - firstEntry.x
-  const deltaY = Math.round(firstEntry.y + offset.y) - firstEntry.y
+
+  // A press that moved nothing is a click. Rounding below would still move a
+  // node whose position is not a whole number.
+  if (offset.x === 0 && offset.y === 0) return
+
+  // Every node moves by the same amount, rounded so that one of them lands on an
+  // integer (canvas data uses integer positions). That is a node already on one
+  // where there is any, so no node leaves its integer for another's sake. An
+  // axis the drag did not move along stays as it is.
+  const deltaOn = (axis: 'x' | 'y') => {
+    if (offset[axis] === 0) return 0
+    const start = (starts.find((s) => Number.isInteger(s[axis])) ?? starts[0])?.[axis] ?? 0
+    return Math.round(start + offset[axis]) - start
+  }
+  const deltaX = deltaOn('x')
+  const deltaY = deltaOn('y')
 
   // Only issue operation if there was actual movement
-  if (deltaX === 0 && deltaY === 0) {
-    dragStartPositions.value.clear()
-    return
+  if (deltaX !== 0 || deltaY !== 0) {
+    execute({
+      type: 'moveNodes',
+      nodeIds,
+      deltaX,
+      deltaY,
+    })
   }
-
-  const nodeIds = [...dragStartPositions.value.keys()]
-  execute({
-    type: 'moveNodes',
-    nodeIds,
-    deltaX,
-    deltaY,
-  })
-
-  dragStartPositions.value.clear()
+  resetNodeStyles(nodeIds)
 }
 
 function commitResizeOperation() {
   if (!resizeNodeId.value || !resizeStartNode.value) return
 
-  const nodeEl = scopedGetElementById(resizeNodeId.value)
-  if (!nodeEl) return
+  const preview = resizePreview
+  resizePreview = null
 
-  // Round to integers for data model
-  const newX = Math.round(parseFloat(nodeEl.style.left) || 0)
-  const newY = Math.round(parseFloat(nodeEl.style.top) || 0)
-  const newWidth = Math.round(parseFloat(nodeEl.style.width) || nodeEl.offsetWidth)
-  const newHeight = Math.round(parseFloat(nodeEl.style.height) || nodeEl.offsetHeight)
-
-  // Check if anything changed
+  // A press that moved nothing is a click. It must not round a node whose
+  // geometry is not in whole numbers.
   const start = resizeStartNode.value
   if (
-    newX === start.x &&
-    newY === start.y &&
-    newWidth === start.width &&
-    newHeight === start.height
+    !preview ||
+    (preview.x === start.x &&
+      preview.y === start.y &&
+      preview.width === start.width &&
+      preview.height === start.height)
   ) {
     return
   }
@@ -1215,13 +1297,15 @@ function commitResizeOperation() {
   execute({
     type: 'updateNode',
     nodeId: resizeNodeId.value,
+    // Round to integers for data model
     updates: {
-      x: newX,
-      y: newY,
-      width: newWidth,
-      height: newHeight,
+      x: Math.round(preview.x),
+      y: Math.round(preview.y),
+      width: Math.round(preview.width),
+      height: Math.round(preview.height),
     },
   })
+  resetNodeStyles([resizeNodeId.value])
 }
 
 // Sort nodes so groups render below other nodes (per JSON Canvas spec)
@@ -1240,6 +1324,15 @@ const isBackgroundPanning = ref(false)
  * control resets it: "fitted" is a state worth keeping across resizes.
  */
 const viewportTouched = ref(false)
+
+// Where the board was when the press that pans it began.
+let panOrigin = { x: 0, y: 0 }
+
+/** Pan with the pointer. Up to the click threshold, the press is a click and not a pan on purpose. */
+function panTo(x: number, y: number) {
+  if (Math.abs(x - panOrigin.x) > 5 || Math.abs(y - panOrigin.y) > 5) viewportTouched.value = true
+  setPan(x, y)
+}
 
 // Handle blur - reset keyboard state and all interaction states when focus leaves the board
 function handleBlur() {
@@ -1280,7 +1373,7 @@ function handleBlur() {
   releasePointer()
 }
 
-/** Non-group nodes whose bounds are fully inside the group's (partial overlap doesn't count). */
+/** Nodes, nested groups included, whose bounds are fully inside the group's (partial overlap doesn't count). */
 function findChildNodes(groupElement: HTMLElement): HTMLElement[] {
   const groupX = parseFloat(groupElement.style.left) || 0
   const groupY = parseFloat(groupElement.style.top) || 0
@@ -1291,9 +1384,7 @@ function findChildNodes(groupElement: HTMLElement): HTMLElement[] {
 
   const children: HTMLElement[] = []
 
-  scopedQuerySelectorAll<HTMLElement>('.node').forEach((node) => {
-    const nodeElement = node as HTMLElement
-
+  nodeElements().forEach((nodeElement) => {
     // Skip the group itself (but include nested groups as children)
     if (nodeElement === groupElement) {
       return
@@ -1427,9 +1518,7 @@ onMounted(() => {
         !isDragging.value &&
         !isPanning.value &&
         !isBackgroundPanning.value &&
-        (e.target as Element | null)?.closest?.(
-          'textarea, input, select, [contenteditable]:not([contenteditable="false"]), .vjc-history-panel, .output-panel',
-        )
+        (e.target as Element | null)?.closest?.(`${TEXT_FIELDS}, .vjc-history-panel, .output-panel`)
       ) {
         return
       }
@@ -1494,10 +1583,8 @@ onMounted(() => {
     const target = event.target as HTMLElement
     // Presses inside interactive content — the in-place editor, form
     // controls a host component rendered, edge anchors — are not drags.
-    if (target.closest('textarea, input, select, [contenteditable="true"], [data-anchor-side]')) {
-      return
-    }
-    const nodeElement = target.closest<HTMLElement>('.node')
+    if (target.closest(`${TEXT_FIELDS}, [data-anchor-side]`)) return
+    const nodeElement = nodeElementAt(target)
     if (!nodeElement) return
     const nodeId = nodeElement.id
 
@@ -1519,6 +1606,7 @@ onMounted(() => {
         event.preventDefault()
         event.stopPropagation()
         isResizing.value = true
+        resizePreview = null
         resizeNodeId.value = nodeAtPoint.id
         resizeStartNode.value = {
           x: nodeAtPoint.x,
@@ -1574,7 +1662,7 @@ onMounted(() => {
     // is DOM-only and the data model never picks up the move.
     for (const node of selectedData) {
       if (node.type !== 'group') continue
-      const groupEl = scopedGetElementById(node.id)
+      const groupEl = nodeElementById(node.id)
       if (!groupEl) continue
       for (const child of findChildNodes(groupEl)) {
         if (dragStartPositions.value.has(child.id)) continue
@@ -1609,7 +1697,7 @@ onMounted(() => {
         resizeStartNode.value &&
         hoverResizeDirection.value
       ) {
-        const nodeElement = scopedGetElementById(resizeNodeId.value)
+        const nodeElement = nodeElementById(resizeNodeId.value)
         const nodeData = canvasContent.value.nodes.find((n: INode) => n.id === resizeNodeId.value)
         if (!nodeElement || !nodeData) return
 
@@ -1642,8 +1730,9 @@ onMounted(() => {
 
         // Update DOM only. Every committed operation comes back from the
         // executor as a frozen Immer snapshot, so writing the live preview
-        // into `nodeData` throws; `commitResizeOperation` reads the final
-        // geometry back off these styles on pointerup anyway.
+        // into `nodeData` throws; `commitResizeOperation` commits
+        // `resizePreview` on pointerup.
+        resizePreview = { x: newX, y: newY, width: newWidth, height: newHeight }
         nodeElement.style.left = `${newX}px`
         nodeElement.style.top = `${newY}px`
         nodeElement.style.width = `${newWidth}px`
@@ -1655,7 +1744,7 @@ onMounted(() => {
 
       // Handle space+drag panning
       if (isPanning.value) {
-        setPan(e.clientX - panStartX.value, e.clientY - panStartY.value)
+        panTo(e.clientX - panStartX.value, e.clientY - panStartY.value)
         return
       }
 
@@ -1665,7 +1754,7 @@ onMounted(() => {
           deferredCapture = false
           capturePointer(e, canvasContainerEl)
         }
-        setPan(e.clientX - bgPanStartX, e.clientY - bgPanStartY)
+        panTo(e.clientX - bgPanStartX, e.clientY - bgPanStartY)
         return
       }
 
@@ -1705,6 +1794,9 @@ onMounted(() => {
 
         const origin = dragStartPoint.value
         if (!origin) return
+        // Again on each move: a press that selects the node makes Vue write its
+        // classes, which drops the one the press added.
+        draggedElement.value.classList.add('is-dragging')
         // The offset from where the press started, not since the last event.
         let dx = (e.clientX - origin.x) / scale.value
         let dy = (e.clientY - origin.y) / scale.value
@@ -1728,15 +1820,16 @@ onMounted(() => {
           dragAxis.value = null
         }
 
-        // Apply snapping (unless Alt is held)
+        // Apply snapping (unless Alt or Ctrl is held)
         const snapped = applySnap(dx, dy)
         dragOffset.value = { x: snapped.dx, y: snapped.dy }
         activeSnapGuides.value = snapped.guides
 
         // Place every moving node — the selection and any selected group's
         // children — at its start position plus the offset.
+        const elements = nodeElementsById()
         for (const [id, start] of dragStartPositions.value) {
-          const nodeEl = scopedGetElementById(id)
+          const nodeEl = elements.get(id)
           if (!nodeEl) continue
           nodeEl.style.left = `${start.x + snapped.dx}px`
           nodeEl.style.top = `${start.y + snapped.dy}px`
@@ -1796,13 +1889,7 @@ onMounted(() => {
       // content keeps its own keys, and a focused button keeps Space, which
       // activates it.
       const activeElement = document.activeElement
-      if (
-        activeElement?.closest(
-          'textarea, input, select, [contenteditable]:not([contenteditable="false"])',
-        )
-      ) {
-        return
-      }
+      if (activeElement?.closest(TEXT_FIELDS)) return
       if (e.code === 'Space' && activeElement?.closest('button, a[href], [role="button"]')) {
         return
       }
@@ -1938,6 +2025,7 @@ onMounted(() => {
           e.preventDefault()
           e.stopPropagation()
           isResizing.value = true
+          resizePreview = null
           resizeNodeId.value = nodeAtPoint.id
           resizeStartNode.value = {
             x: nodeAtPoint.x,
@@ -1972,7 +2060,7 @@ onMounted(() => {
         bgPanStartX = e.clientX - panOffsetX.value
         bgPanStartY = e.clientY - panOffsetY.value
         isBackgroundPanning.value = true
-        viewportTouched.value = true
+        panOrigin = { x: panOffsetX.value, y: panOffsetY.value }
         // Capture pointer for background panning
         capture()
       }
@@ -1986,7 +2074,7 @@ onMounted(() => {
     const target = e.target as HTMLElement
 
     // On a text node: open the in-place editor
-    const nodeElement = target.closest<HTMLElement>('.node')
+    const nodeElement = nodeElementAt(target)
     if (nodeElement) {
       const node = canvasContent.value.nodes.find((n: INode) => n.id === nodeElement.id)
       if (node && isTextNode(node)) {
@@ -2034,7 +2122,9 @@ onMounted(() => {
   // align, distribute, match size, duplicate, delete — edits, so there is
   // nothing left to show, and suppressing the browser menu to show nothing
   // would take "copy" and "inspect" away for no gain.
+  // A text field keeps the browser's menu on any board, for paste and spelling.
   onEditGesture<MouseEvent>(canvasContainer, 'contextmenu', (e) => {
+    if ((e.target as Element).closest(TEXT_FIELDS)) return
     e.preventDefault()
 
     if (selectedNodeIds.value.size > 0) {
@@ -2072,7 +2162,7 @@ onMounted(() => {
     (e) => {
       if (isSpacePressed.value && !isDragging.value) {
         isPanning.value = true
-        viewportTouched.value = true
+        panOrigin = { x: panOffsetX.value, y: panOffsetY.value }
         panStartX.value = e.clientX - panOffsetX.value
         panStartY.value = e.clientY - panOffsetY.value
         // Capture pointer for space+drag panning
@@ -2262,7 +2352,7 @@ onUnmounted(() => {
  * agree.
  */
 function adjustCanvasToViewport() {
-  const nodes = scopedQuerySelectorAll<HTMLElement>('.node')
+  const nodes = nodeElements()
   if (nodes.length === 0) return
 
   let minX = Infinity,
@@ -2270,9 +2360,7 @@ function adjustCanvasToViewport() {
     minY = Infinity,
     maxY = -Infinity
 
-  nodes.forEach((node) => {
-    const nodeElement = node as HTMLDivElement
-
+  nodes.forEach((nodeElement) => {
     const x = parseFloat(nodeElement.style.left) || 0
     const y = parseFloat(nodeElement.style.top) || 0
     const width = parseFloat(nodeElement.style.width) || nodeElement.offsetWidth
@@ -2308,20 +2396,20 @@ function adjustCanvasToViewport() {
 /**
  * Get or create a colored arrow marker in this board's `defs`.
  * SVG markers don't inherit colors from paths, so we create unique markers per color.
- * An uncoloured edge's marker takes the theme's `--vjc-color-ui-3`, resolved on
- * this board's wrapper when the marker is made.
+ * An uncoloured edge's marker names the theme's `--vjc-color-ui-3`, which it inherits
+ * from this board's wrapper, so the arrowhead follows a theme switch as its path does.
  */
 function getOrCreateMarker(
   defs: Element,
   type: 'end' | 'start',
   color: string | null | undefined,
 ): string {
-  // Read on the wrapper, which declares the theme's variables.
-  const wrapper = canvasContainerRef.value?.closest('.vjc-wrapper')
-  const defaultColor =
-    (wrapper && getComputedStyle(wrapper).getPropertyValue('--vjc-color-ui-3').trim()) || '#5e0641'
-  const markerColor = color || defaultColor
-  const colorId = markerColor.replace('#', '')
+  const markerColor = color || 'var(--vjc-color-ui-3)'
+  // The id goes into an unquoted `url()`, where a space, a quote or a parenthesis breaks it. A
+  // canvas that was never validated can hold any string as a colour.
+  const colorId = color
+    ? color.replace('#', '').replace(/[^a-z0-9]/gi, (c) => `_${c.charCodeAt(0).toString(16)}_`)
+    : 'default'
   const kind = type === 'end' ? 'arrowhead' : 'arrowhead-start'
   const markerId = `${markerIdPrefix}-${kind}-${colorId}`
 
@@ -2364,9 +2452,10 @@ function drawEdges() {
   // Clear dynamically created markers (keep the default ones)
   defs.querySelectorAll('marker:not(#arrowhead):not(#arrowhead-start)').forEach((m) => m.remove())
 
+  const elements = nodeElementsById()
   canvasContent.value.edges.forEach((edge: IEdge) => {
-    const fromNode = scopedGetElementById(edge.fromNode)
-    const toNode = scopedGetElementById(edge.toNode)
+    const fromNode = elements.get(edge.fromNode)
+    const toNode = elements.get(edge.toNode)
 
     if (fromNode && toNode) {
       const fromSide = edge.fromSide ?? 'right'
@@ -2511,8 +2600,9 @@ function executeBatchAndRedraw(operations: CanvasOperation[]): OperationResult {
 /**
  * The imperative half of the contract, for hosts that drive the board from
  * outside — a command palette, a toolbar of their own, a save-triggered
- * refit. Everything here emits `change` like the built-in chrome. `execute`,
- * `executeBatch`, `undo` and `redo` refuse under `readonly`. The edges are
+ * refit. `execute`, `executeBatch`, `undo` and `redo` emit `change` like the
+ * built-in chrome, and refuse under `readonly`. `fitToView` changes only the
+ * view, so it emits nothing. The edges are
  * painted by hand, so a successful `execute` or `executeBatch` redraws them
  * once Vue has rendered the nodes.
  */

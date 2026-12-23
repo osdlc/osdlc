@@ -229,3 +229,18 @@ describe('description → Finding.hint — the TS-API passthrough', () => {
     }
   })
 })
+
+describe('sorting findings on one line', () => {
+  test('an id with no / is its own prefix, so it sorts with the rules', () => {
+    const c = contract({
+      rules: [
+        docRule('contents', (_doc, ctx) => [
+          ctx.finding({ id: 'contents', message: 'mine', pos: { line: 1 } }),
+          ctx.finding({ id: 'text/other', message: 'text', pos: { line: 1 } }),
+        ]),
+      ],
+    })
+    const ids = c.validate('x\n', { path: PATH }).findings.map((f) => f.id)
+    expect(ids).toEqual(['text/other', 'contents'])
+  })
+})

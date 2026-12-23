@@ -51,5 +51,7 @@ pnpm smoke
 - Add a test for each change in behavior and each bug fix.
 - Give each new export a TSDoc comment and an `@experimental` tag. Add it to the list in the
   README. A test checks that the list and the tags agree.
-- Add a line to `CHANGELOG.md` under `[Unreleased]` for a change that users can see.
-- Do not use a changeset for the first release. A later change that users can see needs one.
+- For a change that users can see, add a changeset: run `pnpm changeset` at the repository root.
+  Start the summary of a breaking change with `**Breaking:**`. Do not edit `CHANGELOG.md` or
+  `version` by hand. The release writes them. See
+  [packages/README.md](https://github.com/osdlc/osdlc/blob/main/packages/README.md).
