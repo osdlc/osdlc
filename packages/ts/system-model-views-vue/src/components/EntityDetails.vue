@@ -17,13 +17,14 @@ import {
   short,
   useEntityLoad,
 } from '../composables/useEntityLoad.ts'
+import { safeHref } from '../render/safe-href.ts'
 import ModuleTreemap from './ModuleTreemap.vue'
 
 const props = defineProps<{
   client: DetailsClient
   /** The element id; for a package, its model id. */
   id: string
-  /** Where a capability links, when the host has a page or route for it. */
+  /** Where a capability links, when the host has a page or route: relative or `http(s)`. */
   hrefOf?: (ref: Ref) => string | undefined
 }>()
 const emit = defineEmits<{ select: [id: string] }>()
@@ -45,6 +46,7 @@ const usedElsewhere = computed(() => {
 })
 
 const open = (r: Ref) => emit('select', r.id)
+const linkOf = (r: Ref) => safeHref(props.hrefOf?.(r))
 const otherRoles = (by: { role: string; files: number; lines: number }[]) =>
   by.filter((r) => r.role !== 'source' && r.role !== 'tests').sort((a, b) => b.lines - a.lines)
 const share = (code: number, of: number) => `${Math.max(2, Math.round((100 * code) / (of || 1)))}%`
@@ -239,7 +241,7 @@ const share = (code: number, of: number) => `${Math.max(2, Math.round((100 * cod
         <h3>Capabilities</h3>
         <ul class="sm-list">
           <li v-for="c in pkg.realizes" :key="c.id">
-            <a v-if="hrefOf?.(c)" :href="hrefOf(c)" target="_blank">{{ c.label }}</a>
+            <a v-if="linkOf(c)" :href="linkOf(c)" target="_blank">{{ c.label }}</a>
             <span v-else>{{ c.label }}</span>
           </li>
         </ul>

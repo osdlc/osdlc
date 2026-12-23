@@ -17,18 +17,19 @@ fn re(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
     cell.get_or_init(|| Regex::new(pattern).expect("a constant pattern compiles"))
 }
 
-/// Redact the secret parts of a URL: the whole user part (`user:password@` or
-/// a token used as the username, `token@`), and the value of every query
-/// parameter. Works on the text, so a URL with a `${VAR}` template is
-/// covered too.
+/// Redact the secret parts of every URL in `url`: the whole user part
+/// (`user:password@` or a token used as the username, `token@`), and the value
+/// of every query parameter. The user part ends at the last `@` before the
+/// first `/`, `?`, `#` or space, so an `@` in a password does not end it. Works
+/// on the text, so a URL with a `${VAR}` template is covered too.
 pub fn redact_url(url: &str) -> String {
     static USER: OnceLock<Regex> = OnceLock::new();
     static QUERY: OnceLock<Regex> = OnceLock::new();
-    let user = re(&USER, r"(//)[^/@\s?#]+@");
+    let user = re(&USER, r"(//)[^/\s?#]+@");
     let query = re(&QUERY, r"([?&][^=&#\s]+=)[^&#\s]*");
-    let once = user.replace(url, format!("${{1}}{REDACTED}@"));
+    let users = user.replace_all(url, format!("${{1}}{REDACTED}@"));
     query
-        .replace_all(&once, format!("${{1}}{REDACTED}"))
+        .replace_all(&users, format!("${{1}}{REDACTED}"))
         .into_owned()
 }
 
@@ -47,14 +48,17 @@ pub fn string_record(value: Option<&Value>, redact: bool) -> IndexMap<String, St
 }
 
 /// Redact the arguments of an MCP command that look like secrets:
-///   - a URL (`scheme://…`) through [`redact_url`];
+///   - every URL (`scheme://…`) through [`redact_url`];
 ///   - the value of a `--flag` whose name contains `token`, `secret`, `key`,
 ///     `password` or `auth` (ignoring case), in both the `--flag value` and
 ///     `--flag=value` forms. A next argument that starts with `--` is another
 ///     flag, not the value, and is kept;
 ///   - the value of a `KEY=value` argument whose `KEY` contains `token`,
-///     `secret`, `key` or `password`, ignoring case;
-///   - the value of an `Authorization:` header argument, and the token of a
+///     `secret`, `key` or `password`, ignoring case. `KEY` is all the text
+///     before the first `=`, so `X-Api-Key=x` and `-token=x` count; text with a
+///     space or `://` in it is no `KEY`;
+///   - the value of an `Authorization:` header argument, also when it is
+///     written onto its `-H` flag, and the token of a
 ///     `Bearer <token>` argument.
 ///
 /// Every other argument is returned as written.
@@ -64,19 +68,23 @@ pub fn redact_args<S: AsRef<str>>(args: &[S]) -> Vec<String> {
     static BEARER: OnceLock<Regex> = OnceLock::new();
     static ASSIGNMENT: OnceLock<Regex> = OnceLock::new();
     static KEY_NAME: OnceLock<Regex> = OnceLock::new();
+    static NOT_A_KEY: OnceLock<Regex> = OnceLock::new();
     let secret_flag = re(
         &SECRET_FLAG,
         r"(?i)^--[^=\s]*(token|secret|key|password|auth)",
     );
-    // JavaScript's `.` stops at any line terminator and its `\b` is ASCII, so
-    // these spell both out.
+    // JavaScript's `\b` is ASCII, so these spell it out. `(?s)` lets a value
+    // hold a line break.
     let auth_header = re(
         &AUTH_HEADER,
-        r"(?i)^([^\n\r\u{2028}\u{2029}]*?(?-u:\b)authorization\s*:\s*)[^\n\r\u{2028}\u{2029}]+$",
+        r"(?is)^((?:-H|.*?(?-u:\b))authorization\s*:\s*).+$",
     );
-    let bearer = re(&BEARER, r"(?i)^(bearer\s+)[^\n\r\u{2028}\u{2029}]+$");
-    let assignment = re(&ASSIGNMENT, r"^([A-Za-z_][A-Za-z0-9_]*)=");
+    let bearer = re(&BEARER, r"(?is)^(bearer\s+).+$");
+    // The key is all the text before the first `=`, without a space.
+    let assignment = re(&ASSIGNMENT, r"^([^\s=]+)=");
     let key_name = re(&KEY_NAME, r"(?i)token|secret|key|password");
+    // The start of a URL or of a header, whose own rule applies.
+    let not_a_key = re(&NOT_A_KEY, r"(?i)://|(?:^-H|(?-u:\b))authorization:");
 
     let mut out = Vec::with_capacity(args.len());
     let mut i = 0;
@@ -99,13 +107,14 @@ pub fn redact_args<S: AsRef<str>>(args: &[S]) -> Vec<String> {
         }
         if let Some(m) = assignment.captures(arg)
             && key_name.is_match(&m[1])
+            && !not_a_key.is_match(&m[1])
         {
-            out.push(format!("{}={REDACTED}", &m[1]));
+            out.push(format!("{}={REDACTED}", redact_url(&m[1])));
             i += 1;
             continue;
         }
         if let Some(m) = auth_header.captures(arg).or_else(|| bearer.captures(arg)) {
-            out.push(format!("{}{REDACTED}", &m[1]));
+            out.push(format!("{}{REDACTED}", redact_url(&m[1])));
             i += 1;
             continue;
         }

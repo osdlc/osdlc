@@ -26216,8 +26216,8 @@
           },
           "expect": [
             "github_token=<redacted>",
-            "my-key=v",
-            "1KEY=v"
+            "my-key=<redacted>",
+            "1KEY=<redacted>"
           ]
         },
         {
@@ -26270,8 +26270,8 @@
             ]
           },
           "expect": [
-            "Authorization: a\nb",
-            "Bearer a\nb"
+            "Authorization: <redacted>",
+            "Bearer <redacted>"
           ]
         },
         {
@@ -26311,6 +26311,105 @@
             "<redacted>",
             "--authority",
             "<redacted>"
+          ]
+        },
+        {
+          "name": "a header value that ends in a line break",
+          "input": {
+            "args": [
+              "Authorization: Bearer made-up\n",
+              "Bearer made-up\r\n",
+              "Accept: */*\nAuthorization: Basic made-up\r\nX: made-up"
+            ]
+          },
+          "expect": [
+            "Authorization: <redacted>",
+            "Bearer <redacted>",
+            "Accept: */*\nAuthorization: <redacted>"
+          ]
+        },
+        {
+          "name": "a URL before a header",
+          "input": {
+            "args": [
+              "https://me:made-up@h.test Authorization: made-up"
+            ]
+          },
+          "expect": [
+            "https://<redacted>@h.test Authorization: <redacted>"
+          ]
+        },
+        {
+          "name": "a key is all the text before the first equals sign",
+          "input": {
+            "args": [
+              "X-Api-Key=made-up",
+              "api.key=made=up",
+              "-token=made-up",
+              "-eAPI_KEY=made-up",
+              "//registry.test/:_authToken=made-up",
+              "a key=kept",
+              "=token"
+            ]
+          },
+          "expect": [
+            "X-Api-Key=<redacted>",
+            "api.key=<redacted>",
+            "-token=<redacted>",
+            "-eAPI_KEY=<redacted>",
+            "//registry.test/:_authToken=<redacted>",
+            "a key=kept",
+            "=token"
+          ]
+        },
+        {
+          "name": "a URL or a header with a secret word before the first equals sign",
+          "input": {
+            "args": [
+              "https://me:made-up@h.test/key?a=made-up",
+              "Authorization:key-made-up=",
+              "Authorization : key=made-up"
+            ]
+          },
+          "expect": [
+            "https://<redacted>@h.test/key?a=<redacted>",
+            "Authorization:<redacted>",
+            "Authorization : <redacted>"
+          ]
+        },
+        {
+          "name": "every URL in one arg",
+          "input": {
+            "args": [
+              "--servers=https://a:made-up@x.test,https://b:up-made@y.test/?q=z"
+            ]
+          },
+          "expect": [
+            "--servers=https://<redacted>@x.test,https://<redacted>@y.test/?q=<redacted>"
+          ]
+        },
+        {
+          "name": "an Authorization header written onto its -H flag",
+          "input": {
+            "args": [
+              "-HAuthorization: Bearer made-up",
+              "-HAuthorization:token-made-up="
+            ]
+          },
+          "expect": [
+            "-HAuthorization: <redacted>",
+            "-HAuthorization:<redacted>"
+          ]
+        },
+        {
+          "name": "the user part of a URL in front of a secret key",
+          "input": {
+            "args": [
+              "//u:made-up@h.test/token=https://x.test"
+            ]
+          },
+          "expect": [
+            "//<redacted>@h.test/token=<redacted>"
           ]
         }
       ]
@@ -26358,7 +26457,7 @@
           "input": {
             "url": "http://a@b@c.test/"
           },
-          "expect": "http://<redacted>@b@c.test/"
+          "expect": "http://<redacted>@c.test/"
         },
         {
           "name": "https://x.test/?a&b=1#frag=2",
@@ -26408,6 +26507,27 @@
             "url": "https://h.test/a@b"
           },
           "expect": "https://h.test/a@b"
+        },
+        {
+          "name": "an @ in the password",
+          "input": {
+            "url": "postgres://me:made@up@h.test/db"
+          },
+          "expect": "postgres://<redacted>@h.test/db"
+        },
+        {
+          "name": "two URLs",
+          "input": {
+            "url": "https://a:made-up@x.test,https://b:made@up@y.test"
+          },
+          "expect": "https://<redacted>@x.test,https://<redacted>@y.test"
+        },
+        {
+          "name": "an @ after the host",
+          "input": {
+            "url": "https://h.test/@scope/a@b?c=d@e#f@g"
+          },
+          "expect": "https://h.test/@scope/a@b?c=<redacted>#f@g"
         }
       ]
     },
