@@ -14,15 +14,23 @@ export interface FrontmatterSplit {
   body: string
 }
 
+/** `md` without a byte order mark at its start: the text the parser's offsets count from. */
+export function withoutBom(md: string): string {
+  return md.startsWith('\uFEFF') ? md.slice(1) : md
+}
+
 /**
  * Returns the exact text after a leading frontmatter block, given its mdast `yaml` node (or
  * `undefined` when there is none). `splitFrontmatter` and `parse()` both use it, so they agree.
  * It skips one line break (CRLF or LF) after the closing fence and keeps everything else.
+ *
+ * The parser skips a byte order mark at the start of the source and counts offsets from the
+ * character after it, so that character is added back here.
  */
 export function bodyAfterFrontmatter(md: string, yamlNode: Yaml | undefined): string {
   const end = yamlNode?.position?.end?.offset
   if (end === undefined) return md
-  let i = end
+  let i = end + (md.length - withoutBom(md).length)
   if (md[i] === '\r' && md[i + 1] === '\n') i += 2
   else if (md[i] === '\n') i += 1
   return md.slice(i)

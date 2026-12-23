@@ -6,22 +6,23 @@
 # here, after the write. Delete this workflow once the proxy has a switch.
 #
 # When it runs
-#   pull_request_target  a PR is opened or its description edited: that PR.
-#   push                 this file changes on main: every PR, open and closed.
-#                        The merge that adds the file is the one-time cleanup.
-#   workflow_dispatch    every PR, by hand.
+#   pull_request       a PR is opened, pushed to or its description edited: that
+#                      PR. GitHub starts no run while a PR conflicts with main;
+#                      the push that resolves the conflict does.
+#   push               this file changes on main: every PR, open and closed.
+#   workflow_dispatch  every PR, by hand.
 #
 # Only the footer at the very end goes; the same words elsewhere stay. An edit
 # made with GITHUB_TOKEN starts no workflow, so this cannot trigger itself.
 #
-# pull_request_target, not pull_request: it also runs for a PR that conflicts
-# with main or comes from a fork. It is safe because no code is checked out and
-# the description is only ever data, never part of the script.
+# Not pull_request_target: GitHub blocks it by default in public repositories
+# since December 2026. With pull_request a fork's token is read-only, so PRs from
+# forks are skipped. The description is only ever data, never part of the script.
 name: pr-footer
 
 on:
-  pull_request_target:
-    types: [opened, edited]
+  pull_request:
+    types: [opened, edited, synchronize]
   push:
     branches: [main]
     paths: [.github/workflows/pr-footer.yml]
@@ -35,6 +36,7 @@ concurrency:
 
 jobs:
   strip:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
