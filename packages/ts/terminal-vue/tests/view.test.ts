@@ -372,6 +372,12 @@ describe('OSC 8 hyperlinks', () => {
     confirm.mockReturnValue(Promise.resolve(true) as never)
     await click({ metaKey: true })
     expect(onOpenLink).toHaveBeenCalledTimes(1)
+    // The app does not allow the plugin's dialog: the link stays shut, and says so.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    confirm.mockReturnValue(Promise.reject(new Error('dialog not allowed')) as never)
+    await click({ metaKey: true })
+    expect(onOpenLink).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalled()
     view.dispose()
   })
 })
@@ -452,6 +458,20 @@ describe('reporting the fitted size', () => {
     view.fit() // no change: nothing to report
     expect(seen).toEqual([])
     view.resized?.(100, 30)
+    ;(FakeTerminal.last.addons[0] as FakeFit).proposed = { cols: 100, rows: 30 }
+    view.fit()
+    expect(seen).toEqual(['100x30'])
+    view.dispose()
+  })
+
+  it('reports its first fit when that equals the size it adopted while hidden', async () => {
+    const box = document.createElement('div') // no size yet: a hidden tab
+    const view = await createTerminalView(box, { deps })
+    const seen: string[] = []
+    view.onResize(({ cols, rows }) => seen.push(`${cols}x${rows}`))
+    view.resized?.(100, 30)
+    Object.defineProperty(box, 'clientWidth', { value: 800 })
+    Object.defineProperty(box, 'clientHeight', { value: 400 })
     ;(FakeTerminal.last.addons[0] as FakeFit).proposed = { cols: 100, rows: 30 }
     view.fit()
     expect(seen).toEqual(['100x30'])

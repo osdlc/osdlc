@@ -102,8 +102,8 @@ view.fit() // attach draws at the PTY's size; go back to the element's
 - **Theme.** `readTerminalTheme` builds the xterm theme and `observeTheme` says when to read it again;
   `<TerminalView>` does both by itself. Background, foreground and cursor come from `--terminal-background`,
   `--terminal-foreground` and `--terminal-cursor`, so a theme change restyles every terminal. The 16
-  ANSI colours are a fixed pair (VS Code dark, One Light) picked by the ground's luminance (without
-  the background token, by a `dark` class on the element or the system's scheme): programs
+  ANSI colours are a fixed pair (VS Code dark, One Light) picked by the ground's luminance (dark
+  without the background token, since xterm's own ground is black): programs
   depend on `ESC[31m` being red.
 
 ### A Tauri host
@@ -156,8 +156,8 @@ in the corner.
 
 ### Theming
 
-`<TerminalView>` and the xterm theme read these custom properties, each with a fallback, so the view
-renders without `tokens.css`. `tokens.css` gives a neutral light and dark default; a host with a
+`<TerminalView>` and the xterm theme read these custom properties. Without `tokens.css` the view still
+renders, in xterm's own colours (light text on black). `tokens.css` gives a neutral light and dark default; a host with a
 design system maps them onto its own tokens instead.
 
 | Variable | Used for |

@@ -237,9 +237,14 @@ export async function createTerminalView(
         // Tauri's dialog plugin replaces `confirm` with one that returns a promise.
         void Promise.resolve(
           window.confirm(`Open ${uri}?\n\nThe link's text can differ from this address.`),
-        ).then((ok) => {
-          if (ok) openLink(event, uri)
-        })
+        )
+          .then((ok) => {
+            if (ok) openLink(event, uri)
+          })
+          .catch((error: unknown) => {
+            // oxlint-disable-next-line no-console
+            console.warn('[terminal] could not open a link', error)
+          })
       },
     },
     ...(opts.theme ? { theme: opts.theme } : {}),

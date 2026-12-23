@@ -82,6 +82,9 @@ export class TerminalClient {
    * local resize is sent.
    */
   private known: { cols: number; rows: number } | undefined
+  /** Focus calls the host has not answered yet, and the size waiting for them. */
+  private focusing = 0
+  private heldSize: { cols: number; rows: number } | undefined
   /** A `Resized` frame set the view's size, and no input or focus has claimed it since. */
   private following = false
 
@@ -225,31 +228,52 @@ export class TerminalClient {
     this.attachment?.write(typeof data === 'string' ? new TextEncoder().encode(data) : data)
   }
 
-  /** The view's size changed. Sent once the resize debounce settles, and only if it differs from the size the host is believed to have. */
+  /**
+   * The view's size changed. Sent once the resize debounce settles and the host
+   * has answered any focus call, and only if it differs from the size the host
+   * is believed to have.
+   */
   resize(cols: number, rows: number): void {
     clearTimeout(this.resizeTimer)
+    this.heldSize = undefined
     this.resizeTimer = setTimeout(() => {
       this.resizeTimer = undefined
-      if (this.known?.cols === cols && this.known.rows === rows) return
-      this.known = { cols, rows }
-      this.attachment?.resize(cols, rows)
+      if (this.focusing > 0) this.heldSize = { cols, rows }
+      else this.sendSize(cols, rows)
     }, this.debounceMs)
   }
 
+  private sendSize(cols: number, rows: number): void {
+    if (this.known?.cols === cols && this.known.rows === rows) return
+    this.known = { cols, rows }
+    this.attachment?.resize(cols, rows)
+  }
+
   /** This view took focus: it owns the PTY size from now on. */
-  focus(): Promise<void> {
+  async focus(): Promise<void> {
     this.claim()
-    return this.attachment?.focus() ?? Promise.resolve()
+    if (!this.attachment) return
+    this.focusing += 1
+    try {
+      await this.attachment.focus()
+    } finally {
+      this.focusing -= 1
+      const size = this.heldSize
+      if (this.focusing === 0 && size) {
+        this.heldSize = undefined
+        this.sendSize(size.cols, size.rows)
+      }
+    }
   }
 
   /**
    * Input and focus make the host this view's owner of the size. If the view is
    * showing another attachment's size, refit it first so the size the host
-   * applies is this element's. The fit's resize report is debounced by
-   * `RESIZE_DEBOUNCE_MS`, while the focus or input goes out at once: the host
-   * becomes the owner first and applies the new size when the report arrives.
-   * That ordering relies on the debounce; without it the report would race the
-   * claim.
+   * applies is this element's. The size must reach the host after the claim: the
+   * host answers a size from a non-owner with the owner's, and tells a new owner
+   * nothing. Input goes out at once, on the same stream as the size, which is
+   * debounced. A focus can be a call of its own (an HTTP request beside the
+   * WebSocket), so `resize` also waits for the host's answer to it.
    */
   private claim(): void {
     if (!this.following) return

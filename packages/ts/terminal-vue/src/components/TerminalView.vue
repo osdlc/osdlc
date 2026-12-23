@@ -246,6 +246,9 @@ watch(
     // request) through `onData`, and there must be no new session to type it into.
     await new Promise<void>((resolve) => v.write(new TextEncoder().encode('\x1bc'), resolve))
     if (mine !== generation) return
+    // ESC c keeps the colours and the cursor blink that the old session's output set.
+    retheme()
+    v.setOption('cursorBlink', props.cursorBlink)
     await attach(id)
   },
 )

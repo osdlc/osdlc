@@ -82,7 +82,10 @@ export function fakeView(el: HTMLElement, opts: TerminalViewOptions) {
         if (n.style.display === 'none') shown = false
       v.focusedShown.push(shown)
     },
-    setTheme() {},
+    themes: 0,
+    setTheme() {
+      v.themes += 1
+    },
     setOption(key: string, value: unknown) {
       v.options.push([key, value])
       v.term.options[key] = value
@@ -276,6 +279,9 @@ describe('TerminalView', () => {
     await until('the new session attached', () => expect(host.attachments).toHaveLength(2))
     // `term.reset()` would run before xterm parses 'old output', and leave it on screen.
     expect(v.written).toEqual(['old output', '\x1bc'])
+    // ESC c keeps colours (OSC 4, 10, 11) and the cursor blink the old output set.
+    expect(v.themes).toBe(1)
+    expect(v.options).toEqual([['cursorBlink', true]])
   })
 
   it('types no answer to a query in the old output into the new session', async () => {
@@ -295,6 +301,23 @@ describe('TerminalView', () => {
     expect(host.attachments.map((a) => a.writes)).toEqual([[], []])
     v.type('ls')
     expect(host.attachments[1]!.writes).toEqual(['ls'])
+  })
+
+  it('attaches only the last of several sessions named while the old output is parsed', async () => {
+    const { host, props } = await mountView()
+    await attached(host)
+    await nextTick()
+    const v = fake.views[0]!
+    v.queue = []
+    for (const id of ['s2', 's3']) {
+      props.sessionId = id
+      await new Promise((r) => setTimeout(r, 5))
+    }
+    v.drain()
+    v.queue = undefined
+    await until('the last session attached', () => expect(host.attachments).toHaveLength(2))
+    await new Promise((r) => setTimeout(r, 10))
+    expect(host.attachments.map((a) => a.sessionId)).toEqual(['s1', 's3'])
   })
 
   it('attaches once when the session changes as xterm finishes loading', async () => {
@@ -322,6 +345,18 @@ describe('TerminalView', () => {
     await until('s1 got the focus', () => expect(mounted.attachments[0]!.focuses).toBe(1))
     props.sessionId = 's2'
     await until('s2 got the focus', () => expect(mounted.attachments[1]?.focuses).toBe(1))
+  })
+
+  it('takes no focus on attach in a window that is in the background', async () => {
+    const mounted = fakeHost()
+    const release = mounted.holdAttaches()
+    mountRender(() => h(TerminalView, { transport: mounted.transport, sessionId: 's1' }))
+    await until('the attach started', () => expect(mounted.attachments).toHaveLength(1))
+    fake.views[0]!.term.textarea.focus()
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    release()
+    await new Promise((r) => setTimeout(r, 10))
+    expect(mounted.attachments[0]!.focuses).toBe(0)
   })
 
   it('takes no focus for a terminal that has none', async () => {

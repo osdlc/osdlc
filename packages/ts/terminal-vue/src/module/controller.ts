@@ -140,7 +140,7 @@ export interface TerminalController {
   /** Show an unattached session as a new tab. */
   reattach(sessionId: string): Promise<void>
   open(options?: OpenTerminalOptions): Promise<OpenedTerminal>
-  /** Split the focused terminal. A new tab when there is none, or its tab is drawn in another window. */
+  /** Split the focused terminal. A new tab when there is none, or its tab is in a window of its own. */
   split(dir: SplitDirection, options?: OpenTerminalOptions): Promise<OpenedTerminal>
   /**
    * Kill the focused session (or `sessionId`) and drop it from the layout. The

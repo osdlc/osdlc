@@ -48,16 +48,21 @@ describe('a ground whose computed colour is not rgb()', () => {
   // A browser serializes the colour of `oklch()` as `oklch()`. jsdom has no canvas, so this one
   // paints each colour as the bytes a browser would read back.
   const painted: Record<string, number[]> = {
+    transparent: [0, 0, 0, 0],
     'oklch(0.2 0 0)': [22, 22, 22, 255],
     'oklch(0.98 0 0)': [249, 249, 249, 255],
     'oklch(0.6 0.2 260)': [57, 119, 241, 255],
   }
   function stub(colours: Record<string, string>) {
+    let fill = ''
     const context = {
-      fillStyle: '',
+      // As on a real canvas, a colour it cannot read changes nothing.
+      set fillStyle(value: string) {
+        if (value in painted) fill = value
+      },
       clearRect() {},
       fillRect() {},
-      getImageData: () => ({ data: painted[context.fillStyle] ?? [0, 0, 0, 0] }),
+      getImageData: () => ({ data: painted[fill] }),
     }
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never)
     vi.spyOn(globalThis, 'getComputedStyle').mockImplementation(
@@ -88,5 +93,22 @@ describe('a ground whose computed colour is not rgb()', () => {
     })
     stub({ '--terminal-background': 'oklch(0.98 0 0)' })
     expect(read().red).toBe('#e45649') // the light palette's
+  })
+
+  it('goes by the class and the system scheme for a ground the canvas cannot read', async () => {
+    vi.resetModules()
+    const { readTerminalTheme: read } = await import('../src/core/theme.ts')
+    // One module keeps one canvas context, and it last painted a dark ground.
+    const colours = { '--terminal-background': 'oklch(0.2 0 0)' }
+    stub(colours)
+    expect(read().red).toBe('#f44747')
+    colours['--terminal-background'] = 'color(unknown 1 1 1)'
+    expect(read().red).toBe('#e45649')
+  })
+
+  it('uses the dark palette with no background token, on the black of xterm', () => {
+    stub({})
+    expect(readTerminalTheme()).toMatchObject({ red: '#f44747' })
+    expect(readTerminalTheme().background).toBeUndefined()
   })
 })

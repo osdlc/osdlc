@@ -389,6 +389,32 @@ describe('resize', () => {
     expect(t.resizes).toEqual([[80, 24]])
   })
 
+  it.each(['answers', 'refuses'])('waits until the host %s a focus call', async (how) => {
+    let settle!: () => void
+    const focus = () =>
+      new Promise<void>((resolve, reject) => {
+        settle = how === 'answers' ? resolve : () => reject(new Error('no session s1'))
+      })
+    const c = new TerminalClient({
+      transport: {
+        ...t.transport,
+        attach: async (id, h) => ({ ...(await t.transport.attach(id, h)), focus }),
+      },
+      sessionId: 's1',
+      sink: s.sink,
+    })
+    await c.attach()
+    // Over HTTP the focus can take longer than the debounce. A size from a view
+    // that does not own the PTY yet is answered with the owner's.
+    const focused = c.focus().catch(() => {})
+    c.resize(120, 40)
+    vi.advanceTimersByTime(100)
+    expect(t.resizes).toEqual([])
+    settle()
+    await focused
+    expect(t.resizes).toEqual([[120, 40]])
+  })
+
   it('detaches the transport once however often detach is called', async () => {
     const c = client()
     await c.attach()

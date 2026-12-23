@@ -26,9 +26,12 @@ export interface OpenTerminalOptions {
   title?: string
   /** Where it opens. Only the bottom panel exists so far; the stage tab comes later. */
   location?: 'panel'
-  /** Show the panel and focus the terminal. Default true. */
+  /**
+   * Show the panel. Default true. Whether the new terminal takes keyboard focus is up to the
+   * panel component; `TerminalService.focus` gives it that.
+   */
   focus?: boolean
-  /** Split the focused terminal instead of opening a new tab, when this window draws it. */
+  /** Split the focused terminal instead of opening a new tab, unless its tab is in a window of its own. */
   split?: SplitDirection
 }
 
