@@ -10,6 +10,9 @@ import * as root from '../src/index.ts'
 import * as segments from '../src/segments/index.ts'
 import { IntersectError } from '../src/index.ts'
 
+/** An array of length 1 with nothing in it, which `every` alone calls valid. */
+const hole = Object.assign([], { length: 1 })
+
 /** Run `body` and return the `IntersectError` it throws, failing if it throws anything else. */
 function thrown(body: () => unknown): IntersectError {
   try {
@@ -91,7 +94,7 @@ describe('IntersectError', () => {
   })
 
   test('a wrong argument type throws INVALID_ARGUMENT, not a TypeError', () => {
-    const bad: unknown[] = [undefined, null, 123, {}, [1], ['a', 2]]
+    const bad: unknown[] = [undefined, null, 123, {}, [1], ['a', 2], hole]
     for (const value of bad) {
       const v = value as string
       expect(thrown(() => intersects(v, 'a')).code, `intersects(${String(value)})`).toBe(
@@ -113,6 +116,37 @@ describe('IntersectError', () => {
       expect(thrown(() => root.parse(v)).code).toBe('INVALID_ARGUMENT')
     }
   })
+
+  test('index() given something other than entries throws INVALID_ARGUMENT, not a TypeError', () => {
+    for (const value of [undefined, null, 123, {}, [null], ['a'], [{ id: 'a' }]]) {
+      expect(thrown(() => index(value as never)).code, `index(${JSON.stringify(value)})`).toBe(
+        'INVALID_ARGUMENT',
+      )
+    }
+    // Any iterable of entries still works.
+    expect(index(new Set([{ id: 'x', patterns: 'a' }])).matching('a')).toEqual(['x'])
+  })
+
+  test('the ./segments functions throw INVALID_ARGUMENT, not a TypeError', () => {
+    // A glob string is what the root functions of the same names take.
+    for (const value of ['src/**', undefined, null, 123, [1], ['a', 2], hole]) {
+      const v = value as never
+      for (const call of [segments.intersects, segments.matches, segments.witness]) {
+        const what = `${call.name}(${JSON.stringify(value)})`
+        expect(thrown(() => call(v, ['a'])).code, what).toBe('INVALID_ARGUMENT')
+        expect(thrown(() => call(['a'], v)).code, what).toBe('INVALID_ARGUMENT')
+      }
+    }
+  })
+
+  test('the message for an array of strings does not blame a non-string element', () => {
+    expect(thrown(() => matches(['a'] as never, 'a')).message).toBe(
+      'expected a path string, got an array of strings',
+    )
+    expect(thrown(() => intersects(['a', 2] as never, 'a')).message).toBe(
+      'expected a pattern string or an array of pattern strings, got an array with a non-string element',
+    )
+  })
 })
 
 describe('./fs compiles the patterns before it walks', () => {
@@ -131,6 +165,18 @@ describe('./fs compiles the patterns before it walks', () => {
     await expect(resolveIntersection('a', '[a/b]', { cwd })).rejects.toMatchObject({
       code: 'UNSUPPORTED_SYNTAX',
     })
+    await expect(filesInScope('a{1..3}', { cwd: 123 as never })).rejects.toMatchObject({
+      code: 'UNSUPPORTED_SYNTAX',
+    })
+    await expect(filesInScope('a', { cwd: 123 as never })).rejects.toMatchObject({
+      code: 'INVALID_ARGUMENT',
+    })
+    // An `ignore` that is no pattern list must not be dropped without a word.
+    for (const ignore of [new Set(['*']), 5]) {
+      await expect(filesInScope('a', { cwd, ignore: ignore as never })).rejects.toMatchObject({
+        code: 'INVALID_ARGUMENT',
+      })
+    }
     // A good pattern still reaches the walk and reports the bad cwd.
     await expect(filesInScope('a', { cwd })).rejects.toMatchObject({ code: 'IO_ERROR' })
   })

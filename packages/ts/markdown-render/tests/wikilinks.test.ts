@@ -645,3 +645,46 @@ describe('an alias carrying markup (review finding #11)', () => {
     })
   })
 })
+
+describe('a markup alias where the text differs from its source', () => {
+  const resolveLink = vaultResolver(['Note'])
+  const link = '[[Note|the *key* idea]]'
+
+  test('after a byte order mark', async () => {
+    expect(await html(`\uFEFFSee ${link}`, { resolveLink })).toContain('>the <em>key</em> idea</a>')
+  })
+
+  test('beside a comment in the same text', async () => {
+    for (const source of [
+      `%%x%% ${link}`,
+      `a %%x%% b %%y%% ${link} tail`,
+      `${link} %%x%% ${link}`,
+    ]) {
+      const out = await html(source, { resolveLink })
+      expect(out, source).toContain('>the <em>key</em> idea</a>')
+      expect(out, source).not.toContain('[[')
+    }
+  })
+
+  test('in the head node of a comment that closes later', async () => {
+    const out = await html(`a ${link} b %%x\n\ny%% end`, { resolveLink })
+    expect(out).toContain('>the <em>key</em> idea</a> b')
+    expect(out).toContain(' end')
+  })
+
+  test('on a quote line after a lone CR', async () => {
+    expect(await html(`> a\r> ${link}`, { resolveLink })).toContain('<em>key</em> idea</a>')
+  })
+
+  test('a link inside the comment is not brought back', async () => {
+    const seen: string[] = []
+    const out = await html(`${link} %%[[Secret|a *b* c]]%% [[Note]]`, {
+      resolveLink: (target) => {
+        seen.push(target)
+        return resolveLink(target)
+      },
+    })
+    expect(seen).toEqual(['Note', 'Note'])
+    expect(out).not.toContain('Secret')
+  })
+})

@@ -29,12 +29,20 @@ export type AgentInstallErrorKind =
   | 'no-checksum'
   /** A download did not match its checksum. */
   | 'checksum-mismatch'
-  /** A step failed: a download, an installer, or the installed CLI's `--version`. */
+  /** A program failed: curl, an installer, npm, tar, or the installed CLI's `--version`. */
   | 'step-failed'
 
-/** The one error agent-install throws, for any failure of a plan or a run. */
+/**
+ * The error agent-install throws when it refuses the options, a program fails,
+ * or a download does not match its checksum. A folder, file or link that cannot
+ * be made, removed or read throws Node's own error instead, with its `code`
+ * (`EACCES`, `ENOTDIR`).
+ */
 export class AgentInstallError extends Error {
-  /** What went wrong. `usage` means fix the options; the others mean look at the machine. */
+  /**
+   * What went wrong. `usage` means fix the options, and `no-checksum` means pass
+   * `sha256`; the others mean look at the machine or the download.
+   */
   readonly kind: AgentInstallErrorKind
 
   /**
@@ -56,20 +64,28 @@ export interface InstallOptions {
   version?: string | undefined
   /**
    * SHA-256 of the cursor tarball, 64 lowercase hex characters. Needed for a
-   * cursor build with no built-in checksum. Refused for claude and codex,
-   * which have no download to check.
+   * cursor build with no built-in checksum. Refused for claude and codex:
+   * this package checks no download of theirs.
    */
   sha256?: string | undefined
-  /** The home folder the CLI goes under, in `.local/`. Default: the user's home. */
+  /**
+   * The home folder the CLI goes under, in `.local/`. An absolute path. Default:
+   * the user's home. claude's installer reads `$HOME`, not this option, so for
+   * claude it must be the folder `$HOME` names; with another one the last step
+   * finds no CLI here, or an older one.
+   */
   home?: string | undefined
   /**
-   * A scratch folder for downloads. Default: `agent-install` in
+   * A scratch folder for downloads. An absolute path. Default: `agent-install` in
    * `$RUNNER_TEMP` on a GitHub Actions runner, else in the system temp folder.
    */
   workDir?: string | undefined
-  /** The operating system to plan for. Default: this one. */
+  /** The operating system to plan for, as `process.platform` names it. Default: this one. */
   platform?: string | undefined
-  /** The CPU architecture to plan for. Default: this one. */
+  /**
+   * The CPU architecture to plan for, as `process.arch` or `uname -m` names it.
+   * Default: this one. Only cursor's plan depends on it.
+   */
   arch?: string | undefined
 }
 
@@ -83,11 +99,11 @@ export type InstallStep =
   | { kind: 'download'; url: string; to: string }
   /** Fail unless the file's SHA-256 is this one. */
   | { kind: 'verify-sha256'; file: string; sha256: string }
-  /** Run a program and fail on a non-zero exit. */
+  /** Run a program and fail unless it exits 0. */
   | { kind: 'run'; command: string; args: readonly string[] }
-  /** Point a symbolic link at a target, replacing what is there. */
+  /** Point a symbolic link at a target, replacing a file or link that is there, but not a folder. */
   | { kind: 'symlink'; target: string; path: string }
-  /** Run the installed CLI with `--version`, and fail unless it answers. */
+  /** Run the installed CLI with `--version`, and fail unless it exits 0. */
   | { kind: 'check'; cli: string }
 
 /** A planned install: what it installs, where the CLI lands, and the steps that get it there. */
@@ -98,7 +114,7 @@ export interface InstallPlan {
   version: string
   /** The folder the CLI's binary is linked into: `<home>/.local/bin`. */
   binDir: string
-  /** The installed CLI's absolute path. */
+  /** The installed CLI's path, in `binDir`. */
   cliPath: string
   /** The scratch folder downloads go to, and the folder programs run in. */
   workDir: string

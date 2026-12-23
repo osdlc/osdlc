@@ -164,7 +164,7 @@ function suggestionFor(key: string, allowed: Iterable<string>): string | undefin
 function assertAllowedKeys(n: Record<string, unknown>, allowed: Set<string>, path: string): void {
   for (const key of Object.keys(n)) {
     if (allowed.has(key)) continue
-    const v1 = V1_SPELLINGS[key]
+    const v1 = Object.hasOwn(V1_SPELLINGS, key) ? V1_SPELLINGS[key] : undefined
     if (v1 !== undefined) {
       throw new DeclarativeError(
         `${path}: '${key}' is the v1 spelling — v2 uses ${v1} (markdown-contract migrate rewrites v1 files)`,
@@ -326,7 +326,7 @@ function stringSchema(n: Record<string, unknown>, path: string): z.ZodType {
   let s: z.ZodString
   if ('format' in n) {
     if (typeof n.format !== 'string') throw new DeclarativeError(`${path}.format must be a string`)
-    const make = STRING_FORMATS[n.format]
+    const make = Object.hasOwn(STRING_FORMATS, n.format) ? STRING_FORMATS[n.format] : undefined
     if (!make) {
       throw new DeclarativeError(
         `${path}: unsupported string format '${n.format}' (expected one of: ${Object.keys(STRING_FORMATS).join(', ')})`,
@@ -420,7 +420,7 @@ function requiredSet(
     throw new DeclarativeError(`${path}.required must be a list of property names`)
   }
   for (const key of req) {
-    if (!(key in props)) {
+    if (!Object.hasOwn(props, key)) {
       throw new DeclarativeError(
         `${path}.required names '${key}', which is not declared in properties`,
       )

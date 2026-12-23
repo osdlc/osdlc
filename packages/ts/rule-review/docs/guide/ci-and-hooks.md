@@ -14,7 +14,7 @@ hook, husky, lefthook and pre-commit. This page explains the choices in them.
 | --- | --- | --- | --- |
 | Pull request CI | every push to a PR | `--base <target branch> --blocking --strict` | The gate everyone sees. |
 | pre-push hook | before each push | `--base main` (add `--blocking` to stop the push) | Catches it before CI, on your machine. |
-| pre-commit hook | every commit | none: run `rule-review checks --staged` instead | An agent review takes tens of seconds; check scripts take milliseconds. |
+| pre-commit hook | every commit | none: run `rule-review checks <folder> --staged` instead | An agent review takes tens of seconds; check scripts take milliseconds. |
 | By hand | mid-change | none, or `--dry-run` | Uncommitted work is the default changeset. |
 
 ## Advisory, blocking and strict

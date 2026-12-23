@@ -3,8 +3,8 @@
  *
  * Two questions, answered differently. {@link repositoryAddress} and
  * {@link canonicalAddress} are keys: equal only where two remotes surely name
- * one repository, since a sweep leaves out the rows of a remote whose key it
- * has seen. {@link mayBeSameRepository} is the careful one `clean` asks before
+ * one repository (but for a URL's query, which they leave out), since a sweep
+ * leaves out the rows of a remote whose key it has seen. {@link mayBeSameRepository} is the careful one `clean` asks before
  * it removes a worktree that a remote branch covers: true as well where the
  * names match but the hosts cannot be told apart.
  */
@@ -14,8 +14,24 @@ import { join, resolve } from 'node:path'
 
 import { isSshRemote, parseRemoteRepo, readRemote, type SshAliasResolver } from '@osdlc/typed-git'
 
+import { redactUrl } from './util.ts'
+
 /** The port each scheme uses when a URL names none. */
 const DEFAULT_PORT: Record<string, string> = { http: '80', https: '443', ssh: '22', git: '9418' }
+
+/** A `scheme://` URL with no query or fragment whose host is what follows its first `@`, if it has one. */
+const PLAIN_URL =
+  /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/\s]*@)?(?:\[[^\]]*\]|[^@/:?#\s]+)(?::\d*)?(?:\/[^?#]*)?$/i
+
+/**
+ * `url` as given, or without its credentials, query and fragment where part of
+ * them would read as the host or the path: a query, which may hold a token, or
+ * a password with an `@` or a `/` that is not escaped. What is read from the
+ * answer names the remote in reports.
+ */
+export function readableUrl(url: string): string {
+  return !/^[a-z][a-z0-9+.-]*:\/\//i.test(url) || PLAIN_URL.test(url) ? url : redactUrl(url)
+}
 
 /**
  * A network URL as `host[:port]/path`, the same for `git@host:o/r.git`,
@@ -24,7 +40,7 @@ const DEFAULT_PORT: Record<string, string> = { http: '80', https: '443', ssh: '2
  * for a path on this machine, including `file://` and a Windows drive path.
  */
 export function networkRemoteKey(url: string): string | null {
-  const u = url.trim()
+  const u = readableUrl(url.trim())
   if (/^[a-z]:[\\/]/i.test(u) || /^file:/i.test(u)) return null
   const uri = /^([a-z][a-z0-9+.-]*):\/\/(?:[^@/]+@)?([^/:]+)(?::(\d+))?(\/.*)?$/i.exec(u)
   const scp = uri === null ? /^(?:[^@/:]+@)?([^/:]+):(?!\/\/)(.+)$/.exec(u) : null
@@ -45,7 +61,7 @@ export function networkRemoteKey(url: string): string | null {
  * on a network host.
  */
 export function repositoryAddress(url: string | null): string | null {
-  const remote = url === null ? null : parseRemoteRepo(url)
+  const remote = url === null ? null : parseRemoteRepo(readableUrl(url))
   const key = url === null ? null : networkRemoteKey(url)
   if (remote === null || key === null) return null
   // Its SSH-over-443 endpoint has a port, and is still github.com.
@@ -91,7 +107,7 @@ export function nameFromUrl(url: string, root: string): RepositoryName {
   if (key === null) return { host: null, path: localRepository(url, root), url }
   const slash = key.indexOf('/')
   return {
-    host: parseRemoteRepo(url)?.host ?? key.slice(0, slash).replace(/:\d+$/, ''),
+    host: parseRemoteRepo(readableUrl(url))?.host ?? key.slice(0, slash).replace(/:\d+$/, ''),
     path: key.slice(slash + 1).toLowerCase(),
     url,
   }

@@ -1,4 +1,4 @@
-// A small instance that the examples read: one repo, three packages, a library and a tool.
+// A small instance that the examples read: one repo, two packages, a module, a library and a tool.
 import type { Instance } from '@osdlc/system-model-contract'
 
 const evidence = [{ kind: 'manifest', tier: 1, source: 'package.json', found: 'dependency' }]
@@ -71,14 +71,14 @@ export const instance: Instance = {
       from: 'pkg:npm/app',
       to: 'pkg:npm/core',
       rel: 'depends_on',
-      props: { scope: 'dependencies', range: 'workspace:^' },
+      props: { scope: 'prod', range: 'workspace:^' },
       evidence,
     },
     {
       from: 'pkg:npm/app',
       to: 'pkg:npm/vue',
       rel: 'depends_on',
-      props: { scope: 'dependencies', range: '^3.5.0' },
+      props: { scope: 'prod', range: '^3.5.0' },
       evidence,
     },
     { from: 'pkg:npm/app', to: 'tool:pnpm', rel: 'uses_tool', props: { roles: [] }, evidence },

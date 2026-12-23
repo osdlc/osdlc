@@ -75,6 +75,13 @@ describe('ids', () => {
     expect([...ids].sort()).toEqual(ids)
   })
 
+  test('a fractional time gives the id of its whole millisecond', () => {
+    const at = Date.parse('2026-10-17T09:00:00Z')
+    const id = newSortableId('i-', at + 0.75)
+    expect(id).toMatch(/^i-[0-9A-HJKMNP-TV-Z]{26}$/)
+    expect(id.slice(0, 12)).toBe(newSortableId('i-', at).slice(0, 12))
+  })
+
   test('ids minted in the same millisecond differ', () => {
     expect(newSortableId('i-', 5)).not.toBe(newSortableId('i-', 5))
   })

@@ -18,8 +18,13 @@ export const ROOT_SUFFIXES = ['.corpus-schema.md', '.corpus-schema.yaml', '.corp
 /** A corpus's name, the `<name>` of its root file: lowercase letters, digits and `-`. */
 export const CORPUS_NAME = /^[a-z0-9-]+$/
 
-/** The `<name>` part of a root file's name, or undefined when `file` is not a root file's name. */
+/**
+ * The `<name>` part of a root file's name, or undefined when `file` is not a root file's name. A
+ * name that starts with `.`, such as the `._x.corpus-schema.md` macOS writes beside a file, is in
+ * no corpus, so it is none.
+ */
 export function rootName(file: string): string | undefined {
+  if (skipped(file)) return undefined
   const suffix = ROOT_SUFFIXES.find((s) => file.endsWith(s) && file.length > s.length)
   return suffix === undefined ? undefined : file.slice(0, -suffix.length)
 }
@@ -120,7 +125,8 @@ export function rootPackage(root: string): PackageId | null {
   for (let dir = real; ; dir = dirname(dir)) {
     let json: { name?: unknown; version?: unknown; corpus?: unknown }
     try {
-      json = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as typeof json
+      // `null` is valid JSON, and names no package.
+      json = (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) ?? {}) as typeof json
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT' && dirname(dir) !== dir) continue
       return null

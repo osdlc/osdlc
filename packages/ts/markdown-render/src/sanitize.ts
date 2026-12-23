@@ -106,7 +106,7 @@ function buildSchema(): Schema {
   // `language-*`, …). A tag-specific definition short-circuits the `*` list for
   // an array-valued property — it does not union with it — so every one of
   // those tuples is replaced by the same allowlist the `*` entry below carries,
-  // and the schema ends up with one rule for classes rather than eight.
+  // and the schema ends up with one rule for classes rather than one per tag.
   for (const [tag, list] of Object.entries(attributes)) {
     if (!Array.isArray(list)) continue
     attributes[tag] = list.map((entry) =>

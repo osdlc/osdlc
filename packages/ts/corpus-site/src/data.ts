@@ -36,9 +36,9 @@ import {
   type SiteView,
 } from './site.ts'
 import { parseSort } from './url-state.ts'
-import { keyLabel } from './value-text.ts'
+import { isLinkable, keyLabel } from './value-text.ts'
 
-/** The longest text value a type's data file keeps whole. Longer text is cut with `…`. */
+/** The longest text value a type's data file keeps whole. Longer text is cut with `…`, but not a URL. */
 export const MAX_TEXT = 160
 
 /** How much of a record's body the search index keeps, in characters. */
@@ -49,6 +49,11 @@ const isScalar = (v: unknown): v is DataScalar =>
 
 const cut = (text: string): string =>
   text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1).trimEnd()}…` : text
+
+/** Whether the table draws a value as a link, which it could not do with a part of the URL. */
+const isUrl = (field: SiteField, value: string): boolean =>
+  isLinkable(value) &&
+  (field.kind === 'url' || field.format.kind === 'link' || /^https?:\/\/\S+$/.test(value))
 
 /** A field's value in a type's data file. Adds the records its references name to `targets`. */
 function dataValue(
@@ -71,7 +76,7 @@ function dataValue(
       .filter(isScalar)
       .filter((v) => (field.kind === 'boolean' ? typeof v === 'boolean' : true))
       .filter((v) => (field.kind === 'number' ? typeof v === 'number' : true))
-      .map((v) => (typeof v === 'string' ? cut(v) : v))
+      .map((v) => (typeof v === 'string' && !isUrl(field, v) ? cut(v) : v))
       .filter((v) => v !== '')
   }
   if (values.length === 0) return null
@@ -173,9 +178,11 @@ function columnOf(
   }
   if (known.derived !== null)
     return { field: dataField(known, false), value: (r) => site.derivedValue(r, known.name) }
-  // A field that shows more than a scalar holds: fields of the records it names, or a mark.
+  // A field that shows more than a scalar holds: fields of the records it names, or a mark. One
+  // that is there only to sort by shows nothing.
+  const shownAt = known.column || known.filter || help
   const more =
-    known.mark !== null ||
+    (known.mark !== null && shownAt) ||
     ((known.show ?? shown.show ?? known.linkText ?? shown.linkText ?? null) !== null &&
       known.kind === 'reference')
   const asTree =
@@ -214,15 +221,17 @@ function tableRows(
 
 const CACHE = new WeakMap<Site, Map<SiteType, TypeData>>()
 
-/** `data/types/<type>.json` for a type: its records' columns and filters, and no bodies. */
+/** `data/types/<type>.json` for a type: what its records' columns, filters and default sort need, and no bodies. */
 export function typeData(site: Site, type: SiteType): TypeData {
   const cache = CACHE.get(site) ?? new Map<SiteType, TypeData>()
   CACHE.set(site, cache)
   const done = cache.get(type)
   if (done !== undefined) return done
   const all = site.recordsOf(type)
+  // The default sort needs its field here even when no column and no filter shows it.
+  const sortedBy = type.sort?.field === 'title' ? undefined : type.sort?.field
   const columns = type.fields
-    .filter((f) => f.column || f.filter)
+    .filter((f) => f.column || f.filter || f.name === sortedBy)
     .sort((a, b) => rank(type.filters, a.name) - rank(type.filters, b.name) || a.order - b.order)
     .map((f) => columnOf(site, type, f.name, all, false))
   const targets: Record<string, DataTarget> = {}
@@ -298,6 +307,7 @@ export function relatedTables(site: Site, record: SiteRecord): RelatedTable[] {
         groupBy === undefined ? '' : site.textOf(byRow.get(row) as SiteRecord, groupBy).join(', ')
       groups.set(label, [...(groups.get(label) ?? []), row])
     }
+    const byText = textOrder(site, found, related.groupBy ?? 'title')
     out.push({
       label: related.label,
       note: related.note ?? null,
@@ -305,7 +315,7 @@ export function relatedTables(site: Site, record: SiteRecord): RelatedTable[] {
       total: found.length,
       table,
       groups: [...groups.entries()]
-        .sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)))
+        .sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : byText(a, b)))
         .map(([label, rows]) => ({
           label: related.groupBy === undefined ? null : label || 'Other',
           rows,
@@ -314,6 +324,51 @@ export function relatedTables(site: Site, record: SiteRecord): RelatedTable[] {
     })
   }
   return out
+}
+
+/**
+ * How the texts of the values at `path` of the records sort. A number or a date counts as what the
+ * record holds, not as how it is written. When some record holds a number, a text that starts with
+ * a number sorts by it, so `2-3` comes between 2 and 3. Other text sorts by the alphabet, with a
+ * run of digits as a whole number: `Step 2` comes before `Step 10`. So does every text when one is
+ * a version such as `1.10.0`, since YAML reads the version `1.9` beside it as a number.
+ */
+function textOrder(
+  site: Site,
+  records: SiteRecord[],
+  path: string,
+): (a: string, b: string) => number {
+  const numbers = new Map<string, number>()
+  const dates = new Map<string, string>()
+  let versions = false
+  for (const at of records.flatMap((r) => site.follow(r, path))) {
+    const field = site.readAs(at.record.type, at.path)
+    const isDate = [field?.kind, field?.format.kind].some((k) => k === 'date' || k === 'datetime')
+    const value =
+      field === undefined || field.derived === null
+        ? valueAt(at.record.record.data, at.path)
+        : site.derivedValue(at.record, at.path)
+    const values = Array.isArray(value) ? value : [value]
+    const texts = site.textOf(at.record, at.path)
+    // Not a number a locale writes with dots, such as 1.200.000.
+    versions ||= texts.some(
+      (text, i) => typeof values[i] !== 'number' && /^\d+(?:\.\d+){2}/.test(text),
+    )
+    // A list that reads as one text, or that holds a value with no text, has no text per value.
+    if (texts.length !== values.length) continue
+    for (const [i, v] of values.entries()) {
+      // A year alone sorts among the dates.
+      if (isDate && isScalar(v)) dates.set(texts[i] as string, String(v))
+      else if (typeof v === 'number' && !Number.isNaN(v)) numbers.set(texts[i] as string, v)
+    }
+  }
+  const size = (text: string): number =>
+    numbers.get(text) ?? Number(/^-?\d+(?:\.\d+)?/.exec(text)?.[0] ?? Infinity)
+  return (a, b) => {
+    const [x, y] = numbers.size > 0 && !versions ? [size(a), size(b)] : [0, 0]
+    if (x !== y) return x < y ? -1 : 1
+    return (dates.get(a) ?? a).localeCompare(dates.get(b) ?? b, undefined, { numeric: true })
+  }
 }
 
 /** The values of one side of a matrix, and the keys of the ones a record holds. */
@@ -348,9 +403,8 @@ function matrixAxis(
   }
   const seen = new Set(records.flatMap((r) => site.textOf(r, fieldName)))
   const order = field.options.map((o) => o.label)
-  const titles = [...seen].sort(
-    (a, b) => rank(order, a) - rank(order, b) || a.localeCompare(b, undefined, { numeric: true }),
-  )
+  const byText = textOrder(site, records, fieldName)
+  const titles = [...seen].sort((a, b) => rank(order, a) - rank(order, b) || byText(a, b))
   const keys = keysFor(titles)
   return {
     label: field.label,
@@ -398,8 +452,9 @@ export function matrixData(site: Site, view: SiteView): MatrixData {
     const value = view.cell.includes('{')
       ? site.fill(view.cell, record) || null
       : toTree(displayPath(site, record, view.cell), false)
-    for (const row of rows.keysOf(record))
-      for (const column of columns.keysOf(record)) {
+    // A list may name one thing twice, and the record is still in the cell once.
+    for (const row of new Set(rows.keysOf(record)))
+      for (const column of new Set(columns.keysOf(record))) {
         usedColumns.add(column)
         const key = `${row}\0${column}`
         cells.set(key, [...(cells.get(key) ?? []), { url: record.url, title: record.title, value }])
@@ -408,11 +463,23 @@ export function matrixData(site: Site, view: SiteView): MatrixData {
   const shown = columns.items.filter((c) => usedColumns.has(c.key))
   const groupOf = (record: SiteRecord | null): string | null => {
     if (view.groupRowsBy === undefined || record === null) return null
-    return site.textOf(record, view.groupRowsBy).join(', ') || null
+    const by = view.groupRowsBy
+    // A field of the type comes before the record's own id, name or title.
+    if (site.field(record.type, by) === undefined) {
+      if (by === 'title') return record.title
+      if (by === 'id' || by === 'name') return record.record[by]
+    }
+    return site.textOf(record, by).join(', ') || null
   }
+  const grouped = rows.items.flatMap(({ record }) => (record === null ? [] : [record]))
+  const byText = textOrder(site, grouped, view.groupRowsBy ?? 'title')
   const withGroup = rows.items
     .map((item) => ({ item, group: groupOf(item.record) }))
-    .sort((a, b) => (a.group ?? '\uffff').localeCompare(b.group ?? '\uffff'))
+    .sort((a, b) =>
+      a.group === null || b.group === null
+        ? Number(a.group === null) - Number(b.group === null)
+        : byText(a.group, b.group),
+    )
   const groupKeys = keysFor(withGroup.flatMap(({ group }) => (group === null ? [] : [group])))
   const groups = new Map<string, { key: string; label: string; count: number }>()
   for (const { group } of withGroup) {

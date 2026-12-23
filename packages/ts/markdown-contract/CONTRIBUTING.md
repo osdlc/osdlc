@@ -47,7 +47,9 @@ pnpm run format:check
 
 - `src/core/` is the `./core` entry. It must import no Node module. A test
   fails if it does.
-- `src/runner/`, `src/declarative/` and `src/cli/` read files and need Node.
+- `src/runner/`, `src/declarative/` and `src/cli/` read files and need Node,
+  except what `src/declarative/compile.ts` imports: `./declarative/compile` must
+  import no Node module either, and a test fails if it does.
 - Unit tests live under `tests/`, in folders that mirror `src/` (for example
   `tests/core/grammar.test.ts` for `src/core/grammar.ts`). The fixture-driven
   suites sit at the top of `tests/`. See

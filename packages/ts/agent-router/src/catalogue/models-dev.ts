@@ -140,9 +140,10 @@ export type ModelsDevRows = {
  * runtimes excepted. Only kept models (`kept`), and of those only the ones
  * with a plain id and, when it has one, a release date that is an ISO date no
  * later than `today` (`YYYY-MM-DD`, default the current UTC day); the rest, and any row
- * too malformed to map, are `rejected`. A dated id (`claude-haiku-4-5-20251001`) whose undated base is a
- * row becomes an alias of the base. `prior` (keyed `provider/id`) supplies
- * what models.dev lacks, per {@link modelsDevRow}.
+ * too malformed to map, are `rejected`. A dated id (`claude-haiku-4-5-20251001`) whose
+ * undated base is a row becomes an alias of the base; when the base is refused, it is a
+ * row of its own. `prior` (keyed `provider/id`) supplies what models.dev lacks, per
+ * {@link modelsDevRow}.
  */
 export function modelsDevRows(
   api: ModelsDevApi,
@@ -168,13 +169,7 @@ export function modelsDevRows(
       return reason === null
     })
     const ids = new Set(listed.map((m) => m.id))
-    const dated: [string, string][] = []
-    for (const m of listed) {
-      const base = DATED.exec(m.id)?.[1]
-      if (base !== undefined && ids.has(base)) {
-        dated.push([base, m.id])
-        continue
-      }
+    const add = (m: ModelsDevModel): void => {
       const key = `${provider}/${m.id}`
       try {
         const row = modelsDevRow(m, Object.hasOwn(prior, key) ? prior[key] : undefined)
@@ -186,10 +181,17 @@ export function modelsDevRows(
         reject(m, MALFORMED)
       }
     }
-    for (const [base, id] of dated) {
+    const dated: [string, ModelsDevModel][] = []
+    for (const m of listed) {
+      const base = DATED.exec(m.id)?.[1]
+      if (base !== undefined && ids.has(base)) dated.push([base, m])
+      else add(m)
+    }
+    for (const [base, m] of dated) {
       const row = models[`${provider}/${base}`]
-      if (row === undefined) continue
-      row.aliases = [...new Set([...(row.aliases ?? []), id])].sort()
+      // The base was listed but is no row (refused while mapping, say), so `models` would lack both.
+      if (row === undefined) add(m)
+      else row.aliases = [...new Set([...(row.aliases ?? []), m.id])].sort()
     }
   }
   const sorted: Record<string, ModelRow> = {}

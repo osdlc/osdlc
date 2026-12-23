@@ -1,5 +1,5 @@
 import DOMPurify from 'dompurify'
-import { computed, ref } from 'vue'
+import { computed, ref, shallowReactive } from 'vue'
 
 // ============================================================================
 // Markdown Renderer Types
@@ -62,8 +62,11 @@ export const plainTextRenderer: MarkdownRenderer = {
 // Renderer Registry
 // ============================================================================
 
-/** All available renderers */
-const renderers = ref<MarkdownRenderer[]>([plainTextRenderer])
+/**
+ * All available renderers. Shallow, so a renderer is called as the object the
+ * host registered: a proxy of a class instance cannot reach its private fields.
+ */
+const renderers = shallowReactive<MarkdownRenderer[]>([plainTextRenderer])
 
 /** Currently active renderer ID */
 const activeRendererId = ref<string>(plainTextRenderer.id)
@@ -76,7 +79,7 @@ const rendererVersion = ref(0)
  * reactive and shared by every board on the page.
  */
 export function getRenderers(): MarkdownRenderer[] {
-  return renderers.value
+  return renderers
 }
 
 /**
@@ -86,7 +89,7 @@ export function getRenderers(): MarkdownRenderer[] {
  * renderer. A per-board `renderer` prop may replace it before 1.0.
  */
 export function getActiveRenderer(): MarkdownRenderer {
-  const renderer = renderers.value.find((r) => r.id === activeRendererId.value)
+  const renderer = renderers.find((r) => r.id === activeRendererId.value)
   return renderer ?? plainTextRenderer
 }
 
@@ -111,7 +114,7 @@ export function getActiveRendererId(): string {
  * @returns true if renderer was found and activated, false otherwise
  */
 export function setActiveRenderer(id: string): boolean {
-  const renderer = renderers.value.find((r) => r.id === id)
+  const renderer = renderers.find((r) => r.id === id)
   if (renderer) {
     activeRendererId.value = id
     rendererVersion.value++
@@ -129,13 +132,13 @@ export function setActiveRenderer(id: string): boolean {
  * @param renderer - The renderer to register
  */
 export function registerMarkdownRenderer(renderer: MarkdownRenderer): void {
-  const index = renderers.value.findIndex((r) => r.id === renderer.id)
+  const index = renderers.findIndex((r) => r.id === renderer.id)
   if (index >= 0) {
-    renderers.value.splice(index, 1, renderer)
+    renderers.splice(index, 1, renderer)
     // Open nodes hold the old renderer's output until the version changes.
     if (activeRendererId.value === renderer.id) rendererVersion.value++
   } else {
-    renderers.value.push(renderer)
+    renderers.push(renderer)
   }
 }
 
@@ -152,9 +155,9 @@ export function unregisterMarkdownRenderer(id: string): boolean {
     return false
   }
 
-  const index = renderers.value.findIndex((r) => r.id === id)
+  const index = renderers.findIndex((r) => r.id === id)
   if (index >= 0) {
-    renderers.value.splice(index, 1)
+    renderers.splice(index, 1)
     if (activeRendererId.value === id) {
       activeRendererId.value = plainTextRenderer.id
       rendererVersion.value++

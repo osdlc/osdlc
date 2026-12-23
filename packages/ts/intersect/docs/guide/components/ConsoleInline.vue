@@ -55,7 +55,11 @@ const sizeFor = (s) => Math.min(42, Math.max(6, (s ? s.length : 0) + 1))
         {{ result.witness === null ? 'null' : JSON.stringify(result.witness) }}
       </span>
       <span class="hint">
-        {{ result.witness === null ? '— disjoint' : '— a concrete path both match' }}
+        <template v-if="!result.ok">— disjoint</template>
+        <template v-else-if="result.witness === null">
+          — every common path ends in an empty segment
+        </template>
+        <template v-else>— a concrete path both match</template>
       </span>
     </div>
 

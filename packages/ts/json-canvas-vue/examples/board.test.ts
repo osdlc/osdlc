@@ -50,7 +50,7 @@ test('the board renders the canvas it is given and reports each committed change
       }),
   }).mount(host)
 
-  // The board edits through operations. Each one that succeeds emits `change`.
+  // The board edits through operations. Each one that changes the canvas emits `change`.
   board.value!.execute({
     type: 'createNode',
     node: { type: 'text', x: 0, y: 200, width: 200, height: 100, text: 'New' },

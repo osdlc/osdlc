@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.3.1] - 2026-12-22
 
 First public release, as `@osdlc/markdown-corpus`. The package reads a folder of Obsidian-style
 Markdown notes. It returns each note's frontmatter, tags, links, embeds and backlinks. It can also

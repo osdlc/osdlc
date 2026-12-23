@@ -34,8 +34,6 @@ decision names the one that replaces it. A task is `open` or `done`.
 
 ## Open tasks
 
-- [T-01](tasks/T-01-use-typed-git-and-typed-gh-verbs.md): Read objects, diffs and pull requests
-  through the typed verbs
 - [T-02](tasks/T-02-windows-tier-2.md): Run the tests on Windows
 - [T-03](tasks/T-03-import-the-library-without-the-command-framework.md): Import the library
   without the command framework
@@ -43,3 +41,8 @@ decision names the one that replaces it. A task is `open` or `done`.
 - [T-05](tasks/T-05-export-the-command-app.md): Export the command app
 - [T-06](tasks/T-06-a-github-action-for-pull-request-stats.md): A GitHub Action that posts the
   stats on each pull request
+
+## Done tasks
+
+- [T-01](tasks/T-01-use-typed-git-and-typed-gh-verbs.md): Read objects, diffs and pull requests
+  through the typed verbs

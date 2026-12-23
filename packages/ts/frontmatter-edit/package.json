@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/frontmatter-edit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Set or remove top-level keys in a Markdown note's YAML frontmatter, rewriting only those keys' lines. Every other byte of the note stays as written.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
