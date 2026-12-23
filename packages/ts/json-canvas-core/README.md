@@ -22,8 +22,8 @@ When not to use it:
 - To draw a canvas, use a renderer. This package computes positions and curves
   but draws nothing.
 - To keep a mutable document object you edit in place, use a library built
-  around one. Every operation here returns a new canvas and leaves its input
-  alone.
+  around one. An operation here returns a new canvas, or the same one when
+  nothing changes, and never edits its input.
 - To read a `.canvas` file only, `JSON.parse` and `validateCanvasData` are
   enough; the rest of the package is for editing.
 
@@ -58,6 +58,10 @@ if (result.success) {
   canvas.nodes.length // 0: the input is never changed
 }
 ```
+
+The canvas an operation returns is frozen, and so is every part of the input it shares:
+all of it, when the operation changes nothing. Copy a canvas, for example with
+`structuredClone`, before you edit it by hand.
 
 A failure carries a code and a message:
 
@@ -116,8 +120,8 @@ points at a missing node and a colour that is neither a preset (`'1'` to
 `executeOperation` runs one of 13 operation types: `createNode`, `deleteNodes`,
 `updateNode`, `moveNodes`, `resizeNodes`, `alignNodes`, `distributeNodes`,
 `matchNodeSize`, `duplicateNodes`, `createEdge`, `deleteEdges`, `updateEdge`
-and `batch`. An operation that writes geometry refuses a value
-`validateCanvasData` would reject, so no operation can make a canvas invalid.
+and `batch`. An operation refuses a value `validateCanvasData` would reject, so
+a valid canvas stays valid. `updateNode` and `updateEdge` cannot change an id.
 
 `executeBatch` applies a list of operations as one. If any fails, none applies:
 
@@ -153,7 +157,7 @@ nodes only, not the edges between them.
 `SnapshotHistory` holds the current canvas and runs operations on it. Each
 snapshot shares unchanged objects with the one before, so a long history costs
 only what changed. An operation that changes nothing records no step and keeps
-the redo stack.
+the redo stack. A batch that undoes its own changes still records one.
 
 ```ts
 import { SnapshotHistory } from '@osdlc/json-canvas-core'
@@ -177,8 +181,8 @@ history.current.nodes[0]?.x // 50
 `checkpoint()` returns an opaque handle for the current state and `revertTo`
 goes back to it. Treat the handle as a token: it is not an index. Pruning is
 lazy: the undo stack can hold `floor(1.2 × maxSize)` steps, and the step after
-that cuts it back to `maxSize` (500 by default). A checkpoint older than the
-oldest step kept is refused.
+that cuts it back to `maxSize` (500 by default). `revertTo` refuses a checkpoint
+of a state you undid, or of one that pruning or `clear` dropped.
 
 ## View model
 

@@ -48,7 +48,8 @@ See @../../docs/api-conventions.md for the full list.
 ```
 
 The imported text is inlined, marked with where it came from. Imports are
-followed two levels deep, and only to files inside the repository. A
+followed two levels deep, and only to files inside the repository. To name a
+path without importing it, put it in a code span or a fenced code block. A
 `[[wikilink]]` is not an import.
 
 ## Rules a reviewer can check
@@ -69,8 +70,9 @@ come and go between runs. And if a tool can check a rule (a linter, the type
 checker, a test), let the tool check it: that is exact and free. For such
 rules, see [check folders](check-folders.md).
 
-Rule files that only point elsewhere ("See README.md") are fine: imports are
-inlined, and a file with no text of its own is skipped.
+A rule file that only imports another ("See @README.md") is fine: the import is
+inlined. Without the `@` it is only a sentence, and the agent judges with no
+rules. A rule file that is empty is skipped.
 
 ## Severity
 

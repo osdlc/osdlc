@@ -153,3 +153,23 @@ describe('turbo runner', () => {
     }
   })
 })
+
+describe('turbo.json as turbo reads it', () => {
+  test('comments and trailing commas are allowed in turbo.json too', async () => {
+    const dir = await root({
+      'turbo.json': '{\n  // tasks\n  "tasks": { "build": { "outputs": ["dist/**",], }, },\n}',
+    })
+    const catalog = await collect(dir, opts())
+    expect(byName(tasks(catalog), 'build')?.argv).toEqual(['turbo', 'run', 'build'])
+    expect(catalog.reports[0]?.diagnostics).toEqual([])
+  })
+
+  test('a dependency on an entry that is not listed stays unresolved', async () => {
+    const dir = await root({
+      'turbo.json': JSON.stringify({ tasks: { bad: null, build: { dependsOn: ['bad'] } } }),
+    })
+    const build = byName(tasks(await collect(dir, opts())), 'build')!
+    expect(build.dependsOn).toBeUndefined()
+    expect(build.dependsOnUnresolved).toEqual(['bad'])
+  })
+})

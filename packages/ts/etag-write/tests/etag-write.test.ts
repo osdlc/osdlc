@@ -94,7 +94,7 @@ describe.each([
     expect(readFileSync(join(dir, 'child'), 'utf8')).toBe('in the way')
   })
 
-  test.skipIf(process.getuid?.() === 0)(
+  test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     'a write that fails over an existing file leaves its old content',
     async () => {
       const dir = join(root, 'locked')
@@ -112,21 +112,48 @@ describe.each([
     },
   )
 
-  test('mode is exact, whatever the umask, and replaces a looser one', async () => {
-    const p = join(root, 'secret.json')
-    writeFileSync(p, 'old', { mode: 0o644 })
-    await write(p, 'new', 0o600)
-    expect(statSync(p).mode & 0o777).toBe(0o600)
+  test.skipIf(process.platform === 'win32')(
+    'mode is exact, whatever the umask, and replaces a looser one',
+    async () => {
+      const p = join(root, 'secret.json')
+      const shared = join(root, 'shared.json')
+      writeFileSync(p, 'old', { mode: 0o644 })
+      const umask = process.umask(0o077)
+      try {
+        await write(p, 'new', 0o600)
+        await write(shared, 'new', 0o666)
+      } finally {
+        process.umask(umask)
+      }
+      expect(statSync(p).mode & 0o777).toBe(0o600)
+      expect(statSync(shared).mode & 0o777).toBe(0o666)
+    },
+  )
+
+  test.skipIf(process.platform === 'win32')('mode sets setuid on a file with content', async () => {
+    const p = join(root, 'tool')
+    await write(p, 'new', 0o4755)
+    expect(statSync(p).mode & 0o7777).toBe(0o4755)
   })
 
   test.skipIf(process.platform === 'win32')(
     'an overwrite without mode keeps the old permission bits',
     async () => {
       const p = join(root, 'secret.json')
+      const shared = join(root, 'shared.json')
       writeFileSync(p, 'old')
       chmodSync(p, 0o600)
-      await write(p, 'new')
+      writeFileSync(shared, 'old')
+      chmodSync(shared, 0o666)
+      const umask = process.umask(0o077)
+      try {
+        await write(p, 'new')
+        await write(shared, 'new')
+      } finally {
+        process.umask(umask)
+      }
       expect(statSync(p).mode & 0o777).toBe(0o600)
+      expect(statSync(shared).mode & 0o777).toBe(0o666)
       expect(readFileSync(p, 'utf8')).toBe('new')
     },
   )
@@ -257,7 +284,7 @@ describe('writeCas follows the contract table', () => {
     expect(readFileSync(p, 'utf8')).toBe('body')
   })
 
-  test.skipIf(process.getuid?.() === 0)(
+  test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     'an existing file it cannot read is not absent: the read error is thrown',
     () => {
       const p = join(root, 'unreadable.md')
@@ -302,7 +329,7 @@ test('writeIfChanged compares only the bytes of a Uint8Array view', () => {
   expect(writeIfChanged(p, new TextEncoder().encode('xxabcxx').subarray(2, 5))).toBe(false)
 })
 
-test.skipIf(process.getuid?.() === 0)(
+test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   'writeIfChanged refuses to overwrite a file it cannot read',
   () => {
     const p = join(root, 'unreadable.md')

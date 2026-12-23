@@ -10,7 +10,8 @@ exports[`every gh release > the answers are the ones expected 1`] = `
   "authenticated": true,
   "changed": {
     "issue1": [
-      "status:define",
+      "size "s", m",
+      "a, b",
     ],
     "labels": [
       {
@@ -42,6 +43,16 @@ exports[`every gh release > the answers are the ones expected 1`] = `
         "color": "00ff00",
         "description": "The API",
         "name": "area/api",
+      },
+      {
+        "color": "ffffff",
+        "description": "Small or medium",
+        "name": "size "s", m",
+      },
+      {
+        "color": "ffffff",
+        "description": "Two letters",
+        "name": "a, b",
       },
     ],
     "queued": [
@@ -278,6 +289,9 @@ exports[`every gh release > the answers are the ones expected 1`] = `
     ],
     "truncated": false,
   },
+  "issueList, a label with a comma": [
+    1,
+  ],
   "issueView": {
     "body": "Something broke.",
     "labels": [
@@ -291,10 +305,7 @@ exports[`every gh release > the answers are the ones expected 1`] = `
     "state": "OPEN",
     "title": "Triage me",
   },
-  "issueView missing": {
-    "failure": "not-found",
-    "message": "GitHub has no such pull request, issue or repository, or you cannot see it.",
-  },
+  "issueView missing": null,
   "labelList": {
     "rows": [
       {
@@ -1400,6 +1411,9 @@ exports[`every gh release > the answers are the ones expected 1`] = `
     "truncated": false,
   },
   "setIssueLabel": "done",
+  "setIssueLabel, a label with a comma and a quote": [
+    "size "s", m",
+  ],
   "soft.prView": null,
   "try.repoView": {
     "ok": true,

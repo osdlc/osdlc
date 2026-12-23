@@ -1,6 +1,6 @@
-// Runs the built package under Node, which no other check does. Vitest
-// aliases the package name to the TypeScript sources (see vitest.config.ts),
-// so the tests compile dist/ but never run it. A broken emit, such as an
+// Runs the built package under Node. Vitest aliases the package name to the
+// TypeScript sources (see vitest.config.ts), so of this package's dist/ the
+// tests run only `./quote`. A broken emit, such as an
 // unrewritten `.ts` import or a dependency with no dist/ of its own, passes
 // every other check and fails on the consumer's machine.
 //

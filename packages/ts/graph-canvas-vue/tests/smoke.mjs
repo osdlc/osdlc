@@ -30,4 +30,4 @@ const stylesheet = readFileSync(
 )
 assert.match(stylesheet, /\.graph-canvas/)
 
-console.log('graph-canvas smoke: OK')
+console.log('graph-canvas-vue smoke: OK')

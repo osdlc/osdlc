@@ -18,15 +18,16 @@
  * not narrow it. Symbolic links are neither followed nor listed. Anything the
  * walk cannot read throws an `IntersectError` with code `IO_ERROR`.
  *
- * Only this file imports `tinyglobby`. The other entries (`./index`,
- * `./segments`, `./parse`, `./registry`) never do, so they have no
- * dependencies.
+ * Only this file imports `tinyglobby`. The other modules (`./index`,
+ * `./segments`, `./parse`, `./registry`) never do, so the other two entries
+ * have no dependencies.
  *
  * @module fs
  */
 import { readdir } from 'node:fs'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { glob } from 'tinyglobby'
+import { describe } from './parse.ts'
 import { compile, IntersectError, type Matcher, type Options, type Patterns } from './index.ts'
 
 /** Options for the filesystem entry: the matching options, plus where and what to list. */
@@ -34,7 +35,8 @@ export interface FsOptions extends Options {
   /**
    * Directory the globs resolve against. Default `process.cwd()`. A directory
    * that is missing, is not a directory, or cannot be read throws
-   * `IntersectError` with code `IO_ERROR`.
+   * `IntersectError` with code `IO_ERROR`, and one that is not a string
+   * throws `INVALID_ARGUMENT`.
    */
   cwd?: string
   /**
@@ -49,6 +51,14 @@ export interface FsOptions extends Options {
   /** Return absolute paths, `resolve(cwd, path)`, also when `cwd` is relative. Default `false`. */
   absolute?: boolean
 }
+
+/**
+ * The tinyglobby pattern that lists everything: any run of characters and
+ * separators. `**` is not enough, because picomatch compiles it to a `.` that
+ * matches no line break, so tinyglobby would skip a directory named `a\nb` and
+ * everything in it, with no error.
+ */
+const EVERY_PATH = '([^/]|/)+'
 
 /** Order strings by code point, which is also UTF-8 byte order. (`Array.sort` orders by UTF-16 unit.) */
 function byCodePoint(a: string, b: string): number {
@@ -67,9 +77,9 @@ function byCodePoint(a: string, b: string): number {
 /**
  * List every file under `cwd`, then keep those the path API says match
  * `patterns` and not `ignore`. Returns paths relative to `cwd`, sorted by code
- * point. The listing always runs with `dot: true`, so dotfiles reach the
- * filter. Whether `*` and `**` match a dot segment is then decided by the path
- * API's `dot` option, in one place.
+ * point, or absolute ones when `opts.absolute` is set. The listing always runs
+ * with `dot: true`, so dotfiles reach the filter. Whether a wildcard matches a
+ * leading `.` is then decided by the path API's `dot` option, in one place.
  *
  * `opts` is passed to `compile` as its `Options`. `FsOptions` extends
  * `Options`, and the path API reads only the matching keys. It ignores the
@@ -80,21 +90,33 @@ async function filesMatching(
   opts: FsOptions | undefined,
   also?: Matcher,
 ): Promise<string[]> {
-  const cwd = opts?.cwd ?? process.cwd()
   // Compile first: a bad pattern or argument must fail before the walk starts.
   const include = compile(patterns, opts)
-  const ignore = opts?.ignore?.length ? compile(opts.ignore, opts) : null
-  // tinyglobby ignores read errors. Record them from its `readdir` and throw
-  // once the walk is done.
+  const ignore = compile(opts?.ignore ?? [], opts)
+  const given: unknown = opts?.cwd ?? process.cwd()
+  if (typeof given !== 'string') {
+    throw new IntersectError(
+      'INVALID_ARGUMENT',
+      `expected cwd to be a string, got ${describe(given)}`,
+    )
+  }
+  const cwd = resolve(given)
+  // Two jobs for the `readdir` given to tinyglobby. It ignores read errors, so
+  // record them and throw once the walk is done. And it turns each `\` of `cwd`
+  // into `/`, on POSIX too, where `\` is part of a name, so put the real `cwd`
+  // back in front (it has the same length), or it would read another directory.
+  // `join`, because a `cwd` that ends in `\` leaves no `/` before the rest.
   const failures: { path: string; error: NodeJS.ErrnoException }[] = []
-  const found = await glob('**/*', {
+  const found = await glob(EVERY_PATH, {
     cwd,
     dot: true,
+    expandDirectories: false,
     followSymbolicLinks: false,
     onlyFiles: opts?.onlyFiles ?? true,
     absolute: false,
     fs: {
-      readdir: ((path: string, options: object, callback: (...args: unknown[]) => void) => {
+      readdir: ((walked: string, options: object, callback: (...args: unknown[]) => void) => {
+        const path = join(cwd, walked.slice(cwd.length))
         readdir(path, options, (error, entries) => {
           if (error) failures.push({ path, error })
           callback(error, entries)
@@ -110,23 +132,22 @@ async function filesMatching(
       { cause: first.error },
     )
   }
-  // Under `onlyFiles: false`, tinyglobby returns directories with a trailing
-  // separator (`src/api/`). Strip it, so every returned path is a plain path.
-  const entries = found.map((rel) => (rel.endsWith('/') ? rel.slice(0, -1) : rel))
+  // Under `onlyFiles: false`, tinyglobby returns `cwd` itself as `.`, which is
+  // not an entry under it, and directories with a trailing separator
+  // (`src/api/`). Strip that, so every returned path is a plain path.
+  const entries = found
+    .filter((rel) => rel !== '.')
+    .map((rel) => (rel.endsWith('/') ? rel.slice(0, -1) : rel))
   // `matches` reads each name literally, so a file called `[id].vue` is that name.
   const survivors = entries.filter((rel) => {
     if (!include.matches(rel)) return false
     if (also && !also.matches(rel)) return false
-    return ignore === null || !ignore.matches(rel)
+    return !ignore.matches(rel)
   })
-  return survivors.sort(byCodePoint)
-}
-
-/** Make cwd-relative paths absolute when `opts.absolute` is set. Otherwise return them as they are. */
-function absolutize(rel: readonly string[], opts: FsOptions | undefined): string[] {
-  if (!(opts?.absolute ?? false)) return [...rel]
-  const cwd = opts?.cwd ?? process.cwd()
-  return rel.map((r) => resolve(cwd, r))
+  survivors.sort(byCodePoint)
+  // Sorted first: `resolve` uses the platform separator. This `cwd`, not a new
+  // `resolve(opts.cwd)`, which would differ if the process changed directory.
+  return opts?.absolute ? survivors.map((rel) => resolve(cwd, rel)) : survivors
 }
 
 /**
@@ -138,7 +159,9 @@ function absolutize(rel: readonly string[], opts: FsOptions | undefined): string
  * @returns The matching files, sorted by code point. Paths are relative to
  * `cwd`, unless `opts.absolute` is set, which gives `resolve(cwd, path)`.
  * @throws {@link IntersectError} with code `IO_ERROR` when `cwd` is missing, is
- * not a directory, or when any directory under it cannot be read.
+ * not a directory, or when any directory under it cannot be read. Also with
+ * the codes `compile` throws, for `patterns` and `ignore`, and with
+ * `INVALID_ARGUMENT` for a `cwd` that is not a string.
  * @remarks Matching works as in the path API: a bare path is an exact match and
  * a subtree needs `**`. tinyglobby only lists the tree. The path API decides
  * every include and exclude. `patterns` are globs, not file names: escape
@@ -157,8 +180,7 @@ function absolutize(rel: readonly string[], opts: FsOptions | undefined): string
  * ```
  */
 export async function filesInScope(patterns: Patterns, opts?: FsOptions): Promise<string[]> {
-  const rel = await filesMatching(patterns, opts)
-  return absolutize(rel, opts)
+  return filesMatching(patterns, opts)
 }
 
 /**
@@ -169,7 +191,7 @@ export async function filesInScope(patterns: Patterns, opts?: FsOptions): Promis
  * @param opts - {@link FsOptions}: the matching options, plus where and what to list.
  * @returns The files matching both `a` and `b`, sorted by code point. Paths are
  * relative to `cwd` unless `opts.absolute` is set.
- * @throws {@link IntersectError} with code `IO_ERROR`, as {@link filesInScope}.
+ * @throws {@link IntersectError}, as {@link filesInScope}.
  * @remarks The same rules as {@link filesInScope}: the patterns are globs, not
  * file names, the whole tree is listed, and symbolic links are skipped.
  * @example
@@ -183,8 +205,5 @@ export async function resolveIntersection(
   b: Patterns,
   opts?: FsOptions,
 ): Promise<string[]> {
-  // Match on relative paths (whatever `opts.absolute` says), so the relative
-  // patterns match. Make them absolute once, at the end.
-  const rel = await filesMatching(a, opts, compile(b, opts))
-  return absolutize(rel, opts)
+  return filesMatching(a, opts, compile(b, opts))
 }

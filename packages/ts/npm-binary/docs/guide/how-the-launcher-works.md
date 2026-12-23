@@ -87,8 +87,10 @@ itself, and Node's `kill` there ends a process outright instead of sending it
 a signal, so forwarding would only cut its cleanup short.
 
 The launcher installs these handlers before it starts the binary, so once it
-has found the binary, a signal is never lost and never leaves the binary
-running on its own.
+has found the binary, a SIGTERM or SIGHUP is never lost and never leaves the
+binary running on its own. One case is out of its hands: when the binary has
+switched to another user, as `sudo` does, the system refuses the signal. The
+launcher then keeps waiting for the binary.
 
 Why SIGINT is special: when you press Ctrl-C in a terminal, the terminal sends
 SIGINT to every process in the foreground job, the launcher and the binary
@@ -105,7 +107,7 @@ Ctrl-C in a terminal
 When no standard stream is a terminal, for example under a supervisor or in CI,
 nobody else delivers SIGINT to the binary, so the launcher forwards it.
 
-Two edge cases follow from this:
+Some edge cases follow from this:
 
 - While a standard stream is a terminal, `kill -INT <launcher pid>` reaches
   the launcher but not the binary, and the launcher keeps waiting, so the
@@ -119,6 +121,11 @@ Two edge cases follow from this:
 - If you run it from a terminal with all three streams redirected
   (`mytool < in > out 2> err`), the launcher cannot tell it is still in the
   terminal's foreground job, so Ctrl-C reaches the binary twice.
+- Any other signal is not handled. A SIGQUIT or SIGKILL sent to the launcher's
+  pid alone ends the launcher and leaves the binary running.
+- `nohup mytool` does not protect the binary from SIGHUP. Node undoes the
+  "ignore SIGHUP" that `nohup` sets up, so the launcher forwards the signal and
+  the binary dies of it. Use a process manager instead, or `setsid mytool` on Linux.
 
 ## 4. Hand back the result
 
@@ -132,9 +139,13 @@ SIGPIPE, and Windows cannot raise signals this way), it exits with
 `128 + signal number`, the shell's convention: 143 for SIGTERM, 141 for
 SIGPIPE.
 
-If the binary cannot be started at all (a permission problem, a binary for the
-wrong CPU), the launcher prints the reason and exits 1:
+If the binary cannot be started at all (no executable bit, a file that is still
+being written), the launcher prints the reason and exits 1:
 
 ```text
 mytool: could not run /.../bin/mytool: spawn /.../bin/mytool EACCES
 ```
+
+A binary built for another CPU ends differently on Linux with glibc: glibc
+hands a file the system cannot run to `/bin/sh`, so the user sees the shell's
+error, such as `Syntax error` or `not found`, and the shell's exit code.

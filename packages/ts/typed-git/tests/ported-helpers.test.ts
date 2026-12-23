@@ -206,6 +206,26 @@ describe('fileBytesAt', () => {
       new AsyncGit('/r', { backend: cliBackend({ runner: s.async }) }).fileBytesAt('HEAD', 'a'),
     ).rejects.toThrow(UnsupportedRequest)
   })
+
+  test('a failure names the argv that ran, binding and -c settings included', async () => {
+    const result = { exitCode: 129, stdout: Buffer.alloc(0), stderr: 'usage: git cat-file\n' }
+    const s = recorder()
+    const bound = { gitDir: '/store.git', config: [['core.abbrev', '12']] } as const
+    const sync = new Git('/r', { ...bound, runner: s.sync, bytesRunner: { run: () => result } })
+    const async = new AsyncGit('/r', {
+      backend: cliBackend({
+        ...bound,
+        runner: s.async,
+        bytesRunner: { run: () => Promise.resolve(result) },
+      }),
+    })
+    const call = { config: [['gc.auto', '0']] } as const
+    const argv = ['--git-dir=/store.git', '-c', 'core.abbrev=12', '-c', 'gc.auto=0']
+    argv.push('cat-file', 'blob', 'HEAD:a')
+    const failed = { ok: false, error: { kind: 'exit', argv } }
+    expect(sync.try.fileBytesAt('HEAD', 'a', call)).toMatchObject(failed)
+    expect(await async.try.fileBytesAt('HEAD', 'a', call)).toMatchObject(failed)
+  })
 })
 
 describe('revertOnly', () => {

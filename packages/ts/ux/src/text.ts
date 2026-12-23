@@ -208,21 +208,66 @@ let segmenter: Intl.Segmenter | undefined
 const graphemes = (text: string): Iterable<Intl.SegmentData> =>
   (segmenter ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' })).segment(text)
 
-const ZERO_WIDTH = /^[\p{M}\p{Cf}\p{Cc}]+$/u
-const WIDE_EMOJI = /\p{Emoji_Presentation}|️/u
+/**
+ * Characters that take no column: nonspacing and enclosing marks, format
+ * characters and controls. A spacing mark, such as a Devanagari vowel sign,
+ * takes one, and so does a {@link DRAWN_FORMAT}.
+ */
+const INVISIBLE = /[\p{Mn}\p{Me}\p{Cf}\p{Cc}]/u
+/**
+ * Format characters that terminals draw in a column: the soft hyphen, and the
+ * signs written before a number or word (`Prepended_Concatenation_Mark`,
+ * which a `RegExp` cannot name).
+ */
+const DRAWN_FORMAT = /[\u00ad\u0600-\u0605\u06dd\u070f\u0890\u0891\u08e2\u{110bd}\u{110cd}]/u
+/** Emoji shown in color by default, 2 columns wide. Flag letters and skin tones are among them. */
+const EMOJI_PRESENTATION = /\p{Emoji_Presentation}/u
+/**
+ * Symbols that can be part of an emoji. The ones that
+ * {@link EMOJI_PRESENTATION} does not match are shown as text by default.
+ */
+const EMOJI_PART = /\p{Extended_Pictographic}/u
+/** Asks for the emoji form of the character before it. */
+const VS16 = '\ufe0f'
+/** Hangul vowel and trailing-consonant jamo, which draw inside the syllable they join. */
+const JOINING_JAMO = /[\u1160-\u11ff\ud7b0-\ud7ff]/
 
-/** The columns one grapheme cluster takes: 0, 1 or 2. */
+/**
+ * The columns one grapheme cluster takes. The parts of an emoji sequence take
+ * 2 together. Every other visible character adds its own, so a conjunct such
+ * as Devanagari KSSA (KA, VIRAMA, SSA) takes 2, but a jamo that joins a
+ * syllable adds none. {@link VS16} makes a character of 1 column take 2, as in
+ * a keycap.
+ */
 function clusterWidth(cluster: string): number {
-  if (ZERO_WIDTH.test(cluster)) return 0
-  if (WIDE_EMOJI.test(cluster)) return 2
-  return eastAsianWidth(cluster.codePointAt(0)!)
+  let letters = 0
+  let emoji = 0
+  for (const char of cluster) {
+    if (char === VS16) {
+      if (emoji > 0) emoji = 2
+      else if (letters === 1) letters = 2
+      continue
+    }
+    if (INVISIBLE.test(char) && !DRAWN_FORMAT.test(char)) continue
+    const width = eastAsianWidth(char.codePointAt(0)!)
+    if (EMOJI_PRESENTATION.test(char)) emoji = 2
+    else if (EMOJI_PART.test(char)) emoji = emoji > 0 ? 2 : width
+    else if (letters === 0 || !JOINING_JAMO.test(char)) letters += width
+  }
+  return letters + emoji
 }
 
 /**
- * The number of terminal columns `text` takes, counted per grapheme cluster.
- * East Asian wide and fullwidth characters and emoji take 2 columns.
- * Combining marks and format characters such as a zero-width joiner take 0.
- * East Asian ambiguous characters take 1. Remove controls first with
+ * The number of terminal columns `text` takes, as a terminal that gives each
+ * character its own columns draws it. East Asian wide and fullwidth
+ * characters and emoji take 2 columns. An emoji sequence, such as a flag or
+ * a family joined with zero-width joiners, takes 2 in all, and so does a
+ * modern Hangul syllable written as separate jamo. Nonspacing and enclosing
+ * marks take 0, and so do format characters such as a zero-width joiner,
+ * except the soft hyphen and the Arabic, Syriac and Kaithi signs written
+ * before a number or word. Every other character takes 1: spacing marks,
+ * East Asian ambiguous characters and symbols shown as text, such as `❤`
+ * without `U+FE0F`, are among them. Remove controls first with
  * {@link stripControls}; any left count 0. A tab counts 0 too, because its
  * width depends on the column it starts at, so replace tabs with spaces
  * before you measure.

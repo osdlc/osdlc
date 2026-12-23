@@ -7,6 +7,7 @@
 // unknown and optional sections. v41–v41c pin `anyOrder` groups. v45–v48 pin the blocks no
 // leaf can name: a leaf skips them, text checks read quotes (and footnotes, document-wide
 // only), and they carry no anchor. v50–v50a pin `extraBlocks`, v51–v51a `orNone`, v52–v52a leaves selected by `label`.
+// v53 pins frontmatter keys that are not strings, and v54 a `^id` in code in a table's last row.
 import type { ValidationFixture } from '../../harness.js'
 import { partA } from './_part-a.js'
 import { partB } from './_part-b.js'
@@ -48,6 +49,8 @@ import v51 from './51-list-or-none.js'
 import v51a from './51a-table-or-none.js'
 import v52 from './52-labelled-lists.js'
 import v52a from './52a-labelled-table-and-code.js'
+import v53 from './53-frontmatter-keys-and-sizes.js'
+import v54 from './54-table-last-row-code.js'
 
 export const validationFixtures: ValidationFixture[] = [
   v01,
@@ -90,4 +93,6 @@ export const validationFixtures: ValidationFixture[] = [
   v51a,
   v52,
   v52a,
+  v53,
+  v54,
 ]

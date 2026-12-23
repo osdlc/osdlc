@@ -11,7 +11,8 @@
  *     `kind` (not signed in, no network, a missing tool, ...), a message and a
  *     hint, the same for both adapters. A declared absence is still a success:
  *     `{ ok: true, value: null }` for "no PR for that branch". A mutation throws
- *     on failure (a `FailureError` carrying the failure, or `CommandFailed`).
+ *     on failure: a `FailureError` carrying the failure. On GitHub, the calls
+ *     that are not about comments throw one carrying typed-gh's `GhFailure`.
  *   - Every method is synchronous. Callers hold `CommandRunner`s over
  *     `spawnRunner` (`@osdlc/command-seam`) and are synchronous throughout.
  *     An async port would force every caller to become async, and no caller
@@ -69,9 +70,16 @@ export interface Activity {
   /** Last-edited timestamp. Null when the code host does not report one. */
   editedAt: string | null
   body: string
-  /** Only set for `kind: 'review'` (e.g. `APPROVED`, `CHANGES_REQUESTED`). */
+  /**
+   * Only set for `kind: 'review'`, in the code host's own words. `APPROVED` is the same on both;
+   * GitHub's `CHANGES_REQUESTED` and `COMMENTED` are Forgejo's `REQUEST_CHANGES` and `COMMENT`.
+   * A dismissed review is `DISMISSED` on GitHub and keeps its state on Forgejo.
+   */
   reviewState: string | null
-  /** Only set for `kind: 'review-comment'`: where in the diff it sits. */
+  /**
+   * Only set for `kind: 'review-comment'`: where in the diff it sits. `threadId` is the `id` of the
+   * thread's first comment.
+   */
   location: { file?: string; line?: number; threadId?: string; url?: string } | null
 }
 
@@ -147,7 +155,7 @@ export interface CodeHostPrDetail {
   headSha: string | null
   isDraft: boolean
   labels: string[]
-  /** Submitted reviews. */
+  /** Submitted reviews: a review request and an unsent review are not counted. */
   reviewCount: number
   /** True when the head branch lives in a fork, so its ref is not on the base repository's remote. */
   isCrossRepository: boolean
@@ -232,8 +240,8 @@ export interface CodeHost {
    */
   updateComment(number: number, commentId: string, body: string): void
   /**
-   * The PR's conversation comments with the ids `postComment`/`updateComment` use (not the
-   * GraphQL node ids `getPr`'s activity carries). A failure when they cannot be read. Optional:
+   * The PR's conversation comments with the ids `postComment`/`updateComment` use (on GitHub, not
+   * the GraphQL node ids `getPr`'s activity carries). A failure when they cannot be read. Optional:
    * a caller that wants to find a comment it posted earlier tolerates its absence.
    */
   listComments?(
@@ -241,7 +249,10 @@ export interface CodeHost {
   ): Result<{ id: string; createdAt: string; body: string }[], CodeHostFailure>
   /** Marks the PR ready for review (`draft: false`) or converts it to a draft (`draft: true`). Throws on failure, or `CodeHostUnsupported` when the code host has no draft toggle. */
   setDraft(number: number, draft: boolean): void
-  /** Brings the PR's head up to date with its base. Throws on failure. */
+  /**
+   * Brings the PR's head up to date with its base. Throws on failure. A head already up to date is
+   * left alone on GitHub; Forgejo refuses the call, so its adapter throws.
+   */
   updateBranch(number: number, style: 'merge' | 'rebase'): void
   /**
    * Every review thread on the PR. A failure when they cannot be read in full: a
@@ -264,7 +275,11 @@ export interface CodeHost {
   createPr(input: CreatePrInput): { number: number; url: string }
   /** `null` when `url` names no PR this code host recognizes. */
   parsePrUrl(url: string): PrRef | null
-  /** The open PR whose head is exactly `branch`; a success of `null` when there is none. */
+  /**
+   * The open PR whose head is exactly `branch`; a success of `null` when there is none. A PR from
+   * this repository comes before one from a fork whose branch has the same name. When only a fork
+   * has one, that is the answer: `getPr`'s `headIsFork` tells.
+   */
   prForBranch(branch: string): Result<number | null, CodeHostFailure>
 }
 

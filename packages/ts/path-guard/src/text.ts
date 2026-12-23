@@ -30,6 +30,16 @@ export function foldPosix(path: string): string[] {
 }
 
 /**
+ * `text` without the `char`s at its end. A `/x+$/` replace gives the same answer in time that is
+ * quadratic in a run of `x` that is not at the end, and the text is untrusted.
+ */
+export function trimEndOf(text: string, char: string): string {
+  let end = text.length
+  while (end > 0 && text[end - 1] === char) end--
+  return text.slice(0, end)
+}
+
+/**
  * Microsoft's reserved device names, plus `COM0`, `LPT0`, `CONIN$` and
  * `CONOUT$`. The rule is in
  * docs/planning/decisions/D-06-api-makes-the-filesystem-visible.md.
@@ -54,7 +64,7 @@ const RESERVED = new Set([
 export function windowsNames(rel: string): PathWarning[] {
   const found: PathWarning[] = []
   for (const segment of rel.split('/')) {
-    const base = segment.split(/[.:]/, 1)[0]!.replace(/ +$/, '')
+    const base = trimEndOf(segment.split(/[.:]/, 1)[0]!, ' ')
     if (RESERVED.has(asciiUpper(base))) found.push({ kind: 'reserved_name', segment })
     else if (segment.includes(':')) found.push({ kind: 'alternate_stream', segment })
   }

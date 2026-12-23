@@ -12,6 +12,7 @@ import type { LandingCheck } from './landing.ts'
 import type { Plan } from './plan.ts'
 import type { ProcessHolder } from './processes.ts'
 import type { ProviderStatus } from './providers/types.ts'
+import { addressOf } from './repository.ts'
 
 /** The kinds of row, in the order a run acts on them. */
 export const KINDS = ['worktree', 'branch', 'remote'] as const
@@ -106,7 +107,7 @@ export type Blocker =
   | 'submodule-unreadable'
 
 /** Why a merged PR does not prove that a tip landed. */
-export type PrEvidenceGap = 'other-base' | 'head-moved'
+export type PrEvidenceGap = 'other-repo' | 'other-base' | 'head-moved'
 
 /** A pull request, reduced to what classification consults. */
 export interface PRInfo {
@@ -122,12 +123,28 @@ export interface PRInfo {
   url: string
   /** The login of the account that opened it; null or absent when the provider did not say. */
   author?: string | null
+  /**
+   * The repository the PR targets, so the one it was merged in:
+   * `<host>/<project>`. A fork's listing holds its parent's PRs too. Null or
+   * absent when the provider could not name it.
+   */
+  repository?: string | null
 }
 
-/** A row's pull request, as evidence: the PR without its head branch, which the row names already. */
+/**
+ * How a row's PR was found: by the row's branch name, by its upstream's name
+ * (a branch pushed under another name), or by its tip commit.
+ */
+export type PrFoundBy = 'name' | 'upstream' | 'commit'
+
+/**
+ * A row's pull request, as evidence: the PR without its head branch, which is
+ * the row's own name or upstream, or is in the row's note when found by commit.
+ */
 export type PrEvidence = Omit<PRInfo, 'headRef'> & {
   /** For a merged PR: `exact-head` when it proves the tip landed, otherwise the gap. */
   proof?: 'exact-head' | PrEvidenceGap
+  foundBy?: PrFoundBy
 }
 
 /** Evidence every kind of row records about whether its work landed. */
@@ -152,6 +169,25 @@ export interface LandingEvidence {
   landingContentConfirmed?: boolean
   /** Commits of a partly landed branch that have no patch-equivalent commit. */
   unmatchedCommits?: string[]
+  /** The weaker check by commit subject, author and author date, run only when no patch check passed. */
+  subjectsLanded?: SubjectsLanded
+}
+
+/** How many of a branch's commits have a commit with the same subject, author and author date on the default branch. */
+export interface SubjectsLanded {
+  /** Commits whose subject, author and author date match a commit on the default branch since the merge base. */
+  matched: number
+  /** Commits on the branch that are not on the default branch. */
+  total: number
+  /** The commits that did not match, as `<short sha> <subject>`; capped, so `total - matched` is the full count. */
+  unmatched: string[]
+  /**
+   * Set when every commit of a local branch or a worktree matched: true when
+   * the change to each file is on the default branch too, so the match is not
+   * by subject alone. False also when a file could not be compared. Never set
+   * on a remote branch, whose verdict does not use it.
+   */
+  changesPresent?: boolean
 }
 
 /** How a branch shows it was worked on, for a worktree merged by ancestry alone. */
@@ -220,9 +256,32 @@ export interface WorktreeEvidence extends LandingEvidence {
   missingSubmodules?: string[]
   /**
    * Remote-tracking branches (`origin/feature`) of the fetched remote whose history holds HEAD,
-   * the default branch excluded. Set only for a clean, used worktree of a fetched sweep.
+   * the default branch excluded. Set only for a clean worktree, used or detached, of a fetched sweep.
    */
   recoverableFrom?: string[]
+  /**
+   * For a clean detached worktree whose HEAD the default branch or a fetched
+   * remote branch holds, or whose patches landed: when its HEAD last moved (ISO
+   * 8601). The later of the newest time in its HEAD reflog and the time its
+   * `HEAD` file was written, so a backdated commit still counts as a move.
+   * Null when neither can be read. It must be `DETACHED_IDLE_DAYS` old for the
+   * row to be a `delete`.
+   */
+  headMovedAt?: string | null
+  /**
+   * The git operations left unfinished in it: `rebase`, `am`, `bisect`,
+   * `merge`, `cherry-pick`, `revert`, or `cherry-pick or revert`. Its git dir
+   * may hold the only copy of what they put aside, so the row is never a
+   * `delete` and carries `abandon-unmerged`. Absent for none.
+   */
+  operations?: string[]
+  /**
+   * For a detached worktree: the commits its HEAD moved off that no branch, tag
+   * or remote-tracking branch holds, so only its HEAD reflog, which goes with
+   * it, does. Null when that could not be told. Absent for none. Either way
+   * the row is never a `delete` and carries `abandon-unmerged`.
+   */
+  reflogOnlyCommits?: string[] | null
   /** Its submodules make plain `git worktree remove` refuse, so the remove is forced. */
   forcedForSubmodules?: boolean
   /**
@@ -239,6 +298,8 @@ export interface BranchEvidence extends LandingEvidence {
   upstream: string | null
   track: string | null
   lastCommit: string
+  /** The time of the newest entry in the branch's own reflog (ISO 8601); absent when it has none. */
+  lastUsed?: string
   sha: string
   /** Null when the remote default branch was not found. */
   ancestorOfRemoteMain?: boolean | null
@@ -256,7 +317,7 @@ export interface RemoteEvidence extends LandingEvidence {
   branch: string
   remote: string
   sha: string
-  /** A local branch has the same name. */
+  /** A local branch has the same name, in the checkout that judged the row. */
   hasLocal: boolean
   ancestorOfRemoteMain?: boolean
 }
@@ -341,8 +402,35 @@ export interface RemoteInfo {
   defaultBranch: string
   /** As {@link RepoInfo.slug}, for this remote. */
   slug: string | null
+  /**
+   * The repository its URL names on a forge, `<host>/<project>` with every
+   * group, as {@link PRInfo.repository} has it; null or absent when the URL
+   * names none. An SSH alias is the host it stands for when a sweep looked
+   * pull requests up and the remotes differ in host.
+   */
+  repository?: string | null
+  /**
+   * The repository its URL names, for matching remotes: `host[:port]` and the
+   * full path, lower-cased on a GitHub or GitLab host. `slug` is for reading,
+   * and leaves out the port and all but the last groups. Null when the URL
+   * names no repository on a network host.
+   */
+  address?: string | null | undefined
+  /**
+   * The repository's name as its provider gives it now, in the form of
+   * `slug`: after a rename, the new name. Null or absent when no signed-in
+   * provider was asked, or it could not say. A sweep keys duplicate checkouts
+   * and remote rows by it, else by `address`.
+   */
+  canonical?: string | null | undefined
   /** As {@link RepoInfo.provider}, for this remote; null for a remote not judged. */
   provider: ProviderStatus | null
+}
+
+/** A host no provider was asked about, and the CLI that would have been. */
+export interface NotAsked {
+  tool: string
+  host: string
 }
 
 /** What the sweep learned about a repository before inventorying it. */
@@ -365,10 +453,19 @@ export interface RepoInfo {
   currentBranch: string
   /**
    * The default remote's provider, asked for the local rows' pull requests,
-   * and what its probe found. Null when none was asked (`provider: 'none'`,
-   * or a sweep without remote branches).
+   * and what its probe found. Null when none was asked: `provider: 'none'`;
+   * or, under `auto`, no default remote, one whose URL names no host, or, in a
+   * sweep with no remote rows, a host other than github.com and gitlab.com
+   * that the provider's CLI is not signed in to. An explicit `github` or
+   * `gitlab` is asked even with no default remote.
    */
   provider: ProviderStatus | null
+  /**
+   * Set when `provider` is null because the CLI `auto` would ask about the
+   * default remote's host is not signed in to it (or is missing), so the host
+   * may be a forge of that kind or no forge at all.
+   */
+  notAsked?: NotAsked
   /** Every remote the sweep fetched before classifying, the `against` remote included. */
   fetchedRemotes: string[]
   /** Every remote the repository has, touched or not. */
@@ -394,9 +491,17 @@ export interface LandedAgainst {
   branch: string
 }
 
-/** `<remote>/<branch>`, or the bare branch without a remote. */
+/** `<remote>/<branch>`, or the bare branch without a remote: for a person to read. Git given it may find a local branch or a tag of that name first. */
 export function refOf(against: LandedAgainst): string {
   return against.remote === null ? against.branch : `${against.remote}/${against.branch}`
+}
+
+/**
+ * {@link refOf} as a whole ref name, for a git call. `origin/main` alone is
+ * also a local branch or a tag of that name, which git reads first.
+ */
+export function fullRefOf(against: LandedAgainst): string {
+  return `refs/${against.remote === null ? 'heads' : 'remotes'}/${refOf(against)}`
 }
 
 /**
@@ -542,11 +647,18 @@ export interface ScanStats {
   checkoutsFound: number
 }
 
-/** One remote checked out as two or more separate main checkouts. */
+/** One repository checked out as two or more separate main checkouts. */
 export interface DuplicateCheckout {
+  /** The repository: its name as the provider gives it, else the slug its checkouts' remotes name. */
   slug: string
   /** Main-checkout paths, sorted. */
   roots: string[]
+  /**
+   * The other names the checkouts' remotes use for it, sorted: the names it
+   * had before a rename. Absent when every remote names it as `slug` does,
+   * ignoring case and the host, which an SSH alias spells differently.
+   */
+  renamedFrom?: string[]
 }
 
 /** The options a sweep ran with, as a plan records them so a re-check runs the same sweep. */
@@ -569,22 +681,37 @@ export interface Sweep {
 }
 
 /**
- * Slugs shared by two or more of `repos`, roots sorted. A null entry or a
- * repository without a slug is left out.
+ * Repositories shared by two or more of `repos`, roots sorted, keyed by the
+ * default remote's {@link addressOf}. The entry is named by the canonical
+ * name, else the first slug; a slug whose `owner/name` differs from it in more
+ * than case is a name from before a rename. A null entry or a repository whose
+ * default remote has no key is left out.
  */
-export function findDuplicateCheckouts(
-  repos: readonly ({ root: string; slug: string | null } | null)[],
-): DuplicateCheckout[] {
-  const bySlug = new Map<string, Set<string>>()
+export function findDuplicateCheckouts(repos: readonly (RepoInfo | null)[]): DuplicateCheckout[] {
+  const byKey = new Map<string, { name: string; roots: Set<string>; slugs: Set<string> }>()
   for (const repo of repos) {
-    if (repo?.slug == null) continue
-    const roots = bySlug.get(repo.slug) ?? new Set<string>()
-    roots.add(repo.root)
-    bySlug.set(repo.slug, roots)
+    const remote = repo?.remotes.find((r) => r.name === repo.remote)
+    if (repo === null || remote === undefined) continue
+    const name = remote.canonical ?? remote.slug
+    const key = addressOf(remote)
+    if (name === null || key === null) continue
+    const found = byKey.get(key) ?? { name, roots: new Set<string>(), slugs: new Set<string>() }
+    // A canonical name names the entry over a slug seen first.
+    if (remote.canonical != null) found.name = remote.canonical
+    found.roots.add(repo.root)
+    if (remote.slug !== null) found.slugs.add(remote.slug)
+    byKey.set(key, found)
   }
-  return [...bySlug]
-    .filter(([, roots]) => roots.size > 1)
-    .map(([slug, roots]) => ({ slug, roots: [...roots].sort() }))
+  return [...byKey.values()]
+    .filter(({ roots }) => roots.size > 1)
+    .map(({ name, roots, slugs }) => {
+      const renamedFrom = [...slugs].filter((s) => ownerAndName(s) !== ownerAndName(name))
+      return {
+        slug: name,
+        roots: [...roots].sort(),
+        ...(renamedFrom.length === 0 ? {} : { renamedFrom: renamedFrom.sort() }),
+      }
+    })
     .sort((a, b) => a.slug.localeCompare(b.slug))
 }
 
@@ -628,4 +755,9 @@ export class RepoCleanerError extends Error {
     this.name = 'RepoCleanerError'
     this.code = code
   }
+}
+
+/** A slug's or a canonical name's last two segments, lower-cased: the name without its host. */
+function ownerAndName(slug: string): string {
+  return slug.toLowerCase().split('/').slice(-2).join('/')
 }

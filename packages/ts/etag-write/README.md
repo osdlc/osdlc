@@ -19,8 +19,8 @@ When not to use it:
 - You need a lock (see `@osdlc/file-lock`), or several files changed together
   as one transaction.
 - The file is on a network file system where `rename` is not atomic.
-- The file is large and rewritten often. Every write copies the whole file
-  and hashes it.
+- The file is large and rewritten often. Every write writes the whole file,
+  and `writeCas` also reads and hashes the old one and hashes the new one.
 - You only need atomic replace with no etag check. `write-file-atomic` or
   `atomically` do that, with more options.
 
@@ -69,11 +69,13 @@ try {
 `path`, then fsyncs the directory where the platform allows it. The temp file
 sits in the same directory because a rename across file systems is not atomic.
 Its name is unique per write, so concurrent writers never share one, and it is
-created with the final mode, so its content is never more widely readable than
-`path`'s. Any failure before the rename removes the temp file, leaves `path` as
-it was, and rethrows the error. A temp name that is already taken fails the
-write and is left alone, since it is another writer's. Parent directories the
-write created stay.
+created with the final mode, less setuid, setgid and sticky, which are set once
+the content is in. So its content is never more widely readable than `path`'s.
+Any failure before the rename removes the temp file, leaves `path` as it was,
+and rethrows the error. If the temp file then cannot be closed or removed, the
+error is still the one that failed the write, and a file that cannot be removed
+stays. A temp name that is already taken fails the write and is left alone,
+since it is another writer's. Parent directories the write created stay.
 
 `atomicWriteAsync` is the same write over `fs/promises`.
 
@@ -107,13 +109,17 @@ write, and blind writes lose data.
 ## Behaviour to know
 
 - **Permissions.** `mode` sets the file's exact permission bits, whatever the
-  umask. Without it, an overwrite keeps the old file's permission bits, and a
-  new file gets the mode `writeFileSync` would give it: `0o666` less the
-  umask. An overwrite without `mode` drops the setuid, setgid and sticky bits,
-  because the new file has a new owner. Owner and group are not copied. A
-  target that is not a regular file, or cannot be stat'ed, gets a new file's
-  mode. The old bits are read before the temp file is written, so a `chmod` of
-  the target between that read and the rename is lost.
+  umask. The system has the last word on setuid, setgid and sticky. Where it
+  refuses one, the write fails. Linux instead drops setgid, without an error,
+  when the caller is neither root nor in the file's group, as can happen in a
+  directory that passes its own group on. Without `mode`, an overwrite keeps
+  the old file's permission bits, and a new file gets the mode `writeFileSync`
+  would give it: `0o666` less the umask. An overwrite without `mode` drops the
+  setuid, setgid and sticky bits, because the new file has a new owner. Owner
+  and group are not copied. A target that is not a regular file, or cannot be
+  stat'ed, gets a new file's mode. The old bits are read before the temp file
+  is written, so a `chmod` of the target between that read and the rename is
+  lost.
 - **Symlinks.** The rename replaces a symlink at `path` with a regular file. It
   does not write through the link. The new file takes the mode of the file the
   link pointed to.

@@ -61,14 +61,19 @@ export interface Redactor {
    *   as a count or limit (`token_count`, `max_retries`) or is a token plural
    *   (`input_tokens`, `tokensUsed`). Booleans are kept.
    * - A `Date` becomes its ISO string, an `Error` its name, message, stack,
-   *   own fields and `cause`, a `Map` an object, a `Set` an array and a
-   *   `BigInt` its decimal string.
+   *   own fields, `cause` and (an `AggregateError`) `errors`, a `Map` an
+   *   object, a `Set` an array and a `BigInt` its decimal string. An
+   *   `AggregateError`'s `cause` that is one of its `errors` is written there alone.
    * - A value with a `toJSON` method (a `URL`, a `Buffer`) is replaced by what
    *   it returns, then redacted. Other functions and symbols are dropped, as
    *   JSON drops them, so nothing runs at write time.
    * - Two keys that redact to the same text are kept apart as `key`, `key#2`...
    * - A cycle becomes `[Circular]`, and nesting deeper than 64 levels
    *   `[MaxDepth]`.
+   *
+   * When a pass fails on one string, that string alone becomes
+   * `[REDACTED:redactor-error]`. When the walk fails (a `toJSON` or a getter
+   * throws), the whole value does.
    */
   redactJson(value: unknown): Promise<{ value: unknown; redactions: Redactions }>
 }
@@ -91,7 +96,8 @@ const ENV_DENY_NAMES = new Set(['SSH_AUTH_SOCK', 'GPG_AGENT_INFO'])
 const ENV_DENY_TAILS = new Set(['PATH', 'FILE', 'SOCK', 'DIR'])
 const MAX_JSON_DEPTH = 64
 const ENV_MIN_LENGTH = 8
-const FAILED_CLOSED = '[REDACTED:redactor-error]'
+/** What a text or a value becomes when redacting it failed. Internal, not exported from the package entry. */
+export const FAILED_CLOSED = '[REDACTED:redactor-error]'
 const SECRETLINT_PREFIX = '@secretlint/secretlint-rule-'
 const ENTROPY_MIN = 4.0
 /** An unterminated PEM block is redacted to its end, up to this many chars. */
@@ -464,18 +470,27 @@ function uniqueKey(out: object, key: string): string {
 
 /**
  * An `Error` as JSON-like entries: its name, message and stack, its own fields (`code`,
- * `errno`, `path`...), and its `cause`, which is not enumerable but is the diagnosis.
+ * `errno`, `path`...), and its `cause` and an `AggregateError`'s `errors`, which are not
+ * enumerable but are the diagnosis. A `cause` that is also one of the `errors` is listed
+ * there alone, so nested retries that carry both do not double the output at each level.
  */
 function errorEntries(e: Error): [string, unknown][] {
-  const own = Object.entries(e).filter(([k]) => k !== 'name' && k !== 'message' && k !== 'stack')
+  const errors: unknown = e instanceof AggregateError ? e.errors : undefined
+  const listed = Array.isArray(errors) && errors.includes(e.cause)
+  const own = Object.entries(e).filter(
+    ([k]) => k !== 'name' && k !== 'message' && k !== 'stack' && !(k === 'cause' && listed),
+  )
   return [
     ['name', e.name],
     ['message', e.message],
     ...(e.stack === undefined ? [] : [['stack', e.stack] as [string, unknown]]),
     ...own,
-    ...(e.cause === undefined || own.some(([k]) => k === 'cause')
+    ...(e.cause === undefined || listed || own.some(([k]) => k === 'cause')
       ? []
       : [['cause', e.cause] as [string, unknown]]),
+    ...(errors === undefined || own.some(([k]) => k === 'errors')
+      ? []
+      : [['errors', errors] as [string, unknown]]),
   ]
 }
 

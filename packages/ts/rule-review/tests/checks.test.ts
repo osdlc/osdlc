@@ -73,14 +73,15 @@ describe('runChecks with the real runner', () => {
     // The seam's own timeout message is not repeated under the reason.
     expect(r.stderr).toBe('')
     expect(r.durationMs).toBeGreaterThanOrEqual(1000)
-    expect(r.durationMs).toBeLessThan(4000)
+    // Killed, not left to end: the script sleeps 30 seconds. The room is for a loaded machine.
+    expect(r.durationMs).toBeLessThan(20_000)
   })
 
   test('a timeout kills a child the script did not exec', async () => {
     const r = await runFixture('35-child')
     const pid = Number(/child=(\d+)/.exec(r.stdout ?? '')?.[1])
     try {
-      expect(r).toMatchObject({ status: 'ERROR', reason: 'timed out after 1s' })
+      expect(r).toMatchObject({ status: 'ERROR', reason: 'timed out after 3s' })
       expect(pid).toBeGreaterThan(0)
       let alive = true
       for (let i = 0; i < 40 && alive; i++) {

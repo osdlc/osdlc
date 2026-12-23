@@ -225,9 +225,9 @@ export interface CorpusRecord {
   /** The file's format. */
   format: 'md' | 'yaml' | 'json'
   /**
-   * Whether the record is valid by itself: its id follows the rules and is the only one in its
-   * type, and its data passes the schemas of its chain. A broken link or reference does not make
-   * it false.
+   * Whether the record is valid by itself: its id follows the rules, no earlier file of its type,
+   * by path, has that id, and its data passes the schemas of its chain. A broken link or reference
+   * does not make it false.
    */
   valid: boolean
   /** The record's identity, `<corpus identity>#<type>/<id>`, or null when the corpus is in no package. */

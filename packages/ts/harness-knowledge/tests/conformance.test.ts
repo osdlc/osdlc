@@ -31,6 +31,14 @@ describe('conformance suite', () => {
     }
   })
 
+  test('refuses a case whose input lacks a key or has an unknown one', () => {
+    expect(() => checkInput('fact', { harness: 'codex' })).toThrow('missing input keys subject')
+    expect(() => checkInput('harness_ids', { name: 'pi', nmae: 'pi' })).toThrow(
+      'unknown input keys',
+    )
+    expect(() => checkInput('fact', { harness: 'codex', subject: 'cli/binary' })).not.toThrow()
+  })
+
   for (const [name, section] of Object.entries(sections)) {
     describe(name, () => {
       for (const c of section.cases) {

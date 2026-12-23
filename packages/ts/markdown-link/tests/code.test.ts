@@ -109,6 +109,38 @@ describe('container blocks', () => {
   })
 })
 
+describe('a line of list markers', () => {
+  // Three or more of one marker alone on a line are a thematic break, so the
+  // fence after it is in no list item, and an unclosed one runs to the end.
+  // Otherwise the fence is in the item, and ends with it.
+  test('is a thematic break only when it is three or more of one marker', () => {
+    for (const line of ['- - -', '* * *', '- - -\t', '-  -\t-']) {
+      expect(stripCode(`${line}\n  \`\`\`\n[[b]]`)).not.toContain('[[b]]')
+    }
+    for (const line of ['- -', '- - *', '* - - x', '- - - x', '+ + +']) {
+      expect(stripCode(`${line}\n  \`\`\`\n[[b]]`)).toContain('[[b]]')
+    }
+  })
+
+  test('a block quote line with no text goes on with the items in the quote', () => {
+    const fence = '> - - x\n>     ```\n'
+    expect(stripCode(`${fence}>\n>     [[a]]\n> [[b]]`)).toMatch(/^[^[]*\[\[b\]\]$/)
+    // The inner quote ends at a line without its marker, and its fence too.
+    expect(stripCode('> - > - ```\n>\n>   >   [[a]]')).toContain('[[a]]')
+  })
+
+  test('a break after other markers is read from its own run', () => {
+    // `* * *` is a break in the `-` item, so the fence is in that item only.
+    expect(stripCode('- * * *\n    ```\n  [[a]]')).not.toContain('[[a]]')
+  })
+
+  test('a block quote that has ended no longer ends a list', () => {
+    for (const text of ['> x\n\n- ```\n\n  [[a]]', '> > x\n> - ```\n>\n>   [[a]]']) {
+      expect(stripCode(text)).not.toContain('[[a]]')
+    }
+  })
+})
+
 describe('table rows', () => {
   test("'skill-export' reads a row as any line", () => {
     expect(stripCodeWith('| `a | [[x]] | b` |', 'skill-export')).toBe('|                 |')

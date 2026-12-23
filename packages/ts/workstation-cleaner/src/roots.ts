@@ -112,7 +112,11 @@ function cached<T>(cache: Map<string, T> | undefined, key: string, read: () => T
   return cache.get(key)!
 }
 
-/** Whether `path` is a symlink itself. */
+/**
+ * Whether `path` is a symlink itself.
+ *
+ * @throws when it cannot be looked at, as below a file or in a folder that cannot be read
+ */
 export const isLink = (path: string): boolean =>
   lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true
 
@@ -141,6 +145,9 @@ export const PERSONAL_FOLDERS = [
  * personal folder ({@link PERSONAL_FOLDERS}), be or hold a target or a linked
  * worktree, or be a checkout (hold `.git`). With `self`, as a root that may be
  * a candidate itself, it must not be a symlink either. Judged on real paths.
+ *
+ * @throws when `path` cannot be looked at: it is a file or below one, or it or a
+ *   folder above it cannot be read ({@link rootRefusal} says so instead)
  */
 export function rootProblem(
   path: string,
@@ -160,6 +167,21 @@ export function rootProblem(
   }
   for (const l of at.linked) if (within(path, l)) return `it holds the checkout ${l}`
   return null
+}
+
+/** {@link rootProblem}, with a path it cannot look at refused too, so one plugin's root does not end the run. */
+function rootRefusal(
+  path: string,
+  at: Pick<Bounds, 'targets' | 'linked' | 'home'>,
+  self: boolean,
+): string | null {
+  try {
+    return rootProblem(path, at, self)
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code
+    if (code === undefined) throw err
+    return code === 'ENOTDIR' ? 'it is not a folder' : `it cannot be read (${code})`
+  }
 }
 
 /** Why `path` is too wide to hold candidates: the filesystem root, the home folder or one holding it, or a personal folder. */
@@ -194,7 +216,7 @@ export interface AcceptedRoots {
 
 /**
  * The roots in `answer`, a `roots` hook's answer: each a path, or `{ path,
- * self: true }`. An entry that is neither, or that {@link rootProblem} refuses,
+ * self: true }`. An entry that is neither, or that {@link rootRefusal} refuses,
  * is left out and named in `problems`.
  */
 export function acceptRoots(
@@ -215,7 +237,7 @@ export function acceptRoots(
       )
       continue
     }
-    const why = rootProblem(path, at, self)
+    const why = rootRefusal(path, at, self)
     if (why !== null) {
       out.problems.push(`left out the root ${path}: ${why}`)
       continue
@@ -287,16 +309,29 @@ export function linkedWorktreeOf(
  * Whether the linked worktree git registered at `path` may still be what is
  * there: nothing, or a folder that is not a link. Where a link above it (or
  * other letter case) makes its real path another one, the folder must also
- * hold the `.git` file of a worktree.
+ * hold the `.git` file of a worktree. False when it cannot be looked at.
  */
 const stillLinked = (path: string): boolean => {
-  const stat = lstatSync(path, { throwIfNoEntry: false })
-  if (stat === undefined) return true
-  if (stat.isSymbolicLink()) return false
-  return (
-    realOr(path) === path ||
-    lstatSync(join(path, '.git'), { throwIfNoEntry: false })?.isFile() === true
-  )
+  try {
+    const stat = lstatSync(path, { throwIfNoEntry: false })
+    if (stat === undefined) return true
+    if (stat.isSymbolicLink()) return false
+    return (
+      realOr(path) === path ||
+      lstatSync(join(path, '.git'), { throwIfNoEntry: false })?.isFile() === true
+    )
+  } catch {
+    return false
+  }
+}
+
+/** Whether `path` can be looked at and is no symlink itself. */
+const notLink = (path: string): boolean => {
+  try {
+    return !isLink(path)
+  } catch {
+    return false
+  }
 }
 
 /** The linked worktrees of a survey's bounds still there ({@link stillLinked}), by its {@link GitReads}, so each candidate does not look again. */
@@ -318,7 +353,7 @@ function linkedOf(bounds: Bounds): readonly string[] {
  * it is, unless that is a target; failing those, a linked worktree whose main
  * checkout is or sits inside a target ({@link linkedWorktreeOf}). Judged on
  * real paths, as {@link containedIn} does. A self root counts only while
- * {@link rootProblem} still accepts it, so one that has become a symlink, a
+ * {@link rootRefusal} still accepts it, so one that has become a symlink, a
  * checkout or a target since the survey holds nothing, and `path` must not
  * be a link, so a link left in the root's place is not the root. A linked
  * worktree counts only while it is still there ({@link stillLinked}), so a
@@ -329,10 +364,10 @@ export function boundBy(bounds: Bounds, path: string): string | null {
   const inside = containedIn([...bounds.roots, ...bounds.targets, ...linked], path)
   if (inside !== null || !isAbsolute(path) || hasDotDot(path)) return inside
   const leaf = realLeaf(path)
-  if (!isLink(path)) {
+  if (notLink(path)) {
     const real = realOr(path)
     const self = bounds.self.find(
-      (r) => realOr(r) === real && rootProblem(r, bounds, true) === null,
+      (r) => realOr(r) === real && rootRefusal(r, bounds, true) === null,
     )
     if (self !== undefined) return self
   }

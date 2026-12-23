@@ -532,9 +532,29 @@ const DESC_DECL = /^\s*desc\s+"([^"]*)"|^\s*desc\s+'([^']*)'/
 const END_LINE = /^\s*end\b/
 
 /** A line that opens some OTHER Ruby block a later `end` will close. */
-const OTHER_BLOCK_KEYWORD = /^\s*(if|unless|case|begin|while|until|def|class|module|for)\b/
+const OTHER_BLOCK_KEYWORD =
+  /^\s*(if|unless|case|begin|while|until|def|class|module|for)\b(?!:(?!:))/
+/** A block keyword where a statement or an expression starts, not a modifier (`x if y`). */
+const OPENERS =
+  /(?:^|;|\b(?:then|do|else)\b|\|[^|]*\||[({=]|&&)\s*(if|unless|case|begin|while|until|def|class|module|for)\b(?!:(?!:))/g
+/**
+ * The word `do` or `end`, not a symbol, a method call, a hash key or part of a
+ * name. Nor an `end` right after `/`, `^` or `\`, which is inside a regex.
+ */
+const DO_WORD = /(?<![\w.:@$])do\b(?!:)/g
+const END_WORD = /(?<![\w.:@$/^\\])end\b(?![:?!])/g
+/** The line's last statement ends a block, with an optional modifier after it. */
+const CLOSES_AT_END = /[\s;]end[\s;]*(?:\s(?:if|unless)\s[^]*)?$/
+/**
+ * A method with no `end`: `def host = "a"`, `def ==(other) = true`. An `=` right
+ * after a bare name is a setter instead: `def host= value`.
+ */
+const ENDLESS_DEF = /^\s*def\s+(?:[\w.]+[?!]?(?:\s+|\s*\([^()]*\)\s*)|[^\s\w(]+\s*\([^()]*\)\s*)=\s/
 /** A line ending in a bare `do` (with optional block params), e.g. `task :t do |t|`. */
-const ENDS_WITH_DO = /\bdo\s*(?:\|[^|]*\|\s*)?(?:#.*)?$/
+const ENDS_WITH_DO = /\bdo\s*(?:\|[^|]*\|\s*)?(?:#[^]*)?$/
+
+/** The longest task path `scanTasks` reports. */
+const MAX_TASK_PATH = 4096
 
 /**
  * One entry on the block stack: a namespace (part of the task path) or some
@@ -544,10 +564,88 @@ const ENDS_WITH_DO = /\bdo\s*(?:\|[^|]*\|\s*)?(?:#.*)?$/
  * `namespace :ns do … end`, so a scanner that popped a namespace on every
  * `end` would go wrong at the first multi-line task.
  */
-/** The longest task path `scanTasks` reports. */
-const MAX_TASK_PATH = 4096
-
 type BlockEntry = { kind: 'namespace'; name: string } | { kind: 'other' }
+
+/**
+ * How many blocks a line leaves open. A line that starts with a block keyword
+ * leaves one, unless it plainly closes it again (`def host; "a"; end`) or ends
+ * by opening another (`if x; list.each do |y|`).
+ */
+function blocksLeftOpen(line: string): number {
+  const opensAtEnd = endsWithDo(line)
+  if (!OTHER_BLOCK_KEYWORD.test(line)) return opensAtEnd ? 1 : 0
+  const code = withoutText(line)
+  const keywords = [...code.matchAll(OPENERS)].map((m) => m[1])
+  const loops = keywords.filter((k) => k === 'while' || k === 'until' || k === 'for').length
+  // The `do` of `while x do` belongs to its keyword.
+  const dos = Math.max(0, (code.match(DO_WORD)?.length ?? 0) - loops)
+  const opened = keywords.length + dos - (code.match(END_WORD)?.length ?? 0)
+  if (ENDLESS_DEF.test(code)) return opened > 1 ? 1 : 0
+  if (opened <= 0 && CLOSES_AT_END.test(code)) return 0
+  return opensAtEnd && opened > 1 ? 2 : 1
+}
+
+/** The opening of a `%w[a b]` or `%i(a b)` list. */
+const WORD_LIST = /^%[wWiI]([[({<])$/
+const CLOSING: Readonly<Record<string, string>> = { '[': ']', '(': ')', '{': '}', '<': '>' }
+
+/** Whether a line ends by opening a `do` block, rather than in a comment whose last word is `do`. */
+function endsWithDo(line: string): boolean {
+  const last = ENDS_WITH_DO.exec(line)
+  if (last === null) return false
+  // Block parameters are code: a comment does not end in `do |t|`.
+  if (/^do\s*\|/.test(last[0])) return true
+  return withoutText(line.slice(0, last.index + 'do'.length)).endsWith('do')
+}
+
+/** Whether the `/` at `i` can open a regex: after an operator or a bracket, or as ` /x`, not `a / b`. */
+function opensRegex(line: string, i: number): boolean {
+  const spaced = line[i - 1] === ' '
+  return /[(,=~!|&[{;]/.test(line[spaced ? i - 2 : i - 1] ?? '(') || (spaced && line[i + 1] !== ' ')
+}
+
+/**
+ * `line` with its quoted strings and `%w[…]` lists emptied and its trailing
+ * comment removed. A ` #` between a `/` that can open a regex and a later `/`
+ * is taken to be inside that regex.
+ */
+function withoutText(line: string): string {
+  let out = ''
+  let inRegex = false
+  const lastSlash = line.lastIndexOf('/')
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i]!
+    if (c === '/' && line[i - 1] !== '\\') inRegex = !inRegex && opensRegex(line, i)
+    if (
+      c === '#' &&
+      !(inRegex && i < lastSlash) &&
+      /\s/.test(line[i - 1] ?? ' ') &&
+      line[i + 1] !== '{'
+    )
+      break
+    out += c
+    const list = c === '%' ? WORD_LIST.exec(line.slice(i, i + 3)) : null
+    if (list !== null) {
+      const close = line.indexOf(CLOSING[list[1]!]!, i + 3)
+      // Unclosed: the list goes on past this line, and so does its text.
+      if (close === -1) return out
+      i = close
+      continue
+    }
+    if (c !== '"' && c !== "'") continue
+    let end = i + 1
+    while (end < line.length && line[end] !== c) end += line[end] === '\\' ? 2 : 1
+    // No closing quote: an ordinary character, and so is the rest of the line.
+    if (end >= line.length) {
+      const rest = line.slice(i + 1)
+      const comment = rest.search(/\s#(?!\{)/)
+      return out + (comment === -1 ? rest : rest.slice(0, comment))
+    }
+    out += c
+    i = end
+  }
+  return out
+}
 
 /**
  * Walk a Rakefile's lines, tracking open blocks and the most recent `desc`, so
@@ -573,7 +671,7 @@ export function scanTasks(text: string): ScannedTask[] {
       // by block params or a comment). `namespace :db do; end` closes on the
       // same line. Pushing it anyway would put every later task in the file
       // under `db`.
-      if (ns !== undefined && ENDS_WITH_DO.test(raw)) {
+      if (ns !== undefined && endsWithDo(raw)) {
         stack.push({ kind: 'namespace', name: ns })
         namespaces.push(ns)
         prefixLength += ns.length + 1
@@ -599,7 +697,7 @@ export function scanTasks(text: string): ScannedTask[] {
         out.push({ path, ...(pendingDesc ? { doc: pendingDesc } : {}), deps })
       }
       pendingDesc = undefined
-      if (ENDS_WITH_DO.test(raw)) stack.push({ kind: 'other' })
+      if (endsWithDo(raw)) stack.push({ kind: 'other' })
       continue
     }
 
@@ -617,9 +715,7 @@ export function scanTasks(text: string): ScannedTask[] {
     // not attach to the next task.
     pendingDesc = undefined
 
-    if (OTHER_BLOCK_KEYWORD.test(raw) || ENDS_WITH_DO.test(raw)) {
-      stack.push({ kind: 'other' })
-    }
+    for (let n = blocksLeftOpen(raw); n > 0; n--) stack.push({ kind: 'other' })
   }
 
   return out

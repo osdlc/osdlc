@@ -7,6 +7,13 @@ created: 2026-10-18
 
 # D-03: Experimental exports
 
+## Update (December 2026)
+
+The Decision below lists the eight exports of the first release. More have been
+added since, such as `classifyFailure`, `interactiveArgv` and `KeyRing`. The
+README's API section is the current list, and a test checks it against the
+`@experimental` tags.
+
 ## Decision
 
 These eight exports are marked `@experimental` and listed as such in the

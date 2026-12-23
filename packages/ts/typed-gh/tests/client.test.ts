@@ -319,6 +319,27 @@ describe('Gh — argv', () => {
     ])
   })
 
+  // gh reads a label flag's value as a line of CSV. Unquoted, `a,b` is two
+  // labels and `say "hi"` is refused.
+  test('a label name with a comma or a quote reaches gh as one label', () => {
+    const { runner, calls } = recorder([{ exitCode: 0, stdout: '[]', stderr: '' }])
+    const gh = new Gh('/repo', { runner })
+    gh.setIssueLabel(7, 'size: s, m', 'say "hi"')
+    gh.issueList({ label: 'a,b' })
+    gh.issueList({ label: 'help wanted' })
+    expect(calls[0]).toEqual([
+      'issue',
+      'edit',
+      '7',
+      '--remove-label',
+      '"size: s, m"',
+      '--add-label',
+      '"say ""hi"""',
+    ])
+    expect(calls[1]).toEqual(expect.arrayContaining(['--label', '"a,b"']))
+    expect(calls[2]).toEqual(expect.arrayContaining(['--label', 'help wanted']))
+  })
+
   test('setIssueLabel omits --remove-label when there is no current label', () => {
     const { runner, calls } = recorder()
     new Gh('/repo', { runner }).setIssueLabel(7, null, 'status:triage')
@@ -617,6 +638,19 @@ describe('prMerge and prReviewThreads', () => {
     ])
     expect(calls[0]!.slice(0, 2)).toEqual(['api', 'graphql'])
     expect(calls[0]).toContain('number=5')
+  })
+
+  test.each([
+    ['the threads are null', null],
+    ['the thread list is null', { nodes: null }],
+    ['a thread is null', { nodes: [{ isResolved: true }, null] }],
+  ])('prReviewThreads is unreadable, not a TypeError, when %s', (_name, reviewThreads) => {
+    const stdout = JSON.stringify({ data: { repository: { pullRequest: { reviewThreads } } } })
+    const runner: CommandRunner = { run: () => ({ exitCode: 0, stdout, stderr: '' }) }
+    const gh = new Gh('/repo', { runner })
+    const tried = gh.try.prReviewThreads(5)
+    expect(tried.ok === false && tried.error.kind).toBe('unreadable')
+    expect(gh.soft.prReviewThreads(5)).toBeNull()
   })
 
   test('prReviewThreads throws on failure, bad shape, or a second page; soft is null', () => {

@@ -72,3 +72,10 @@ What changes:
 - The spawn itself, its process group and its kill path stay on
   `node:child_process`, as decided above.
 - `@osdlc/command-seam` must never depend on this package.
+
+## Amendment, December 2026: `yaml`, and the process groups
+
+The package has a second runtime dependency, `yaml`, which only the
+`agent-call run` command loads. It also registers each agent's process group
+with `@osdlc/command-seam`, so a host that installs its signal forwarding stops
+the agent too.

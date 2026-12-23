@@ -44,7 +44,7 @@ const infos = exported.map((symbol) => ({
   doc: ts.displayPartsToString(symbol.getDocumentationComment(checker)).trim(),
 }))
 
-test('the entry point exports the three items and nothing else', () => {
+test('the entry point exports the five items and nothing else', () => {
   expect(infos.map((i) => i.name).sort()).toEqual([
     'FrontmatterChanges',
     'FrontmatterEditError',

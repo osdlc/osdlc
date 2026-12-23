@@ -107,7 +107,9 @@ export function walkKeyPath(schema: z.ZodTypeAny, path: readonly string[]): KeyP
     const inner = unwrapSchema(cur)
     const type = defOf(inner).type
     if (type === 'object') {
-      const next = shapeOf(inner)[seg]
+      const shape = shapeOf(inner)
+      // Own keys only: `constructor` must not resolve to Object.prototype's.
+      const next = Object.hasOwn(shape, seg) ? shape[seg] : undefined
       if (next === undefined) return { ok: false, at, parent: cur, reason: 'unknown_field' }
       cur = next
     } else if (type === 'record' && defOf(inner).valueType !== undefined) {
@@ -200,6 +202,23 @@ export function fieldInfo(schema: z.ZodTypeAny): { optional: boolean; defaultVal
     cur = next
   }
   return { optional: optional ?? false, defaultValue }
+}
+
+/**
+ * The value the outermost `.default(v)` or `.prefault(v)` around `schema`
+ * holds. `runsInner` is true for a prefault: zod parses `v` with the inner
+ * schema, so a key `v` lacks takes its own default. A default returns `v` as it
+ * is. `null` when neither wraps it.
+ */
+export function outerDefault(schema: z.ZodTypeAny): { value: unknown; runsInner: boolean } | null {
+  let cur: z.ZodTypeAny | undefined = schema
+  for (; cur !== undefined; cur = peelOnce(cur)) {
+    const { type } = defOf(cur)
+    if (type === 'default' || type === 'prefault') {
+      return { value: fieldInfo(cur).defaultValue, runsInner: type === 'prefault' }
+    }
+  }
+  return null
 }
 
 /**

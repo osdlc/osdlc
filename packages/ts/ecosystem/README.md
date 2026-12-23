@@ -98,9 +98,10 @@ roots:
 
 | Entry                                 | Meaning                                                              |
 | ------------------------------------- | -------------------------------------------------------------------- |
-| An absolute path, or one starting `~` | A root. `~` and `~/…` are expanded against the home directory        |
+| An absolute path, `~`, or `~/…`       | A root. `~` and `~/…` are expanded against the home directory        |
 | A relative path, or `~user/…`         | Dropped, with a warning naming the file                              |
 | A root that does not exist            | Skipped silently: the file may list another machine's directories   |
+| A root that is itself a checkout      | That checkout alone: the walk does not enter a checkout              |
 | `roots: []`                           | Scan nothing                                                         |
 | No file, or no `roots`                | The default roots, worked out from the caller's checkout (below)     |
 
@@ -116,7 +117,8 @@ repository cannot point a tool at directories on a person's disk.
 With no `roots`, the root is the directory that holds the caller's main
 checkout, or the one above it when that directory is named after the owner in
 the caller's own `origin`, in any letter case. So an `<owner>/<name>` layout
-resolves to the directory above every owner.
+resolves to the directory above every owner. `caller` is a path in that
+checkout, a directory or a file.
 
 | Caller's main checkout            | Default root        |
 | --------------------------------- | ------------------- |
@@ -158,7 +160,7 @@ as a dotfiles repository at the home directory. git also runs with
 `GIT_CEILING_DIRECTORIES` set to the directory's parent.
 
 Every git call the package makes, in the caller's checkout for the default
-roots and in each directory the walk finds, runs without an inherited
+roots and in each checkout or bare store of the scan, runs without an inherited
 `GIT_DIR`, `GIT_WORK_TREE` or other variable that picks a repository. So the
 default roots and the locator give the same answer inside a git hook as
 outside one.
@@ -172,7 +174,9 @@ repository, and the locator asks git for its worktrees. The repository has no
 main checkout, so its row is the worktree on the store's own HEAD branch, or,
 when no worktree is on it, the first by path. Either must still be on disk. A
 worktree of it the walk reaches directly gives the same row, wherever the
-store is.
+store is. When git lists no worktree on disk, the row is the first one the
+walk reaches: git lists a worktree moved without `git worktree move` at its old
+path. Run `git worktree repair` in it, or a later `git worktree prune` drops it.
 
 The same goes for a worktree of any bare repository that the walk reaches
 under a root, such as one beside `widgets.git`, and to a linked worktree of a
@@ -228,8 +232,8 @@ It edits only the `roots` entry. Every other line stays as written, comments
 included. The comments inside the old list go, and so does the one on the
 `roots:` line: the old value's trailing comment (on its last item, or after a
 flow list) takes its place. When the file changed since it was read, it throws `WriteConflictError`,
-which this module re-exports from `@osdlc/etag-write`, and writes nothing. It
-reads, checks and writes while holding the lock file `repositories.yaml.lock`
+which this module re-exports from `@osdlc/etag-write`, and writes nothing. A
+file deleted since is made again, holding only `roots`. It reads, checks and writes while holding the lock file `repositories.yaml.lock`
 beside it (`@osdlc/file-lock`), so when two processes write over the same
 read, one writes and the other gets `WriteConflictError`; it waits up to 30
 seconds for another writer. A lock is taken over once the process that holds

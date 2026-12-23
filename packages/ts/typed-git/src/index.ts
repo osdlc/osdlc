@@ -23,10 +23,21 @@
  * callers whose fallback is the verb's own absence value.
  *
  * The verb table in `./verbs.ts` is the single definition of every argv,
- * every absence code and every parser, so the two clients cannot drift apart.
- * The exceptions are helpers that compose other verbs (`remoteOwnerRepo`,
- * `hasHistory`, `mainCheckout`, `isDirty`, `branchExists`, `refs`,
- * `logLines`). Each client writes them, so a change must be made in both.
+ * every absence code and every parser, for both clients. Two are in files of
+ * their own: `version` in `./git-version.ts`, and the argv and parsing of
+ * `catFileBatch` and `catFileBatchChunks` in `./cat-file.ts`.
+ *
+ * What each client writes itself can differ, so a change to it must be made in
+ * both. Besides passing a call's arguments to the verb and running it, that is
+ * mainly:
+ *
+ *   - helpers that compose other verbs: `remoteOwnerRepo`, `hasHistory`,
+ *     `mainCheckout`, `repoState`, `isDirty`, `branchExists`, `refs`,
+ *     `logLines`, and those under "composed operations", such as `commitOnly`;
+ *   - the methods that do not go through a verb: `raw` and the others named
+ *     `raw…`, `fileBytesAt`, and the loops of the two batch reads;
+ *   - the answer for an empty list, given without running git, in
+ *     `checkIgnore`, `checkIgnoreVerbose`, `checkAttr` and `checkoutSide`.
  *
  * Subpath exports: `./client` is everything here except the git-reference
  * parsers, the remote matching built on them, and the checkout walks (and so

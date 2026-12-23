@@ -11,8 +11,10 @@ import {
 import { parseProfile, type Profile } from '../src/profile.ts'
 import { parseRef } from '../src/ref.ts'
 import { layerCatalogue } from '../src/catalogue/layers.ts'
+import { modelsDevRows } from '../src/catalogue/models-dev.ts'
 import { queryCatalogue } from '../src/catalogue/query.ts'
 import { BUILTIN_QUERY, SNAPSHOT_LAYER } from '../src/catalogue/snapshot.ts'
+import type { CatalogueLayer } from '../src/catalogue/types.ts'
 import type { Resolved } from '../src/resolve.ts'
 import { expandWildcard } from '../src/wildcard.ts'
 import { deepFreeze } from '../src/freeze.ts'
@@ -680,6 +682,267 @@ describe('context as a requirement', () => {
     const c = chooseFromProfile(profile(['claude/opus']), cat())
     expect(c.kind === 'chosen' && c.resolved.context).toBeUndefined()
     expect(c.kind === 'chosen' && c.resolved.contextUnchecked).toBe(false)
+  })
+})
+
+describe('a dated release and its undated base are the same model', () => {
+  // models.dev lists the base malformed, so the refresh holds the dated id as a row of its own
+  // while the snapshot under it holds the base: with that id as an alias, or without.
+  const refreshed = (base: string, dated: string) => {
+    const { models } = modelsDevRows(
+      {
+        anthropic: {
+          models: {
+            [base]: { id: base, tool_call: true, cost: { input: null as never, output: 1 } },
+            [dated]: { id: dated, family: 'claude-opus', tool_call: true },
+          },
+        },
+      },
+      SNAPSHOT_LAYER.providers ?? {},
+      SNAPSHOT_LAYER.models,
+    )
+    expect(Object.keys(models)).toEqual([`anthropic/${dated}`])
+    return queryCatalogue(
+      layerCatalogue([SNAPSHOT_LAYER, { source: 'models.dev', observed_at: '2026-11-01', models }]),
+    )
+  }
+  const walk = (query: typeof catalogue, entry: string, author: string) =>
+    chooseFromProfile(profile([entry], { notTheAuthor: true }), {
+      catalogue: query,
+      isAvailable: () => ({ ok: true }),
+      author: { tool: 'claude', model: author },
+    })
+
+  test.each([
+    ['claude-opus-4-5', 'claude-opus-4-5-20251101'],
+    ['claude-opus-5-5', 'claude-opus-5-5-20261014'],
+  ])('both rows held: %s and %s', (base, dated) => {
+    const query = refreshed(base, dated)
+    for (const [entry, author] of [
+      [base, dated],
+      [dated, base],
+    ] as const) {
+      const c = walk(query, `claude/${entry}`, author)
+      expect(c).toMatchObject({ kind: 'chosen', authorStep: 3 })
+      expect(c.kind === 'chosen' && c.resolved.model).not.toContain(base)
+    }
+  })
+
+  test('step 3 does not take the dated row of the author model', () => {
+    const c = walk(refreshed('claude-opus-5-5', 'claude-opus-5-5-20261014'), 'claude/max', 'opus')
+    expect(c).toMatchObject({ authorStep: 3, resolved: { model: 'claude-opus-5' } })
+  })
+
+  // Only the entry is available, so step 4 takes it, flagged, unless it counts as another model.
+  test.each([
+    ['a dated author the catalogue lacks', 'claude/opus', 'claude-opus-5-5-20261014'],
+    ['the same with its provider', 'claude/opus', 'anthropic/claude-opus-5-5-20261014'],
+    ['a dated entry the catalogue lacks', 'claude/claude-opus-5-5-20261014', 'opus'],
+    ['a dated entry with its provider', 'pi/anthropic/claude-opus-5-5-20261014', 'claude-opus-5-5'],
+    ['a date with hyphens, both held', 'codex/gpt-4o', 'gpt-4o-2024-08-06'],
+    ['a date with hyphens, one held', 'codex/gpt-5', 'gpt-5-2025-08-07'],
+    ['neither held', 'claude/new', 'new-20260101'],
+    ['neither held, one with its provider', 'pi/anthropic/new-20260101', 'new'],
+    ['a context suffix on the author', 'claude/opus', 'opus[1m]'],
+    ['a context suffix on an id', 'claude/opus', 'claude-opus-5-5[1m]'],
+    ['a tool alias with its provider', 'claude/opus', 'anthropic/opus'],
+    [
+      'another date of a row with a dated alias',
+      'claude/claude-opus-4-5-20260101',
+      'claude-opus-4-5-20251101',
+    ],
+  ])('%s is not a different model', (_name, entry, author) => {
+    const c = chooseFromProfile(profile([entry], { notTheAuthor: true }), {
+      catalogue,
+      isAvailable: (r) => (r.text === entry ? { ok: true } : { ok: false, reason: 'over-budget' }),
+      author: { tool: entry.slice(0, entry.indexOf('/')), model: author },
+    })
+    expect(c).toMatchObject({ kind: 'chosen', authorStep: 4, modelMayMatchAuthor: true })
+  })
+
+  test.each([
+    ['another version', 'claude/opus', 'claude-opus-5'],
+    ['a number that is no date', 'claude/new', 'new-202601'],
+    ['two dates with hyphens', 'codex/gpt-4o-2024-05-13', 'gpt-4o-2024-08-06'],
+    ['a date inside the id', 'claude/new-20260101-preview', 'new-preview'],
+    ['a provider the catalogue lacks', 'claude/opus', 'corp/claude-opus-5-5'],
+    ['another provider, neither held', 'pi/openai/new', 'anthropic/new'],
+  ])('%s is a different model', (_name, entry, author) => {
+    const c = chooseFromProfile(profile([entry], { notTheAuthor: true }), {
+      catalogue,
+      isAvailable: () => ({ ok: true }),
+      author: { tool: entry.slice(0, entry.indexOf('/')), model: author },
+    })
+    expect(c).toMatchObject({ kind: 'chosen', authorStep: 2 })
+  })
+
+  test('an author model of null is an unknown model', () => {
+    const c = walk(catalogue, 'claude/opus', null as never)
+    expect(c).toMatchObject({ kind: 'chosen', authorStep: 4, modelMayMatchAuthor: true })
+  })
+
+  test('two rows of which one lists the other as an alias are one model', () => {
+    const query = queryCatalogue(
+      layerCatalogue([
+        SNAPSHOT_LAYER,
+        {
+          source: 'config',
+          observed_at: '2026-10-09',
+          models: { 'anthropic/big-2': { aliases: ['big-x', 'big'] }, 'anthropic/big-x': {} },
+        },
+      ]),
+    )
+    expect(walk(query, 'claude/big-2', 'big-x')).toMatchObject({ authorStep: 4 })
+    expect(walk(query, 'claude/big-x', 'big-2')).toMatchObject({ authorStep: 4 })
+    expect(walk(query, 'claude/big', 'big-20260101')).toMatchObject({ authorStep: 4 })
+  })
+
+  test('two dates, or two providers, are two models', () => {
+    expect(walk(catalogue, 'claude/new-20260101', 'new-20260601')).toMatchObject({ authorStep: 2 })
+    const query = queryCatalogue(
+      layerCatalogue([
+        {
+          source: 'config',
+          observed_at: '2026-10-09',
+          providers: { a: { kind: 'openai-compatible' }, b: { kind: 'openai-compatible' } },
+          tools: { claude: { serves: ['a', 'b'], openness: 'open', modes: ['headless'] } },
+          models: { 'a/m': {}, 'b/m-20260101': {} },
+        },
+      ]),
+    )
+    expect(walk(query, 'claude/a/m', 'b/m-20260101')).toMatchObject({ authorStep: 2 })
+  })
+})
+
+describe('author rule step 3 keeps what the entry asked for', () => {
+  // The held model, then the next in the tier, which offers less context.
+  type Row = NonNullable<CatalogueLayer['models']>[string]
+  type Extra = { context?: number; first?: Row; pins?: Record<string, string> }
+  const query = (next: Row, { first, pins }: Extra) =>
+    queryCatalogue(
+      layerCatalogue([
+        {
+          source: 'config',
+          observed_at: '2026-10-09',
+          providers: { corp: { kind: 'openai-compatible' } },
+          tools: { runner: { serves: ['corp'], openness: 'closed', modes: ['headless'] } },
+          models: {
+            'corp/big-2': {
+              family: 'big',
+              traits: ['agent'],
+              release_date: '2026-02-01',
+              ...(first ?? { context: { max: 1_000_000 } }),
+            },
+            'corp/big-1': {
+              family: 'big',
+              traits: ['agent'],
+              release_date: '2026-01-01',
+              ...next,
+            },
+          },
+        },
+      ]),
+      {
+        classify: [{ provider: 'corp', families: { big: 'max' } }],
+        ...(pins === undefined ? {} : { pins }),
+      },
+    )
+  const choose3 = (text: string, next: Row, extra: Extra = {}) => {
+    const { context } = extra
+    const p = profile([text], { notTheAuthor: true, ...(context === undefined ? {} : { context }) })
+    return chooseFromProfile(p, {
+      catalogue: query(next, extra),
+      isAvailable: () => ({ ok: true }),
+      author: { tool: 'runner', model: 'big-2' },
+    })
+  }
+
+  test("ctx=max is the next model's own largest size, not the held model's", () => {
+    const c = choose3('runner/max[ctx=max]', { context: { max: 200_000 } })
+    expect(c).toMatchObject({
+      kind: 'chosen',
+      authorStep: 3,
+      resolved: { model: 'big-1', context: 200_000, contextUnchecked: false },
+    })
+  })
+
+  test('ctx=max on a next model of unknown size is reported as unchecked', () => {
+    const c = choose3('runner/max[ctx=max]', {})
+    expect(c).toMatchObject({
+      kind: 'chosen',
+      authorStep: 3,
+      resolved: { model: 'big-1', contextUnchecked: true },
+      warnings: ['context is not checked: the catalogue knows no context size for the model'],
+    })
+  })
+
+  test.each([
+    ['a size', 'runner/max[ctx=500k]', {}],
+    ["the profile's context", 'runner/max', { context: 500_000 }],
+    ["ctx=max under the profile's context", 'runner/max[ctx=max]', { context: 500_000 }],
+  ])('%s the next model cannot reach passes it over (step 4)', (_name, text, extra) => {
+    const c = choose3(text, { context: { max: 200_000 } }, extra)
+    expect(c).toMatchObject({ kind: 'chosen', authorStep: 4, resolved: { model: 'big-2' } })
+    expect(c.skipped).toEqual([
+      {
+        ref: 'runner/big-1',
+        reason: 'below-context',
+        detail: expect.stringContaining('200k'),
+        step: 3,
+      },
+    ])
+    expect(c.trace).toContainEqual(
+      expect.stringContaining('author rule step 3: runner/big-1: skipped: below context: '),
+    )
+  })
+
+  test('an effort the next model cannot take passes it over, and says so', () => {
+    const c = choose3('runner/max@max', { efforts: ['low'] })
+    expect(c).toMatchObject({ kind: 'chosen', authorStep: 4, resolved: { model: 'big-2' } })
+    const detail = "effort 'max' is not supported for model 'big-1' on 'runner'; supported: low"
+    expect(c.skipped).toEqual([{ ref: 'runner/big-1@max', reason: 'unresolved', detail, step: 3 }])
+    expect(c.trace).toContain(`author rule step 3: runner/big-1@max: skipped: ${detail}`)
+  })
+
+  test('ctx=max is asked of the next model when the first has no known size', () => {
+    const unchecked = choose3('runner/max[ctx=max]', {}, { first: {} })
+    expect(unchecked).toMatchObject({ authorStep: 3, resolved: { contextUnchecked: true } })
+    const known = choose3('runner/max[ctx=max]', { context: { max: 200_000 } }, { first: {} })
+    expect(known).toMatchObject({ authorStep: 3, resolved: { context: 200_000 } })
+  })
+
+  test("a wildcard's ctx holds for the next model too", () => {
+    const c = choose3('*/max[ctx=500k]', { context: { max: 200_000 } })
+    expect(c).toMatchObject({ kind: 'chosen', authorStep: 4, resolved: { model: 'big-2' } })
+  })
+
+  test('a withdrawn next model, which only a pin puts in the chain, is passed over', () => {
+    const pins = { 'runner/max': 'big-1' }
+    const c = choose3('runner/big-2', { status: 'withdrawn' }, { pins })
+    expect(c).toMatchObject({ kind: 'chosen', authorStep: 4, resolved: { model: 'big-2' } })
+    const detail = "model 'big-1' (corp/big-1) is withdrawn"
+    expect(c.skipped).toEqual([{ ref: 'runner/big-1', reason: 'withdrawn-model', detail, step: 3 }])
+  })
+
+  test("the catalogue's warning and an unchecked effort of the next model are traced", () => {
+    const pins = { 'runner/max': 'big-1' }
+    const c = choose3('runner/big-2@high', { status: 'deprecated' }, { pins })
+    const text = 'author rule step 3: runner/big-1@high'
+    expect(c.trace.slice(-3)).toEqual([
+      `${text}: warning: model 'big-1' (corp/big-1) is deprecated`,
+      `${text}: warning: effort 'high' is not checked: the catalogue declares no effort levels for 'big-1' on 'runner'`,
+      `${text}: taken, next max model on runner`,
+    ])
+  })
+
+  test('a moved effort and an unchecked context of the next model are traced', () => {
+    const c = choose3('runner/max[ctx=max]@xhigh', { efforts: ['low', 'medium', 'high'] })
+    const text = 'author rule step 3: runner/big-1@xhigh'
+    expect(c.trace.slice(-3)).toEqual([
+      `${text}: effort 'xhigh' is not supported; using 'high', one step down`,
+      `${text}: warning: context is not checked: the catalogue knows no context size for the model`,
+      `${text}: taken, next max model on runner`,
+    ])
   })
 })
 

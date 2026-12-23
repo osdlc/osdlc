@@ -5,7 +5,7 @@
  * never followed and a FIFO or device is never opened. It then opens without
  * following a symlink or blocking, and checks the descriptor again, in case the
  * path was replaced between the two. A claim's temp file is created
- * exclusively, with its mode set before any content is written.
+ * exclusively, and with a `mode` it is owner-only until that mode is set.
  */
 
 import {
@@ -125,9 +125,10 @@ export function readLock(path: string): LockFile {
 
 /**
  * Create `path` exclusively and write `data` to it. With `mode`, the file is
- * created owner-only and set to exactly `mode` before the content is written,
- * so the umask does not apply and the content is never more readable than
- * asked. Without it, the file gets `0o666` less the umask, as any new file does.
+ * created owner-only and set to exactly `mode` once the content is written, so
+ * the umask does not apply and the content is never more readable than asked.
+ * The mode comes last because a write can clear the setuid and setgid bits.
+ * Without `mode`, the file gets `0o666` less the umask, as any new file does.
  * On any failure, closing included, the file is removed.
  */
 export function createLockFile(path: string, data: string, mode?: number): void {
@@ -135,8 +136,8 @@ export function createLockFile(path: string, data: string, mode?: number): void 
   const fd = openSync(path, 'wx', mode === undefined ? 0o666 : 0o600)
   try {
     try {
-      if (mode !== undefined) fchmodSync(fd, mode)
       writeFileSync(fd, data)
+      if (mode !== undefined) fchmodSync(fd, mode)
     } finally {
       closeSync(fd)
     }

@@ -23,9 +23,9 @@
  *     title and body. It treats `OR` and parentheses as if absent.
  *   - Writes change the fake's own copy of the rows: a merge leaves the PR
  *     `MERGED`, `prSetDraft` sets `isDraft`, `prUpdateBranch` makes a
- *     `BEHIND` PR `CLEAN`, `createPr` adds a PR, `createLabel` and
- *     `editLabel` change `labels`. A PR is behind its base when its
- *     `mergeStateStatus` is `BEHIND`.
+ *     `BEHIND` PR `CLEAN`, `createPr` adds a mergeable PR with no review
+ *     decision, `createLabel` and `editLabel` change `labels`. A PR is behind
+ *     its base when its `mergeStateStatus` is `BEHIND`.
  *   - A merge-queue repository is one `mergeQueue` names.
  */
 
@@ -443,22 +443,22 @@ function byId(state: State, id: unknown): GhPrJson | undefined {
 function createPr(state: State, vars: Record<string, unknown>): CommandResult {
   const number = Math.max(0, ...state.prs.map((pr) => pr.number)) + 1
   const url = `${state.repo.url}/pull/${number}`
-  const template = state.prs[0]
+  // A fork's head is given as `owner:branch`.
+  const head = String(vars['head'])
+  const colon = head.indexOf(':')
+  const owner = colon < 0 ? ownerOf(state.repo.nameWithOwner) : head.slice(0, colon)
   state.prs.unshift({
-    ...(template ?? emptyPr()),
+    ...emptyPr(),
     number,
     url,
     state: 'OPEN',
     title: String(vars['title']),
     body: String(vars['body']),
     baseRefName: String(vars['base']),
-    headRefName: String(vars['head']),
+    headRefName: head.slice(colon + 1),
+    headRepositoryOwner: { id: `O_${owner}`, login: owner },
+    isCrossRepository: !same(owner, ownerOf(state.repo.nameWithOwner)),
     isDraft: vars['draft'] === true,
-    mergedAt: null,
-    labels: [],
-    comments: [],
-    reviews: [],
-    statusCheckRollup: [],
   })
   return ok({ data: { createPullRequest: { pullRequest: { url } } } })
 }
@@ -644,6 +644,7 @@ function searchItem(hit: GhSearchPrJson): Record<string, unknown> {
   }
 }
 
+/** What `createPr` adds, but for what the call says: mergeable, by `octocat`, with no reviews or checks. */
 function emptyPr(): GhPrJson {
   return {
     number: 0,
@@ -654,13 +655,13 @@ function emptyPr(): GhPrJson {
     isDraft: false,
     baseRefName: '',
     headRefName: '',
-    headRefOid: '',
-    baseRefOid: '',
+    headRefOid: '6dcb09b5b57875f334f61aebed695e2e4193db5e',
+    baseRefOid: '0f4ff658a1c3e5d7b9a2c4e6f8091a2b3c4d5e6f',
     isCrossRepository: false,
     mergeable: 'MERGEABLE',
     mergeStateStatus: 'CLEAN',
     reviewDecision: '',
-    author: null,
+    author: { login: 'octocat', is_bot: false },
     labels: [],
     comments: [],
     reviews: [],

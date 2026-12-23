@@ -347,9 +347,10 @@ installGroupSignalForwarding() // SIGINT, SIGTERM, SIGHUP; graceMs defaults to 1
 While a group is live, one of those signals sends `SIGTERM` to every live
 group (async and managed runners with `processGroup: true`), then `SIGKILL` to
 those still registered after `graceMs`, and the process exits with
-`128 + signal number`. A second signal during the grace skips to `SIGKILL`. An
-`exit` handler also `SIGKILL`s every group whose run is still in flight, so a
-host that exits first leaves none behind.
+`128 + signal number`. A second signal during the grace skips to `SIGKILL`. A
+host listener for only the second signal does not stop the exit, which keeps
+the first signal's code. An `exit` handler also `SIGKILL`s every group whose
+run is still in flight, so a host that exits first leaves none behind.
 
 The listeners are attached just before the first group starts and removed
 when the last one is gone, so a host with no live group keeps each signal's
@@ -381,7 +382,9 @@ run with `processGroup: true` is refused: it starts nothing and settles with
 one command after another can stop its loop. `forwardedExitCode()` returns
 `128 + signal number` for it. Only the uninstall function resets this. A
 host with its own listener, one that may keep running, gets no stopping
-state. Its groups are killed, and later runs start as usual.
+state. Its groups are killed, and later runs start as usual. A second signal
+during the grace that the host does not listen for does end it, and starts the
+stopping state.
 
 A host that sets `process.exitCode` itself after its work returns should keep
 the `128 + signal number` code. The default exit still forces `process.exit`
@@ -511,7 +514,7 @@ commandString(argv, { platform: 'win32', shell: 'cmd' })
 | Shell        | Words                                                                                                                                                | With `cwd`                            |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | `posix`      | `shellJoin`: bare when only `A-Za-z0-9_@%+=:,./-`, else single-quoted with `'` written `'\''` and `\` written `'\\'`                                                          | `cd <dir> && <line>` (`cd --` for a folder starting with `-`, `cd ./-` for `-`) |
-| `powershell` | `&` first, always. Bare when it starts with a letter or `_-./\` and holds only letters, digits and `_-./\:=`; else single-quoted, each `'` (and `‘ ’ ‚ ‛`) doubled | `if (Set-Location -LiteralPath <dir> -PassThru) { <line> }` |
+| `powershell` | `&` first, always. Bare when it starts with a letter or `_-./\` and holds only letters, digits and `_-./\:=`, except a word with one leading `-` and a `.` (`-Dskip.tests=true`), which PowerShell splits at the dot; else single-quoted, each `'` (and `‘ ’ ‚ ‛`) doubled | `if (Set-Location -LiteralPath <dir> -PassThru) { <line> }` |
 | `cmd`        | Bare when only `A-Za-z0-9_@+:./\-`; else quoted and `^`-escaped as in [Starting a program on Windows](#starting-a-program-on-windows). The program gets `^` escapes without quotes | `cd /d <dir> && <line>`               |
 
 In every shell the command runs only when the change of folder works.
@@ -527,7 +530,8 @@ quotes as escapes, so a backslash is always written outside the quotes.
 
 `@osdlc/command-seam/quote` exports `commandString`, `shellJoin` and
 `shellQuote` alone. It imports nothing from Node, so a browser bundle can use
-it.
+it. Pass `commandString` a `platform` or a `shell` there: with neither, it
+reads `process.platform`, which a browser does not have.
 
 ## Platforms
 
@@ -1063,7 +1067,7 @@ console.log(await server.exited) // { exitCode: 0, signal: null }
   - a sync run whose child exited while a process it started held the output
     pipes past `timeoutMs` (see Timeouts and cancellation): `outputIncomplete: true`;
   - a child that passes the output cap but exits before the runner's kill
-    lands, on Node or Bun: `outputIncomplete: true`.
+    lands, sync or async, on Node or Bun: `outputIncomplete: true`.
 
   `ran` and `runChecked` go by the exit code, so they treat the last two as
   success. Check `outputIncomplete` when the output must be whole.
@@ -1082,7 +1086,10 @@ console.log(await server.exited) // { exitCode: 0, signal: null }
   and that stream cut to the cap on a character boundary (a bytes runner's
   stdout at exactly the cap). A child that passes the cap but exits before
   the kill lands keeps its exit code and gets `outputIncomplete: true` and
-  `error`. The `bun test` capture path writes to files and has no cap.
+  `error`. On the async runners, one that dies of its own signal first keeps
+  `reason: 'signal'`, and with `killTree` on Windows an exit after the cap
+  cannot be told from the kill, so it is `reason: 'output'`. The `bun test`
+  capture path writes to files and has no cap.
   `@osdlc/agent-call` has the same option on its call spec, with the reason
   `output-limit`. It stops the agent the way its timeout does (`SIGTERM`,
   then `SIGKILL` after 5 s), where this runner sends `SIGKILL` at once.

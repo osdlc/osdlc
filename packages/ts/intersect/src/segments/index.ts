@@ -15,6 +15,8 @@
  *
  * @module segments
  */
+import { IntersectError } from '../errors.ts'
+import { describe } from '../parse.ts'
 import { search } from './product.ts'
 
 export { IntersectError } from '../errors.ts'
@@ -31,10 +33,28 @@ export type SegmentPattern = readonly string[]
 export interface Options {
   /** Match paths ignoring ASCII case: only `A`-`Z` and `a`-`z` fold; `Ä` and `ä` differ. Default `false`. */
   caseInsensitive?: boolean
-  /** Let `*`/`**` match a leading-dot segment. Default `false` (dotfiles are excluded). */
+  /**
+   * Let `*`, `?`, `[...]` and `**` match a leading `.`. Default `false`: only a
+   * literal `.` in the pattern matches one, so dotfiles are excluded.
+   */
   dot?: boolean
   /** A globstar between separators may span zero segments (so `a`/`**`/`b` matches `a/b`). Default `true`. */
   globstarMatchesZero?: boolean
+}
+
+/**
+ * Check `pattern` is an array of strings. A glob string is the likely mistake,
+ * since the package root has functions of the same names that take one.
+ */
+function checked(pattern: SegmentPattern): SegmentPattern {
+  // `Array.from` turns a hole into `undefined`, which `every` alone would skip.
+  if (Array.isArray(pattern) && Array.from(pattern).every((s) => typeof s === 'string')) {
+    return pattern
+  }
+  throw new IntersectError(
+    'INVALID_ARGUMENT',
+    `expected an array of segment strings, got ${describe(pattern)}`,
+  )
 }
 
 /**
@@ -45,7 +65,8 @@ export interface Options {
  * @param b - The second segment pattern.
  * @param opts - Matching options ({@link Options}). Defaults apply when omitted.
  * @returns `true` when some path matches both `a` and `b`, else `false`.
- * @throws {@link IntersectError} with code `UNSUPPORTED_SYNTAX` or `PATTERN_TOO_DEEP`.
+ * @throws {@link IntersectError} with code `UNSUPPORTED_SYNTAX`, `PATTERN_TOO_DEEP` or
+ * `INVALID_ARGUMENT`.
  * @remarks Takes segment arrays. The root `intersects` takes strings. A pattern
  * with no wildcards matches only that exact path, so two literal segment
  * arrays intersect only when they are equal. A subtree is written with `**`.
@@ -56,7 +77,7 @@ export interface Options {
  * ```
  */
 export function intersects(a: SegmentPattern, b: SegmentPattern, opts?: Options): boolean {
-  return search(a, b, opts) !== null
+  return search(checked(a), checked(b), opts) !== null
 }
 
 /**
@@ -68,6 +89,8 @@ export function intersects(a: SegmentPattern, b: SegmentPattern, opts?: Options)
  * @param pattern - The segment pattern to test against.
  * @param opts - Matching options ({@link Options}). Defaults apply when omitted.
  * @returns `true` when `path` falls within `pattern`, else `false`.
+ * @throws {@link IntersectError} with code `UNSUPPORTED_SYNTAX`, `PATTERN_TOO_DEEP` or
+ * `INVALID_ARGUMENT`.
  * @remarks Unlike the root `matches`, `path` is read as a pattern here, not as
  * a literal name. Escape glob characters in it yourself.
  * @example
@@ -77,7 +100,7 @@ export function intersects(a: SegmentPattern, b: SegmentPattern, opts?: Options)
  * ```
  */
 export function matches(path: SegmentPattern, pattern: SegmentPattern, opts?: Options): boolean {
-  return search(path, pattern, opts) !== null
+  return search(checked(path), checked(pattern), opts) !== null
 }
 
 /**
@@ -89,11 +112,13 @@ export function matches(path: SegmentPattern, pattern: SegmentPattern, opts?: Op
  * @param b - The second segment pattern.
  * @param opts - Matching options ({@link Options}). Defaults apply when omitted.
  * @returns A `SegmentPattern` both `a` and `b` match, or `null` if none exists.
+ * @throws {@link IntersectError} with code `UNSUPPORTED_SYNTAX`, `PATTERN_TOO_DEEP` or
+ * `INVALID_ARGUMENT`.
  * @remarks Takes segment arrays. The root `witness` takes strings. A segment of
  * the result may be the empty string, which is valid for segment arrays. The
  * root `witness` joins the segments into a string. It skips a result whose
- * last segment is empty and keeps searching, because `parse` drops a trailing
- * separator, so no path string can write that result.
+ * last segment is empty and keeps searching, because `parse` drops one trailing
+ * separator, so the joined string would read back as a shorter path.
  * @example
  * ```ts
  * witness(["src", "api", "**"], ["src", "**", "handler.ts"]); // ["src", "api", "handler.ts"]
@@ -105,5 +130,5 @@ export function witness(
   b: SegmentPattern,
   opts?: Options,
 ): SegmentPattern | null {
-  return search(a, b, opts)
+  return search(checked(a), checked(b), opts)
 }
