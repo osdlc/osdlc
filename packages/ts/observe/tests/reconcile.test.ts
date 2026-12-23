@@ -91,6 +91,14 @@ describe('decideReconcile', () => {
     expect(lost.reason).toContain('no host to ask')
   })
 
+  test('a quiet time or a grace period that is NaN is unknown, never lost', () => {
+    for (const over of [{ quietMs: NaN }, { graceMs: NaN }]) {
+      const e = { process: false, hostOpen: false, quietMs: 2 * GRACE, graceMs: GRACE, ...over }
+      expect(decideReconcile(e).verdict).toBe('unknown')
+      expect(decideReconcile({ ...e, process: true }).verdict).toBe('live')
+    }
+  })
+
   test('the default grace is fifteen minutes', () => {
     expect(DEFAULT_GRACE_MS).toBe(GRACE)
   })
@@ -203,6 +211,39 @@ describe('reconcileSessions', () => {
       '2026-10-09T10:00:00.000Z',
       '2026-10-09T10:00:00.000Z',
     ])
+  })
+
+  test('no valid evidence and an unparseable startedAt ends nothing, and the run goes on', async () => {
+    const good = '22222222-2222-4222-8222-222222222222'
+    for (const none of [NaN, -Infinity]) {
+      const { deps, calls } = harness({
+        records: [record({ startedAt: 'garbage' }), record({ id: good })],
+        lastEvidence: (r) => (r.id === good ? Date.parse(r.startedAt) : none),
+      })
+      const report = await reconcileSessions(deps)
+      expect(report).toMatchObject({ unknown: 1, lost: 1 })
+      expect(calls.ended.map((e) => e.id)).toEqual([good])
+    }
+  })
+
+  test('NaN evidence is unknown with a valid start too', async () => {
+    const { deps, calls } = harness({ lastEvidence: () => NaN })
+    expect(await reconcileSessions(deps)).toMatchObject({ unknown: 1, lost: 0 })
+    expect(calls.ended).toEqual([])
+  })
+
+  test('the start that bounds the end is the one in the fresh record', async () => {
+    const { deps, calls } = harness({
+      reread: () => record({ startedAt: '2026-10-09T10:30:00Z' }),
+    })
+    await reconcileSessions(deps)
+    expect(calls.ended[0]!.ts).toBe('2026-10-09T10:30:00.000Z')
+  })
+
+  test('no evidence at all (Math.max of nothing) ends the record at its start', async () => {
+    const { deps, calls } = harness({ lastEvidence: () => -Infinity })
+    await reconcileSessions(deps)
+    expect(calls.ended[0]!.ts).toBe('2026-10-09T09:00:00.000Z')
   })
 
   test('leaves a live, quiet-but-recent or unknown record alone', async () => {
