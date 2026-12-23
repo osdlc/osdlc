@@ -20,7 +20,8 @@ Do not use it when you want a finished, styled palette, or for a short menu that
 npm install @osdlc/command-palette
 ```
 
-The `./vue` entry needs `vue` 3.5.2 or later, an optional peer dependency. The package is ESM only.
+The `./vue` entry needs `vue` 3.5.2 or later, an optional peer dependency. The examples below also
+use `@tanstack/vue-hotkeys`, for the shortcut that opens the palette. The package is ESM only.
 The core runs in evergreen browsers and in Node.js 22 or later.
 
 ## Quick start with Vue
@@ -102,13 +103,23 @@ palette that is mounted already open starts with no active row.
 
 The package matches no shortcuts of its own: a palette opens whenever `open` becomes `true`. The
 examples use [TanStack Hotkeys](https://www.npmjs.com/package/@tanstack/vue-hotkeys), which you
-install yourself. A shortcut can also pick the scope to open on:
+install yourself. With [scope chips](#scope-chips), a shortcut can also pick the one to open on:
 
 ```ts
+const scopes = [
+  { key: 'all', label: 'All' },
+  { key: 'records', label: 'Records', prefix: '/' },
+]
+const scope = ref<string | null>('all')
+const palette = useCommandPalette({ groups, open, scope, scopes })
+
 useHotkeys([
   {
     hotkey: 'Mod+K',
-    callback: () => (open.value = !open.value),
+    callback: () => {
+      if (!open.value) scope.value = 'all'
+      open.value = !open.value
+    },
     options: { ignoreDefaultPrevented: true, requireReset: true },
   },
   {
@@ -202,7 +213,10 @@ if (result) show(result.groups, result.failed)
 ```
 
 Row keys come back as `source:<source id>:<row key>`, from `sourceItemKey`, so two sources cannot
-clash. Call `cancel()` when the palette closes.
+clash. A source id must not contain a `:`. Call `cancel()` when the palette closes.
+
+To search under a scope chip, pass its key as the third argument. Leave it out for a chip such as
+All: a source that lists `scopes` is asked only under those.
 
 ### Recents
 

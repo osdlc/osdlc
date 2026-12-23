@@ -137,6 +137,22 @@ describe('moving and choosing', () => {
     expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
   })
 
+  test('typing scrolls the new active row into view, but rows that arrive later do not', async () => {
+    const rows = (...keys: string[]) => [{ items: keys.map((key) => item(key)) }]
+    const groups = shallowRef(rows('a', 'b', 'c'))
+    const { options, palette, type } = setup({ groups, filter: 'none', activeKey: ref('c') })
+    const scroll = vi.fn()
+    options()[0]!.scrollIntoView = scroll
+    await type('x')
+    await nextTick()
+    expect(palette.activeKey.value).toBe('a')
+    expect(scroll).toHaveBeenCalledTimes(1)
+    groups.value = rows('a', 'b', 'c', 'd')
+    await nextTick()
+    await nextTick()
+    expect(scroll).toHaveBeenCalledTimes(1)
+  })
+
   test('Enter chooses the active row with the held modifiers, then closes', () => {
     const { input, open, selected } = setup({ activeKey: ref('two') })
     expect(press(input, 'Enter', { metaKey: true }).defaultPrevented).toBe(true)
@@ -521,6 +537,29 @@ describe('scope chips', () => {
     await nextTick()
     expect(palette.scope.value).toBe('records')
     expect(document.activeElement).toBe(chips[1])
+  })
+
+  test('Escape on a chip closes the palette', () => {
+    const { chips, open } = setup({ scopes: SCOPES })
+    press(chips[1]!, 'Escape')
+    expect(open.value).toBe(false)
+  })
+
+  test('in a shadow root, arrows still scroll the list and move between chips', async () => {
+    const { host, input, chips, options } = setup({ scopes: SCOPES })
+    const outer = document.createElement('div')
+    document.body.append(outer)
+    cleanups.push(() => outer.remove())
+    const root = outer.attachShadow({ mode: 'open' })
+    root.append(host)
+    const scroll = vi.fn()
+    options()[0]!.scrollIntoView = scroll
+    press(input, 'ArrowDown')
+    expect(scroll).toHaveBeenCalledTimes(1)
+    press(chips[0]!, 'ArrowRight')
+    await nextTick()
+    await nextTick()
+    expect(root.activeElement).toBe(chips[1])
   })
 
   test('Tab, and arrows with a modifier such as ⌥← for Back, are not taken', () => {

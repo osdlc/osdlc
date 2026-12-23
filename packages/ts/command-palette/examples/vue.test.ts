@@ -92,15 +92,23 @@ test("the README's palette: open it, find a page's row, choose it", async () => 
   expect(contributions.useContribution('main').value).toBeNull()
 })
 
-test("the README's shortcuts: one toggles, one opens on a scope, and fields keep their text", async () => {
+test("the README's shortcuts: one toggles, one picks a scope, and fields and editors keep their keys", async () => {
   const open = ref(false)
-  const scope = ref('all')
+  const scope = ref<string | null>('all')
+  const scopes = [
+    { key: 'all', label: 'All' },
+    { key: 'records', label: 'Records', prefix: '/' },
+  ]
   const app = createApp(
     defineComponent(() => {
+      const palette = useCommandPalette({ groups: [], open, scope, scopes })
       useHotkeys([
         {
           hotkey: 'Mod+K',
-          callback: () => (open.value = !open.value),
+          callback: () => {
+            if (!open.value) scope.value = 'all'
+            open.value = !open.value
+          },
           options: { ignoreDefaultPrevented: true, requireReset: true },
         },
         {
@@ -111,7 +119,11 @@ test("the README's shortcuts: one toggles, one opens on a scope, and fields keep
           },
         },
       ])
-      return () => h('input')
+      return () => [
+        h('input', palette.getInputProps()),
+        scopes.map((chip) => h('button', palette.getScopeProps(chip), chip.label)),
+        h('div', { class: 'editor', onKeydown: (event: Event) => event.preventDefault() }),
+      ]
     }),
   )
   const host = document.createElement('div')
@@ -132,6 +144,12 @@ test("the README's shortcuts: one toggles, one opens on a scope, and fields keep
   key(document.body, 'k', { ctrlKey: true })
   expect(open.value).toBe(false)
   key(document.body, '/')
+  await nextTick()
   expect([open.value, scope.value]).toEqual([true, 'records'])
+  expect(host.querySelector('[aria-pressed=true]')!.textContent).toBe('Records')
+  // An editor that handles ⌘K itself keeps it.
+  key(document.body, '/', {}, 'keyup')
+  key(host.querySelector('.editor')!, 'k', { ctrlKey: true })
+  expect(open.value).toBe(true)
   app.unmount()
 })

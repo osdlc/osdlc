@@ -3,7 +3,7 @@ import { computed, nextTick, watch, type Ref } from 'vue'
 import { isUnmodified } from '../keys.ts'
 import { activeScopeKey, scopeForPrefix, stepScope } from '../scopes.ts'
 import type { PaletteScope } from '../types.ts'
-import { elementId } from './elementId.ts'
+import { elementId, findById } from './elementId.ts'
 import { keepFocus } from './keepFocus.ts'
 
 /** The scope chip row: a roving tabindex over toggle buttons, and prefixes typed in the field. */
@@ -12,6 +12,7 @@ export function useScopeChips(
   scopes: () => readonly PaletteScope[],
   scope: Ref<string | null>,
   label: () => string,
+  close: () => void,
 ) {
   const active = computed(() => activeScopeKey(scopes(), scope.value) ?? scope.value)
   const chipId = (key: string) => elementId(`${baseId}-scope`, key)
@@ -26,11 +27,13 @@ export function useScopeChips(
   )
 
   function onChipKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape') return close()
+    const chip = event.currentTarget as Element
     const next = isUnmodified(event) ? stepScope(scopes(), active.value, event.key) : null
     if (next === null) return
     event.preventDefault()
     scope.value = next
-    void nextTick(() => document.getElementById(chipId(next))?.focus())
+    void nextTick(() => findById(chipId(next), chip)?.focus())
   }
 
   return {

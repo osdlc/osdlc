@@ -1,5 +1,6 @@
 import {
   computed,
+  nextTick,
   ref,
   toValue,
   unref,
@@ -16,7 +17,7 @@ import { isComposingKey, isUnmodified, modifiersOf } from '../keys.ts'
 import { settleActive, stepActive } from '../movement.ts'
 import { resultCountText } from '../resultCount.ts'
 import type { PaletteGroup, PaletteItem, PaletteModifiers, PaletteScope } from '../types.ts'
-import { elementId } from './elementId.ts'
+import { elementId, findById } from './elementId.ts'
 import { keepFocus } from './keepFocus.ts'
 import { useResultAnnouncement } from './useResultAnnouncement.ts'
 import { useScopeChips } from './useScopeChips.ts'
@@ -54,7 +55,7 @@ export interface UseCommandPaletteOptions<T extends PaletteItem = PaletteItem> {
 /** The state of the list and the ways to change it. */
 function usePaletteList<T extends PaletteItem>(
   options: UseCommandPaletteOptions<T>,
-  optionId: (key: string) => string,
+  findOption: (key: string) => HTMLElement | null,
 ) {
   const { open } = options
   const query = options.query ?? ref('')
@@ -78,6 +79,11 @@ function usePaletteList<T extends PaletteItem>(
     return key
   }
 
+  // Focus stays in the input, so the browser does not scroll the list by itself.
+  function scrollTo(key: string | null) {
+    if (key !== null) findOption(key)?.scrollIntoView?.({ block: 'nearest' })
+  }
+
   let settledRanking = ranking.value
   function settle(): string | null {
     const reranked = filter() !== 'local' && ranking.value !== settledRanking
@@ -87,7 +93,12 @@ function usePaletteList<T extends PaletteItem>(
   const disabledKeys = computed(() =>
     JSON.stringify(items.value.filter((item) => item.disabled).map((item) => item.key)),
   )
-  watch([items, ranking, disabledKeys], settle)
+  watch([items, ranking, disabledKeys, query], (_new, [, , , previousQuery]) => {
+    const previousKey = latestKey
+    const key = settle()
+    // Rows that arrive later leave a list the person has scrolled where it is.
+    if (key !== previousKey || query.value !== previousQuery) void nextTick(() => scrollTo(key))
+  })
 
   watch(open, (isOpen) => {
     if (!isOpen) return
@@ -109,8 +120,7 @@ function usePaletteList<T extends PaletteItem>(
     const next = stepActive(items.value, from, step)
     if (next === null) return
     activate(next)
-    // Focus stays in the input, so the browser does not scroll the list by itself.
-    document.getElementById(optionId(next))?.scrollIntoView?.({ block: 'nearest' })
+    scrollTo(next)
   }
 
   function choose(key: string | null, event: KeyboardEvent | MouseEvent) {
@@ -142,7 +152,9 @@ export function useCommandPalette<T extends PaletteItem = PaletteItem>(
   const optionId = (key: string) => elementId(`${baseId}-option`, key)
   const groupLabelId = (index: number) => `${baseId}-group-${index}`
 
-  const list = usePaletteList(options, optionId)
+  // Known from its first event on, and only needed in a shadow root, where `document` finds nothing.
+  let input: Element | null = null
+  const list = usePaletteList(options, (key) => findById(optionId(key), input))
   const { query, activeKey, groups, items } = list
   const scopes = () => toValue(options.scopes) ?? []
   const scope = options.scope ?? ref<string | null>(null)
@@ -151,6 +163,9 @@ export function useCommandPalette<T extends PaletteItem = PaletteItem>(
     scopes,
     scope,
     () => toValue(options.scopesLabel) ?? 'Search in',
+    () => {
+      options.open.value = false
+    },
   )
 
   const loading = () => toValue(options.loading) ?? false
@@ -164,6 +179,7 @@ export function useCommandPalette<T extends PaletteItem = PaletteItem>(
   )
 
   function onKeydown(event: KeyboardEvent) {
+    input = event.currentTarget as Element
     if (isComposingKey(event)) return
     const arrow = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : null
     if (arrow !== null && isUnmodified(event)) {
@@ -199,7 +215,10 @@ export function useCommandPalette<T extends PaletteItem = PaletteItem>(
       'aria-controls': listId,
       'aria-activedescendant': activeItem.value ? optionId(activeItem.value.key) : undefined,
       onKeydown,
-      onBeforeinput: chips.onBeforeinput,
+      onBeforeinput: (event: Event) => {
+        input = event.currentTarget as Element
+        chips.onBeforeinput(event)
+      },
     }),
     /** A `listbox` only while it has rows or waits for them: an empty one is invalid. */
     getListProps() {

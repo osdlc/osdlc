@@ -10,7 +10,7 @@ export interface PaletteSearchContext {
 
 /** Rows that arrive asynchronously for a query, such as a server search. */
 export interface PaletteSource<T extends PaletteItem = PaletteItem> {
-  /** Unique among the sources of one search. */
+  /** Unique among the sources of one search, and without a `:`, which ends it in a row's key. */
   id: string
   /** The heading of the group its rows form. */
   label?: string | undefined
@@ -18,6 +18,7 @@ export interface PaletteSource<T extends PaletteItem = PaletteItem> {
   minChars?: number | undefined
   /** The scope keys the source answers under. Omitted: every scope. */
   scopes?: readonly string[] | undefined
+  /** Rows are copied to give them a new key, so return plain objects. */
   search: (query: string, context: PaletteSearchContext) => Promise<readonly T[]>
 }
 
@@ -31,7 +32,11 @@ export interface PaletteSearchResult<T extends PaletteItem = PaletteItem> {
 
 /** Runs searches for one palette. Only the newest search has a result. */
 export interface PaletteSourceRunner {
-  /** Asks the sources, aborting the search before it. Resolves `null` once a newer one replaced it. */
+  /**
+   * Asks the sources, aborting the search before it. Resolves `null` once a newer one replaced
+   * it. Pass no `scope` when the active chip stands for everything: a source with `scopes` is
+   * asked only under those keys.
+   */
   run: <T extends PaletteItem>(
     sources: readonly PaletteSource<T>[],
     query: string,
