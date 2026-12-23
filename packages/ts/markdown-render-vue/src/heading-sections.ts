@@ -2,8 +2,8 @@
  * Grouping a document's flat top-level nodes into heading-bounded sections,
  * so a heading can be folded from — Obsidian's own reading-view affordance.
  *
- * `root.children` is FLAT: `## A` and everything under it are siblings of
- * `## B`, never its parent (see `render.ts`'s header). Folding "from a
+ * `root.children` is FLAT: `## A`, everything under it and `## B` are all
+ * siblings. Folding "from a
  * heading" therefore cannot be a per-node override — an override only ever
  * sees a node's OWN children, not the siblings that follow it — so this is a
  * partition over the sibling list instead, run once by `MarkdownRender`'s
@@ -35,8 +35,8 @@ import { HeadingSectionFold } from './components/HeadingSectionFold.ts'
  * Widening the component to `Component` stops the instantiation. It also
  * removes the structural check of that call, so {@link FoldProps} restates
  * what `HeadingSectionFold` declares and the object literal is checked against
- * THAT. The restatement can drift from the component; it is three props in the
- * same directory, and the alternative is a typecheck that fails for reasons
+ * THAT. The restatement can drift from the component; it is three props of one
+ * small component, and the alternative is a typecheck that fails for reasons
  * outside this package.
  */
 const Fold = HeadingSectionFold as Component

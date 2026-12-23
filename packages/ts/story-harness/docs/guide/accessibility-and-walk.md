@@ -97,10 +97,11 @@ WALK_MAX=60 story-shots . --walk --include my-menu-
 ### What a walk records
 
 A walk starts with a zero-size marker at the top of the body focused. It presses Tab until focus
-returns to a stop it already saw, leaves the page, leaves the story root, leaves an open modal
-dialog, or enters an `<iframe>` (which the walk does not go into). For each stop it records:
+returns to a stop it already saw, leaves the page, leaves the story root, reaches an element outside every
+open modal dialog, or enters an `<iframe>` (which the walk does not go into). For each stop it records:
 
-- the role and accessible name, and a selector-like description;
+- the role (taken from the tag, for an element with no role) and accessible name, and a selector-like
+  description;
 - the element's box, and whether it is visible, inside the viewport and not covered;
 - whether it showed a focus indicator.
 
@@ -114,10 +115,12 @@ element is gone by then is recorded as unknown, not as a finding.
 A native input that is visually hidden (opacity 0 or at most 1px) is judged on its label or the
 control next to it, which is what a user sees; the stop's `proxy` names that element.
 
-If the story holds an open modal dialog, the walk checks that Tab stays inside it, presses Escape
-from the first stop inside, and checks that focus goes back to the element that was focused
-before the walk began. A story that renders its dialog already open has no opener, so where focus
-goes after Escape is not judged.
+If the story holds an open modal dialog, the walk checks that Tab reaches nothing outside it.
+The walk starts at the top of the page, so a control behind the dialog counts. Then, for a stop
+inside a dialog, modal or not, it presses Escape from the first such stop, and checks that focus
+goes back to the element that was focused before the walk began. A dialog that has closed by
+then, as one that closes when focus leaves it has, is not checked. A story that renders its
+dialog already open has no opener, so where focus goes after Escape is not judged.
 
 ### Reading the result
 

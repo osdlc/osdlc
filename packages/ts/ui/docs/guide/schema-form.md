@@ -32,7 +32,7 @@ pointer helpers come from `@osdlc/ui/src/index.ts` ("Public surface" below); the
 | --- | --- |
 | `schema` | The document's JSON Schema, draft 7 or 2020-12, as parsed JSON |
 | `modelValue` | The document. The form only reads it: an edit emits a new value, `schemaFormSet` of the old one at the node's pointer, and a removal `schemaFormRemove`. Give each emitted value back as `modelValue` |
-| `base` | The document as first loaded, not the live draft. It tells an object the document has from one the form made: an object the form made opens, and goes again when "Remove" leaves it with no key, unless it is a list's item. Absent, it is the `modelValue` the form was mounted with |
+| `base` | The document as first loaded, not the live draft. It tells an object the document has from one the form made: an object the form made opens, and goes again when "Remove" leaves it with no key, unless it is a list's item. The two are matched by pointer, so in a list whose items have been moved or removed since, an item is told by the one `base` has at its index. Absent, it is the `modelValue` the form was mounted with |
 | `issues` | The host's issues, each `{ path, severity, message }`, `path` a JSON pointer. Each is drawn at the node `path` names, or the nearest drawn node above it, and in a list above the form, labelled by the field it names |
 | `fields` | The host's own fields ("A host's field" below) |
 | `at` | A JSON pointer. The form opens every section on the way, scrolls the node into view and gives its first control the focus |
@@ -53,7 +53,7 @@ The form's own list of them is internal; this table is the one to read.
 | Group | Keywords |
 | --- | --- |
 | A node's kind and its children | `type`, `properties`, `required`, `additionalProperties`, `patternProperties`, `items`, `enum`, `const`, `anyOf`, `$ref`, `definitions`, `$defs` |
-| Shown | `title` (the label), `description` (the help), `default` (a hint, never written), `format` (what a host's field is matched by) |
+| Shown | `title` (the label), `description` (the help), `default` (a hint under a text, number, switch or choice control, never written), `format` (what a host's field is matched by) |
 | Read past: the form checks no value | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `minLength`, `maxLength`, `pattern`, `minItems`, `maxItems`, `uniqueItems`, `$schema`, `$id`, `$comment` |
 
 A schema with any other keyword, `oneOf`, `allOf`, `not` or `if` among them, is drawn as a raw JSON
@@ -81,7 +81,7 @@ What each kind is drawn as:
 | `tagged-union` | An `anyOf` whose branches all hold one key as a different `const`: the tag is a choice, the branch's other keys follow |
 | `union` | Any other `anyOf`, or a `type` that is a list: a "Kind" choice, then the branch the value is ("A union with no tag" below) |
 | `enum`, `open-enum` | A choice; an open one (an `anyOf` of an `enum` and a plain string) adds "Other" |
-| `string`, `number`, `boolean` | A text box, a number box (a stepper for an `integer`), a switch |
+| `string`, `number`, `boolean` | A text box (one of several lines where the text holds a line break), a number box (a stepper for an `integer`), a switch |
 | `json` | A raw JSON block |
 
 An `enum` that is not a list is read as no `enum`, and an `anyOf` with no branch as no union. A
@@ -198,7 +198,7 @@ pointer, then source:
 | `source` | What holds it |
 | --- | --- |
 | `unparsed` | A raw JSON block whose text does not parse |
-| `held` | A host's field that emitted `update:held` with `true`, until it emits `false` or gives way to the generated controls; a generated leaf whose box shows something other than the value: a number box cleared while the document has a value there, an integer's box left with text that reads as no number, "Other" picked with an empty box while the document has a value there; or a map whose row shows a refused name (one another key has, or none), at the map's pointer, until the name is written or reverted or the row is removed |
+| `held` | A host's field that emitted `update:held` with `true`, until it emits `false` or gives way to the generated controls; a generated leaf whose box shows something other than the value: a number box cleared while the document has a value there, an integer's box left with text that reads as no number, "Other" picked with an empty box while the document has a value there; or a map whose row shows a refused name (one another key has, or none), at the map's pointer, until the name is written or reverted or the row is removed. A refused name that is free later, as when the key that had it is removed, stays held, and the row says that Enter writes it |
 
 An entry leaves the list when the block, field, leaf or map that holds it is unmounted. A read-only
 form lists none. A host keeps its own Save off while the list is not empty, and can give a reason by
@@ -219,7 +219,7 @@ Tests, `at` and a host's own checks find the form's parts by these.
 | `data-schema-remove` | Every "Remove": an optional key's (a leaf, a part, a host's field, a raw block) and a row's |
 | `data-schema-list`, `data-schema-map` | A list's and a map's section |
 | `data-schema-row`, `data-schema-row-remove`, `data-schema-move` (`up`, `down`), `data-schema-add` | A list's or a map's rows and their buttons |
-| `data-schema-map-name`, `data-schema-name-refused` | A map row's name field, and the message when its name is refused (another key has it, or it is empty) |
+| `data-schema-map-name`, `data-schema-name-refused` | A map row's name field, and the message when its name is refused (another key has it, or it is empty) or was refused and is not written yet |
 | `data-schema-union`, `data-schema-variant` | A union's section, and its choice of branch |
 | `data-schema-raw`, `data-schema-json` | A raw block's text box, and its read-only text |
 | `data-schema-unparsed` | The message under a raw block whose text does not parse |
@@ -252,10 +252,10 @@ Tests, `at` and a host's own checks find the form's parts by these.
 
 The rest is internal, and may change with the components. `app/utils/schemaForm/internal.ts` holds
 what only the components read (the keywords the form reads, the memory paths, the name of a `$ref`'s
-definition): neither the package's `exports` nor Nuxt's auto-imports reach it. The other names of
-`app/utils/schemaForm.ts` the package's `exports` do not reach either, but Nuxt auto-imports them
-into an app that extends the layer, as it does every util at the top of `app/utils/`; use only the
-names above.
+definition): neither `src/index.ts` nor Nuxt's auto-imports reach it. `src/index.ts` does not export
+the other names of `app/utils/schemaForm.ts` either, but Nuxt auto-imports them into an app that
+extends the layer, as it does every util at the top of `app/utils/`. The package has no `exports`
+map, so an import by path reaches any file; use only the names above.
 `jsonDraft`'s half-typed JSON rule is exported by `@osdlc/ui/src/index.ts` too.
 
 ## Testing: `@osdlc/ui/src/testing/schemaFormRoundTrip.ts`

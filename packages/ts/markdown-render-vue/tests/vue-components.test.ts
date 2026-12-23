@@ -189,6 +189,69 @@ describe('MarkdownRender', () => {
     expect(seen[0]!.resolution.kind).toBe('note')
   })
 
+  test('a hovered wikilink that is removed reports that the hover ended', async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const source = ref('See [[Note]] and [[Leaf]].')
+    const seen: unknown[] = []
+    const Wrapper = defineComponent({
+      setup() {
+        provideNoteSource(noteSource)
+        return () =>
+          h(MarkdownRender, {
+            source: source.value,
+            onLinkHover: (payload: unknown) => seen.push(payload),
+          } as never)
+      },
+    })
+    app = createApp(Wrapper)
+    app.mount(host)
+    await settle(host)
+    const [note, leaf] = host.querySelectorAll('a.wikilink')
+    leaf!.dispatchEvent(new MouseEvent('mouseenter'))
+    leaf!.dispatchEvent(new MouseEvent('mouseleave'))
+    note!.dispatchEvent(new MouseEvent('mouseenter'))
+    expect(seen).toHaveLength(3)
+
+    // An element taken out from under the pointer gets no `mouseleave`.
+    source.value = 'Nothing here now.'
+    await waitFor(() => host.querySelector('a.wikilink') === null, 'the links to go')
+    // One report, from the hovered link alone.
+    expect(seen).toHaveLength(4)
+    expect(seen.at(-1)).toBeNull()
+  })
+
+  test('a hovered wikilink that an edit turns into another one ends its hover', async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const source = ref('See [[Note]].')
+    const seen: unknown[] = []
+    const Wrapper = defineComponent({
+      setup() {
+        provideNoteSource(noteSource)
+        return () =>
+          h(MarkdownRender, {
+            source: source.value,
+            onLinkHover: (payload: unknown) => seen.push(payload),
+          } as never)
+      },
+    })
+    app = createApp(Wrapper)
+    app.mount(host)
+    await settle(host)
+    host.querySelector('a.wikilink')!.dispatchEvent(new MouseEvent('mouseenter'))
+
+    // The same link, redrawn: still hovered.
+    source.value = 'See [[Note]], edited.'
+    await waitFor(() => host.textContent!.includes('edited'), 'the first edit')
+    expect(seen).toHaveLength(1)
+
+    source.value = 'See [[Leaf]].'
+    await waitFor(() => host.textContent!.includes('Leaf'), 'the second edit')
+    expect(seen).toHaveLength(2)
+    expect(seen.at(-1)).toBeNull()
+  })
+
   test('a tag click emits the tag name', async () => {
     const seen: string[] = []
     const host = await mount(
@@ -274,6 +337,41 @@ describe('MarkdownRender', () => {
 
     // The rest of the title row, and the button, still fold it.
     ;(host.querySelector('.callout-fold-toggle') as HTMLElement).click()
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    expect(host.querySelector('.callout-content')).toBeNull()
+  })
+
+  test('a host’s own control in a callout title does not fold it', async () => {
+    const Chip = defineComponent({
+      setup:
+        (_, { slots }) =>
+        () =>
+          h('button', { class: 'chip' }, slots.default?.()),
+    })
+    const host = await mount({
+      source: '> [!note]+ See [[Note]]\n> body',
+      components: { 'a.wikilink': Chip },
+    })
+    ;(host.querySelector('.callout-title .chip') as HTMLElement).click()
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    expect(host.querySelector('.callout-content')?.textContent).toContain('body')
+  })
+
+  test('opening a <details> in a callout title does not fold the callout', async () => {
+    const host = await mount({
+      source: '> [!note]+ T <details><summary>more</summary>d</details>\n> body',
+    })
+    ;(host.querySelector('.callout-title summary') as HTMLElement).click()
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    expect(host.querySelector('.callout-content')?.textContent).toContain('body')
+  })
+
+  test('a control around the whole callout does not stop its title from folding it', async () => {
+    const host = await mount({ source: '> [!note]+ T\n> body' })
+    const outer = document.createElement('button')
+    host.replaceWith(outer)
+    outer.append(host)
+    ;(host.querySelector('.callout-title') as HTMLElement).click()
     await new Promise((resolve) => setTimeout(resolve, 2))
     expect(host.querySelector('.callout-content')).toBeNull()
   })
@@ -606,6 +704,12 @@ describe('Embed', () => {
     }
   })
 
+  test('a note path given in options is the fromPath too', async () => {
+    assetCalls.length = 0
+    await mount({ source: '![[picture.png]]', options: { notePath: '/vault/Host' } })
+    expect(assetCalls).toContainEqual(['picture.png', '/vault/Host'])
+  })
+
   test('a self-embed is caught as a cycle rather than recursing', async () => {
     const host = await mount({ source: NOTES['/vault/Loop'], notePath: '/vault/Loop' })
     expect(host.querySelector('.markdown-embed-cycle')).not.toBeNull()
@@ -658,6 +762,91 @@ describe('Embed: runaway guards', () => {
     const embed = host.querySelector('.markdown-embed-note, .markdown-embed-cycle')!
     expect(embed.className).toContain('markdown-embed-note')
     expect(host.textContent).toContain('Leaf body.')
+  })
+
+  test('embeds on screen are judged against their own note until the next one is ready', async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const note = ref({ source: 'Host body.\n\n![[Leaf]]', notePath: '/vault/Host' })
+    // The second render parks in the highlight pass until released.
+    let release: (() => void) | undefined
+    let park = false
+    const options = {
+      highlight: () => (park ? new Promise<void>((resolve) => (release = resolve)) : undefined),
+    }
+    const Wrapper = defineComponent({
+      setup() {
+        provideNoteSource(noteSource)
+        return () => h(MarkdownRender, { ...note.value, options } as never)
+      },
+    })
+    app = createApp(Wrapper)
+    app.mount(host)
+    await waitFor(() => host.textContent!.includes('Leaf body.'), 'the embed to load')
+
+    // On to the embedded note itself. Until it is ready the old note stays up,
+    // embed included: not turned into a "circular embed", nor loaded again.
+    loaded = []
+    park = true
+    note.value = { source: 'Leaf, opened.', notePath: '/vault/Leaf' }
+    await waitFor(() => release !== undefined, 'the second render to start')
+    await settle(host)
+    expect(host.textContent).toContain('Leaf body.')
+    expect(host.querySelector('.markdown-embed-cycle')).toBeNull()
+
+    release!()
+    await waitFor(() => host.textContent!.includes('Leaf, opened.'), 'the second render to land')
+    expect(host.textContent).not.toContain('Host body.')
+    expect(loaded).toEqual([])
+  })
+
+  test('a self-embed stops on the first hop under a resolver from options', async () => {
+    const options = {
+      resolveLink: (target: string) => ({
+        kind: 'note' as const,
+        path: `/other/${target}`,
+        display: target,
+      }),
+    }
+    const host = await mount({ source: '![[Loop]]', notePath: 'Loop', options })
+    expect(host.querySelectorAll('.markdown-embed-cycle')).toHaveLength(1)
+    expect(loaded).toEqual([])
+  })
+
+  test('with no note path, an embedded note still goes by its resolved path', async () => {
+    // Two notes named alike: the resolver finds the top one by name, so running
+    // the embedded note's own path through it again would name the wrong note,
+    // and embedding the top one from the other would read as a cycle.
+    const notes: Record<string, string> = {
+      'archive/plan.md': 'Old plan. ![[plan]]',
+      'plan.md': 'New plan.',
+    }
+    const paths: Record<string, string> = { 'old plan': 'archive/plan.md' }
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const Wrapper = defineComponent({
+      setup() {
+        provideNoteSource({
+          resolveLink: (target) => ({
+            kind: 'note',
+            path: paths[target] ?? `${target.split('/').pop()!.replace(/\.md$/, '')}.md`,
+            display: target,
+          }),
+          loadNote: async (path) => (path in notes ? { body: notes[path]! } : null),
+          assetUrl: () => null,
+        })
+        return () => h(MarkdownRender, { source: '![[old plan]]' } as never)
+      },
+    })
+    app = createApp(Wrapper)
+    app.mount(host)
+    await waitFor(
+      () =>
+        host.querySelector('.markdown-embed .markdown-embed:not(.markdown-embed-loading)') !== null,
+      'the inner embed to settle',
+    )
+    expect(host.textContent).toContain('New plan.')
+    expect(host.querySelector('.markdown-embed-cycle')).toBeNull()
   })
 
   test('the depth cap does not depend on how the host spells the outermost path', async () => {

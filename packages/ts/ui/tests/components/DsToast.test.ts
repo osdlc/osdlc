@@ -234,3 +234,15 @@ describe('DsToast pause, with real focus moves', () => {
     expect(isShown(id)).toBe(false)
   })
 })
+
+describe('DsToast under an open modal', () => {
+  test('the cards take presses, are marked for the dialogs, and stay readable', async () => {
+    toast.error('Save failed')
+    await nextTick()
+    // The modal sets `pointer-events: none` on the body, and hides from assistive tech all but
+    // `[aria-live]` elements. Off: the card is the live region.
+    expect(card().classList.contains('pointer-events-auto')).toBe(true)
+    expect(card().hasAttribute('data-ds-toast')).toBe(true)
+    expect(card().closest('[aria-live]')!.getAttribute('aria-live')).toBe('off')
+  })
+})

@@ -282,6 +282,11 @@ Developed here, in this repository:
   process table on macOS and Linux: every process with its parent and command
   line, and per process the terminal, start time, environment, working folder
   and exact arguments; read-only, used by `agent-seat`)
+- `packages/ts/mac-vm` (`@osdlc/mac-vm` on npm once published, throwaway macOS
+  VMs on Tart for tests that need a real login session, launchd and restarts:
+  clone, run headless with shared folders, exec, copy files, reboot, delete;
+  it touches only VMs named `macvm-…` and runs only `tart` on the host; a
+  library and a `mac-vm` command)
 - `packages/ts/macos-procargs` (`@osdlc/macos-procargs` on npm, reads how a macOS
   process was started: every argument apart and whole, the executable path and
   the starting environment, from the kernel through Node.js's `node:ffi`;
@@ -375,7 +380,7 @@ Developed here, in this repository:
 - `packages/ts/system-model-views` (`@osdlc/system-model-views` on npm: view models
   over the system-model query port, a client and a handler for a static read API; no UI
   framework)
-- `packages/ts/system-model-views-vue` (`@osdlc/system-model-views-vue`, not on npm yet: Vue 3
+- `packages/ts/system-model-views-vue` (`@osdlc/system-model-views-vue` on npm: Vue 3
   components that draw those view models, a treemap SVG renderer and a custom element)
 - `packages/ts/panes-vue` (`@osdlc/panes-vue` on npm, a Vue 3 pane-layout primitive:
   resizable, collapsible and hideable regions in a row or column, themed
@@ -401,7 +406,7 @@ Developed here, in this repository:
   and panes, and registries that modules fill in for commands, panels,
   settings, context menus and deep links; built on `@osdlc/ui`; it ships as
   source, in the Nuxt layer shape)
-- `packages/ts/terminal-vue` (`@osdlc/terminal-vue`, not on npm yet: a Vue 3
+- `packages/ts/terminal-vue` (`@osdlc/terminal-vue` on npm, a Vue 3
   front end for a PTY terminal session host, with the binary frame codec,
   Tauri and WebSocket transports, an ack-paced client and an xterm 6 view,
   themed through `--terminal-*` variables)

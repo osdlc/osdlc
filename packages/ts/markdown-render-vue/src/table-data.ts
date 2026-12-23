@@ -34,8 +34,27 @@ const BLOCK_TAGS = new Set([
   'h5',
   'h6',
   'table',
+  'caption',
+  'thead',
+  'tbody',
+  'tfoot',
   'tr',
   'hr',
+  'dl',
+  'dt',
+  'dd',
+  'details',
+  'summary',
+  'section',
+  'article',
+  'aside',
+  'header',
+  'footer',
+  'main',
+  'nav',
+  'figure',
+  'figcaption',
+  'address',
 ])
 
 function isBlock(node: HastNode): boolean {
@@ -45,15 +64,22 @@ function isBlock(node: HastNode): boolean {
 /**
  * `render.ts`'s `hastNodeText`, with the line breaks the reader sees: a `<br>` is
  * one, and a block child (several `<p>` in a raw-HTML cell) sits on its own
- * line. Whitespace-only text between blocks draws nothing and adds nothing.
+ * line. A run of whitespace in the markup is one space, and none at the start
+ * or end of a line, as a browser draws it. Inside a `<pre>` it stays, but for
+ * the spaces that end the whole of it before another block.
  */
-function visibleText(node: HastNode): string {
-  if (node.type === 'text') return String(node.value ?? '')
+function visibleText(node: HastNode, pre = false): string {
+  if (node.type === 'text') {
+    const value = String(node.value ?? '')
+    return pre ? value : value.replace(/[ \t\n\f\r]+/g, ' ')
+  }
   if (node.type === 'element' && node.tagName === 'br') return '\n'
+  const verbatim = pre || node.tagName === 'pre'
+  const ownLine = !verbatim && isBlock(node)
   let out = ''
   let afterBlock = false
   for (const child of node.children ?? []) {
-    const text = visibleText(child)
+    let text = visibleText(child, verbatim)
     if (isBlock(child)) {
       out = out.replace(/\s+$/, '')
       if (out !== '') out += '\n'
@@ -66,9 +92,14 @@ function visibleText(node: HastNode): string {
       if (!out.endsWith('\n')) out += '\n'
       afterBlock = false
     }
+    if (!verbatim) {
+      if (out === '' ? ownLine : /[ \n]$/.test(out)) text = text.replace(/^ /, '')
+      if (text.startsWith('\n')) out = out.replace(/ $/, '')
+    }
     out += text
   }
-  return out
+  // A closing block already ends without a space of its own, and a `<pre>`'s is content.
+  return ownLine && !afterBlock ? out.replace(/ $/, '') : out
 }
 
 /** A cell's comparable, copyable text. */

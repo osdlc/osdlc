@@ -27,7 +27,7 @@ export function fmtBytes(n: number): string {
   return `${v >= 100 ? v.toFixed(0) : v.toFixed(1)} ${units[u]}`
 }
 
-/** Stat-tile values: grouped up to 4 digits, compact (12.9K) beyond. */
+/** Stat-tile values: grouped below 10,000, compact (12.9K) from there. */
 export function fmtCount(n: number): string {
   return n < 10_000
     ? n.toLocaleString('en-US')
@@ -53,7 +53,9 @@ export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes)) return '—'
   if (bytes === 0) return '0 B'
   const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  const i = Math.min(Math.floor(Math.log(Math.abs(bytes)) / Math.log(1024)), units.length - 1)
+  // Floored at 0: a fraction of a byte (an average, say) has a negative logarithm.
+  const power = Math.floor(Math.log(Math.abs(bytes)) / Math.log(1024))
+  const i = Math.min(Math.max(power, 0), units.length - 1)
   const value = bytes / 1024 ** i
   return `${value >= 100 ? Math.round(value) : value.toFixed(1)} ${units[i]}`
 }

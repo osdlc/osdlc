@@ -9,8 +9,8 @@
  *
  * Trust of the repository, or of one tool, is granted here only after the
  * person confirms (see `trustRepo`, `trustTool`). Settings the page may not
- * write (`allowExec`, the trust policy, `tools`) are shown read-only, each
- * with the command that changes it.
+ * write (`allowExec`, the trust policy, `tools`) are shown read-only, with
+ * the commands that change them.
  *
  * It is not the runner picker. The picker in the header filters this visit
  * and is then forgotten. This screen sets which runners the project uses.
@@ -37,19 +37,13 @@ import {
   trustRepo,
   trustTool,
   unsetSetting,
+  takeRunnerOrder,
   untrustRepo,
   untrustTool,
   type ConfigView,
 } from './api.ts'
-import { $, state, toolInfo } from './state.ts'
-import {
-  escapeHtml,
-  homepageLink,
-  openDialogAtTop,
-  render,
-  setThemeButton,
-  withheldNote,
-} from './view.ts'
+import { state, toolInfo } from './state.ts'
+import { escapeHtml, homepageLink, setThemeButton, shown, withheldNote } from './view.ts'
 
 /** What the server last said the configuration is. */
 let loaded: ConfigView | null = null
@@ -63,7 +57,10 @@ let knownRunners: readonly string[] = []
  */
 let staged: Record<string, unknown> = {}
 
-/** A message from the last Save, shown until the next render clears it. */
+/** The key a Save is writing now, or null. */
+let writing: string | null = null
+
+/** What the last Save, grant or reset came to, shown until the next one, Revert or a reopen. */
 let notice: { kind: 'err' | 'ok'; text: string } | null = null
 
 /** The file `key` is written to: the rule the terminal UI's session uses. */
@@ -84,12 +81,23 @@ function stringsAt(key: string): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
 }
 
+/** Whether two values of `key` mean the same. The order of `runners.disabled` means nothing. */
+function sameValue(key: string, a: unknown, b: unknown): boolean {
+  const text = (value: unknown): string =>
+    JSON.stringify(
+      key === 'runners.disabled' && Array.isArray(value) ? [...new Set(value)].sort() : value,
+    )
+  return text(a) === text(b)
+}
+
 /**
- * Stage a value, or drop the edit when it matches what the file already says.
- * Toggling a checkbox and toggling it back leaves the screen clean.
+ * Stage a value, or drop the edit when it matches the value in use now.
+ * Toggling a checkbox and toggling it back leaves the screen clean. While a
+ * Save writes the key, the value in use is about to change, so an edit that
+ * undoes it is kept.
  */
 function stage(key: string, value: unknown): void {
-  if (JSON.stringify(settingValue(loaded, key)) === JSON.stringify(value)) delete staged[key]
+  if (key !== writing && sameValue(key, settingValue(loaded, key), value)) delete staged[key]
   else staged[key] = value
 }
 
@@ -165,7 +173,7 @@ function runnersSection(): string {
         tool === undefined
           ? ''
           : (tool.description !== null
-              ? '<span class="set-desc">' + escapeHtml(tool.description) + '</span>'
+              ? '<span class="set-desc">' + shown(tool.description, true) + '</span>'
               : '') +
             '<span class="set-tool">' +
             escapeHtml(tool.language) +
@@ -179,10 +187,10 @@ function runnersSection(): string {
         '"' +
         (on ? ' checked' : '') +
         ' aria-label="Collect ' +
-        escapeHtml(runnerLabel(name)) +
+        shown(runnerLabel(name)) +
         '" /></td>' +
         '<td><code>' +
-        escapeHtml(runnerLabel(name)) +
+        shown(runnerLabel(name)) +
         '</code>' +
         about +
         '</td>' +
@@ -203,16 +211,18 @@ function runnersSection(): string {
       '<p class="set-sub">Order: ' +
       (order.length === 0
         ? 'alphabetical'
-        : order.map((r) => '<code>' + escapeHtml(runnerLabel(r)) + '</code>').join(' ')) +
+        : order.map((r) => '<code>' + shown(runnerLabel(r)) + '</code>').join(' ')) +
       ' ' +
       layerNote('runners.order') +
-      // A drag in the tab row writes the user's order. A project's order wins
-      // over it, so the way back is offered only for the user's own.
+      // The way back is offered only for an order in the user's own config.
+      // The project's order is a committed choice, edited in its file.
       (orderSource === 'user'
         ? '<button data-reset-order="1">Reset to the default order</button>'
         : '') +
       '</p>' +
-      '<p class="set-sub">Drag a tab or a Runners row to reorder; the order is saved in your user config.</p>',
+      '<p class="set-sub">Drag a tab or a Runners row to reorder; the order is saved in ' +
+      (orderSource === 'project' ? 'the project file' : 'your user config') +
+      '.</p>',
   )
 }
 
@@ -310,7 +320,7 @@ function toolTrust(): string {
         .join('')
       return (
         '<li><code>' +
-        escapeHtml(runnerLabel(u.runner)) +
+        shown(runnerLabel(u.runner)) +
         '</code> ' +
         escapeHtml(u.label) +
         ' ' +
@@ -381,12 +391,12 @@ function excludedSection(): string {
           .map(
             (p, i) =>
               '<li><code>' +
-              escapeHtml(p) +
+              shown(p) +
               '</code>' +
               '<button class="set-x" data-drop-path="' +
               i +
               '" aria-label="Remove ' +
-              escapeHtml(p) +
+              shown(p) +
               '">×</button></li>',
           )
           .join('') +
@@ -416,19 +426,19 @@ function personalSection(): string {
   )
 }
 
-/** The settings the page may not write, each with the command that does. */
+/** The settings the page may not write, with examples of the commands that do. */
 function cliOnlySection(): string {
-  const shown = (loaded?.settings ?? []).filter(
+  const listed = (loaded?.settings ?? []).filter(
     (s) =>
       s.key !== 'allowExec' && CLI_ONLY_KEYS.some((k) => s.key === k || s.key.startsWith(k + '.')),
   )
-  const rows = shown
+  const rows = listed
     .map(
       (s) =>
         '<tr><td><code>' +
         escapeHtml(s.key) +
         '</code></td><td><code>' +
-        escapeHtml(JSON.stringify(s.value) ?? 'unset') +
+        shown(JSON.stringify(s.value) ?? 'unset') +
         '</code> ' +
         layerNote(s.key) +
         '</td></tr>',
@@ -465,7 +475,7 @@ function screen(): string {
       : '<p class="set-notice" role="status" data-kind="' +
         escapeHtml(notice.kind) +
         '">' +
-        escapeHtml(notice.text) +
+        shown(notice.text, true) +
         '</p>'
   const files = [...new Set(Object.keys(staged).map((k) => layerOf(k)))]
   return (
@@ -473,9 +483,9 @@ function screen(): string {
     (dirty ? ' <span class="set-dirty">' + Object.keys(staged).length + ' unsaved</span>' : '') +
     '</h2>' +
     '<p class="set-file">Project: ' +
-    escapeHtml(fileOf('project')) +
+    shown(fileOf('project')) +
     '</p><p class="set-file">User: ' +
-    escapeHtml(fileOf('user')) +
+    shown(fileOf('user')) +
     '</p></div>' +
     message +
     runnersSection() +
@@ -504,10 +514,34 @@ function screen(): string {
 
 // ------------------------------------------------------------------ wiring
 
-/** Repaint the dialog body in place. */
+/** The path typed but not added yet. */
+function pathField(): HTMLInputElement | null {
+  return document.getElementById('set-path') as HTMLInputElement | null
+}
+
+/**
+ * Repaint the dialog body in place. The markup is replaced in full, so the
+ * control that had focus is found again by its id and data attributes, and a
+ * path typed but not added yet is put back.
+ */
 function repaint(): void {
   const body = document.getElementById('settings-body')
-  if (body !== null) body.innerHTML = screen()
+  if (body === null) return
+  const typed = pathField()?.value ?? ''
+  const active = document.activeElement as HTMLElement | null
+  const had = active !== null && active !== body && body.contains(active) ? active : null
+  body.innerHTML = screen()
+  const field = pathField()
+  if (field !== null) field.value = typed
+  if (had === null) return
+  const name = (el: HTMLElement): string => el.id + JSON.stringify(el.dataset)
+  const same = [...body.querySelectorAll<HTMLElement>(had.localName)].find(
+    (el) => name(el) === name(had),
+  )
+  // The control may be gone (the last path was removed) or disabled (Save).
+  // The body then keeps focus, so the keyboard stays in the dialog.
+  const to = same === undefined || (same as HTMLButtonElement).disabled ? body : same
+  to.focus({ preventScroll: true })
 }
 
 /**
@@ -559,10 +593,11 @@ export function handleSettingsClick(target: HTMLElement): boolean {
   }
 
   if (target.closest('[data-add-path]') !== null) {
-    const field = document.getElementById('set-path') as HTMLInputElement | null
+    const field = pathField()
     const value = field?.value.trim() ?? ''
     if (value !== '') {
       stage('excludePaths', [...stringsAt('excludePaths'), value])
+      field!.value = ''
       repaint()
     }
     return true
@@ -570,7 +605,14 @@ export function handleSettingsClick(target: HTMLElement): boolean {
 
   if (target.closest('[data-trust-repo-settings]') !== null) {
     // `trustRepo` asks the person before the grant is sent.
-    void trustRepo().then(reload)
+    void trustRepo().then((result) => {
+      notice = result.ok
+        ? { kind: 'ok', text: 'Trusted. Runners that must run to be read are read now.' }
+        : result.declined
+          ? null
+          : { kind: 'err', text: 'trust failed: ' + result.detail }
+      void reload()
+    })
     return true
   }
 
@@ -619,10 +661,9 @@ export function handleSettingsClick(target: HTMLElement): boolean {
       notice = result.ok
         ? { kind: 'ok', text: 'Removed runners.order from ' + result.doc.file + '.' }
         : { kind: 'err', text: failureText(result) }
-      state.runnerOrder = []
-      state.runnerOrderSource = 'default'
-      await load()
-      render()
+      // The runners no order names keep the catalog's, which the old order set.
+      if (result.ok) await load()
+      // Reads the order in use now, which is still the old one after a failure.
       await reload()
     })
     return true
@@ -648,9 +689,23 @@ export function handleSettingsClick(target: HTMLElement): boolean {
  * current notice.
  */
 async function reload(): Promise<void> {
-  const fresh = await readConfig()
-  if (fresh !== null) loaded = fresh
+  await refresh()
   repaint()
+}
+
+/** Read the configuration again. A failed read keeps the last one. */
+async function refresh(): Promise<void> {
+  const fresh = await readConfig()
+  if (fresh === null) return
+  loaded = fresh
+  takeRunnerOrder(fresh)
+}
+
+/** Put a value just written into {@link loaded}, so an edit made before the next read compares with it. */
+function noteWritten(key: string, value: unknown, layer: string): void {
+  if (loaded === null) return
+  const others = loaded.settings.filter((s) => s.key !== key)
+  loaded = { ...loaded, settings: [...others, { key, value, source: layer }] }
 }
 
 /**
@@ -662,13 +717,19 @@ export async function commit(): Promise<void> {
   const written = new Map<string, string[]>()
   let failure: string | null = null
   for (const [key, value] of Object.entries(staged)) {
-    const result = await setSetting(key, value, layerOf(key))
+    const layer = layerOf(key)
+    writing = key
+    const result = await setSetting(key, value, layer)
+    writing = null
+    if (result.ok) noteWritten(key, value, layer)
+    // An edit made to the same key while the write ran stays staged, unless it
+    // is the value in use now.
+    if (key in staged && sameValue(key, staged[key], settingValue(loaded, key))) delete staged[key]
     if (!result.ok) {
       failure = key + ': ' + failureText(result)
       break
     }
     written.set(result.doc.file, [...(written.get(result.doc.file) ?? []), key])
-    delete staged[key]
     if (key === 'theme') applyTheme(value as Theme)
   }
   const saved = [...written].map(([file, keys]) => 'Saved ' + listWords(keys) + ' to ' + file + '.')
@@ -676,15 +737,17 @@ export async function commit(): Promise<void> {
     failure === null
       ? { kind: 'ok', text: saved.join(' ') || 'Nothing to save.' }
       : { kind: 'err', text: [...saved, 'Not saved: ' + failure].join(' ') }
-  const fresh = await readConfig()
-  if (fresh !== null) loaded = fresh
+  await refresh()
   repaint()
+  // The notice is at the top. Not after the read below, which can take
+  // seconds: by then the person can be typing further down.
+  const body = document.getElementById('settings-body')
+  if (body !== null) body.scrollTop = 0
   // A saved runner, discovery or path setting changes what the next read collects.
   if (written.size > 0) {
     state.fingerprint = ''
     await load()
   }
-  if ($('settings').hasAttribute('open')) openDialogAtTop('settings')
 }
 
 /** Show `theme` now, as the server will on the next load. */

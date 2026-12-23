@@ -8,7 +8,10 @@
 import { createRenderer } from 'vue'
 
 /**
- * A node of the plain-object tree `mountHeadless` renders into.
+ * A node of the plain-object tree `mountHeadless` renders into. `tag` is the
+ * element name, or `#root`, `#text`, `#comment` or `#static`. The Vue compiler
+ * turns a long run of static markup into one HTML string: that becomes a single
+ * `#static` node with the HTML as its `text`.
  * @experimental
  */
 export interface StubNode {
@@ -31,6 +34,14 @@ function detach(child: StubNode) {
   child.parent = null
 }
 
+function insert(child: StubNode, parent: StubNode, anchor?: StubNode | null) {
+  detach(child)
+  const i = anchor ? parent.children.indexOf(anchor) : -1
+  if (i === -1) parent.children.push(child)
+  else parent.children.splice(i, 0, child)
+  child.parent = parent
+}
+
 const { createApp } = createRenderer<StubNode, StubNode>({
   createElement: (tag) => node(tag),
   createText: (text) => node('#text', text),
@@ -41,14 +52,13 @@ const { createApp } = createRenderer<StubNode, StubNode>({
     n.text = text
   },
   patchProp: (el, key, _prev, next) => void (el.props[key] = next),
-  insert: (child, parent, anchor) => {
-    detach(child)
-    const i = anchor ? parent.children.indexOf(anchor) : -1
-    if (i === -1) parent.children.push(child)
-    else parent.children.splice(i, 0, child)
-    child.parent = parent
-  },
+  insert,
   remove: detach,
+  insertStaticContent: (html, parent, anchor) => {
+    const content = node('#static', html)
+    insert(content, parent, anchor)
+    return [content, content]
+  },
   parentNode: (n) => n.parent,
   nextSibling: (n) => {
     const siblings = n.parent?.children

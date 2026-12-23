@@ -32,7 +32,7 @@ static SCP: LazyLock<Regex> = LazyLock::new(|| {
 });
 static URI: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
-        r"(?i)^[a-z][a-z0-9+.-]*://(?:[^@/]+@)?([^/:]+)(?::([0-9]+))?/({ANY}+)$"
+        r"(?i)^[a-z][a-z0-9+.-]*://(?:[^/]*@)?([^@/:]+)(?::([0-9]+))?/({ANY}+)$"
     ))
     .expect("the uri pattern compiles")
 });
@@ -68,6 +68,11 @@ pub(crate) fn starts_with_ci(text: &str, prefix: &str) -> bool {
 /// answers owner `sub`. `None` for anything else: a local path, a Windows
 /// drive path such as `C:/x` on any platform, a `file://` URL, a single path
 /// segment.
+///
+/// In the `scheme://` form the host starts after the last `@` before the
+/// path, so an unescaped `@` in a user or password puts no part of it in
+/// `host`. An unescaped `/` ends the user part, as in any URL. A URL with
+/// nothing between that `@` and the path names no host, and is `None`.
 ///
 /// ```
 /// use typed_git::parse_remote_url;
@@ -175,6 +180,40 @@ mod tests {
         );
         assert_eq!(coordinate("HTTP://h:80/a/b"), c("h", "a", "b", Some(80)));
         assert_eq!(coordinate("httpx://h:80/a/b"), c("h", "a", "b", None));
+    }
+
+    #[test]
+    fn the_host_starts_after_the_last_at() {
+        let host = "git.example.com";
+        // Made-up secrets.
+        for user in [
+            "user:made@up",
+            "made@up",
+            "user:made@up@",
+            "user:m@d@e:up",
+            "",
+        ] {
+            assert_eq!(
+                coordinate(&format!("https://{user}@{host}/a/b.git")),
+                c(host, "a", "b", None)
+            );
+            assert_eq!(
+                coordinate(&format!("https://{user}@{host}:8443/a/b.git")),
+                c(host, "a", "b", Some(8443))
+            );
+            assert_eq!(
+                coordinate(&format!("ssh://{user}@{host}:22/a/b.git")),
+                c(host, "a", "b", None)
+            );
+        }
+        // With no host there is none to report.
+        assert_eq!(coordinate("https://user:made@up@/a/b.git"), None);
+        assert_eq!(coordinate("https://user:made@up@:8443/a/b.git"), None);
+        // An `@` in the path belongs to the path.
+        assert_eq!(
+            coordinate("https://git.example.com/a@x/b@y.git"),
+            c(host, "a@x", "b@y", None)
+        );
     }
 
     #[test]

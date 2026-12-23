@@ -23,6 +23,12 @@
 // A value edit and the add row carry a type picker. A type is the key's for
 // the whole vault, so picking one emits `setType`, apart from the value's
 // `set`. A blueprint's type wins over the vault type in notes it matches.
+// Neither applies to a value that only YAML can hold (`inferPropertyKind`): it
+// is shown and edited as YAML.
+//
+// A value edit saved as it was opened gives back the row's own value, so
+// nothing its widget cannot show, such as a fraction of a second or text that
+// is no date, is lost.
 //
 // Dates keep the form the note wrote them in. A new one takes `dateFormat`,
 // else `YYYY-MM-DD`, or local time with no zone for a date and time.
@@ -37,11 +43,12 @@
 //
 // Keys: Enter saves and Escape cancels. In YAML, ⌘Enter or Ctrl+Enter saves.
 // While an edit is open, keys stay inside the editor so a host's own
-// shortcuts do not fire. After an edit closes, focus returns to the control
-// that opened it.
+// shortcuts do not fire. After an edit closes, focus goes to the button for
+// that edit (a row's Edit, Rename or Delete, "Add property", "Edit as text"),
+// else to "Add property".
 //
-// Consumes: DsPropertyRow, DsPropertyInput, DsPropertyProblem, propertyKind,
-// propertyDraft, propertyDate, `--ds-*` tokens.
+// Consumes: DsPropertyRow, DsPropertyInput, DsPropertyProblem, isImeKeydown,
+// propertyKind, propertyDraft, propertyDate, `--ds-*` tokens.
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 
 import DsPropertyInput from './DsPropertyInput.vue'
@@ -56,6 +63,7 @@ import {
   PROPERTY_DATETIME_FALLBACK,
   type DsPropertyDateFormats,
 } from '../utils/propertyDate'
+import { isImeKeydown } from '../utils/keys'
 import { propertyDraftOf, propertyValueOf } from '../utils/propertyDraft'
 import {
   inferPropertyKind,
@@ -157,10 +165,26 @@ const KINDS = Object.keys(PROPERTY_KIND_LABEL) as DsPropertyKind[]
 const kindName = (k: DsPropertyKind) => PROPERTY_KIND_LABEL[k]
 
 const rowOf = (key: string) => props.rows.find((r) => r.key === key)
-const vaultType = (key: string): DsPropertyKind | 'auto' => props.vaultTypes[key] ?? 'auto'
-/** A row's kind: its own, its blueprint's, the vault's, then its value's. */
-const kindOf = (r: DsPropertyRowData, type: DsPropertyKind | 'auto' = vaultType(r.key)) =>
-  r.kind ?? r.blueprintKind?.kind ?? (type === 'auto' ? inferPropertyKind(r.value) : type)
+/** `record`'s own entry for a key, which may be spelled like one of `Object.prototype`'s. */
+function own<T>(record: Record<string, T>, key: string): T | undefined {
+  // Read first: Vue tracks the read of an absent key, not `hasOwn`.
+  const entry = record[key]
+  return Object.hasOwn(record, key) ? entry : undefined
+}
+const vaultType = (key: string): DsPropertyKind | 'auto' => own(props.vaultTypes, key) ?? 'auto'
+/**
+ * A row's kind: its own, else YAML for a value no other widget can hold, else its blueprint's, the
+ * vault's, then its value's.
+ */
+function kindOf(
+  r: DsPropertyRowData,
+  type: DsPropertyKind | 'auto' = vaultType(r.key),
+): DsPropertyKind {
+  if (r.kind) return r.kind
+  const reads = inferPropertyKind(r.value)
+  if (reads === 'yaml') return reads
+  return r.blueprintKind?.kind ?? (type === 'auto' ? reads : type)
+}
 
 /**
  * The kind an open value edit shows: the row's own `kind`, then a type picked
@@ -195,25 +219,74 @@ function stored(kind: DsPropertyKind, value: unknown, r?: DsPropertyRowData): un
   return value
 }
 
+/** A value edit's draft as `seed` made it. */
+let seeded: unknown = ''
+/** The row's value as JSON when the open edit was seeded. */
+let seededValue: string | undefined
+/** The person changed the open edit's draft. */
+let touched = false
+
+/**
+ * Whether a save gives back the row's own value: the draft `d` is still `from`, its seed, and the
+ * type was not changed, or was changed to a date the value cannot be read as. YAML always saves its
+ * draft, as text. So do a boolean, whose switch shows all it saves, and a `Date` and a missing value,
+ * which have no text in the note to keep.
+ */
+function keeps(kind: DsPropertyKind, d: unknown, from: unknown, r: DsPropertyRowData): boolean {
+  if (kind === 'yaml' || typeof r.value === 'boolean') return false
+  if (r.value === null || r.value === undefined || r.value instanceof Date) return false
+  if (JSON.stringify(d) !== JSON.stringify(from)) return false
+  return kind === kindOf(r) || ((kind === 'date' || kind === 'datetime') && from === '')
+}
+
+/** The open value edit's first draft, for `keepsEdit`. */
+function seedEdit(kind: DsPropertyKind, row: DsPropertyRowData): unknown {
+  seeded = seed(kind, row)
+  seededValue = JSON.stringify(row.value)
+  touched = false
+  return seeded
+}
+
+/**
+ * Whether the open edit gives back the row's own value. It does not when the row was reloaded with
+ * another value, which the widget does not show, or when a switch was pressed, even back again.
+ */
+function keepsEdit(kind: DsPropertyKind, row: DsPropertyRowData): boolean {
+  if (kind === 'checkbox' && touched) return false
+  return JSON.stringify(row.value) === seededValue && keeps(kind, draft.value, seeded, row)
+}
+
 const draft = ref<unknown>('')
 const name = ref('')
 const type = ref<DsPropertyKind | 'auto'>('auto')
 /** The add row's type was picked by hand, so a typed name does not reset it. */
 let typePicked = false
+/** What the person last entered in the add row. Each type picked or named converts it again. */
+const entered = ref<{ kind: DsPropertyKind; draft: unknown }>({ kind: 'text', draft: '' })
 /** A problem the editor finds itself, before anything is emitted. */
 const local = ref<string | null>(null)
+/** The open edit's date and time holds text it cannot read, which is not in the draft. */
+let unreadable = false
+const UNREADABLE = 'The text typed is not a date and time.'
+/**
+ * A delete or rename was sent, so its row may leave after the edit closes. `to` is the renamed row,
+ * the only one the focus may go to.
+ */
+let left: { to: string | null } | null = null
 
+/** A record by property key, with no inherited keys. */
+const byKey = <T,>(): Record<string, T> => Object.create(null)
 /** Each row's at-rest widget keeps its own draft. */
-const atRest = ref<Record<string, unknown>>({})
+const atRest = ref(byKey<unknown>())
 /** Why an at-rest widget's last commit did not save, by key. */
-const atRestErrors = ref<Record<string, string>>({})
+const atRestErrors = ref(byKey<string>())
 /** What each at-rest draft was seeded from, so only a changed row is re-seeded. */
 let seededFrom = new Map<string, string>()
 watch(
   () => [props.rows, props.vaultTypes, props.timezone] as const,
   ([rows]) => {
-    const next: Record<string, unknown> = {}
-    const errors: Record<string, string> = {}
+    const next = byKey<unknown>()
+    const errors = byKey<string>()
     const seeds = new Map<string, string>()
     for (const r of rows) {
       const kind = kindOf(r)
@@ -237,45 +310,100 @@ watch(
   edit,
   (e) => {
     local.value = null
+    unreadable = false
     if (!e) return
+    left = null
     if (e.mode === 'text') {
       draft.value = e.draft ?? props.text ?? ''
     } else if (e.mode === 'add') {
       name.value = e.name ?? ''
       typePicked = !!e.kind
       type.value = e.kind ?? vaultType(name.value)
-      draft.value = e.draft ?? propertyDraftOf(type.value === 'auto' ? 'text' : type.value, null)
+      const kind = type.value === 'auto' ? 'text' : type.value
+      draft.value = e.draft ?? propertyDraftOf(kind, null)
+      entered.value = e.draft === undefined ? { kind: 'text', draft: '' } : { kind, draft: e.draft }
     } else {
       const row = rowOf(e.key)
       name.value = e.name ?? e.key
       type.value = e.type ?? vaultType(e.key)
-      draft.value = e.draft ?? (row ? seed(editKindOf(row, type.value), row) : '')
+      const from = row ? seedEdit(editKindOf(row, type.value), row) : ''
+      draft.value = e.draft ?? from
     }
   },
   { immediate: true },
 )
 
-/** A new type re-seeds the open value edit, or the add row's empty value. */
-function pickType(next: DsPropertyKind | 'auto') {
-  const e = edit.value
-  type.value = next
-  if (e?.mode === 'add') {
-    typePicked = true
-    draft.value = propertyDraftOf(next === 'auto' ? 'text' : next, null)
-  } else if (e?.mode === 'value') {
-    const row = rowOf(e.key)
-    if (row) draft.value = seed(editKindOf(row, next), row)
+/** What was entered in the add row, as text. */
+const enteredText = computed(() => {
+  const { kind, draft: d } = entered.value
+  if (Array.isArray(d)) return d.join(', ')
+  return String((kind === 'datetime' ? stored(kind, d) : d) ?? '')
+})
+
+/** Typed text as the draft of `kind`: `a, b` is two items of a list. */
+function draftOfText(kind: DsPropertyKind, text: string): unknown {
+  const t = text.trim()
+  switch (kind) {
+    case 'list':
+      return t
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    case 'checkbox':
+      return t === 'true'
+    case 'date':
+    case 'datetime':
+      return seed(kind, { key: '', value: t })
+    default:
+      return text
   }
 }
 
+/** The add row's type, and what was entered in it as that type's draft. */
+function setAddType(next: DsPropertyKind | 'auto') {
+  if (next === type.value) return
+  type.value = next
+  setUnreadable(false)
+  const kind = next === 'auto' ? 'text' : next
+  draft.value =
+    kind === entered.value.kind ? entered.value.draft : draftOfText(kind, enteredText.value)
+}
+
+/** A new type re-seeds the open value edit, or converts what was entered in the add row. */
+function pickType(next: DsPropertyKind | 'auto') {
+  const e = edit.value
+  if (e?.mode === 'add') {
+    typePicked = true
+    setAddType(next)
+    return
+  }
+  const row = e?.mode === 'value' ? rowOf(e.key) : undefined
+  const was = row && editKindOf(row, type.value)
+  type.value = next
+  if (!row) return
+  const kind = editKindOf(row, next)
+  // The same widget stays, with the text it holds.
+  if (kind === was) return
+  setUnreadable(false)
+  draft.value = seedEdit(kind, row)
+}
+
 watch(name, (n) => {
-  if (edit.value?.mode === 'add' && !typePicked) type.value = vaultType(n.trim())
+  if (edit.value?.mode === 'add' && !typePicked) setAddType(vaultType(n.trim()))
 })
 
+/** What the text entered in the add row reads as. */
+const autoKind = computed(() => inferPropertyKindFromText(enteredText.value))
 /** The add row's kind: the picked type, else what the typed text reads as. */
 const addKind = computed<DsPropertyKind>(() =>
-  type.value === 'auto' ? inferPropertyKindFromText(String(draft.value ?? '')) : type.value,
+  type.value === 'auto' ? autoKind.value : type.value,
 )
+
+function setAddDraft(value: unknown) {
+  draft.value = value
+  entered.value = { kind: type.value === 'auto' ? 'text' : type.value, draft: value }
+  setUnreadable(false)
+}
 
 /** The picker's choices; Auto names what the value reads as. */
 function typeItems(auto: DsPropertyKind) {
@@ -314,7 +442,8 @@ function typeNotes(key: string, row?: DsPropertyRowData): string[] {
 /** How a date and time will be written, while one is being edited. */
 function savesAs(kind: DsPropertyKind, row?: DsPropertyRowData): string[] {
   if (kind !== 'datetime' || typeof draft.value !== 'string' || !draft.value) return []
-  return [`Saves as ${String(stored(kind, draft.value, row))}`]
+  const value = row && keepsEdit(kind, row) ? row.value : stored(kind, draft.value, row)
+  return [`Saves as ${String(value)}`]
 }
 
 const rowNotes = (row: DsPropertyRowData) => {
@@ -324,7 +453,7 @@ const rowNotes = (row: DsPropertyRowData) => {
   return [...(props.typePicker ? typeNotes(row.key, row) : []), ...savesAs(kind, row)]
 }
 const addNotes = computed(() => {
-  const out = props.typePicker && type.value !== 'auto' ? typeNotes(name.value.trim()) : []
+  const out = props.typePicker ? typeNotes(name.value.trim()) : []
   if (type.value === 'auto' && String(draft.value ?? '').trim())
     out.push(`Reads as ${kindName(addKind.value)}.`)
   return out
@@ -335,13 +464,8 @@ const shown = computed<DsPropertySaveProblem | null>(() =>
   local.value ? { kind: 'error', text: local.value } : props.problem,
 )
 
-/** The control focus goes back to when the edit closes. */
-let opener: HTMLElement | null = null
-
 function open(e: DsPropertyEdit) {
-  if (props.saving) return
-  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-  edit.value = e
+  if (!props.saving) edit.value = e
 }
 
 function close() {
@@ -358,6 +482,10 @@ function commit() {
   const e = edit.value
   if (!e || props.saving) return
   local.value = null
+  // It may have been locked since the edit opened.
+  const row = 'key' in e ? rowOf(e.key) : undefined
+  if (props.readonly || row?.readonly) return void (local.value = 'This is read only now.')
+  if (unreadable) return void (local.value = UNREADABLE)
   if (e.mode === 'text') {
     const line = propertyFenceLine(String(draft.value))
     if (line) {
@@ -368,6 +496,7 @@ function commit() {
     return
   }
   if (e.mode === 'delete') {
+    left = { to: null }
     emit('delete', e.key)
     return
   }
@@ -375,7 +504,9 @@ function commit() {
     const next = name.value.trim()
     if (next === e.key) return close()
     local.value = nameProblem(next, e.key)
-    if (!local.value) emit('rename', e.key, next)
+    if (local.value) return
+    left = { to: next }
+    emit('rename', e.key, next)
     return
   }
   if (e.mode === 'add') {
@@ -387,16 +518,9 @@ function commit() {
     const isAuto = type.value === 'auto'
     const d = !isAuto
       ? draft.value
-      : kind === 'list'
-        ? text
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean)
-        : kind === 'checkbox'
-          ? text.trim() === 'true'
-          : kind === 'date' || kind === 'datetime'
-            ? text.trim()
-            : draft.value
+      : kind === 'date' || kind === 'datetime'
+        ? text.trim()
+        : draftOfText(kind, text)
     const v = propertyValueOf(kind, d)
     if (!v.ok) return void (local.value = v.error)
     if (props.typePicker && type.value !== vaultType(key))
@@ -406,12 +530,11 @@ function commit() {
     emit('add', key, isAuto && kind === 'datetime' ? v.value : stored(kind, v.value), kind)
     return
   }
-  const row = rowOf(e.key)
   if (!row) return
   const kind = editKindOf(row, type.value)
-  const v = propertyValueOf(kind, draft.value)
+  const v = propertyValueOf(kind, draft.value, row.value)
   if (!v.ok) return void (local.value = v.error)
-  const value = stored(kind, v.value, row)
+  const value = keepsEdit(kind, row) ? row.value : stored(kind, v.value, row)
   const typeChanged = props.typePicker && type.value !== vaultType(e.key)
   if (typeChanged) emit('setType', e.key, type.value === 'auto' ? null : type.value)
   if (!typeChanged || JSON.stringify(value) !== JSON.stringify(row.value))
@@ -419,7 +542,9 @@ function commit() {
 }
 
 function cancel() {
-  if (!props.saving) close()
+  if (props.saving) return
+  left = null
+  close()
 }
 
 /** The problem under a row: the open edit's, or its at-rest widget's. */
@@ -437,13 +562,17 @@ const problemFor = (key: string): DsPropertySaveProblem | null =>
  * row can close that edit or show its error there. Track at-rest saves apart from the edit's.
  */
 function commitAtRest(row: DsPropertyRowData) {
+  if (props.readonly || row.readonly) return
   const kind = kindOf(row)
-  const v = propertyValueOf(kind, atRest.value[row.key])
+  const d = atRest.value[row.key]
+  const v = propertyValueOf(kind, d, row.value)
   if (!v.ok) {
     atRestErrors.value[row.key] = v.error
     return
   }
   delete atRestErrors.value[row.key]
+  // A switch commits only when it is pressed.
+  if (kind !== 'checkbox' && keeps(kind, d, seed(kind, row), row)) return
   const value = stored(kind, v.value, row)
   if (JSON.stringify(value) === JSON.stringify(row.value)) return
   emit('set', row.key, value, kind)
@@ -460,7 +589,7 @@ watch(
 // TODO: With an edit open on one row, Enter or Escape in another row's at-rest field reaches this
 // handler and saves or cancels that edit. Act only on keys from inside the edit's own scope.
 function onKeydown(e: KeyboardEvent) {
-  if (!edit.value || e.isComposing) return
+  if (!edit.value || isImeKeydown(e)) return
   if (e.key === 'Escape') {
     e.preventDefault()
     e.stopPropagation()
@@ -482,7 +611,11 @@ const FOCUSABLE = 'input, textarea, button, select, [tabindex]:not([tabindex="-1
 
 function focusIn(scope: Element | null | undefined, select: boolean) {
   const mark = scope?.querySelector<HTMLElement>('[data-property-focus]')
-  const el = mark?.matches(FOCUSABLE) ? mark : mark?.querySelector<HTMLElement>(FOCUSABLE)
+  // A list's text field comes after its pills' Remove buttons.
+  const el = mark?.matches(FOCUSABLE)
+    ? mark
+    : (mark?.querySelector<HTMLElement>('input, textarea') ??
+      mark?.querySelector<HTMLElement>(FOCUSABLE))
   el?.focus()
   if (select && el instanceof HTMLInputElement && el.type === 'text') el.select()
 }
@@ -498,17 +631,32 @@ function editScope(): Element | null | undefined {
 /** Which row and mode an edit is on, so a switch to another row moves focus. */
 const editId = (e: DsPropertyEdit) => `${e.mode}:${'key' in e ? e.key : ''}`
 
+/** The button that opens `e`. The buttons an edit replaces are drawn anew when it closes. */
+function openerOf(e: DsPropertyEdit, gone: typeof left): HTMLElement | null | undefined {
+  if (e.mode === 'add') return null
+  if (e.mode === 'text') return root.value?.querySelector<HTMLElement>('[data-property-text-open]')
+  const button = e.mode === 'value' ? 'edit' : e.mode
+  const of = (key: string) =>
+    root.value?.querySelector<HTMLElement>(
+      `[data-property-key="${CSS.escape(key)}"] [data-property-${button}]`,
+    )
+  if (gone) return gone.to === null ? null : of(gone.to)
+  return of(e.key)
+}
+
 watch(
   edit,
   async (e, was) => {
+    const gone = left
     await nextTick()
     if (e) {
       if (!was || editId(was) !== editId(e)) focusIn(editScope(), true)
       return
     }
-    if (opener?.isConnected) opener.focus()
-    else root.value?.querySelector<HTMLElement>('[data-property-add-open]')?.focus()
-    opener = null
+    const button =
+      (was && openerOf(was, gone)) ??
+      root.value?.querySelector<HTMLElement>('[data-property-add-open]')
+    button?.focus()
   },
   { flush: 'post' },
 )
@@ -520,11 +668,20 @@ onMounted(async () => {
 })
 
 function setDraft(key: string, value: unknown) {
-  if (rowMode(key)) draft.value = value
-  else {
+  if (rowMode(key)) {
+    draft.value = value
+    touched = true
+    setUnreadable(false)
+  } else {
     atRest.value[key] = value
     delete atRestErrors.value[key]
   }
+}
+
+/** The open edit's widget was left with text it cannot read, or reads it again. */
+function setUnreadable(now: boolean) {
+  unreadable = now
+  if (!now && local.value === UNREADABLE) local.value = null
 }
 
 const rowMode = (key: string) => {
@@ -650,7 +807,7 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
             :readonly="readonly"
             :saving="saving"
             :timezone="timezone"
-            :suggestions="suggestions[row.key] ?? []"
+            :suggestions="own(suggestions, row.key) ?? []"
             :types="typePicker && !row.kind ? typeItems(kindOf(row, 'auto')) : []"
             :notes="rowNotes(row)"
             :problem="problemFor(row.key)"
@@ -665,6 +822,7 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
             @cancel="cancel"
             @reload="emit('reload')"
             @commit="commitAtRest(row)"
+            @unreadable="rowMode(row.key) ? setUnreadable($event) : undefined"
           >
             <template v-if="$slots.value" #value="slot">
               <slot name="value" v-bind="slot" />
@@ -700,11 +858,13 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
             </span>
             <span class="ds-pe-row__val">
               <DsPropertyInput
-                v-model="draft"
+                :model-value="draft"
                 :kind="type === 'auto' ? 'text' : type"
                 label="Value"
                 :timezone="timezone"
                 :readonly="saving"
+                @update:model-value="setAddDraft"
+                @unreadable="setUnreadable"
               />
               <select
                 v-if="typePicker"
@@ -717,7 +877,7 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
                   pickType(($event.target as HTMLSelectElement).value as DsPropertyKind | 'auto')
                 "
               >
-                <option v-for="t in typeItems(addKind)" :key="t.value" :value="t.value">
+                <option v-for="t in typeItems(autoKind)" :key="t.value" :value="t.value">
                   {{ t.label }}
                 </option>
               </select>

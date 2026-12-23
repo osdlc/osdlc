@@ -42,6 +42,19 @@ test('checkTsPackages checks a Nuxt layer against the layer shape', () => {
       const err = vi.spyOn(console, 'error').mockImplementation(() => undefined)
       assert.equal(checkTsPackages(root, [], { ...settings, tsDir: 'packages', nuxtLayers: [] }), 1)
       assert.match(String(err.mock.calls[0]?.[0]), /not in the shared shape|FAILED/)
+      // A package that is not checked and does not pack is named, and fails nothing.
+      err.mockClear()
+      mkdirSync(join(root, 'packages', 'broken'))
+      writeFileSync(join(root, 'packages', 'broken', 'package.json'), '{')
+      assert.equal(
+        checkTsPackages(root, ['packages/nuxt-layer'], { ...settings, tsDir: 'packages' }),
+        0,
+      )
+      assert.equal(err.mock.calls.length, 1)
+      assert.match(
+        String(err.mock.calls[0]?.[0]),
+        /^not packed, .* from npm: packages[\\/]broken: /,
+      )
     } finally {
       vi.restoreAllMocks()
       void log

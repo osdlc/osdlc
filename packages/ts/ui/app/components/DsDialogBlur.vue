@@ -10,8 +10,8 @@ export type DsDialogCloseReason = 'escape' | 'scrim' | 'back' | 'programmatic'
 // @experimental
 // `DsDialogBlur` — a centred panel over a scrim that blurs the page behind
 // it. This is the ONE place `backdrop-filter` enters the package: the scrim
-// reads `--ds-scrim-bg` and `--ds-scrim-blur` (design-system.md §2b), which are
-// a plain dim and `0px` on every theme but one.
+// reads `--ds-scrim-bg` and `--ds-scrim-blur` (design-system.md §2b), a plain
+// dim and `0px` in the shipped tokens. A host that sets the radius gets the blur.
 //
 // Do NOT use for a yes-or-no question (`DsConfirmDialog`), a refusal (`DsConflictDialog`)
 // or a list to filter (`DsCommandPalette`), and not where a panel would do.
@@ -19,8 +19,8 @@ export type DsDialogCloseReason = 'escape' | 'scrim' | 'back' | 'programmatic'
 //
 // Mount `DsConfirmDialog` once in the app: `changes` asks through
 // `useDsConfirm`. The modal mounts from opening until its leave animation ends
-// (useDialogMount), so a dialog opened over another is above it. Props, slots and the phone
-// behaviour: README "Dialogs".
+// (useDialogMount), so a dialog opened over another is above it. README "Dialogs" is the
+// overview; the props and slots are documented below.
 //
 // Consumes: UModal (portal, focus trap, Escape, the 200ms ease-out fade),
 // `--ds-scrim-bg`, `--ds-scrim-media-bg`, `--ds-scrim-blur`, `--ds-radius-surface`,
@@ -32,6 +32,7 @@ import { useDialogMount } from '../composables/useDialogMount'
 import { useVisualViewport } from '../composables/useVisualViewport'
 import { FrozenSlot } from '../utils/frozenSlot'
 import { focusRing } from '../utils/dsSemantics'
+import { isInToast, keepOpenOnToastPress } from '../utils/overlay/toastPress'
 
 const props = withDefaults(
   defineProps<{
@@ -107,9 +108,10 @@ const SIZE_CLASS: Record<'sm' | 'md' | 'lg', string> = {
   lg: 'sm:max-w-[48rem]',
 }
 
-// Replaces the modal's centring offsets, at both the base and `sm` widths.
+// Replaces the modal's centring offsets and its height cap, at both the base and `sm` widths. The cap
+// is the screen less the top offset and, below the panel, 1rem and the home indicator.
 const ANCHOR_TOP_CLASS =
-  'translate-y-0 sm:translate-y-0 top-[max(10dvh,calc(env(safe-area-inset-top,0px)+1rem))] sm:top-[max(10dvh,calc(env(safe-area-inset-top,0px)+1rem))]'
+  'translate-y-0 sm:translate-y-0 top-[max(10dvh,calc(env(safe-area-inset-top,0px)+1rem))] sm:top-[max(10dvh,calc(env(safe-area-inset-top,0px)+1rem))] max-h-[calc(100dvh-max(10dvh,calc(env(safe-area-inset-top,0px)+1rem))-1rem-env(safe-area-inset-bottom,0px))] sm:max-h-[calc(100dvh-max(10dvh,calc(env(safe-area-inset-top,0px)+1rem))-1rem-env(safe-area-inset-bottom,0px))]'
 
 // Not truthiness: an item id of 0 or '' is an item shown.
 const isOpen = computed(
@@ -151,10 +153,10 @@ const SCRIM_CLASS: Record<'dim' | 'media', string> = {
 
 // Kept inside the notch and the home indicator: the panel's height and width give up the larger
 // inset on each axis, since the modal centres it. All zero where the host sets no
-// `viewport-fit=cover`.
-const SAFE_Y = 'max(env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px))'
-const SAFE_X = 'max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))'
-const SAFE_CLASS = `max-h-[calc(100dvh-2rem-2*${SAFE_Y})] w-[calc(100vw-2rem-2*${SAFE_X})]`
+// `viewport-fit=cover`. Written out whole: Tailwind reads the class names from this source, so one
+// built from parts gets no rule.
+const SAFE_CLASS =
+  'max-h-[calc(100dvh-2rem-2*max(env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px)))] w-[calc(100vw-2rem-2*max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px)))]'
 // `bare`: the content is the whole screen, and the wrapper inside it lays the viewer out.
 const BARE_CLASS =
   'inset-0 h-dvh max-h-none w-auto max-w-none translate-x-0 translate-y-0 rounded-none border-0 bg-transparent shadow-none ring-0 sm:max-w-none sm:max-h-none overflow-visible'
@@ -174,13 +176,15 @@ const ui = computed(() => ({
 }))
 
 // The iOS keyboard covers the page's foot rather than shrinking it, so the dialog is centred in what
-// is left. Android shrinks the page itself and `lift` stays 0.
+// is left, and a top-anchored one, which keeps its top edge, ends above the keyboard. Android shrinks the page itself and `lift` stays 0.
 const view = useVisualViewport(() => isOpen.value)
 const contentStyle = computed(() => {
   if (!view.lift) return undefined
   if (props.bare) return { height: `calc(100dvh - ${view.lift}px)` }
   return props.anchor === 'top'
-    ? undefined
+    ? {
+        maxHeight: `calc(100dvh - ${view.lift}px - max(10dvh, calc(env(safe-area-inset-top, 0px) + 1rem)) - 1rem)`,
+      }
     : {
         maxHeight: `calc(100dvh - ${view.lift}px - 2rem)`,
         top: `calc((100dvh - ${view.lift}px) / 2)`,
@@ -188,9 +192,9 @@ const contentStyle = computed(() => {
 })
 
 // Why the close reason is observed rather than taken from the modal: the
-// modal reports THAT it closed, not what closed it. All three listeners are on
-// the capture phase, so each records its reason before the dialog acts on
-// the same event. A press that a newer layer takes (a `DsConfirmDialog` over this
+// modal reports THAT it closed, not what closed it. The keydown and pointerdown
+// listeners are on the capture phase, so each records its reason before the
+// dialog acts on the same event; the keyup one clears it. A press that a newer layer takes (a `DsConfirmDialog` over this
 // dialog) is not recorded, and an Escape that closed nothing is forgotten on keyup, so
 // neither is reported by a later programmatic close.
 let reason: DsDialogCloseReason = 'programmatic'
@@ -213,7 +217,8 @@ function onKeyupCapture(event: KeyboardEvent): void {
 function onPointerDownCapture(event: Event): void {
   if (!props.dismissible || !isTopLayer()) return
   const target = event.target
-  if (!panel.value || !(target instanceof Node)) return
+  // A press on a toast leaves the dialog open (see `content`).
+  if (!panel.value || !(target instanceof Node) || isInToast(target)) return
   if (!panel.value.contains(target)) reason = 'scrim'
 }
 
@@ -320,8 +325,11 @@ const backActive = useCloseWatcher(
   () => !dirty.value,
   () => void requestClose('back'),
 )
-// Cast: the modal's content prop type lists no `style`, though it lands on the dialog element.
-const content = computed(() => ({ style: contentStyle.value }) as never)
+// Cast: the modal's content prop type lists no `style` or listeners, though they land on the dialog
+// element.
+const content = computed(
+  () => ({ style: contentStyle.value, onPointerDownOutside: keepOpenOnToastPress }) as never,
+)
 
 // The press that starts and ends on the empty frame is a tap outside; one that starts or ends in a
 // viewer's content (a drag, a text selection) is not, though the browser sends its click to the frame.

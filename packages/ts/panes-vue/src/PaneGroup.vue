@@ -151,6 +151,12 @@ function dividerRightOf(i: number): string | null {
 const menu = ref<{ paneId: string; label: string; x: number; y: number } | null>(null)
 const menuStyles = computed(() => ctl.indicators.list().filter((d) => !d.hidden))
 
+/** Whether a per-pane override decides the style. One that names an unregistered style does not. */
+function isOverridden(id: string): boolean {
+  const override = ctl.indicatorPreference.overrides[id]
+  return !!override && ctl.indicators.has(override)
+}
+
 function labelOf(id: string) {
   return ctl.configs[id]?.title ?? id
 }
@@ -162,7 +168,7 @@ function onIndicatorMenu(id: string, event: MouseEvent) {
     event,
     styles: menuStyles.value,
     current: ctl.indicatorStyleOf(id),
-    overridden: id in ctl.indicatorPreference.overrides,
+    overridden: isOverridden(id),
     inherited: ctl.inheritedIndicatorStyleOf(id),
   }
   emit('indicator-menu', request)
@@ -236,7 +242,7 @@ defineExpose({ controller: ctl })
       :y="menu.y"
       :styles="menuStyles"
       :current="ctl.indicatorStyleOf(menu.paneId)"
-      :overridden="menu.paneId in ctl.indicatorPreference.overrides"
+      :overridden="isOverridden(menu.paneId)"
       :inherited-label="inheritedLabel"
       @select="selectStyle"
       @clear="clearStyle"

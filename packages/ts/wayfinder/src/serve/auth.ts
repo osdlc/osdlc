@@ -32,8 +32,8 @@ export interface SignIn {
   /** Put this in the URL the person opens. The latest one {@link renew} made. */
   readonly bootToken: string
   /**
-   * Start the expiry timer. Call it when the URL is shown: the first probe
-   * runs before that, and on a cold tree it can use up much of the minute.
+   * Start the expiry timer. Call it when the URL is shown, not when the
+   * token is made, so the person gets the whole minute.
    */
   arm(): void
   /** True once, for the first unexpired `candidate` that matches. */

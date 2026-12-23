@@ -56,6 +56,37 @@ describe('transclusions', () => {
   })
 })
 
+describe('a transclusion pill', () => {
+  test('opens the fragment it shows after the fragment is edited', () => {
+    const opened: import('../../src/types.ts').LinkResolution[] = []
+    const doc = '![[Alpha#One]]\n\nx'
+    const view = new EditorView({
+      state: makeState(doc, {
+        selection: doc.length,
+        overrides: { onOpenLink: (resolution) => opened.push(resolution) },
+      }),
+      parent: document.body,
+    })
+    const click = () => view.dom.querySelector<HTMLElement>('.cm-transclusion-pill')!.click()
+    try {
+      // An edit from elsewhere: the cursor stays off the line, so the pill stays drawn.
+      view.dispatch({ changes: { from: 9, to: 12, insert: 'Two' } })
+      click()
+      view.dispatch({ changes: { from: 9, to: 12, insert: '^id' } })
+      click()
+      view.dispatch({ changes: { from: 9, to: 12, insert: '^xy' } })
+      click()
+      expect(opened.map(({ heading, blockId }) => heading ?? `^${blockId}`)).toEqual([
+        'Two',
+        '^id',
+        '^xy',
+      ])
+    } finally {
+      view.destroy()
+    }
+  })
+})
+
 describe('image embeds', () => {
   test('resolvable image: inline source hidden, block widget below the line', () => {
     const state = makeState('![[img.png]]\n\nx', { selection: 14 })

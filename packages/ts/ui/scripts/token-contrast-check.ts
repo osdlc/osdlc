@@ -51,8 +51,8 @@
  * tokens.css instead of re-implementing its halves.
  */
 // `@playwright/test`, not `playwright`: this package declares only the former,
-// so a bare `playwright` import resolves to whatever hoisted copy is nearby —
-// in CI a different version from the one `install-browsers` downloads for, and
+// so a bare `playwright` import resolves to whatever hoisted copy is nearby. That
+// can be a different version from the one the installed browser belongs to, and
 // its launch dies with "Executable doesn't exist".
 /* oxlint-disable no-console -- a command-line tool reports on stdout and stderr */
 import { chromium } from '@playwright/test'
@@ -201,7 +201,7 @@ export function applyThemeInPage(at: { theme: string | null; flat: string | null
  * forces the browser's own sRGB gamut mapping, so an out-of-gamut declaration
  * reports as it PAINTS rather than as the unclamped math.
  *
- * Exported because the e2e suite drives this exact function rather than a copy
+ * Exported so a browser suite can drive this exact function rather than a copy
  * of it: what a browser hands back for `var(--typo)` is the premise the whole
  * gate rests on, and a copy can drift from the original without either half
  * noticing.
@@ -394,7 +394,7 @@ export async function run(argv: string[]): Promise<number> {
   if (!cmd || !['contrast', 'surface', 'status-ink', 'dump'].includes(cmd)) return usage()
 
   const css = readFileSync(TOKENS_CSS_PATH, 'utf8')
-  // `channel: 'chromium'` pins the full Chromium build that `install-browsers`
+  // `channel: 'chromium'` pins the full Chromium build that `playwright install`
   // downloads, rather than the default `chrome-headless-shell` variant.
   const browser = await chromium.launch({ channel: 'chromium' })
   try {

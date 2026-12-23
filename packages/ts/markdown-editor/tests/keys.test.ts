@@ -33,6 +33,13 @@ describe('toCodeMirrorKey', () => {
     expect(toCodeMirrorKey('alt+arrowup')).toBe('Alt-ArrowUp')
     expect(toCodeMirrorKey('mod+pagedown')).toBe('Mod-PageDown')
   })
+
+  test('the plus and minus keys are keys, not separators', () => {
+    expect(toCodeMirrorKey('mod++')).toBe('Mod-+')
+    expect(toCodeMirrorKey('mod+shift++')).toBe('Mod-Shift-+')
+    expect(toCodeMirrorKey('+')).toBe('+')
+    expect(toCodeMirrorKey('mod+-')).toBe('Mod--')
+  })
 })
 
 describe('keymapFromCommands', () => {

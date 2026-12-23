@@ -36,7 +36,7 @@ import {
   type VNodeArrayChildren,
 } from 'vue'
 import { toCsv } from '@osdlc/gfm-table'
-import { hastNodeText, toVueProps, type HastNode } from '../render.ts'
+import { OWN_CLICK_SELECTOR, hastNodeText, toVueProps, type HastNode } from '../render.ts'
 import { copyButton, copyStatus, useCopyAction } from '../copy-action.ts'
 import {
   cellText,
@@ -125,15 +125,18 @@ function withChildren(vnode: ElementVNode, children: VNodeArrayChildren): VNode 
 /**
  * Whether a slot child can carry an accessible name.
  *
- * Cheap and conservative: any element counts, and a string counts when it is
- * not pure whitespace. It decides one thing — whether a header cell needs a
- * hidden name of its own — and getting it wrong costs a redundant name, not a
- * missing one.
+ * It decides one thing — whether a header cell needs a hidden name of its own.
+ * Text counts when it is not pure whitespace, an element when something in it
+ * does or it names itself (an image by its `alt`). A component counts always:
+ * what it draws is not known here.
  */
 function carriesText(child: VNodeArrayChildren[number]): boolean {
   if (typeof child === 'string') return child.trim() !== ''
   if (typeof child === 'number') return true
-  return isVNode(child)
+  if (!isVNode(child)) return false
+  if (typeof child.type !== 'string') return true
+  if (child.props?.alt || child.props?.['aria-label'] || child.props?.title) return true
+  return vnodeChildren(child).some(carriesText)
 }
 
 /** What a table's source says, for telling an edit from a redraw of it. */
@@ -252,22 +255,22 @@ export const TableBlock = defineComponent({
           section.tagName === 'tbody' && order ? order : source.map((_, index) => index)
         // A cell spanning columns or rows owns several grid slots; the copy
         // fills the extra ones with empty fields so each value stays in its column.
+        // Column → how many more rows a cell above still covers.
         const carried = new Map<number, number>()
         for (const index of indices) {
           const fields: string[] = []
-          const take = () => {
-            for (const [column, left] of carried) {
-              if (column === fields.length) {
-                fields.push('')
-                if (left <= 1) carried.delete(column)
-                else carried.set(column, left - 1)
-                return true
-              }
-            }
-            return false
+          // This row uses up one of each carried cell's rows, whether or not its
+          // own cells reach that column, or a wide one lies over it.
+          const covered = new Set(carried.keys())
+          for (const [column, left] of carried) {
+            if (left <= 1) carried.delete(column)
+            else carried.set(column, left - 1)
+          }
+          const skipCovered = () => {
+            while (covered.has(fields.length)) fields.push('')
           }
           for (const cell of rowCells(source[index]!)) {
-            while (take());
+            skipCovered()
             const column = fields.length
             const colSpan = clampSpan(cell.properties?.colSpan, MAX_COLSPAN, false)
             const rawRows = cell.properties?.rowSpan
@@ -277,17 +280,12 @@ export const TableBlock = defineComponent({
             for (let k = 1; k < colSpan; k++) fields.push('')
             if (rowSpan === 0 || rowSpan > 1) {
               const below = rowSpan === 0 ? indices.length : rowSpan - 1
-              for (let k = 0; k < colSpan; k++) carried.set(column + k, below)
+              for (let k = column; k < column + colSpan; k++) {
+                carried.set(k, Math.max(below, carried.get(k) ?? 0))
+              }
             }
           }
-          while (take());
-          // A carried cell in a column this row never reached still used up one
-          // of its rows, or the rows below would shift left of it.
-          for (const [column, left] of carried) {
-            if (column < fields.length) continue
-            if (left <= 1) carried.delete(column)
-            else carried.set(column, left - 1)
-          }
+          skipCovered()
           rows.push(fields)
         }
       }
@@ -354,7 +352,7 @@ export const TableBlock = defineComponent({
                 // A link or tag in the header handles its own click (or leaves
                 // a modified one to the browser); it must not sort as well.
                 const target = event.target as Element | null
-                const control = target?.closest?.('a, button, input, select, textarea')
+                const control = target?.closest?.(OWN_CLICK_SELECTOR)
                 if (control && control !== event.currentTarget) return
                 cycle(column)
               },
