@@ -70,7 +70,7 @@ up:
 
 `minHeightPx` keeps short events readable, and `maxLanes` folds the events that do not fit into
 "+N" boxes. The
-[time grid guide](https://github.com/osdlc/osdlc/blob/main/packages/ts/calendar-layout/docs/guide/time-grid.md)
+[time grid guide](./docs/guide/time-grid.md)
 covers both, and the days that change the clocks.
 
 ## Months and all-day rows
@@ -94,7 +94,15 @@ for (const week of monthGrid('2026-11-23')) {
 For the row above a week's time grid, pass only the events that `isBanner` accepts, with no
 `maxLanes`. `lanes` in the result is the height of the row.
 
-`eventsByDay` lists the events under each day instead, for an agenda or a row of dots.
+`eventsByDay` lists the events under each day instead, for an agenda or a row of dots. `eventDays` gives the first
+and the last day of one event, such as for a label:
+
+```ts
+import { eventDays } from '@osdlc/calendar-layout'
+
+const conference = { start: '2026-11-23', end: '2026-11-25', allDay: true }
+eventDays(conference, timeZone) // { first: '2026-11-23', last: '2026-11-24' }
+```
 
 ## Views and paging
 

@@ -6,6 +6,7 @@ import {
   dayAt,
   dayBounds,
   type DayGrid,
+  eventDays,
   isBanner,
   layoutBars,
   layoutDay,
@@ -50,6 +51,11 @@ describe('README', () => {
   test('the all-day row of a week', () => {
     const days = viewDays('week', '2026-11-23')
     expect(layoutBars(events.filter(isBanner), days, timeZone).lanes).toBe(1)
+  })
+
+  test('the days of one event', () => {
+    const conference = { start: '2026-11-23', end: '2026-11-25', allDay: true }
+    expect(eventDays(conference, timeZone)).toEqual({ first: '2026-11-23', last: '2026-11-24' })
   })
 
   test('paging', () => {
