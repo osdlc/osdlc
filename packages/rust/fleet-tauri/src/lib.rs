@@ -264,6 +264,11 @@ mod tests {
     /// The vendor every test resolves for.
     const VENDOR: &str = "com.example";
 
+    /// An absolute path on every platform; `/scratch` is relative on Windows.
+    fn abs(name: &str) -> PathBuf {
+        std::env::temp_dir().join(name)
+    }
+
     /// A mock app whose bundle identifier passes `assert_vendor`.
     fn conforming_app() -> tauri::App<tauri::test::MockRuntime> {
         let mut context = mock_context(noop_assets());
@@ -296,16 +301,16 @@ mod tests {
     fn fleet_root_moves_the_product_dir_inside_the_root() {
         let app = conforming_app();
         let dirs = AppDirs::resolve_with(&app, VENDOR, |name| {
-            (name == "FLEET_ROOT").then(|| OsString::from("/scratch"))
+            (name == "FLEET_ROOT").then(|| abs("scratch").into_os_string())
         })
         .unwrap();
         assert_eq!(
             dirs.product(),
-            Path::new("/scratch/durable/com.example.acme")
+            abs("scratch").join("durable").join("com.example.acme")
         );
         assert_eq!(
             dirs.suite("acme").unwrap().durable().path(),
-            Path::new("/scratch/durable/com.example.acme")
+            abs("scratch").join("durable").join("com.example.acme")
         );
     }
 
@@ -313,10 +318,10 @@ mod tests {
     fn a_durable_override_takes_the_product_dir_off_tauris_resolver() {
         let app = conforming_app();
         let dirs = AppDirs::resolve_with(&app, VENDOR, |name| {
-            (name == "FLEET_DURABLE_DIR").then(|| OsString::from("/d"))
+            (name == "FLEET_DURABLE_DIR").then(|| abs("d").into_os_string())
         })
         .unwrap();
-        assert_eq!(dirs.product(), Path::new("/d/com.example.acme"));
+        assert_eq!(dirs.product(), abs("d").join("com.example.acme"));
     }
 
     #[test]
@@ -355,10 +360,13 @@ mod tests {
             &app,
             VENDOR,
             |name| (name == fleet::ENV_VARS.require_override).then(|| OsString::from("1")),
-            Some(Path::new("/t")),
+            Some(abs("t").as_path()),
         )
         .unwrap();
-        assert_eq!(dirs.product(), Path::new("/t/durable/com.example.acme"));
+        assert_eq!(
+            dirs.product(),
+            abs("t").join("durable").join("com.example.acme")
+        );
     }
 
     #[test]
@@ -367,8 +375,8 @@ mod tests {
         for moved in ["FLEET_RUNTIME_DIR", "FLEET_SCRATCH_DIR"] {
             let dirs = AppDirs::resolve_with(&app, VENDOR, |name| match name {
                 "FLEET_CONVENTION" => Some(OsString::from("xdg")),
-                "XDG_DATA_HOME" => Some(OsString::from("/xdg-data")),
-                _ if name == moved => Some(OsString::from("/moved")),
+                "XDG_DATA_HOME" => Some(abs("xdg-data").into_os_string()),
+                _ if name == moved => Some(abs("moved").into_os_string()),
                 _ => None,
             })
             .unwrap();

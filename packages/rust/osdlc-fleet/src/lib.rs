@@ -174,6 +174,11 @@ mod tests {
 
     const VENDOR: &str = "com.example";
 
+    /// An absolute path on every platform; `/r` is relative on Windows.
+    fn abs(name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(name)
+    }
+
     fn fleet() -> Fleet {
         Fleet::with_base_dirs(VENDOR, BaseDirs::rooted("/stub")).unwrap()
     }
@@ -245,12 +250,12 @@ mod tests {
                 "FLEET_SCRATCH_DIR",
             ]
         );
-        let from_root = |name: &str| (name == "FLEET_ROOT").then(|| "/r".into());
+        let from_root = |name: &str| (name == "FLEET_ROOT").then(|| abs("r").into_os_string());
         assert!(ENV_VARS.is_overridden(from_root));
         assert!(!ENV_VARS.is_overridden(|_| None));
         assert_eq!(
             Fleet::from_env_with(VENDOR, from_root).unwrap(),
-            Fleet::with_base_dirs(VENDOR, BaseDirs::rooted("/r")).unwrap(),
+            Fleet::with_base_dirs(VENDOR, BaseDirs::rooted(abs("r"))).unwrap(),
         );
     }
 
