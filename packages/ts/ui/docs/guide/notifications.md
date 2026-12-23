@@ -1,8 +1,7 @@
 ---
+title: Notifications — DsToast house style
 need_human_review: true
 ---
-
-# Notifications — `DsToast` house style
 
 `DsToast` is the suite's one transient, non-blocking notification surface.
 This document is the settled design for it: what it looks like, how status
