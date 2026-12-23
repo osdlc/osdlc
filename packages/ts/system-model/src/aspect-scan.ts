@@ -6,8 +6,9 @@
  * `@osdlc/system-model`'s `EvidenceKind`), looks at one thing, and returns
  * what it saw — never a verdict without the reason for it.
  *
- * PARITY IS THE CONSTRAINT. The Rust peer, when it lands, must run the same scanners
- * in the same order and produce byte-identical output, so:
+ * PARITY IS THE CONSTRAINT. The Rust peer (the `system-model` crate's
+ * `aspects.rs`) must run the same scanners in the same order and produce
+ * byte-identical output, so:
  *
  *   - scanners are ordered by tier, then by registration order, and evidence
  *     is emitted in that order;
@@ -65,7 +66,16 @@ const SCANNERS: Scanner[] = [
     id: 'ecosystem',
     scan: (m) =>
       m.ecosystem === 'rust'
-        ? [{ aspect: 'rust', kind: 'manifest', source: 'Cargo.toml', found: '[package]' }]
+        ? [
+            {
+              aspect: 'rust',
+              kind: 'manifest',
+              source: 'Cargo.toml',
+              // No name: a virtual workspace root has no `[package]` to quote. A file
+              // that did not parse reads the same way, in the Rust peer too.
+              found: m.name !== null ? '[package]' : '[workspace]',
+            },
+          ]
         : [],
   },
   {

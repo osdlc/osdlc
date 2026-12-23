@@ -1,4 +1,4 @@
-import { FENCE } from '../scan/kinds.ts'
+import { fenceAfter } from '../scan/kinds.ts'
 
 /** A generated block's markers, and the heading it goes under when a body lacks it. */
 export interface MarkedSection {
@@ -18,30 +18,37 @@ export const STATS_SECTION: MarkedSection = {
 /** A whole-line HTML comment, the shape tools use for machine-read footers. */
 const COMMENT_LINE = /^<!--.*-->\s*$/
 
+/** A line that opens an HTML comment. */
+const COMMENT_OPEN = /^ {0,3}<!--/
+
 /**
  * Offsets of lines that are exactly `marker` (a trailing `\r` allowed) outside
- * fenced code, and the fence still open at the end, if any.
+ * fenced code, and the line that closes a fence or an HTML comment still open
+ * at the end, `''` for none, and the index of the last line that goes on with
+ * a comment an earlier line opened, -1 for none. Inside an HTML
+ * comment, such as a template's instructions, a fence opens nothing and a
+ * heading is none; a marker that is itself a comment ends the one around it.
  */
-function markerLines(body: string, marker: string): { at: number[]; openFence: string } {
+function markerLines(
+  body: string,
+  marker: string,
+): { at: number[]; closing: string; continued: number } {
   const at: number[] = []
   let fence = ''
+  let inComment = false
   let offset = 0
-  for (const line of body.split('\n')) {
-    const open = FENCE.exec(line)?.[1]
-    if (fence === '') {
-      if (open !== undefined) fence = open
-      else if (line.replace(/\r$/, '') === marker) at.push(offset)
-    } else if (
-      open !== undefined &&
-      open[0] === fence[0] &&
-      open.length >= fence.length &&
-      line.trim() === open
-    ) {
-      fence = ''
-    }
+  let continued = -1
+  const isComment = COMMENT_OPEN.test(marker)
+  for (const [i, line] of body.split('\n').entries()) {
+    if (inComment) continued = i
+    const wasFenced = fence !== ''
+    const hidden = wasFenced || (inComment && !isComment)
+    if (!wasFenced && (inComment || COMMENT_OPEN.test(line))) inComment = !line.includes('-->')
+    else fence = fenceAfter(fence, line)
+    if (!hidden && line.replace(/\r$/, '') === marker) at.push(offset)
     offset += line.length + 1
   }
-  return { at, openFence: fence }
+  return { at, closing: inComment ? '-->' : fence, continued }
 }
 
 /** A line this package writes: one of its block markers. Never a footer to keep below a new block. */
@@ -57,8 +64,8 @@ const OWN_MARKER = /^<!-- code-stats:/
  * Otherwise the heading and the block go before any trailing HTML-comment
  * lines (footers other tools read, but not this package's own markers), which
  * stay last byte for byte, or at the end. A body that ends inside an unclosed
- * fence has the fence closed first, so the section renders and is found
- * again. A body written with CRLF line ends keeps them. Splicing the same
+ * fence or HTML comment has it closed first, so the section renders and is
+ * found again. A body written with CRLF line ends keeps them. Splicing the same
  * block twice gives the same body.
  */
 export function spliceSection(body: string, block: string, section: MarkedSection): string {
@@ -85,13 +92,13 @@ function spliceLf(body: string, block: string, section: MarkedSection): string {
   }
 
   const text = `${section.heading}\n\n${block}`
-  if (ends.openFence !== '') return `${body.trimEnd()}\n${ends.openFence}\n\n${text}\n`
+  if (ends.closing !== '') return `${body.trimEnd()}\n${ends.closing}\n\n${text}\n`
   const lines = body.split('\n')
   let last = lines.length - 1
   while (last >= 0 && lines[last]!.trim() === '') last -= 1
   let footer = last + 1
   while (
-    footer > 0 &&
+    footer - 1 > ends.continued &&
     COMMENT_LINE.test(lines[footer - 1]!) &&
     !OWN_MARKER.test(lines[footer - 1]!)
   ) {

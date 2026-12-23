@@ -37,11 +37,12 @@ pnpm run format:check
 ## The generated files
 
 `src/generated/` is built from `src/pack.yaml`, `src/kinds/` and `src/relations.yaml`. Do not edit
-it. After a change to the pack, rebuild `pack-schema` and the package, then regenerate:
+it. After a change to the pack, build `pack-schema`, regenerate, then build the package:
 
 ```sh
 pnpm --filter @osdlc/pack-schema run build
 pnpm --filter @osdlc/pack-system run generate
+pnpm --filter @osdlc/pack-system run build
 ```
 
 A test fails when `src/generated/` is out of date. A release changes the version in `package.json`, `src/pack.yaml` and `src/generated/pack.json`

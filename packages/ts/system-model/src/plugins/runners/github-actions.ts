@@ -212,16 +212,24 @@ function readFlowMapping(value: string): string[] | null {
 
 /**
  * One past the last line belonging to the `on:` declaration: the `on:` line
- * itself plus everything indented under it, ending at the next top-level key.
+ * itself plus everything under it, ending at the next top-level key.
  */
 function onBlockEnd(lines: string[], onLine: number): number {
   if (onLine === -1) return 0
   for (let i = onLine + 1; i < lines.length; i++) {
     const line = lines[i] ?? ''
     if (line.trim() === '') continue
-    if (leadingSpaces(line) === 0) return i
+    if (leadingSpaces(line) === 0 && !isSequenceItem(line)) return i
   }
   return lines.length
+}
+
+/**
+ * A `- item` line. YAML lets a block sequence sit at its key's own indent, so
+ * one at column 0 under `on:` still belongs to it.
+ */
+function isSequenceItem(line: string): boolean {
+  return /^\s*-(?:\s|$)/.test(line)
 }
 
 /**
@@ -333,7 +341,7 @@ export function readWorkflow(text: string): WorkflowRead {
     const line = lines[i] ?? ''
     if (line.trim() === '') continue
     const indent = leadingSpaces(line)
-    if (indent === 0) break // back to top level: the `on:` block is over
+    if (i >= onEnd) break // back to top level: the `on:` block is over
     if (triggerIndent === -1) triggerIndent = indent
     if (indent !== triggerIndent) continue
 

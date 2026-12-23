@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readlinkSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -107,6 +107,17 @@ describe('runPlan', () => {
     expect(err).toMatchObject({ kind: 'step-failed' })
     expect((err as Error).message).toMatch(/^npm install --global .* failed: E404 not found/)
     expect(calls).toHaveLength(1)
+  })
+
+  test("a folder that cannot be made throws Node's own error and runs nothing", async () => {
+    writeFileSync(home, 'a file where the home folder should be')
+    const { runner, calls } = fakeRunner()
+    const err = await installAgent({ harness: 'codex', home, workDir, ...linux, runner }).catch(
+      (e: unknown) => e,
+    )
+    expect(err).not.toBeInstanceOf(AgentInstallError)
+    expect(err).toMatchObject({ code: 'ENOTDIR' })
+    expect(calls).toEqual([])
   })
 
   test('an installed CLI that does not answer --version fails the install', async () => {

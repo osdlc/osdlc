@@ -201,6 +201,26 @@ describe('corpus and root file', () => {
     assert.ok(has(errors(), 'formats: must list'))
   })
 
+  test('formats lists strings, not lists', () => {
+    put('db.corpus-schema.md', '---\ncorpus-schema: 0\nformats: [[md], yaml, json]\n---\n')
+    assert.ok(has(errors(), 'db.corpus-schema.md: formats: must list one or more of'))
+  })
+
+  test('a dot file is no root file: macOS writes ._<name> beside a file', () => {
+    put('._db.corpus-schema.md', '\0binary')
+    put('notes/more/._x.corpus-schema.md', '\0binary')
+    put('notes/more/Note B.md', note('nmae: B\n'))
+    assert.deepEqual(findCorpora(dir), [dir])
+    const [first, ...rest] = errors()
+    assert.match(first ?? '', /^notes\/more\/Note B\.md: nmae: unknown field/)
+    assert.deepEqual(rest, [])
+  })
+
+  test('a package.json that holds null names no package', () => {
+    put('package.json', 'null')
+    assert.deepEqual([errors(), run().identity], [[], undefined])
+  })
+
   test('findCorpora finds nested corpora and skips dot folders', () => {
     put('more/inner/inner.corpus-schema.yaml', 'corpus-schema: 0\n')
     put('.hidden/corpus-schema.yaml', 'corpus-schema: 0\n')
@@ -333,6 +353,18 @@ describe('types and records', () => {
   test('an unknown field fails', () => {
     put('notes/Note A.md', note('colour: blue\n'))
     assert.ok(has(errors(), 'notes/Note A.md: colour: unknown field'))
+  })
+
+  test('an error names a field as it is written, with its / and ~', () => {
+    put(
+      '_schema/tags/tags.schema.yaml',
+      'properties:\n  a/b: { type: string }\n  c~d: { type: string }\n',
+    )
+    put('tags/T.yaml', 'a/b: 1\nc~d: 1\n')
+    assert.deepEqual(errors(), [
+      'tags/T.yaml: a/b: must be string',
+      'tags/T.yaml: c~d: must be string',
+    ])
   })
 
   test('a bad URL fails', () => {
@@ -789,6 +821,28 @@ describe('links', () => {
     assert.deepEqual(report.warnings, [])
   })
 
+  test('a link whose text wraps, or whose title is in parentheses, is checked', () => {
+    put(
+      'notes/Note B.md',
+      note('', 'See [the\nnote](Gone.md), [it](Lost.md (a title)).\n\n[a\n\nb](No.md)\n'),
+    )
+    assert.deepEqual(errors(), [
+      'notes/Note B.md: body: Gone.md: no such file',
+      'notes/Note B.md: body: Lost.md: no such file',
+    ])
+  })
+
+  test('an escaped bracket starts no link', () => {
+    put(
+      'notes/Note B.md',
+      note('', '\\[a](Gone.md), \\[[Gone]] and \\\\[b](Lost.md) \\\\[[Lost]]\n'),
+    )
+    assert.deepEqual(errors(), [
+      'notes/Note B.md: body: Lost.md: no such file',
+      'notes/Note B.md: body: [[Lost]]: no file matches',
+    ])
+  })
+
   test('an absolute path fails', () => {
     put('notes/Note B.md', note('', '[a](/notes/Note%20A.md)\n'))
     assert.ok(has(errors(), 'links in a corpus must be relative'))
@@ -876,6 +930,28 @@ describe('validate --fix', () => {
     assert.equal(read('cards/C.json'), '{"see": "[Note B](../notes/more/Note%20B.md)"}')
   })
 
+  test('rewrites a schema only in its prose: a default or an enum value is no link', () => {
+    const schema = (link: string): string =>
+      `description: "See ${link}."\nproperties:\n  about: { type: string, x-ref: notes, x-ref-form: wikilink, default: "[[Note A]]" }\n  kind: { enum: ["[[Note A]]"] }\n  card: { const: { title: "[[Note A]]" } }\n  title: { title: "${link}" }\n  default: { description: "${link}" }\n`
+    put('_schema/tags/tags.schema.yaml', schema('[[Note A]]'))
+    const report = validateCorpus(dir, { fix: true })
+    assert.deepEqual([report.fixed, report.errors], [['_schema/tags/tags.schema.yaml'], []])
+    assert.equal(read('_schema/tags/tags.schema.yaml'), schema('[Note A](../../notes/Note%20A.md)'))
+  })
+
+  test('leaves an escaped wikilink in a quoted string, and rewrites the others', () => {
+    const text = (link: string): string => note('see: "Write \\\\[[Note A]]."\n', `See ${link}.\n`)
+    const schema = JSON.parse(NOTES_SCHEMA)
+    schema.properties.see = { type: 'string' }
+    put('_schema/notes/notes.schema.json', JSON.stringify(schema))
+    put('notes/more/Note B.md', text('[[Note A]]'))
+    put('cards/C.json', '{"see": "Write \\\\[[Note A]]."}\n')
+    const report = validateCorpus(dir, { fix: true })
+    assert.deepEqual([report.errors, report.warnings], [[], []])
+    assert.deepEqual(report.fixed, ['notes/more/Note B.md'])
+    assert.equal(read('notes/more/Note B.md'), text('[Note A](../Note%20A.md)'))
+  })
+
   test('leaves a wikilink that YAML reads as a list, and warns', () => {
     put('notes/more/Note B.md', note('friends: [[Note A]]\n'))
     const before = read('notes/more/Note B.md')
@@ -906,6 +982,37 @@ describe('links.ts', () => {
     assert.equal(wiki?.target, 'p/q')
     assert.equal(wiki?.fragment, 'r')
     assert.equal(wiki?.text, 'S')
+  })
+
+  test('extractLinks takes an escaped ! as text, not as an embed', () => {
+    const [link] = extractLinks('\\![a](b.md)')
+    assert.deepEqual([link?.embed, link?.start], [false, 2])
+  })
+
+  test('link text wraps within a paragraph, not into the next block', () => {
+    const texts = (text: string): string[] => extractLinks(text).map((l) => l.text)
+    assert.deepEqual(texts('[a\r\n  b](x.md) [a\\\nb](x.md) > [a\n> b](x.md)'), [
+      'a\r\n  b',
+      'a\\\nb',
+      'a\n> b',
+    ])
+    for (const next of [
+      '',
+      ' ',
+      '# b',
+      '#',
+      '- b',
+      '1. b',
+      '---',
+      '===',
+      '***',
+      '* * *',
+      '_ _ _',
+      '-- -',
+      '** *',
+      '  ## b',
+    ])
+      assert.deepEqual(texts(`[a\n${next}\nc](x.md) [a\\\n${next}\nc](x.md)`), [], next)
   })
 
   test('matchWikilink matches whole segments only', () => {

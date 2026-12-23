@@ -132,7 +132,10 @@ import {
 import { writeJsonAtomic } from './write-json.ts'
 
 interface Shared extends Runners {
-  /** Where the caller stands: the base for relative worktree paths, and a worktree never removed. Defaults to the process's cwd. */
+  /**
+   * Where the caller stands: the base for relative worktree paths, and, but for
+   * a plan of one `branch`, a worktree never removed. Defaults to the process's cwd.
+   */
   cwd?: string | undefined
   /** A host's re-ranking, applied to every re-sweep as the sweep applied it. */
   annotate?: Annotate | undefined
@@ -671,8 +674,8 @@ function remoteNames(
 
 /**
  * Keep the first row for each remote branch. Two clones of one remote each
- * list its branches; deleting one twice fails the second push and stops the
- * run, so the later row is dropped as `duplicate`, and one spared through
+ * list its branches; deleting one twice would find it gone the second time, so
+ * the later row is dropped as `duplicate`, and one spared through
  * another clone as `spared`.
  */
 function onePerRemoteBranch(
@@ -872,7 +875,7 @@ function planSteps(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): 
   const steps: Array<[Step, Accepted | null]> = [
     // Spared tips first: one that moved stops the run before anything is deleted.
     ...rechecked.verified.map((a): [Step, Accepted | null] => [verifyStep(a), a]),
-    // Then the archives: a push that fails stops the run before any delete.
+    // Then the archives: a push that fails stops its repository's deletes.
     ...archiveSteps,
     ...ordered.flatMap((a) => stepsFor(a).map((step): [Step, Accepted | null] => [step, a])),
   ]
@@ -1208,6 +1211,41 @@ class Gone {
   constructor(readonly verification: string) {}
 }
 
+/** A remote's default branch: the whole ref its HEAD names, and the commit that is at. */
+interface RemoteMain {
+  ref: string
+  sha: string
+}
+
+/**
+ * What `remote` lists now: its default branch, or null where HEAD names no
+ * branch that is there; and whether it lists `branch`, a whole ref too. HEAD is
+ * the one symbolic ref every git protocol version reports.
+ */
+function askRemote(
+  at: Git,
+  remote: string,
+  branch?: string,
+): { main: RemoteMain | null; lists: boolean } {
+  const { stdout } = at.rawChecked([
+    'ls-remote',
+    '--symref',
+    '--',
+    remote,
+    'HEAD',
+    ...(branch === undefined ? [] : [branch]),
+  ])
+  const rows = stdout.split('\n').map((line) => line.split('\t'))
+  const shown = (name: string): string[] =>
+    rows.flatMap(([value = '', ref]) => (ref === name ? [value] : []))
+  const ref = shown('HEAD').find((v) => v.startsWith('ref: '))
+  const sha = shown('HEAD').find((v) => !v.startsWith('ref: '))
+  return {
+    main: ref === undefined || sha === undefined ? null : { ref: ref.slice('ref: '.length), sha },
+    lists: branch !== undefined && shown(branch).length > 0,
+  }
+}
+
 /**
  * Run one step, then confirm it took. Throws with the reason on failure.
  */
@@ -1228,6 +1266,8 @@ function execute(
     /** Each archived worktree's stamp, by `<repo>\0<row>`. */
     stamps: Map<string, string>
   },
+  /** Each remote's default branch as last asked, by `<repo>\0<remote>`. */
+  mains: Map<string, RemoteMain | null>,
 ): string | Gone {
   const at = git.at(step.repo)
   const remoteTip = (remote: string, ref: string) =>
@@ -1376,6 +1416,9 @@ function execute(
           path: busyIn,
         })
       }
+      // `update-ref -d` on a symbolic branch deletes the branch it points to.
+      const target = at.symbolicRef(`refs/heads/${name}`)
+      if (target !== null) throw new Error(`refused: ${name} is an alias of ${target}`)
       at.deleteRef(`refs/heads/${name}`, { expected: step.expectedSha! })
       // `update-ref -d` does not remove the `branch.<name>` config section.
       at.configRemoveSection(`branch.${name}`)
@@ -1397,6 +1440,12 @@ function execute(
       if (row?.kind !== 'remote') throw new Error('delete-remote without a remote branch')
       const { remote } = row.evidence
       const ref = `refs/heads/${row.evidence.branch}`
+      // A remote need not say that a branch is an alias (git protocol v0 does
+      // not), and deleting an alias of the default branch deletes that branch.
+      const key = `${step.repo}\0${remote}`
+      const main = mains.has(key) ? mains.get(key)! : askRemote(at, remote).main
+      // Asked again by the next delete, should the check after this one fail.
+      mains.delete(key)
       const report = at.push(remote, `:${ref}`, {
         forceWithLease: { ref, expect: step.expectedSha! },
       })
@@ -1418,7 +1467,20 @@ function execute(
           { code: 'push-rejected' },
         )
       }
-      if (remoteTip(remote, ref) !== undefined) throw new Error(`ls-remote still lists ${ref}`)
+      const after = askRemote(at, remote, ref)
+      mains.set(key, after.main)
+      if (after.lists) throw new Error(`ls-remote still lists ${ref}`)
+      // At the deleted commit, and gone with it: the branch is taken as an alias of it.
+      if (main?.sha === step.expectedSha && main.ref !== ref && after.main === null) {
+        const { sha } = main
+        const restore =
+          at.resolveRef(`${sha}^{commit}`) === null
+            ? `it was at ${sha}, which this checkout does not have`
+            : `restore it with \`${shellJoin(['git', 'push', remote, `${sha}:${main.ref}`])}\``
+        throw new Error(
+          `the default branch ${main.ref.replace(/^refs\/heads\//, '')} went from ${remote} with it, so ${row.evidence.branch} was most likely an alias of it; ${restore}`,
+        )
+      }
       return 'ls-remote lists nothing'
     }
   }
@@ -1432,12 +1494,14 @@ interface StepContext {
   /** The size of a directory about to be removed, or null when `du` cannot tell. */
   measure: (path: string) => number | null
   /**
-   * Worktrees whose lock this run cleared. typed-git has no `worktree lock`
-   * verb, so a failed remove cannot put the lock back; the receipt says so.
+   * Worktrees whose lock this run cleared. A failed remove does not put the
+   * lock back, since its owner is dead; the receipt says so.
    */
   unlocked: Set<string>
   /** Each archived worktree's stamp, by `<repo>\0<row>`. */
   stamps: Map<string, string>
+  /** Each remote's default branch as the last delete there left it, by `<repo>\0<remote>`. */
+  mains: Map<string, RemoteMain | null>
   /** Why each failed step failed, by step, when `removeCandidate` asks. */
   reasons?: Map<Step, RemovalReason>
   /** Worktrees whose records a prune keeps, locked for it, by resolved path: `removeCandidate`'s `inRun`. */
@@ -1464,6 +1528,7 @@ function runStep(
         ...archive,
         stamps: ctx.stamps,
       },
+      ctx.mains,
     )
     if (done instanceof Gone) {
       step.verification = done.verification
@@ -1571,7 +1636,7 @@ export function run(preview: Preview, opts: RunOptions = {}): Receipt {
   const stamps = new Map<string, string>()
   const measure = (path: string): number | null =>
     sizeOf(path, { du: opts.du, timeoutMs: opts.sizeTimeoutMs })
-  const ctx: StepContext = { git, probe, removedHere, measure, unlocked, stamps }
+  const ctx: StepContext = { git, probe, removedHere, measure, unlocked, stamps, mains: new Map() }
   for (const [i, [step, a]] of plannedSteps.entries()) {
     const cause = blocked.find((b) => dependsOn(step, a, b.step, b.a))
     if (cause !== undefined) {
@@ -1650,6 +1715,8 @@ export interface RemoveCandidateOptions extends Runners {
  * - `prune-drops-others`: its record goes only by `git worktree prune`, which would also
  *   drop the records of `others`, worktrees of the repository whose folders are missing
  *   or have no `.git` (git calls them prunable).
+ * - `prune-unreadable`: git's dry run of that prune did not list the worktree, or
+ *   printed a line not understood, so what it would drop is not known.
  * - `checked-out-elsewhere`: the branch is checked out in the worktree at `path`, or an
  *   unfinished rebase or bisect there will come back to it.
  * - `push-rejected`: the remote refused the delete push.
@@ -1677,7 +1744,6 @@ export type RemovalReason =
   | { code: 'operation-in-progress'; path: string; operations: string[] }
   | { code: 'head-moved'; path: string; expected: string | null; head: string | null }
   | { code: 'prune-drops-others'; others: string[] }
-  /** git's dry run of the prune did not list `path` itself, or printed a line not understood. */
   | { code: 'prune-unreadable'; path: string }
   | { code: 'checked-out-elsewhere'; path: string }
   | { code: 'push-rejected' }
@@ -1937,8 +2003,8 @@ export function archiveProblem(
  * already re-checked the candidate; this refuses only what is unsafe now.
  *
  * A worktree whose removal needs `git worktree prune` is refused when the
- * prune would also drop another worktree of its repository, since this sees
- * only the one row.
+ * prune would also drop another worktree of its repository that `inRun` does
+ * not name, since this sees only the one row.
  *
  * Does not throw for a refused or failed delete: see `CandidateRemoval`.
  */
@@ -1995,6 +2061,7 @@ export function removeCandidate(
     measure: (path) => sizeOf(path, { du: opts.du }),
     unlocked: new Set(),
     stamps,
+    mains: new Map(),
     reasons: new Map(),
   }
   const taken: Step[] = []
