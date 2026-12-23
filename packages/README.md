@@ -349,6 +349,9 @@ Developed here, in this repository:
 - `packages/ts/spec-query` (`@osdlc/spec-query` on npm, minimal diffs against a
   defaults object and a readable query string over them, so view state can
   live in a URL)
+- `packages/ts/pack-document` (`@osdlc/pack-document`, not on npm yet: the document
+  pack for pack-schema, the frontmatter base every markdown document carries and
+  the OKF provenance records, with TypeScript types)
 - `packages/ts/pack-schema` (`@osdlc/pack-schema`, not on npm yet: reads packs,
   versioned bundles of YAML files that declare kinds, records, enums and
   relations, and emits TypeScript types, JSON Schema, zod schemas and
