@@ -42,7 +42,7 @@ and type from semantic design tokens, so a theme is a token swap and not a compo
 - **Breaking:** the package has no `exports` map, because a Nuxt layer is loaded by path. Import by
   path, for example `@osdlc/ui/src/index.ts` for the headless entry.
 - **Breaking:** the Storybook entries and the stories are no longer part of the package.
-- **Breaking:** the product-specific components `DCaptureBar`, `DNotesDisclosure`, `DPathChange`,
+- **Breaking:** the product-specific components `DNotesDisclosure`, `DPathChange`,
   `DPathChangeTree`, `DAttachmentView` and `DFileSaveBanners` are not part of the package.
 - Stored appearance and confirmation preferences use the key prefix `osdlc-ui.`. An app that saved
   them under another prefix calls `setLegacyStoragePrefix('<old prefix>')` once, and a value under
@@ -56,6 +56,14 @@ and type from semantic design tokens, so a theme is a token swap and not a compo
 - The old `D` names. For one release, components are registered under both names, the old
   composables, utilities, constants and types are aliases, and `--d-*` tokens alias `--ds-*`. The
   aliases cover reading a name, not setting a token. The next release removes them.
+
+## [0.12.0] - 2026-12-22
+
+### Added
+
+- b068a89: `DsCaptureBar`, a free-text capture field with a `#proposal` slot, a confidence readout, a row of key hints and events for Enter, Cmd+Enter, Escape, Up and Down arrows and Tab. It is experimental. The `DCaptureBar` name works through the compat layer, and `migrate-ds.mjs` renames it.
+
+  Added: `app/assets/css/reading.css`, the reading styles for rendered markdown under `.md-reading`. Import it as `@osdlc/ui/app/assets/css/reading.css`.
 
 ## History before the first public release
 

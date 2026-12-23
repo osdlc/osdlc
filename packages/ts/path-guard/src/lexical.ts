@@ -3,7 +3,7 @@
 // module is a member of `lexical`, so helpers live in `text.ts`.
 
 import { PathError, type PathWarning } from './errors.ts'
-import { components, foldPosix, windowsNames } from './text.ts'
+import { components, foldPosix, trimEndOf, windowsNames } from './text.ts'
 
 /**
  * Lexical validation of a relative path. The caller joins it onto a root.
@@ -18,7 +18,7 @@ import { components, foldPosix, windowsNames } from './text.ts'
  * A segment that is a Windows device name (`NUL`, `com1.txt`) or names an
  * alternate data stream (`ab:c`) is accepted, on every platform. When the path
  * is accepted, `onWarning` is called once for each such segment, in order.
- * `PathGuard` refuses these segments on Windows.
+ * On Windows, `resolve` and `tryResolve` of `PathGuard` refuse these segments.
  *
  * @throws {PathError} Kind `empty`, `nul`, `tilde`, `windows_path`, `absolute`,
  * `degenerate_segment` or `parent_segment`, by the order above.
@@ -50,7 +50,7 @@ export function validateRelative(
     throw new PathError('absolute', `path must be relative, got absolute path ${shown}`)
   }
 
-  const trimmed = unified.replace(/\/+$/, '')
+  const trimmed = trimEndOf(unified, '/')
   if (trimmed === '') throw new PathError('empty', 'path is empty')
   for (const seg of trimmed.split('/')) {
     if (seg === '' || seg === '.') {

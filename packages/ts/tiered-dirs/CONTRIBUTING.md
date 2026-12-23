@@ -48,8 +48,9 @@ pnpm run format:check
 suite, run by this package's `tests/conformance.test.ts` and by the Rust
 crate's `tests/conformance.rs`. This package is the family's reference. A new
 path shape goes into the suite first: write the case's `input` by hand, then
-run `pnpm run conformance:write` to write its expected value, and both
-packages' tests cover it. Neither package may add a shape the other lacks.
+run `pnpm run conformance:write` on Linux or macOS, under Node 22.18 or later,
+to write its expected value, and both packages' tests cover it. Neither
+package may add a shape the other lacks.
 [S-conformance-suites](../../../docs/planning/standards/S-conformance-suites.md)
 is the standard.
 

@@ -1,5 +1,13 @@
 # @osdlc/terminal-vue
 
+## [Unreleased]
+
+## [0.2.0] - 2026-12-22
+
+### Changed
+
+- 7e49a82: Export `setTerminalRuntime` and `TERMINAL_SETTINGS_TOPIC` from `./module`, and `SETTINGS_STORAGE_KEY` from `./core`, all experimental. A frame layer's tests can mount a terminal component against a fake runtime and check the settings topic and storage key.
+
 ## 0.1.13
 
 First public release. A Vue 3 front end for a terminal session host: a binary frame codec, Tauri and

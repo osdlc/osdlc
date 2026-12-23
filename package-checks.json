@@ -14,7 +14,9 @@
     "gfm-pipe-table": "gfm-table"
   },
   "nuxtLayers": [
-    "ui"
+    "ui",
+    "markdown-ui",
+    "app-frame"
   ],
   "rustShared": [
     "^\\.github/workflows/(rust-ci|rust-ci-core|release-plz)\\.yml$",

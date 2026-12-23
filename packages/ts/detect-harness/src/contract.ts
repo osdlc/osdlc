@@ -48,7 +48,7 @@ export interface ProviderContext {
   harness: string
   /** Absolute. */
   projectRoot: string
-  /** `null` in `project` mode. */
+  /** `null` in `project` mode, and when no home folder was found. */
   home: string | null
   env: Readonly<Record<string, string | undefined>>
   platform: NodeJS.Platform
@@ -77,7 +77,10 @@ export interface ProviderContext {
   signal: AbortSignal
 }
 
-/** What a provider returns; `detect()` fills every field it leaves out with an empty value. */
+/**
+ * What a provider returns; `detect()` fills every field it leaves out, or gives
+ * as `undefined`, with an empty value.
+ */
 export type ProviderResult = Partial<
   Omit<HarnessReport, 'harness' | 'label' | 'install' | 'skippedForExec'>
 >
@@ -111,9 +114,10 @@ export interface DetectOptions {
   /** Default `process.cwd()`. */
   projectRoot?: string | undefined
   /**
-   * Default `HOME` (`USERPROFILE` on Windows) when it is absolute, else the
-   * OS account's home; with neither, home-based paths do not resolve. Ignored
-   * in `project` mode.
+   * Default this process's `HOME` (`USERPROFILE` on Windows) when it is
+   * absolute, else the OS account's home; with neither, home-based paths do
+   * not resolve. A `HOME` in the `env` option is not read. Ignored in
+   * `project` mode.
    */
   home?: string | undefined
   /** Default `process.env`. */

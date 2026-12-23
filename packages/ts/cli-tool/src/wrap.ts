@@ -123,7 +123,8 @@ export function wrapText(text: string, width: number = DEFAULT_WIDTH): string {
 /**
  * Two columns: each `term` padded to the widest one, then its `text` wrapped
  * in the space left. Lines after the first are indented under the text. No
- * line is wider than `width`, except a single word that is.
+ * line is wider than `width`, except one that holds a term, or a single word,
+ * too long for its column.
  * @experimental
  */
 export function columns(

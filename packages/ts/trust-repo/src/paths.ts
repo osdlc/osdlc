@@ -24,11 +24,6 @@ import { expandTilde as tieredExpandTilde } from '@osdlc/tiered-dirs'
  */
 export type TrustPlatform = NodeJS.Platform
 
-/** `node:path` for `platform`. */
-function pathFor(platform: TrustPlatform): typeof posix {
-  return platform === 'win32' ? win32 : posix
-}
-
 /**
  * Expand a leading `~` against `home`. On Windows `~\` expands too. Any other
  * path is returned unchanged. This is `@osdlc/tiered-dirs`'s `expandTilde`.
@@ -58,8 +53,21 @@ export function normalizeTrustPath(
 }
 
 /**
+ * `path` made absolute against the current directory, for the resolver to
+ * follow. On Windows a `..` folds as text, as Windows itself does. Elsewhere a
+ * `..` is left in: `resolve()` would fold `link/..` to the folder that holds
+ * `link`, but the OS, and so `git -C` and every file read, goes to the parent
+ * of the link's target.
+ */
+function toAbsolute(path: string, platform: TrustPlatform): string {
+  if (platform === 'win32') return win32.resolve(path)
+  return posix.isAbsolute(path) ? path : `${process.cwd()}/${path}`
+}
+
+/**
  * The absolute, symlink-resolved key for a root, in {@link normalizeTrustPath}
- * form.
+ * form. A `..` after a symlink is followed as the OS follows it, so
+ * `link/../app` is the `app` beside the link's target.
  *
  * A root that does not exist must still resolve. `untrust` and a
  * `--show`-style listing must work for a root that has been deleted, or its
@@ -72,7 +80,7 @@ export function normalizeTrustPath(
  * @experimental
  */
 export async function resolveTrustRoot(root: string): Promise<string> {
-  return normalizeTrustPath(nodeGuard.realPath(pathFor(process.platform).resolve(root)))
+  return normalizeTrustPath(nodeGuard.realPath(toAbsolute(root, process.platform)))
 }
 
 /**
@@ -84,7 +92,9 @@ export interface ExpandTrustPathOptions {
   /** Whose path rules apply. Defaults to `process.platform`. */
   platform?: TrustPlatform
   /**
-   * Resolves the pattern's static prefix. Defaults to {@link resolveTrustRoot}.
+   * Resolves the pattern's static prefix, or a pattern with no `*` or `?`
+   * whole. The path it gets is absolute, and outside Windows it can still hold
+   * a `.`, a `..` or an extra `/`. Defaults to {@link resolveTrustRoot}.
    * A test passes its own to check the Windows rules on any platform.
    */
   resolveRoot?: (path: string) => Promise<string> | string
@@ -92,8 +102,9 @@ export interface ExpandTrustPathOptions {
 
 /**
  * Expand a `paths` glob for matching: a leading `~` against `home`, then the
- * static prefix (the part before the first `*` or `?`) resolved through
- * symlinks, in {@link normalizeTrustPath} form.
+ * static prefix (the folders before the segment with the first `*` or `?`)
+ * resolved through symlinks, in {@link normalizeTrustPath} form. A `..` in the
+ * prefix is followed as {@link resolveTrustRoot} follows it.
  *
  * This is the `expandPath` that `policyDecision` and `policyExecGate` take.
  * Without it, a pattern written as a person typed it (`/tmp/…`, which on
@@ -109,16 +120,20 @@ export async function expandTrustPath(
 ): Promise<string> {
   const platform = opts.platform ?? process.platform
   const resolveRoot = opts.resolveRoot ?? resolveTrustRoot
-  const abs = normalizeTrustPath(
-    pathFor(platform).resolve(expandTilde(raw, home, platform)),
-    platform,
-  )
+  // `expandTilde` joins, which folds a `..` as text; the resolver must see it.
+  const tilde =
+    platform !== 'win32' && raw.startsWith('~/')
+      ? `${home}/${raw.slice(2)}`
+      : expandTilde(raw, home, platform)
+  const abs = normalizeTrustPath(toAbsolute(tilde, platform), platform)
+  // A `..`, `.` or extra `/` left in the result folds as text; on Windows `abs` has none.
+  const fold = (path: string): string => (platform === 'win32' ? path : posix.resolve(path))
   const globAt = abs.search(/[*?]/)
-  if (globAt === -1) return normalizeTrustPath(await resolveRoot(abs), platform)
+  if (globAt === -1) return fold(normalizeTrustPath(await resolveRoot(abs), platform))
   const slash = abs.lastIndexOf('/', globAt)
   // The prefix is at least the filesystem root: `/` or `c:/`.
   const rootLength = platform === 'win32' && /^[a-z]:\//.test(abs) ? 3 : 1
   const prefix = slash < rootLength ? abs.slice(0, rootLength) : abs.slice(0, slash)
   const resolved = normalizeTrustPath(await resolveRoot(prefix), platform).replace(/\/$/, '')
-  return resolved + abs.slice(slash < rootLength ? rootLength - 1 : slash)
+  return fold(resolved + abs.slice(slash < rootLength ? rootLength - 1 : slash))
 }

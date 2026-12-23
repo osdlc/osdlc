@@ -24,10 +24,11 @@ import { windowsNames } from './text.ts'
  * is a guard over the real disk.
  *
  * On Windows the guard reads `\` as a separator and a drive or UNC share as a
- * root, and folds `..` as text before it follows a link. It refuses a segment
- * that is a device name or names an alternate data stream. On other platforms
- * it accepts such a segment and calls `onWarning` for it. With no `onWarning`
- * the guard is silent; it never writes to the console.
+ * root, and folds `..` as text before it follows a link. There `resolve` and
+ * `tryResolve` refuse a segment that is a device name or names an alternate data
+ * stream. On other platforms they accept such a segment and call `onWarning` for
+ * it. `contains` and `realPath` do not check these names. With no `onWarning` the
+ * guard is silent; it never writes to the console.
  *
  * @example
  * ```ts

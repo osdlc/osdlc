@@ -10,7 +10,7 @@ const SEMVER = new RegExp(
 )
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/u
 
-/** Whether `v` is a real calendar date, spelled `YYYY-MM-DD`. */
+/** Whether `v` is a real calendar date, spelled `YYYY-MM-DD`, from the year 100 on. */
 export function isCalendarDate(v: string): boolean {
   const m = DATE.exec(v)
   if (m === null) return false
@@ -19,7 +19,7 @@ export function isCalendarDate(v: string): boolean {
   return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d
 }
 
-/** Whether `v` is spelled the way `versioning` says. `unknown` allows no version at all. */
+/** Whether `v` is spelled the way `versioning` says. False for `unknown`, which names no spelling. */
 export function validVersion(v: string, versioning: Versioning): boolean {
   if (versioning === 'semver') return SEMVER.test(v)
   if (versioning === 'date') return isCalendarDate(v)
@@ -63,7 +63,7 @@ export function compareSemver(a: string, b: string): number {
   return 0
 }
 
-/** Order two versions of one harness. Dates compare as strings; `unknown` has no order. */
+/** Order two versions of one harness. Dates and versions of `unknown` versioning compare as strings. */
 export function compareVersions(a: string, b: string, versioning: Versioning): number {
   if (versioning === 'semver') return compareSemver(a, b)
   return a < b ? -1 : a > b ? 1 : 0

@@ -305,7 +305,7 @@ describe('buildCorpus and pack-schema corpus', () => {
     expect(stale.files.filter((f) => f.status !== 'unchanged')).toEqual([])
   })
 
-  it('leaves a hand-written README and schema in the profile folder, and removes a marked one', () => {
+  it('leaves a hand-written schema in the profile folder, and removes a marked one', () => {
     const out = join(tree({}), 'profile')
     buildCorpus(PATHS.intent, out)
     mkdirSync(join(out, 'hand'))
@@ -314,6 +314,8 @@ describe('buildCorpus and pack-schema corpus', () => {
     writeFileSync(join(out, 'gone', 'gone.schema.json'), MARKED)
     writeFileSync(join(out, 'README.md'), 'my readme\n')
     const r = buildCorpus(PATHS.intent, out)
+    // README.md is a file the profile holds, so the build writes it again.
+    expect(r.files).toContainEqual({ path: 'README.md', status: 'written' })
     expect(r.files.filter((f) => f.status === 'removed')).toEqual([
       { path: 'gone/gone.schema.json', status: 'removed' },
     ])

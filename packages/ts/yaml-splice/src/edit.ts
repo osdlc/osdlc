@@ -385,7 +385,11 @@ function replaceValue(current: string, span: KeySpan, value: YamlValue, eol: str
   return current.slice(0, fit.range.start) + fit.text + current.slice(fit.range.end)
 }
 
-/** A new top-level entry after the last one, before a `...` line if there is one. */
+/**
+ * A new top-level entry at the end of the document, after any comments and
+ * blank lines there, and before a `...` line if there is one. It always ends
+ * in a line break, also when the document did not.
+ */
 function appendEntry(current: string, key: string, value: YamlValue, eol: string): string {
   const entry = `${keyToken(key)}:${valueAssignment(value, '', eol)}`
   const at = docEndMarkerStart(current) ?? current.length

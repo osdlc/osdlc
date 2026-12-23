@@ -110,8 +110,8 @@ class Fences {
   private open: OpenFence | null = null
   private containers: Container[] = []
   private readonly cursor = new Cursor()
-  /** Where the outermost block quote in `containers` is. */
-  private firstQuote = -1
+  /** Where each block quote in `containers` is, outermost first. */
+  private readonly quotes: number[] = []
   /** Whether the last line was paragraph text, which a list item may interrupt only as CommonMark lets it. */
   private paragraph = false
   /** Where the text of the last line starts, past the markers of its containers. */
@@ -155,11 +155,13 @@ class Fences {
 
   private truncate(depth: number): void {
     this.containers.length = Math.min(this.containers.length, depth)
-    if (this.firstQuote >= depth) this.firstQuote = -1
+    while (this.quotes.length > 0 && this.quotes[this.quotes.length - 1]! >= depth) {
+      this.quotes.pop()
+    }
   }
 
   private push(container: Container): void {
-    if (container.quote && this.firstQuote === -1) this.firstQuote = this.containers.length
+    if (container.quote) this.quotes.push(this.containers.length)
     this.containers.push(container)
   }
 
@@ -191,14 +193,22 @@ class Fences {
     let matched = 0
     if (blank) {
       // A blank line continues every list item and ends a block quote.
-      matched = this.firstQuote === -1 ? depth : this.firstQuote
+      matched = this.quotes[0] ?? depth
     } else {
+      let quotesMatched = 0
       while (matched < depth) {
         const container = this.containers[matched]!
         if (container.quote) {
           if (!cursor.quote()) break
-        } else if (cursor.textPos >= end || cursor.textCol >= container.content) {
-          // A line blank after its markers continues a list item.
+          quotesMatched++
+        } else if (cursor.textPos >= end) {
+          // A line blank after its markers continues every list item up to
+          // the next block quote.
+          matched = this.quotes[quotesMatched] ?? depth
+          const last = this.containers[matched - 1]!
+          if (!last.quote) cursor.base = last.content
+          break
+        } else if (cursor.textCol >= container.content) {
           cursor.base = container.content
         } else {
           break
@@ -291,6 +301,8 @@ class Cursor {
   private s = ''
   private lineStart = 0
   private end = 0
+  /** Where the run of one marker, spaces and tabs that `startsBreak` last read ends. */
+  private runEnd = 0
 
   /** Start reading the line `s[lineStart, end)`. */
   reset(s: string, lineStart: number, end: number): this {
@@ -298,6 +310,7 @@ class Cursor {
     this.lineStart = lineStart
     this.end = end
     this.base = 0
+    this.runEnd = 0
     this.skipSpace(lineStart, 0)
     return this
   }
@@ -366,7 +379,7 @@ class Cursor {
       return null
     }
     const after = at + marker < end ? s.charCodeAt(at + marker) : -1
-    if ((after !== -1 && after !== SPACE && after !== TAB) || thematicBreak(s, at, end)) return null
+    if ((after !== -1 && after !== SPACE && after !== TAB) || this.startsBreak(at)) return null
     // An empty item cannot interrupt a paragraph.
     if (interrupts && isBlank(s, at + marker, end)) return null
     const markerEnd = this.textCol + marker
@@ -377,6 +390,26 @@ class Cursor {
       this.textPos >= end || this.textCol - markerEnd >= 5 ? markerEnd + 1 : this.textCol
     this.base = content
     return content
+  }
+
+  /**
+   * Whether the line from `at`, a list marker, is a thematic break. In
+   * `- - - x` the same character stops every marker from being one, so where
+   * the run ends is kept: finding it again for each marker would make a line
+   * of nested items quadratic. A later marker inside the run is the same one.
+   */
+  private startsBreak(at: number): boolean {
+    const { s, end } = this
+    const mark = s.charCodeAt(at)
+    if (at >= this.runEnd) {
+      let i = at + 1
+      for (; i < end; i++) {
+        const code = s.charCodeAt(i)
+        if (code !== mark && code !== SPACE && code !== TAB) break
+      }
+      this.runEnd = i
+    }
+    return this.runEnd === end && thematicBreak(s, at, end)
   }
 }
 
@@ -962,7 +995,7 @@ class Blocks {
   /**
    * Whether the line from `at`, its first character that is not a space or
    * tab, to `end` starts a block that ends a paragraph. A list item does
-   * when it has text and is a bullet or starts at 1.
+   * when a list is open, or when it has text and is a bullet or starts at 1.
    */
   private interrupts(s: string, at: number, end: number): boolean {
     const marker = listMarker(s, at, end)
@@ -1025,7 +1058,7 @@ function listMarker(s: string, at: number, end: number): { length: number; text:
   return { length, text: !isBlank(s, after, end) }
 }
 
-/** A line of only `=`, or of only `-` after a paragraph, then whitespace. */
+/** A line directly after a paragraph of only `=` or only `-`, then whitespace. */
 function isSetext(s: string, at: number, end: number, afterParagraph: boolean): boolean {
   if (at >= end) return false
   const mark = s[at]

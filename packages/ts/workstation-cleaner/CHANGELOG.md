@@ -6,6 +6,18 @@ All notable changes to `@osdlc/workstation-cleaner` are listed here. The format 
 
 ## [Unreleased]
 
+## [0.10.6] - 2026-12-22
+
+### Changed
+
+- 938ffc6: An `XDG_*` folder from the environment is trusted only when the run's home is your account's real home. Before, a run with a throwaway `HOME` that inherited `XDG_CACHE_HOME` from the real home treated the real cache as cleanable. `jetbrains` (its `XDG_*` folders on Linux), `vscode` and `cursor` (`VSCODE_APPDATA`, and `XDG_CONFIG_HOME` on Linux) and `agent-history` (`CLAUDE_CONFIG_DIR`) now use the default under a throwaway `HOME` when the variable points outside it; `vscode` and `cursor` now find their folders under the run's home rather than `HOME` alone. Plans, receipts and the run log are written mode 0600, and the folders workstation-cleaner keeps them in are made 0700; a folder or log an older version left readable by others is narrowed on the next write.
+
+## [0.10.5] - 2026-12-22
+
+### Changed
+
+- 4e0deac: CHANGELOG.md is in Keep a Changelog form, with a dated heading for each version and its changes grouped as Added, Changed and Fixed. It says that 0.10.2 was never published, so 0.10.3 lists its changes, and that the versions before 0.10.0 were never published.
+
 ## [0.10.4] - 2026-12-22
 
 ### Changed

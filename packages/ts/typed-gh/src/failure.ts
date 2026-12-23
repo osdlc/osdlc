@@ -63,7 +63,8 @@ export type Thing = 'pr' | 'issue' | 'repo'
 
 const ABSENT: Record<Thing, RegExp> = {
   pr: /Could not resolve to a PullRequest|no pull requests found for branch/,
-  issue: /Could not resolve to an Issue/,
+  // `gh issue view` asks for an `issueOrPullRequest`, since both share one numbering.
+  issue: /Could not resolve to an (?:Issue|issue or pull request)\b/,
   repo: /Could not resolve to a Repository/,
 }
 

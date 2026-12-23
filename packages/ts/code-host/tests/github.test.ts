@@ -571,6 +571,16 @@ describe('GithubCodeHost.listPrDetails', () => {
     expect(github.calls.filter((c) => c.argv[0] === 'repo')).toEqual([])
   })
 
+  test("reviewCount leaves out the viewer's own pending review", () => {
+    const pr = prRow({
+      number: 7,
+      reviews: [reviewRow({ state: 'COMMENTED' }), reviewRow({ state: 'PENDING' })],
+    })
+    const { runner } = fakeGh({ prs: [pr] })
+    const rows = unwrap(new GithubCodeHost('/repo', { runner }).listPrDetails({}))
+    expect(rows[0]!.reviewCount).toBe(1)
+  })
+
   test('null when gh fails', () => {
     const { runner } = fakeGh({ instead: { PullRequestList: fail() } })
     expect(new GithubCodeHost('/repo', { runner }).listPrDetails({}).ok).toBe(false)
@@ -590,6 +600,15 @@ describe('GithubCodeHost.parsePrUrl / prForBranch', () => {
     })
     expect(codeHost.parsePrUrl('https://GitHub.Acme.com/o/r/pull/9')?.host).toBe('github.acme.com')
     expect(codeHost.parsePrUrl('not a url')).toBeNull()
+  })
+
+  test("prForBranch takes this repository's PR over a fork's with the same branch name", () => {
+    const fork = prRow({ number: 50, headRefName: 'task/x', isCrossRepository: true })
+    const find = (prs: GhPrJson[]) =>
+      unwrap(new GithubCodeHost('/repo', { runner: fakeGh({ prs }).runner }).prForBranch('task/x'))
+    expect(find([fork, BASE_PR])).toBe(42)
+    expect(find([BASE_PR, fork])).toBe(42)
+    expect(find([fork])).toBe(50)
   })
 
   test('prForBranch resolves the exact-match open PR for a branch', () => {
@@ -772,6 +791,28 @@ describe('GithubCodeHost.mergePr / reviewThreads', () => {
         kind: 'not-authenticated',
         message: 'gh is not signed in to GitHub.',
       })
+    }
+  })
+
+  test("setDraft, updateBranch, mergePr and createPr throw typed-gh's failure, with no host", () => {
+    const host = new GithubCodeHost('/repo', { runner: { run: () => fail('HTTP 401') } })
+    const input = { head: 'a', base: 'b', title: 't', body: '' }
+    for (const mutate of [
+      () => host.setDraft(1, true),
+      () => host.updateBranch(1, 'merge'),
+      () => host.mergePr(1, { headSha: 'sha1', method: 'merge' }),
+      () => host.createPr(input),
+    ]) {
+      let error: unknown
+      try {
+        mutate()
+      } catch (e) {
+        error = e
+      }
+      expect(error).toBeInstanceOf(FailureError)
+      const { failure } = error as FailureError
+      expect(failure.kind).toBe('not-authenticated')
+      expect(failure).not.toHaveProperty('host')
     }
   })
 

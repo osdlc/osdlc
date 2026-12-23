@@ -98,7 +98,8 @@ type Unwrap<R> = R extends Promise<infer U> ? U : R
 
 /**
  * Methods left out of `soft` although their return type has an absence
- * value. `configRemoveSection` is a mutation, and no mutation has a soft form.
+ * value: `configRemoveSection`, a mutation whose `false` already covers "not a
+ * repository".
  */
 type NoSoftForm = 'configRemoveSection'
 

@@ -13,7 +13,7 @@ from its documentation, is in [`../planning/research/`](../planning/research/).
 | `terminal` | all | nothing | no `send` | no | no |
 | `tmux` | macOS, Linux | `tmux` on `PATH` | no | yes, by session name | yes |
 | `wezterm` | all | `wezterm` on `PATH` (`wezterm.exe` on Windows) and a running WezTerm | no | yes, by pane id | yes |
-| `cmux` | macOS | `cmux` on `PATH` | no | no | no |
+| `cmux` | macOS | `cmux` on `PATH` | no | yes, by a marker in the workspace's description | no |
 | `herdr` | macOS, Linux | `herdr` on `PATH` | yes | yes, by pane id | yes |
 | `herdr-app` | macOS, Linux | `hc` on `PATH`; `herdr-app` on `PATH` to name and show the tab | yes | yes, by a terminal label | yes |
 | `orca` | macOS | `orca` on `PATH`, or the Orca app's bundled CLI | yes | yes, by terminal handle | yes |
@@ -76,8 +76,8 @@ is listed with an empty `cwd`.
 ## `herdr`, `orca`
 
 `herdr` here is the terminal multiplexer. Both apps know which agent runs in which pane and confirm that the agent took a
-message, so `send` can return `ack: true`. Orca can also tell harnesses apart, so
-`send` with a `harness` targets the one matching terminal.
+message, so `send` can return `ack: true`. `send` with a `harness` targets the one
+matching terminal. herdr reads text that starts with `-` as a flag, so `send` refuses it.
 
 Orca opens a terminal without `--focus` and then switches to it, so a slow worktree
 adoption cannot make a create that already opened the terminal look failed. Pass
@@ -152,9 +152,16 @@ Run on macOS; Linux follows the app's documentation. Research:
 
 ## `cmux`, `otty`
 
-Workspace and tab apps on macOS. cmux cannot bind a pane to an id, so it works
-by directory: `send` types only when exactly one workspace there runs an agent,
-and `close` acts only when exactly one workspace is there.
+Workspace and tab apps on macOS. A cmux launch with a session id puts a marker derived from
+the id in the new workspace's description. Later calls look for it in cmux's workspace list,
+which needs cmux's control socket: by default cmux refuses callers it did not start. When no
+workspace carries the marker they work by directory, leaving out workspaces marked for another
+session. When the list is refused they work by directory alone. `send` types only when exactly one agent is found, and
+`close` acts only when exactly one workspace with an agent is. `send` also refuses text that
+holds a line break or a `\n`, `\r` or `\t` escape, which cmux would press as keys.
+
+otty puts a tag derived from the id, or from the directory without one, in the tab's title.
+`send` types only into a tagged tab with an agent in its foreground.
 
 ## `vscode`, `jetbrains`
 

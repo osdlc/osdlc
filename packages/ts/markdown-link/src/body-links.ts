@@ -51,8 +51,9 @@ export type BodyLinkKind = 'wikilink' | 'embed' | 'markdown'
 export interface BodyLink {
   kind: BodyLinkKind
   /**
-   * The reference as written between the delimiters, with any code inside it
-   * blanked to spaces.
+   * The reference as written between the delimiters. In a wikilink or embed,
+   * any code inside it is blanked to spaces, and so is an HTML comment under
+   * `ScanOptions.skipHtmlComments`. A markdown link's URL has nothing blanked.
    */
   raw: string
   /**
@@ -91,10 +92,10 @@ export interface BodyLink {
 
 /**
  * Why the scanner gave up on a `[[`. `'bracket'`: a `[` or `]` came before
- * the closing `]]`. `'code'`: closed, but the target is empty once the code
- * inside it is blanked. `'empty-target'`: closed with an empty target (`[[]]`,
- * `[[ |alias]]`, or `[[#Heading]]` when `selfLinks` is off). `'unclosed'`: no
- * `]]` before the end of the body.
+ * the closing `]]`. `'code'`: closed and holding code, with an empty target
+ * once that code is blanked. `'empty-target'`: closed with an empty target and
+ * no code (`[[]]`, `[[ |alias]]`, or `[[#Heading]]` when `selfLinks` is off).
+ * `'unclosed'`: no `]]` before the end of the body.
  */
 export type AbandonReason = 'bracket' | 'code' | 'empty-target' | 'unclosed'
 
@@ -179,9 +180,10 @@ export function bodyLinksSpanned(body: string): BodyLink[] {
 
 /**
  * `bodyLinksSpanned` under `options`: which code rules apply, whether HTML
- * comments hide links, and whether `[[#Heading]]` is a link. Code and
- * comments are found in one pass, left to right, so a `<!--` inside code does
- * not open a comment and a backtick inside a comment does not open code.
+ * comments hide links, whether `[[#Heading]]` is a link, and which markdown
+ * links count. Code and comments are found in one pass, left to right, so a
+ * `<!--` inside code does not open a comment and a backtick inside a comment
+ * does not open code.
  */
 export function bodyLinksSpannedWith(body: string, options: ScanOptions): BodyLink[] {
   return scanBodyWith(body, options).links
@@ -189,7 +191,7 @@ export function bodyLinksSpannedWith(body: string, options: ScanOptions): BodyLi
 
 /**
  * `bodyLinksSpannedWith`, and each `[[` it gave up on: one holding a `[` or
- * `]`, one whose target is empty or only code, and one never closed.
+ * `]`, one whose target is empty once code is blanked, and one never closed.
  */
 export function scanBodyWith(body: string, options: ScanOptions): BodyScan {
   const found = regions(body, options.codeRules ?? 'commonmark')
@@ -496,8 +498,8 @@ class Brackets {
   constructor(chars: Int32Array, body: string, at: Int32Array) {
     const n = chars.length
     const ends = new Int32Array(n)
-    // The open `[`s: each one's index, and how many `[[` had started when it
-    // was pushed, counting one that it starts.
+    // The open `[`s: each one's index, and how many `[[` and `](` had been
+    // seen when it was pushed, counting a `[[` that it starts.
     const openAt = scratch(0, n)
     const openSeen = scratch(1, n)
     let top = 0
@@ -947,8 +949,8 @@ class UrlTables {
   /** For each index, the number of unescaped `(` before it minus the number of unescaped `)`. */
   readonly depth: Int32Array
   /**
-   * For each index, the first unescaped `)` at or after it that closes a `(`
-   * before it, or the body's length.
+   * For each index, the first unescaped `)` at or after it that no `(` from
+   * there on opens, or the body's length.
    */
   readonly unopenedClose: Int32Array
 

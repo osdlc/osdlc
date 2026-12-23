@@ -42,7 +42,7 @@ const envNameFolder =
  * The child process environment, built in the order documented on
  * `AgentCallSpec.inheritEnv` (`./spec.ts`).
  *
- * @param plannedEnv what the adapter sets, with `spec.env` already laid over it
+ * @param plannedEnv `spec.env`, with what the adapter sets already laid over it
  * @param resolve applied to each `plannedEnv` value (temp-dir substitution)
  * @param win fold names case-insensitively; defaults to whether this is
  * Windows, and a test passes it to exercise Windows matching anywhere

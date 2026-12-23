@@ -18,7 +18,7 @@
  */
 
 import { isWithin } from '../util.ts'
-import { isRecord } from '../json.ts'
+import { field, isRecord } from '../json.ts'
 
 import { FOCUSED, focusParts, noSessionToFocus, notFocused } from '../contract.ts'
 import type {
@@ -57,11 +57,12 @@ interface ListedTerminal {
   sessionId: string | null
 }
 
-/** The terminals in a `list` reply, or null when the window refused or the reply holds none. */
+/** The terminals in a `list` reply, or null when the window refused or the reply holds no list. */
 function listedTerminals(reply: VscodeReply): ListedTerminal[] | null {
-  if (!reply.ok || !Array.isArray(reply.result['terminals'])) return null
+  const terminals = reply.ok ? field(reply.result, 'terminals') : null
+  if (!Array.isArray(terminals)) return null
   const out: ListedTerminal[] = []
-  for (const t of reply.result['terminals'] as unknown[]) {
+  for (const t of terminals) {
     if (!isRecord(t)) continue
     const { id, cwd, sessionId } = t
     if (typeof id !== 'string' || typeof cwd !== 'string') continue
@@ -104,6 +105,19 @@ export function makeVscodeHost(
   const transport = (): VscodeTransport =>
     opts.transport ?? (defaultTransport ??= subprocessTransport())
 
+  /**
+   * One request for a part that never throws: a transport that throws, or gives no reply object,
+   * is a window that did not answer.
+   */
+  const ask = (w: VscodeWindow, body: Record<string, unknown>, timeoutMs?: number): VscodeReply => {
+    try {
+      const reply: unknown = transport()(w, body, timeoutMs)
+      return isRecord(reply) ? (reply as VscodeReply) : { ok: false, error: 'no reply' }
+    } catch (thrown) {
+      return { ok: false, error: thrown instanceof Error ? thrown.message : String(thrown) }
+    }
+  }
+
   /** The listed terminals a query addresses, as `find` returns them. */
   const matching = (query: FindQuery, terminals: ListedTerminal[]): FoundSession[] => {
     const found: FoundSession[] = []
@@ -126,9 +140,8 @@ export function makeVscodeHost(
     platforms: 'all',
     available() {
       if (opts.available !== undefined) return opts.available()
-      const send = transport()
       // The transport is synchronous, so windows are pinged one after another, each on a short limit.
-      return windows().some((w) => send(w, { op: 'ping' }, PING_TIMEOUT_MS).ok)
+      return windows().some((w) => ask(w, { op: 'ping' }, PING_TIMEOUT_MS).ok)
     },
     terminal(req: CommandRequest): number {
       const w = windowForCwd(windows(), req.cwd)
@@ -152,18 +165,18 @@ export function makeVscodeHost(
     send(req: SendRequest): SendReceipt {
       const w = windowForCwd(windows(), req.cwd)
       if (w === null) return { accepted: false, ack: false }
-      const reply = transport()(w, {
+      const reply = ask(w, {
         op: 'send',
         cwd: req.cwd,
         text: req.text,
         ...sessionField(req),
       })
-      return { accepted: reply.ok && reply.result['accepted'] === true, ack: false }
+      return { accepted: reply.ok && field(reply.result, 'accepted') === true, ack: false }
     },
     find(query: FindQuery): FoundSession[] {
       const w = windowForCwd(windows(), query.cwd)
       if (w === null) return []
-      return matching(query, listedTerminals(transport()(w, { op: 'list' })) ?? [])
+      return matching(query, listedTerminals(ask(w, { op: 'list' })) ?? [])
     },
     list(): SessionListing {
       // Every terminal of every registered window, with the cwd and session id the extension
@@ -171,12 +184,7 @@ export function makeVscodeHost(
       const sessions: FoundSession[] = []
       let complete = true
       for (const w of windows()) {
-        let terminals: ListedTerminal[] | null = null
-        try {
-          terminals = listedTerminals(transport()(w, { op: 'list' }))
-        } catch {
-          // Counted as a window that did not answer.
-        }
+        const terminals = listedTerminals(ask(w, { op: 'list' }))
         if (terminals === null) complete = false
         else sessions.push(...terminals.map((t) => toFound(t, t.cwd)))
       }
@@ -196,21 +204,21 @@ export function makeVscodeHost(
       if (!act) {
         // The terminals `find` reports, by the same rule: the extension applies its own when
         // it brings one forward.
-        const reply = transport()(w, { op: 'list' })
+        const reply = ask(w, { op: 'list' })
         if (!reply.ok) return noAnswer(reply)
         return matching(query, listedTerminals(reply) ?? []).length > 0
           ? FOCUSED
           : noSessionToFocus(query)
       }
-      const reply = transport()(w, { op: 'focus', cwd: query.cwd, ...sessionField(query) })
+      const reply = ask(w, { op: 'focus', cwd: query.cwd, ...sessionField(query) })
       if (!reply.ok) return noAnswer(reply)
-      return reply.result['focused'] === true ? FOCUSED : noSessionToFocus(query)
+      return field(reply.result, 'focused') === true ? FOCUSED : noSessionToFocus(query)
     }),
     close(query: FindQuery): boolean {
       const w = windowForCwd(windows(), query.cwd)
       if (w === null) return false
-      const reply = transport()(w, { op: 'close', cwd: query.cwd, ...sessionField(query) })
-      return reply.ok && reply.result['closed'] === true
+      const reply = ask(w, { op: 'close', cwd: query.cwd, ...sessionField(query) })
+      return reply.ok && field(reply.result, 'closed') === true
     },
   }
 }

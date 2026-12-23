@@ -81,7 +81,7 @@ describe('newShape', () => {
 })
 
 describe('splitLenient', () => {
-  test('reads hand-written input that split rejects', () => {
+  test('reads looser hand-written input than split', () => {
     const sloppy = '\n\n---  \ntitle: A\n---\t\nbody\n'
     expect(split(sloppy).yaml).toBeNull()
     const read: LenientSplit | null = splitLenient(sloppy)

@@ -6,7 +6,14 @@ import { isValidColor, validateNode } from '../../data/validation.ts'
 import type { ICanvasContent, INode } from '../../types.ts'
 import type { HandlerResult, UpdateNodeOperation } from '../types.ts'
 import { handlerFailure, handlerSuccess } from '../types.ts'
-import { badDimension, badPosition, findNodeIndex } from './helpers.ts'
+import {
+  badDimension,
+  badElement,
+  badPosition,
+  changesSomething,
+  findNodeIndex,
+  problemsFromUpdate,
+} from './helpers.ts'
 
 export function handleUpdateNode(canvas: ICanvasContent, op: UpdateNodeOperation): HandlerResult {
   const index = findNodeIndex(canvas, op.nodeId)
@@ -18,6 +25,11 @@ export function handleUpdateNode(canvas: ICanvasContent, op: UpdateNodeOperation
   }
 
   const updates = op.updates as Record<string, unknown>
+
+  // The types leave `id` out. A changed id would orphan the node's edges.
+  if ('id' in updates && updates.id !== existing.id) {
+    return handlerFailure('VALIDATION_FAILED', 'Node id cannot be changed')
+  }
 
   if ('color' in updates && updates.color !== undefined) {
     if (!isValidColor(updates.color as string)) {
@@ -34,13 +46,26 @@ export function handleUpdateNode(canvas: ICanvasContent, op: UpdateNodeOperation
     return badGeometry
   }
 
-  // The spread applies an explicitly-undefined value as a deletion, which is
-  // how an optional property is cleared. Validate the merged node so the same
-  // call cannot strip the property its resulting type requires.
+  // An explicitly undefined value clears an optional property: it stays as a
+  // key with no value, which JSON leaves out. Validate the merged node, so the
+  // same call cannot strip a property its type requires or set a bad value.
   const merged = { ...existing, ...updates }
-  const missing = validateNode(merged, 'node').filter((error) => error.code === 'MISSING_REQUIRED')
-  if (missing.length > 0) {
-    return handlerFailure('VALIDATION_FAILED', missing.map((error) => error.message).join('; '))
+  const badNode = badElement(
+    problemsFromUpdate(
+      validateNode(existing, 'node'),
+      validateNode(merged, 'node'),
+      updates,
+      'node',
+    ),
+    'node',
+  )
+  if (badNode) {
+    return badNode
+  }
+
+  // Writing an equal node would still make a new canvas, and an undo step.
+  if (!changesSomething(existing, updates)) {
+    return handlerSuccess()
   }
 
   canvas.nodes[index] = merged as INode
