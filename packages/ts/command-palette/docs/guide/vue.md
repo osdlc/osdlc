@@ -58,7 +58,8 @@ Bind each getter's result with `v-bind`:
   typed. If your search answers at once, run it in a `@keydown.capture` handler on an element around
   the input: the palette reads the new rows before it chooses. If it answers later, the palette
   would choose from the old rows. Take that Enter in the capture handler, with both
-  `preventDefault()` (or a surrounding form submits) and `stopPropagation()`. When the answer
+  `preventDefault()` (or a surrounding form submits) and `stopPropagation()`, but leave it alone
+  while `isComposingKey(event)` is true: that Enter accepts an input-method candidate. When the answer
   arrives, find the row that `topHit(palette.items.value)` names, do what your `onSelect` does with
   it, and set `open` to `false`.
 - **A starting query.** Opening clears the query, so set yours after that, in a watcher on `open`
