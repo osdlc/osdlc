@@ -332,7 +332,7 @@ test('a crate folder and a section file may have any usual name', () => {
 test('a suite records a whole version', () => {
   const at = (referenceVersion: unknown) =>
     suiteProblems('f', { ...SUITE, referenceVersion }, 'dirs', 'ts')
-  for (const v of ['0.2.0', '0.2.0-beta.1', '0.2.0+build.5', '0.2.0-rc.1+b'])
+  for (const v of ['0.2.0', '0.2.0-beta.1', '0.2.0-x-y', '0.2.0+build.5', '0.2.0-rc.1+b'])
     assert.deepEqual(at(v), [], v)
   for (const v of ['0.2.0 or so', '0.2.0.1', '0.2.0-', '0.2', 'v0.2.0', 2])
     assert.deepEqual(at(v), ['f: referenceVersion is not a version'], String(v))

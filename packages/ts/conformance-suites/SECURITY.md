@@ -28,7 +28,7 @@ accept the report, and credit you in the release notes if you want that.
   them only on a repository you trust, as you would its build.
 - Commands run with argument arrays and no shell. The exception is Windows, where a `.cmd` file such
   as pnpm's runs through `cmd.exe`, with each argument quoted for it.
-- `check` alone runs no command. It reads the registry, the suites, the changesets, and the
-  manifests and `tests/` of the libraries, and follows symlinks there. A problem it reports can
+- `check` alone runs no command. It reads the registry, the settings, the suites, the changesets,
+  and the manifests and `tests/` of the libraries, and follows symlinks there. A problem it reports can
   quote what it read.
 - The library writes no files itself. A build or a generator writes what it writes.

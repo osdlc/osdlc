@@ -137,9 +137,10 @@ for (const p of problems) console.error(p)
 for (const changed of regenerate(process.cwd(), { reference: 'ts' })) console.log(changed.file)
 ```
 
-The checks are also exported as functions over data (`registryProblems`,
-`suiteProblems`, `versionProblems`, `pendingBumps` and others), each returning
-a list of problems.
+The checks are also exported as functions over data: `registryProblems`,
+`suiteProblems`, `configProblems`, `versionProblems` and `unlistedPairs` each
+return a list of problems. `pendingBumps`, `suiteReaders`, `readsAcross` and
+others compute what those checks take.
 
 ## Licence
 

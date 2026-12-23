@@ -1,6 +1,8 @@
 /**
- * The conformance checks, as functions over data. Each returns a list of
- * problems, empty when all is well. `repo.ts` reads the data from disk.
+ * The conformance checks, as functions over data. The `*Problems` functions
+ * and `unlistedPairs` return a list of problems, empty when all is well; the
+ * others compute what `repo.ts` needs around them. `repo.ts` reads the data
+ * from disk.
  */
 
 /** One library in a family. */
