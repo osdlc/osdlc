@@ -785,17 +785,16 @@
         "present": "packages/ts/markdown-vault-bases",
         "target": "packages/ts/markdown-vault-bases"
       },
-      "status": "unpublished",
-      "version": null,
-      "registry": null,
+      "status": "published",
+      "version": "0.2.1",
+      "registry": "https://www.npmjs.com/package/@osdlc/markdown-vault-bases",
       "published": {
-        "npm": null,
+        "npm": "0.2.1",
         "crates": null
       },
       "twin": null,
       "purpose": "Runs Obsidian Bases (.base) queries over a vault, on top of the corpus model.",
       "notes": [
-        "Version 0.2.1 in osdlc; its npm name is staged and its first release is pending.",
         "It came from sksizer/dev, where it is markdown-vault-query, in [osdlc/osdlc#1450](https://github.com/osdlc/osdlc/pull/1450) ([D-SM4K](https://github.com/osdlc/osdlc/blob/main/docs/decisions/D-SM4K-markdown-ecosystem-home.md), amended).",
         "Problem F9: two query layers (this and a loader corpus-schema planned).",
         "The architecture keeps the word db for this layer, and decision D5 (what db means) is open.",

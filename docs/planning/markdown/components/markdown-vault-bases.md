@@ -4,7 +4,11 @@ kind: package
 language: ts
 layer: "[query](../layers/query.md)"
 states: [present, target]
-status: unpublished
+status: published
+version: "0.2.1"
+registry: "https://www.npmjs.com/package/@osdlc/markdown-vault-bases"
+published:
+  npm: "0.2.1"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/ts/markdown-vault-bases
 repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
@@ -29,7 +33,6 @@ Runs Obsidian Bases (.base) queries over a vault, on top of the corpus model.
 
 ## Notes
 
-- Version 0.2.1 in osdlc; its npm name is staged and its first release is pending.
 - It came from sksizer/dev, where it is markdown-vault-query, in
   [osdlc/osdlc#1450](https://github.com/osdlc/osdlc/pull/1450)
   ([D-SM4K](https://github.com/osdlc/osdlc/blob/main/docs/decisions/D-SM4K-markdown-ecosystem-home.md),

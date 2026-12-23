@@ -317,8 +317,8 @@ Developed here, in this repository:
   tags, links, embeds and backlinks, or the same index built from note data;
   the TypeScript side of the `markdown-corpus` crate, with known differences in
   the walk, link resolution and symbolic links; every export is experimental)
-- `packages/ts/markdown-vault-bases` (`@osdlc/markdown-vault-bases`, not on npm
-  yet: a tool and library that runs Obsidian Bases (`.base`) queries over a
+- `packages/ts/markdown-vault-bases` (`@osdlc/markdown-vault-bases` on npm,
+  a tool and library that runs Obsidian Bases (`.base`) queries over a
   `@osdlc/markdown-corpus` index, with no Obsidian app)
 - `packages/ts/markdown-render` (`@osdlc/markdown-render` on npm, markdown to
   HTML on unified and remark for CommonMark, GFM and the Obsidian extensions,
