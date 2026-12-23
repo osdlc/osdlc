@@ -1,6 +1,9 @@
 /** The OpenAPI description of the REST routes, and the JSON Schemas the MCP tools share with it. */
 import type { LoadedCorpus } from '@osdlc/corpus-schema'
 
+import { DEFAULT_LIMIT } from './query.ts'
+import { DEFAULT_WALK } from './record.ts'
+
 type Schema = Record<string, unknown>
 
 const FILTER_HELP =
@@ -147,7 +150,11 @@ const SELECT = [
 const RECORD = [inPath('type'), inPath('id'), CORPUS]
 
 /** An OpenAPI 3.1 description of the routes `createRestHandler` serves for `model`. */
-export function openApi(model: LoadedCorpus, basePath: string): Schema {
+export function openApi(model: LoadedCorpus, basePath: string, maxLimit: number): Schema {
+  const limit = (what: string, otherwise: number): Schema =>
+    param('limit', `${what} Default ${Math.min(otherwise, maxLimit)}, at most ${maxLimit}.`, {
+      type: 'integer',
+    })
   const get = (summary: string, parameters: Schema[], responses: Schema): Schema => ({
     get: { summary, parameters, responses },
   })
@@ -180,7 +187,7 @@ export function openApi(model: LoadedCorpus, basePath: string): Schema {
         [
           ...SELECT,
           param('sort', 'Fields to sort by, joined with commas. A leading - sorts descending.'),
-          param('limit', 'How many records to return. Default 50.', { type: 'integer' }),
+          limit('How many records to return.', DEFAULT_LIMIT),
           param('offset', 'How many matches to skip.', { type: 'integer' }),
           param('fields', 'The data fields to return, joined with commas, or * for all.'),
           param('body', "Whether to return each record's Markdown body.", { type: 'boolean' }),
@@ -227,7 +234,7 @@ export function openApi(model: LoadedCorpus, basePath: string): Schema {
           param('via', 'The reference fields to follow, joined with commas.'),
           param('links', 'Whether to follow body links too.', { type: 'boolean' }),
           param('depth', 'How many hops, 1 to 10. Default 1.', { type: 'integer' }),
-          param('limit', 'How many records at most. Default 200.', { type: 'integer' }),
+          limit('How many records to reach.', DEFAULT_WALK),
         ],
         found('root, nodes, edges and truncated.'),
       ),

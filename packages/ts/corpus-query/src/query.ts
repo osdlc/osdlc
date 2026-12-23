@@ -437,7 +437,8 @@ const sortable = (v: unknown): string | number | undefined => {
 /** Numbers by size, then strings by code unit, then no value. */
 function order(a: string | number | undefined, b: string | number | undefined): number {
   if (a === undefined || b === undefined) return a === b ? 0 : a === undefined ? 1 : -1
-  if (typeof a === 'number') return typeof b === 'number' ? a - b : -1
+  // Not `a - b`, which is NaN for two infinities.
+  if (typeof a === 'number') return typeof b === 'number' ? (a < b ? -1 : a > b ? 1 : 0) : -1
   return typeof b === 'number' ? 1 : less(a, b)
 }
 

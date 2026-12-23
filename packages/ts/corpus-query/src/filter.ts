@@ -149,8 +149,9 @@ export function parseFilter(text: string): Filter[] {
   return terms.map(parseTerm)
 }
 
-/** A JSON value as text: a string as it is, anything else as JSON. */
-export const textOf = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v))
+/** A value as text: a list or an object as JSON. */
+export const textOf = (v: unknown): string =>
+  typeof v === 'object' ? JSON.stringify(v) : String(v)
 
 const quote = (v: unknown, inList: boolean): string => {
   const s = textOf(v)
@@ -163,7 +164,8 @@ const quote = (v: unknown, inList: boolean): string => {
 /**
  * A filter in the string form. `parseFilter` reads it back to an equal filter when its values
  * are strings, but for a list of one value, which reads back as that value: `in` as `eq`, `nin` as
- * `ne`. `parseTerm` also reads back a field with a space in its name, where `parseFilter` splits it.
+ * `ne`. A field with a space or a `"` in its name reads back with `parseTerm` only, since `parseFilter`
+ * splits terms by both.
  *
  * @throws QueryError `bad-filter` for what no term can say: `in` or `nin` with an empty list, and a
  *   field with one of `= ! ~ < >` in its name.
@@ -212,6 +214,12 @@ export function filtersOf(where: unknown): Filter[] {
       )
     if ((op === 'in' || op === 'nin') && !Array.isArray(f.value))
       throw new QueryError('bad-query', `where[${i}]: '${op}' takes a list of values`)
+    if (
+      (op === 'contains' || op === 'ncontains') &&
+      typeof f.value === 'object' &&
+      f.value !== null
+    )
+      throw new QueryError('bad-query', `where[${i}]: '${op}' takes text, not a list or an object`)
     if (op !== 'exists' && f.value === undefined)
       throw new QueryError('bad-query', `where[${i}]: '${op}' needs a value`)
     return { field: f.field, op, value: op === 'exists' ? f.value !== false : f.value }

@@ -131,7 +131,10 @@ async function requestOf(req: IncomingMessage): Promise<Request | Response> {
   const target = req.url ?? '/'
   const absolute = /^https?:\/\//i.test(target)
   const url = absolute ? target : `http://${req.headers.host ?? 'localhost'}${target}`
-  if (!URL.canParse(url)) return refuse(400, 'bad-query', 'the URL does not parse')
+  const parsed = URL.canParse(url) ? new URL(url) : undefined
+  // A `Request` refuses a URL that holds a user name or a password.
+  if (parsed === undefined || parsed.username !== '' || parsed.password !== '')
+    return refuse(400, 'bad-query', 'the URL is not one this server can read')
   const headers = new Headers()
   for (const [name, value] of Object.entries(req.headers))
     if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(', ') : value)

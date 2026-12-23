@@ -409,11 +409,19 @@ describe('errors say what exists', () => {
     expect(count('in', ['reading', null])).toBe(4)
   })
 
+  test('contains takes text, not a list or an object', () => {
+    for (const op of ['contains', 'ncontains'] as const)
+      for (const value of [['palmer'], { toString: 1 }])
+        expect(
+          fails(() => findRecords(library, { where: [{ field: 'author', op, value }] })),
+        ).toEqual(['bad-query', `where[0]: '${op}' takes text, not a list or an object`])
+    expect(
+      findRecords(library, { where: [{ field: 'pages', op: 'contains', value: 38 }] }).total,
+    ).toBe(1)
+  })
+
   test('a filter value that is an object is shown as JSON', () => {
     const value = { toString: 1 }
-    expect(findRecords(library, { where: [{ field: 'title', op: 'contains', value }] }).total).toBe(
-      0,
-    )
     for (const [field, op] of [
       ['status', 'eq'],
       ['pages', 'gt'],
@@ -596,6 +604,16 @@ describe('fields a schema leaves open', async () => {
       findRecords(made, { type: 'cars', sort, fields: 'rev' }).records.map((r) => r.data?.['rev'])
     expect(revs('rev')).toEqual([2, 9, 10, '1a', 'b', 'b c'])
     expect(revs('-rev')).toEqual(['b c', 'b', '1a', 10, 9, 2])
+  })
+
+  test('two infinities are a tie, which the next sort field breaks', async () => {
+    const files = {
+      '_schema/a/a.schema.json': '{ "type": "object" }',
+      'a/A.md': '---\nsize: .inf\nn: 1\n---\n',
+      'a/B.md': '---\nsize: .inf\nn: 2\n---\n',
+    }
+    const model = await withCorpus(files, loadCorpus)
+    expect(findRecords(model, { sort: 'size,-n' }).records.map((r) => r.id)).toEqual(['B', 'A'])
   })
 
   test('facet values with one count are ordered by value, not by how JSON writes them', () => {

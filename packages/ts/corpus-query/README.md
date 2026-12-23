@@ -440,7 +440,8 @@ Every answer is JSON. An error is `{ "error": { "code", "message" } }`:
 
 | Status | When |
 | --- | --- |
-| 400 | The query cannot run: every `QueryError` code but `not-found`, and a body or a URL that does not parse |
+| 400 | The query cannot run: every `QueryError` code but `not-found`, and a body or a URL that cannot be read |
+| 403 | `forbidden`: the `Host` header names another host. `serveRest` only, as the end of this section says |
 | 404 | `not-found`: no such record, or no such route |
 | 405 | `method-not-allowed`: the API is read-only. It takes `GET`, `HEAD`, `OPTIONS`, and `POST` to `/query` and `/facets` |
 | 413 | `too-large`: a body over 1 MiB |

@@ -224,6 +224,10 @@ describe('the handler', () => {
     const small = createRestHandler(library, { maxLimit: 2 })
     const r = await small(new Request('http://corpus.test/records?limit=500'))
     expect(((await r.json()) as { limit: number }).limit).toBe(2)
+    // The description says the limits in force.
+    const spec = await small(new Request('http://corpus.test/openapi.json'))
+    const said = await spec.text()
+    expect(said.match(/Default 2, at most 2\./g)).toHaveLength(2)
     // The default limit is cut too.
     const bare = await small(new Request('http://corpus.test/records'))
     expect(await bare.json()).toMatchObject({ total: 9, limit: 2, next: 2 })
@@ -412,6 +416,10 @@ describe('serveRest', () => {
       code: 'method-not-allowed',
     })
     expect(await answer({ headers: { host: '127.0.0.1:99999' } })).toMatchObject({
+      status: 400,
+      code: 'bad-query',
+    })
+    expect(await answer({ path: `http://a:b@127.0.0.1:${server.port}/types` })).toMatchObject({
       status: 400,
       code: 'bad-query',
     })

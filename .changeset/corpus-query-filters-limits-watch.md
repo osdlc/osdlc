@@ -14,7 +14,7 @@ Fixed: bugs in queries, limits and the servers, and places where the README, gui
 - `formatFilter` quotes a value that starts with `=`, so `>` with `=5` does not read back as `>=` with `5`. It throws `bad-filter` for what no term can say: `in` and `nin` with an empty list, which it wrote as "has no value" and "has a value", and a field with an operator's character in its name.
 - The OpenAPI description says that `/types`, `/references` and `/backlinks` answer a list, and that `GET /facets` needs `fields`.
 - `queryFromParams` throws `bad-query` for both `q` and `where`. It dropped both, so the query had no filter.
-- A filter value that is a JSON object no longer makes REST answer 500 or MCP an internal error.
-- `serveRest` answers a URL that does not parse and a `TRACE` request with a JSON error, not an empty 500, and takes a request line that holds the whole URL.
-- The MCP tools' descriptions say the limits in force, not the default ones.
+- A filter value that is an object with a key such as `toString` is a `QueryError`. REST answered 500 and MCP an internal error. `contains` and `ncontains` refuse a list or an object as `bad-query`.
+- `serveRest` answers a URL it cannot read and a `TRACE` request with a JSON error, not an empty 500, and takes a request line that holds the whole URL.
+- The MCP tools' descriptions and the OpenAPI description say the limits in force.
 - The MCP resource URI of a corpus whose name holds a space can be read.

@@ -91,7 +91,7 @@ function toolsFor(options: McpOptions): Tool[] {
     limit: {
       type: 'integer',
       minimum: 0,
-      description: `How many to return. Default ${limits.page}.`,
+      description: `How many to return. Default ${limits.page}, at most ${limits.most}.`,
     },
   }
   return [
@@ -185,7 +185,7 @@ function toolsFor(options: McpOptions): Tool[] {
           limit: {
             type: 'integer',
             minimum: 1,
-            description: `How many records at most. Default ${limits.page}.`,
+            description: `How many records to reach. Default ${limits.page}, at most ${limits.most}.`,
           },
         },
         ['record'],

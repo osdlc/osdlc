@@ -11,6 +11,7 @@ import { ALLOW, MAX_BODY, QueryError } from './model.ts'
 import { openApi } from './openapi.ts'
 import { countFacets, DEFAULT_LIMIT, type FacetQuery, findRecords, type Query } from './query.ts'
 import {
+  DEFAULT_WALK,
   getBacklinks,
   getReferences,
   readRecord,
@@ -243,7 +244,7 @@ export function createRestHandler(
     }
     if (head === 'openapi.json' && parts.length === 1) {
       get()
-      return json(200, openApi(model, base))
+      return json(200, openApi(model, base, maxLimit))
     }
     if (head === 'types' && parts.length <= 2) {
       get()
@@ -302,7 +303,7 @@ export function createRestHandler(
               via: list(p, 'via'),
               links: flag(p.get('links')),
               depth: whole('depth', p.get('depth')),
-              limit: Math.min(whole('limit', p.get('limit')) ?? 200, maxLimit),
+              limit: Math.min(whole('limit', p.get('limit')) ?? DEFAULT_WALK, maxLimit),
             }),
           ),
         )

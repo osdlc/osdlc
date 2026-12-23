@@ -123,6 +123,7 @@ describe('tools', () => {
     // What the tools say of themselves is what they do.
     const said = JSON.stringify((await least.listTools()).tools)
     expect(said).toContain('By default 1 records')
+    expect(said.match(/Default 1, at most 1\./g)).toHaveLength(3)
     expect(said).not.toMatch(/Default 50|By default 20/)
     await least.close()
   })
