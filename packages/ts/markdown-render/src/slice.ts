@@ -207,16 +207,22 @@ function oneLineBlock(lines: string[], k: number): boolean {
  * one an indented line is paragraph text. A heading or a rule at the
  * margin closes a list. An HTML block of types 1-6 may interrupt a paragraph;
  * a type 7 one needs a break above it. It runs to the next blank line; an
- * `<!--` one runs to its `-->`.
+ * `<!--` one runs to its `-->`. Either ends with the list item that holds it, at
+ * a line indented less than the item's text.
  */
 function nonTextLines(lines: string[], fenced: boolean[]): boolean[] {
   const skip = Array.from({ length: lines.length }, () => false)
   let inList = false
   let inCode = false
   let html: 'blank' | 'comment' | null = null
+  /** The column of the item text that holds the open HTML block, or 0. */
+  let htmlColumn = 0
+  const items = openItems()
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? ''
     const blank = !line.trim()
+    const leavesItem = !!html && !blank && indentOf(line) < htmlColumn
+    if (leavesItem) html = null
     if (html) {
       if (html === 'blank' && blank) html = null
       else skip[i] = true
@@ -230,6 +236,7 @@ function nonTextLines(lines: string[], fenced: boolean[]): boolean[] {
     const previous = i > 0 ? lines[i - 1] : undefined
     const afterBreak =
       previous === undefined ||
+      leavesItem ||
       // An empty `>` line holds no paragraph.
       !unquoted(previous).trim() ||
       (fenced[i - 1] ?? false) ||
@@ -243,11 +250,14 @@ function nonTextLines(lines: string[], fenced: boolean[]): boolean[] {
       skip[i] = true
       const comment = /^ {0,3}<!--/.test(line)
       if (!(comment && line.includes('-->'))) html = comment ? 'comment' : 'blank'
+      htmlColumn = items.read(line, true)
       continue
     }
     const ownBlock = oneLineBlock(lines, i)
     if ((LIST_ITEM_START.test(line) || FOOTNOTE_START.test(line)) && !ownBlock) inList = true
     else if ((afterBreak || ownBlock) && !/^[ \t]/.test(line)) inList = false
+    if (inList) items.read(line, afterBreak || ownBlock)
+    else items.clear()
   }
   return skip
 }
@@ -442,6 +452,50 @@ function listItemContent(line: string): number | undefined {
   const gap = (item[4] ?? '').length
   // An empty item, or one whose content is indented code, starts one past the marker.
   return !item[5]?.trim() || gap > 4 ? lead + 1 : lead + gap
+}
+
+/** How many spaces and tabs `line` opens with. */
+function indentOf(line: string): number {
+  return line.length - line.trimStart().length
+}
+
+/** More items than this opened on one line (`- - - a`) are not followed. */
+const MAX_ITEMS_ON_A_LINE = 8
+
+/** The list items open while reading a source line by line, by the column their text starts at. */
+interface OpenItems {
+  /**
+   * Read `line`, and return the column of the innermost item open after it, or
+   * 0. A line that `starts` a block closes the items it is indented less than;
+   * any other line is lazy text, unless it opens an item.
+   */
+  read(line: string, starts: boolean): number
+  /** Close them all. */
+  clear(): void
+}
+
+function openItems(): OpenItems {
+  const columns: number[] = []
+  return {
+    read(line, starts) {
+      const opened: number[] = []
+      let column = indentOf(line)
+      let content = listItemContent(line.slice(column))
+      if (starts || content !== undefined) {
+        while ((columns.at(-1) ?? 0) > column) columns.pop()
+      }
+      while (content !== undefined && opened.length < MAX_ITEMS_ON_A_LINE) {
+        column += content
+        opened.push(column)
+        content = listItemContent(line.slice(column))
+      }
+      columns.push(...opened)
+      return columns.at(-1) ?? 0
+    },
+    clear() {
+      columns.length = 0
+    },
+  }
 }
 
 /**
@@ -673,8 +727,8 @@ export function sliceByHeading(markdown: string, heading: string): string | null
  * numbered 1 right after a marker line reads as a new block, a marker on the
  * title line of a callout that has a body is taken for the callout's, and one
  * after a link definition or a footnote of several lines for that block's. A
- * lone tag in a quote, right under an item or a quote nested in it, hides the
- * marker above it.
+ * lone tag right under a nested quote, or under an item inside a quote, hides
+ * the marker above it when it is still in the outer block.
  */
 export function sliceByBlockId(markdown: string, blockId: string): string | null {
   const lines = splitLines(markdown)
@@ -717,23 +771,17 @@ export function sliceByBlockId(markdown: string, blockId: string): string | null
     return !ATX_START.test(text(at)) && !THEMATIC_BREAK.test(text(at)) && !CODE_FENCE.test(text(at))
   }
   const inItem = itemLines(lines, headingStart)
-  /** The column the text of the innermost open list item starts at, by line. */
-  let open = 0
-  const itemContent = lines.map((line, i) => {
-    if (!inItem[i]) return (open = 0)
-    const opener = line.trimStart()
-    const indent = line.length - opener.length
-    const content = listItemContent(opener)
-    if (content !== undefined) open = indent + content
-    // Past a blank line, a paragraph indented less is outside that item.
-    else if (opener && !lines[i - 1]?.trim()) open = Math.min(open, indent)
-    return open
+  const items = openItems()
+  /** The column the text of the innermost open list item starts at, by line, or 0. */
+  const itemColumn = lines.map((line, i) => {
+    if (!inItem[i]) items.clear()
+    if (!inItem[i] || fenced[i] || !line.trim()) return items.read('', false)
+    const starts =
+      !!nonText[i] || ATX_START.test(line) || FOOTNOTE_START.test(line) || !lines[i - 1]?.trim()
+    return items.read(line, starts)
   })
   /** Is line `i` indented less than the text of the item line above it? */
-  const isOutdented = (i: number): boolean => {
-    const line = lines[i] ?? ''
-    return line.length - line.trimStart().length < (itemContent[i - 1] ?? 0)
-  }
+  const isOutdented = (i: number): boolean => indentOf(lines[i] ?? '') < (itemColumn[i - 1] ?? 0)
 
   // The first marker for an id owns it, and a block holds one id, so which
   // markers count depends on the ones above them.
@@ -761,21 +809,6 @@ export function sliceByBlockId(markdown: string, blockId: string): string | null
     return owned.has(at) || (alone.has(at) && !ATX_START.test(lines[at] ?? ''))
   }
 
-  /** Is line `at` indented to the content of a list item open above it? */
-  const heldByItem = (at: number): boolean => {
-    const above = lines[at] ?? ''
-    let indent = above.length - above.trimStart().length
-    for (let k = at - 1; k >= 0 && inItem[k] && indent > 0; k--) {
-      const opener = lines[k] ?? ''
-      const content = listItemContent(opener)
-      if (content === undefined) continue
-      if (content <= indent) return true
-      // An item closes the ones above it that it is not nested in.
-      indent = Math.min(indent, opener.length - opener.trimStart().length)
-    }
-    return false
-  }
-
   /**
    * Is the block ending at line `at`, above a standalone marker on line `i`, raw
    * HTML or a footnote definition? Neither renders an element to hold the id.
@@ -784,7 +817,9 @@ export function sliceByBlockId(markdown: string, blockId: string): string | null
    */
   const holdsNoId = (at: number, i: number): boolean => {
     const above = lines[at] ?? ''
-    if (inItem[at] && !inItem[i] && heldByItem(at)) return false
+    // Indented to an item's text, it is that item's.
+    const column = itemColumn[at] ?? 0
+    if (column && !inItem[i] && indentOf(above) >= column) return false
     if (FOOTNOTE_START.test(above)) return !INDENTED_CODE.test(lines[i] ?? '')
     return !!nonText[at] && !INDENTED_CODE.test(above)
   }

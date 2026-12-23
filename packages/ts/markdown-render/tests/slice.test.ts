@@ -914,7 +914,11 @@ describe('markers the renderer leaves as text are not ids', () => {
     expect(sliceByBlockId('1. s\n  ^x\n  <br>\n2. t', 'x')).toBe('1. s')
     expect(sliceByBlockId('- a\n  - b ^x\n  <br>', 'x')).toBe('- a\n  - b')
     expect(sliceByBlockId('1. s ^x\n   <br>', 'x')).toBeNull()
+    expect(sliceByBlockId('- - b ^x\n  <br>', 'x')).toBe('- - b')
     expect(sliceByBlockId('-   w\n\n  p ^x\n  <br>', 'x')).toBeNull()
+    expect(sliceByBlockId('1. o\n\n  p ^x\n <br>', 'x')).toBeNull()
+    const code = '1. r\n   ```yaml\n   - a: 1\n   ```\n   then ^x\n   <br>'
+    expect(sliceByBlockId(code, 'x')).toBeNull()
     expect(sliceByBlockId('> q\nlazy ^x\n<br>', 'x')).toBe('> q\nlazy')
     expect(sliceByBlockId('para\n    # h ^x\nmore', 'x')).toBeNull()
     expect(sliceByBlockId('para ^x\n<br>', 'x')).toBeNull()
@@ -956,6 +960,17 @@ describe('markers the renderer leaves as text are not ids', () => {
     expect(sliceByBlockId('T[^1]\n\n[^1]: note\n\n    ^x', 'x')).toBe('[^1]: note')
     const heading = sliceByBlockId('T[^1]\n\n[^1]: note\n\n    # h ^x\n    more', 'x')
     expect(heading).toBe('    # h')
+  })
+
+  test('raw HTML in a list item ends with the item', () => {
+    const image = '1. a\n\n   <img src="a.png">\n'
+    expect(sliceByBlockId(`${image}2. b ^x`, 'x')).toContain('2. b')
+    expect(sliceByBlockId(`${image}2. b\n\n^x`, 'x')).toContain('2. b')
+    expect(sliceByBlockId('- a\n  <div>x</div>\n- b ^x', 'x')).toContain('- b')
+    expect(sliceByHeading(`${image}## Next\ntext`, 'Next')).toBe('## Next\ntext')
+    // Still inside the block, or below HTML that no item holds.
+    expect(sliceByBlockId('- a\n  <div>\n  - b ^x\n  </div>', 'x')).toBeNull()
+    expect(sliceByBlockId('1. o\n\n <br>\n- a ^x', 'x')).toBeNull()
   })
 
   test('an indented paragraph of a footnote is not code', () => {
