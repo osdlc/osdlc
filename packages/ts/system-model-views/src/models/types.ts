@@ -321,9 +321,10 @@ export interface CrossRepoView {
 }
 
 /**
- * Where a level of containment sits: a repo (`dir` empty, or its own), a directory inside
+ * Where a level of containment sits: a repo (`dir` empty), a directory inside
  * one, or a package. `repo` is absent for a single-repo model, and for the workspace root of a
- * combined one (`dir` empty too).
+ * combined one (`dir` empty too). `dir` is a path from the root of the repo that was walked, so
+ * a level of a repo nested in it can also give that repo's own directory.
  *
  * @experimental
  */

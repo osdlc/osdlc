@@ -712,6 +712,52 @@ describe('codeTree in a workspace whose root is a package', () => {
     }
   })
 
+  it('places a repo nested in such a repo at its path there, and guesses for none', async () => {
+    const m = (dir: string, parent?: string) => ({
+      ...repo('repo:m', loc(25), dir),
+      ...(parent ? { parent } : {}),
+    })
+    const n = (parent?: string) => ({
+      ...repo('repo:n', loc(65), 'vendor/n'),
+      ...(parent ? { parent } : {}),
+    })
+    const own = [repo('repo:n', loc(65)), pkg('top', '', loc(65), 'repo:n')]
+    const file = mod('n.ts', 40, 'pkg:npm/top')
+    const tree = async (outer: Node[], inner: Node[], r: string, dir = '') =>
+      codeTree(createInstanceQuery(combineInstances([instance(outer), instance(inner)])), {
+        id: 'l',
+        label: 'l',
+        repo: r,
+        dir,
+      })
+    const o = repo('repo:o', loc(90))
+    // Both name their parents: m is at vendor/n/m in one walk, and at m in the other.
+    const deep = [o, n('repo:o'), m('vendor/n/m', 'repo:n')]
+    const inner = [...own, m('m', 'repo:n'), file]
+    expect(flat(await tree(deep, inner, 'repo:n'))).toEqual(['module n.ts', 'package m'])
+    expect(flat(await tree(deep, inner, 'repo:n', 'm'))).toEqual(['package m'])
+    // m names none, and is beside n: not in it.
+    expect(flat(await tree([o, n(), m('vendor/m')], [...own, file], 'repo:n'))).toEqual([
+      'module n.ts',
+    ])
+    // m names none, and is in n only: not in the outer repo.
+    const beside = [o, n(), mod('third/m/x.ts', 10, 'repo:o')]
+    const third = [...own, m('third/m'), file]
+    expect(flat(await tree(beside, third, 'repo:o', 'third'))).toEqual(['module third/m/x.ts'])
+  })
+
+  it('draws one copy of a repo that two walks hold', async () => {
+    const holds = (r: string) =>
+      instance([
+        repo(r, loc(40)),
+        { ...repo('repo:n', loc(40), 'vendor/n'), parent: r },
+        mod('vendor/n/n.ts', 40, 'repo:n'),
+      ])
+    const q = createInstanceQuery(combineInstances([holds('repo:o'), holds('repo:p')]))
+    const t = await codeTree(q, { id: 'n', label: 'n', repo: 'repo:n', dir: 'vendor/n' })
+    expect(t!.logic).toBe(40)
+  })
+
   it('reads an empty directory of a nested repo as its own', async () => {
     const q = query([
       repo('repo:r', loc(100)),

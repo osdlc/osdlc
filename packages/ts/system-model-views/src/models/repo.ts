@@ -58,3 +58,11 @@ export async function levelDir(q: SystemModelQuery, level: LevelSpec): Promise<s
   const repo = await q.node(level.repo)
   return repo ? repoDir(q, repo) : ''
 }
+
+/** Whether the model is of one walk: one root repo, and no element that names another. */
+export async function oneWalk(q: SystemModelQuery): Promise<boolean> {
+  const walks = new Set<unknown>((await rootRepos(q)).map((r) => r.id))
+  for (const kind of ['package', 'module'])
+    for (const n of await q.nodes({ kind })) if (n.props.repo !== undefined) walks.add(n.props.repo)
+  return walks.size === 1
+}

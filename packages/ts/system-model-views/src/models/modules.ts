@@ -8,7 +8,7 @@
  */
 import type { Node, NodeLoc, SystemModelQuery } from '@osdlc/system-model-contract'
 import { refOf } from './build.ts'
-import { levelDir, packagesIn, repoDir, repoOf, rootRepos } from './repo.ts'
+import { levelDir, oneWalk, packagesIn, repoDir, repoOf, rootRepos } from './repo.ts'
 import type { LevelSpec, ModuleCell } from './types.ts'
 
 /**
@@ -58,8 +58,8 @@ export async function moduleTree(q: SystemModelQuery, id: string): Promise<Modul
  * level's directory, those inside the directory, grouped by subdirectory, plus each
  * package directly under that owner as one block sized by its own total. A repo and the
  * package at its root hold one directory, so they count as one owner. When a repo
- * owns the level, a repo nested in it is a block too, if its parent, or there being no other
- * root repo, says that it is nested there; one with no line counts is drawn as what it holds.
+ * owns the level, a repo nested in it is a block too, if its parent, or the model being of
+ * one walk, says that it is nested there; one with no line counts is drawn as what it holds.
  * What is inside a block's directory is not drawn beside it; two packages that share a
  * directory are two blocks. The workspace root of a model of several repos is its repos as
  * blocks. `undefined` when nothing has logic lines (or the loc producer did not run).
@@ -118,20 +118,27 @@ export async function codeTree(
       if (repo && at === top) owners.add(repo.id)
     }
     const lines = (n: Node) => (n.props.loc as NodeLoc | undefined)?.total.logic ?? 0
-    // A repo can hold code of two walks: its own, and that of the repo it is nested in.
-    const walked = repo && top === '' ? repo.id : undefined
+    // A repo can hold code of two walks: its own, and that of a repo it is nested in.
+    const walked = repo && (top === '' ? repo.id : repo.parent ? await repoOf(q, repo) : undefined)
     const ours = (n: Node) =>
       walked === undefined || n.props.repo === undefined || n.props.repo === walked
     const within = (n: Node) => n.dir !== undefined && inside(n.dir) && n.dir !== at
-    // A nested repo may name no parent; with one root repo it is in whichever is around it.
-    const held = (n: Node) =>
-      n.parent !== undefined
-        ? owners.has(n.parent)
-        : n.kind === 'repo' && roots.length === 1 && !!repo && owners.has(repo.id)
-    // One with no counts cannot be a block: what it holds is drawn in its place.
+    // Where the repo's node is of the walk it is nested in, so are those of the repos in it.
+    const outer = top === '' && repo?.dir ? `${repo.dir}/` : ''
     const nested = (await q.nodes({ kind: 'repo' }))
-      .filter((r) => within(r) && r.id !== repo?.id)
+      .filter((r) => r.dir && r.id !== repo?.id)
+      .map((r) => (r.dir!.startsWith(outer) ? { ...r, dir: r.dir!.slice(outer.length) } : r))
+      .filter(within)
       .sort((a, b) => a.dir!.length - b.dir!.length)
+    // A nested repo may name no parent; in a model of one walk it is in whichever is around it.
+    const guess =
+      !!repo &&
+      owners.has(repo.id) &&
+      nested.some((r) => r.parent === undefined) &&
+      (await oneWalk(q))
+    const held = (n: Node) =>
+      n.parent !== undefined ? owners.has(n.parent) : n.kind === 'repo' && guess
+    // One with no counts cannot be a block: what it holds is drawn in its place.
     for (const r of nested) if (!lines(r) && held(r)) owners.add(r.id)
     const below = [...(await q.nodes({ kind: 'package' })), ...nested].filter(
       (n) => lines(n) > 0 && held(n) && within(n) && ours(n),
