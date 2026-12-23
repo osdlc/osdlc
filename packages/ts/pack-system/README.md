@@ -181,6 +181,7 @@ file. The pack does not hide them. The tool changes later.
 pnpm install            # at the repository root
 pnpm --filter @osdlc/pack-system... run build
 pnpm --filter @osdlc/pack-system run generate   # rewrite src/generated/ from src/pack.yaml
+pnpm --filter @osdlc/pack-system run build      # copy it to dist/, which other packages read
 pnpm --filter @osdlc/pack-system test           # fails when src/generated/ is out of date
 ```
 
