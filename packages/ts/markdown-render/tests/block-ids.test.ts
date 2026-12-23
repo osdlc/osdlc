@@ -276,6 +276,25 @@ describe('one id per block, one block per id', () => {
     expect(out).toContain('b ^b')
   })
 
+  test('a tight item keeps its marker when it ends in a standalone one', async () => {
+    const fence = '```sh\n  npm i\n  ```'
+    expect(ids(await html(`- one ^s1\n  ${fence}\n  ^cmd\n- two ^s2`))).toEqual([
+      'li#s1',
+      'pre#cmd',
+      'li#s2',
+    ])
+    expect(ids(await html('- a ^b\n  > ^c'))).toEqual(['li#b'])
+    expect(ids(await html('- a ^b\n  > [!note] T\n  > ^c'))).toEqual(['li#b'])
+  })
+
+  test('a heading in a tight item keeps its own marker', async () => {
+    expect(ids(await html('- ## Task ^a\n  details ^b'))).toEqual(['li#b', 'h2#a'])
+  })
+
+  test("an item whose last line's marker is a repeat takes the one above", async () => {
+    expect(ids(await html('- a ^a\n- b ^b\n  > q ^a'))).toEqual(['li#a', 'li#b'])
+  })
+
   test('of two marker lines ending a quote, only the last is an id', async () => {
     const out = await html('> q ^a\n> ^b')
     expect(ids(out)).toEqual(['blockquote#b'])

@@ -901,20 +901,36 @@ describe('markers the renderer leaves as text are not ids', () => {
     }
     expect(sliceByBlockId('- p\n\t- one ^x\n\t- two', 'x')).toBe('- p\n\t- one')
     expect(sliceByBlockId('para ^x\n| a | b |\n| - | - |', 'x')).toBe('para')
+    expect(sliceByBlockId('- p ^x\n\t```\n\tc\n\t```', 'x')).toBe('- p')
+    expect(sliceByBlockId('- p\n\t- n ^x\n\t  > q', 'x')).toBe('- p\n\t- n')
+    expect(sliceByBlockId('> # h ^x\n> body', 'x')).toBe('> # h')
+    expect(sliceByBlockId('> T ^x\n> ===', 'x')).toBe('> T')
+    // A row at the margin under a quote or an item is lazy text, not a table.
+    for (const open of ['> q', '- q']) {
+      expect(sliceByBlockId(`${open} ^x\n| a | b |\n| - | - |`, 'x'), open).toBeNull()
+    }
+    // A backtick in the info string: not a fence.
+    expect(sliceByBlockId('para ^x\n``` a`b\nmore', 'x')).toBeNull()
     // Indented under plain text, a `-` line is more of that text.
     expect(sliceByBlockId('para ^x\n    - more', 'x')).toBeNull()
     expect(sliceByBlockId('> > n ^x\n> > inner', 'x')).toBeNull()
+  })
+
+  test('a marker right under a fence or heading in a quote names that block, not the quote', () => {
+    const callout = '> [!a] T\n> ```\n> c\n> ```\n> ^a'
+    expect(sliceByBlockId(`${callout}\n\n^b`, 'b')).toContain('> [!a] T')
+    expect(sliceByBlockId('> # h\n> ^a\n\n^b', 'b')).not.toBeNull()
   })
 
   test('an indented paragraph of a footnote is not code', () => {
     expect(sliceByBlockId('Text[^1]\n\n[^1]: note\n\n    more ^x', 'x')).toBe('    more')
   })
 
-  test('a long run of marker lines in a nested quote costs a flat amount per line', () => {
+  test('a long run of marker lines in a quote costs a flat amount per line', () => {
     // Equal volume per window, 16x apart in length: a scan that walks the run
     // again for each line reads about 16.
-    const cost = (length: number, passes: number): number => {
-      const note = Array.from({ length }, (_, i) => `> > ^a${i}`).join('\n')
+    const cost = (line: (i: number) => string, length: number, passes: number): number => {
+      const note = Array.from({ length }, (_, i) => line(i)).join('\n')
       let best = Infinity
       for (let rep = 0; rep < 5; rep++) {
         const start = performance.now()
@@ -923,8 +939,13 @@ describe('markers the renderer leaves as text are not ids', () => {
       }
       return best
     }
-    cost(250, 16)
-    expect(cost(4000, 1)).toBeLessThan(cost(250, 16) * 6)
+    for (const line of [
+      (i: number) => `> > ^a${i}`,
+      (i: number) => (i % 2 === 0 ? `^a${i}` : `> > ^a${i}`),
+    ]) {
+      cost(line, 250, 16)
+      expect(cost(line, 4000, 1)).toBeLessThan(cost(line, 250, 16) * 6)
+    }
   }, 60_000)
 
   test('a marker line with only marker lines or a callout title above it', () => {

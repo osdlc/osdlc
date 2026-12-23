@@ -360,7 +360,7 @@ function opensFence(line: string): boolean {
  * takes one. A line that merely continues the paragraph (soft-wrapped, or a
  * lazy continuation) leaves the marker mid-paragraph, as literal text. Inside
  * a quote, the next line is read past the `>`s the two lines share. Inside a
- * list item, `inItem`, an item indented to any depth ends the text above it.
+ * list item, `inItem`, a block is one at any indent.
  */
 function endsBlock(line: string, next: string | undefined, inItem: boolean): boolean {
   if (next === undefined) return true
@@ -370,15 +370,15 @@ function endsBlock(line: string, next: string | undefined, inItem: boolean): boo
     current = current.replace(QUOTE_MARKER, '')
     following = following.replace(QUOTE_MARKER, '')
   }
+  // An underline at the margin does not reach into a quote or an item.
+  if (SETEXT_UNDERLINE.test(following) && !CONTAINER_START.test(current)) return true
+  if (inItem) following = following.trimStart()
   return (
     !following.trim() ||
     ATX_START.test(following) ||
     HTML_BLOCK_START.test(following) ||
     CONTAINER_START.test(following) ||
     opensFence(following) ||
-    (inItem && LIST_ITEM_START.test(following.trimStart())) ||
-    // An underline at the margin does not reach into a quote or an item.
-    (SETEXT_UNDERLINE.test(following) && !CONTAINER_START.test(line)) ||
     THEMATIC_BREAK.test(following)
   )
 }
@@ -667,7 +667,8 @@ export function sliceByHeading(markdown: string, heading: string): string | null
  * {@link sliceByHeading}, the slice keeps the source's line endings.
  *
  * A line scan, so it can still differ from the page on a rare shape: a marker
- * in indented code inside a quote or an item reads as text, an ordered item not
+ * in indented code or a table inside a quote or an item reads as text, one
+ * followed by a `%%comment%%` on its line is not seen, an ordered item not
  * numbered 1 right after a marker line reads as a new block, and a marker on
  * the title line of a callout that has a body is taken for the callout's.
  */
@@ -770,7 +771,13 @@ export function sliceByBlockId(markdown: string, blockId: string): string | null
     if (!inQuote(i)) alone.set(i, -1)
     if (!inQuote(i) || !STANDALONE_BLOCK_ID_RE.test(text(i))) return false
     let above = i - 1
-    if (underLazyQuoteLine(i) || (inQuote(above) && text(above))) return endsText(above)
+    const opener = inQuote(above) ? text(above) : ''
+    if (ATX_START.test(opener) || THEMATIC_BREAK.test(opener) || opensFence(opener)) {
+      // Under a block with no paragraph to continue, it names that block.
+      quotedAlone.add(i)
+      return true
+    }
+    if (underLazyQuoteLine(i) || opener) return endsText(above)
     quotedAlone.add(i)
     while (inQuote(above) && !text(above)) above--
     return inQuote(above) && !quotedAlone.has(above) && endsText(above)
@@ -794,11 +801,14 @@ export function sliceByBlockId(markdown: string, blockId: string): string | null
     // Past a lazy line, a quote line goes on with the same paragraph.
     const lazy = !inQuote(i) && inQuote(i + 1) && underLazyQuoteLine(i + 1)
     const next = lazy ? lines[i + 1]?.replace(QUOTE_MARKER, '') : lines[i + 1]
-    const nextIsBlock = fenced[i + 1] || (tableRow[i + 1] && !tableRow[i])
+    // A table at the margin under a quote or an item is more of its lazy text.
+    const isLazy = inQuote(i) || (inItem[i] && !/^[ \t]/.test(lines[i + 1] ?? ''))
+    const nextIsBlock = fenced[i + 1] || (tableRow[i + 1] && !tableRow[i] && !isLazy)
     const ends = nextIsBlock || endsBlock(line, next, inItem[i] ?? false)
     if (!STANDALONE_BLOCK_ID_RE.test(line)) {
       // A table row's trailing text is a cell, never the table's own text.
-      if (tableRow[i] || !(heading !== undefined || ends)) return -1
+      const isHeading = heading !== undefined || (inQuote(i) && ATX_START.test(text(i)))
+      if (tableRow[i] || !(isHeading || ends)) return -1
       return isBareMarker(line) && !marksQuote(i) ? -1 : i
     }
     if (!ends) return -1

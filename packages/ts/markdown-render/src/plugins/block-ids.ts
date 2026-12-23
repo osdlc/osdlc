@@ -160,6 +160,17 @@ function bodylessCalloutTitle(node: MdNode): MdNode | undefined {
 }
 
 /**
+ * Is the last block in `node`, at any depth, a marker paragraph? It names the
+ * block above it or stays text, so it is not `node`'s own marker.
+ */
+function endsInMarkerParagraph(node: MdNode): boolean {
+  for (let at: MdNode | undefined = node; at; at = at.children?.at(-1)) {
+    if (standaloneId(at) !== undefined) return true
+  }
+  return false
+}
+
+/**
  * Every item of a tight list. `remark-rehype` unwraps a tight item's
  * paragraphs into the `<li>`, so an id set on one of them never renders.
  */
@@ -182,6 +193,16 @@ export function remarkBlockIds() {
     // node of an inline marker, the paragraph of a standalone one.
     const owners = new Map<string, MdNode>()
     const tight = tightItems(tree)
+
+    /** The marker that ends each tight item, once asked for. */
+    const itemMarkers = new Map<MdNode, InlineMarker | undefined>()
+    const itemMarker = (item: MdNode): InlineMarker | undefined => {
+      if (!tight.has(item)) return undefined
+      if (!itemMarkers.has(item)) {
+        itemMarkers.set(item, endsInMarkerParagraph(item) ? undefined : inlineMarker(item))
+      }
+      return itemMarkers.get(item)
+    }
 
     /** Does `block` keep an id of its own once the standalone marker after it is gone? */
     const hasOwnId = (block: MdNode, isLast: boolean, parent: MdNode): boolean => {
@@ -211,7 +232,7 @@ export function remarkBlockIds() {
           if (!marker || owners.has(marker.id)) return
           // Unwrapped into its tight item, a paragraph gives its marker to the
           // item, unless the item's last line has one that is not a repeat.
-          const own = parent && tight.has(parent) ? inlineMarker(parent) : undefined
+          const own = node.type === 'paragraph' && parent ? itemMarker(parent) : undefined
           if (own && own.text !== marker.text && !owners.has(own.id)) return
           owners.set(marker.id, marker.text)
           return
