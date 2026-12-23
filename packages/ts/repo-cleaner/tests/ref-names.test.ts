@@ -272,6 +272,39 @@ test('a delete that took the remote’s default branch along fails, and says how
   )
 })
 
+test('after a check that failed, the next delete is not blamed for the lost default branch', () => {
+  const fx = withRemotes('repo-cleaner-alias-lost', { origin: {} })
+  cleanups.push(fx.cleanup)
+  const bare = git(['remote', 'get-url', 'origin'], fx.root)
+  sh(bare, ['symbolic-ref', 'refs/heads/master', 'refs/heads/main'])
+  sh(fx.root, ['push', '-q', 'origin', 'main:a', 'main:zold'])
+  sh(fx.root, ['config', 'protocol.version', '0'])
+  const s = swept(fx.root, { only: ['remote'], provider: 'none' })
+  const preview = check(plan(s), {}, { cwd: fx.root })
+  // The listing after the push that deletes `master` fails.
+  const real = spawnRunner('git', { absolutePathOnly: true })
+  let pushed = false
+  const runner: CommandRunner = {
+    binary: 'git',
+    run: (argv, opts) => {
+      if (pushed && argv.includes('ls-remote')) {
+        pushed = false
+        return { exitCode: 128, stdout: '', stderr: 'fatal: unreachable\n' } as ReturnType<
+          CommandRunner['run']
+        >
+      }
+      if (argv.includes('push')) pushed = argv.some((arg) => arg === ':refs/heads/master')
+      return real.run(argv, opts)
+    },
+  }
+  const receipt = run(preview, { cwd: fx.root, git: runner })
+  expect(receipt.steps.map((step) => [step.row, step.result])).toEqual([
+    ['remote:origin/a', 'ok'],
+    ['remote:origin/master', 'failed'],
+    ['remote:origin/zold', 'ok'],
+  ])
+})
+
 test('the default branch is the remote’s own, whatever the refs on disk say', () => {
   const { root } = buildFixture()
   const bare = git(['remote', 'get-url', 'origin'], root)
@@ -292,7 +325,7 @@ test('the default branch is the remote’s own, whatever the refs on disk say', 
   )
 })
 
-test('a default branch someone else moved or deleted meanwhile is not blamed on the delete', () => {
+test('a default branch someone else deleted meanwhile is not blamed on a delete at another commit', () => {
   const { root } = buildFixture()
   const bare = git(['remote', 'get-url', 'origin'], root)
   sh(root, ['push', '-q', 'origin', 'main:old', 'main:other'])

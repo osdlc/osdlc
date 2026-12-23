@@ -1285,6 +1285,8 @@ function execute(
       // not), and deleting an alias of the default branch deletes that branch.
       const key = `${step.repo}\0${remote}`
       const main = mains.has(key) ? mains.get(key)! : askRemote(at, remote).main
+      // Asked again by the next delete, should the check after this one fail.
+      mains.delete(key)
       const report = at.push(remote, `:${ref}`, {
         forceWithLease: { ref, expect: step.expectedSha! },
       })
@@ -1309,7 +1311,7 @@ function execute(
       const after = askRemote(at, remote, ref)
       mains.set(key, after.main)
       if (after.lists) throw new Error(`ls-remote still lists ${ref}`)
-      // At the deleted commit, and gone with it: the branch was an alias of it.
+      // At the deleted commit, and gone with it: the branch is taken as an alias of it.
       if (main?.sha === step.expectedSha && main.ref !== ref && after.main === null) {
         const { sha } = main
         const restore =
@@ -1317,7 +1319,7 @@ function execute(
             ? `it was at ${sha}, which this checkout does not have`
             : `restore it with \`${shellJoin(['git', 'push', remote, `${sha}:${main.ref}`])}\``
         throw new Error(
-          `the default branch ${main.ref.replace(/^refs\/heads\//, '')} went from ${remote} with it, so ${row.evidence.branch} was an alias of it; ${restore}`,
+          `the default branch ${main.ref.replace(/^refs\/heads\//, '')} went from ${remote} with it, so ${row.evidence.branch} was most likely an alias of it; ${restore}`,
         )
       }
       return 'ls-remote lists nothing'
