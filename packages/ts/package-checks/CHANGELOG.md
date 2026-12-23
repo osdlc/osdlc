@@ -1,5 +1,17 @@
 # @osdlc/package-checks
 
+## [Unreleased]
+
+## [0.7.0] - 2026-12-23
+
+### Changed
+
+- 62450ce: Add `package-checks first-release <crate> ...`. It publishes the first version of a new crate from `origin/main`, adds its trusted publisher on crates.io, and creates its tag and GitHub release. `--dry-run` uploads nothing.
+- 0379447: Add `package-checks unpublished`. It lists the npm packages and crates that still need their first release, and prints the `stage` and `first-release` commands for them. The new `unreleasedCrates` setting names crates that are never released.
+- Updated dependencies:
+  - @osdlc/command-seam@0.16.1
+  - @osdlc/typed-git@0.25.1
+
 ## 0.6.0
 
 ### Minor Changes
