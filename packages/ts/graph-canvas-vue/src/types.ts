@@ -54,8 +54,8 @@ export interface ResolvedNodeStyle {
   size: number
   /** 2D only — 3D nodes are spheres. */
   shape: 'circle' | 'square' | 'triangle' | 'diamond' | 'star' | 'ring'
-  /** Glyph drawn inside the node, in the canvas background colour on a filled node and in
-   *  the node's colour on an outlined one. An emoji keeps its own colours. 2D only. */
+  /** Glyph drawn inside the node, in the palette's label ink. An emoji keeps its own
+   *  colours. 2D only. */
   icon: string | null
   /** Heading of the hover tip, in both modes. */
   label: string

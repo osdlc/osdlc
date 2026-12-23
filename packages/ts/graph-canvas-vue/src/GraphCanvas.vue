@@ -39,7 +39,8 @@ const props = defineProps<{
   /** Picks the palette's fallback literals only; where the `--d-viz-*`
    *  projection is present, the document's own mode decides the colours. */
   theme: 'light' | 'dark'
-  /** Asks the canvas to centre on a node. A new `at` value is a new request. `null` for none. */
+  /** Asks the canvas to centre on a node. A new `at` value is a new request. `null` for none.
+   *  A request for a node that is not in `nodes` is dropped. */
   focusRequest: { id: string; at: number } | null
 }>()
 
@@ -83,6 +84,8 @@ const linkObjs = new Map<string, FgLink>()
 let fgMode: '2d' | '3d' | null = null
 /** The latest focus request not yet applied; see applyFocus(). */
 let pendingFocus: { id: string; at: number } | null = null
+/** The request the view last moved to, while the host still passes it. */
+let appliedFocus: { id: string; at: number } | null = null
 /** When a pending request stops waiting for its node to get a position. */
 let focusWaitUntil: number | null = null
 /** How long a request waits for that once a renderer holds the graph. */
@@ -305,7 +308,7 @@ function refreshHighlight(node: FgNode | null) {
   // shows, and a hover that a data update's digest baked in never clears.
   // Particles, not linkWidth: a new linkWidth makes it throw away and rebuild
   // every link mesh, while a particles digest re-reads every link's width and
-  // resizes it in place.
+  // resizes a straight link in place. A curved one needs redrawCurves().
   //
   // The 2D renderer re-runs the other accessors every frame, but it too makes
   // a link's particles only when the data or this accessor is set. Setting it
@@ -317,7 +320,27 @@ function refreshHighlight(node: FgNode | null) {
   )
   if (fgMode === '3d' ? changed.length > 0 : changed.some(hoverAddsParticles)) {
     fg.linkDirectionalParticles(linkParticles)
+    redrawCurves()
   }
+}
+
+/**
+ * Has 3D shape its curved links again after a link accessor was set.
+ *
+ * A digest gives every link a straight cylinder, and three-forcegraph bends it
+ * only in a frame where the simulation runs. Up to 1.44.1 a digest started the
+ * simulation; since then one that touches only link accessors does not, so on a
+ * settled layout the curved links would vanish. Starting it does not reheat it:
+ * a cooled layout stays where it is.
+ */
+function redrawCurves() {
+  if (fgMode !== '3d') return
+  if (![...linkObjs.values()].some((l) => l.style?.curvature)) return
+  // 3d-force-graph does not forward this method; its scene holds the object
+  // that has it.
+  fg.scene()
+    .children.find((child: any) => typeof child.resetCountdown === 'function')
+    ?.resetCountdown()
 }
 
 /** How many particles a hovered node's link shows at least. */
@@ -339,7 +362,7 @@ const linkDrawn = (l: FgLink) =>
   nodeDrawn(l.target)
 
 /** The hover highlight's two link accessors, shared by both renderers. */
-const linkWidth = (l: FgLink) => (adjacentLinks.has(l) ? l.style.width * 2 : l.style.width)
+const linkWidth = (l: FgLink) => (l.style?.width ?? 0) * (adjacentLinks.has(l) ? 2 : 1)
 const linkParticles = (l: FgLink) => {
   // The 2D renderer asks this of every link, drawn or not.
   const own = l.style?.particles ?? 0
@@ -409,8 +432,7 @@ function paintNode(obj: FgNode, ctx: CanvasRenderingContext2D, globalScale: numb
     ctx.shadowBlur = r * 3
   }
   drawShape(ctx, style.shape, x, y, r)
-  const outlined = style.shape === 'ring' || node.type === 'ghost'
-  if (outlined) {
+  if (style.shape === 'ring' || node.type === 'ghost') {
     ctx.lineWidth = Math.max(r / 4, 0.8)
     ctx.strokeStyle = style.color
     if (node.type === 'ghost') ctx.setLineDash([2, 1.5])
@@ -430,9 +452,10 @@ function paintNode(obj: FgNode, ctx: CanvasRenderingContext2D, globalScale: numb
   }
 
   if (style.icon && globalScale > 0.6) {
-    // A glyph that is not an emoji takes the fill colour, so on a filled body
-    // it has to be another colour than the body's.
-    ctx.fillStyle = outlined ? style.color : props.background
+    // A glyph that is not an emoji takes the fill colour, which is still the
+    // body's. Not the background colour: that may be transparent, which would
+    // hide an emoji too.
+    ctx.fillStyle = ink()
     ctx.font = `${r * 1.4}px sans-serif`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
@@ -509,12 +532,12 @@ function applyCommon() {
     )
     .linkColor(linkColor)
     .linkWidth(linkWidth)
-    // `style?.` here and in nodeVal: 3D places the arrows it already has every
-    // frame, and a frame can fall between a style going and the digest that
-    // removes the arrow.
+    // `style?.` here, in linkWidth, linkCurvature and nodeVal: 3D places the
+    // links and arrows it already has in its frames, and a frame can fall
+    // between a style going and the digest that removes them.
     .linkDirectionalArrowLength((l: FgLink) => (l.style?.arrow ? 3.2 : 0))
     .linkDirectionalArrowRelPos(0.92)
-    .linkCurvature((l: FgLink) => l.style.curvature)
+    .linkCurvature((l: FgLink) => l.style?.curvature ?? 0)
     .linkDirectionalParticles(linkParticles)
     .linkDirectionalParticleWidth((l: FgLink) => l.style.width * 1.6 + 1)
     .linkDirectionalParticleSpeed(0.006)
@@ -806,7 +829,9 @@ watch(
 // it every frame; three-forcegraph only when it digests, which setting the
 // accessor again starts.
 watch(defaultLinkColor, () => {
-  if (fgMode === '3d') fg.linkColor(linkColor)
+  if (fgMode !== '3d') return
+  fg.linkColor(linkColor)
+  redrawCurves()
 })
 
 /**
@@ -836,6 +861,7 @@ function applyFocus() {
     return
   }
   clearFocus()
+  appliedFocus = req
   if (fgMode === '3d') {
     const dist = 120
     const x = obj.x
@@ -861,13 +887,16 @@ function clearFocus() {
   focusWaitUntil = null
 }
 
-// By value, not by object: a host that writes the request inline in its
-// template makes a new object on every render, and one that keeps a reactive
-// request changes `at` on the same object.
+// Compared by value: a host that writes the request inline in its template
+// makes a new object on every render, and one that keeps a reactive request
+// changes `at` on the same object. The object is watched too, so that an inline
+// request that was dropped, its node not there yet, is tried again on the next
+// render.
 watch(
-  [() => props.focusRequest?.id, () => props.focusRequest?.at],
-  () => {
-    const req = props.focusRequest
+  [() => props.focusRequest, () => props.focusRequest?.id, () => props.focusRequest?.at],
+  ([req]) => {
+    if (req && req.id === appliedFocus?.id && req.at === appliedFocus.at) return
+    appliedFocus = null
     pendingFocus = req && { id: req.id, at: req.at }
     focusWaitUntil = null
     applyFocus()

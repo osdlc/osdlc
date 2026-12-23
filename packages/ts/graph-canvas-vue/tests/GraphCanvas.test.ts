@@ -53,13 +53,15 @@ interface Instance {
   sets: Map<string, number>
   /** Post-processing passes added to THIS instance's composer (3D only). */
   passes: unknown[]
+  /** How often the simulation was started again without reheating it (3D only). */
+  restarts: number
 }
 
 const instances: Instance[] = []
 const live = () => instances[instances.length - 1]!
 
 function makeInstance(kind: '2d' | '3d', el: HTMLElement): any {
-  const rec: Instance = { kind, el, calls: new Map(), sets: new Map(), passes: [] }
+  const rec: Instance = { kind, el, calls: new Map(), sets: new Map(), passes: [], restarts: 0 }
   let data: { nodes: any[]; links: any[] } = { nodes: [], links: [] }
   const composer = { addPass: (pass: unknown) => rec.passes.push(pass) }
   const force = { strength: () => force, distance: () => force }
@@ -72,7 +74,11 @@ function makeInstance(kind: '2d' | '3d', el: HTMLElement): any {
         // only means something if the fake tells the same truth.
         if (prop === 'postProcessingComposer') return kind === '3d' ? () => composer : undefined
         if (prop === '_destructor') return () => {}
-        // What three-forcegraph 1.44.2 to 1.44.5 do, so 3D must not rely on it.
+        // The scene holds lights as well as the graph object.
+        if (prop === 'scene' && kind === '3d') {
+          return () => ({ children: [{}, { resetCountdown: () => rec.restarts++ }] })
+        }
+        // What three-forcegraph does since 1.44.2, so 3D must not rely on it.
         if (prop === 'd3ReheatSimulation' && kind === '3d') {
           return () => {
             throw new TypeError('state.resetCountdown is not a function')
@@ -471,10 +477,12 @@ describe('painting and events', () => {
       expect(nodes.map(inst.calls.get('nodeVisibility'))).toEqual([true, true, false])
       expect(links.map(inst.calls.get('linkVisibility'))).toEqual([true, false, false])
       // …but one that has just lost its style can still be asked for its hover
-      // tip, and in 3D for the arrow it had…
+      // tip, and in 3D for the line and arrow it had…
       expect(inst.calls.get('nodeLabel')(nodes[2])).toContain('C')
       expect(inst.calls.get('linkLabel')(links[1])).toBe('')
-      expect(inst.calls.get('linkDirectionalArrowLength')(links[1])).toBe(0)
+      for (const accessor of ['linkDirectionalArrowLength', 'linkWidth', 'linkCurvature']) {
+        expect(inst.calls.get(accessor)(links[1])).toBe(0)
+      }
       if (mode === '3d') expect(inst.calls.get('nodeVal')(nodes[2])).toBeGreaterThan(0)
       // …and the 2D particle count, which it takes for every link.
       inst.calls.get('onNodeHover')(nodes[0])
@@ -500,8 +508,9 @@ describe('painting and events', () => {
     ])
   })
 
-  it('paints a node’s icon in another colour than the body under it', async () => {
-    mount()
+  it('paints a node’s icon in the label ink, not in the colour of the body under it', async () => {
+    // A see-through background must not make the icon see-through.
+    mount({ background: 'transparent' })
     const inst = await ready('2d')
     const node = inst.calls.get('graphData').nodes[0]
     const iconColor = (style: Partial<ResolvedNodeStyle>) => {
@@ -512,9 +521,8 @@ describe('painting and events', () => {
       return textColors[0]
     }
 
-    expect(iconColor({ shape: 'circle' })).toBe('#0e1116') // the canvas background
-    // An outlined node has no body: the background colour would not show there.
-    expect(iconColor({ shape: 'ring' })).toBe('#2a78d6')
+    expect(iconColor({ shape: 'circle' })).toBe('#d6dde8')
+    expect(iconColor({ shape: 'ring' })).toBe('#d6dde8')
   })
 
   it('leaves the 3D renderer’s global link opacity out of the per-edge alpha', async () => {
@@ -921,6 +929,36 @@ describe('painting and events', () => {
     expect(inst.calls.get('linkColor')(link)).toBe('rgba(70,80,95,0.9)')
   })
 
+  it('restarts the 3D simulation after a hover or theme digest when a link is curved', async () => {
+    const edges: GraphCanvasEdge[] = [{ source: 'a', target: 'b' }]
+    const restarts = async (curvature: number) => {
+      const view = mount({
+        mode: '3d',
+        edges,
+        edgeStyles: new Map<object, ResolvedEdgeStyle>([
+          [edges[0]!, { ...edgeStyle(), color: null, curvature }],
+        ]),
+      })
+      const inst = await ready('3d')
+      const counts = [inst.restarts]
+      inst.calls.get('onNodeHover')(inst.calls.get('graphData').nodes[0])
+      counts.push(inst.restarts)
+      inst.calls.get('onNodeHover')(null)
+      counts.push(inst.restarts)
+      view.state.theme = 'light'
+      await flush()
+      counts.push(inst.restarts)
+      view.unmount()
+      instances.length = 0
+      return counts
+    }
+
+    // The digest leaves every link straight, and three-forcegraph bends a
+    // curved one again only in a frame where the simulation runs.
+    expect(await restarts(0.2)).toEqual([0, 1, 2, 3])
+    expect(await restarts(0)).toEqual([0, 0, 0, 0])
+  })
+
   it('does not re-digest the 3D links when the hover leaves their highlight unchanged', async () => {
     mount({ mode: '3d' })
     const inst = await ready('3d')
@@ -1036,6 +1074,28 @@ describe('painting and events', () => {
     expect(inst.calls.get('centerAt')).toEqual([1, 2, 800])
   })
 
+  it('retries an inline focus request whose node was not there yet', async () => {
+    const view = mount({ focusRequest: { id: 'late', at: 1 } })
+    const inst = await ready('2d')
+    const moves = () => inst.sets.get('centerAt') ?? 0
+    expect(moves()).toBe(0)
+
+    // The node loads, and the same render writes the request again.
+    const late: GraphCanvasNode = { id: 'late', path: '', title: 'Late', type: 'note' }
+    view.state.nodes = [...view.state.nodes, late]
+    view.state.nodeStyles = new Map([...view.state.nodeStyles, ['late', nodeStyle('Late')]])
+    view.state.focusRequest = { id: 'late', at: 1 }
+    await flush()
+    const node = inst.calls.get('graphData').nodes.at(-1)
+    Object.assign(node, { x: 7, y: 8 })
+    inst.calls.get('onEngineTick')()
+    expect(moves()).toBe(1)
+
+    view.state.focusRequest = { id: 'late', at: 1 }
+    await flush()
+    expect(moves()).toBe(1)
+  })
+
   it('backs the 3D camera off a focused node that sits at the origin', async () => {
     const view = mount({ mode: '3d' })
     const inst = await ready('3d')
@@ -1062,7 +1122,7 @@ async function waitUntil(cond: () => boolean, what: string, ms = 2000) {
 }
 
 describe('renderer refresh', () => {
-  it('applies a layout change in 3D by setting dagMode, which reheats the simulation', async () => {
+  it('applies a layout change in 3D without calling d3ReheatSimulation', async () => {
     const errors: unknown[] = []
     const view = mount({ mode: '3d' }, (error) => errors.push(error))
     const inst = await ready('3d')
@@ -1072,6 +1132,7 @@ describe('renderer refresh', () => {
     await flush()
     expect(errors).toEqual([])
     expect(inst.calls.get('d3AlphaDecay')).toBe(0.05)
+    // Setting this is what reheats the simulation instead, in both renderers.
     expect(inst.sets.get('dagMode')).toBeGreaterThan(before)
   })
 
