@@ -285,10 +285,10 @@ export function overlapping(query: Patterns, candidates: Patterns, opts?: Option
  * path that ends in an empty segment, because `parse` drops one trailing
  * separator and would read the joined string back as a shorter path, and goes
  * on to a longer path. So `null` means disjoint, with one exception: when every
- * common path has two or more segments and ends in an empty one (`a/{,x}` and `a/{,y}` share only the
- * segments `["a", ""]`), this returns `null` even though {@link intersects}
- * says `true`. An empty segment before a `**` or inside a brace such as `{,x}`
- * can produce such a pair.
+ * common path has two or more segments and ends in an empty one (`a/{,x}` and
+ * `a/{,y}` share only the segments `["a", ""]`), this returns `null` even
+ * though {@link intersects} says `true`. An empty segment before a `**` or
+ * inside a brace such as `{,x}` can produce such a pair.
  * @example
  * ```ts
  * witness("src/api/**", "src/api/handler.ts"); // "src/api/handler.ts" (a path both match)

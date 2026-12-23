@@ -263,9 +263,9 @@ const inB = (p) => overlap.value.bInA.includes(p)
         <span class="badge" :class="overlap.any ? 'ok' : 'no'">
           {{ overlap.error ? 'error' : overlap.any ? 'overlap' : 'disjoint' }}
         </span>
-        <span v-if="overlap.witness">
+        <span v-if="overlap.witness !== null">
           shared path:
-          <code>{{ overlap.witness }}</code>
+          <code>{{ overlap.witness || '(the empty path)' }}</code>
         </span>
         <span v-else-if="overlap.any" class="muted">
           every shared path ends in an empty segment

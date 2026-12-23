@@ -107,7 +107,7 @@ const flags = [
           </template>
           <template v-else-if="result.ok">
             <span class="k">witness</span>
-            <code class="w">{{ result.witness }}</code>
+            <code class="w">{{ result.witness || '(the empty path)' }}</code>
           </template>
           <template v-else>
             <span class="k disjoint">disjoint</span>
