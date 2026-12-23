@@ -41,7 +41,7 @@
   --markdown-chrome-border: var(--markdown-chrome-border-override, #d0d7de);
   --markdown-chrome-ok: var(--markdown-chrome-ok-override, #1a7f37);
   --markdown-focus-ring: var(--markdown-focus-ring-override, #0969da);
-  /* The one geometry token: chrome corners follow the host control radius. */
+  /* A geometry token: chrome corners follow the host control radius. */
   --markdown-chrome-radius: var(--markdown-chrome-radius-override, 0.3em);
   /* Table extras. `max-height` is geometry and `header-bg` resolves through
      `--markdown-surface`, which flips already — so neither wants a twin in the
@@ -677,7 +677,7 @@
 
 /*
  * KaTeX renders every equation twice: a MathML copy for assistive tech and a
- * span-positioned copy for eyes (`output: 'htmlAndMathml'` in MathBlock.ts).
+ * span-positioned copy for eyes (`output: 'htmlAndMathml'` in math.ts).
  * Exactly one of them is meant to be visible, and the rule that clips the
  * MathML one lives in `katex/dist/katex.min.css` — which this package
  * deliberately does not inject, and which a host can therefore forget.

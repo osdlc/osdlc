@@ -241,3 +241,23 @@ describe('just runner', () => {
     expect(project.runners.invoke(build, [])).toEqual(['just', 'build'])
   })
 })
+
+test('a `+variadic` with a default needs no argument', async () => {
+  const dump = JSON.stringify({
+    recipes: {
+      t: { name: 't', parameters: [{ name: 'args', kind: 'plus', default: 'all' }] },
+      u: { name: 'u', parameters: [{ name: 'args', kind: 'plus', default: null }] },
+    },
+  })
+  const dir = await root({ justfile: 't +args="all":\n    echo\nu +args:\n    echo\n' })
+  const { options } = opts([{ binary: 'just', argv: ['--justfile'], stdout: dump }], {
+    which: fakeWhich({ just: '/usr/bin/just' }),
+    allowExec: true,
+    only: ['just'],
+  })
+  const found = tasks(await collect(dir, options))
+  expect(byName(found, 't')?.parameters).toEqual([
+    { name: 'args', required: false, variadic: true, default: 'all' },
+  ])
+  expect(byName(found, 'u')?.parameters).toEqual([{ name: 'args', required: true, variadic: true }])
+})

@@ -26,10 +26,13 @@ export interface Link {
 }
 
 // Read here, not with @osdlc/markdown-link: a Link needs the link text, the `!` of an embed, and
-// the destination unescaped and split at `#`, and that scanner's links give none of these.
-// [text](dest "title"): dest is <...> or a run with balanced parentheses, as in CommonMark.
+// the destination unescaped and split at `#`, and that scanner's Markdown links give none of these.
+// [text](dest "title"): dest is <...> or a run whose parentheses balance, one level deep. The text
+// may wrap onto the next line, unless that line is blank or starts a heading, a rule or a list, and
+// holds no unescaped bracket. The first alternative takes a backslash escape, so an escaped `[` or
+// `!` starts no link: it has no groups.
 const MARKDOWN =
-  /(!?)\[((?:\\.|[^[\]\\\n])*)\]\(\s*(<[^<>\n]*>|(?:\\.|[^\s()\\]|\((?:\\.|[^\s()\\])*\))*)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/g
+  /\\[\s\S]|(!?)\[((?:\\[^\n]|[^[\]\\\n]|\\?\n(?![ \t\r]*\n| {0,3}(?:#{1,6}[ \t\r\n]|(?:[-*+]|1[.)])[ \t]|(?:(?:=+|-+)[ \t]*|(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})\r?\n)))*)\]\(\s*(<[^<>\n]*>|(?:\\.|[^\s()\\]|\((?:\\.|[^\s()\\])*\))*)(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?\s*\)/g
 
 const unescape = (s: string): string => s.replace(/\\(.)/g, '$1')
 
@@ -40,9 +43,9 @@ const unescape = (s: string): string => s.replace(/\\(.)/g, '$1')
  */
 export function destinationSpan(source: string): { start: number; end: number } | undefined {
   const m = new RegExp(MARKDOWN.source).exec(source)
-  if (m === null || m.index !== 0) return undefined
+  if (m === null || m.index !== 0 || m[2] === undefined) return undefined
   const raw = m[3] ?? ''
-  const start = source.indexOf(raw, (m[1] ?? '').length + (m[2] ?? '').length + 3)
+  const start = source.indexOf(raw, (m[1] ?? '').length + m[2].length + 3)
   return { start, end: start + raw.length }
 }
 
@@ -56,11 +59,21 @@ function blankCode(text: string): string {
   return out
 }
 
-/** Every Markdown link and wikilink in `text`, in order. Links in code are skipped. */
+/** Whether an odd run of backslashes comes before `at`, so the character there is only text. */
+const escaped = (text: string, at: number): boolean => {
+  let from = at
+  while (text[from - 1] === '\\') from--
+  return (at - from) % 2 === 1
+}
+
+/**
+ * Every Markdown link and wikilink in `text`, in order. Links in code, and escaped ones, are
+ * skipped.
+ */
 export function extractLinks(text: string): Link[] {
   const links: Link[] = []
   for (const l of bodyLinksSpanned(text)) {
-    if (l.kind === 'markdown') continue
+    if (l.kind === 'markdown' || escaped(text, l.start)) continue
     links.push({
       kind: 'wiki',
       embed: l.kind === 'embed',
@@ -72,13 +85,14 @@ export function extractLinks(text: string): Link[] {
     })
   }
   for (const m of blankCode(text).matchAll(MARKDOWN)) {
+    if (m[2] === undefined) continue
     const raw = m[3] ?? ''
     const dest = unescape(raw.startsWith('<') ? raw.slice(1, -1) : raw)
     const hash = dest.indexOf('#')
     links.push({
       kind: 'markdown',
       embed: m[1] === '!',
-      text: unescape(m[2] ?? ''),
+      text: unescape(m[2]),
       target: hash < 0 ? dest : dest.slice(0, hash),
       fragment: hash < 0 ? '' : dest.slice(hash + 1),
       start: m.index,

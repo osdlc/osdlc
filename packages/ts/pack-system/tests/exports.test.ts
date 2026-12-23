@@ -78,7 +78,7 @@ for (const [specifier, file] of Object.entries(ENTRIES)) {
   })
 
   test(`${specifier}: the README names every export`, () => {
-    const named = new Set([...README.matchAll(/`([A-Za-z_$][\w$]*)/g)].map((m) => m[1]))
+    const named = new Set([...README.matchAll(/`([A-Za-z_$][\w$]*)`/g)].map((m) => m[1]))
     expect([...EXPORTS.keys()].filter((name) => !named.has(name))).toEqual([])
   })
 

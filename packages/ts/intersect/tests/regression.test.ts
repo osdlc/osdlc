@@ -49,6 +49,23 @@ describe("fs: onlyFiles:false does not leak the globber's trailing slash", () =>
   })
 })
 
+describe('fs: absolute paths use the cwd the walk started in', () => {
+  test('a relative cwd is resolved once, before the walk', async () => {
+    await withTree(['x/a.ts'], async (root) => {
+      const before = process.cwd()
+      try {
+        process.chdir(root)
+        const here = process.cwd()
+        const found = fs.filesInScope('**', { cwd: 'x', absolute: true })
+        process.chdir(before)
+        expect(await found).toEqual([join(here, 'x', 'a.ts')])
+      } finally {
+        process.chdir(before)
+      }
+    })
+  })
+})
+
 describe('witness: the returned path matches both sides', () => {
   /**
    * A witness is useless if it matches neither side. This is checked across a

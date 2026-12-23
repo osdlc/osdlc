@@ -264,3 +264,23 @@ describe('rootRelative', () => {
     expect(rootRelative('/repo', '/repo/..tasks/build', posix)).toBe('..tasks/build')
   })
 })
+
+test('a `run` entry that names other tasks is shown as the command for it', async () => {
+  const dir = await root({ 'mise.toml': '' })
+  const run = [
+    { task: 'a', args: ['x', '-v'] },
+    { tasks: ['a', 'c'] },
+    { tasks: [] },
+    null,
+    'echo b',
+  ]
+  const stdout = JSON.stringify([{ name: 'b', source: `${dir}/mise.toml`, run }])
+  const { options } = opts([{ binary: 'mise', argv: ['tasks', '--json'], stdout }], {
+    which: fakeWhich({ mise: '/usr/bin/mise' }),
+    allowExec: true,
+    only: ['mise'],
+  })
+  expect(byName(tasks(await collect(dir, options)), 'b')?.detail).toBe(
+    'mise run a x -v && mise run a ::: c && echo b',
+  )
+})
