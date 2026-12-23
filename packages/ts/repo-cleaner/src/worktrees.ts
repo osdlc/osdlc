@@ -15,6 +15,7 @@ import type { Git } from '@osdlc/typed-git'
 
 import { gapSentence, mergedFact, recordPr } from './branches.ts'
 import { operationsIn } from './in-progress.ts'
+import { asksByCommit, type FoundPr, type PrFinder } from './prs.ts'
 import {
   confirmationNote,
   judgeLanding,
@@ -331,7 +332,7 @@ function readBlockers(opts: {
  */
 export function gatherWorktrees(
   repo: RepoInfo,
-  prs: Map<string, PRInfo>,
+  prs: PrFinder,
   cwd: string,
   git: Git,
   only: { branch?: string | undefined; path?: string | undefined },
@@ -393,7 +394,53 @@ export function gatherWorktrees(
   return [items, new Set(pathsByBranch.keys())]
 }
 
-function classifyWorktree(opts: {
+/**
+ * A worktree, judged. When nothing settled it, unless an open PR of its
+ * branch's upstream, and a PR could, the PR that holds its HEAD commit is
+ * asked for, and the worktree is judged again with it.
+ */
+function classifyWorktree(opts: Parameters<typeof judgeWorktree>[0]): WorktreeRow {
+  const row = judgeWorktree(opts)
+  const { prs, head, branch } = opts
+  // A full subject match is a `delete`, but not proof: an open PR keeps the
+  // worktree, and a merged one shows that the work landed.
+  const unsettled =
+    row.verdict === 'review' ||
+    row.verdict === 'keep' ||
+    (row.verdict === 'delete' && subjectsAllLanded(row.evidence.subjectsLanded ?? null))
+  if (!unsettled || head === null) return row
+  if (!prCouldSettle(row.evidence)) return row
+  const named = branch ? prs.byBranch(branch) : undefined
+  if (!asksByCommit(named, head)) return row
+  const found = prs.byCommit(head, branch, named)
+  if (found !== undefined) return judgeWorktree({ ...opts, found })
+  const missed = prs.missed(head)
+  if (missed === null) return row
+  return { ...row, notes: [...row.notes.filter((n) => n !== NO_PR), missed] }
+}
+
+/** The note of a worktree for which no PR was found. */
+const NO_PR = 'No associated PR.'
+
+/**
+ * Whether a PR could change a worktree's verdict: it is on disk, and holds no
+ * uncommitted file and no submodule work, which a PR never accounts for. Nor
+ * does one settle a worktree whose HEAD is on the default branch already: the
+ * PR that brought the commit there says nothing of this worktree, which may
+ * have just been made from it.
+ */
+function prCouldSettle(evidence: WorktreeEvidence): boolean {
+  return (
+    evidence.onDisk === true &&
+    evidence.merged !== true &&
+    evidence.dirtyFiles === 0 &&
+    (evidence.submodules ?? []).every(
+      (s) => s.dirtyFiles === 0 && s.unpushedCommits === 0 && s.stashes === 0,
+    )
+  )
+}
+
+function judgeWorktree(opts: {
   path: string
   branch: string
   /** The worktree's HEAD commit; null when git reported none. */
@@ -406,7 +453,9 @@ function classifyWorktree(opts: {
   /** Other worktrees with the same branch checked out. */
   otherWorktrees: string[]
   repo: RepoInfo
-  prs: Map<string, PRInfo>
+  prs: PrFinder
+  /** The PR found by HEAD's commit, after a first pass did not settle the row. */
+  found?: FoundPr | undefined
   cwd: string
   git: Git
   /** Answers lock-owner and working-directory questions. One per sweep: it caches the process table. */
@@ -425,10 +474,17 @@ function classifyWorktree(opts: {
     detached: isDetached,
     primary: isPrimary,
   }
+  const found = opts.found ?? (branch ? prs.byBranch(branch) : undefined)
+  /** How the PR was found, when not by name: a note on every row that has one. */
+  let foundNote: string | null = null
   const row = (r: RowFields<WorktreeRow>): WorktreeRow => {
-    // Here, not in each branch: the note goes with whatever verdict the row gets.
+    // Here, not in each branch: the notes go with whatever verdict the row gets.
     const missing = evidence.missingSubmodules
-    const notes = missing ? [...(r.notes ?? []), missingSubmodulesNote(missing)] : (r.notes ?? [])
+    const notes = [
+      ...(r.notes ?? []),
+      ...(missing ? [missingSubmodulesNote(missing)] : []),
+      ...(foundNote === null ? [] : [foundNote]),
+    ]
     return makeRow<WorktreeRow>({ kind: 'worktree', name: path, evidence, ...r, notes })
   }
   const pinned = (why: string): WorktreeRow => row({ verdict: 'keep', action: null, why })
@@ -507,8 +563,9 @@ function classifyWorktree(opts: {
   const branchExists = !!branch && git.at(repo.root).resolveRef(branch) !== null
   evidence.branchExists = branchExists
 
-  const pr = branch ? prs.get(branch) : undefined
-  const { landed, gap } = recordPr(evidence, pr, head ?? '', against)
+  const pr = found?.pr
+  const { landed, gap, note } = recordPr(evidence, found, head ?? '', against)
+  foundNote = note
   if (unpushed.length > 0) evidence.uniqueCommits = unpushed.length
   // A merged PR at HEAD lands every commit, even ones the fallback
   // `compareAgainst` (a squash merge, a deleted upstream) counts as ahead.
@@ -791,7 +848,7 @@ function classifyWorktree(opts: {
     deletes(`clean; ${subjectsReason(subjects!, landedOn)}${forced}`, { rowRisks: subjectRisks })
 
   // A clean detached HEAD that the default branch or a fetched remote branch
-  // holds, or whose patches landed, loses no commit, and one whose commits all
+  // holds, that a PR merged, or whose patches landed, loses no commit, and one whose commits all
   // match by subject probably loses none. Tools leave such worktrees as
   // read-only snapshots, but `git worktree add ../x origin/main` makes one too,
   // for work about to start; so its HEAD must also have sat still for a while.
@@ -805,16 +862,18 @@ function classifyWorktree(opts: {
     })
     const safe: DetachedSafe | null = bySubjects
       ? bySubject()
-      : patchLanded
-        ? {
-            why: `patch-equivalent to commits on ${landedOn} (${patch.check}); ${confirmationNote(patch)}`,
-            at: `Detached with its patches on ${landedOn}`,
-          }
-        : on !== undefined
-          ? { why: `detached at a commit on ${on}`, at: `Detached at a commit on ${on}` }
-          : subjectsLanded
-            ? bySubject()
-            : null
+      : pr && landed
+        ? { why: `PR #${pr.number} merged`, at: `Detached at the head of merged PR #${pr.number}` }
+        : patchLanded
+          ? {
+              why: `patch-equivalent to commits on ${landedOn} (${patch.check}); ${confirmationNote(patch)}`,
+              at: `Detached with its patches on ${landedOn}`,
+            }
+          : on !== undefined
+            ? { why: `detached at a commit on ${on}`, at: `Detached at a commit on ${on}` }
+            : subjectsLanded
+              ? bySubject()
+              : null
     if (safe !== null) {
       const moved = headMovedAt(gitDir)
       evidence.headMovedAt = moved === null ? null : moved.toISOString()
@@ -837,7 +896,7 @@ function classifyWorktree(opts: {
   }
   if (bySubjects && !isDetached) return deletesBySubjects()
 
-  if (pr && landed) return deletes(`clean; PR #${pr.number} merged${forced}`)
+  if (pr && landed && !isDetached) return deletes(`clean; PR #${pr.number} merged${forced}`)
   if (patchLanded && !isDetached) {
     return deletes(
       `clean; patch-equivalent to commits on ${landedOn} (${patch.check}); ${confirmationNote(patch)}${forced}`,
@@ -867,7 +926,7 @@ function classifyWorktree(opts: {
 
   const notes = [`Worktree \`${path}\` is clean.`]
   if (branch) notes.push(`Branch: \`${branch}\`.`)
-  notes.push(pr ? `PR #${pr.number} is ${pr.state}.` : 'No associated PR.')
+  notes.push(pr ? `PR #${pr.number} is ${pr.state}.` : NO_PR)
   if (pr && gap) notes.push(gapSentence(pr, gap, against))
   notes.push(...landingNotes(patch, landedOn))
   if (remoteNote !== null) notes.push(remoteNote)

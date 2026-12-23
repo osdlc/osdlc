@@ -847,6 +847,75 @@ default branch is used.
 A merged PR that fails the head or base check is kept in `evidence.pr` with
 `proof` set to `head-moved` or `other-base`. Fork PRs are ignored.
 
+### Finding a branch's pull request
+
+A local branch or a worktree finds its PR in three ways, in order. The first
+that finds a PR from this repository wins, and `evidence.pr.foundBy` says
+which:
+
+| `foundBy` | The PR whose head is |
+| --- | --- |
+| `name` | The local branch's name |
+| `upstream` | The name of the branch's upstream (`origin/feature/x` → `feature/x`), on the remote whose PRs were listed. It counts when the remote branch is gone too, and not when it is a default branch. |
+| `commit` | Asked by the tip commit: `gh api repos/<owner>/<name>/commits/<sha>/pulls`, or GitLab's `projects/<path>/repository/commits/<sha>/merge_requests` |
+
+The upstream covers a branch pushed under another name (`git push origin
+local:feature/x`) and a branch a tool made for a PR under a name of its own.
+The commit covers a branch with no upstream. A row found by upstream or commit
+has a note that says so:
+
+```text
+PR #412 was found by the branch's upstream `origin/feature/x`, not its own name.
+PR #413, whose head branch is `feature/y`, was found by the tip commit 1f3c…, not a branch name.
+```
+
+An upstream is not always where a branch was pushed. `git switch -c feat
+origin/main` makes one that tracks the branch it was started from:
+
+- An upstream that is the remote's default branch, or has the name of the
+  default branch the row is judged against, is ignored. A release PR from
+  `main` into `production` is not `feat`'s.
+- For any other upstream, git cannot tell the two apart. A branch started at
+  `origin/develop` and one pushed as `feature/x` and committed to since both
+  have the PR's head as an ancestor. So when that PR's head is not the row's
+  tip, the tip commit is asked about too, and a PR that fits better is used
+  instead: one merged at the tip into the branch the row is judged against, or
+  an open one at the tip. Without one, an open PR of the upstream keeps the
+  row, so a branch started from `develop` is kept while `develop` has an open
+  PR. When the upstream's PR is merged or closed and does not hold the tip, an
+  open PR that does is used instead.
+
+The commit lookup is one call per row, so it is made only for a row that
+nothing else settled, which would be `review` without it, kept only for such
+an upstream's open PR, or `delete` only on a [subject
+match](#matched-by-subject), and that a PR could settle: not a worktree with
+uncommitted files or submodule work, nor one whose HEAD is on the default
+branch already. A worktree just made from `main` can sit at the head of the PR
+that was merged last, which says nothing about the worktree. It is made for at
+most 50 commits per repository. The first lookup that fails stops the rest,
+since a rate limit or a network that is down would fail them all. A row left
+out by the cap or a failure has a note that says so, instead of that no PR was
+found, and the repository has one with the count and the reason. A commit the
+forge does not have, such as one never pushed, has no PRs: GitHub answers it
+with a 422.
+
+Several PRs can hold one commit. A PR merged at the tip into the branch the
+row is judged against comes first, even when an open PR stacked on the branch
+holds it too, since it shows the work landed. Then an open PR whose head is the
+tip, even when another PR merged that head into another branch. Then a PR whose
+head is the branch's name or its upstream's, then the most live (open, merged,
+closed). GitHub answers open and merged PRs by commit, not closed ones. A PR
+found by commit is judged as any other: it is landing proof only when it merged
+into the default branch at the exact tip, and an open one keeps the branch.
+With `--against` another remote, only open ones are used, since a PR merged
+here did not merge there. In a fork, PRs from the fork to its parent are not
+found by commit, only by name and upstream, and the parent's own PRs, which did
+not merge in the fork, are not used. Remote branches use their name
+alone, which is already the PR's head.
+
+A `--branch` sweep lists only that branch's PRs, so an upstream with another
+name is listed on its own; when that listing fails, the repository has a note.
+
 Everything else is held back, but for a local branch or a clean worktree
 whose commits are all [matched by subject](#matched-by-subject) and whose
 changes are there: that row is `delete`, and still needs `--allow
@@ -914,7 +983,7 @@ a repository at a commit. One whose HEAD is on the default branch, or on a
 branch of a remote the sweep fetched (named in `evidence.recoverableFrom`), is
 `delete` once its HEAD has not moved for 7 days: "clean; detached at a commit
 on origin/main, and HEAD has not moved for 12 days". So is one whose own
-commits landed by a patch match, and one whose commits are all [matched by
+commits landed by a patch match or as a merged PR's head, and one whose commits are all [matched by
 subject](#matched-by-subject), which still needs `--allow abandon-unmerged`.
 Another fetched remote's default branch does
 not count: one only on `upstream/main`, swept against `origin/main`, stays
@@ -1285,6 +1354,7 @@ a failed fetch costs the whole repository.
 | What failed | What you get |
 | --- | --- |
 | `gh api` / `glab api` (the PR listing) | Every row is judged on git evidence. Remote branches with no known PR need `--allow confirm-open-pr` to delete. One note on the repository. |
+| The PR lookup by tip commit (`gh api …/commits/<sha>/pulls`) | The row is judged as if no PR held its tip, with a note that says it was not looked up, and no other row is looked up by commit. One note on the repository, with the reason and the count. Not asked when the listing failed. |
 | `gh` / `glab` not installed or not signed in | The provider is never asked, so this is treated like a failed listing: every row is judged on git evidence, remote branches with no known PR need `--allow confirm-open-pr` to delete, and a note on the repository says why. Pass `--provider none` if the remote has no pull requests, so there is nothing to check. |
 | `git ls-remote`, after a fetch that worked | Remote branches are read from the refs that fetch just wrote. A note on the repository and on each remote row. |
 | `git ls-remote`, in `clean`'s re-check of an `--offline` plan | The run is refused before anything runs. The refs on disk are what the re-check is there to replace, and `clean` does not delete on a remote it cannot ask. |
@@ -1711,7 +1781,9 @@ per repository, before the host deletes anything, pass its candidates to
 
 Pull request evidence comes from a provider. Classification reads the same
 fields whichever one answered: number, state, head branch, head commit, target
-branch. `--mine` and `--author` read the author's login too, and `--mine` asks
+branch. A provider can also look PRs up by commit (`prsForCommit`), for
+[a branch whose name finds none](#finding-a-branchs-pull-request).
+`--mine` and `--author` read the author's login too, and `--mine` asks
 the provider which account it is signed in as, once per host: `gh api user`
 and `gh api user/emails`, or `glab api user` and `glab api user/emails`. A
 provider of your own can leave `whoami` out; `--mine` then goes by email.
