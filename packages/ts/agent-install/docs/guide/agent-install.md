@@ -75,12 +75,21 @@ A checksum is per platform: a workflow on Linux and macOS runners needs one for
 each, and passes the one for the runner it is on.
 
 To move a default, change `DEFAULT_VERSIONS` in `src/harnesses.ts` and, for
-cursor, add the new build's four checksums to `CURSOR_CHECKSUMS`. Make the same
-change in the Rust crate's `src/harnesses.rs` and in
-`packages/gh-actions/agent-setup/setup.sh`, and in the version lists of both
-packages' READMEs and of `agent-setup`'s README and `action.yml`. Then run
-`pnpm run conformance:write` in this package's folder to rewrite the shared
-suite. That is a minor release.
+cursor, add the new build's four checksums to `CURSOR_CHECKSUMS`. That is a
+minor release. The same versions and checksums are kept in other places of this
+repository; search it for the old version and change these together:
+
+- the Rust crate, `packages/rust/agent-install`: `src/harnesses.rs`, the
+  example at the top of `src/lib.rs` (a cursor checksum) and `tests/cli.rs`
+  (claude's version);
+- the actions under `packages/gh-actions`: `agent-setup`'s `setup.sh` and
+  `action.yml`, and the default in the `action.yml` of `claude-pr`, `codex-pr`
+  or `cursor-pr`. `setup.sh` has checksums for its own default cursor build
+  only, so it refuses `cursor-pr`'s default when the two differ;
+- the READMEs of both packages and of those actions.
+
+Then run `pnpm run conformance:write` in this package's folder to rewrite the
+shared suite.
 
 ## Failures
 
