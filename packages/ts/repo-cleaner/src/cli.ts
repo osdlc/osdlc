@@ -46,6 +46,7 @@ import {
   allowed,
   checkApproval,
   keyOf,
+  parseAge,
   parseAllow,
   resolveApproval,
   type Approval,
@@ -310,6 +311,11 @@ const cleanSpec = () =>
     flags: {
       ...SWEEP_FLAGS,
       pick: rowList('row', 'also run this row; a review row runs only when picked; repeatable'),
+      pickReviewOlderThan: {
+        kind: 'string',
+        valueName: 'duration',
+        help: 'also run every review local branch not committed to or moved for this long (30d, 6w, 12h)',
+      },
       spare: rowList(
         'row|glob',
         'leave these rows alone; a remote branch spared by name that moved stops the run; repeatable',
@@ -675,6 +681,9 @@ function cleanConflict(v: CleanValues, targets: readonly string[]): string | nul
   if (v.interactive && v.pick.length > 0) {
     return '-i chooses the rows from a checklist; drop --pick, or drop -i'
   }
+  if (v.interactive && v.pickReviewOlderThan !== undefined) {
+    return '-i chooses the rows from a checklist; drop --pick-review-older-than, or drop -i'
+  }
   if (v.interactive && v.plan === '-') {
     return '-i asks on the terminal, and --plan - reads the plan from stdin; save the plan to a file'
   }
@@ -811,7 +820,13 @@ function runClean(
   let approval: Approval
   let fetchTimeoutMs: number | undefined
   try {
-    approval = { pick: v.pick, spare: v.spare, allow: v.allow.map(parseAllow) }
+    const age = v.pickReviewOlderThan
+    approval = {
+      pick: v.pick,
+      spare: v.spare,
+      allow: v.allow.map(parseAllow),
+      pickReviewBefore: age === undefined ? undefined : new Date(Date.now() - parseAge(age)),
+    }
     fetchTimeoutMs = fetchTimeoutOf(v.fetchTimeout)
   } catch (err) {
     return refusal(ctx, name, err)
@@ -900,7 +915,7 @@ function runClean(
   const showPreview = (): void => {
     if (v.format === 'json') {
       ctx.io.stdout(
-        `${JSON.stringify({ dryRun: v.dryRun, summary: summarizeRun(preview), steps: preview.steps, dropped: preview.dropped, unusedAllows: preview.unusedAllows, notes: preview.notes }, null, 2)}\n`,
+        `${JSON.stringify({ dryRun: v.dryRun, summary: summarizeRun(preview), steps: preview.steps, dropped: preview.dropped, unusedAllows: preview.unusedAllows, pickedByAge: preview.approval.aged ?? [], notes: preview.notes }, null, 2)}\n`,
       )
     } else {
       ctx.io.stdout(renderPreview(preview, style))
@@ -974,7 +989,7 @@ function runClean(
   }
   if (v.format === 'json') {
     ctx.io.stdout(
-      `${JSON.stringify({ receiptPath: receiptPath ?? null, summary: summarizeRun(receipt), receipt }, null, 2)}\n`,
+      `${JSON.stringify({ receiptPath: receiptPath ?? null, summary: summarizeRun(receipt), pickedByAge: preview.approval.aged ?? [], receipt }, null, 2)}\n`,
     )
   } else {
     ctx.io.stdout(renderReceipt(receipt, receiptPath ?? null, style, { steps: !live }))

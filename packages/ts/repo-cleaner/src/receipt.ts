@@ -115,6 +115,21 @@ export const ReceiptSchema = z.object({
   finishedAt: z.string().nullable(),
   dropped: z.array(DroppedSchema),
   steps: z.array(StepSchema),
+  /**
+   * The rows the preview picked by age, not by name, each with the dates it
+   * was picked for. One that did not run is in `dropped` too. Absent when no
+   * row was.
+   */
+  pickedByAge: z
+    .array(
+      z.object({
+        repo: z.string(),
+        id: RowIdSchema,
+        lastCommit: z.string(),
+        lastUsed: z.string().optional(),
+      }),
+    )
+    .optional(),
 })
 
 export type Receipt = z.infer<typeof ReceiptSchema>

@@ -803,6 +803,29 @@ test.each([{}, { alias: 'github-work' }])(
         // Only an open one is looked for by commit.
         ['review', undefined, undefined],
       ])
+      const both = sweep([d], {
+        cwd: d,
+        git: fx.git,
+        provider: 'github',
+        branch: 'by-upstream',
+        ssh: { run: () => ({ exitCode: 0, stdout: 'hostname github.com\n', stderr: '' }) },
+        gh: cannedGh([], {
+          signedInHosts: ['github.com'],
+          forks: { 'acme/app': 'up/app' },
+          byRepo: {
+            'acme/app': [merged(2, 'feature/x', byUpstream)],
+            'up/app': [
+              {
+                ...merged(900, 'feature/x', byUpstream),
+                isCrossRepository: true,
+                headRepositoryOwner: { login: 'acme' },
+              },
+            ],
+          },
+        }),
+      }).repos[0]!
+      const got = rowOf(both.rows, 'branch', 'by-upstream')
+      expect([got?.evidence.pr?.number, got?.evidence.pr?.proof]).toEqual([2, 'exact-head'])
       expect(proofs({ branch: 'by-upstream' })[1]).toEqual(['delete', 'upstream', 'exact-head'])
     } finally {
       fx.cleanup()

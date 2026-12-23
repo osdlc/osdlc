@@ -11,8 +11,8 @@
 import type { Git, SshAliasResolver } from '@osdlc/typed-git'
 
 import { resolvedHost, type PrProvider } from './providers/index.ts'
-import type { ForgeTarget, PrListing, ProviderStatus } from './providers/types.ts'
-import type { LandedAgainst, NotAsked, PRInfo, RemoteInfo } from './types.ts'
+import type { ForgeTarget, PrListing, ProviderChoice, ProviderStatus } from './providers/types.ts'
+import type { LandedAgainst, NotAsked, PRInfo, RemoteInfo, RepoInfo } from './types.ts'
 import { errorText, plural } from './util.ts'
 
 /** Why open pull requests cannot be ruled out, and the words for it. */
@@ -61,6 +61,41 @@ export function prsFix(kind: 'not-installed' | 'not-signed-in', tool: string): s
 /** Why no provider was asked about a host `auto` passed over, for a sentence. */
 export function notAskedWhy({ tool, host }: NotAsked): string {
   return `\`${tool}\` is not signed in to ${host}, or cannot reach it`
+}
+
+/**
+ * Why nobody can say a local branch of `repo` has no open pull request, as a
+ * sentence that ends with how to go on; null when the default remote's provider
+ * answered with a whole listing. `choice` is the provider the sweep was asked
+ * for. A row picked by its age, which no one looked at, does not run on such a
+ * doubt unless `confirm-open-pr` is allowed.
+ */
+export function localPrDoubt(repo: RepoInfo, choice: ProviderChoice): string | null {
+  const status = repo.provider
+  const doubt = (why: string, fix?: string): string =>
+    `pull requests could not be checked (${why}); ${fix === undefined ? '' : `${fix}, or `}pass \`--allow confirm-open-pr\` once you have checked`
+  if (status === null) {
+    if (choice === 'none') {
+      return doubt('the sweep looked none up', 'sweep or plan again without `--provider none`')
+    }
+    return repo.notAsked === undefined
+      ? doubt('no provider serves its default remote')
+      : doubt(notAskedWhy(repo.notAsked), prsFix('not-signed-in', repo.notAsked.tool))
+  }
+  const unchecked = prsUnchecked(status)
+  if (unchecked?.kind === 'not-installed' || unchecked?.kind === 'not-signed-in') {
+    return doubt(unchecked.why, prsFix(unchecked.kind, status.tool))
+  }
+  if (unchecked !== null) return doubt(unchecked.why)
+  // `gh` may have answered with a github.com repository of the same name: no
+  // check of this host.
+  if (status.guessed === true) {
+    return doubt(
+      `\`${status.tool}\` was asked, but ${status.host} may not be a GitHub host`,
+      'say it is with `--provider github`',
+    )
+  }
+  return null
 }
 
 /** Open outranks merged outranks closed. */

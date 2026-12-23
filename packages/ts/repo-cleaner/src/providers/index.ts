@@ -123,5 +123,6 @@ export function probeProvider(
     }
     return served ? { ...words, available: true, authenticated: true } : null
   }
-  return { ...words, ...provider.probe(root, target) }
+  const guessed = choice === 'auto' && name === 'github' && target.host !== HOME_HOSTS.github
+  return { ...words, ...provider.probe(root, target), ...(guessed ? { guessed } : {}) }
 }
