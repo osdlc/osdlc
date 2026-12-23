@@ -128,6 +128,7 @@ function exact(node: unknown, root: Data, seen: Data[] = []): boolean {
   return parts(node, root).every(
     (s) =>
       !seen.includes(s) &&
+      (typeof s['$ref'] !== 'string' || pointer(root, s['$ref']) !== undefined) &&
       Object.keys(s).every((k) => CHECKED.has(k)) &&
       [...unions(s).flat(), ...Object.values(asMap(s['properties']))].every((n) =>
         exact(n, root, [...seen, s]),
@@ -150,20 +151,23 @@ function accepts(
   seen: Data[] = [],
 ): boolean {
   if (node === false) return false
-  return parts(node, root).every((s) => {
+  const all = parts(node, root)
+  return all.every((s) => {
     if (seen.includes(s)) return true
     if (!fits(value, s)) return false
-    const inside = (b: unknown, as: typeof how): boolean =>
-      accepts(value, b, root, more, as, [...seen, s])
-    if (!unions(s).every((u) => u.some((b) => inside(b, how)))) return false
-    if ('not' in s && exact(s['not'], root) && inside(s['not'], 'sure')) return false
+    const inside = (b: unknown, names: string[], as: typeof how): boolean =>
+      accepts(value, b, root, names, as, [...seen, s])
+    if (!unions(s).every((u) => u.some((b) => inside(b, more, how)))) return false
+    // A record that takes this branch gets the fields the branch requires too.
+    const gets = [...more, ...all.flatMap(requiredBy)]
+    if ('not' in s && exact(s['not'], root) && inside(s['not'], gets, 'sure')) return false
     if (!plain(value)) return true
     const names = [...Object.keys(value), ...more]
     const closed = s['additionalProperties'] === false && s['patternProperties'] === undefined
     const field = (name: string): boolean => {
       const under = property(s, name)
       if (Object.hasOwn(value, name)) return accepts(value[name], under, root, [], how)
-      return under !== false && (how !== 'sure' || parts(under, root).length === 0)
+      return under !== false && how !== 'sure'
     }
     return (
       (how === 'partly' || requiredBy(s).every((name) => names.includes(name))) &&
@@ -201,26 +205,23 @@ const passes = (value: unknown, rules: Rules[]): boolean =>
   )
 
 /** Whether the `const`, `enum` or `type` of `node`, and of each field an object gets, passes `rules`. */
-const possible = (node: unknown, root: Data, rules: Rules[], depth = 0): boolean =>
-  node !== false &&
-  parts(node, root).every((p) => {
-    const { const: only, enum: values, type } = p
-    const some =
-      only !== undefined
-        ? passes(only, rules)
-        : Array.isArray(values)
-          ? values.some((v) => passes(v, rules))
-          : type === undefined ||
-            [type].flat().some((t) => rules.every((r) => r.schemas.every((s) => allows(s, t))))
-    const names = depth === 0 ? [p, ...rules.flatMap((r) => r.schemas)].flatMap(requiredBy) : []
-    return (
-      some &&
-      names.every((name) => {
-        const under = (s: Data): unknown => property(s, name)
-        return possible(under(p), root, step(rules, under), depth + 1)
-      })
-    )
+function possible(node: unknown, root: Data, rules: Rules[], depth = 0): boolean {
+  if (node === false) return false
+  const all = parts(node, root)
+  const open = ({ const: only, enum: values, type }: Data): boolean => {
+    if (only !== undefined) return passes(only, rules)
+    if (Array.isArray(values)) return values.some((v) => passes(v, rules))
+    const every = (t: unknown): boolean => rules.every((r) => r.schemas.every((s) => allows(s, t)))
+    return type === undefined || [type].flat().some(every)
+  }
+  if (!all.every(open)) return false
+  const names = depth === 0 ? [...all, ...rules.flatMap((r) => r.schemas)].flatMap(requiredBy) : []
+  return names.every((name) => {
+    const under = (s: Data): unknown => property(s, name)
+    const field = step(rules, under)
+    return all.every((p) => possible(under(p), root, field, depth + 1))
   })
+}
 
 /**
  * Add to each type's schemas one branch of every `oneOf` and `anyOf` in them, one that the other

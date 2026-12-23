@@ -493,6 +493,24 @@ oneOf:
         { status: '<open | done>' },
         { status: 'open' },
       ],
+      [
+        `properties: { kind: { type: string }, url: { type: string } }
+anyOf:
+  - { required: [kind], not: { properties: { kind: { const: web } } } }
+  - { required: [kind, url] }`,
+        'title: b',
+        { kind: '' },
+      ],
+      // Each branch takes its required field and its const from two schemas.
+      [
+        `$defs:
+  common: { required: [kind], properties: { kind: { type: string } } }
+  web: { allOf: [{ $ref: "#/$defs/common" }, { required: [url], properties: { kind: { const: web }, url: {} } }] }
+  file: { allOf: [{ $ref: "#/$defs/common" }, { required: [path], properties: { kind: { const: file }, path: {} } }] }
+oneOf: [{ $ref: "#/$defs/web" }, { $ref: "#/$defs/file" }]`,
+        'properties: { kind: { const: file } }',
+        { kind: 'file', path: '' },
+      ],
       // Enums that share no value rule a branch out, though only the base type requires the field.
       [
         `required: [status]
