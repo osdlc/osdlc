@@ -133,4 +133,12 @@ test('a path that ends in an unfinished escape sequence hides nothing after it',
   expect((await run('remove', '--all')).err).toMatch(
     /cannot remove \(no origin\) {2}\S+\/a: EACCES: permission denied\n$/,
   )
+
+  // Removed for real, with an origin that ends the same way.
+  const mirror = join(remotes, 'a\x1b]')
+  sh(mirror, ['init', '-q', '--bare'])
+  sh(mirror, ['config', 'remote.origin.url', 'https://host.example/r\x1b]'])
+  expect((await run('remove', '--all')).out).toMatch(
+    /^removed https:\/\/host\.example\/r\S* {2}\S+\/a\n$/,
+  )
 })
