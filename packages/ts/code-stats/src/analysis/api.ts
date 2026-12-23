@@ -100,7 +100,7 @@ const TS_DECL =
 // Both only where a statement may start, so a string that opens with `export { a }` is not one.
 const TS_LIST = /(?:^|[;}])[ \t]*export\s+(type\s+)?\{([^}]*)\}(?:\s*from\s*['"]([^'"]+)['"])?/gm
 const TS_STAR =
-  /(?:^|[;}])[ \t]*export\s+\*(?:\s+as\s+([A-Za-z0-9_$]+))?\s+from\s+['"]([^'"]+)['"]/gm
+  /(?:^|[;}])[ \t]*export\s+(type\s+)?\*(?:\s+as\s+([A-Za-z0-9_$]+))?\s+from\s+['"]([^'"]+)['"]/gm
 /**
  * Qualifiers (`const fn`, `async`, `unsafe`, `extern "C"`) and `static mut` stay out of the key, so
  * the name is the item's own, but they are part of the signature, so adding or dropping one is a change.
@@ -159,7 +159,7 @@ const LEXED_AS: Record<ApiLanguage, string> = { ts: 'TypeScript', rust: 'Rust' }
  * inside a string, as in a template that holds code, is left empty: what it
  * quotes is not declared here. The lexer can misread one, since a backtick in
  * JSX text opens no template. So every line is kept in a file that ends inside
- * a string, and where `unquoted` says {@link emptyLongStrings} has been over
+ * a string, and where `unquoted` says {@link cutLongStrings} has been over
  * it. In others two misread backticks still hide the lines between them.
  */
 function stripComments(language: ApiLanguage, source: string, unquoted = false): string {
@@ -173,29 +173,32 @@ function stripComments(language: ApiLanguage, source: string, unquoted = false):
 
 /**
  * A TypeScript or JavaScript `source` with each string and template that spans
- * lines emptied, quotes included, and its newlines kept.
+ * lines cut to its first line, which may be part of a signature, and an empty
+ * string after its last newline, so a `/` there still divides. One that is
+ * never closed stays as it is.
  */
-function emptyLongStrings(ts: TypeScript, path: string, source: string): string {
+function cutLongStrings(ts: TypeScript, path: string, source: string): string {
   const strings: { from: number; to: number }[] = []
   const sf = parseSource(ts, path, source)
   // Not by recursion: a long concatenation nests one level for each `+`.
   const left: import('typescript').Node[] = [sf]
   for (let node = left.pop(); node !== undefined; node = left.pop()) {
-    if (
-      ts.isStringLiteralLike(node) ||
-      ts.isTemplateExpression(node) ||
-      ts.isTemplateLiteralTypeNode(node)
-    ) {
-      strings.push({ from: node.getStart(sf), to: node.end })
-    } else ts.forEachChild(node, (child) => void left.push(child))
+    const last = ts.isStringLiteralLike(node)
+      ? node
+      : ts.isTemplateExpression(node) || ts.isTemplateLiteralTypeNode(node)
+        ? node.templateSpans.at(-1)!.literal
+        : null
+    if (last === null) ts.forEachChild(node, (child) => void left.push(child))
+    else if (last.isUnterminated !== true) strings.push({ from: node.getStart(sf), to: node.end })
   }
   strings.sort((a, b) => a.from - b.from)
   let out = ''
   let at = 0
   for (const { from, to } of strings) {
-    const text = source.slice(from, to)
-    if (!text.includes('\n')) continue
-    out += source.slice(at, from) + text.replace(/[^\n]+/g, '')
+    const lines = source.slice(from, to).split('\n')
+    if (lines.length === 1) continue
+    const first = lines[0]!.replace(/['"`\\;{}\r]/g, ' ')
+    out += `${source.slice(at, from)}'${first}'${'\n'.repeat(lines.length - 1)}''`
     at = to
   }
   return out + source.slice(at)
@@ -261,7 +264,7 @@ export function extractApi(
   // Strip comments first: doc text often quotes `export { … }`.
   // With a parser it says what is quoted. A file with no `export` needs neither.
   const parsed = ts !== null && /\bexport\b/.test(source)
-  const stripped = stripComments('ts', parsed ? emptyLongStrings(ts, path, source) : source, parsed)
+  const stripped = stripComments('ts', parsed ? cutLongStrings(ts, path, source) : source, parsed)
   for (const line of stripped.split('\n')) {
     const m = TS_DECL.exec(line)
     if (m === null) continue
@@ -284,7 +287,7 @@ export function extractApi(
     }
   }
   for (const m of stripped.matchAll(TS_STAR)) {
-    out.set(m[1] ?? `* from ${m[2]}`, `export * from ${m[2]}`)
+    out.set(m[2] ?? `* from ${m[3]}`, norm(`export ${m[1] ?? ''}* from ${m[3]}`))
   }
   if (/^export\s+default\b/m.test(stripped)) out.set('default', 'export default')
   for (const [k, v] of tsMembers(ts, path, source)) out.set(k, v)

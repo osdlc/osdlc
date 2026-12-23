@@ -367,8 +367,25 @@ describe('what is not a declaration here, and what a signature holds', () => {
     expect(parsed('type T = `\nexport const no = 1\n${string}`; export { T }\n')).toEqual(['T'])
     expect(parsed('const a = <p title="\nexport const no = 1\n" />\nexport { a }\n')).toEqual(['a'])
     expect(parsed('const t = `\n${1} export { no }\n`\nexport { t }\n')).toEqual(['t'])
+    // The end of a string is no start of a regex, which would run on into the next `/`.
+    const slashes =
+      '" />{`/api/${1}`}</p>\nexport const r = [`/v1/*`, `/v2/*`]\nexport const b = 1\n'
+    expect(parsed(`export const a = <p><hr className="\n${slashes}`)).toEqual(['a', 'r', 'b'])
+    // One never closed quotes nothing for certain.
+    for (const start of ['`\n', '`${1}\n', '`\n${1}\n']) {
+      expect(parsed(`const u = ${start}export const b = 1\n`)).toEqual(['b'])
+    }
+    const type = (path: string) => extractApi('ts', `export type P = \`${path}\n/x\`\n`, 'x.ts', ts)
+    expect(diffApi(type('/v1/${string}'), type('/v2/${string}')).changed).toEqual(['P'])
     const deep = `const t = \`\n\`\nexport const s = ${'"a" + '.repeat(8000)}"a"\n`
     expect(parsed(deep)).toEqual(['s'])
+  })
+
+  test('a type-only star export is read, and is not the same as a plain one', () => {
+    const plain = "export * from './a'\nexport * as ns from './b'\n"
+    const typed = plain.replaceAll('export *', 'export type *')
+    expect(keys('ts', typed)).toEqual(['* from ./a', 'ns'])
+    expect(changed('ts', plain, typed)).toEqual(['* from ./a', 'ns'])
   })
 
   test('the members of a one-line `const enum` are left out, as an `enum`’s are', () => {
