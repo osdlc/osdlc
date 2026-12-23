@@ -34,8 +34,8 @@ may need a second look before a descriptor relies on the field.
 
 ## What the design does today
 
-- workstation-cleaner refuses to run `status`, `plan`, `clean` and `plugins` as root
-  (exit 1); `config` still answers
+- workstation-cleaner refuses to run `status`, `plan`, `clean`, `plugins` and `serve`
+  as root (exit 1); `config` and `report` still answer
   ([README, "Command line"](../../../README.md#command-line)).
 - A descriptor may set `system: true`. Such a descriptor is accepted, so the
   reference can describe the store, and skipped with a note
