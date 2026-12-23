@@ -1,5 +1,23 @@
 # @osdlc/typed-git
 
+## [Unreleased]
+
+## [0.25.1] - 2026-12-23
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/command-seam@0.16.1
+  - @osdlc/result@0.1.1
+
+### Fixed
+
+- 9e3d8bf: the README and TSDoc now say which exit code git gives a malformed config key, which verbs run with `LC_ALL=C`, when `diffNoIndex` and `diffAddedFile` throw, that `conflicts` does not depend on the locale, and which code each client writes itself.
+- bef2747: two bugs, listed below, with corrections to the README and TSDoc.
+
+  - `./testing`: `makeGitFixture`, `makeOriginAndCheckout` and `makeBareAndWorker` run their `git init` and `git clone` under the fixture's `identity` too. An `identity` that sets `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_NOSYSTEM`, as the README says to, now also keeps out `init.templateDir`, whose hooks used to be copied into the fixture, and `clone.defaultRemoteName`.
+  - `AsyncGit.fileBytesAt` names the argv that ran in its failure, with the backend's `--git-dir`, `--work-tree` and `-c` settings, as `Git.fileBytesAt` does.
+
 ## 0.25.0
 
 ### Minor Changes
