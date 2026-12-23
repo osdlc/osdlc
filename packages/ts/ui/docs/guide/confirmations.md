@@ -103,6 +103,6 @@ callers supply their own through the `actions` slot.
 
 `status` defaults to `'error'` and drives the icon glyph — the same
 wash/ink token pair `DsToast` uses for its own status icon
-(`--ds-status-*-wash` behind the circle, `--ds-status-*` on the icon). `title`
+(`--ds-status-*-wash` behind the circle, `--ds-status-*-ink` on the icon). `title`
 falls back to the status label (`STATUS_LABELS[status]`) when the caller has
 nothing more specific to say.

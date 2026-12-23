@@ -1,5 +1,5 @@
 /** @experimental */
-import { ref, watch, type Ref } from 'vue'
+import { ref, toRaw, watch, type Ref } from 'vue'
 
 /**
  * The row ids of one list or map of a `DsSchemaForm`. The form keeps one per memory path
@@ -27,7 +27,8 @@ export function schemaRowIds(): SchemaRowIds {
  * take them. Any other value with as many rows keeps the keys in place (an edit inside a row). One
  * with a different count, such as a host's field adding an item, keeps the key of each row whose
  * item (a list's) or key (a map's) is `===` one the rows had, each old key used once, and gives
- * the rest new keys. The keys are kept in `state`, which outlives the list.
+ * the rest new keys. Values are compared raw: a host that keeps the document in a `ref()` gives back
+ * a reactive proxy of the value written. The keys are kept in `state`, which outlives the list.
  */
 export function useSchemaRowIds(items: () => unknown[], value: () => unknown, state: SchemaRowIds) {
   /** Each of `now`'s rows keyed by the row that had its item, else by a new key. */
@@ -37,7 +38,7 @@ export function useSchemaRowIds(items: () => unknown[], value: () => unknown, st
       id: state.ids.value[i]!,
     }))
     return now.map((item) => {
-      const at = free.findIndex((row) => row !== undefined && row.item === item)
+      const at = free.findIndex((row) => row !== undefined && toRaw(row.item) === toRaw(item))
       if (at < 0) return ++state.last
       const id = free[at]!.id
       free[at] = undefined
@@ -46,8 +47,11 @@ export function useSchemaRowIds(items: () => unknown[], value: () => unknown, st
   }
   const settle = (now: unknown) => {
     const rows = items()
-    if (state.expected && now === state.expected.value) state.ids.value = state.expected.ids
-    else if (rows.length !== state.ids.value.length) state.ids.value = matched(rows)
+    if (state.expected && toRaw(now) === toRaw(state.expected.value)) {
+      state.ids.value = state.expected.ids
+    } else if (rows.length !== state.ids.value.length) {
+      state.ids.value = matched(rows)
+    }
     state.items = rows
     state.expected = undefined
   }

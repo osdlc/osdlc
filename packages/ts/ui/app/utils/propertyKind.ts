@@ -2,14 +2,15 @@
  * What kind of value a frontmatter property holds, and so which widget
  * `DsPropertyEditor` edits it with.
  *
- * The one home for kind inference. It sits in `@osdlc/ui` because the editor that picks a widget by kind lives
- * here, and an app that infers a kind depends on this package, never the other
- * way round.
+ * The one home for kind inference. It sits in `@osdlc/ui` because the editor
+ * that picks a widget by kind lives here, and an app that infers a kind depends
+ * on this package, never the other way round.
  *
  * `yaml` covers what no single-line widget can hold: a mapping, a list
  * holding mappings, a multi-line string, or a value this file does not
- * recognise. It is edited as YAML text, never shown in a form control that
- * could flatten it.
+ * recognise. `DsPropertyEditor` edits it as YAML text whatever type the vault
+ * or a blueprint gives the key. Only a row's own `kind`, or a type picked by
+ * hand in the open edit, puts it in another widget.
  *
  * @experimental
  */

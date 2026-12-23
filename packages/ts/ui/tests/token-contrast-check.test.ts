@@ -9,8 +9,8 @@
  * there.
  *
  * The other half — that the probe reads what these fixtures assume, and that
- * the commands still route every row through these functions — is pinned by
- * tests/e2e/token-contrast-check.e2e.ts, which drives the real gate.
+ * the commands still route every row through these functions — needs a browser
+ * and has no suite here: run the gate itself.
  */
 import { describe, expect, test } from 'vitest'
 
@@ -131,8 +131,7 @@ describe('undeclaredTokens', () => {
 
 // The grading the gate commands run per theme x mode row. `run()` does
 // nothing with a row but format it, so this is where a row's verdict is
-// decided — and tests/e2e/token-contrast-check.e2e.ts drives the real `run()`
-// over the real tokens.css to pin that these are still what it calls.
+// decided.
 describe('gradeContrast', () => {
   const ground: ResolvedToken = {
     raw: 'rgb(255, 255, 255)',

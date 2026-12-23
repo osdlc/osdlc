@@ -95,3 +95,14 @@ describe('a local time the spring-forward gap skips', () => {
     expect(propertyDateTimeToIso(stored, zone)).toBe(iso)
   })
 })
+
+test('a local time a fall-back change repeats is the first of the two', () => {
+  expect(propertyDateTimeToIso('2026-10-25T02:30', 'Europe/Berlin')).toBe(
+    '2026-10-25T00:30:00.000Z',
+  )
+})
+
+test('a year below 100 is not read as one in the 1900s', () => {
+  expect(propertyDateTimeToIso('0026-09-07T07:30', TZ)).toBeNull()
+  expect(propertyDateTimeToIso('0026-09-07T07:30Z', TZ)).toBeNull()
+})
