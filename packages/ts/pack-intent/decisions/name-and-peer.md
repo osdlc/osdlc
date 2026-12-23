@@ -4,7 +4,7 @@
 
 - The package is `@osdlc/pack-intent`. The pack id is `intent`, as the pack-schema rule
   `@osdlc/pack-<id>` asks.
-- `@osdlc/pack-schema` is a peer dependency (`^0.1.2`) and a dev dependency (`workspace:^`). A pack
+- `@osdlc/pack-schema` is a peer dependency (`^0.2.0`) and a dev dependency (`workspace:^`). A pack
   that depends on this one lists it as a regular dependency.
 - `@osdlc/pack-document` is a regular dependency (`workspace:^`), because the kinds extend its
   `Document` and `pack-schema build` finds it through `@osdlc/pack-document/pack.json`.

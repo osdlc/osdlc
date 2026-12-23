@@ -72,7 +72,7 @@
     "@osdlc/pack-document": "workspace:^"
   },
   "peerDependencies": {
-    "@osdlc/pack-schema": "^0.1.2"
+    "@osdlc/pack-schema": "^0.2.0"
   },
   "devDependencies": {
     "@osdlc/pack-schema": "workspace:^",
