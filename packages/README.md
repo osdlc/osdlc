@@ -364,6 +364,10 @@ Developed here, in this repository:
   framework)
 - `packages/ts/system-model-views-vue` (`@osdlc/system-model-views-vue`, not on npm yet: Vue 3
   components that draw those view models, a treemap SVG renderer and a custom element)
+- `packages/ts/calendar-layout` (`@osdlc/calendar-layout`, not on npm yet: where
+  events sit in a calendar, as numbers: time-zone-aware day splitting, lanes for
+  overlapping events with a "+N" fold, month and all-day bars, the current-time
+  line and paging between views; no framework, no markup)
 - `packages/ts/panes-vue` (`@osdlc/panes-vue` on npm, a Vue 3 pane-layout primitive:
   resizable, collapsible and hideable regions in a row or column, themed
   through `--pane-*` variables)

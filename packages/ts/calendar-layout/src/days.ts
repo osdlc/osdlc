@@ -1,0 +1,76 @@
+/**
+ * Arithmetic on days. A day is a string, `YYYY-MM-DD`: a calendar date with no time zone. The
+ * arithmetic runs in UTC, where every day has 24 hours, so a clock change cannot move a date.
+ */
+
+/** The day a week starts on, numbered as `Date.prototype.getDay` does: 0 is Sunday, 1 is Monday. */
+export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6
+
+const DAY_MS = 86_400_000
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/
+
+function toUtc(day: string): number {
+  const match = DAY.exec(day)
+  if (!match) throw new RangeError(`Not a day (YYYY-MM-DD): ${day}`)
+  return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+}
+
+const fromUtc = (ms: number): string => new Date(ms).toISOString().slice(0, 10)
+
+/** Whether `value` has the shape of a day, whether or not the calendar has that day. */
+export const hasDayShape = (value: string): boolean => DAY.test(value)
+
+/** Whether `value` is a day the calendar has: `2028-02-29` is, `2026-02-30` is not. */
+export function isDay(value: unknown): value is string {
+  return typeof value === 'string' && hasDayShape(value) && fromUtc(toUtc(value)) === value
+}
+
+/** The day `count` days after `day`, or before it when `count` is negative. */
+export const addDays = (day: string, count: number): string => fromUtc(toUtc(day) + count * DAY_MS)
+
+/**
+ * The day `count` months after `day`. It keeps the day of the month, or takes the last day of a
+ * month that is too short: a month after 31 January is 28 or 29 February.
+ */
+export function addMonths(day: string, count: number): string {
+  const from = new Date(toUtc(day))
+  const year = from.getUTCFullYear()
+  const month = from.getUTCMonth() + count
+  const lastDate = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
+  return fromUtc(Date.UTC(year, month, Math.min(from.getUTCDate(), lastDate)))
+}
+
+/** Whole days from `from` to `to`; negative when `to` is earlier. */
+export const daysBetween = (from: string, to: string): number =>
+  Math.round((toUtc(to) - toUtc(from)) / DAY_MS)
+
+/** `count` days in a row, the first of them `start`. */
+export const daysFrom = (start: string, count: number): string[] =>
+  Array.from({ length: count }, (_, i) => addDays(start, i))
+
+/** The day of the week of `day`, 0 for Sunday. */
+export const weekdayOf = (day: string): Weekday => new Date(toUtc(day)).getUTCDay() as Weekday
+
+/** The first day of the week that holds `day`. */
+export const startOfWeek = (day: string, weekStartsOn: Weekday): string =>
+  addDays(day, -((weekdayOf(day) - weekStartsOn + 7) % 7))
+
+/** The first day of the month that holds `day`. */
+export const startOfMonth = (day: string): string => `${day.slice(0, 7)}-01`
+
+/**
+ * The day weeks start on where `locale` is used; the runtime's own locale by default. Monday when
+ * the runtime has no week data for locales, or cannot read `locale`.
+ */
+export function localeWeekStart(locale?: string): Weekday {
+  type WeekInfo = { firstDay: number }
+  try {
+    const info = new Intl.Locale(
+      locale ?? new Intl.DateTimeFormat().resolvedOptions().locale,
+    ) as Intl.Locale & { getWeekInfo?: () => WeekInfo; weekInfo?: WeekInfo }
+    // `Intl` numbers Monday 1 to Sunday 7.
+    return (((info.getWeekInfo?.() ?? info.weekInfo)?.firstDay ?? 1) % 7) as Weekday
+  } catch {
+    return 1
+  }
+}
