@@ -45,6 +45,12 @@ export interface Allow {
  *            named in full (`remote:origin/x` or `origin/x`) is still checked,
  *            and the run stops if it moved or is gone since the plan.
  *   `allow`  the risks a row's action may carry.
+ *   `pickReviewBefore`
+ *            also run every `review` local branch last committed to, and
+ *            last moved, before this time; see {@link pickedByAge}. Spared
+ *            rows are left out, and risks still need `allow`. So does a
+ *            branch whose pull requests could not be checked: it needs
+ *            `confirm-open-pr`.
  */
 export interface Approval {
   /** Row names, or rows already resolved: a checklist names each by its repository. */
@@ -52,6 +58,7 @@ export interface Approval {
   pick?: readonly string[] | undefined
   spare?: readonly string[] | undefined
   allow?: readonly (Risk | Allow)[] | undefined
+  pickReviewBefore?: Date | undefined
 }
 
 /** A row reference resolved to one plan row. */
@@ -60,11 +67,24 @@ export interface Resolved {
   id: RowId
 }
 
+/** A row picked by its age, with the dates it was picked for: the later one is its age. */
+export interface PickedByAge extends Resolved {
+  lastCommit: string
+  /** The newest entry of the branch's own reflog, when it has one. */
+  lastUsed?: string | undefined
+}
+
 /** An approval with every row resolved to its plan row. */
 export interface ResolvedApproval {
   /** Null for the default selection: every `delete` row. */
   select: Resolved[] | null
   pick: Resolved[]
+  /**
+   * Picked by `pickReviewBefore`, less the rows spared or picked by name. Each
+   * runs only while the re-check still judges it `review` (or `delete`).
+   * Absent reads as none, so an approval built by hand need not list it.
+   */
+  aged?: PickedByAge[] | undefined
   /** Spared by name; a remote branch among them has its tip checked. */
   spare: Resolved[]
   /** Spared by a glob: left alone, nothing checked. */
@@ -176,6 +196,20 @@ export function checkApproval(
     if (typeof row === 'string') refs.push(['--allow', row])
   }
   for (const [flag, text] of refs) checkScope(options, parseRowRef(text), flag, text)
+  if (approval.pickReviewBefore !== undefined) {
+    if (approval.select !== undefined) {
+      throw new RepoCleanerError(
+        'conflict',
+        '--pick-review-older-than picks rows itself; the selection chooses them exactly',
+      )
+    }
+    if (!options.only.includes('branch')) {
+      throw new RepoCleanerError(
+        'conflict',
+        `--pick-review-older-than picks local branches, and the sweep has none (it sweeps ${options.only.join(', ')})`,
+      )
+    }
+  }
   const chosen = [...(approval.select ?? []), ...(approval.pick ?? [])]
   const both = chosen.find((p) => typeof p === 'string' && (approval.spare ?? []).includes(p))
   if (both !== undefined)
@@ -297,6 +331,68 @@ export const uniq = (rows: Resolved[]): Resolved[] => [
   ...new Map(rows.map((r) => [keyOf(r), r])).values(),
 ]
 
+const AGE_UNITS: Record<string, number> = { h: 3_600_000, d: 86_400_000, w: 604_800_000 }
+
+/** The longest duration `parseAge` takes: 100 years. */
+export const MAX_AGE_MS = 36_500 * 86_400_000
+
+/**
+ * A duration such as `12h`, `30d` or `6w` (hours, days, weeks), in
+ * milliseconds. A whole number, 1 or more, and at most 100 years.
+ *
+ * @throws RepoCleanerError (`bad-input`)
+ */
+export function parseAge(text: string): number {
+  const bad = (why: string): never => {
+    throw new RepoCleanerError('bad-input', `bad duration ${JSON.stringify(text)}: ${why}`)
+  }
+  const m = /^(0*[1-9][0-9]*)([hdw])$/.exec(text)
+  if (m === null) return bad('expected a whole number, 1 or more, and h, d or w (30d)')
+  const ms = Number(m[1]) * AGE_UNITS[m[2]!]!
+  return ms <= MAX_AGE_MS ? ms : bad('at most 100 years (36500d)')
+}
+
+/**
+ * The plan rows `before` picks by age: every local branch judged `review`
+ * whose last commit is before it, and so is the newest entry of its own
+ * reflog, where the plan records one: a branch made today at an old commit is
+ * not old. Only local branch rows record a last commit. A branch with an open
+ * pull request is judged `keep`; it is checked for here as well, so a host's
+ * `annotate` that made one `review` does not get it picked.
+ *
+ * What the plan alone cannot settle, `check` does: it drops a row whose pull
+ * requests cannot be checked by then, and one a worktree holds.
+ *
+ * @throws RepoCleanerError (`bad-input`) for an invalid `before`, and
+ *   (`bad-plan`) for a plan that records no commit date for a row it would
+ *   consider: one made by a repo-cleaner without them.
+ */
+export function pickedByAge(plan: Plan, before: Date): PickedByAge[] {
+  const cutoff = before.getTime()
+  if (Number.isNaN(cutoff)) {
+    throw new RepoCleanerError('bad-input', 'pickReviewBefore is not a valid date')
+  }
+  return plan.repos.flatMap((repo) =>
+    repo.rows.flatMap((row) => {
+      if (row.verdict !== 'review' || row.action === null) return []
+      if (parseRowId(row.id)?.kind !== 'branch') return []
+      if (row.fingerprint['prState'] === 'OPEN') return []
+      if (row.lastCommit === undefined) {
+        throw new RepoCleanerError(
+          'bad-plan',
+          `--pick-review-older-than: the plan does not record when ${row.id} was last committed to; make a new plan`,
+        )
+      }
+      const { lastCommit, lastUsed } = row
+      // NaN, a date that cannot be read, is before nothing.
+      const at = Math.max(...[lastCommit, lastUsed ?? lastCommit].map((d) => Date.parse(d)))
+      if (!(at < cutoff)) return []
+      const picked = { repo: repo.root, id: row.id, lastCommit }
+      return [lastUsed === undefined ? picked : { ...picked, lastUsed }]
+    }),
+  )
+}
+
 /**
  * `approval` resolved against `plan`, or a {@link RepoCleanerError} for one
  * that contradicts itself or names rows the plan does not have.
@@ -317,6 +413,20 @@ export function resolveApproval(plan: Plan, approval: Approval, cwd: string): Re
   const both = chosen.find((p) => spared.has(keyOf(p)))
   if (both !== undefined)
     throw new RepoCleanerError('conflict', `${both.id} is both picked and spared`)
+  // A spare leaves a row out of the age pick; it is no contradiction. The rows
+  // left out are not read, so one without a date does not refuse the plan.
+  const rest = {
+    ...plan,
+    repos: plan.repos.map((r) => ({
+      ...r,
+      rows: r.rows.filter(({ id }) => {
+        const key = keyOf({ repo: r.root, id })
+        return !spared.has(key) && !picked.has(key)
+      }),
+    })),
+  }
+  const aged =
+    approval.pickReviewBefore === undefined ? [] : pickedByAge(rest, approval.pickReviewBefore)
   const allow = (approval.allow ?? []).map((a) => {
     const { risk, row } = typeof a === 'string' ? { risk: a, row: undefined } : a
     if (row === undefined) return { risk, row: null }
@@ -333,6 +443,7 @@ export function resolveApproval(plan: Plan, approval: Approval, cwd: string): Re
   return {
     select,
     pick,
+    aged,
     spare,
     spareMatched: spareMatched.filter((r) => !spare.some((s) => same(s, r))),
     allow,
