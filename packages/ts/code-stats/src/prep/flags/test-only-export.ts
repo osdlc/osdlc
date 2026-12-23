@@ -18,7 +18,7 @@
  * at all, which is not flagged. Barrel `index.*` files are skipped as public
  * entry points. Type-only exports are checked like any other. Only a module
  * code-stats puts in its `source` group is checked, and an importer is a test
- * file when code-stats would put it in its `tests` group (by its path).
+ * file when `isTestPath` says so, by its path.
  */
 
 import { posix } from 'node:path'

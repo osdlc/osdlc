@@ -72,7 +72,7 @@ as your source:
 | Group | Files |
 | --- | --- |
 | `source` | Code in a programming language. |
-| `tests` | Any file but prose under a test path (`tests/`, `__tests__/`, `*.test.ts`, `*_test.go`, …). |
+| `tests` | Any file but prose, and outside a documentation path, under a test path (`tests/`, `__tests__/`, `*.test.ts`, `*_test.go`, …). |
 | `docs` | Prose (Markdown, reStructuredText, plain text), and other files on a documentation path: `docs/`, `examples/`, `LICENSE`, … |
 | `instructions` | Agent instructions (`CLAUDE.md`, `AGENTS.md`, `SKILL.md`, …). Their prose counts as logic, since it steers what agents do. |
 | `other` | Config and data. |
