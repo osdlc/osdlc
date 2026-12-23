@@ -327,8 +327,8 @@ export function relatedTables(site: Site, record: SiteRecord): RelatedTable[] {
 }
 
 /**
- * How the texts of the values at `path` of the records sort: numbers and dates by what the
- * records hold, not by how it is written, and other text by the alphabet.
+ * How the texts of the values at `path` of the records sort: numbers by size, then dates by time,
+ * both by what the records hold and not by how it is written, then other text by the alphabet.
  */
 function textOrder(
   site: Site,
@@ -338,24 +338,25 @@ function textOrder(
   const held = new Map<string, number | string>()
   for (const at of records.flatMap((r) => site.follow(r, path))) {
     const field = site.readAs(at.record.type, at.path)
-    const reads = [field?.kind, field?.format.kind]
-    if (
-      field === undefined ||
-      !reads.some((k) => k === 'number' || k === 'date' || k === 'datetime')
-    )
-      continue
+    const isDate = [field?.kind, field?.format.kind].some((k) => k === 'date' || k === 'datetime')
     const value =
-      field.derived === null
+      field === undefined || field.derived === null
         ? valueAt(at.record.record.data, at.path)
         : site.derivedValue(at.record, at.path)
+    const values = Array.isArray(value) ? value : [value]
     const texts = site.textOf(at.record, at.path)
-    for (const [i, v] of (Array.isArray(value) ? value : [value]).filter(isScalar).entries())
-      held.set(texts[i] as string, typeof v === 'boolean' ? String(v) : v)
+    // A list that reads as one text, or that holds a value with no text, has no text per value.
+    if (texts.length !== values.length) continue
+    for (const [i, v] of values.entries())
+      if (typeof v === 'number' || (isDate && typeof v === 'string'))
+        held.set(texts[i] as string, v)
   }
+  const group = (v: number | string | undefined): number =>
+    typeof v === 'number' ? 0 : v === undefined ? 2 : 1
   return (a, b) => {
     const [x, y] = [held.get(a), held.get(b)]
-    if (typeof x === 'number' && typeof y === 'number' && x !== y) return x - y
-    if (typeof x === 'string' && typeof y === 'string' && x !== y) return x < y ? -1 : 1
+    if (group(x) !== group(y)) return group(x) - group(y)
+    if (x !== undefined && y !== undefined && x !== y) return x < y ? -1 : 1
     return a.localeCompare(b, undefined, { numeric: true })
   }
 }

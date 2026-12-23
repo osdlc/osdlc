@@ -128,6 +128,7 @@ file('shop/_schema/parts/parts.schema.md', [
   '      grade: { type: string }',
   '      secret: { type: string }',
   '      when: { type: string, format: date }',
+  '      load: { type: number }',
   '  prices: { type: array, items: { $ref: "#/$defs/price" } }',
   '  notes: { type: array, items: { $ref: "#/$defs/text" } }',
   '$defs:',
@@ -485,6 +486,14 @@ describe('the data files', () => {
     ])
     try {
       expect(groups('size', [more[0]!])).toEqual(['9', '10', 'Other'])
+      // Parts of a number compare by size, also in a place the config does not name.
+      const loads = (a: number, b: number) => {
+        file('shop/parts/Bar.md', ['---', more[0]!, `spec: { load: ${a} }`, '---'])
+        return groups('spec.load', [more[0]!, `spec: { load: ${b} }`])
+      }
+      expect(loads(0.5, 0.25)).toEqual(['0.25', '0.5', 'Other'])
+      expect(loads(-5, -10)).toEqual(['-10', '-5', 'Other'])
+      rmSync(join(root, 'shop/parts/Bar.md'))
       expect(groups('spec.when')).toEqual(['Dec 1, 2025', 'Apr 1, 2026', 'Other'])
       expect(groups('seen', [more[0]!, 'seen: 2025-12-01'])).toEqual([
         'Dec 1, 2025',
@@ -493,6 +502,7 @@ describe('the data files', () => {
         'Other',
       ])
     } finally {
+      rmSync(join(root, 'shop/parts/Bar.md'), { force: true })
       rmSync(join(root, 'shop/parts/Pin.md'))
     }
   })
@@ -623,10 +633,6 @@ describe('values as a page shows them', () => {
 
   test('show leaves out an empty place with its text, and brackets that hold nothing', () => {
     // Smith A has a city and a name, Smith B neither.
-    const show = (text: string, slug: string) => {
-      const of = parts({ fields: { maker: { show: text } } })
-      return treeText(tree(of, slug, 'maker'))
-    }
     for (const [template, both, none] of [
       ['{title} ({city}) made it', 'Smith ( Oslo ) made it', 'Smith made it'],
       ['{title} [{city}]', 'Smith [ Oslo ]', 'Smith'],
@@ -648,8 +654,9 @@ describe('values as a page shows them', () => {
       ['{site} -{title}', '- Smith', '- Smith'],
       ['{site} "{title}"', '" Smith "', '" Smith "'],
     ] as const) {
-      expect(show(template, 'bolt'), template).toBe(both)
-      expect(show(template, 'nut'), template).toBe(none)
+      const of = parts({ fields: { maker: { show: template } } })
+      expect(treeText(tree(of, 'bolt', 'maker')), template).toBe(both)
+      expect(treeText(tree(of, 'nut', 'maker')), template).toBe(none)
     }
   })
 
