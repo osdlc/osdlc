@@ -631,6 +631,25 @@ describe('codeTree in a workspace whose root is a package', () => {
     expect(asked).not.toContain('pkg:npm/self')
   })
 
+  it('draws a level that names a nested repo without the packages around or beside it', async () => {
+    const level = { id: 'n', label: 'n', repo: 'repo:n', dir: 'vendor/n' }
+    const n = [
+      { ...repo('repo:n', {}, 'vendor/n'), parent: 'repo:r' },
+      pkg('v', 'vendor', loc(30)),
+      mod('vendor/n/n.ts', 2, 'repo:n'),
+    ]
+    expect(flat(await codeTree(query([...nodes, ...n]), level))).toEqual(['module vendor/n/n.ts'])
+    // Another root repo with a package at the same path.
+    const s = [
+      pkg('n', 'vendor/n', loc(2)),
+      repo('repo:s'),
+      pkg('s', 'vendor/n', loc(5), 'repo:s'),
+      mod('vendor/n/s.ts', 5, 'pkg:npm/s'),
+    ]
+    const t = await codeTree(query([...nodes, ...n, ...s]), level)
+    expect(flat(t)).toEqual(['module vendor/n/n.ts'])
+  })
+
   it('draws nothing beside a block that counts it', async () => {
     const q = query([
       ...nodes,
