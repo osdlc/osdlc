@@ -160,8 +160,13 @@ This package exists for applications that draw their own calendars and want one 
 
 ## Stability
 
-No export is marked experimental. The package is 0.x, so any minor release may break the API. The
-CHANGELOG lists each breaking change.
+Every export is experimental: a minor release may change or remove it, and the CHANGELOG says so.
+
+The experimental exports:
+
+`BarLayout`, `BarOptions`, `CalendarEvent`, `CalendarView`, `DayEvents`, `DayGrid`, `DayLayout`, `DayLayoutOptions`, `EventBar`, `EventSegment`, `FoldedEvents`, `HourRow`, `HourWindow`, `InstantRange`, `MonthDay`, `PlacedEvent`, `ViewOptions`, `Weekday`, `addDays`, `addMonths`, `dayAt`, `dayBounds`, `daysBetween`, `daysFrom`, `eventDays`, `eventsByDay`, `gridHeight`, `hourRows`, `instantAt`, `isBanner`, `isDay`, `layoutBars`, `layoutDay`, `localeWeekStart`, `monthGrid`, `nowLine`, `shiftAnchor`, `splitByDay`, `startOfMonth`, `startOfWeek`, `viewDays`, `viewHolds`, `weekdayOf`
+
+A test compares the list with the `@experimental` tags in the source.
 
 ## Licence
 

@@ -2,7 +2,11 @@
 import { addDays, hasDayShape, isDay, requireDays } from './days.ts'
 import { DAY_HOURS, dayAt, dayBounds, HOUR_MS } from './zone.ts'
 
-/** What the layout reads of an event. Yours can have any other fields, and come back as they are. */
+/**
+ * What the layout reads of an event. Yours can have any other fields, and come back as they are.
+ *
+ * @experimental
+ */
 export interface CalendarEvent {
   /** An ISO 8601 time with an offset or `Z`. For an all-day event, preferably a day, `YYYY-MM-DD`. */
   start: string
@@ -22,6 +26,8 @@ function readInstants(event: CalendarEvent): { start: number; end: number } | nu
 /**
  * Whether an event is drawn as a bar across days, above a time grid, and not as a block in it: it is
  * all-day, or lasts 24 hours or more.
+ *
+ * @experimental
  */
 export function isBanner(event: CalendarEvent): boolean {
   if (event.allDay) return true
@@ -32,6 +38,8 @@ export function isBanner(event: CalendarEvent): boolean {
 /**
  * The first and the last day an event touches in `timeZone`, or `null` when its start or end cannot
  * be read. An all-day event given as days keeps them in every time zone.
+ *
+ * @experimental
  */
 export function eventDays(
   event: CalendarEvent,
@@ -48,7 +56,11 @@ export function eventDays(
   return { first, last: at.end > at.start ? dayAt(at.end - 1, timeZone) : first }
 }
 
-/** The part of an event that falls on one day. */
+/**
+ * The part of an event that falls on one day.
+ *
+ * @experimental
+ */
 export interface EventSegment<E extends CalendarEvent = CalendarEvent> {
   event: E
   /** Milliseconds since the epoch, within the day. */
@@ -60,6 +72,11 @@ export interface EventSegment<E extends CalendarEvent = CalendarEvent> {
   endsAfter: boolean
 }
 
+/**
+ * What `splitByDay` returns for one day.
+ *
+ * @experimental
+ */
 export interface DayEvents<E extends CalendarEvent = CalendarEvent> {
   day: string
   /** The events for the row above the time grid: see `isBanner`. */
@@ -71,6 +88,8 @@ export interface DayEvents<E extends CalendarEvent = CalendarEvent> {
 /**
  * The events of each of `days`, cut at midnight in `timeZone`. An event whose start or end cannot
  * be read is left out.
+ *
+ * @experimental
  */
 export function splitByDay<E extends CalendarEvent>(
   events: readonly E[],
@@ -113,6 +132,8 @@ export function splitByDay<E extends CalendarEvent>(
 /**
  * The events that touch each of `days`, for a list or a row of dots per day. An event of several
  * days is listed under each of them.
+ *
+ * @experimental
  */
 export function eventsByDay<E extends CalendarEvent>(
   events: readonly E[],

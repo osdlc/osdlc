@@ -2,6 +2,11 @@
 import { daysBetween, requireDays } from './days.ts'
 import { type CalendarEvent, eventDays } from './events.ts'
 
+/**
+ * An event placed as a bar across days.
+ *
+ * @experimental
+ */
 export interface EventBar<E extends CalendarEvent = CalendarEvent> {
   event: E
   /** The index in the row of the first day the bar covers. */
@@ -16,6 +21,11 @@ export interface EventBar<E extends CalendarEvent = CalendarEvent> {
   endsAfter: boolean
 }
 
+/**
+ * What `layoutBars` returns.
+ *
+ * @experimental
+ */
 export interface BarLayout<E extends CalendarEvent = CalendarEvent> {
   bars: EventBar<E>[]
   /** How many lanes the bars take. */
@@ -24,6 +34,11 @@ export interface BarLayout<E extends CalendarEvent = CalendarEvent> {
   hidden: number[]
 }
 
+/**
+ * Options of `layoutBars`.
+ *
+ * @experimental
+ */
 export interface BarOptions {
   /**
    * The most lines a day has room for; no limit by default. A day with more events than that keeps
@@ -32,7 +47,11 @@ export interface BarOptions {
   maxLanes?: number | undefined
 }
 
-/** Lays events out as bars over `days`, which must be days in a row. */
+/**
+ * Lays events out as bars over `days`, which must be days in a row.
+ *
+ * @experimental
+ */
 export function layoutBars<E extends CalendarEvent>(
   events: readonly E[],
   days: readonly string[],

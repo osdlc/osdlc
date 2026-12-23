@@ -9,8 +9,18 @@ import {
   type Weekday,
 } from './days.ts'
 
+/**
+ * The views that `viewDays`, `shiftAnchor` and `viewHolds` know.
+ *
+ * @experimental
+ */
 export type CalendarView = 'day' | 'week' | 'month' | 'agenda'
 
+/**
+ * How long a week and an agenda are, and the day a week starts on.
+ *
+ * @experimental
+ */
 export interface ViewOptions {
   /** The first day of a week; Monday by default. See `localeWeekStart`. */
   weekStartsOn?: Weekday | undefined
@@ -30,13 +40,22 @@ const atLeastOne = (count: number) => Math.max(1, Math.floor(count))
 const weekLength = (options: ViewOptions) => atLeastOne(options.weekDays ?? 7)
 const agendaLength = (options: ViewOptions) => atLeastOne(options.agendaDays ?? 14)
 
+/**
+ * A day in a month grid.
+ *
+ * @experimental
+ */
 export interface MonthDay {
   day: string
   /** `false` for the days of the months before and after that fill the grid. */
   inMonth: boolean
 }
 
-/** The six weeks that show the month of `anchor`, each a row of seven days. */
+/**
+ * The six weeks that show the month of `anchor`, each a row of seven days.
+ *
+ * @experimental
+ */
 export function monthGrid(anchor: string, weekStartsOn: Weekday = 1): MonthDay[][] {
   const start = startOfWeek(startOfMonth(anchor), weekStartsOn)
   return Array.from({ length: MONTH_WEEKS }, (_, week) =>
@@ -47,7 +66,11 @@ export function monthGrid(anchor: string, weekStartsOn: Weekday = 1): MonthDay[]
   )
 }
 
-/** The days `view` shows when it is at `anchor`. A month includes the days that fill its grid. */
+/**
+ * The days `view` shows when it is at `anchor`. A month includes the days that fill its grid.
+ *
+ * @experimental
+ */
 export function viewDays(view: CalendarView, anchor: string, options: ViewOptions = {}): string[] {
   const weekStartsOn = options.weekStartsOn ?? 1
   switch (view) {
@@ -67,6 +90,8 @@ export function viewDays(view: CalendarView, anchor: string, options: ViewOption
 /**
  * The anchor `count` pages after `anchor`, or before it when `count` is negative. A month keeps the
  * day of the month where it can: see `addMonths`.
+ *
+ * @experimental
  */
 export function shiftAnchor(
   view: CalendarView,
@@ -89,6 +114,8 @@ export function shiftAnchor(
 /**
  * Whether `view` at `anchor` is the page that `day` belongs to, such as today. For a month that is
  * the month itself, not the days that fill its grid.
+ *
+ * @experimental
  */
 export function viewHolds(
   view: CalendarView,

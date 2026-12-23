@@ -31,7 +31,11 @@ function wallAsUtc(instant: number, timeZone: string): number {
   return Date.UTC(year, month - 1, day, hour, minute, second, millisecond)
 }
 
-/** The day it is in `timeZone` at `instant`. */
+/**
+ * The day it is in `timeZone` at `instant`.
+ *
+ * @experimental
+ */
 export const dayAt = (instant: number, timeZone: string): string =>
   new Date(wallAsUtc(instant, timeZone)).toISOString().slice(0, 10)
 
@@ -44,6 +48,8 @@ export const clockMs = (instant: number, timeZone: string): number =>
  * The instant at which the clock of `timeZone` reads `minutes` after midnight on `day`. A time that
  * a clock change skips lands as far after the change as it was meant to be: 02:30 becomes 03:30. A
  * time that a clock change repeats is the first of the two.
+ *
+ * @experimental
  */
 export function instantAt(day: string, minutes: number, timeZone: string): number {
   const wall = daysBetween('1970-01-01', day) * DAY_MS + minutes * MINUTE_MS
@@ -54,13 +60,21 @@ export function instantAt(day: string, minutes: number, timeZone: string): numbe
   return matches.length > 0 ? Math.min(...matches) : before
 }
 
-/** A span of time in milliseconds since the epoch; `end` is the first instant after it. */
+/**
+ * A span of time in milliseconds since the epoch; `end` is the first instant after it.
+ *
+ * @experimental
+ */
 export interface InstantRange {
   start: number
   end: number
 }
 
-/** The span of `day` in `timeZone`: 23 or 25 hours long on most days that change the clocks. */
+/**
+ * The span of `day` in `timeZone`: 23 or 25 hours long on most days that change the clocks.
+ *
+ * @experimental
+ */
 export const dayBounds = (day: string, timeZone: string): InstantRange => ({
   start: instantAt(day, 0, timeZone),
   end: instantAt(addDays(day, 1), 0, timeZone),

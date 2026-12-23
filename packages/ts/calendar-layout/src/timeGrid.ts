@@ -10,13 +10,21 @@ import {
   turnBackOf,
 } from './zone.ts'
 
-/** Hours on the clock, 0 to 24. */
+/**
+ * Hours on the clock, 0 to 24.
+ *
+ * @experimental
+ */
 export interface HourWindow {
   from: number
   to: number
 }
 
-/** One day's column. Give the same grid to every function here, so what they place lines up. */
+/**
+ * One day's column. Give the same grid to every function here, so what they place lines up.
+ *
+ * @experimental
+ */
 export interface DayGrid {
   day: string
   timeZone: string
@@ -87,10 +95,18 @@ function scaleOf(grid: DayGrid): Scale {
   }
 }
 
-/** The height of the grid. */
+/**
+ * The height of the grid.
+ *
+ * @experimental
+ */
 export const gridHeight = (grid: DayGrid): number => (scaleOf(grid).length / HOUR_MS) * grid.hourPx
 
-/** A line of the grid, one an hour from its top. */
+/**
+ * A line of the grid, one an hour from its top.
+ *
+ * @experimental
+ */
 export interface HourRow {
   /**
    * Milliseconds since the epoch. With the clock scale, the row of an hour the clocks skip has the
@@ -106,6 +122,8 @@ export interface HourRow {
 /**
  * The hour lines of the grid. With the elapsed scale, an hour the clocks skip has no line and one
  * they repeat has two.
+ *
+ * @experimental
  */
 export function hourRows(grid: DayGrid): HourRow[] {
   const { day, timeZone, hourPx } = grid
@@ -120,7 +138,11 @@ export function hourRows(grid: DayGrid): HourRow[] {
   })
 }
 
-/** How far down the grid `now` is, or `null` on another day or outside the hours that show. */
+/**
+ * How far down the grid `now` is, or `null` on another day or outside the hours that show.
+ *
+ * @experimental
+ */
 export function nowLine(now: number, grid: DayGrid): number | null {
   const scale = scaleOf(grid)
   if (now < scale.dayStart || now >= scale.dayEnd) return null
@@ -138,6 +160,11 @@ interface GridBox {
   lanes: number
 }
 
+/**
+ * An event placed in the grid of one day.
+ *
+ * @experimental
+ */
 export interface PlacedEvent<E extends CalendarEvent = CalendarEvent> extends GridBox {
   event: E
   /** The event began before the top of the grid. */
@@ -146,11 +173,20 @@ export interface PlacedEvent<E extends CalendarEvent = CalendarEvent> extends Gr
   clippedBottom: boolean
 }
 
-/** Events with no lane of their own, for one "+N" box. */
+/**
+ * Events with no lane of their own, for one "+N" box.
+ *
+ * @experimental
+ */
 export interface FoldedEvents<E extends CalendarEvent = CalendarEvent> extends GridBox {
   events: E[]
 }
 
+/**
+ * Options of `layoutDay`.
+ *
+ * @experimental
+ */
 export interface DayLayoutOptions {
   /** The least height of a box. 18 by default; WCAG 2.2 asks for 24 for something to press. */
   minHeightPx?: number | undefined
@@ -158,6 +194,11 @@ export interface DayLayoutOptions {
   maxLanes?: number | undefined
 }
 
+/**
+ * What `layoutDay` returns.
+ *
+ * @experimental
+ */
 export interface DayLayout<E extends CalendarEvent = CalendarEvent> {
   /** The events that are drawn, from the top down. */
   events: PlacedEvent<E>[]
@@ -226,6 +267,8 @@ function clustersOf<E extends CalendarEvent>(blocks: readonly Block<E>[]): Block
  *
  * With `maxLanes`, events that need a lane past the last fold into "+N" boxes in the last lane, and
  * so does an event in the last lane that would share its place with one of them.
+ *
+ * @experimental
  */
 export function layoutDay<E extends CalendarEvent>(
   segments: readonly EventSegment<E>[],
