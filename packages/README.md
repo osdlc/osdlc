@@ -397,6 +397,11 @@ Developed here, in this repository:
   and panes, and registries that modules fill in for commands, panels,
   settings, context menus and deep links; built on `@osdlc/ui`; it ships as
   source, in the Nuxt layer shape)
+- `packages/ts/app-frame-terminal` (`@osdlc/app-frame-terminal`, not on npm yet: a
+  Nuxt layer that mounts `@osdlc/terminal-vue` in `@osdlc/app-frame`, with the
+  terminal frame module's plugin, a panel with tabs and splits, its settings
+  section, the Tauri capability and a mapping of the `--terminal-*` variables
+  onto the `--ds-*` tokens; it ships as source, in the Nuxt layer shape)
 - `packages/ts/terminal-vue` (`@osdlc/terminal-vue` on npm, a Vue 3
   front end for a PTY terminal session host, with the binary frame codec,
   Tauri and WebSocket transports, an ack-paced client and an xterm 6 view,
