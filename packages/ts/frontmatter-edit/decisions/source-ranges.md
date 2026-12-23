@@ -2,7 +2,7 @@
 
 ## Decision
 
-The package parses the block with `yaml` only to read the source range of each top-level key. It does not print the parsed document.
+The package parses the block with `yaml` to read the source range of each top-level key. It does not print the parsed document.
 
 ## Why
 
@@ -14,3 +14,4 @@ A removed key keeps the comment lines above it. Those lines are not in the range
 
 - Only top-level string keys are found. Nested keys are not supported.
 - YAML that does not parse is refused with a `FrontmatterEditError`. The package does not try to repair it.
+- A cut or replaced line can change how the lines around it are read, for example when the removed key has an anchor that another key uses. So the package parses the edited block too, and refuses the edit when another key would have a different value.

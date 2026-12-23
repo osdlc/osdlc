@@ -100,4 +100,34 @@ describe('formatFilter', () => {
     expect(formatFilter(parseTerm(term))).toBe(term)
     expect(parseFilter(formatFilter(parseTerm(term)))).toEqual([parseTerm(term)])
   })
+
+  test.each<Filter>([
+    { field: 'note', op: 'gt', value: '=5' },
+    { field: 'note', op: 'lt', value: '=5' },
+    { field: 'note', op: 'gte', value: '=5' },
+    { field: 'note', op: 'eq', value: '=5' },
+    { field: 'note', op: 'eq', value: '' },
+    { field: 'note', op: 'contains', value: '"a" \\ b' },
+    { field: 'note', op: 'nin', value: ['', 'a,b', '"'] },
+  ])('%j reads back equal', (filter) => {
+    expect(parseFilter(formatFilter(filter))).toEqual([filter])
+  })
+
+  test('a list of one value reads back as the value, and an empty one has no term', () => {
+    expect(formatFilter({ field: 'status', op: 'in', value: ['a, b'] })).toBe('status="a, b"')
+    // `status=` would ask for a record with no status.
+    expect(fails(() => formatFilter({ field: 'status', op: 'in', value: [] }))).toBe(
+      "'status': 'in' of an empty list has no term",
+    )
+    expect(fails(() => formatFilter({ field: 'status', op: 'nin', value: [] }))).toMatch(/'nin'/)
+  })
+
+  test('a field with a space reads back as a term, and one with an operator has none', () => {
+    const filter: Filter = { field: 'due date', op: 'eq', value: 'x' }
+    expect(parseTerm(formatFilter(filter))).toEqual(filter)
+    // `a>b=x` would read back as `a` over `b=x`.
+    expect(fails(() => formatFilter({ field: 'a>b', op: 'eq', value: 'x' }))).toBe(
+      "'a>b': a field with one of = ! ~ < > in its name has no term",
+    )
+  })
 })

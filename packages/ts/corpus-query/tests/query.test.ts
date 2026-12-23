@@ -1,8 +1,9 @@
 /** findRecords and countFacets: each operator, search, sort, paging, projection and each error. */
+import { loadCorpus } from '@osdlc/corpus-schema'
 import { describe, expect, test } from 'vitest'
 
 import { countFacets, findRecords, type Query, QueryError } from '../src/index.ts'
-import { corpus, HARNESS, LIBRARY, STANDARD, XREF } from './support.ts'
+import { corpus, HARNESS, LIBRARY, STANDARD, withCorpus, XREF } from './support.ts'
 
 const library = corpus(LIBRARY)
 const ids = (query: Query): string[] => findRecords(library, query).records.map((r) => r.id)
@@ -399,6 +400,40 @@ describe('errors say what exists', () => {
     expect(count([{ field: 'rating', op: 'ne', value: null }])).toBe(6 - absent)
   })
 
+  test('a JSON null asks an enum field for no value too', () => {
+    const count = (op: 'eq' | 'ne' | 'in', value: unknown): number =>
+      findRecords(library, { where: [{ field: 'status', op, value }] }).total
+    // The three authors have no status.
+    expect(count('eq', null)).toBe(3)
+    expect(count('ne', null)).toBe(6)
+    expect(count('in', ['reading', null])).toBe(4)
+  })
+
+  test('contains takes text, not a list or an object', () => {
+    for (const op of ['contains', 'ncontains'] as const)
+      for (const value of [['palmer'], { toString: 1 }])
+        expect(
+          fails(() => findRecords(library, { where: [{ field: 'author', op, value }] })),
+        ).toEqual(['bad-query', `where[0]: '${op}' takes text, not a list or an object`])
+    expect(
+      findRecords(library, { where: [{ field: 'pages', op: 'contains', value: 38 }] }).total,
+    ).toBe(1)
+  })
+
+  test('a filter value that is an object is shown as JSON', () => {
+    const value = { toString: 1 }
+    for (const [field, op] of [
+      ['status', 'eq'],
+      ['pages', 'gt'],
+    ] as const)
+      expect(
+        fails(() => findRecords(library, { type: 'books', where: [{ field, op, value }] })),
+      ).toEqual(['bad-value', expect.stringMatching(/^'\{"toString":1\}' is not a /)])
+    expect(
+      fails(() => findRecords(library, { where: [{ field: 'title', op: value }] } as never))[0],
+    ).toBe('bad-query')
+  })
+
   test('a query of the wrong shape', () => {
     expect(fails(() => findRecords(library, { limit: -1 }))).toEqual([
       'bad-query',
@@ -417,7 +452,7 @@ describe('errors say what exists', () => {
       'bad-filter',
       "'status': no operator; write <field><op><value> with one of = != ~ !~ > >= < <=",
     ])
-    for (const query of [{ sort: 1 }, { fields: [1] }, { type: 5 }, { type: [1] }])
+    for (const query of [{ sort: 1 }, { fields: [1] }, { type: 5 }, { type: [1] }, { corpus: 5 }])
       expect([JSON.stringify(query), fails(() => findRecords(library, query as never))[0]]).toEqual(
         [JSON.stringify(query), 'bad-query'],
       )
@@ -519,5 +554,70 @@ describe('other corpora', () => {
     expect(findRecords(harness, { search: 'hooks', limit: 5 })).toEqual(found)
     // Two searches of every record, the first of which lowercases them all.
     expect(performance.now() - started).toBeLessThan(2000)
+  })
+})
+
+describe('fields a schema leaves open', async () => {
+  const made = await withCorpus(
+    {
+      '_schema/cars/cars.schema.json': JSON.stringify({
+        type: 'object',
+        properties: { state: { enum: ['new', 'used'] }, doors: { type: 'integer' } },
+      }),
+      '_schema/people/people.schema.json': JSON.stringify({ type: 'object' }),
+      'cars/A.md': '---\nstate: new\ndoors: 3\nconstructor: Ferrari\nrev: 10\n---\n',
+      'cars/B.md': '---\nstate: used\nrev: 1a\n---\n',
+      'cars/C.md': '---\nrev: 9\n---\n',
+      'cars/D.md': '---\nrev: 2\n---\n',
+      'cars/E.md': '---\nrev: b c\n---\n',
+      'cars/F.md': '---\nrev: b\n---\n',
+      'people/Ann.md': '---\nstate: retired\ndoors: many\n---\n',
+      'people/Bo.md': '---\nage: 3\n---\n',
+    },
+    loadCorpus,
+  )
+  const refs = (query: Query): string[] => findRecords(made, query).records.map((r) => r.ref)
+
+  test('a value one type rules out is found in a type that does not declare the field', () => {
+    expect(made.errors).toEqual([])
+    expect(refs({ where: 'state=retired' })).toEqual(['people/Ann'])
+    expect(refs({ where: 'doors=many' })).toEqual(['people/Ann'])
+    expect(fails(() => refs({ type: 'cars', where: 'state=retired' }))[0]).toBe('bad-value')
+    expect(fails(() => refs({ type: 'cars', where: 'doors=many' }))[0]).toBe('bad-value')
+  })
+
+  test('a field named like a property of every object is only where a record has it', () => {
+    expect(refs({ where: 'constructor!=' })).toEqual(['cars/A'])
+    const { records } = findRecords(made, { type: 'cars', limit: 2, fields: 'constructor' })
+    expect(records.map((r) => Object.entries(r.data ?? {}))).toEqual([
+      [['constructor', 'Ferrari']],
+      [],
+    ])
+    expect(countFacets(made, { type: 'cars', fields: 'constructor' }).facets[0]).toMatchObject({
+      distinct: 1,
+      missing: 5,
+    })
+  })
+
+  test('numbers and strings in one field sort numbers first, by size, then strings', () => {
+    const revs = (sort: string): unknown[] =>
+      findRecords(made, { type: 'cars', sort, fields: 'rev' }).records.map((r) => r.data?.['rev'])
+    expect(revs('rev')).toEqual([2, 9, 10, '1a', 'b', 'b c'])
+    expect(revs('-rev')).toEqual(['b c', 'b', '1a', 10, 9, 2])
+  })
+
+  test('two infinities are a tie, which the next sort field breaks', async () => {
+    const files = {
+      '_schema/a/a.schema.json': '{ "type": "object" }',
+      'a/A.md': '---\nsize: .inf\nn: 1\n---\n',
+      'a/B.md': '---\nsize: .inf\nn: 2\n---\n',
+    }
+    const model = await withCorpus(files, loadCorpus)
+    expect(findRecords(model, { sort: 'size,-n' }).records.map((r) => r.id)).toEqual(['B', 'A'])
+  })
+
+  test('facet values with one count are ordered by value, not by how JSON writes them', () => {
+    const [facet] = countFacets(made, { type: 'cars', fields: 'rev' }).facets
+    expect(facet?.values.map((v) => v.value)).toEqual([2, 9, 10, '1a', 'b', 'b c'])
   })
 })

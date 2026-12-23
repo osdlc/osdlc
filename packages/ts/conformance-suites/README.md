@@ -70,8 +70,12 @@ conformance-suites write --reference ts          # run the generators and keep w
 - `check` checks the registry, each suite's format, that every
   implementation's tests name its suite, that the implementations share
   major.minor once the pending changesets are applied, and that no library's
-  tests read the other language's fixtures.
-- `--regenerate` first builds each TypeScript reference and the workspace
+  tests read the other language's fixtures. Tests are the TypeScript,
+  JavaScript and Rust files under a library's `tests/`. One names a suite when
+  it holds the path of a suite file, such as
+  `conformance/gfm-table/suite.json`; a path to the family's directory alone
+  does not count.
+- `--regenerate` runs only when the checks pass. It first builds each TypeScript reference and the workspace
   libraries it imports (`pnpm --filter <name>... run build`), then runs the
   generators. It fails when a generator changes a suite.
 - `write` runs the generators without checking first and keeps the result.
@@ -105,18 +109,21 @@ command line.
 - `libraries`: where each language's libraries live. The Rust directory is
   also where a Rust generator runs. The two are separate folders whose last
   names differ, since a test reaches the other language's libraries by it.
-- `catchingUp`: families whose implementations do not share major.minor yet,
-  each with the work that brings them level. A stale entry fails the check.
+- `catchingUp`: families whose implementations will not share major.minor once
+  the pending changesets are applied, each with the work that brings them
+  level. A stale entry fails the check.
 - `unmigrated`: libraries whose tests still read the other language's
   fixtures directly. An entry that reads none fails the check.
-- `skipScan`: libraries whose tests are not scanned for suite paths, each
-  with the reason.
+- `skipScan`: libraries whose tests are not scanned for suite paths and the
+  other language's fixtures, each with the reason. One that `families.json`
+  lists must still name its suite.
 - `notFamilies`: names that are in both language roots but are not a second
   implementation, such as a binding of a crate, each with the reason.
 - `noSuiteYet`: names in both roots that are a real pair with no shared cases
   yet, each with what is missing. A name in both roots must be a registered
   family, in `unmigrated`, or in one of these two; otherwise the check fails.
-  An entry for a name that is now a registered family is stale and fails.
+  An entry for a name that is now a registered family, or is not in both
+  roots, is stale and fails.
 
 ## From code
 
@@ -130,9 +137,10 @@ for (const p of problems) console.error(p)
 for (const changed of regenerate(process.cwd(), { reference: 'ts' })) console.log(changed.file)
 ```
 
-The checks are also exported as functions over data (`registryProblems`,
-`suiteProblems`, `versionProblems`, `pendingBumps` and others), each returning
-a list of problems.
+The checks are also exported as functions over data: `registryProblems`,
+`suiteProblems`, `configProblems`, `versionProblems` and `unlistedPairs` each
+return a list of problems. `pendingBumps`, `suiteReaders`, `readsAcross` and
+others return data that `checkRepo` and `regenerate` use.
 
 ## Licence
 

@@ -352,17 +352,17 @@ Developed here, in this repository:
 - `packages/ts/spec-query` (`@osdlc/spec-query` on npm, minimal diffs against a
   defaults object and a readable query string over them, so view state can
   live in a URL)
-- `packages/ts/pack-schema` (`@osdlc/pack-schema`, not on npm yet: reads packs,
+- `packages/ts/pack-schema` (`@osdlc/pack-schema` on npm, reads packs,
   versioned bundles of YAML files that declare kinds, records, enums and
   relations, and emits TypeScript types, JSON Schema, zod schemas and
   corpus-schema profiles; a library and a `pack-schema` command)
-- `packages/ts/pack-system` (`@osdlc/pack-system`, not on npm yet: the system
+- `packages/ts/pack-system` (`@osdlc/pack-system` on npm, the system
   pack for pack-schema, the kinds and relations of a system model, with
   TypeScript types, JSON Schema and a validator)
 - `packages/ts/system-model-contract` (`@osdlc/system-model-contract` on npm, the
   contract of a system model, the kind and relation registry, the instance format and the
   query, producer, resolver and store ports; the wire graph is `system-model`)
-- `packages/ts/system-model-views` (`@osdlc/system-model-views`, not on npm yet: view models
+- `packages/ts/system-model-views` (`@osdlc/system-model-views` on npm: view models
   over the system-model query port, a client and a handler for a static read API; no UI
   framework)
 - `packages/ts/system-model-views-vue` (`@osdlc/system-model-views-vue`, not on npm yet: Vue 3
@@ -374,7 +374,7 @@ Developed here, in this repository:
   tree that opens one level at a time over a paged node source, with branch
   caching, a multi-root scope that survives a failing item, reveal and a
   keyboard-navigable pane; themed through `--ds-*` variables)
-- `packages/ts/frontmatter-edit` (`@osdlc/frontmatter-edit`, not on npm yet: set or
+- `packages/ts/frontmatter-edit` (`@osdlc/frontmatter-edit` on npm, set or
   remove top-level keys in a Markdown note's YAML frontmatter and rewrite only
   those keys' lines, so a one-field change is a one-line diff)
 - `packages/ts/ui` (`@osdlc/ui`, not on npm yet: a Nuxt layer of Vue components

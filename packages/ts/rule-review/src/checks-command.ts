@@ -1,7 +1,8 @@
 /**
  * `rule-review checks <folder>`: run a folder of numbered check scripts.
  */
-import { resolve } from 'node:path'
+import { lstatSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 
 import { defineCli, processIo } from '@osdlc/cli-tool'
 import { Git } from '@osdlc/typed-git'
@@ -53,7 +54,7 @@ check and is reported as skipped. Anything else is skipped with its reason.`,
     staged: { kind: 'boolean', help: 'select by the files staged in the index' },
     all: {
       kind: 'boolean',
-      help: 'select by every tracked file, so each check sees its whole scope',
+      help: 'select by every tracked file on disk, so each check sees its whole scope',
     },
     dryRun: {
       kind: 'boolean',
@@ -78,7 +79,8 @@ Environment of each script
   CHECK_DIR    absolute path of <folder>
   CHECK_BASE   the commit the changeset was measured from: HEAD with no flag
                or --staged, the fork point of <rev> and HEAD with --base (so
-               'git diff "$CHECK_BASE"' shows the same change), empty with --all
+               'git diff "$CHECK_BASE"' shows the same change), empty with --all.
+               Before the first commit it is the empty tree
 
 A script reads its in-scope changed files on stdin, one repo-relative path per
 line. A script declares scope with '# applies_to: <glob>' lines in its leading
@@ -140,13 +142,24 @@ function parseChecks(argv: string[]): ChecksOptions | 'help' | { error: string }
 
 /** The changed files and `CHECK_BASE` label for the chosen mode. */
 function changesetFor(git: Git, opts: ChecksOptions): Changeset {
-  if (opts.staged) return { files: stagedFiles(git), base: 'HEAD' }
-  if (opts.all) return { files: trackedFiles(git), base: '' }
+  // HEAD, or the empty tree before the first commit, when HEAD names nothing yet.
+  if (opts.staged) return { files: stagedFiles(git), base: forkPointOf(git, 'HEAD') }
+  if (opts.all) return { files: trackedFiles(git).filter((f) => onDisk(git.cwd, f)), base: '' }
   // CHECK_BASE is the fork point the files were measured from, so a script
   // that diffs against it sees the same change its stdin lists.
   const ref = forkPointOf(git, resolveBase(git, opts.base ?? 'HEAD'))
   // Deleted paths are left out, as `--staged` leaves them out: a script cannot run on them.
   return { files: filesSince(git, ref, { existingOnly: true }), base: ref }
+}
+
+/** Whether a tracked path is in the working tree: the index keeps a file deleted but not staged. */
+function onDisk(root: string, file: string): boolean {
+  try {
+    return lstatSync(join(root, file), { throwIfNoEntry: false }) !== undefined
+  } catch {
+    // Such as ENOTDIR, when a parent directory was replaced by a file.
+    return false
+  }
 }
 
 /** Print `body` as the command's one JSON document, of kind `kind`. */

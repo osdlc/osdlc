@@ -102,22 +102,32 @@ export interface SubmoduleReport {
 /**
  * What `status` cannot show in the checkout at `dir`: files marked
  * skip-worktree or assume-unchanged, whose edits status hides, and untracked
- * or ignored directories that hold a repository of their own (no
- * `excludeStandard`: an ignored directory can hold one too; only the top of
- * each listed directory is checked). For a worktree and each submodule alike.
+ * or ignored directories that hold a repository of their own: under an
+ * untracked directory at any depth, but of an ignored one only the top is
+ * checked, since listing what is under it (`node_modules`) is slow. For a
+ * worktree and each submodule alike.
  */
 export function readIndexHazards(
   at: Git,
   dir: string,
 ): { hiddenIndexPaths: string[]; nestedRepositories: string[] } {
+  const listed = new Set([
+    ...at.lsFiles({ others: true, directory: true }),
+    // git does not go into a repository, and lists it as a directory.
+    ...at.lsFiles({ others: true, excludeStandard: true }),
+    // Each ignored directory by its own name, also inside an untracked one.
+    ...at
+      .rawChecked(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'])
+      .stdout.split('\0'),
+  ])
   return {
     hiddenIndexPaths: at
       .lsFilesTagged()
       .filter((row) => row.tag === 'S' || row.tag !== row.tag.toUpperCase())
       .map((row) => row.path),
-    nestedRepositories: at
-      .lsFiles({ others: true, directory: true })
-      .filter((p) => p.endsWith('/') && existsSync(join(dir, p, '.git'))),
+    nestedRepositories: [...listed].filter(
+      (p) => p.endsWith('/') && existsSync(join(dir, p, '.git')),
+    ),
   }
 }
 
@@ -267,7 +277,8 @@ function readSubmodule(
  * `gitDir` is the worktree's private git dir. Without it, it is asked of git
  * when the directory is there, and nothing beyond the checkouts is read when
  * it is not. A worktree whose directory is gone has no checkouts to read, but
- * its git dir may still hold submodule history: pass {@link worktreeGitDir}.
+ * its git dir may still hold submodule history: find it with
+ * {@link worktreeGitDirs}.
  *
  * Never throws for a submodule it cannot read: that submodule comes back with
  * `error` set, and in `unreadable`. Throws when the worktree's own status

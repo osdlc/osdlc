@@ -33,7 +33,7 @@ export const VERSION_PATTERNS: Readonly<Record<Harness, RegExp>> = {
 /** An operating system agent-install runs on, as Node's `process.platform` names it. */
 export type InstallPlatform = 'linux' | 'darwin'
 
-/** A CPU architecture agent-install runs on, as Node's `process.arch` names it. */
+/** A CPU architecture cursor has builds for, as Node's `process.arch` names it. */
 export type InstallArch = 'x64' | 'arm64'
 
 /**

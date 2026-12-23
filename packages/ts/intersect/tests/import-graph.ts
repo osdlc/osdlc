@@ -12,10 +12,14 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 
 /** Every static/dynamic module specifier in `src`, across the four import forms. */
-export function specifiersOf(src: string): string[] {
+export function specifiersOf(source: string): string[] {
+  // Line comments may hold a quote or a `;`, which would end a match early.
+  // Block comments stay: a glob in a string (`'src/**'`) looks like one.
+  const src = source.replace(/(^|\s)\/\/.*$/gm, '$1')
   const specs: string[] = []
   const patterns = [
-    /\b(?:import|export)\b[^;\n]*?\bfrom\s*["']([^"']+)["']/g, // import/export ... from "x"
+    // import/export ... from "x". The names may span lines and hold comments.
+    /\b(?:import|export)\b[^;"']*?\bfrom\s*["']([^"']+)["']/g,
     /\bimport\s*["']([^"']+)["']/g, // side-effect: import "x"
     /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g, // dynamic: import("x")
     /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g, // require("x")

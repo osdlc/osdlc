@@ -150,6 +150,17 @@ function importedByExamples(): Map<string, Set<string>> {
 const IMPORTED = importedByExamples()
 const README = readFileSync(join(PACKAGE_DIR, 'README.md'), 'utf-8')
 
+test('the tests resolve the package name to the source, so examples/ need no build', async () => {
+  const [entry, source, palette, paletteSource] = await Promise.all([
+    import('@osdlc/graph-canvas-vue'),
+    import('../src/index.ts'),
+    import('@osdlc/graph-canvas-vue/palette'),
+    import('../src/palette.ts'),
+  ])
+  expect(entry.GraphCanvas).toBe(source.GraphCanvas)
+  expect(palette.surface).toBe(paletteSource.surface)
+})
+
 test('examples/ imports the package name, vue and vitest only', () => {
   const allowed = new Set<string>([...ENTRIES.map((e) => e.specifier), 'vitest', 'vue'])
   expect([...IMPORTED.keys()].filter((s) => !allowed.has(s) && !s.startsWith('node:'))).toEqual([])

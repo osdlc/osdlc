@@ -89,13 +89,20 @@ export function renderBody(site: Site, record: SiteRecord): string | null {
  * heading marks or HTML tags, and white space collapsed.
  */
 export function plainText(markdown: string): string {
-  return markdown
-    .replace(/^```.*$/gm, ' ')
-    .replace(/!?\[\[([^\]|]+\|)?([^\]]+)\]\]/g, '$2')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/^[ \t]*(#{1,6}|>|[-*+]|\d+\.)[ \t]+/gm, '')
-    .replace(/[*_`~|]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+  return (
+    markdown
+      .replace(/^```.*$/gm, ' ')
+      .replace(/!?\[\[([^\]|]+\|)?([^\]]+)\]\]/g, '$2')
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/<!--[\s\S]*?-->/g, ' ')
+      .replace(/<([a-z][a-z0-9+.-]*:[^\s<>]*)>/gi, '$1')
+      // A tag, and not a `<` that means "less than" with everything up to the next `>`.
+      .replace(/<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/gi, ' ')
+      .replace(/^[ \t]*(#{1,6}|>|[-*+]|\d+\.)[ \t]+/gm, '')
+      .replace(/[*`~|]+/g, ' ')
+      // An underscore inside a word, as in `CLAUDE_HOME`, is part of it.
+      .replace(/(?<![\p{L}\p{N}_])_+|(?<!_)_+(?![\p{L}\p{N}_])/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  )
 }

@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
+import { Git } from '@osdlc/typed-git'
 
 import { captureOutput } from './capture-output.ts'
 import { commitAll, makeRepo, writeFile } from './fixture-repo.ts'
@@ -167,6 +169,50 @@ describe('rule-review checks selection', () => {
     expect(seen('docs', 'stdin')).toBe('docs/d.md\n')
     expect(seen('any', 'stdin')).toBe('README.md\ndocs/d.md\nsrc/a.ts\n')
     expect(seen('any', 'base')).toBe('')
+  })
+
+  test('--all leaves out a tracked file that was deleted but not staged', async () => {
+    const r = makeRepo({
+      'src/a.ts': 'a\n',
+      'src/gone.ts': 'g\n',
+      'src/link.ts': 'l\n',
+      'src/sub/b.ts': 'b\n',
+    })
+    try {
+      rmSync(join(r.root, 'src/gone.ts'))
+      // A broken symlink is a file on disk.
+      rmSync(join(r.root, 'src/link.ts'))
+      symlinkSync('nowhere', join(r.root, 'src/link.ts'))
+      // A path under a directory that became a file is not.
+      rmSync(join(r.root, 'src/sub'), { recursive: true })
+      writeFile(r.root, 'src/sub', 'now a file\n')
+
+      await runCli(r.root, '--all')
+
+      expect(seen('src', 'stdin')).toBe('src/a.ts\nsrc/link.ts\n')
+    } finally {
+      rmSync(r.root, { recursive: true, force: true })
+    }
+  })
+
+  test('before the first commit, CHECK_BASE is a tree that git can diff against', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'rule-review-unborn-'))
+    try {
+      const git = new Git(root)
+      git.rawChecked(['init', '-q', '-b', 'main', '.'])
+      writeFile(root, 'src/a.ts', 'a\n')
+      git.add(['src/a.ts'])
+
+      for (const flags of [['--staged'], []]) {
+        await runCli(root, ...flags)
+
+        expect(seen('src', 'stdin')).toBe('src/a.ts\n')
+        const diff = git.rawChecked(['diff', '--name-only', seen('src', 'base')])
+        expect(diff.stdout).toBe('src/a.ts\n')
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   test('a skipped check is in the JSON report with its reason, in prefix order', async () => {

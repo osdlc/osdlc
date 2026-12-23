@@ -28,7 +28,7 @@ function explain(e: unknown): { message: string; retry: boolean } {
     case 'git-failed':
       return { message: `git failed: ${(e as GitFailed).stderr}`, retry: false }
     case 'payload-unreadable':
-      return { message: `the lease commit is damaged: ${e.message}`, retry: false }
+      return { message: `the lease holds no readable payload: ${e.message}`, retry: false }
     case 'namespace-conflict':
       return { message: e.message, retry: false }
     default:
