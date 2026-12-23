@@ -12,6 +12,7 @@ import type {
 import { SnapshotHistory } from '@osdlc/json-canvas-core'
 import type { ComputedRef, Ref, ShallowRef } from 'vue'
 import { computed, ref, shallowRef } from 'vue'
+import { withoutProxies } from '../plain.ts'
 
 // Re-export HistoryEntry type for consumers
 export type { HistoryEntry } from '@osdlc/json-canvas-core'
@@ -21,7 +22,7 @@ export type { HistoryEntry } from '@osdlc/json-canvas-core'
  * change it, and the undo and redo state.
  */
 export interface UseCanvasOperationsReturn {
-  /** The reactive canvas content. Use shallowRef for performance with large canvases. */
+  /** The reactive canvas content. A `shallowRef`: every change replaces the whole canvas. */
   canvas: ShallowRef<ICanvasContent>
 
   /** Execute a single operation. Returns the operation result. */
@@ -120,13 +121,14 @@ export function useCanvasOperations(
 ): UseCanvasOperationsReturn {
   const historyOptions = options
 
-  let history = new SnapshotHistory(initialCanvas, historyOptions)
+  let history = new SnapshotHistory(withoutProxies(initialCanvas), historyOptions)
 
   // Use shallowRef for the canvas - history manages the state,
   // we just sync it here for Vue reactivity
   const canvas = shallowRef<ICanvasContent>(history.current)
 
-  const lastResult = ref<OperationResult | null>(null)
+  // Shallow, so the canvas in the result is the snapshot itself, not a proxy.
+  const lastResult = shallowRef<OperationResult | null>(null)
 
   // Version counter to trigger reactivity for computed properties
   const version = ref(0)
@@ -140,14 +142,14 @@ export function useCanvasOperations(
   }
 
   function execute(operation: CanvasOperation): OperationResult {
-    const result = history.execute(operation)
+    const result = history.execute(withoutProxies(operation))
     lastResult.value = result
     syncState()
     return result
   }
 
   function executeBatch(operations: CanvasOperation[]): OperationResult {
-    const result = history.executeBatch(operations)
+    const result = history.executeBatch(withoutProxies(operations))
     lastResult.value = result
     syncState()
     return result
@@ -179,7 +181,7 @@ export function useCanvasOperations(
   }
 
   function reset(newCanvas: ICanvasContent): void {
-    history = new SnapshotHistory(newCanvas, historyOptions)
+    history = new SnapshotHistory(withoutProxies(newCanvas), historyOptions)
     canvas.value = history.current
     lastResult.value = null
     version.value++

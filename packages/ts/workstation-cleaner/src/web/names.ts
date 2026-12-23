@@ -74,7 +74,7 @@ export function shortName(id: string, tilde?: Tilde, facts: NameFacts = {}): str
 }
 
 /**
- * `text` for a person: each candidate id (`kind:/path`) by {@link shortName},
+ * `text` for a person: each candidate id (`kind:/path`, no web address) by {@link shortName},
  * every other absolute path by {@link shortPath}, and each byte count
  * `N bytes` in a person's units.
  */
@@ -84,7 +84,7 @@ export function plainText(
   tilde?: Tilde,
 ): string {
   return text
-    .replace(/(^|[\s(])([a-z][a-z-]*:\/[^\s'"`),;]*)/g, (_m, pre: string, id: string) => {
+    .replace(/(^|[\s(])([a-z][a-z-]*:\/(?!\/)[^\s'"`),;]*)/g, (_m, pre: string, id: string) => {
       return pre + shortName(id, tilde)
     })
     .replace(/(^|[\s(:'"`])(\/[^\s'"`),;]*)/g, (_m, pre: string, path: string) => {

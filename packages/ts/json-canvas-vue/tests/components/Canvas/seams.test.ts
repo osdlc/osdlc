@@ -239,6 +239,30 @@ describe('a host that keeps the change payload in reactive state', () => {
     }
   }
 
+  it('gets a payload it can clone, with no reactive proxy inside', async () => {
+    const { container, changes } = mountHost('ref', 'proxy')
+
+    dblclick(container)
+    await settle()
+
+    // `structuredClone` is what IndexedDB and `postMessage` do, and it refuses a proxy.
+    expect(structuredClone(changes[0])).toEqual(changes[0])
+  })
+
+  it.each([
+    ['its lists', (c: ICanvasContent) => ({ nodes: c.nodes, edges: c.edges })],
+    ['its nodes', (c: ICanvasContent) => ({ ...c, nodes: [...c.nodes] })],
+    ['a canvas without edges', (c: ICanvasContent) => reactive({ nodes: c.nodes })],
+  ])('gets such a payload when the canvas is built from %s', async (_what, build) => {
+    const canvasContent = build(reactive(structuredClone(TWO_NODES)))
+    const { container, changes } = mount({ canvasContent })
+
+    dblclick(container)
+    await settle()
+
+    expect(structuredClone(changes[0])).toEqual(changes[0])
+  })
+
   it('still treats an equal-looking copy of the payload as an external replace', async () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
@@ -308,6 +332,26 @@ describe('in-place text editing', () => {
 
     expect(host.querySelector('[data-canvas-node-editor]')).toBeNull()
     expect(changes.length).toBe(0)
+  })
+
+  it('leaves an Escape that ends an input-method composition to the input method', async () => {
+    const { host } = mount()
+    dblclick(host.querySelector('#a')!)
+    await nextTick()
+
+    const editor = host.querySelector<HTMLTextAreaElement>('[data-canvas-node-editor]')!
+    editor.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, isComposing: true }),
+    )
+    await nextTick()
+
+    // Safari's order: the composition has ended, and only the key code tells.
+    editor.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, keyCode: 229 }),
+    )
+    await nextTick()
+
+    expect(host.querySelector('[data-canvas-node-editor]')).not.toBeNull()
   })
 
   it('never opens on a read-only board', async () => {

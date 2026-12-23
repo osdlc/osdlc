@@ -87,7 +87,7 @@ function tableView(node: Extract<BlockNode, { kind: 'table' }>, values: ParsedVa
     const row: Record<string, unknown> = {}
     node.columns.forEach((col, i) => {
       const typed = values.cell(node, r, col)
-      row[col] = typed !== undefined ? typed : (cells[i] ?? '')
+      row[col] = typed !== undefined ? typed.value : (cells[i] ?? '')
     })
     rowOrigin.set(row, { node, ri: r })
     return row
@@ -132,7 +132,7 @@ function tableView(node: Extract<BlockNode, { kind: 'table' }>, values: ParsedVa
 function listView(node: Extract<BlockNode, { kind: 'list' }>, values: ParsedValues): ListView {
   const items: unknown[] = node.items.map((raw, i) => {
     const typed = values.item(node, i)
-    return typed !== undefined ? typed : raw
+    return typed !== undefined ? typed.value : raw
   })
   const view: ListView = {
     kind: 'list',
