@@ -1,7 +1,7 @@
 {
   "name": "@osdlc/command-palette",
   "version": "0.1.0",
-  "description": "The behaviour of a command palette without its looks: filtering, active-row movement, scope chips, async sources, contributed rows, shortcuts and recents in plain TypeScript, and a headless Vue 3 layer with the ARIA combobox wiring.",
+  "description": "The behaviour of a command palette without its looks: filtering, active-row movement, scope chips, async sources, contributed rows and recents in plain TypeScript, and a headless Vue 3 layer with the ARIA combobox wiring.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
   "repository": {
@@ -16,7 +16,6 @@
     "cmdk",
     "combobox",
     "headless",
-    "keyboard-shortcuts",
     "vue",
     "vue3"
   ],
@@ -70,6 +69,7 @@
   "devDependencies": {
     "@osdlc/prettier-config": "workspace:^",
     "@osdlc/tsconfig": "workspace:^",
+    "@tanstack/vue-hotkeys": "^1.1.0",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "jsdom": "^26.1.0",

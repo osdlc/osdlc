@@ -33,25 +33,3 @@ export function isComposingKey(event: {
 }): boolean {
   return event.isComposing === true || event.keyCode === 229
 }
-
-/** The parts of an element the target checks read. */
-export interface TargetLike {
-  tagName?: string
-  isContentEditable?: boolean
-  closest?: (selector: string) => unknown
-}
-
-const TEXT_FIELD =
-  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"]'
-
-/**
- * Is a keystroke on this element text? True for form fields, `contenteditable`, ARIA text roles
- * and anything inside one. `role="combobox"` alone does not count, because a select-like button
- * carries it too.
- */
-export function isTextField(target: TargetLike | null | undefined): boolean {
-  if (!target) return false
-  if (target.isContentEditable) return true
-  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName?.toUpperCase() ?? '')) return true
-  return Boolean(target.closest?.(TEXT_FIELD))
-}

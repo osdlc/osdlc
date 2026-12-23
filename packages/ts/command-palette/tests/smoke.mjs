@@ -8,7 +8,7 @@
 
 import { strict as assert } from 'node:assert'
 
-import { filterGroups, matchShortcut, stepActive } from '@osdlc/command-palette'
+import { filterGroups, stepActive } from '@osdlc/command-palette'
 import { useCommandPalette } from '@osdlc/command-palette/vue'
 import { effectScope, ref } from 'vue'
 
@@ -23,9 +23,6 @@ const groups = [
 ]
 assert.equal(filterGroups(groups, 'FILE')[0].items.length, 2)
 assert.equal(stepActive(groups[0].items, 'a', 1), 'c')
-
-const press = { key: 'k', metaKey: true, ctrlKey: false, shiftKey: false, altKey: false }
-assert.equal(matchShortcut(press, null, [{ chord: 'mod+k' }])?.chord, 'mod+k')
 
 effectScope().run(() => {
   const palette = useCommandPalette({ groups, open: ref(true) })

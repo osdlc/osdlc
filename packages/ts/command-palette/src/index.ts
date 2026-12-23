@@ -7,22 +7,7 @@ export { filterGroups, type PaletteFilter, type PaletteRanker } from './filter.t
 export { settleActive, stepActive, topHit } from './movement.ts'
 export { activeScopeKey, scopeForPrefix, stepScope, type TypedInput } from './scopes.ts'
 export { RESULT_COUNT_DELAY_MS, resultCountText } from './resultCount.ts'
-export {
-  isComposingKey,
-  isTextField,
-  isUnmodified,
-  modifiersOf,
-  type ModifierState,
-  type TargetLike,
-} from './keys.ts'
-export { matchChord, type ChordEvent, type ChordPlatform } from './chord.ts'
-export {
-  matchShortcut,
-  stateAfterShortcut,
-  type PaletteShortcut,
-  type PaletteState,
-  type ShortcutEvent,
-} from './shortcuts.ts'
+export { isComposingKey, isUnmodified, modifiersOf, type ModifierState } from './keys.ts'
 export {
   createSourceRunner,
   sourceItemKey,

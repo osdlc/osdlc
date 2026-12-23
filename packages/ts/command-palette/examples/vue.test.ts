@@ -1,13 +1,10 @@
 // @vitest-environment jsdom
+import { useHotkeys } from '@tanstack/vue-hotkeys'
 import { expect, test } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref, vModelText, withDirectives } from 'vue'
 
 import type { PaletteGroup, PaletteItem } from '@osdlc/command-palette'
-import {
-  createPaletteContributions,
-  useCommandPalette,
-  usePaletteShortcuts,
-} from '@osdlc/command-palette/vue'
+import { createPaletteContributions, useCommandPalette } from '@osdlc/command-palette/vue'
 
 const contributions = createPaletteContributions<{ groups: PaletteGroup[] }>()
 const chosen: string[] = []
@@ -15,7 +12,13 @@ const chosen: string[] = []
 /** The README's palette, as a render function so that the example needs no template compiler. */
 const Palette = defineComponent(() => {
   const open = ref(false)
-  usePaletteShortcuts({ open, shortcuts: [{ chord: 'mod+k', toggle: true }] })
+  useHotkeys([
+    {
+      hotkey: 'Mod+K',
+      callback: () => (open.value = !open.value),
+      options: { ignoreDefaultPrevented: true, requireReset: true },
+    },
+  ])
 
   const contribution = contributions.useContribution('main')
   const palette = useCommandPalette({
@@ -87,4 +90,48 @@ test("the README's palette: open it, find a page's row, choose it", async () => 
 
   app.unmount()
   expect(contributions.useContribution('main').value).toBeNull()
+})
+
+test("the README's shortcuts: one toggles, one opens on a scope, and fields keep their text", async () => {
+  const open = ref(false)
+  const scope = ref('all')
+  const app = createApp(
+    defineComponent(() => {
+      useHotkeys([
+        {
+          hotkey: 'Mod+K',
+          callback: () => (open.value = !open.value),
+          options: { ignoreDefaultPrevented: true, requireReset: true },
+        },
+        {
+          hotkey: '/',
+          callback: () => {
+            scope.value = 'records'
+            open.value = true
+          },
+        },
+      ])
+      return () => h('input')
+    }),
+  )
+  const host = document.createElement('div')
+  document.body.append(host)
+  app.mount(host)
+  const key = (target: EventTarget, name: string, init: KeyboardEventInit = {}, type = 'keydown') =>
+    target.dispatchEvent(
+      new KeyboardEvent(type, { key: name, bubbles: true, cancelable: true, ...init }),
+    )
+
+  key(host.querySelector('input')!, '/')
+  expect(open.value).toBe(false)
+  key(document.body, 'k', { ctrlKey: true })
+  key(document.body, 'k', { ctrlKey: true, repeat: true })
+  expect(open.value).toBe(true)
+  key(document.body, 'k', {}, 'keyup')
+  key(document.body, 'Control', {}, 'keyup')
+  key(document.body, 'k', { ctrlKey: true })
+  expect(open.value).toBe(false)
+  key(document.body, '/')
+  expect([open.value, scope.value]).toEqual([true, 'records'])
+  app.unmount()
 })

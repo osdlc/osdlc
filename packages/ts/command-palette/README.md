@@ -31,7 +31,8 @@ element. You write the markup:
 ```vue
 <script setup lang="ts">
 import type { PaletteItem } from '@osdlc/command-palette'
-import { useCommandPalette, usePaletteShortcuts } from '@osdlc/command-palette/vue'
+import { useCommandPalette } from '@osdlc/command-palette/vue'
+import { useHotkeys } from '@tanstack/vue-hotkeys'
 import { ref, useTemplateRef, watch } from 'vue'
 
 const open = ref(false)
@@ -45,7 +46,13 @@ const groups = [
   },
 ]
 
-usePaletteShortcuts({ open, shortcuts: [{ chord: 'mod+k', toggle: true }] })
+useHotkeys([
+  {
+    hotkey: 'Mod+K',
+    callback: () => (open.value = !open.value),
+    options: { ignoreDefaultPrevented: true, requireReset: true },
+  },
+])
 
 const palette = useCommandPalette({
   groups,
@@ -90,6 +97,32 @@ Every option and prop getter is listed in the
 Pass your own refs as `query`, `activeKey` and `scope`. `defineModel` refs work, so a component can
 offer them as `v-model`. Opening clears the query and activates the first row that can be chosen. A
 palette that is mounted already open starts with no active row.
+
+### Opening it with a shortcut
+
+The package matches no shortcuts of its own: a palette opens whenever `open` becomes `true`. The
+examples use [TanStack Hotkeys](https://www.npmjs.com/package/@tanstack/vue-hotkeys), which you
+install yourself. A shortcut can also pick the scope to open on:
+
+```ts
+useHotkeys([
+  {
+    hotkey: 'Mod+K',
+    callback: () => (open.value = !open.value),
+    options: { ignoreDefaultPrevented: true, requireReset: true },
+  },
+  {
+    hotkey: '/',
+    callback: () => {
+      scope.value = 'records'
+      open.value = true
+    },
+  },
+])
+```
+
+`ignoreDefaultPrevented` lets an editor that has its own ⌘K keep it, and `requireReset` stops a held
+key from opening and closing the palette over and over. `/` stays text while a text field has focus.
 
 ### Filtering
 
@@ -171,33 +204,6 @@ if (result) show(result.groups, result.failed)
 Row keys come back as `source:<source id>:<row key>`, from `sourceItemKey`, so two sources cannot
 clash. Call `cancel()` when the palette closes.
 
-### Shortcuts
-
-`matchShortcut(event, target, shortcuts)` finds the shortcut a key press triggers, and
-`stateAfterShortcut` says what it does to the palette. `usePaletteShortcuts` does both on the whole
-document.
-
-```ts
-import { matchShortcut, type PaletteShortcut } from '@osdlc/command-palette'
-
-const shortcuts: PaletteShortcut[] = [
-  // Not inside an editor that has its own ⌘K.
-  { chord: 'mod+k', scope: 'all', toggle: true, notInside: '.cm-editor' },
-  { chord: 'mod+shift+p', scope: 'commands' },
-  { chord: '/', scope: 'records' },
-]
-
-const shortcut = matchShortcut(event, event.target as Element, shortcuts)
-```
-
-- `mod` is ⌘ or Ctrl. Pass the platform (`'mac'` or `'other'`) to accept only one of them.
-- A chord with `mod`, `ctrl` or `meta` works in text fields too. Any other chord, such as `/`, is
-  text there. `inTextField` overrides this.
-- Nothing matches during input-method composition, on key repeat, or after another handler has
-  called `preventDefault()`.
-
-`matchChord` checks one chord against one event, for shortcuts of your own.
-
 ### Recents
 
 `createRecents` keeps the ids a person chose last, newest first, in any storage with `getItem` and
@@ -224,14 +230,14 @@ The Vue layer is made of these functions, and a layer for another framework can 
 | `topHit`, `stepActive`, `settleActive` | Which row is active at first, after an arrow key, and after the rows change |
 | `activeScopeKey`, `scopeForPrefix`, `stepScope` | Which chip is active, and which one a typed prefix or a key selects |
 | `resultCountText`, `RESULT_COUNT_DELAY_MS` | What a screen reader hears, and how long to wait before saying it |
-| `isComposingKey`, `isUnmodified`, `modifiersOf`, `isTextField` | What a key press means, and where it landed |
+| `isComposingKey`, `isUnmodified`, `modifiersOf` | What a key press means |
 | `createClaimRegistry` | Which contribution is on top, with a `subscribe` to follow changes |
 
 ## Alternatives
 
 - [cmdk](https://github.com/pacocoursey/cmdk) is the well-known one, for React.
 - [Reka UI](https://reka-ui.com) has headless Vue listbox and combobox components. They own the
-  elements, and have no scope chips, async sources, page contributions or shortcuts.
+  elements, and have no scope chips, async sources or page contributions.
 - [cmdk-vue](https://www.npmjs.com/package/cmdk-vue) is a port of cmdk to Vue 3, on top of Reka UI.
   Choose it for one palette whose rows you write as components in the template.
 - [Nuxt UI](https://ui.nuxt.com)'s `CommandPalette` is a finished, styled component with fuzzy

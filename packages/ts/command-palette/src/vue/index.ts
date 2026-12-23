@@ -7,5 +7,4 @@ export {
   type CommandPalette,
   type UseCommandPaletteOptions,
 } from './useCommandPalette.ts'
-export { usePaletteShortcuts, type UsePaletteShortcutsOptions } from './usePaletteShortcuts.ts'
 export { createPaletteContributions, type PaletteContributions } from './contributions.ts'

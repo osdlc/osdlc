@@ -7,23 +7,18 @@ import {
   createSourceRunner,
   filterGroups,
   isComposingKey,
-  isTextField,
   isUnmodified,
-  matchChord,
-  matchShortcut,
   modifiersOf,
   RESULT_COUNT_DELAY_MS,
   resultCountText,
   scopeForPrefix,
   settleActive,
   sourceItemKey,
-  stateAfterShortcut,
   stepActive,
   stepScope,
   topHit,
   type PaletteGroup,
   type PaletteRanker,
-  type PaletteShortcut,
   type PaletteSource,
 } from '@osdlc/command-palette'
 
@@ -75,21 +70,6 @@ const press = (key: string, held = {}) => ({
   ...held,
 })
 
-test("the README's shortcuts", () => {
-  const shortcuts: PaletteShortcut[] = [
-    { chord: 'mod+k', scope: 'all', toggle: true, notInside: '.cm-editor' },
-    { chord: 'mod+shift+p', scope: 'commands' },
-    { chord: '/', scope: 'records' },
-  ]
-  const shortcut = matchShortcut(press('k', { metaKey: true }), null, shortcuts)
-  expect(stateAfterShortcut({ open: false, scope: null }, shortcut!)).toEqual({
-    open: true,
-    scope: 'all',
-  })
-  expect(matchShortcut(press('/'), { tagName: 'INPUT' }, shortcuts)).toBeNull()
-  expect(matchChord(press('s', { ctrlKey: true }), 'mod+s', 'other')).toBe(true)
-})
-
 test("the README's recents", () => {
   const data = new Map<string, string>()
   const storage = {
@@ -111,7 +91,6 @@ test('a UI layer without Vue: keys, chips, count and contributions', () => {
   expect(active).toBe('news')
   expect(settleActive(items.slice(0, 1), active)).toBe('new')
   expect(modifiersOf(event).meta).toBe(false)
-  expect(isTextField({ tagName: 'INPUT' })).toBe(true)
 
   const scopes = [
     { key: 'all', label: 'All' },

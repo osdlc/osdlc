@@ -1,6 +1,6 @@
 ---
 title: The Vue layer
-description: Every option of useCommandPalette and usePaletteShortcuts, what each prop getter gives, and the parts a palette still has to supply.
+description: Every option of useCommandPalette, what each prop getter gives, and the parts a palette still has to supply.
 ---
 
 `@osdlc/command-palette/vue` gives a palette its state, ARIA attributes and key handling. The
@@ -51,6 +51,7 @@ Bind each getter's result with `v-bind`:
 
 - **Focus.** The keys are handled on the input, so focus it when the palette opens. A dialog
   component often does this for you.
+- **A shortcut.** Set `open` from a shortcut library. The README shows one.
 - **Mounting.** A palette that is mounted already open starts with no active row. Mount it closed,
   or set `activeKey`.
 - **Debouncing.** The composable never waits. To search less often than on every key, keep the
@@ -64,18 +65,6 @@ Bind each getter's result with `v-bind`:
   it, and set `open` to `false`.
 - **A starting query.** Opening clears the query, so set yours after that, in a watcher on `open`
   with `flush: 'post'`.
-
-## `usePaletteShortcuts` options
-
-| Option | Type | What it does |
-| --- | --- | --- |
-| `shortcuts` | shortcuts, ref or getter | The chords, and the scope each opens on. Required. |
-| `open` | `Ref<boolean>` | Set by a shortcut. Required. |
-| `scope` | `Ref<string \| null>` | Set by a shortcut that names a scope. |
-| `enabled` | boolean, ref or getter | While `false`, keys pass through. Default `true`. |
-| `platform` | `'mac'`, `'other'` or `'any'`, ref or getter | What `mod` means: ⌘, Ctrl, or either one. Default `'any'`. |
-
-It listens on the document while the component is mounted.
 
 ## `createPaletteContributions`
 

@@ -369,7 +369,7 @@ Developed here, in this repository:
   components that draw those view models, a treemap SVG renderer and a custom element)
 - `packages/ts/command-palette` (`@osdlc/command-palette`, not on npm yet: the
   behaviour of a command palette without its looks, with filtering, active-row
-  movement, scope chips, async sources, page contributions, shortcuts and
+  movement, scope chips, async sources, page contributions and
   recents; a core with no framework and a headless Vue 3 layer at `./vue`)
 - `packages/ts/panes-vue` (`@osdlc/panes-vue` on npm, a Vue 3 pane-layout primitive:
   resizable, collapsible and hideable regions in a row or column, themed
