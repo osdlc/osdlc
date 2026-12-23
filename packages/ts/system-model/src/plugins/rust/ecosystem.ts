@@ -35,24 +35,31 @@ const CARGO_DEP_TABLES: ReadonlyArray<[string, DepFactKind]> = [
   ['build_dependencies', 'build'],
 ]
 
+/** A `[workspace]` or `[workspace.…]` table header, for a file that did not parse. */
+const WORKSPACE_HEADER = /^[ \t]*\[[ \t]*workspace[ \t]*[.\]]/m
+
 /**
  * Parse `Cargo.toml`. Invalid TOML still yields a fact, with `error` set and
- * `workspace` read from the `[workspace]` header alone.
+ * `workspace` read from the table headers alone.
  */
 export function parseCargo(text: string, path: string): CargoFact {
-  const fact: CargoFact = { manifestPath: path, workspace: /^\[workspace\]/m.test(text) }
   let doc: Record<string, unknown>
   try {
     doc = parseToml(text) as Record<string, unknown>
   } catch (err) {
-    return { ...fact, error: `parse failed: ${err instanceof Error ? err.message : String(err)}` }
+    return {
+      manifestPath: path,
+      workspace: WORKSPACE_HEADER.test(text),
+      error: `parse failed: ${err instanceof Error ? err.message : String(err)}`,
+    }
   }
 
-  const deps: DepFact[] = []
-  for (const [table, kind] of CARGO_DEP_TABLES) {
-    const t = doc[table]
-    if (!isTable(t)) continue
-    for (const [key, spec] of sortedEntries(t)) deps.push(cargoDep(key, spec, kind))
+  const deps = cargoDeps(doc)
+  // `[target.'cfg(…)'.dependencies]` and friends hold the same tables.
+  if (isTable(doc['target'])) {
+    for (const [, platform] of sortedEntries(doc['target'])) {
+      if (isTable(platform)) deps.push(...cargoDeps(platform))
+    }
   }
   const pkg = isTable(doc['package']) ? doc['package'] : {}
   const workspace = isTable(doc['workspace']) ? doc['workspace'] : {}
@@ -60,17 +67,44 @@ export function parseCargo(text: string, path: string): CargoFact {
     Array.isArray(v) ? v.filter((m): m is string => typeof m === 'string') : []
   const members = strings(workspace['members'])
   const exclude = strings(workspace['exclude'])
+  const renames = workspaceRenames(workspace['dependencies'])
   return {
-    ...fact,
+    manifestPath: path,
+    // Any `[workspace.…]` table makes the file a workspace root, not only `[workspace]`.
+    workspace: isTable(doc['workspace']),
     ...(typeof pkg['name'] === 'string' ? { name: pkg['name'] } : {}),
     ...(typeof pkg['version'] === 'string' ? { version: pkg['version'] } : {}),
-    ...(pkg['publish'] === false ? { private: true } : {}),
+    // `publish = []` allows no registry, the same as `publish = false`.
+    ...(pkg['publish'] === false || (Array.isArray(pkg['publish']) && pkg['publish'].length === 0)
+      ? { private: true }
+      : {}),
     ...(typeof pkg['description'] === 'string' ? { description: pkg['description'] } : {}),
     ...(members.length > 0 ? { workspaceMembers: members } : {}),
     ...(exclude.length > 0 ? { workspaceExclude: exclude } : {}),
+    ...(renames !== undefined ? { workspaceRenames: renames } : {}),
     ...(Array.isArray(doc['bin']) && doc['bin'].length > 0 ? { hasBin: true } : {}),
     ...(deps.length > 0 ? { deps } : {}),
   }
+}
+
+/** The dependencies in one level's tables: the top level's, or one target platform's. */
+function cargoDeps(level: Record<string, unknown>): DepFact[] {
+  const deps: DepFact[] = []
+  for (const [table, kind] of CARGO_DEP_TABLES) {
+    const t = level[table]
+    if (!isTable(t)) continue
+    for (const [key, spec] of sortedEntries(t)) deps.push(cargoDep(key, spec, kind))
+  }
+  return deps
+}
+
+/** The `package = "…"` renames in `[workspace.dependencies]`: key to real crate name. */
+function workspaceRenames(table: unknown): Record<string, string> | undefined {
+  if (!isTable(table)) return undefined
+  const renames = Object.entries(table).flatMap(([key, spec]) =>
+    isTable(spec) && typeof spec['package'] === 'string' ? [[key, spec['package']]] : [],
+  )
+  return renames.length > 0 ? (Object.fromEntries(renames) as Record<string, string>) : undefined
 }
 
 function cargoDep(key: string, spec: unknown, kind: DepFactKind): DepFact {

@@ -1,6 +1,7 @@
 import type { CanvasOperation, ICanvasContent, OperationResult } from '@osdlc/json-canvas-core'
 import { afterEach, beforeAll, afterAll, describe, expect, it } from 'vitest'
 import { type App, createApp, h, nextTick, reactive, ref } from 'vue'
+import { canvasToClient } from './_test-helpers.ts'
 import JsonCanvas from '../../../src/components/Canvas/index.vue'
 
 /**
@@ -240,4 +241,89 @@ describe('two boards on one page that share node ids', () => {
     expect(left(first.host, 'b')).toBe('300px')
     expect(first.changes).toEqual([])
   })
+})
+
+describe('an operation that changes nothing', () => {
+  const BOARD: ICanvasContent = { nodes: [text('a', 0, 0), text('b', 300, 0)], edges: [] }
+
+  it('succeeds without a change event', async () => {
+    const { board, changes } = mount(BOARD)
+    await nextTick()
+
+    const same: CanvasOperation = { type: 'updateNode', nodeId: 'a', updates: { text: 'a' } }
+    expect(board().execute(same).success).toBe(true)
+    expect(board().executeBatch([same]).success).toBe(true)
+    expect(board().executeBatch([]).success).toBe(true)
+
+    expect(changes).toEqual([])
+  })
+})
+
+describe('the edit panel of a selected edge', () => {
+  it('follows the edge when an operation from outside moves a node', async () => {
+    const { host, board } = mount({
+      nodes: [text('a', 0, 700), text('b', 300, 700)],
+      edges: [{ id: 'e', fromNode: 'a', toNode: 'b' }],
+    })
+    await nextTick()
+    paths(host)[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await nextTick()
+    const panel = host.querySelector<HTMLElement>('.edit-panel')!
+    const before = parseFloat(panel.style.left)
+
+    const nodeIds = ['a', 'b']
+    board().execute({ type: 'moveNodes', nodeIds, deltaX: 400, deltaY: 0 })
+    await nextTick()
+    expect(parseFloat(panel.style.left)).toBeGreaterThan(before)
+
+    board().undo()
+    await nextTick()
+    expect(parseFloat(panel.style.left)).toBe(before)
+  })
+})
+
+describe('a node whose id is also the id of another element on the board', () => {
+  it('is the one its edges start from', async () => {
+    // `arrowhead` is the id of a marker in the board's own SVG.
+    const { host } = mount({
+      nodes: [text('arrowhead', 40, 0), text('b', 300, 0)],
+      edges: [{ id: 'e', fromNode: 'arrowhead', toNode: 'b' }],
+    })
+    await nextTick()
+
+    expect(paths(host)[0]!.getAttribute('d')).toMatch(/^M 4\d /)
+  })
+})
+
+describe('a refused edit', () => {
+  it.each([
+    ['dragged', 100, 'left', '0px'],
+    ['resized', 200, 'width', '200px'],
+  ] as const)(
+    'puts a %s node back when the board turned read-only meanwhile',
+    async (_what, x, property, before) => {
+      const { host, changes, props } = mount({ nodes: [text('a', 0, 0)], edges: [] })
+      await nextTick()
+      const node = host.querySelector<HTMLElement>('#a')!
+      const at = (dx: number) => {
+        const { clientX, clientY } = canvasToClient(host, x, 50)
+        return { bubbles: true, clientX: clientX + dx, clientY }
+      }
+      // Selected first, so nothing but the drag draws the node again.
+      node.dispatchEvent(new MouseEvent('pointerdown', at(0)))
+      window.dispatchEvent(new MouseEvent('pointerup', at(0)))
+      await nextTick()
+      node.dispatchEvent(new MouseEvent('pointerdown', at(0)))
+      window.dispatchEvent(new MouseEvent('pointermove', at(60)))
+      expect(node.style[property]).not.toBe(before)
+
+      props.readonly = true
+      await nextTick()
+      window.dispatchEvent(new MouseEvent('pointerup', at(60)))
+      await nextTick()
+
+      expect(changes).toEqual([])
+      expect(node.style[property]).toBe(before)
+    },
+  )
 })

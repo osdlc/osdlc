@@ -47,7 +47,7 @@ interface Exported {
   line: number
 }
 
-/** The exports declared at the top level of a module, with the line of each name. */
+/** The named exports declared at the top level of a module, with the line of each name. */
 function exportsOf(cx: FlagContext, sf: SourceFile): Exported[] {
   const { ts } = cx
   const out: Exported[] = []
@@ -56,7 +56,10 @@ function exportsOf(cx: FlagContext, sf: SourceFile): Exported[] {
     if (ts.isExportDeclaration(st)) {
       if (st.moduleSpecifier !== undefined) continue
       if (st.exportClause !== undefined && ts.isNamedExports(st.exportClause)) {
-        for (const el of st.exportClause.elements) out.push({ name: el.name.text, line: at(el) })
+        for (const el of st.exportClause.elements) {
+          // A default export, however written, is not checked: its importers name it themselves.
+          if (el.name.text !== 'default') out.push({ name: el.name.text, line: at(el) })
+        }
       }
     } else if (
       !hasModifier(ts, st, ts.SyntaxKind.ExportKeyword) ||

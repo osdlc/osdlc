@@ -78,10 +78,10 @@ What it is not:
 
 - It is not a database. It does not answer queries, keep an index or handle many writers at once.
   In v0 a write replaces the whole file and the last writer wins.
-- It is not a query engine. Reading a corpus as a database is a separate layer that we plan to
-  build later on the same files. That layer needs running code: something has to load the
-  records, keep an index and answer queries. corpus-schema is only the data definition, so that
-  layer can be built on top of it, in any language, without changing the files.
+- It is not a query engine. Reading a corpus as a database is a separate layer on the same files,
+  such as [`@osdlc/corpus-query`](../../../corpus-query/README.md). That layer needs running code:
+  something has to load the records, keep an index and answer queries. corpus-schema is only the data
+  definition, so such a layer can be built on top of it, in any language, without changing the files.
 - It does not check the structure of a single document, such as its headings and sections.
   [`@osdlc/markdown-contract`](../../../markdown-contract/README.md)
   does that. corpus-schema checks a whole folder: data against schemas, and links, ids and
@@ -231,7 +231,7 @@ none. Run on such a folder, it says so and exits with code 1:
 
 ```console
 $ corpus-schema validate notes
-notes: no corpus-schema root file at or below it
+notes: no root file (<name>.corpus-schema.md, .yaml or .json) at or below it
 ```
 
 ### Level 1
@@ -315,8 +315,8 @@ settings must be a mapping.
 - `id` lets an app find its corpus after a user moves or renames the folder. The app scans for root
   files and picks the one with its id. Links never use `id`. Two corpora with the same `id` get a
   warning when they are checked together.
-- The corpus's name is its folder name. Renaming the folder renames the corpus, as renaming a
-  package does.
+- The corpus's name is the `<name>` part of its root file's name. The folder's name does not matter,
+  so the corpus keeps its name when the folder is renamed or copied.
 - `dialect` and `profiles` get a warning that says they are not checked yet. Any other key gets a
   warning that it is not a v0 key. Neither is an error, because later versions add keys.
 
@@ -574,23 +574,27 @@ Wikilinks are accepted but not canonical: `[[target]]`, `[[target|text]]`, `[[ta
   through their copies in `_references/<prefix>/`. It does not reach a corpus further away, such as
   one that a referenced corpus references. This holds in a body, in a string and in a `wikilink`
   field. To name a record further away, use the `id` form, which reaches any depth.
-- A wikilink resolves by path suffix among the files it reaches, after NFC normalization and case
-  folding. A match in a copy is a link into it. `[[Claude Code]]`, `[[harnesses/Claude Code]]` and
-  `[[harnesses/Claude Code.md]]` all match `harnesses/Claude Code.md`. The extension of a record
-  can be left out.
-- A wikilink that matches no file and has no `/` names a record by id. The record can be of any
+- A wikilink must hold a path from the file that holds it, as a Markdown link does, with the same
+  case and no percent-encoding: `[[../harnesses/Claude Code]]`. The extension of a record can be left
+  out.
+- A wikilink whose target is no such path is a bare name, and gets a warning. The validator looks it
+  up by path suffix among the files it reaches, after NFC normalization and case folding. A match in
+  a copy is a link into it. `[[Claude Code]]`, `[[harnesses/Claude Code]]` and
+  `[[harnesses/Claude Code.md]]` all find `harnesses/Claude Code.md`.
+- A bare name that matches no file and has no `/` names a record by id. The record can be of any
   type, among the records the wikilink reaches, and its id or whole file name must fold to the
   target, as the `id` form of `x-ref` resolves. `[[P-0002]]` names
   `principles/P-0002-favor-deterministic.md`. A record of a referenced corpus is a link into its
   copy. Obsidian does not resolve such a wikilink by itself. `validate --fix` rewrites it as a
   relative link.
 - No match is an error. More than one match is an error.
-- A wikilink that matches nothing in the corpus but matches a file in a nested corpus leaves the
+- A bare name that matches nothing in the corpus but matches a file in a nested corpus leaves the
   corpus, and gets the same warning as a Markdown link that leaves it.
 - A target that starts with `/` is an error.
-- Every wikilink that resolves gets a warning.
-- `corpus-schema validate --fix` rewrites each wikilink that resolves to one file as a relative
-  Markdown link, and changes nothing else. `See [[Dune]].` becomes `See [Dune](Dune.md).`
+- `corpus-schema validate --fix` rewrites each bare name that finds one file as a relative Markdown
+  link, and changes nothing else. A wikilink that holds a path stays, and so does a string in a
+  schema outside its prose keywords, such as a `default`. In `essays/`, `See [[Dune]].`
+  becomes `See [Dune](../books/Dune.md).`
 - In frontmatter, a wikilink must be a quoted string: `series: "[[Dune]]"`. Unquoted,
   `series: [[Dune]]` is a YAML list inside a list, not a link. `--fix` leaves such a file alone and
   warns, because the rewrite would change its data.
@@ -663,7 +667,7 @@ corpus is still valid. The warnings in v0 are:
 | A link, or a wikilink, that leaves the corpus                                   | v0 defines links to referenced corpora only, through `_references/`. |
 | A folder with record files, named like a parent type, that `uses` does not name | It may be a typo or a missing `uses` entry.                          |
 | `x-identity` in a corpus that has no package URL                                | There is nothing to match it against.                                |
-| A wikilink that resolves, by path or by id                                      | It works, but it is not the canonical form.                          |
+| A wikilink that is a bare name and finds one file or record                     | It can be found, but it holds no path. `--fix` rewrites it.          |
 | `--fix` could not rewrite a file's wikilinks                                    | The file is left as it was.                                          |
 
 Everything else the validator reports is an error. That includes a broken link, a wikilink with no
@@ -679,8 +683,10 @@ warnings.
 
 ### The validate command
 
-v0 defines two verbs, `validate` and `sync`. The package adds a third, `new`, which the spec does not
-require (see [The new command](#the-new-command)).
+v0 defines two verbs, `validate` and `sync`. The package adds three that the spec does not require:
+`migrate` (see [The migrate command](#the-migrate-command)), `new` (see
+[The new command](#the-new-command)) and `types`, which writes TypeScript types for a corpus's
+records (see the [package README](../../README.md#command-line)).
 
 ```sh
 corpus-schema validate [--fix] [--strict] <folder>...
@@ -693,7 +699,7 @@ corpus-schema validate [--fix] [--strict] <folder>...
 - Warnings start with `warning: `. A corpus that passes prints `ok: <name>: <counts>`.
 - The `<file>: <field>` part of each line is fixed by the spec. The message text after it is not,
   and may change in any release.
-- `--fix` first rewrites the wikilinks it can resolve, then checks the result.
+- `--fix` first rewrites the bare-name wikilinks it can resolve, then checks the result.
 - `--strict` fails a corpus that has warnings, and prints `<name>: <n> warning(s), and --strict
 fails on them`.
 
@@ -733,8 +739,8 @@ Before `_schema/`, a type's schema file sat in the folder of its records, as
 
 - It moves each `<type>/<type>.schema.md`, `.yaml` or `.json` at the corpus root to
   `_schema/<type>/`, in every corpus at or below each folder, by default `.`.
-- Relative links keep naming the same files: those a moved schema file holds, and those any `.md`,
-  `.yaml` or `.json` file of the corpus holds to a moved file.
+- Relative links keep naming the same files: those a moved schema file holds in its body and its
+  prose keywords, and those any `.md`, `.yaml` or `.json` file of the corpus holds to a moved file.
 - A type whose folder held only its schema file loses the folder and gets `x-abstract: true`.
 - It does not touch `_references/`, nested corpora or links between corpora. Migrate each corpus
   a corpus references, then run `sync`.
@@ -752,7 +758,8 @@ corpus-schema new [--folder] [--json <data>] <corpus> <type> <id>
 - The frontmatter holds every required field of the type and of each type up its `x-extends` chain
   or `uses`. A field is its `const` or `default`, a `<a | b>` placeholder for an `enum`, or an empty
   value of its type. A required object is built out the same way.
-- It checks the id against the id rules and every `x-id-pattern`, and refuses one that is taken.
+- It checks the id against the id rules and every `x-id-pattern`, and refuses one that is taken
+  or that gives a file that would be no record, such as `README` with `x-record-file: README.md`.
 - With `--json`, the fields it names are merged over the skeleton and the result is checked against
   the schemas before anything is written. Without it the skeleton is a template and does not
   validate until its placeholders are replaced.
@@ -810,9 +817,9 @@ package already has dialects in this sense.
 
 A profile is a shared, versioned set of types that many corpora can follow: a parent corpus that
 holds types and no records. The [planning profile](../../../../../docs/planning/markdown/profile/README.md)
-holds tasks, milestones and decisions, and this repository's plan extends it by path. The claims
-profile, for statements backed by evidence, and the sdlc profile are drafts in osdlc/markdown for
-now. They come to this repository later, in phase 4 of the plan to bring that work back. The claims
+holds tasks, milestones and decisions, and this repository's plan extends it by path. The
+[claims profile](../../../../profiles/claims/README.md), for statements backed by evidence, and the
+[sdlc profile](../../../../profiles/sdlc/README.md) are in this repository and on npm. The claims
 profile's design is in [the plan](../../../../../docs/planning/markdown/ecosystem-plan.md).
 
 - A corpus names its profiles in the root file under `extends:`, each under a short prefix. The
@@ -1229,8 +1236,8 @@ Others considered: a 1.0 release.
 The version line is
 [D-02](../planning/decisions/D-02-version-line-and-stability.md),
 which is still proposed and waits for the owner's sign-off. The package and the spec are new, so a
-1.0 promise would come too early. The first version on npm is `0.2.0`, and every export is stable within
-0.x. A minor release may change any export, and the changelog marks the change as breaking. A patch
+1.0 promise would come too early. The first version on npm is `0.2.0`. The README lists the exports
+that are experimental, and every other export is stable within 0.x. A minor release may change any export, and the changelog marks the change as breaking. A patch
 release does not. The `<file>: <field>` part of a problem line is part of the contract, as the spec
 fixes it. The message text is not.
 
@@ -1312,13 +1319,14 @@ record, and it matches the spec's name.
 
 ### Smaller choices from the first design review
 
-- The root file has a fixed name, so a tool finds every corpus in a vault by name alone, without
+- The root file has a fixed suffix, so a tool finds every corpus in a vault by name alone, without
   reading files, as `.git` marks a repository. The `.md` form doubles as the corpus's front page in
   Obsidian. We considered `index.md` with a key in its frontmatter, but then a tool must read every
   `index.md` to find corpora.
-- A corpus's name is its folder name, not a `name` key, because a path to the corpus already names
-  it and Obsidian resolves such paths by suffix. The optional `id` covers apps that must find a
-  corpus after it moves.
+- A corpus's name is in its root file's name, not in a `name` key, so a tool reads it without
+  opening the file, and search and Obsidian's quick switcher tell corpora apart. The first design
+  took the folder's name, which changed when the folder was renamed or copied. The optional `id`
+  covers apps that must find a corpus after it moves.
 - Ids are display names such as `Claude Code`, not slugs, so files read well in Finder, on GitHub
   and in Obsidian. A type that wants slugs says so with `x-id-pattern`.
 - corpus-schema is its own spec, and it borrows several rules from
@@ -1327,8 +1335,8 @@ record, and it matches the spec's name.
 
 ## What v0 does not do yet
 
-SPEC.md's Deferred section lists what v0 leaves out. Here it is with what the plan says about each
-item. The task numbers are the plan's [task records](../planning/README.md).
+SPEC.md's Future work section lists what v0 leaves out. Here it is with what the plan says about each
+item.
 
 | Not in v0                                                             | Where it stands                                                                              |
 | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
@@ -1341,7 +1349,7 @@ item. The task numbers are the plan's [task records](../planning/README.md).
 | Dialects                                                              | Proposed: the baseline plus named dialects, `obsidian` first.                                |
 | A schema rule that warns instead of failing (`x-warn`)                | A task in the plan, after the first release.                                                 |
 | Build targets: JSON, SQLite, Astro, Nuxt, Obsidian Bases views        | The JSON and SQLite build is a task after the query layer. The others have no task.          |
-| A query layer                                                         | A task in the plan, on top of the shared corpus model.                                       |
+| A query layer                                                         | Not in the spec. [`@osdlc/corpus-query`](../../../corpus-query/README.md) queries a corpus.  |
 | Checking a level-0 folder                                             | Not in the plan. The validator finds corpora by their root file.                             |
 | Schema versions and migrations                                        | Deferred. Not in the plan.                                                                   |
 | Concurrent edits beyond last-writer-wins                              | Deferred. Not in the plan.                                                                   |
@@ -1372,11 +1380,10 @@ not change.
 
 The evidence work comes first:
 
-- An example claims corpus, at `profiles/claims/example/` in osdlc/markdown. It is a valid level-2
-  corpus with the VA-Spec types `documents`, `study-results`, `methods` and `statements`, and a few
-  records that show the whole chain. A README maps each type to VA-Spec. People copy it with
-  `npx degit osdlc/markdown/profiles/claims/example <dir>`. It comes to this repository later,
-  with the profiles.
+- An example claims corpus, at `packages/profiles/claims/example/` in this repository. It is a valid
+  level-2 corpus that uses the VA-Spec types `documents`, `study-results`, `methods` and `statements`
+  of the claims profile, with a few records that show the whole chain. The
+  [profile's README](../../../../profiles/claims/README.md) maps each type to VA-Spec.
 - harness-reference copies those types, switches to the npm package and renames its root file to
   `harness-reference.corpus-schema.md`. Its capture command then writes study results.
 - The evidence project keeps its records in the same format, checked by the validator.
@@ -1385,7 +1392,7 @@ Then the spec grows:
 
 - `x-warn`: a schema can mark a rule as a warning instead of an error.
 - The Obsidian dialect.
-- Profiles: the validator reads `extends:`, `uses:` and `x-extends`. Next the claims types ship as a
+- Profiles: the validator reads `extends:`, `uses:` and `x-extends`. The claims types ship as a
   versioned npm package, `@osdlc/corpus-profile-claims`, and corpora name it instead of holding
   copies. Name overrides and an acceptance-testing profile build on it.
 - `extends`, `references`, `uses`, identity and `corpus-schema sync` are built. Next come `refines`
@@ -1412,7 +1419,8 @@ such as `Data/reading-list/reading-list.corpus-schema.md`, and add types in its 
 top-level `Data/` folder with one corpus per app or dataset.
 
 Obsidian keeps working on the files. `.obsidian/` is skipped, because paths that start with a dot
-are not part of a corpus. Wikilinks are accepted with a warning, and `validate --fix` rewrites them.
+are not part of a corpus. A wikilink that holds a path is accepted. One that is a bare name, as
+Obsidian writes by default, gets a warning, and `validate --fix` rewrites it.
 To make Obsidian write relative links in the first place, turn off "Use [[Wikilinks]]" and set "New
 link format" to "Relative path to file" in its Files and links settings. In our tests Obsidian
 updated body links when a record moved, but once missed a link in frontmatter, so run `validate`
@@ -1423,15 +1431,15 @@ Obsidian's vault-wide property types clash. v0 does not handle that yet.
 
 No. It is a format and a validator. It checks a folder the way a database checks its rows, but it
 has no queries, no index and no handling of concurrent writers. In v0 the last writer wins. Do not
-use it as the database for an app with many writers. A query layer that reads corpora is planned as
-a separate piece.
+use it as the database for an app with many writers.
+[`@osdlc/corpus-query`](../../../corpus-query/README.md), a separate package, queries a corpus.
 
 ### How is it different from Astro content collections, MarkdownDB, Contentlayer or Obsidian Bases?
 
 - [mdbase](https://github.com/mdbase-dev/mdbase-spec) is the closest. It also types Markdown records
   and validates them, and we borrow several of its rules. It declares types in type notes under
-  `_types/` and resolves links from each collection's root. corpus-schema puts each type's schema in
-  the type's own folder and uses relative links, which GitHub and site generators follow.
+  `_types/` and resolves links from each collection's root. corpus-schema keeps each type's schema in
+  the corpus's `_schema/` folder and uses relative links, which GitHub and site generators follow.
 - MarkdownDB (`mddb`) parses a folder of Markdown into a SQL database for queries. It does not check
   records against schema files in the folder.
 - `@synstack/markdown-db` uses Markdown files with frontmatter as a database from TypeScript code. It
@@ -1468,11 +1476,11 @@ one with no record file, can be nested as deep as you like.
 
 ### What happens to wikilinks?
 
-They are accepted. A wikilink resolves by path suffix inside the corpus, and each one that resolves
-gets a warning. A wikilink with no match, or more than one, is an error. A wikilink with no `/`
-that matches no file can name a record by id, such as `[[P-0002]]`. Obsidian does not resolve it,
-and `--fix` rewrites it as a relative link. `validate --fix` rewrites
-each one that resolves as a relative Markdown link. In frontmatter, quote it: `series: "[[Dune]]"`.
+They are accepted when they hold a path from their file, such as `[[../harnesses/Claude Code]]`. A
+bare name, such as `[[Claude Code]]` from another folder, is looked up by path suffix, then as a
+record's id, such as `[[P-0002]]`. One that finds a single file gets a warning, and `validate --fix`
+rewrites it as a relative Markdown link. A bare name with no match, or more than one, is an error. In
+frontmatter, quote it: `series: "[[Dune]]"`.
 The proposed `obsidian` dialect would make wikilinks normal, with no warning.
 
 ### How do I share types between corpora?
@@ -1484,8 +1492,8 @@ and make a folder of that name.
 
 You can also copy a type's folder from `_schema/`. A `$ref` from one type's schema to another
 type's schema does not resolve, so each schema stands alone, but an `x-ref` or `x-extends` in it
-names a type the new corpus must also have. Copies can drift apart. For the claims types, the claims example corpus is meant to be copied
-with `npx degit` until the claims profile is published as a package.
+names a type the new corpus must also have. Copies can drift apart. The claims types are on npm, as
+`@osdlc/corpus-profile-claims`, so extend that package and copy nothing.
 
 ### Is there a Rust version?
 
@@ -1529,9 +1537,7 @@ jobs:
       - run: npx --yes @osdlc/corpus-schema@0.9 validate corpora/
 ```
 
-Version 0.4.0 is on npm, published from this repository. It adds `extends`. For
-the current usage, check the
-[package README](../../README.md). A
+For the current usage, check the [package README](../../README.md). A
 corpus's schemas run on its data, and a badly written `pattern` or `x-id-pattern` can take a very
 long time on some input. So validate a corpus you do not trust only with a time limit, such as the
 `timeout-minutes` above. Leave `--fix` out of CI checks: it rewrites files in place.

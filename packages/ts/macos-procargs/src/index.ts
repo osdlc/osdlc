@@ -3,10 +3,11 @@
  * process on macOS, as the kernel keeps them.
  *
  * The kernel returns them from `sysctl` with `KERN_PROCARGS2`. Node.js reaches that call through
- * `node:ffi`, which is experimental and is in Node.js 26.1 and later. Where the call cannot be
- * made, `readProcArgs` returns null and `procArgsSupport` says why. `parseProcArgs` reads the
- * kernel's bytes and runs anywhere. See `docs/planning/research/R-01-kern-procargs2.md` for the
- * layout of those bytes and what was checked.
+ * `node:ffi`, which is experimental. Node.js 26.9 and later have it, and 26.1 to 26.8 when
+ * started with `--experimental-ffi`. Where the call cannot be made, `readProcArgs` returns null
+ * and `procArgsSupport` says why. `parseProcArgs` reads the kernel's bytes and runs anywhere.
+ * See `docs/planning/research/R-01-kern-procargs2.md` for the layout of those bytes and what
+ * was checked.
  */
 
 /** What the kernel keeps about how a process was started. */
@@ -19,12 +20,17 @@ export interface ProcArgs {
   /**
    * Every argument, apart and whole: an argument that holds a space is one entry, and an empty
    * argument is an empty entry. `argv[0]` is the name the program was started under.
+   *
+   * A program can write over its arguments while it runs, as Node.js does when a script sets
+   * `process.title`. This is then what it wrote: the title, and usually empty entries after it.
+   * After a title almost as long as the arguments, the last entries are environment entries,
+   * and `env` lacks them.
    */
   argv: string[]
   /**
    * The environment the process started with, or null when the kernel leaves it out, as it
    * does for a program that ships with macOS. A name the process got twice keeps its first
-   * value.
+   * value. A program that writes over its environment too can leave this empty or in part.
    */
   env: Record<string, string> | null
 }
@@ -36,8 +42,9 @@ export type ProcArgsSupport =
       supported: false
       /**
        * - `not-macos`: the system is not macOS.
-       * - `no-ffi`: the runtime has no `node:ffi` module (Node.js before 26.1, Node.js started
-       *   with `--no-experimental-ffi`, Bun).
+       * - `no-ffi`: the runtime has no `node:ffi` module (Node.js before 26.1, Node.js 26.1 to
+       *   26.8 started without `--experimental-ffi`, any Node.js started with
+       *   `--no-experimental-ffi` or built without FFI, Bun).
        * - `ffi-refused`: `node:ffi` is there and would not make the call, as under Node.js's
        *   permission model without `--allow-ffi`.
        */
@@ -64,6 +71,35 @@ const utf8 = new TextDecoder('utf-8', { ignoreBOM: true })
  * adds `pfz` first. `stack_guard`, which it also always adds, covers a kernel that does not.
  */
 const KERNEL_STRINGS = /^(?:pfz|stack_guard)=/
+
+/**
+ * What can stand first after a run of NULs when there is no environment. A program's start-up
+ * writes NULs over `pfz`, `stack_guard` and `malloc_entropy`, and only over the value of
+ * `ptr_munge`. The kernel adds `MallocNanoZone=1` after `pfz` for some programs. The last two
+ * names cover a start-up that clears more.
+ */
+const KERNEL_STRINGS_LEFT =
+  /^(?:MallocNanoZone=1$|(?:pfz|stack_guard|malloc_entropy|ptr_munge|main_stack|executable_file)=)/
+
+/**
+ * Whether the bytes end where the kernel ends them when it leaves the environment out. `at` is
+ * the end of the last argument, and that is the place, except after empty arguments at the
+ * start. The kernel skips those with the padding after the path, still counts as many strings
+ * as there are arguments, and so runs on into what follows by one string for each.
+ */
+function environmentLeftOut(data: Uint8Array, at: number, argv: string[]): boolean {
+  if (at >= data.length) return true
+  const named = argv.findIndex((arg) => arg !== '')
+  let extra = named === -1 ? argv.length : named
+  // With only empty arguments, the kernel's skip goes on through the NULs after them.
+  if (named === -1) while (data[at] === 0) at++
+  for (; extra > 0 && at < data.length; extra--) {
+    const end = data.indexOf(0, at)
+    at = end === -1 ? data.length : end + 1
+  }
+  // Bytes that end before the kernel's count does have the whole environment in them.
+  return extra === 0 && at >= data.length
+}
 
 /**
  * Reads the bytes `sysctl` returns for `KERN_PROCARGS2`: a 32-bit count of arguments, the
@@ -97,9 +133,19 @@ export function parseProcArgs(data: Uint8Array): ProcArgs | null {
     at = end + 1
   }
 
-  // The kernel stops after the last argument when it leaves the environment out. When it
-  // gives the environment, more always follows, even for a process started with none.
-  if (at >= data.length) return { executable, argv, env: null }
+  // When the kernel gives the environment, its own strings always follow, even for a process
+  // started with none.
+  if (environmentLeftOut(data, at, argv)) return { executable, argv, env: null }
+
+  // A program that wrote a short title over its arguments filled the rest of them with NULs,
+  // more than its count of arguments takes up. The environment starts after those. With no
+  // environment, the kernel's own strings do.
+  if (data[at] === 0) {
+    while (data[at] === 0) at++
+    const end = data.indexOf(0, at)
+    const next = utf8.decode(data.subarray(at, end === -1 ? data.length : end))
+    if (KERNEL_STRINGS_LEFT.test(next)) return { executable, argv, env: {} }
+  }
 
   // The kernel pads the environment's end with NULs to the pointer size, then adds strings of
   // its own. So the environment ends at an empty string, or, when it needed no padding, at
@@ -174,7 +220,7 @@ function load(): Loaded {
     const runtime = bun === undefined ? `Node.js ${process.versions.node}` : `Bun ${bun}`
     return unsupported(
       'no-ffi',
-      `this runtime has no node:ffi module (${runtime}). Node.js 26.1 and later have it, unless started with --no-experimental-ffi`,
+      `this runtime has no node:ffi module (${runtime}). Node.js 26.9 and later have it, unless started with --no-experimental-ffi. Node.js 26.1 to 26.8 have it when started with --experimental-ffi`,
     )
   }
   try {
@@ -217,8 +263,9 @@ export function procArgsSupport(): ProcArgsSupport {
  *
  * Returns null when that is not known: the process has gone, has exited and not yet been
  * collected, or belongs to another user (root reads every process); `pid` is not a process id;
- * or the call cannot be made here at all, which {@link procArgsSupport} tells apart. It never
- * throws.
+ * its arguments and environment come within about a kilobyte of the kernel's limit, 1 MB
+ * together (the arguments alone, where the kernel leaves the environment out); or the call
+ * cannot be made here at all, which {@link procArgsSupport} tells apart. It never throws.
  *
  * A pid is given to a new process after its process exits, so check that the answer is the
  * program you expected.

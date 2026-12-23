@@ -57,7 +57,13 @@ test('the defaults and what they accept', () => {
 })
 
 test('plan, show and run an install', async () => {
-  const options: InstallOptions = { harness: 'codex', version: '0.150.0', home, platform: 'linux' }
+  const options: InstallOptions = {
+    harness: 'codex',
+    version: '0.150.0',
+    home,
+    workDir: join(home, 'work'),
+    platform: 'linux',
+  }
   const plan: InstallPlan = planInstall(options)
   const lines = plan.steps.map((step: InstallStep) => describeStep(step))
   expect(lines).toContain(
@@ -72,7 +78,7 @@ test('plan, show and run an install', async () => {
   expect((await installAgent({ ...options, ...run })).versionOutput).toContain('0.150.0')
 })
 
-test('every failure is an AgentInstallError with a kind', () => {
+test('options that cannot work are an AgentInstallError with a kind', () => {
   const err = (() => {
     try {
       return planInstall({ harness: 'claude', version: 'latest' })

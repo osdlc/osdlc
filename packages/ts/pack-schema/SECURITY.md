@@ -21,8 +21,8 @@ Treat a pack that you do not trust with care:
   `generated/schema/*.schema.json` files that it no longer emits and that carry the generated
   marker. It refuses a `generated/`, `generated/schema/` or file to write that is a symbolic link.
 - `pack-schema corpus <dir> --out <folder>` writes into `<folder>`. It removes only files that
-  have the name shape and the generated marker of a file it writes, and it does not follow symbolic
-  links. It refuses a folder that is a symbolic link or holds one where it would write, a folder
+  have the generated marker and the name shape of a file it writes, or wrote before 0.2, and it does
+  not follow symbolic links. It refuses a folder that is a symbolic link or holds one where it would write, a folder
   that holds the pack, and a folder that is not a profile.
 - A required pack is found by Node resolution of `@osdlc/pack-<id>/pack.json`, or by the `--pack`
   map. Install only packs that you trust.

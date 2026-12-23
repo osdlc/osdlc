@@ -1,7 +1,8 @@
-/** Rollups for one level of containment: what is at or below a repo or directory. */
+/** Rollups for one level of containment: what is at or below a repo, directory or package. */
 import type { LocStats, Node, NodeLoc, SystemModelQuery } from '@osdlc/system-model-contract'
 import { refOf } from './build.ts'
 import { codeTree } from './modules.ts'
+import { levelDir, packagesIn, repoDir } from './repo.ts'
 import type { LevelSpec, LevelView } from './types.ts'
 
 function count(xs: string[]): { id: string; count: number }[] {
@@ -11,21 +12,30 @@ function count(xs: string[]): { id: string; count: number }[] {
 }
 
 /**
- * Packages at or below `dir` in `repo`. A package's own directory counts as inside.
+ * Packages at or below the level's `dir` in its `repo`. A package's own directory counts as
+ * inside. A package with no `repo` prop is taken to be in the level's repo: `levelView`
+ * passes only that repo's packages. `dir` is taken as it is: give a nested repo's own.
  *
  * @experimental
  */
 export function packagesAt(packages: Node[], level: LevelSpec): Node[] {
   const inside = (d: string) => level.dir === '' || d === level.dir || d.startsWith(`${level.dir}/`)
   return packages.filter(
-    (p) => (level.repo === undefined || p.props.repo === level.repo) && inside(p.dir ?? ''),
+    (p) =>
+      (level.repo === undefined || p.props.repo === undefined || p.props.repo === level.repo) &&
+      inside(p.dir ?? ''),
   )
 }
 
 const locOf = (n: Node | undefined) => n?.props.loc as NodeLoc | undefined
 
+/** The order `LocStats.byRole` promises: the file groups of `@osdlc/code-stats`. */
+const ROLES = ['source', 'tests', 'docs', 'instructions', 'other', 'generated', 'vendored']
+const roleRank = (role: string) => (ROLES.includes(role) ? ROLES.indexOf(role) : ROLES.length)
+
 /**
- * Sum several counts; languages merge and keep the largest eight.
+ * Sum several counts; languages merge and keep the largest eight, roles keep the order of
+ * the file groups.
  *
  * @experimental
  */
@@ -59,13 +69,15 @@ export function sumLoc(xs: LocStats[]): LocStats {
     .sort((a, b) => b[1] - a[1])
     .slice(0, 8)
     .map(([language, logic]) => ({ language, logic }))
-  out.byRole = [...roles].map(([role, c]) => ({ role, ...c }))
+  out.byRole = [...roles]
+    .map(([role, c]) => ({ role, ...c }))
+    .sort((a, b) => roleRank(a.role) - roleRank(b.role))
   return out
 }
 
 /**
- * Lines of code for a level: the node that owns its directory when there is one (a repo,
- * a package), every repo for the workspace root, otherwise the packages inside.
+ * Lines of code for a level: the node that owns its directory when there is one (the level's
+ * repo, a package), every root repo for the workspace root, otherwise the packages inside.
  */
 async function levelLoc(
   q: SystemModelQuery,
@@ -74,14 +86,19 @@ async function levelLoc(
 ): Promise<LevelView['loc']> {
   const repos = await q.nodes({ kind: 'repo' })
   if (level.repo === undefined && level.dir === '') {
-    const all = repos.map((r) => locOf(r)?.total).filter((x) => x !== undefined)
+    // A nested repo (with a directory) is already in the total of the repo around it.
+    const all = repos
+      .filter((r) => !r.dir)
+      .map((r) => locOf(r)?.total)
+      .filter((x) => x !== undefined)
     if (all.length) return { ...sumLoc(all), basis: 'tree' }
   }
-  const owner =
-    level.dir === ''
-      ? repos.find((r) => r.id === level.repo)
-      : packages.find((p) => (p.dir ?? '') === level.dir)
-  const own = locOf(owner)
+  const repo = repos.find((r) => r.id === level.repo)
+  const owners = [
+    ...(level.dir === '' ? [] : packages.filter((p) => p.dir === level.dir)),
+    ...(repo && (await repoDir(q, repo)) === level.dir ? [repo] : []),
+  ]
+  const own = owners.map(locOf).find((x) => x !== undefined)
   if (own) return { ...own.total, basis: 'tree' }
   const inside = packages.map((p) => locOf(p)?.own).filter((x) => x !== undefined)
   return inside.length ? { ...sumLoc(inside), basis: 'packages' } : undefined
@@ -93,27 +110,29 @@ async function levelLoc(
  * @experimental
  */
 export async function levelView(q: SystemModelQuery, level: LevelSpec): Promise<LevelView> {
-  const packages = packagesAt(await q.nodes({ kind: 'package' }), level)
+  const at = { ...level, dir: await levelDir(q, level) }
+  const packages = packagesAt(await packagesIn(q, level.repo), at)
   const tools = new Map<string, number>()
-  const runners: string[] = []
+  const tasks = new Map<string, string>()
   let services = 0
   let ci = 0
   const libraries = new Set<string>()
-  let capabilities = 0
+  const capabilities = new Set<string>()
   for (const p of packages) {
     for (const e of await q.edges({ from: p.id, rel: 'uses_tool' }))
       tools.set(e.to, (tools.get(e.to) ?? 0) + 1)
     for (const e of await q.edges({ to: p.id, rel: 'targets' })) {
+      if (tasks.has(e.from)) continue
       const t = await q.node(e.from)
-      runners.push(String(t?.props.runner ?? 'unknown'))
+      tasks.set(e.from, String(t?.props.runner ?? 'unknown'))
       if ((t?.props.persistent as { value?: boolean } | undefined)?.value) services++
       if (t?.props.executes === 'remote') ci++
     }
-    capabilities += (await q.edges({ from: p.id, rel: 'realizes' })).length
+    for (const e of await q.edges({ from: p.id, rel: 'realizes' })) capabilities.add(e.to)
     for (const e of await q.edges({ from: p.id, rel: 'depends_on' }))
       if ((await q.node(e.to))?.kind === 'library') libraries.add(e.to)
   }
-  const loc = await levelLoc(q, level, packages)
+  const loc = await levelLoc(q, at, packages)
   const modules = await codeTree(q, level)
   const skipped = (await q.meta()).onDemand.find((r) => r.kind === 'task')?.skipped ?? []
   return {
@@ -130,13 +149,13 @@ export async function levelView(q: SystemModelQuery, level: LevelSpec): Promise<
         }),
     ),
     tasks: {
-      total: runners.length,
+      total: tasks.size,
       services,
       ci,
-      byRunner: count(runners).map(({ id, count: c }) => ({ runner: id, count: c })),
+      byRunner: count([...tasks.values()]).map(({ id, count: c }) => ({ runner: id, count: c })),
       skipped,
     },
-    capabilities,
+    capabilities: capabilities.size,
     libraries: libraries.size,
     ...(loc ? { loc } : {}),
     ...(modules ? { modules } : {}),

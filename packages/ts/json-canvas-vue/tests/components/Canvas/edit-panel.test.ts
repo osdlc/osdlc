@@ -1,4 +1,4 @@
-import type { ICanvasContent, INode } from '@osdlc/json-canvas-core'
+import type { ICanvasContent, IGroupNode, INode } from '@osdlc/json-canvas-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { type App, createApp, nextTick } from 'vue'
 import { canvasToClient } from './_test-helpers.ts'
@@ -194,5 +194,100 @@ describe('the expanded panel', () => {
     expect(host.querySelector<HTMLInputElement>('.expanded-section input.text-input')!.value).toBe(
       'https://example.com/half-typ',
     )
+  })
+})
+
+describe('a text field with an edit that is not committed yet', () => {
+  async function openGroupPanel(extra: Partial<IGroupNode> = {}) {
+    const board = mount({
+      nodes: [
+        { id: 'g', type: 'group', x: 0, y: 0, width: 400, height: 300, ...extra },
+        TEXT('a', 600, 0),
+      ],
+      edges: [],
+    })
+    const { host } = board
+    await nextTick()
+    await clickNode(host, 'g', 350, 250)
+    panelButton(host, 'More options').click()
+    await waitFor(() => host.querySelector('.expanded-section') !== null, 'the panel to expand')
+    return board
+  }
+
+  it('commits it when a press on a node ends the selection', async () => {
+    const { host, container, changes } = await openGroupPanel()
+    const url = host.querySelector<HTMLInputElement>('.expanded-section input.text-input')!
+    url.focus()
+    url.value = 'bg.png'
+    url.dispatchEvent(new Event('input', { bubbles: true }))
+
+    // The press moves the selection, and the field goes away before it blurs.
+    pointer(host, 'pointerdown', host.querySelector('#a')!, 700, 50)
+    // Focus is on the board already, so losing the field does not end the drag.
+    expect(document.activeElement).toBe(container)
+    pointer(host, 'pointerup', window, 700, 50)
+    await nextTick()
+
+    expect(changes.length).toBe(1)
+    expect(nodeIn(changes[0]!, 'g')).toMatchObject({ background: 'bg.png' })
+  })
+
+  it('commits it when a Ctrl-press adds a node to the selection', async () => {
+    const { host, changes } = await openGroupPanel()
+    const url = host.querySelector<HTMLInputElement>('.expanded-section input.text-input')!
+    url.focus()
+    url.value = 'bg.png'
+    url.dispatchEvent(new Event('input', { bubbles: true }))
+
+    host.querySelector('#a')!.dispatchEvent(
+      new MouseEvent('pointerdown', {
+        bubbles: true,
+        ctrlKey: true,
+        ...canvasToClient(host, 700, 50),
+      }),
+    )
+    await nextTick()
+
+    expect(nodeIn(changes[0]!, 'g')).toMatchObject({ background: 'bg.png' })
+  })
+
+  it('changes nothing when nothing was typed for an edge', async () => {
+    const { host, changes } = mount({
+      nodes: [TEXT('a', 0, 0), TEXT('b', 600, 0)],
+      edges: [{ id: 'e', fromNode: 'a', toNode: 'b', label: '' }],
+    })
+    await nextTick()
+    host
+      .querySelector('.vjc-edge-paths path')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await nextTick()
+    panelButton(host, 'More options').click()
+    await nextTick()
+    host.querySelector<HTMLInputElement>('.expanded-section input.text-input')!.focus()
+    await clickNode(host, 'a', 100, 50)
+
+    expect(changes).toEqual([])
+  })
+
+  it('changes nothing when nothing was typed', async () => {
+    const { host, changes } = await openGroupPanel({ background: '' })
+    host.querySelector<HTMLInputElement>('.expanded-section input.text-input')!.focus()
+    pointer(host, 'pointerdown', host.querySelector('#a')!, 700, 50)
+    pointer(host, 'pointerup', window, 700, 50)
+    await nextTick()
+
+    expect(changes).toEqual([])
+  })
+})
+
+describe('the custom colour field', () => {
+  it('shows a #RGB colour in the #RRGGBB form the field needs', async () => {
+    const { host } = mount({ nodes: [TEXT('a', 0, 0, { color: '#0f8' })], edges: [] })
+    await nextTick()
+    await clickNode(host, 'a', 100, 50)
+    panelButton(host, 'More options').click()
+    await waitFor(() => host.querySelector('.custom-color') !== null, 'the panel to expand')
+
+    expect(host.querySelector<HTMLInputElement>('.custom-color')!.value).toBe('#00ff88')
   })
 })

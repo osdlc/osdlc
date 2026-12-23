@@ -31,7 +31,11 @@ export interface RunOptions {
    * and with the output of each program after it ends. Default: nothing.
    */
   log?: ((line: string) => void) | undefined
-  /** Longest one program may run, in milliseconds. Default: ten minutes. */
+  /**
+   * Longest one program may run, in milliseconds. Default: ten minutes.
+   * `Infinity` means no limit. command-seam's runner rejects `0`, a negative
+   * value and `NaN` with a `RangeError` when the first program starts.
+   */
   timeoutMs?: number | undefined
 }
 
@@ -43,9 +47,9 @@ export interface InstallResult {
   version: string
   /** The folder the CLI is in. Put it on `PATH`. */
   binDir: string
-  /** The installed CLI's absolute path. */
+  /** The installed CLI's path, in `binDir`. */
   cliPath: string
-  /** What the CLI printed for `--version`, trimmed. */
+  /** What the CLI printed on stdout for `--version`, trimmed. */
   versionOutput: string
 }
 
@@ -57,8 +61,10 @@ const TEN_MINUTES = 10 * 60 * 1000
  * @param plan - a plan from {@link planInstall}
  * @param options - the runner, the progress log and the time limit
  * @returns what was installed
- * @throws {@link AgentInstallError} `step-failed` when a step fails, or
+ * @throws {@link AgentInstallError} `step-failed` when a program fails, or
  *   `checksum-mismatch` when a download is not the expected file
+ * @throws Node's own error when a folder, file or link cannot be made, removed
+ *   or read
  */
 export async function runPlan(plan: InstallPlan, options: RunOptions = {}): Promise<InstallResult> {
   const makeRunner = options.runner ?? ((binary: string) => spawnRunnerAsync(binary))
@@ -133,7 +139,10 @@ export async function runPlan(plan: InstallPlan, options: RunOptions = {}): Prom
  *
  * @param options - what to install, where, and how to run it
  * @returns what was installed
- * @throws {@link AgentInstallError} for options that cannot work or a step that fails
+ * @throws {@link AgentInstallError} for options that cannot work, a program that
+ *   fails or a download that does not match its checksum
+ * @throws Node's own error when a folder, file or link cannot be made, removed
+ *   or read
  */
 export async function installAgent(options: InstallOptions & RunOptions): Promise<InstallResult> {
   return runPlan(planInstall(options), options)

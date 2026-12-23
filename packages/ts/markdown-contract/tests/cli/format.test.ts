@@ -195,3 +195,14 @@ describe('formatSarif — a SARIF 2.1.0 log', () => {
     expect(out.runs[0].results[1].properties).toBeUndefined()
   })
 })
+
+describe('formatSarif — artifact locations', () => {
+  test('percent-encodes the path, since SARIF asks for a URI', () => {
+    const at = (path: string): string => {
+      const out = JSON.parse(formatSarif([{ id: 'a/b', level: 'error', path, message: 'm' }]))
+      return out.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri
+    }
+    expect(at('docs/T-0001.md')).toBe('docs/T-0001.md')
+    expect(at('my notes/c#: 50% é.md')).toBe('my%20notes/c%23%3A%2050%25%20%C3%A9.md')
+  })
+})

@@ -157,8 +157,9 @@ export function legendEntry(
   { fill = {}, todo }: { fill?: Readonly<Record<string, string>>; todo?: TodoItem[] } = {},
 ): Explanation {
   const x = fromLegend(legend, key, why)!
+  // Put in by a function: in a replacement string, a `$` in a path has a meaning of its own.
   const put = (flag: string): string =>
-    Object.entries(fill).reduce((f, [k, v]) => f.replaceAll(`<${k}>`, shellQuote(v)), flag)
+    Object.entries(fill).reduce((f, [k, v]) => f.replaceAll(`<${k}>`, () => shellQuote(v)), flag)
   const list = todo ?? x.todo
   return list === undefined
     ? x

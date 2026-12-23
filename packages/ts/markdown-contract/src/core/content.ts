@@ -593,7 +593,7 @@ function zodHintAt(schema: ZodType, path: (string | number)[]): string | undefin
  * line (`tree.frontmatter.lineForPath(issue.path)`). A strict object that rejects unknown keys
  * gives one Zod issue listing them in `keys`. Each key becomes its own `frontmatter/unknown-key`
  * on that key's line. A missing required key (an `invalid_type` on an undefined value) becomes
- * `frontmatter/required`. With no frontmatter block, or an empty one, the schema runs on `{}`,
+ * `frontmatter/required`. A value of the wrong type gets no second finding about its size. With no frontmatter block, or an empty one, the schema runs on `{}`,
  * so missing required keys are still reported. Each finding's `hint` is the nearest `.describe()` text on
  * the issue path, else `rootHint`.
  */
@@ -623,13 +623,26 @@ function matchFrontmatter(
   const ctxFor = (path: (string | number)[]): Ctx =>
     withHint(ctx, zodHintAt(schema, path) ?? rootHint)
 
-  for (const issue of res.error.issues) {
+  for (const issue of withoutSizeOfWrongType(res.error.issues)) {
     if (issue.code === 'unrecognized_keys' && Array.isArray(issue.keys)) {
       emitUnknownKeys(issue, lineFor, ctxFor(issue.path), out)
     } else {
       emitFrontmatterIssue(issue, data, lineFor, ctxFor(issue.path), out)
     }
   }
+}
+
+/**
+ * The issues without a `too_small` or `too_big` on a value that already has an `invalid_type`. Zod
+ * measures anything with a `length`, so a string in place of a list with `maxItems` would also be
+ * reported as too large a list.
+ */
+function withoutSizeOfWrongType(issues: ZodIssue[]): ZodIssue[] {
+  const pathKey = (issue: ZodIssue): string => JSON.stringify(issue.path)
+  const wrongType = new Set(issues.filter((i) => i.code === 'invalid_type').map(pathKey))
+  return issues.filter(
+    (i) => !((i.code === 'too_small' || i.code === 'too_big') && wrongType.has(pathKey(i))),
+  )
 }
 
 /** Maps a Zod issue path to its source position, or `undefined` when it has none. */

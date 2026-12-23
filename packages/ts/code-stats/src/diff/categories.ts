@@ -53,6 +53,7 @@ const PACKAGE_JSON_ENTRY = /^\s*"([^"]+)"\s*:\s*"([^"]*)"\s*,?\s*$/
 const CARGO_VERSION = /(?:^|[{,])\s*version\s*=\s*"([^"]+)"/
 /** Cargo package and profile keys whose quoted values can look like versions. */
 const CARGO_NOT_DEPENDENCY = new Set([
+  'package',
   'name',
   'version',
   'edition',
@@ -117,7 +118,7 @@ function sectionAt(manifest: string, fileLines: readonly string[], at: number): 
     if (manifest === 'Cargo.toml') {
       const header = CARGO_SECTION.exec(line)
       if (header !== null) return header[1]!.replace(/\s+/g, '')
-    } else if (indent(line) < own) {
+    } else if (line.trim() !== '' && indent(line) < own) {
       return /^\s*"([^"]+)"\s*:\s*\{/.exec(line)?.[1] ?? ''
     }
   }
@@ -130,8 +131,16 @@ function isDependencySection(manifest: string, section: string): boolean {
     : PACKAGE_JSON_SECTIONS.has(section)
 }
 
-/** `name = "1.0"` or `name = { … }` in Cargo.toml: the name, and the version or the whole table. */
-const CARGO_ANY_ENTRY = /^\s*([A-Za-z0-9_-]+)\s*=\s*("([^"]*)"|\{.*\})\s*$/
+/** `name = "1.0"` or `name = { … }` in Cargo.toml, perhaps with a comment after: the name, and the version or the whole table. */
+const CARGO_ANY_ENTRY = /^\s*([A-Za-z0-9_-]+)\s*=\s*("([^"]*)"|\{.*?\})\s*(?:#.*)?$/
+/** The same entries with a dotted key: `name.workspace = true`, `name.version = "1.0"`. */
+const CARGO_DOTTED_ENTRY =
+  /^\s*([A-Za-z0-9_-]+)\.(?:workspace\s*=\s*true|version\s*=\s*"([^"]*)")\s*(?:#.*)?$/
+
+/** A {@link DependencyEntry} and the section it sits in, undefined when that is not known. */
+interface PlacedEntry extends DependencyEntry {
+  section: string | undefined
+}
 
 /**
  * Dependency entries on one side of a manifest diff. With the side's text,
@@ -143,16 +152,16 @@ function dependencyEntries(
   manifest: string,
   lines: readonly DiffLine[],
   text: string | null,
-): DependencyEntry[] {
+): PlacedEntry[] {
   const fileLines = text === null ? null : splitLines(text)
-  const out: DependencyEntry[] = []
+  const out: PlacedEntry[] = []
   for (const line of lines) {
     const section = fileLines === null ? undefined : sectionAt(manifest, fileLines, line.at)
     const entry =
       section === undefined
         ? guessedEntry(manifest, line.text)
         : sectionEntry(manifest, section, line.text)
-    if (entry !== null) out.push(entry)
+    if (entry !== null) out.push({ ...entry, section })
   }
   return out
 }
@@ -170,6 +179,10 @@ function parseEntry(manifest: string, line: string): ParsedEntry | null {
   if (manifest === 'package.json') {
     const m = PACKAGE_JSON_ENTRY.exec(line)
     return m === null ? null : { name: m[1]!, version: m[2]!, value: m[2]! }
+  }
+  const dotted = CARGO_DOTTED_ENTRY.exec(line)
+  if (dotted !== null) {
+    return { name: dotted[1]!, version: dotted[2], value: '{ workspace = true }' }
   }
   const m = CARGO_ANY_ENTRY.exec(line)
   if (m === null) return null
@@ -206,6 +219,20 @@ export interface FileSides {
 }
 
 /**
+ * How a removed entry may stand for an added one of the same name, best
+ * first. One package can sit in two sections, as a peer dependency that is a
+ * dev dependency too, so an entry pairs inside its section before it pairs as
+ * moved from another. Where no section is known, as many removed as added pair
+ * in the file's order instead.
+ */
+const SAME_DEPENDENCY: readonly ((was: PlacedEntry, now: PlacedEntry) => boolean)[] = [
+  (was, now) => was.section === now.section && was.version === now.version,
+  (was, now) => was.section === now.section,
+  (was, now) => was.version === now.version,
+  () => true,
+]
+
+/**
  * Dependencies added, removed and bumped in a `package.json` or `Cargo.toml`;
  * null for other files and for entries that only moved or were re-indented.
  *
@@ -219,15 +246,33 @@ export function dependencyChange(
   if (manifest !== 'package.json' && manifest !== 'Cargo.toml') return null
   const added = dependencyEntries(manifest, f.added, sides.after)
   const removed = dependencyEntries(manifest, f.removed, sides.before)
-  const before = new Map(removed.map((e) => [e.name, e.version]))
-  const after = new Map(added.map((e) => [e.name, e.version]))
+  /** The removed entries no added one has taken, by name. */
+  const free = new Map<string, PlacedEntry[]>()
+  for (const e of removed) free.set(e.name, [...(free.get(e.name) ?? []), e])
+  const from = new Map<PlacedEntry, PlacedEntry>()
+  for (const [name, left] of free) {
+    const now = added.filter((e) => e.name === name)
+    const unplaced = [...left, ...now].every((e) => e.section === undefined)
+    if (unplaced && now.length === left.length) for (const e of now) from.set(e, left.shift()!)
+  }
+  for (const same of SAME_DEPENDENCY) {
+    for (const now of added) {
+      const left = from.has(now) ? undefined : free.get(now.name)
+      const at = left?.findIndex((was) => same(was, now)) ?? -1
+      if (at >= 0) from.set(now, left!.splice(at, 1)[0]!)
+    }
+  }
   const change: DependencyChange = { file: f.path, added: [], removed: [], bumped: [] }
   for (const e of added) {
-    const from = before.get(e.name)
-    if (from === undefined) change.added.push(e)
-    else if (from !== e.version) change.bumped.push({ name: e.name, from, to: e.version })
+    const was = from.get(e)
+    if (was === undefined) change.added.push({ name: e.name, version: e.version })
+    else if (was.version !== e.version) {
+      change.bumped.push({ name: e.name, from: was.version, to: e.version })
+    }
   }
-  for (const e of removed) if (!after.has(e.name)) change.removed.push(e)
+  for (const e of removed) {
+    if (free.get(e.name)!.includes(e)) change.removed.push({ name: e.name, version: e.version })
+  }
   return change.added.length + change.removed.length + change.bumped.length === 0 ? null : change
 }
 
@@ -415,10 +460,9 @@ export function categorizeChange(f: FileDiff, facts: ChangeFacts): ChangeCategor
   if (f.status === 'deleted') return 'deleted'
   if (f.status === 'added') return 'added'
   if (f.status === 'renamed') return 'renamed'
+  if (f.added.length + f.removed.length === 0) return 'mode'
   if (facts.dependencies !== null) return 'dependencies'
   if (group === 'instructions' || group === 'docs' || group === 'tests') return group
-  const changed = f.added.length + f.removed.length > 0
-  if (!changed) return 'mode'
   const only = (allowed: readonly ContentKind[]) =>
     [...facts.added, ...facts.removed].every((k) => allowed.includes(k))
   if (isFormattingOnly(f, facts) || only(['blank'])) return 'formatting'

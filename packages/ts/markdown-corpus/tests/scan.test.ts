@@ -5,7 +5,13 @@ import nodePath from 'node:path'
 import { test } from 'vitest'
 
 import { createVaultIndex } from '../src/from-data.ts'
-import { createLinkResolver, extractInlineTags, extractLinks, scanVault } from '../src/scan.ts'
+import {
+  createLinkResolver,
+  extractInlineTags,
+  extractLinks,
+  parseFrontmatter,
+  scanVault,
+} from '../src/scan.ts'
 
 // An ASCII-only tag alphabet does not reject an accented tag; it cuts it short,
 // indexing `sant` for a note that reads `#santé` (the `ascii` dialect below).
@@ -504,4 +510,194 @@ test('scanVault rejects when a note cannot be read', async (t) => {
     await fs.chmod(file, 0o600)
     await fs.rm(root, { recursive: true, force: true })
   }
+})
+
+test('scanVault: a note whose extension is `.MD` is read as markdown', async ({
+  onTestFinished,
+}) => {
+  const root = await makeVault({
+    'A.MD': '---\nstatus: open\n---\nsee [[B]] #idea\n',
+    'B.md': 'body\n',
+  })
+  onTestFinished(() => fs.rm(root, { recursive: true, force: true }))
+
+  for (const includeNonMarkdown of [true, false]) {
+    const index = await scanVault(root, { includeNonMarkdown })
+    const note = index.byPath.get('A.MD')
+    assert.deepEqual(note?.properties, { status: 'open' })
+    assert.deepEqual(note?.tags, ['idea'])
+    assert.equal(note?.links[0]?.path, 'B.md')
+    assert.equal(note?.file.ext, 'MD')
+    assert.deepEqual(index.byPath.get('B.md')!.backlinks, ['A.MD'])
+  }
+})
+
+test('scanVault: a symlink to the folder above the root does not walk the root twice', async ({
+  onTestFinished,
+}) => {
+  const parent = await makeVault({ 'vault/A.md': 'body\n', 'beside.md': 'body\n' })
+  onTestFinished(() => fs.rm(parent, { recursive: true, force: true }))
+  await fs.symlink(parent, nodePath.join(parent, 'vault', 'up'))
+
+  const index = await scanVault(nodePath.join(parent, 'vault'))
+  assert.deepEqual(index.notes.map((n) => n.file.path).sort(), ['A.md', 'up/beside.md'])
+})
+
+test('scanVault: a file that is not markdown has no links of its own but can have backlinks', async ({
+  onTestFinished,
+}) => {
+  const root = await makeVault({ 'A.md': '![[pic.png]]\n', 'pic.png': '[[A]] #x' })
+  onTestFinished(() => fs.rm(root, { recursive: true, force: true }))
+
+  const pic = (await scanVault(root)).byPath.get('pic.png')!
+  assert.deepEqual([pic.properties, pic.tags, pic.links, pic.embeds], [{}, [], [], []])
+  assert.deepEqual(pic.backlinks, ['A.md'])
+})
+
+test('parseFrontmatter: YAML that gives a warning is read without one reaching the process', async ({
+  onTestFinished,
+}) => {
+  const warnings: string[] = []
+  const onWarning = (warning: Error): void => void warnings.push(warning.message)
+  process.on('warning', onWarning)
+  onTestFinished(() => void process.off('warning', onWarning))
+
+  assert.deepEqual(parseFrontmatter('---\nicon: !custom star\n---\n'), { icon: 'star' })
+  assert.deepEqual(parseFrontmatter('---\n? [a, b]\n: 1\n---\n'), { '[ a, b ]': 1 })
+  // Node emits a process warning on a later tick.
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(warnings, [])
+})
+
+test('resolveVaultLinks: the shortest path wins for a folder-qualified target too', () => {
+  const index = createVaultIndex(
+    [
+      { path: 'hub.md', links: ['b/note'], embeds: ['b/pic.png'] },
+      { path: 'archive/2019/b/note.md' },
+      { path: 'archive/2019/b/pic.png' },
+      { path: 'z/b/note.md' },
+      { path: 'z/b/pic.png' },
+    ],
+    { resolveLinks: true },
+  )
+  const hub = index.byPath.get('hub.md')!
+  assert.equal(hub.links[0]!.path, 'z/b/note.md')
+  assert.equal(hub.embeds[0]!.path, 'z/b/pic.png')
+})
+
+test('resolveVaultLinks: a bare file at the vault root does not shadow a note of that name', () => {
+  const index = createVaultIndex(
+    [
+      { path: 'hub.md', links: ['TODO', './TODO', 'LICENSE'] },
+      { path: 'LICENSE' },
+      { path: 'TODO' },
+      { path: 'docs/TODO.md' },
+      { path: 'license' },
+    ],
+    { resolveLinks: true },
+  )
+  const links = index.byPath.get('hub.md')!.links
+  assert.equal(links[0]!.path, 'docs/TODO.md')
+  // './TODO' names one path, and the bare file is what sits there.
+  assert.equal(links[1]!.path, 'TODO')
+  assert.equal(links[2]!.path, 'LICENSE')
+  assert.equal(createLinkResolver(index)('license')?.file.path, 'license')
+})
+
+test('resolveVaultLinks: a note comes before a bare file for folder-qualified and relative targets', () => {
+  const index = createVaultIndex([
+    { path: 'sub/TODO' },
+    { path: 'x/sub/TODO.md' },
+    { path: 'NEWS' },
+    { path: 'NEWS.MD' },
+  ])
+  const resolve = createLinkResolver(index)
+  assert.equal(resolve('sub/TODO')?.file.path, 'x/sub/TODO.md')
+  assert.equal(resolve('sub/todo')?.file.path, 'x/sub/TODO.md')
+  // A relative target names one path, so only a note right there comes first.
+  assert.equal(resolve('./sub/TODO')?.file.path, 'sub/TODO')
+  assert.equal(resolve('./NEWS')?.file.path, 'NEWS.MD')
+})
+
+test('resolveVaultLinks: a target with an extension means that file before a note named after it', () => {
+  const index = createVaultIndex([
+    { path: 'paper.pdf.md' },
+    { path: 'files/paper.pdf' },
+    { path: 'files/pic.png.md' },
+    { path: 'z/files/pic.png' },
+    { path: 'plan.md.md' },
+    { path: 'deep/plan.md' },
+    { path: 'only.pdf.md' },
+  ])
+  const resolve = createLinkResolver(index)
+  assert.equal(resolve('paper.pdf')?.file.path, 'files/paper.pdf')
+  assert.equal(resolve('files/pic.png')?.file.path, 'z/files/pic.png')
+  assert.equal(resolve('plan.md')?.file.path, 'deep/plan.md')
+  assert.equal(resolve('paper.pdf.md')?.file.path, 'paper.pdf.md')
+  // With no such file, the note is what is left.
+  assert.equal(resolve('only.pdf')?.file.path, 'only.pdf.md')
+})
+
+test('resolveVaultLinks: a `.MD` note is found by its plain name, before a file with no extension', () => {
+  const index = createVaultIndex([{ path: 'Guide' }, { path: 'docs/Guide.MD' }])
+  assert.equal(createLinkResolver(index)('guide')?.file.path, 'docs/Guide.MD')
+})
+
+test('resolveVaultLinks: between paths that differ only in letter case, the one written wins', () => {
+  const index = createVaultIndex([
+    { path: 'A.md' },
+    { path: 'a.md' },
+    { path: 'v1.B.md' },
+    { path: 'v1.b.md' },
+    { path: 'P.png' },
+    { path: 'p.png' },
+  ])
+  const resolve = createLinkResolver(index)
+  for (const [target, path] of [
+    ['A', 'A.md'],
+    ['a', 'a.md'],
+    ['v1.B', 'v1.B.md'],
+    ['v1.b', 'v1.b.md'],
+    ['P.png', 'P.png'],
+    ['p.png', 'p.png'],
+  ] as const) {
+    assert.equal(resolve(target)?.file.path, path, target)
+  }
+})
+
+test('resolveVaultLinks: a `.md` target does not land on a file with no extension', () => {
+  const index = createVaultIndex([
+    { path: 'LICENSE' },
+    { path: 'x/Makefile' },
+    { path: 'deep/plan.md.md' },
+  ])
+  const resolve = createLinkResolver(index)
+  assert.equal(resolve('LICENSE.md'), null)
+  assert.equal(resolve('Makefile.md'), null)
+  assert.equal(resolve('plan.md')?.file.path, 'deep/plan.md.md')
+})
+
+test('resolveVaultLinks: the first note in the index wins between paths of one length', () => {
+  const index = createVaultIndex([{ path: 'b/note.md' }, { path: 'a/note.md' }])
+  assert.equal(createLinkResolver(index)('note')?.file.path, 'b/note.md')
+})
+
+test('parseFrontmatter: invalid YAML gives {}, not the part that could be read', () => {
+  assert.deepEqual(parseFrontmatter('---\na: [1\nb: 2\n---\n'), {})
+  assert.deepEqual(parseFrontmatter('---\na: 1\na: 2\n---\n'), {})
+})
+
+test('scanVault: a wikilink or a #tag inside frontmatter is not one of the body', async ({
+  onTestFinished,
+}) => {
+  const root = await makeVault({
+    'A.md': '---\nrel: "[[B]]"\nnote: "see #inner"\ntags: [x]\n---\nbody #x #y\n',
+    'B.md': 'body\n',
+  })
+  onTestFinished(() => fs.rm(root, { recursive: true, force: true }))
+
+  const index = await scanVault(root)
+  assert.deepEqual(index.byPath.get('A.md')!.links, [])
+  assert.deepEqual(index.byPath.get('A.md')!.tags, ['x', 'y'])
+  assert.deepEqual(index.byPath.get('B.md')!.backlinks, [])
 })
