@@ -161,11 +161,11 @@ export interface ModuleCell {
   kind: 'dir' | 'module' | 'package'
   logic: number
   files: number
-  /** A module's language; a nested package's largest. */
+  /** A module's language; a nested package's or repo's largest. */
   language?: string
   /** A module's file role: `source` or `tests`. */
   role?: string
-  /** The nested package, for a `package` cell. */
+  /** The nested package or repo, for a `package` cell. */
   ref?: Ref
   children?: ModuleCell[]
 }

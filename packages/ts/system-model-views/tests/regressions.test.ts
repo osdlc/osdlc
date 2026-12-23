@@ -160,6 +160,24 @@ describe('a dependency in two scopes, one of them dev', () => {
   })
 })
 
+describe('a dependency declared by the root package', () => {
+  it('counts in its own repo only, though the packages have no `repo` prop', async () => {
+    const index = { codeIndex: {} }
+    const declared = async (extra: Node[]) => {
+      const q = query(
+        [repo('repo:r', index), pkg('a', 'a'), lib('zod'), ...extra],
+        [
+          edge('pkg:npm/root', 'pkg:npm/zod', 'depends_on', { scope: 'dev' }),
+          edge('pkg:npm/a', 'pkg:npm/zod', 'imports', { modules: 1, sites: 1 }),
+        ],
+      )
+      return (await packageView(q, 'pkg:npm/a'))!.imports![0]!.declared
+    }
+    expect(await declared([pkg('root', '')])).toBe('ancestor')
+    expect(await declared([repo('repo:s'), pkg('root', '', {}, 'repo:s')])).toBe('undeclared')
+  })
+})
+
 describe('a task the query names but does not hold', () => {
   it('is a row with an unknown task, as in a level rollup', async () => {
     const q = query([repo(), pkg('a', 'a')], [edge('task:gone', 'pkg:npm/a', 'targets')])
@@ -305,20 +323,26 @@ describe('crossRepoView sources, mirrors and links', () => {
       )
       expect([v.links, v.dependencies]).toEqual([[], []])
     }
+    const both = [edge(a, 'pkg:npm/x', 'alias_of'), edge(b, 'pkg:npm/x', 'alias_of')]
+    const v = await crossRepoView(query([repo(), pkg('a', 'a'), lost, lib('x')], both))
+    expect(v.mirrors).toEqual([])
   })
 
   it('takes only packages as sources, and skips an alias of a node that is not there', async () => {
     const service: Node = { id: 'svc:x', kind: 'service', label: 'x', props: { repo: 'repo:s' } }
     const q = query(
-      [repo(), pkg('a', 'a'), service, lib('a-id')],
+      [repo(), repo('repo:s'), pkg('a', 'a'), pkg('b', 'b', {}, 'repo:s'), service, lib('a-id')],
       [
         edge(a, 'pkg:npm/a-id', 'alias_of'),
         edge('svc:x', 'pkg:npm/a-id', 'alias_of'),
         edge('pkg:npm/gone', 'pkg:npm/a-id', 'alias_of'),
         edge(a, 'pkg:npm/gone-id', 'alias_of'),
+        edge(b, 'pkg:npm/gone-id', 'depends_on'),
       ],
     )
-    expect((await crossRepoView(q)).mirrors).toEqual([])
+    const v = await crossRepoView(q)
+    expect([v.mirrors, v.dependencies]).toEqual([[], []])
+    expect((await packageView(q, a))!.mirrors).toEqual([])
     const row = (await librariesView(q)).ecosystems[0]!.rows[0]!
     expect(row.sources.map((s) => s.label)).toEqual(['a'])
   })
@@ -509,15 +533,72 @@ describe('codeTree in a workspace whose root is a package', () => {
     expect(flat(await codeTree(query(nested), at('vendor')))).toEqual([block])
   })
 
+  it('counts a nested repo with a package at its root once, as the package', async () => {
+    const both = [
+      ...nodes,
+      repo('repo:n', loc(30), 'vendor/n'),
+      pkg('n', 'vendor/n', loc(30)),
+      // Under the outer repo, but inside the nested one's directory: in its block already.
+      pkg('in', 'vendor/n/in', loc(10), 'pkg:npm/n'),
+    ]
+    const t = await moduleTree(query(both), 'repo:r')
+    expect(t!.logic).toBe(95)
+    expect(t!.children!.find((c) => c.name === 'vendor')!.children).toMatchObject([
+      { path: 'vendor/n', ref: { kind: 'package' } },
+    ])
+  })
+
+  it('leaves out a package that a nested repo already covers', async () => {
+    const q = query([
+      ...nodes,
+      repo('repo:n', loc(30), 'vendor/n'),
+      pkg('in', 'vendor/n/in', loc(10)),
+    ])
+    expect((await moduleTree(q, 'repo:r'))!.logic).toBe(95)
+  })
+
+  it("keeps a nested repo's packages in the only root repo", async () => {
+    const q = query([
+      ...nodes,
+      repo('repo:n', {}, 'vendor/n'),
+      pkg('in', 'vendor/n/in', loc(10), 'repo:n'),
+      mod('vendor/n/in/i.ts', 10, 'pkg:npm/in'),
+    ])
+    const level = { id: 'l', label: 'l', repo: 'repo:r', dir: 'vendor/n/in' }
+    const v = await levelView(q, level)
+    expect([v.packages, flat(v.modules)]).toEqual([1, ['module vendor/n/in/i.ts']])
+    expect((await structureGraph(q, 'repo:r')).nodes.map((n) => n.label)).toContain('in')
+  })
+
+  it('does not guess which of several root repos holds a nested one', async () => {
+    const q = query([...nodes, repo('repo:s', loc(9)), repo('repo:n', loc(30), 'vendor/n')])
+    expect((await moduleTree(q, 'repo:r'))!.logic).toBe(65)
+    expect((await moduleTree(q, 'repo:s'))?.logic).toBeUndefined()
+  })
+
+  it('keeps a package that is in no repo in every level it fits, alone at its directory', async () => {
+    const { parent: _, ...lost } = pkg('lost', 'lost', loc(3))
+    const q = query([
+      ...nodes,
+      repo('repo:s'),
+      pkg('s', 'lost', {}, 'repo:s'),
+      lost,
+      mod('lost/l.ts', 3, 'pkg:npm/lost'),
+      mod('lost/s.ts', 4, 'pkg:npm/s'),
+    ])
+    const v = await levelView(q, { id: 'l', label: 'l', repo: 'repo:r', dir: 'lost' })
+    expect([v.packages, flat(v.modules)]).toEqual([1, ['module lost/l.ts']])
+  })
+
   it('still draws a combined workspace as its repos', async () => {
     const t = await codeTree(query([...nodes, repo('repo:s', loc(9))]), {
       id: 'w',
       label: 'w',
       dir: '',
     })
-    expect(t!.children!.map((c) => [c.name, c.logic])).toEqual([
-      ['r', 65],
-      ['s', 9],
+    expect(t!.children!.map((c) => [c.name, c.path, c.logic])).toEqual([
+      ['r', 'r', 65],
+      ['s', 's', 9],
     ])
   })
 })

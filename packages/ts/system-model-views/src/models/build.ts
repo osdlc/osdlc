@@ -19,7 +19,7 @@ import type {
   ToolsView,
 } from './types.ts'
 import { moduleTree } from './modules.ts'
-import { repoOf } from './repo.ts'
+import { packagesIn, repoOf, rootRepos } from './repo.ts'
 
 /**
  * Makes a `Ref` (id, kind, label and repo) from a node.
@@ -72,8 +72,9 @@ async function importUsage(
   // under the repo, not above them, yet declares what they share.
   const inherited = new Set<string>()
   const dir = p.dir ?? ''
-  for (const o of await q.nodes({ kind: 'package' })) {
-    if (o.id === p.id || o.props.repo !== p.props.repo) continue
+  const roots = await rootRepos(q)
+  for (const o of await packagesIn(q, roots.length === 1 ? roots[0]!.id : repo)) {
+    if (o.id === p.id) continue
     const od = o.dir ?? ''
     if (od !== '' && !dir.startsWith(`${od}/`)) continue
     for (const e of await q.edges({ from: o.id, rel: 'depends_on' })) inherited.add(e.to)
@@ -198,10 +199,12 @@ export async function packageView(
     ...(repo ? { repo: await ref(q, repo) } : {}),
     ...(p.parent ? { parent: await ref(q, p.parent) } : {}),
     ...(alias ? { publishedAs: await ref(q, alias.to) } : {}),
-    mirrors: await refs(
-      q,
-      mirrors.map((e) => e.from),
-    ),
+    mirrors: (
+      await refs(
+        q,
+        mirrors.map((e) => e.from),
+      )
+    ).filter((r) => r.kind === 'package'),
     usedByElsewhere: elsewhere,
     aspects: (p.aspects ?? []).map((a) => ({ id: a.id, evidence: a.evidence })),
     tools: await Promise.all(
@@ -430,7 +433,10 @@ export async function crossRepoView(q: SystemModelQuery): Promise<CrossRepoView>
         a.from.label.localeCompare(b.from.label),
     ),
     mirrors: [...sourcesOf]
-      .filter(([, s]) => new Set(s.map((x) => repoIds.get(x.id))).size > 1)
+      .filter(
+        ([, s]) =>
+          new Set(s.map((x) => repoIds.get(x.id)).filter((id) => id !== undefined)).size > 1,
+      )
       .map(([identity, sources]) => ({
         identity: refOf(byId.get(identity)!),
         sources,
