@@ -19,6 +19,7 @@ import type {
   ToolsView,
 } from './types.ts'
 import { moduleTree } from './modules.ts'
+import { packagesIn, repoOf } from './repo.ts'
 
 /**
  * Makes a `Ref` (id, kind, label and repo) from a node.
@@ -39,14 +40,6 @@ async function refs(q: SystemModelQuery, ids: string[]): Promise<Ref[]> {
   return Promise.all(ids.map((id) => ref(q, id)))
 }
 
-/** The repo an element belongs to: its `repo` prop, else the root of its parent chain. */
-async function repoOf(q: SystemModelQuery, n: Node): Promise<string | undefined> {
-  if (typeof n.props.repo === 'string') return n.props.repo
-  let cur: Node | undefined = n
-  while (cur?.parent) cur = await q.node(cur.parent)
-  return cur?.kind === 'repo' ? cur.id : undefined
-}
-
 /** `pkg:npm/@types/x` for `pkg:npm/x`, `pkg:npm/@types/s__x` for `pkg:npm/@s/x`. */
 const typesId = (id: string) =>
   id.replace(
@@ -56,26 +49,31 @@ const typesId = (id: string) =>
 
 /**
  * A package's imports set against its declared dependencies. Undefined parts when the
- * code index has not run for its repo (no `imports` edges anywhere under it).
+ * code index has not run for its repo (the repo node has no `codeIndex`). What a package
+ * imports from itself, by its own name, is left out: it needs no declaration.
  */
 async function importUsage(
   q: SystemModelQuery,
   p: Node,
   deps: Edge[],
 ): Promise<Pick<PackageView, 'imports' | 'unusedDeps' | 'importedBy' | 'calls' | 'calledBy'>> {
-  const out = await q.edges({ from: p.id, rel: 'imports' })
-  const into = await q.edges({ to: p.id, rel: 'imports' })
+  const other = (e: Edge) => e.from !== e.to
+  const out = (await q.edges({ from: p.id, rel: 'imports' })).filter(other)
+  const into = (await q.edges({ to: p.id, rel: 'imports' })).filter(other)
   const repo = await repoOf(q, p)
   const indexed = repo ? Boolean((await q.node(repo))?.props.codeIndex) : false
   // Imports are read for TypeScript and JavaScript so far: say nothing of other packages.
   if (!indexed || (p.props.ecosystem !== 'node' && !out.length && !into.length)) return {}
-  const own = new Map(deps.map((e) => [e.to, String(e.props?.scope ?? '')]))
+  // Declared in two scopes, it counts as the one that is not dev: peer over dev, say.
+  const own = new Map<string, string>()
+  for (const e of deps)
+    if ((own.get(e.to) ?? 'dev') === 'dev') own.set(e.to, String(e.props?.scope ?? ''))
   // Enclosing packages by directory: a workspace root's manifest sits beside its members
   // under the repo, not above them, yet declares what they share.
   const inherited = new Set<string>()
   const dir = p.dir ?? ''
-  for (const o of await q.nodes({ kind: 'package' })) {
-    if (o.id === p.id || o.props.repo !== p.props.repo) continue
+  for (const o of await packagesIn(q, repo)) {
+    if (o.id === p.id) continue
     const od = o.dir ?? ''
     if (od !== '' && !dir.startsWith(`${od}/`)) continue
     for (const e of await q.edges({ from: o.id, rel: 'depends_on' })) inherited.add(e.to)
@@ -99,8 +97,8 @@ async function importUsage(
     }),
   )
   imports.sort((a, b) => b.modules - a.modules || a.target.label.localeCompare(b.target.label))
-  const callsOut = await q.edges({ from: p.id, rel: 'calls' })
-  const callsIn = await q.edges({ to: p.id, rel: 'calls' })
+  const callsOut = (await q.edges({ from: p.id, rel: 'calls' })).filter(other)
+  const callsIn = (await q.edges({ to: p.id, rel: 'calls' })).filter(other)
   // Calls are known only where SCIP ran: the repo's index counts them.
   const index = (repo ? (await q.node(repo))?.props.codeIndex : undefined) as
     { calls?: number } | undefined
@@ -162,7 +160,7 @@ export async function packageView(
   id: string,
 ): Promise<PackageView | undefined> {
   const p = await q.node(id)
-  if (!p) return undefined
+  if (p?.kind !== 'package') return undefined
   const dep = async (e: Edge): Promise<Dependency> => ({
     target: await ref(q, e.to),
     scope: String(e.props?.scope ?? ''),
@@ -182,10 +180,12 @@ export async function packageView(
   const elsewhere: PackageView['usedByElsewhere'] = []
   if (alias) {
     for (const e of await q.edges({ to: alias.to, rel: 'depends_on' })) {
-      const source = await ref(q, e.from)
-      if (source.repo !== repo)
+      const source = await q.node(e.from)
+      if (source?.kind !== 'package') continue
+      const at = await repoOf(q, source)
+      if (repo !== undefined && at !== undefined && at !== repo)
         elsewhere.push({
-          source,
+          source: refOf(source),
           scope: String(e.props?.scope ?? ''),
           range: String(e.props?.range ?? ''),
         })
@@ -200,10 +200,12 @@ export async function packageView(
     ...(repo ? { repo: await ref(q, repo) } : {}),
     ...(p.parent ? { parent: await ref(q, p.parent) } : {}),
     ...(alias ? { publishedAs: await ref(q, alias.to) } : {}),
-    mirrors: await refs(
-      q,
-      mirrors.map((e) => e.from),
-    ),
+    mirrors: (
+      await refs(
+        q,
+        mirrors.map((e) => e.from),
+      )
+    ).filter((r) => r.kind === 'package'),
     usedByElsewhere: elsewhere,
     aspects: (p.aspects ?? []).map((a) => ({ id: a.id, evidence: a.evidence })),
     tools: await Promise.all(
@@ -215,15 +217,15 @@ export async function packageView(
     ),
     tasks: await Promise.all(
       tasks.map(async (e) => {
-        const t = (await q.node(e.from))!
-        const req = await q.edges({ from: t.id, rel: 'requires' })
+        const t = await q.node(e.from)
+        const req = await q.edges({ from: e.from, rel: 'requires' })
         return {
-          task: refOf(t),
-          runner: String(t.props.runner),
-          runs: String(t.props.detail ?? t.props.display ?? ''),
-          service: (t.props.persistent as { value?: boolean } | undefined)?.value === true,
-          executes: (t.props.executes as TaskRow['executes'] | undefined) ?? 'local',
-          parameters: (t.props.parameters as string[] | undefined) ?? [],
+          task: await ref(q, e.from),
+          runner: String(t?.props.runner ?? 'unknown'),
+          runs: String(t?.props.detail ?? t?.props.display ?? ''),
+          service: (t?.props.persistent as { value?: boolean } | undefined)?.value === true,
+          executes: (t?.props.executes as TaskRow['executes'] | undefined) ?? 'local',
+          parameters: (t?.props.parameters as string[] | undefined) ?? [],
           requires: await refs(
             q,
             req.map((r) => r.to),
@@ -272,7 +274,9 @@ export async function packagesIndex(q: SystemModelQuery): Promise<PackagesIndex>
   )
   const areas = new Map<string, { repo?: Ref; area: string; rows: PackageRow[] }>()
   for (const p of packages) {
-    const deps = await q.edges({ from: p.id, rel: 'depends_on' })
+    // A target declared in two scopes (peer and dev, say) has an edge for each.
+    const deps = new Set((await q.edges({ from: p.id, rel: 'depends_on' })).map((e) => e.to))
+    const count = (kind: string) => [...deps].filter((id) => byId.get(id)?.kind === kind).length
     const row: PackageRow = {
       ref: refOf(p),
       dir: p.dir ?? '',
@@ -280,8 +284,8 @@ export async function packagesIndex(q: SystemModelQuery): Promise<PackagesIndex>
       tools: (await q.edges({ from: p.id, rel: 'uses_tool' })).map(
         (e) => byId.get(e.to)?.label ?? e.to,
       ),
-      deps: deps.filter((e) => byId.get(e.to)?.kind === 'package').length,
-      libraries: deps.filter((e) => byId.get(e.to)?.kind === 'library').length,
+      deps: count('package'),
+      libraries: count('library'),
       tasks: (await q.edges({ to: p.id, rel: 'targets' })).length,
       capabilities: (await q.edges({ from: p.id, rel: 'realizes' })).length,
     }
@@ -306,7 +310,7 @@ export async function packagesIndex(q: SystemModelQuery): Promise<PackagesIndex>
 }
 
 /**
- * The libraries that packages depend on, with who uses each.
+ * Every library in the model, with the packages that depend on it.
  *
  * @experimental
  */
@@ -318,12 +322,14 @@ export async function librariesView(q: SystemModelQuery): Promise<LibrariesView>
       const uses = (await q.edges({ to: l.id, rel: 'depends_on' })).filter(
         (e) => byId.get(e.from)?.kind === 'package',
       )
-      const sources = await q.edges({ to: l.id, rel: 'alias_of' })
+      const sources = (await q.edges({ to: l.id, rel: 'alias_of' })).filter(
+        (e) => byId.get(e.from)?.kind === 'package',
+      )
       return {
         ecosystem: String(l.props.ecosystem ?? ''),
         row: {
           ref: refOf(l),
-          usedBy: uses.map((e) => refOf(byId.get(e.from)!)),
+          usedBy: [...new Set(uses.map((e) => e.from))].map((id) => refOf(byId.get(id)!)),
           ranges: [...new Set(uses.map((e) => String(e.props?.range ?? '')))],
           sources: sources.map((e) => refOf(byId.get(e.from)!)),
         },
@@ -343,7 +349,7 @@ export async function librariesView(q: SystemModelQuery): Promise<LibrariesView>
 }
 
 /**
- * The tools the model knows, with the tasks each one defines.
+ * The tools the model knows, with how many tasks each one defines.
  *
  * @experimental
  */
@@ -375,40 +381,51 @@ export async function crossRepoView(q: SystemModelQuery): Promise<CrossRepoView>
   const all = await q.nodes()
   const byId = new Map(all.map((n) => [n.id, n]))
   const repos = all.filter((n) => n.kind === 'repo' && n.dir === '').map(refOf)
-  const aliases = await q.edges({ rel: 'alias_of' })
+  // Any two elements can be aliases; a source here is a package.
+  const aliases = (await q.edges({ rel: 'alias_of' })).filter(
+    (e) => byId.get(e.from)?.kind === 'package' && byId.has(e.to),
+  )
   const sourcesOf = new Map<string, Ref[]>()
   const basisOf = new Map(aliases.map((e) => [e.to, String(e.props?.basis ?? 'name')]))
   for (const e of aliases)
     sourcesOf.set(e.to, [...(sourcesOf.get(e.to) ?? []), refOf(byId.get(e.from)!)])
+  const repoIds = new Map<string, string | undefined>()
+  for (const n of all) if (n.kind === 'package') repoIds.set(n.id, await repoOf(q, n))
   const dependencies: CrossRepoView['dependencies'] = []
-  const links = new Map<string, number>()
+  // Per link, the dependencies in it: one declared in two scopes counts once.
+  const links = new Map<string, Set<string>>()
   for (const [identity, sources] of sourcesOf) {
     for (const e of await q.edges({ to: identity, rel: 'depends_on' })) {
       const from = byId.get(e.from)
-      if (!from) continue
-      const fromRef = refOf(from)
-      const elsewhere = sources.filter((s) => s.repo !== fromRef.repo)
+      // A library can depend on the identity too; it belongs to no repo.
+      if (from?.kind !== 'package') continue
+      const fromRepo = repoIds.get(from.id)
+      const elsewhere = sources.filter((s) => {
+        const repo = repoIds.get(s.id)
+        return fromRepo !== undefined && repo !== undefined && repo !== fromRepo
+      })
       if (!elsewhere.length) continue
       dependencies.push({
-        from: fromRef,
+        from: refOf(from),
         identity: refOf(byId.get(identity)!),
         sources: elsewhere,
         scope: String(e.props?.scope ?? ''),
         range: String(e.props?.range ?? ''),
       })
-      for (const s of new Set(elsewhere.map((x) => x.repo))) {
-        const key = `${fromRef.repo}\u0000${s}`
-        links.set(key, (links.get(key) ?? 0) + 1)
+      for (const s of new Set(elsewhere.map((x) => repoIds.get(x.id)))) {
+        const key = `${fromRepo}\u0000${s}`
+        links.set(key, (links.get(key) ?? new Set()).add(`${from.id}\u0000${identity}`))
       }
     }
   }
-  const repoRef = (id: string) => repos.find((r) => r.id === id) ?? { id, kind: 'repo', label: id }
+  const repoRef = (id: string) =>
+    byId.has(id) ? refOf(byId.get(id)!) : { id, kind: 'repo', label: id }
   return {
     repos,
     links: [...links]
-      .map(([k, count]) => {
+      .map(([k, deps]) => {
         const [from, to] = k.split('\u0000') as [string, string]
-        return { from: repoRef(from), to: repoRef(to), count }
+        return { from: repoRef(from), to: repoRef(to), count: deps.size }
       })
       .sort((a, b) => b.count - a.count),
     dependencies: dependencies.sort(
@@ -417,7 +434,10 @@ export async function crossRepoView(q: SystemModelQuery): Promise<CrossRepoView>
         a.from.label.localeCompare(b.from.label),
     ),
     mirrors: [...sourcesOf]
-      .filter(([, s]) => new Set(s.map((x) => x.repo)).size > 1)
+      .filter(
+        ([, s]) =>
+          new Set(s.map((x) => repoIds.get(x.id)).filter((id) => id !== undefined)).size > 1,
+      )
       .map(([identity, sources]) => ({
         identity: refOf(byId.get(identity)!),
         sources,
