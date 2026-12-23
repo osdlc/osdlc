@@ -61,7 +61,7 @@ A finding's id is `r<round>-<n>`. Its status is `open`, `fixed` (with
 | `answer <pr> --id <id> --status fixed\|declined` | Marks a finding, with `--fixed-in <sha>` or `--reason <text>`. |
 | `release <pr> --owner <id>` | Drops the claim if this owner holds it. |
 | `archive <pr>` | Moves the state to `refs/pr-review/archive/<pr>` and deletes the live ref. |
-| `from-pr <pr> --reviews <file> --comments <file> --me <login> --author <login>` | Reads the pull request's REST reviews and inline comments (as `gh api --paginate` prints them) into `rebuild` input. |
+| `from-pr <pr> --reviews <file> --comments <file> --me <login> --author <login>` | Reads the pull request's REST reviews and inline comments (as `gh api --paginate` prints them) into `rebuild` input, printed or written to `--out <file>`. |
 | `rebuild <pr> --from <file>` | Writes that input as the state, keeping titles and full shas the state already had. |
 | `post <pr> --payload <file>` | Posts a review: `{ commit_id, body, comments }`. |
 | `reply <pr> --thread <id> --body-file <file>` | Replies on a review thread. |
@@ -73,6 +73,10 @@ A finding's id is `r<round>-<n>`. Its status is `open`, `fixed` (with
 The posting subcommands take `--repo <owner/name>` when the clone's remote is
 not the repository. Every flag takes a value, as `--flag value` or
 `--flag=value`.
+
+`record` takes a JSON array of `{ path, line, title, comment }`, each field
+optional. It is not the shape that `validate-findings` checks: map `file` to
+`path` and `claim` to `title`. An unknown field is ignored.
 
 ## Exit codes
 
@@ -90,12 +94,17 @@ not the repository. Every flag takes a value, as `--flag value` or
 reviewer leaves there:
 
 - A review body ends with `<!-- pr-review: head=<sha> base=<sha> -->`. The
-  newest such review gives `head` and `base`, and the number of them gives the
-  round.
+  newest such review gives `head` and `base`. The round is the number of them,
+  or the highest round in a finding id when that is higher.
 - Each finding carries `<!-- pr-review: finding=r<round>-<n> -->`, in an
-  inline comment or after its paragraph in a review body.
+  inline comment or after its paragraph in a review body. A marker ends the
+  text of its finding, so list items that each end in one need no blank lines
+  between them. In a body, a `path:line` in that paragraph gives the finding's
+  file and line. The file name has to end in a dot and letters or digits, as
+  `a.ts` and `.gitignore` do.
 - A reply on a finding's thread from the reviewer or the author that starts
   `fixed in <sha>` or `declined: <reason>` sets its status. The latest one wins.
+  A finding in a review body has no thread, so it stays open.
 
 ## Checking an agent's reply
 

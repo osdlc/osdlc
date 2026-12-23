@@ -354,6 +354,37 @@ describe('TableBlock', () => {
     expect(written[0]).toBe(['a,b,c', 'd', 'e,f,g'].join('\r\n'))
   })
 
+  test('copy keeps columns when a wide cell lies over a rowspan above it', async () => {
+    recordingClipboard()
+    const host = await mount({
+      source:
+        '<table><tbody>' +
+        '<tr><td>a</td><td rowspan="2">b</td><td>c</td></tr>' +
+        '<tr><td colspan="2">d</td><td>e</td></tr>' +
+        '<tr><td>1</td><td>2</td><td>3</td></tr>' +
+        '</tbody></table>',
+    })
+    click(copyButton(host))
+    await flush()
+    expect(written[0]).toBe(['a,b,c', 'd,,e', '1,2,3'].join('\r\n'))
+  })
+
+  test('copy keeps the longer of two rowspans that share a column', async () => {
+    recordingClipboard()
+    const host = await mount({
+      source:
+        '<table><tbody>' +
+        '<tr><td>a</td><td rowspan="4">b</td></tr>' +
+        '<tr><td colspan="2" rowspan="2">c</td></tr>' +
+        '<tr><td>d</td></tr>' +
+        '<tr><td>e</td><td>f</td></tr>' +
+        '</tbody></table>',
+    })
+    click(copyButton(host))
+    await flush()
+    expect(written[0]).toBe(['a,b', 'c,', ',,d', 'e,,f'].join('\r\n'))
+  })
+
   test('a cell copies what the reader sees: link text, code text, quotes escaped', async () => {
     recordingClipboard()
     const source = [
@@ -492,6 +523,23 @@ describe('TableBlock', () => {
     expect(buttons[1]?.querySelector('.markdown-table-sort-name')).toBeNull()
   })
 
+  test('a header holding only empty elements gets hidden text too', async () => {
+    const host = await mount({ source: '| <br> | **B** |\n| --- | --- |\n| 1 | 2 |' })
+    const [first, second] = sortButtons(host)
+    expect(first?.querySelector('.markdown-table-sort-name')?.textContent).toBe('Column 1')
+    expect(second?.querySelector('.markdown-table-sort-name')).toBeNull()
+  })
+
+  test('a header image names its column by its alt text', async () => {
+    const host = await mount({
+      source: '| ![Logo](https://x.test/a) | ![](https://x.test/b) |\n| --- | --- |\n| 1 | 2 |',
+    })
+    const [first, second] = sortButtons(host)
+    expect(first?.querySelector('img')?.getAttribute('alt')).toBe('Logo')
+    expect(first?.querySelector('.markdown-table-sort-name')).toBeNull()
+    expect(second?.querySelector('.markdown-table-sort-name')?.textContent).toBe('Column 2')
+  })
+
   test('copy includes every tbody and the tfoot, in document order', async () => {
     recordingClipboard()
     const host = await mount({ source: MULTI_BODY_FOOT_TABLE })
@@ -525,6 +573,15 @@ describe('TableBlock', () => {
     click(sortButtons(host)[1]!)
     await flush()
     expect(column(host, 0)).toEqual(['a', 'b'])
+  })
+
+  test('opening a <details> in a sortable header does not sort', async () => {
+    const host = await mount({
+      source: '| N <details><summary>?</summary>help</details> |\n| --- |\n| b |\n| a |\n',
+    })
+    click(host.querySelector('th summary')!)
+    await flush()
+    expect(ariaSorts(host)).toEqual(['none'])
   })
 
   test('a modified or non-primary click on a tag is left to the browser', async () => {
@@ -750,6 +807,36 @@ describe('table cell data', () => {
       ],
     }
     expect(cellText(cell)).toBe('first\nsecond\ntail')
+  })
+
+  test('whitespace in the markup reads as a browser draws it', () => {
+    const el = (tagName: string, ...children: Array<HastNode | string>): HastNode => ({
+      type: 'element',
+      tagName,
+      children: children.map((c) => (typeof c === 'string' ? { type: 'text', value: c } : c)),
+    })
+    expect(cellText(el('td', '\n  a long\n  cell\n'))).toBe('a long cell')
+    expect(cellText(el('td', 'one ', el('br'), '\n  two'))).toBe('one\ntwo')
+    expect(cellText(el('td', el('b', 'x '), ' y'))).toBe('x y')
+    expect(cellText(el('td', 'a\u00a0\u00a0b'))).toBe('a\u00a0\u00a0b')
+    expect(cellText(el('td', 'a', el('b', ' b')))).toBe('a b')
+    // Each block's own edges too, but not the indentation of code inside one.
+    expect(cellText(el('td', el('p', '\n a\n'), '\n ', el('p', '\n b\n')))).toBe('a\nb')
+    expect(
+      cellText(el('td', el('ul', '\n ', el('li', ' one '), '\n ', el('li', el('b', ' two '))))),
+    ).toBe('one\ntwo')
+    expect(cellText(el('td', el('p', 'a '), 'tail'))).toBe('a\ntail')
+    expect(cellText(el('td', 'x', el('div', ' ', el('pre', '  y'))))).toBe('x\n  y')
+    expect(cellText(el('td', el('div', el('pre', 'y ')), el('b', 'z')))).toBe('y \nz')
+    // Blocks of every kind the default sanitizer keeps.
+    expect(
+      cellText(el('td', el('details', '\n', el('summary', 'More'), '\nBody text\n'), '\n')),
+    ).toBe('More\nBody text')
+    expect(cellText(el('td', el('dl', '\n', el('dt', 'T'), '\n', el('dd', 'D'), '\n')))).toBe(
+      'T\nD',
+    )
+    expect(cellText(el('td', el('section', 'one'), '\n', el('section', 'two')))).toBe('one\ntwo')
+    expect(cellText(el('td', el('pre', el('code', 'if x:\n    y')), '\n'))).toBe('if x:\n    y')
   })
 
   test('rowspan 0 spans to the end of its row group, so it counts as a span', () => {

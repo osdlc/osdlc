@@ -5,10 +5,11 @@
  * stops at the strip.
  */
 import { describe, expect, test } from 'vitest'
-import { h } from 'vue'
+import { h, nextTick, reactive } from 'vue'
 
 import { mountComponent } from '../setup/mountComponent'
 import DsTabStrip from '../../app/components/DsTabStrip.vue'
+import { closeTab } from '../../app/utils/dsTabSet'
 
 const TABS = [
   { key: 'a', label: 'A' },
@@ -164,6 +165,40 @@ describe('DsTabStrip pinned tabs', () => {
     second.unmount()
   })
 
+  test('dragging a tab past a pinned one is refused, as the keyboard refuses it', () => {
+    const reorders: Array<[number, number]> = []
+    const mounted = mountComponent(DsTabStrip, {
+      tabs: [TABS[0]!, { key: 'home', label: 'Home', pinned: true }, TABS[1]!],
+      active: 'a',
+      onReorder: (from: number, to: number) => reorders.push([from, to]),
+    })
+    const drag = (type: string, key: string) => {
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      mounted.host.querySelector(`[data-tab-key="${key}"]`)!.dispatchEvent(event)
+      return event
+    }
+    drag('dragstart', 'a')
+    expect(drag('dragover', 'b').defaultPrevented).toBe(false)
+    drag('drop', 'b')
+    expect(reorders).toEqual([])
+    mounted.unmount()
+  })
+
+  test('a drop of its own tab is prevented, so the browser opens nothing; another drop is not', () => {
+    const mounted = mountComponent(DsTabStrip, { tabs: TABS, active: 'a' })
+    const drag = (type: string, key: string) => {
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      mounted.host.querySelector(`[data-tab-key="${key}"]`)!.dispatchEvent(event)
+      return event
+    }
+    drag('dragstart', 'a')
+    expect(drag('drop', 'c').defaultPrevented).toBe(true)
+    drag('dragstart', 'a')
+    expect(drag('drop', 'a').defaultPrevented).toBe(true)
+    expect(drag('drop', 'c').defaultPrevented).toBe(false)
+    mounted.unmount()
+  })
+
   test('dropping a dragged tab onto a pinned tab is refused', () => {
     const reorders: Array<[number, number]> = []
     const mounted = mountComponent(DsTabStrip, {
@@ -224,6 +259,115 @@ describe('DsTabStrip pinned tabs', () => {
     expect(mounted.host.querySelector('[data-tab-key="b"]')!.hasAttribute('aria-controls')).toBe(
       false,
     )
+    mounted.unmount()
+  })
+})
+
+describe('DsTabStrip focus and the active tab', () => {
+  const settle = async () => {
+    for (let i = 0; i < 3; i++) await nextTick()
+  }
+  const tabOf = (host: Element, key: string) =>
+    host.querySelector<HTMLElement>(`[data-tab-key="${key}"]`)!
+  const focusedKey = () => (document.activeElement as HTMLElement | null)?.dataset.tabKey
+
+  test('closing the focused tab with Delete moves focus to the tab now active', async () => {
+    const props = reactive({
+      tabs: TABS,
+      active: 'b' as string | undefined,
+      onClose: (key: string) => {
+        const next = closeTab(props.tabs, key, props.active)
+        props.tabs = next.tabs
+        props.active = next.active
+      },
+    })
+    const mounted = mountComponent(DsTabStrip, props)
+    tabOf(mounted.host, 'b').focus()
+    keydown(tabOf(mounted.host, 'b'), 'Delete')
+    await settle()
+    expect(focusedKey()).toBe('c')
+    mounted.unmount()
+  })
+
+  test('closing with Delete keeps focus in the strip when the caller removes the tab later', async () => {
+    const props = reactive({
+      tabs: TABS,
+      active: 'b' as string | undefined,
+      onClose: () => {},
+    })
+    const mounted = mountComponent(DsTabStrip, props)
+    tabOf(mounted.host, 'b').focus()
+    keydown(tabOf(mounted.host, 'b'), 'Delete')
+    await settle()
+    expect(focusedKey()).toBe('b')
+    Object.assign(props, closeTab(props.tabs, 'b', props.active))
+    await settle()
+    expect(focusedKey()).toBe('c')
+    mounted.unmount()
+  })
+
+  test('Delete leaves focus alone when the caller keeps the tab or focuses something else', async () => {
+    const other = document.createElement('button')
+    document.body.append(other)
+    const props = reactive({
+      tabs: TABS,
+      active: 'b',
+      onClose: undefined as ((key: string) => void) | undefined,
+    })
+    const mounted = mountComponent(DsTabStrip, props)
+    tabOf(mounted.host, 'b').focus()
+    keydown(tabOf(mounted.host, 'b'), 'Delete')
+    await settle()
+    expect(focusedKey()).toBe('b')
+    props.onClose = (key) => {
+      props.tabs = TABS.filter((t) => t.key !== key)
+      other.focus()
+    }
+    await nextTick()
+    keydown(tabOf(mounted.host, 'b'), 'Delete')
+    await settle()
+    expect(document.activeElement === other).toBe(true)
+    mounted.unmount()
+    other.remove()
+  })
+
+  test('an active key that names no tab leaves the first tab as the tab stop', () => {
+    const mounted = mountComponent(DsTabStrip, { tabs: TABS, active: 'gone' })
+    const stops = [...mounted.host.querySelectorAll<HTMLElement>('[role="tab"][tabindex="0"]')]
+    expect(stops.map((el) => el.dataset.tabKey)).toEqual(['a'])
+    mounted.unmount()
+  })
+
+  test('Enter and Space select a focused tab that is not active, and only that', () => {
+    const selected: string[] = []
+    const onSelect = (key: string) => selected.push(key)
+    const none = mountComponent(DsTabStrip, { tabs: TABS, onSelect })
+    expect(keydown(tabOf(none.host, 'a'), 'Enter').defaultPrevented).toBe(true)
+    expect(keydown(tabOf(none.host, 'a'), ' ').defaultPrevented).toBe(true)
+    expect(selected).toEqual(['a', 'a'])
+    none.unmount()
+
+    const active = mountComponent(DsTabStrip, { tabs: TABS, active: 'a', onSelect })
+    keydown(tabOf(active.host, 'a'), 'Enter')
+    // The close button's own Enter closes; it does not select its tab.
+    keydown(closeOf(active.host, 'b')!, 'Enter')
+    expect(selected).toEqual(['a', 'a'])
+    active.unmount()
+  })
+
+  test('arrows, Home and End with Alt, Ctrl or Meta are left to the browser', () => {
+    const selected: string[] = []
+    const mounted = mountComponent(DsTabStrip, {
+      tabs: TABS,
+      active: 'b',
+      onSelect: (key: string) => selected.push(key),
+    })
+    for (const init of [{ altKey: true }, { ctrlKey: true }, { metaKey: true }]) {
+      for (const key of ['ArrowLeft', 'ArrowRight', 'Home', 'End']) {
+        expect(keydown(tabOf(mounted.host, 'b'), key, init).defaultPrevented).toBe(false)
+      }
+    }
+    expect(selected).toEqual([])
     mounted.unmount()
   })
 })

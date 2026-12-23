@@ -32,11 +32,15 @@ const NAMED_KEYS: Record<string, string> = {
  * `'mod+shift+k'` → `'Mod-Shift-k'`. Modifiers are matched case-insensitively.
  * Single letters are lowercased; named keys get their DOM `KeyboardEvent.key`
  * spelling (`enter` → `Enter`) — CodeMirror matches the base name verbatim
- * against the event's key name, so the case must be exact.
+ * against the event's key name, so the case must be exact. The plus key is
+ * written as itself (`'mod++'` → `'Mod-+'`).
  */
 export function toCodeMirrorKey(chord: string): string {
-  const parts = chord.split('+')
-  const raw = parts.pop() ?? ''
+  // A chord on the plus key itself ends in one: `'mod++'`.
+  const plus = chord.endsWith('+')
+  const parts = (plus ? chord.slice(0, -1) : chord).split('+')
+  const raw = plus ? '+' : (parts.pop() ?? '')
+  if (plus && parts.at(-1) === '') parts.pop()
   const mods = parts.map((part) => MODIFIERS[part.toLowerCase()] ?? part)
   const key =
     raw.length === 1

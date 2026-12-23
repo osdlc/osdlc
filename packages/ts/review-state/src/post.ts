@@ -15,7 +15,7 @@
 import type { Gh } from '@osdlc/typed-gh'
 import { isRecord } from './schema.ts'
 
-/** Receives the timestamp of a post the loop made itself. */
+/** Receives the timestamp of a post made here, so a PR watcher can tell it from others' posts. */
 export interface SelfPostSink {
   stamp(pr: number, at: string): void
 }
@@ -180,7 +180,7 @@ function mutation(gh: Gh, query: string, vars: Record<string, string>): Record<s
 
 /**
  * Reply in a review thread. GitHub wraps a reply made outside a pending review in a review of its
- * own, and the classifier reads that review's `submitted_at`, so that is the timestamp stamped; the
+ * own, and a PR watcher reads that review's `submitted_at`, so that is the timestamp stamped; the
  * reply's `createdAt` stands in when GitHub names no wrapper review.
  *
  * @experimental

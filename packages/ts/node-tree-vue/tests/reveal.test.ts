@@ -163,4 +163,69 @@ describe('reveal', () => {
       running.stop()
     }
   })
+
+  test('stops at a page that fails, rather than asking for it again', async () => {
+    let pages = 0
+    let broken = true
+    const source = defineNodeSource<ScopeTarget, null>({
+      id: 'broken-page',
+      async list({ cursor }) {
+        if (cursor === null) {
+          return { nodes: [node('a.md', null, 'leaf')], truncated: true, cursor: '1' }
+        }
+        pages += 1
+        if (broken) throw new Error('page 2 is down')
+        return { nodes: [node('b.md', null, 'leaf')], truncated: false, cursor: null }
+      },
+    })
+    const running = effectScope()
+    try {
+      let tree!: UseNodeTree<ScopeTarget>
+      running.run(() => {
+        tree = useNodeTree(source, [item], { transport: null })
+      })
+      await waitFor('the root page', () => addresses(tree).includes('a.md'))
+      expect(await reveal({ tree, item }, 'b.md', [])).toBe(false)
+      expect(pages).toBe(1)
+
+      // The next reveal is a new ask, so it retries the page, once.
+      expect(await reveal({ tree, item }, 'b.md', [])).toBe(false)
+      expect(pages).toBe(2)
+      broken = false
+      expect(await reveal({ tree, item }, 'b.md', [])).toBe(true)
+      expect(pages).toBe(3)
+    } finally {
+      running.stop()
+    }
+  })
+
+  test('stops when a page that was already in flight fails', async () => {
+    let pages = 0
+    let fail!: (error: Error) => void
+    const source = defineNodeSource<ScopeTarget, null>({
+      id: 'broken-page-in-flight',
+      async list({ cursor }) {
+        if (cursor !== null) {
+          pages += 1
+          return new Promise((_, reject) => (fail = reject))
+        }
+        return { nodes: [node('a.md', null, 'leaf')], truncated: true, cursor: '1' }
+      },
+    })
+    const running = effectScope()
+    try {
+      let tree!: UseNodeTree<ScopeTarget>
+      running.run(() => {
+        tree = useNodeTree(source, [item], { transport: null })
+      })
+      await waitFor('the root page', () => addresses(tree).includes('a.md'))
+      void tree.loadMore(tree.rows.value.find((row) => row.role === 'more')!)
+      const found = reveal({ tree, item }, 'b.md', [])
+      setTimeout(() => fail(new Error('page 2 is down')), 10)
+      expect(await found).toBe(false)
+      expect(pages).toBe(1)
+    } finally {
+      running.stop()
+    }
+  })
 })

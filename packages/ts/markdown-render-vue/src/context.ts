@@ -102,17 +102,17 @@ export function useHandlers(): RenderHandlers {
  *
  * Every entry is a path *as the resolver spells it*, because that is what an
  * embed has to compare against: `data-embed-path` is resolver output. A nested
- * note's `notePath` already arrives that way; the outermost one comes from the
- * host's `notePath` prop, so `MarkdownRender` runs it through the resolver
+ * note's `notePath` already arrives that way; the outermost one is whatever
+ * the host calls the note, so `MarkdownRender` runs it through the resolver
  * too — which is what catches a note embedding itself on the first hop rather
  * than after one full extra copy.
  *
- * Exactly one entry per note: `Embed` reads the chain's length as the
+ * At most one entry per note: `Embed` reads the chain's length as the
  * nesting depth, so a second spelling of any note would spend a level of the
- * depth cap.
+ * depth cap. The outermost note has none when the host gives no `notePath`.
  *
  * Reactive: `notePath` is a live prop, and a host that swaps the note in place
- * has to re-base the whole chain under it.
+ * re-bases the whole chain under it, once the new note is rendered.
  */
 export const EmbedAncestorsKey: InjectionKey<readonly string[]> = Symbol(
   'markdown-render:embed-ancestors',

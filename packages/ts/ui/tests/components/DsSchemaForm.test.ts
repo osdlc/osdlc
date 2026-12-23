@@ -10,6 +10,7 @@ import {
   nextTick,
   onBeforeUnmount,
   onMounted,
+  ref,
   shallowReactive,
   type PropType,
 } from 'vue'
@@ -39,15 +40,21 @@ function mountForm(props: {
   at?: string
   base?: unknown
   fields?: DsSchemaField[]
+  /** The host keeps the document in a `ref()`, so what it gives back is a reactive proxy. */
+  inRef?: boolean
 }) {
+  const { inRef, ...given } = props
+  const held = ref<unknown>(inRef ? props.modelValue : undefined)
   const emitted: unknown[] = []
   const unwritten: DsSchemaUnwritten[][] = []
   const state = shallowReactive<Record<string, unknown>>({
     schema,
-    ...props,
+    ...given,
+    ...(inRef ? { modelValue: held.value } : {}),
     'onUpdate:modelValue': (value: unknown) => {
       emitted.push(value)
-      state.modelValue = value
+      if (inRef) held.value = value
+      state.modelValue = inRef ? held.value : value
     },
     'onUpdate:unwritten': (input: DsSchemaUnwritten[]) => unwritten.push(input),
   })
@@ -894,6 +901,151 @@ describe('DsSchemaForm', () => {
     expect(form.emitted).toEqual([{ ...doc, labels: { ...doc.labels, crust: '' } }])
     expect(name.value).toBe('crust')
     expect(rowsOf(form.node('/labels'))[2]).toBe(added)
+    form.unmount()
+  })
+
+  test('a refused map name that is free again is held until Enter writes it', async () => {
+    const form = mountForm({ modelValue: doc })
+    const [season, rack] = rowsOf(form.node('/labels'))
+    const name = rack!.querySelector<HTMLInputElement>('[data-schema-map-name] input')!
+    await type(name, 'season')
+    await leave(name)
+    season!.querySelector<HTMLButtonElement>(':scope > [data-schema-row-remove]')!.click()
+    await nextTick()
+    // The box shows a name the document does not have, so the form says it holds it.
+    expect(form.emitted).toEqual([{ ...doc, labels: { 'oven/rack': 'middle' } }])
+    expect(name.value).toBe('season')
+    expect(form.unwritten.at(-1)).toEqual([heldAt('/labels')])
+    expect(rack!.querySelector('[data-schema-name-refused]')!.textContent).toContain('Press Enter')
+
+    name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229 }))
+    expect(form.emitted).toHaveLength(1)
+    name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    await nextTick()
+    expect(form.emitted.at(-1)).toEqual({ ...doc, labels: { season: 'middle' } })
+    expect(form.unwritten.at(-1)).toEqual([])
+    expect(rack!.querySelector('[data-schema-name-refused]')).toBeNull()
+    form.unmount()
+  })
+
+  test.each([
+    ['as it is', false],
+    ['in a ref', true],
+  ])('a moved row and a named one keep their place in a document held %s', async (_, inRef) => {
+    const form = mountForm({
+      schema: {
+        type: 'object',
+        properties: {
+          steps: {
+            type: 'array',
+            items: { type: 'object', properties: { say: { type: 'string' } } },
+          },
+          labels: { type: 'object', additionalProperties: { type: 'string' } },
+        },
+      },
+      modelValue: { steps: [{ say: 'one' }, { say: 'two' }], labels: { a: '1' } },
+      inRef,
+    })
+    const folds = () =>
+      rowsOf(form.node('/steps')).map((row) =>
+        row.querySelector('[data-schema-fold]')!.getAttribute('aria-expanded'),
+      )
+    const [first] = rowsOf(form.node('/steps'))
+    first!.querySelector<HTMLElement>('[data-schema-fold]')!.click()
+    await nextTick()
+    const [was, other] = folds()
+    expect(was).not.toBe(other)
+    rowButton(first!, 'down').click()
+    await nextTick()
+    expect(rowsOf(form.node('/steps'))[1]).toBe(first)
+    expect(folds()).toEqual([other, was])
+
+    addOf(form.node('/labels')).click()
+    await nextTick()
+    await nextTick()
+    const name = document.activeElement as HTMLInputElement
+    await type(name, 'b')
+    await leave(name)
+    expect(document.activeElement).toBe(name)
+    expect(name.isConnected).toBe(true)
+    form.unmount()
+  })
+
+  test('text with a line break is edited in a box of several lines', async () => {
+    const form = mountForm({
+      schema: {
+        type: 'object',
+        properties: {
+          text: { type: 'string' },
+          open: { anyOf: [{ enum: ['a'] }, { type: 'string' }] },
+        },
+      },
+      modelValue: { text: 'one\ntwo', open: 'x\ny' },
+      issues: [{ path: '/text', severity: 'error', message: 'No.' }],
+    })
+    const box = form.node('/text').querySelector('textarea')!
+    expect(box.getAttribute('aria-label')).toBe('Text')
+    expect(box.getAttribute('aria-invalid')).toBe('true')
+    expect(box.getAttribute('aria-describedby')).toBeTruthy()
+    await type(box, 'one\ntwo!')
+    expect(form.emitted.at(-1)).toEqual({ text: 'one\ntwo!', open: 'x\ny' })
+    // Its last break deleted, the box stays.
+    await type(box, 'one')
+    expect(form.node('/text').querySelector('textarea')).toBe(box)
+
+    const other = form.node('/open').querySelector('textarea')!
+    await type(other, 'x\nyz')
+    expect(form.emitted.at(-1)).toEqual({ text: 'one', open: 'x\nyz' })
+
+    form.state.readonly = true
+    await nextTick()
+    expect(box.disabled).toBe(true)
+    form.unmount()
+  })
+
+  test('a property of any value is added by its chip, and one of none has no chip', async () => {
+    const form = mountForm({
+      schema: {
+        type: 'object',
+        properties: { any: true, never: false },
+      } as unknown as DsSchema,
+      modelValue: {},
+    })
+    expect(chip(form.node(''), 'never')).toBeUndefined()
+    chip(form.node(''), 'any').click()
+    await nextTick()
+    expect(form.emitted).toEqual([{ any: {} }])
+    form.unmount()
+  })
+
+  test('the choice of a variant is invalid while its tag has an error', async () => {
+    const oven = (severity: 'error' | 'warning'): DsSchemaIssue[] => [
+      { path: '/type', severity, message: 'No.' },
+    ]
+    const variant = (tag: string) => ({
+      type: 'object',
+      properties: { type: { const: tag } },
+      required: ['type'],
+    })
+    const form = mountForm({
+      schema: { anyOf: [variant('a'), variant('b')] },
+      modelValue: { type: 'a' },
+      issues: oven('error'),
+    })
+    const choice = () => form.host.querySelector('[data-schema-variant]')!
+    expect(choice().getAttribute('aria-invalid')).toBe('true')
+    form.state.issues = oven('warning')
+    await nextTick()
+    expect(choice().getAttribute('aria-invalid')).toBeNull()
+    form.unmount()
+  })
+
+  test('a default of no text is said in words', () => {
+    const form = mountForm({
+      schema: { type: 'object', properties: { s: { type: 'string', default: '' } } },
+      modelValue: { s: 'x' },
+    })
+    expect(form.host.textContent).toContain('Default: empty')
     form.unmount()
   })
 

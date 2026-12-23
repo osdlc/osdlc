@@ -4,7 +4,7 @@
  * through `@osdlc/config-layers`.
  *
  * The caller names the file and the env variable that points it elsewhere
- * (the binary's file spec is in `cli.ts`). A host that keeps these blocks
+ * (the binary's file spec is in `commands.ts`). A host that keeps these blocks
  * inside its own config file passes that file's spec and gets the same schema,
  * defaults and layering. While the variable is set, the file it names and that
  * file's overlay replace the default pair.

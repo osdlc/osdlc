@@ -26,14 +26,6 @@ export interface MountedComponent {
 
 const STUBS: Record<string, Component> = {
   ...FORM_STUBS,
-  // Nuxt's own router-aware anchor, auto-registered inside an app and
-  // absent here — same reasoning as the `U*` stubs. The href IS
-  // what a test reads, so the stub renders a real `<a>`.
-  NuxtLink: {
-    props: { to: { type: [String, Object], default: '' } },
-    render: (ctx: { to: string | Record<string, unknown>; $slots: { default?: () => unknown } }) =>
-      h('a', { href: typeof ctx.to === 'string' ? ctx.to : '#' }, ctx.$slots.default?.() as never),
-  },
   UKbd: {
     render: (ctx: { $slots: { default?: () => unknown } }) =>
       h('kbd', ctx.$slots.default?.() as never),
@@ -57,26 +49,6 @@ const STUBS: Record<string, Component> = {
         { 'aria-label': ctx.title, ...ctx.content },
         (ctx.$slots.content?.() ?? ctx.$slots.default?.()) as never,
       ),
-  },
-  // `open` is a real prop (v-model:open), so clicking the default slot (the
-  // trigger) has to emit `update:open` the way the real component does —
-  // a test drives the popover by clicking the trigger, same as a user would.
-  UPopover: {
-    props: { open: { type: Boolean, default: false } },
-    emits: ['update:open'],
-    render: (ctx: {
-      open: boolean
-      $slots: { default?: () => unknown; content?: () => unknown }
-      $emit: (event: 'update:open', value: boolean) => void
-    }) =>
-      h('span', [
-        h(
-          'span',
-          { onClick: () => ctx.$emit('update:open', !ctx.open) },
-          ctx.$slots.default?.() as never,
-        ),
-        ctx.open ? h('span', ctx.$slots.content?.() as never) : null,
-      ]),
   },
 }
 

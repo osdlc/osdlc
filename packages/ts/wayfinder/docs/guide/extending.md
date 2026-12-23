@@ -33,7 +33,6 @@ whether the binary is on `PATH`, and whether it is built-in or custom.
 interface RunnerRole {
   kind: 'parse' | 'exec'
   chain?: { label: string; hint: string }[]
-  brand?: { icon?: string; color?: string }
   watch?: string[]
   collect(ctx, packages): Promise<{ status; tasks; diagnostics }>
   invoke?(task: Task, args: readonly string[]): string[]
@@ -126,6 +125,9 @@ There are three places to name a module:
   load only when the repository is trusted and execution is allowed, because
   a tool module is code.
   Until then `way` prints a warning and skips them.
+
+`way` loads a module once per process. After you edit one, restart `way serve`
+or the terminal UI to see the change.
 
 A relative path in a config file resolves against the file that names it. A
 `--config` path resolves against the working directory.

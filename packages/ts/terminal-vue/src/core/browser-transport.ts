@@ -42,7 +42,9 @@ export async function fetchTerminalToken(
 /**
  * A transport that connects on first use and again after a 401: a 401 means
  * the host restarted and minted a new token, so the inner transport is dropped
- * and the call tried once more against a fresh one.
+ * and the call tried once more against a fresh one. An `attach` over a WebSocket
+ * never reports a 401 (see `TerminalHttpError`), so after a restart the next
+ * control call is what fetches the new token.
  *
  * @experimental
  */

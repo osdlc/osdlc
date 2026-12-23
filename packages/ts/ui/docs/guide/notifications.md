@@ -42,18 +42,18 @@ popover. Status is a property of the glyph and nothing else.
 The rest of the system encodes status on a dot or an icon, never on a
 container's edge (`DsStatusDot`, `DsBadge`). `DsToast` follows the same rule:
 
-| Status    | Glyph                                    | Ink                  | Tile background         |
-|-----------|-------------------------------------------|----------------------|--------------------------|
-| `success` | `i-lucide-check-circle`                   | `--ds-status-success` | `--ds-status-success-wash` |
-| `warning` | `i-lucide-triangle-alert`                 | `--ds-status-warning` | `--ds-status-warning-wash` |
-| `error`   | `i-lucide-x-circle`                       | `--ds-status-error`   | `--ds-status-error-wash`   |
-| `info`    | `i-lucide-info`                           | `--ds-status-info`    | `--ds-status-info-wash`    |
-| `neutral` | `DsStatusDot` (no icon, no tile)           | `--ds-text-muted`     | —                        |
+| Status    | Glyph                                    | Ink                       | Tile background            |
+|-----------|------------------------------------------|---------------------------|----------------------------|
+| `success` | `i-lucide-check-circle`                  | `--ds-status-success-ink` | `--ds-status-success-wash` |
+| `warning` | `i-lucide-triangle-alert`                | `--ds-status-warning-ink` | `--ds-status-warning-wash` |
+| `error`   | `i-lucide-x-circle`                      | `--ds-status-error-ink`   | `--ds-status-error-wash`   |
+| `info`    | `i-lucide-info`                          | `--ds-status-info-ink`    | `--ds-status-info-wash`    |
+| `neutral` | `DsStatusDot` (no icon, no tile)         | `--ds-text-muted`         | —                          |
 
 The icon statuses render as a `size-6` circle filled with the status's
 `-wash` token (the same tinted-ground token a callout or banner uses,
-design-system.md §2c) with the `size-3.5` icon inked in the plain status
-token on top — the same ink/fill split DsConfirmDialog's danger glyph
+design-system.md §2c) with the `size-3.5` icon inked in the status's
+`-ink` token on top — the same ink/fill split DsConfirmDialog's danger glyph
 established, generalized to all four non-neutral kinds and moved onto the
 shared `-wash` token instead of a hand-rolled opacity value. `neutral` has
 no wash token in the system (design-system.md §2c lists wash/edge pairs for
@@ -90,8 +90,8 @@ whichever intent its slot implies — `intent="primary"` if it came from
 ## Placement
 
 Fixed to the bottom-end corner of the viewport, teleported to `body`,
-`z-50`. This is where an app frame already puts it: a frame mounts `<DsToast />` bare in
-`app.vue` with no positioning override, so `DsToast` has always owned its own
+`z-[60]`, above a dialog's `z-50`. This is where an app frame already puts it:
+a frame mounts `<DsToast />` bare in `app.vue` with no positioning override, so `DsToast` has always owned its own
 corner. New toasts stack outward from that corner with the newest closest to
 the edge; each item keeps its natural document flow so the stack reflows
 when one dismisses.
@@ -159,6 +159,11 @@ component's own transition classes.
   unless the focused control already used that Esc.
 - Focus-visible ring on every interactive element, from the `UButton`
   that `DsButton` and `DsIconButton` render.
+- With a dialog open the toasts stay readable to a screen reader, and a press on
+  one leaves the dialog open. Tab does not reach them until the dialog closes,
+  since the dialog keeps focus. A host's own `UModal` needs the second part itself:
+  cancel its `content.onPointerDownOutside` when the press is inside
+  `[data-ds-toast]`.
 - The status glyph carries meaning redundantly with the title text — a
   screen reader announces the title/description regardless of whether it
   also exposes the icon, so no separate `aria-label` is needed on the

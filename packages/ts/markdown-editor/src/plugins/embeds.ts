@@ -2,8 +2,8 @@
  * Embeds `![[...]]`: image embeds hide inline and render an {@link ImageWidget}
  * block widget below the line; non-image transclusions render an inline
  * {@link TransclusionPillWidget} and — when the provider can load notes — a
- * {@link TransclusionBodyWidget} block with the target's rendered content
- *. Owns click-to-open on rendered embeds.
+ * {@link TransclusionBodyWidget} block with the target's rendered content.
+ * Owns click-to-open on rendered embeds.
  */
 
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
@@ -110,7 +110,10 @@ export class TransclusionPillWidget extends WidgetType {
     return (
       other.resolution.kind === this.resolution.kind &&
       other.resolution.path === this.resolution.path &&
-      other.resolution.display === this.resolution.display
+      other.resolution.display === this.resolution.display &&
+      // The mounted pill opens its own resolution, so the fragment counts too.
+      other.resolution.heading === this.resolution.heading &&
+      other.resolution.blockId === this.resolution.blockId
     )
   }
 

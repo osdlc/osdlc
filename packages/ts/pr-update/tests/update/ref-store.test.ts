@@ -86,6 +86,13 @@ describe('ref store and lease', () => {
       expect(store().get(KEY)).toMatchObject({ failures: 4, reason: 'd' })
     })
 
+    test('a record older than 30 days no longer counts, though nothing has pruned it', () => {
+      const old = new Date(Date.now() - 40 * DAY)
+      store({ now: () => old }).recordFailure(KEY, 'ancient')
+      expect(remoteRefs()).toHaveLength(1)
+      expect(store().get(KEY)).toBeNull()
+    })
+
     test('prune keeps a record another run refreshed after this store read it', () => {
       const old = new Date(Date.now() - 40 * DAY)
       store({ now: () => old }).recordFailure(KEY, 'ancient')

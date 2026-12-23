@@ -9,8 +9,8 @@ description: Search, keys, tabs, arguments and refresh in the terminal UI.
 repository in one searchable list. Enter runs the selected task in this
 terminal.
 
-The UI has no dependencies: raw mode, ANSI escapes and one frame per
-keystroke. Collection is asynchronous, so a refresh runs in the background
+The UI uses no terminal UI library: raw mode, ANSI escapes and one frame
+per read. Collection is asynchronous, so a refresh runs in the background
 while you keep typing.
 
 ## Searching
@@ -31,6 +31,7 @@ when they apply.
 | type                    | narrow the list                                          |
 | `Enter`                 | run the selected task, asking for its arguments first    |
 | `Ctrl+Y`                | copy the selected task's command line                    |
+| `Ctrl+G`                | on a skill: start an agent with it (see [Skills](#skills)) |
 | `Tab` / `Shift+Tab`     | next / previous runner tab                               |
 | `,`                     | settings: runners, discovery, excluded paths and trust   |
 | `Ctrl+S`                | trust this repository, after a `y`/`n` question          |
@@ -43,12 +44,15 @@ when they apply.
 | `Page Up` / `Page Down` | move by a screenful                                      |
 | `Home` / `End`          | first / last row (`Ctrl+A` also works)                   |
 | `Backspace` / `Ctrl+U`  | delete a character / clear the query                     |
-| `?`                     | every key, and what each mark means                      |
+| `?`                     | the keys of every screen, and what each mark means       |
 | `Esc` / `Ctrl+C`        | quit, stopping any probe that is running                 |
 
 The footer shows as many hints as fit the width, and always `? help` and
-`esc quit`. `?` and `way --help --all` print the full list. All three come
-from one table in `src/keys.ts`.
+`esc quit`. `?` shows the keys of every screen, and `way --help --all` prints
+the keys above. All three come from one table in `src/keys.ts`.
+
+A terminal sends the arrow keys as `Esc` and more characters. So `Esc` alone
+waits 50 ms for the rest before it quits.
 
 ## Marks
 
@@ -109,6 +113,9 @@ $ just deploy ▮
 ```
 
 Type the arguments and press Enter to run. `Esc` goes back with nothing run.
+A line longer than the window shows the end of what you typed. If a refresh
+finds that the task now runs another command, Enter runs nothing and the status
+line says so.
 `Backspace` deletes a character and `Ctrl+U` clears what you typed.
 
 A task whose parameters could not be read, such as a just recipe read
@@ -135,8 +142,8 @@ list`. Each section names the layer that supplied its value.
 | Key                | Action                                                     |
 | ------------------ | ---------------------------------------------------------- |
 | `↑` / `↓`          | move between settings; the screen scrolls                  |
-| `Space` / `Enter`  | turn a runner on or off, or change discovery               |
-| `[` / `]`          | move a runner earlier / later in the order                 |
+| `Space` / `Enter`  | change the selected line: turn a runner on or off, change discovery, add a path, trust or untrust |
+| `[` / `]`          | move a runner earlier / later in its group                 |
 | `a`                | add an excluded path                                       |
 | `x`                | remove the selected excluded path                          |
 | `t` / `u`          | trust the repository or the selected tool (after a `y`/`n` question) / untrust |
@@ -145,9 +152,10 @@ list`. Each section names the layer that supplied its value.
 Each change is saved at once. Runners, discovery and excluded paths go to
 `wayfinder.config.json` in the project, as the [web view](web-view.mdx#settings)
 saves them; the runner order goes to the layer that sets it, else your user
-config. The list is then probed again. A setting a command-line flag decided,
-such as `--exclude`, is saved but keeps the flag's value until `way` starts
-again.
+config. Runners in the order that this repository does not have keep their
+place. After any change but the order, the list is probed again. A setting a
+command-line flag decided, such as `--exclude`, is saved but keeps the flag's
+value until `way` starts again, so nothing is probed.
 
 Each runner shows `on` or `off`, and why it has no rows when it has none:
 withheld, or its tool is not installed. Otherwise it shows its tool's
@@ -219,8 +227,11 @@ status line beside the task count then says one of three things:
 Probe cost is measured in this repository. Where nothing has been measured
 yet, the line says `never timed here`.
 
-If a task you run no longer exists, because it was renamed since the stored
-probe, the error is followed by a line naming the cached listing and its age.
+When you run a row from the saved view, its runner is read again first and the
+status line says `checking`. If the task is gone or runs another command now,
+nothing runs, the status line says why, and the list is probed again. `Esc`
+during the check quits, and the task does not run. `Enter` on any task
+during the check runs nothing and says which one is still being checked.
 
 ## Refresh
 
@@ -243,5 +254,5 @@ because `Ctrl+S` is flow control on many terminals and can arrive by
 accident.
 
 A `y` writes the same grant as `way trust`, then re-probes so the withheld
-runners appear. When nothing is withheld, `Ctrl+S` says `nothing is withheld` and does
-nothing. See [Trust and execution](trust.md).
+runners appear. When a grant would change nothing, `Ctrl+S` does not ask: it
+says `nothing is withheld`, or that execution is off. See [Trust and execution](trust.md).

@@ -365,7 +365,7 @@ Developed here, in this repository:
 - `packages/ts/system-model-views` (`@osdlc/system-model-views` on npm: view models
   over the system-model query port, a client and a handler for a static read API; no UI
   framework)
-- `packages/ts/system-model-views-vue` (`@osdlc/system-model-views-vue`, not on npm yet: Vue 3
+- `packages/ts/system-model-views-vue` (`@osdlc/system-model-views-vue` on npm: Vue 3
   components that draw those view models, a treemap SVG renderer and a custom element)
 - `packages/ts/panes-vue` (`@osdlc/panes-vue` on npm, a Vue 3 pane-layout primitive:
   resizable, collapsible and hideable regions in a row or column, themed
@@ -391,7 +391,7 @@ Developed here, in this repository:
   and panes, and registries that modules fill in for commands, panels,
   settings, context menus and deep links; built on `@osdlc/ui`; it ships as
   source, in the Nuxt layer shape)
-- `packages/ts/terminal-vue` (`@osdlc/terminal-vue`, not on npm yet: a Vue 3
+- `packages/ts/terminal-vue` (`@osdlc/terminal-vue` on npm, a Vue 3
   front end for a PTY terminal session host, with the binary frame codec,
   Tauri and WebSocket transports, an ack-paced client and an xterm 6 view,
   themed through `--terminal-*` variables)

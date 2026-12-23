@@ -109,13 +109,15 @@ export interface FlowStats {
   meanArrivalGapMs: number
   /** Time from the first frame arriving to the last frame being parsed, ms. */
   spanMs: number
-  /** Throughput over `spanMs`, MiB/s. */
+  /** Throughput of the parsed frames over `spanMs`, MiB/s. */
   mibPerSecond: number
 }
 
 export class FlowRecorder {
   private frames = 0
   private bytes = 0
+  private doneFrames = 0
+  private doneBytes = 0
   private acks = 0
   private inFlight = 0
   private maxInFlight = 0
@@ -142,6 +144,8 @@ export class FlowRecorder {
     const now = performance.now()
     this.lastDone = now
     this.inFlight -= byteCount
+    this.doneFrames += 1
+    this.doneBytes += byteCount
     const ms = now - arrivedAt
     this.writeMs += ms
     if (ms > this.maxWriteMs) this.maxWriteMs = ms
@@ -158,12 +162,12 @@ export class FlowRecorder {
       bytes: this.bytes,
       acks: this.acks,
       maxInFlightBytes: this.maxInFlight,
-      meanWriteMs: this.frames ? this.writeMs / this.frames : 0,
+      meanWriteMs: this.doneFrames ? this.writeMs / this.doneFrames : 0,
       maxWriteMs: this.maxWriteMs,
       meanArrivalGapMs:
         this.frames > 1 ? (this.lastArrival - this.firstArrival) / (this.frames - 1) : 0,
       spanMs: span,
-      mibPerSecond: span > 0 ? this.bytes / 1048576 / (span / 1000) : 0,
+      mibPerSecond: span > 0 ? this.doneBytes / 1048576 / (span / 1000) : 0,
     }
   }
 }

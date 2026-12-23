@@ -15,6 +15,7 @@ import { isatty } from 'node:tty'
 import { EXIT, captureContext } from '@osdlc/cli-tool'
 import { overlayPath } from '@osdlc/config-layers'
 import { normalizeTrustPath } from '@osdlc/trust-repo'
+import { Git } from '@osdlc/typed-git'
 import { makeGitFixture } from '@osdlc/typed-git/testing'
 
 import { PR_UPDATE_CONFIG_FILE, main } from '../src/cli.ts'
@@ -176,6 +177,17 @@ describe('pr-update update --report', () => {
     const ctx = captureContext({ cwd: dir, env })
     const argv = ['update', '--repair-agent', 'claude', '--repair-command', 'x', '--report', file]
     expect(await main(argv, ctx)).toBe(EXIT.usage)
+    expect(existsSync(file)).toBe(false)
+  })
+
+  test('nor does a bare --branch on a detached HEAD', async () => {
+    const { dir, env } = project('')
+    const file = join(dir, 'out.json')
+    writeFileSync(file, '{"stale":true}')
+    new Git(dir).rawChecked(['checkout', '--detach'])
+    const ctx = captureContext({ cwd: dir, env })
+    expect(await main(['update', '--branch', '--report', file], ctx, fakeTools)).toBe(EXIT.usage)
+    expect(ctx.io.err).toContain('this directory is not on a branch')
     expect(existsSync(file)).toBe(false)
   })
 })

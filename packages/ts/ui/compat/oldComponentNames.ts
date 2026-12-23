@@ -19,9 +19,14 @@ export function addOldComponentNames(
   components: LayerComponent[],
   componentsDir = join(import.meta.dirname, '..', 'app', 'components'),
 ): void {
+  // Nuxt writes `filePath` with `/` on every platform; `join` uses `\\` on Windows.
+  const layerDir = `${componentsDir.replaceAll('\\', '/')}/`
   const taken = new Set(components.map((c) => c.pascalName))
   for (const component of components.slice()) {
-    if (!component.filePath.startsWith(componentsDir) || !/^Ds[A-Z]/.test(component.pascalName)) {
+    if (
+      !component.filePath.replaceAll('\\', '/').startsWith(layerDir) ||
+      !/^Ds[A-Z]/.test(component.pascalName)
+    ) {
       continue
     }
     const pascalName = `D${component.pascalName.slice(2)}`

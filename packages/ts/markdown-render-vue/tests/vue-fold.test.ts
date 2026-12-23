@@ -419,6 +419,26 @@ describe('list item folds', () => {
     expect(host.textContent).toContain('middle')
   })
 
+  test('closing an item hides a sub-list a host draws with a component of its own', async () => {
+    const HostList = defineComponent({
+      props: { node: { type: Object, required: true } },
+      setup:
+        (_, { slots }) =>
+        () =>
+          h('div', { class: 'host-list' }, slots.default?.()),
+    })
+    const props = { source: '- top\n  - inner\n', foldable: true, components: { ul: HostList } }
+    const open = await mount(props)
+    expect(open.querySelector('li .host-list')?.textContent).toContain('inner')
+    // The toggle sits before the list it folds, as it does for a plain one.
+    expect(open.querySelector('.markdown-list-fold-toggle + .host-list')).not.toBeNull()
+    app?.unmount()
+
+    const closed = await mount({ ...props, foldedLists: new Set([1]) })
+    expect(closed.textContent).toContain('top')
+    expect(closed.textContent).not.toContain('inner')
+  })
+
   test('a raw-HTML nested list item has no source line, so it gets no toggle', async () => {
     // `remarkDataLine` stamps mdast blocks only; an `<li>` from raw HTML has no
     // `data-line`, so a toggle there could never report a fold. No affordance

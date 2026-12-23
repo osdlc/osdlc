@@ -16,19 +16,20 @@
  *
  * ## What is IN
  *
- * Controls (`copyButton`, the two fold toggles), their confirmation live
+ * Controls (`copyButton`, the three fold toggles), their confirmation live
  * regions, decoration the reader is not meant to read (the sort arrow), text
  * this package SYNTHESIZES rather than takes from the note (the `Column N`
  * placeholder, every embed placeholder), and KaTeX's clipped MathML twin,
- * which exists only because `MathBlock` asks for `htmlAndMathml`.
+ * which exists only because `renderMath` asks for `htmlAndMathml`.
  *
  * ## What is deliberately OUT
  *
  * `.markdown-table-sort` is a `<button>`, but it WRAPS the header cell's real
  * text — skipping it would make every sortable table's headers invisible to a
  * host. `.markdown-embed-note` is the embedded note's own body. `.katex-html`
- * is the equation the reader actually sees. `.markdown-mermaid-fallback` is the
- * note's own fence source, shown because the diagram would not render.
+ * is the equation the reader actually sees. `.markdown-mermaid-fallback` and
+ * `.markdown-math-fallback` are the note's own source, shown because the
+ * diagram or the equation would not render.
  */
 
 /**
@@ -36,7 +37,8 @@
  * `element.matches()` during a walk, where a hit means "prune this subtree".
  */
 export const RENDER_CHROME_SELECTOR = [
-  // Fold controls — `HeadingSectionFold`, `ListItemFold`.
+  // Fold controls — `Callout`, `HeadingSectionFold`, `ListItemFold`.
+  '.callout-fold-toggle',
   '.markdown-heading-fold-toggle',
   '.markdown-list-fold-toggle',
   // Code fence chrome — `CodeBlock`: the language label and both buttons live

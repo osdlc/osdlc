@@ -11,10 +11,9 @@ import {
   load,
   loadTools,
   readConfig,
-  settingSource,
-  settingValue,
   signIn,
   signedIn,
+  takeRunnerOrder,
   tokenWorks,
 } from './api.ts'
 
@@ -54,11 +53,7 @@ async function start(): Promise<void> {
   // is read beside it, so a drag knows which layer set it. The tool info is
   // for the runner info and settings, which are opened later.
   const config = readConfig().then((config) => {
-    const order = settingValue(config, 'runners.order')
-    if (Array.isArray(order)) {
-      state.runnerOrder = order.filter((r): r is string => typeof r === 'string')
-    }
-    state.runnerOrderSource = settingSource(config, 'runners.order')
+    if (config !== null) takeRunnerOrder(config)
   })
   await Promise.all([config, load({ cached: true }), loadTools()])
   if (!signedIn()) return

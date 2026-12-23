@@ -20,6 +20,7 @@ import { flushWrites } from '../core/writes.ts'
 import type { Session } from '../core/session.ts'
 import { createTui, type Tui, type TuiHost } from './app.ts'
 import { writeClipboard } from './copy.ts'
+import { createKeyReader } from './keys-input.ts'
 import { stylesFor } from './style.ts'
 
 export { createTui, refreshNote, SCOPES, type Tui, type TuiHost, type TuiState } from './app.ts'
@@ -70,6 +71,7 @@ export async function runTui(session: Session): Promise<number> {
 
   let restored = false
   let uninstall = (): void => {}
+  const keys = createKeyReader((chunk) => tui.feed(chunk))
   const host: TuiHost = {
     write: (text) => void process.stdout.write(text),
     columns: () => process.stdout.columns,
@@ -83,6 +85,7 @@ export async function runTui(session: Session): Promise<number> {
       // The task, not this process, handles signals while it has the terminal.
       uninstall()
       process.stdin.removeAllListeners('data')
+      keys.stop()
       process.stdin.pause()
       if (process.stdin.isTTY) process.stdin.setRawMode(false)
       process.stdout.write(SHOW + ALT_OFF)
@@ -106,7 +109,7 @@ export async function runTui(session: Session): Promise<number> {
   process.on('exit', () => host.release())
   uninstall = installQuitHandlers((code) => tui.quit(code))
   process.stdout.on('resize', () => tui.draw())
-  process.stdin.on('data', (chunk: string) => tui.feed(chunk))
+  process.stdin.on('data', (chunk: string) => keys.push(chunk))
 
   await tui.boot()
   return new Promise<number>(() => {})

@@ -39,6 +39,7 @@ import {
   inspectSubmodules,
   missingSubmodulesNote,
   missingSubmodulesPhrase,
+  strayFilesNote,
   readIndexHazards,
   submoduleFacts,
   unpushedPhrase,
@@ -303,7 +304,7 @@ function readBlockers(opts: {
       evidence.nestedRepositories = nested
       out.push([
         'nested-repository',
-        `Nested repositories (${nested.join(', ')}) have their own history; move them out before removing the worktree.`,
+        `Nested repositories (${nested.join(', ')}) have their own history; move them out, or only the \`.git\` of one that holds tracked files, before removing the worktree.`,
       ])
     }
   }
@@ -752,6 +753,7 @@ function judgeWorktree(opts: {
     ...(unlanded && unpushed.length > 0
       ? [`Ahead of ${held.against}: ${listed(unpushed, '; ')}.`]
       : []),
+    ...submodules.dirty.filter((s) => !s.populated).map(strayFilesNote),
     ...(submoduleWork
       ? [
           `Removing it also deletes the work in ${submoduleWorkText}, whose git dirs live in the worktree's own.`,

@@ -6,7 +6,7 @@
  * intercepted; modified clicks (new tab, download) fall through to the browser.
  */
 
-import { defineComponent, h, type PropType } from 'vue'
+import { defineComponent, h, onBeforeUnmount, onBeforeUpdate, type PropType } from 'vue'
 import type { HastNode } from '../render.ts'
 import { hastNodeText, toVueProps } from '../render.ts'
 import { useHandlers, type WikilinkTarget } from '../context.ts'
@@ -59,13 +59,29 @@ export const WikilinkAnchor = defineComponent({
       handlers.linkClick(resolution(), event)
     }
 
+    /** The link as the last `mouseenter` reported it, until the hover ends. */
+    let hovered: string | null = null
+    const identity = () => JSON.stringify(resolutionFromNode(props.node))
     const onEnter = (event: MouseEvent) => {
+      hovered = identity()
       handlers.linkHover({
         resolution: resolution(),
         el: event.currentTarget as HTMLElement,
       })
     }
-    const onLeave = () => handlers.linkHover(null)
+    const onLeave = () => {
+      hovered = null
+      handlers.linkHover(null)
+    }
+    // An element removed from under the pointer gets no `mouseleave`, so a
+    // host's preview would stay open with nothing left to close it. An edit can
+    // also turn this very element into another link, which ends the hover too.
+    onBeforeUnmount(() => {
+      if (hovered !== null) onLeave()
+    })
+    onBeforeUpdate(() => {
+      if (hovered !== null && hovered !== identity()) onLeave()
+    })
 
     return () =>
       h(

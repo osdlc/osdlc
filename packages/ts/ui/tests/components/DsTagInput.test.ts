@@ -5,8 +5,8 @@
  * during a composition, so the field looks empty (or stale) to the component
  * then, and acting on the key would delete or add a tag the user never asked for.
  */
-import { describe, expect, test } from 'vitest'
-import { nextTick } from 'vue'
+import { describe, expect, test, vi } from 'vitest'
+import { nextTick, reactive } from 'vue'
 
 import { mountComponent } from '../setup/mountComponent'
 import DsTagInput from '../../app/components/DsTagInput.vue'
@@ -117,5 +117,42 @@ describe('DsTagInput disabled', () => {
     expect(mounted.host.querySelector('[aria-disabled]')).toBeNull()
 
     mounted.unmount()
+  })
+})
+
+describe('DsTagInput tags', () => {
+  test('duplicate tags are each drawn once, as the model changes', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const state = reactive({ modelValue: ['a', 'a', 'b'], normalize: 'none' })
+    const mounted = mountComponent(DsTagInput, state)
+    const drawn = () =>
+      [...mounted.host.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))
+    for (const tags of [['b', 'a', 'a', 'c'], ['a', 'c', 'a'], ['c']]) {
+      state.modelValue = tags
+      await nextTick()
+      expect(drawn()).toEqual(tags.map((tag) => `Remove tag ${tag}`))
+    }
+    expect(warn).not.toHaveBeenCalled()
+    mounted.unmount()
+    warn.mockRestore()
+  })
+
+  test('a tag the model holds in another case is not added again', async () => {
+    const emitted: string[][] = []
+    const add = async (normalize: string) => {
+      const mounted = mountComponent(DsTagInput, {
+        modelValue: ['Bug'],
+        normalize,
+        'onUpdate:modelValue': (value: string[]) => emitted.push(value),
+      })
+      const input = mounted.host.querySelector('input')!
+      await type(input, 'bug')
+      keydown(input, 'Enter')
+      mounted.unmount()
+    }
+    await add('lowercase')
+    expect(emitted).toEqual([])
+    await add('none')
+    expect(emitted).toEqual([['Bug', 'bug']])
   })
 })

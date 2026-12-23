@@ -252,9 +252,11 @@ export interface Session {
    * when there is one, which checks nothing; else it reads the store, which
    * checks each runner's files, and probes only the runners missing from it.
    * A probe always writes the store. `signal`
-   * stops this call's probes as well as the session's own signal.
-   * `progress` hears about each runner this call probes as it answers; an
-   * answer from the saved view or the store probes none.
+   * stops this call's probes as well as the session's own signal, and the
+   * call then rejects with the signal's reason. `progress` hears about each
+   * runner as it answers, when the call probes them all; an answer from the
+   * saved view or the store tells it nothing, not even about a runner missing
+   * from the store that is probed now.
    */
   catalog(opts?: {
     cached?: boolean
@@ -279,8 +281,8 @@ export interface Session {
    * Before a task from a saved or stored listing runs: probe its runner
    * alone, and return the plan for the task as that probe sees it. Throws
    * {@link SessionError} `task-changed` when the task is gone, or its argv or
-   * cwd differ from `plan`'s; the message shows the new command line. A
-   * dry run does not need this.
+   * cwd differ from `plan`'s; the message shows the new command line. Rejects
+   * with the signal's reason when stopped. A dry run does not need this.
    */
   confirmRun(plan: RunPlan, args?: readonly string[], signal?: AbortSignal): Promise<RunPlan>
   /**
@@ -606,11 +608,12 @@ export async function createSession(opts: SessionOptions): Promise<Session> {
     progress?: CatalogProgress,
   ): Promise<{ catalog: Catalog; times: Map<string, number> }> => {
     const times = new Map<string, number>()
+    const stopped = withSignal(signal)
     const catalog = await collectAndStore(
       project,
       root,
       {
-        ...withSignal(signal),
+        ...stopped,
         ...(only !== undefined ? { only } : {}),
         onProbe: ({ runner, durationMs }) => times.set(runner, durationMs),
         ...(progress?.onRunners !== undefined
@@ -625,6 +628,9 @@ export async function createSession(opts: SessionOptions): Promise<Session> {
       },
       store,
     )
+    // A stopped collection answers too: a runner whose tool was killed is an
+    // error, or rows read without it. That is not an answer to show or save.
+    stopped.signal?.throwIfAborted()
     return { catalog, times }
   }
 
@@ -645,10 +651,16 @@ export async function createSession(opts: SessionOptions): Promise<Session> {
       skills: settings.skills.value,
       tools: project.tools.map((t) => t.id),
     })
-  /** Save `snapshot` as the view a first paint draws, without waiting, and return it. */
-  const saved = (snapshot: CatalogSnapshot): CatalogSnapshot => {
+  /**
+   * Save `snapshot` as the view a first paint draws, without waiting, and
+   * return it. `key` is the view key when the read began. A grant or a saved
+   * setting since then makes these rows the answer to neither key, so they
+   * are not saved.
+   */
+  const saved = (snapshot: CatalogSnapshot, key: string): CatalogSnapshot => {
+    if (currentViewKey() !== key) return snapshot
     void writeView(store, {
-      key: currentViewKey(),
+      key,
       savedAt: Date.now(),
       catalog: snapshot.catalog,
       cache: snapshot.cache.map(({ probeMs: _probeMs, ...rest }) => rest),
@@ -680,6 +692,7 @@ export async function createSession(opts: SessionOptions): Promise<Session> {
       return gate.reason === 'untrusted' ? 'untrusted' : 'exec-off'
     },
     async catalog(opts = {}) {
+      const key = currentViewKey()
       if (opts.cached !== true) {
         // The skills are read beside the probe, so the answer does not wait
         // for both in turn. Both settle before a failure is thrown.
@@ -687,12 +700,15 @@ export async function createSession(opts: SessionOptions): Promise<Session> {
           probe(undefined, opts.signal, opts.progress),
           toldSkills(opts.progress),
         )
-        return saved({
-          catalog: orderedCatalog(catalog, runnerOrder()),
-          cache: probedStates(catalog, times),
-          skills: skillRows,
-          origin: 'probe',
-        })
+        return saved(
+          {
+            catalog: orderedCatalog(catalog, runnerOrder()),
+            cache: probedStates(catalog, times),
+            skills: skillRows,
+            origin: 'probe',
+          },
+          key,
+        )
       }
       const view = await session.savedCatalog()
       if (view !== null) return view
@@ -705,37 +721,46 @@ export async function createSession(opts: SessionOptions): Promise<Session> {
           probe(undefined, opts.signal, opts.progress),
           toldSkills(opts.progress),
         )
-        return saved({
-          catalog: orderedCatalog(catalog, runnerOrder()),
-          cache: probedStates(catalog, times),
-          skills: skillRows,
-          origin: 'empty-store',
-        })
+        return saved(
+          {
+            catalog: orderedCatalog(catalog, runnerOrder()),
+            cache: probedStates(catalog, times),
+            skills: skillRows,
+            origin: 'empty-store',
+          },
+          key,
+        )
       }
       // Only the runners with no stored rows are probed: a miss, or a stale
       // entry whose report the store dropped.
       const missing = unanswered(stored.catalog, stored.runners)
       if (missing.length === 0) {
-        return saved({
-          catalog: orderedCatalog(stored.catalog, runnerOrder()),
-          cache: stored.runners,
-          skills: await skills(),
-          origin: 'store',
-        })
+        return saved(
+          {
+            catalog: orderedCatalog(stored.catalog, runnerOrder()),
+            cache: stored.runners,
+            skills: await skills(),
+            origin: 'store',
+          },
+          key,
+        )
       }
       // No progress here: it would name only the missing runners, while the
       // stored ones wait for the document.
       const { catalog: probed, times } = await probe(missing, opts.signal)
       const fresh = new Map(probedStates(probed, times).map((s) => [s.runner, s]))
-      return saved({
-        catalog: orderedCatalog(
-          { ...stored.catalog, reports: [...stored.catalog.reports, ...probed.reports] },
-          runnerOrder(),
-        ),
-        cache: stored.runners.map((r) => fresh.get(r.runner) ?? r),
-        skills: await skills(),
-        origin: 'store',
-      })
+      return saved(
+        {
+          catalog: orderedCatalog(
+            { ...stored.catalog, reports: [...stored.catalog.reports, ...probed.reports] },
+            runnerOrder(),
+          ),
+          cache: stored.runners.map((r) => fresh.get(r.runner) ?? r),
+          skills: await skills(),
+          origin: 'store',
+        },
+        key,
+      )
     },
     async storedCatalog() {
       await flushWrites()
@@ -800,7 +825,7 @@ export async function createSession(opts: SessionOptions): Promise<Session> {
         report === undefined ||
         report.status === 'error' ||
         report.skippedForExec ||
-        (now.length !== 1 && complaint !== undefined)
+        (now.length === 0 && complaint !== undefined)
       if (failed) {
         const why = complaint === undefined ? '' : ` (${complaint.message})`
         throw new SessionError(
@@ -809,7 +834,7 @@ export async function createSession(opts: SessionOptions): Promise<Session> {
           `"${BIN} list" shows what it reports now`,
         )
       }
-      if (now.length !== 1) {
+      if (now.length === 0) {
         throw new SessionError(
           'task-changed',
           `${shown}: not found when ${plan.task.runner} was read again; ` +
@@ -817,20 +842,18 @@ export async function createSession(opts: SessionOptions): Promise<Session> {
           `"${BIN} list" shows the tasks now`,
         )
       }
-      const task = now[0]!
-      const same =
-        task.cwd === plan.task.cwd &&
-        task.argv.length === plan.task.argv.length &&
-        task.argv.every((a, i) => a === plan.task.argv[i])
-      if (!same) {
-        const line = taskCopyText(task, process.platform) ?? commandString(task.argv)
+      // Two tasks can share an id, so the plan's own is the one that runs
+      // what the plan shows.
+      const task = now.find((t) => sameCommand(t, plan.task))
+      if (task === undefined) {
+        const lines = now.map((t) => taskCopyText(t, process.platform) ?? commandString(t.argv))
         throw new SessionError(
           'task-changed',
-          `${shown}: changed since the listing it came from; it now runs: ${line}`,
+          `${shown}: changed since the listing it came from; it now runs: ${lines.join(' or ')}`,
           'nothing ran; run it again to run the new command',
         )
       }
-      return resolveRun(project, root, catalog, task.id, args)
+      return planFor(project, root, task, args)
     },
     search(catalog, filter) {
       return filterTasks(catalog.reports, filter)
@@ -967,6 +990,13 @@ function findTask(catalog: Pick<Catalog, 'reports'>, id: string): Task | undefin
   return only(all.filter((t) => t.display === id))
 }
 
+/** Whether two tasks spawn the same thing: the same argv in the same directory. */
+export function sameCommand(a: Pick<Task, 'argv' | 'cwd'>, b: Pick<Task, 'argv' | 'cwd'>): boolean {
+  return (
+    a.cwd === b.cwd && a.argv.length === b.argv.length && a.argv.every((w, i) => w === b.argv[i])
+  )
+}
+
 /** See {@link Session.resolveRun}. */
 export function resolveRun(
   project: Project,
@@ -998,6 +1028,11 @@ export function resolveRun(
         : `"${BIN} list --json" lists every task id`,
     )
   }
+  return planFor(project, root, task, args)
+}
+
+/** The plan that runs `task` with `args`. Throws `not-runnable` or `bad-arguments`. */
+function planFor(project: Project, root: string, task: Task, args: readonly string[]): RunPlan {
   if (task.parametersUnknown === 'editor-variable') {
     throw new SessionError('not-runnable', `${task.display}: ${EDITOR_VARIABLE_LABEL}`)
   }
