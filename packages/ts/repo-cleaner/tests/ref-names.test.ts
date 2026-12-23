@@ -321,6 +321,8 @@ test('the default branch is the remote’s own, whatever the refs on disk say', 
   sh(bare, ['symbolic-ref', 'refs/heads/alias', 'refs/heads/trunk'])
   sh(root, ['config', 'protocol.version', '0'])
   sh(root, ['config', 'remote.origin.fetch', '+refs/heads/main:refs/remotes/origin/main'])
+  // Newer git would move `origin/HEAD` to `trunk` on the fetch.
+  sh(root, ['config', 'remote.origin.followRemoteHEAD', 'never'])
   const tip = git(['rev-parse', 'refs/heads/main'], root)
   const s = swept(root, { only: ['remote'], provider: 'none' })
   const receipt = run(check(plan(s), { select: ['remote:origin/alias'] }, { cwd: root }), {
