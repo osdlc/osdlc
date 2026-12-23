@@ -733,6 +733,18 @@ describe('table hover controls', () => {
     expect(view.state.selection.main.head).toBe('before\n\n| a | b | '.length)
   })
 
+  test('the add-column bar widens a table with no closing pipes', () => {
+    for (const [doc, expected] of [
+      ['a | b\n--- | ---\nc | d', 'a | b |  |\n--- | --- | --- |\nc | d'],
+      ['| a | b\n| - | -\n| c | d', '| a | b |  |\n| - | - | --- |\n| c | d'],
+    ] as const) {
+      const view = mount(makeState(`${doc}\n\nx`, { selection: doc.length + 2 }))
+      press(view.dom.querySelector('.cm-table-add-column')!)
+      expect(view.state.doc.toString()).toBe(`${expected}\n\nx`)
+      expect(view.dom.querySelectorAll('th')).toHaveLength(3)
+    }
+  })
+
   test('the add-row bar appends a row and puts the cursor in its first cell', () => {
     const view = mount(makeState(DOC, { selection: 0 }))
     press(view.dom.querySelector('.cm-table-add-row')!)

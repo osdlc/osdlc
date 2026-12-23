@@ -1,7 +1,7 @@
 /** Shared test helpers: a stub index provider and headless state builders. */
 
 import assert from 'node:assert/strict'
-import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
+import { ensureSyntaxTree, ParseContext, syntaxTree } from '@codemirror/language'
 import { EditorSelection, EditorState, type StateCommand } from '@codemirror/state'
 import type { DecorationSet } from '@codemirror/view'
 import { buildInlineDecorations } from '../src/decorations.ts'
@@ -13,6 +13,23 @@ import type {
   LinkResolution,
   MarkdownEditorOptions,
 } from '../src/index.ts'
+
+/**
+ * CodeMirror parses for at most 20 ms of wall clock per transaction and
+ * leaves the rest to a background worker. On a loaded machine a pause can use
+ * that up on a tiny document, and a test that reads the tree right after an
+ * edit then sees it cut short. The tests get 50 times the budget. The parse
+ * still stops where it is told to, so a test can hold a partial tree.
+ */
+const PARSE_BUDGET_FACTOR = 50
+interface ParseWork {
+  work(until: number | (() => boolean), upto?: number): boolean
+}
+const parsing = ParseContext.prototype as unknown as ParseWork
+const work = parsing.work
+parsing.work = function (until, upto) {
+  return work.call(this, typeof until === 'number' ? until * PARSE_BUDGET_FACTOR : until, upto)
+}
 
 /**
  * A fixed two-note, three-tag vault: `Alpha` (with aliases), `Beta`, and the
