@@ -5,9 +5,9 @@
  * not share terminals.
  *
  * Two CLIs. `hc` (herdr-core) runs the terminals and keeps them alive when the window closes;
- * every part but `focus` goes through it. `herdr-app` talks to the open window and is only
- * used to name a new tab and to bring a terminal forward. It is never run bare, which would
- * open or raise the window.
+ * every part finds its terminal through it. `herdr-app` talks to the open window: it lists the
+ * window's spaces and tabs (for a launch's space and for titles), names a new tab and brings a
+ * terminal forward. It is never run bare, which would open or raise the window.
  *
  * Any `hc` command starts a core when none is running. `terminal` and `session` let it: a launch
  * needs one. Every other part first checks for the core's socket ({@link hcCoreState}) and

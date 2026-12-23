@@ -27,6 +27,16 @@ function remoteCheck(remoteUrl: string | null): AuthCheck {
 }
 
 /**
+ * The line of a failed `gh auth status` that says what is wrong. gh prints the
+ * host's name first and marks the problem with an `X` on a line under it. With
+ * no such line ("You are not logged into any GitHub hosts."), the first line.
+ */
+function authProblem(output: string): string {
+  const lines = output.split('\n').map((l) => l.trim())
+  return lines.find((l) => l.startsWith('X '))?.slice(2) ?? lines[0]!
+}
+
+/**
  * `gh` is installed and logged in, and `origin` (`remoteUrl`, null when the checkout has none)
  * is a repository on `github.com` or a subdomain of it. The login check is skipped when `gh`
  * is missing.
@@ -42,11 +52,11 @@ export function githubAuthChecks(
   ]
   if (!installed) return [...checks, remoteCheck(remoteUrl)]
   const { ok, detail } = gh.authStatus()
-  const firstLine = detail.split('\n')[0]
+  const problem = ok ? '' : authProblem(detail)
   checks.push({
     name: 'gh auth status',
     ok,
-    ...(!ok && firstLine ? { detail: firstLine } : {}),
+    ...(problem !== '' ? { detail: problem } : {}),
     fix: 'run: gh auth login',
   })
   checks.push(remoteCheck(remoteUrl))

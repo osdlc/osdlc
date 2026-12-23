@@ -21,15 +21,18 @@ there.
 The repository is a pnpm workspace. Install from the repository root, then
 work in the package directory. The tests run on [Vitest](https://vitest.dev)
 under Node 22.22.2 or later. They run offline: a fake runner stands in for `gh`,
-`git` and `curl`, so the tests need no network and no login.
+`git` and `curl`, so the tests need no network and no login. The package
+imports its sibling libraries through their built `dist/`, so build them first.
 
 ```sh
 pnpm install
+pnpm --filter @osdlc/code-host... run build
 cd packages/ts/code-host
 pnpm test
 ```
 
-`pnpm run build` compiles the package to `dist/`.
+`pnpm run smoke` runs `tests/smoke.mjs`, a short check of the built package
+under Node. It is not published.
 
 Other checks:
 

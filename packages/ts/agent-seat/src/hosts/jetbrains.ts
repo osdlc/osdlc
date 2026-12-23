@@ -44,8 +44,8 @@
 import { homedir } from 'node:os'
 import { parse } from 'node:path'
 
-import { resolveRunner, type CommandRunner } from '@osdlc/command-seam'
-import { isWithin, pidAlive, realResolve, which } from '../util.ts'
+import { resolveRunner, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
+import { anyCwd, isWithin, pidAlive, realResolve, which } from '../util.ts'
 import { isRecord, parseJsonOrNull } from '../json.ts'
 import { Git } from '@osdlc/typed-git'
 
@@ -215,21 +215,26 @@ export function makeJetbrainsHost(
     return which('curl') === null ? null : resolveRunner('curl')
   }
 
-  /** One call: the HTTP status and parsed body, or null when curl could not connect. */
+  /** One call: the HTTP status and parsed body, or null when curl did not run or got no whole reply. */
   const call = (
     ide: JetbrainsEndpoint,
     path: string,
     body?: unknown,
     timeoutSec?: number,
   ): HttpReply | null => {
-    const runner = curl()
-    if (runner === null) return null
     const { argv, input } = curlRequest(ide, path, body, timeoutSec)
-    const res = runner.run(argv, {
-      cwd: process.cwd(),
-      timeoutMs: ((timeoutSec ?? 10) + 5) * 1000,
-      input,
-    })
+    let res: CommandResult
+    try {
+      const runner = curl()
+      if (runner === null) return null
+      res = runner.run(argv, {
+        cwd: anyCwd(),
+        timeoutMs: ((timeoutSec ?? 10) + 5) * 1000,
+        input,
+      })
+    } catch {
+      return null
+    }
     if (res.exitCode !== 0) return null
     const cut = res.stdout.lastIndexOf('\n')
     const status = Number(res.stdout.slice(cut + 1))

@@ -186,6 +186,19 @@ describe('Windows', () => {
     expect(bases.durable).toBe(join('C:\\Users\\x', 'AppData', 'Roaming'))
   })
 
+  test('runtime follows a durable moved by its variable, and logs stay under APPDATA', () => {
+    const bases = systemBaseDirs(ENV, {
+      platform: 'win32',
+      env: {
+        USERPROFILE: 'C:\\Users\\x',
+        APPDATA: 'C:\\Roaming',
+        EXAMPLE_DURABLE_DIR: 'C:\\d',
+      },
+    })
+    expect(bases.runtime).toBe(join('C:\\d', 'run'))
+    expect(bases.logs).toBe(join('C:\\Roaming', 'logs'))
+  })
+
   test('with no OS home for either, logs and runtime derive from durable', () => {
     const bases = systemBaseDirs(ENV, { platform: 'win32', env: { USERPROFILE: 'C:/Users/x' } })
     expect(bases.logs.endsWith('logs')).toBe(true)

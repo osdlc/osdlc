@@ -1,6 +1,6 @@
 /**
- * The one policy for opening a host's workspace before a launch: when
- * `host.open_workspace` is on and the host fulfils the optional
+ * The one policy for opening a host's workspace before a launch: when the
+ * caller turned workspace opening on and the host fulfils the optional
  * `openWorkspace` part, call it before `session`/`terminal`. `send`, `find`
  * and `focus` never come through here.
  */

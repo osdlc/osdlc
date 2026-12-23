@@ -7,11 +7,12 @@ import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
-import { IncludeFile, normalize, PackFile, UPPER_NAME } from './format.ts'
+import { IncludeFile, normalize, PACK_ID, PackFile, UPPER_NAME } from './format.ts'
 import { localName } from './ir.ts'
 import {
   ANY_KIND,
   isBuiltin,
+  originOf,
   ruleSpec,
   type Pack,
   type Prop,
@@ -85,6 +86,12 @@ function readYaml(file: string, errors: SchemaError[]): unknown {
 
 const CATEGORIES = ['records', 'aliases', 'enums', 'kinds', 'relations', 'augment'] as const
 
+/** Record `file` as where `pack` and each of its declarations were read, for compile's errors. */
+function setOrigins(pack: Pack, file: string): void {
+  setOrigin(pack, file)
+  for (const c of CATEGORIES) for (const decl of Object.values(pack[c])) setOrigin(decl, file)
+}
+
 /** Read one pack from its directory: `pack.yaml` merged with the files it includes. */
 function readSource(dir: string, errors: SchemaError[]): Pack | undefined {
   const file = join(dir, 'pack.yaml')
@@ -103,14 +110,16 @@ function readSource(dir: string, errors: SchemaError[]): Pack | undefined {
     requires: requires ?? {},
     ...normalize(decls),
   }
-  setOrigin(pack, file)
-  for (const c of CATEGORIES) for (const decl of Object.values(pack[c])) setOrigin(decl, file)
+  setOrigins(pack, file)
+  const read = new Set<string>() // a file two globs match is read once
   for (const pattern of include ?? []) {
     const files = globSync(pattern, { cwd: dir }).sort()
     if (!files.length)
       errors.push({ file, path: 'include', message: `'${pattern}' matches no files` })
     for (const rel of files) {
       const inc = join(dir, rel)
+      if (read.has(inc)) continue
+      read.add(inc)
       const incRaw = readYaml(inc, errors)
       if (incRaw === undefined) continue
       const r = IncludeFile.safeParse(incRaw)
@@ -139,7 +148,7 @@ function readSource(dir: string, errors: SchemaError[]): Pack | undefined {
 
 /** A built `pack.json`. Generated, so only its outline is checked; compile checks the rest. */
 const BuiltPack = z.object({
-  pack: z.string(),
+  pack: z.string().regex(PACK_ID, 'not a valid pack name'),
   version: z.string(),
   requires: z.record(z.string(), z.string()),
   records: z.record(z.string(), z.object({ props: z.record(z.string(), z.object({})) })),
@@ -163,6 +172,7 @@ function readBuilt(file: string, errors: SchemaError[]): Pack | undefined {
     errors.push(...zodErrors(file, r.error.issues))
     return undefined
   }
+  setOrigins(raw as Pack, file)
   return raw as Pack
 }
 
@@ -246,10 +256,13 @@ const declares = (p: Pack, category: Category, name: string): boolean =>
 
 /**
  * Rewrite every name `pack` uses as `<pack>.<Name>`. An unqualified name is looked up in
- * the pack, then in the packs it requires directly; found in two of those, it is ambiguous.
+ * the pack, then in the packs it requires directly; found in two of those, it is ambiguous. An
+ * error names the file its declaration was read from, or `packFile` when none is recorded.
  */
-export function qualify(pack: Pack, deps: Pack[], file: string): SchemaError[] {
+export function qualify(pack: Pack, deps: Pack[], packFile: string): SchemaError[] {
   const errors: SchemaError[] = []
+  let file = packFile // of the declaration being read
+  const enter = (decl: object) => void (file = originOf(decl, packFile))
   const known = [pack, ...deps]
 
   function name(category: Category, ref: string, path: string): string {
@@ -311,10 +324,20 @@ export function qualify(pack: Pack, deps: Pack[], file: string): SchemaError[] {
     }
   }
 
-  for (const [n, r] of Object.entries(pack.records)) record(r, `records.${n}`)
-  for (const [n, a] of Object.entries(pack.aliases)) spec(a, `aliases.${n}`)
-  for (const [n, k] of Object.entries(pack.kinds)) record(k, `kinds.${n}`)
+  for (const [n, r] of Object.entries(pack.records)) {
+    enter(r)
+    record(r, `records.${n}`)
+  }
+  for (const [n, a] of Object.entries(pack.aliases)) {
+    enter(a)
+    spec(a, `aliases.${n}`)
+  }
+  for (const [n, k] of Object.entries(pack.kinds)) {
+    enter(k)
+    record(k, `kinds.${n}`)
+  }
   for (const [n, r] of Object.entries(pack.relations)) {
+    enter(r)
     for (const end of ['from', 'to'] as const)
       if (r[end][0] !== ANY_KIND)
         r[end] = r[end].map((k, i) => name('kinds', k, `relations.${n}.${end}.${i}`))
@@ -324,6 +347,7 @@ export function qualify(pack: Pack, deps: Pack[], file: string): SchemaError[] {
   // `<pack>.<prop>`, so it never meets a prop the target declares.
   const augment: Pack['augment'] = {}
   for (const [target, e] of Object.entries(pack.augment)) {
+    enter(e)
     const at = `augment.${target}`
     const local = localName(target)
     const q = name(UPPER_NAME.test(local) ? 'types' : 'kinds', target, at)

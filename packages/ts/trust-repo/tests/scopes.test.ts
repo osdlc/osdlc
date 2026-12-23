@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, test } from 'vitest'
 import {
   chmod,
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
@@ -13,6 +14,7 @@ import {
   realpath,
   rm,
   stat,
+  symlink,
   writeFile,
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -114,7 +116,7 @@ describe('per-scope grants', () => {
 
   test('an empty, blank, oversized or control-character scope is a TypeError', async () => {
     const { repo, store } = await setup()
-    for (const bad of ['', ' ', '   ', 'a\nb', 'x\u0000', 'z'.repeat(201)]) {
+    for (const bad of ['', ' ', '   ', 'a\nb', 'x\u0000', 'x\u009b0m', 'z'.repeat(201)]) {
       await expect(store.trust(repo, bad)).rejects.toThrow(TypeError)
       await expect(store.isTrusted(repo, bad)).rejects.toThrow(TypeError)
       await expect(store.untrust(repo, bad)).rejects.toThrow(TypeError)
@@ -246,6 +248,60 @@ describe('file modes', () => {
     await chmod(dirname(scoped), 0o750)
     expect((await store.tighten()).sort()).toEqual([dirname(scoped), scoped].sort())
     expect(await store.tighten()).toEqual([])
+  })
+
+  posixOnly('tighten leaves everything that is not a marker alone', async () => {
+    const { base, repo, store } = await setup()
+    const { marker } = await store.trust(repo)
+    const scoped = (await store.trust(repo, 'mise')).marker
+    // A script and a folder outside the store that links in it lead to.
+    const script = join(base, 'script')
+    await writeFile(script, '#!/bin/sh\n')
+    const outside = join(base, 'outside')
+    await mkdir(outside)
+    await writeFile(join(outside, 'file'), '')
+    await symlink(script, join(store.dir(), 'repo-0123456789abcdef'))
+    await symlink(script, join(dirname(scoped), 'just-0123456789abcdef'))
+    await symlink(outside, join(store.dir(), 'repo-0123456789abcdef.scopes'))
+    // A folder and a file someone put in the store.
+    const folder = join(store.dir(), 'folder-0123456789abcdef')
+    await mkdir(folder)
+    const note = join(store.dir(), 'README')
+    await writeFile(note, 'a note\n')
+    const scopedNote = join(dirname(scoped), 'README')
+    await writeFile(scopedNote, 'a note\n')
+    // Named like a folder of grants, but for no marker.
+    const lookalike = join(store.dir(), 'notes.scopes')
+    await mkdir(lookalike)
+    await writeFile(join(lookalike, 'just-0123456789abcdef'), '')
+    const others = [
+      script,
+      outside,
+      join(outside, 'file'),
+      folder,
+      note,
+      scopedNote,
+      lookalike,
+      join(lookalike, 'just-0123456789abcdef'),
+    ]
+    for (const path of others) await chmod(path, 0o755)
+
+    await chmod(marker, 0o644)
+    await chmod(scoped, 0o644)
+    expect((await store.tighten()).sort()).toEqual([marker, scoped].sort())
+    for (const path of others) expect(await mode(path), path).toBe(0o755)
+    expect((await lstat(join(store.dir(), 'repo-0123456789abcdef'))).isSymbolicLink()).toBe(true)
+  })
+
+  posixOnly('tighten follows a store directory that is itself a symlink', async () => {
+    const { base, repo } = await setup()
+    const real = join(base, 'real-store')
+    await mkdir(real)
+    await chmod(real, 0o755)
+    await symlink(real, join(base, 'store'))
+    const store = trustStore({ tool: 'tooly', dir: join(base, 'store') })
+    await store.trust(repo)
+    expect(await mode(real)).toBe(0o700)
   })
 
   test('tighten on a store that was never written is a no-op', async () => {
