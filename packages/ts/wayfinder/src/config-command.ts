@@ -30,6 +30,7 @@ import {
   configLocations,
   envIgnoredWarning,
   getConfigValue,
+  ignoredTimeout,
   loadConfig,
   projectIgnoreReason,
   readSettings,
@@ -61,14 +62,19 @@ function homeOf(ctx: Pick<CommandContext, 'env'>): string {
   return home !== undefined && isAbsolute(home) ? home : homeDir()
 }
 
+/** The directory `-C` names (`ctx.globals.dir`), else `ctx.cwd`, absolute. */
+export function startDir(ctx: CommandContext): string {
+  const named = ctx.globals['dir']
+  return resolve(ctx.cwd, typeof named === 'string' && named !== '' ? named : '.')
+}
+
 /**
  * The project root for `ctx`: the directory `-C` names (`ctx.globals.dir`),
  * else `ctx.cwd`, resolved upward to the project root. A directory that does
  * not exist is an error, so a typo never edits the enclosing repository.
  */
 async function projectRootOf(ctx: CommandContext): Promise<string> {
-  const named = ctx.globals['dir']
-  const dir = resolve(ctx.cwd, typeof named === 'string' && named !== '' ? named : '.')
+  const dir = startDir(ctx)
   const root = await projectRootFor(dir)
   if (root === null) throw new CommandError(`no such directory: ${dir}`)
   return root
@@ -98,12 +104,19 @@ function configStore(opts: CommandEnvOptions = {}): ConfigStore {
     loadConfig(await env.root(ctx), ctx.env, env.home(ctx)).catch(asCommandError)
   const settings = async (ctx: CommandContext): Promise<Settings> =>
     readSettings(await env.root(ctx), ctx.env, env.home(ctx)).catch(asCommandError)
-  const target = async (ctx: CommandContext, layer: string) => ({
-    layer: layer as WritableLayer,
-    root: await env.root(ctx),
-    env: ctx.env,
-    home: env.home(ctx),
-  })
+  const target = async (ctx: CommandContext, layer: string) => {
+    const to = {
+      layer: layer as WritableLayer,
+      root: await env.root(ctx),
+      env: ctx.env,
+      home: env.home(ctx),
+    }
+    // The write goes to the default file, not the one the variable names.
+    const ignored =
+      layer === 'user' ? envIgnoredWarning(configLocations(to.root, to.env, to.home)) : null
+    if (ignored !== null) ctx.warn(ignored)
+    return to
+  }
 
   return {
     layers: ['user', 'project'],
@@ -140,13 +153,25 @@ function configStore(opts: CommandEnvOptions = {}): ConfigStore {
 
     async set(ctx, layer, key, value) {
       if (resolveConfigKey(key) === undefined) throw new ConfigUsageError(`unknown setting: ${key}`)
+      const to = await target(ctx, layer)
+      let written: Awaited<ReturnType<typeof writeSetting>>
       try {
-        return await writeSetting(await target(ctx, layer), key, value)
+        written = await writeSetting(to, key, value)
       } catch (err) {
         // An empty `file` is about what was typed: a wrong value, or a key
         // the project file may not hold.
         if (err instanceof ConfigError && err.file === '') throw new UsageError(err.message)
         return asCommandError(err)
+      }
+      if (layer !== 'project' || !(key === 'runners' || key === 'runners.timeout')) return written
+      // Written as asked, but the user file can make it count for nothing. A
+      // user file that cannot be read has its own error on the next read.
+      const files = (await loadConfig(to.root, to.env, to.home).catch(() => null))?.files
+      const ignored = files === undefined ? null : ignoredTimeout(files.project, files.user)
+      if (ignored === null) return written
+      return {
+        ...written,
+        warnings: [...written.warnings, `runners.timeout is ignored in this file: ${ignored}`],
       }
     },
 
@@ -163,7 +188,13 @@ function configStore(opts: CommandEnvOptions = {}): ConfigStore {
         loaded.files.project === null ? undefined : getConfigValue(loaded.files.project, key)
       const projectApplied =
         loaded.layers.project === null ? undefined : getConfigValue(loaded.layers.project, key)
-      const reason = project === undefined ? null : projectIgnoreReason(key, project)
+      const reason =
+        project === undefined
+          ? null
+          : (projectIgnoreReason(key, project) ??
+            (key === 'runners.timeout'
+              ? ignoredTimeout(loaded.files.project, loaded.files.user)
+              : null))
       const layers: ConfigLayerValue[] = [
         { layer: 'default', set: fallback !== undefined, value: fallback },
         {
@@ -182,7 +213,14 @@ function configStore(opts: CommandEnvOptions = {}): ConfigStore {
           ...(reason !== null ? { note: reason } : {}),
         },
       ]
-      return { layers, warnings: loaded.warnings }
+      const warnings = [...loaded.warnings]
+      if (key === 'tools' && user !== undefined && project !== undefined) {
+        warnings.push(
+          'tools is the one list a project file adds to: the modules in your user config load ' +
+            "too, and this project's only when the repository is trusted and execution is allowed",
+        )
+      }
+      return { layers, warnings }
     },
   }
 }

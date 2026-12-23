@@ -133,8 +133,7 @@ dev        run the installed way from a development checkout
 ```
 
 Each takes `--help`. A command word is found after the global flags, so
-`way -C ../app trust --show` works. `config`, `trust` and `providers` take
-`-C`.
+`way -C ../app trust --show` works.
 
 `way help` prints the commands. `way --help --all` prints every flag.
 `way guide` is the long form, by topic: `usage`, `config`, `json`, `trust` and

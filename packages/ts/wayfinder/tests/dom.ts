@@ -4,7 +4,7 @@
  * `src/web/` is browser code. Everything reachable without a document is
  * already covered as a pure string builder (see `view.test.ts`); the rules
  * below are not — a selector's scope, what a click leaves focused, what a
- * refused clipboard write is allowed to claim. The three suites that need a
+ * refused clipboard write is allowed to claim. The suites that need a
  * document declare `// @vitest-environment jsdom` (jsdom is a root
  * devDependency); every other suite runs without one, so the real `fetch`,
  * timers and `URL` the loopback-server suites depend on stay untouched.
