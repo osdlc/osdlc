@@ -30,4 +30,4 @@ catching up.
 ## Done
 
 The suite is in [`packages/conformance/cli-tool/`](../../../../../conformance/cli-tool/README.md).
-What it found and fixed is in the [CHANGELOG](../../../CHANGELOG.md)'s 0.25.0 entry.
+What it found and fixed is in the [CHANGELOG](../../../CHANGELOG.md)'s 0.27.0 entry.

@@ -462,6 +462,8 @@ cases.
 - The shared commands: `config`, `trust` and `guide`.
 - The MCP and HTTP adapters, which serve the command tree to agents and
   pages.
+- `update` on `defineApp` and `runMain`, which says when a newer version of
+  the tool is published.
 - devlink: running an installed tool from a development checkout, and
   `runMain`'s devlink hook.
 - `wrapText` and help wrapping to the terminal width, and `colorEnabled`.

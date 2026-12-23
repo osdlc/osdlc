@@ -1,7 +1,7 @@
 {
   "family": "cli-tool",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.26.1",
   "sections": {
     "failure_table": {
       "description": "The class and exit code of a failure kind. `class` names a key of the TypeScript `EXIT_FAILURE` (`missingTool`, `service`, `repository`, `unreachable`), or is null for a kind not in the table, which exits 1. In Rust, `FailureClass::of_kind` and `exit_code`.",
