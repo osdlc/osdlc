@@ -12,7 +12,7 @@ This package lives in [osdlc/osdlc](https://github.com/osdlc/osdlc) under `packa
 
 ## Running the tests
 
-The repository is a pnpm workspace. Install from the repository root, then work in the package directory. The tests run on Vitest in jsdom under Node 22 or later. They need no network and no build. The typecheck needs no build either.
+The repository is a pnpm workspace. Install from the repository root, then work in the package directory. The tests run on Vitest in jsdom under Node 22 or later. They need no network and no build. `pnpm run typecheck` needs a build first, because the examples import the package by name.
 
 ```sh
 pnpm install

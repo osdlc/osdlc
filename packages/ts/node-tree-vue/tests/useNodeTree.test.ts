@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { effectScope, nextTick, ref, watch } from 'vue'
+import { createSSRApp, effectScope, nextTick, ref, watch } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import {
   branchKey,
   defineNodeSource,
@@ -708,6 +709,39 @@ describe('branchKey', () => {
     expect(branchKey('ab', null)).not.toBe(branchKey('a', 'b'))
     expect(branchKey('v', 'Alpha')).toBe('v\u0000Alpha')
   })
+
+  test('the item’s root and a node at the address `` are two branches', async () => {
+    expect(branchKey('v', null)).not.toBe(branchKey('v', ''))
+
+    // `/etc` split on `/` puts `etc` under the address ''.
+    const transport: MockTransport = { calls: [] }
+    const absolute = defineNodeSource<ScopeTarget, MockTransport>({
+      id: 'absolute',
+      async list({ parent }) {
+        const nodes =
+          parent === null
+            ? [node('', null, 'container', true)]
+            : [node('/etc', '', 'leaf'), node('/usr', '', 'leaf')]
+        return { nodes, truncated: false, cursor: null }
+      },
+    })
+    const running = effectScope()
+    try {
+      let tree!: UseNodeTree<ScopeTarget>
+      running.run(() => {
+        tree = useNodeTree(absolute, ref([{ id: 'v1' }]), { transport })
+      })
+      await settle()
+      await tree.toggle(rowFor(tree.rows.value, ''))
+      expect(nodeRows(tree.rows.value).map((row) => [row.node!.address, row.depth])).toEqual([
+        ['', 0],
+        ['/etc', 1],
+        ['/usr', 1],
+      ])
+    } finally {
+      running.stop()
+    }
+  })
 })
 
 describe('failure recovery', () => {
@@ -825,6 +859,26 @@ describe('failure recovery', () => {
       })
     })
   }
+
+  test('a failed root that is being retried is not reported as empty', async () => {
+    const gate = deferred()
+    let broken = true
+    const fixture: Fixture = {
+      tree: { v1: { '': [node('A', null, 'leaf')] } },
+      fail: () => (broken ? 'down' : undefined),
+      hold: () => (broken ? undefined : gate.promise),
+    }
+    await withTree(fixture, [{ id: 'v1' }], async (tree) => {
+      expect(shape(tree.rows.value)).toEqual(['error:down'])
+      broken = false
+      const retry = tree.invalidate({ id: 'v1' }, null)
+      await settle()
+      expect(shape(tree.rows.value)).toEqual([])
+      gate.resolve()
+      await retry
+      expect(labels(tree.rows.value)).toEqual(['A'])
+    })
+  })
 
   test('re-opening a branch whose only read failed retries it', async () => {
     let broken = true
@@ -1446,6 +1500,239 @@ describe('the empty row of an open child branch', () => {
       await waitFor(() => labels(tree.rows.value).includes('G'), 'the root page')
       await tree.toggle(rowFor(tree.rows.value, 'G'))
       expect(shape(tree.rows.value)).toEqual(['node:G', 'more:Load more'])
+    } finally {
+      running.stop()
+    }
+  })
+})
+
+describe('a re-read in flight', () => {
+  for (const [name, target, chain] of [
+    ['an ancestor', 'Alpha', ['Alpha']],
+    ['the root', null, []],
+  ] as const) {
+    test(`reveal finds a node that a re-read of ${name} is bringing`, async () => {
+      const gates = [deferred(), deferred()]
+      let held = 0
+      const fixture: Fixture = {
+        tree: { v1: { '': [node('Alpha', null, 'container', true)], Alpha: [] } },
+        hold: (call) =>
+          held > 0 && call === `v1|${target ?? ''}|` ? gates[held++ - 1]?.promise : undefined,
+      }
+      await withTree(fixture, [{ id: 'v1' }], async (tree) => {
+        await tree.expandChain({ id: 'v1' }, ['Alpha'])
+        held = 1
+        // The host creates a node, invalidates the folder and reveals the node.
+        void tree.invalidate({ id: 'v1' }, target)
+        fixture.tree['v1']![target ?? ''] = [
+          node('Alpha', null, 'container', true),
+          node('new.md', target, 'leaf'),
+        ].slice(target === null ? 0 : 1)
+        const found = reveal({ tree, item: { id: 'v1' } }, 'new.md', chain)
+        await settle()
+        // A second change supersedes the first re-read; only the newer one has the node.
+        void tree.invalidate({ id: 'v1' }, target)
+        gates[0]!.resolve()
+        await settle()
+        gates[1]!.resolve()
+        expect(await found).toBe(true)
+      })
+    })
+  }
+
+  for (const [name, target] of [
+    ['an open folder', 'Alpha'],
+    ['the root', null],
+  ] as const) {
+    test(`the empty row of ${name} stays on screen until it lands`, async () => {
+      const gate = deferred()
+      let held = false
+      const fixture: Fixture = {
+        tree: {
+          v1: { '': target === null ? [] : [node('Alpha', null, 'container', true)], Alpha: [] },
+        },
+        hold: () => (held ? gate.promise : undefined),
+      }
+      await withTree(fixture, [{ id: 'v1' }], async (tree) => {
+        if (target !== null) await tree.expandChain({ id: 'v1' }, [target])
+        const before = shape(tree.rows.value)
+        expect(before.at(-1)).toBe('empty:Nothing here')
+        held = true
+        const done = tree.invalidate({ id: 'v1' }, target)
+        await settle()
+        expect(shape(tree.rows.value)).toEqual(before)
+        gate.resolve()
+        await done
+        expect(shape(tree.rows.value)).toEqual(before)
+      })
+    })
+  }
+})
+
+describe('reveal beside a read that never lands', () => {
+  const never = new Promise<void>(() => {})
+
+  test('does not wait for a re-read when the row is already shown', async () => {
+    let held = false
+    const fixture: Fixture = { ...ONE, hold: () => (held ? never : undefined) }
+    await withTree(fixture, [{ id: 'v1' }], async (tree) => {
+      await tree.expandChain({ id: 'v1' }, ['Alpha'])
+      held = true
+      void tree.invalidateItem({ id: 'v1' })
+      expect(await reveal({ tree, item: { id: 'v1' } }, 'Alpha/a1.md', ['Alpha'])).toBe(true)
+    })
+  })
+
+  test('goes on as soon as the row shows, whatever else is being read', async () => {
+    let held = false
+    const fixture: Fixture = {
+      ...ONE,
+      hold: (call) => (held && call === 'v1||' ? never : undefined),
+    }
+    await withTree(fixture, [{ id: 'v1' }], async (tree) => {
+      held = true
+      void tree.invalidate({ id: 'v1' }, null)
+      expect(await reveal({ tree, item: { id: 'v1' } }, 'Alpha/a1.md', ['Alpha'])).toBe(true)
+    })
+  })
+
+  test('follows a re-read that takes over from the first root read', async () => {
+    const gates = [deferred(), deferred()]
+    let reads = 0
+    const fixture: Fixture = {
+      ...ONE,
+      hold: (call) => (call === 'v1||' ? gates[reads++]?.promise : undefined),
+    }
+    await withTree(fixture, [{ id: 'v1' }], async (tree) => {
+      const found = reveal({ tree, item: { id: 'v1' } }, 'Alpha/a1.md', ['Alpha'])
+      await settle()
+      // A change event arrives before the first page does.
+      void tree.invalidate({ id: 'v1' }, null)
+      gates[0]!.resolve()
+      await settle()
+      gates[1]!.resolve()
+      expect(await found).toBe(true)
+    })
+  })
+
+  test('expandChain resolves after the component that called it is gone', async () => {
+    const gate = deferred()
+    const fixture: Fixture = {
+      ...ONE,
+      hold: (call) => (call === 'v1|Alpha|' ? gate.promise : undefined),
+    }
+    await withTree(fixture, [{ id: 'v1' }], async (tree) => {
+      const caller = effectScope()
+      const chain = caller.run(() => tree.expandChain({ id: 'v1' }, ['Alpha']))!
+      await settle()
+      caller.stop()
+      gate.resolve()
+      expect(await chain).toEqual(['Alpha'])
+    })
+  })
+
+  test('expandChain resolves in an async setup on a server', async () => {
+    const app = createSSRApp({
+      async setup() {
+        const tree = useNodeTree(source(ONE, { calls: [] }), [{ id: 'v1' }], {
+          transport: { calls: [] },
+        })
+        const opened = await tree.expandChain({ id: 'v1' }, ['Alpha'])
+        return () => opened.join()
+      },
+    })
+    expect(await renderToString(app)).toBe('Alpha')
+  })
+
+  test('waits for a refresh that takes over from the re-read', async () => {
+    const gate = deferred()
+    let reads = 0
+    const fixture: Fixture = {
+      tree: { v1: { '': [node('a', null, 'leaf')] } },
+      hold: (call) => {
+        if (call !== 'v1||') return undefined
+        reads += 1
+        return reads === 2 ? never : reads === 3 ? gate.promise : undefined
+      },
+    }
+    await withTree(fixture, [{ id: 'v1' }], async (tree) => {
+      fixture.tree['v1']!['']!.push(node('new.md', null, 'leaf'))
+      void tree.invalidate({ id: 'v1' }, null)
+      const found = reveal({ tree, item: { id: 'v1' } }, 'new.md', [])
+      await settle()
+      void tree.refresh()
+      await settle()
+      gate.resolve()
+      expect(await found).toBe(true)
+    })
+  })
+
+  test('expandChain follows the read that replaced it', async () => {
+    let reads = 0
+    const fixture: Fixture = {
+      ...ONE,
+      hold: (call) => (call === 'v1|Alpha|' && ++reads === 1 ? never : undefined),
+    }
+    await withTree(fixture, [{ id: 'v1' }], async (tree) => {
+      void tree.toggle(rowFor(tree.rows.value, 'Alpha'))
+      const chain = tree.expandChain({ id: 'v1' }, ['Alpha'])
+      void tree.invalidate({ id: 'v1' }, 'Alpha')
+      await chain
+      expect(labels(tree.rows.value)).toContain('Alpha/a1.md')
+    })
+  })
+})
+
+describe('immediate: false', () => {
+  test('refresh in the tick that changes the scope shows the new item', async () => {
+    const two: Fixture = {
+      tree: { v1: { '': [node('a', null, 'leaf')] }, v2: { '': [node('b', null, 'leaf')] } },
+    }
+    const transport: MockTransport = { calls: [] }
+    const scope = ref<ScopeTarget[]>([{ id: 'v1' }])
+    const running = effectScope()
+    try {
+      let tree!: UseNodeTree<ScopeTarget>
+      running.run(() => {
+        tree = useNodeTree(source(two, transport), scope, { transport, immediate: false })
+      })
+      await tree.refresh()
+      expect(labels(tree.rows.value)).toEqual(['a'])
+      scope.value = [{ id: 'v2' }]
+      await tree.refresh()
+      expect(labels(tree.rows.value)).toEqual(['b'])
+      expect(tree.settled.value).toBe(true)
+    } finally {
+      running.stop()
+    }
+  })
+})
+
+describe('transport', () => {
+  test('is read again on every call, for roots as for branches', async () => {
+    const first: MockTransport = { calls: [] }
+    const second: MockTransport = { calls: [] }
+    const options = { transport: first }
+    const byTransport = defineNodeSource<ScopeTarget, MockTransport>({
+      id: 'by-transport',
+      async list({ parent, transport }) {
+        transport.calls.push(parent ?? '(root)')
+        const nodes = parent === null ? [node('a', null, 'container', true)] : []
+        return { nodes, truncated: false, cursor: null }
+      },
+    })
+    const running = effectScope()
+    try {
+      let tree!: UseNodeTree<ScopeTarget>
+      running.run(() => {
+        tree = useNodeTree(byTransport, ref([{ id: 'v1' }]), options)
+      })
+      await settle()
+      await tree.expandChain({ id: 'v1' }, ['a'])
+      options.transport = second
+      await tree.refresh()
+      expect(first.calls).toEqual(['(root)', 'a'])
+      expect(second.calls.sort()).toEqual(['(root)', 'a'])
     } finally {
       running.stop()
     }
