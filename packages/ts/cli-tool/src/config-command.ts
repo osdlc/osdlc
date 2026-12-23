@@ -18,7 +18,7 @@ import {
 } from './command/index.ts'
 import { kebab, type FlagSpec } from './define-cli.ts'
 import { EXIT } from './exit.ts'
-import { safe } from './safe.ts'
+import { safe, safeEach } from './safe.ts'
 import { table } from './wrap.ts'
 
 /**
@@ -242,11 +242,21 @@ const LocationSchema = z.object({
   envVar: z.string().nullable().optional(),
 })
 
-function layerLines(locations: readonly ConfigLocation[]): string {
+/** {@link table} with each cell made safe on its own, so one cannot take the next. */
+function safeTable(rows: readonly (readonly string[])[], indent?: string, gap?: string): string {
   return table(
+    rows.map((row) => row.map(safe)),
+    indent,
+    gap,
+  )
+}
+
+/** Where each layer's file is, one line each, safe to print. */
+function layerLines(locations: readonly ConfigLocation[]): string {
+  return safeTable(
     locations.map((l) => [
       `${l.layer}:`,
-      `${l.path} (${l.exists ? 'exists' : 'missing'})${l.envVar ? ` (from ${l.envVar})` : ''}`,
+      safeEach`${l.path} (${l.exists ? 'exists' : 'missing'})${l.envVar ? safeEach` (from ${l.envVar})` : ''}`,
     ]),
     '',
     ' ',
@@ -358,15 +368,13 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
     },
     text(output, ctx) {
       // The locations go to stderr so the listing stays greppable.
-      ctx.io.stderr(safe(layerLines(output.locations)))
-      return safe(
-        table(
-          output.settings.map((s) => [
-            s.key,
-            JSON.stringify(s.value) ?? 'undefined',
-            `(${s.source})`,
-          ]),
-        ),
+      ctx.io.stderr(layerLines(output.locations))
+      return safeTable(
+        output.settings.map((s) => [
+          s.key,
+          JSON.stringify(s.value) ?? 'undefined',
+          safeEach`(${s.source})`,
+        ]),
       )
     },
   })
@@ -442,9 +450,7 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
       }
     },
     text: (o) =>
-      safe(
-        `${o.file}: ${o.dryRun === true ? 'would set ' : ''}${o.key} = ${JSON.stringify(o.value)}\n`,
-      ),
+      safeEach`${o.file}: ${o.dryRun === true ? 'would set ' : ''}${o.key} = ${JSON.stringify(o.value)}\n`,
   })
 
   const unset = kit.command({
@@ -480,7 +486,7 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
       if (!result.removed) throw new CommandError(`${key} is not set in ${result.file}`)
       return { key, layer, file: result.file, ...dry }
     },
-    text: (o) => safe(`${o.file}: ${o.dryRun === true ? 'would remove' : 'removed'} ${o.key}\n`),
+    text: (o) => safeEach`${o.file}: ${o.dryRun === true ? 'would remove' : 'removed'} ${o.key}\n`,
   })
 
   const path = kit.command({
@@ -491,7 +497,7 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
     async run(_input, ctx) {
       return { locations: await store.locations(ctx) }
     },
-    text: (o) => safe(layerLines(o.locations)),
+    text: (o) => layerLines(o.locations),
   })
 
   const explainStore = store.explain?.bind(store)
@@ -535,8 +541,8 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
                     ? 'overridden'
                     : '',
             ])
-            const head = `${o.key} = ${JSON.stringify(o.value) ?? 'undefined'}  (${o.reason})\n`
-            return safe(head + table(rows, '  '))
+            const head = safeEach`${o.key} = ${JSON.stringify(o.value) ?? 'undefined'}  (${o.reason})\n`
+            return head + safeTable(rows, '  ')
           },
         })
 

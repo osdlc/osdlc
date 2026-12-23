@@ -1,7 +1,7 @@
 /** What a report prints of names, paths and git's words carries no terminal control. */
 
-import { afterEach, expect, test } from 'vitest'
-import { realpathSync, writeFileSync } from 'node:fs'
+import { afterEach, expect, test, vi } from 'vitest'
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
@@ -10,6 +10,12 @@ import { sh } from './helpers.ts'
 import { renderCommands, renderRepo, renderSummary, renderText } from '../src/render.ts'
 import { sweep } from '../src/sweep.ts'
 import { main } from '../src/cli.ts'
+
+// The real `rmSync`, until a test makes one call to it fail.
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>()
+  return { ...fs, rmSync: vi.fn(fs.rmSync) }
+})
 
 const cleanups: Array<() => void> = []
 afterEach(() => {
@@ -65,7 +71,8 @@ test('the risk question of `clean -i` holds none either', async () => {
   const root = pair.worker.dir
   sh(root, ['commit', '-q', '--allow-empty', '-m', 'initial'])
   sh(root, ['push', '-q', '-u', 'origin', 'main'])
-  const worktree = join(pair.parent, 'wt\x1b[2J-end')
+  // It ends in an unfinished sequence, which must not take the question with it.
+  const worktree = join(pair.parent, 'wt\x1b[2J-end\x1b]')
   sh(root, ['worktree', 'add', '-q', '-b', 'topic', worktree, 'main'])
   writeFileSync(join(worktree, 'new.txt'), 'new\n')
   const asked: string[] = []
@@ -80,6 +87,45 @@ test('the risk question of `clean -i` holds none either', async () => {
       },
     },
   )
-  expect(asked[0]).toContain('wt-end carries discard-changes')
+  expect(asked[0]).toContain('wt-end carries discard-changes: allow it?')
   expect(asked.join('')).not.toContain('\x1b')
+})
+
+test('a path that ends in an unfinished escape sequence hides nothing after it', async () => {
+  const pair = makeBareAndWorker()
+  cleanups.push(pair.cleanup)
+  const root = pair.worker.dir
+  sh(root, ['commit', '-q', '--allow-empty', '-m', 'initial'])
+  sh(root, ['push', '-q', '-u', 'origin', 'main'])
+  const s = sweep([root], { cwd: root })
+  const repo = { ...s.repos[0]!.repo!, root: '/r\x1b]', slug: 'o/r\x1b]' }
+  const report = renderText({
+    ...s,
+    repos: [{ ...s.repos[0]!, repo }],
+    duplicates: [{ slug: 'o/r\x1b]', roots: ['/r'], renamedFrom: ['o/old\x1b]', 'o/older'] }],
+  })
+  expect(report).toMatch(/^\/r {2}\(o\/r, default main, origin.*\)$/m)
+  expect(report).toContain('\n  o/r (renamed from o/old, o/older)\n')
+
+  // A cache entry, listed, then one that cannot be removed.
+  const cache = join(pair.parent, 'cache')
+  const remotes = join(cache, 'repo-cleaner', 'remotes')
+  mkdirSync(join(remotes, 'a\x1b]'), { recursive: true })
+  const run = async (...argv: string[]) => {
+    let out = ''
+    let err = ''
+    await main(['cache', ...argv], {
+      cwd: pair.parent,
+      env: { ...process.env, REPO_CLEANER_CACHE_DIR: cache },
+      io: { stdout: (text) => void (out += text), stderr: (text) => void (err += text) },
+    })
+    return { out, err }
+  }
+  expect((await run()).out).toMatch(/\(no origin\) {2}\S+\/a {2}\(.+\)\n/)
+  vi.mocked(rmSync).mockImplementationOnce(() => {
+    throw new Error('EACCES: permission denied')
+  })
+  expect((await run('remove', '--all')).err).toMatch(
+    /cannot remove \(no origin\) {2}\S+\/a: EACCES: permission denied\n$/,
+  )
 })

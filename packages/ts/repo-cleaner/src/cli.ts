@@ -40,7 +40,7 @@ import {
   type CommandCommon,
   type InteractiveCommand,
 } from '@osdlc/cli-tool/command'
-import { detectColorLevel, stripControls } from '@osdlc/ux'
+import { detectColorLevel, stripControls, stripEach } from '@osdlc/ux'
 
 import {
   allowed,
@@ -742,7 +742,7 @@ function chooseRows(
     const { at, row } = rows[i]!
     for (const risk of row.risks) {
       if (allowed(given.allow, at, risk)) continue
-      if (ask(stripControls(`${row.id} carries ${risk}: allow it?`)) === true)
+      if (ask(stripEach`${row.id} carries ${risk}: allow it?`) === true)
         allow.push({ risk, row: at })
     }
   }
@@ -1024,13 +1024,9 @@ function confirm(
 
 function cacheLine(m: CachedMirror): string {
   const why = m.partial ? 'left by a stopped clone' : m.problem
-  const note = why === null ? '' : `  (${why})`
+  const note = why === null ? '' : stripEach`  (${why})`
   // A URL, directory name or git message is outside text: no terminal controls.
-  return (
-    stripControls(
-      `${formatBytes(m.bytes).padStart(9)}  ${m.url ?? '(no origin)'}  ${m.dir}${note}`,
-    ) + '\n'
-  )
+  return stripEach`${formatBytes(m.bytes).padStart(9)}  ${m.url ?? '(no origin)'}  ${m.dir}${note}\n`
 }
 
 function cacheList(ctx: CliContext, dir: string, json: boolean): number {
@@ -1093,11 +1089,11 @@ function cacheRemove(
     try {
       rmSync(t.dir, { recursive: true, force: true })
       removed.push(t.dir)
-      if (!json) ctx.io.stdout(stripControls(`removed ${t.label}  ${t.dir}`) + '\n')
+      if (!json) ctx.io.stdout(stripEach`removed ${t.label}  ${t.dir}\n`)
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err)
       failed.push({ dir: t.dir, error })
-      ctx.io.stderr(stripControls(`${name}: cannot remove ${t.label}  ${t.dir}: ${error}`) + '\n')
+      ctx.io.stderr(stripEach`${name}: cannot remove ${t.label}  ${t.dir}: ${error}\n`)
     }
   }
   for (const url of missing) ctx.io.stderr(stripControls(`${name}: no clone of ${url}`) + '\n')
