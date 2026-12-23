@@ -2,7 +2,7 @@
 '@osdlc/markdown-corpus': patch
 ---
 
-Fixed:
+Fixed: which files count as notes, which file a link means, and empty tags.
 
 - A file named `Note.MD` is read as a markdown note. It was listed as an attachment, with no frontmatter, tags or links, and `includeNonMarkdown: false` left it out.
 - When a folder-qualified target such as `[[b/note]]` matches more than one file, the shortest path wins, as it does for a plain name. The first match in index order won before.
