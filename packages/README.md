@@ -363,6 +363,9 @@ Developed here, in this repository:
 - `packages/ts/pack-system` (`@osdlc/pack-system`, not on npm yet: the system
   pack for pack-schema, the kinds and relations of a system model, with
   TypeScript types, JSON Schema and a validator)
+- `packages/ts/pack-sdlc` (`@osdlc/pack-sdlc`, not on npm yet: the sdlc pack
+  for pack-schema, the work items, milestones, backlog, roadmaps, friction and
+  notes of a project, with TypeScript types, JSON Schema and a validator)
 - `packages/ts/system-model-contract` (`@osdlc/system-model-contract` on npm, the
   contract of a system model, the kind and relation registry, the instance format and the
   query, producer, resolver and store ports; the wire graph is `system-model`)

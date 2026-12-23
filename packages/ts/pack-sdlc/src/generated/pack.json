@@ -1,0 +1,1131 @@
+{
+  "pack": "sdlc",
+  "version": "0.1.0",
+  "description": "Work items, milestones, backlog, roadmaps, friction and notes.",
+  "requires": {
+    "document": "^0.1.0",
+    "intent": "^0.1.0"
+  },
+  "records": {
+    "ScopeClaim": {
+      "description": "The region of the workspace a work item expects to write.",
+      "strict": true,
+      "props": {
+        "patterns": {
+          "list": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "description": "Paths, directories or globs, in this workspace's own syntax. Compared between claims by the intersection port; never interpreted by the scheduler itself.",
+          "required": true
+        },
+        "enforcement": {
+          "enum": "sdlc.ScopeEnforcement",
+          "description": "`advisory`: an intersecting claim is filtered at dispatch, and a missed conflict costs a rebase rather than correctness. `mandatory`: the claim is held as a lease for the work order's lifetime (TTL, heartbeat, steal-on-expired) and anything whose declared scope intersects it is blocked until release.",
+          "default": "advisory"
+        },
+        "strict": {
+          "type": "boolean",
+          "description": "Whether the claim also holds work orders that declare NO scope. Meaningful only under `mandatory`, ignored otherwise: the default hard lock is hard against declared scopes only, so unscoped work still passes and the merge gate stays the backstop. Setting it serialises everything on the region behind the holder.",
+          "default": false
+        }
+      }
+    },
+    "SchedulingHints": {
+      "description": "Soft inputs to scheduling policy.",
+      "strict": true,
+      "props": {
+        "concurrency_class": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Opaque class name for concurrency accounting. Two work orders in the same class count against the same cap, when the project registered one."
+        },
+        "not_before": {
+          "type": "sdlc.UtcStamp",
+          "description": "Do not dispatch before this instant. ISO 8601 UTC."
+        },
+        "recurrence": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Cron-style recurrence hint for a repeating work order. A hint only: the authoritative trigger declaration belongs to the process registration, which is versioned code, never a corpus entity."
+        }
+      }
+    }
+  },
+  "aliases": {
+    "UtcStamp": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]00:00)$",
+      "description": "ISO 8601 UTC datetime: Z or +00:00."
+    },
+    "Count": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "description": "A non-negative integer as a string: frontmatter is written without bare numbers."
+    }
+  },
+  "enums": {
+    "WorkItemState": [
+      {
+        "value": "planning/draft"
+      },
+      {
+        "value": "planning/proposed"
+      },
+      {
+        "value": "planning/needs-definition"
+      },
+      {
+        "value": "planning/backlog"
+      },
+      {
+        "value": "open/ready"
+      },
+      {
+        "value": "in-progress"
+      },
+      {
+        "value": "in-progress/blocked"
+      },
+      {
+        "value": "closed/done"
+      },
+      {
+        "value": "closed/superseded"
+      },
+      {
+        "value": "closed/partially-superseded"
+      },
+      {
+        "value": "closed/obsoleted"
+      },
+      {
+        "value": "closed/relocated"
+      },
+      {
+        "value": "closed/no-repro"
+      },
+      {
+        "value": "closed/wontdo"
+      }
+    ],
+    "Impact": [
+      {
+        "value": "high"
+      },
+      {
+        "value": "medium"
+      },
+      {
+        "value": "low"
+      }
+    ],
+    "Complexity": [
+      {
+        "value": "small"
+      },
+      {
+        "value": "medium"
+      },
+      {
+        "value": "large"
+      }
+    ],
+    "Autonomy": [
+      {
+        "value": "human-only"
+      },
+      {
+        "value": "supervised"
+      },
+      {
+        "value": "autonomous/pr"
+      }
+    ],
+    "SessionMode": [
+      {
+        "value": "interactive"
+      },
+      {
+        "value": "headless"
+      }
+    ],
+    "WorkKind": [
+      {
+        "value": "implementation"
+      },
+      {
+        "value": "planning"
+      },
+      {
+        "value": "research"
+      }
+    ],
+    "ScopeEnforcement": [
+      {
+        "value": "advisory"
+      },
+      {
+        "value": "mandatory"
+      }
+    ],
+    "Resolution": [
+      {
+        "value": "fixed"
+      },
+      {
+        "value": "wontfix"
+      },
+      {
+        "value": "superseded"
+      },
+      {
+        "value": "obsoleted"
+      }
+    ],
+    "MilestoneState": [
+      {
+        "value": "open/draft"
+      },
+      {
+        "value": "open/planned"
+      },
+      {
+        "value": "open/active"
+      },
+      {
+        "value": "closed/done"
+      },
+      {
+        "value": "closed/partial"
+      },
+      {
+        "value": "closed/superseded"
+      },
+      {
+        "value": "closed/abandoned"
+      }
+    ],
+    "BacklogState": [
+      {
+        "value": "promoted/task"
+      },
+      {
+        "value": "promoted/milestone"
+      },
+      {
+        "value": "promoted/decision"
+      },
+      {
+        "value": "closed/abandoned"
+      },
+      {
+        "value": "closed/duplicate"
+      },
+      {
+        "value": "closed/delivered"
+      }
+    ],
+    "RoadmapState": [
+      {
+        "value": "open/draft"
+      },
+      {
+        "value": "open/active"
+      },
+      {
+        "value": "closed/superseded"
+      },
+      {
+        "value": "closed/abandoned"
+      }
+    ],
+    "FrictionState": [
+      {
+        "value": "open/detected"
+      },
+      {
+        "value": "open/accepted"
+      },
+      {
+        "value": "closed/promoted"
+      },
+      {
+        "value": "closed/dismissed"
+      },
+      {
+        "value": "closed/resolved"
+      }
+    ],
+    "FrictionSource": [
+      {
+        "value": "detected"
+      },
+      {
+        "value": "reported"
+      }
+    ],
+    "FrictionSignal": [
+      {
+        "value": "tool-failure-repeat"
+      },
+      {
+        "value": "permission-wait"
+      },
+      {
+        "value": "compaction"
+      },
+      {
+        "value": "stall"
+      },
+      {
+        "value": "op-error"
+      },
+      {
+        "value": "op-retry"
+      },
+      {
+        "value": "dispatch-fallback"
+      },
+      {
+        "value": "model-switch"
+      },
+      {
+        "value": "session-lost"
+      },
+      {
+        "value": "step-failure"
+      }
+    ],
+    "FrictionScope": [
+      {
+        "value": "local"
+      },
+      {
+        "value": "upstream"
+      },
+      {
+        "value": "external"
+      }
+    ],
+    "NoteState": [
+      {
+        "value": "open/draft"
+      },
+      {
+        "value": "open/active"
+      },
+      {
+        "value": "closed/superseded"
+      },
+      {
+        "value": "closed/archived"
+      }
+    ],
+    "NoteGenre": [
+      {
+        "value": "plan"
+      },
+      {
+        "value": "research"
+      },
+      {
+        "value": "analysis"
+      },
+      {
+        "value": "strategy"
+      },
+      {
+        "value": "proposal"
+      },
+      {
+        "value": "survey"
+      },
+      {
+        "value": "retro"
+      },
+      {
+        "value": "checklist"
+      }
+    ]
+  },
+  "kinds": {
+    "work_item": {
+      "description": "A unit of work: sdlc's task. Its documents keep type: task.",
+      "extends": [
+        "document.Document"
+      ],
+      "strict": true,
+      "props": {
+        "type": {
+          "const": "task",
+          "description": "Artifact type — used by the frontmatter validator to pick this schema. Optional today (the validator falls back to the schema named after the parent directory), but required once other artifact types coexist in the same tree."
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^T-[0-9A-Z]{4}$",
+          "description": "Immutable identifier: 'T-' + 4 base-36 chars [0-9A-Z]. Matches the filename; never renamed once assigned.",
+          "required": true
+        },
+        "state": {
+          "enum": "sdlc.WorkItemState",
+          "description": "Lifecycle stage. Four majors: planning/<stage> (spec still being shaped, not pickable), open/<stage> (available to pick up now), in-progress[/blocked] (someone has it), closed/<reason> (terminal). Under the GitHub Ref Leases protocol, this field is a workflow cache — the lease ref at refs/sdlc/tasks/<id> is the authoritative claim.",
+          "default": "planning/draft"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Human-readable headline. Frontmatter is canonical; the body opens with `# <title>` for readability."
+        },
+        "created": {
+          "type": "document.IsoDate",
+          "description": "ISO date the entity was first authored."
+        },
+        "related": {
+          "list": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Loose, non-directional cross-references — task IDs or filenames this task is tied to. For hard 'B cannot start until A closes' dependencies use `depends_on` instead.",
+          "default": []
+        },
+        "impact": {
+          "enum": "sdlc.Impact",
+          "description": "Triage value of doing this work.",
+          "default": "medium"
+        },
+        "priority": {
+          "type": "boolean",
+          "description": "Human-set ordering override. `true` sorts this task above all `priority: false`/absent tasks regardless of impact/complexity/created. Boolean by design — a sparse 'do this one first' override valve. Absent means false."
+        },
+        "complexity": {
+          "enum": "sdlc.Complexity",
+          "description": "Rough effort. small: <1 day, medium: 1-3 days, large: multi-day or multi-PR.",
+          "default": "medium"
+        },
+        "autonomy": {
+          "enum": "sdlc.Autonomy",
+          "description": "Who may execute this task. `human-only`: an LLM agent should not pick this up. `supervised`: an LLM may attempt the work, but a human must review and approve before any state-changing action beyond opening a PR. `autonomous/pr`: an agent may best-effort self-ready and implement this task autonomously up to opening a PR; it never merges. Absent: unclassified (downstream pickup skills decide policy)."
+        },
+        "session": {
+          "enum": "sdlc.SessionMode",
+          "description": "How an orchestrated run starts this task's work chain (define, implement, check); PR review and respond follow only the `--interactive` run flag. `interactive`: in a host pane you can watch and type into (the tick launches it and moves on). `headless`: detached. Absent: `workflows.<name>.session` decides, then `host.session`, then headless. Overridden by the `--interactive` run flag."
+        },
+        "kind": {
+          "enum": "sdlc.WorkKind",
+          "description": "Which runner drives this task's execution ([[D-VSLI-distributed-work-runner-architecture]]). Absent means `implementation`, so every pre-existing task stays dispatchable. LEAF-EXECUTION-ONLY: `kind` selects a runner for a leaf task and never gates containers — a task with children is a structural rollup, skipped by orchestration regardless of its kind. `planning` / `research` leaves stay human-driven until their runners exist."
+        },
+        "scope": {
+          "type": "sdlc.ScopeClaim",
+          "description": "The region of the workspace this task expects to write ([[D-VSLI-distributed-work-runner-architecture]] §Scope claims). SDLC's corpus projection of `foreman::work_order::ScopeClaim`, which is the domain-neutral definition. Absent means unscoped, which schedules exactly as it did before scope claims existed — adoption is additive. Not named `impact`: that word is taken."
+        },
+        "scheduling": {
+          "type": "sdlc.SchedulingHints",
+          "description": "Soft inputs to scheduling policy, never guarantees — policy may ignore all of them ([[D-VSLI-distributed-work-runner-architecture]] §Scheduling). SDLC's corpus projection of `foreman::work_order::SchedulingHints`, minus its `priority` (SDLC expresses relative urgency at the top level via `priority` and `impact`) and its retry budget (no SDLC reader or writer exists for one)."
+        },
+        "parent_key": {
+          "ref": [
+            "sdlc.work_item"
+          ],
+          "inverse": "children",
+          "description": "Wikilink to this task's parent task. A task with one or more children IS an epic — epic-ness is derived from parent_key, not a separate entity type. Optional; absent means top-level."
+        },
+        "depends_on": {
+          "list": {
+            "ref": [
+              "sdlc.work_item",
+              "intent.decision",
+              "sdlc.milestone"
+            ],
+            "inverse": "blocks"
+          },
+          "description": "Hard, one-direction dependencies this task is blocked by. Each entry is a strict wikilink to a task, a decision or a milestone. Semantic: the target must be finished before this task starts."
+        },
+        "prs": {
+          "list": {
+            "type": "string",
+            "minLength": 1,
+            "format": "uri"
+          },
+          "description": "URLs of PRs opened during this task's lifecycle, in temporal order (newest last). Written by the step that opens the PR; verified and appended by the close-out step. Primary use case is a static viewer that links to them."
+        },
+        "issue": {
+          "type": "string",
+          "pattern": "^\\d+$",
+          "minLength": 1,
+          "description": "The linked GitHub issue this task was created for or is tracking as a BARE DECIMAL ISSUE NUMBER (e.g. \"1234\" — never a \"#\" prefix, never the full URL). Set by the tool that links an issue when it enters the `define` chain stage. Once set, this task's `state` is authoritative over the issue's stage label; a sync reports (never silently fixes) a mismatch between the two."
+        },
+        "relevance_note": {
+          "type": "string",
+          "description": "Short note (one line) on what shifted in the codebase since the task body was written. Cleared once the task is closed."
+        },
+        "completion_note": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Multiline summary of what shipped. Required when state starts with closed/."
+        },
+        "definition_gap": {
+          "type": "string",
+          "description": "If the task spec is incomplete, what's missing. Set by the review or ensure-ready step when verification fails; resolved by editing the body."
+        },
+        "resolution": {
+          "enum": "sdlc.Resolution",
+          "description": "Legacy: outcome of a bare-closed task."
+        },
+        "resolution_date": {
+          "type": "document.IsoDate",
+          "description": "Legacy: ISO date the bare-closed task was resolved."
+        },
+        "resolution_commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{7,40}$",
+          "description": "Legacy: git short-hash of the commit that resolved the task."
+        },
+        "readiness_verified_at": {
+          "type": "sdlc.UtcStamp",
+          "description": "ISO 8601 UTC datetime when this task last passed the implementation-ready contract. Written exclusively by the ensure-ready step on pass; cleared on fail and by close-out steps. Declared near the bottom so the canonical key order places the stamp at the bottom of the frontmatter."
+        },
+        "touchpoints_verified_at": {
+          "type": "sdlc.UtcStamp",
+          "description": "ISO 8601 UTC datetime when this task's touchpoint tables last resolved cleanly against the codebase. Single stamp at the frontmatter level. Declared last so the canonical key order places it at the bottom of the frontmatter."
+        }
+      },
+      "rules": [
+        {
+          "requiredWhen": {
+            "prop": "completion_note",
+            "where": {
+              "state": [
+                "closed/done",
+                "closed/superseded",
+                "closed/partially-superseded",
+                "closed/obsoleted",
+                "closed/relocated",
+                "closed/no-repro",
+                "closed/wontdo"
+              ]
+            }
+          }
+        }
+      ],
+      "version": "9",
+      "document": {
+        "type": "task",
+        "folder": "tasks",
+        "links": "wikilink",
+        "body": {
+          "order": "none",
+          "allowUnknown": true,
+          "sections": [
+            {
+              "name": "Goal",
+              "aliases": [
+                "Goal / problem statement"
+              ]
+            },
+            {
+              "name": "Today",
+              "optional": true,
+              "aliases": [
+                "Current state",
+                "Today / current state"
+              ]
+            },
+            {
+              "name": "Proposed",
+              "optional": true
+            },
+            {
+              "name": "Approach",
+              "optional": true,
+              "aliases": [
+                "Plan"
+              ]
+            },
+            {
+              "name": "Areas",
+              "optional": true
+            },
+            {
+              "name": "Acceptance criteria"
+            },
+            {
+              "name": "Out of scope"
+            },
+            {
+              "name": "Dependencies",
+              "optional": true
+            },
+            {
+              "name": "Discovery context",
+              "optional": true
+            }
+          ]
+        }
+      }
+    },
+    "milestone": {
+      "description": "A product release: the work items it ships, and its version.",
+      "extends": [
+        "document.Document"
+      ],
+      "strict": true,
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^M-[0-9A-Z]{4}(\\.\\d+)?$",
+          "description": "Immutable identifier in canonical M-NNNN shape: 'M-' + 4 chars [0-9A-Z] (base-36 numbering; legacy incrementing ids are grandfathered). A `.N` suffix denotes a sub-milestone inserted between top-levels (e.g. M-0001.1). Never renamed once assigned.",
+          "required": true
+        },
+        "state": {
+          "enum": "sdlc.MilestoneState",
+          "description": "Lifecycle stage. open/* states are active; closed/* are terminal.",
+          "default": "open/draft"
+        },
+        "related": {
+          "list": {
+            "type": "intent.DocWikilink"
+          },
+          "description": "Cross-references. Entries are wikilinks — typically to other entities by id (slug optional; the decimal sub-milestone form M-NNNN.N is admitted), but may also reference non-entity planning docs by their wikilink slug.",
+          "default": []
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^v?\\d+\\.\\d+\\.\\d+(-[\\w.]+)?(\\+[\\w.]+)?$",
+          "description": "Semver of the product release this milestone targets (and ships as). Milestones are product releases, so version IS roadmap order — ascending semver. Set by a human once known; absent means deferred/unpositioned (sorts last). Required when state is closed/done. Two milestones sharing a version is a defect flagged by project-check (see milestone definition Workflow invariants). Distinct from this schema's own version."
+        },
+        "target_date": {
+          "type": "document.IsoDate",
+          "description": "Aspirational landing date. Not a deadline gate."
+        },
+        "tasks": {
+          "list": {
+            "type": "intent.EntityWikilink"
+          },
+          "description": "Member items. Each entry is a wikilink to a Task (T-NNNN) or another entity by id. Slug is optional.",
+          "default": []
+        },
+        "capabilities": {
+          "list": {
+            "ref": [
+              "intent.capability"
+            ]
+          },
+          "description": "Capabilities this milestone delivers or changes, as Capability wikilinks (C-NNNN, slug optional). Planning use: the milestone-to-capability-graph link. Each entry must resolve to a capability file.",
+          "default": []
+        },
+        "relevance_note": {
+          "type": "string",
+          "description": "Short note on what shifted since the milestone was planned."
+        },
+        "completion_note": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What shipped (or why work stopped). Required for any closed/* state."
+        }
+      },
+      "rules": [
+        {
+          "requiredWhen": {
+            "prop": "completion_note",
+            "where": {
+              "state": [
+                "closed/done",
+                "closed/partial",
+                "closed/superseded",
+                "closed/abandoned"
+              ]
+            }
+          }
+        },
+        {
+          "requiredWhen": {
+            "prop": "version",
+            "where": {
+              "state": "closed/done"
+            }
+          }
+        }
+      ],
+      "version": "2",
+      "document": {
+        "type": "milestone",
+        "folder": "milestones",
+        "links": "wikilink",
+        "body": {
+          "order": "none",
+          "allowUnknown": true,
+          "sections": [
+            {
+              "name": "Goal"
+            },
+            {
+              "name": "Success criteria"
+            },
+            {
+              "name": "Deliverables",
+              "aliases": [
+                "Tasks"
+              ]
+            },
+            {
+              "name": "Out of scope",
+              "optional": true
+            },
+            {
+              "name": "Risks / open questions",
+              "optional": true
+            }
+          ]
+        }
+      }
+    },
+    "backlog": {
+      "description": "A captured idea, not yet triaged into work; a multi-item dump file is one too.",
+      "extends": [
+        "document.Document"
+      ],
+      "strict": true,
+      "props": {
+        "type": {
+          "const": "backlog",
+          "description": "Artifact type — used by the frontmatter validator to dispatch to this schema. Optional today (the validator falls back to the parent directory name)."
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^B-[0-9A-Z]{4}$",
+          "description": "Immutable identifier: 'B-' + 4 base-36 chars [0-9A-Z]. Matches the filename; never renamed once assigned. Optional on legacy multi-item dump files."
+        },
+        "state": {
+          "enum": "sdlc.BacklogState",
+          "description": "Lifecycle stage. Absent means the file is still a raw idea or an ongoing dump. `promoted/<entity>` records that this backlog file was turned into a real artifact; pair with `result:`. `closed/abandoned`/`closed/duplicate` record discard without promotion. `closed/delivered` records that the item was built directly, without a promoted artifact in between; pair with `result:` (a PR link or a short note of what shipped)."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Human-readable headline. Frontmatter is canonical; the body opens with `# <title>` for readability."
+        },
+        "created": {
+          "type": "document.IsoDate",
+          "description": "ISO date the entity was first authored."
+        },
+        "likely_type": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Non-binding triage hint: the entity-type slug this item will likely become (task, milestone, decision, driver, ...). Recorded by the triager; never constrains the promotion outcome — `state`/`result` record what actually happened."
+        },
+        "result": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Wikilink to the artifact this backlog file resolved to, or — for `closed/delivered` — a freeform PR link or short note of what shipped. Required when `state:` starts with `promoted/`, or is `closed/duplicate` or `closed/delivered`. The conditional rules narrow `result:`'s pattern to a wikilink for every state but `closed/delivered`."
+        }
+      },
+      "rules": [
+        {
+          "requiredWhen": {
+            "prop": "result",
+            "where": {
+              "state": [
+                "promoted/task",
+                "promoted/milestone",
+                "promoted/decision",
+                "closed/duplicate",
+                "closed/delivered"
+              ]
+            }
+          }
+        },
+        {
+          "matchesWhen": {
+            "prop": "result",
+            "where": {
+              "state": "promoted/task"
+            },
+            "spec": {
+              "ref": [
+                "sdlc.work_item"
+              ]
+            }
+          }
+        },
+        {
+          "matchesWhen": {
+            "prop": "result",
+            "where": {
+              "state": "promoted/milestone"
+            },
+            "spec": {
+              "ref": [
+                "sdlc.milestone"
+              ]
+            }
+          }
+        },
+        {
+          "matchesWhen": {
+            "prop": "result",
+            "where": {
+              "state": "promoted/decision"
+            },
+            "spec": {
+              "ref": [
+                "intent.decision"
+              ]
+            }
+          }
+        },
+        {
+          "matchesWhen": {
+            "prop": "result",
+            "where": {
+              "state": "closed/duplicate"
+            },
+            "spec": {
+              "ref": [
+                "sdlc.backlog"
+              ]
+            }
+          }
+        },
+        {
+          "forbiddenWhen": {
+            "prop": "result",
+            "where": {
+              "state": "closed/abandoned"
+            },
+            "message": "closed/abandoned must not carry a `result:` — there is nothing to point at"
+          }
+        }
+      ],
+      "version": "3",
+      "document": {
+        "type": "backlog",
+        "folder": "backlog",
+        "links": "wikilink",
+        "body": {
+          "order": "none",
+          "allowUnknown": true,
+          "sections": []
+        }
+      }
+    },
+    "roadmap": {
+      "description": "A living tracking document: which milestones ship in which versions, against a plan note.",
+      "extends": [
+        "document.Document"
+      ],
+      "strict": true,
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^RM-[0-9A-Z]{4}$",
+          "description": "Immutable identifier in canonical RM-NNNN shape: 'RM-' + 4 chars [0-9A-Z] (base-36 numbering). Never renamed once assigned. No sub-id suffix (unlike Milestone) — a roadmap is not inserted between two others.",
+          "required": true
+        },
+        "state": {
+          "enum": "sdlc.RoadmapState",
+          "description": "Lifecycle stage. A roadmap is a living tracking doc, not a shippable unit, so there is deliberately no `closed/done` — it stays `open/active` until replaced (`closed/superseded`) or dropped (`closed/abandoned`).",
+          "default": "open/draft"
+        },
+        "related": {
+          "list": {
+            "type": "intent.DocWikilink"
+          },
+          "description": "Cross-references. Entries are wikilinks — typically to other entities by id (slug optional), but may also reference non-entity planning docs by their wikilink slug.",
+          "default": []
+        },
+        "plan_doc": {
+          "ref": [
+            "sdlc.note"
+          ],
+          "description": "Wikilink to the Note (N-XXXX, slug optional) holding the rationale/plan this roadmap tracks against, e.g. `[[N-4F2K-sdlc-0-8-plan]]`. `roadmap check` reports a plan_doc that resolves to no note file.",
+          "required": true
+        },
+        "completion_note": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What superseded this roadmap (or why it was abandoned). Required for any closed/* state."
+        }
+      },
+      "rules": [
+        {
+          "requiredWhen": {
+            "prop": "completion_note",
+            "where": {
+              "state": [
+                "closed/superseded",
+                "closed/abandoned"
+              ]
+            }
+          }
+        }
+      ],
+      "version": "2",
+      "document": {
+        "type": "roadmap",
+        "folder": "roadmaps",
+        "links": "wikilink",
+        "body": {
+          "order": "none",
+          "allowUnknown": true,
+          "sections": [
+            {
+              "name": "Overview"
+            }
+          ]
+        }
+      }
+    },
+    "friction": {
+      "description": "A recorded, deduplicated observation that the process cost time or failed.",
+      "extends": [
+        "document.Document"
+      ],
+      "strict": true,
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^FR-[0-9A-Z]{4}$",
+          "description": "Immutable identifier: 'FR-' + 4 base-36 chars [0-9A-Z]. Matches the filename; never renamed once assigned.",
+          "required": true
+        },
+        "state": {
+          "enum": "sdlc.FrictionState",
+          "description": "Lifecycle stage. open/detected: surfaced and not yet triaged (the default); open/accepted: triaged as worth acting on; closed/promoted: became a task or backlog item (`result` names it); closed/dismissed: not worth acting on; closed/resolved: fixed without a task (`result` says how). A closed friction that recurs is reopened to open/detected by `friction detect --apply`.",
+          "default": "open/detected"
+        },
+        "related": {
+          "list": {
+            "type": "intent.DocWikilink"
+          },
+          "description": "Cross-references. Entries are wikilinks — typically to entities by id (slug optional). A friction never carries `depends_on`: it is evidence, not work.",
+          "default": []
+        },
+        "source": {
+          "enum": "sdlc.FrictionSource",
+          "description": "detected: a deterministic read of the journal and activity logs. reported: an agent or person wrote it, from a post-mortem.",
+          "required": true
+        },
+        "signal": {
+          "enum": "sdlc.FrictionSignal",
+          "description": "The detector that fired. Required when `source` is detected; absent otherwise."
+        },
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*(\\|[A-Za-z0-9._:@/+=-]{1,64})*$",
+          "description": "The dedupe key: the signal plus fixed-label segments (op or tool name, error class) joined by `|`. Required when `source` is detected."
+        },
+        "scope": {
+          "enum": "sdlc.FrictionScope",
+          "description": "Where the fix belongs: local (this repo), upstream (a plugin or library this repo consumes), external (another project or a service). The post-mortem classification.",
+          "default": "local"
+        },
+        "occurrences": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "description": "Event count behind the observation (the most any one scan has seen), a numeric string like `schema_version`: frontmatter is written without bare numbers.",
+          "default": "1"
+        },
+        "runs": {
+          "type": "sdlc.Count",
+          "description": "Distinct runs the events came from, a numeric string; `0` for a report that names none.",
+          "default": "0"
+        },
+        "first_seen": {
+          "type": "document.DateTime",
+          "description": "RFC 3339 instant of the earliest event. Required when `source` is detected."
+        },
+        "last_seen": {
+          "type": "document.DateTime",
+          "description": "RFC 3339 instant of the latest event. Required when `source` is detected."
+        },
+        "subjects": {
+          "list": {
+            "ref": [
+              "sdlc.work_item",
+              "intent.standard",
+              "intent.principle",
+              "intent.capability"
+            ]
+          },
+          "description": "Wikilinks to the tasks, standards, principles and capabilities the evidence touched. A PR has no entity id and is not listed.",
+          "default": []
+        },
+        "result": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What the friction became: a task or backlog wikilink for closed/promoted, a short note of the fix for closed/resolved. Absent in every other state."
+        }
+      },
+      "rules": [
+        {
+          "requiredWhen": {
+            "prop": "signal",
+            "where": {
+              "source": "detected"
+            }
+          }
+        },
+        {
+          "requiredWhen": {
+            "prop": "fingerprint",
+            "where": {
+              "source": "detected"
+            }
+          }
+        },
+        {
+          "requiredWhen": {
+            "prop": "first_seen",
+            "where": {
+              "source": "detected"
+            }
+          }
+        },
+        {
+          "requiredWhen": {
+            "prop": "last_seen",
+            "where": {
+              "source": "detected"
+            }
+          }
+        },
+        {
+          "allowedWhen": {
+            "prop": "signal",
+            "where": {
+              "source": "detected"
+            },
+            "message": "'signal' belongs to detected friction only; a reported friction carries none"
+          }
+        },
+        {
+          "requiredWhen": {
+            "prop": "result",
+            "where": {
+              "state": [
+                "closed/promoted",
+                "closed/resolved"
+              ]
+            }
+          }
+        },
+        {
+          "matchesWhen": {
+            "prop": "result",
+            "where": {
+              "state": "closed/promoted"
+            },
+            "spec": {
+              "ref": [
+                "sdlc.work_item",
+                "sdlc.backlog"
+              ]
+            }
+          }
+        },
+        {
+          "allowedWhen": {
+            "prop": "result",
+            "where": {
+              "state": [
+                "closed/promoted",
+                "closed/resolved"
+              ]
+            }
+          }
+        }
+      ],
+      "version": "1",
+      "document": {
+        "type": "friction",
+        "folder": "frictions",
+        "links": "wikilink",
+        "body": {
+          "order": "none",
+          "allowUnknown": true,
+          "sections": [
+            {
+              "name": "Observation"
+            },
+            {
+              "name": "Evidence"
+            },
+            {
+              "name": "Proposal",
+              "optional": true
+            }
+          ]
+        }
+      }
+    },
+    "note": {
+      "description": "A freeform document in the graph: a plan, research write-up, analysis, strategy, proposal, survey, retro or checklist.",
+      "extends": [
+        "document.Document"
+      ],
+      "strict": true,
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^N-[0-9A-Z]{4}$",
+          "description": "Immutable identifier: 'N-' + 4 base-36 chars [0-9A-Z]. Matches the filename; never renamed once assigned.",
+          "required": true
+        },
+        "state": {
+          "enum": "sdlc.NoteState",
+          "description": "Lifecycle stage. open/draft: being written (the default); open/active: current and leaned on; closed/superseded: replaced by the note in `superseded_by`; closed/archived: no longer current, kept for link stability.",
+          "default": "open/draft"
+        },
+        "related": {
+          "list": {
+            "type": "intent.DocWikilink"
+          },
+          "description": "Cross-references. Entries are wikilinks — typically to entities by id (slug optional), but may also reference non-entity planning docs by their wikilink slug.",
+          "default": []
+        },
+        "genre": {
+          "enum": "sdlc.NoteGenre",
+          "description": "What kind of document this is. plan: sequenced intent to build something; research: findings gathered from sources; analysis: reasoning over data or code to reach a conclusion; strategy: direction and trade-offs at the product level; proposal: a change put forward for a decision; survey: a broad inventory of an area; retro: a look back at what happened; checklist: steps to tick through.",
+          "required": true
+        },
+        "parent": {
+          "ref": [
+            "sdlc.note"
+          ],
+          "description": "Wikilink to the hub Note this one is a sub-document of. Slug is optional."
+        },
+        "superseded_by": {
+          "ref": [
+            "sdlc.note"
+          ],
+          "description": "Wikilink to the Note that replaces this one. Required when state is closed/superseded."
+        }
+      },
+      "rules": [
+        {
+          "requiredWhen": {
+            "prop": "superseded_by",
+            "where": {
+              "state": "closed/superseded"
+            }
+          }
+        }
+      ],
+      "version": "1",
+      "document": {
+        "type": "note",
+        "folder": "notes",
+        "links": "wikilink",
+        "body": {
+          "order": "none",
+          "allowUnknown": true,
+          "sections": []
+        }
+      }
+    }
+  },
+  "relations": {},
+  "augment": {}
+}
