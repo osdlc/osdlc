@@ -20,7 +20,8 @@
  * The lockfile is a shared file, but a change to it is narrowed when the two
  * lockfiles can be compared (see {@link readLockfileImporters}): it counts as a
  * change to each package whose installed dependencies differ, and checks
- * every package only when the root's differ.
+ * every package only when those of the root, or of a package a shared
+ * pattern covers, differ.
  *
  * Outputs, written to `$GITHUB_OUTPUT` when it is set:
  *
@@ -151,8 +152,10 @@ export function pick({
   const locked = files.includes(LOCKFILE) ? lockfileImporters : null
   if (
     files.some((f) => !(f === LOCKFILE && locked !== null) && shared.some((re) => re.test(f))) ||
-    // The root's dependencies are the tools every package is checked with.
-    locked?.includes('.') === true
+    // The root's dependencies are the tools every package is checked with, and
+    // a package `shared` covers brings its own, such as publint.
+    locked?.some((dir) => dir === '.' || shared.some((re) => re.test(`${dir}/package.json`))) ===
+      true
   ) {
     return every()
   }

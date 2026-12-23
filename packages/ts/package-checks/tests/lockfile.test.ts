@@ -135,10 +135,22 @@ test('a specifier change alone touches the folder', () => {
   assert.deepEqual(changedImporters(BASE, head), ['packages/ts/lib'])
 })
 
-test('a dependency with no snapshot touches its folder', () => {
-  const head = edit(['  right@1.0.0: {}\n', ''])
-  assert.deepEqual(changedImporters(BASE, head), ['packages/ts/lib'])
-  assert.deepEqual(changedImporters(head, head), ['packages/ts/lib'])
+test('a lockfile that is not whole gives null, on either side', () => {
+  const broken = [
+    // A snapshot a folder's own entry names, and one deeper in the tree.
+    edit(['  right@1.0.0: {}\n', '']),
+    edit(['  pad@1.0.0: {}\n', '']),
+    // A snapshot with no package, and one nothing reaches.
+    edit(['  pad@1.0.0:\n    resolution: {integrity: sha512-pad}\n', '']),
+    `${edit(['packages:\n', 'packages:\n\n  stray@1.0.0:\n    resolution: {integrity: sha512-stray}\n'])}\n  stray@1.0.0: {}\n`,
+    // A link to a folder the lockfile does not list.
+    edit(['link:../lib', 'link:../gone']),
+  ]
+  for (const text of broken) {
+    assert.equal(changedImporters(BASE, text), null)
+    assert.equal(changedImporters(text, BASE), null)
+    assert.equal(changedImporters(text, text), null)
+  }
 })
 
 test('an aliased dependency is followed by its real name', () => {

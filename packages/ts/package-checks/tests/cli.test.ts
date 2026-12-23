@@ -123,8 +123,8 @@ function lockfileChangeRepo(): string {
       ],
       { cwd: root, stdio: 'pipe' },
     )
-  const pnpmLock = (a: string) =>
-    `lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n\n  packages/ts/a:${a}\n\n  packages/ts/b: {}\n\npackages:\n\n  left@1.0.0:\n    resolution: {integrity: sha512-left}\n\nsnapshots:\n\n  left@1.0.0: {}\n`
+  const pnpmLock = (a: string, installed = '') =>
+    `lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n\n  packages/ts/a:${a}\n\n  packages/ts/b: {}\n${installed}`
   const crate = (name: string, deps: string) =>
     `[[package]]\nname = "${name}"\nversion = "0.1.0"\n${deps}`
   const cargoLock = (one: string) =>
@@ -141,7 +141,10 @@ function lockfileChangeRepo(): string {
   git('commit', '-q', '-m', 'base')
   write(
     'pnpm-lock.yaml',
-    pnpmLock('\n    dependencies:\n      left:\n        specifier: ^1.0.0\n        version: 1.0.0'),
+    pnpmLock(
+      '\n    dependencies:\n      left:\n        specifier: ^1.0.0\n        version: 1.0.0',
+      '\npackages:\n\n  left@1.0.0:\n    resolution: {integrity: sha512-left}\n\nsnapshots:\n\n  left@1.0.0: {}\n',
+    ),
   )
   write('packages/rust/Cargo.lock', cargoLock('dependencies = [\n "itoa",\n]\n'))
   git('commit', '-q', '-a', '-m', 'head')

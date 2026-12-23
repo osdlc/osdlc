@@ -160,7 +160,8 @@ ends of the diff, so a change to one picks only what it reaches:
 
 - `pnpm-lock.yaml` picks the packages whose importer entry differs, or a
   snapshot their dependencies reach. It picks every package and every crate
-  when the root's do, and every crate when a `rustTooling` package's do.
+  when the root's do, every package when those of a package a `shared` pattern
+  covers do, and every crate when a `rustTooling` package's do.
 - `Cargo.lock` picks the crates whose own entry differs, or a package they
   reach.
 - The workspace `Cargo.toml` picks the crates that take a
@@ -168,7 +169,7 @@ ends of the diff, so a change to one picks only what it reaches:
   more than its own folder does.
 
 Each falls back to everything when the two ends cannot be compared that way:
-a lockfile that is not pnpm's version 9, a change to the lockfile's settings
+a lockfile that is not pnpm's version 9 or has an entry missing, a change to the lockfile's settings
 or overrides, another Cargo.lock version, a member taken out of the
 workspace, or a change to `[workspace.package]`, the lints or a profile.
 

@@ -670,7 +670,8 @@ the ones that depend on them. `package-checks affected` picks them. It
 lists the shared files that make it check every library, and the root
 `package-checks.json` adds this repository's own. A change to
 `pnpm-lock.yaml` picks the libraries whose installed dependencies it
-changes, and every library only when it changes the root's. path-guard also runs on
+changes, and every library only when it changes those of the root or of a
+library listed as shared, such as package-checks. path-guard also runs on
 Windows. The `packages / verify` jobs always report, so they are the checks
 to require.
 The libraries that start programs or resolve paths also run on Windows as

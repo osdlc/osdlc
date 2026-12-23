@@ -10,10 +10,12 @@
  * packages and not every package.
  *
  * Only lockfile version 9 is read. Anything else, a lockfile that does not
- * parse, or a change outside the importers, the snapshots and the catalogs
+ * parse or has an entry missing, or a change outside the importers, the snapshots and the catalogs
  * (the settings, the overrides, a patched dependency) gives null: the caller
  * then treats the lockfile as a file every package reads.
  */
+
+import { posix } from 'node:path'
 
 import { parse } from 'yaml'
 
@@ -89,39 +91,49 @@ function references(entry: Table, keys: string[]): [string, string][] {
   return out
 }
 
+/** The `packages` key of a snapshot: its own without the peers, `a@1.0.0(b@2.0.0)`. */
+function packageKey(key: string): string {
+  const paren = key.indexOf('(')
+  return paren < 0 ? key : key.slice(0, paren)
+}
+
 /**
- * Every snapshot the importer `entry` installs, or null when one of its
- * dependencies names a snapshot the lockfile does not have.
+ * Every snapshot each importer installs, by importer, or null when the
+ * lockfile is not whole: a dependency names a snapshot that is not there, a
+ * link names no importer, a snapshot has no `packages` entry, or no importer
+ * reaches a snapshot, which pnpm would have pruned.
  */
-function closure(lock: Lockfile, entry: Table): Set<string> | null {
-  const seen = new Set<string>()
-  const queue: string[] = []
-  const add = (refs: [string, string][]): boolean => {
-    for (const [name, version] of refs) {
-      const key = snapshotKey(lock, name, version)
-      if (key === undefined) return false
-      if (key !== null && !seen.has(key)) {
-        seen.add(key)
-        queue.push(key)
-      }
-    }
-    return true
-  }
-  if (!add(references(entry, ['dependencies', 'devDependencies', 'optionalDependencies'])))
+function closures(lock: Lockfile): Map<string, Set<string>> | null {
+  if (!Object.keys(lock.snapshots).every((key) => Object.hasOwn(lock.packages, packageKey(key))))
     return null
-  for (let key = queue.pop(); key !== undefined; key = queue.pop()) {
-    if (!add(references(lock.snapshots[key]!, ['dependencies', 'optionalDependencies'])))
+  const out = new Map<string, Set<string>>()
+  const reached = new Set<string>()
+  for (const [id, entry] of Object.entries(lock.importers)) {
+    const seen = new Set<string>()
+    const add = (refs: [string, string][]): boolean =>
+      refs.every(([name, version]) => {
+        const key = snapshotKey(lock, name, version)
+        if (key === null)
+          return Object.hasOwn(lock.importers, posix.join(id, version.slice('link:'.length)))
+        if (key !== undefined) seen.add(key)
+        return key !== undefined
+      })
+    if (!add(references(entry, ['dependencies', 'devDependencies', 'optionalDependencies'])))
       return null
+    // A Set visits what is added while it is iterated.
+    for (const key of seen) {
+      if (!add(references(lock.snapshots[key]!, ['dependencies', 'optionalDependencies'])))
+        return null
+      reached.add(key)
+    }
+    out.set(id, seen)
   }
-  return seen
+  return reached.size === Object.keys(lock.snapshots).length ? out : null
 }
 
 /** A snapshot with the `packages` entry it installs, as text to compare. */
 function installed(lock: Lockfile, key: string): string {
-  // The `packages` key is the snapshot's without its peers: `a@1.0.0(b@2.0.0)`.
-  const paren = key.indexOf('(')
-  const pkg = paren < 0 ? key : key.slice(0, paren)
-  return `${canonical(lock.snapshots[key])}\n${canonical(lock.packages[pkg])}`
+  return `${canonical(lock.snapshots[key])}\n${canonical(lock.packages[packageKey(key)])}`
 }
 
 /**
@@ -138,6 +150,9 @@ export function changedImporters(base: string, head: string): string[] | null {
   const before = read(base)
   const after = read(head)
   if (before === null || after === null || before.rest !== after.rest) return null
+  // Both must be whole: an entry missing from either could hide a change.
+  const installs = closures(after)
+  if (installs === null || closures(before) === null) return null
   const same = new Map<string, boolean>()
   const unchanged = (key: string): boolean => {
     let is = same.get(key)
@@ -157,8 +172,7 @@ export function changedImporters(base: string, head: string): string[] | null {
     }
     // The entries are equal, so both sides start from the same snapshots, and
     // their closures can differ only past a snapshot that changed.
-    const reached = closure(after, is)
-    if (reached === null || ![...reached].every(unchanged)) out.push(id)
+    if (![...installs.get(id)!].every(unchanged)) out.push(id)
   }
   return out.sort()
 }

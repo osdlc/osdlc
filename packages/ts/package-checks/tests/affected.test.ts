@@ -147,3 +147,17 @@ test('a narrowed lockfile picks the packages it changes, and their dependents', 
   // Unread when the lockfile did not change.
   assert.deepEqual(at(['.'], ['packages/ts/wasm/a.ts']), ['packages/ts/wasm'])
 })
+
+test('a lockfile change to a package a shared pattern covers picks every package', () => {
+  const settings = { ...OSDLC, shared: ['^packages/ts/twin/'] }
+  const at = (dir: string) =>
+    pick({
+      event: 'pull_request',
+      files: ['pnpm-lock.yaml'],
+      manifests,
+      settings,
+      lockfileImporters: [dir],
+    })
+  assert.deepEqual(at('packages/ts/twin'), ALL)
+  assert.deepEqual(at('packages/ts/wasm'), ['packages/ts/wasm'])
+})
