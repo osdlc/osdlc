@@ -1,6 +1,6 @@
 /**
- * `$math$` and `$$math$$` as Vue components. Rendering is `../../math.ts`'s
- * job; see its header for the lazy KaTeX import and the stylesheet the host
+ * `$math$` and `$$math$$` as Vue components. Rendering is the job of
+ * `renderMath` in `@osdlc/markdown-render`; see its `math.ts` header for the lazy KaTeX import and the stylesheet the host
  * must supply. When that import fails — the optional `katex` peer is not
  * installed — the block shows its LaTeX source as readable code.
  */
