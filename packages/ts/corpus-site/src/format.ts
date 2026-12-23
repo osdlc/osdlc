@@ -29,7 +29,7 @@ const ISO_DATE =
  * date, such as a range of two, comes back as it is.
  */
 export function formatDate(value: string, format: FieldFormat, locale = 'en'): string {
-  const m = ISO_DATE.exec(value)
+  const m = ISO_DATE.exec(value.trim())
   if (m === null) return value
   const date = new Date(
     Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0)),

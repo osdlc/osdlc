@@ -147,7 +147,7 @@ For a field:
 | `link`    | A link to a document about the field, shown with `info` and on the record page       |
 | `control` | `select`, `chips`, `range`, `toggle`, `search` or `hidden`                           |
 | `order`   | The field's place on the record page and, without `filters`, among the filters       |
-| `hidden`  | Keep the field off the record page, the columns and the filters                      |
+| `hidden`  | Keep the field off the record page, the columns and the filters, and a key off its object's text |
 | `format`  | `text`, `date`, `datetime`, `number`, `badge`, `code` or `link`, with options        |
 | `values`  | For each enum value: a `label`, a `description` and a badge `color`                  |
 | `keysFrom` | For an object value: the record whose JSON Schema labels its keys                   |
@@ -202,7 +202,7 @@ fields: {
 Each document is then its title, which links to its page, its URLs as links out, and its
 publisher. `show` may also be text with `{field}` places, where `{title}` is the link:
 `'{title} by {publisher}'`. A place with no value is left out with the text before it, and
-brackets with nothing left in them go too.
+brackets with nothing left in them go too, and a separator with nothing left in front of it.
 
 `linkText` changes the text of the link itself: `linkText: '{observed} · {kind}'` shows a study
 result as its date and kind in place of its long title.
@@ -210,7 +210,7 @@ result as its date and kind in place of its long title.
 Both work for a reference field and for Markdown links inside an object or a list, such as
 `'hasEvidenceLines.hasEvidenceItems'`. A record shown this way shows its own `show` fields too,
 one level down. A path can also step through such links, as it does through a reference:
-`hasEvidenceLines.hasEvidenceItems.reportedIn`. A reference column with `show` or `linkText` is
+`hasEvidenceLines.hasEvidenceItems.reportedIn`. A column with `show` or `linkText` is
 drawn whole in a type's table, and is then not a filter unless its `control` is `search`.
 
 `mark` adds a badge after a field's value on the records that hold certain values:

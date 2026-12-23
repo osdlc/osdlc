@@ -178,9 +178,11 @@ function columnOf(
   }
   if (known.derived !== null)
     return { field: dataField(known, false), value: (r) => site.derivedValue(r, known.name) }
-  // A field that shows more than a scalar holds: fields of the records it names, or a mark.
+  // A field that shows more than a scalar holds: fields of the records it names, or a mark. One
+  // that is there only to sort by shows nothing.
+  const shownAt = known.column || known.filter || help
   const more =
-    known.mark !== null ||
+    (known.mark !== null && shownAt) ||
     ((known.show ?? shown.show ?? known.linkText ?? shown.linkText ?? null) !== null &&
       known.kind === 'reference')
   const asTree =
@@ -305,6 +307,7 @@ export function relatedTables(site: Site, record: SiteRecord): RelatedTable[] {
         groupBy === undefined ? '' : site.textOf(byRow.get(row) as SiteRecord, groupBy).join(', ')
       groups.set(label, [...(groups.get(label) ?? []), row])
     }
+    const byText = textOrder(site, from, related.groupBy ?? 'title', found)
     out.push({
       label: related.label,
       note: related.note ?? null,
@@ -312,7 +315,7 @@ export function relatedTables(site: Site, record: SiteRecord): RelatedTable[] {
       total: found.length,
       table,
       groups: [...groups.entries()]
-        .sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)))
+        .sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : byText(a, b)))
         .map(([label, rows]) => ({
           label: related.groupBy === undefined ? null : label || 'Other',
           rows,
@@ -321,6 +324,36 @@ export function relatedTables(site: Site, record: SiteRecord): RelatedTable[] {
     })
   }
   return out
+}
+
+/**
+ * How the texts of a field's values sort: numbers and dates by what the records hold, not by how
+ * it is written, and other text by the alphabet.
+ */
+function textOrder(
+  site: Site,
+  type: SiteType,
+  fieldName: string,
+  records: SiteRecord[],
+): (a: string, b: string) => number {
+  const field = site.field(type, fieldName)
+  const held = new Map<string, number | string>()
+  if (field !== undefined && ['number', 'date', 'datetime'].includes(field.kind))
+    for (const record of records) {
+      const value =
+        field.derived === null
+          ? valueAt(record.record.data, fieldName)
+          : site.derivedValue(record, fieldName)
+      const texts = site.textOf(record, fieldName)
+      for (const [i, v] of (Array.isArray(value) ? value : [value]).filter(isScalar).entries())
+        held.set(texts[i] as string, typeof v === 'boolean' ? String(v) : v)
+    }
+  return (a, b) => {
+    const [x, y] = [held.get(a), held.get(b)]
+    if (typeof x === 'number' && typeof y === 'number' && x !== y) return x - y
+    if (typeof x === 'string' && typeof y === 'string' && x !== y) return x < y ? -1 : 1
+    return a.localeCompare(b, undefined, { numeric: true })
+  }
 }
 
 /** The values of one side of a matrix, and the keys of the ones a record holds. */
@@ -355,24 +388,8 @@ function matrixAxis(
   }
   const seen = new Set(records.flatMap((r) => site.textOf(r, fieldName)))
   const order = field.options.map((o) => o.label)
-  // A number sorts by its value, not by the text it is written as.
-  const numbers = new Map(
-    records.flatMap((r) => {
-      if (field.kind !== 'number') return []
-      const value =
-        field.derived === null ? valueAt(r.record.data, fieldName) : site.derivedValue(r, fieldName)
-      const texts = site.textOf(r, fieldName)
-      return (Array.isArray(value) ? value : [value])
-        .filter((v) => isScalar(v))
-        .map((v, i) => [texts[i] as string, Number(v)] as const)
-    }),
-  )
-  const titles = [...seen].sort(
-    (a, b) =>
-      rank(order, a) - rank(order, b) ||
-      (numbers.get(a) ?? 0) - (numbers.get(b) ?? 0) ||
-      a.localeCompare(b, undefined, { numeric: true }),
-  )
+  const byText = textOrder(site, type, fieldName, records)
+  const titles = [...seen].sort((a, b) => rank(order, a) - rank(order, b) || byText(a, b))
   const keys = keysFor(titles)
   return {
     label: field.label,
@@ -433,8 +450,11 @@ export function matrixData(site: Site, view: SiteView): MatrixData {
     if (view.groupRowsBy === undefined || record === null) return null
     const by = view.groupRowsBy
     // A field of the type comes before the record's own id, name or title.
-    const own = ['id', 'name', 'title'].includes(by) && site.field(record.type, by) === undefined
-    return (own ? site.fill(`{${by}}`, record) : site.textOf(record, by).join(', ')) || null
+    if (site.field(record.type, by) === undefined) {
+      if (by === 'title') return record.title
+      if (by === 'id' || by === 'name') return record.record[by]
+    }
+    return site.textOf(record, by).join(', ') || null
   }
   const withGroup = rows.items
     .map((item) => ({ item, group: groupOf(item.record) }))

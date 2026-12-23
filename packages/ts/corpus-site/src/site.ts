@@ -191,7 +191,7 @@ export function readRootBody(model: CorpusModel): string | null {
 /** The text of the `# heading` a body starts with, and the body without it. */
 function splitHeading(body: string): { heading: string | null; rest: string } {
   // A closing run of `#` has a space before it, so the one of `# C#` is text.
-  const m = /^\s*#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*(?:\r?\n|$)/.exec(body)
+  const m = /^\s*#[ \t]+(\S.*?)(?:[ \t]+#+)?[ \t]*(?:\r?\n|$)/.exec(body)
   return m === null
     ? { heading: null, rest: body }
     : { heading: m[1] as string, rest: body.slice(m[0].length) }
@@ -475,7 +475,9 @@ export class Site {
       .map((v) => {
         if (field.kind === 'enum')
           return field.options.find((o) => o.value === String(v))?.label ?? String(v)
-        return formatScalar(v as string | number | boolean, field.format, this.locale)
+        // Text that is one whole link reads as the link's text.
+        const plain = typeof v === 'string' ? linkText(v) : (v as number | boolean)
+        return formatScalar(plain, field.format, this.locale)
       })
   }
 

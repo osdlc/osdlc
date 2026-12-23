@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, describe, expect, test, vi } from 'vitest'
 import { configProblems, type CorpusSiteConfig } from '../src/config.ts'
-import { matrixData, searchData, typeData } from '../src/data.ts'
+import { matrixData, relatedTables, searchData, typeData } from '../src/data.ts'
 import { displayField, displayPath, fieldSections, toTree } from '../src/display.ts'
 import { emptyState, facetCounts, filterOptions, filterRecords } from '../src/filter.ts'
 import { formatDate } from '../src/format.ts'
@@ -272,6 +272,11 @@ describe('titles and templates', () => {
       types: { parts: { summary: '{spec.when}' } },
     })
     expect(part(of, 'extra').summary).toBe('Jan 2, 2026')
+    // Text that is a link gives the link's text, named by the config or not.
+    expect(part(parts({ summary: '{notes}' }), 'bolt').summary).toBe('Smith')
+    expect(part(parts({ summary: '{steps.see}', columns: ['steps.see'] }), 'bolt').summary).toBe(
+      'Norm One, Smith [A]',
+    )
   })
 })
 
@@ -379,6 +384,12 @@ describe('the config', () => {
     ])
   })
 
+  test('filters that is no list is a problem of the config, not a crash', () => {
+    expect(problems({ types: { parts: { filters: 'ab' as never } } })[0]).toContain(
+      'types.parts.filters: type "parts" has no field "a"',
+    )
+  })
+
   test('a synonym is a word: an empty one would match every record', () => {
     expect(problems({ searchSynonyms: [['bolt', ' ']] })).toEqual([
       'searchSynonyms: must be a list of lists of words, none of them empty',
@@ -397,6 +408,20 @@ describe('the data files', () => {
     expect(filterRecords(data, { ...start, query: '100' })).toEqual([])
     const nested = partsData(parts({ columns: ['title'], filters: [], sort: 'spec.grade' }))
     expect(nested.fields.map((f) => f.name)).toEqual(['spec.grade'])
+    // A mark, which a field no one sees does not need, would make its numbers sort as text.
+    const mark = { when: { kind: 'method' }, label: 'M' }
+    const marked = parts({
+      columns: ['title'],
+      filters: [],
+      sort: 'size',
+      fields: { size: { mark } },
+    })
+    const inOrder = parseState('', partsData(marked).fields, marked.type('parts')!.sort)
+    expect(filterRecords(partsData(marked), inOrder).map((r) => r.id)).toEqual([
+      'Nut',
+      'Bolt',
+      'Washer',
+    ])
   })
 
   test('a URL past the text limit is whole, so its link works', () => {
@@ -414,6 +439,30 @@ describe('the data files', () => {
     const of = parts({ views: [{ ...view, slug: 'm' }] })
     const matrix = matrixData(of, of.views()[0]!)
     expect(matrix.columns.map((c) => c.title)).toEqual(['-10', '-9', '0.15', '0.5', '1200'])
+  })
+
+  test('dates on a matrix and numbers above groups of rows come in their own order', () => {
+    const view = {
+      kind: 'matrix' as const,
+      label: 'M',
+      rows: 'since',
+      columns: 'weight',
+      cell: 'id',
+    }
+    file('shop/laws/Ohm.md', ['---', 'weight: light', 'since: 1827-01-02', '---'])
+    file('shop/laws/Moore.md', ['---', 'weight: light', 'since: 1965-04-19', '---'])
+    const laws = shop({ types: { laws: { views: [{ ...view, slug: 'm' }] } } })
+    rmSync(join(root, 'shop/laws/Ohm.md'))
+    rmSync(join(root, 'shop/laws/Moore.md'))
+    expect(matrixData(laws, laws.views()[0]!).rows.map((row) => row.title)).toEqual([
+      'Jul 5, 1687',
+      'Jan 2, 1827',
+      'Apr 19, 1965',
+    ])
+    const related = [{ label: 'R', from: 'parts', via: 'kit', columns: ['kind'], groupBy: 'size' }]
+    const of = shop({ types: { kits: { related } } })
+    const [table] = relatedTables(of, recordBySlug(of, 'kits', 'starter')!)
+    expect(table!.groups.map((g) => g.label)).toEqual(['9', '10'])
   })
 
   test('a list of values that the table draws as links is whole too', () => {
@@ -485,6 +534,7 @@ describe('values as a page shows them', () => {
     expect(at('2026-01-02T03:04:05.678Z')).toBe('2 Jan 2026, 03:04')
     expect(at('2026-01-02 03:04:05 +01:00')).toBe('2 Jan 2026, 03:04')
     expect(at('2026-01-02')).toBe('2 Jan 2026')
+    expect(at('2026-01-02\n')).toBe('2 Jan 2026')
   })
 
   test('a link is read as the validator reads it: escapes, <...>, parentheses and a title', () => {
@@ -551,6 +601,12 @@ describe('values as a page shows them', () => {
       ['{title} [{city}]: {site}', 'Smith [ Oslo ]', 'Smith'],
       ['{site}: {title}', 'Smith', 'Smith'],
       ['{title}, see f() {site}', 'Smith', 'Smith'],
+      ['{site} | {title}', 'Smith', 'Smith'],
+      ['{site} - {title}', 'Smith', 'Smith'],
+      // What stands right before a value or around it is part of it.
+      ['{site} #{title}', '# Smith', '# Smith'],
+      ['{site} -{title}', '- Smith', '- Smith'],
+      ['{site} "{title}"', '" Smith "', '" Smith "'],
     ] as const) {
       expect(show(template, 'bolt'), template).toBe(both)
       expect(show(template, 'nut'), template).toBe(none)

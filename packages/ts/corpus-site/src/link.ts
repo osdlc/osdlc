@@ -21,8 +21,9 @@ export function parseWholeLink(value: string): { text: string; href: string } | 
   }
   const loose = LOOSE.exec(text)
   if (loose !== null) {
-    const href = (loose[2] as string).trim().replace(/^<|>$/g, '').trim()
-    return href === '' || href.includes('>') ? null : { text: loose[1] as string, href }
+    const raw = (loose[2] as string).trim()
+    const href = raw.startsWith('<') && raw.endsWith('>') ? raw.slice(1, -1).trim() : raw
+    return href === '' || /[<>]/.test(href) ? null : { text: loose[1] as string, href }
   }
   const wiki = WIKI.exec(text)
   if (wiki !== null) return { text: wiki[2] || (wiki[1] as string), href: wiki[1] as string }

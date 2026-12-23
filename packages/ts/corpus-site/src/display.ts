@@ -112,10 +112,14 @@ function named(site: Site, target: SiteRecord, field: Shown, text = target.title
 
 const CLOSER: Record<string, string> = { '(': ')', '[': ']' }
 
+/** Text between two places: `, `, ` | `, `: `. `-`, `.` and `:` right before a value belong to it. */
+const SEPARATOR = /^(?:[\s,;|/·•–—+→]|[-.:](?=\s))/
+
 /**
  * The values of a `show` template in order, with the text between them. A place `of` gives
  * nothing for is left out with the text before it. A bracket stays as long as its partner has
  * something in it: `{title} ({city}, {land})` with no city is the title and `(`, the land, `)`.
+ * A separator with nothing left in front of it goes, as the comma does there.
  * Empty when no place has a value.
  */
 function fillShow(show: string, of: (path: string) => Display[]): Display[] {
@@ -145,7 +149,7 @@ function fillShow(show: string, of: (path: string) => Display[]): Display[] {
     const dropped = value !== undefined && value.length === 0
     const chars = [...piece]
     const [start, end] = [at, at + chars.length]
-    for (const char of chars) {
+    for (const [n, char] of chars.entries()) {
       const last = kept.at(-1)
       const lastAt = last !== undefined && 'char' in last ? last.at : null
       const other = partner.get(at)
@@ -157,7 +161,7 @@ function fillShow(show: string, of: (path: string) => Display[]): Display[] {
         // A separator that came after an empty place has nothing in front of it now.
         const first =
           last === undefined || (lastAt !== null && (partner.get(lastAt) ?? -1) > lastAt)
-        if (other !== undefined || !(gap && first && /[\s\p{P}]/u.test(char)))
+        if (other !== undefined || !(gap && first && SEPARATOR.test(char + (chars[n + 1] ?? ''))))
           kept.push({ char, at })
       }
       at++

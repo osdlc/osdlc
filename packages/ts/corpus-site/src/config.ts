@@ -72,7 +72,10 @@ export interface FieldConfig {
    * filters it gets by default. Lower comes first. Default: its place in the schema.
    */
   order?: number
-  /** Keep the field off the record page, the columns and the filters. */
+  /**
+   * Keep the field off the record page, the columns and the filters. A key inside an object is
+   * then also off the object's text, in a template and in the search index.
+   */
   hidden?: boolean
   /** How values are written: a format, or the name of its kind. */
   format?: FieldFormat | FieldFormat['kind']
@@ -751,7 +754,7 @@ export function filterNames(type: CorpusType, config: TypeConfig, model: LoadedC
     config.fields?.[name]?.order ?? type.fields.findIndex((f) => f.name === name)
   const visible = type.fields.filter((f) => config.fields?.[f.name]?.hidden !== true)
   const names =
-    config.filters ??
+    (config.filters === undefined ? undefined : [...config.filters]) ??
     defaultFilters(visible.map((field) => ({ field, shape: shapeAt(field.name) }))).sort(
       (a, b) => orderOf(a) - orderOf(b),
     )
@@ -759,9 +762,7 @@ export function filterNames(type: CorpusType, config: TypeConfig, model: LoadedC
     const { hidden, control, mark, show, linkText } = config.fields?.[name] ?? {}
     const shape = shapeAt(name)
     const drawn = control ?? defaultControl(shape)
-    const more =
-      mark !== undefined ||
-      (shape.kind === 'reference' && (show !== undefined || linkText !== undefined))
+    const more = mark !== undefined || show !== undefined || linkText !== undefined
     return hidden !== true && drawn !== 'hidden' && (!more || drawn === 'search')
   })
 }
