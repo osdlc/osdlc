@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+# Vendored byte for byte and pinned by sha256 in data/SOURCES.json.
+data/scc-languages.json
+data/linguist-*.yml
+# Written by scripts/sync-data.ts, which formats them itself.
+src/*.generated.ts
