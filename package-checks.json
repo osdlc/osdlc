@@ -19,7 +19,8 @@
   "nuxtLayers": [
     "ui",
     "markdown-ui",
-    "app-frame"
+    "app-frame",
+    "app-frame-terminal"
   ],
   "rustShared": [
     "^\\.github/workflows/(rust-ci|rust-ci-core|release-plz)\\.yml$",

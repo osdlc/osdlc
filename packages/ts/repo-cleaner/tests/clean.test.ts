@@ -1851,9 +1851,9 @@ describe('candidatesOf and removeCandidate', () => {
       const opts = { cwd: fx.root, probe: idle, allow: ['discard-archived' as const] }
       const archived = archiveCandidates([c], { ...opts, archive: {} })
       expect(archived.stamps.has(c.id)).toBe(true)
-      // A secret-shaped file is left out of a snapshot, so the stamp does not see it.
+      // A secret-shaped file is left out of a snapshot.
       writeFileSync(join(fx.worktree, '.env'), 'TOKEN=1\n')
-      expect(archiveProblem(c, archived)).toBeNull()
+      expect(archiveProblem(c, archived)).toContain('changed since it was archived')
       const out = removeCandidate(c, { ...opts, archived })
       expect(out).toMatchObject({ ok: false, steps: [] })
       expect(out.error).toContain('needs discard-changes')

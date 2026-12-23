@@ -17,6 +17,7 @@ import {
   isEditableEvent,
   isEditableTarget,
   matchChord,
+  parseChord,
 } from '@osdlc/ui/app/utils/chords'
 import {
   activeModuleId,
@@ -42,6 +43,7 @@ beforeAll(() => {
     registerContextMenu: () => () => {},
     registerDeepLink: () => () => {},
     matchChord,
+    parseChord,
     isAppChord,
     isEditableEvent,
     useDsOs: () => ({ os: ref('mac') }),
@@ -108,6 +110,33 @@ function pressAt(el: Element, init: KeyboardEventInit = {}): KeyboardEvent {
   el.remove()
   return e
 }
+
+describe('a press that matches two chords', () => {
+  // Shift+1 types `1` on a French keyboard.
+  const french = { key: '1', code: 'Digit1', shiftKey: true }
+
+  test('runs the one that names Shift, whichever is registered last', () => {
+    const plain = cmd('plain', { keybinding: 'mod+1' })
+    const shifted = cmd('shifted', { keybinding: 'mod+shift+1' })
+    registerModule(mod('m', [shifted, plain]))
+    press(french)
+    disposeModules()
+    registerModule(mod('m', [plain, shifted]))
+    press(french)
+    expect(ran).toEqual(['shifted', 'shifted'])
+  })
+
+  test('runs the other when the one that names Shift is not available', () => {
+    registerModule(
+      mod('m', [
+        cmd('plain', { keybinding: 'mod+1' }),
+        cmd('shifted', { keybinding: 'mod+shift+1', when: 'absent' }),
+      ]),
+    )
+    press(french)
+    expect(ran).toEqual(['plain'])
+  })
+})
 
 describe('when', () => {
   test('a command runs only while its clause holds', () => {

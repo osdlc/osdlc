@@ -1,0 +1,24 @@
+{
+  "extends": "@osdlc/tsconfig/vue",
+  "include": [
+    "app",
+    "tests",
+    "vitest.config.ts",
+    ".storybook",
+    "stories",
+    "tests-stories",
+    "playwright.e2e.config.ts"
+  ],
+  // The excluded files import `@osdlc/app-frame` sources that rely on Nuxt
+  // auto-imports, so plain vue-tsc cannot resolve them. A host app's own
+  // typecheck covers them instead.
+  "exclude": [
+    "app/plugins",
+    "app/utils",
+    "stories/TerminalModule.stories.ts",
+    "stories/TerminalDetach.stories.ts",
+    "stories/frameGlobals.ts",
+    "tests/terminalPlugin.test.ts",
+    "node_modules"
+  ]
+}

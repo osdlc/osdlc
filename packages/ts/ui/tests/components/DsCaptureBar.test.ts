@@ -241,10 +241,10 @@ describe('DsCaptureBar readout', () => {
 
   test('a hint with several keys is one label with a chip per key', () => {
     const bar = mountComponent(DsCaptureBar, {
-      hints: [{ keys: ['>', '⌘⇧P'], label: 'commands' }],
+      hints: [{ keys: ['>', '⇧⌘P'], label: 'commands' }],
     })
     const keys = [...bar.host.querySelectorAll('kbd')].map((el) => el.textContent)
-    expect(keys).toEqual(['>', '⌘⇧P'])
+    expect(keys).toEqual(['>', '⇧⌘P'])
     // One label, not one per key — the repeated label is what crowded the row.
     expect(bar.host.textContent?.match(/commands/g)).toHaveLength(1)
     bar.unmount()
