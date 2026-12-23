@@ -75,7 +75,7 @@ import { claimLock, holderGone, releaseLock } from '@osdlc/file-lock'
 type Owner = { pid?: number; job?: string }
 
 const claim = claimLock<Owner>(
-  '/tmp/nightly-report.lock',
+  'nightly-report.lock',
   { pid: process.pid, job: 'nightly-report' },
   // Free again once the process that took it has exited, however it exited.
   { isStale: holderGone<Owner>((owner) => [owner.pid]) },
@@ -89,7 +89,7 @@ if (!claim.ok) {
 try {
   // ... the long job ...
 } finally {
-  releaseLock('/tmp/nightly-report.lock', claim.token)
+  releaseLock('nightly-report.lock', claim.token)
 }
 ```
 

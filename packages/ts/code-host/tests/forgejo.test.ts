@@ -40,6 +40,9 @@ describe('parseCurlResponse', () => {
 /** The combined status endpoint, with or without its query. */
 const STATUS_URL = /\/commits\/[^/?]+\/status(\?|$)/
 
+/** A PR's review listing, with or without its query. */
+const REVIEWS_URL = /\/pulls\/\d+\/reviews(\?|$)/
+
 const BASE_PR = {
   number: 42,
   html_url: 'https://git.example.com/o/r/pulls/42',
@@ -81,7 +84,13 @@ function fakeGh(opts: {
         }
         if (/\/issues\/\d+\/comments$/.test(url)) return curlOk(200, opts.comments ?? [])
         if (/\/reviews\/\d+\/comments$/.test(url)) return curlOk(200, opts.reviewComments ?? [])
-        if (/\/pulls\/\d+\/reviews$/.test(url)) return curlOk(200, opts.reviews ?? [])
+        if (REVIEWS_URL.test(url)) {
+          // As Forgejo: 30 rows a page unless asked for more, and 50 at most.
+          const params = new URL(url).searchParams
+          const page = Number(params.get('page') ?? '1')
+          const limit = Math.min(Number(params.get('limit') ?? '30'), 50)
+          return curlOk(200, (opts.reviews ?? []).slice((page - 1) * limit, page * limit))
+        }
         if (STATUS_URL.test(url)) {
           // Page 1 holds every status; the page after it is empty.
           const page = Number(/[?&]page=(\d+)/.exec(url)?.[1] ?? '1')
@@ -171,8 +180,10 @@ describe('ForgejoCodeHost.getPr', () => {
       reviewComments: [
         {
           id: 5,
+          pull_request_review_id: 9,
           path: 'a.ts',
-          line: 3,
+          position: 3,
+          original_position: 0,
           body: 'nit',
           user: { login: 'reviewer' },
           created_at: '2026-01-01T00:00:00Z',
@@ -195,6 +206,7 @@ describe('ForgejoCodeHost.getPr', () => {
       kind: 'review-comment',
       at: '2026-01-01T00:00:00Z',
       editedAt: null,
+      location: { file: 'a.ts', line: 3, threadId: '5' },
     })
     expect(calls.some((c) => c[c.length - 1]!.endsWith('/pulls/42'))).toBe(true)
     expect(calls.some((c) => /\/reviews\/9\/comments$/.test(c[c.length - 1]!))).toBe(true)
@@ -284,6 +296,227 @@ describe('ForgejoCodeHost.getPr', () => {
     // earlier APPROVED counts. `b`'s only review is stale, so it is skipped.
     // The result is one APPROVED and no REQUEST_CHANGES.
     expect(unwrap(codeHost(runner).getPr(42, { since: null }))!.reviewDecision).toBe('approved')
+  })
+
+  /** One review as Forgejo lists it. */
+  const review = (
+    id: number,
+    login: string,
+    state: string,
+    extra: Record<string, unknown> = {},
+  ): Record<string, unknown> => ({
+    id,
+    user: { login },
+    state,
+    body: '',
+    dismissed: false,
+    stale: false,
+    submitted_at: new Date(Date.UTC(2026, 0, 1, 0, id)).toISOString(),
+    ...extra,
+  })
+  const decisionOf = (reviews: Record<string, unknown>[]) =>
+    unwrap(codeHost(fakeGh({ pr: BASE_PR, reviews }).runner).getPr(42, { since: null }))!
+      .reviewDecision
+
+  test('reviewDecision: every page of reviews is read, so the newest verdict counts', () => {
+    const reviews = Array.from({ length: 60 }, (_, i) =>
+      review(i + 1, `r${i + 1}`, i === 59 ? 'REQUEST_CHANGES' : 'APPROVED'),
+    )
+    const { runner, calls } = fakeGh({ pr: BASE_PR, reviews })
+    const pr = unwrap(codeHost(runner).getPr(42, { since: null }))!
+    expect(pr.reviewDecision).toBe('changes_requested')
+    expect(pr.activity.filter((a) => a.kind === 'review')).toHaveLength(60)
+    const queries = calls.map((c) => new URL(c.at(-1)!)).filter((u) => REVIEWS_URL.test(u.href))
+    expect(queries.map((u) => u.search)).toEqual([
+      '?page=1&limit=50',
+      '?page=2&limit=50',
+      '?page=3&limit=50',
+    ])
+  })
+
+  test('reviewDecision: a comment after a verdict leaves the verdict standing', () => {
+    // Alone, a comment asks for a verdict; the token user's own unsent review does not.
+    expect(decisionOf([review(1, 'a', 'COMMENT')])).toBe('review_required')
+    expect(decisionOf([review(1, 'me', 'PENDING')])).toBeNull()
+    for (const state of ['COMMENT', 'PENDING', 'SOMETHING_NEW', '']) {
+      expect(
+        decisionOf([
+          review(1, 'a', 'REQUEST_CHANGES'),
+          review(2, 'b', 'APPROVED'),
+          review(3, 'a', state),
+        ]),
+      ).toBe('changes_requested')
+      expect(decisionOf([review(1, 'a', 'APPROVED'), review(2, 'a', state)])).toBe('approved')
+    }
+  })
+
+  test('reviewDecision: a review request after a verdict asks for a new one', () => {
+    expect(decisionOf([review(1, 'a', 'REQUEST_CHANGES'), review(2, 'a', 'REQUEST_REVIEW')])).toBe(
+      'review_required',
+    )
+    // Another reviewer's verdict still counts, and a new push marks the request stale too.
+    expect(
+      decisionOf([
+        review(1, 'a', 'APPROVED', { stale: true }),
+        review(2, 'a', 'REQUEST_REVIEW', { stale: true }),
+        review(3, 'b', 'APPROVED'),
+      ]),
+    ).toBe('approved')
+  })
+
+  test('reviewDecision: a stale request for changes still stands, a stale approval does not', () => {
+    expect(
+      decisionOf([review(1, 'a', 'REQUEST_CHANGES', { stale: true }), review(2, 'b', 'APPROVED')]),
+    ).toBe('changes_requested')
+    expect(decisionOf([review(1, 'a', 'APPROVED', { stale: true })])).toBeNull()
+    // The reviewer's later approval replaced the request, stale or not.
+    expect(
+      decisionOf([
+        review(1, 'a', 'REQUEST_CHANGES', { stale: true }),
+        review(2, 'a', 'APPROVED', { stale: true }),
+      ]),
+    ).toBeNull()
+  })
+
+  test('reviewDecision: a request to a team, which has no user, is an open request', () => {
+    const team = review(1, '', 'REQUEST_REVIEW', { user: null, team: { name: 'core' } })
+    expect(decisionOf([team])).toBe('review_required')
+    expect(decisionOf([team, review(2, 'a', 'APPROVED')])).toBe('approved')
+  })
+
+  test('reviewDecision: the latest verdict is read by time, not by the text of the time', () => {
+    // The second is 40 minutes later, after the clocks went back.
+    expect(
+      decisionOf([
+        review(1, 'a', 'REQUEST_CHANGES', { submitted_at: '2026-10-25T02:30:00+02:00' }),
+        review(2, 'a', 'APPROVED', { submitted_at: '2026-10-25T02:10:00+01:00' }),
+      ]),
+    ).toBe('approved')
+  })
+
+  test('reviewDecision: reviews by deleted accounts, all named Ghost, are not one reviewer', () => {
+    expect(
+      decisionOf([review(1, 'Ghost', 'REQUEST_CHANGES'), review(2, 'Ghost', 'APPROVED')]),
+    ).toBe('changes_requested')
+  })
+
+  test('reviews: short pages from a server with a lower MAX_RESPONSE_ITEMS are all read', () => {
+    const { runner: base } = fakeGh({ pr: BASE_PR })
+    const rows = Array.from({ length: 25 }, (_, i) =>
+      review(i + 1, `r${i + 1}`, i === 24 ? 'REQUEST_CHANGES' : 'APPROVED'),
+    )
+    const runner: CommandRunner = {
+      run(argv, opts) {
+        const url = argv.at(-1)!
+        if (!REVIEWS_URL.test(url)) return base.run(argv, opts)
+        const page = Number(new URL(url).searchParams.get('page'))
+        return curlOk(200, rows.slice((page - 1) * 10, page * 10))
+      },
+    }
+    const pr = unwrap(codeHost(runner).getPr(42, { since: null }))!
+    expect(pr.reviewDecision).toBe('changes_requested')
+    expect(pr.activity).toHaveLength(25)
+  })
+
+  test('reviews: a server that ignores page stops after one repeated page', () => {
+    const { runner: base } = fakeGh({ pr: BASE_PR })
+    let reads = 0
+    const runner: CommandRunner = {
+      run(argv, opts) {
+        if (!REVIEWS_URL.test(argv.at(-1)!)) return base.run(argv, opts)
+        reads++
+        return curlOk(200, [review(1, 'a', 'APPROVED')])
+      },
+    }
+    const pr = unwrap(codeHost(runner).getPr(42, { since: null }))!
+    expect(pr.activity).toHaveLength(1)
+    expect(reads).toBe(2)
+  })
+
+  test('activity holds submitted reviews only, and a request costs no inline-comment call', () => {
+    const { runner, calls } = fakeGh({
+      pr: BASE_PR,
+      reviews: [
+        review(1, 'a', 'REQUEST_REVIEW'),
+        review(2, 'me', 'PENDING'),
+        review(3, 'b', 'COMMENT', { body: 'hm' }),
+      ],
+    })
+    const pr = unwrap(codeHost(runner).getPr(42, { since: null }))!
+    expect(pr.activity.map((a) => a.id)).toEqual(['3'])
+    expect(calls.map((c) => c.at(-1)!).filter((u) => /\/reviews\/\d+\/comments$/.test(u))).toEqual([
+      'https://git.example.com/api/v1/repos/o/r/pulls/42/reviews/3/comments',
+    ])
+  })
+
+  test('an inline comment has the line Forgejo names, and replies share a thread', () => {
+    const inline = (id: number, extra: Record<string, unknown>) => ({
+      id,
+      pull_request_review_id: 9,
+      path: 'a.ts',
+      position: 0,
+      original_position: 0,
+      body: 'x',
+      user: { login: 'a' },
+      ...extra,
+    })
+    const { activity } = forgejoPrFrom(
+      BASE_PR,
+      [],
+      [],
+      [
+        inline(5, { position: 3 }),
+        inline(6, { position: 3 }),
+        // A comment on a removed line: only the old file has it.
+        inline(7, { original_position: 3 }),
+        inline(8, { position: 3, path: 'b.ts' }),
+        inline(10, { position: 3, pull_request_review_id: 11 }),
+        // No line: nothing shows that these two belong together.
+        inline(12, {}),
+        inline(13, {}),
+      ],
+      [],
+    )
+    expect(activity.map((a) => a.location)).toEqual([
+      { file: 'a.ts', line: 3, threadId: '5' },
+      { file: 'a.ts', line: 3, threadId: '5' },
+      { file: 'a.ts', line: 3, threadId: '7' },
+      { file: 'b.ts', line: 3, threadId: '8' },
+      { file: 'a.ts', line: 3, threadId: '10' },
+      { file: 'a.ts', threadId: '12' },
+      { file: 'a.ts', threadId: '13' },
+    ])
+  })
+
+  test('an edited comment has editedAt; an unedited one, or one with no updated_at, has none', () => {
+    const comment = (id: number, updated_at?: string) => ({
+      id,
+      body: 'b',
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at,
+    })
+    const { activity } = forgejoPrFrom(
+      BASE_PR,
+      [comment(1, '2026-01-02T00:00:00Z'), comment(2, '2026-01-01T00:00:00Z'), comment(3)],
+      [],
+      [],
+      [],
+    )
+    expect(activity.map((a) => a.editedAt)).toEqual(['2026-01-02T00:00:00Z', null, null])
+  })
+
+  test('a PR Forgejo could not load (200 with null) is unreadable, not a throw', () => {
+    const { runner: base } = fakeGh({ pr: BASE_PR })
+    for (const body of [null, 'x']) {
+      const runner: CommandRunner = {
+        run: (argv, opts) =>
+          argv.at(-1)!.endsWith('/pulls/42') ? curlOk(200, body) : base.run(argv, opts),
+      }
+      expect(codeHost(runner).getPr(42, { since: null })).toMatchObject({
+        ok: false,
+        error: { kind: 'unreadable', host: 'forgejo' },
+      })
+    }
   })
 
   test('checks rollup: any failure/error wins, else pending, else none/success', () => {
@@ -460,7 +693,7 @@ describe('ForgejoCodeHost.getPr', () => {
 
   test.each([
     ['comments', /\/issues\/\d+\/comments$/],
-    ['reviews', /\/pulls\/\d+\/reviews$/],
+    ['reviews', REVIEWS_URL],
     ['review comments', /\/reviews\/\d+\/comments$/],
     ['combined status', STATUS_URL],
   ])(
@@ -532,6 +765,46 @@ describe('ForgejoCodeHost.listPrs / prForBranch', () => {
     expect(unwrap(codeHost(runner).prForBranch('b55'))).toBe(55)
     // The short second page does not end the listing; the empty third one does.
     expect(calls.map((u) => new URL(u).searchParams.get('page'))).toEqual(['1', '2', '3'])
+  })
+
+  test("prForBranch takes this repository's PR over a fork's with the same branch name", () => {
+    const from = (number: number, full_name: string) => ({
+      number,
+      base: { ref: 'main', repo: { full_name: 'o/r' } },
+      head: { ref: 'patch-1', repo: { full_name } },
+    })
+    const both = fakeGh({ list: [from(9, 'me/r'), from(7, 'o/r')] })
+    expect(unwrap(codeHost(both.runner).prForBranch('patch-1'))).toBe(7)
+    // A deleted fork has no repo. It reads as a fork.
+    const deleted = { number: 8, base: { ref: 'main' }, head: { ref: 'patch-1', repo: null } }
+    const gone = fakeGh({ list: [deleted, from(7, 'o/r')] })
+    expect(unwrap(codeHost(gone.runner).prForBranch('patch-1'))).toBe(7)
+    const forkOnly = fakeGh({ list: [from(9, 'me/r')] })
+    expect(unwrap(codeHost(forkOnly.runner).prForBranch('patch-1'))).toBe(9)
+  })
+
+  test('a row Forgejo could not load (null) makes the listing unreadable, not a throw', () => {
+    const runner: CommandRunner = { run: () => curlOk(200, [null, { number: 1 }]) }
+    for (const r of [
+      codeHost(runner).listPrs({}),
+      codeHost(runner).listPrDetails({}),
+      codeHost(runner).prForBranch('b'),
+      codeHost(runner).listComments(1),
+    ]) {
+      expect(r).toMatchObject({
+        ok: false,
+        error: {
+          kind: 'unreadable',
+          host: 'forgejo',
+          detail: expect.stringContaining('could not load') as string,
+        },
+      })
+    }
+  })
+
+  test('the author filter ignores case, as a login does', () => {
+    const { runner } = pagedPulls([{ number: 1, user: { login: 'Bot' } }])
+    expect(unwrap(codeHost(runner).listPrs({ author: 'bOT' })).map((p) => p.number)).toEqual([1])
   })
 
   test('author filters before the limit, so older PRs by the author still count', () => {
@@ -643,14 +916,26 @@ describe('ForgejoCodeHost.listPrDetails', () => {
         isCrossRepository: true,
       },
     ])
-    expect(calls.some((c) => c[c.length - 1]!.endsWith('/repos/o/r/pulls/3/reviews'))).toBe(true)
+    expect(calls.some((c) => c[c.length - 1]!.includes('/repos/o/r/pulls/3/reviews?'))).toBe(true)
+  })
+
+  test('reviewCount counts submitted reviews on every page, not requests or a pending review', () => {
+    const { runner } = fakeGh({
+      list: [{ number: 3, head: { ref: 'f' }, base: { ref: 'main' } }],
+      reviews: [
+        { id: 1, state: 'REQUEST_REVIEW' },
+        { id: 2, state: 'PENDING' },
+        ...Array.from({ length: 55 }, (_, i) => ({ id: i + 3, state: 'COMMENT' })),
+      ],
+    })
+    expect(unwrap(codeHost(runner).listPrDetails({}))[0]!.reviewCount).toBe(55)
   })
 
   test('a failed reviews request fails the listing instead of counting zero', () => {
     const runner: CommandRunner = {
       run(argv) {
         const url = argv[argv.length - 1]!
-        if (/\/pulls\/\d+\/reviews$/.test(url)) return curlFail()
+        if (REVIEWS_URL.test(url)) return curlFail()
         return curlOk(200, [{ number: 3, head: { ref: 'f' }, base: { ref: 'main' } }])
       },
     }

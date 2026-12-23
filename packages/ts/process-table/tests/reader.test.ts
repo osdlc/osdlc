@@ -2,7 +2,9 @@
  * `readProcessTable` over fake commands and files: what is parsed out of `ps`, `lsof` and
  * `/proc`, what is left out, and what a failure reads as.
  */
-import { describe, expect, test } from 'vitest'
+import { join } from 'node:path'
+
+import { describe, expect, test, vi } from 'vitest'
 
 import type { CommandResult, CommandRunner } from '@osdlc/command-seam'
 
@@ -145,6 +147,39 @@ describe('the table', () => {
       '8080',
     ])
     expect(commandWords('')).toEqual([])
+    // `ps` prints a no-break space as it is, and never puts one between two arguments.
+    expect(commandWords('open Screenshot\u202fPM.png a\u00a0b')).toEqual([
+      'open',
+      'Screenshot\u202fPM.png',
+      'a\u00a0b',
+    ])
+  })
+
+  test('every command runs in the temporary folder, or in / when that is not there', () => {
+    const cwds: Array<string | undefined> = []
+    const runner = (stdout: string): CommandRunner => ({
+      run(_argv, o) {
+        cwds.push(o.cwd)
+        return ok(stdout)
+      },
+    })
+    const read = () =>
+      readProcessTable({ platform: 'darwin', ps: runner('  501 1 node'), lsof: runner('') })!.cwds([
+        501,
+      ])
+    const folder = import.meta.dirname
+    try {
+      vi.stubEnv('TMPDIR', folder)
+      read()
+      vi.stubEnv('TMPDIR', join(folder, 'missing'))
+      read()
+      // A file is no folder to run in, even one that can be run.
+      vi.stubEnv('TMPDIR', process.execPath)
+      read()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+    expect(cwds).toEqual([folder, folder, '/', '/', '/', '/'])
   })
 })
 
@@ -185,6 +220,35 @@ describe('on macOS', () => {
     expect(opts.calls[1]).toEqual(['ps', ...psDetailsArgv([501, 502, 503, 504, 999])])
   })
 
+  test('details: any name is kept, and only a space before a name ends a value', () => {
+    const opts = mac([
+      {
+        pid: 501,
+        ppid: 1,
+        command: 'node',
+        env: ' constructor=a __proto__=b NOTE=x\u00a0Y=z toString=c toString=d LAST=e\u00a0  ',
+      },
+    ])
+    const env = readProcessTable(opts)!.details([501]).get(501)?.env
+    expect(Object.entries(env!)).toEqual([
+      ['constructor', 'a'],
+      ['__proto__', 'b'],
+      ['NOTE', 'x\u00a0Y=z'],
+      ['toString', 'c'],
+      ['LAST', 'e\u00a0'],
+    ])
+  })
+
+  test('a program whose name only starts the same is another program', () => {
+    const opts = mac([
+      { pid: 501, ppid: 1, command: 'nodemon x.js', first: 'node' },
+      { pid: 502, ppid: 1, command: 'node', later: 'nodemon x.js', env: HOME },
+    ])
+    const table = readProcessTable(opts)!
+    expect(table.argv([501]).size).toBe(0)
+    expect(table.details([502]).size).toBe(0)
+  })
+
   test('argv: the first argument whole, and the rest as words', () => {
     const app = '/Users/me/Library/Application Support/App/bin/tool'
     const opts = mac([
@@ -198,6 +262,39 @@ describe('on macOS', () => {
       [502, { first: 'node', argv: null, words: ['node', 'server.js'], tty: null }],
     ])
     expect(opts.calls[1]).toEqual(['ps', ...psFirstArgArgv([501, 502, 999])])
+  })
+
+  test('a no-break space that starts the program name, and a line separator, are kept', () => {
+    const opts = mac([
+      { pid: 501, ppid: 1, command: '\u00a0tool x', first: '\u00a0tool', env: HOME },
+      { pid: 502, ppid: 1, command: 'node a\u2028b', env: `${HOME}\u2029x` },
+    ])
+    const table = readProcessTable(opts)!
+    expect([...table.rows.values()].map((row) => row.command)).toEqual([
+      '\u00a0tool x',
+      'node a\u2028b',
+    ])
+    expect([...table.argv([501, 502]).values()].map((known) => known.words)).toEqual([
+      ['\u00a0tool', 'x'],
+      ['node', 'a\u2028b'],
+    ])
+    expect(table.details([501, 502]).get(501)?.env).toEqual({ HOME: '/Users/me' })
+    expect(table.details([501, 502]).get(502)?.env).toEqual({ HOME: '/Users/me\u2029x' })
+  })
+
+  test('details: a long run of spaces in a value is read in no time', () => {
+    const value = `a${' '.repeat(200_000)}b`
+    const opts = mac([{ pid: 501, ppid: 1, command: 'node', env: ` X=${value} Y=1  ` }])
+    const table = readProcessTable(opts)!
+    const from = performance.now()
+    expect(table.details([501]).get(501)?.env).toEqual({ X: value, Y: '1' })
+    // A guard: `/ +$/`, the short way to trim the end, takes many seconds here.
+    expect(performance.now() - from).toBeLessThan(2_000)
+  })
+
+  test('argv: a process whose first argument is empty is left out', () => {
+    const opts = mac([{ pid: 501, ppid: 1, command: '--flag x', first: '' }])
+    expect(readProcessTable(opts)!.argv([501]).size).toBe(0)
   })
 
   test('argv: a process that replaced itself since the table was read is left out', () => {
@@ -368,5 +465,60 @@ describe('on Linux', () => {
     const table = readProcessTable(opts)!
     expect(table.argv([501, 777]).size).toBe(0)
     expect(table.details([501, 777]).size).toBe(0)
+  })
+
+  test('a no-break space that starts the program name is part of it', () => {
+    const { opts } = linux(['  501   500 ?        \u00a0tool x'], {
+      '/proc/501/cmdline': cmdline('\u00a0tool', 'x'),
+    })
+    const table = readProcessTable(opts)!
+    expect(table.rows.get(501)?.command).toBe('\u00a0tool x')
+    expect(table.argv([501]).get(501)?.first).toBe('\u00a0tool')
+  })
+
+  test('a program whose name only starts the same is another program', () => {
+    const { opts } = linux(['  501   500 ?        nodemon x.js', '  502   500 ?        node'], {
+      '/proc/501/cmdline': cmdline('node', 'x.js'),
+      '/proc/501/stat': stat(501, 5_000),
+      '/proc/502/cmdline': cmdline('node'),
+      '/proc/502/stat': stat(502, 5_000),
+    })
+    const table = readProcessTable(opts)!
+    expect([...table.argv([501, 502]).keys()]).toEqual([502])
+    expect([...table.details([501, 502]).keys()]).toEqual([502])
+  })
+
+  test('a process that exited, and that its parent has not collected, is left out', () => {
+    const { opts } = linux(
+      [
+        '  501   500 ?        node',
+        '  502   500 ?        [node] <defunct>',
+        '    2     0 ?        [kthreadd]',
+      ],
+      Object.fromEntries(
+        // All that is left of one, and all there is of a kernel thread, is its `stat`.
+        [501, 502, 2].flatMap((pid) => [
+          [`/proc/${pid}/cmdline`, ''],
+          [`/proc/${pid}/stat`, stat(pid, 5_000)],
+        ]),
+      ),
+    )
+    const table = readProcessTable(opts)!
+    // The row of the other two shows that they have no command line, so it still holds.
+    expect([...table.details([501, 502, 2]).keys()]).toEqual([502, 2])
+    expect(table.argv([501, 502, 2]).size).toBe(0)
+  })
+
+  test('the first of two values for a name is kept, as on macOS', () => {
+    const { opts } = linux(['  501   500 ?        node'], {
+      '/proc/501/cmdline': cmdline('node'),
+      '/proc/501/stat': stat(501, 5_000),
+      '/proc/501/environ': 'X=first\0X=second\0__proto__=p\0',
+    })
+    const env = readProcessTable(opts)!.details([501]).get(501)?.env
+    expect(Object.entries(env!)).toEqual([
+      ['X', 'first'],
+      ['__proto__', 'p'],
+    ])
   })
 })

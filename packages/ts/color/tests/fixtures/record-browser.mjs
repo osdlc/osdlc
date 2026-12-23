@@ -107,7 +107,8 @@ const BASES_AND_OVERLAYS = [
 const PERCENTS = [0, 10, 25, 33.3, 50, 75, 90, 100]
 
 // A translucent colour painted over an opaque ground on a 2D canvas, read back
-// with getImageData. compositeOver claims to give the same pixel.
+// with getImageData. compositeOver claims to give the same pixel to within one
+// step per channel.
 const SOURCES = [
   'rgba(0, 0, 0, 0.5)',
   'rgba(0, 0, 0, 0.6)',

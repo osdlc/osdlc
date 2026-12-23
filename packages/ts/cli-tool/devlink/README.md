@@ -158,7 +158,7 @@ export const SPEC: ToolSpec = validateSpec({
   packageName: '@example/tooly', // optional: package.json name a checkout must have
   cwdLayer: false,        // optional: true runs a checkout above the cwd
   onDeadLink: 'local',    // optional: 'newest-surviving' falls back to an earlier checkout
-  suppressors: [],        // env vars whose presence turns off cwd + link
+  suppressors: [],        // env vars whose presence turns off cwd, link + project
   vendorDirs: { vendor: 'com.example', envVars: envVars('EXAMPLE') }, // where state lives
   stateDir: '~/.tooly',   // optional: the state's default in place of <config>/tooly
 })
@@ -194,7 +194,7 @@ process with `process.execve`, as the bash launcher's `exec` does, so signals
 and the exit status belong to the program that runs. On Windows, on a Node
 without `execve`, and when `execve` fails for a reason other than `ENOENT` or
 `EACCES`, it spawns with inherited stdio and returns the exit code.
-This is the one place the package starts a process. The two flags
+This is the one place devlink hands a run to another program. The two flags
 keep Bun from reading `.env*` and `bunfig.toml` in the cwd, which is often a
 repository the user does not control: a `.env` would set the tool's
 environment, and a `bunfig.toml` `preload` would run that repository's code

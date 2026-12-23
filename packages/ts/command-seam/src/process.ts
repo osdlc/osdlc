@@ -269,7 +269,9 @@ export function managedProcessRunner(
           } catch {
             // A signal this OS cannot send.
           }
-          const name = typeof signal === 'number' ? signalName(signal) : signal
+          // By number, since a name can be an alias: a child sent `SIGIOT`
+          // reports `SIGABRT`.
+          const name = signalName(typeof signal === 'number' ? signal : constants.signals[signal])
           if (delivered && name !== undefined) sent.add(name)
         },
         exited,

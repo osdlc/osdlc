@@ -97,6 +97,26 @@ describe('parseYaml', () => {
     )
   })
 
+  test('digits tagged !!float are a float, as the crate reads them', () => {
+    expect(
+      parseYaml('a: !!float 3\nb: !!float "-3"\nc: !!float 1.5\nd: !!float x\ne: !!str 3\nf: 3\n'),
+    ).toEqual(
+      new Map<string, unknown>([
+        ['a', 3],
+        ['b', -3],
+        ['c', 1.5],
+        ['d', 'x'],
+        ['e', '3'],
+        ['f', 3n],
+      ]),
+    )
+    // The key's text is the number's, not the source's.
+    expect(parseYaml('? !!float 03\n: x\n')).toEqual(new Map([['3', 'x']]))
+    // Read as the string '3', this was a no-op that left the float.
+    const out = editYaml(enc('a: !!float 3\n'), [{ Set: { key: 'a', value: '3' } }])
+    expect(bytesToString(out.bytes)).toBe('a: "3"\n')
+  })
+
   test('an empty document is null', () => {
     expect(parseYaml('# nothing\n')).toBeNull()
   })
@@ -247,6 +267,12 @@ describe('an edit the editor cannot read', () => {
     ['a string with a lone surrogate', { Set: { key: 'a', value: '\ud800' } }],
     ['a key with a lone surrogate', { Rename: { from: 'a', to: '\udc00' } }],
     ['a function as a value', { Set: { key: 'a', value: () => 1 } }],
+    ['a Date as a value', { Set: { key: 'a', value: new Date(0) } }],
+    ['a RegExp as a value', { Set: { key: 'a', value: /x/ } }],
+    ['a Set as a value', { Set: { key: 'a', value: new Set([1]) } }],
+    ['a typed array in a value', { Set: { key: 'a', value: { b: new Uint8Array([1]) } } }],
+    ['a boxed string as a value', { Set: { key: 'a', value: Object('x') as unknown } }],
+    ['a sparse array as a value', { Set: { key: 'a', value: Array(2) as unknown } }],
   ] as const) {
     test(`${what} is refused as InvalidEdit`, () => {
       expect(() => editYaml(source, [edit as unknown as FieldEdit])).toThrow(
@@ -259,6 +285,14 @@ describe('an edit the editor cannot read', () => {
 describe('a call the types rule out', () => {
   test('a source that is not a Uint8Array is InvalidEdit', () => {
     expect(() => editYaml('a: 1\n' as unknown as Uint8Array, [])).toThrow(
+      expect.objectContaining({ code: 'InvalidEdit' }),
+    )
+  })
+
+  test('a hole in the edits is InvalidEdit', () => {
+    const edits: FieldEdit[] = [{ Set: { key: 'a', value: 2 } }]
+    edits.length = 2
+    expect(() => editYaml(enc('a: 1\n'), edits)).toThrow(
       expect.objectContaining({ code: 'InvalidEdit' }),
     )
   })
@@ -442,11 +476,49 @@ describe('nested path edits', () => {
     )
   })
 
-  test('SetPath appends a missing nested key and creates missing collections only below an empty parent', () => {
+  test('SetPath appends a missing nested key, and creates missing keys on the way and below an empty parent', () => {
     expect(text([{ SetPath: { path: ['server', 'tls'], value: true } }])).toBe(
       '# top\nserver:\n  host: a   # the host\n  port: 80\n  tls: true\nname: x\n',
     )
     expect(text([{ SetPath: { path: ['a', 'b'], value: 1 } }], enc('a:\n'))).toBe('a:\n  b: 1\n')
+    expect(text([{ SetPath: { path: ['server', 'tls', 'port'], value: 443 } }])).toBe(
+      '# top\nserver:\n  host: a   # the host\n  port: 80\n  tls:\n    port: 443\nname: x\n',
+    )
+  })
+
+  test('a tag goes with a value under a key, and stays on an item and in a flow collection', () => {
+    const set = (src: string, path: (string | number)[], value: EditValue): string =>
+      text([{ SetPath: { path, value } }], enc(src))
+    expect(set('x:\n  a: !!str 2\n', ['x', 'a'], 3)).toBe('x:\n  a: 3\n')
+    expect(set('x:\n  - !!float 3\n', ['x', 0], 4.5)).toBe('x:\n  - !!float 4.5\n')
+    expect(set('x: [!!float 3]\n', ['x', 0], 4.5)).toBe('x: [!!float 4.5]\n')
+    // The tag would read the new string as a float.
+    for (const src of ['x:\n  - !!float 3\n', 'x: [!!float 3]\n']) {
+      expect(codeOf([{ SetPath: { path: ['x', 0], value: '4' } }], enc(src))).toBe('InvalidResult')
+    }
+  })
+
+  test('a comment inside an empty flow collection goes when it is filled, or refuses the fill', () => {
+    const fill = (path: string[]): FieldEdit[] => [{ SetPath: { path, value: 1 } }]
+    expect(text(fill(['a', 'k']), enc('a: { # c\n }\n'))).toBe('a:\n  k: 1\n')
+    expect(codeOf(fill(['x', 'a', 'k']), enc('x: {a: { # c\n }}\n'))).toBe('UnsupportedPath')
+  })
+
+  test('a refusal says what is so: a nested key is not top-level, an anchored item is edited', () => {
+    const message = (src: string, edit: FieldEdit): string => {
+      try {
+        editYaml(enc(src), [edit])
+      } catch (err) {
+        return (err as EditError).message
+      }
+      throw new Error('expected a refusal')
+    }
+    expect(
+      message('a:\n  X: 1\n  x: 2\n', { SetPath: { path: ['a', 'x'], value: 3 } }),
+    ).not.toContain('top-level')
+    const item: FieldEdit = { SetPath: { path: ['s', 0], value: 'y' } }
+    expect(message('s:\n  - x\n  -\n', item)).toContain('an item that is empty')
+    expect(text([item], enc('s:\n  - &a x\n  - !t z\n'))).toBe('s:\n  - &a y\n  - !t z\n')
   })
 
   test('RemovePath removes a nested key, and an absent last key is a no-op', () => {
@@ -481,12 +553,18 @@ describe('nested path edits', () => {
   })
 
   test('a path segment that is not a string or a non-negative integer is InvalidEdit', () => {
-    for (const bad of [-1, 1.5, Number.NaN, Infinity, true, null, undefined, {}]) {
+    // The last two have no string form, so the message cannot hold them.
+    const noString: unknown[] = [Object.create(null), Object.setPrototypeOf(() => 1, null)]
+    for (const bad of [-1, 1.5, Number.NaN, Infinity, true, null, undefined, {}, ...noString]) {
       const edits = [{ RemovePath: { path: ['a', bad] } }] as unknown as FieldEdit[]
       expect(codeOf(edits)).toBe('InvalidEdit')
     }
     expect(codeOf([{ RemovePath: { path: 'a' } }] as unknown as FieldEdit[])).toBe('InvalidEdit')
     expect(codeOf([{ SetPath: null }] as unknown as FieldEdit[])).toBe('InvalidEdit')
+    // A hole in a sparse array is not a segment either.
+    const sparse: string[] = ['a']
+    sparse.length = 2
+    expect(codeOf([{ RemovePath: { path: sparse } }], enc('a:\n  b: 1\n'))).toBe('InvalidEdit')
   })
 
   test('a non-finite number in a SetPath value is UnrenderableValue', () => {

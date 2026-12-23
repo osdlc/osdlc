@@ -34,6 +34,9 @@ jobs:
     uses: ./.github/workflows/packages-ci.yml
     with:
       skip-windows-tier2: true
+      # Temporary: hosted macOS runners are short, and a release waited hours for one. Pull
+      # requests still verify on macOS. Remove this line to restore macOS on main.
+      linux-only: true
 
   release:
     needs: verify

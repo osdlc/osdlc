@@ -198,6 +198,9 @@ Developed here, in this repository:
 - `packages/rust/harness-knowledge` (`harness-knowledge`, the Rust twin of
   `@osdlc/harness-knowledge`: the compiled harness facts, shipped as a committed
   copy, and their lookup; not on crates.io yet)
+- `packages/rust/idle-guard` (`idle-guard`, not on crates.io yet: idle-exit for a
+  long-running server, with busy tokens, an idle timer, a tower layer and a
+  clean shutdown routine)
 - `packages/rust/markdown-contract` (`markdown-contract` on crates.io, the Rust implementation
   of `@osdlc/markdown-contract`: contracts for markdown documents, checked
   against the package's corpus)
@@ -219,6 +222,8 @@ Developed here, in this repository:
 - `packages/rust/path-guard` (`path-guard` on crates.io)
 - `packages/rust/ref-lease` (`ref-lease`, not on crates.io yet, the Rust twin of
   `@osdlc/ref-lease`: the protocol's pure half, not the git push and fetch)
+- `packages/rust/schedule-spec` (`schedule-spec`, not on crates.io yet: cron and
+  interval schedule math, and a plan for missed occurrences)
 - `packages/rust/signed-request` (`signed-request`, not on crates.io yet:
   HMAC-SHA256 request signing and verification between two services, with a
   clock-skew window, a bounded replay cache and key rotation; optional axum
@@ -351,7 +356,7 @@ Developed here, in this repository:
 - `packages/ts/pack-system` (`@osdlc/pack-system`, not on npm yet: the system
   pack for pack-schema, the kinds and relations of a system model, with
   TypeScript types, JSON Schema and a validator)
-- `packages/ts/system-model-contract` (`@osdlc/system-model-contract`, not on npm yet: the
+- `packages/ts/system-model-contract` (`@osdlc/system-model-contract` on npm, the
   contract of a system model, the kind and relation registry, the instance format and the
   query, producer, resolver and store ports; the wire graph is `system-model`)
 - `packages/ts/system-model-views` (`@osdlc/system-model-views`, not on npm yet: view models
@@ -609,7 +614,7 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    Held now (each crate's `Cargo.toml` names what it waits for):
    - `gfm-pipe-table`, until its first release can have a release-plz run of
      its own: it needs `CARGO_REGISTRY_TOKEN` (rules 3, 4 and 7).
-   - `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
+   - `idle-guard`, `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
      `osdlc-agent-call`, `agent-seat`, `agent-observe` and `typed-gh`, until their owner
      publishes each one's first release from their machine (a
      `CARGO_REGISTRY_TOKEN` step, as above) and adds its trusted publisher.

@@ -20,8 +20,9 @@
  */
 
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync, type Dirent } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 
+import { compareNames } from '../collate.ts'
 import type { DirEntry, TextRead } from '../contract.ts'
 import {
   argumentHintOf,
@@ -58,7 +59,10 @@ function asToolList(value: unknown): string[] {
   return []
 }
 
-/** Every regular file under `dir` as `/`-joined paths relative to `dir`, sorted. */
+/**
+ * Every regular file under `dir` as `/`-joined paths relative to `dir`, sorted.
+ * A symbolic link is neither walked nor listed.
+ */
 function walkFiles(dir: string): string[] {
   const out: string[] = []
   const rec = (d: string): void => {
@@ -68,10 +72,10 @@ function walkFiles(dir: string): string[] {
     } catch {
       return
     }
-    for (const e of [...entries].sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const e of [...entries].sort((a, b) => compareNames(a.name, b.name))) {
       const abs = join(d, e.name)
       if (e.isDirectory()) rec(abs)
-      else if (e.isFile()) out.push(relative(dir, abs).split('\\').join('/'))
+      else if (e.isFile()) out.push(relative(dir, abs).split(sep).join('/'))
     }
   }
   rec(dir)
@@ -180,7 +184,7 @@ function fsReader(): ArtifactReader {
             return { name: e.name, isFile: false, isDirectory: false }
           }
         })
-        .sort((a, b) => a.name.localeCompare(b.name))
+        .sort((a, b) => compareNames(a.name, b.name))
     },
     realpath: (path) => {
       try {
@@ -277,7 +281,7 @@ export function readPlugin(pluginRoot: string, options: ReadPluginOptions = {}):
       capabilities.push(capabilityFromText(read.text, a.name, kind, resources))
     }
   }
-  capabilities.sort((a, b) => a.name.localeCompare(b.name))
+  capabilities.sort((a, b) => compareNames(a.name, b.name))
 
   const documents = deriveDocuments(join(pluginRoot, options.documentsDir ?? 'conventions'))
 

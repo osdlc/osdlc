@@ -227,7 +227,6 @@ pub fn pad_row_splice(
         None => {
             // No trailing pipe. A line with a pipe and no cells has one, so
             // a line here with no cells has no pipe either: it is not a row.
-            // The TypeScript twin throws a TypeError for it.
             let last = span.cells.last()?;
             let text = new_cell_text(line, span, Some(last), filler);
             let close = if text == filler || cell_source(line, span, last).ends_with(' ') {

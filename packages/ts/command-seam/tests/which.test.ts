@@ -8,7 +8,7 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { afterAll, describe, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, test } from 'vitest'
 
 import {
   absolutePathCandidates,
@@ -105,6 +105,31 @@ describe.skipIf(process.platform === 'win32')('which with absolutePathOnly', () 
 
   test('a name with a slash is still a path', () => {
     expect(which('./tool', { cwd: a, env: { PATH: '' }, absolutePathOnly: true })).toBe(first)
+  })
+})
+
+// POSIX only: Windows cannot delete a folder a process is in.
+describe.skipIf(process.platform === 'win32')("the host's own cwd was deleted", () => {
+  const host = process.cwd()
+  beforeEach(() => {
+    const dir = mkdtempSync(join(root, 'gone-'))
+    process.chdir(dir)
+    rmSync(dir, { recursive: true })
+  })
+  afterEach(() => process.chdir(host))
+
+  test('which finds what needs no cwd, and does not throw for what does', () => {
+    expect(which('tool', { env: { PATH } })).toBe(first)
+    expect(which(first)).toBe(first)
+    expect(which('tool', { env: { PATH: '.' } })).toBeUndefined()
+    expect(which('./tool')).toBeUndefined()
+  })
+
+  test('a runner with absolutePathOnly still runs in its own cwd', async () => {
+    const opts = { cwd: root, env: { PATH } }
+    const only = { absolutePathOnly: true }
+    expect(spawnRunner('tool', only).run([], opts).stdout).toBe('ran\n')
+    expect((await spawnRunnerAsync('tool', only).run([], opts)).stdout).toBe('ran\n')
   })
 })
 
@@ -206,6 +231,16 @@ describe('runners with absolutePathOnly', () => {
     )
     const r = await spawnRunnerAsync('tool', { absolutePathOnly: true }).run([], { cwd: a, env })
     expect(r.stdout).toBe('ran\n')
+  })
+
+  test('a missing binary does not hide a NUL byte, which throws', async () => {
+    const opts = { cwd: root, env: { PATH: root } }
+    for (const how of [{ absolutePathOnly: true }, {}]) {
+      expect(() => spawnRunner('nope', how).run(['a\0b'], opts)).toThrow(TypeError)
+      expect(() => streamRunner('nope', how).run(['a\0b'], opts)).toThrow(TypeError)
+      expect(() => managedProcessRunner('nope', how).run(['a\0b'], opts)).toThrow(TypeError)
+      await expect(spawnRunnerAsync('nope', how).run(['a\0b'], opts)).rejects.toThrow(TypeError)
+    }
   })
 
   test('the bytes, stream and managed-process runners refuse a relative PATH entry too', async () => {

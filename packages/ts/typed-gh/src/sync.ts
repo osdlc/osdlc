@@ -83,8 +83,9 @@ export interface GhRepoOptions extends GhOptions {
  * `new Gh(cwd, options?)` runs every call in `cwd`. With `repo`, every call
  * names that repository (`--repo`, the `{owner}/{repo}` of an `api`
  * endpoint, or the owner and name in a query to GitHub's API), so no clone
- * is needed. Without it, gh uses the repository of the clone at `cwd`: a
- * call through GitHub's API first asks gh which repository that is.
+ * is needed. Without it, gh uses the repository of the clone at `cwd`: most
+ * calls through GitHub's API first ask gh which repository and host that is
+ * ({@link GhTarget} names the ones that do not).
  *
  * `new Gh({ repo, hostname?, runner? })` names a repository and no
  * directory. Each call runs in `process.cwd()`, read when the call is made,
@@ -297,7 +298,8 @@ export class Gh {
    * answer misjudges every PR whose computation is slow. So this asks up to
    * `attempts` times while the answer is `UNKNOWN`. The last answer is
    * returned either way. `UNKNOWN` can be the final answer, and callers must
-   * still handle it.
+   * still handle it. With `fields`, only `mergeable` and `mergeStateStatus`
+   * asked for there are waited on.
    *
    * `sleep` is an option so a test does not spend real seconds waiting.
    */
@@ -312,10 +314,11 @@ export class Gh {
   ): PullRequest | null {
     const attempts = Math.max(1, opts.attempts ?? 3)
     const sleep = opts.sleep ?? sleepSync
+    const fields = opts.fields ?? v.PR_VIEW_FIELDS
     let last: PullRequest | null = null
     for (let i = 0; i < attempts; i += 1) {
       last = this.prView(number, opts)
-      if (last === null || !v.needsMergeStateRetry(last)) return last
+      if (last === null || !v.needsMergeStateRetry(last, fields)) return last
       if (i < attempts - 1) sleep(MERGE_STATE_RETRY_DELAY_MS)
     }
     return last
@@ -547,8 +550,8 @@ export class Gh {
 
   /**
    * Swap an issue's label: remove `currentLabel` (when given) and add
-   * `newLabel`, in a single `gh issue edit` call. The issue is never left
-   * with neither label or both labels in between.
+   * `newLabel`, in a single `gh issue edit` call. gh sends the two changes as
+   * two requests. See the `setIssueLabel` verb.
    */
   setIssueLabel(number: number, currentLabel: string | null, newLabel: string): void {
     this.exec(v.setIssueLabel(number, currentLabel, newLabel, this.target))
@@ -561,14 +564,12 @@ function prForBranchOn(
   branch: string,
   call: { fields: readonly string[]; timeoutMs?: number | undefined },
 ): PullRequest | null {
-  const rows = gh.prList({
-    head: branch,
-    state: 'all',
-    limit: 20,
-    fields: v.branchPrFields(call.fields),
-    timeoutMs: call.timeoutMs,
-  })
-  return v.branchPr(rows)
+  const ask = { head: branch, fields: v.branchPrFields(call.fields), timeoutMs: call.timeoutMs }
+  const newest = gh.prList({ ...ask, state: 'all', limit: 20 })
+  const pr = v.branchPr(newest)
+  if (pr?.state === 'OPEN' || !newest.truncated) return pr
+  // An open one may be older than the newest 20.
+  return gh.prList({ ...ask, state: 'open', limit: 1 }).rows[0] ?? pr
 }
 
 /**

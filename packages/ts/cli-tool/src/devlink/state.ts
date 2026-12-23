@@ -229,8 +229,8 @@ export function appendHistory(spec: ToolSpec, event: HistoryEvent, opts: StateOp
 }
 
 /**
- * Every recorded event, oldest first. A line that is not a JSON object with
- * an `event` string is skipped rather than failing the read. The file is
+ * Every recorded event, oldest first. A line that is not a
+ * {@link HistoryEvent} is skipped rather than failing the read. The file is
  * append-only, and a partly written last line must not hide the rest.
  * @experimental
  */
