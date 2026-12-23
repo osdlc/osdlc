@@ -44,6 +44,7 @@ export { changedLockedCrates, changedWorkspaceDependencies } from './cargo-works
 export { changedImporters } from './lockfile.ts'
 export { checkTsPackages, failureLine, packageDirs } from './check-ts.ts'
 export {
+  cratesIoToken,
   indexEntries,
   indexPath,
   publishesToCratesIo,
@@ -57,9 +58,9 @@ export {
   addTrustedPublisher,
   CRATE_ENVIRONMENT,
   CRATE_WORKFLOW,
-  cratesIoToken,
   firstRelease,
   releaseNotes,
+  retryTime,
   withoutHold,
   type FirstReleaseOptions,
   type TrustedPublisher,
@@ -71,6 +72,7 @@ export {
   layerSmoke,
   workspaceDependencies,
 } from './layer-smoke.ts'
+export { cratesIoLogin, githubLogin, logins, npmLogin, type Login } from './logins.ts'
 export { section } from './markdown.ts'
 export {
   nextBreaking,
@@ -82,6 +84,7 @@ export {
   type SemverRow,
   type Version,
 } from './semver.ts'
+export { npmWorkflow, planText, publish, type PublishOptions } from './publish.ts'
 export * as shapeRs from './shape-rs.ts'
 export * as shapeTs from './shape-ts.ts'
 export {
@@ -102,5 +105,5 @@ export {
   type Unpublished,
   type UnpublishedReport,
 } from './unpublished.ts'
-export { capture, RunFailed, stream } from './run.ts'
+export { capture, RunFailed, stream, tee } from './run.ts'
 export { main } from './cli.ts'

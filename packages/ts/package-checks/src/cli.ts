@@ -13,7 +13,10 @@
  *                                            publish a new package's placeholder and add its trusted publisher
  *   package-checks first-release [--dry-run] [--yes] [--workflow <file>] [--environment <name>] <crate> ...
  *                                            publish a new crate's first version and add its trusted publisher
- *   package-checks unpublished               list the libraries that need `stage` or `first-release`, with the commands
+ *   package-checks publish [--dry-run] [--yes]
+ *                                            find every library that needs a first release and publish it
+ *   package-checks logins                    check the npm, crates.io and GitHub logins `stage` and `first-release` need
+ *   package-checks unpublished               list the libraries that need a first release
  *   package-checks config <key>              print one setting, with the default filled in
  *
  * Every command but `layer-smoke` runs in the repository root, the working
@@ -43,6 +46,8 @@ import { checkTsPackages } from './check-ts.ts'
 import { loadConfig } from './config.ts'
 import { firstRelease } from './first-release.ts'
 import { layerSmoke } from './layer-smoke.ts'
+import { logins } from './logins.ts'
+import { publish } from './publish.ts'
 import { printSemverReport, semverCheck } from './semver.ts'
 import { checkWorkspace } from './shape-rs.ts'
 import { stage } from './stage.ts'
@@ -56,6 +61,8 @@ const USAGE = `usage: package-checks ts [<package dir> ...]
        package-checks affected-crates [base] [head]
        package-checks stage [--dry-run] [--workflow <file>] [--environment <name>] <package dir> ...
        package-checks first-release [--dry-run] [--yes] [--workflow <file>] [--environment <name>] <crate> ...
+       package-checks publish [--dry-run] [--yes]
+       package-checks logins
        package-checks unpublished
        package-checks config <key>`
 
@@ -92,6 +99,16 @@ export async function main(argv: string[], root: string = process.cwd()): Promis
         return stageCommand(root, rest)
       case 'first-release':
         return await firstReleaseCommand(root, rest)
+      case 'publish': {
+        const flags = new Set(rest)
+        const known = ['--dry-run', '--yes']
+        if (rest.some((a) => !known.includes(a)))
+          return usage('publish takes only --dry-run and --yes')
+        return await publish(root, { dryRun: flags.has('--dry-run'), yes: flags.has('--yes') })
+      }
+      case 'logins':
+        if (rest.length > 0) return usage('logins takes no arguments')
+        return await logins(root)
       case 'unpublished':
         if (rest.length > 0) return usage('unpublished takes no arguments')
         process.stdout.write(`${unpublishedText(await findUnpublished(root))}\n`)
