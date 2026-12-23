@@ -199,8 +199,9 @@ export type CatalogueLayer = {
 }
 
 /**
- * A merged row that lacks a required field (it is left out), or a reference to
- * a tool, provider or model the catalogue lacks (the row stays).
+ * A merged row that lacks a required field, or a model row whose key is not
+ * `provider/id` or names another provider (the row is left out); or a reference
+ * to a tool, provider or model the catalogue lacks (the row stays).
  */
 export type CatalogueProblem = {
   table: 'tools' | 'providers' | 'models' | 'offerings'

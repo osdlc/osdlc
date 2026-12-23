@@ -106,6 +106,7 @@ export interface JobOutcome {
    */
   error?: string
   durationMs: number
+  /** What the engine said the call cost, when it said. A failed call can have a cost too. */
   costUsd?: number
   /** Size of the prompt this job would send, or did. */
   promptBytes: number

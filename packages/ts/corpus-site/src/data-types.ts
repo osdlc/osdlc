@@ -106,7 +106,10 @@ export interface TypeData {
   type: string
   label: string
   count: number
-  /** The filters, in the order they are drawn, then the fields that are only columns. */
+  /**
+   * The filters, in the order they are drawn, then the fields that are only columns, and the
+   * field of the type's default sort when it is neither.
+   */
   fields: DataField[]
   /** The names of the column fields, in column order. */
   columns: string[]
@@ -168,7 +171,7 @@ export interface RecordDataLink {
   url: string | null
 }
 
-/** `data/records/<type>/<slug>.json`: one record, whole. */
+/** `data/records/<page path>.json`: one record, whole. */
 export interface RecordData {
   version: number
   id: string
@@ -225,6 +228,7 @@ export interface CorpusData {
 /** `data/search.json`: one row per record. */
 export interface SearchData {
   version: number
+  /** The name of one record of each type (`singular`), which a row's `typeIndex` points into. */
   types: string[]
   /** How much a match in a record of each type counts, by type index. */
   weights: number[]

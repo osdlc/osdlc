@@ -64,4 +64,5 @@ The full example is `examples/custom-provider.ts`.
 - A consumer with its own corpus calls `reviewChanges` or `review` with its
   provider; the command does not load plugins.
 - `@path` imports are inlined the way Claude Code reads them, two levels deep,
-  and only from inside the repository. A `[[wikilink]]` is not followed.
+  and only from inside the repository. As there, a path in a code span or a
+  fenced code block is not an import. A `[[wikilink]]` is not followed.

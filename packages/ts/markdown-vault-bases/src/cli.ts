@@ -22,7 +22,35 @@ interface Flags {
   positional: string[]
 }
 
-function parseArgs(argv: readonly string[]): Flags {
+/** The options each command takes besides `--help`. */
+const COMMAND_OPTIONS = {
+  query: ['--vault', '--view', '--this', '--json'],
+  filter: ['--vault', '--this', '--json'],
+  check: [],
+  views: [],
+} as const satisfies Record<string, readonly string[]>
+
+type Command = keyof typeof COMMAND_OPTIONS
+
+/** Every option, and whether it takes a value. */
+const OPTIONS = new Map([
+  ['--vault', true],
+  ['--view', true],
+  ['--this', true],
+  ['--json', false],
+])
+
+function unknownOption(option: string): string {
+  return `Unknown option ${option}. Put an argument that starts with "-" after "--".`
+}
+
+/**
+ * Read the arguments after `command`. A value follows its option as the next argument or after
+ * `=`. Throws an `Error` naming the first option that is unknown, that `command` does not take, or
+ * that has no value. `--help` wins over everything else on the line, including such a problem. An
+ * argument after `--` is positional.
+ */
+function parseArgs(command: Command, argv: readonly string[]): Flags {
   const flags: Flags = {
     vault: process.cwd(),
     view: undefined,
@@ -31,40 +59,58 @@ function parseArgs(argv: readonly string[]): Flags {
     help: false,
     positional: [],
   }
+  const taken: readonly string[] = COMMAND_OPTIONS[command]
+  let problem: string | undefined
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
-    // In range by the loop bound, even after a flag consumes argv[++i].
+    // In range by the loop bound.
     if (arg === undefined) continue
-    switch (arg) {
-      case '--vault':
-        flags.vault = resolve(argv[++i] ?? '.')
-        break
-      case '--view':
-        flags.view = argv[++i]
-        break
-      case '--this':
-        flags.thisPath = argv[++i]
-        break
-      case '--json':
-        flags.json = true
-        break
-      case '--help':
-      case '-h':
-        // Help wins over every other argument on the line.
-        flags.help = true
-        return flags
-      default:
-        flags.positional.push(arg)
+    if (arg === '--') {
+      flags.positional.push(...argv.slice(i + 1))
+      break
     }
+    if (arg === '--help' || arg === '-h') {
+      flags.help = true
+      return flags
+    }
+    if (!arg.startsWith('-') || arg === '-') {
+      flags.positional.push(arg)
+      continue
+    }
+    const [, name = arg, inline] = /^(--[^=]+)=(.*)$/s.exec(arg) ?? []
+    const takesValue = OPTIONS.get(name)
+    if (takesValue === undefined) {
+      problem ??= unknownOption(arg)
+      continue
+    }
+    if (!taken.includes(name)) problem ??= `${command} does not take ${name}`
+    if (!takesValue) {
+      if (inline !== undefined) problem ??= `${name} takes no value`
+      flags.json = true
+      continue
+    }
+    let value = inline
+    if (value === undefined && argv[i + 1]?.startsWith('--') === false) value = argv[++i]
+    // An empty value is most often an unset shell variable. For --vault it would mean the
+    // current directory.
+    if (!value) problem ??= `${name} needs a value`
+    else if (name === '--vault') flags.vault = resolve(value)
+    else if (name === '--view') flags.view = value
+    else flags.thisPath = value
   }
+  if (problem !== undefined) throw new Error(problem)
   return flags
 }
 
-/** Print the usage text and return `code`, the exit code to end with. */
+/**
+ * Print the usage text and return `code`, the exit code to end with. The text goes to stdout for
+ * exit code 0 and to stderr otherwise.
+ */
 function usage(code: number): number {
-  console.log(`Usage:
+  const print = code === 0 ? console.log : console.error
+  print(`Usage:
   markdown-vault-bases query <file.base> [--vault <dir>] [--view <name>] [--this <vault-path>] [--json]
-  markdown-vault-bases filter '<expression>' [--vault <dir>] [--json]
+  markdown-vault-bases filter '<expression>' [--vault <dir>] [--this <vault-path>] [--json]
   markdown-vault-bases check <file.base> [...]
   markdown-vault-bases views <file.base>
 
@@ -95,7 +141,14 @@ function jsonValue(value: Value): unknown {
 async function run(argv: readonly string[]): Promise<number> {
   const [command, ...rest] = argv
   if (!command || command === '--help' || command === '-h') return usage(command ? 0 : 1)
-  const flags = parseArgs(rest)
+  if (!Object.hasOwn(COMMAND_OPTIONS, command)) {
+    if (command.startsWith('-')) {
+      const [name = command] = command.split('=')
+      throw new Error(OPTIONS.has(name) ? `${name} goes after the command` : unknownOption(command))
+    }
+    return usage(1)
+  }
+  const flags = parseArgs(command as Command, rest)
   if (flags.help) return usage(0)
 
   if (command === 'check') {
@@ -116,7 +169,16 @@ async function run(argv: readonly string[]): Promise<number> {
   if (command === 'views') {
     const [basePath] = flags.positional
     if (!basePath) return usage(1)
-    const base = parseBase(await readFile(basePath, 'utf8'))
+    let base
+    try {
+      base = parseBase(await readFile(basePath, 'utf8'))
+    } catch (e) {
+      if (e instanceof BaseParseError) {
+        console.error(`Invalid base file: ${e.message}`)
+        return 1
+      }
+      throw e
+    }
     for (const view of base.views) {
       console.log(`${view.type}\t${view.name}`)
     }
