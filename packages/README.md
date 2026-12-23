@@ -557,6 +557,11 @@ mistake caught within hours, such as a leaked secret, and the owner does it.
 
 ### Publishing a new library for the first time
 
+`pnpm exec package-checks unpublished` lists every library, TypeScript and
+Rust, that still needs its owner's first step, and prints the commands to run:
+`stage` for npm packages (below) and `first-release` for crates
+([Releasing a Rust crate](#releasing-a-rust-crate), rule 3).
+
 npm can only set up trusted publishing on a package that already exists, so
 CI cannot publish a new library's first version. Before its first release
 the owner does the two steps below.
@@ -595,11 +600,23 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    crate's version is not published yet, the release job waits for approval
    of the `crates-io` environment. Once approved, it publishes the crate,
    tags it `<name>/vX.Y.Z` and creates a GitHub release.
-3. A new crate's first release is published with the shared
-   `CARGO_REGISTRY_TOKEN` in the `crates-io` environment. Then add a trusted
-   publisher for the crate on crates.io (repository `osdlc/osdlc`, workflow
-   `release-plz.yml`, environment `crates-io`). Later releases use it and
-   need no token.
+3. The owner publishes a new crate's first release from their machine, because
+   crates.io can only add a trusted publisher to a crate that already exists:
+   `pnpm exec package-checks first-release <crate> ...` (build the package
+   checks first: `pnpm run build:tooling`). It releases `main` as it is on
+   GitHub and works on a crate that is held back (rule 7). It publishes the
+   crate, adds the trusted publisher (repository `osdlc/osdlc`, workflow
+   `release-plz.yml`, environment `crates-io`) and creates the tag and the
+   GitHub release. It asks before it publishes, and a re-run skips what is
+   done. `--dry-run` builds and packages the crate and uploads nothing.
+   It needs `gh` logged in as an admin, for the tag, and a
+   [crates.io token](https://crates.io/settings/tokens/new) with the scopes
+   `publish-new` and `trusted-publishing`, stored by `cargo login` or set in
+   `CARGO_REGISTRY_TOKEN`. Later releases go through the workflow and need no
+   token.
+   A crate that is not held back can instead have its first release from the
+   workflow, with the shared `CARGO_REGISTRY_TOKEN` in the `crates-io`
+   environment. Run the command after it to add the trusted publisher.
 4. One run uses one credential, so a push must not hold both a crate's first
    release and a new version of a crate already on crates.io. The workflow
    refuses such a run and says how to split it.
@@ -614,7 +631,8 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
 6. A crate that is not released, such as the `agent-router` twin, has
    `publish = false` in its `Cargo.toml` and `release = false` for it in
    `packages/rust/release-plz.toml`. The workflow and release-plz then skip
-   it.
+   it. List it in `unreleasedCrates` in the root `package-checks.json` too, so
+   `unpublished` and `first-release` leave it out.
 7. A crate's first release is held back when other crates are waiting for
    trusted publishing: it waits for that run, because one run uses one
    credential (rule 4). A crate that needs another crate's new version in
@@ -631,8 +649,7 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
      its own: it needs `CARGO_REGISTRY_TOKEN` (rules 3, 4 and 7).
    - `idle-guard`, `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
      `osdlc-agent-call`, `agent-seat`, `agent-observe` and `typed-gh`, until their owner
-     publishes each one's first release from their machine (a
-     `CARGO_REGISTRY_TOKEN` step, as above) and adds its trusted publisher.
+     publishes each one's first release from their machine (rule 3).
 
 #### Versions and breaking changes
 
