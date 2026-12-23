@@ -202,6 +202,14 @@ const URLS = [
   'c:acme/widgets.git',
   'git@c:acme/widgets.git',
   'https://user:pw@host/a/b/',
+  // A user or password with an unescaped `@`. The secrets are made up.
+  'https://user:made@up@git.example.com/acme/widgets.git',
+  'https://user:made@up:x@git.example.com:8443/acme/widgets.git',
+  'https://made@up@git.example.com/acme/widgets.git',
+  'https://user:made@up@github.com/acme/widgets.git',
+  'https://user:made@up@/acme/widgets.git',
+  'ssh://me@corp.example@git.example.com:2222/acme/widgets.git',
+  'https://user:pw@git.example.com/acme/wid@gets.git',
   'https://github.com/acme/widgets.git/',
   'github.com:acme/widgets.git',
   'ssh://git@git.example.com:2222/owner/repo.git',
@@ -307,6 +315,7 @@ const REPO_REFS: [string, string?][] = [
 ]
 
 const READ_REMOTES: [string, Record<string, string>?][] = [
+  ['ssh://me@corp.example@github-work/acme/widgets.git', { 'github-work': 'github.com' }],
   ['git@github.com:acme/widgets.git'],
   ['git@work:acme/widgets.git', { work: 'github.com' }],
   ['git@work:acme/widgets.git', { work: 'git.example.com' }],

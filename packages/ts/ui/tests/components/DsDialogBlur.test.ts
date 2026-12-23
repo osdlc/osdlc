@@ -4,10 +4,13 @@
  * Escape, focus trap and scroll lock are checked in the dashboard's overlay script, not here. The
  * back gesture reaches the dialog through a fake CloseWatcher.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref, type Ref } from 'vue'
 
 import { mountComponent, type MountedComponent } from '../setup/mountComponent'
+import { mountWithModal, pressOutside } from '../setup/mountWithModal'
 import DsDialogBlur from '../../app/components/DsDialogBlur.vue'
 import { useDsConfirm } from '../../app/composables/useDsConfirm'
 
@@ -296,6 +299,92 @@ describe('DsDialogBlur', () => {
 
     expect(host.closes).toEqual(['programmatic'])
     newer.remove()
+  })
+})
+
+describe('DsDialogBlur, a press on a toast', () => {
+  test('leaves the dialog open, and a later close by the host is not reported as `scrim`', async () => {
+    const model = ref(true)
+    const closes: string[] = []
+    const dialog = mountWithModal(() =>
+      h(DsDialogBlur, {
+        modelValue: model.value,
+        label: 'Edit',
+        onClose: (why: string) => closes.push(why),
+      }),
+    )
+    const card = document.createElement('div')
+    card.setAttribute('data-ds-toast', '')
+    document.body.append(card)
+
+    const event = pressOutside(card)
+    dialog.modal('Edit').content.onPointerDownOutside!(event)
+    expect(event.defaultPrevented).toBe(true)
+    // Any dismissal now is not the scrim's.
+    dialog.modal('Edit').dismiss()
+    await settle()
+    expect(closes).toEqual(['programmatic'])
+
+    const outside = pressOutside(document.body)
+    dialog.modal('Edit').content.onPointerDownOutside!(outside)
+    expect(outside.defaultPrevented).toBe(false)
+    dialog.modal('Edit').dismiss()
+    await settle()
+    expect(closes).toEqual(['programmatic', 'scrim'])
+    card.remove()
+    dialog.unmount()
+  })
+})
+
+describe('DsDialogBlur size', () => {
+  // Read-only in the DOM types.
+  const page = window as { visualViewport: unknown }
+  const viewport = page.visualViewport
+  afterEach(() => {
+    page.visualViewport = viewport
+  })
+
+  const TOP = 'max(10dvh,calc(env(safe-area-inset-top,0px)+1rem))'
+  const mountPanel = (props: Record<string, unknown>) => {
+    const dialog = mountWithModal(() =>
+      h(DsDialogBlur, { modelValue: true, label: 'Pick', ...props }),
+    )
+    const { ui, content } = dialog.modal('Pick')
+    dialog.unmount()
+    return { classes: ui.content!.split(' '), style: content.style }
+  }
+
+  test('a top-anchored panel is capped by what is left under its top edge, at both widths', () => {
+    const { classes } = mountPanel({ anchor: 'top' })
+    const cap = `max-h-[calc(100dvh-${TOP}-1rem-env(safe-area-inset-bottom,0px))]`
+    expect(classes).toContain(`top-[${TOP}]`)
+    // The last of its kind wins in the modal's class merge.
+    expect(classes.filter((c) => c.startsWith('max-h-')).at(-1)).toBe(cap)
+    expect(classes).toContain(`sm:${cap}`)
+  })
+
+  test('with the keyboard up, a panel ends above it whichever way it is anchored', () => {
+    page.visualViewport = {
+      scale: 1,
+      height: window.innerHeight - 300,
+      offsetTop: 0,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }
+    const top = mountPanel({ anchor: 'top' }).style!
+    expect(top.maxHeight).toBe(
+      'calc(100dvh - 300px - max(10dvh, calc(env(safe-area-inset-top, 0px) + 1rem)) - 1rem)',
+    )
+    expect(top.top).toBeUndefined()
+    expect(mountPanel({}).style!.maxHeight).toBe('calc(100dvh - 300px - 2rem)')
+  })
+
+  test('its class names are whole in the source, where Tailwind looks for them', () => {
+    const source = readFileSync(
+      join(import.meta.dirname, '../../app/components/DsDialogBlur.vue'),
+      'utf8',
+    )
+    for (const name of mountPanel({ anchor: 'top' }).classes) expect(source).toContain(name)
   })
 })
 

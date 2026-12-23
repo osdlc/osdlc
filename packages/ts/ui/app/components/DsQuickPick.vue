@@ -22,7 +22,7 @@
 //
 // Consumes: rankQuickPick, isImeKeydown, isUnmodifiedKey, DsMenuRow,
 // surfaceClasses('overlay'), focusRing, `--ds-*` tokens.
-import { computed, onMounted, ref, useAttrs, watch, type StyleValue } from 'vue'
+import { computed, onMounted, ref, useAttrs, useId, watch, type StyleValue } from 'vue'
 
 import DsMenuRow from './DsMenuRow.vue'
 import { focusRing, surfaceClasses } from '../utils/dsSemantics'
@@ -150,16 +150,18 @@ const tail = computed<TailRow[]>(() => {
 /** Everything `Enter` and the arrows can land on, ranked rows first. */
 const entryCount = computed(() => ranked.value.length + tail.value.length)
 
-// A highlighted tail row stays highlighted when the rows above it change, so
-// fresh source rows do not slide a source row under the highlight.
+// When the rows change, the highlight stays on the row it was on: a tail row by
+// its kind, a ranked row by its id. The top row is the exception: it is
+// highlighted for being on top, so the highlight stays there whatever row that
+// now is. A row that is gone resets the highlight to the top.
 watch([ranked, tail], ([rows, tailRows], [oldRows, oldTailRows]) => {
-  const activeTail = oldTailRows?.[activeIndex.value - (oldRows?.length ?? 0)]
-  const offset = activeTail ? tailRows.findIndex((row) => row.kind === activeTail.kind) : -1
-  if (offset >= 0) activeIndex.value = rows.length + offset
-  else if (activeIndex.value < (oldRows?.length ?? 0) || activeIndex.value >= entryCount.value) {
-    // A highlighted source row means nothing once the rows change: reset it.
-    activeIndex.value = 0
-  }
+  const index = activeIndex.value
+  if (index === 0 && oldRows.length > 0) return
+  const activeTail = oldTailRows[index - oldRows.length]
+  const at = activeTail
+    ? tailRows.findIndex((row) => row.kind === activeTail.kind)
+    : rows.findIndex((row) => row.id === oldRows[index]?.id)
+  activeIndex.value = at < 0 ? 0 : activeTail ? rows.length + at : at
 })
 
 watch(query, (text) => {
@@ -172,7 +174,7 @@ onMounted(() => {
 })
 
 function pick(item: QuickPickItem): void {
-  if (item.disabled) return
+  if (props.disabled || item.disabled) return
   model.value = item
   query.value = ''
 }
@@ -204,6 +206,8 @@ function move(step: number): void {
   const count = entryCount.value
   if (count === 0) return
   activeIndex.value = (activeIndex.value + step + count) % count
+  // Focus stays in the input, and `aria-activedescendant` does not scroll.
+  document.getElementById(optionId(activeIndex.value))?.scrollIntoView?.({ block: 'nearest' })
 }
 
 /** Esc clears the query; with nothing typed it clears the picked row instead.
@@ -223,7 +227,11 @@ function clear(): boolean {
 // inside the field, and taking them makes this input behave unlike every
 // other one on the machine. Enter and Escape stay modifier-blind.
 function onKeydown(event: KeyboardEvent): void {
-  if (isImeKeydown(event)) return
+  if (isImeKeydown(event)) {
+    // Escape discards the composition; a dialog around the picker would close on it.
+    if (event.key === 'Escape') event.stopPropagation()
+    return
+  }
   if (event.key === 'ArrowDown' && isUnmodifiedKey(event)) {
     event.preventDefault()
     move(1)
@@ -246,7 +254,7 @@ function optionAttrs(item: QuickPickItem): Record<string, string> {
   return props.optionAttr ? { [props.optionAttr]: item.id } : {}
 }
 
-const listId = `ds-quick-pick-${Math.random().toString(36).slice(2, 9)}`
+const listId = `ds-quick-pick-${useId()}`
 const optionId = (index: number): string => `${listId}-${index}`
 
 // A page owns the focus rules — `/` on a list page, `⌘K` on the shell — so it
@@ -307,9 +315,10 @@ defineExpose({ focus: () => inputEl.value?.focus() })
           :key="item.id"
           v-bind="optionAttrs(item)"
           role="option"
+          tabindex="-1"
           :aria-selected="index === activeIndex"
           :selected="index === activeIndex"
-          :disabled="item.disabled"
+          :disabled="disabled || item.disabled"
           @click="pick(item)"
           @mouseenter="activeIndex = index"
         >
@@ -323,8 +332,10 @@ defineExpose({ focus: () => inputEl.value?.focus() })
           :id="optionId(ranked.length + offset)"
           :key="row.kind"
           role="option"
+          tabindex="-1"
           :aria-selected="ranked.length + offset === activeIndex"
           :selected="ranked.length + offset === activeIndex"
+          :disabled="disabled"
           @click="chooseTail(row)"
           @mouseenter="activeIndex = ranked.length + offset"
         >

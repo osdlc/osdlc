@@ -38,9 +38,10 @@ npm install --save-dev @osdlc/package-checks
 pnpm add -D @osdlc/package-checks
 ```
 
-Node 22 or later. ESM only. publint and Are The Types Wrong come with the
-package. `ts` needs pnpm, npm and tar on the PATH; `rust` needs nothing else;
-`semver` needs cargo and
+Node `^22.22.2`, `^24.15.0` or `>=26.0.0`. ESM only. publint and Are The Types
+Wrong come with the package. `ts` needs pnpm, npm and tar on the PATH, and git
+for a package with a `stamp-version` script; `layer-smoke` needs pnpm; `rust`
+needs nothing else; `affected` needs git; `semver` needs git, cargo and
 [cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks);
 `stage` needs pnpm, npm (it runs a pinned npm through `npx`) and an npm
 login; `first-release` needs git, cargo, tar, the `gh` CLI logged in, and a
@@ -59,7 +60,8 @@ packages/conformance/families.json  library families, read by `affected`
 
 ## The command
 
-Run each command at the repository root.
+Run each command at the repository root. `layer-smoke` runs anywhere: it takes
+the layer's folder, or uses the one it runs in.
 
 ```sh
 pnpm run build                              # ts packs dist/, so build first
@@ -91,13 +93,15 @@ package-checks first-release --dry-run new-crate
   changed since the base revision, and fails naming the version to set. It
   writes a table to `$GITHUB_STEP_SUMMARY` when that is set.
 - `affected` reads `EVENT`. On `pull_request` it picks from the diff;
-  otherwise it picks every package. It prints `packages`, `filter`, `build`
+  otherwise, when a shared file changed, or when the diff fails, it picks every
+  package. It prints `packages`, `filter`, `build`
   and `dirs`, and appends them to `$GITHUB_OUTPUT` when that is set.
 - `stage` runs `pnpm install` when `node_modules` is missing at the root or in the package, builds the
   package and its workspace dependencies, then publishes `0.0.1-stage` under the `stage` tag and runs
   `npm trust github` with the repository from the package's `repository.url`
   and `--workflow` (default `packages-publish.yml`). A step already done is
-  skipped.
+  skipped. npm can refuse to list a trusted publisher without a one-time password; then `stage` tries to
+  add it, and looks again when that fails.
 - `first-release` releases the named crates from `origin/main`, in a temporary
   worktree, so the checkout is not read or changed. It drops `publish = false`
   there, checks each crate's shape, asks, and runs one `cargo publish` for all
@@ -162,7 +166,7 @@ optional; the defaults are osdlc's rules (`OSDLC`).
 | `shared`         | `[]`                                 | More path patterns that make `affected` pick every package            |
 | `rustTwinNames`  | `{}`                                 | A crate whose TypeScript twin has another folder name                 |
 | `unreleasedCrates` | `[]` | Crates that are never released; `unpublished` and `first-release` leave them out |
-| `scope`          | `@osdlc`                             | The npm scope `stage` accepts; `null` for any                         |
+| `scope`          | `@osdlc`                             | The npm scope `stage` accepts and `unpublished` lists; `null` for any |
 
 ## From code
 

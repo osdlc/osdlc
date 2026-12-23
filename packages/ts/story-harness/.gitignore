@@ -4,7 +4,7 @@ node_modules/
 # Build output (`npm run build`).
 dist/
 
-# Test coverage (`npm run coverage`).
+# Test coverage (`npm run coverage:unit`).
 coverage/
 
 # Playwright output from the browser tests (`npm run test:browser`).

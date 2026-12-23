@@ -436,6 +436,12 @@ describe('loadConfig', () => {
     }
   })
 
+  test('a config file that starts with a byte order mark is read', async () => {
+    const home = await root({ [USER_CONFIG]: '\uFEFF{"open":"web"}' })
+    const project = await root({})
+    expect((await loadConfig(project, {}, home)).effective.open).toBe('web')
+  })
+
   test('a project runners.timeout at or below the user value is kept', async () => {
     const home = await root({ [USER_CONFIG]: JSON.stringify({ runners: { timeout: 30 } }) })
     const project = await root({

@@ -1,9 +1,11 @@
 /**
  * Planning an install: from the options to the list of steps that will run.
  * Nothing here touches the disk or the network, so a plan can be shown
- * (`--dry-run`) or checked in a test before anything happens.
+ * (`--dry-run`) or checked in a test before anything happens. Only the name of
+ * the default work folder is random.
  */
 
+import { randomBytes } from 'node:crypto'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -76,8 +78,10 @@ export interface InstallOptions {
    */
   home?: string | undefined
   /**
-   * A scratch folder for downloads. An absolute path. Default: `agent-install` in
-   * `$RUNNER_TEMP` on a GitHub Actions runner, else in the system temp folder.
+   * A scratch folder for downloads. An absolute path to a folder only you can
+   * write to, since what is downloaded there is run. Default: `agent-install` in
+   * `$RUNNER_TEMP` on a GitHub Actions runner, else a new folder in the system
+   * temp folder, open to this user only and deleted when the install succeeds.
    */
   workDir?: string | undefined
   /** The operating system to plan for, as `process.platform` names it. Default: this one. */
@@ -91,8 +95,11 @@ export interface InstallOptions {
 
 /** One thing an install does, in order. */
 export type InstallStep =
-  /** Create a folder and its parents. */
-  | { kind: 'mkdir'; path: string }
+  /**
+   * Create a folder and its parents. With `private`, create one folder that only
+   * this user can open, and fail if anything is there already.
+   */
+  | { kind: 'mkdir'; path: string; private?: true }
   /** Delete a file or folder, if it is there. */
   | { kind: 'remove'; path: string }
   /** Fetch an HTTPS URL to a file, with curl. */
@@ -137,6 +144,15 @@ const SHA256 = /^[0-9a-f]{64}$/
  *   for a cursor build with no checksum to check it against
  */
 export function planInstall(options: InstallOptions): InstallPlan {
+  return planWith(options, process.env['RUNNER_TEMP'])
+}
+
+/**
+ * {@link planInstall}, with `RUNNER_TEMP` passed in, so the command can take it
+ * from its context.
+ * @internal
+ */
+export function planWith(options: InstallOptions, runnerTemp: string | undefined): InstallPlan {
   const { harness } = options
   if (!isHarness(harness)) {
     throw new AgentInstallError(
@@ -174,11 +190,18 @@ export function planInstall(options: InstallOptions): InstallPlan {
 
   const local = join(options.home ?? homedir(), '.local')
   const binDir = join(local, 'bin')
-  const work = options.workDir ?? join(process.env['RUNNER_TEMP'] || tmpdir(), 'agent-install')
-  const steps: InstallStep[] = [
-    { kind: 'mkdir', path: binDir },
-    { kind: 'mkdir', path: work },
-  ]
+  const steps: InstallStep[] = [{ kind: 'mkdir', path: binDir }]
+  let work = options.workDir ?? (runnerTemp ? join(runnerTemp, 'agent-install') : undefined)
+  // The system temp folder can be shared with other users, so the default there is a new folder
+  // for this install alone.
+  const temporary = work === undefined
+  if (work === undefined) {
+    const temp = tmpdir()
+    work = join(temp, `agent-install-${randomBytes(8).toString('hex')}`)
+    steps.push({ kind: 'mkdir', path: temp }, { kind: 'mkdir', path: work, private: true })
+  } else {
+    steps.push({ kind: 'mkdir', path: work })
+  }
   let cliPath: string
 
   switch (harness) {
@@ -240,6 +263,7 @@ export function planInstall(options: InstallOptions): InstallPlan {
     }
   }
   steps.push({ kind: 'check', cli: cliPath })
+  if (temporary) steps.push({ kind: 'remove', path: work })
   return { harness, version, binDir, cliPath, workDir: work, steps }
 }
 
@@ -252,7 +276,7 @@ export function planInstall(options: InstallOptions): InstallPlan {
 export function describeStep(step: InstallStep): string {
   switch (step.kind) {
     case 'mkdir':
-      return `+ ${shellJoin(['mkdir', '-p', step.path])}`
+      return `+ ${shellJoin(['mkdir', ...(step.private ? ['-m', '700'] : ['-p']), step.path])}`
     case 'remove':
       return `+ ${shellJoin(['rm', '-rf', step.path])}`
     case 'download':

@@ -182,6 +182,21 @@ describe('peek state', () => {
     expect(ctl.peeking.value).toBeNull()
   })
 
+  test('an open or hidden pane has nothing to peek, so setPeeking leaves the slot as it is', () => {
+    const ctl = createPaneGroup(PANES)
+    ctl.collapse('aux')
+    ctl.setPeeking('secondary')
+    expect(ctl.peeking.value).toBeNull()
+
+    ctl.setPeeking('aux')
+    ctl.setPeeking('secondary')
+    expect(ctl.peeking.value).toBe('aux')
+
+    ctl.hide('aux')
+    ctl.setPeeking('aux')
+    expect(ctl.peeking.value).toBeNull()
+  })
+
   test('clears when an indicator style changes under it', () => {
     const ctl = createPaneGroup(PANES)
     ctl.collapse('aux')

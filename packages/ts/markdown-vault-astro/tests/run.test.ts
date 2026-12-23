@@ -2,6 +2,7 @@ import { afterEach, describe, test, vi } from 'vitest'
 import assert from 'node:assert/strict'
 import {
   existsSync,
+  lstatSync,
   mkdtempSync,
   readdirSync,
   mkdirSync,
@@ -9,6 +10,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -486,5 +488,321 @@ describe('--clean refuses a destination broader than the collection', () => {
     assert.ok(!existsSync(join(vault, 'Notes', 'stale.md')))
     assert.ok(existsSync(join(vault, 'Notes', 'a.md')))
     assert.ok(existsSync(join(vault, 'precious.txt')))
+  })
+})
+
+/** Write `files` under a fresh temp dir and return its path. */
+function tree(files: Record<string, string>): string {
+  const root = mkdtempSync(join(tmpdir(), 'oa-run-'))
+  for (const [rel, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, rel)), { recursive: true })
+    writeFileSync(join(root, rel), body)
+  }
+  return root
+}
+
+describe('exportVault puts each asset where its embed finds it', () => {
+  const note =
+    '![[chart.png]]\n\n![[_attachments/chart.png]]\n\n![[images/d.png]]\n\n![[clip.mp4]]\n'
+  const setup = () => {
+    const root = tree({
+      'vault/Notes/a.md': note,
+      'vault/chart.png': 'root',
+      'vault/_attachments/chart.png': 'attached',
+      'vault/images/d.png': 'd',
+      'vault/media/clip.mp4': 'clip',
+    })
+    const config = cleanConfig(root)
+    transform(config)
+    return { root, config }
+  }
+
+  test('into the same vault: no file is overwritten with another, none is duplicated', () => {
+    const { config } = setup()
+    const before = readdirSync(config.vault, { recursive: true }).sort()
+    const stats = exportVault(config)
+    assert.equal(stats.assetsCopied, 4)
+    assert.equal(readFileSync(join(config.vault, 'chart.png'), 'utf8'), 'root')
+    assert.equal(readFileSync(join(config.vault, '_attachments/chart.png'), 'utf8'), 'attached')
+    assert.deepEqual(readdirSync(config.vault, { recursive: true }).sort(), before)
+    assert.equal(readFileSync(join(config.vault, 'Notes/a.md'), 'utf8'), note)
+  })
+
+  test('into a fresh vault: two files of one name keep apart', () => {
+    const { root, config } = setup()
+    const fresh = join(root, 'fresh')
+    exportVault({ ...config, vault: fresh })
+    const again = { ...config, vault: fresh, astroRoot: join(root, 'site2') }
+    assert.deepEqual(transform(again).assetsMissing, [])
+    const media = join(again.astroRoot, 'public/_media')
+    assert.equal(readFileSync(join(media, 'chart.png'), 'utf8'), 'root')
+    assert.equal(readFileSync(join(media, '_attachments/chart.png'), 'utf8'), 'attached')
+    assert.equal(readFileSync(join(media, 'images/d.png'), 'utf8'), 'd')
+    assert.equal(
+      readFileSync(join(again.astroRoot, 'src/content/notes/a.md'), 'utf8'),
+      readFileSync(join(config.astroRoot, 'src/content/notes/a.md'), 'utf8'),
+    )
+  })
+
+  test('one of two namesakes exported alone goes to the asset dir', () => {
+    const root = tree({
+      'site/src/content/notes/a.md': '![x](/_media/_attachments/chart.png)\n',
+      'site/public/_media/chart.png': 'root',
+      'site/public/_media/_attachments/chart.png': 'attached',
+    })
+    const config = cleanConfig(root)
+    exportVault(config)
+    assert.equal(readFileSync(join(config.vault, '_attachments/chart.png'), 'utf8'), 'attached')
+    assert.ok(!existsSync(join(config.vault, '_attachments/_attachments')))
+  })
+
+  test('a vault file that differs from the published one is kept, with a warning', () => {
+    const root = tree({
+      'site/src/content/notes/a.md':
+        '![l](/_media/logo.png) ![x](/_media/x.png) ![y](/_media/_attachments/x.png)\n',
+      'site/public/_media/logo.png': 'site logo',
+      'site/public/_media/x.png': 'site x',
+      'site/public/_media/_attachments/x.png': 'site attached x',
+      'vault/logo.png': 'mine',
+      'vault/x.png': 'my x',
+    })
+    const config = cleanConfig(root)
+    const read = (rel: string) => readFileSync(join(config.vault, rel), 'utf8')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    exportVault(config, { dryRun: true })
+    assert.equal(warn.mock.calls.length, 2, 'a dry run warns too')
+    const stats = exportVault(config)
+    assert.equal(stats.assetsCopied, 2)
+    assert.equal(read('logo.png'), 'mine')
+    assert.equal(read('_attachments/logo.png'), 'site logo')
+    assert.equal(read('x.png'), 'my x')
+    assert.equal(read('_attachments/x.png'), 'site attached x')
+    assert.equal(exportVault(config).assetsCopied, 2, 'a second export finds its own copies')
+    const said = warn.mock.calls.slice(2).map((c) => String(c[0]))
+    assert.match(said[0]!, /logo\.png is not the file published as logo\.png and was kept.*put at/)
+    assert.match(said[1]!, /x\.png is not the file published as x\.png and was kept.*not copied/)
+  })
+
+  test('an edited vault file is kept, and so is its namesake in the asset dir', () => {
+    const root = tree({
+      'vault/Notes/a.md': '![[x.png]]\n',
+      'vault/x.png': 'root v1',
+      'vault/_attachments/x.png': 'attached',
+    })
+    const config = cleanConfig(root)
+    transform(config)
+    // The same length, so only the bytes tell them apart.
+    writeFileSync(join(config.vault, 'x.png'), 'root v2')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    assert.equal(exportVault(config).assetsCopied, 0)
+    assert.equal(readFileSync(join(config.vault, 'x.png'), 'utf8'), 'root v2')
+    assert.equal(readFileSync(join(config.vault, '_attachments/x.png'), 'utf8'), 'attached')
+    assert.match(String(warn.mock.calls[0]?.[0]), /was not copied/)
+  })
+
+  test('two published namesakes keep apart in a vault that has only one', () => {
+    const root = tree({
+      'site/src/content/notes/a.md': '![x](/_media/x.png) ![y](/_media/_attachments/x.png)\n',
+      'site/public/_media/x.png': 's1',
+      'site/public/_media/_attachments/x.png': 's2',
+      'vault/_attachments/x.png': 'old s2',
+    })
+    const config = cleanConfig(root)
+    exportVault(config)
+    assert.equal(readFileSync(join(config.vault, 'x.png'), 'utf8'), 's1')
+    assert.equal(readFileSync(join(config.vault, '_attachments/x.png'), 'utf8'), 's2')
+  })
+
+  test('an asset the site changed is updated in the asset dir, `.` included', () => {
+    for (const vaultDir of ['_attachments', '.']) {
+      const root = tree({
+        'site/src/content/notes/a.md': '![x](/_media/x.png)\n',
+        'site/public/_media/x.png': 'new',
+      })
+      const base = cleanConfig(root)
+      const config = { ...base, assets: { ...base.assets, vaultDir } }
+      const file = join(config.vault, vaultDir, 'x.png')
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, 'old')
+      exportVault(config)
+      assert.equal(readFileSync(file, 'utf8'), 'new')
+    }
+  })
+
+  test('an asset inside a cleaned collection moves to the asset dir, as reported', () => {
+    const root = tree({
+      'vault/Notes/a.md': '![[Notes/img/x.png]]\n',
+      'vault/Notes/img/x.png': 'x',
+    })
+    const config = cleanConfig(root)
+    transform(config)
+    const stats = exportVault(config, { clean: true, yes: true })
+    assert.deepEqual(stats.removed, [join(config.vault, 'Notes/img/x.png')])
+    assert.ok(!existsSync(join(config.vault, 'Notes/img/x.png')))
+    assert.equal(readFileSync(join(config.vault, '_attachments/Notes/img/x.png'), 'utf8'), 'x')
+  })
+
+  test('--clean keeps an asset-dir file that has the path a removed one would move to', () => {
+    const moved = '_attachments/Notes/img/x.png'
+    const root = tree({
+      'vault/Notes/a.md': '![[Notes/img/x.png]]\n',
+      'vault/Notes/img/x.png': 'pasted',
+      [`vault/${moved}`]: 'precious',
+    })
+    const config = cleanConfig(root)
+    transform(config)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    exportVault(config, { clean: true, yes: true, dryRun: true })
+    exportVault(config, { clean: true, yes: true })
+    assert.equal(readFileSync(join(config.vault, moved), 'utf8'), 'precious')
+    const said = warn.mock.calls.map((c) => String(c[0]))
+    assert.equal(said.length, 2)
+    for (const line of said) assert.match(line, /_attachments.Notes.img.x\.png is not the file/)
+  })
+
+  test('a --clean dry run does not say it keeps a file it lists as removed', () => {
+    const root = tree({ 'vault/Notes/a.md': '![[img.png]]\n', 'vault/Notes/img.png': 'v1' })
+    const config = cleanConfig(root)
+    transform(config)
+    writeFileSync(join(config.vault, 'Notes/img.png'), 'v2')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const stats = exportVault(config, { clean: true, dryRun: true })
+    assert.deepEqual(stats.removed, [join(config.vault, 'Notes/img.png')])
+    assert.equal(warn.mock.calls.length, 0)
+  })
+
+  test('--clean does not say it keeps a file reached through a link it removed', () => {
+    const root = tree({ 'vault/Notes/a.md': '![[x.png]]\n', 'vault/_attachments/x.png': 'x' })
+    const config = cleanConfig(root)
+    symlinkSync('../_attachments', join(config.vault, 'Notes/img'), 'dir')
+    transform(config)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    exportVault(config, { clean: true, yes: true })
+    assert.equal(warn.mock.calls.length, 0)
+  })
+
+  test('a published name with no file behind it does not move its namesake', () => {
+    const root = tree({
+      'site/src/content/notes/a.md': '![x](/_media/x.png) ![[_attachments/x.png|300]]\n',
+      'site/public/_media/x.png': 'x',
+      'vault/_attachments/x.png': 'x',
+    })
+    const config = cleanConfig(root)
+    exportVault(config)
+    assert.ok(!existsSync(join(config.vault, 'x.png')))
+  })
+
+  test('an image URL that can name no file is a missing asset, not a crash', () => {
+    const root = tree({
+      'site/src/content/notes/a.md': `![d](/_media/images) ![n](/_media/a%00b.png) ![l](/_media/${'l'.repeat(300)}) ![p](/_media/p.png)\n`,
+      'site/public/_media/images/z.png': 'z',
+      'site/public/_media/p.png': 'p',
+    })
+    const config = cleanConfig(root)
+    const stats = exportVault(config)
+    assert.deepEqual(stats.assetsMissing, ['images', 'a\0b.png', 'l'.repeat(300)])
+    assert.equal(readFileSync(join(config.vault, '_attachments/p.png'), 'utf8'), 'p')
+  })
+
+  test('an asset dir outside the vault still receives the files', () => {
+    const root = tree({
+      'site/src/content/notes/a.md': '![x](/_media/p.png)\n',
+      'site/public/_media/p.png': 'p',
+    })
+    const config = cleanConfig(root)
+    exportVault({ ...config, assets: { ...config.assets, vaultDir: '../shared' } })
+    assert.equal(readFileSync(join(root, 'shared/p.png'), 'utf8'), 'p')
+  })
+})
+
+test('a name no embed can hold survives the round trip, frontmatter and body', () => {
+  const page = '---\ncover: "/_media/a%23b.png"\n---\n![y](/_media/c%23d.png)\n'
+  const root = tree({
+    'site/src/content/notes/a.md': page,
+    'site/public/_media/a#b.png': 'ab',
+    'site/public/_media/c#d.png': 'cd',
+  })
+  const config = { ...cleanConfig(root), frontmatterAssets: ['cover'] }
+  exportVault(config)
+  const again = { ...config, astroRoot: join(root, 'site2') }
+  const stats = transform(again)
+  assert.deepEqual(stats.assetsMissing, [])
+  assert.equal(readFileSync(join(again.astroRoot, 'src/content/notes/a.md'), 'utf8'), page)
+  assert.equal(readFileSync(join(again.astroRoot, 'public/_media/a#b.png'), 'utf8'), 'ab')
+  assert.equal(readFileSync(join(again.astroRoot, 'public/_media/c#d.png'), 'utf8'), 'cd')
+})
+
+describe('--clean on a destination that is a symlink', () => {
+  const setup = () => {
+    const root = tree({ 'vault/Notes/a.md': 'new\n', 'real/a.md': 'old\n', 'real/b.md': 'b\n' })
+    const config = cleanConfig(root)
+    const dst = join(config.astroRoot, 'src/content/notes')
+    mkdirSync(dirname(dst), { recursive: true })
+    symlinkSync('../../../real', dst, 'dir')
+    return { root, config, dst }
+  }
+
+  test('the directory it names is replaced and the link stays', () => {
+    const { root, config, dst } = setup()
+    const stats = transform(config, { clean: true, yes: true })
+    assert.deepEqual(stats.removed, [join(dst, 'b.md')])
+    assert.ok(lstatSync(dst).isSymbolicLink())
+    assert.deepEqual(readdirSync(join(root, 'real')), ['a.md'])
+    assert.equal(readFileSync(join(root, 'real/a.md'), 'utf8'), 'new\n')
+    assert.deepEqual(readdirSync(root).sort(), ['real', 'site', 'vault'])
+  })
+
+  test('an interrupted swap behind the link is recovered', () => {
+    const { root, config, dst } = setup()
+    renameSync(join(root, 'real'), join(root, 'real.markdown-vault-astro-old'))
+    transform(config)
+    assert.equal(readFileSync(join(dst, 'b.md'), 'utf8'), 'b\n')
+    assert.deepEqual(readdirSync(root).sort(), ['real', 'site', 'vault'])
+  })
+
+  test.each([
+    ['the source of another collection', 'vault/B', undefined],
+    ['the destination of another collection', 'shared', 'shared'],
+    ['a folder in the destination of another collection', 'shared', 'shared/sub'],
+  ])('a link to %s is refused, and nothing changes', (_what, a, b) => {
+    const root = tree({
+      'vault/A/a.md': 'a\n',
+      'vault/B/b.md': 'b\n',
+      'shared/sub/old.md': 'old\n',
+      'site/src/content/keep.txt': '',
+    })
+    const content = join(root, 'site/src/content')
+    symlinkSync(join(root, a), join(content, 'a'), 'dir')
+    if (b) symlinkSync(join(root, b), join(content, 'b'), 'dir')
+    const config = {
+      ...cleanConfig(root),
+      collections: [
+        { name: 'a', vaultDir: 'A', contentDir: 'src/content/a' },
+        { name: 'b', vaultDir: 'B', contentDir: 'src/content/b' },
+      ],
+    }
+    const before = readdirSync(root, { recursive: true }).sort()
+    assert.throws(() => transform(config, { clean: true, yes: true }), /--clean refused/)
+    assert.deepEqual(readdirSync(root, { recursive: true }).sort(), before)
+    assert.equal(readFileSync(join(root, 'vault/B/b.md'), 'utf8'), 'b\n')
+  })
+
+  test('a dangling link into another collection is refused', () => {
+    const { config, dst } = setup()
+    rmSync(dst)
+    mkdirSync(join(config.vault, 'B'))
+    symlinkSync(join(config.vault, 'B/new'), dst, 'dir')
+    const collections = [
+      ...config.collections,
+      { name: 'b', vaultDir: 'B', contentDir: 'src/content/b' },
+    ]
+    assert.throws(() => transform({ ...config, collections }, { clean: true }), /--clean refused/)
+  })
+
+  test('a source file that is a link into the destination is refused', () => {
+    const { root, config } = setup()
+    symlinkSync(join(root, 'real/b.md'), join(config.vault, 'Notes/b.md'))
+    assert.throws(() => transform(config, { clean: true, yes: true }), /--clean refused/)
+    assert.equal(readFileSync(join(root, 'real/b.md'), 'utf8'), 'b\n')
   })
 })

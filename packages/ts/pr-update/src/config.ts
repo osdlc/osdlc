@@ -7,10 +7,11 @@
  * standalone run read one schema with one set of defaults. A value passed to
  * `runSurvey` or `runUpdate` means the same thing whichever host parsed it.
  *
- * Strict at every level: a misspelt key is refused, not ignored. `test_command`
- * is the one key only a standalone run reads, so it is in
+ * Strict at every level: a misspelt key is refused, not ignored. Only a
+ * standalone run reads `test_command`, `attempts` and `lease`, so they are in
  * {@link prUpdateStandaloneSchema}, not in the shared block. A host that
- * resolves `verify: test` itself (from its own command lists) never sees it.
+ * resolves `verify: test` itself (from its own command lists) and passes its
+ * own `Ports.attempts` and `Ports.lease` never sees them.
  */
 
 import { z } from 'zod'
@@ -82,7 +83,7 @@ export const prUpdateConfigSchema = z
           .enum(['merge', 'rebase'])
           .default('merge')
           .describe(
-            'What to do when a PR carries at least one submitted review. Rebasing rewrites the commits review comments are anchored to, so GitHub marks those threads outdated. `merge` (default) keeps them anchored.',
+            'What to do when a PR carries at least one submitted review. Rebasing rewrites the commits review comments are anchored to, so GitHub marks those threads outdated. `merge` (default) keeps them anchored. `rebase` turns this guard off; `max_rebase_commits` still applies.',
           ),
         max_rebase_commits: z
           .number()
@@ -321,8 +322,9 @@ export const prUpdateSection = defineConfigSection({
 
 /**
  * The `pr_update` section as the standalone `pr-update` binary mounts it: the
- * same key and meta, with {@link prUpdateStandaloneSchema} so `test_command`
- * is accepted. A host that mounts {@link prUpdateSection} never sees it.
+ * same key and meta, with {@link prUpdateStandaloneSchema} so `test_command`,
+ * `attempts` and `lease` are accepted. A host that mounts
+ * {@link prUpdateSection} never sees them.
  */
 export const prUpdateStandaloneSection = defineConfigSection({
   key: 'pr_update',

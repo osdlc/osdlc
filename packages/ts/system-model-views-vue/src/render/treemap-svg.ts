@@ -1,14 +1,15 @@
 /**
- * A package's module treemap as an SVG string: the one drawing both the Vue detail panel
- * and a static page show. Area is logic lines; colour is the
- * module's language, in a fixed slot per language (`LANGUAGE_SLOTS`); directories frame
- * their children; a nested package is a hatched block; a directory too small to divide
- * is one faded block. Every cell carries a `<title>` with its path and counts.
+ * A module treemap as an SVG string: the one drawing both the Vue detail panel and a
+ * static page show. Area is logic lines; colour is the module's language, in a fixed slot
+ * per language (`LANGUAGE_SLOTS`); directories frame their children; a nested package or
+ * repo is a hatched block in the colour of its largest language; a directory too small to
+ * divide, and the `N more` block that small cells fold into, is one faded block. Every cell
+ * carries a `<title>` with its path and counts.
  *
  * Colours are CSS custom properties (`--tm-c0`…`--tm-c7`, `--tm-n`, `--tm-ink`,
  * `--tm-bg`) so one string serves light and dark: the host sets them with
- * {@link treemapVars}. A nested package cell carries `data-id` and, when `href` names a
- * page, a link.
+ * {@link treemapVars}. A nested package's or repo's cell carries `data-id` and,
+ * when `href` names a page, a link.
  */
 import { categorical, ink, neutral, surface } from '@osdlc/graph-canvas-vue/palette'
 import {
@@ -18,6 +19,7 @@ import {
   type ModuleCell,
   type TreemapRect,
 } from '@osdlc/system-model-views'
+import { safeHref } from './safe-href.ts'
 
 /**
  * Options for `treemapSvg`.
@@ -27,7 +29,7 @@ import {
 export interface TreemapSvgOptions {
   width: number
   height: number
-  /** A nested package's page. */
+  /** The page of a nested package or repo. */
   href?: (cell: ModuleCell) => string | undefined
   /** Where a link opens: `_top` for an SVG embedded as its own document. */
   target?: string
@@ -71,7 +73,9 @@ const r1 = (n: number) => Math.round(n)
 function tip(c: ModuleCell): string {
   if (c.kind === 'module')
     return `${c.path} · ${c.language} · ${fmt(c.logic)} logic lines${c.role === 'tests' ? ' · tests' : ''}`
-  const name = !c.path ? c.name : `${c.path}${c.kind === 'package' ? ' (package)' : '/'}`
+  const name = !c.path
+    ? c.name
+    : `${c.path}${c.kind === 'package' ? ` (${c.ref?.kind ?? 'package'})` : '/'}`
   return `${name} · ${fmt(c.logic)} logic lines in ${fmt(c.files)} files`
 }
 
@@ -87,7 +91,9 @@ const fillOf = (c: ModuleCell) => {
 }
 
 /**
- * Languages drawn, in slot order, then Other when anything draws neutral; and whether a nested package is.
+ * What a legend explains: the languages of the tree's modules and of its nested packages and
+ * repos (each has the colour of its largest language), in slot order, then Other when one of
+ * those draws neutral; and whether there is a nested package or repo.
  *
  * @experimental
  */
@@ -99,7 +105,7 @@ export function treemapLegend(root: ModuleCell): {
   let packages = false
   const walk = (c: ModuleCell) => {
     if (c.kind === 'package') packages = true
-    else if (c.kind === 'module')
+    if (c.kind !== 'dir')
       seen.add(LANGUAGE_SLOTS.includes(c.language ?? '') ? c.language! : 'Other')
     c.children?.forEach(walk)
   }
@@ -114,19 +120,6 @@ export function treemapLegend(root: ModuleCell): {
     ],
     packages,
   }
-}
-
-/**
- * Keeps a link that is relative or uses `http` or `https`. Any other scheme, such as
- * `javascript:`, is dropped, so a host's link function cannot put script in the SVG.
- */
-function safeHref(href: string | undefined): string | undefined {
-  if (href === undefined) return undefined
-  // Browsers ignore tabs, newlines and spaces inside a scheme, so remove them first.
-  // oxlint-disable-next-line no-control-regex
-  const bare = href.replace(/[\u0000-\u0020]/g, '')
-  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(bare)?.[1]?.toLowerCase()
-  return scheme === undefined || scheme === 'http' || scheme === 'https' ? href : undefined
 }
 
 /**

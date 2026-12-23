@@ -14,9 +14,13 @@
 // date and this stores midnight in the zone) or for a duration
 // (`DsNumberStepper` with `canonical="seconds"`).
 //
+// `unreadable` says on each commit whether the field keeps text it could not
+// read, and is `false` once such text is replaced or removed with the field.
+// `describedby` and `invalid` are for a host that shows its own error.
+//
 // Consumes: parseWhen, formatZonedWhen, DsIconButton, focusRing,
 // `.ds-text-caption` (the zone/weekday hint), `--ds-*` tokens.
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import DsIconButton from './DsIconButton.vue'
 import { focusRing } from '../utils/dsSemantics'
@@ -30,15 +34,46 @@ const props = withDefaults(
     label?: string
     placeholder?: string
     disabled?: boolean
+    /** Ids for the field's `aria-describedby`, such as the host's error text. */
+    describedby?: string
+    /** The host refuses the value: the field is marked invalid, as it is for text it cannot read. */
+    invalid?: boolean
   }>(),
-  { label: 'When', placeholder: 'now, -1d, yesterday 7pm, 19:30', disabled: false },
+  {
+    label: 'When',
+    placeholder: 'now, -1d, yesterday 7pm, 19:30',
+    disabled: false,
+    describedby: undefined,
+    invalid: false,
+  },
 )
 
 /** ISO8601 UTC to the second, or `null` when unset. */
 const model = defineModel<string | null>({ default: null })
 
+const emit = defineEmits<{
+  /**
+   * On each commit: whether the field keeps text that reads as no time, which is not written. Also
+   * `false` when "Set to now" or a new `modelValue` replaces such text, or the field is removed
+   * with it.
+   */
+  unreadable: [unreadable: boolean]
+}>()
+
 const text = ref('')
-const invalid = ref(false)
+/** The field holds text that reads as no time: the last `unreadable` sent. */
+const isUnreadable = ref(false)
+function reportUnreadable(value: boolean): void {
+  isUnreadable.value = value
+  emit('unreadable', value)
+}
+/** The field is being removed. */
+let gone = false
+// The text goes with the field, so a parent must not go on refusing it.
+onBeforeUnmount(() => {
+  gone = true
+  if (isUnreadable.value) emit('unreadable', false)
+})
 /**
  * Whether the person has typed since the field was last written from the
  * model. Untouched text is not read back: in the repeated fall-back hour the
@@ -61,7 +96,7 @@ watch(
     // A zone-only change keeps uncommitted text; commit reads it in the new zone.
     if (dirty && previous && previous[0] === value) return
     text.value = synced
-    invalid.value = false
+    if (isUnreadable.value) reportUnreadable(false)
     edited.value = false
   },
   { immediate: true },
@@ -69,34 +104,43 @@ watch(
 
 /** Commit `text`. Unreadable text stays put and the field says so. */
 function commit(): void {
+  // Chrome blurs a focused field it removes. That is no commit: Escape may have closed the edit.
+  if (gone) return
   // Text left as the model last wrote it is not read back (see `synced`).
   // Empty text is not that case: a stored value with no readable display
   // shows as empty, and blurring the empty field clears it.
   if (text.value.trim() && text.value === synced) {
-    invalid.value = false
+    reportUnreadable(false)
     return
   }
   if (!text.value.trim()) {
     model.value = null
-    invalid.value = false
+    reportUnreadable(false)
     return
   }
   if (!edited.value && model.value !== null) return
   const parsed = parseWhen(text.value, { timezone: props.timezone })
   if (parsed === null) {
-    invalid.value = true
+    reportUnreadable(true)
     return
   }
-  invalid.value = false
-  model.value = parsed
-  // Rewrite from the parsed instant, so `-1d` becomes the date it meant.
-  text.value = synced = formatZonedWhen(parsed, props.timezone)
+  // Rewrites from the parsed instant, so `-1d` becomes the date it meant.
+  write(parsed)
+  reportUnreadable(false)
+}
+
+/** Set the model and show it. */
+function write(iso: string): void {
+  model.value = iso
+  text.value = synced = formatZonedWhen(iso, props.timezone)
   edited.value = false
 }
 
 function setNow(): void {
   const now = parseWhen('now', { timezone: props.timezone })
-  if (now) model.value = now
+  if (!now) return
+  write(now)
+  if (isUnreadable.value) reportUnreadable(false)
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -118,7 +162,8 @@ const weekday = computed<string>(() => {
 })
 
 const hint = computed<string>(() => {
-  if (invalid.value) return 'Not a time. Try now, -1d, yesterday 7pm, 19:30 or 2026-09-07 07:30.'
+  if (isUnreadable.value)
+    return 'Not a time. Try now, -1d, yesterday 7pm, 19:30 or 2026-09-07 07:30.'
   return weekday.value ? `${weekday.value} · ${props.timezone}` : props.timezone
 })
 </script>
@@ -128,7 +173,7 @@ const hint = computed<string>(() => {
     <div
       class="flex h-(--ds-control-h-sm) items-center gap-1 rounded-(--ds-radius-sm) border bg-(--ds-bg-surface) pr-1 pl-2 focus-within:border-(--ds-accent)"
       :class="[
-        invalid ? 'border-(--ds-status-error)' : 'border-(--ds-border)',
+        isUnreadable || invalid ? 'border-(--ds-status-error)' : 'border-(--ds-border)',
         disabled ? 'opacity-50' : '',
       ]"
     >
@@ -137,7 +182,8 @@ const hint = computed<string>(() => {
         v-model="text"
         type="text"
         :aria-label="label"
-        :aria-invalid="invalid"
+        :aria-invalid="isUnreadable || invalid"
+        :aria-describedby="describedby"
         class="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs text-(--ds-text-primary) outline-none placeholder:text-(--ds-text-muted)"
         :class="focusRing"
         :placeholder="placeholder"
@@ -158,7 +204,7 @@ const hint = computed<string>(() => {
          read, not a second value competing with the field above it. -->
     <p
       class="ds-text-caption m-0"
-      :class="invalid ? 'text-(--ds-status-error-ink)' : 'text-(--ds-text-muted)'"
+      :class="isUnreadable ? 'text-(--ds-status-error-ink)' : 'text-(--ds-text-muted)'"
     >
       {{ hint }}
     </p>

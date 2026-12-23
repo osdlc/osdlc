@@ -230,6 +230,21 @@ describe('widths', () => {
     expect(handle.getAttribute('aria-valuenow')).toBe(String(DGRID_MIN_WIDTH))
   })
 
+  test('a resize handle reads its width within its minimum and maximum', () => {
+    const g = mount({ widths: { name: 250, n: 4000, done: 20 } })
+    for (const [label, width] of [
+      ['Name', 250],
+      ['N', 4000],
+      ['Done', 20],
+    ] as [string, number][]) {
+      const handle = $(g, `[aria-label="Resize ${label}"]`)!
+      expect(handle.getAttribute('aria-valuenow')).toBe(String(width))
+      expect(handle.getAttribute('aria-valuetext')).toBe(`${width} pixels`)
+      expect(Number(handle.getAttribute('aria-valuemin'))).toBeLessThanOrEqual(width)
+      expect(Number(handle.getAttribute('aria-valuemax'))).toBeGreaterThanOrEqual(width)
+    }
+  })
+
   test('pointercancel ends a drag', () => {
     const g = mount({ widths: { name: 200 } })
     const handle = $(g, '[aria-label="Resize Name"]')!
@@ -436,6 +451,30 @@ describe('keyboard', () => {
     keydown(link, 'Enter')
     await nextTick()
     expect($(g, '.dg__editor')).toBeNull()
+  })
+})
+
+describe('keys the browser owns', () => {
+  test('Alt, Ctrl and Meta arrows and paging are left alone', async () => {
+    const g = mount()
+    await focusCell(g, 1, 1)
+    for (const [key, init] of [
+      ['ArrowLeft', { altKey: true }],
+      ['ArrowLeft', { metaKey: true }],
+      ['ArrowRight', { ctrlKey: true }],
+      ['PageDown', { ctrlKey: true }],
+      ['Home', { altKey: true }],
+    ] as [string, KeyboardEventInit][]) {
+      expect((await press(key, init)).defaultPrevented).toBe(false)
+      expect(at()).toEqual([1, 1])
+    }
+  })
+
+  test('Alt+Left on a resize handle does not resize', () => {
+    const g = mount({ widths: { name: 200 } })
+    const handle = $(g, '[aria-label="Resize Name"]')!
+    expect(keydown(handle, 'ArrowLeft', { altKey: true }).defaultPrevented).toBe(false)
+    expect(g.widthUpdates).toEqual([])
   })
 })
 
@@ -808,6 +847,35 @@ describe('windowing', () => {
     expect(spacers(g)).toEqual([])
   })
 
+  test('fewer rows after a scroll still show the last ones', async () => {
+    const g = mount({ rows: makeRows(10_000) })
+    await scrollTo(layout(g), 270_000)
+    g.props.rows = makeRows(300)
+    await nextTick()
+    expect(mountedRange(g)[1]).toBe(300)
+    expect(spacers(g)).toEqual([`${mountedRange(g)[0]! * 30}px`])
+  })
+
+  test('a reload that hides a scrolled grid shows its first rows again', async () => {
+    const g = mount({ rows: makeRows(1000) })
+    await scrollTo(layout(g), 15_000)
+    g.props.status = 'pending'
+    await nextTick()
+    g.props.status = 'success'
+    await nextTick()
+    await nextTick()
+    expect(mountedRange(g)[0]).toBe(0)
+  })
+
+  test('the footer range counts rows, not group headers', async () => {
+    const rows = makeRows(200).map((r, i) => ({ ...r, group: `g${Math.floor(i / 2)}` }))
+    const g = mount({ rows })
+    await scrollTo(layout(g), 9000)
+    const shown = $$(g, '.dg__body-row').map((e) => Number(e.getAttribute('aria-rowindex')) - 1)
+    expect($(g, '.dg__footer-right')!.textContent).toContain(`rows ${shown[0]}–${shown.at(-1)} `)
+    expect(shown.at(-1)).toBe(200)
+  })
+
   test('at virtualizeAt rows window, with spacers for the rest', async () => {
     const g = mount({ rows: makeRows(300) })
     expect($(g, '.dg--windowed')).not.toBeNull()
@@ -986,6 +1054,25 @@ describe('states', () => {
     )
   })
 
+  test('rows without a group sit under their own header, not the group before them', () => {
+    const rows = makeRows(4).map((r, i) => (i === 0 ? { ...r, group: 'A' } : r))
+    const g = mount({ rows })
+    const kinds = $$(g, '.dg__group, .dg__body-row').map((e) =>
+      e.matches('.dg__group') ? e.textContent!.replace(/\s+/g, ' ').trim() : 'row',
+    )
+    expect(kinds).toEqual(['A 1', 'row', '— 3', 'row', 'row', 'row'])
+  })
+
+  test('the footer says 1 row and 1 column', () => {
+    const g = mount({
+      columns: [COLUMNS[0]!],
+      rows: [{ key: 'a', cells: { name: 'a' }, issue: 'ragged' }],
+    })
+    const text = $(g, '.dg__footer')!.textContent!.replace(/\s+/g, ' ')
+    expect(text).toContain('1 row · 1 column')
+    expect(text).toContain('1 row flagged')
+  })
+
   test('the footer counts rows, columns, sort and flagged rows', () => {
     const rows: DsGridRow[] = [
       { key: 'a', cells: { name: 'a' }, issue: 'ragged' },
@@ -1112,7 +1199,180 @@ describe('editing, continued', () => {
     })
   })
 
+  test('an untouched cell that mixes line breaks commits nothing', async () => {
+    const g = mount({ editable: true, rows: lines('x\r\ny\nz') })
+    keydown(await startEdit(g, 0, 0), 'Enter')
+    await nextTick()
+    expect(g.edits).toEqual([])
+  })
+
+  test('a day that does not exist edits as text', async () => {
+    const columns: DsGridColumn[] = [{ id: 'd', label: 'D', type: 'date' }]
+    const rows = ['2026-02-30', '2026-13-01', '2024-02-29', ''].map((d, i) => ({
+      key: `r${i}`,
+      cells: { d },
+    }))
+    const g = mount({ editable: true, columns, rows })
+    const types: string[] = []
+    for (let r = 0; r < rows.length; r++) {
+      const editor = (await startEdit(g, r, 0)) as HTMLInputElement
+      types.push(editor.type)
+      keydown(editor, 'Escape')
+      await nextTick()
+      await nextTick()
+    }
+    expect(types).toEqual(['text', 'text', 'date', 'date'])
+  })
+
+  describe('keys that belong to an input method', () => {
+    const ime = { isComposing: true, keyCode: 229 }
+
+    test('Enter and Escape during composition leave a cell editor open', async () => {
+      for (const text of ['one line', 'two\nlines']) {
+        const g = mount({ editable: true, rows: lines(text) })
+        const editor = await startEdit(g, 0, 0)
+        let reached = 0
+        g.host.addEventListener('keydown', () => reached++)
+        keydown(editor, 'Enter', ime)
+        keydown(editor, 'Escape', ime)
+        await nextTick()
+        expect($(g, '.dg__editor') === editor).toBe(true)
+        expect(reached).toBe(0)
+        g.unmount()
+        mounted = null
+      }
+    })
+
+    test('Enter and Escape during composition leave the header editor open', async () => {
+      const g = mount({ editableHeader: true })
+      keydown(header(g, 'Name').querySelector('.dg__sort')!, 'F2')
+      await nextTick()
+      const editor = $(g, '.dg__header-editor')!
+      keydown(editor, 'Enter', ime)
+      keydown(editor, 'Escape', ime)
+      await nextTick()
+      expect($(g, '.dg__header-editor') === editor).toBe(true)
+    })
+  })
+
+  describe('focus follows the edited cell', () => {
+    test('to where a commit sorts its row', async () => {
+      const g = mount({ editable: true, sort: { column: 'name', dir: 'asc' } })
+      g.props.onEdit = (e: DsGridEdit) => {
+        g.props.rows = g.props.rows.map((r) =>
+          r.key === e.rowKey ? { ...r, cells: { ...r.cells, name: e.value } } : r,
+        )
+      }
+      const editor = await startEdit(g, 0, 0)
+      await type(editor, 'zzz')
+      keydown(editor, 'Enter')
+      await nextTick()
+      await nextTick()
+      expect(at()).toEqual([2, 0])
+      expect(focused()!.textContent!.trim()).toBe('zzz')
+    })
+
+    test('past rows added above it while it was edited', async () => {
+      const g = mount({ editable: true })
+      const editor = await startEdit(g, 1, 0)
+      g.props.rows = [{ key: 'new', cells: { name: 'new' } }, ...makeRows(3)]
+      await nextTick()
+      keydown(editor, 'Escape')
+      await nextTick()
+      await nextTick()
+      expect(at()).toEqual([2, 0])
+      expect(focused()!.textContent!.trim()).toBe('row 1')
+    })
+  })
+
   describe('an edit whose target changes under it is cancelled', () => {
+    test('another record under the same key closes the editor, even with the same text in the cell', async () => {
+      const g = mount({ editable: true, rows: makeRows(3) })
+      const same = (n: number, name: string) => ({ key: `r${n}`, cells: { name, tags: ['todo'] } })
+      g.props.rows = [same(0, 'ann'), same(1, 'bob'), same(2, 'cat')]
+      await nextTick()
+      const editor = await startEdit(g, 1, 3)
+      await type(editor, 'done')
+      // `ann` is gone, so `cat` now has bob's key.
+      g.props.rows = [same(0, 'bob'), same(1, 'cat')]
+      await nextTick()
+      await nextTick()
+      expect($(g, '.dg__editor')).toBeNull()
+      expect(g.edits).toEqual([])
+    })
+
+    test('the host applying an earlier edit of the row late keeps the next edit open', async () => {
+      const g = mount({ editable: true })
+      const first = await startEdit(g, 1, 0)
+      await type(first, ' renamed ')
+      keydown(first, 'Enter')
+      await nextTick()
+      const second = await startEdit(g, 1, 1)
+      await type(second, '7')
+      // The host stores the trimmed value of the first edit.
+      g.props.rows = makeRows(3).map((r) =>
+        r.key === 'r1' ? { ...r, cells: { ...r.cells, name: 'renamed' } } : r,
+      )
+      await nextTick()
+      expect($(g, '.dg__editor') === second).toBe(true)
+      keydown(second, 'Enter')
+      await nextTick()
+      expect(g.edits.map((e) => [e.rowKey, e.columnId, e.value])).toEqual([
+        ['r1', 'name', 'renamed'],
+        ['r1', 'n', 7],
+      ])
+    })
+
+    test('the host applying edits of two rows late keeps the next edit open', async () => {
+      const g = mount({ editable: true })
+      for (const row of [1, 2]) {
+        const editor = await startEdit(g, row, 0)
+        await type(editor, `new ${row}`)
+        keydown(editor, 'Enter')
+        await nextTick()
+      }
+      const open = await startEdit(g, 1, 1)
+      await type(open, '7')
+      g.props.rows = makeRows(3).map((r, i) =>
+        i ? { ...r, cells: { ...r.cells, name: `new ${i}` } } : r,
+      )
+      await nextTick()
+      expect($(g, '.dg__editor') === open).toBe(true)
+    })
+
+    test('a read-only column that changes with or after an edit of the grid keeps the next edit open', async () => {
+      const columns = COLUMNS.map((c) => (c.id === 'n' ? { ...c, editable: false } : c))
+      const saved = (cells: Record<string, unknown>) =>
+        makeRows(3).map((r) =>
+          r.key === 'r1' ? { ...r, cells: { ...r.cells, name: 'new', ...cells } } : r,
+        )
+      for (const appliedFirst of [false, true]) {
+        const g = mount({ editable: true, columns })
+        const first = await startEdit(g, 1, 0)
+        await type(first, 'new')
+        keydown(first, 'Enter')
+        await nextTick()
+        if (appliedFirst) g.props.rows = saved({})
+        await nextTick()
+        const next = await startEdit(g, 1, 3)
+        await type(next, 'draft')
+        g.props.rows = saved({ n: 99 })
+        await nextTick()
+        expect($(g, '.dg__editor') === next).toBe(true)
+      }
+    })
+
+    test('a read-only id that changes closes the editor: the key names another record', async () => {
+      const columns = COLUMNS.map((c) => (c.id === 'n' ? { ...c, editable: false } : c))
+      const g = mount({ editable: true, columns })
+      const editor = await startEdit(g, 1, 0)
+      await type(editor, 'draft')
+      g.props.rows = makeRows(3).map((r) => ({ ...r, cells: { ...r.cells, n: 99 } }))
+      await nextTick()
+      expect($(g, '.dg__editor')).toBeNull()
+      expect(g.edits).toEqual([])
+    })
+
     test('a reload that changes the cell closes the editor; nothing is written', async () => {
       const g = mount({ editable: true })
       const editor = await startEdit(g, 1, 0)
@@ -1169,6 +1429,15 @@ describe('editing, continued', () => {
       expect(g.headerEdits).toEqual([])
       expect(document.activeElement?.getAttribute('data-col')).toBe('name')
     })
+  })
+
+  test('a double click in the open editor keeps what was typed', async () => {
+    const g = mount({ editable: true })
+    const editor = await startEdit(g, 1, 0)
+    await type(editor, 'draft')
+    editor.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    await nextTick()
+    expect($(g, '.dg__editor')).toHaveProperty('value', 'draft')
   })
 
   test('blur commits without taking focus back', async () => {

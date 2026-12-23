@@ -8,8 +8,9 @@
  * stdin, which the TUI reads as keys. Bidi embedding, override and isolate
  * characters make text display in a different order from the one it runs
  * in. So every human output replaces these characters before printing, and
- * the clipboard gets the same text. JSON output keeps every value exact: it
- * escapes these characters as `\u` escapes instead (see {@link jsonText}).
+ * text that holds one is not copied to the clipboard (see `copy-text.ts`).
+ * JSON output keeps every value exact: it escapes these characters as `\u`
+ * escapes instead (see {@link jsonText}).
  *
  * Each control character becomes one U+FFFD, so the text keeps its length and
  * a match offset into it still points at the same character.

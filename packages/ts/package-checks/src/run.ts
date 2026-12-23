@@ -17,7 +17,7 @@ export class RunFailed extends Error {
 /**
  * Runs `command` and returns its stdout. A non-zero exit throws
  * {@link RunFailed}: the message starts with the command line, then what it
- * wrote to stderr (or stdout).
+ * wrote to stderr and stdout, or its exit code when it wrote nothing.
  */
 export function capture(command: string, argv: string[], cwd: string, env?: EnvOverrides): string {
   const r = spawnRunner(command).run(argv, { cwd, env })

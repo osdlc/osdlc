@@ -7,7 +7,7 @@
  * own probe. With it:
  *
  *   - `list --cached` answers with the newest catalog the server holds, marked
- *     `source: "cached"`.
+ *     `source: "cached"`, with each runner's age counted on since the server got it.
  *   - `list --join` (the page's first read and its polls) joins a probe
  *     already running. A plain `list` (Refresh) always starts a probe, so it
  *     never answers with one that began before an edit.
@@ -18,8 +18,10 @@
  * and is forgotten, so the next request starts again.
  *
  * An entry is used only by a request whose session has the same view key
- * (trust and settings), so a trust grant or a saved setting is never answered
- * with rows from before it. Only unfiltered listings are shared.
+ * (trust, and the settings that decide which rows a probe returns), so a
+ * trust grant or such a setting is never answered with rows from before it.
+ * `list` puts them in the current `runners.order`. Only unfiltered listings
+ * are shared.
  *
  * A shared probe's progress lines (one per runner as it answers) go to every
  * waiter that asks for them. One that joins late gets the lines sent so far
@@ -28,6 +30,7 @@
 
 import type { CatalogBody } from '../commands/list.ts'
 import type { CatalogProgressBody } from '../documents.ts'
+import { staleLabel } from '../vocabulary.ts'
 
 /** Sends one progress line of a shared probe. */
 export type ProgressSink = (line: CatalogProgressBody) => void
@@ -97,7 +100,7 @@ function tell(listener: ProgressSink, line: CatalogProgressBody): boolean {
 export function createCatalogShare(): CatalogShare {
   let active = false
   const stopper = new AbortController()
-  let latest: { key: string; seq: number; body: CatalogBody } | null = null
+  let latest: { key: string; seq: number; body: CatalogBody; at: number } | null = null
   let running: Running | null = null
   let seq = 0
 
@@ -136,7 +139,7 @@ export function createCatalogShare(): CatalogShare {
     run.promise.then((body) => {
       done()
       if (!controller.signal.aborted && (latest === null || latest.seq < run.seq)) {
-        latest = { key, seq: run.seq, body }
+        latest = { key, seq: run.seq, body, at: Date.now() }
       }
     }, done)
     return run
@@ -193,14 +196,27 @@ export function createCatalogShare(): CatalogShare {
       stopper.abort(new Error('the server stopped'))
     },
     remember(key, body) {
-      latest = { key, seq: latest?.seq ?? 0, body }
+      latest = { key, seq: latest?.seq ?? 0, body, at: Date.now() }
     },
     cached(key) {
       if (latest === null || latest.key !== key) return null
-      const body = latest.body
-      return body.source === 'cached'
-        ? body
-        : { ...body, source: 'cached', storedAt: body.generatedAt }
+      const { body, at } = latest
+      const since = Math.max(0, Date.now() - at)
+      return {
+        ...body,
+        // Nothing is probed in this call, so no entry has a `probeMs`.
+        cache: body.cache.map(({ probeMs: _probeMs, ...c }) =>
+          c.state === 'miss' ? c : { ...c, ageMs: (c.ageMs ?? 0) + since },
+        ),
+        unknowns: body.unknowns.map((u) => {
+          if (u.kind !== 'stale') return u
+          const ageMs = (u.ageMs ?? 0) + since
+          return { ...u, ageMs, label: staleLabel(u.reason, ageMs) }
+        }),
+        ...(body.source === 'cached'
+          ? {}
+          : { source: 'cached' as const, storedAt: body.generatedAt }),
+      }
     },
     probing(key) {
       return running !== null && running.key === key && !running.settled

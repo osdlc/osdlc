@@ -8,7 +8,7 @@ import { mountPage } from './dom.ts'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { CATALOG_SCHEMA_VERSION, type Catalog, type Task } from '@osdlc/system-model/detect'
 
-import { requestRun, setTokenForTest, signedIn } from '../src/web/api.ts'
+import { load, requestRun, setTokenForTest, signedIn } from '../src/web/api.ts'
 import { wireInput } from '../src/web/input.ts'
 import { $, state } from '../src/web/state.ts'
 import { render } from '../src/web/view.ts'
@@ -98,8 +98,8 @@ describe('requestRun', () => {
     expect(await requestRun('make:build')).toEqual({ outcome: 'taken' })
   })
 
-  test('a task that changed fails with its message and hint, and reads the rows again', async () => {
-    const urls = stubRun(() =>
+  test('a task that changed fails with its message and hint, marked as changed', async () => {
+    stubRun(() =>
       Response.json(
         { code: 'task-changed', message: 'make:build changed', hint: 'list again' },
         { status: 412 },
@@ -108,15 +108,24 @@ describe('requestRun', () => {
     expect(await requestRun('make:build')).toEqual({
       outcome: 'failed',
       detail: 'make:build changed (list again)',
+      changed: true,
     })
-    await vi.waitFor(() => expect(urls).toContain('/api/commands/list'))
   })
 
-  test('another failure does not read the rows again', async () => {
+  test('a task the server no longer knows is marked as changed too', async () => {
+    stubRun(() => Response.json({ code: 'task-not-found', message: 'no task' }, { status: 404 }))
+    expect(await requestRun('make:build')).toEqual({
+      outcome: 'failed',
+      detail: 'no task',
+      changed: true,
+    })
+  })
+
+  test('another failure is not marked as changed', async () => {
     const urls = stubRun(() =>
-      Response.json({ code: 'task-not-found', message: 'no task' }, { status: 404 }),
+      Response.json({ code: 'not-runnable', message: 'cannot run' }, { status: 422 }),
     )
-    expect(await requestRun('make:build')).toEqual({ outcome: 'failed', detail: 'no task' })
+    expect(await requestRun('make:build')).toEqual({ outcome: 'failed', detail: 'cannot run' })
     await settle()
     expect(urls).toEqual(['/run'])
   })
@@ -135,6 +144,23 @@ describe('requestRun', () => {
       command: 'make build X=1',
     })
     expect(sent).toEqual({ id: 'make:build', args: ['X=1'] })
+  })
+
+  test('the task a row showed is sent as `seen`, its argv and cwd and nothing else', async () => {
+    let sent: unknown
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        sent = JSON.parse(String(init.body))
+        return new Response('taken', { status: 409 })
+      }),
+    )
+    await requestRun('make:build', [], task('build'))
+    expect(sent).toEqual({
+      id: 'make:build',
+      args: [],
+      seen: { argv: ['make', 'build'], cwd: '.' },
+    })
   })
 
   test('the handed-off command quotes a word that holds a space', async () => {
@@ -176,12 +202,97 @@ describe("the row's Run button", () => {
     expect(button().disabled).toBe(false)
   })
 
+  /** Stub fetch with `/run` answering `run` and `list` answering `next`; `/run` bodies are kept. */
+  function stubWithList(run: () => Response, next: Catalog): Record<string, unknown>[] {
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        if (url !== '/run') return Response.json(next)
+        bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>)
+        return run()
+      }),
+    )
+    return bodies
+  }
+
+  test('sends the task as the row showed it, from the button and from the run bar', async () => {
+    const bodies = stubWithList(() => new Response('taken', { status: 409 }), catalog())
+    button().click()
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({
+      id: 'make:build',
+      args: [],
+      seen: { argv: ['make', 'build'], cwd: '.' },
+    })
+    await settle()
+
+    const withParameters = catalog()
+    withParameters.reports[0]!.tasks = [{ ...task('build'), parametersUnknown: 'not-read' }]
+    state.catalog = withParameters
+    render()
+    button().click()
+    // The rows can be read again while the bar is open. What was on screen
+    // when it opened is what the person agreed to run.
+    const changed = catalog()
+    changed.reports[0]!.tasks = [{ ...task('build'), argv: ['make', '-C', 'other', 'build'] }]
+    state.catalog = changed
+    render()
+    const field = document.querySelector<HTMLInputElement>('.runbar-args')!
+    field.value = 'X=1'
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await vi.waitFor(() => expect(bodies).toHaveLength(2))
+    expect(bodies[1]).toEqual({
+      id: 'make:build',
+      args: ['X=1'],
+      seen: { argv: ['make', 'build'], cwd: '.' },
+    })
+  })
+
+  test('a changed task: the rows are read again, and the reason is still shown after that', async () => {
+    const next = catalog()
+    next.reports[0]!.tasks = [{ ...task('build'), doc: 'new', display: 'make -k build' }]
+    stubWithList(
+      () =>
+        Response.json(
+          { code: 'task-changed', message: 'make:build changed; nothing ran' },
+          { status: 412 },
+        ),
+      next,
+    )
+    // The read of the rows waits, as a slow probe does.
+    let release = (): void => {}
+    const gate = new Promise<void>((done) => (release = done))
+    const answer = globalThis.fetch
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url !== '/run') await gate
+      return answer(url, init)
+    })
+    button().click()
+    await vi.waitFor(() =>
+      expect($('status').textContent).toBe('run failed: make:build changed; nothing ran'),
+    )
+    release()
+    await vi.waitFor(() => expect($('out').textContent).toContain('make -k build'))
+    await settle()
+    expect($('status').textContent).toBe('run failed: make:build changed; nothing ran')
+  })
+
   // Last of the clicks: a hand-off stops the page's polling for good.
   test('a hand-off replaces the page with the command that runs', async () => {
     stubRun(() => Response.json({ ok: true, display: 'make build', argv: ['make', 'build'] }))
     button().click()
     await vi.waitFor(() => expect(document.querySelector('[data-handoff]')).not.toBeNull())
     expect(document.querySelector('.handoff-cmd')?.textContent).toBe('make build')
+    document.querySelector('[data-handoff]')?.remove()
+  })
+
+  test('a control character in the handed-off command is shown replaced', async () => {
+    stubRun(() => Response.json({ ok: true, argv: ['make', 'a\u202eb'] }))
+    button().click()
+    await vi.waitFor(() => expect(document.querySelector('.handoff-cmd')).not.toBeNull())
+    expect(document.querySelector('.handoff-cmd')?.textContent).not.toContain('\u202e')
+    document.querySelector('[data-handoff]')?.remove()
   })
 })
 
@@ -193,5 +304,27 @@ describe('requestRun signed out', () => {
     expect(result).toEqual({ outcome: 'failed', detail: 'the server answered 401' })
     expect(signedIn()).toBe(false)
     expect(document.body.textContent).toContain('not signed in')
+
+    // The listeners and polls outlive the page they were made for.
+    const urls = stubRun(() => new Response('unauthorized', { status: 401 }))
+    const errors: unknown[] = []
+    const onError = (e: ErrorEvent): void => {
+      errors.push(e.error)
+      e.preventDefault()
+    }
+    window.addEventListener('error', onError)
+    try {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true }))
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      document.body.click()
+      window.dispatchEvent(new Event('resize'))
+      window.dispatchEvent(new Event('focus'))
+      await new Promise((r) => setTimeout(r, 80))
+      await load({ join: true })
+    } finally {
+      window.removeEventListener('error', onError)
+    }
+    expect(errors).toEqual([])
+    expect(urls).toEqual([])
   })
 })

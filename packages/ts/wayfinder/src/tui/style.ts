@@ -116,6 +116,21 @@ export function chunksWidth(chunks: readonly Chunk[]): number {
   return chunks.reduce((n, c) => n + displayWidth(terminalSafe(c.text)), 0)
 }
 
+/** `chunks` made {@link terminalSafe} and cut to at most `width` columns. */
+function fitChunks(chunks: readonly Chunk[], width: number): Chunk[] {
+  let used = 0
+  const out: Chunk[] = []
+  for (const chunk of chunks) {
+    if (used >= width) break
+    let text = terminalSafe(chunk.text)
+    const w = displayWidth(text)
+    if (used + w > width) text = fitWidth(text, width - used)
+    used += displayWidth(text)
+    out.push({ ...chunk, text })
+  }
+  return out
+}
+
 /**
  * Compose chunks into one line of at most `width` columns. The text is cut
  * before it is painted, since an escape sequence has no width. Every chunk
@@ -123,15 +138,38 @@ export function chunksWidth(chunks: readonly Chunk[]): number {
  * control sequence; only `paint` adds escapes.
  */
 export function line(chunks: readonly Chunk[], width: number): string {
-  let used = 0
-  let out = ''
-  for (const chunk of chunks) {
-    if (used >= width) break
-    let text = terminalSafe(chunk.text)
-    const w = displayWidth(text)
-    if (used + w > width) text = fitWidth(text, width - used)
-    used += displayWidth(text)
-    out += chunk.paint && text !== '' ? chunk.paint(text) : text
+  const text = fitChunks(chunks, width)
+    .map((c) => (c.paint && c.text !== '' ? c.paint(c.text) : c.text))
+    .join('')
+  return text + CLEAR_EOL
+}
+
+/** The end of `text` in at most `width` columns. Cut text starts with `…`. */
+export function fitEnd(text: string, width: number): string {
+  if (displayWidth(text) <= width) return text
+  let kept = ''
+  for (const ch of [...text].reverse()) {
+    if (displayWidth(ch + kept) > width - 1) break
+    kept = ch + kept
   }
-  return out + CLEAR_EOL
+  return `…${kept}`
+}
+
+/**
+ * The chunks of an entry line: `prefix`, the typed text and a cursor after
+ * it. When they do not fit in `width` columns, the start of the typed text is
+ * cut, so what was just typed and the cursor stay on screen. A long prefix
+ * is cut to leave half the line for the text.
+ */
+export function entryChunks(
+  prefix: readonly Chunk[],
+  typed: Chunk,
+  cursor: Chunk,
+  width: number,
+): Chunk[] {
+  const total = Math.max(1, width - chunksWidth([cursor]))
+  const text = terminalSafe(typed.text)
+  const half = Math.min(displayWidth(text), Math.floor(total / 2))
+  const shown = fitEnd(text, Math.max(total - chunksWidth(prefix), half))
+  return [...fitChunks(prefix, total - displayWidth(shown)), { ...typed, text: shown }, cursor]
 }

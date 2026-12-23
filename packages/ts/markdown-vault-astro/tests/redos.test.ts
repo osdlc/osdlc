@@ -201,7 +201,20 @@ test('redos: export-vault image scan is linear in unclosed image openers', () =>
   // `[^\]]*` used to cross `![` and newlines, so each opener rescanned the rest.
   // Sixteen times the input must cost about 16x, not 256x. The 64x bound leaves room for
   // CI noise, which has measured 32x on a linear scan at an 8x size gap.
-  for (const unit of ['![', '![a](', '![a](x "', '![a\n']) {
+  for (const unit of [
+    '![',
+    '![a](',
+    '![a](x "',
+    "![a](x '",
+    '![a](x (',
+    '![a](<',
+    '![a](x(',
+    '![[a]',
+    '![[a',
+    '![a](x "\\"',
+    '![\\',
+    '![a\n',
+  ]) {
     const small = timeExport(unit.repeat(10_000))
     const large = timeExport(unit.repeat(160_000))
     assert.ok(
@@ -209,4 +222,14 @@ test('redos: export-vault image scan is linear in unclosed image openers', () =>
       `${JSON.stringify(unit)}: ${small.toFixed(1)}ms -> ${large.toFixed(1)}ms for 16x the input`,
     )
   }
+})
+
+test('redos: export-vault table spans are linear in tables and images', () => {
+  const unit = '| a |\n| - |\n| ![a](/_media/x.png) |\n\n'
+  const small = timeExport(unit.repeat(2_000))
+  const large = timeExport(unit.repeat(32_000))
+  assert.ok(
+    large < Math.max(small, 20) * 64,
+    `${small.toFixed(1)}ms -> ${large.toFixed(1)}ms for 16x the input`,
+  )
 })

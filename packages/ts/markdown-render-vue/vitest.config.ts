@@ -7,7 +7,8 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   resolve: {
     // The examples import the package by name. Point the name at the source.
-    // The core resolves to its source too, so a fresh checkout needs no build first.
+    // The core resolves to its source too, so a change there needs no rebuild. The other
+    // workspace packages resolve to their dist/, so build those first.
     alias: [
       {
         find: /^@osdlc\/markdown-render$/,

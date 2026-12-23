@@ -125,6 +125,7 @@ describe('planInstall', () => {
 describe('describeStep', () => {
   test('prints each step as a shell-like line, quoting where needed', () => {
     expect(describeStep({ kind: 'mkdir', path: '/a b' })).toBe("+ mkdir -p '/a b'")
+    expect(describeStep({ kind: 'mkdir', path: '/t/x', private: true })).toBe('+ mkdir -m 700 /t/x')
     expect(describeStep({ kind: 'download', url: 'https://x/y', to: '/w/f' })).toBe(
       '+ curl -fsSL --proto =https --tlsv1.2 --retry 3 https://x/y -o /w/f',
     )

@@ -92,6 +92,49 @@ describe('DsFileSaveBanners', () => {
     expect(document.activeElement).toBe(target)
   })
 
+  function addTarget() {
+    const target = document.createElement('h1')
+    target.tabIndex = -1
+    target.dataset.testTarget = ''
+    document.body.append(target)
+    return target
+  }
+
+  test('a banner the host clears later still hands focus on', async () => {
+    const target = addTarget()
+    const { $, props } = mount({ stale: true, focusTarget: () => target })
+    props.onReload = () => setTimeout(() => (props.stale = false), 5)
+    await nextTick()
+    const reload = $('stale-reload')!
+    reload.focus()
+    reload.click()
+    await new Promise((done) => setTimeout(done, 20))
+    expect($('stale-on-disk')).toBeNull()
+    expect(document.activeElement).toBe(target)
+  })
+
+  test('focus the person has moved since is left where it is', async () => {
+    const target = addTarget()
+    const elsewhere = addTarget()
+    const { $, props } = mount({ stale: true, focusTarget: () => target })
+    $('stale-reload')!.focus()
+    $('stale-reload')!.click()
+    elsewhere.focus()
+    props.stale = false
+    await nextTick()
+    expect(document.activeElement).toBe(elsewhere)
+  })
+
+  test('removing the whole component after an answer hands focus on', async () => {
+    const target = addTarget()
+    const { $ } = mount({ stale: true, focusTarget: () => target })
+    $('stale-keep')!.focus()
+    $('stale-keep')!.click()
+    mounted!.unmount()
+    mounted = null
+    expect(document.activeElement).toBe(target)
+  })
+
   test('a button whose banner stays keeps focus', async () => {
     const target = document.createElement('h1')
     target.dataset.testTarget = ''

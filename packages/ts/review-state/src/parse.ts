@@ -80,20 +80,77 @@ function stripSignature(text: string): string {
     .trim()
 }
 
+/** How much of a finding's text is read for its title and location. */
+const HEAD_LENGTH = 2000
+
+/** The first paragraph of `text`, no longer than a title or location needs. */
+const firstParagraph = (text: string): string =>
+  text
+    .trim()
+    .split(/\n\s*\n/)[0]!
+    .slice(0, HEAD_LENGTH)
+
 /**
- * A finding's title: its first non-empty line with list bullets, emphasis, code ticks and links
- * removed, a leading `Category:` label dropped, cut to 120 characters.
+ * The first line of a paragraph as plain text: list bullet, emphasis, code ticks and links removed
+ * and a leading `Category:` label dropped. Emphasis is a marker with a partner, which may be on a
+ * later line, so the stars of `**kwargs` and the underscores of `parse_args` stay, as does
+ * everything inside a code span.
  */
-function firstLine(text: string): string {
-  const line = text.split('\n').find((l) => l.trim()) ?? ''
-  const plain = line
+function plainLine(paragraph: string): string {
+  const code: string[] = []
+  let plain = paragraph
     .trim()
     .replace(/^(?:[-*]|\d+\.)\s+/, '')
+    .replace(/(`+)([^`]+)\1/g, (_, _ticks, span: string) => `\0${code.push(span) - 1}\0`)
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/[*_`]+/g, '')
+  // Again for emphasis inside emphasis.
+  for (let before = ''; before !== plain;) {
+    before = plain
+    plain = plain
+      .replace(/(?<!\*)(\*{1,3})(?![\s*])([^]+?)(?<![\s*])\1(?!\*)/g, '$2')
+      .replace(/(?<![\p{L}\p{N}_])(_{1,3})(?![\s_])([^]+?)(?<![\s_])\1(?![\p{L}\p{N}_])/gu, '$2')
+  }
+  return plain
+    .replace(/`+/g, '')
+    .replace(/\0(\d+)\0/g, (_, i: string) => code[Number(i)] ?? '')
+    .split('\n')[0]!
     .trim()
     .replace(/^[A-Za-z][A-Za-z /-]{0,29}:\s+/, '')
-  return plain.length > 120 ? `${plain.slice(0, 119).trimEnd()}…` : plain
+}
+
+/** `text` cut to the 120 characters of a title. */
+const cutTitle = (text: string): string =>
+  text.length > 120 ? `${text.slice(0, 119).trimEnd()}…` : text
+
+/**
+ * The `path:line` a body finding gives. The name ends in a dot and letters or digits, as `a.ts` and
+ * `.gitignore` do, so `Step:2` is none. A bracket, quote or star that opens in front of it, and the
+ * host and port of a URL, are not part of it. An end line or a column after the line is read past.
+ */
+const LOCATION =
+  /(?<![^\s`([*"'])(?!["'*]|\[[^\s\]:]*:|\([^\s):]*:)([^\s`:]*\.[A-Za-z0-9]+):(\d+)(?:[-–:]\d+)?/
+
+/**
+ * The location and title in `text`, the review body in front of a finding's marker: both from its
+ * last paragraph, the title without the location when that comes first.
+ */
+function readBodyFinding(text: string): Pick<RebuiltFinding, 'path' | 'line' | 'title'> {
+  const paragraph = text
+    .split(/\n\s*\n/)
+    .at(-1)!
+    .slice(0, HEAD_LENGTH)
+  const loc = LOCATION.exec(paragraph)
+  if (!loc) return { path: null, line: null, title: cutTitle(plainLine(paragraph)) }
+  // In a code span, so that the underscores of `__init__.py:3` are not taken for emphasis.
+  const before = paragraph.slice(0, loc.index)
+  const inSpan = before.split('`').length % 2 === 0
+  const plain = plainLine(
+    inSpan ? paragraph : `${before}\`${loc[0]}\`${paragraph.slice(loc.index + loc[0].length)}`,
+  )
+  const title = plain.startsWith(loc[0])
+    ? plain.slice(loc[0].length).replace(/^\s*[:—–-]*\s*/, '')
+    : plain
+  return { path: loc[1]!, line: Number(loc[2]), title: cutTitle(title) }
 }
 
 /**
@@ -125,13 +182,15 @@ export function parseReviewState(input: {
   for (const c of comments) {
     if (!eq(c.user?.login, me) || (c.in_reply_to_id ?? null) !== null) continue
     const m = [...(c.body ?? '').matchAll(FINDING_MARKER)].at(-1)
-    if (!m || found.has(m[1]!)) continue
+    if (!m) continue
+    // A finding posted twice has two threads, and a reply in either answers it.
     threadRoot.set(c.id, m[1]!)
+    if (found.has(m[1]!)) continue
     found.set(m[1]!, {
       id: m[1]!,
       path: c.path ?? null,
       line: c.original_line ?? c.line ?? null,
-      title: firstLine(stripSignature((c.body ?? '').slice(0, m.index))),
+      title: cutTitle(plainLine(firstParagraph(stripSignature((c.body ?? '').slice(0, m.index))))),
       comment: c.html_url ?? null,
       status: 'open',
       reason: null,
@@ -139,22 +198,21 @@ export function parseReviewState(input: {
     })
   }
 
-  // Findings in a review body: the paragraph in front of each marker.
+  // Findings in a review body: the text in front of each marker, back to the marker before it.
   for (const r of ours) {
     const body = r.body ?? ''
+    let from = 0
+    let text = ''
     for (const m of body.matchAll(FINDING_MARKER)) {
+      // Without the full stop after the previous marker, say. Markers with no words between them
+      // share the text in front of the first.
+      const own = stripSignature(body.slice(from, m.index)).replace(/^[^\p{L}\p{N}\n]*\n/u, '')
+      if (/[\p{L}\p{N}]/u.test(own)) text = own
+      from = m.index + m[0].length
       if (found.has(m[1]!)) continue
-      const before = stripSignature(body.slice(0, m.index))
-      const para = before.split(/\n\s*\n/).at(-1) ?? ''
-      const loc = /`?([^\s`:]+\.[A-Za-z0-9]+):(\d+)`?/.exec(para)
-      const title = firstLine(para)
-        .replace(/^`?[^\s`:]+\.[A-Za-z0-9]+:\d+`?\s*[:—–-]*\s*/, '')
-        .trim()
       found.set(m[1]!, {
         id: m[1]!,
-        path: loc ? loc[1]! : null,
-        line: loc ? Number(loc[2]) : null,
-        title,
+        ...readBodyFinding(text),
         comment: r.html_url ?? null,
         status: 'open',
         reason: null,

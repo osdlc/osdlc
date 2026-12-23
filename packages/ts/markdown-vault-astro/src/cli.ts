@@ -15,7 +15,8 @@ Usage:
 Commands:
   transform        Vault  ->  Astro content collections (build input)
   export-vault     Astro content collections  ->  canonical vault
-  check            Resolve everything, write nothing (dry run)
+  check            Resolve embeds and frontmatter assets, write nothing (dry run); exits 1
+                   if a file is missing
 
 Options:
   -c, --config <path>   Config file (default: ${DEFAULT_CONFIG_NAME})
@@ -25,6 +26,7 @@ Options:
       --yes             With --clean: remove files that have no source
       --dry-run         Write nothing; report what would be added, changed and removed
   -q, --quiet           Suppress per-collection progress
+      --version         Print the version
   -h, --help            Show this help
 `
 
@@ -32,7 +34,8 @@ const COMMANDS = new Set(['transform', 'export-vault', 'check'])
 
 function optionValue(argv: readonly string[], i: number, flag: string): string {
   const v = argv[i]
-  if (v === undefined) throw new Error(`${flag} needs a value`)
+  // An empty value is an unset shell variable, and would read as the working directory.
+  if (!v) throw new Error(`${flag} needs a value`)
   return v
 }
 
