@@ -29,12 +29,12 @@ import {
 import {
   landedFor,
   refOf,
-  type LandedAgainst,
   makeRow,
   risksFor,
   type BranchEvidence,
   type BranchRow,
   type LandingEvidence,
+  type NotAsked,
   type PRInfo,
   type PrEvidence,
   type PrEvidenceGap,
@@ -46,7 +46,15 @@ import {
   type RowFields,
 } from './types.ts'
 import { UNJUDGED, type Tip } from './authors.ts'
-import { prsUnchecked } from './prs.ts'
+import {
+  asksByCommit,
+  foundSentence,
+  notAskedWhy,
+  prsUnchecked,
+  sameRepository,
+  type FoundPr,
+  type PrFinder,
+} from './prs.ts'
 import type { ProviderStatus } from './providers/types.ts'
 import { errorText, plural } from './util.ts'
 
@@ -58,39 +66,74 @@ const LOCAL_FORMAT =
   '%(refname:short)%09%(upstream:short)%09%(upstream:track)%09%(committerdate:iso8601-strict)%09%(objectname)'
 
 /**
- * True when merged `pr` proves `tip` landed: it targeted the branch the row is
- * judged against and its head commit is `tip`. Fork PRs never reach here; the
- * provider drops them. A PR with no reported head counts as `head-moved`.
+ * True when `pr` was merged in the repository rows of `remote` (local rows,
+ * without it) are judged against. The listing can be another repository's:
+ * with `--against upstream` a fork's rows are listed from the fork, whose
+ * `main` is not `upstream`'s. The parent's PRs are in that listing too, and
+ * those do count. A repository that cannot be told is not proof.
  */
-function prCapturesTip(pr: PRInfo, tip: string, against: LandedAgainst): true | PrEvidenceGap {
+function mergedWhereJudged(pr: PRInfo, repo: RepoInfo, remote?: RemoteInfo): boolean {
+  const against = landedFor(repo, remote).remote
+  const judged = repo.remotes.find((r) => r.name === against)?.repository ?? null
+  if (judged !== null || pr.repository != null) return sameRepository(pr.repository, judged)
+  // A remote whose URL names no repository (a local path, with the provider
+  // named): the provider listed the one the checkout is a clone of. That is
+  // the remote's only while there is no other remote it could have meant.
+  return against === (remote?.name ?? repo.remote) && repo.allRemotes.length <= 1
+}
+
+/**
+ * True when merged `pr` proves `tip` landed: it was merged in the repository
+ * and into the branch the row is judged against, and its head commit is `tip`.
+ * PRs from someone else's fork never reach here; the provider drops them. A PR
+ * with no reported head counts as `head-moved`.
+ */
+function prCapturesTip(
+  pr: PRInfo,
+  tip: string,
+  repo: RepoInfo,
+  remote?: RemoteInfo,
+): true | PrEvidenceGap {
+  if (!mergedWhereJudged(pr, repo, remote)) return 'other-repo'
+  const against = landedFor(repo, remote)
   if (pr.baseRef !== against.branch) return 'other-base'
   if (pr.headOid === null || pr.headOid !== tip) return 'head-moved'
   return true
 }
 
 /**
- * `evidence.pr`, plus `proof` for a merged PR: `exact-head` when it proves
- * `tip` landed, otherwise the gap. Returns whether it counts as landing proof.
+ * `evidence.pr`, with how it was found, plus `proof` for a merged PR:
+ * `exact-head` when it proves `tip` landed, otherwise the gap. Returns whether
+ * it counts as landing proof, and the row's note on how it was found (null
+ * when by name). `remote` is the remote the row is a branch of; none for a
+ * local row.
  */
 export function recordPr(
   evidence: LandingEvidence,
-  pr: PRInfo | undefined,
+  found: FoundPr | undefined,
   tip: string,
-  against: LandedAgainst,
-): { landed: boolean; gap: PrEvidenceGap | null } {
-  if (pr === undefined) return { landed: false, gap: null }
+  repo: RepoInfo,
+  remote?: RemoteInfo,
+): { landed: boolean; gap: PrEvidenceGap | null; note: string | null } {
+  if (found === undefined) return { landed: false, gap: null, note: null }
+  const { pr, foundBy } = found
+  const note = foundSentence(found)
   const { headRef: _, ...rest } = pr
-  const out: PrEvidence = rest
+  const out: PrEvidence = { ...rest, foundBy }
   evidence.pr = out
-  if (pr.state !== 'MERGED') return { landed: false, gap: null }
-  const verdict = prCapturesTip(pr, tip, against)
+  if (pr.state !== 'MERGED') return { landed: false, gap: null, note }
+  const verdict = prCapturesTip(pr, tip, repo, remote)
   out.proof = verdict === true ? 'exact-head' : verdict
-  return verdict === true ? { landed: true, gap: null } : { landed: false, gap: verdict }
+  return verdict === true
+    ? { landed: true, gap: null, note }
+    : { landed: false, gap: verdict, note }
 }
 
 /** Why a branch has no PR, naming where the sweep looked, or why it could not. */
-function noPrSentence(provider: ProviderStatus | null): string {
-  if (provider === null) return 'No PR lookup (no provider).'
+function noPrSentence(provider: ProviderStatus | null, notAsked?: NotAsked): string {
+  if (provider === null) {
+    return `No PR lookup (${notAsked === undefined ? 'no provider' : notAskedWhy(notAsked)}).`
+  }
   // The provider's own error is in the repository's note, not on every row.
   const unchecked = prsUnchecked(provider)
   if (unchecked !== null) return `No ${provider.noun} lookup (${unchecked.why}).`
@@ -98,7 +141,17 @@ function noPrSentence(provider: ProviderStatus | null): string {
 }
 
 /** One sentence on why a merged PR did not count, for a row's notes. */
-export function gapSentence(pr: PRInfo, gap: PrEvidenceGap, against: LandedAgainst): string {
+export function gapSentence(
+  pr: PRInfo,
+  gap: PrEvidenceGap,
+  repo: RepoInfo,
+  remote?: RemoteInfo,
+): string {
+  const against = landedFor(repo, remote)
+  if (gap === 'other-repo') {
+    const judged = repo.remotes.find((r) => r.name === against.remote)?.repository
+    return `PR #${pr.number} merged in ${pr.repository ?? 'a repository that could not be told'}, and this row is judged against \`${refOf(against)}\`${judged == null ? '' : ` in ${judged}`}, so it is not landing proof (other-repo).`
+  }
   return gap === 'other-base'
     ? `PR #${pr.number} merged into \`${pr.baseRef}\`, not \`${against.branch}\`, so it is not landing proof (other-base).`
     : `PR #${pr.number} merged at head ${pr.headOid ?? '(unknown)'}, which is not this tip, so it is not landing proof (head-moved).`
@@ -172,7 +225,7 @@ export function remoteDeleteCommand(remote: string, name: string, sha: string): 
 
 export function gatherLocalBranches(
   repo: RepoInfo,
-  prs: Map<string, PRInfo>,
+  prs: PrFinder,
   worktreeBranches: ReadonlySet<string>,
   git: Git,
   only?: string,
@@ -218,12 +271,15 @@ function classifyLocalBranch(opts: {
   lastCommit: string
   sha: string
   repo: RepoInfo
-  prs: Map<string, PRInfo>
+  prs: PrFinder
   worktreeBranches: ReadonlySet<string>
   busy: ReadonlyMap<string, string>
   git: Git
 }): BranchRow {
   const { name, upstream, track, lastCommit, sha, repo, prs, worktreeBranches, busy, git } = opts
+  let found = prs.byBranch(name)
+  /** How the PR was found, when not by name, and why it was not asked by commit: notes whatever the verdict. */
+  let lookupNotes: string[] = []
   const evidence: BranchEvidence = {
     branch: name,
     upstream: upstream || null,
@@ -232,7 +288,13 @@ function classifyLocalBranch(opts: {
     sha,
   }
   const row = (r: RowFields<BranchRow>): BranchRow =>
-    makeRow<BranchRow>({ kind: 'branch', name, evidence, ...r })
+    makeRow<BranchRow>({
+      kind: 'branch',
+      name,
+      evidence,
+      ...r,
+      notes: [...(r.notes ?? []), ...lookupNotes],
+    })
   const pinned = (why: string): BranchRow => row({ verdict: 'keep', action: null, why })
 
   if (name === repo.mainBranch) return pinned('default branch')
@@ -251,11 +313,11 @@ function classifyLocalBranch(opts: {
     // Never deletable here, but still counted as merged or not: by ancestry or
     // an exact-head merged PR, without the patch checks a deletable row gets.
     // `soft`: a missing default ref reads as not merged.
-    const pr = prs.get(name)
-    const { landed } = recordPr(evidence, pr, sha, against)
+    const recorded = recordPr(evidence, found, sha, repo)
+    if (recorded.note !== null) lookupNotes = [recorded.note]
     evidence.landedAgainst = compareRef
     evidence.merged = mergedFact({
-      landed,
+      landed: recorded.landed,
       ancestor: git.at(repo.root).soft.isAncestor(sha, compareRef),
       patchLanded: false,
     })
@@ -270,11 +332,26 @@ function classifyLocalBranch(opts: {
   evidence.ancestorOfRemoteMain = ancestor
   const isAncestor = ancestor === true
 
-  const pr = prs.get(name)
-  const { landed, gap } = recordPr(evidence, pr, sha, against)
+  let { landed, gap, note } = recordPr(evidence, found, sha, repo)
   // Rebase merges, cherry-picks and squash merges leave the tip off the default
   // branch; the patches say whether the work is there anyway.
-  const patch: Landing | null = landed || isAncestor ? null : judgeLanding(onto, sha, pr, gap, git)
+  const first: Landing | null =
+    landed || isAncestor ? null : judgeLanding(onto, sha, found?.pr, gap, git)
+  // Nothing settled it, unless an open PR of its upstream's name: ask which PR
+  // holds its tip. That PR's head is the tip or comes after it, so the patch
+  // check, which trusts only a merged head before the tip, stands as it is.
+  let missed: string | null = null
+  if (first !== null && first.check === null && asksByCommit(found, sha)) {
+    const holder = prs.byCommit(sha, name, found)
+    missed = prs.missed(sha)
+    if (holder !== undefined) {
+      found = holder
+      ;({ landed, gap, note } = recordPr(evidence, found, sha, repo))
+    }
+  }
+  const patch = landed ? null : first
+  lookupNotes = [note, missed].filter((n) => n !== null)
+  const pr = found?.pr
   if (patch !== null) recordLanding(evidence, patch)
   const patchLanded = patch !== null && patch.check !== null
   const subjects = subjectsOf(patch)
@@ -320,10 +397,9 @@ function classifyLocalBranch(opts: {
     )
   }
   notes.push(upstream ? `Tracks \`${upstream}\` (${track || 'in sync'}).` : 'Has no upstream.')
-  notes.push(
-    pr ? `Associated PR #${pr.number} is ${pr.state} (${pr.url}).` : noPrSentence(repo.provider),
-  )
-  if (pr && gap) notes.push(gapSentence(pr, gap, against))
+  if (pr) notes.push(`Associated PR #${pr.number} is ${pr.state} (${pr.url}).`)
+  else if (missed === null) notes.push(noPrSentence(repo.provider, repo.notAsked))
+  if (pr && gap) notes.push(gapSentence(pr, gap, repo))
   notes.push(...landingNotes(patch, compareRef))
   notes.push(`Last commit: ${lastCommit} (${sha}).`)
   return row({
@@ -509,7 +585,13 @@ function classifyRemoteBranch(opts: {
   evidence.ancestorOfRemoteMain = isAncestor
 
   const pr = prs.get(branch)
-  const { landed, gap } = recordPr(evidence, pr, sha, against)
+  const { landed, gap } = recordPr(
+    evidence,
+    pr === undefined ? undefined : { pr, foundBy: 'name' },
+    sha,
+    repo,
+    opts.remote,
+  )
   // A `sha` from `ls-remote` may not be in this clone; the check then finds
   // nothing and the branch stays unlanded. A subject match does not change this
   // row's verdict, so the files behind one are not read.
@@ -563,7 +645,7 @@ function classifyRemoteBranch(opts: {
   notes.push(
     pr ? `Associated PR #${pr.number} is ${pr.state}.` : (unknownPr ?? noPrSentence(status)),
   )
-  if (pr && gap) notes.push(gapSentence(pr, gap, against))
+  if (pr && gap) notes.push(gapSentence(pr, gap, repo, opts.remote))
   const unmatched = patch === null ? null : unmatchedSentence(patch, remoteMain)
   if (unmatched !== null) notes.push(unmatched)
   notes.push('Decide whether to push more work, delete, or leave it as long-lived.')

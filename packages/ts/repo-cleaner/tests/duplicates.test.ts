@@ -167,16 +167,12 @@ describe('a renamed repository', () => {
       'Duplicate checkouts\n  acme/new-name (renamed from acme/old-name)\n',
     )
     // The name comes from the call the fork probe makes anyway: one per
-    // checkout that lists PRs, none added for the name. The listings are
-    // `api graphql` calls of their own.
+    // repository name in the sweep, none added for the canonical name. The
+    // listings are `api graphql` calls of their own.
     const asked = gh.calls
       .filter((c) => c[0] === 'api' && c[1] !== 'graphql')
       .map((c) => c.find((a) => a.startsWith('repos/')))
-    expect(asked.sort()).toEqual([
-      'repos/acme/new-name',
-      'repos/acme/old-name',
-      'repos/acme/old-name',
-    ])
+    expect(asked.sort()).toEqual(['repos/acme/new-name', 'repos/acme/old-name'])
     expect(byRoot(swept, fx.roots['a']!)?.repo?.remotes[0]?.canonical).toBe('acme/new-name')
   })
 
@@ -207,7 +203,10 @@ describe('a renamed repository', () => {
     const gh = cannedGh([], { renamed })
     const local = sweep([fx.parent], { cwd: fx.parent, git: fx.git, gh })
     expect(local.repos.map((r) => r.repo?.remotes[0]?.canonical)).toEqual([null, null])
-    expect(gh.calls).toEqual([])
+    // What gh is asked is for the local rows' pull requests; without them, nothing.
+    const quiet = cannedGh([], { renamed })
+    sweep([fx.parent], { cwd: fx.parent, git: fx.git, gh: quiet, provider: 'none' })
+    expect(quiet.calls).toEqual([])
     const one = sweep([fx.roots['a']!], { cwd: fx.parent, git: fx.git, gh, remotes: [''] })
     expect(one.repos[0]?.repo?.remotes[0]?.canonical).toBeNull()
   })

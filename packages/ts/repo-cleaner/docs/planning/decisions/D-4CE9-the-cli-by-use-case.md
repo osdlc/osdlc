@@ -45,7 +45,7 @@ Every phase is asked the same four questions:
 |---|---|---|
 | **Where** to look | targets: paths or remote URLs | the directory you are in |
 | **What** to clean | `--local`, `--remote[=<name>]`, `--all`; `--worktrees`, `--branches` | `--local` |
-| **How sure** to be | `--fetch`, `--offline`, `--against <remote>`, `--provider <name>` | local: no network; remote: fetch and look up PRs |
+| **How sure** to be | `--fetch`, `--offline`, `--against <remote>`, `--provider <name>` | local: no fetch, PRs looked up (no network at all until #1305); remote: fetch and look up PRs |
 | **Which rows** (`clean` only) | `--branch`, `--pick`, `--spare`, `--allow`, `-i` | every `delete` row in scope |
 
 ## How it works
@@ -512,6 +512,9 @@ gaps, and settled them:
   fetch of any of them fails the repository, as
   [D-UVUH](D-UVUH-failed-lookups.md) has it. Local rows look up pull requests
   only when a remote is in scope; `--fetch` fetches and nothing else.
+  Changed by #1305: a local sweep looks up the default remote's pull requests
+  too (under `auto`, on github.com, gitlab.com, or a host the CLI is signed in
+  to), and still fetches nothing; `--provider none` makes it need no network.
 - **`--provider`** applies to every remote; an explicit `github` or `gitlab`
   is refused when the remotes in scope are on different kinds of host.
 - **`--archive`** pushes to the default remote (a fork, in U10), never the

@@ -141,8 +141,36 @@ $ repo-cleaner status
 ```
 
 This repository's worktrees and local branches, each with a verdict, the
-reason and the exact git command that would delete it. No network. Run from
-anywhere inside the checkout.
+reason and the exact git command that would delete it. Run from anywhere
+inside the checkout. Nothing is fetched, but the default remote's pull
+requests are looked up when its CLI (`gh`, or `glab` for GitLab) is installed
+and signed in: a branch squash-merged on GitHub is `delete` with "PR #7
+merged", and one with an open PR is `keep`. The line under the report says
+what was looked up and what was not. A remote on github.com or gitlab.com is
+asked; any other host only when `gh` or `glab` is signed in to it by that
+name, so a Bitbucket or Gitea remote is not sent to GitHub. Each host's CLI is
+probed once per sweep. The listing goes through `gh api graphql`, up to 100
+pull requests a call, so a small repository costs three calls: its open pull
+requests, its newest of any state, and whether it is a fork. A busy one costs
+one more for each further hundred, and a fork's parent is listed too. A branch
+or worktree that is still undecided costs one call more, to ask which pull
+request holds its tip commit, up to 50 in one repository ([Finding a branch's
+pull request](#finding-a-branchs-pull-request)). A probe
+that does not answer in 15 seconds, or a listing call in 60, is stopped, and
+the lookup counts as one that failed.
+
+**"…without asking GitHub."**
+
+```console
+$ repo-cleaner status --provider none
+```
+
+No pull request is looked up, and rows are judged on git alone, so a
+squash-merged branch whose patch git cannot match on `main` is `review`. With
+`gh` missing or signed out, a local sweep judges the same way and says so
+once, in the line under the report. `--fetch` fetches the default remote
+first; nothing else does in a local sweep. `--provider github` asks `gh` for a
+host `auto` passes over, such as an SSH alias (`git@github-work:acme/app.git`).
 
 **"…and on the remote too."**
 
@@ -347,9 +375,13 @@ against `upstream/main` instead; the fork's own `main` is still kept.
 A pull request belongs to the repository it targets, so the PRs opened from a
 fork live in its parent. For a fork on GitHub, the parent's pull requests
 whose head repository is the fork are listed too: an open one keeps the
-branch, one merged at the branch's exact commit proves it landed, and with
-none the branch is judged on git evidence, with no `confirm-open-pr`. A
-parent listing that fails or reaches its cap keeps that gate.
+branch, one merged at the branch's exact commit proves it landed on
+`upstream/main`, and with none the branch is judged on git evidence, with no
+`confirm-open-pr`. A parent listing that fails or reaches its cap keeps that
+gate. A merged pull request counts only for the repository it was merged in:
+one merged into your fork's own `main` says nothing about `upstream/main`, and
+without `--against` one merged in the parent says nothing about your fork's
+`main`.
 
 **"Every remote."**
 
@@ -475,10 +507,12 @@ No prompts without a terminal, a JSON report or receipt on stdout, and
 **"No network."**
 
 ```console
-$ repo-cleaner status --all --offline
+$ repo-cleaner status --provider none
+$ repo-cleaner status --all --offline --provider none
 ```
 
-Judges remote branches from the remote-tracking refs on disk. `clean` still
+The first judges worktrees and local branches on git alone. The second also
+judges remote branches from the remote-tracking refs on disk. `clean` still
 asks the remote before deleting a remote branch, and refuses if it cannot. See
 [`--offline` reads what is already on disk](#--offline-reads-what-is-already-on-disk).
 
@@ -528,7 +562,7 @@ form. `--json` and `--output`, in any form, are refused with exit 2.
 | | `--offline` | No fetch; judge from the refs on disk. Pull requests are still looked up; add `--provider none` for no network at all. |
 | | `--fetch-timeout <s>` | How long one repository's fetch, or one `ls-remote`, may take, in seconds, before it is stopped and that repository fails. Default 180. A whole number, 1 or more. See [A fetch that waits on a credential](#a-fetch-that-waits-on-a-credential). |
 | | `--against <remote>` | Judge every row against this remote's default branch. Without it, each remote's branches are judged against their own remote's default branch, and local rows against the default remote's. |
-| | `--provider <auto\|github\|gitlab\|none>` | Where pull requests come from. Default `auto`, by each remote's host. An explicit `github` or `gitlab` over remotes on different kinds of host is refused. |
+| | `--provider <auto\|github\|gitlab\|none>` | Where pull requests come from, for remote rows and for local rows (the default remote's). Default `auto`, by each remote's host. `none` looks nothing up. An explicit `github` or `gitlab` over remotes on different kinds of host is refused. |
 | | `--branch <name\|HEAD>` | One branch's rows: its worktree, local branch and remote branches. Never a default branch. |
 | which | `--pick <row>` | Also run this `review` row. Repeatable. |
 | | `--spare <row\|glob>` | Leave these rows alone. Repeatable. |
@@ -772,7 +806,7 @@ anything is swept; a row named two ways (a bare name and its id), and an
 | `--receipt` with `--dry-run` | Nothing runs, so there is nothing to record |
 | `--archive-exclude` without `--archive`, or `--allow discard-archived` without `--archive` | There is no archive for them to act on |
 | `--fetch` with `--offline`, or with remote rows only | They contradict, or remote rows fetch anyway |
-| `--offline` or `--provider` without remote rows | Nothing is fetched or looked up without them |
+| `--offline` without remote rows | Nothing is fetched without them |
 | `--mine` or `--author` without remote rows | Local rows are not filtered |
 | A remote URL target with `--local`, `--worktrees` or `--branches`, with `--offline`, or mixed with checkout targets | A remote URL has only remote branches, and it is fetched to be swept |
 | `--all-rows` with any `--format` but `text` | `--all-rows` shows keep rows in the text report only |
@@ -836,7 +870,7 @@ Three signals settle most items. The first two are enough alone; the third needs
 
 | Signal | Source |
 | --- | --- |
-| A `MERGED` pull request from this repository, into the default branch, whose head commit is the branch tip | `gh api` (or `glab` for GitLab), one listing per repository |
+| A `MERGED` pull request from this repository, into the default branch the row is judged against, in the repository that branch is in, whose head commit is the branch tip | `gh api` (or `glab` for GitLab), one listing per repository |
 | The branch tip is reachable from the default branch | `git merge-base --is-ancestor` |
 | The branch's changes are on the default branch under other commit ids (rebase merge, cherry-pick, squash merge) | `git cherry` plus `git merge-tree`, see [Patch equivalence](#patch-equivalence) |
 
@@ -844,8 +878,81 @@ Ancestry is measured against `<remote>/<default>`, so work merged only into an
 unpushed local default branch does not count. Without a remote, the local
 default branch is used.
 
-A merged PR that fails the head or base check is kept in `evidence.pr` with
-`proof` set to `head-moved` or `other-base`. Fork PRs are ignored.
+A merged PR that fails the repository, base or head check is kept in
+`evidence.pr` with `proof` set to `other-repo`, `other-base` or `head-moved`.
+The repository is the one the PR targets, compared by host and project path
+with the remote the row is judged against (`--against`, else its own); one that
+cannot be told is not proof. When the remotes' hosts differ, `ssh -G` says which
+host an SSH alias (`git@github-work:acme/app.git`) stands for. PRs from someone else's fork are ignored.
+
+### Finding a branch's pull request
+
+A local branch or a worktree finds its PR in three ways, in order. The first
+that finds a PR from this repository wins, and `evidence.pr.foundBy` says
+which:
+
+| `foundBy` | The PR whose head is |
+| --- | --- |
+| `name` | The local branch's name |
+| `upstream` | The name of the branch's upstream (`origin/feature/x` → `feature/x`), on the remote whose PRs were listed. It counts when the remote branch is gone too, and not when it is a default branch. |
+| `commit` | Asked by the tip commit: `gh api repos/<owner>/<name>/commits/<sha>/pulls`, or GitLab's `projects/<path>/repository/commits/<sha>/merge_requests` |
+
+The upstream covers a branch pushed under another name (`git push origin
+local:feature/x`) and a branch a tool made for a PR under a name of its own.
+The commit covers a branch with no upstream. A row found by upstream or commit
+has a note that says so:
+
+```text
+PR #412 was found by the branch's upstream `origin/feature/x`, not its own name.
+PR #413, whose head branch is `feature/y`, was found by the tip commit 1f3c…, not a branch name.
+```
+
+An upstream is not always where a branch was pushed. `git switch -c feat
+origin/main` makes one that tracks the branch it was started from:
+
+- An upstream that is the remote's default branch, or has the name of the
+  default branch the row is judged against, is ignored. A release PR from
+  `main` into `production` is not `feat`'s.
+- For any other upstream, git cannot tell the two apart. A branch started at
+  `origin/develop` and one pushed as `feature/x` and committed to since both
+  have the PR's head as an ancestor. So when that PR's head is not the row's
+  tip, the tip commit is asked about too, and a PR that fits better is used
+  instead: one merged at the tip into the branch the row is judged against, or
+  an open one at the tip. Without one, an open PR of the upstream keeps the
+  row, so a branch started from `develop` is kept while `develop` has an open
+  PR. When the upstream's PR is merged or closed and does not hold the tip, an
+  open PR that does is used instead.
+
+The commit lookup is one call per row, so it is made only for a row that
+nothing else settled, which would be `review` without it, kept only for such
+an upstream's open PR, or `delete` only on a [subject
+match](#matched-by-subject), and that a PR could settle: not a worktree with
+uncommitted files or submodule work, nor one whose HEAD is on the default
+branch already. A worktree just made from `main` can sit at the head of the PR
+that was merged last, which says nothing about the worktree. It is made for at
+most 50 commits per repository. The first lookup that fails stops the rest,
+since a rate limit or a network that is down would fail them all. A row left
+out by the cap or a failure has a note that says so, instead of that no PR was
+found, and the repository has one with the count and the reason. A commit the
+forge does not have, such as one never pushed, has no PRs: GitHub answers it
+with a 422.
+
+Several PRs can hold one commit. A PR merged at the tip into the branch the
+row is judged against comes first, even when an open PR stacked on the branch
+holds it too, since it shows the work landed. Then an open PR whose head is the
+tip, even when another PR merged that head into another branch. Then a PR whose
+head is the branch's name or its upstream's, then the most live (open, merged,
+closed). GitHub answers open and merged PRs by commit, not closed ones. A PR
+found by commit is judged as any other: it is landing proof only when it merged
+into the default branch at the exact tip, and an open one keeps the branch.
+With `--against` another remote, only open ones are used, since a PR merged
+here did not merge there. In a fork, PRs from the fork to its parent are not
+found by commit, only by name and upstream, and the parent's own PRs, which did
+not merge in the fork, are not used. Remote branches use their name
+alone, which is already the PR's head.
+
+A `--branch` sweep lists only that branch's PRs, so an upstream with another
+name is listed on its own; when that listing fails, the repository has a note.
 
 Everything else is held back, but for a local branch or a clean worktree
 whose commits are all [matched by subject](#matched-by-subject) and whose
@@ -914,11 +1021,14 @@ a repository at a commit. One whose HEAD is on the default branch, or on a
 branch of a remote the sweep fetched (named in `evidence.recoverableFrom`), is
 `delete` once its HEAD has not moved for 7 days: "clean; detached at a commit
 on origin/main, and HEAD has not moved for 12 days". So is one whose own
-commits landed by a patch match, and one whose commits are all [matched by
+commits landed by a patch match or as a merged PR's head, and one whose commits are all [matched by
 subject](#matched-by-subject), which still needs `--allow abandon-unmerged`.
 Another fetched remote's default branch does
 not count: one only on `upstream/main`, swept against `origin/main`, stays
-`review` with `abandon-unmerged`. The wait is there because `git worktree add
+`review` with `abandon-unmerged`. An open pull request does not hold one back:
+a detached worktree at a commit of a fetched remote branch is `delete` after
+the wait even while that branch has an open one, since the branch keeps the
+work. The wait is there because `git worktree add
 ../x origin/main` also makes a detached worktree, for work about to start, and
 removing it would lose its ignored files.
 
@@ -1285,7 +1395,9 @@ a failed fetch costs the whole repository.
 | What failed | What you get |
 | --- | --- |
 | `gh api` / `glab api` (the PR listing) | Every row is judged on git evidence. Remote branches with no known PR need `--allow confirm-open-pr` to delete. One note on the repository. |
-| `gh` / `glab` not installed or not signed in | The provider is never asked, so this is treated like a failed listing: every row is judged on git evidence, remote branches with no known PR need `--allow confirm-open-pr` to delete, and a note on the repository says why. Pass `--provider none` if the remote has no pull requests, so there is nothing to check. |
+| The PR lookup by tip commit (`gh api …/commits/<sha>/pulls`) | The row is judged as if no PR held its tip, with a note that says it was not looked up, and no other row is looked up by commit. One note on the repository, with the reason and the count. Not asked when the listing failed. |
+| `gh` / `glab` not installed, or `auth status` fails (signed out, or no network: `gh` does not tell them apart) | The provider is never asked, so this is treated like a failed listing: every row is judged on git evidence, remote branches with no known PR need `--allow confirm-open-pr` to delete, and a note on the repository says why. Pass `--provider none` if the remote has no pull requests, so there is nothing to check. A local sweep, with no remote branch to gate, says it once for the whole sweep, in the line under the report, and `clean` says it once on stderr. |
+| `gh` / `glab` does not answer: 15 seconds for `--version` or `auth status`, 60 for any other call | It is stopped. The first reads as not signed in, or cannot reach the host; the second as a listing that failed, whose reason says it timed out. |
 | `git ls-remote`, after a fetch that worked | Remote branches are read from the refs that fetch just wrote. A note on the repository and on each remote row. |
 | `git ls-remote`, in `clean`'s re-check of an `--offline` plan | The run is refused before anything runs. The refs on disk are what the re-check is there to replace, and `clean` does not delete on a remote it cannot ask. |
 | `git fetch` | The repository is an error with no rows. Every row would otherwise be judged against an older default branch than the one you asked for. The error names the remotes, and the cause when it is `auth`, `timeout` or `network`. |
@@ -1471,7 +1583,8 @@ The same information is on the result, for a host to show or act on:
 - `RepoSweep.notes`: one sentence for each lookup the repository was judged
   without. Empty when everything answered.
 - `RepoInfo.provider.listError`: the provider's own reason, when its listing
-  failed.
+  failed. `RepoInfo.notAsked`: the host and the CLI, when `auto` asked no
+  provider because the CLI is not signed in there.
 - `Preview.notes` (`check`) and `RunOptions.onNotes` (`run`): the same notes
   from their re-checks. A re-check that sweeps again can meet a failure the
   first sweep did not. `check` given the sweep (`CheckOptions.sweep`) reports
@@ -1542,6 +1655,14 @@ whose evidence moved (`changed`), or that carries a risk you did not `--allow` (
 re-check reads only the kinds the selected rows are in, so running a plan of
 local rows does not compare every remote branch again, and it fetches when the
 plan's sweep did, so it judges against the same, current default branch.
+It looks pull requests up again too, with the plan's provider, and an answer
+that differs counts only where a verdict rests on it: a branch git alone proves
+merged runs whether or not its pull request was found, but one that has an
+open pull request now is dropped, picked or not. A row the plan
+judged on a merged pull request is not deleted on git evidence alone: when the
+re-check cannot look the pull request up (`gh` missing, signed out or
+offline), the row is dropped, and its detail says so: `PR #7, which the plan
+judged it on, could not be looked up again (`gh` is not installed)`.
 
 On yes it runs only the steps it showed: spared remote tips first, then
 worktrees, local branches and remote branches, in that order. Branch
@@ -1627,7 +1748,7 @@ const receipt = run(preview)
 
 | Export | What it does |
 | --- | --- |
-| `sweep(targets, opts?)` | Resolve the targets and judge every row. Options as on the command line: `only`, `remotes` (a name, `''` for the default remote, `*` for every remote), `fetch`, `offline`, `fetchTimeoutMs` (default `DEFAULT_FETCH_TIMEOUT_MS`, three minutes), `against`, `provider`, `branch`, `mine`, `authors`, `sizes`, plus `sizeTimeoutMs`, `cwd`, `cacheDir`, `annotate`, `onProgress`, `onWarn`, and the injectable `git`, `gh`, `glab`, `du`, `ssh` runners and `probe` |
+| `sweep(targets, opts?)` | Resolve the targets and judge every row. Options as on the command line: `only`, `remotes` (a name, `''` for the default remote, `*` for every remote), `fetch`, `offline`, `fetchTimeoutMs` (default `DEFAULT_FETCH_TIMEOUT_MS`, three minutes), `against`, `provider`, `branch`, `mine`, `authors`, `sizes`, plus `sizeTimeoutMs`, `cwd`, `cacheDir`, `annotate`, `onProgress`, `onWarn`, and the injectable `git`, `gh`, `glab`, `ssh`, `du` runners and `probe` |
 | `plan(sweep)` | Every row, fingerprinted, with the sweep's options |
 | `check(plan, approval, opts?)` | Resolve `{ select, pick, spare, allow }` against the plan, sweep again, and return a `Preview`: the steps, the rows dropped and why, the allows no row needed, and `notes`, what the re-check judged without. Deletes nothing |
 | `run(preview, opts?)` | Sweep once more and take the preview's steps, writing a `Receipt` (to `receiptPath` after every step, when given). `onNotes` hears what its own re-check judged without. Each worktree it removes is measured with `du` first, into the step's `freedBytes` |
@@ -1711,7 +1832,9 @@ per repository, before the host deletes anything, pass its candidates to
 
 Pull request evidence comes from a provider. Classification reads the same
 fields whichever one answered: number, state, head branch, head commit, target
-branch. `--mine` and `--author` read the author's login too, and `--mine` asks
+branch. A provider can also look PRs up by commit (`prsForCommit`), for
+[a branch whose name finds none](#finding-a-branchs-pull-request).
+`--mine` and `--author` read the author's login too, and `--mine` asks
 the provider which account it is signed in as, once per host: `gh api user`
 and `gh api user/emails`, or `glab api user` and `glab api user/emails`. A
 provider of your own can leave `whoami` out; `--mine` then goes by email.
@@ -1742,8 +1865,15 @@ sweep keys duplicate checkouts by them, and a fork's pull requests in its
 parent are matched by its current owner as well as the one in the URL. GitLab
 does not yet, so its checkouts are keyed by the URL.
 
-With `--remote`, `--provider auto` (the default) reads the remote's host: a
-remote that names no host (a local path or `file://`) gets no provider, since
+`--provider auto` (the default) reads each remote's host, and local rows use
+the default remote's provider, with or without `--remote`. In a sweep with no
+remote rows, a host other than github.com or gitlab.com is asked only when its
+CLI is signed in to that host; if it is not, the host gets no provider: nothing gates a
+local branch, so a host that may be no forge at all is left alone. The line
+under the report names the host, and what to do if it is a GitHub Enterprise or
+a GitLab server. `ssh.github.com` is read as github.com, and
+`altssh.gitlab.com` as gitlab.com. Otherwise
+`auto` goes by the name: a remote that names no host (a local path or `file://`) gets no provider, since
 it can have no pull requests; a host with `gitlab` in its name is GitLab; any
 other is GitHub, which is what the tool did before providers existed. Name one with `--provider github|gitlab` for a host the
 name does not give away, or `--provider none` to skip pull requests. A plan
@@ -1765,7 +1895,10 @@ Not done yet:
   listing: the rows are judged on git evidence with a note (see
   [When a lookup fails](#when-a-lookup-fails)). `glab` signed in only to a
   different host than the remote's reads as not signed in for that host,
-  which gates remote deletes the same way.
+  which gates remote deletes the same way. `gh` is asked about the remote's
+  own host too, and a github.com repository is never looked up on another
+  host. For a host `gh` does not know, which may be an SSH alias, any login
+  counts.
 - Squash metadata. GitLab reports `squash_commit_sha`; it is not used, so a
   squashed MR proves landing only by its head commit, as on GitHub.
 - GitLab under a sub-path (`https://host/gitlab/group/proj`). The URL does not
