@@ -939,6 +939,11 @@ The server binds 127.0.0.1 only. Every request passes, in order:
 The body is read only after these checks, up to 1 MiB (413), and must be
 `application/json` (415).
 
+`serveHttp` hands its handler a web `Request`, so it refuses what a `Request`
+cannot hold before these checks, the same way on every path: a request target
+that is not a valid URL, such as `http://[bad` (400), and the `TRACE` method
+(405). The handler does not run.
+
 With `Accept: application/x-ndjson`, a call streams: one line per event, then
 the document or the error as the last line. A call that fails or is refused
 before its first event answers as it would without streaming, with its own
