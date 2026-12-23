@@ -131,7 +131,10 @@ function emitIndex(pack: Pack): string {
  * that sits in an output folder is left alone.
  */
 const BUILD_OWNED = /^generated\/schema\/[^/]+\.schema\.json$/
-const PROFILE_OWNED = /^(?:[^/]+\.corpus-schema\.md|README\.md|[^/]+\/[^/]+\.schema\.json)$/
+/** Where a type sat before 0.2: a build over an older profile moves it to `_schema/`. */
+const OLD_TYPE = /^(?!_schema\/)[^/]+\/[^/]+\.schema\.json$/
+const PROFILE_OWNED =
+  /^(?:[^/]+\.corpus-schema\.md|README\.md|(?:_schema\/)?[^/]+\/[^/]+\.schema\.json)$/
 
 /**
  * Build, or with `check` compare, the `generated/` directory of the pack in `dir`.
@@ -161,7 +164,8 @@ export interface CorpusBuildOptions extends BuildOptions, CorpusProfileOptions {
  * Build, or with `check` compare, the corpus-schema profile of the pack in `dir` at `out`. The
  * profile owns the files the build writes: a build removes a file it no longer emits only when
  * the name has the shape of one it writes (`<name>.corpus-schema.md`, `README.md`,
- * `<type>/<type>.schema.json`) and it carries the generated marker, and leaves every other file.
+ * `_schema/<type>/<type>.schema.json`, or `<type>/<type>.schema.json` as releases before 0.2
+ * wrote) and it carries the generated marker, and leaves every other file.
  * `out` must not hold the pack, and a folder that is not empty must already be a profile, with a
  * `<name>.corpus-schema.*` root file.
  *
@@ -275,6 +279,12 @@ function writeFiles(
     }
     out.push({ path: rel, status: check ? 'stale' : 'removed' })
   }
+  // An old type folder that holds something else stays, and corpus-schema refuses it: the type is
+  // abstract now, so it may have no folder.
+  const kept = out.flatMap((f) => (f.status === 'removed' && OLD_TYPE.test(f.path) ? [f.path] : []))
+  for (const folder of new Set(kept.map((p) => dirname(p))))
+    if (existsSync(join(root, folder)))
+      warnings.push(`${folder}/: left alone, it holds other files; move them out of the profile`)
   return { files: out, errors: [], ...(warnings.length && { warnings }) }
 }
 
