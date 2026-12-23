@@ -374,7 +374,7 @@ Developed here, in this repository:
   tree that opens one level at a time over a paged node source, with branch
   caching, a multi-root scope that survives a failing item, reveal and a
   keyboard-navigable pane; themed through `--ds-*` variables)
-- `packages/ts/frontmatter-edit` (`@osdlc/frontmatter-edit`, not on npm yet: set or
+- `packages/ts/frontmatter-edit` (`@osdlc/frontmatter-edit` on npm, set or
   remove top-level keys in a Markdown note's YAML frontmatter and rewrite only
   those keys' lines, so a one-field change is a one-line diff)
 - `packages/ts/ui` (`@osdlc/ui`, not on npm yet: a Nuxt layer of Vue components
