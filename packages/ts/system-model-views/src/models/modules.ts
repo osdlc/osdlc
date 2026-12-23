@@ -118,25 +118,26 @@ export async function codeTree(
       if (repo && at === top) owners.add(repo.id)
     }
     const lines = (n: Node) => (n.props.loc as NodeLoc | undefined)?.total.logic ?? 0
-    // A repo can hold code of several walks: its own, and those of the repos it is nested in.
-    // Its own elements say which: the first that is at the level.
     const elements = [
       ...(await q.nodes({ kind: 'package' })),
       ...(await q.nodes({ kind: 'module' })),
     ]
     const pathOf = (n: Node) => String(n.props.path ?? n.dir ?? '')
-    const walked =
-      top === '' && repo
-        ? repo.id
-        : elements.find((n) => repo && n.parent === repo.id && inside(pathOf(n)))?.props.repo
+    // A repo can hold code of several walks: its own, and those of the repos it is nested in.
+    let walked: unknown = top === '' ? repo?.id : undefined
     const ours = (n: Node) =>
       walked === undefined || n.props.repo === undefined || n.props.repo === walked
     const within = (n: Node) => n.dir !== undefined && inside(n.dir) && n.dir !== at
     // Where the repo's node is of the walk it is nested in, so can those of the repos in it be:
-    // unless what such a repo holds is at that path in this walk too.
+    // unless what such a repo holds in this walk does not fit the path without that prefix.
     const outer = top === '' && repo?.dir ? `${repo.dir}/` : ''
-    const here = (r: Node) =>
-      elements.some((n) => n.parent === r.id && ours(n) && pathOf(n).startsWith(`${r.dir}/`))
+    const here = (r: Node) => {
+      const cut = r.dir!.slice(outer.length)
+      return elements.some(
+        (n) =>
+          n.parent === r.id && ours(n) && pathOf(n) !== cut && !pathOf(n).startsWith(`${cut}/`),
+      )
+    }
     const nested = (await q.nodes({ kind: 'repo' }))
       .filter((r) => r.dir && r.id !== repo?.id)
       .map((r) =>
@@ -156,6 +157,17 @@ export async function codeTree(
       n.parent !== undefined ? owners.has(n.parent) : n.kind === 'repo' && guess
     // One with no counts cannot be a block: what it holds is drawn in its place.
     for (const r of nested) if (!lines(r) && held(r)) owners.add(r.id)
+    // What is held at the level says which walk a nested repo is read from: that of its parents
+    // where it is one of them.
+    if (repo && walked === undefined) {
+      const found = new Set(
+        elements
+          .filter((n) => n.parent !== undefined && owners.has(n.parent) && inside(pathOf(n)))
+          .map((n) => n.props.repo),
+      )
+      const home = await repoOf(q, repo)
+      walked = found.has(home) ? home : [...found][0]
+    }
     const below = [...(await q.nodes({ kind: 'package' })), ...nested].filter(
       (n) => lines(n) > 0 && held(n) && within(n) && ours(n),
     )

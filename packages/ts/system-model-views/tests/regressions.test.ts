@@ -777,6 +777,31 @@ describe('codeTree in a workspace whose root is a package', () => {
     expect((await moduleTree(q, 'repo:n'))?.logic).toBe(40)
   })
 
+  it('reads a nested repo from one walk, that of its parents first', async () => {
+    const level = (dir: string) => ({ id: 'n', label: 'n', repo: 'repo:n', dir })
+    const walk = (r: string, extra: Node[]) =>
+      instance([
+        repo(r),
+        { ...repo('repo:n', loc(5), 'libs'), parent: r },
+        mod('libs/n.ts', 5, 'repo:n'),
+        ...extra,
+      ])
+    // Two revisions of n: the node, and so its counts, are of the first.
+    const two = [walk('repo:p', []), walk('repo:o', [pkg('c', 'libs/c', loc(7), 'repo:n')])]
+    const v = await levelView(createInstanceQuery(combineInstances(two)), level('libs'))
+    expect([v.loc?.logic, v.modules?.logic]).toEqual([5, 5])
+    // All that n holds is in a repo with no counts, in both walks.
+    const deep = (r: string) =>
+      instance([
+        repo(r),
+        { ...repo('repo:n', {}, 'vendor/n'), parent: r },
+        { ...repo('repo:m', {}, 'vendor/n/m'), parent: 'repo:n' },
+        mod('vendor/n/m/m.ts', 40, 'repo:m'),
+      ])
+    const q = createInstanceQuery(combineInstances([deep('repo:o'), deep('repo:p')]))
+    expect((await codeTree(q, level('vendor/n')))?.logic).toBe(40)
+  })
+
   it('keeps the path of a nested repo that starts like the path of the repo around it', async () => {
     const outer = instance([repo('repo:o'), { ...repo('repo:n', {}, 'vendor'), parent: 'repo:o' }])
     const inner = instance([
@@ -788,6 +813,33 @@ describe('codeTree in a workspace whose root is a package', () => {
     const q = createInstanceQuery(combineInstances([outer, inner]))
     const t = await codeTree(q, { id: 'v', label: 'v', repo: 'repo:n', dir: 'vendor' })
     expect(flat(t)).toEqual(['package vendor/m'])
+    // The same where all that m holds is the package at its root.
+    const whole = instance([
+      ...inner.nodes.filter((n) => n.kind !== 'module'),
+      pkg('m', 'vendor/m', loc(40), 'repo:m'),
+      mod('vendor/m/m.ts', 40, 'pkg:npm/m'),
+    ])
+    const q2 = createInstanceQuery(combineInstances([outer, whole]))
+    const t2 = await codeTree(q2, { id: 'v', label: 'v', repo: 'repo:n', dir: 'vendor' })
+    expect(flat(t2)).toEqual(['package vendor/m'])
+  })
+
+  it('cuts the path of a nested repo that this walk holds at the shorter one', async () => {
+    const outer = instance([
+      repo('repo:o'),
+      { ...repo('repo:n', loc(40), 'a'), parent: 'repo:o' },
+      { ...repo('repo:m', loc(40), 'a/a'), parent: 'repo:n' },
+    ])
+    const inner = instance([
+      repo('repo:n', loc(40)),
+      { ...repo('repo:m', loc(40), 'a'), parent: 'repo:n' },
+      pkg('top', '', {}, 'repo:n'),
+      mod('a/m.ts', 10, 'repo:m'),
+      mod('a/a/m.ts', 30, 'repo:m'),
+    ])
+    const q = createInstanceQuery(combineInstances([outer, inner]))
+    const t = await codeTree(q, { id: 'n', label: 'n', repo: 'repo:n', dir: '' })
+    expect(flat(t)).toEqual(['package a'])
   })
 
   it('does not place a nested repo with no parent in a package that owns the level', async () => {
