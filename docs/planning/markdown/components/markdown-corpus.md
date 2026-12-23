@@ -21,12 +21,14 @@ tasks:
   - "[15 Query layer](../tasks/15%20Query%20layer.md)"
   - "[72 Queries span references](../tasks/72%20Queries%20span%20references.md)"
   - "[32 Rust validator](../tasks/32%20Rust%20validator.md)"
-depends_new:
+depends:
+  - "[frontmatter-lossless](frontmatter-lossless.md)"
   - "[markdown-link](markdown-link.md)"
+  - "[markdown-tags](markdown-tags.md)"
 edge_notes:
-  - edge: depends_new
+  - edge: depends
     to: "[markdown-link](markdown-link.md)"
-    note: "Built on markdown-link's resolver (task 12)."
+    note: "Task 12 puts it on markdown-link's resolver too."
 ---
 
 The TypeScript corpus model, the twin of the Rust crate. Today it is dev's markdown-vault under a new

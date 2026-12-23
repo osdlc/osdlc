@@ -131,3 +131,64 @@ test(
   },
   TIMEOUT,
 )
+
+/** A formula whose value is a list nested once per item of `n`. */
+const deepValue = `[${'1,'.repeat(20_000)}1].reduce([acc], 0)`
+
+test.each([
+  ['sort', 'sort: [{ property: formula.d }]'],
+  ['groupBy', 'groupBy: { property: formula.d }'],
+  ['a Unique summary', 'summaries: { formula.d: Unique }'],
+])(
+  'runView survives %s on a value nested past the limit',
+  (_name, key) => {
+    const two = createVaultIndex([{ path: 'a.md' }, { path: 'b.md' }])
+    const base = parseBase(`
+formulas:
+  d: "${deepValue}"
+views:
+  - type: table
+    name: V
+    order: [formula.d]
+    ${key}
+`)
+    const result = runView(two, base, 'V')
+    expect(result.rows.map((r) => r.columns['formula.d'])).toEqual([
+      new ErrorValue('Value is nested too deeply'),
+      new ErrorValue('Value is nested too deeply'),
+    ])
+  },
+  TIMEOUT,
+)
+
+test('a deeply nested frontmatter value can be sorted and grouped on', () => {
+  let deep: unknown = 1
+  for (let i = 0; i < 4500; i++) deep = { a: deep }
+  const two = createVaultIndex([
+    { path: 'a.md', frontmatter: { deep } },
+    { path: 'b.md', frontmatter: { deep } },
+  ])
+  const base = parseBase(
+    'views:\n  - type: table\n    name: V\n    sort: [{ property: deep }]\n    groupBy: deep\n',
+  )
+  expect(runView(two, base, 'V').groups?.length).toBe(1)
+})
+
+test('a value of ordinary depth that shares its parts is not refused', () => {
+  // Each step holds the last one twice: 40 levels deep, 2^40 paths through it.
+  const items = '1,'.repeat(39) + '1'
+  const value = evaluateSafe(parseExpression(`[${items}].reduce([acc, acc], 0)`), ctx)
+  expect(value).not.toBeInstanceOf(ErrorValue)
+})
+
+test('a formula or summary that does not parse is an error value, not a throw', () => {
+  const bad = { note, vault, formulas: { bad: '1 +' } }
+  expect(() => evaluate(parseExpression('formula.bad'), bad)).toThrow(/^Formula "bad": /)
+  const expr = parseExpression('formula.bad')
+  expect(evaluateSafe(expr, bad)).toBeInstanceOf(ErrorValue)
+  expect(matchesFilter({ type: 'expr', source: 'formula.bad', expr }, bad)).toBe(false)
+
+  const base = parseBase('views:\n  - type: table\n    name: V\n    summaries: { n: s }\n')
+  base.summaries = { s: '1 +' }
+  expect(runView(vault, base, 'V').summaries['n']).toBeInstanceOf(ErrorValue)
+})

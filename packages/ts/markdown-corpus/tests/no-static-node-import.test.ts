@@ -10,7 +10,9 @@ test('no module in src/ imports a node: module at the top level', () => {
   const offenders = readdirSync(dir)
     .filter((file) => file.endsWith('.ts'))
     .filter((file) =>
-      /^\s*(import|export)\b[^\n]*\bfrom\s+['"]node:/m.test(readFileSync(join(dir, file), 'utf-8')),
+      /^(?:import|export)\b(?!\s+type\b)[^'"]*['"]node:/m.test(
+        readFileSync(join(dir, file), 'utf-8'),
+      ),
     )
   expect(offenders).toEqual([])
 })

@@ -162,6 +162,37 @@ describe('markdown-vault-bases cli', () => {
     expect(run('query', base, flag, '--json').err).toBe(`${flag} needs a value`)
   })
 
+  test('a value can follow its option after =', () => {
+    const r = run('filter', 'true', `--vault=${BASIC_VAULT}`, '--json')
+    expect(r.code).toBe(0)
+    expect(JSON.parse(r.out)).toContain('note-1.md')
+    expect(run('filter', 'true', '--json=yes').err).toBe('--json takes no value')
+  })
+
+  test('an empty value is refused', () => {
+    expect(run('filter', 'true', '--vault', '')).toMatchObject({
+      code: 1,
+      err: '--vault needs a value',
+    })
+    expect(run('filter', 'true', '--vault=').err).toBe('--vault needs a value')
+  })
+
+  test('an option the command does not take is refused', () => {
+    expect(run('views', 'a.base', '--json')).toMatchObject({
+      code: 1,
+      err: 'views does not take --json',
+    })
+    expect(run('check', 'a.base', '--view', 'nope').err).toBe('check does not take --view')
+    expect(run('filter', 'true', '--view', 'nope').err).toBe('filter does not take --view')
+  })
+
+  test('an option in place of the command is named', () => {
+    const r = run('--bogus')
+    expect(r.code).toBe(1)
+    expect(r.err).toMatch(/^Unknown option --bogus\./)
+    expect(r.err).not.toContain('Usage:')
+  })
+
   test('--help wins over a bad option, and a single - or an argument after -- is positional', () => {
     expect(run('check', '--bogus', '--help').code).toBe(0)
     const missing = join(SCRATCH, 'missing-after-separator.base')

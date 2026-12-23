@@ -26,7 +26,7 @@ the query completes.
 | Numbers               | `number()` turns a blank or non-numeric value into an error. The numeric summaries skip such cells. A blank string is not 0. |
 | Empty and filled      | The Empty and Filled summaries use `isEmpty()`: an empty string, list or object is empty.                                                     |
 | Dates                 | A date-only value plus an hour, minute or second duration stays date-only only while the result is at local midnight. Calendar days and months keep it date-only. |
-| Unknown keys          | Unknown top-level and view keys are kept in `extra`, so a base round-trips through the parser.                                                |
+| Unknown keys          | Unknown top-level and view keys are kept in `extra`.                                                |
 
 ## Why
 

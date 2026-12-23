@@ -22,15 +22,35 @@ interface Flags {
   positional: string[]
 }
 
-/** Flags that take the next argument as their value. */
-const VALUE_FLAGS = new Set(['--vault', '--view', '--this'])
+/** The options each command takes besides `--help`. */
+const COMMAND_OPTIONS = {
+  query: ['--vault', '--view', '--this', '--json'],
+  filter: ['--vault', '--this', '--json'],
+  check: [],
+  views: [],
+} as const satisfies Record<string, readonly string[]>
+
+type Command = keyof typeof COMMAND_OPTIONS
+
+/** Every option, and whether it takes a value. */
+const OPTIONS = new Map([
+  ['--vault', true],
+  ['--view', true],
+  ['--this', true],
+  ['--json', false],
+])
+
+function unknownOption(option: string): string {
+  return `Unknown option ${option}. Put an argument that starts with "-" after "--".`
+}
 
 /**
- * Read the arguments after the command. Throws an `Error` naming the first unknown flag or the
- * first value flag with no value. `--help` wins over everything else on the line, including such
- * a problem. An argument after `--` is positional.
+ * Read the arguments after `command`. A value follows its option as the next argument or after
+ * `=`. Throws an `Error` naming the first option that is unknown, that `command` does not take, or
+ * that has no value. `--help` wins over everything else on the line, including such a problem. An
+ * argument after `--` is positional.
  */
-function parseArgs(argv: readonly string[]): Flags {
+function parseArgs(command: Command, argv: readonly string[]): Flags {
   const flags: Flags = {
     vault: process.cwd(),
     view: undefined,
@@ -39,6 +59,7 @@ function parseArgs(argv: readonly string[]): Flags {
     help: false,
     positional: [],
   }
+  const taken: readonly string[] = COMMAND_OPTIONS[command]
   let problem: string | undefined
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
@@ -48,31 +69,34 @@ function parseArgs(argv: readonly string[]): Flags {
       flags.positional.push(...argv.slice(i + 1))
       break
     }
-    if (VALUE_FLAGS.has(arg)) {
-      const value = argv[i + 1]
-      if (value === undefined || value.startsWith('--')) {
-        problem ??= `${arg} needs a value`
-        continue
-      }
-      i++
-      if (arg === '--vault') flags.vault = resolve(value)
-      else if (arg === '--view') flags.view = value
-      else flags.thisPath = value
+    if (arg === '--help' || arg === '-h') {
+      flags.help = true
+      return flags
+    }
+    if (!arg.startsWith('-') || arg === '-') {
+      flags.positional.push(arg)
       continue
     }
-    switch (arg) {
-      case '--json':
-        flags.json = true
-        break
-      case '--help':
-      case '-h':
-        flags.help = true
-        return flags
-      default:
-        if (arg.startsWith('-') && arg !== '-') {
-          problem ??= `Unknown option ${arg}. Put an argument that starts with "-" after "--".`
-        } else flags.positional.push(arg)
+    const [, name = arg, inline] = /^(--[^=]+)=(.*)$/s.exec(arg) ?? []
+    const takesValue = OPTIONS.get(name)
+    if (takesValue === undefined) {
+      problem ??= unknownOption(arg)
+      continue
     }
+    if (!taken.includes(name)) problem ??= `${command} does not take ${name}`
+    if (!takesValue) {
+      if (inline !== undefined) problem ??= `${name} takes no value`
+      flags.json = true
+      continue
+    }
+    let value = inline
+    if (value === undefined && argv[i + 1]?.startsWith('--') === false) value = argv[++i]
+    // An empty value is most often an unset shell variable. For --vault it would mean the
+    // current directory.
+    if (!value) problem ??= `${name} needs a value`
+    else if (name === '--vault') flags.vault = resolve(value)
+    else if (name === '--view') flags.view = value
+    else flags.thisPath = value
   }
   if (problem !== undefined) throw new Error(problem)
   return flags
@@ -117,7 +141,11 @@ function jsonValue(value: Value): unknown {
 async function run(argv: readonly string[]): Promise<number> {
   const [command, ...rest] = argv
   if (!command || command === '--help' || command === '-h') return usage(command ? 0 : 1)
-  const flags = parseArgs(rest)
+  if (!Object.hasOwn(COMMAND_OPTIONS, command)) {
+    if (command.startsWith('-')) throw new Error(unknownOption(command))
+    return usage(1)
+  }
+  const flags = parseArgs(command as Command, rest)
   if (flags.help) return usage(0)
 
   if (command === 'check') {

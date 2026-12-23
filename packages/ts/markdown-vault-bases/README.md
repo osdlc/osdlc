@@ -90,8 +90,8 @@ markdown-vault-bases views tasks.base
 
 `--vault <dir>` is the folder to scan. The default is the current folder.
 
-An unknown option, or `--vault`, `--view` or `--this` with no value, prints one line on stderr and
-exits 1. An argument after `--` is not read as an option. Put an expression that starts with `-`
+A value follows its option as the next argument or after `=`. An unknown option, an option that the
+command does not take, or an option with no value prints one line on stderr and exits 1. An argument after `--` is not read as an option. Put an expression that starts with `-`
 there:
 
 ```sh
@@ -139,7 +139,7 @@ This list follows the code. The syntax is the one in the
   returns an `ErrorValue` instead.
 
 Input nested too deeply for the stack ends in the same errors: `BaseParseError`, `ExpressionError`,
-or an `ErrorValue`. Only `evaluate` lets the `RangeError` through.
+or an `ErrorValue`. So does a cell whose lists or objects nest more than 500 deep. Only `evaluate` lets the `RangeError` through.
 
 ## Not implemented
 

@@ -455,6 +455,40 @@ export function linkPath(target: string): string {
   return (hash === -1 ? target : target.slice(0, hash)).trim()
 }
 
+/** The deepest nesting of lists and objects that {@link isTooDeep} lets through. */
+const MAX_VALUE_DEPTH = 500
+
+/**
+ * Whether lists and objects nest in `value` past a fixed limit. Display and equality recurse over a
+ * value, so one that nests without a limit would overflow the stack there. A list that a value
+ * holds twice is measured once.
+ */
+export function isTooDeep(value: Value): boolean {
+  const heights = new Map<object, number>()
+  // The height of `v`, or Infinity once `level` passes the limit, which also bounds this recursion.
+  const height = (v: Value, level: number): number => {
+    const children = isList(v)
+      ? v
+      : v instanceof ImageValue
+        ? [v.src]
+        : isPlainObject(v)
+          ? Object.values(v)
+          : []
+    if (children.length === 0 || v === null) return 0
+    if (level >= MAX_VALUE_DEPTH) return Infinity
+    const known = heights.get(v as object)
+    if (known !== undefined) return known
+    let deepest = 0
+    for (const child of children) {
+      deepest = Math.max(deepest, height(child, level + 1))
+      if (deepest === Infinity) return Infinity
+    }
+    heights.set(v as object, deepest + 1)
+    return deepest + 1
+  }
+  return height(value, 0) > MAX_VALUE_DEPTH
+}
+
 /**
  * Maps a link target to a vault path, or null when it names no note. {@link fromFrontmatter} calls
  * it for each wikilink string it converts.

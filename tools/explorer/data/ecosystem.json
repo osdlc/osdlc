@@ -3719,12 +3719,31 @@
     },
     {
       "from": "markdown-corpus",
+      "to": "frontmatter-lossless",
+      "kind": "depends",
+      "states": [
+        "present",
+        "target"
+      ]
+    },
+    {
+      "from": "markdown-corpus",
       "to": "markdown-link",
       "kind": "depends",
       "states": [
+        "present",
         "target"
       ],
-      "note": "Built on markdown-link's resolver (task 12)."
+      "note": "Task 12 puts it on markdown-link's resolver too."
+    },
+    {
+      "from": "markdown-corpus",
+      "to": "markdown-tags",
+      "kind": "depends",
+      "states": [
+        "present",
+        "target"
+      ]
     },
     {
       "from": "markdown-corpus-rs",
@@ -3734,7 +3753,7 @@
         "present",
         "target"
       ],
-      "note": "Planned: the TypeScript model is the crate's twin (task 12)."
+      "note": "The conformance family records where the two differ. Task 12 closes the gap."
     },
     {
       "from": "markdown-corpus-rs",

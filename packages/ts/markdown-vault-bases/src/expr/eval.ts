@@ -5,7 +5,7 @@
  */
 
 import type { Expr, MethodExpr } from './ast.ts'
-import { parseExpression } from './parser.ts'
+import { ExpressionError, parseExpression } from './parser.ts'
 import { formatDateMoment, formatRelative } from './format-date.ts'
 import { createLinkResolver, type VaultIndex, type VaultNote } from '@osdlc/markdown-corpus'
 import {
@@ -26,6 +26,7 @@ import {
   isEmptyValue,
   isList,
   isPlainObject,
+  isTooDeep,
   isTruthy,
   linkPath,
   localDate,
@@ -213,13 +214,15 @@ export function evaluate(expr: Expr, ctx: EvalContext): Value {
 }
 
 /**
- * Evaluate, converting thrown evaluation errors into ErrorValue (per-cell error model).
+ * Evaluate, converting thrown evaluation errors into ErrorValue (per-cell error model). A result
+ * whose lists or objects nest too deeply to display or compare is an ErrorValue too.
  *
  * @experimental
  */
 export function evaluateSafe(expr: Expr, ctx: EvalContext): Value {
   try {
-    return evaluate(expr, ctx)
+    const value = evaluate(expr, ctx)
+    return isTooDeep(value) ? new ErrorValue('Value is nested too deeply') : value
   } catch (e) {
     // A RangeError is a stack overflow from a deeply nested expression.
     if (e instanceof ExpressionEvalError || e instanceof RangeError)
@@ -374,13 +377,24 @@ function indexValue(object: Value, index: Value): Value {
 // Formulas
 // ---------------------------------------------------------------------------
 
+/** Parse a formula. A syntax error fails the evaluation, as any other error in a formula does. */
+function parseFormula(name: string, source: string): Expr {
+  try {
+    return parseExpression(source)
+  } catch (e) {
+    if (e instanceof ExpressionError)
+      throw new ExpressionEvalError(`Formula "${name}": ${e.message}`)
+    throw e
+  }
+}
+
 function evalFormula(name: string, ctx: EvalContext): Value {
   const source = Object.hasOwn(ctx.formulas, name) ? ctx.formulas[name] : undefined
   if (source === undefined) throw new ExpressionEvalError(`Unknown formula "${name}"`)
   const stack = (ctx as RunContext).formulaStack ?? []
   if (stack.includes(name))
     throw new ExpressionEvalError(`Circular formula reference: ${[...stack, name].join(' → ')}`)
-  const expr = parseExpression(source)
+  const expr = parseFormula(name, source)
   // A formula reads the note, not its caller: the caller's lambda locals
   // (value/index/acc, or a summary's values) would otherwise shadow note
   // properties of the same name, so one formula gave different answers

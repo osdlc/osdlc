@@ -301,7 +301,7 @@ A twin can have extras the other doesn't need. It just has to pass the shared ca
 | Job | Today | Target |
 |---|---|---|
 | Note parts | osdlc; dev's private copies are gone | osdlc, used from npm and crates.io |
-| Corpus model, TypeScript | markdown-vault and vault-graph-core in dev | markdown-corpus in osdlc |
+| Corpus model, TypeScript | markdown-corpus in osdlc; markdown-vault and vault-graph-core in dev | markdown-corpus in osdlc |
 | Corpus model, Rust | markdown-corpus in osdlc | the same |
 | corpus-schema | osdlc; 0.6.0 is on npm, published from osdlc | the same |
 | Profiles, packs, starter corpora | model-schema and packs in dev, merged to a branch that is not on main yet; the claims and sdlc profiles and the starter are in osdlc (`packages/profiles/*`, `packages/corpora/*`) and on npm; the planning profile is in osdlc, with the plan | profiles and the starter in osdlc, at `packages/profiles/*` and `packages/corpora/*`; model-schema and the packs stay in dev for now |

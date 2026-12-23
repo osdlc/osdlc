@@ -53,7 +53,7 @@ LAYERS = [
    [("@osdlc/corpus-schema", "levels 0–2, extends, sync", "osdlc")],
    [("Rust validator", "later, same tests", "osdlc", "later")]),
   ("3", "Corpus model", "every note and link, kept fresh",
-   [("markdown-corpus", "from vault + graph", "osdlc", "later")],
+   [("markdown-corpus", "scan, links, backlinks", "osdlc")],
    [("markdown-corpus", "the twin", "osdlc"), ("markdown-relink", "move notes, fix links", "osdlc")]),
   ("2", "Note parts", "one note's pieces; one link resolver",
    [("markdown-link", "+ LinkIndex", "osdlc", "later"), ("frontmatter, tags", "lossless edits", "osdlc")],

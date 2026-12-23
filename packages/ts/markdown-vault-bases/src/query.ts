@@ -6,7 +6,7 @@
  */
 
 import type { BaseDef, BaseViewDef, FilterNode, SortKey } from './base/parse.ts'
-import { parseExpression } from './expr/parser.ts'
+import { ExpressionError, parseExpression } from './expr/parser.ts'
 import { evaluateSafe, runLinkResolver, type EvalContext } from './expr/eval.ts'
 import {
   DateValue,
@@ -442,10 +442,15 @@ function computeSummary(
     // to the builtin table here would report the custom name as unknown.
     if (!contextNote) return null
     const ctx = makeContext(contextNote, vault, base, options)
-    return evaluateSafe(parseExpression(custom), {
-      ...ctx,
-      locals: { ...ctx.locals, values: columnValues },
-    })
+    let expr
+    try {
+      expr = parseExpression(custom)
+    } catch (e) {
+      // parseBase checks this up front; a base built by hand can still hold a bad one.
+      if (e instanceof ExpressionError) return new ErrorValue(`Summary "${name}": ${e.message}`)
+      throw e
+    }
+    return evaluateSafe(expr, { ...ctx, locals: { ...ctx.locals, values: columnValues } })
   }
   const builtinName = name.toLowerCase()
   const builtin = Object.hasOwn(BUILTIN_SUMMARIES, builtinName)
