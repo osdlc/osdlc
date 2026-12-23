@@ -508,6 +508,43 @@ describe('a branch whose pull requests are open, or could not be checked', () =>
     )
   })
 
+  test('one that landed since the plan still needs its pull requests checked', () => {
+    const fx = buildFixture()
+    const p = planOf(fx)
+    sh(fx.root, ['push', '-q', 'origin', 'old-a:main'])
+    const at = (opts?: Parameters<typeof onGitHub>[1]) => ({ cwd: fx.root, ...onGitHub([], opts) })
+    const approval = { pickReviewBefore: thirtyDaysAgo() }
+    expect(check(p, approval, at()).steps.map((s) => s.row)).toContain('branch:old-a')
+    const signedOut = check(p, approval, at({ authenticated: false }))
+    expect(signedOut.steps.map((s) => s.row)).not.toContain('branch:old-a')
+    expect(whyDropped(signedOut.dropped)['branch:old-a']).toMatch(
+      /^not-allowed: needs confirm-open-pr: /,
+    )
+  })
+
+  test('a guessed host is no check in a second checkout of the repository either', () => {
+    const fx = buildFixture()
+    const second = join(dirname(fx.root), 'second')
+    sh(dirname(fx.root), ['clone', '-q', fx.bare, second])
+    shAged(second, ['checkout', '-q', '-b', 'old-c', 'main'], 60)
+    commitAged(second, 'wip: old-c', 60)
+    sh(second, ['checkout', '-q', 'main'])
+    const at = {
+      cwd: fx.root,
+      git: originAt('https://git.example.com/acme/app.git'),
+      gh: cannedGh([], { signedInHosts: ['github.com'] }),
+    }
+    const swept = sweep([fx.root, second], { ...at, remotes: ['*'] })
+    // Its remote branches are judged in the first one.
+    expect(swept.repos.map((r) => r.repo!.remotes.map((x) => x.judged))).toEqual([[true], [false]])
+    const p = plan(swept)
+    expect(p.repos.map((r) => r.prsChecked)).toEqual([false, false])
+    const allow = ['abandon-unmerged'] as const
+    const preview = check(p, { pickReviewBefore: thirtyDaysAgo(), allow }, { ...at, sweep: swept })
+    expect(whyDropped(preview.dropped)['branch:old-c']).toContain('may not be a GitHub host')
+    expect(preview.steps.map((s) => s.row)).not.toContain('branch:old-c')
+  })
+
   test('a lookup that fails only at the run drops the rows the preview showed', () => {
     const fx = buildFixture()
     const preview = check(

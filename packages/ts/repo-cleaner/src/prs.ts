@@ -10,16 +10,9 @@
 
 import type { Git, SshAliasResolver } from '@osdlc/typed-git'
 
-import { HOME_HOSTS, resolvedHost, type PrProvider } from './providers/index.ts'
+import { resolvedHost, type PrProvider } from './providers/index.ts'
 import type { ForgeTarget, PrListing, ProviderChoice, ProviderStatus } from './providers/types.ts'
-import {
-  judgedRemotes,
-  type LandedAgainst,
-  type NotAsked,
-  type PRInfo,
-  type RemoteInfo,
-  type RepoInfo,
-} from './types.ts'
+import type { LandedAgainst, NotAsked, PRInfo, RemoteInfo, RepoInfo } from './types.ts'
 import { errorText, plural } from './util.ts'
 
 /** Why open pull requests cannot be ruled out, and the words for it. */
@@ -58,7 +51,6 @@ export function prsUnchecked(status: ProviderStatus): PrsUnchecked | null {
 }
 
 /**
-/**
  * What a person does about a CLI that is missing or could not sign in, for a
  * sentence: "install `gh`", "check `gh auth status`".
  */
@@ -95,16 +87,9 @@ export function localPrDoubt(repo: RepoInfo, choice: ProviderChoice): string | n
     return doubt(unchecked.why, prsFix(unchecked.kind, status.tool))
   }
   if (unchecked !== null) return doubt(unchecked.why)
-  // With remote rows, `auto` asks `gh` about any host that is not GitLab's,
-  // signed in there or not, and `gh` may answer with a github.com repository of
-  // the same name: no check of this host. Without, it asks only a host it is
-  // signed in to.
-  if (
-    choice === 'auto' &&
-    status.name === 'github' &&
-    status.host !== HOME_HOSTS.github &&
-    judgedRemotes(repo).length > 0
-  ) {
+  // `gh` may have answered with a github.com repository of the same name: no
+  // check of this host.
+  if (status.guessed === true) {
     return doubt(
       `\`${status.tool}\` was asked, but ${status.host} may not be a GitHub host`,
       'say it is with `--provider github`',

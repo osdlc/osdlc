@@ -765,7 +765,9 @@ back at the same commit.
   `blocked` row are never picked by age; name them with `--pick`. A branch
   with an open pull request, one checked out in a worktree, or one a rebase or
   bisect in progress uses is `keep`, so a dirty worktree or one with a live
-  process is never touched by it.
+  process is never touched by it. A branch whose worktree is judged `delete` is
+  judged on its own, and can be picked; it goes only when the same run removes
+  that worktree.
 - **It never takes a branch whose pull requests were not checked.** Where
   the lookup gives no answer (`gh` or `glab` is missing or signed out, the
   listing failed or is incomplete, no provider serves the default remote, or

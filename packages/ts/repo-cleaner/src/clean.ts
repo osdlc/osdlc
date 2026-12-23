@@ -311,10 +311,10 @@ interface Rechecked {
  * selected rows, or every row that could run, and the picked rows, less the
  * spared. A row no one picked or selected by name runs only when the plan
  * judged it `delete` and the re-sweep still does. One picked by age runs while
- * the re-sweep judges it `delete`, or `review` when its pull requests were
- * checked (or `confirm-open-pr` is allowed): no one looked at it, so a doubt
- * about an open one is not theirs to have settled. Nor does it run once its
- * reflog has a newer entry than it was picked by.
+ * the re-sweep judges it `review` or `delete`, and only when its pull requests
+ * were checked (or `confirm-open-pr` is allowed): no one looked at it, so a
+ * doubt about an open one is not theirs to have settled. Nor does it run once
+ * its reflog has a newer entry than it was picked by.
  */
 function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Rechecked {
   const chosen = new Set([...(approval.select ?? []), ...approval.pick].map(keyOf))
@@ -485,7 +485,8 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
       (path) => gitClient(path, opts.git),
     )
     // Judged on this sweep's own lookup, whatever the plan's found.
-    const prDoubt = agedReview ? localPrDoubt(infos.get(s.repo)!, plan.options.provider) : null
+    const prDoubt =
+      pickedBy === undefined ? null : localPrDoubt(infos.get(s.repo)!, plan.options.provider)
     if (prDoubt !== null) judged.needs = [...new Set<Risk>([...judged.needs, 'confirm-open-pr'])]
     const prUnconfirmed = prDoubt !== null && !allowed(approval.allow, s, 'confirm-open-pr')
     if (judged.missing.length > 0 || prUnconfirmed) {
