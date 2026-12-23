@@ -76,6 +76,8 @@ import {
   renderCommands,
   renderJson,
   renderLateDrops,
+  renderLocalOnly,
+  renderNotLookedUp,
   renderPreview,
   renderReceipt,
   renderStepFailure,
@@ -156,7 +158,7 @@ const SWEEP_FLAGS = {
     kind: 'enum',
     choices: PROVIDER_CHOICES,
     valueName: 'name',
-    help: 'with remote rows: where pull requests come from',
+    help: 'where pull requests come from; none looks nothing up',
   },
   mine: { kind: 'boolean', help: 'with remote rows: only your own remote branches' },
   author: {
@@ -528,18 +530,6 @@ function styleFor(ctx: CliContext, stream: 'stdout' | 'stderr'): Style {
   return level === 'none' ? PLAIN : TERMINAL_STYLE
 }
 
-/** The note under a text report that left remote branches out, or '' when it did not. */
-function remoteNote(s: Sweep, style: Style): string {
-  if (s.options.only.includes('remote')) return ''
-  if (!s.repos.some((r) => r.repo?.remote != null)) return ''
-  const fetched = s.options.fetch ? '' : 'nothing fetched, '
-  return (
-    style.muted(
-      `Local only: ${fetched}no pull requests looked up, remote branches not checked; --all adds the default remote's branches.`,
-    ) + '\n'
-  )
-}
-
 type Swept =
   { kind: 'ok'; sweep: Sweep } | { kind: 'nothing'; sweep: Sweep } | { kind: 'exit'; code: number }
 
@@ -615,13 +605,14 @@ function runStatus(
   if (swept.kind === 'exit') return swept.code
   const s = swept.sweep
   if (v.format === 'json') ctx.io.stdout(renderJson(s))
-  else if (v.format === 'summary') ctx.io.stdout(renderSummary(s, style) + remoteNote(s, style))
+  else if (v.format === 'summary')
+    ctx.io.stdout(renderSummary(s, style) + renderLocalOnly(s, style))
   else if (v.format === 'commands') {
     reportNotes(ctx, name, s)
     const commands = renderCommands(s)
     if (commands.length > 0) ctx.io.stdout(commands.join('\n') + '\n')
   } else {
-    ctx.io.stdout(renderText(s, { all: v.allRows, style }) + remoteNote(s, style))
+    ctx.io.stdout(renderText(s, { all: v.allRows, style }) + renderLocalOnly(s, style))
   }
   return swept.kind === 'nothing' ? EXIT_NOTHING_TO_SWEEP : EXIT.ok
 }
@@ -645,7 +636,7 @@ function runPlan(
   reportNotes(ctx, name, swept.sweep)
   const unreadable = reportUnreadable(ctx, name, swept.sweep)
   const style = styleFor(ctx, 'stderr')
-  ctx.io.stderr(renderTotals(swept.sweep, style) + '\n' + remoteNote(swept.sweep, style))
+  ctx.io.stderr(renderTotals(swept.sweep, style) + '\n' + renderLocalOnly(swept.sweep, style))
   if (v.out === '-') {
     ctx.io.stdout(`${JSON.stringify(plan, null, 2)}\n`)
   } else {
@@ -902,6 +893,9 @@ function runClean(
       }),
     )
   notesOnce(preview.notes)
+  // The report's own line says this after a sweep; `clean` prints no report.
+  const notLookedUp = v.format === 'text' ? renderNotLookedUp(preview, v.plan !== undefined) : ''
+  if (notLookedUp !== '') ctx.io.stderr(renderError(notLookedUp, name))
 
   const showPreview = (): void => {
     if (v.format === 'json') {
