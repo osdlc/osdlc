@@ -371,8 +371,19 @@ describe('what is not a declaration here, and what a signature holds', () => {
     const slashes =
       '" />{`/api/${1}`}</p>\nexport const r = [`/v1/*`, `/v2/*`]\nexport const b = 1\n'
     expect(parsed(`export const a = <p><hr className="\n${slashes}`)).toEqual(['a', 'r', 'b'])
+    // Nor does JSX text open a string or a comment.
+    const after = 'export const b = 1\n'
+    expect(parsed(`export const a = <p>src/* don't\nexport const no = 1</p>\n${after}`)).toEqual([
+      'a',
+      'b',
+    ])
+    expect(parsed(`export const a = <p>Don't <I t={\`/api/*\n\`} /></p>\n${after}`)).toEqual([
+      'a',
+      'b',
+    ])
+    expect(parsed(`const s = \`x; export { no }\n\`\n${after}`)).toEqual(['b'])
     // One never closed quotes nothing for certain.
-    for (const start of ['`\n', '`${1}\n', '`\n${1}\n']) {
+    for (const start of ['`\n', '`${1}\n', '`\n${1}\n', '`x ${`y\n']) {
       expect(parsed(`const u = ${start}export const b = 1\n`)).toEqual(['b'])
     }
     const type = (path: string) => extractApi('ts', `export type P = \`${path}\n/x\`\n`, 'x.ts', ts)

@@ -159,8 +159,8 @@ const LEXED_AS: Record<ApiLanguage, string> = { ts: 'TypeScript', rust: 'Rust' }
  * inside a string, as in a template that holds code, is left empty: what it
  * quotes is not declared here. The lexer can misread one, since a backtick in
  * JSX text opens no template. So every line is kept in a file that ends inside
- * a string, and where `unquoted` says {@link cutLongStrings} has been over
- * it. In others two misread backticks still hide the lines between them.
+ * a string, and where `unquoted` says {@link withoutText} has been over it. In
+ * others two misread backticks still hide the lines between them.
  */
 function stripComments(language: ApiLanguage, source: string, unquoted = false): string {
   const lexed = languageNamed(LEXED_AS[language])
@@ -172,33 +172,39 @@ function stripComments(language: ApiLanguage, source: string, unquoted = false):
 }
 
 /**
- * A TypeScript or JavaScript `source` with each string and template that spans
- * lines cut to its first line, which may be part of a signature, and an empty
- * string after its last newline, so a `/` there still divides. One that is
- * never closed stays as it is.
+ * A TypeScript or JavaScript `source`, line for line, with the text of JSX
+ * blanked and each string and template that spans lines cut to its first line,
+ * which may be part of a signature, and an empty string after its last newline,
+ * so a `/` there still divides. One that is never closed stays as it is.
  */
-function cutLongStrings(ts: TypeScript, path: string, source: string): string {
-  const strings: { from: number; to: number }[] = []
+function withoutText(ts: TypeScript, path: string, source: string): string {
+  const texts: { from: number; to: number; jsx: boolean }[] = []
   const sf = parseSource(ts, path, source)
   // Not by recursion: a long concatenation nests one level for each `+`.
   const left: import('typescript').Node[] = [sf]
   for (let node = left.pop(); node !== undefined; node = left.pop()) {
+    if (ts.isJsxText(node)) texts.push({ from: node.pos, to: node.end, jsx: true })
     const last = ts.isStringLiteralLike(node)
       ? node
       : ts.isTemplateExpression(node) || ts.isTemplateLiteralTypeNode(node)
         ? node.templateSpans.at(-1)!.literal
         : null
     if (last === null) ts.forEachChild(node, (child) => void left.push(child))
-    else if (last.isUnterminated !== true) strings.push({ from: node.getStart(sf), to: node.end })
+    // The parser makes up an empty last part for a template with no `}`.
+    else if (last.isUnterminated !== true && last.pos < last.end) {
+      texts.push({ from: node.getStart(sf), to: node.end, jsx: false })
+    }
   }
-  strings.sort((a, b) => a.from - b.from)
+  texts.sort((a, b) => a.from - b.from)
   let out = ''
   let at = 0
-  for (const { from, to } of strings) {
-    const lines = source.slice(from, to).split('\n')
-    if (lines.length === 1) continue
+  for (const { from, to, jsx } of texts) {
+    const text = source.slice(from, to)
+    const lines = text.split('\n')
+    if (!jsx && lines.length === 1) continue
     const first = lines[0]!.replace(/['"`\\;{}\r]/g, ' ')
-    out += `${source.slice(at, from)}'${first}'${'\n'.repeat(lines.length - 1)}''`
+    const kept = jsx ? text.replace(/[^\n]+/g, ' ') : `'${first}'${'\n'.repeat(lines.length - 1)}''`
+    out += source.slice(at, from) + kept
     at = to
   }
   return out + source.slice(at)
@@ -264,7 +270,7 @@ export function extractApi(
   // Strip comments first: doc text often quotes `export { … }`.
   // With a parser it says what is quoted. A file with no `export` needs neither.
   const parsed = ts !== null && /\bexport\b/.test(source)
-  const stripped = stripComments('ts', parsed ? cutLongStrings(ts, path, source) : source, parsed)
+  const stripped = stripComments('ts', parsed ? withoutText(ts, path, source) : source, parsed)
   for (const line of stripped.split('\n')) {
     const m = TS_DECL.exec(line)
     if (m === null) continue
