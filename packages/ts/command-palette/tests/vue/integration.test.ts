@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, test } from 'vitest'
 import { defineComponent, effectScope, nextTick, ref } from 'vue'
 
+import type { ChordPlatform } from '../../src/index.ts'
 import { createPaletteContributions, usePaletteShortcuts } from '../../src/vue/index.ts'
 import { mount, press } from './mount.ts'
 
@@ -11,7 +12,7 @@ afterEach(() => {
 })
 
 describe('usePaletteShortcuts', () => {
-  function setup() {
+  function setup(platform: ChordPlatform = 'any') {
     const open = ref(false)
     const scope = ref<'all' | 'commands' | null>(null)
     const enabled = ref(true)
@@ -21,6 +22,7 @@ describe('usePaletteShortcuts', () => {
           open,
           scope,
           enabled,
+          platform,
           shortcuts: [
             { chord: 'mod+k', scope: 'all', toggle: true },
             { chord: '/', scope: 'commands' },
@@ -45,6 +47,14 @@ describe('usePaletteShortcuts', () => {
     const { open } = setup()
     expect(press(document.body, 'j', { ctrlKey: true }).defaultPrevented).toBe(false)
     expect(open.value).toBe(false)
+  })
+
+  test('the platform decides which key is mod', () => {
+    const { open } = setup('mac')
+    press(document.body, 'k', { ctrlKey: true })
+    expect(open.value).toBe(false)
+    press(document.body, 'k', { metaKey: true })
+    expect(open.value).toBe(true)
   })
 
   test('/ typed into an input inside a shadow root is text', () => {
@@ -114,5 +124,15 @@ describe('createPaletteContributions', () => {
     release()
     scope.stop()
     expect(contributions.useContribution('main').value).toBe('app')
+  })
+
+  test('clear drops a contribution whose component is still mounted', async () => {
+    const contributions = createPaletteContributions<string>()
+    const source = ref('page')
+    contributions.contribute('main', source)
+    contributions.clear()
+    source.value = 'changed'
+    await nextTick()
+    expect(contributions.useContribution('main').value).toBeNull()
   })
 })

@@ -65,7 +65,12 @@ export interface ChordEvent extends ModifierState {
 
 function modifiersMatch(event: ChordEvent, chord: ParsedChord, platform: ChordPlatform): boolean {
   if (event.altKey !== chord.alt) return false
-  if (chord.mod && platform === 'any') return event.metaKey || event.ctrlKey
+  if (chord.mod && platform === 'any')
+    return (
+      (event.metaKey || event.ctrlKey) &&
+      (event.metaKey || !chord.meta) &&
+      (event.ctrlKey || !chord.ctrl)
+    )
   return (
     event.metaKey === (chord.meta || (chord.mod && platform === 'mac')) &&
     event.ctrlKey === (chord.ctrl || (chord.mod && platform === 'other'))
@@ -85,13 +90,16 @@ function keyMatches(event: ChordEvent, chord: ParsedChord): boolean {
   const pressed = event.key.toLowerCase() === chord.key
   // Some layouts need Shift for a symbol: German types `/` with ⇧7.
   if (pressed) return event.shiftKey === chord.shift || (!chord.shift && isSymbol(chord.key))
-  // Shift and ⌥ change the character a key reports: ⇧[ gives `{`, and ⌥K gives `˚` on macOS.
-  const remapped = chord.alt || (chord.shift && !/^[a-z]$/.test(chord.key))
+  // Shift and ⌥ change the character a key reports: ⇧[ gives `{`, and ⌥K gives `˚` on macOS. A
+  // layout without Latin letters has no other way to press one: Ctrl+K gives `л` on a Russian one.
+  const remapped =
+    chord.alt || (/^[a-z]$/.test(chord.key) ? /^[^\0-\x7f]$/u.test(event.key) : chord.shift)
   if (!remapped || event.shiftKey !== chord.shift) return false
   // A plain letter or digit is the key the layout means: Alt+A on AZERTY sits where Q is on QWERTY.
   if (/^[a-z\d]$/i.test(event.key)) return false
-  // Windows reports AltGr as Ctrl+Alt, but it types a character, such as `€`.
-  if (event.getModifierState?.('AltGraph')) return false
+  // Windows reports AltGr as Ctrl+Alt, but it types a character, such as `€`. Without Ctrl it is
+  // ⌥ in Firefox on macOS, which reports that as AltGraph too.
+  if (event.ctrlKey && event.getModifierState?.('AltGraph')) return false
   const code = codeOf(chord.key)
   return code !== undefined && event.code === code
 }

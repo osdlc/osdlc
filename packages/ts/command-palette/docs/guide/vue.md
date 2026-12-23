@@ -57,8 +57,12 @@ Bind each getter's result with `v-bind`:
   query you last searched for and use `filter: 'none'`. Enter then has to catch up with what was
   typed. If your search answers at once, run it in a `@keydown.capture` handler on an element around
   the input: the palette reads the new rows before it chooses. If it answers later, the palette
-  would choose from the old rows, so stop that Enter in the capture handler with
-  `stopPropagation()`, and act on the top row when the answer arrives.
+  would choose from the old rows. Take that Enter in the capture handler, with both
+  `preventDefault()` (or a surrounding form submits) and `stopPropagation()`. When the answer
+  arrives, find the row that `topHit(palette.items.value)` names, do what your `onSelect` does with
+  it, and set `open` to `false`.
+- **A starting query.** Opening clears the query, so set yours after that, in a watcher on `open`
+  with `flush: 'post'`.
 
 ## `usePaletteShortcuts` options
 
@@ -71,3 +75,13 @@ Bind each getter's result with `v-bind`:
 | `platform` | `'mac'`, `'other'` or `'any'`, ref or getter | What `mod` means: ⌘, Ctrl, or either one. Default `'any'`. |
 
 It listens on the document while the component is mounted.
+
+## `createPaletteContributions`
+
+Make one registry in a shared module. It has three functions:
+
+| Function | What it does |
+| --- | --- |
+| `contribute(key, source)` | Adds `source`, a value, ref or getter, until the component unmounts or the function it returns runs. On a server it does nothing, so that one request's rows cannot reach another. |
+| `useContribution(key)` | The newest contribution under `key`, as a computed ref. `null` when there is none. |
+| `clear()` | Drops every contribution, such as between tests. |

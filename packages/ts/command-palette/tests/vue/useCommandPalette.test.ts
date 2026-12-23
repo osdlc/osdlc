@@ -1,6 +1,16 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { computed, defineComponent, h, nextTick, reactive, ref, shallowRef, type Ref } from 'vue'
+import {
+  computed,
+  defineComponent,
+  h,
+  nextTick,
+  reactive,
+  ref,
+  shallowRef,
+  watch,
+  type Ref,
+} from 'vue'
 
 import type { PaletteGroup, PaletteItem } from '../../src/index.ts'
 import { useCommandPalette, type UseCommandPaletteOptions } from '../../src/vue/index.ts'
@@ -103,6 +113,7 @@ describe('moving and choosing', () => {
     const { input, palette } = setup()
     for (const init of [
       { metaKey: true },
+      { ctrlKey: true },
       { altKey: true },
       { shiftKey: true },
       { isComposing: true },
@@ -128,7 +139,7 @@ describe('moving and choosing', () => {
 
   test('Enter chooses the active row with the held modifiers, then closes', () => {
     const { input, open, selected } = setup({ activeKey: ref('two') })
-    press(input, 'Enter', { metaKey: true })
+    expect(press(input, 'Enter', { metaKey: true }).defaultPrevented).toBe(true)
     expect(selected).toEqual([['two', { ...NO_MODIFIERS, meta: true }]])
     expect(open.value).toBe(false)
   })
@@ -274,6 +285,31 @@ describe('which row is active', () => {
     open.value = true
     await nextTick()
     expect(palette.activeKey.value).toBe('one')
+  })
+
+  test('reopening does so when only the active key is bound to a parent', async () => {
+    const { input, open, options, palette, type } = setup({ activeKey: lagging(null) })
+    await type('thr')
+    await nextTick()
+    expect(palette.activeKey.value).toBe('three')
+    press(input, 'Escape')
+    await nextTick()
+    open.value = true
+    await nextTick()
+    await nextTick()
+    expect(palette.activeKey.value).toBe('one')
+    await nextTick()
+    expect(options()[0]!.dataset.active).toBe('')
+  })
+
+  test('a query set in a post-flush watcher on open outlives the clearing', async () => {
+    const { open, palette } = setup({ open: ref(false), query: ref('old') })
+    watch(open, () => (palette.query.value = 'two'), { flush: 'post' })
+    open.value = true
+    await nextTick()
+    await nextTick()
+    expect(palette.query.value).toBe('two')
+    expect(palette.activeKey.value).toBe('two')
   })
 
   test("a caller's ranker decides the rows and their order", async () => {
@@ -459,6 +495,15 @@ describe('scope chips', () => {
     const scope = ref<string | null>('records')
     setup({ scope })
     expect(scope.value).toBe('records')
+  })
+
+  test('the chip row is named, and its name can be translated', () => {
+    const name = (options: Options) =>
+      setup({ scopes: SCOPES, ...options })
+        .host.querySelector('.scopes')!
+        .getAttribute('aria-label')
+    expect(name({})).toBe('Search in')
+    expect(name({ scopesLabel: 'Suchen in' })).toBe('Suchen in')
   })
 
   test('a click selects; only the active chip is a tab stop', async () => {

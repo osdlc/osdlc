@@ -65,9 +65,15 @@ function usePaletteList<T extends PaletteItem>(
   const items = computed(() => groups.value.flatMap((group) => group.items))
   const ranking = computed(() => JSON.stringify([query.value, items.value.map((item) => item.key)]))
 
+  // The key last written here or by the caller, for `settle` to start from: opening writes a new
+  // key and then settles, before a parent that holds the model has rendered.
+  let latestKey = activeKey.value
+  watch(activeKey, (key) => (latestKey = key), { flush: 'sync' })
+
   // Returns the key as well as storing it: a ref bound to a parent's model reads back its old
   // value until the parent has rendered.
   function activate(key: string | null): string | null {
+    latestKey = key
     activeKey.value = key
     return key
   }
@@ -76,7 +82,7 @@ function usePaletteList<T extends PaletteItem>(
   function settle(): string | null {
     const reranked = filter() !== 'local' && ranking.value !== settledRanking
     settledRanking = ranking.value
-    return activate(settleActive(items.value, activeKey.value, reranked))
+    return activate(settleActive(items.value, latestKey, reranked))
   }
   const disabledKeys = computed(() =>
     JSON.stringify(items.value.filter((item) => item.disabled).map((item) => item.key)),

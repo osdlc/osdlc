@@ -98,6 +98,24 @@ describe('matchChord', () => {
     expect(matchChord(press('L', { metaKey: true, shiftKey: true }), 'ctrl+shift+l')).toBe(false)
   })
 
+  test('a modifier named beside mod must be held too', () => {
+    const meta = press('k', { metaKey: true })
+    const ctrl = press('k', { ctrlKey: true })
+    const both = press('k', { metaKey: true, ctrlKey: true })
+    const matches = (chord: string) => [meta, ctrl, both].map((event) => matchChord(event, chord))
+    expect(matches('mod+ctrl+k')).toEqual([false, true, true])
+    expect(matches('mod+meta+k')).toEqual([true, false, true])
+  })
+
+  test('on a layout without Latin letters, a letter is its physical key', () => {
+    const cyrillic = press('л', { ctrlKey: true, code: 'KeyK' })
+    expect(matchChord(cyrillic, 'mod+k')).toBe(true)
+    expect(matchChord(cyrillic, 'mod+j')).toBe(false)
+    const shifted = press('З', { ctrlKey: true, shiftKey: true, code: 'KeyP' })
+    expect(matchChord(shifted, 'mod+shift+p')).toBe(true)
+    expect(matchChord(shifted, 'mod+p')).toBe(false)
+  })
+
   test('a letter chord without shift refuses shift', () => {
     expect(matchChord(press('K', { metaKey: true, shiftKey: true }), 'mod+k')).toBe(false)
   })
@@ -133,6 +151,9 @@ describe('matchChord', () => {
     const euro = press('€', { ctrlKey: true, altKey: true, code: 'KeyE' })
     expect(matchChord(euro, 'mod+alt+e')).toBe(true)
     expect(matchChord({ ...euro, getModifierState: altGr }, 'mod+alt+e')).toBe(false)
+    // Firefox on macOS reports ⌥ as AltGraph.
+    const option = press('˚', { altKey: true, code: 'KeyK', getModifierState: altGr })
+    expect(matchChord(option, 'alt+k')).toBe(true)
   })
 
   test('keys have short names', () => {
@@ -189,7 +210,8 @@ test('modifier and composition checks', () => {
     alt: false,
   })
   expect(isUnmodified(press('a'))).toBe(true)
-  expect(isUnmodified(press('a', { altKey: true }))).toBe(false)
+  for (const held of ['metaKey', 'ctrlKey', 'altKey', 'shiftKey'])
+    expect(isUnmodified(press('a', { [held]: true }))).toBe(false)
   const presses = [{ isComposing: true }, { keyCode: 229 }, { keyCode: 13 }]
   expect(presses.map((extra) => isComposingKey(press('Enter', extra)))).toEqual([true, true, false])
 })

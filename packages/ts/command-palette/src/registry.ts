@@ -16,6 +16,8 @@ export interface ClaimRegistry<T> {
   current: (key: string) => T | null
   /** Calls `listener` after every change. Returns the function that stops it. */
   subscribe: (listener: () => void) => () => void
+  /** Releases every claim under every key. Listeners stay. */
+  clear: () => void
 }
 
 /** An empty registry. The key is usually one palette, such as a window id. */
@@ -55,6 +57,11 @@ export function createClaimRegistry<T>(): ClaimRegistry<T> {
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
+    },
+    clear() {
+      for (const stack of stacks.values()) stack.length = 0
+      stacks.clear()
+      notify()
     },
   }
 }

@@ -139,7 +139,7 @@ const contribution = contributions.useContribution('main')
 ```
 
 The key names one palette, for an application with several windows. When two pages contribute under
-one key, the newest shows.
+one key, the newest shows. Nothing is added while rendering on a server.
 
 ## The core
 

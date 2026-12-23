@@ -35,9 +35,25 @@ describe('createClaimRegistry', () => {
     const old = registry.claim('main', 'old')
     old.release()
     registry.claim('main', 'new')
+    const listener = vi.fn()
+    registry.subscribe(listener)
     old.set('ghost')
     old.release()
     expect(registry.current('main')).toBe('new')
+    expect(listener).not.toHaveBeenCalled()
+  })
+
+  test('clear releases every claim for good, and listeners hear it', () => {
+    const registry = createClaimRegistry<string>()
+    const claims = [registry.claim('a', 'x'), registry.claim('b', 'y')]
+    const listener = vi.fn()
+    registry.subscribe(listener)
+    registry.clear()
+    for (const claim of claims) claim.set('ghost')
+    expect([registry.current('a'), registry.current('b')]).toEqual([null, null])
+    expect(listener).toHaveBeenCalledTimes(1)
+    registry.claim('a', 'z')
+    expect(registry.current('a')).toBe('z')
   })
 
   test('listeners hear each change until they stop', () => {
@@ -69,6 +85,10 @@ describe('createRecents', () => {
     const { recents } = memory()
     for (const id of ['a', 'b', 'a', 'c', 'd']) recents.remember(id)
     expect(recents.list()).toEqual(['d', 'c', 'a'])
+  })
+
+  test('a longer stored list is cut to max', () => {
+    expect(memory('["a","b","c","d"]').recents.list()).toEqual(['a', 'b', 'c'])
   })
 
   test('prune drops the ids that no longer hold', () => {
