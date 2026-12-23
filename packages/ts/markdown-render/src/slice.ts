@@ -64,6 +64,9 @@ function unquoted(line: string): string {
 /** A list item opener: indent, marker (an ordered one's number), then its content. */
 const LIST_ITEM = /^( {0,3})([-+*]|(\d{1,9})[.)])(?:([ \t]+)(.*))?$/
 
+/** A line that opens list items and holds nothing else. */
+const EMPTY_ITEM = /^[ \t]*(?:(?:[-+*]|\d{1,9}[.)])(?:[ \t]+|$))+$/
+
 /** A fenced-code delimiter: up to three spaces, then three or more ` or ~. */
 const CODE_FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/
 
@@ -490,8 +493,10 @@ function openItems(): OpenItems {
       const opened: number[] = []
       let column = indentOf(line)
       const rest = line.slice(column)
-      // In a paragraph of the open item, only some markers open one of their own.
-      const isText = !starts && column >= (columns.at(-1) ?? 0) && !interruptsParagraph(rest)
+      // In a paragraph of the open item, only some markers open one of their own,
+      // and none does indented four or more.
+      const past = column - (columns.at(-1) ?? 0)
+      const isText = !starts && past >= 0 && (past > 3 || !interruptsParagraph(rest))
       const opensNone = isText || THEMATIC_BREAK.test(rest)
       let content = opensNone ? undefined : listItemContent(rest)
       if (starts || content !== undefined) {
@@ -533,8 +538,10 @@ function itemColumns(lines: string[], fenced: boolean[], code: boolean[]): numbe
     // A `===` indented less than the item's text is more of its paragraph.
     const isUnderline = !afterBreak && SETEXT_UNDERLINE.test(line) && indent >= column
     column = items.read(text, starts)
-    // A quote's paragraph is its own, so it is not open for an item below it.
-    afterBreak = isBlock || isUnderline || QUOTE_MARKER.test(line)
+    // A quote's paragraph is its own, so it is not open for an item below it,
+    // and an item with no text yet has none.
+    const isEmptyItem = column > indent && EMPTY_ITEM.test(line)
+    afterBreak = isBlock || isUnderline || QUOTE_MARKER.test(line) || isEmptyItem
     return column
   })
 }

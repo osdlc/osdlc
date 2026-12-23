@@ -982,6 +982,9 @@ describe('markers the renderer leaves as text are not ids', () => {
       expect(sourceHeadings(`${above}\n===`).at(-1)?.heading, above).toBe('T')
     }
     expect(sourceHeadings('- a\nT\n===\n---')).toEqual([])
+    // An empty item has no paragraph to go on with, and `    - a` under text is text.
+    expect(sliceByHeading('## N\n- a\n- \nT\n---\nrest', 'T')).toBe('T\n---\nrest')
+    expect(sliceByHeading('## N\nOptions:\n    - a\n---\nrest', 'N')).toBe('## N')
     expect(sliceByBlockId('---\n2. o ^x\n <br>', 'x')).toBe('2. o')
   })
 
