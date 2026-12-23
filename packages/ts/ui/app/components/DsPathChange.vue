@@ -6,7 +6,7 @@
  */
 export type DsPathChangeKind = 'rename' | 'move' | 'delete' | 'restore'
 
-/** Count and (optionally) the paths of files whose links get rewritten. */
+/** How many links in other files get rewritten and, optionally, the paths of those files. */
 export interface DsPathChangeLinks {
   count: number
   paths?: string[]
@@ -157,13 +157,18 @@ function buildAlignedSide(
   return node ?? null
 }
 
+/** The path ends in a file named after its folder (`review/review.md`), so the folder is the entry. */
+function isBundleFile(path: string[]): boolean {
+  return path.length > 1 && path.at(-1)!.replace(/\.[^.]*$/, '') === path.at(-2)
+}
+
 /**
  * Delete/restore builder: `from` (a path) and `to` (a trash path, or
  * vice versa for restore) live in structurally unrelated trees, so a
  * depth-by-depth compare would flag ordinary ancestor folders it happens
- * to line up against. Instead only the trailing "unit" — the bundle
- * folder and its leaf, or just the leaf when there is no folder to show —
- * carries the changed treatment; everything above it in the chain is
+ * to line up against. Instead only the entry itself carries the changed
+ * treatment: the leaf, and the bundle folder it goes with when it is a
+ * bundle's file (see `isBundleFile`). Everything above it in the chain is
  * plain context. Peers move with the entry, so they carry the treatment
  * too (unlike a rename/move, where they are untouched).
  */
@@ -171,10 +176,11 @@ function buildTrailingUnitSide(
   remainder: string[],
   endsWithSlash: boolean,
   peers: string[],
+  peersMove: boolean,
 ): DsPathChangeNode | null {
   if (remainder.length === 0) return null
   const leafIsFile = !endsWithSlash
-  const unitLen = Math.min(2, remainder.length)
+  const unitLen = leafIsFile && (peersMove || isBundleFile(remainder)) ? 2 : 1
   const unitStart = remainder.length - unitLen
   const folderIndex = folderIndexOf(remainder, leafIsFile)
   let node: DsPathChangeNode | undefined
@@ -205,8 +211,11 @@ export function computePathChange(input: {
   to: string | null
   kind: DsPathChangeKind
   children?: string[]
+  /** Peers move along though `children` leaves them out. Defaults to whether it lists any. */
+  peersMove?: boolean
 }): DsPathChangeResult {
   const peers = input.children ?? []
+  const peersMove = input.peersMove ?? peers.length > 0
   const fromSegs = segments(input.from)
   const toSegs = input.to != null ? segments(input.to) : []
   const ancestor = commonPrefix(fromSegs, toSegs)
@@ -233,10 +242,10 @@ export function computePathChange(input: {
 
   return {
     ancestor,
-    before: buildTrailingUnitSide(beforeRemainder, input.from.endsWith('/'), peers),
+    before: buildTrailingUnitSide(beforeRemainder, input.from.endsWith('/'), peers, peersMove),
     after:
       input.to != null
-        ? buildTrailingUnitSide(afterRemainder, input.to.endsWith('/'), peers)
+        ? buildTrailingUnitSide(afterRemainder, input.to.endsWith('/'), peers, peersMove)
         : null,
   }
 }
@@ -294,9 +303,12 @@ const props = withDefaults(
     /** A delete that skips the trash. With `to: null`, the accessible name then says "permanently". */
     permanent?: boolean
     kind: DsPathChangeKind
-    /** Peer file paths, relative to the bundle folder, that move alongside `from`/`to`. */
+    /**
+     * Peer file paths, relative to the bundle folder, that move alongside `from`/`to`. A delete or
+     * restore marks the folder too when there are any, or when the file is named after it.
+     */
     children?: string[]
-    /** Count (and optionally the paths) of files whose links get rewritten. */
+    /** How many links in other files get rewritten and, optionally, the paths of those files. */
     links?: DsPathChangeLinks
     /** Forces the stacked, single-column layout and collapses peers into a summary line. */
     dense?: boolean
@@ -311,6 +323,7 @@ const change = computed(() =>
     kind: props.kind,
     // Dense hides peers from the tree in favor of the one-line summary below.
     children: props.dense ? [] : props.children,
+    peersMove: (props.children?.length ?? 0) > 0,
   }),
 )
 
@@ -383,7 +396,7 @@ const hasLinkPaths = computed(() => (props.links?.paths?.length ?? 0) > 0)
         <ul
           class="m-0 mt-1 flex list-none flex-col gap-0.5 p-0 pl-4 font-mono text-(--ds-text-muted)"
         >
-          <li v-for="p in links!.paths" :key="p" class="truncate">{{ p }}</li>
+          <li v-for="(p, i) in links!.paths" :key="i" class="truncate">{{ p }}</li>
         </ul>
       </details>
     </div>

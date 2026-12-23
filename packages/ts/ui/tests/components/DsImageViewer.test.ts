@@ -71,6 +71,13 @@ function pointer(el: HTMLElement, type: string, init: PointerEventInit) {
 }
 
 describe('DsImageViewer', () => {
+  test('its shortcuts name the plus key, since + joins keys there', () => {
+    const m = mountComponent(DsImageViewer, { src: 'blob:x', name: 'garden.jpg' })
+    const viewport = m.host.querySelector('[data-ds-image-viewport]')!
+    expect(viewport.getAttribute('aria-keyshortcuts')).toBe('Plus - 0')
+    m.unmount()
+  })
+
   test("load hands the host the image's own size, as a plain object", async () => {
     const sizes: unknown[] = []
     await mountViewer({ w: 2000, h: 1000 }, { onLoad: (s: unknown) => sizes.push(s) })

@@ -462,3 +462,88 @@ describe('DsNumberStepper disabled', () => {
     mounted.unmount()
   })
 })
+
+describe('DsNumberStepper — steps smaller than the stored unit', () => {
+  function mountHeld(initial: Record<string, unknown>) {
+    const props: Record<string, unknown> = reactive({ ...initial })
+    props['onUpdate:modelValue'] = (value: number | null) => (props.modelValue = value)
+    const mounted = mountComponent(DsNumberStepper, props)
+    return { props, mounted, input: mounted.host.querySelector('input')! as HTMLInputElement }
+  }
+
+  test('a foot on whole metres moves by a metre, up and down', async () => {
+    const { props, mounted, input } = mountHeld({ canonical: 'metres', unit: 'ft', modelValue: 3 })
+    keydown(input, 'ArrowUp')
+    await nextTick()
+    expect(props.modelValue).toBe(4)
+    keydown(input, 'ArrowDown')
+    await nextTick()
+    keydown(input, 'ArrowDown')
+    await nextTick()
+    expect(props.modelValue).toBe(2)
+    mounted.unmount()
+  })
+
+  test('a stored fraction moves to the next whole unit, never the other way', async () => {
+    const { props, mounted, input } = mountHeld({
+      canonical: 'metres',
+      unit: 'ft',
+      modelValue: 3.1,
+    })
+    keydown(input, 'ArrowUp')
+    await nextTick()
+    expect(props.modelValue).toBe(4)
+    mounted.unmount()
+  })
+
+  test('the bounds still hold', async () => {
+    const { props, mounted, input } = mountHeld({
+      canonical: 'metres',
+      unit: 'ft',
+      modelValue: 3,
+      max: 3,
+    })
+    keydown(input, 'ArrowUp')
+    await nextTick()
+    expect(props.modelValue).toBe(3)
+    mounted.unmount()
+  })
+})
+
+describe('DsNumberStepper — unreadable text that is replaced', () => {
+  async function mountUnreadable(max?: number) {
+    const said: boolean[] = []
+    const props: Record<string, unknown> = reactive({ canonical: 'count', modelValue: 3, max })
+    props['onUpdate:modelValue'] = (value: number | null) => (props.modelValue = value)
+    props.onUnreadable = (left: boolean) => said.push(left)
+    const mounted = mountComponent(DsNumberStepper, props)
+    const input = mounted.host.querySelector('input')! as HTMLInputElement
+    await type(input, 'abc')
+    input.dispatchEvent(new Event('blur'))
+    await nextTick()
+    expect(said).toEqual([true])
+    return { said, props, mounted, input }
+  }
+
+  test.each([
+    ['onto a new value', undefined, '4'],
+    ['held at its bound', 3, '3'],
+  ])('a step %s says so once', async (_, max, shown) => {
+    const { said, mounted, input } = await mountUnreadable(max)
+    mounted.host.querySelectorAll('button')[1]!.click()
+    await nextTick()
+    await nextTick()
+    expect(input.value).toBe(shown)
+    expect(said).toEqual([true, false])
+    mounted.unmount()
+  })
+
+  test('a new value from the host says so', async () => {
+    const { said, props, mounted, input } = await mountUnreadable()
+    props.modelValue = 9
+    await nextTick()
+    expect(input.value).toBe('9')
+    expect(said).toEqual([true, false])
+    mounted.unmount()
+  })
+})

@@ -1,7 +1,7 @@
 // Nuxt UI defaults every form control to `color: 'primary'`, which paints an
 // indigo focus ring on a design system whose form surfaces are neutral. Making
 // neutral the default here means a raw `UInput` / `UTextarea` / … matches the
-// `D*` wrappers without either one pinning props at the call site; `primary`
+// `Ds*` wrappers without either one pinning props at the call site; `primary`
 // on a control stays available as an explicit opt-in, which still wins.
 // `variant: 'outline'` is already Nuxt UI's own default — it is restated so
 // the pair that defines a control's chrome reads as one decision.

@@ -67,6 +67,8 @@ const OFFSET_SECONDS: Record<string, number> = {
   hours: 3600,
 }
 
+const DAY_MS = 86_400_000
+
 /** Days per calendar unit. */
 const OFFSET_DAYS: Record<string, number> = {
   d: 1,
@@ -88,25 +90,21 @@ const OFFSET_DAYS: Record<string, number> = {
  * not the first 01:30 an hour earlier.
  */
 function stepDays(now: Date, days: number, timeZone: string): Date {
+  // At the same offset, a calendar day is 24 hours.
+  const sameOffset = new Date(now.getTime() + days * DAY_MS)
+  if (offsetAt(sameOffset, timeZone) === offsetAt(now, timeZone)) return sameOffset
   const wall = zonedParts(now, timeZone)
-  const target: WallClock = { ...wall, day: wall.day + days }
-  const asUtc = Date.UTC(
-    target.year,
-    target.month - 1,
-    target.day,
-    target.hour,
-    target.minute,
-    target.second,
-  )
-  const nowOffset = offsetAt(now, timeZone)
-  const sameOffset = new Date(asUtc - nowOffset)
-  if (offsetAt(sameOffset, timeZone) === nowOffset) return sameOffset
-  return fromZoned(target, timeZone)
+  return fromZoned({ ...wall, day: wall.day + days }, timeZone)
 }
 
-/** ISO8601 UTC to the second — the shape the model stores. */
-function toIsoUtc(instant: Date): string {
-  return `${instant.toISOString().slice(0, 19)}Z`
+/**
+ * ISO8601 UTC to the second — the shape the model stores. `null` outside the
+ * years 0100 to 9999, which a large typed offset can reach: a later year has no
+ * four-digit form, and one before 0100 is a slip.
+ */
+function toIsoUtc(instant: Date): string | null {
+  const year = instant.getUTCFullYear()
+  return year >= 100 && year <= 9999 ? `${instant.toISOString().slice(0, 19)}Z` : null
 }
 
 /** Read a clock fragment onto `base`'s day; `null` when it is not a clock. */
@@ -149,7 +147,11 @@ function applyClock(base: WallClock, text: string): WallClock | null {
  * | `7pm`, `19:30` | that clock time today, in the zone |
  *
  * A bare day word keeps the current clock time, so `yesterday` and `-1d` mean
- * the same thing. Returns `null` for anything else.
+ * the same thing. A wall clock that a daylight-saving change repeats is the
+ * first of the two; one it skips moves forward by the gap, so 02:30 is 03:30.
+ *
+ * Returns `null` for anything else, and for a time outside the years 0100 to
+ * 9999.
  */
 export function parseWhen(text: string, options: ParseWhenOptions): string | null {
   const { timezone } = options
@@ -168,7 +170,10 @@ export function parseWhen(text: string, options: ParseWhenOptions): string | nul
     if (seconds !== undefined) return toIsoUtc(new Date(now.getTime() + magnitude * seconds * 1000))
     const days = Object.hasOwn(OFFSET_DAYS, unit) ? OFFSET_DAYS[unit] : undefined
     if (days === undefined) return null
-    return toIsoUtc(stepDays(now, magnitude * days, timezone))
+    const step = magnitude * days
+    // Checked before the zone is asked: `Intl` throws on an instant past what a Date can hold.
+    if (toIsoUtc(new Date(now.getTime() + step * DAY_MS)) === null) return null
+    return toIsoUtc(stepDays(now, step, timezone))
   }
 
   const dayWord = DAY_WORD.exec(cleaned)
@@ -189,6 +194,7 @@ export function parseWhen(text: string, options: ParseWhenOptions): string | nul
     // month 13 into next January (or Feb 30 into March 2) and would turn a
     // typo into a plausible date.
     const inRange =
+      Number(year) >= 100 &&
       Number(month) >= 1 &&
       Number(month) <= 12 &&
       Number(day) >= 1 &&
@@ -206,7 +212,7 @@ export function parseWhen(text: string, options: ParseWhenOptions): string | nul
       const absolute = new Date(
         `${year}-${month}-${day}T${(hour ?? '00').padStart(2, '0')}:${minute ?? '00'}:${second ?? '00'}${designator}`,
       )
-      return Number.isNaN(absolute.getTime()) ? null : toIsoUtc(absolute)
+      return toIsoUtc(absolute)
     }
     return toIsoUtc(
       fromZoned(

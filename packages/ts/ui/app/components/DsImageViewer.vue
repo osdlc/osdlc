@@ -250,7 +250,7 @@ defineExpose({ setZoom, centre })
       tabindex="0"
       role="group"
       :aria-label="`${name}, ${label}. + and − zoom, 0 fits.`"
-      aria-keyshortcuts="+ - 0"
+      aria-keyshortcuts="Plus - 0"
       data-ds-image-viewport
       @wheel="onWheel"
       @keydown="onKeydown"
