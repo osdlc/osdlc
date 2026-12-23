@@ -19,7 +19,7 @@ import { assessLanding, genericSubject, patchEquivalent, type Onto } from '../sr
 import { plan } from '../src/plan.ts'
 import { sweep as sweepTargets, type SweepOptions } from '../src/sweep.ts'
 import { landedFor, refOf, type Kind, type RepoSweep, type Row } from '../src/types.ts'
-import { cannedGh, commitFile, git, interposedRunner, newRepo, sh } from './helpers.ts'
+import { cannedGh, commitFile, git, interposedRunner, newRepo, settleHead, sh } from './helpers.ts'
 
 const HOOK_TIMEOUT_MS = 60_000
 
@@ -1633,9 +1633,23 @@ describe('real rebases and cherry-picks keep the author date', () => {
     // The same commits in a worktree with no branch.
     const wt = join(dir, 'wt', 'detached')
     sh(dir, ['worktree', 'add', '-q', '--detach', wt, 'feat'])
+    const young = row(sweep(dir).rows, 'worktree', wt)
+    expect(young.verdict).toBe('review')
+    expect(needsGrant(young)).toBe(true)
+    expect(young.notes.join('\n')).toContain(
+      'Detached with every commit matched by subject on main, but its HEAD moved 0 days ago',
+    )
+    settleHead(wt)
     const item = row(sweep(dir).rows, 'worktree', wt)
     expect(item.verdict).toBe('delete')
+    expect(item.why).toMatch(/author date.*, and HEAD has not moved for \d+ days$/)
     expect(needsGrant(item)).toBe(true)
+    // What only its git dir holds comes before the match.
+    git(['cherry-pick', 'HEAD~1'], wt)
+    settleHead(wt)
+    const busy = row(sweep(dir).rows, 'worktree', wt)
+    expect(busy.verdict).toBe('review')
+    expect(busy.evidence.operations).toEqual(['cherry-pick'])
   })
 
   test('a cherry-pick edited afterwards is delete with abandon-unmerged', () => {
