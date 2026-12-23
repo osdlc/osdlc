@@ -483,7 +483,7 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
         throw err
       }
       // An error, not a no-op: the key may still be set in another layer.
-      if (!result.removed) throw new CommandError(`${key} is not set in ${result.file}`)
+      if (!result.removed) throw new CommandError(safeEach`${key} is not set in ${result.file}`)
       return { key, layer, file: result.file, ...dry }
     },
     text: (o) => safeEach`${o.file}: ${o.dryRun === true ? 'would remove' : 'removed'} ${o.key}\n`,
@@ -541,7 +541,12 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
                     ? 'overridden'
                     : '',
             ])
-            const head = safeEach`${o.key} = ${JSON.stringify(o.value) ?? 'undefined'}  (${o.reason})\n`
+            const reason = reasonFor(
+              o.layers,
+              o.layers.findIndex((l) => l.won),
+              safe,
+            )
+            const head = safeEach`${o.key} = ${JSON.stringify(o.value) ?? 'undefined'}  (${reason})\n`
             return head + safeTable(rows, '  ')
           },
         })
@@ -568,6 +573,38 @@ function valueAt(value: unknown, path: readonly string[]): unknown {
   return cur
 }
 
+/**
+ * Why the layer at `won` won (-1 for none), in one sentence. `clean` runs on
+ * each layer name and note before it joins the sentence.
+ */
+function reasonFor(
+  layers: readonly {
+    layer: string
+    set: boolean
+    allowed: boolean
+    note?: string | undefined
+  }[],
+  won: number,
+  clean: (text: string) => string = (text) => text,
+): string {
+  const winner = won === -1 ? undefined : layers[won]!
+  const ignored = layers.slice(won + 1).filter((l) => l.set && !l.allowed)
+  let reason =
+    winner === undefined
+      ? ignored.length > 0
+        ? 'no layer allowed to set it sets it'
+        : 'no layer sets it'
+      : winner.layer === 'default' && layers.every((l, i) => i === won || !l.set)
+        ? 'no file, environment variable or flag sets it, so the default applies'
+        : won === layers.length - 1 || layers.slice(won + 1).every((l) => !l.set)
+          ? `${clean(winner.layer)} is the highest layer that sets it`
+          : `${clean(winner.layer)} is the highest layer allowed to set it`
+  for (const l of ignored) {
+    reason += `; ${clean(l.layer)} is ignored${l.note !== undefined ? ` (${clean(l.note)})` : ''}`
+  }
+  return reason
+}
+
 /** The `config explain` answer for `layers`: the winner is the last layer that sets the key and may. */
 function explained(key: string, layers: readonly ConfigLayerValue[]) {
   const counted = layers.map((l) => ({ ...l, allowed: l.allowed !== false }))
@@ -576,25 +613,11 @@ function explained(key: string, layers: readonly ConfigLayerValue[]) {
     if (l.set && l.allowed) won = i
   })
   const winner = won === -1 ? undefined : counted[won]!
-  const ignored = counted.slice(won + 1).filter((l) => l.set && !l.allowed)
-  let reason =
-    winner === undefined
-      ? ignored.length > 0
-        ? 'no layer allowed to set it sets it'
-        : 'no layer sets it'
-      : winner.layer === 'default' && counted.every((l, i) => i === won || !l.set)
-        ? 'no file, environment variable or flag sets it, so the default applies'
-        : won === counted.length - 1 || counted.slice(won + 1).every((l) => !l.set)
-          ? `${winner.layer} is the highest layer that sets it`
-          : `${winner.layer} is the highest layer allowed to set it`
-  for (const l of ignored) {
-    reason += `; ${l.layer} is ignored${l.note !== undefined ? ` (${l.note})` : ''}`
-  }
   const output = {
     key,
     ...(winner !== undefined ? { value: winner.value } : {}),
     source: winner?.layer ?? null,
-    reason,
+    reason: reasonFor(counted, won),
     layers: counted.map((l, i) => ({
       layer: l.layer,
       set: l.set,

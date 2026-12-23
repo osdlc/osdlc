@@ -695,8 +695,8 @@ describe('a value that ends in an unfinished escape sequence hides nothing after
     async set(_ctx, _layer, _key, value) {
       return { file: `/r/t.json${END}`, value }
     },
-    async unset() {
-      return { file: `/r/t.json${END}`, removed: true }
+    async unset(_ctx, _layer, key) {
+      return { file: `/r/t.json${END}`, removed: !key.startsWith('none') }
     },
     async explain() {
       return {
@@ -707,14 +707,17 @@ describe('a value that ends in an unfinished escape sequence hides nothing after
       }
     },
   }
-  const text = async (...argv: string[]) => {
+  const run = (...argv: string[]) => {
     const app = defineApp({
       name: 't',
       version: '0.1.0',
       summary: 'a tool',
       commands: { config: configCommands(store) },
     })
-    const r = await runApp(app, ['config', ...argv])
+    return runApp(app, ['config', ...argv])
+  }
+  const text = async (...argv: string[]) => {
+    const r = await run(...argv)
     expect(r.exit).toBe(0)
     return r
   }
@@ -723,6 +726,9 @@ describe('a value that ends in an unfinished escape sequence hides nothing after
   test('config unset', async () => {
     expect((await text('unset', `a${END}`)).out).toBe('/r/t.json: removed a\n')
     expect((await text('unset', 'a', '--dry-run')).out).toBe('/r/t.json: would remove a\n')
+    const missing = await run('unset', `none${END}`)
+    expect(missing.exit).toBe(1)
+    expect(missing.err).toContain('none is not set in /r/t.json\n')
   })
 
   test('config set', async () => {
@@ -731,7 +737,9 @@ describe('a value that ends in an unfinished escape sequence hides nothing after
 
   test('config explain', async () => {
     const { out } = await text('explain', `a${END}`)
-    expect(out).toMatch(/^a = 1 {2}\(.+\)\n/)
+    expect(out.split('\n')[0]).toBe(
+      'a = 1  (default is the highest layer allowed to set it; project is ignored (user only))',
+    )
     expect(out).toContain('\n  default  1  wins\n')
     expect(out).toContain('\n  project  2  ignored: user only\n')
   })

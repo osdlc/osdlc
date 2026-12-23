@@ -726,7 +726,9 @@ function chooseRows(
   const several = plan.repos.length > 1
   const items: ChecklistItem[] = rows.map(({ at, row }) => {
     const reason = why.get(keyOf(at))
-    const label = `${row.id}  ${row.verdict}${reason === undefined ? '' : `: ${reason}`}${several ? `  (${at.repo})` : ''}`
+    // The checklist shows a line feed or tab as an escape, so they stay here.
+    const each = stripEach({ newline: true, tab: true })
+    const label = each`${row.id}  ${row.verdict}${reason === undefined ? '' : each`: ${reason}`}${several ? each`  (${at.repo})` : ''}`
     const runs = runnable(row)
     return {
       label,

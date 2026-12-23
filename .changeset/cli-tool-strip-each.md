@@ -4,4 +4,4 @@
 
 Added: `stripEach`, experimental, from the root entry, re-exported from `@osdlc/ux`: a template tag that removes terminal controls from each value on its own.
 
-Fixed: `config list`, `set`, `unset`, `path` and `explain` print the whole line when a file, key or note ends in an unfinished escape sequence. Such a value used to hide the text after it.
+Fixed: `config list`, `set`, `unset`, `path` and `explain` print the whole line, and `unset` its whole error, when a file, key or note ends in an unfinished escape sequence. Such a value used to hide the text after it.

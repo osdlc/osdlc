@@ -76,11 +76,15 @@ test('the risk question of `clean -i` holds none either', async () => {
   sh(root, ['worktree', 'add', '-q', '-b', 'topic', worktree, 'main'])
   writeFileSync(join(worktree, 'new.txt'), 'new\n')
   const asked: string[] = []
+  const labels: string[] = []
   await main(
     ['clean', '-i'],
     { cwd: root, env: { HOME: pair.parent }, io: { stdout: () => {}, stderr: () => {} } },
     {
-      checklist: (_q, items) => items.flatMap((item, i) => (item.label.includes('wt') ? [i] : [])),
+      checklist: (_q, items) => {
+        labels.push(...items.map((item) => item.label))
+        return items.flatMap((item, i) => (item.label.includes('wt') ? [i] : []))
+      },
       confirm: (question) => {
         asked.push(question)
         return false
@@ -88,6 +92,7 @@ test('the risk question of `clean -i` holds none either', async () => {
     },
   )
   expect(asked[0]).toContain('wt-end carries discard-changes: allow it?')
+  expect(labels.join('\n')).toMatch(/wt-end {2}review: \S/)
   expect(asked.join('')).not.toContain('\x1b')
 })
 
