@@ -153,6 +153,17 @@ describe('moving and choosing', () => {
     expect(scroll).toHaveBeenCalledTimes(1)
   })
 
+  test('typing also scrolls to an active row that stays the same', async () => {
+    const groups = [{ items: [item('xa'), item('xc')] }]
+    const { options, palette, type } = setup({ groups, activeKey: ref('xc') })
+    const scroll = vi.fn()
+    options()[1]!.scrollIntoView = scroll
+    await type('x')
+    await nextTick()
+    expect(palette.activeKey.value).toBe('xc')
+    expect(scroll).toHaveBeenCalledTimes(1)
+  })
+
   test('Enter chooses the active row with the held modifiers, then closes', () => {
     const { input, open, selected } = setup({ activeKey: ref('two') })
     expect(press(input, 'Enter', { metaKey: true }).defaultPrevented).toBe(true)
@@ -560,6 +571,21 @@ describe('scope chips', () => {
     await nextTick()
     await nextTick()
     expect(root.activeElement).toBe(chips[1])
+  })
+
+  test('in a shadow root, text entered before any key press scrolls the list', async () => {
+    const { host, input, options, type } = setup({ activeKey: ref('one') })
+    const outer = document.createElement('div')
+    document.body.append(outer)
+    cleanups.push(() => outer.remove())
+    outer.attachShadow({ mode: 'open' }).append(host)
+    const scroll = vi.fn()
+    input.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertFromPaste' }))
+    // The one row left may reuse any row's element.
+    for (const option of options()) option.scrollIntoView = scroll
+    await type('two')
+    await nextTick()
+    expect(scroll).toHaveBeenCalledTimes(1)
   })
 
   test('Tab, and arrows with a modifier such as ⌥← for Back, are not taken', () => {
