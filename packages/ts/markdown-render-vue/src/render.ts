@@ -5,8 +5,10 @@
  * makes component overrides possible at all (a `<markdown-embed>` becomes a
  * live component, not an inert element). It is also the last line of defence
  * when the tree was not sanitized (`sanitize: false`, or a host-built hast): the
- * walker refuses `on*` handlers, `javascript:`-style URLs, `srcdoc` and the
- * elements that run or embed code (`script`, `iframe`, `object`, `embed`).
+ * walker refuses `on*` handlers, `javascript:`-style URLs, `srcdoc`, the
+ * elements that run or embed code or move where it loads from (`script`,
+ * `iframe`, `object`, `embed`, `base` and their like), and SVG animation of an
+ * `href` or a handler.
  *
  * Routing is table-driven and pure — {@link matchOverride} is unit-testable
  * without a DOM or a component instance. The class table itself lives in
@@ -235,8 +237,7 @@ function hyphenate(key: string): string {
  * {@link DASHED_SVG_ATTRS} hyphenate, and `xLinkHref` is `xlink:href`.
  */
 export function attrName(key: string): string {
-  const override = ATTR_NAME_OVERRIDES[key]
-  if (override) return override
+  if (Object.hasOwn(ATTR_NAME_OVERRIDES, key)) return ATTR_NAME_OVERRIDES[key]!
   // `data*` hyphenates at every capital; `aria*` is `aria-` plus ONE lowercase
   // word (`ariaDescribedBy` → `aria-describedby`), as property-information has it.
   if (/^aria[A-Z]/.test(key)) return 'aria-' + key.slice(4).toLowerCase()
@@ -253,22 +254,89 @@ export function attrName(key: string): string {
  */
 const EVENT_HANDLER = /^on/i
 
-/** Elements that run or embed code; Vue creates a `<script>` and the browser executes it. */
-const CODE_ELEMENTS = new Set(['script', 'iframe', 'object', 'embed', 'frame', 'frameset'])
+/**
+ * Vue strips a leading `^` (set as an attribute) or `.` (set as a property)
+ * from a prop name, so `^onclick` would arrive as `onclick` past every check
+ * below. HTML gives neither a meaning.
+ */
+const VUE_PREFIX = /^[\^.]/
+
+/**
+ * Elements that run or embed code; Vue creates a `<script>` and the browser
+ * executes it. `<base>` is here because it moves where the page's own relative
+ * URLs, scripts included, load from.
+ */
+const CODE_ELEMENTS = new Set([
+  'script',
+  'iframe',
+  'object',
+  'embed',
+  'frame',
+  'frameset',
+  'webview',
+  'base',
+])
+
+/**
+ * A name the HTML parser could have given an element. Vue's server renderer
+ * writes a tag name as it is, so `script ` or `img onerror=x` would come out as
+ * markup, and `createElement` throws on one.
+ */
+const TAG_NAME = /^[a-z][^\s/>\0]*$/i
+
+/** The name a browser acts on: inside an `<svg>`, `svg:script` is a script too. */
+function localName(name: string): string {
+  return name.slice(name.lastIndexOf(':') + 1).toLowerCase()
+}
+
+/** SVG animation can set a link's `href` to a script URL after every attribute was checked. */
+const ANIMATION_ELEMENTS = new Set([
+  'animate',
+  'animatecolor',
+  'animatemotion',
+  'animatetransform',
+  'set',
+])
+
+/**
+ * An attribute value as the one string `toVueProps` writes. Empty, which no URL
+ * check passes, for an object that cannot become a string.
+ */
+function valueText(value: unknown): string {
+  try {
+    return Array.isArray(value) ? value.join(' ') : String(value)
+  } catch {
+    return ''
+  }
+}
+
+/** Is this an animation of an `href` or a handler, whatever prefix the note gave either name? */
+function animatesCode(node: HastNode): boolean {
+  if (!ANIMATION_ELEMENTS.has(localName(node.tagName ?? ''))) return false
+  return Object.entries(node.properties ?? {}).some(([key, value]) => {
+    if (key.toLowerCase() !== 'attributename') return false
+    const target = localName(valueText(value).trim())
+    return target === 'href' || EVENT_HANDLER.test(target)
+  })
+}
 
 /** Attributes holding a URL a note could point at a script, by the check each needs. */
 const LINK_ATTRS = new Set(['href', 'xlink:href', 'action', 'formaction'])
 const ASSET_ATTRS = new Set(['src', 'poster'])
 
-/** Is this attribute allowed to reach the DOM? `srcdoc` is markup; a URL must pass its scheme check. */
+/**
+ * Is this attribute allowed to reach the DOM? `srcdoc` is markup; a URL must
+ * pass its scheme check, as the string it is written as. `protocol` is no HTML
+ * attribute, but Vue sets it as the property of that name, which turns a
+ * checked `mailto:` link into a `javascript:` one. `__proto__` would set the
+ * prototype of the props, whose own names nothing here checks and Vue reads.
+ */
 function attrAllowed(name: string, value: unknown): boolean {
-  if (name === 'srcdoc') return false
-  // An array value is joined into one string by `toVueProps`, so it is checked as that string.
-  const text = Array.isArray(value) ? value.join(' ') : value
-  if (typeof text !== 'string') return true
-  if (LINK_ATTRS.has(name)) return isSafeLinkPath(text)
-  if (ASSET_ATTRS.has(name)) return isSafeAssetUrl(text)
-  return true
+  if (name === 'srcdoc' || name === 'protocol' || name === '__proto__') return false
+  const isLink = LINK_ATTRS.has(name)
+  if (!isLink && !ASSET_ATTRS.has(name)) return true
+  if (typeof value === 'boolean' || typeof value === 'number') return true
+  return isLink ? isSafeLinkPath(valueText(value)) : isSafeAssetUrl(valueText(value))
 }
 
 /**
@@ -289,13 +357,16 @@ export function toVueProps(
   if (!properties) return props
   for (const [key, value] of Object.entries(properties)) {
     if (value === undefined || value === null || value === false) continue
-    if (EVENT_HANDLER.test(key)) continue
+    if (EVENT_HANDLER.test(key) || VUE_PREFIX.test(key)) continue
     const name = attrName(key)
     if (!attrAllowed(name, value)) continue
     if (name === 'class') {
       props.class = Array.isArray(value) ? value.join(' ') : String(value)
     } else if (Array.isArray(value)) {
       props[name] = value.join(' ')
+    } else if (typeof value === 'object' && (LINK_ATTRS.has(name) || ASSET_ATTRS.has(name))) {
+      // Such as a `URL`: written as the string that was checked.
+      props[name] = valueText(value)
     } else if (name === 'download' && value === true) {
       // A string property to Vue, which would name the saved file "true".
       props[name] = ''
@@ -376,7 +447,8 @@ export function renderNode(
 ): VNode | string | null {
   if (node.type === 'text') return String(node.value ?? '')
   if (node.type !== 'element' || !node.tagName) return null
-  if (CODE_ELEMENTS.has(node.tagName.toLowerCase())) return null
+  if (!TAG_NAME.test(node.tagName)) return null
+  if (CODE_ELEMENTS.has(localName(node.tagName)) || animatesCode(node)) return null
 
   const line = numericLine(node) ?? context.line
   // In the else branch `line` is always a number — it differs from

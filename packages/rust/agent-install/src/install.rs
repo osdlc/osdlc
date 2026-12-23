@@ -64,7 +64,9 @@ pub struct InstallResult {
 const TEN_MINUTES: Duration = Duration::from_secs(10 * 60);
 
 /// Run each step of a plan in order. Each program runs in the plan's work
-/// folder, in a process group of its own that a timeout stops as a whole.
+/// folder, in a process group of its own that a timeout stops as a whole. A
+/// plan that makes its own work folder in the system temp folder deletes it as
+/// its last step, so an install that fails leaves the folder behind.
 ///
 /// # Errors
 ///
@@ -121,8 +123,14 @@ pub fn run_plan(plan: &InstallPlan, options: RunOptions<'_>) -> Result<InstallRe
     for step in &plan.steps {
         say(&describe_step(step));
         match step {
-            InstallStep::Mkdir { path } => fs::create_dir_all(path)
-                .map_err(|e| Error::io(format!("cannot create {}", path.display()), e))?,
+            InstallStep::Mkdir { path, private } => {
+                let made = if *private {
+                    create_private_dir(path)
+                } else {
+                    fs::create_dir_all(path)
+                };
+                made.map_err(|e| Error::io(format!("cannot create {}", path.display()), e))?;
+            }
             InstallStep::Remove { path } => remove(path)?,
             InstallStep::Download { url, to } => {
                 exec(&mut say, step, "curl", &curl_args(url, to))?;
@@ -166,6 +174,14 @@ pub fn run_plan(plan: &InstallPlan, options: RunOptions<'_>) -> Result<InstallRe
 /// a step that fails.
 pub fn install_agent(options: &InstallOptions, run: RunOptions<'_>) -> Result<InstallResult> {
     run_plan(&plan_install(options)?, run)
+}
+
+/// One new folder that only this user can open. Fails if anything is there.
+fn create_private_dir(path: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(path)
 }
 
 /// `rm -rf`: a folder and what it holds, or a file or link; nothing if absent.

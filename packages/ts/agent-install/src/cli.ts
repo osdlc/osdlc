@@ -8,15 +8,13 @@
  */
 
 import { appendFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 
 import type { AsyncCommandRunner } from '@osdlc/command-seam'
 
 import { DEFAULT_VERSIONS, HARNESSES } from './harnesses.ts'
 import { runPlan } from './install.ts'
-import { AgentInstallError, describeStep, planInstall } from './plan.ts'
+import { AgentInstallError, describeStep, planWith } from './plan.ts'
 
 /** What the command reads and writes, passed in so a test can run it in process. */
 export interface CliContext {
@@ -122,14 +120,11 @@ export async function main(
   if (wanted === '') return fail('usage', `no version after '@' in '${spec}'`, 2)
 
   try {
-    const plan = planInstall({
-      harness,
-      version: wanted,
-      sha256: values.sha256,
-      home: ctx.home,
+    const plan = planWith(
+      { harness, version: wanted, sha256: values.sha256, home: ctx.home },
       // RUNNER_TEMP comes from the context, as GITHUB_PATH and GITHUB_OUTPUT do.
-      workDir: join(ctx.env['RUNNER_TEMP'] || tmpdir(), 'agent-install'),
-    })
+      ctx.env['RUNNER_TEMP'],
+    )
     if (values['dry-run']) {
       if (json) {
         const { steps, ...rest } = plan

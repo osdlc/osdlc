@@ -93,9 +93,12 @@ The rule is the TypeScript package's, and the suite checks it case by case:
 - MCP args are redacted when they look like secrets: the value of a `--flag`
   whose name contains `token`, `secret`, `key`, `password` or `auth` (any
   case), as the next arg or in `--flag=value` form, unless the next arg starts
-  with `--`; a `KEY=value` arg whose `KEY` contains `token`, `secret`, `key` or
+  with `--`; a `KEY=value` arg whose `KEY` (all the text before the first `=`,
+  with no space or `://` in it) contains `token`, `secret`, `key` or
   `password`; the value of an `Authorization:` header arg and the token of a
-  `Bearer <token>` arg; the user part and query values of any arg with `://`.
+  `Bearer <token>` arg; the user part and query values of every URL in an arg
+  with `://`. A user part ends at the last `@` before the first `/`, `?`, `#`
+  or space.
 - `include_values: true` keeps every value above as written.
 - Credential files are tested for existence, never read for values. From
   `~/.claude.json`, only the `mcpServers` maps, this project's approval lists

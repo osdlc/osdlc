@@ -20,7 +20,8 @@ another writer got there first, the command fetches and tries once more, then
 exits 3. `state.json` is canonical JSON, so equal states give equal files.
 
 With `--remote <url>` the command also works outside a clone: it keeps a bare
-cache repository under the temporary folder.
+cache repository under the temporary folder. On Linux and macOS that is a
+folder of your own, and one that another user made or can open is refused.
 
 ## The state
 
