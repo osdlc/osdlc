@@ -81,3 +81,10 @@ test('the README lists exactly the exports tagged @experimental', () => {
   expect(tagged.length).toBeGreaterThan(0)
   expect(names.sort()).toEqual(tagged.sort())
 })
+
+test('slugify returns composed letters, and lowers what compatibility forms expand to', () => {
+  expect(slugify('서울 여행')).toBe('서울-여행')
+  expect(slugify('ガイド')).toBe('ガイド')
+  expect(slugify('Foo™')).toBe('footm')
+  expect(slugify('İstanbul')).toBe('istanbul')
+})

@@ -87,6 +87,17 @@ function suite(entry: Entry): void {
       expect(run(fx.clone, 'read').code).toBe(2)
       expect(run(fx.clone, 'claim', '7').code).toBe(2)
       expect(run(fx.clone, 'bogus', '7').code).toBe(2)
+      // names every object inherits
+      expect(run(fx.clone, 'toString', '7').code).toBe(2)
+      expect(run(fx.clone, 'constructor', '7').code).toBe(2)
+    })
+
+    test('an empty --stale-min is refused and takes no claim over', () => {
+      run(fx.clone, 'claim', '7', '--owner', 'a')
+      for (const empty of ['', ' ']) {
+        expect(run(fx.clone, 'claim', '7', '--owner', 'b', '--stale-min', empty).code).toBe(2)
+      }
+      expect(run(fx.clone, 'read', '7').json.state.claim.owner).toBe('a')
     })
 
     test('claim, claim by another owner, stale takeover, release', () => {
@@ -456,6 +467,14 @@ function suite(entry: Entry): void {
         { findings: 'x' },
         { findings: [{}] },
         { findings: [{ id: 'r1-1', status: 'weird' }] },
+        { findings: [{ id: 'r1-1', line: 'x' }] },
+        { findings: [{ id: 'r1-1', title: 5 }] },
+        { findings: [{ id: 'r1-1', fixedIn: 5 }] },
+        { findings: [{ id: 'r1-1' }, { id: 'r1-1' }] },
+        { round: -1 },
+        { round: 1.5 },
+        { round: '2' },
+        { head: 5 },
       ]) {
         expect(run(fx.clone, 'rebuild', '7', '--from', bad(v)).code).toBe(1)
       }
@@ -874,6 +893,108 @@ git update-ref -d refs/pr-review/7`)
       const r = parseReviewState({ reviews: rv, comments: cm, me: ME, author: AUTHOR })
       expect(r.head).toBe(H1)
       expect(r.findings.map((f) => f.id)).toEqual(['r1-1'])
+    })
+
+    test('titles keep underscores and stars that are not emphasis', () => {
+      const t = (body: string) =>
+        parseReviewState({
+          reviews: [],
+          comments: [
+            inline(1, ME, '2026-10-01T11:00:00Z', `${body}\n<!-- pr-review: finding=r1-1 -->`),
+          ],
+          me: ME,
+          author: AUTHOR,
+        }).findings[0]!.title
+      expect(t('`parse_args` drops MAX_RETRY_COUNT')).toBe('parse_args drops MAX_RETRY_COUNT')
+      expect(t('`__init__` skips `*.ts`')).toBe('__init__ skips *.ts')
+      expect(t('2 * 3 * 4 is _not_ 25')).toBe('2 * 3 * 4 is not 25')
+      expect(t('**`src/*.ts` is __never__ read**')).toBe('src/*.ts is never read')
+      expect(t('**Bold that goes on\nto the next line**')).toBe('Bold that goes on')
+      expect(t('fn(*args, **kwargs) drops keys')).toBe('fn(*args, **kwargs) drops keys')
+      expect(t('**kwargs and **opts are merged')).toBe('**kwargs and **opts are merged')
+      expect(t('x ** 2 ** 3 is ***very*** **_big_**')).toBe('x ** 2 ** 3 is very big')
+    })
+
+    const inBody = (body: string) =>
+      parseReviewState({
+        reviews: [review(1, ME, '2026-10-01T11:00:00Z', body)],
+        comments: [],
+        me: ME,
+        author: AUTHOR,
+      }).findings.map((f) => [f.path, f.line, f.title])
+
+    test('body findings on adjacent lines keep their own text', () => {
+      expect(
+        inBody(
+          '- src/a.ts:3 First <!-- pr-review: finding=r1-1 -->\n- src/b.ts:4 Second <!-- pr-review: finding=r1-2 -->',
+        ),
+      ).toEqual([
+        ['src/a.ts', 3, 'First'],
+        ['src/b.ts', 4, 'Second'],
+      ])
+    })
+
+    test('text between two markers belongs to the second one, when it has words', () => {
+      const mark = (id: string) => `<!-- pr-review: finding=${id} -->`
+      expect(
+        inBody(`- src/a.ts:3 First ${mark('r1-1')}.\n- src/b.ts:4 Second ${mark('r1-2')}`),
+      ).toEqual([
+        ['src/a.ts', 3, 'First'],
+        ['src/b.ts', 4, 'Second'],
+      ])
+      expect(inBody(`One ${mark('r1-1')} two ${mark('r1-2')}`)).toEqual([
+        [null, null, 'One'],
+        [null, null, 'two'],
+      ])
+      expect(inBody(`Shared ${mark('r1-1')}, ${mark('r1-2')}`)).toEqual([
+        [null, null, 'Shared'],
+        [null, null, 'Shared'],
+      ])
+    })
+
+    test('a list with one marker at its end is the detail of the finding above it', () => {
+      const end = '<!-- pr-review: finding=r1-1 -->'
+      const expected = [['src/a.ts', 3, 'Bad cast']]
+      expect(inBody(`**Bad cast**\n- src/a.ts:3\n${end}`)).toEqual(expected)
+      expect(inBody(`**Bad cast**\n- \`src/a.ts:3\`\n- It is null ${end}`)).toEqual(expected)
+      expect(inBody(`**src/a.ts:3 Bad cast**\n- Why: x\n- Fix: y ${end}`)).toEqual(expected)
+      expect(inBody(`- src/a.ts:3 Bad cast\n- src/b.ts:4 passes null ${end}`)).toEqual(expected)
+    })
+
+    test.each([
+      ['.gitignore:3 Too wide', ['.gitignore', 3, 'Too wide']],
+      ['src/a_b/c_d.ts:3-5: Bad cast', ['src/a_b/c_d.ts', 3, 'Bad cast']],
+      ['src/a.ts:3–5 Bad cast', ['src/a.ts', 3, 'Bad cast']],
+      ['src/__tests__/a.test.ts:12 No case', ['src/__tests__/a.test.ts', 12, 'No case']],
+      ['`pkg/__init__.py:3` — No export', ['pkg/__init__.py', 3, 'No export']],
+      ['**src/a.ts:3** Too slow', ['src/a.ts', 3, 'Too slow']],
+      ['**Correctness:** src/a.ts:3 — Bad cast', ['src/a.ts', 3, 'Bad cast']],
+      ['src/a.ts:3 parseAll: returns null', ['src/a.ts', 3, 'parseAll: returns null']],
+      ['`src/a.ts:3` **Long title that\ngoes on**', ['src/a.ts', 3, 'Long title that']],
+      ['[src/a.ts:3](https://x.test/a) Bad', ['src/a.ts', 3, 'Bad']],
+      ['app/(shop)/[id].vue:3 Bad', ['app/(shop)/[id].vue', 3, 'Bad']],
+      ['[id].vue:3 Bad', ['[id].vue', 3, 'Bad']],
+      ['Leaks (src/a.ts:3) on exit', ['src/a.ts', 3, 'Leaks (src/a.ts:3) on exit']],
+      ['`localhost:3000` is in src/a.ts:12', ['src/a.ts', 12, 'localhost:3000 is in src/a.ts:12']],
+      ['Step:2 never runs', [null, null, 'Step:2 never runs']],
+      ['Calls http://db.test:8080 twice', [null, null, 'Calls http://db.test:8080 twice']],
+    ])('body finding location: %s', (text, expected) => {
+      expect(inBody(`${text}\n<!-- pr-review: finding=r1-1 -->`)).toEqual([expected])
+    })
+
+    test('a reply in either thread of a finding posted twice sets its status', () => {
+      const marked = 'T\n<!-- pr-review: finding=r1-1 -->'
+      const cm = [
+        inline(1, ME, '2026-10-01T11:00:00Z', marked),
+        inline(2, ME, '2026-10-01T11:05:00Z', marked),
+        inline(3, AUTHOR, '2026-10-01T12:00:00Z', 'fixed in abc1234', { in_reply_to_id: 2 }),
+      ]
+      const { findings } = parseReviewState({ reviews: [], comments: cm, me: ME, author: AUTHOR })
+      expect(findings).toHaveLength(1)
+      expect(findings[0]).toMatchObject({
+        status: 'fixed',
+        comment: comments[0]!.html_url.replace('101', '1'),
+      })
     })
 
     test('fixed in accepts a backticked sha', () => {

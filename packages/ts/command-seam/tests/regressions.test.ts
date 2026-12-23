@@ -438,6 +438,27 @@ describe('an abort of a run that never started', () => {
       timers.mockRestore()
     }
   })
+
+  test.each([{}, { processGroup: true }])('sends no signal: %o', async (group) => {
+    // The child has no pid. On macOS the signal can reach the host's own process
+    // group, which ends the test run and the CI runner. The mocks keep a
+    // regression from doing that again.
+    const childKill = vi.spyOn(ChildProcess.prototype, 'kill').mockReturnValue(false)
+    const processKill = vi.spyOn(process, 'kill').mockReturnValue(true)
+    try {
+      const r = await spawnRunnerAsync('definitely-not-a-real-binary-abort').run([], {
+        cwd: process.cwd(),
+        signal: AbortSignal.abort(),
+        ...group,
+      })
+      expect(r).toMatchObject({ neverExited: true, reason: 'abort' })
+      expect(childKill).not.toHaveBeenCalled()
+      expect(processKill).not.toHaveBeenCalled()
+    } finally {
+      childKill.mockRestore()
+      processKill.mockRestore()
+    }
+  })
 })
 
 describe('an error that throws when it is read', () => {

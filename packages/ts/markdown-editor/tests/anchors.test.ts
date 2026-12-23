@@ -292,6 +292,16 @@ describe('anchorContext edge cases', () => {
     expect(context.table).toMatchObject({ row: 0, col: 2, cell: { from: 10, to: 11 } })
   })
 
+  test('table: spaces after the closing pipe are no cell', () => {
+    const doc = '| A | B |\n| - | - |\n| c | d |   \n\nx'
+    const at = doc.indexOf('d |') + 5
+    expect(anchorContext(makeState(doc, { selection: at })).table).toMatchObject({
+      row: 1,
+      col: 1,
+      cell: { from: doc.indexOf('d |'), to: doc.indexOf('d |') + 1 },
+    })
+  })
+
   test('table: a row without outer pipes counts columns from its first cell', () => {
     const doc = '| A | B |\n| - | - |\na | b'
     const context = anchorContext(makeState(doc, { selection: 24 }))

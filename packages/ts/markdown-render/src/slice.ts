@@ -466,9 +466,18 @@ function listItemContent(line: string): number | undefined {
   return !item[5]?.trim() || gap > 4 ? lead + 1 : lead + gap
 }
 
-/** How many spaces and tabs `line` opens with. */
+/** The column the text of `line` starts at; a tab runs to the next multiple of four. */
 function indentOf(line: string): number {
-  return line.length - line.trimStart().length
+  return untabbed(line).search(/[^ ]|$/)
+}
+
+/** `line` with the tabs it opens with as spaces. */
+function untabbed(line: string): string {
+  const [lead = ''] = /^[ \t]*/.exec(line) ?? []
+  if (!lead.includes('\t')) return line
+  let column = 0
+  for (const char of lead) column += char === '\t' ? 4 - (column % 4) : 1
+  return ' '.repeat(column) + line.slice(lead.length)
 }
 
 /** More items than this opened on one line (`- - - a`) are not followed. */
@@ -482,6 +491,8 @@ interface OpenItems {
    * any other line is lazy text, unless it opens an item.
    */
   read(line: string, starts: boolean): number
+  /** Close the innermost, and return the column of the one around it, or 0. */
+  close(): number
   /** Close them all. */
   clear(): void
 }
@@ -489,8 +500,9 @@ interface OpenItems {
 function openItems(): OpenItems {
   const columns: number[] = []
   return {
-    read(line, starts) {
+    read(source, starts) {
       const opened: number[] = []
+      const line = untabbed(source)
       let column = indentOf(line)
       const rest = line.slice(column)
       // In a paragraph of the open item, only some markers open one of their own,
@@ -510,6 +522,10 @@ function openItems(): OpenItems {
       columns.push(...opened)
       return columns.at(-1) ?? 0
     },
+    close() {
+      columns.pop()
+      return columns.at(-1) ?? 0
+    },
     clear() {
       columns.length = 0
     },
@@ -525,8 +541,12 @@ function itemColumns(lines: string[], fenced: boolean[], code: boolean[]): numbe
   let column = 0
   /** Is no paragraph open for the next line to continue? */
   let afterBreak = true
+  let isEmptyItem = false
   return lines.map((line, i) => {
     if (!line.trim() || (fenced[i] && fenced[i - 1])) {
+      // An item that starts with a blank line ends at a second one.
+      if (isEmptyItem) column = items.close()
+      isEmptyItem = false
       afterBreak = true
       return column
     }
@@ -534,13 +554,13 @@ function itemColumns(lines: string[], fenced: boolean[], code: boolean[]): numbe
     const isBlock = !!(fenced[i] || code[i] || ATX_START.test(line) || THEMATIC_BREAK.test(line))
     const starts = afterBreak || isBlock || QUOTE_MARKER.test(line) || FOOTNOTE_START.test(line)
     // Code and raw HTML open no item, whatever they look like.
-    const text = fenced[i] || code[i] ? line.slice(0, indent) : line
+    const text = fenced[i] || code[i] ? ' '.repeat(indent) : line
     // A `===` indented less than the item's text is more of its paragraph.
     const isUnderline = !afterBreak && SETEXT_UNDERLINE.test(line) && indent >= column
     column = items.read(text, starts)
     // A quote's paragraph is its own, so it is not open for an item below it,
     // and an item with no text yet has none.
-    const isEmptyItem = column > indent && EMPTY_ITEM.test(line)
+    isEmptyItem = column > indent && EMPTY_ITEM.test(line)
     afterBreak = isBlock || isUnderline || QUOTE_MARKER.test(line) || isEmptyItem
     return column
   })

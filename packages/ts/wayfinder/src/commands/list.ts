@@ -4,7 +4,7 @@
  * `--json` is the catalog document.
  */
 
-import type { Catalog } from '@osdlc/system-model/detect'
+import type { Catalog, RunnerReport } from '@osdlc/system-model/detect'
 
 import { inDisplayOrder } from '../catalog.ts'
 import { documentGroups } from '../groups.ts'
@@ -24,14 +24,20 @@ import type { CatalogShare, ProgressSink } from '../serve/catalog-share.ts'
 import { terminalSafe } from '../terminal-text.ts'
 import { FILTER_FLAGS, filterFrom, kit, noteUnknowns, openSession } from './shared.ts'
 
+/** `report` with only the tasks that pass `filter`, which may be empty. */
+function filteredReport(report: RunnerReport, filter: TaskFilter): RunnerReport {
+  if (Object.keys(filter).length === 0) return report
+  return { ...report, tasks: filterTasks([report], filter).map((h) => h.task) }
+}
+
 /** The catalog document without its `schemaVersion` and `kind`. */
 export type CatalogBody = Omit<CatalogDocument, 'schemaVersion' | 'kind'>
 
 /**
  * The catalog document for `snapshot`: the catalog with its groups, cache
  * verdicts, unknowns and the tools trusted on their own. With a filter, each
- * report keeps only the tasks that pass it. The CLI and the web view send
- * the same document.
+ * report keeps only the tasks that pass it, and the groups are those of
+ * every runner reported. The CLI and the web view send the same document.
  */
 export function catalogDocument(
   snapshot: Pick<CatalogSnapshot, 'catalog' | 'cache' | 'skills' | 'origin'>,
@@ -40,13 +46,7 @@ export function catalogDocument(
   trustedTools: readonly string[] = [],
 ): CatalogBody {
   const { kind: _kind, schemaVersion: _version, ...catalog } = snapshot.catalog
-  const filtered = Object.keys(filter).length > 0
-  const reports = filtered
-    ? catalog.reports.map((r) => ({
-        ...r,
-        tasks: filterTasks([r], filter).map((h) => h.task),
-      }))
-    : catalog.reports
+  const reports = catalog.reports.map((r) => filteredReport(r, filter))
   const skills = filterSkills(snapshot.skills, filter).map((h) => h.skill)
   return {
     ...catalog,
@@ -91,8 +91,9 @@ export const MAX_PROGRESS_LINE = 1024 * 1024
  * the runners first, in the order the catalog will list them, then each
  * runner as it answers, with its unknowns, and the agent skills on a line of
  * their own once they are read. Skills read before the runners are known
- * wait for the first line. They pass `filter`, as in the document. No skills,
- * or skills too large for a line, come only with the document.
+ * wait for the first line. Tasks and skills pass `filter`, as in the
+ * document. No skills, or skills too large for a line, come only with the
+ * document.
  */
 export function progressLines(
   session: Session,
@@ -129,7 +130,13 @@ export function progressLines(
     onRunner(report, cache) {
       pending = pending.filter((r) => r !== report.runner)
       const unknowns = session.unknowns({ catalog: { reports: [report] }, cache: [cache] })
-      const line = { pending: [...pending], total, report, cache, unknowns }
+      const line = {
+        pending: [...pending],
+        total,
+        report: filteredReport(report, filter),
+        cache,
+        unknowns,
+      }
       emit(
         JSON.stringify(line).length <= maxLine
           ? line
@@ -137,6 +144,12 @@ export function progressLines(
       )
     },
   }
+}
+
+/** `body` with its reports in `order`, which can have changed since the server kept it. */
+function inOrder(body: CatalogBody, order: string[] | undefined): CatalogBody {
+  const reports = inDisplayOrder(body.reports, order)
+  return { ...body, reports, groups: documentGroups(reports, body.skills.length) }
 }
 
 /** Every task in the document, in catalog order. */
@@ -223,16 +236,20 @@ export function listCommand(home: string, share?: CatalogShare) {
       }
       if (sharing) {
         const key = session.viewKey()
+        // The order can have been saved after the catalog was read.
+        const ordered = (body: CatalogBody): CatalogBody => inOrder(body, session.runnerOrder())
         const shared = (join: boolean): Promise<CatalogBody> =>
-          share.fresh(key, (signal, emit) => read(false, signal, emit), {
-            join,
-            signal: ctx.signal,
-            onEvent: own,
-          })
+          share
+            .fresh(key, (signal, emit) => read(false, signal, emit), {
+              join,
+              signal: ctx.signal,
+              onEvent: own,
+            })
+            .then(ordered)
         if (flags.cached) {
           // With nothing held yet, the probe serve started is the answer.
           const held = share.cached(key)
-          if (held !== null) return held
+          if (held !== null) return ordered(held)
           return share.probing(key) ? shared(true) : read(true, ctx.signal, own)
         }
         return shared(flags.join)

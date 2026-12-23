@@ -131,10 +131,11 @@ function cancelUpload(view: EditorView, id: number): void {
 
 /**
  * Start the upload flow for `files` at `pos`: one marker per file, then one
- * resolve dispatch per settled save. No-op when the provider has no
- * `saveAttachment`. Failures remove the marker silently.
+ * resolve dispatch per settled save. No-op when the editor is read-only or the
+ * provider has no `saveAttachment`. Failures remove the marker silently.
  */
 function queueUploads(view: EditorView, files: readonly File[], pos: number): void {
+  if (view.state.readOnly) return
   const options = view.state.facet(optionsFacet)
   const save = options?.provider.saveAttachment
   if (!options || !save || files.length === 0) return
@@ -208,7 +209,8 @@ export const attachmentsPlugin = defineEditorPlugin({
 /**
  * Save `files` through `provider.saveAttachment` and insert an `![[target]]`
  * embed per file at the main selection head — the same flow paste and drop
- * run. No-op when the provider has no `saveAttachment`.
+ * run. No-op when the editor is read-only or the provider has no
+ * `saveAttachment`.
  *
  * @experimental
  */

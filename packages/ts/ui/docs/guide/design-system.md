@@ -23,7 +23,7 @@ its own consumers.
    decides appearance. Call sites pass `intent="danger"` or
    `status="warning"` — never `color="red"`, never a Nuxt UI `variant`, never
    a raw Tailwind palette class (`gray-500`, `blue-600`, …) inside a
-   D-component. Every visual decision routes through the `--ds-*` tokens (§2)
+   Ds component. Every visual decision routes through the `--ds-*` tokens (§2)
    or the `dsSemantics` helpers (§6). One edit retunes the whole system.
 3. **Surface-tier discipline.** Content sits on flat sections. At most ONE
    distinguished "headline" surface per screen frames the hero content.
@@ -32,7 +32,7 @@ its own consumers.
    borders and background steps, not shadows.
 4. **Compact pro-tool density.** Default control height is 28px, base text
    13.5px, status bars 28px. Whitespace is spent on grouping, not padding.
-5. **Dumb components.** D-components are prop-only renderers: no fetching, no
+5. **Dumb components.** Ds components are prop-only renderers: no fetching, no
    stores, no global state. Behavior lives in the consuming app.
 
 ## 2. Token Vocabulary
@@ -130,7 +130,7 @@ of a literal repeated at every blurred surface.
 | Weights (percentages — the Tier-2 configuration surface) | `--ds-wash-soft` `--ds-wash-firm` `--ds-wash-edge` `--ds-accent-lift` `--ds-accent-sink` `--ds-tile-lift` `--ds-tile-sink` `--ds-vault-wash-strength` `--ds-vault-wash-strength-soft` `--ds-vault-edge-strength` `--ds-rail-wash-strength` |
 | Surface states | `--ds-bg-press` `--ds-bg-control-press` `--ds-bg-inverted` `--ds-text-inverted` |
 | Accent shapes | `--ds-accent-raised` `--ds-accent-sunken` `--ds-accent-fg` `--ds-accent-text` |
-| Status grounds | `--ds-status-success-wash` `--ds-status-warning-wash` `--ds-status-error-wash` `--ds-status-info-wash` `--ds-status-success-edge` `--ds-status-warning-edge` `--ds-status-error-edge` `--ds-status-info-edge` `--ds-status-error-fg` `--ds-status-success-hover` `--ds-status-warning-hover` `--ds-status-error-hover` `--ds-status-info-hover` |
+| Status grounds and hovers | `--ds-status-success-wash` `--ds-status-warning-wash` `--ds-status-error-wash` `--ds-status-info-wash` `--ds-status-success-edge` `--ds-status-warning-edge` `--ds-status-error-edge` `--ds-status-info-edge` `--ds-status-error-fg` `--ds-status-success-hover` `--ds-status-warning-hover` `--ds-status-error-hover` `--ds-status-info-hover` |
 | Component states | `--ds-accent-wash` `--ds-row-current-bg` `--ds-row-pinned-bg` `--ds-chip-on-bg` `--ds-chip-on-border` `--ds-rail-active-bg` `--ds-rail-active-ring` `--ds-tab-on-bg` `--ds-tab-on-fg` `--ds-menu-selected-bg` `--ds-menu-selected-fg` `--ds-button-primary-bg` `--ds-button-primary-border` `--ds-icon-tile-bg` `--ds-hairline` |
 | Scope rail | `--ds-scope-bg` `--ds-scope-ink` `--ds-scope-ink-secondary` `--ds-scope-ink-muted` `--ds-scope-ink-label` `--ds-scope-ink-dim` `--ds-scope-border` `--ds-scope-hover` |
 | Stage seam | `--ds-main-bg` |
@@ -202,8 +202,8 @@ Two further **accent shape** tokens carry rules of their own:
   of the ground scale (`--ds-bg-elevated`), so it inverts with the theme.
 
 The **status grounds** apply the same ink/fill split to the four status
-seeds. `--ds-status-*` is the ink; `--ds-status-*-wash` is the tinted ground
-behind it and `--ds-status-*-edge` that ground's border, mixed at
+seeds. `--ds-status-*` is the fill and `--ds-status-*-ink`, a seed of its own
+(§11), the ink; `--ds-status-*-wash` is the tinted ground behind it and `--ds-status-*-edge` that ground's border, mixed at
 `--ds-wash-firm` / `--ds-wash-edge` exactly as the accent washes are. A
 callout, a banner or an inline error strip paints the pair and follows every
 theme and both color modes. Painting a fixed pale hex instead is what
@@ -211,7 +211,7 @@ stranded adopting apps in light mode. Two more tokens round out the group:
 
 - **`--ds-status-error-fg`** is the label on a solid `--ds-status-error` fill
   (a delete button, for one), built as `--ds-accent-fg` is.
-  Clears 4.5:1 in every theme and mode; the binding case is the default theme. It is the only status `-fg` token: the warning button's fill,
+  Clears 4.5:1 in every theme and mode; the binding case is Graphite in light. It is the only status `-fg` token: the warning button's fill,
   `--ds-warning-fill`, takes `--ds-bg-base` as its label (§6).
 - **`--ds-status-{success,warning,error,info}-hover`** are hover states for a
   status-coloured surface — `--ds-accent-hover`'s job for the status seeds,
@@ -274,8 +274,8 @@ Two consequences, both deliberate:
 Every axis is subtree-scopable: no axis block is written against `:root`, so
 the same attribute that themes `<html>` also themes a `<div>` — settings
 live-previews and the /lab matrix are wrappers, not iframes. Outside the
-layer on purpose: `os.css` (§3), `explorations.css` (§8), and the Nuxt UI
-bridge (§12). The full ordering argument is documented at the top of
+layer on purpose: `os.css` (§3), the touch-screen control heights in `main.css`,
+and the Nuxt UI bridge (§12). The full ordering argument is documented at the top of
 `tokens.css`.
 
 ### 2f. Rules
@@ -407,7 +407,7 @@ component radii and two control heights stop tracking the `data-radius` /
 
 ## 5. Component API Conventions
 
-- **Naming:** `D` prefix, PascalCase, flat in `app/components/`
+- **Naming:** `Ds` prefix, PascalCase, flat in `app/components/`
   (`DsButton.vue`, `DsSurface.vue`). Auto-imported by Nuxt convention.
 - **Dumb, prop-only, intent-driven.** Props express meaning through the
   shared unions exported from `app/utils/dsSemantics.ts`:
@@ -436,7 +436,7 @@ export type DsSize = 'xs' | 'sm' | 'md'   // 'sm' is the default everywhere
 - **Slots:** default slot for primary content; named slots use
   `leading` / `trailing` for edge adornments, `description` for secondary
   prose that needs markup. No renderless prop-function slots.
-- **Doc-comment header (required):** every `D*.vue` opens with a comment
+- **Doc-comment header (required):** every `Ds*.vue` opens with a comment
   stating (a) the component's intent, (b) when NOT to use it, (c) which
   tokens/helpers it consumes — including anti-proliferation notes ("if
   every card is a headline, none are").
@@ -564,8 +564,7 @@ they take resolved color strings instead.
 Most consumers never import from this package by name: they `extends` it as
 a Nuxt layer and get the components, composables and utils by auto-import.
 Code outside that boundary — a Storybook `preview.ts`, a Vitest file, an app
-util barrel — needs a real specifier, and the `exports` map in
-`package.json` names what that may be:
+util barrel — needs a real specifier.
 
 A layer has no `exports` map, so Nuxt can load every file of it by path. Import by
 package path:
@@ -589,8 +588,8 @@ TypeScript loads it.
 The layer's own CSS reaches a consuming app without any of this. The `css:` entry in
 `nuxt.config.ts` is an absolute filesystem path.
 
-`app/utils/format.ts`, `app/utils/keys.ts` and `app/utils/chords.ts` reach the layer's own
-components by auto-import. Code outside the layer imports them through
+Every file at the top level of `app/utils/`, such as `format.ts` and `chords.ts`, is auto-imported
+into an app that extends the layer. Code outside the layer imports them through
 `@osdlc/ui/app/utils/chords`, or through the headless entry where there is no Nuxt.
 
 ## 7. Story Conventions
@@ -660,14 +659,16 @@ page content sits on flat sections, not stacked cards.
 The built-in themes ship, keyed on `data-theme`. **The default is absence**:
 `<html>` never carries `data-theme="default"`; the bare `:root` / `.dark`
 blocks are the default theme, a neutral zinc ramp with a cobalt accent. The
-generic presets below are opt-in. Each keeps an explicit `[data-theme='<id>']`
-block, which can match a subtree (settings theme card, a theme matrix cell) as
-well as the root. The mechanism and the failure it prevents are in
+generic presets below are opt-in. Each theme, the default included, keeps an
+explicit `[data-theme='<id>']` block, which can match a subtree (settings theme
+card, a theme matrix cell) as well as the root, or only a subtree for the
+default. The mechanism and the failure it prevents are in
 [theme-authoring.md](./theme-authoring.md) §5.
 
 One Tier-2 exception rides with the default: in dark, the default theme sinks
 the MAIN pane (`--ds-main-bg: var(--ds-bg-stage)`), so a
-`.dark:not([data-theme])` rule carries it at the root. It is scoped to the
+`.dark:not([data-theme])` rule carries it at the root and the explicit
+`.dark[data-theme='default']` block in a subtree. It is scoped to the
 default rather than to `.dark` because the sunken stage belongs to this theme,
 not to dark mode: Graphite, Mono, Flat and High contrast keep the flat stage.
 
@@ -718,8 +719,7 @@ The mirror-image of a Tier-2 exception lives at the AXES, not in the preset:
 where a shared axis derivation fails a specific theme's seeds, the axis pins
 a per-theme block (`[data-theme='x'][data-<axis>='v']`, plus its `.dark`
 pair) beside its own blocks in `tokens.css`, with the measurement that forced
-it — the contrast axis's `aa` pairs and the rail axis's chassis and wash
-pins. Theme presets stay color seeds; axis corrections stay at the axis.
+it — the contrast axis's `standard` pairs and the rail axis's wash pins. Theme presets stay color seeds; axis corrections stay at the axis.
 
 The procedure — the full seed checklist, the registration walkthrough, the
 contrast obligations with their measurements, and the verification recipe —
@@ -745,8 +745,8 @@ removed at its default value). `mode` is the twelfth axis, delegated to
 | contrast | `aa` \| `standard` | `data-contrast` | tokens: re-points the three quiet text tiers and the four status inks |
 | path | `crumb` \| `chips` \| `fused` | `data-path` | component (titlebar context path) |
 | icons | `outline` \| registered | `data-icons` | component (icon rendering registry; `solid`/`duotone` are catalogued `available: false` because Iconify masks carry no stroke/fill to re-point) |
-| panels | `auto` \| indicator id | `data-panels` | `@osdlc/panes` (the user layer of its indicator precedence chain) |
-| paneRadius | `square` \| `round` | `data-pane-radius` | host layout (bridges `@osdlc/panes`' `--pane-radius` from `--ds-radius-surface` when `round`; own axis, not a `data-radius` value — §2d's six chrome radii are untouched) |
+| panels | `auto` \| indicator id | `data-panels` | `@osdlc/panes-vue` (the user layer of its indicator precedence chain) |
+| paneRadius | `square` \| `round` | `data-pane-radius` | host layout (bridges `@osdlc/panes-vue`'s `--pane-radius` from `--ds-radius-surface` when `round`; own axis, not a `data-radius` value — §2d's six chrome radii are untouched) |
 
 Product identity is deliberately NOT an axis. `--ds-hue` (§2g) is a product
 constant declared in CSS, not a user choice, so nothing here stamps it and
@@ -786,7 +786,7 @@ reads it, `.ds-text-micro` (§15a), in place of an arbitrary `text-[11px]` or
 The contrast axis deserves its own note: **`aa` is the default**, and
 `standard` opts into the design mocks verbatim, which were never
 contrast-audited — the three quiet text tiers sit below WCAG AA in every theme
-but High Contrast. `aa` moves OKLCH lightness only so the tier ladder keeps its
+but High Contrast, except the muted and label tiers of Mono dark. `aa` moves OKLCH lightness only so the tier ladder keeps its
 shape, and the axis never lowers anything (under High Contrast it is a no-op
 by construction). The same axis owns the status inks,
 `--ds-status-{success,warning,error,info}-ink`: the status hues as small text,
@@ -837,7 +837,7 @@ The foot of `tokens.css`, **outside the cascade layer** (it must beat
 (substitution timing — see the comment at the bridge). Direction of
 derivation: **`--ui-* ← --ds-*`**, one way, always. Raw `U*` components
 (UButton, UInput, UCard, …) render the active theme without naming a
-`--ui-*` variable anywhere in this package, and a `U*` beside a `D*` shows
+`--ui-*` variable anywhere in this package, and a `U*` beside a `Ds*` shows
 no seam.
 
 Mapped: the surface ladder (`--ui-bg` = `--ds-bg-base`, muted = surface,
@@ -943,7 +943,7 @@ ground it is drawn on.
 |---|---|
 | `--ds-viz-hue` | **Tier 1, outside the seed contract.** Unitless oklch hue angle. 263 default. |
 | `--ds-viz-l` | Ladder lightness. `0.585` light, `0.755` dark. |
-| `--ds-viz-c-1`…`-8` | Per-step chroma, tuned for the two shipped anchors and capped at 0.15 light / 0.155 dark. A theme with a distant anchor overrides these alongside `--ds-viz-hue`. |
+| `--ds-viz-c-1`…`-8` | Per-step chroma, tuned for the shipped anchor and capped at 0.15 light / 0.155 dark. A theme with a distant anchor overrides these alongside `--ds-viz-hue`. |
 | `--ds-viz-cat-1`…`-8` | `oklch(var(--ds-viz-l) var(--ds-viz-c-N) calc(var(--ds-viz-hue) + Δ))`, Δ = 0° 180° 45° 225° 90° 270° 135° 315°. |
 | `--ds-viz-ramp-tip` | Far end of the ground scale: `#000000` light, `#ffffff` dark. |
 | `--ds-viz-ramp-1`…`-4` | `--ds-viz-cat-1` mixed into `--ds-bg-surface` at 14% / 38% / 66% / 100%. |
@@ -966,8 +966,8 @@ against every theme's `--ds-bg-surface` in its own mode — 3:1 is the bar for a
 chart *mark*, which is a large shape rather than text. Measured worst case is
 3.23:1 (Graphite light); the best is 10.2:1 (Contrast dark).
 
-**The chroma table is tuned for the two anchors this package ships** — hue
-263 and hue 182. It is not a general answer and it does not travel. The sRGB
+**The chroma table is tuned for the one anchor this package ships**, hue 263,
+and also fits hue 182. It is not a general answer and it does not travel. The sRGB
 ceiling swings by nearly 3× around the wheel at L 0.585 — 0.100 at hue 195,
 0.288 at hue 315 — so a number that is the ceiling at 263 is well over it
 somewhere else. At anchor 90, four of the sixteen steps (eight per mode)
@@ -980,8 +980,8 @@ selector list, and a theme block stating its own eight replaces the table for
 that theme in that mode. Without the override, oklch still degrades
 gracefully — the browser reduces chroma and holds lightness and hue, so the
 ladder stays even and stays in order — but two steps clipped to the same
-ceiling stop being distinguishable from each other. For the two shipped
-anchors, no step is gamut-clipped in any shipped theme, so what is declared
+ceiling stop being distinguishable from each other. For the shipped
+anchor, no step is gamut-clipped in any shipped theme, so what is declared
 is what is painted.
 
 **The ramp.** Sequential, five stops, mixed from the first categorical step
@@ -1028,8 +1028,8 @@ color — being unable to is why the composable exists — so every slot falls
 back to the default theme's own resolved value for the detected mode. That
 covers SSR, a host that never loaded the token layer, and a partial layer,
 which resolves slot by slot. The fallback values live in one named constant in
-the composable and are regenerated when the region's lightness, chroma table
-or chrome derivations change.
+the composable and are regenerated when the region's lightness, chroma table or
+chrome derivations, or the default theme's surface, text or border seeds, change.
 
 A canvas library can read the same custom properties directly, without
 depending on this package: it uses the projection where the host supplies it
@@ -1047,9 +1047,9 @@ template carries the skin without per-site work.
 Two things make it different from §14a. It is **static**: the values are
 resolved literals, because `var(--ds-*)` would not resolve on a page that has
 no token layer. And it is **generated once, not at render time** — a committed
-artifact rebuilt by `scripts/seed-projection.ts`, with a `--check` mode in
-`just ci-guards` that fails when the artifact drifts from the seeds or when a
-projected text pair falls below its contrast minimum.
+artifact. The generator is the host's, not part of this package; it should fail
+its check when the artifact drifts from the seeds or when a projected text pair
+falls below its contrast minimum.
 
 It follows whichever theme holds the default, because it reads the
 un-attributed `:root` and `.dark` blocks rather than a named preset.
@@ -1073,7 +1073,7 @@ mode it ships and the contrast check measures that mode alone.
 One rule this projection makes explicit. `--ds-accent` and the status seeds are
 **fill** colours. The layer derives `--ds-accent-text` by pulling the accent 28%
 toward the primary ink because the raw seed fails AA as small text, and the
-status seeds have the same problem — success and warning measure 4.16 and 4.03
+status seeds have the same problem — success and warning measure 4.22 and 4.10
 on the light ground. Every seed that becomes ink in a report takes that same
 pull. A status colour reaches a ground only as a wash, with body ink on top.
 
@@ -1201,10 +1201,9 @@ without a component gets the same answer: `rankQuickPick` (the ordering),
 
 **What is still missing.** There is no calendar popover — `DsDateTimeInput` is
 deliberately text-first, and a page that needs a grid of dates composes one
-beside it. There is no `DTextarea`; multi-line text still reaches for
+beside it. There is no `DsTextarea`; multi-line text still reaches for
 `UTextarea` directly.
 
 ## 17. The Capture Surface
 
-The capture surface (a capture bar, a notes disclosure and path-change views) is not part of this package. It stays with the application that owns the capture grammar.
-
+`DsCaptureBar`, `DsDisclosure`, `DsPathChange` and `DsPathChangeTree` are in this package; the README documents them. The capture grammar is not: it stays with the application that owns it, and the bar never reads its own text.

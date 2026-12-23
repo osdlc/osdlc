@@ -81,7 +81,8 @@ A truncated page produces a `more` row. The row shows how many nodes are on scre
 `NodeTreePane` draws the rows. It is controlled: rows and selection come in as props, and each gesture leaves as an event.
 
 - It draws a section for each scope item, and child-count badges.
-- It has roving-tabindex keyboard navigation.
+- It has roving-tabindex keyboard navigation. A key that a text field in a slot needs, or one pressed with Alt, Ctrl or Meta, is left alone.
+- A `more` row whose page is loading has `aria-disabled`, not `disabled`, so it keeps keyboard focus.
 - It supplies the `rowIcon`, `rowAttrs`, `sectionAttrs`, `row-label` and `row-meta` seams. `iconComponent` plugs in the icon system of a host.
 - From `virtualizeAt` rows (200 by default), only the rows near the viewport mount. `rowBox` tells a host where a row sits in the scrolled list.
 - When an arrow key, Home or End moves focus onto a node row, the pane emits `cursor(row)`. A host can make its selection follow the keyboard. A click emits only `activate`.
@@ -91,7 +92,7 @@ A truncated page produces a `more` row. The row shows how many nodes are on scre
 
 - `useMarkerRollup(markers, { parentOf, fold, compare })` folds per-address markers into every ancestor. It loads no branch. `parentOf` is required because addresses are opaque. `compare` is the sibling order of the source. One roll-up covers one scope item.
 - `NodeTreeMarker` draws a dot for the marker of a row and a ring with a count for the roll-up of a folder. Put it in the `row-meta` slot.
-- `reveal(target, address, ancestors)` expands the ancestors, pages through any `more` row that hides the target, then calls `focusNode`. A later reveal on the same tree replaces an earlier one. The earlier one then focuses nothing.
+- `reveal(target, address, ancestors)` expands the ancestors, pages through any `more` row that hides the target, then calls `focusNode`. It stops at a page that fails. A later reveal on the same tree replaces an earlier one. The earlier one then focuses nothing.
 - `nextMarked` and `previousMarked` step through the marked addresses of a roll-up, wrapping, and reveal the result.
 
 ### Static sources
@@ -103,7 +104,7 @@ A truncated page produces a `more` row. The row shows how many nodes are on scre
 - `flat: true` lists every leaf at the top, in input order.
 - A repeated address is dropped.
 - It exposes `compare` and `parentOf`, which you can pass to `useMarkerRollup`, and `replace` to swap the entries.
-- `entriesFromPaths` builds entries from `/`-separated paths. `parentOfPath` is the matching `parentOf`. These are the only places where the package splits a path.
+- `entriesFromPaths` builds entries from `/`-separated paths. `parentOfPath` is the matching `parentOf`. These are the only places where the package splits a path. Absolute paths share one top folder, with an empty address and the label `/`.
 - `entriesFromTree` builds entries from nested `{ key, label, children? }` nodes. Use it with `compare: 'input'` to keep the given order.
 - `compareKindThenLabel` is the default sibling order. A host source can use it to list in the same order.
 
@@ -116,7 +117,7 @@ A truncated page produces a `more` row. The row shows how many nodes are on scre
 - A run that finishes after the scope changed writes nothing.
 - An empty scope reads nothing.
 
-`setFanOutPolicy` sets one policy for the whole page. See Stability.
+`setFanOutPolicy` sets one policy for everything on the page that uses the same copy of the package. See Stability.
 
 ### Performance
 
@@ -148,7 +149,7 @@ The components read `--ds-*` CSS variables. Each read has a built-in fallback, s
 | `--ds-status-warning-ink`  | text of an error row                                |
 | `--ds-text-dim`            | disclosure buttons, counts, empty rows and the `neutral` marker tone|
 | `--ds-text-label`          | section header text                                 |
-| `--ds-text-muted`          | folder and file glyphs, more row text               |
+| `--ds-text-muted`          | row glyphs, more row text, text of an empty list    |
 | `--ds-text-primary`        | text of a hovered or selected row                   |
 | `--ds-text-secondary`      | text of a row                                       |
 
@@ -166,7 +167,7 @@ The experimental exports of `@osdlc/node-tree-vue`:
 
 A test compares this list with the `@experimental` tags in the source.
 
-`setFanOutPolicy` changes module state. The policy applies to every `useScopedRead` and `useNodeTree` on the page, and a second call replaces the first. Set it once, at start-up.
+`setFanOutPolicy` changes module state. The policy applies to every `useScopedRead` and `useNodeTree` on the page that uses the same copy of the package, and a second call replaces the first. Set it once, at start-up.
 
 ## Alternatives
 

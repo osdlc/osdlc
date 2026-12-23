@@ -637,3 +637,161 @@ describe('tree role', () => {
     stop()
   })
 })
+
+describe('a more row that is loading', () => {
+  test('keeps keyboard focus and ignores clicks', async () => {
+    const more = (loading: boolean): TreeRow<ScopeTarget> => ({
+      key: 'more\u0001v1',
+      role: 'more',
+      item,
+      scopeId: item.id,
+      depth: 0,
+      parent: null,
+      label: 'Load more',
+      shown: 1,
+      ...(loading ? { loading } : {}),
+    })
+    const asked: string[] = []
+    const rows = ref<TreeRow<ScopeTarget>[]>([nodeRow(treeNode('a', 'leaf')), more(true)])
+    const { host, stop } = mount(rows, {
+      onLoadMore: (row: TreeRow<ScopeTarget>) => asked.push(row.key),
+    })
+    try {
+      const button = host.querySelector<HTMLButtonElement>('[data-node-more]')!
+      // A browser takes focus away from a button that becomes `disabled`, and gives it none.
+      expect(button.disabled).toBe(false)
+      expect(button.getAttribute('aria-disabled')).toBe('true')
+      button.focus()
+      expect(document.activeElement).toBe(button)
+      button.click()
+      expect(asked).toEqual([])
+
+      rows.value = [rows.value[0]!, more(false)]
+      await nextTick()
+      expect(document.activeElement).toBe(button)
+      expect(button.hasAttribute('aria-disabled')).toBe(false)
+      button.click()
+      expect(asked).toEqual([more(false).key])
+    } finally {
+      stop()
+    }
+  })
+})
+
+describe('keys that are not the tree’s', () => {
+  const press = (el: Element, init: KeyboardEventInit): KeyboardEvent => {
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+    el.dispatchEvent(event)
+    return event
+  }
+
+  test('an editable control in a slot keeps its arrows, Home and End', async () => {
+    const rows = ref([nodeRow(treeNode('a', 'leaf')), nodeRow(treeNode('b', 'leaf'))])
+    const moved: string[] = []
+    const host = document.createElement('div')
+    document.body.append(host)
+    const slotted = () => [
+      h('input', { name: 'rename' }),
+      h('textarea'),
+      h('select'),
+      h('div', { contenteditable: 'true' }, [h('b', 'rich')]),
+      h('input', { type: 'checkbox' }),
+      h('button', { class: 'pin' }),
+      h('span', { contenteditable: 'false' }, 'plain'),
+    ]
+    const app = createApp(
+      defineComponent({
+        setup: () => () =>
+          h(
+            NodeTreePane,
+            {
+              rows: rows.value,
+              onCursor: (row: TreeRow<ScopeTarget>) => moved.push(row.label),
+            } as never,
+            { 'row-meta': slotted },
+          ),
+      }),
+    )
+    app.mount(host)
+    try {
+      await nextTick()
+      const row = host.querySelector('[data-node-row]')!
+      for (const own of ['input[name]', 'textarea', 'select', '[contenteditable] b']) {
+        for (const key of ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'Home', 'End']) {
+          expect([own, press(row.querySelector(own)!, { key }).defaultPrevented]).toEqual([
+            own,
+            false,
+          ])
+        }
+      }
+      expect(moved).toEqual([])
+
+      // A slot that handled the key itself, as a menu does.
+      const pin = row.querySelector('.pin')!
+      pin.addEventListener('keydown', (event) => event.preventDefault(), { once: true })
+      press(pin, { key: 'End' })
+      expect(moved).toEqual([])
+
+      // A control with no use for the arrows leaves them to the tree.
+      for (const other of ['[type=checkbox]', '.pin', '[contenteditable=false]']) {
+        expect(press(row.querySelector(other)!, { key: 'End' }).defaultPrevented).toBe(true)
+      }
+    } finally {
+      app.unmount()
+      host.remove()
+    }
+  })
+
+  test('the pane keeps its keys inside a host’s own editor', async () => {
+    const rows = ref([nodeRow(treeNode('a', 'leaf')), nodeRow(treeNode('b', 'leaf'))])
+    const moved: string[] = []
+    const { host, stop } = mount(rows, {
+      onCursor: (row: TreeRow<ScopeTarget>) => moved.push(row.label),
+    })
+    try {
+      host.setAttribute('contenteditable', 'true')
+      press(focusables(host)[0]!, { key: 'ArrowDown' })
+      expect(moved).toEqual(['b'])
+    } finally {
+      stop()
+    }
+  })
+
+  test('a browser or system shortcut is not a move', async () => {
+    const alpha = { ...treeNode('Alpha', 'container', true) }
+    const rows = ref([nodeRow(alpha, 0, true), nodeRow(treeNode('b', 'leaf'))])
+    const seen: string[] = []
+    const { host, stop } = mount(rows, {
+      onToggle: () => seen.push('toggle'),
+      onCursor: () => seen.push('cursor'),
+    })
+    try {
+      const first = focusables(host)[0]!
+      first.focus()
+      // Alt+Left is the browser's Back.
+      expect(press(first, { key: 'ArrowLeft', altKey: true }).defaultPrevented).toBe(false)
+      expect(press(first, { key: 'ArrowDown', metaKey: true }).defaultPrevented).toBe(false)
+      expect(press(first, { key: 'End', ctrlKey: true }).defaultPrevented).toBe(false)
+      expect(seen).toEqual([])
+      expect(press(first, { key: 'ArrowLeft' }).defaultPrevented).toBe(true)
+      expect(seen).toEqual(['toggle'])
+    } finally {
+      stop()
+    }
+  })
+})
+
+test('siblings under the address `` are not counted with the top level', async () => {
+  const top = treeNode('', 'container', true)
+  const child = { ...treeNode('/etc', 'leaf'), parent: '' }
+  const rows = ref([nodeRow(top, 0, true), { ...nodeRow(child, 1), parent: '' }])
+  const { host, stop } = mount(rows)
+  try {
+    const sizes = [...host.querySelectorAll('[role="treeitem"]')].map((el) =>
+      el.getAttribute('aria-setsize'),
+    )
+    expect(sizes).toEqual(['1', '1'])
+  } finally {
+    stop()
+  }
+})

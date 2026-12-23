@@ -5,7 +5,7 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 
 /** The settings, with defaults filled in. */
 export interface PackageChecksConfig {
@@ -47,7 +47,7 @@ export interface PackageChecksConfig {
   rustTwinNames: Record<string, string>
   /** Crates that are never released to crates.io, by name. */
   unreleasedCrates: string[]
-  /** The npm scope `stage` publishes in, such as `@osdlc`, or null for any. */
+  /** The npm scope `stage` accepts and `unpublished` lists, such as `@osdlc`, or null for any. */
   scope: string | null
 }
 
@@ -123,7 +123,8 @@ const KEYS: Record<keyof PackageChecksConfig, (v: unknown) => boolean> = {
 /**
  * The settings in `raw` (the parsed file, or undefined when there is none)
  * over {@link OSDLC}. Throws naming each unknown key and each value of the
- * wrong type.
+ * wrong type. The folders and the registry path lose a leading `./` and a
+ * trailing `/`, since `affected` compares them with the paths git prints.
  */
 export function readConfig(raw: unknown): PackageChecksConfig {
   if (raw === undefined) return { ...OSDLC }
@@ -136,7 +137,10 @@ export function readConfig(raw: unknown): PackageChecksConfig {
     else if (!valid(value)) problems.push(`${CONFIG_FILE}: ${key} has the wrong type`)
   }
   if (problems.length > 0) throw new Error(problems.join('\n'))
-  return { ...OSDLC, ...(raw as Partial<PackageChecksConfig>) }
+  const settings = { ...OSDLC, ...(raw as Partial<PackageChecksConfig>) }
+  for (const key of ['tsDir', 'rustWorkspace', 'families'] as const)
+    settings[key] = posix.normalize(settings[key]).replace(/(?<=.)\/$/, '')
+  return settings
 }
 
 /** The settings of the repository at `root`. */

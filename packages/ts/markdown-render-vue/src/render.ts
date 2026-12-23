@@ -9,10 +9,11 @@
  * elements that run or embed code (`script`, `iframe`, `object`, `embed`).
  *
  * Routing is table-driven and pure — {@link matchOverride} is unit-testable
- * without a DOM or a component instance. The table itself lives in
- * `../routing-signals.ts`, shared with `plugins/provenance.ts`: what routes an
- * element here is exactly what provenance strips off an element a note wrote,
- * and the two must not drift.
+ * without a DOM or a component instance. The class table itself lives in
+ * `@osdlc/markdown-render`'s `routing-signals.ts`, shared with its
+ * `plugins/provenance.ts`: every class and fence language that routes an
+ * element here is one provenance strips off an element a note wrote, and the
+ * two must not drift.
  */
 
 import { h, type Component, type VNode } from 'vue'
@@ -59,6 +60,15 @@ const ATTR_NAME_OVERRIDES: Record<string, string> = {
   httpEquiv: 'http-equiv',
   acceptCharset: 'accept-charset',
   xmlLang: 'xml:lang',
+  xmlBase: 'xml:base',
+  xmlSpace: 'xml:space',
+  xmlnsXLink: 'xmlns:xlink',
+  // The dash-cased SVG names that do not hyphenate at every capital.
+  strokeDashArray: 'stroke-dasharray',
+  strokeDashOffset: 'stroke-dashoffset',
+  strokeLineCap: 'stroke-linecap',
+  strokeLineJoin: 'stroke-linejoin',
+  strokeMiterLimit: 'stroke-miterlimit',
 }
 
 /**
@@ -73,8 +83,7 @@ const ATTR_NAME_OVERRIDES: Record<string, string> = {
  * as well or the same hast renders two different pictures.
  *
  * Only the names the attribute spells the same way hast does. The dash-cased
- * SVG presentation attributes (`strokeWidth` → `stroke-width`) are a separate
- * mapping this set does not claim.
+ * ones are {@link DASHED_SVG_ATTRS}.
  */
 const CASE_SENSITIVE_SVG_ATTRS = new Set([
   'attributeName',
@@ -160,10 +169,70 @@ const CASE_SENSITIVE_SVG_ATTRS = new Set([
 ])
 
 /**
+ * SVG attributes that hast camelCases and the DOM hyphenates at every capital
+ * (`fillOpacity` → `fill-opacity`), from `property-information`'s svg schema
+ * without the ones only SVG fonts, `nav-*` or `rendering-intent` used. The few
+ * that hyphenate elsewhere are in {@link ATTR_NAME_OVERRIDES}.
+ */
+const DASHED_SVG_ATTRS = new Set([
+  'alignmentBaseline',
+  'baselineShift',
+  'clipPath',
+  'clipRule',
+  'colorInterpolation',
+  'colorInterpolationFilters',
+  'colorProfile',
+  'colorRendering',
+  'dominantBaseline',
+  'enableBackground',
+  'fillOpacity',
+  'fillRule',
+  'floodColor',
+  'floodOpacity',
+  'fontFamily',
+  'fontSize',
+  'fontSizeAdjust',
+  'fontStretch',
+  'fontStyle',
+  'fontVariant',
+  'fontWeight',
+  'glyphOrientationHorizontal',
+  'glyphOrientationVertical',
+  'imageRendering',
+  'letterSpacing',
+  'lightingColor',
+  'markerEnd',
+  'markerMid',
+  'markerStart',
+  'maskType',
+  'paintOrder',
+  'pointerEvents',
+  'shapeRendering',
+  'stopColor',
+  'stopOpacity',
+  'strokeOpacity',
+  'strokeWidth',
+  'textAnchor',
+  'textDecoration',
+  'textRendering',
+  'transformOrigin',
+  'unicodeBidi',
+  'vectorEffect',
+  'wordSpacing',
+  'writingMode',
+])
+
+/** `fooBar` → `foo-bar`: a hyphen before every capital, then lowercase. */
+function hyphenate(key: string): string {
+  return key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
+}
+
+/**
  * hast property name → DOM attribute name. hast camelCases (`dataBlockId`,
  * `colSpan`); the DOM wants `data-block-id` and `colspan`, and Vue passes
- * whatever key we give it straight to `setAttribute`. The exception is
- * {@link CASE_SENSITIVE_SVG_ATTRS}, which travels through untouched.
+ * whatever key we give it straight to `setAttribute`. SVG has names of three
+ * more shapes: {@link CASE_SENSITIVE_SVG_ATTRS} travel through untouched,
+ * {@link DASHED_SVG_ATTRS} hyphenate, and `xLinkHref` is `xlink:href`.
  */
 export function attrName(key: string): string {
   const override = ATTR_NAME_OVERRIDES[key]
@@ -171,9 +240,8 @@ export function attrName(key: string): string {
   // `data*` hyphenates at every capital; `aria*` is `aria-` plus ONE lowercase
   // word (`ariaDescribedBy` → `aria-describedby`), as property-information has it.
   if (/^aria[A-Z]/.test(key)) return 'aria-' + key.slice(4).toLowerCase()
-  if (/^data[A-Z]/.test(key)) {
-    return key.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
-  }
+  if (/^data[A-Z]/.test(key) || DASHED_SVG_ATTRS.has(key)) return hyphenate(key)
+  if (/^xLink[A-Z]/.test(key)) return 'xlink:' + key.slice(5).toLowerCase()
   if (CASE_SENSITIVE_SVG_ATTRS.has(key)) return key
   return key.toLowerCase()
 }
@@ -228,6 +296,9 @@ export function toVueProps(
       props.class = Array.isArray(value) ? value.join(' ') : String(value)
     } else if (Array.isArray(value)) {
       props[name] = value.join(' ')
+    } else if (name === 'download' && value === true) {
+      // A string property to Vue, which would name the saved file "true".
+      props[name] = ''
     } else {
       props[name] = value
     }
@@ -402,6 +473,12 @@ export function numericLine(node: HastNode): number | undefined {
   const value = Number(raw)
   return Number.isFinite(value) ? value : undefined
 }
+
+/**
+ * Selector for what handles its own click inside a title or header that also
+ * acts on one: a link, a form control, a host's own button.
+ */
+export const OWN_CLICK_SELECTOR = 'a, button, input, select, textarea, label, summary'
 
 /** Elements that must not be given children. */
 const VOID_ELEMENTS = new Set([

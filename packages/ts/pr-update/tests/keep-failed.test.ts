@@ -296,6 +296,37 @@ describe('update --keep-failed', () => {
     await expect(update({ discardKept: true, apply: false })).rejects.toThrow('needs --apply')
   })
 
+  test.each([['keepFailed'], ['discardKept']])(
+    '%s without --apply is refused before anything is listed or fetched',
+    async (flag) => {
+      const calls: string[] = []
+      const record = (tool: string, runner: CommandRunner): CommandRunner => ({
+        run: (argv, opts) => {
+          calls.push(`${tool} ${argv.join(' ')}`)
+          return runner.run(argv, opts)
+        },
+      })
+      const run = runUpdate(
+        { ...ARGS, noFetch: false, apply: false, [flag]: true },
+        {
+          projectRoot: fx.worker.dir,
+          dryRun: false,
+          git: record('git', git),
+          gh: record('gh', gh),
+          cfg: prUpdateConfigSchema.parse({}),
+          ports: {
+            locate: () => fx.worker.dir,
+            runVerb,
+            resolveVerifyVerbs: async () => [],
+            targetHome: homeUnder(home),
+          },
+        },
+      )
+      await expect(run).rejects.toThrow('needs --apply')
+      expect(calls).toEqual([])
+    },
+  )
+
   test('the run continues in a fresh worktree after one PR is kept', async () => {
     fx.worker.git.checkout('main', { branch: 'second' })
     fx.worker.commit('second work', { 'second.txt': 's\n' })
@@ -378,7 +409,7 @@ describe('update --keep-failed', () => {
   })
 
   test('when the next run worktree cannot be added after a keep, the kept tree and its record stay, and the run stops', async () => {
-    fx.worker.git.checkout('main', { branch: 'second' })
+    fx.worker.git.checkout('main~1', { branch: 'second' })
     fx.worker.commit('second work', { 'second.txt': 's\n' })
     fx.worker.git.push('origin', 'second')
     fx.worker.git.checkout('main')
@@ -428,6 +459,15 @@ describe('update --keep-failed', () => {
     expect(existsSync(record())).toBe(true)
     expect(fx.worker.git.resolveRef('pr-update/failed-o-r-1')).not.toBeNull()
     expect(worktrees()).toContain(realpathSync.native(kept()))
+    // The PRs not reached are in the report too, with why.
+    expect(out.skipped).toEqual([
+      {
+        repo: 'o/r',
+        number: 2,
+        head: 'second',
+        reason: expect.stringContaining('the next run worktree could not be added'),
+      },
+    ])
     expect(renderUpdateText(out)).toContain('the next run worktree could not be added')
   })
 })

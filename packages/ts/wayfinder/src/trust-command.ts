@@ -5,9 +5,11 @@
  * decided (`by`, `rule`).
  *
  * `--scope <tool>` grants, removes or shows one tool's trust instead of the
- * whole repository's. Granting is `cli-only`: the web view's server refuses
- * it.
+ * whole repository's. Granting is `cli-only`: the web view's server runs a
+ * grant only after the person confirms it (see `serve/index.ts`).
  */
+
+import { existsSync } from 'node:fs'
 
 import { CommandError, type CommandContext, type DataCommand } from '@osdlc/cli-tool/command'
 import type { FlagSpec } from '@osdlc/cli-tool/define-cli'
@@ -26,8 +28,15 @@ import {
 } from '@osdlc/trust-repo'
 
 import { APP, BIN, PROJECT_CONFIG_FILENAME } from './app.ts'
-import { commandEnv, type CommandEnvOptions } from './config-command.ts'
-import { ConfigError, loadConfig, trustPolicyFromConfig, trustPolicyOptions } from './config.ts'
+import { commandEnv, startDir, type CommandEnvOptions } from './config-command.ts'
+import {
+  ConfigError,
+  configLocations,
+  loadConfig,
+  readConfigFile,
+  trustPolicyFromConfig,
+  trustPolicyOptions,
+} from './config.ts'
 import { appTrustStore } from './trust-store.ts'
 
 /** The `scope` field of an entry: absent for the whole repository. */
@@ -52,6 +61,22 @@ function trustService(opts: CommandEnvOptions = {}): TrustService {
     const home = env.home(ctx)
     return { root: await env.root(ctx), home, store: appTrustStore({ env: ctx.env, home }) }
   }
+  /**
+   * The setup for a removal. A deleted repository's grant must still be
+   * removable, or a new one made at that path is trusted at once: a `-C`
+   * directory that does not exist is then the root itself. `missing` is the
+   * error to report when there was no grant for it, so a typo still says so.
+   */
+  const removal = async (ctx: CommandContext) => {
+    try {
+      return { ...(await setup(ctx)), missing: undefined }
+    } catch (err) {
+      const root = startDir(ctx)
+      if (!(err instanceof CommandError) || existsSync(root)) throw err
+      const home = env.home(ctx)
+      return { root, home, store: appTrustStore({ env: ctx.env, home }), missing: err }
+    }
+  }
   // Loaded only by the modes that decide about one root, so a broken config
   // file cannot break `--list`.
   const policyFor = async (ctx: CommandContext, root: string, home: string) => {
@@ -61,6 +86,27 @@ function trustService(opts: CommandEnvOptions = {}): TrustService {
       if (err instanceof ConfigError) throw new CommandError(err.message)
       throw err
     }
+  }
+  // For a removal: the user file alone, the only one that can hold rules, so
+  // a project file that will not parse does not hide a rule that still trusts
+  // the root.
+  const userPolicy = async (
+    ctx: CommandContext,
+    root: string,
+    home: string,
+  ): Promise<TrustPolicy> => {
+    const { user, userFromEnv } = configLocations(root, ctx.env, home)
+    try {
+      const read = await readConfigFile(user)
+      if (read !== null) return trustPolicyFromConfig(read.config)
+      if (userFromEnv) {
+        ctx.warn(`${user} does not exist, so the trust rules in it were not checked`)
+      }
+    } catch (err) {
+      if (!(err instanceof ConfigError)) throw err
+      ctx.warn(`${err.message}; its trust rules were not checked`)
+    }
+    return { paths: [], owners: [] }
   }
   // Decided by the function that gates a real run, so the answer always
   // matches what controls execution. `configured: true` asks whether the
@@ -92,13 +138,16 @@ function trustService(opts: CommandEnvOptions = {}): TrustService {
     },
 
     async untrust(ctx, req: TrustRequest) {
-      const { root, home, store } = await setup(ctx)
-      const policy = await policyFor(ctx, root, home)
+      const { root, home, store, missing } = await removal(ctx)
       // Resolved first, so the answer names the path the store is keyed on.
       const resolved = await store.resolveRoot(root)
+      // Removed before any config is read: the repository can break its own
+      // file, and that must not keep it trusted.
       const removed = await store.untrust(resolved, req.scope)
+      if (missing !== undefined && !removed) throw missing
       // The root may still be trusted by policy once its marker is gone.
-      const gate = await decide(store, policy, root, home, req.scope)
+      const policy = await userPolicy(ctx, resolved, home)
+      const gate = await decide(store, policy, resolved, home, req.scope)
       return { ...entryOf(gate, req.scope), root: resolved, changed: removed }
     },
 
@@ -119,9 +168,10 @@ function trustService(opts: CommandEnvOptions = {}): TrustService {
     },
 
     async untrustAll(ctx) {
-      const { root, store } = await setup(ctx)
+      const { root, store, missing } = await removal(ctx)
       const resolved = await store.resolveRoot(root)
       const scopes = await store.untrustAll(resolved)
+      if (scopes.length === 0 && missing !== undefined) throw missing
       return {
         root: resolved,
         removed: scopes.map((scope) => ({

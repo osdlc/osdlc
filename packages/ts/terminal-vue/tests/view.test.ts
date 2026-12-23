@@ -8,8 +8,8 @@ import {
 
 // xterm cannot draw under jsdom, so the view runs against fakes. What this
 // covers is the view's own logic: renderer fallback, WebGL release, fit
-// debounce, echo and parse measurement. Real xterm and real WebGL run in the
-// Playwright specs.
+// debounce, echo and parse measurement. Drawing with real xterm and real WebGL
+// is not covered in this package.
 
 class FakeTerminal {
   static last: FakeTerminal
@@ -334,6 +334,54 @@ describe('links', () => {
   })
 })
 
+describe('OSC 8 hyperlinks', () => {
+  type Handler = { activate(event: MouseEvent, uri: string): void }
+  const click = async (init: MouseEventInit = {}) => {
+    ;(FakeTerminal.last.options.linkHandler as Handler).activate(
+      new MouseEvent('mouseup', init),
+      'https://example.com',
+    )
+    await new Promise((r) => setTimeout(r, 0))
+  }
+
+  it('follow linkActivation and go to onOpenLink, once their address is confirmed', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const onOpenLink = vi.fn()
+    const view = await createTerminalView(el, { deps, onOpenLink })
+    await click()
+    expect(confirm).not.toHaveBeenCalled()
+    await click({ metaKey: true })
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('https://example.com'))
+    expect(onOpenLink).toHaveBeenCalledTimes(1)
+    view.setOption('linkActivation', 'click')
+    await click()
+    expect(onOpenLink).toHaveBeenCalledTimes(2)
+    confirm.mockReturnValue(false)
+    await click()
+    expect(onOpenLink).toHaveBeenCalledTimes(2)
+    view.dispose()
+  })
+
+  it('wait for a confirm that answers with a promise, as the Tauri dialog plugin makes it', async () => {
+    const confirm = vi.spyOn(window, 'confirm')
+    const onOpenLink = vi.fn()
+    const view = await createTerminalView(el, { deps, onOpenLink })
+    confirm.mockReturnValue(Promise.resolve(false) as never)
+    await click({ metaKey: true })
+    expect(onOpenLink).not.toHaveBeenCalled()
+    confirm.mockReturnValue(Promise.resolve(true) as never)
+    await click({ metaKey: true })
+    expect(onOpenLink).toHaveBeenCalledTimes(1)
+    // The app does not allow the plugin's dialog: the link stays shut, and says so.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    confirm.mockReturnValue(Promise.reject(new Error('dialog not allowed')) as never)
+    await click({ metaKey: true })
+    expect(onOpenLink).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalled()
+    view.dispose()
+  })
+})
+
 describe('live options', () => {
   it('turns WebGL off and back on when gpu changes', async () => {
     const before = webglContextCount()
@@ -394,6 +442,39 @@ describe('reporting the fitted size', () => {
     // The same fitted size again is not re-reported.
     view.fit()
     expect(seen).toHaveLength(3)
+    view.dispose()
+  })
+
+  it('reports it too when the element fitted the size xterm opened with', async () => {
+    const proposed = { cols: 80, rows: 24 }
+    class Fit extends FakeFit {
+      override proposed = { ...proposed }
+    }
+    const view = await createTerminalView(el, {
+      deps: { ...deps, FitAddon: Fit } as unknown as XtermDeps,
+    })
+    const seen: string[] = []
+    view.onResize(({ cols, rows }) => seen.push(`${cols}x${rows}`))
+    view.fit() // no change: nothing to report
+    expect(seen).toEqual([])
+    view.resized?.(100, 30)
+    ;(FakeTerminal.last.addons[0] as FakeFit).proposed = { cols: 100, rows: 30 }
+    view.fit()
+    expect(seen).toEqual(['100x30'])
+    view.dispose()
+  })
+
+  it('reports its first fit when that equals the size it adopted while hidden', async () => {
+    const box = document.createElement('div') // no size yet: a hidden tab
+    const view = await createTerminalView(box, { deps })
+    const seen: string[] = []
+    view.onResize(({ cols, rows }) => seen.push(`${cols}x${rows}`))
+    view.resized?.(100, 30)
+    Object.defineProperty(box, 'clientWidth', { value: 800 })
+    Object.defineProperty(box, 'clientHeight', { value: 400 })
+    ;(FakeTerminal.last.addons[0] as FakeFit).proposed = { cols: 100, rows: 30 }
+    view.fit()
+    expect(seen).toEqual(['100x30'])
     view.dispose()
   })
 
@@ -505,6 +586,24 @@ describe('metrics', () => {
     const m = view.metrics()
     expect(m.echoSamples).toBe(1)
     expect(m.lastEchoMs).toBe(9)
+    view.dispose()
+  })
+
+  it('notifies of an echo painted after the frame that reported its write', async () => {
+    const seen: number[] = []
+    const view = await createTerminalView(el, {
+      deps,
+      onMetrics: (m) => seen.push(m.echoSamples),
+    })
+    runFrames()
+    view.write(new Uint8Array(1), () => {})
+    FakeTerminal.last.writes[0]!.cb() // queues the notification
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }))
+    view.write(new Uint8Array(1), () => {})
+    FakeTerminal.last.writes[1]!.cb() // the echo's frame callback runs after it
+    runFrames()
+    runFrames()
+    expect(seen.at(-1)).toBe(1)
     view.dispose()
   })
 

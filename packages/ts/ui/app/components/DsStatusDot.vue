@@ -4,7 +4,8 @@
  * DsStatusDot — a small filled circle indicating a `StatusKind`, sized for
  * dense chrome (status bars, sidebar rails, list rows). It carries no
  * label — just presence + color — so pair it with adjacent text; when it
- * stands alone, pass `aria-label` at the call site for accessible meaning.
+ * stands alone, pass `aria-label` at the call site for accessible meaning;
+ * with one the dot is a named image (`role="img"`).
  *
  * Do NOT use this for status communication in body content — reach for
  * `DsBadge` there. This is the compact 6–10px dot idiom only (a status bar or an instance list).
@@ -46,6 +47,7 @@ const dotStyle = computed(() => ({ backgroundColor: `var(${STATUS_VAR[props.stat
 
 <template>
   <span
+    :role="$attrs['aria-label'] ? 'img' : undefined"
     :class="['inline-block shrink-0 rounded-full', dotClass, pulse ? 'animate-pulse' : '']"
     :style="dotStyle"
   />

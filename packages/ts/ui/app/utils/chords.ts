@@ -55,8 +55,12 @@ const KEY_ALIASES: Record<string, string> = {
   space: ' ',
 }
 
-/** Splits a chord string like `'mod+shift+n'` into its modifier flags + key. */
+/**
+ * Splits a chord string like `'mod+shift+n'` into its modifier flags + key. A last `+` with
+ * nothing or another `+` before it is the plus key: `'mod++'`.
+ */
 export function parseChord(chord: string): ParsedChord {
+  const plus = /(?:^|\+)\s*\+\s*$/.test(chord)
   const tokens = chord.split('+').map((t) => t.trim().toLowerCase())
   let mod = false
   let ctrl = false
@@ -70,6 +74,7 @@ export function parseChord(chord: string): ParsedChord {
     else if (token === 'alt') alt = true
     else key = KEY_ALIASES[token] ?? token
   }
+  if (plus) key = '+'
   return { mod, ...(ctrl ? { ctrl: true as const } : {}), shift, alt, key }
 }
 
@@ -204,11 +209,18 @@ export function isAppChord(chord: string): boolean {
 
 /**
  * The key labels that differ from TanStack's. On mac the modifiers are glyphs,
- * so the key is one too; U+21A9 (↩) has emoji presentation on macOS, so it
- * carries the text variation selector U+FE0E. On windows and linux the
+ * so the key is one too; ↩ ↖ ↘ have an emoji form that macOS can pick, so
+ * they carry the text variation selector U+FE0E. On windows and linux the
  * modifiers are words, so the key is a word.
  */
-const KEY_LABELS_MAC = { Enter: '\u21A9\uFE0E', Escape: '⎋' }
+const KEY_LABELS_MAC = {
+  Enter: '\u21A9\uFE0E',
+  Escape: '⎋',
+  Home: '\u2196\uFE0E',
+  End: '\u2198\uFE0E',
+  PageUp: '⇞',
+  PageDown: '⇟',
+}
 const KEY_LABELS_WORDS = {
   ArrowLeft: 'Left',
   ArrowRight: 'Right',

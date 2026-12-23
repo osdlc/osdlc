@@ -8,6 +8,8 @@ import {
   encodeEntries,
   merge,
   specQueryKeys,
+  type CodecOptions,
+  type DeepPartial,
 } from '../src/index.ts'
 
 const polluted = (): unknown => (({}) as Record<string, unknown>).polluted
@@ -211,4 +213,203 @@ describe('encode drops what decode cannot give back', () => {
     expect(encode({ o: cyclic } as never, { o: { a: 1 } })).toBe('')
     expect(encodeEntries({ o: [cyclic] } as never, { o: [] as string[] })).toEqual([])
   })
+})
+
+describe('a duplicate key takes the last value, even one that does not parse', () => {
+  const defaults = { n: 1, on: false, ids: [7] }
+
+  test('in a query string', () => {
+    expect(decode('n=5&n=x', defaults).n).toBe(1)
+    expect(decode('n=5&n=', defaults).n).toBe(1)
+    expect(decode('on=1&on=maybe', defaults).on).toBe(false)
+    expect(decode('ids=1,2&ids=1,x', defaults).ids).toEqual([7])
+    expect(decode('n=x&n=5', defaults).n).toBe(5)
+  })
+
+  test('in pairs, as in one pair that holds the repeats', () => {
+    const pairs = [
+      ['n', '5'],
+      ['n', 'x'],
+    ] as const
+    expect(decodeEntries(pairs, defaults).n).toBe(1)
+    expect(decodeEntries([['n', ['5', 'x']]], defaults).n).toBe(1)
+  })
+
+  test('a pair with an undefined value counts as absent', () => {
+    const pairs = [
+      ['n', '5'],
+      ['n', undefined],
+    ] as const
+    expect(decodeEntries(pairs, defaults).n).toBe(5)
+  })
+})
+
+describe('a type declared for a key whose default is a group', () => {
+  interface View {
+    sel: string | string[] | { from: number }
+    k: string
+  }
+  const defaults: View = { sel: { from: 0 }, k: '' }
+
+  test('what encode writes, decode reads', () => {
+    const options: CodecOptions = { types: { sel: 'string' } }
+    const value: View = { sel: 'all', k: 'x' }
+    expect(encode(value, defaults, options)).toBe('sel=all&k=x')
+    expect(decode('sel=all&k=x', defaults, options)).toEqual(value)
+    expect(decodeEntries([['sel', 'all']], defaults, options)).toEqual({ sel: 'all', k: '' })
+    expect(decodeEntries([['sel', ['a', 'b']]], defaults, { types: { sel: 'string[]' } })).toEqual({
+      sel: ['a', 'b'],
+      k: '',
+    })
+  })
+
+  test('without the key the group comes back, as a copy', () => {
+    const decoded = decode('k=x', defaults, { types: { sel: 'string' } })
+    expect(decoded).toEqual({ sel: { from: 0 }, k: 'x' })
+    expect(decoded.sel).not.toBe(defaults.sel)
+  })
+})
+
+test('decode leaves the defaults alone', () => {
+  const defaults = { g: { n: 1, t: ['a'] } }
+  const decoded = decode('g.n=2&g.t=b', defaults)
+  decoded.g.t.push('c')
+  expect(decoded).toEqual({ g: { n: 2, t: ['b', 'c'] } })
+  expect(defaults).toEqual({ g: { n: 1, t: ['a'] } })
+})
+
+test('a hole in an array is compared like any other element', () => {
+  const holes: number[] = []
+  holes.length = 2
+  // `toEqual` reads a hole as undefined, so check that the key is there.
+  expect(Object.keys(diff({ a: holes }, { a: [1, 2] }))).toEqual(['a'])
+  expect(Object.keys(diff({ a: [1, 2] }, { a: holes }))).toEqual(['a'])
+  expect(diff({ a: holes }, { a: holes.slice() })).toEqual({})
+})
+
+// `pnpm run typecheck` checks these; at run time they only pin the matching values.
+describe('DeepPartial matches what diff returns', () => {
+  type Id = string & { readonly brand: 'Id' }
+  interface Range {
+    from: number
+    to: number
+  }
+  interface View {
+    range: Range | null
+    zoom?: Range
+    day: Date
+    seen: Map<string, number>
+    tags: Set<string>
+    label: (n: number) => string
+    id: Id
+  }
+  const defaults: View = {
+    range: { from: 0, to: 9 },
+    zoom: { from: 0, to: 9 },
+    day: new Date(0),
+    seen: new Map(),
+    tags: new Set(),
+    label: String,
+    id: 'a' as Id,
+  }
+
+  test('a nullable or optional group is partial too', () => {
+    const value: View = { ...defaults, range: { from: 0, to: 5 }, zoom: { from: 1, to: 9 } }
+    const changed: DeepPartial<View> = { range: { to: 5 }, zoom: { from: 1 } }
+    const result = diff(value, defaults)
+    expect(result).toEqual(changed)
+    // @ts-expect-error `from` did not change, so the type must not promise a number.
+    const from: number | null = result.range!.from
+    expect(from).toBeUndefined()
+  })
+
+  test('a generic caller can set one key, or pass a Partial', () => {
+    const setKey = <T extends object, K extends keyof T>(key: K, value: T[K]): DeepPartial<T> => {
+      const patch: DeepPartial<T> = {}
+      patch[key] = value
+      return patch
+    }
+    const widen = <T extends object>(patch: Partial<T>): DeepPartial<T> => patch
+    expect(setKey<View, 'zoom'>('zoom', { from: 1, to: 2 })).toEqual({ zoom: { from: 1, to: 2 } })
+    expect(widen<View>({ range: null })).toEqual({ range: null })
+  })
+
+  test('an opaque leaf or a branded scalar keeps its own type', () => {
+    const value: View = {
+      ...defaults,
+      day: new Date(1),
+      seen: new Map([['a', 1]]),
+      tags: new Set(['a']),
+      label: (n) => `#${n}`,
+      id: 'b' as Id,
+    }
+    const result = diff(value, defaults)
+    const day: Date | undefined = result.day
+    const seen: Map<string, number> | undefined = result.seen
+    const tags: Set<string> | undefined = result.tags
+    const label: ((n: number) => string) | undefined = result.label
+    const id: Id | undefined = result.id
+    expect(tags).toBe(value.tags)
+    expect(label).toBe(value.label)
+    expect(id).toBe('b')
+    expect(day).toBe(value.day)
+    expect(seen).toBe(value.seen)
+  })
+})
+
+describe('README: what the storage round trip leaves out', () => {
+  const back = <T extends object>(value: T, defaults: T): T =>
+    merge(diff(value, defaults), defaults)
+
+  test('null over a group, an undefined value, and a key the defaults do not have', () => {
+    interface Value {
+      g: { a: number } | null
+      n: number | undefined
+      byId: Record<string, number>
+    }
+    const defaults: Value = { g: { a: 1 }, n: 1, byId: {} }
+    expect(back({ ...defaults, g: null }, defaults)).toEqual(defaults)
+    expect(back({ ...defaults, n: undefined }, defaults)).toEqual(defaults)
+    expect(back({ ...defaults, byId: { x: 1 } }, defaults)).toEqual(defaults)
+  })
+
+  test('merge copies plain data and keeps an opaque default by reference', () => {
+    const defaults = { day: new Date(0), t: ['a'] }
+    const merged = merge({}, defaults)
+    expect(merged.day).toBe(defaults.day)
+    expect(merged.t).not.toBe(defaults.t)
+  })
+})
+
+describe('README: pairs and numbers', () => {
+  test('encodeEntries writes no null, and a repeated key arrives as one pair', () => {
+    const defaults = { scope: null as string | null, kinds: [] as string[] }
+    expect(encodeEntries({ scope: null, kinds: [] }, defaults)).toEqual([])
+    const params = new URLSearchParams('kinds=a%2Cb&kinds=c')
+    // Separate pairs with one key: the last one wins.
+    expect(decodeEntries(params, defaults).kinds).toEqual(['c'])
+    const group = (from: URLSearchParams) =>
+      [...new Set(from.keys())].map((key) => {
+        const values = from.getAll(key)
+        return [key, values.length > 1 ? values : values[0]] as const
+      })
+    expect(decodeEntries(group(params), defaults).kinds).toEqual(['a,b', 'c'])
+    const joined = new URLSearchParams('kinds=a,b')
+    expect(decodeEntries(group(joined), defaults).kinds).toEqual(['a', 'b'])
+  })
+
+  test('the plus of an exponent is escaped, and a bare one reads as a space', () => {
+    expect(encode({ n: 1e21 }, { n: 0 })).toBe('n=1e%2B21')
+    expect(decode('n=1e%2B21', { n: 0 })).toEqual({ n: 1e21 })
+    expect(decode('n=1e+21', { n: 0 })).toEqual({ n: 0 })
+    expect(decode('n=1e21', { n: 0 })).toEqual({ n: 1e21 })
+  })
+})
+
+test('an array inside a repeated key is no value, even one that holds itself', () => {
+  const loop: unknown[] = []
+  loop.push(loop)
+  expect(decodeEntries([['n', loop]], { n: 1 })).toEqual({ n: 1 })
+  expect(decodeEntries([['n', [['5']]]], { n: 1 })).toEqual({ n: 1 })
+  expect(decodeEntries([['t', loop]], { t: ['a'] })).toEqual({ t: ['a'] })
 })

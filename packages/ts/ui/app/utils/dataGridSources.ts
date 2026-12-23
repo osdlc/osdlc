@@ -104,7 +104,10 @@ export function dsGridFromRecords(
   const columns: DsGridColumn[] = []
   for (let c = 0; c < width; c++) {
     const label = header[c]?.trim() || `Column ${c + 1}`
-    const type = options.types?.[label] ?? dsGridInferType(sample.map((r) => r.fields[c] ?? ''))
+    // An own key only: a column may be labelled `constructor`.
+    const fixed =
+      options.types && Object.hasOwn(options.types, label) ? options.types[label] : undefined
+    const type = fixed ?? dsGridInferType(sample.map((r) => r.fields[c] ?? ''))
     const column: DsGridColumn = { id: `${prefix}c${c}`, label, type }
     const align = input.align?.[c]
     if (align && ALIGN[align]) column.align = ALIGN[align]

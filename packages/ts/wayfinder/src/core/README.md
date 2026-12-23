@@ -35,8 +35,8 @@ decides execution against the trust store and loads tool modules. It throws
 | `session.catalog({ progress })` | the same, and as it probes: `progress.onRunners(ids)` once with every runner it probes, then `progress.onRunner(report, cache)` as each answers, withheld runners included, and `progress.onSkills(skills)` once the skills are read. An answer from the saved view or the store calls none of them. The store is written after the answer; `flushWrites()` in `writes.ts` waits for it and the saved view |
 | `session.catalog({ cached: true })` | answers with `savedCatalog()` when there is one (`origin: 'saved'`, files unchecked); else reads the store and probes only the runners missing from it. `origin` says which happened |
 | `session.storedCatalog()` | the store alone, probing nothing, or null when it has no answer. It still detects the project and hashes each runner's files |
-| `session.savedCatalog()` | the catalog the last `catalog()` call showed, in any process, from one file (`saved-view.ts`), unchecked; null unless it was saved under the same `viewKey()`. The terminal UI and `serve` draw it first; without it they show each runner as the probe reports it |
-| `session.confirmRun(plan, args)` | before a task from a saved or stored listing runs: probes its runner alone and returns the plan as that probe sees it. Throws `task-changed` when the task is gone or its argv or cwd changed |
+| `session.savedCatalog()` | the catalog the last `catalog()` call saved, in any process (it saves what it returns, unless trust or a setting changed meanwhile), from one file (`saved-view.ts`), unchecked; null unless it was saved under the same `viewKey()`. The terminal UI and `serve` draw it first; without it they show each runner as the probe reports it |
+| `session.confirmRun(plan, args, signal)` | before a task from a saved or stored listing runs: probes its runner alone and returns the plan as that probe sees it. Throws `task-changed` when the task is gone or its argv or cwd changed |
 | `session.viewKey()` | what decides which rows a probe returns: trust, the collect options, the `skills` setting and the tools |
 | `session.search(catalog, filter)` | `filterTasks` over the catalog, best first with a query |
 | `session.searchSkills(skills, filter)` | the same for `snapshot.skills` |
@@ -66,7 +66,7 @@ the tool registry, and `session.store` the directory probes are stored in.
   turns a `SessionError` into a `CommandError`.
 - The terminal UI: `runTui(session)` in `src/tui/` takes the `Session` and
   calls `savedCatalog`, `catalog`, `search`, `grantTrust`, `revokeTrust`,
-  `settings`, `reloadSettings`, `saveSetting` and `resolveRun`. With no saved
+  `settings`, `reloadSettings`, `saveSetting`, `resolveRun` and `confirmRun`. With no saved
   view it draws each runner as `catalog`'s `progress` reports it. A run hands
   off with `handOff(plan)` after the terminal is released.
 - The web view's server (`src/serve/`) takes the `Session` and the command
@@ -79,8 +79,9 @@ the tool registry, and `session.store` the directory probes are stored in.
   stops when no request waits for it or the server stops. Its progress lines
   (`list --progress`) go to every request that asked for them, the ones sent
   before a request joined first. Its settings screen saves with `config set`,
-  to the file `settingLayer` picks, the rule `saveSetting` uses. A run resolves with `run --dry-run --cached --check`,
-  which probes the task's runner again, and hands off with `handOff(plan)`
+  to the file `settingLayer` picks, the rule `saveSetting` uses. A run resolves with `run --dry-run --cached --check --seen`,
+  which probes the task's runner again and refuses a task that no longer runs
+  what the page's row showed, and hands off with `handOff(plan)`
   after the server has stopped.
 - The page: `filterTasks`, `unknownsOf`, `unknownLine` and the vocabulary
   module are browser-safe, so the page imports them directly.
