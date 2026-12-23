@@ -31,9 +31,10 @@ pnpm test
 `pnpm run build` compiles the package to `dist/`. `pnpm run smoke` runs `tests/smoke.mjs`, a short
 check of the built package under Node. Build first.
 
-Other checks:
+Other checks. The typecheck reads the built package too, so build before it:
 
 ```sh
+pnpm run build
 pnpm run typecheck
 pnpm run lint
 pnpm run format:check

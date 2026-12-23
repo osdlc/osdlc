@@ -81,8 +81,10 @@ The key is what `KeyboardEvent.key` reports, such as `k`, `/`, `f2` or `enter`. 
   needs to type a symbol, so write `?` and not `shift+?`.
 - By default `mod` accepts ⌘ and Ctrl. Pass a `platform` (`mac`, `windows`, `linux` or `other`) to
   accept only the right one.
-- On a layout without Latin letters, and with ⌥ or a shifted symbol, a chord matches by the physical
-  key. A character typed with AltGr is never a chord.
+- With ⌥ or a shifted symbol, and on a layout without Latin letters, a chord matches by the physical
+  key. The exception is a key that types other punctuation there: `mod+/` does not match the Russian
+  slash key, which types `.`.
+- A character typed with AltGr is never a chord.
 
 `matchChord(event, chord, platform)` checks one chord against one event. It does not look at text
 fields or input methods. `parseChord` gives a chord's parts, and `chordIdentity` gives one spelling
@@ -146,8 +148,13 @@ It has `!`, `&&`, `||`, parentheses, and `==` or `!=` between a key and a quoted
 text field has focus, and naming it makes the binding eligible there.
 
 `parseWhen` parses a condition. It gives the keys it reads and an `evaluate` function, and throws
-`WhenSyntaxError` for a bad one. Call it when you load your bindings, to find a mistake before
-someone presses the key.
+`WhenSyntaxError` for a bad one.
+
+### Mistakes in a binding
+
+`matchBinding` and `useKeybindings` skip a binding whose chord or condition is invalid, and report it
+to the console once. To find a mistake before someone presses a key, such as in a user's settings,
+call `parseChord` and `parseWhen` on each binding when you load it. Both throw.
 
 ## Checks for your own handlers
 

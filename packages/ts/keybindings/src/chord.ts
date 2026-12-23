@@ -85,12 +85,11 @@ export interface ChordEvent extends ModifierState {
 
 function modifiersMatch(event: ChordEvent, chord: ParsedChord, platform: ChordPlatform): boolean {
   if (event.altKey !== chord.alt) return false
-  if (chord.mod && platform === 'any')
-    return (
-      (event.metaKey || event.ctrlKey) &&
-      (event.metaKey || !chord.meta) &&
-      (event.ctrlKey || !chord.ctrl)
-    )
+  if (chord.mod && platform === 'any') {
+    // One key is enough for `mod`. The other may be held only when the chord names one of them.
+    if (!chord.meta && !chord.ctrl) return event.metaKey !== event.ctrlKey
+    return (event.metaKey || !chord.meta) && (event.ctrlKey || !chord.ctrl)
+  }
   const modIsMeta = platform === 'mac'
   return (
     event.metaKey === (chord.meta || (chord.mod && modIsMeta)) &&
@@ -108,27 +107,28 @@ function codeOf(key: string): string | undefined {
 }
 
 /**
- * What a letter key types on a layout without Latin letters. The Arabic B key types two characters,
+ * A letter, mark or digit of a layout without Latin letters. The Arabic B key types two characters,
  * `لا`. Latin letters outside ASCII do not count: a layout with `ı` or `é` has its own `i` and `w`.
- * Nor does punctuation, such as the `'` on the Hebrew W key, because Dvorak has some there too, so
- * that key matches no letter chord.
+ * Nor does punctuation, such as the `'` on the Hebrew W key or the `.` on the Russian slash key. A
+ * Latin layout can have it there too, so such a key matches only what it types.
  */
 const NON_LATIN = /^(?!\p{Script=Latin})[\p{L}\p{M}\p{Nd}]+$/u
 
 function keyMatches(event: ChordEvent, chord: ParsedChord): boolean {
+  // Windows reports AltGr as Ctrl+Alt, but it types a character, such as `€`. Without Ctrl it is
+  // ⌥ in Firefox on macOS, which reports that as AltGraph too.
+  if (event.ctrlKey && event.key.length === 1 && event.getModifierState?.('AltGraph')) return false
   const pressed = event.key.toLowerCase() === chord.key
   // Some layouts need Shift for a symbol: German types `/` with ⇧7.
   if (pressed) return event.shiftKey === chord.shift || (!chord.shift && isSymbol(chord.key))
   // Shift and ⌥ change the character a key reports: ⇧[ gives `{`, and ⌥K gives `˚` on macOS. A
-  // layout without Latin letters has no other way to press one: Ctrl+K gives `л` on a Russian one.
+  // layout without Latin letters has no other way to press one: Ctrl+K gives `л` on a Russian one,
+  // and Ctrl+[ gives `х`.
   const remapped =
-    chord.alt || (/^[a-z]$/.test(chord.key) ? NON_LATIN.test(event.key) : chord.shift)
+    chord.alt || NON_LATIN.test(event.key) || (chord.shift && !/^[a-z]$/.test(chord.key))
   if (!remapped || event.shiftKey !== chord.shift) return false
   // A plain letter or digit is the key the layout means: Alt+A on AZERTY sits where Q is on QWERTY.
   if (/^[a-z\d]$/i.test(event.key)) return false
-  // Windows reports AltGr as Ctrl+Alt, but it types a character, such as `€`. Without Ctrl it is
-  // ⌥ in Firefox on macOS, which reports that as AltGraph too.
-  if (event.ctrlKey && event.getModifierState?.('AltGraph')) return false
   const code = codeOf(chord.key)
   return code !== undefined && event.code === code
 }

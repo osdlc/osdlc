@@ -58,6 +58,7 @@ describe('matchChord', () => {
     const ctrl = press('k', { ctrlKey: true })
     const both = press('k', { metaKey: true, ctrlKey: true })
     const matches = (chord: string) => [meta, ctrl, both].map((event) => matchChord(event, chord))
+    expect(matches('mod+k')).toEqual([true, true, false])
     expect(matches('mod+ctrl+k')).toEqual([false, true, true])
     expect(matches('mod+meta+k')).toEqual([true, false, true])
   })
@@ -69,6 +70,12 @@ describe('matchChord', () => {
     const shifted = press('З', { ctrlKey: true, shiftKey: true, code: 'KeyP' })
     expect(matchChord(shifted, 'mod+shift+p')).toBe(true)
     expect(matchChord(shifted, 'mod+p')).toBe(false)
+  })
+
+  test('on a layout without Latin letters, a symbol is its physical key, unless it types one', () => {
+    expect(matchChord(press('х', { ctrlKey: true, code: 'BracketLeft' }), 'mod+[')).toBe(true)
+    expect(matchChord(press('.', { ctrlKey: true, code: 'Slash' }), 'mod+/')).toBe(false)
+    expect(matchChord(press('.', { ctrlKey: true, code: 'Slash' }), 'mod+.')).toBe(true)
   })
 
   test('the Arabic B key types two characters, and is still B', () => {
@@ -117,6 +124,12 @@ describe('matchChord', () => {
     const euro = press('€', { ctrlKey: true, altKey: true, code: 'KeyE' })
     expect(matchChord(euro, 'mod+alt+e')).toBe(true)
     expect(matchChord({ ...euro, getModifierState: altGr }, 'mod+alt+e')).toBe(false)
+    // German types [ with AltGr+8, which is also what the chord names.
+    const bracket = press('[', { ctrlKey: true, altKey: true, code: 'Digit8' })
+    expect(matchChord({ ...bracket, getModifierState: altGr }, 'mod+alt+[')).toBe(false)
+    // A named key types nothing.
+    const arrow = press('ArrowLeft', { ctrlKey: true, altKey: true, getModifierState: altGr })
+    expect(matchChord(arrow, 'mod+alt+left')).toBe(true)
     // Firefox on macOS reports ⌥ as AltGraph.
     const option = press('˚', { altKey: true, code: 'KeyK', getModifierState: altGr })
     expect(matchChord(option, 'alt+k')).toBe(true)

@@ -1,4 +1,4 @@
-import { isAppChord, matchChord, type ChordEvent, type ChordPlatform } from './chord.ts'
+import { isAppChord, matchChord, parseChord, type ChordEvent, type ChordPlatform } from './chord.ts'
 import { isComposingKey, isTextField, targetOf, type TargetedEvent } from './keys.ts'
 import { parseWhen, type ContextLookup } from './when.ts'
 
@@ -77,10 +77,28 @@ export interface MatchOptions {
   lookup?: ContextLookup | undefined
 }
 
+const reported = new Set<string>()
+
+/** Can the chord and the condition be parsed? Reports each mistake to the console once. */
+function isValid(binding: Keybinding): boolean {
+  try {
+    parseChord(binding.chord)
+    if (binding.when !== undefined) parseWhen(binding.when)
+    return true
+  } catch (error) {
+    const message = `Skipped a keybinding. ${(error as Error).message}`
+    // oxlint-disable-next-line no-console -- a key press has no caller to return the mistake to
+    if (!reported.has(message)) console.error(message)
+    reported.add(message)
+    return false
+  }
+}
+
 /**
  * The binding a key press runs, or `null`. Nothing matches while an input method is composing, on
  * key repeat, or once another handler has called `preventDefault()`. To choose otherwise, use
- * `matchChord` and {@link pickBinding}.
+ * `matchChord` and {@link pickBinding}. A binding whose chord or condition is invalid is skipped and
+ * reported to the console, so that one mistake does not stop the others.
  */
 export function matchBinding<B extends Keybinding>(
   event: KeyPress,
@@ -91,6 +109,7 @@ export function matchBinding<B extends Keybinding>(
   const target = targetOf(event)
   const candidates = bindings.filter(
     (b) =>
+      isValid(b) &&
       matchChord(event, b.chord, options.platform) &&
       !(b.notInside && target?.closest?.(b.notInside)),
   )

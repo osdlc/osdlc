@@ -39,14 +39,19 @@ const TEXT_FIELD =
 
 /**
  * Is a keystroke on this element text? True for form fields, `contenteditable`, ARIA text roles
- * and anything inside one. A `<select>` counts, since letters choose an option in it.
- * `role="combobox"` alone does not, because a select-like button carries it too.
+ * and anything inside one, except a `contenteditable="false"` part of an editor. A `<select>`
+ * counts, since letters choose an option in it. `role="combobox"` alone does not, because a
+ * select-like button carries it too. Takes an `event.target` as it is; see {@link TargetLike} for
+ * what it reads.
  */
-export function isTextField(target: TargetLike | null | undefined): boolean {
+export function isTextField(target: object | null | undefined): boolean {
   if (!target) return false
-  if (target.isContentEditable) return true
-  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName?.toUpperCase() ?? '')) return true
-  return Boolean(target.closest?.(TEXT_FIELD))
+  const element: TargetLike = target
+  if (element.isContentEditable) return true
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(element.tagName?.toUpperCase() ?? '')) return true
+  const nearest = element.closest?.(`${TEXT_FIELD}, [contenteditable="false"]`) as
+    { matches?: (selector: string) => boolean } | null | undefined
+  return Boolean(nearest && (nearest.matches?.(TEXT_FIELD) ?? true))
 }
 
 /** The parts of an event that {@link targetOf} reads. */

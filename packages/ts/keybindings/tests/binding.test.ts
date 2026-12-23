@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 
 import { matchBinding, pickBinding, type Keybinding, type KeyPress } from '../src/index.ts'
 import { body, editor, input, press } from './press.ts'
@@ -85,6 +85,19 @@ describe('matchBinding', () => {
       { defaultPrevented: true },
     ])
       expect(idOf(press('k', { metaKey: true, ...extra }))).toBeNull()
+  })
+
+  test('an invalid binding is skipped and reported once, and the others still work', () => {
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const good = { chord: 'mod+k' }
+    const bindings = [good, { chord: 'cmd+k' }, { chord: 'mod+k', when: 'a &' }]
+    const event = press('k', { metaKey: true })
+    expect([matchBinding(event, bindings), matchBinding(event, bindings)]).toEqual([good, good])
+    expect(report.mock.calls.map(([message]) => message)).toEqual([
+      expect.stringContaining('"cmd+k"'),
+      expect.stringContaining('"a &"'),
+    ])
+    report.mockRestore()
   })
 
   test('the platform and the lookup reach the choice', () => {
