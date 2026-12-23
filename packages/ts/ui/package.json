@@ -35,6 +35,7 @@
     "compat/",
     "src/index.ts",
     "src/testing/",
+    "scripts/migrate-ds.mjs",
     "docs/",
     "README.md",
     "CHANGELOG.md",

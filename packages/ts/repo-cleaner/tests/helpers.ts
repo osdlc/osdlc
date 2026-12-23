@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { type CommandResult, type CommandRunner, spawnRunner } from '@osdlc/command-seam'
-import { fakeGitHub, prRow, repoRow } from '@osdlc/typed-gh/testing'
+import { fakeGitHub, prRow, repoRow, type GhPrJson } from '@osdlc/typed-gh/testing'
 import { Git } from '@osdlc/typed-git'
 import { IDENTITY, makeGitFixture } from '@osdlc/typed-git/testing'
 
@@ -41,6 +41,22 @@ export function newRepo(prefix: string): string {
   makeGitFixture({ dir, initialBranch: 'main' })
   commitFile(dir, 'README.md', '# fixture\n', 'initial commit')
   return dir
+}
+
+/** The git dir of the checkout at `dir`. */
+export const gitDirOf = (dir: string): string => sh(dir, ['rev-parse', '--absolute-git-dir'])
+
+/**
+ * Date the `HEAD` file of the checkout at `dir`, which git writes each time
+ * HEAD moves: by default when {@link IDENTITY} dates the reflog. `daysAgo`
+ * counts back from now.
+ */
+export function settleHead(dir: string, daysAgo?: number): void {
+  const at =
+    daysAgo === undefined
+      ? new Date('2020-01-01T00:00:00Z')
+      : new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000)
+  utimesSync(join(gitDirOf(dir), 'HEAD'), at, at)
 }
 
 export interface CannedPr {
@@ -81,6 +97,10 @@ export interface CannedListing {
  * parent for it; a repository in neither falls back to `prs` and `fork`.
  * `api repos/<owner/name>` reports the repository's `full_name` and
  * `html_url` under its name, or the one `renamed` maps it to.
+ * `api repos/<owner/name>/commits/<sha>/pulls` answers `commits[sha]` as REST
+ * pull requests (none by default; a cross-repository one with its head in
+ * `someone/fork`), or fails with `commitError` and HTTP `commitStatus` (404 by
+ * default); with `-i` the answer starts with its status line.
  * `calls` records every argv, `hosts` the `GH_HOST` each call was run with,
  * and `listings` every listing.
  */
@@ -101,6 +121,12 @@ export function cannedGh(
     byRepo?: Record<string, CannedPr[]>
     /** `api repos/<owner/name>` reports this parent instead of `fork`. */
     forks?: Record<string, string>
+    /** `api …/commits/<sha>/pulls` answers these PRs for `sha`. */
+    commits?: Record<string, CannedPr[]>
+    /** `api …/commits/<sha>/pulls` fails with this message. */
+    commitError?: string
+    /** The HTTP status of `commitError`. */
+    commitStatus?: number
     /** `api repos/<owner/name>` answers with the new name of a renamed repository. */
     renamed?: Record<string, string>
     /** `api user` answers with this account; absent, it fails. */
@@ -184,6 +210,23 @@ export function cannedGh(
         return opts.emails === undefined ? fail('HTTP 404') : ok(JSON.stringify(opts.emails))
       }
       if (argv[0] === 'api') {
+        const pulls = argv.find((a) => /^repos\/.+\/commits\/[0-9a-f]+\/pulls/.test(a))
+        if (pulls !== undefined) {
+          const head = (status: number) =>
+            argv.includes('-i') ? `HTTP/2.0 ${status} X\r\n\r\n` : ''
+          if (opts.commitError !== undefined) {
+            const status = opts.commitStatus ?? 404
+            return {
+              exitCode: 1,
+              stdout: `${head(status)}${JSON.stringify({ message: opts.commitError })}`,
+              stderr: `gh: ${opts.commitError} (HTTP ${status})`,
+            }
+          }
+          const sha = /\/commits\/([0-9a-f]+)\/pulls/.exec(pulls)![1]!
+          return ok(
+            `${head(200)}${JSON.stringify(shape(opts.commits?.[sha] ?? []).map(restShape))}`,
+          )
+        }
         if (opts.apiFails === true) return fail('HTTP 403: rate limit')
         if (opts.forkWithoutParent === true) return ok('{"fork":true}')
         const endpoint = argv.find((a) => a.startsWith('repos/'))
@@ -205,6 +248,25 @@ export function cannedGh(
       }
       return { exitCode: 1, stdout: '', stderr: 'not canned' }
     },
+  }
+}
+
+/** A canned PR as GitHub's REST API spells it. */
+function restShape(pr: GhPrJson) {
+  const own = { full_name: 'acme/app' }
+  return {
+    number: pr.number,
+    state: pr.state === 'OPEN' ? 'open' : 'closed',
+    merged_at: pr.mergedAt,
+    title: pr.title,
+    html_url: pr.url,
+    user: pr.author === null ? null : { login: pr.author.login },
+    head: {
+      ref: pr.headRefName,
+      sha: pr.headRefOid,
+      repo: pr.isCrossRepository === true ? { full_name: 'someone/fork' } : own,
+    },
+    base: { ref: pr.baseRefName, repo: own },
   }
 }
 
