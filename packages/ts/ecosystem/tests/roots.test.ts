@@ -182,6 +182,48 @@ describe('defaultRoots', () => {
     expect(roots(join(store, 'main'))).toEqual([join(sb.home, 'dev')])
   })
 
+  test('a repository around a store folder with no .git file does not name the owner', () => {
+    sb.checkout('', 'git@github.com:me/dotfiles.git')
+    const seed = sb.checkout('../seed/widgets')
+    seed.commit('first')
+    // The store folder is no repository, so git run in it answers with the one at home.
+    const bareStore = (rel: string) => {
+      const store = dir(join(sb.home, rel))
+      new Git(store).clone(seed.dir, '.bare', { bare: true, quiet: true })
+      const bare = new Git(join(store, '.bare'))
+      bare.configSet('remote.origin.url', origin)
+      bare.worktreeAdd(join(store, 'main'))
+      return join(store, 'main')
+    }
+    expect(roots(bareStore('dev/acme/widgets'))).toEqual([join(sb.home, 'dev')])
+    expect(roots(bareStore('dev/me/widgets'))).toEqual([join(sb.home, 'dev', 'me')])
+  })
+
+  // git before 2.49 lists such a store as an ordinary worktree; a newer git lists it as bare.
+  test('a bare store whose core.bare is in config.worktree still counts as its folder', () => {
+    const seed = sb.checkout('../seed/widgets')
+    seed.commit('first')
+    const store = dir(join(sb.home, 'dev', 'acme', 'widgets'))
+    new Git(store).clone(seed.dir, '.bare', { bare: true, quiet: true })
+    const bare = new Git(join(store, '.bare'))
+    bare.configSet('remote.origin.url', origin)
+    bare.worktreeAdd(join(store, 'main'))
+    // What `git sparse-checkout` does on its first use in a worktree.
+    bare.configSet('extensions.worktreeConfig', 'true')
+    bare.configUnsetAll('core.bare')
+    writeFileSync(join(store, '.bare', 'config.worktree'), '[core]\n\tbare = true\n')
+    expect(roots(join(store, 'main'))).toEqual([join(sb.home, 'dev')])
+  })
+
+  test('a caller that is a file in the checkout', () => {
+    const checkout = sb.checkout('dev/acme/widgets', origin)
+    const file = join(checkout.dir, 'config.yaml')
+    writeFileSync(file, '')
+    expect(roots(file)).toEqual([join(sb.home, 'dev')])
+    writeFileSync(join(sb.home, 'loose.txt'), '')
+    expect(roots(join(sb.home, 'loose.txt'))).toEqual([])
+  })
+
   test('a caller deeper inside the checkout', () => {
     const checkout = sb.checkout('dev/acme/widgets', origin)
     const sub = dir(join(checkout.dir, 'src', 'lib'))
