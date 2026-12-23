@@ -194,6 +194,10 @@ describe('the lines around an edit', () => {
     expect(editYaml(text, { a: null, b: 'x' })).toBe('b: x\n# a comment')
     expect(editYaml(text, { b: 4, a: 3 })).toBe('a: 3\nb: 4\n# a comment')
   })
+  test('a flow mapping with a # line in a quoted text goes whole', () => {
+    expect(editYaml('{a: "x\n#y"}', { a: 2 })).toBe('a: 2')
+    expect(editYaml('{a: "x\n#y", b: 1}\n# z', { a: 't', b: null })).toBe('a: t\n# z')
+  })
   test('the text of an emptied CRLF block still ends in its carriage return', () => {
     expect(editYaml('a: 1\r', { a: null })).toBe('\r')
   })
@@ -252,6 +256,15 @@ describe('the style of a new value', () => {
     for (const text of [' \n', ' \t\n', '\n  \n', ' ', '\n', '\n\n', '']) {
       const out = editYaml('a: 1\nb: 2', { a: text, b: [text, { c: text }] })
       expect(parse(`${out}\n`)).toEqual({ a: text, b: [text, { c: text }] })
+    }
+  })
+  test('a long quoted text with a line of one space reads back the same', () => {
+    const text = `${'long '.repeat(10)}\n \nend`
+    const texts = [' \n'.repeat(20), `${text}\n `, text]
+    for (const a of texts) {
+      const out = editYaml('a:\n  k: 1\n  # note\nb: 1', { a })
+      expect(out.split('\n').slice(1)).toEqual(['  # note', 'b: 1'])
+      expect(parse(`${out}\n`)).toEqual({ a, b: 1 })
     }
   })
   test('a list with each dash alone on its line is flush too', () => {

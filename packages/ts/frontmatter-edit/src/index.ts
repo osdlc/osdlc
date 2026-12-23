@@ -60,7 +60,7 @@ export type FrontmatterChanges = Record<string, unknown>
 /**
  * Apply `changes` to the YAML text of a frontmatter block: the text between the fences, without
  * the line break before the closing fence. A key added at the end has no line break after it
- * either, and takes the place of a blank last line that is not part of a value. In a CRLF note the
+ * either, and takes the place of an empty last line that is not part of a value. In a CRLF note the
  * text ends in a bare `\r`, and so does the result. The comment lines above a removed key stay.
  *
  * Throws {@link FrontmatterEditError} when the text does not parse or is not a mapping, and when
@@ -116,7 +116,8 @@ export function editYaml(text: string, changes: FrontmatterChanges): string {
     // The range of an empty nested value can reach into the line of the next key.
     const next = lineStart(pairs[i + 1]?.key?.range?.[0] ?? full.length)
     if (next > from) to = Math.min(to, next)
-    spans.set(key.value, [from, valueEnd(from, to)])
+    // In a flow mapping a line that starts with `#` can be part of a quoted text.
+    spans.set(key.value, [from, doc.contents!.flow ? to : valueEnd(from, to)])
   }
 
   const entries = Object.entries(changes).filter(
@@ -133,7 +134,14 @@ export function editYaml(text: string, changes: FrontmatterChanges): string {
     const printed = new Map<string, Item>()
     const print = (key: string, value: unknown) => {
       const lines = quoteBlank(new Document({ [key]: value }))
-        .toString({ indentSeq, lineWidth: 0, singleQuote, blockQuote })
+        .toString({
+          indentSeq,
+          lineWidth: 0,
+          singleQuote,
+          blockQuote,
+          // Over several lines, `yaml` writes a line of one space as a backslash.
+          doubleQuotedMinMultiLineLength: Infinity,
+        })
         .replace(/\n$/, '')
       printed.set(
         key,
@@ -176,7 +184,7 @@ export function editYaml(text: string, changes: FrontmatterChanges): string {
     return readsAs(`${out}\n`, pairs, printed, removed) ? out : null
   }
 
-  // A new key takes the place of a blank last line, unless that line is part of a `|+` value. A
+  // A new key takes the place of an empty last line, unless that line is part of a `|+` value. A
   // block scalar takes in an indented comment or a blank line that follows it. Where that changes
   // a value, print the new strings in quotes instead.
   const out =
