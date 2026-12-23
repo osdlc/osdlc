@@ -120,7 +120,7 @@ export const TOOLCHAINS_LEGEND: Legend = {
     title: 'Mount options not read',
     means:
       'The mount options of the volume that holds the versions folder could not be read, so it may not record last use. Every version in it is kept.',
-    todo: [{ text: 'Check that findmnt or /proc/self/mountinfo can be read, then sweep again' }],
+    todo: [{ text: 'Check that df runs and that /proc/self/mounts can be read, then sweep again' }],
   },
   'note:capped-atime': {
     title: 'macOS does not record last use',

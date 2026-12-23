@@ -28,9 +28,10 @@ parser for what it returns.
 
 When not to use it:
 
-- **Your code must work on Node.js before 26.1.** There `readProcArgs`
-  returns null. It does not throw, and `procArgsSupport` says why, so the
-  package is safe to depend on and to fall back from.
+- **Your code must work on Node.js before 26.9.** There `readProcArgs`
+  returns null, except on Node.js 26.1 to 26.8 started with
+  `--experimental-ffi`. It does not throw, and `procArgsSupport` says why, so
+  the package is safe to depend on and to fall back from.
 - **You cannot rely on an experimental part of Node.js.** `node:ffi` is
   marked experimental, and Node.js prints a warning the first time it loads.
   See [The warning](#the-warning).
@@ -54,8 +55,8 @@ npm install @osdlc/macos-procargs
 `pnpm add @osdlc/macos-procargs` and `yarn add @osdlc/macos-procargs` work
 too.
 
-ESM only. It installs on Node.js 22 or later and reads on Node.js 26.1 or
-later.
+ESM only. It installs on Node.js 22 or later and reads on Node.js 26.9 or
+later. Node.js 26.1 to 26.8 must be started with `--experimental-ffi`.
 
 ## Quick start
 
@@ -92,6 +93,8 @@ It returns null when the answer is not known:
 - the process has gone, or has exited and its parent has not collected it;
 - the process belongs to another user, and you are not root;
 - `pid` is not a whole number above zero;
+- its arguments and environment are close to 1 MB together (see
+  [Limits](#limits));
 - the call cannot be made on this machine or runtime at all.
 
 `procArgsSupport()` tells the last case from the others. It returns a
@@ -101,10 +104,11 @@ It returns null when the answer is not known:
 | `reason`      | When                                                              |
 | ------------- | ----------------------------------------------------------------- |
 | `not-macos`   | The system is not macOS                                           |
-| `no-ffi`      | The runtime has no `node:ffi`: Node.js before 26.1, or Bun        |
+| `no-ffi`      | The runtime has no `node:ffi`: Node.js before 26.9, or Bun        |
 | `ffi-refused` | `node:ffi` is there and would not make the call                   |
 
-`no-ffi` is also the answer for a Node.js started with
+Node.js 26.1 to 26.8 have `node:ffi` when started with `--experimental-ffi`.
+`no-ffi` is also the answer for a later Node.js started with
 `--no-experimental-ffi` or built without FFI. `ffi-refused` is most often
 Node.js's permission model without `--allow-ffi`; `message` carries what
 Node.js said.
@@ -136,11 +140,19 @@ library. To hide it, start Node.js with
 - **Close to 1 MB of arguments and environment reads as null.** The kernel
   takes a buffer of that size and no larger, and data that does not fit comes
   back cut at the wrong end. The package returns null, not wrong arguments.
-- **A program can write over its own arguments.** A few do, to change what
-  `ps` shows. You read what is there now.
+  For a program whose environment the kernel leaves out, only the arguments
+  count.
+- **A program can write over its own arguments.** You read what is there now.
+  Node.js does it when a script sets `process.title`, as many command-line
+  tools do: `argv` is then the title and, usually, empty entries in place of
+  the other arguments. `env` still holds the environment. But a title almost
+  as long as all the arguments together leaves too few NULs, and the last
+  entries of `argv` are then environment entries, which `env` lacks. A
+  program that writes over its environment too leaves `env` empty or in part.
 - **`executable` is the path the starter gave.** It can be relative
   (`./tool`), and a link in it is not followed. For a script it is the
-  interpreter, and the script's own path is `argv[1]`.
+  interpreter, and the script's own path is `argv[1]`, or comes later when
+  the `#!` line gives the interpreter options.
 - **A pid is reused.** After a process exits, its pid goes to a new one.
   Check that `argv[0]` or `executable` is the program you expected.
 - **Text is read as UTF-8.** A byte that is not valid UTF-8 comes back as the
@@ -216,8 +228,9 @@ returns null until a release of this package follows.
 
 ## Runtimes and platforms
 
-It reads on macOS, under Node.js 26.1 or later. It was checked on macOS 26
-on Apple silicon with Node.js 26.13.
+It reads on macOS, under Node.js 26.9 or later, or 26.1 to 26.8 started with
+`--experimental-ffi`. It was checked on macOS 26 on Apple silicon with
+Node.js 26.13.
 
 Everywhere else it installs and imports, and says it cannot read: Node.js 22
 and 24, Linux, Windows, and Bun (checked with Bun 1.4). The tests run on

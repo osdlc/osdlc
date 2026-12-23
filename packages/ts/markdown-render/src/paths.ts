@@ -96,7 +96,7 @@ export function isCanvasPath(vaultPath: string): boolean {
 
 /**
  * The subset of {@link ATTACHMENT_EXTENSIONS} the reading view can actually
- * render inline, as an `<img>`/`<video>`/`<audio>` or a PDF frame.
+ * render inline, as an `<img>`/`<video>`/`<audio>` or a link for a PDF.
  *
  * DERIVED, never hand-listed: it is exactly the extensions the four media
  * predicates above claim. That is what keeps it honestly a subset — a format

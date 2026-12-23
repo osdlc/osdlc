@@ -178,8 +178,8 @@ A finding is `{ id, level, path, pos?, section?, message, hint?, fix? }`. Its
 `level` comes from the contract: `error`, `warn` or `report`. Only `error`
 fails a document. `section` names the section a structure finding is about:
 the heading in the document, or for `structure/section-missing` the missing
-section's first declared name. A finding about something missing has no
-`pos`.
+section's first declared name. A finding with no place in the document, such as a missing
+section or a missing frontmatter key, has no `pos`.
 
 Frontmatter that is not valid YAML, such as a duplicate key or a broken
 alias, gives a `frontmatter/yaml` finding. The frontmatter schema is not run

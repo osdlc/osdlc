@@ -2692,6 +2692,68 @@
               }
             ]
           }
+        },
+        {
+          "name": "53-frontmatter-keys-and-sizes.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v53 — frontmatter keys that are not strings, and wrong types with a size  (TS fixture: 53-frontmatter-keys-and-sizes.ts)\n\nfrontmatter:\n  type: object\n  properties:\n    '2024': { type: string }\n    tags:\n      type: array\n      items: { type: string }\n      maxItems: 2\n    title: { type: string, minLength: 3 }\n",
+            "source": "---\n2024: done\ntags: [a, b]\ntitle: Notes\n---\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "53-frontmatter-keys-and-sizes.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v53 — frontmatter keys that are not strings, and wrong types with a size  (TS fixture: 53-frontmatter-keys-and-sizes.ts)\n\nfrontmatter:\n  type: object\n  properties:\n    '2024': { type: string }\n    tags:\n      type: array\n      items: { type: string }\n      maxItems: 2\n    title: { type: string, minLength: 3 }\n",
+            "source": "---\ntitle: [x]\ntags: abcdef\n2024: 12\n---\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "frontmatter/type",
+                "level": "error",
+                "line": 2
+              },
+              {
+                "id": "frontmatter/type",
+                "level": "error",
+                "line": 3
+              },
+              {
+                "id": "frontmatter/type",
+                "level": "error",
+                "line": 4
+              }
+            ]
+          }
+        },
+        {
+          "name": "54-table-last-row-code.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v54 — a ^id in inline code in a table's last row is a row, not the anchor  (TS fixture: 54-table-last-row-code.ts)\n\nbody:\n  sections:\n    - section: Commands\n      content:\n        table:\n          columns: [Ref]\n          minRows: 2\n",
+            "source": "## Commands\n\n| Ref |\n| --- |\n| `main` |\n| `^main` |\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "54-table-last-row-code.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v54 — a ^id in inline code in a table's last row is a row, not the anchor  (TS fixture: 54-table-last-row-code.ts)\n\nbody:\n  sections:\n    - section: Commands\n      content:\n        table:\n          columns: [Ref]\n          minRows: 2\n",
+            "source": "## Commands\n\n| Ref |\n| --- |\n| `main` |\n^main\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "content/table/min-rows",
+                "level": "error",
+                "line": 3
+              }
+            ]
+          }
         }
       ]
     }

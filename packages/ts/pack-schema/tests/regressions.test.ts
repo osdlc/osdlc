@@ -376,12 +376,12 @@ describe('build', () => {
       'a/pack.yaml': head('a', KIND),
       'a/generated': '',
       'out/a.corpus-schema.md': '',
-      'out/k': '',
+      'out/_schema': '',
     })
     const statuses = (r: ReturnType<typeof build>) => new Set(r.files.map((f) => f.status))
     expect(statuses(build(join(root, 'a'), { check: true }))).toEqual(new Set(['missing']))
     expect(buildCorpus(join(root, 'a'), join(root, 'out'), { check: true }).files).toContainEqual({
-      path: 'k/k.schema.json',
+      path: '_schema/k/k.schema.json',
       status: 'missing',
     })
   })
@@ -391,9 +391,10 @@ describe('build', () => {
     const target = join(root, 'b')
     mkdirSync(target)
     writeFileSync(join(target, 'a.corpus-schema.md'), 'root\n')
-    symlinkSync(join(root, 'else'), join(target, 'k'))
+    mkdirSync(join(target, '_schema'))
+    symlinkSync(join(root, 'else'), join(target, '_schema', 'k'))
     expect(buildCorpus(join(root, 'a'), target).errors).toEqual([
-      { file: join(target, 'k'), path: '', message: LINK },
+      { file: join(target, '_schema', 'k'), path: '', message: LINK },
     ])
     expect(readdirSync(join(root, 'else'))).toEqual(['keep.txt'])
   })
@@ -431,7 +432,7 @@ describe('the corpus-schema profile', () => {
     expect(readdirSync(join(root, 'd'))).toEqual(['a'])
   })
 
-  it.each(['README.md', 'a.corpus-schema.md', 'x.', 'a|b', 'a:b'])(
+  it.each(['_schema', '_references', 'node_modules', 'x.', 'a|b', 'a:b', 'a\u0085b'])(
     'is refused when a document type cannot be a type folder: %s',
     (type) => {
       const root = tree({
@@ -461,7 +462,7 @@ describe('the corpus-schema profile', () => {
       'b',
     )
     expect(r.errors).toEqual([])
-    expect(emitCorpusProfile(r.ir!, 'b')['k/k.schema.json']).not.toContain('x-ref')
+    expect(emitCorpusProfile(r.ir!, 'b')['_schema/k/k.schema.json']).not.toContain('x-ref')
   })
 
   it('throws what the consumer’s parent option throws', () => {
@@ -478,7 +479,7 @@ describe('the corpus-schema profile', () => {
 
   it('takes a document type that is a path when the kind gives a folder', () => {
     const ir = irOf("kinds:\n  x: { props: {}, document: { type: 'a/b', folder: ab } }\n")
-    expect(Object.keys(emitCorpusProfile(ir, 'a'))).toContain('ab/ab.schema.json')
+    expect(Object.keys(emitCorpusProfile(ir, 'a'))).toContain('_schema/ab/ab.schema.json')
   })
 
   it('reports two kinds that keep their documents in one folder as an error', () => {

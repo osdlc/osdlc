@@ -6,7 +6,7 @@ All exports of version 0.1.0 carry `@experimental`. The package supports every p
 
 ## Why
 
-The package has no release history, and its one consumer is in the same repository. The error codes and the value types may change after more use. A test compares the README list with the tags.
+The package has no release history, and no other package in this repository uses it. The error codes and the value types may change after more use. A test compares the README list with the tags.
 
 ## Consequences
 

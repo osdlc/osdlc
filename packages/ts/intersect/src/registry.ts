@@ -10,6 +10,7 @@
  */
 import { compile } from './index.ts'
 import { IntersectError } from './errors.ts'
+import { describe } from './parse.ts'
 import type { Matcher, Options, Patterns } from './index.ts'
 
 /**
@@ -50,7 +51,8 @@ export interface Registry<T = string> {
  * @throws {@link IntersectError} with code `DUPLICATE_REGISTRY_ID` if any `id` is
  * given twice, rather than keeping the first or the last without a word.
  * Unsupported pattern syntax throws here too (`UNSUPPORTED_SYNTAX`,
- * `PATTERN_TOO_DEEP`).
+ * `PATTERN_TOO_DEEP`), and so does an argument of the wrong type
+ * (`INVALID_ARGUMENT`).
  * @remarks The order of entries is kept. Register them from general to
  * specific, and read a query result as a priority list: first is most
  * general, last is most specific. This package returns the order. The caller
@@ -79,7 +81,19 @@ export function index<T = string>(entries: Iterable<Labeled<T>>, opts?: Options)
   const compiled: { id: T; matcher: Matcher }[] = []
   const seen = new Set<T>()
 
+  if (typeof (entries as Partial<typeof entries> | null)?.[Symbol.iterator] !== 'function') {
+    throw new IntersectError(
+      'INVALID_ARGUMENT',
+      `expected an iterable of { id, patterns } entries, got ${describe(entries)}`,
+    )
+  }
   for (const entry of entries) {
+    if (typeof entry !== 'object' || entry === null) {
+      throw new IntersectError(
+        'INVALID_ARGUMENT',
+        `expected a { id, patterns } entry, got ${describe(entry)}`,
+      )
+    }
     if (seen.has(entry.id)) {
       throw new IntersectError(
         'DUPLICATE_REGISTRY_ID',

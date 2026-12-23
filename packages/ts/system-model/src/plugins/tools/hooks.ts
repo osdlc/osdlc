@@ -6,7 +6,10 @@ import type { ProviderContext } from '../../contract.ts'
 import type { HookDef, Package } from '../../tool.ts'
 import { isTable, unique } from '../support/shared.ts'
 
-/** The client-side hooks `git help hooks` lists. */
+/**
+ * The hooks `git help hooks` lists, except `pre-receive`, `update`,
+ * `proc-receive`, `post-receive`, `post-update` and the `p4-*` ones.
+ */
 export const GIT_HOOKS: readonly string[] = [
   'applypatch-msg',
   'pre-applypatch',
@@ -89,11 +92,22 @@ export async function preCommitHooks(ctx: ProviderContext, config: string): Prom
 
 /**
  * husky 9 arms with `husky`; earlier majors with `husky install`. The major
- * comes from the root `package.json`'s husky specifier; with none, 9.
+ * comes from the root `package.json`'s husky specifier; with none, 9. A
+ * `husky` key that is an alias (`npm:@me/husky@^8`) is under the fork's name in
+ * `deps`, and is found when that name contains `husky`.
  */
 export function huskyArm(pkg: Package): string[] {
-  const spec = pkg.manifests.packageJson?.deps?.find((d) => d.name === 'husky')?.specifier
-  const major = spec === undefined ? undefined : Number(/(\d+)/.exec(spec)?.[1])
+  const manifest = pkg.manifests.packageJson
+  const deps = manifest?.deps ?? []
+  const spec = (
+    deps.find((d) => d.name === 'husky' && !d.specifier.startsWith('npm:')) ??
+    (manifest?.dependencies.includes('husky')
+      ? deps.find((d) => d.specifier.startsWith('npm:') && d.name.includes('husky'))
+      : undefined)
+  )?.specifier
+  // An alias's own name may hold digits, so only its range is read.
+  const range = spec?.replace(/^npm:@?[^@]*@?/, '')
+  const major = range === undefined ? undefined : Number(/(\d+)/.exec(range)?.[1])
   return major !== undefined && Number.isFinite(major) && major < 9
     ? ['npx', 'husky', 'install']
     : ['npx', 'husky']

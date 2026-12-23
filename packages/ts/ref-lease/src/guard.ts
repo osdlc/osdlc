@@ -30,18 +30,21 @@ function defaultRemediation(ref: string): string {
  * Each call asks the authority again. A caller that checks before every write
  * keeps its own record of authorities already checked.
  *
- * @param namespaceRef The namespace's ref path, such as `refs/locks`.
+ * @param namespaceRef The namespace's ref path, such as `refs/locks`; a trailing
+ *   `/` is ignored.
  * @throws NamespaceConflict when the literal ref exists.
  * @throws GitFailed when the authority cannot be asked.
- * @throws TypeError for a namespace outside `refs/`, or under `refs/heads`, `refs/tags` or `refs/remotes`.
+ * @throws TypeError for a namespace outside `refs/`, or under `refs/heads`, `refs/tags` or
+ *   `refs/remotes`, or with a character no ref name may hold.
  */
 export function checkNamespaceConflict(
   authority: string,
   namespaceRef: string,
   opts: CheckNamespaceConflictOptions = {},
 ): void {
-  checkLeaseRef(namespaceRef, 'NAMESPACE-CHECK: namespace')
-  const listing = client(opts).try.lsRemote(authority, namespaceRef, C_LOCALE)
+  const base = namespaceRef.replace(/\/+$/, '')
+  checkLeaseRef(base, 'NAMESPACE-CHECK: namespace')
+  const listing = client(opts).try.lsRemote(authority, base, C_LOCALE)
   if (!listing.ok) {
     throw gitFailedFrom(
       'NAMESPACE-CHECK',
@@ -50,7 +53,7 @@ export function checkNamespaceConflict(
     )
   }
   for (const row of listing.value) {
-    if (row.ref === namespaceRef) {
+    if (row.ref === base) {
       throw new NamespaceConflict({
         ref: row.ref,
         sha: row.sha,

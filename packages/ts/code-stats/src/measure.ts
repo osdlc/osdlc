@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
 import { defaultAnalyzers } from './analysis/complexity.ts'
 import { typeScriptAt } from './analysis/typescript.ts'
@@ -53,12 +53,49 @@ export interface CountTreeOptions extends RepoOptions, CountOptions {
   paths?: readonly string[]
 }
 
+/**
+ * An absolute `path` in its canonical form up to its last name, which is kept: it may be a tracked
+ * symbolic link, and the canonical form of a link is its target. Climbs past folders that are not on
+ * disk, as a path in another revision can name.
+ */
+function canonicalParent(path: string): string {
+  const parent = dirname(path)
+  if (parent === path) return path
+  try {
+    return join(realpathSync.native(parent), basename(path))
+  } catch {
+    return join(canonicalParent(parent), basename(path))
+  }
+}
+
+/**
+ * An absolute `path` in its canonical form. A symbolic link that lies inside `root`, the canonical
+ * repository root, keeps its own name, since git tracks the link; one outside is resolved.
+ * Only the last name is kept so: a link among the folders above it is resolved.
+ */
+function canonicalPath(root: string, path: string): string {
+  const own = canonicalParent(path)
+  try {
+    if (lstatSync(path).isSymbolicLink() && relativeWithin(root, own) !== null) return own
+    return realpathSync.native(path)
+  } catch {
+    // Not on disk: only the folders above it can be resolved.
+    return own
+  }
+}
+
 /** `paths` relative to `cwd`, made relative to the repository root, which git and reports use. */
 function fromRoot(root: string, cwd: string, paths: readonly string[]): string[] {
   if (paths.length === 0) return []
-  const from = realpathSync(cwd)
+  // `.native` expands what the JS walk leaves: on Windows an 8.3 short name such as `RUNNER~1`
+  // and the drive-letter case, which git's root has in its long, canonical form.
+  const from = realpathSync.native(cwd)
+  const top = realpathSync.native(root)
   return paths.map((p) => {
-    const rel = relativeWithin(root, p, from)
+    // `resolve` drops a trailing slash, with which `lstat` would follow a link.
+    const rel =
+      relativeWithin(top, p, from) ??
+      (isAbsolute(p) ? relativeWithin(top, canonicalPath(top, resolve(p)), from) : null)
     if (rel === null) {
       throw new CodeStatsError(`${p} is outside the repository`, { kind: 'bad-input' })
     }
