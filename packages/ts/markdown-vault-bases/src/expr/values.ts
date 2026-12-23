@@ -148,11 +148,17 @@ export type Value =
   | IconValue
   | ErrorValue
 
-/** @experimental */
-export class EvalError extends Error {
+/**
+ * Thrown when an expression cannot be evaluated: a type error, an unknown function, a circular
+ * formula or a bad argument. It is not the global `EvalError`. `evaluateSafe` turns it into an
+ * {@link ErrorValue}.
+ *
+ * @experimental
+ */
+export class ExpressionEvalError extends Error {
   constructor(message: string) {
     super(message)
-    this.name = 'EvalError'
+    this.name = 'ExpressionEvalError'
   }
 }
 
@@ -449,6 +455,12 @@ export function linkPath(target: string): string {
   return (hash === -1 ? target : target.slice(0, hash)).trim()
 }
 
+/**
+ * Maps a link target to a vault path, or null when it names no note. {@link fromFrontmatter} calls
+ * it for each wikilink string it converts.
+ *
+ * @experimental
+ */
 export type LinkResolver = (target: string) => string | null
 
 /**
@@ -572,7 +584,7 @@ export function coerceToDate(v: Value): DateValue | null {
 }
 
 /**
- * Ordering comparison for > < >= <=; throws EvalError when incomparable.
+ * Ordering comparison for > < >= <=; throws ExpressionEvalError when incomparable.
  *
  * @experimental
  */
@@ -590,7 +602,7 @@ export function compareValues(a: Value, b: Value): number {
   if (typeof a === 'number' && typeof b === 'number') return a - b
   if (typeof a === 'string' && typeof b === 'string') return a < b ? -1 : a > b ? 1 : 0
   if (typeof a === 'boolean' && typeof b === 'boolean') return Number(a) - Number(b)
-  throw new EvalError(`Cannot compare ${typeName(a)} with ${typeName(b)}`)
+  throw new ExpressionEvalError(`Cannot compare ${typeName(a)} with ${typeName(b)}`)
 }
 
 // ---------------------------------------------------------------------------
@@ -617,7 +629,7 @@ export function addValues(a: Value, b: Value): Value {
           : null
     if (duration) return addDuration(date, duration, 1)
     if (isString) return concat()
-    throw new EvalError(`Cannot add ${typeName(a)} and ${typeName(b)}`)
+    throw new ExpressionEvalError(`Cannot add ${typeName(a)} and ${typeName(b)}`)
   }
   if (a instanceof DurationValue || b instanceof DurationValue) {
     const da = a instanceof DurationValue ? a : typeof a === 'string' ? parseDuration(a) : null
@@ -630,11 +642,11 @@ export function addValues(a: Value, b: Value): Value {
       )
     }
     if (isString) return concat()
-    throw new EvalError(`Cannot add ${typeName(a)} and ${typeName(b)}`)
+    throw new ExpressionEvalError(`Cannot add ${typeName(a)} and ${typeName(b)}`)
   }
   if (typeof a === 'number' && typeof b === 'number') return a + b
   if (isString) return concat()
-  throw new EvalError(`Cannot add ${typeName(a)} and ${typeName(b)}`)
+  throw new ExpressionEvalError(`Cannot add ${typeName(a)} and ${typeName(b)}`)
 }
 
 export function subtractValues(a: Value, b: Value): Value {
@@ -646,7 +658,7 @@ export function subtractValues(a: Value, b: Value): Value {
     const duration =
       b instanceof DurationValue ? b : typeof b === 'string' ? parseDuration(b) : null
     if (duration) return addDuration(a, duration, -1)
-    throw new EvalError(`Cannot subtract ${typeName(b)} from date`)
+    throw new ExpressionEvalError(`Cannot subtract ${typeName(b)} from date`)
   }
   if (a instanceof DurationValue || b instanceof DurationValue) {
     const da = a instanceof DurationValue ? a : typeof a === 'string' ? parseDuration(a) : null
@@ -658,10 +670,10 @@ export function subtractValues(a: Value, b: Value): Value {
         da.calendarDays - db.calendarDays,
       )
     }
-    throw new EvalError(`Cannot subtract ${typeName(b)} from ${typeName(a)}`)
+    throw new ExpressionEvalError(`Cannot subtract ${typeName(b)} from ${typeName(a)}`)
   }
   if (typeof a === 'number' && typeof b === 'number') return a - b
-  throw new EvalError(`Cannot subtract ${typeName(b)} from ${typeName(a)}`)
+  throw new ExpressionEvalError(`Cannot subtract ${typeName(b)} from ${typeName(a)}`)
 }
 
 export function multiplyValues(a: Value, b: Value): Value {
@@ -671,19 +683,19 @@ export function multiplyValues(a: Value, b: Value): Value {
   if (typeof a === 'number' && b instanceof DurationValue)
     return new DurationValue(b.months * a, b.ms * a, b.calendarDays * a)
   if (typeof a === 'number' && typeof b === 'number') return a * b
-  throw new EvalError(`Cannot multiply ${typeName(a)} and ${typeName(b)}`)
+  throw new ExpressionEvalError(`Cannot multiply ${typeName(a)} and ${typeName(b)}`)
 }
 
 export function divideValues(a: Value, b: Value): Value {
   if (a instanceof DurationValue && typeof b === 'number')
     return new DurationValue(a.months / b, a.ms / b, a.calendarDays / b)
   if (typeof a === 'number' && typeof b === 'number') return a / b
-  throw new EvalError(`Cannot divide ${typeName(a)} by ${typeName(b)}`)
+  throw new ExpressionEvalError(`Cannot divide ${typeName(a)} by ${typeName(b)}`)
 }
 
 export function moduloValues(a: Value, b: Value): Value {
   if (typeof a === 'number' && typeof b === 'number') return a % b
-  throw new EvalError(`Cannot compute ${typeName(a)} % ${typeName(b)}`)
+  throw new ExpressionEvalError(`Cannot compute ${typeName(a)} % ${typeName(b)}`)
 }
 
 // ---------------------------------------------------------------------------
@@ -758,7 +770,7 @@ export function toDisplayString(v: Value): string {
 
 /**
  * number() coercion: booleans → 1/0, dates → epoch ms, durations → total ms,
- * parseable non-blank strings → number; anything else throws EvalError.
+ * parseable non-blank strings → number; anything else throws ExpressionEvalError.
  *
  * @experimental
  */
@@ -772,7 +784,7 @@ export function toNumber(v: Value): number {
     // the numeric summaries rely on this throwing to skip it.
     const parsed = v.trim() === '' ? NaN : Number(v)
     if (!Number.isNaN(parsed)) return parsed
-    throw new EvalError(`Cannot convert "${v}" to a number`)
+    throw new ExpressionEvalError(`Cannot convert "${v}" to a number`)
   }
-  throw new EvalError(`Cannot convert ${typeName(v)} to a number`)
+  throw new ExpressionEvalError(`Cannot convert ${typeName(v)} to a number`)
 }

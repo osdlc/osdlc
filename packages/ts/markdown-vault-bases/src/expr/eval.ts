@@ -12,7 +12,7 @@ import {
   DateValue,
   DurationValue,
   ErrorValue,
-  EvalError,
+  ExpressionEvalError,
   FileValue,
   HtmlValue,
   IconValue,
@@ -42,7 +42,7 @@ import {
 } from './values.ts'
 
 /** Upper bound on the output length of string.repeat(), to avoid a native
- * RangeError (uncatchable as an EvalError) from an oversized but finite count. */
+ * RangeError (uncatchable as an ExpressionEvalError) from an oversized but finite count. */
 const MAX_REPEAT_RESULT_LENGTH = 1_000_000
 
 /** @experimental */
@@ -58,8 +58,6 @@ export interface EvalContext {
   locals?: Record<string, Value>
   /** Stable clock for now()/today() across one query run. */
   now?: Date
-  /** @internal formula names currently being evaluated (cycle detection). */
-  formulaStack?: string[]
   /**
    * One query run's link resolver over `vault` (see {@link runLinkResolver}),
    * so the run builds the basename table once. Without it each lookup builds
@@ -69,12 +67,18 @@ export interface EvalContext {
   resolveLink?: (target: string, from?: VaultNote) => VaultNote | null
 }
 
-export { EvalError }
+/** An {@link EvalContext} plus the state the evaluator keeps for itself. */
+interface RunContext extends EvalContext {
+  /** Formula names being evaluated, outermost first, for cycle detection. */
+  formulaStack?: string[]
+}
 
 /**
  * A resolver for one query run, for `EvalContext.resolveLink`. Its basename
  * table is a snapshot taken on first use, so build one per run rather than
  * holding it across changes to the index.
+ *
+ * @experimental
  */
 export function runLinkResolver(
   vault: VaultIndex,
@@ -115,7 +119,13 @@ export function resolveNote(vault: VaultIndex, target: string, from?: VaultNote)
   return createLinkResolver(vault)(linkPath(target), from)
 }
 
-/** @experimental */
+/**
+ * Evaluate a parsed expression against `ctx`. Throws {@link ExpressionEvalError} when it cannot be
+ * evaluated, and a `RangeError` when it is nested too deeply for the stack. {@link evaluateSafe}
+ * returns an {@link ErrorValue} for both.
+ *
+ * @experimental
+ */
 export function evaluate(expr: Expr, ctx: EvalContext): Value {
   switch (expr.kind) {
     case 'literal':
@@ -124,7 +134,7 @@ export function evaluate(expr: Expr, ctx: EvalContext): Value {
       try {
         return new RegexpValue(new RegExp(expr.pattern, expr.flags))
       } catch (e) {
-        throw new EvalError(`Invalid regex: ${(e as Error).message}`)
+        throw new ExpressionEvalError(`Invalid regex: ${(e as Error).message}`)
       }
     }
     case 'list':
@@ -146,7 +156,7 @@ export function evaluate(expr: Expr, ctx: EvalContext): Value {
       ) {
         const key = evaluate(expr.index, ctx)
         if (typeof key !== 'string')
-          throw new EvalError(`${expr.object.name}[...] requires a string key`)
+          throw new ExpressionEvalError(`${expr.object.name}[...] requires a string key`)
         return expr.object.name === 'note' ? noteProperty(key, ctx) : evalFormula(key, ctx)
       }
       const object = evaluate(expr.object, ctx)
@@ -163,7 +173,7 @@ export function evaluate(expr: Expr, ctx: EvalContext): Value {
       if (typeof operand === 'number') return -operand
       if (operand instanceof DurationValue)
         return new DurationValue(-operand.months, -operand.ms, -operand.calendarDays)
-      throw new EvalError(`Cannot negate ${typeName(operand)}`)
+      throw new ExpressionEvalError(`Cannot negate ${typeName(operand)}`)
     }
     case 'binary': {
       switch (expr.op) {
@@ -211,7 +221,9 @@ export function evaluateSafe(expr: Expr, ctx: EvalContext): Value {
   try {
     return evaluate(expr, ctx)
   } catch (e) {
-    if (e instanceof EvalError) return new ErrorValue(e.message)
+    // A RangeError is a stack overflow from a deeply nested expression.
+    if (e instanceof ExpressionEvalError || e instanceof RangeError)
+      return new ErrorValue(e.message)
     throw e
   }
 }
@@ -287,7 +299,7 @@ function fileMember(note: VaultNote, name: string, ctx: EvalContext): Value {
       // `file.file` / `this.file`: the raw file object.
       return new FileValue(note)
   }
-  throw new EvalError(`Unknown file property "${name}"`)
+  throw new ExpressionEvalError(`Unknown file property "${name}"`)
 }
 
 function memberValue(object: Value, name: string, ctx: EvalContext): Value {
@@ -311,7 +323,7 @@ function memberValue(object: Value, name: string, ctx: EvalContext): Value {
       case 'millisecond':
         return d.getMilliseconds()
     }
-    throw new EvalError(`Unknown date property "${name}"`)
+    throw new ExpressionEvalError(`Unknown date property "${name}"`)
   }
   if (object instanceof DurationValue) {
     switch (name) {
@@ -326,7 +338,7 @@ function memberValue(object: Value, name: string, ctx: EvalContext): Value {
       case 'milliseconds':
         return object.totalMs
     }
-    throw new EvalError(`Unknown duration property "${name}"`)
+    throw new ExpressionEvalError(`Unknown duration property "${name}"`)
   }
   if (typeof object === 'string' && name === 'length') return object.length
   if (isList(object) && name === 'length') return object.length
@@ -338,24 +350,24 @@ function memberValue(object: Value, name: string, ctx: EvalContext): Value {
     if (linked) return fileMember(linked, name, ctx)
     return null
   }
-  throw new EvalError(`Cannot read property "${name}" of ${typeName(object)}`)
+  throw new ExpressionEvalError(`Cannot read property "${name}" of ${typeName(object)}`)
 }
 
 function indexValue(object: Value, index: Value): Value {
   if (object === null) return null
   if (isList(object)) {
-    if (typeof index !== 'number') throw new EvalError('List index must be a number')
+    if (typeof index !== 'number') throw new ExpressionEvalError('List index must be a number')
     return object[index] ?? null
   }
   if (isPlainObject(object)) {
-    if (typeof index !== 'string') throw new EvalError('Object key must be a string')
+    if (typeof index !== 'string') throw new ExpressionEvalError('Object key must be a string')
     return Object.hasOwn(object, index) ? (object[index] ?? null) : null
   }
   if (typeof object === 'string') {
-    if (typeof index !== 'number') throw new EvalError('String index must be a number')
+    if (typeof index !== 'number') throw new ExpressionEvalError('String index must be a number')
     return object[index] ?? null
   }
-  throw new EvalError(`Cannot index ${typeName(object)}`)
+  throw new ExpressionEvalError(`Cannot index ${typeName(object)}`)
 }
 
 // ---------------------------------------------------------------------------
@@ -364,16 +376,16 @@ function indexValue(object: Value, index: Value): Value {
 
 function evalFormula(name: string, ctx: EvalContext): Value {
   const source = Object.hasOwn(ctx.formulas, name) ? ctx.formulas[name] : undefined
-  if (source === undefined) throw new EvalError(`Unknown formula "${name}"`)
-  const stack = ctx.formulaStack ?? []
+  if (source === undefined) throw new ExpressionEvalError(`Unknown formula "${name}"`)
+  const stack = (ctx as RunContext).formulaStack ?? []
   if (stack.includes(name))
-    throw new EvalError(`Circular formula reference: ${[...stack, name].join(' → ')}`)
+    throw new ExpressionEvalError(`Circular formula reference: ${[...stack, name].join(' → ')}`)
   const expr = parseExpression(source)
   // A formula reads the note, not its caller: the caller's lambda locals
   // (value/index/acc, or a summary's values) would otherwise shadow note
   // properties of the same name, so one formula gave different answers
   // depending on where it was called.
-  const formulaCtx: EvalContext = { ...ctx, formulaStack: [...stack, name] }
+  const formulaCtx: RunContext = { ...ctx, formulaStack: [...stack, name] }
   delete formulaCtx.locals
   return evaluate(expr, formulaCtx)
 }
@@ -409,7 +421,7 @@ function callGlobal(name: string, argExprs: Expr[], ctx: EvalContext): Value {
     // Reading the two required branches is the same test as `length < 2`.
     const [condExpr, thenExpr, elseExpr] = argExprs
     if (condExpr === undefined || thenExpr === undefined || argExprs.length > 3) {
-      throw new EvalError('if() takes 2 or 3 arguments')
+      throw new ExpressionEvalError('if() takes 2 or 3 arguments')
     }
     if (isTruthy(evaluate(condExpr, ctx))) return evaluate(thenExpr, ctx)
     return elseExpr ? evaluate(elseExpr, ctx) : null
@@ -422,21 +434,21 @@ function callGlobal(name: string, argExprs: Expr[], ctx: EvalContext): Value {
       if (arg instanceof DateValue) return arg
       if (typeof arg === 'string') {
         const parsed = parseDate(arg)
-        if (!parsed) throw new EvalError(`Invalid date: "${arg}"`)
+        if (!parsed) throw new ExpressionEvalError(`Invalid date: "${arg}"`)
         return parsed
       }
       if (typeof arg === 'number') return new DateValue(new Date(arg), true)
-      throw new EvalError('date() requires a string')
+      throw new ExpressionEvalError('date() requires a string')
     }
     case 'duration': {
       const arg = args[0]
       if (arg instanceof DurationValue) return arg
       if (typeof arg === 'string') {
         const parsed = parseDuration(arg)
-        if (!parsed) throw new EvalError(`Invalid duration: "${arg}"`)
+        if (!parsed) throw new ExpressionEvalError(`Invalid duration: "${arg}"`)
         return parsed
       }
-      throw new EvalError('duration() requires a string')
+      throw new ExpressionEvalError('duration() requires a string')
     }
     case 'now':
       return new DateValue(nowDate(ctx), true)
@@ -456,12 +468,12 @@ function callGlobal(name: string, argExprs: Expr[], ctx: EvalContext): Value {
     case 'html':
       return new HtmlValue(toDisplayString(args[0] ?? null))
     case 'icon': {
-      if (typeof args[0] !== 'string') throw new EvalError('icon() requires a string')
+      if (typeof args[0] !== 'string') throw new ExpressionEvalError('icon() requires a string')
       return new IconValue(args[0])
     }
     case 'image': {
       const src = args[0] ?? null
-      if (src === null) throw new EvalError('image() requires an argument')
+      if (src === null) throw new ExpressionEvalError('image() requires an argument')
       return new ImageValue(src)
     }
     case 'file': {
@@ -502,7 +514,7 @@ function callGlobal(name: string, argExprs: Expr[], ctx: EvalContext): Value {
           resolvedPath,
         )
       }
-      throw new EvalError('link() requires a path, file, or URL')
+      throw new ExpressionEvalError('link() requires a path, file, or URL')
     }
     case 'list': {
       const arg = args[0] ?? null
@@ -512,7 +524,8 @@ function callGlobal(name: string, argExprs: Expr[], ctx: EvalContext): Value {
     case 'max':
     case 'min': {
       const numbers = args.map(toNumber)
-      if (numbers.length === 0) throw new EvalError(`${name}() requires at least one argument`)
+      if (numbers.length === 0)
+        throw new ExpressionEvalError(`${name}() requires at least one argument`)
       return name === 'max' ? Math.max(...numbers) : Math.min(...numbers)
     }
     case 'number':
@@ -520,7 +533,7 @@ function callGlobal(name: string, argExprs: Expr[], ctx: EvalContext): Value {
     case 'random':
       return Math.random()
   }
-  throw new EvalError(`Unknown function "${name}"`)
+  throw new ExpressionEvalError(`Unknown function "${name}"`)
 }
 
 // ---------------------------------------------------------------------------
@@ -551,7 +564,7 @@ function callMethod(expr: MethodExpr, ctx: EvalContext): Value {
     case 'isTruthy':
       return isTruthy(object)
     case 'isType': {
-      if (typeof args[0] !== 'string') throw new EvalError('isType() requires a string')
+      if (typeof args[0] !== 'string') throw new ExpressionEvalError('isType() requires a string')
       return typeName(object) === args[0].toLowerCase()
     }
     case 'isEmpty':
@@ -590,19 +603,19 @@ function callMethod(expr: MethodExpr, ctx: EvalContext): Value {
   if (object instanceof RegexpValue) return regexpMethod(object, name, args)
   if (isPlainObject(object)) return objectMethod(object, name)
 
-  throw new EvalError(`Unknown method "${name}" on ${typeName(object)}`)
+  throw new ExpressionEvalError(`Unknown method "${name}" on ${typeName(object)}`)
 }
 
 // These take `Value | undefined` because a missing argument — args[1] on a
 // one-argument call — is one of the shapes they exist to reject, and the
 // typeof test already rejects it with the right message.
 function requireString(v: Value | undefined, method: string): string {
-  if (typeof v !== 'string') throw new EvalError(`${method}() requires a string argument`)
+  if (typeof v !== 'string') throw new ExpressionEvalError(`${method}() requires a string argument`)
   return v
 }
 
 function requireNumber(v: Value | undefined, method: string): number {
-  if (typeof v !== 'number') throw new EvalError(`${method}() requires a number argument`)
+  if (typeof v !== 'number') throw new ExpressionEvalError(`${method}() requires a number argument`)
   return v
 }
 
@@ -629,10 +642,12 @@ function stringMethod(s: string, name: string, args: Value[]): Value {
     case 'repeat': {
       const count = requireNumber(args[0], 'repeat')
       if (!Number.isFinite(count) || count < 0) {
-        throw new EvalError('repeat() requires a non-negative count')
+        throw new ExpressionEvalError('repeat() requires a non-negative count')
       }
       if (s.length * count > MAX_REPEAT_RESULT_LENGTH) {
-        throw new EvalError(`repeat() result would exceed ${MAX_REPEAT_RESULT_LENGTH} characters`)
+        throw new ExpressionEvalError(
+          `repeat() result would exceed ${MAX_REPEAT_RESULT_LENGTH} characters`,
+        )
       }
       return s.repeat(count)
     }
@@ -658,10 +673,10 @@ function stringMethod(s: string, name: string, args: Value[]): Value {
       // Symmetric convenience: "abc".matches(/b/) — mirror of regexp.matches.
       const pattern = args[0]
       if (pattern instanceof RegexpValue) return regexpMethod(pattern, 'matches', [s])
-      throw new EvalError('matches() requires a regex argument')
+      throw new ExpressionEvalError('matches() requires a regex argument')
     }
   }
-  throw new EvalError(`Unknown method "${name}" on string`)
+  throw new ExpressionEvalError(`Unknown method "${name}" on string`)
 }
 
 function numberMethod(n: number, name: string, args: Value[]): Value {
@@ -681,12 +696,12 @@ function numberMethod(n: number, name: string, args: Value[]): Value {
     case 'toFixed': {
       const digits = requireNumber(args[0] ?? 0, 'toFixed')
       if (!Number.isFinite(digits) || digits < 0 || digits > 100) {
-        throw new EvalError('toFixed() requires digits between 0 and 100')
+        throw new ExpressionEvalError('toFixed() requires digits between 0 and 100')
       }
       return n.toFixed(digits)
     }
   }
-  throw new EvalError(`Unknown method "${name}" on number`)
+  throw new ExpressionEvalError(`Unknown method "${name}" on number`)
 }
 
 function listLambda(list: Value[], expr: MethodExpr, ctx: EvalContext): Value {
@@ -695,7 +710,7 @@ function listLambda(list: Value[], expr: MethodExpr, ctx: EvalContext): Value {
   const [lambda, initial] = expr.args
   if (name === 'filter' || name === 'map') {
     if (lambda === undefined || expr.args.length > 1)
-      throw new EvalError(`${name}() takes exactly one expression`)
+      throw new ExpressionEvalError(`${name}() takes exactly one expression`)
     const results: Value[] = []
     for (const [index, value] of list.entries()) {
       const itemCtx: EvalContext = { ...ctx, locals: { ...ctx.locals, value, index } }
@@ -707,7 +722,7 @@ function listLambda(list: Value[], expr: MethodExpr, ctx: EvalContext): Value {
   }
   // reduce(expr, initial)
   if (lambda === undefined || expr.args.length > 2)
-    throw new EvalError('reduce() takes an expression and an optional initial value')
+    throw new ExpressionEvalError('reduce() takes an expression and an optional initial value')
   let acc: Value = initial !== undefined ? evaluate(initial, ctx) : null
   for (const [index, value] of list.entries()) {
     const itemCtx: EvalContext = { ...ctx, locals: { ...ctx.locals, value, index, acc } }
@@ -728,7 +743,7 @@ function listNumbers(list: Value[]): number[] {
     try {
       numbers.push(toNumber(item))
     } catch (e) {
-      if (!(e instanceof EvalError)) throw e
+      if (!(e instanceof ExpressionEvalError)) throw e
     }
   }
   return numbers
@@ -799,7 +814,7 @@ function listMethod(list: Value[], name: string, args: Value[]): Value {
       return Math.sqrt(numbers.reduce((total, x) => total + (x - mean) ** 2, 0) / numbers.length)
     }
   }
-  throw new EvalError(`Unknown method "${name}" on list`)
+  throw new ExpressionEvalError(`Unknown method "${name}" on list`)
 }
 
 function dateMethod(d: DateValue, name: string, args: Value[], ctx: EvalContext): Value {
@@ -818,7 +833,7 @@ function dateMethod(d: DateValue, name: string, args: Value[], ctx: EvalContext)
     case 'relative':
       return formatRelative(d.date, nowDate(ctx))
   }
-  throw new EvalError(`Unknown method "${name}" on date`)
+  throw new ExpressionEvalError(`Unknown method "${name}" on date`)
 }
 
 function normalizeTag(tag: string): string {
@@ -871,7 +886,7 @@ function fileMethod(file: FileValue, name: string, args: Value[], ctx: EvalConte
       return note.file.folder === folder || note.file.folder.startsWith(`${folder}/`)
     }
   }
-  throw new EvalError(`Unknown method "${name}" on file`)
+  throw new ExpressionEvalError(`Unknown method "${name}" on file`)
 }
 
 function linkMethod(link: LinkValue, name: string, args: Value[], ctx: EvalContext): Value {
@@ -884,7 +899,7 @@ function linkMethod(link: LinkValue, name: string, args: Value[], ctx: EvalConte
       return fileMethod(file, 'hasLink', args, ctx) as boolean
     }
   }
-  throw new EvalError(`Unknown method "${name}" on link`)
+  throw new ExpressionEvalError(`Unknown method "${name}" on link`)
 }
 
 function regexpMethod(regexp: RegexpValue, name: string, args: Value[]): Value {
@@ -897,7 +912,7 @@ function regexpMethod(regexp: RegexpValue, name: string, args: Value[]): Value {
       return regexp.regex.test(value)
     }
   }
-  throw new EvalError(`Unknown method "${name}" on regexp`)
+  throw new ExpressionEvalError(`Unknown method "${name}" on regexp`)
 }
 
 function objectMethod(object: { [key: string]: Value }, name: string): Value {
@@ -907,5 +922,5 @@ function objectMethod(object: { [key: string]: Value }, name: string): Value {
     case 'values':
       return Object.values(object)
   }
-  throw new EvalError(`Unknown method "${name}" on object`)
+  throw new ExpressionEvalError(`Unknown method "${name}" on object`)
 }
