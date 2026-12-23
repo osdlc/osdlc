@@ -1,0 +1,576 @@
+/**
+ * The Web access section against a fake `WebAccessClient`.: toggling
+ * calls `set` and renders the returned share URLs, the form is absent
+ * without `manageSharing`, and the
+ * plain-HTTP warning tracks `enabled` and `listen`.: the
+ * view-only link leads, the full link is collapsed and each link rotates by
+ * grant. Access comes from `provideAccess` over a non-desktop jsdom.
+ */
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { createApp, defineComponent, h, type App } from 'vue'
+import WebAccessSettings from '../app/components/WebAccessSettings.vue'
+import { provideAccess, resetAccess } from '../app/composables/useAccess'
+import type { AccessState, Permission } from '../app/utils/access'
+import type { WebAccessClient, WebAccessConfig, WebAccessStatus } from '../app/utils/web-access'
+
+// The Nuxt UI / design-system components reach the SFC by auto-import; mount
+// native stand-ins that keep the props the section sets. The real components'
+// event wiring is not exercised here.
+const Slotted = defineComponent({
+  setup:
+    (_p, { slots }) =>
+    () =>
+      h('div', slots.default?.()),
+})
+const Switch = defineComponent({
+  props: { modelValue: Boolean, disabled: Boolean },
+  emits: ['update:modelValue'],
+  setup:
+    (p, { emit }) =>
+    () =>
+      h('input', {
+        type: 'checkbox',
+        checked: p.modelValue,
+        disabled: p.disabled,
+        onChange: (e: Event) => emit('update:modelValue', (e.target as HTMLInputElement).checked),
+      }),
+})
+const Select = defineComponent({
+  props: { modelValue: String, items: Array, disabled: Boolean },
+  emits: ['update:modelValue'],
+  setup:
+    (p, { emit }) =>
+    () =>
+      h(
+        'select',
+        {
+          value: p.modelValue,
+          disabled: p.disabled,
+          onChange: (e: Event) => emit('update:modelValue', (e.target as HTMLSelectElement).value),
+        },
+        (p.items as { label: string; value: string }[]).map((i) =>
+          h('option', { value: i.value }, i.label),
+        ),
+      ),
+})
+const Input = defineComponent({
+  props: { modelValue: [String, Number], disabled: Boolean },
+  emits: ['update:modelValue'],
+  setup:
+    (p, { emit }) =>
+    () =>
+      h('input', {
+        value: p.modelValue,
+        disabled: p.disabled,
+        onInput: (e: Event) => emit('update:modelValue', (e.target as HTMLInputElement).value),
+      }),
+})
+const Button = defineComponent({
+  props: { disabled: Boolean },
+  setup:
+    (p, { slots }) =>
+    () =>
+      h('button', { disabled: p.disabled }, slots.default?.()),
+})
+
+const URL1 = 'http://192.168.1.5:7421/?t=abc'
+const FULL1 = 'http://192.168.1.5:7421/?t=full'
+const ADMIN1 = 'http://192.168.1.5:7421/?t=admin'
+const urls = (read: string[] = [], full: string[] = [], admin: string[] = []) => ({
+  read,
+  full,
+  admin,
+})
+
+const MANAGER: AccessState = {
+  context: 'webLocal',
+  grant: 'full',
+  permissions: ['write', 'manageSharing'],
+}
+
+/** Grant `permissions` to the viewer, as a web provider would after loading. */
+function allow(...permissions: Permission[]): void {
+  provideAccess({ load: async () => ({ context: 'webRemote', grant: 'full', permissions }) })
+}
+
+beforeEach(() => provideAccess({ load: async () => MANAGER }))
+afterEach(resetAccess)
+
+function status(over: Partial<WebAccessStatus> = {}): WebAccessStatus {
+  return {
+    enabled: false,
+    listen: 'loopback',
+    port: 7421,
+    admin: false,
+    running: false,
+    shareUrls: urls(),
+    ...over,
+  }
+}
+
+function fakeClient(initial: WebAccessStatus) {
+  const calls: WebAccessConfig[] = []
+  let current = initial
+  const client: WebAccessClient = {
+    status: async () => current,
+    interfaces: async () => [
+      { name: 'lo0', ip: '127.0.0.1', isLoopback: true },
+      { name: 'en0', ip: '192.168.1.5', isLoopback: false },
+    ],
+    set: async (cfg) => {
+      calls.push(cfg)
+      current = status({
+        ...cfg,
+        running: cfg.enabled,
+        shareUrls: cfg.enabled ? urls([URL1]) : urls(),
+      })
+      return current
+    },
+    rotateToken: vi.fn(async () => current),
+  }
+  return { client, calls }
+}
+
+let app: App | null = null
+let host: HTMLElement | null = null
+
+async function mount(client: WebAccessClient): Promise<HTMLElement> {
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  app = createApp(WebAccessSettings, { client })
+  for (const [name, c] of Object.entries({
+    DsSurfaceSection: Slotted,
+    DsSettingRow: Slotted,
+    USwitch: Switch,
+    UCheckbox: Switch,
+    DsSelect: Select,
+    DsInput: Input,
+    DsButton: Button,
+  })) {
+    app.component(name, c)
+  }
+  app.mount(host)
+  await settle()
+  return host
+}
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0))
+}
+
+/** Poll until `ready()` holds, or throw naming `what` never arrived. */
+async function until(ready: () => boolean, what: string): Promise<void> {
+  for (let i = 0; !ready(); i++) {
+    if (i > 200) throw new Error(`never arrived: ${what}`)
+    await new Promise((r) => setTimeout(r, 0))
+  }
+}
+
+afterEach(() => {
+  app?.unmount()
+  host?.remove()
+  app = host = null
+})
+
+const q = (h: HTMLElement, id: string) => h.querySelector(`[data-testid="${id}"]`) as HTMLElement
+
+describe('WebAccessSettings', () => {
+  test('toggling on calls set with enabled: true and renders the share URLs with a QR', async () => {
+    const { client, calls } = fakeClient(status())
+    const el = await mount(client)
+    expect(el.querySelector('[data-wa-url]')).toBeNull()
+
+    const toggle = q(el, 'wa-toggle') as HTMLInputElement
+    toggle.checked = true
+    toggle.dispatchEvent(new Event('change'))
+    await settle()
+
+    expect(calls).toEqual([{ enabled: true, listen: 'loopback', port: 7421, admin: false }])
+    expect(el.querySelector('[data-wa-url]')?.textContent).toBe(URL1)
+    expect(el.querySelector('[data-wa-qr] svg')).not.toBeNull()
+    expect(q(el, 'wa-status').textContent).toContain('Running on port 7421')
+  })
+
+  test('picking specific interfaces sends the chosen IPs', async () => {
+    const { client, calls } = fakeClient(status({ enabled: true, running: true }))
+    const el = await mount(client)
+    const select = q(el, 'wa-listen') as HTMLSelectElement
+    select.value = 'specific'
+    select.dispatchEvent(new Event('change'))
+    await settle()
+    expect(calls).toEqual([]) // nothing chosen yet, so nothing sent
+    expect(el.querySelector('[data-wa-needs-iface]')).not.toBeNull()
+
+    const box = q(el, 'wa-iface-192.168.1.5') as HTMLInputElement
+    box.checked = true
+    box.dispatchEvent(new Event('change'))
+    await settle()
+    expect(calls).toEqual([
+      { enabled: true, listen: { interfaces: ['192.168.1.5'] }, port: 7421, admin: false },
+    ])
+  })
+
+  test('without manageSharing the form and regenerate are absent, links stay', async () => {
+    allow('write')
+    const { client, calls } = fakeClient(
+      status({ enabled: true, running: true, shareUrls: urls([URL1]) }),
+    )
+    const el = await mount(client)
+    for (const id of ['wa-toggle', 'wa-listen', 'wa-port', 'wa-rotate-read']) {
+      expect(q(el, id), id).toBeNull()
+    }
+    expect(el.querySelector('[data-wa-readonly]')).not.toBeNull()
+    expect(el.querySelector('[data-wa-url]')?.textContent).toBe(URL1) // still visible
+    expect(calls).toEqual([])
+  })
+
+  test.each<[Partial<WebAccessStatus>, boolean]>([
+    [{ enabled: false, listen: 'loopback' }, false],
+    [{ enabled: true, listen: 'loopback' }, false],
+    [{ enabled: false, listen: 'allInterfaces' }, false],
+    [{ enabled: true, listen: 'allInterfaces' }, true],
+    [{ enabled: true, listen: { interfaces: ['192.168.1.5'] } }, true],
+  ])('plain-HTTP warning for %j is %s', async (over, warns) => {
+    const el = await mount(fakeClient(status(over)).client)
+    expect(!!q(el, 'wa-http-warning')).toBe(warns)
+  })
+
+  test('shows the backend error in the status line', async () => {
+    const el = await mount(fakeClient(status({ enabled: true, error: 'port in use' })).client)
+    expect(q(el, 'wa-status').textContent).toContain('Error: port in use')
+  })
+
+  test('view-only link first, full link collapsed behind a warning', async () => {
+    const { client } = fakeClient(
+      status({ enabled: true, running: true, shareUrls: urls([URL1], [FULL1]) }),
+    )
+    const el = await mount(client)
+    expect([...el.querySelectorAll('[data-wa-url]')].map((n) => n.textContent)).toEqual([URL1])
+    expect(q(el, 'wa-show-full').textContent).toContain('Show full-access link')
+
+    q(el, 'wa-show-full').click()
+    await settle()
+    expect([...el.querySelectorAll('[data-wa-url]')].map((n) => n.textContent)).toEqual([
+      URL1,
+      FULL1,
+    ])
+    expect(q(el, 'wa-full-warning').textContent).toContain('edit')
+    expect(el.querySelector('[data-wa-links="full"] [data-wa-qr] svg')).not.toBeNull()
+  })
+
+  test('a viewer without manageSharing never sees the full link, even if sent', async () => {
+    allow('write')
+    const { client } = fakeClient(
+      status({ enabled: true, running: true, shareUrls: urls([URL1], [FULL1]) }),
+    )
+    const el = await mount(client)
+    expect(el.textContent).not.toContain(FULL1)
+    expect(q(el, 'wa-show-full')).toBeNull()
+  })
+
+  test.each<['read' | 'full' | 'admin', string]>([
+    ['read', 'wa-rotate-read'],
+    ['full', 'wa-rotate-full'],
+    ['admin', 'wa-rotate-admin'],
+  ])('regenerating the %s link calls rotateToken with that grant', async (grant, id) => {
+    const { client } = fakeClient(
+      status({
+        enabled: true,
+        running: true,
+        admin: true,
+        shareUrls: urls([URL1], [FULL1], [ADMIN1]),
+      }),
+    )
+    const fresh = 'http://192.168.1.5:7421/?t=new'
+    vi.mocked(client.rotateToken).mockResolvedValueOnce(
+      status({ enabled: true, running: true, shareUrls: urls([fresh], [FULL1]) }),
+    )
+    const el = await mount(client)
+    q(el, 'wa-show-full').click()
+    q(el, 'wa-show-admin').click()
+    await settle()
+    q(el, id).click()
+    await settle()
+    expect(client.rotateToken).toHaveBeenCalledExactlyOnceWith(grant)
+    if (grant === 'read') expect(el.querySelector('[data-wa-url]')?.textContent).toBe(fresh)
+  })
+
+  test('admin off: no admin block, and the switch sends admin: true', async () => {
+    const { client, calls } = fakeClient(status({ enabled: true, running: true }))
+    const el = await mount(client)
+    expect(el.querySelector('[data-wa-links="admin"]')).toBeNull()
+    expect((q(el, 'wa-admin-toggle') as HTMLInputElement).checked).toBe(false)
+
+    const toggle = q(el, 'wa-admin-toggle') as HTMLInputElement
+    toggle.checked = true
+    toggle.dispatchEvent(new Event('change'))
+    await settle()
+    expect(calls).toEqual([{ enabled: true, listen: 'loopback', port: 7421, admin: true }])
+  })
+
+  test('admin on: the warning shows, the link and QR stay hidden until revealed', async () => {
+    const { client } = fakeClient(
+      status({
+        enabled: true,
+        running: true,
+        admin: true,
+        shareUrls: urls([URL1], [FULL1], [ADMIN1]),
+      }),
+    )
+    const el = await mount(client)
+    expect((q(el, 'wa-admin-toggle') as HTMLInputElement).checked).toBe(true)
+    const warning = q(el, 'wa-admin-warning').textContent ?? ''
+    expect(warning).toContain('run any command on this Mac')
+    expect(warning).toContain('not encrypted')
+    expect(el.querySelector('[data-wa-links="admin"] [data-wa-url]')).toBeNull()
+    expect(el.querySelector('[data-wa-links="admin"] [data-wa-qr]')).toBeNull()
+    expect(el.innerHTML).not.toContain('t=admin')
+    q(el, 'wa-show-admin').click()
+    await settle()
+    expect(q(el, 'wa-show-admin').textContent).toContain('Hide admin link')
+    expect(q(el, 'wa-admin-warning')).not.toBeNull()
+    expect(el.querySelector('[data-wa-links="admin"] [data-wa-url]')?.textContent).toBe(ADMIN1)
+    expect(el.querySelector('[data-wa-links="admin"] [data-wa-qr] svg')).not.toBeNull()
+  })
+
+  test('a viewer without manageSharing sees no admin switch or link, even if sent', async () => {
+    allow('write')
+    const { client } = fakeClient(
+      status({
+        enabled: true,
+        running: true,
+        admin: true,
+        shareUrls: urls([URL1], [FULL1], [ADMIN1]),
+      }),
+    )
+    const el = await mount(client)
+    expect(q(el, 'wa-admin-toggle')).toBeNull()
+    expect(el.querySelector('[data-wa-links="admin"]')).toBeNull()
+    expect(el.textContent).not.toContain(ADMIN1)
+  })
+
+  test('a rejected set shows the error and re-reads the status', async () => {
+    const { client } = fakeClient(status())
+    client.set = async () => {
+      throw new Error('bind failed')
+    }
+    const el = await mount(client)
+    const toggle = q(el, 'wa-toggle') as HTMLInputElement
+    toggle.checked = true
+    toggle.dispatchEvent(new Event('change'))
+    await settle()
+    expect(el.querySelector('[data-wa-error]')?.textContent).toContain('bind failed')
+    expect(toggle.checked).toBe(false)
+  })
+
+  test('an invalid port shows a message and sends nothing', async () => {
+    const { client, calls } = fakeClient(status())
+    const el = await mount(client)
+    const port = q(el, 'wa-port') as HTMLInputElement
+    port.value = '99999'
+    port.dispatchEvent(new Event('input'))
+    port.dispatchEvent(new Event('change'))
+    await settle()
+    expect(el.querySelector('[data-wa-error]')?.textContent).toContain('Port must be')
+    expect(calls).toEqual([])
+  })
+
+  test('shows the load error', async () => {
+    const { client } = fakeClient(status())
+    client.status = async () => {
+      throw new Error('ipc down')
+    }
+    const el = await mount(client)
+    expect(el.querySelector('[data-wa-load-error]')?.textContent).toContain('ipc down')
+  })
+
+  test('the copy button writes the URL to the clipboard', async () => {
+    const writeText = vi.fn(async () => {})
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    try {
+      const { client } = fakeClient(
+        status({ enabled: true, running: true, shareUrls: urls([URL1]) }),
+      )
+      const el = await mount(client)
+      q(el, `wa-copy-read-0`).click()
+      await settle()
+      expect(writeText).toHaveBeenCalledWith(URL1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  test('unticking the last interface sends nothing', async () => {
+    const { client, calls } = fakeClient(
+      status({ enabled: true, running: true, listen: { interfaces: ['192.168.1.5'] } }),
+    )
+    const el = await mount(client)
+    const box = q(el, 'wa-iface-192.168.1.5') as HTMLInputElement
+    box.checked = false
+    box.dispatchEvent(new Event('change'))
+    await settle()
+    expect(calls).toEqual([])
+    expect(el.querySelector('[data-wa-needs-iface]')?.textContent).toContain(
+      'still listening on the previous setting',
+    )
+  })
+
+  test('unticking the last interface of a stopped server does not claim it is listening', async () => {
+    const { client } = fakeClient(
+      status({ enabled: true, running: false, listen: { interfaces: ['192.168.1.5'] } }),
+    )
+    const el = await mount(client)
+    const box = q(el, 'wa-iface-192.168.1.5') as HTMLInputElement
+    box.checked = false
+    box.dispatchEvent(new Event('change'))
+    await settle()
+    const note = el.querySelector('[data-wa-needs-iface]')
+    expect(note?.textContent).toContain('choose at least one interface')
+    expect(note?.textContent).not.toContain('still listening')
+  })
+
+  test('a viewer with manageSharing sees the load error when interfaces() rejects', async () => {
+    const { client } = fakeClient(status({ enabled: true, running: true }))
+    client.interfaces = async () => {
+      throw new Error('web access interfaces: HTTP 500')
+    }
+    const el = await mount(client)
+    expect(el.querySelector('[data-wa-load-error]')?.textContent).toContain('HTTP 500')
+  })
+
+  test('share-link test ids use the list index, not the URL', async () => {
+    const { client } = fakeClient(
+      status({
+        enabled: true,
+        running: true,
+        shareUrls: urls([URL1, 'http://192.168.1.5:7421/?t=two']),
+      }),
+    )
+    const el = await mount(client)
+    const ids = [...el.querySelectorAll('[data-wa-share] [data-testid]')].map((n) =>
+      n.getAttribute('data-testid'),
+    )
+    expect(ids).toEqual(['wa-copy-read-0', 'wa-copy-read-1'])
+    expect(ids.join()).not.toContain('t=')
+  })
+
+  test.each<['admin' | 'full', string, string]>([
+    ['admin', 'wa-show-admin', ADMIN1],
+    ['full', 'wa-show-full', FULL1],
+  ])('a revealed %s link is hidden again after sharing goes off and on', async (_, btn, url) => {
+    const { client } = fakeClient(status())
+    let current = status({
+      enabled: true,
+      running: true,
+      admin: true,
+      shareUrls: urls([URL1], [FULL1], [ADMIN1]),
+    })
+    client.status = async () => current
+    client.set = async (cfg) => {
+      current = status({
+        ...cfg,
+        running: cfg.enabled,
+        shareUrls: cfg.enabled ? urls([URL1], [FULL1], [ADMIN1]) : urls(),
+      })
+      return current
+    }
+    const el = await mount(client)
+    q(el, btn).click()
+    await settle()
+    expect(el.innerHTML).toContain(url)
+    for (const on of [false, true]) {
+      const toggle = q(el, 'wa-toggle') as HTMLInputElement
+      toggle.checked = on
+      toggle.dispatchEvent(new Event('change'))
+      await settle()
+    }
+    expect(el.innerHTML).not.toContain(url)
+    expect(q(el, btn).textContent).toContain('Show')
+  })
+
+  test.each<[string, () => Promise<AccessState>]>([
+    ['fails', () => Promise.reject(new Error('offline'))],
+    ['never settles', () => new Promise<AccessState>(() => {})],
+  ])('interfaces() refused while the access load %s: the status still renders', async (_, load) => {
+    provideAccess({ load })
+    const { client } = fakeClient(status({ enabled: true, running: true }))
+    client.interfaces = async () => {
+      throw new Error('web access interfaces: HTTP 403')
+    }
+    const el = await mount(client)
+    expect(el.querySelector('[data-wa-load-error]')).toBeNull()
+    expect(q(el, 'wa-status')).not.toBeNull()
+  })
+
+  test('a viewer who cannot manage sharing still loads when interfaces() is refused', async () => {
+    allow('write')
+    const { client } = fakeClient(status({ enabled: true, running: true }))
+    client.interfaces = async () => {
+      throw new Error('web access interfaces: HTTP 403')
+    }
+    const el = await mount(client)
+    expect(el.querySelector('[data-wa-load-error]')).toBeNull()
+    expect(q(el, 'wa-status')).not.toBeNull()
+  })
+
+  test('turning sharing off is sent even with no interface ticked', async () => {
+    const { client, calls } = fakeClient(
+      status({ enabled: true, running: true, listen: { interfaces: ['192.168.1.5'] } }),
+    )
+    const el = await mount(client)
+    const box = q(el, 'wa-iface-192.168.1.5') as HTMLInputElement
+    box.checked = false
+    box.dispatchEvent(new Event('change'))
+    await settle()
+
+    const toggle = q(el, 'wa-toggle') as HTMLInputElement
+    toggle.checked = false
+    toggle.dispatchEvent(new Event('change'))
+    await until(() => calls.length > 0, 'the set call')
+    expect(calls).toEqual([
+      { enabled: false, listen: { interfaces: ['192.168.1.5'] }, port: 7421, admin: false },
+    ])
+    await until(() => !!q(el, 'wa-status').textContent?.includes('Off'), 'the Off status line')
+  })
+
+  test('turning admin access off is sent even with an invalid port draft', async () => {
+    const { client, calls } = fakeClient(
+      status({ enabled: true, running: true, admin: true, listen: 'allInterfaces' }),
+    )
+    const el = await mount(client)
+    const port = q(el, 'wa-port') as HTMLInputElement
+    port.value = '0'
+    port.dispatchEvent(new Event('input'))
+    await settle()
+
+    const toggle = q(el, 'wa-admin-toggle') as HTMLInputElement
+    toggle.checked = false
+    toggle.dispatchEvent(new Event('change'))
+    await until(() => calls.length > 0, 'the set call')
+    expect(calls).toEqual([{ enabled: true, listen: 'allInterfaces', port: 7421, admin: false }])
+    await until(() => !!el.querySelector('[data-wa-error]'), 'the not-applied message')
+    expect(el.querySelector('[data-wa-error]')?.textContent).toContain(
+      'Turned off. The other changes were not applied: port must be',
+    )
+  })
+
+  test('turning sharing off with no interface ticked says the interface change was not applied', async () => {
+    const { client, calls } = fakeClient(
+      status({ enabled: true, running: true, listen: { interfaces: ['192.168.1.5'] } }),
+    )
+    const el = await mount(client)
+    const box = q(el, 'wa-iface-192.168.1.5') as HTMLInputElement
+    box.checked = false
+    box.dispatchEvent(new Event('change'))
+    await settle()
+
+    const toggle = q(el, 'wa-toggle') as HTMLInputElement
+    toggle.checked = false
+    toggle.dispatchEvent(new Event('change'))
+    await until(() => !!el.querySelector('[data-wa-error]'), 'the not-applied message')
+    expect(calls).toHaveLength(1)
+    expect(el.querySelector('[data-wa-error]')?.textContent).toContain(
+      'The other changes were not applied: choose at least one interface.',
+    )
+  })
+})

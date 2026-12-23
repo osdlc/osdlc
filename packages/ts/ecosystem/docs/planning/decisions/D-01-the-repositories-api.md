@@ -51,9 +51,8 @@ created: 2026-11-23
   receive hook as `.`), and with it the caller's checkout and every found
   directory would answer as the hook's repository, or as none. The default
   roots set no ceiling, since the caller may be a subdirectory of its
-  checkout. The runner
-  is wrapped to pass them as `undefined`, which command-seam drops from the
-  child's environment; typed-git is unchanged.
+  checkout. typed-git's `withoutRepositoryVars` wraps the runner to pass them
+  as `undefined`, which command-seam drops from the child's environment.
 - **A bare store with worktrees beside it counts as the worktree on its HEAD
   branch.** In that layout `proj/.git` is a file pointing at `proj/.bare`, or
   is the bare repository itself, so the walk stops at `proj`, which is not a
@@ -64,8 +63,10 @@ created: 2026-11-23
   worktree on the branch the store's own HEAD names does, the nearest thing to
   one. With no worktree on that branch, the first by real path does, since git
   lists worktrees in no set order. Either must be the top of a working tree,
-  since git keeps listing a worktree whose folder is gone. A worktree of the
-  store the walk reaches itself resolves the same way, wherever the store is.
+  since git keeps listing a worktree whose folder is gone. When git lists none
+  on disk, the first worktree the walk reaches stands, since git lists one moved
+  without `git worktree move` at its old path until it is repaired. A worktree
+  of the store the walk reaches itself resolves the same way, wherever the store is.
   typed-git's `mainCheckout` answers null there for `proj/.bare` but `proj`
   for a bare `proj/.git`, so its answer counts only when it is the top of a
   working tree. The scan resolves each repository once, keyed by its real
