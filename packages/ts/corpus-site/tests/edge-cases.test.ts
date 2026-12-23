@@ -498,6 +498,20 @@ describe('the data files', () => {
       expect(loads('3', '2-3', '2')).toEqual(['2', '2-3', '3', 'Other'])
       expect(loads('10', '[1, 2]', '2')).toEqual(['1, 2', '2', '10', 'Other'])
       expect(loads('n/a', '10', '9 kN')).toEqual(['9 kN', '10', 'n/a', 'Other'])
+      // A number counts as what the record holds: 12000 is written "12,000".
+      file('shop/parts/Bar.md', ['---', more[0]!, 'size: 12000', '---'])
+      file('shop/parts/Cog.md', ['---', more[0]!, 'size: 13', '---'])
+      expect(groups('size', [more[0]!, 'size: 1200'])).toEqual([
+        '9',
+        '10',
+        '13',
+        '1200',
+        '12,000',
+        'Other',
+      ])
+      // YAML reads the version 1.9 as a number.
+      expect(loads('1.9', '1.10.0', '1.2.3')).toEqual(['1.2.3', '1.9', '1.10.0', 'Other'])
+      expect(loads('Step 10', 'Step 2', 'Step 1')).toEqual(['Step 1', 'Step 2', 'Step 10', 'Other'])
       rmSync(join(root, 'shop/parts/Cog.md'))
       rmSync(join(root, 'shop/parts/Bar.md'))
       expect(groups('spec.when')).toEqual(['Dec 1, 2025', 'Apr 1, 2026', 'Other'])
@@ -507,7 +521,10 @@ describe('the data files', () => {
         'Apr 1, 2026',
         'Other',
       ])
+      // A year alone sorts among the dates.
+      file('shop/parts/Bar.md', ['---', more[0]!, 'seen: 2025-12-01', '---'])
       expect(groups('seen', [more[0]!, 'seen: 2026'])).toEqual([
+        'Dec 1, 2025',
         '2026',
         '2026-01-02/2026-02-03',
         'Apr 1, 2026',
