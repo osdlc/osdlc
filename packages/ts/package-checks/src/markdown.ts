@@ -7,32 +7,34 @@
 export const linesOf = (text: string): string[] => text.split(/\r?\n/)
 
 /**
- * The body of the `## <heading>` section of a markdown file, or null. Lines
- * inside a fenced code block are not headings. Only a fence at the start of a
- * line opens a block; as in CommonMark, one of the same character, at least as
- * long and with nothing after it, closes it.
+ * Every `## ` section of a markdown file, in order: the text after `## `, and
+ * the lines up to the next such heading. Lines inside a fenced code block are
+ * not headings. Only a fence at the start of a line opens a block; as in
+ * CommonMark, one of the same character, at least as long and with nothing
+ * after it, closes it.
  */
-export function section(markdown: string, heading: string): string | null {
-  const lines = linesOf(markdown)
+export function sections(markdown: string): { heading: string; body: string }[] {
+  const found: { heading: string; lines: string[] }[] = []
   let fence: string | null = null
-  let start = -1
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!
+  for (const line of linesOf(markdown)) {
     if (fence !== null) {
       const close = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line)?.[1]
       if (close !== undefined && close[0] === fence[0] && close.length >= fence.length) fence = null
-      continue
+    } else {
+      fence = /^(`{3,}(?=[^`]*$)|~{3,})/.exec(line)?.[1] ?? null
+      if (line.startsWith('## ')) {
+        found.push({ heading: line.slice(3).trimEnd(), lines: [] })
+        continue
+      }
     }
-    const open = /^(`{3,}(?=[^`]*$)|~{3,})/.exec(line)?.[1]
-    if (open !== undefined) fence = open
-    else if (start === -1) {
-      if (line.trimEnd() === `## ${heading}`) start = i + 1
-    } else if (line.startsWith('## ')) {
-      return lines.slice(start, i).join('\n')
-    }
+    found.at(-1)?.lines.push(line)
   }
-  return start === -1 ? null : lines.slice(start).join('\n')
+  return found.map(({ heading, lines }) => ({ heading, body: lines.join('\n') }))
 }
+
+/** The body of the first `## <heading>` section of a markdown file, or null. See {@link sections}. */
+export const section = (markdown: string, heading: string): string | null =>
+  sections(markdown).find((s) => s.heading === heading)?.body ?? null
 
 /**
  * True when a line of `text` has `command` and the package `name` as a whole

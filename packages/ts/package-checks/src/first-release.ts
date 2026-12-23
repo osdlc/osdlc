@@ -37,12 +37,14 @@ import {
   configsApi,
   cratesIoToken,
   indexEntries,
+  otherRegistries,
   swappedName,
   USER_AGENT,
   type CargoMetadata,
   type CargoPackage,
 } from './crates-io.ts'
 import { githubLogin, cratesIoLogin, loginLine } from './logins.ts'
+import { sections } from './markdown.ts'
 import { capture, tee } from './run.ts'
 import { checkWorkspace, parseToml } from './shape-rs.ts'
 import { githubRepository } from './stage.ts'
@@ -96,13 +98,12 @@ export function withoutHold(manifest: string): string {
 
 /** The text under a changelog's `## [<version>]` heading, or under `## [Unreleased]` when it has none. */
 export function releaseNotes(changelog: string, version: string): string {
-  const sections = new Map<string, string>()
-  for (const part of changelog.split(/^## /m).slice(1)) {
-    const [heading = '', ...body] = part.split('\n')
+  const notes = new Map<string, string>()
+  for (const { heading, body } of sections(changelog)) {
     const name = /^\[?([^\]\s]+)/.exec(heading)?.[1]
-    if (name !== undefined) sections.set(name.toLowerCase(), body.join('\n').trim())
+    if (name !== undefined) notes.set(name.toLowerCase(), body.trim())
   }
-  return sections.get(version) || sections.get('unreleased') || ''
+  return notes.get(version) || notes.get('unreleased') || ''
 }
 
 /** Adds `publisher` to its crate. Returns false when the crate already has it. */
@@ -153,6 +154,13 @@ async function readTargets(
     }
     if (unreleased.includes(name)) {
       problems.push(`${name}: never released (\`unreleasedCrates\` in ${CONFIG_FILE})`)
+      continue
+    }
+    const others = otherRegistries(pkg)
+    if (others !== null) {
+      problems.push(
+        `${name}: \`publish\` allows only ${others.join(', ')}. Only a crate for crates.io is released here`,
+      )
       continue
     }
     const repository = githubRepository(pkg.repository ?? '')

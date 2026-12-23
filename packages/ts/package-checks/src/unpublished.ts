@@ -16,7 +16,8 @@
  * - A new version of a library that is past its first release is listed apart:
  *   CI publishes it.
  *
- * Private packages, and crates in the `unreleasedCrates` setting, are left out.
+ * Private packages, crates in the `unreleasedCrates` setting, and crates whose
+ * `publish` list does not have `crates-io` are left out.
  */
 
 import { existsSync, readFileSync } from 'node:fs'
@@ -25,7 +26,7 @@ import { join, relative, sep } from 'node:path'
 import { Git } from '@osdlc/typed-git'
 
 import { loadConfig, type PackageChecksConfig } from './config.ts'
-import { indexEntries, USER_AGENT, type CargoMetadata } from './crates-io.ts'
+import { indexEntries, otherRegistries, USER_AGENT, type CargoMetadata } from './crates-io.ts'
 import { holds } from './first-release.ts'
 import { capture } from './run.ts'
 
@@ -104,8 +105,9 @@ async function crates(root: string, settings: PackageChecksConfig): Promise<Unpu
       new Git(root).lsRemote('origin', undefined, { tags: true }).map((r) => r.ref),
     ))
   const found = await Promise.all(
-    metadata.packages.map(async ({ name, version, manifest_path }): Promise<Unpublished | null> => {
-      if (settings.unreleasedCrates.includes(name)) return null
+    metadata.packages.map(async (pkg): Promise<Unpublished | null> => {
+      const { name, version, manifest_path } = pkg
+      if (settings.unreleasedCrates.includes(name) || otherRegistries(pkg) !== null) return null
       const crate = { name, version, target: name }
       const entries = await indexEntries(name)
       if (entries === null) return { ...crate, state: 'not on crates.io', step: 'first' }

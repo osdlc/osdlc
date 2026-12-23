@@ -91,6 +91,14 @@ export async function indexEntries(name: string): Promise<IndexEntry[] | null> {
 export const publishesToCratesIo = (pkg: CargoPackage): boolean =>
   pkg.publish === null || pkg.publish.includes('crates-io')
 
+/**
+ * The registries the `publish` list of `pkg` allows when crates.io is not one
+ * of them, else null. `publish = false` names no registry: it holds a crate
+ * back until its first release.
+ */
+export const otherRegistries = (pkg: CargoPackage): string[] | null =>
+  pkg.publish === null || pkg.publish.length === 0 || publishesToCratesIo(pkg) ? null : pkg.publish
+
 const CONFIGS_URL = 'https://crates.io/api/v1/trusted_publishing/github_configs'
 
 /** An error answer of the crates.io API. */
