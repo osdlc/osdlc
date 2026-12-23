@@ -1,0 +1,234 @@
+# @osdlc/command-palette
+
+The behaviour of a command palette, without its looks. A ⌘K palette is more than a filtered list:
+the arrow keys wrap and skip disabled rows, Enter must not fire while an input method is composing,
+a slow search must not overwrite a newer one, and a screen reader needs to hear all of it. This
+package holds that behaviour, so each palette in an application shares it and draws itself its own
+way.
+
+It has two entries:
+
+- `@osdlc/command-palette`: plain TypeScript with no framework and no dependencies.
+- `@osdlc/command-palette/vue`: a headless Vue 3 layer that adds reactive state, ARIA attributes and
+  key handling. It renders nothing.
+
+Do not use it when you want a finished, styled palette, or for a short menu that needs no search.
+
+## Install
+
+```sh
+npm install @osdlc/command-palette
+```
+
+The `./vue` entry needs `vue` 3.5.2 or later, an optional peer dependency. The package is ESM only.
+The core runs in evergreen browsers and in Node.js 22 or later.
+
+## Quick start with Vue
+
+`useCommandPalette` returns state, and functions that give the attributes and listeners of each
+element. You write the markup:
+
+```vue
+<script setup lang="ts">
+import type { PaletteItem } from '@osdlc/command-palette'
+import { useCommandPalette, usePaletteShortcuts } from '@osdlc/command-palette/vue'
+import { ref } from 'vue'
+
+const open = ref(false)
+const groups = [
+  {
+    label: 'Actions',
+    items: [
+      { key: 'new', label: 'New note' },
+      { key: 'trash', label: 'Empty trash', disabled: true },
+    ],
+  },
+]
+
+usePaletteShortcuts({ open, shortcuts: [{ chord: 'mod+k', toggle: true }] })
+
+const palette = useCommandPalette({
+  groups,
+  open,
+  onSelect: (item: PaletteItem, modifiers) => run(item.key, { newTab: modifiers.meta }),
+})
+const { query, groups: shown, announcement } = palette
+</script>
+
+<template>
+  <dialog v-if="open" open>
+    <input v-model="query" autofocus aria-label="Search commands" v-bind="palette.getInputProps()" />
+    <div aria-label="Commands" v-bind="palette.getListProps()">
+      <div v-for="(group, i) in shown" :key="i" v-bind="palette.getGroupProps(group, i)">
+        <div v-if="group.label" v-bind="palette.getGroupLabelProps(i)">{{ group.label }}</div>
+        <div v-for="item in group.items" :key="item.key" v-bind="palette.getOptionProps(item)">
+          {{ item.label }}
+        </div>
+      </div>
+    </div>
+    <p class="visually-hidden" v-bind="palette.getStatusProps()">{{ announcement }}</p>
+  </dialog>
+</template>
+```
+
+Style the active row through its `data-active` attribute. Rows may carry any fields of your own,
+such as an icon, and come back typed in `onSelect`. Item keys must be unique across all groups.
+
+### Controlling it from outside
+
+Pass your own refs as `query`, `activeKey` and `scope`. `defineModel` refs work, so a component can
+offer them as `v-model`. Opening clears the query and activates the first row that can be chosen. A
+palette that is mounted already open starts with no active row.
+
+### Filtering
+
+`filter` is `'local'` by default: a case-insensitive substring match on each row's label and
+`trailingText`. Use `'none'` for rows that a server has ranked, or pass your own ranking function,
+which gets the groups and the query:
+
+```ts
+import { filterGroups, type PaletteGroup, type PaletteRanker } from '@osdlc/command-palette'
+
+const groups: PaletteGroup[] = [{ items: [{ key: 'new', label: 'New note' }] }]
+const startsWith: PaletteRanker = (groups, query) =>
+  groups.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => item.label.startsWith(query)),
+  }))
+
+filterGroups(groups, 'New', startsWith)
+```
+
+The local filter keeps the active row while it is still listed. With the other two, new results or a
+new query move it back to the top hit.
+
+### Scope chips
+
+`scopes` is a row of chips such as All, Records and Commands. Bind `getScopeGroupProps()` to the row
+and `getScopeProps(scope)` to each `<button>`. A chip with a `prefix` is also selected by typing that
+character into the empty field, and ⌫ in the empty field returns to the first chip. The palette does
+not filter by scope: read `scope` and supply the groups that fit.
+
+### Rows added by a page
+
+A page can add rows, or anything else your palette understands, while it is mounted:
+
+```ts
+import { createPaletteContributions } from '@osdlc/command-palette/vue'
+
+// Once, in a shared module:
+export const contributions = createPaletteContributions<{ groups: PaletteGroup[] }>()
+
+// In a page's setup. Released when the page unmounts:
+contributions.contribute('main', () => ({ groups: pageGroups.value }))
+
+// In the palette:
+const contribution = contributions.useContribution('main')
+```
+
+The key names one palette, for an application with several windows. When two pages contribute under
+one key, the newest shows.
+
+## The core
+
+### Async sources
+
+A runner asks several sources at once. Starting a search aborts the one before it, and the older one
+resolves to `null` whether or not its source honoured the signal. If one source fails, `failed` is
+`true` and the rows of the others are still there.
+
+```ts
+import { createSourceRunner, type PaletteSource } from '@osdlc/command-palette'
+
+const notes: PaletteSource = {
+  id: 'notes',
+  label: 'Notes',
+  minChars: 2,
+  search: async (query, { signal }) => {
+    const response = await fetch(`/api/notes?q=${encodeURIComponent(query)}`, { signal })
+    return response.json()
+  },
+}
+
+const runner = createSourceRunner()
+const result = await runner.run([notes], 'road')
+if (result) show(result.groups, result.failed)
+```
+
+Row keys come back as `source:<source id>:<row key>`, from `sourceItemKey`, so two sources cannot
+clash. Call `cancel()` when the palette closes.
+
+### Shortcuts
+
+`matchShortcut(event, target, shortcuts)` finds the shortcut a key press triggers, and
+`stateAfterShortcut` says what it does to the palette. `usePaletteShortcuts` does both on the whole
+document.
+
+```ts
+import { matchShortcut, type PaletteShortcut } from '@osdlc/command-palette'
+
+const shortcuts: PaletteShortcut[] = [
+  // Not inside an editor that has its own ⌘K.
+  { chord: 'mod+k', scope: 'all', toggle: true, notInside: '.cm-editor' },
+  { chord: 'mod+shift+p', scope: 'commands' },
+  { chord: '/', scope: 'records' },
+]
+
+const shortcut = matchShortcut(event, event.target as Element, shortcuts)
+```
+
+- `mod` is ⌘ or Ctrl. Pass the platform (`'mac'` or `'other'`) to accept only one of them.
+- A chord with `mod`, `ctrl` or `meta` works in text fields too. Any other chord, such as `/`, is
+  text there. `inTextField` overrides this.
+- Nothing matches during input-method composition, on key repeat, or after another handler has
+  called `preventDefault()`.
+
+`matchChord` checks one chord against one event, for shortcuts of your own.
+
+### Recents
+
+`createRecents` keeps the ids a person chose last, newest first, in any storage with `getItem` and
+`setItem`:
+
+```ts
+import { createRecents } from '@osdlc/command-palette'
+
+const recents = createRecents({ storage: localStorage, storageKey: `recents:${userId}` })
+recents.remember('note:42')
+recents.list() // ['note:42']
+recents.prune((id) => stillExists(id))
+```
+
+Only ids are stored. Look each one up before you show it, since it may have been renamed or deleted.
+
+### Building another UI layer
+
+The Vue layer is made of these functions, and a layer for another framework can use them too:
+
+| Function | What it answers |
+| --- | --- |
+| `filterGroups` | Which rows a query shows |
+| `topHit`, `stepActive`, `settleActive` | Which row is active at first, after an arrow key, and after the rows change |
+| `activeScopeKey`, `scopeForPrefix`, `stepScope` | Which chip is active, and which one a typed prefix or a key selects |
+| `resultCountText`, `RESULT_COUNT_DELAY_MS` | What a screen reader hears, and how long to wait before saying it |
+| `isComposingKey`, `isUnmodified`, `modifiersOf`, `isTextField` | What a key press means, and where it landed |
+| `createClaimRegistry` | Which contribution is on top, with a `subscribe` to follow changes |
+
+## Alternatives
+
+- [cmdk](https://github.com/pacocoursey/cmdk) is the well-known one, for React.
+- [Reka UI](https://reka-ui.com) has headless Vue listbox and combobox components. They own the
+  elements, and have no scope chips, async sources, page contributions or shortcuts.
+- [Nuxt UI](https://ui.nuxt.com)'s `CommandPalette` is a finished, styled component with fuzzy
+  search. Choose it if its look and markup suit you.
+
+This package exists for applications that have several palettes with different markup and want one
+behaviour under them.
+
+## Stability
+
+The package is 0.x, so any minor release may break the API. The CHANGELOG lists each breaking change.
+
+## Licence
+
+`MIT OR Apache-2.0`: under [MIT](./LICENSE-MIT) or [Apache-2.0](./LICENSE-APACHE), at your option.
