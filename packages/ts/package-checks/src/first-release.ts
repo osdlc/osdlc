@@ -31,7 +31,7 @@ import { createInterface } from 'node:readline/promises'
 import { spawnRunner } from '@osdlc/command-seam'
 import { Git } from '@osdlc/typed-git'
 
-import { loadConfig } from './config.ts'
+import { CONFIG_FILE, loadConfig } from './config.ts'
 import {
   indexEntries,
   swappedName,
@@ -169,7 +169,11 @@ interface Target {
 }
 
 /** Reads the named crates and checks that each can have its first release. Throws listing every problem. */
-async function readTargets(names: string[], metadata: CargoMetadata): Promise<Target[]> {
+async function readTargets(
+  names: string[],
+  metadata: CargoMetadata,
+  unreleased: string[],
+): Promise<Target[]> {
   const members = metadata.packages.filter((p) => metadata.workspace_members.includes(p.id))
   const problems: string[] = []
   const targets: Target[] = []
@@ -177,6 +181,10 @@ async function readTargets(names: string[], metadata: CargoMetadata): Promise<Ta
     const pkg = members.find((p) => p.name === name)
     if (pkg === undefined) {
       problems.push(`${name}: no such crate in the workspace on origin/${BRANCH}`)
+      continue
+    }
+    if (unreleased.includes(name)) {
+      problems.push(`${name}: never released (\`unreleasedCrates\` in ${CONFIG_FILE})`)
       continue
     }
     const repository = githubRepository(pkg.repository ?? '')
@@ -233,7 +241,7 @@ async function publishedSource(
 }
 
 /** Where a crate is still held back from CI releases, as file names. */
-function holds(name: string, manifest: string, releasePlz: string | null): string[] {
+export function holds(name: string, manifest: string, releasePlz: string | null): string[] {
   const held: string[] = []
   if (parseToml(manifest)['package']?.publish === false) held.push('its Cargo.toml')
   const entries = releasePlz === null ? [] : (parseToml(releasePlz)['package'] ?? [])
@@ -302,6 +310,7 @@ export async function firstRelease(
     const targets = await readTargets(
       crates.map((c) => basename(c)),
       metadata,
+      settings.unreleasedCrates,
     )
 
     const releasePlzFile = join(workspace, 'release-plz.toml')

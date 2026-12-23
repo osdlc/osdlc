@@ -11,6 +11,7 @@
  *                                            publish a new package's placeholder and add its trusted publisher
  *   package-checks first-release [--dry-run] [--yes] [--workflow <file>] [--environment <name>] <crate> ...
  *                                            publish a new crate's first version and add its trusted publisher
+ *   package-checks unpublished               list the libraries that need `stage` or `first-release`, with the commands
  *   package-checks config <key>              print one setting, with the default filled in
  *
  * Every command runs in the repository root, the working directory, and reads
@@ -29,6 +30,7 @@ import { layerSmoke } from './layer-smoke.ts'
 import { printSemverReport, semverCheck } from './semver.ts'
 import { checkWorkspace } from './shape-rs.ts'
 import { stage } from './stage.ts'
+import { findUnpublished, unpublishedText } from './unpublished.ts'
 
 const USAGE = `usage: package-checks ts [<package dir> ...]
        package-checks layer-smoke [<layer dir>]
@@ -37,6 +39,7 @@ const USAGE = `usage: package-checks ts [<package dir> ...]
        package-checks affected [base] [head]
        package-checks stage [--dry-run] [--workflow <file>] [--environment <name>] <package dir> ...
        package-checks first-release [--dry-run] [--yes] [--workflow <file>] [--environment <name>] <crate> ...
+       package-checks unpublished
        package-checks config <key>`
 
 /** Runs the command with `argv` (without the program name) and resolves to its exit code. */
@@ -63,6 +66,10 @@ export async function main(argv: string[], root: string = process.cwd()): Promis
         return stageCommand(root, rest)
       case 'first-release':
         return await firstReleaseCommand(root, rest)
+      case 'unpublished':
+        if (rest.length > 0) return usage('unpublished takes no arguments')
+        process.stdout.write(`${unpublishedText(await findUnpublished(root))}\n`)
+        return 0
       case 'config':
         return config(root, rest)
       default:

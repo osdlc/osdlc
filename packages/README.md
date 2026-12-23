@@ -547,6 +547,11 @@ mistake caught within hours, such as a leaked secret, and the owner does it.
 
 ### Publishing a new library for the first time
 
+`pnpm exec package-checks unpublished` lists every library, TypeScript and
+Rust, that still needs its owner's first step, and prints the commands to run:
+`stage` for npm packages (below) and `first-release` for crates
+([Releasing a Rust crate](#releasing-a-rust-crate), rule 3).
+
 npm can only set up trusted publishing on a package that already exists, so
 CI cannot publish a new library's first version. Before its first release
 the owner does the two steps below.
@@ -616,7 +621,8 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
 6. A crate that is not released, such as the `agent-router` twin, has
    `publish = false` in its `Cargo.toml` and `release = false` for it in
    `packages/rust/release-plz.toml`. The workflow and release-plz then skip
-   it.
+   it. List it in `unreleasedCrates` in the root `package-checks.json` too, so
+   `unpublished` and `first-release` leave it out.
 7. A crate's first release is held back when other crates are waiting for
    trusted publishing: it waits for that run, because one run uses one
    credential (rule 4). A crate that needs another crate's new version in

@@ -16,6 +16,8 @@ osdlc/osdlc keeps them:
   trusted publisher, which CI needs before it can publish the package.
 - **`first-release`** publishes a new crate's first version to crates.io and
   adds its trusted publisher, which CI needs before it can publish the crate.
+- **`unpublished`** lists the libraries that still need `stage` or
+  `first-release`, and prints the two commands with every one of them named.
 - **`config <key>`** prints one setting from `package-checks.json`, with the
   default filled in, for a workflow step that needs it.
 
@@ -64,6 +66,7 @@ package-checks layer-smoke packages/ts/a-layer
 package-checks rust
 package-checks semver packages/rust/Cargo.toml HEAD^1
 EVENT=pull_request package-checks affected HEAD^1 HEAD
+package-checks unpublished                  # which libraries need the next two
 package-checks stage --dry-run packages/ts/new-lib
 package-checks first-release --dry-run new-crate
 ```
@@ -97,6 +100,11 @@ package-checks first-release --dry-run new-crate
   `CARGO_REGISTRY_TOKEN` or the one `cargo login` stored, with the scopes
   `publish-new` and `trusted-publishing`. A dry run needs neither the token
   nor `gh`.
+- `unpublished` compares the checkout with npm and crates.io, with no login,
+  and publishes nothing. A package needs `stage` when npm lacks it or has only
+  its placeholder. A crate needs `first-release` when crates.io lacks it, or has
+  it while it is still held back from CI. New versions of other libraries are
+  listed as left to CI. It needs pnpm and cargo.
 
 The exit code is 0 when everything passes, 1 on a problem, and 2 on a bad
 command line.
@@ -129,6 +137,7 @@ optional; the defaults are osdlc's rules (`OSDLC`).
 | `families`       | `packages/conformance/families.json` | The conformance registry `affected` reads                             |
 | `shared`         | `[]`                                 | More path patterns that make `affected` pick every package            |
 | `rustTwinNames`  | `{}`                                 | A crate whose TypeScript twin has another folder name                 |
+| `unreleasedCrates` | `[]` | Crates that are never released; `unpublished` and `first-release` leave them out |
 | `scope`          | `@osdlc`                             | The npm scope `stage` accepts; `null` for any                         |
 
 ## From code

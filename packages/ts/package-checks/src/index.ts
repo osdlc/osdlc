@@ -74,5 +74,12 @@ export {
   type StageOptions,
   type StageTarget,
 } from './stage.ts'
+export {
+  findUnpublished,
+  npmVersions,
+  unpublishedText,
+  type Unpublished,
+  type UnpublishedReport,
+} from './unpublished.ts'
 export { capture, RunFailed, stream } from './run.ts'
 export { main } from './cli.ts'
