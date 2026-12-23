@@ -541,6 +541,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -558,6 +559,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -661,6 +663,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -678,6 +681,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -809,6 +813,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -826,6 +831,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -1102,6 +1108,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -1186,6 +1193,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -1299,6 +1307,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -1316,6 +1325,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -1427,6 +1437,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -1444,6 +1455,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -1542,6 +1554,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -1636,6 +1649,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -1732,6 +1746,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -1749,6 +1764,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -2544,6 +2560,74 @@
           }
         },
         {
+          "name": "merge refused by a hook after a clean auto-merge",
+          "input": {
+            "method": "merge",
+            "args": [
+              "feature"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "refused\n",
+                "stdout": "Auto-merging a.txt\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge",
+                  "--no-edit",
+                  "feature"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "refused"
+            }
+          }
+        },
+        {
+          "name": "merge conflict git gives no path line for",
+          "input": {
+            "method": "merge",
+            "args": [
+              "feature"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "",
+                "stdout": "Automatic merge failed; fix conflicts and then commit the result.\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge",
+                  "--no-edit",
+                  "feature"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "conflict",
+              "conflicts": []
+            }
+          }
+        },
+        {
           "name": "merge with a ref that starts with -",
           "input": {
             "method": "merge",
@@ -2849,6 +2933,39 @@
           }
         },
         {
+          "name": "rebase conflict of the apply backend",
+          "input": {
+            "method": "rebase",
+            "args": [
+              "main"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "error: Failed to merge in the changes.\n",
+                "stdout": "Patch failed at 0001 one\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rebase",
+                  "main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "conflict",
+              "conflicts": []
+            }
+          }
+        },
+        {
           "name": "rebase with a onto that starts with -",
           "input": {
             "method": "rebase",
@@ -2907,6 +3024,70 @@
             "returns": {
               "status": "clean",
               "alreadyUpToDate": false
+            }
+          }
+        },
+        {
+          "name": "rebaseContinue with a path still unmerged",
+          "input": {
+            "method": "rebaseContinue",
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "",
+                "stdout": "a.txt: needs merge\nYou must edit all merge conflicts and then\nmark them as resolved using git add\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "-c",
+                  "core.editor=true",
+                  "rebase",
+                  "--continue"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "conflict",
+              "conflicts": []
+            }
+          }
+        },
+        {
+          "name": "rebaseContinue stopped by an untracked file",
+          "input": {
+            "method": "rebaseContinue",
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "error: The following untracked working tree files would be overwritten by merge:\n\tnew.txt\n",
+                "stdout": "[detached HEAD 1a2b3c4] one\n 1 file changed, 1 insertion(+)\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "-c",
+                  "core.editor=true",
+                  "rebase",
+                  "--continue"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: The following untracked working tree files would be overwritten by merge:"
             }
           }
         },

@@ -219,7 +219,7 @@ line for a failure from `git.try.*`.
 | `not-installed` | git is not on `PATH` | `` `git` is not installed or not on PATH. `` / `Install git from https://git-scm.com.` |
 | `not-a-repo` | stderr says `not a git repository` | `This is not a git repository.` / ``Run it inside a git repository, or create one with `git init`.`` |
 | `no-remote` | `No such remote`, or `'x' does not appear to be a git repository` | `The remote 'x' does not exist.` (or `… does not exist or is not a git repository.`) / ``List the remotes with `git remote -v`.`` |
-| `remote-unreachable` | `Could not read from remote repository`, `Could not resolve host`, `unable to access` with no HTTP status (a refused connection, a timeout) | `The remote could not be reached.` / `Check your network connection and the remote URL.` |
+| `remote-unreachable` | `Could not read from remote repository`, `Could not resolve host`, `unable to access` a URL with no HTTP status (a refused connection, a timeout) | `The remote could not be reached.` / `Check your network connection and the remote URL.` |
 | `not-authenticated` | `Authentication failed`, `Permission denied (publickey)`, `could not read Username`, `unable to access` with HTTP 401 or 403 | `The remote refused the credentials.` / `Check that you are signed in to the host, or that your SSH key is added.` |
 | `not-found` | `unable to access` with HTTP 404 | `The remote repository was not found, or you cannot see it.` / `Check the remote URL, and that your account can see the repository.` |
 | `tls` | `unable to access` with `SSL certificate problem` | `The remote's TLS certificate could not be verified.` / `Check the system clock and CA certificates, or the remote's certificate.` |
@@ -399,6 +399,12 @@ without it, that setting decides.
 `diffNameOnly`, `diffStat` and `diffCheck` still follow `diff.relative`. From
 a folder below the root their paths are relative to that folder and changes
 outside it are left out, so their paths can differ from `diffNameStatus`'s.
+`log` with `nameStatus` or `numstat` follows it too. `hasStagedChanges` passes
+`--no-relative`: it answers for the whole repository.
+
+`log`, `logLines`, `logOneline`, `logSubject` and `reflog` pass
+`--no-show-signature`, so `log.showSignature` puts no signature check into
+their text.
 
 These verbs follow the user's colour setting. Under `color.ui=always` their
 output holds escape codes: `diffStat`, `diffCheck`, `log` and `logLines` with
@@ -479,10 +485,12 @@ The exit code alone cannot carry this. Measured against git 2.50.1:
 | --- | --- |
 | `merge`, conflict | `1` — stdout carries the report |
 | `merge`, unknown ref | `1` — **stdout empty** |
+| `merge`, clean, commit refused by a hook | `1` — stdout may say `Auto-merging` |
 | `merge`, would overwrite local edits | `2` |
 | `merge`, merge already in progress | `128` |
 | `merge`, unrelated histories | `128` |
 | `rebase`, conflict | `1` |
+| `rebaseContinue`, the next commit would overwrite an untracked file | `1` — stdout names the last commit |
 | `rebase`, unknown ref | `128` |
 | `merge` / `rebase --abort`, none running | `128` |
 | `merge-tree`, conflict | `1` — stdout carries the tree and paths |
@@ -490,10 +498,10 @@ The exit code alone cannot carry this. Measured against git 2.50.1:
 | `merge-tree`, unrelated histories | `128` |
 
 A ref git cannot resolve exits 1, exactly like a conflict. What separates
-them is that a conflict always writes its report to stdout and a refusal
-writes nothing there. The check looks at where the output goes, not at git's
-words, because git's messages are translated and a locale must not change
-what an outcome means.
+them is a line of git's conflict report on stdout: `CONFLICT (…)`, `Automatic
+merge failed`, `You must edit all merge conflicts` or `Patch failed at`.
+Without one, exit 1 throws. After a hook refused the commit of a clean merge,
+the merge is still in progress, and `mergeAbort()` undoes it.
 
 `conflicts` on the outcome is that report, so treat it as a summary:
 rename/rename and rename/delete have no parseable form in it.
@@ -522,8 +530,8 @@ resolution for '<path>'.` for the stop before, whose paths no longer
 conflict, before it stops again.
 
 `merge`, `rebase` and `rebaseContinue` run with `LC_ALL=C`, over the client,
-backend and call `env`, so `fastForward`, `alreadyUpToDate` and `conflicts` do
-not change with the caller's locale. `push` does the same for its
+backend and call `env`, so `status`, `fastForward`, `alreadyUpToDate` and
+`conflicts` do not change with the caller's locale. `push` does the same for its
 reasons, `worktreePrune` for its lines, `mergeBase` and `diffNoIndex` to tell
 an `error:` or `fatal:` line, and `version` for its one line. Other verbs keep
 the caller's locale.
@@ -928,14 +936,14 @@ exit throws the classified failure.
 | `gitPath(name)` | `rev-parse --path-format=absolute --git-path <name>` | none — the path may not exist |
 | `gitPaths(names)` | `rev-parse --path-format=absolute --git-path <name>…` | none — one path per name, in order; an empty list throws a `TypeError`, and output with more or fewer paths than names throws the git failure |
 | `isDirty({ paths })` | `statusPorcelain().length > 0` | none |
-| `hasStagedChanges({ allSubmodules, intentToAdd })` | `diff --cached --quiet [--ignore-submodules=none] [--ita-visible-in-index]` | `1` → `true`, `0` → `false` — on an unborn HEAD the index is compared against the empty tree; outside a repository (`129`) it throws |
-| `branches(pattern)` | `branch --list --format=%(refname:lstrip=2)` | none |
+| `hasStagedChanges({ allSubmodules, intentToAdd })` | `diff --no-relative --cached --quiet [--ignore-submodules=none] [--ita-visible-in-index]` | `1` → `true`, `0` → `false` — on an unborn HEAD the index is compared against the empty tree; outside a repository (`129`) it throws |
+| `branches(pattern)` | `branch --list --no-column --format=%(refname)`, the `refs/heads/` rows | none |
 | `branchExists(name)` | `branches(name).includes(name)` | none |
 | `worktrees()` | `worktree list --porcelain -z` (git 2.36; the newline form before) | none — rows carry `locked` and `lockReason` |
 | `mergeBase(a, b)` | `merge-base <a> <b>` under `LC_ALL=C` | `1` → `null` (unrelated histories); exit 1 with an `error:` or `fatal:` line throws |
 | `mergeBaseIndependent(revs)` | `merge-base --independent <revs>` | none — the given revs no other given rev reaches, as full shas |
 | `mergeBaseOctopus(revs)` | `merge-base --octopus <revs>` | `1` → `null` (no common ancestor) — needs two revs or more |
-| `logSubject(ref)` | `log -1 --format=%s <ref> --` | `128` → `null` |
+| `logSubject(ref)` | `log --no-show-signature -1 --format=%s <ref> --` | `128` → `null` |
 | `configGet(key, { scope })` | `config [--local\|--global\|--system] --get <key>` | `1` → `null` (unset) |
 | `configGetAll(key, { scope })` | `config --get-all -z <key>` | `1` → `[]` (unset) — every value, verbatim |
 | `configGetBool(key, { scope })` | `config --type=bool --get <key>` | `1` → `null` (unset) — a value git cannot read as a boolean throws |
@@ -958,11 +966,11 @@ exit throws the classified failure.
 | `diffText(rev?, { staged, binary, context, findRenames, paths })` | `diff --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ --no-relative --submodule=short --inter-hunk-context=0 --unified=<context, default 3> [--cached] [--binary] [-M] [rev] [--] [paths]`, without `GIT_DIFF_OPTS` | none — empty string only when nothing differs; a bad rev or a non-repository throws; `--` is passed once, when there is a rev or a path, so git never reads the rev as a path; the text is plain under the [settings the flags pin](#diff-output-and-the-users-git-configuration); `binary` writes a binary file's change as a patch `git apply` replays |
 | `diffNoIndex(a, b, { context, binary, findRenames, stat, numstat })` | `diff <the diffText pinned flags> (--unified=<context, default 3> \| --stat \| --numstat) [--binary] [-M] --no-index -- <a> <b>`, without `GIT_DIFF_OPTS`, `LC_ALL=C`; no repository needed | none — exit 0 is `''`, exit 1 with output is the diff; exit 1 with no output or an `error:` or `fatal:` line, or 129, throws; `-` as a path, `stat` with `numstat`, or either with `context`/`binary` throws a `TypeError` |
 | `diffAddedFile(relPath, { context })` | `diff --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ --no-relative --submodule=short --inter-hunk-context=0 --unified=<context, default 3> --no-index -- /dev/null <path>`, without `GIT_DIFF_OPTS` | none — exit 1 with output is success; exit 1 with no output, or any other exit but 0, throws; the text is plain, as for `diffText`; `context` is checked but changes nothing |
-| `log(opts)` | `log [flags] [--patch <pinned flags> --unified=<context>] [rev] [range] [--not …] [--] [paths]` | none — raw stdout, unsplit; `--` is passed once, when there is a revision or a path; `patch` adds each commit's diff with [the flags `diffText` pins](#diff-output-and-the-users-git-configuration) and no `GIT_DIFF_OPTS`, so the paths keep their `a/` and `b/` prefixes |
+| `log(opts)` | `log --no-show-signature [flags] [--patch <pinned flags> --unified=<context>] [rev] [range] [--not …] [--] [paths]` | none — raw stdout, unsplit; `--` is passed once, when there is a revision or a path; `patch` adds each commit's diff with [the flags `diffText` pins](#diff-output-and-the-users-git-configuration) and no `GIT_DIFF_OPTS`, so the paths keep their `a/` and `b/` prefixes |
 | `revListCount({ rev, range, refSets, notRefs, notRefSets, paths })` | `rev-list --count <revs> [--branches…] [--not …] -- [paths]` | none — a number (digits only, or it throws); needs `rev`, `range` or a `refSets` selector |
-| `reflog(ref = "HEAD", { maxCount })` | `log -g -z --format=%H%x1f%gD%x1f%gs [--max-count=<n>] <ref> --` | none — `{ sha, selector, message }` rows, newest first; a ref with no reflog is `[]`, an unknown ref throws |
+| `reflog(ref = "HEAD", { maxCount })` | `log --no-show-signature -g -z --format=%H%x1f%gD%x1f%gs [--max-count=<n>] <ref> --` | none — `{ sha, selector, message }` rows, newest first; a ref with no reflog is `[]`, an unknown ref throws |
 | `logLines(opts)` | `log`, split and filtered | none |
-| `logOneline(opts)` | `log --format=tformat:%h %s [rev] [range] [--not …] [--] [paths]` | none — `<short sha> <subject>` lines, newest first; `log.decorate` adds no ref names; takes `log`'s revision, path and limit options |
+| `logOneline(opts)` | `log --no-show-signature --format=tformat:%h %s [rev] [range] [--not …] [--] [paths]` | none — `<short sha> <subject>` lines, newest first; `log.decorate` adds no ref names; takes `log`'s revision, path and limit options |
 | `commitPaths(rev)` | `diff-tree -r -z --no-commit-id --root --no-renames --ignore-submodules=none --name-only <rev> --` | none — every path the commit changed, a rename's two paths both listed; a root commit lists its files; a merge lists nothing |
 | `shortSha(rev, { length })` | `rev-parse --verify --quiet --short[=<n>] <rev>` | `1` → `null` — the shortest unique prefix, at least `length` digits |
 | `fileBytesAt(rev, path)` | `cat-file blob <rev>:<path>`, on the bytes runner | `128` → `null` (no such rev, path or file) — the stored bytes, no textconv or filter; the path is from the repository root |
@@ -1065,11 +1073,11 @@ Each runs a few of the verbs above. They come from the Rust crate's
 | Method | Runs | Returns |
 | --- | --- | --- |
 | `commitOnly(paths, message, { author })` | `commit [--author=<a>] -m <message> -- <paths>` with `GIT_LITERAL_PATHSPECS=1`, then `rev-parse --verify --quiet HEAD` | the new sha — other staged work stays staged; a HEAD with no commit after it throws the git failure; an empty `paths` throws a `TypeError` |
-| `revertOnly(rev, message, { author })` | `commitPaths`, `rev-parse --git-path` for an operation under way, `diff --cached --quiet --ignore-submodules=none --ita-visible-in-index`, `revert --no-edit --no-commit`, then `commit --allow-empty` of the whole index and `rev-parse --verify --quiet HEAD` | the new sha, or `null` when `rev` changes no file or its revert changes nothing (after `revert --quit`). It refuses with an `exit` failure, changing nothing, when anything at all is staged (an intent-to-add entry or a submodule commit included) or a merge, cherry-pick, revert, rebase or `git am` is under way or a multi-commit sequence has stopped. A path the revert follows through a later rename is committed too. A revert git refuses (exit 128, such as unstaged changes to a file it would touch) is left alone; after a conflict or a failed commit it rolls back with `reset --merge HEAD` and `revert --quit`, keeping unstaged changes to other files, and throws. When that reset fails, `revert --quit` is not run and the reset's own failure is thrown, with its real exit code (128) and a message that names the step that failed and the reset: restore the files it names (`git restore <path>`), then run `git revert --abort`; `git stash` would clear the revert |
+| `revertOnly(rev, message, { author })` | `commitPaths`, `rev-parse --git-path` for an operation under way, `diff --no-relative --cached --quiet --ignore-submodules=none --ita-visible-in-index`, `revert --no-edit --no-commit`, then `commit --allow-empty` of the whole index and `rev-parse --verify --quiet HEAD` | the new sha, or `null` when `rev` changes no file or its revert changes nothing (after `revert --quit`). It refuses with an `exit` failure, changing nothing, when anything at all is staged (an intent-to-add entry or a submodule commit included) or a merge, cherry-pick, revert, rebase or `git am` is under way or a multi-commit sequence has stopped. A path the revert follows through a later rename is committed too. A revert git refuses (exit 128, such as unstaged changes to a file it would touch) is left alone; after a conflict or a failed commit it rolls back with `reset --merge HEAD` and `revert --quit`, keeping unstaged changes to other files, and throws. When that reset fails, `revert --quit` is not run and the reset's own failure is thrown, with its real exit code (128) and a message that names the step that failed and the reset: restore the files it names (`git restore <path>`), then run `git revert --abort`; `git stash` would clear the revert |
 | `pushUpstream(pushOptions)` | `upstreamOfHead`, then `push <remote> HEAD:<merge>` with `GIT_TERMINAL_PROMPT=0` | the `PushReport`, or `null` without an upstream |
 | `cloneAtRef(url, dest, ref?)` | `clone --quiet --depth 1 --branch <ref>`; when git refuses (a sha), `clone --quiet` and `checkout <ref> --` | nothing — a transport failure is not retried; a `ref` that starts with `-` throws a `TypeError` before anything is cloned |
 | `refreshToRef(ref = "HEAD")` | `fetch --quiet --depth 1 origin <ref>` (a full fetch when git refuses), then `checkout --force FETCH_HEAD --` | nothing — local changes are discarded, HEAD is detached |
-| `cachedCheckout(url, dest, ref?)` | `cloneAtRef` when `dest` has no `.git`, else `refreshToRef` there | `{ sha, cloned }`; a checkout with no HEAD commit throws the git failure |
+| `cachedCheckout(url, dest, ref?)` | `cloneAtRef` when `dest` has no `.git`, else `refreshToRef` there | `{ sha, cloned }`; a sha as `ref` must be a full one, or the second call throws; a checkout with no HEAD commit throws the git failure |
 | `worktreeCreate(base, branch, id, { hooksPath })` | `worktree add -b <branch> <base>/<id>`, or `worktree add <base>/<id> <branch>` when the branch exists | the path; a relative `base` is from the cwd and is created; an existing path is returned unchecked |
 | `worktreeDiscard(path)` | `worktree remove --force <path>` | nothing — no git runs when `path` is gone; the branch is kept |
 
@@ -1147,7 +1155,7 @@ from each name to one of:
 | `text`, `binary` | `sha`, `size`, `bytes` | a blob; `binary` has a NUL in its first 8000 bytes |
 | `too-large` | `sha`, `size` | a blob over `maxBytes`; not read |
 | `not-blob` | `type`, `sha`, `size` | a tree, commit or tag, such as `rev:dir`; not read |
-| `missing` | | no such object, or a short sha that names more than one |
+| `missing` | | no such object, or a short sha that names more than one; also a `rev:path` that is a submodule, unless its commit is in this repository |
 
 ```ts
 const got = git.catFileBatch(changed.map((p) => `HEAD:${p}`), { maxBytes: 1 << 20 });
@@ -1374,8 +1382,9 @@ place of the alias. So the answer is what `parseRemoteRepo` gives for the
 real host: lower-cased, `ssh.github.com` as `github.com`, a known host's
 `www.` dropped, and a GitLab nested group whole in `owner`. It asks only for an SSH
 remote (`ssh://`, `git+ssh://`, `ssh+git://` or scp-like; `isSshRemote`
-says which) whose host is not `github.com`. An alias ssh cannot resolve keeps
-its own name.
+says which) whose host is not `github.com`, and it asks for the alias as the URL
+writes it, since ssh matches `Host` patterns by letter case. An alias ssh cannot
+resolve keeps its own name.
 
 The second argument is the resolver. `sshAliasResolver(runner?)` builds one
 that runs `ssh -G -- <alias>` from the home directory with a 5 s limit, and

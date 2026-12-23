@@ -305,10 +305,14 @@ function nativePath(path: string): string {
   return process.platform === 'win32' ? normalize(path) : path
 }
 
-/** {@link trimmedOrNull}, as a {@link nativePath}. */
+/**
+ * The one path git printed, as a {@link nativePath}, or null on a declared
+ * absence or a blank result. Only the line's own ending is dropped: a folder
+ * name can end in a space.
+ */
 function pathOrNull(r: CommandResult): string | null {
-  const out = trimmedOrNull(r)
-  return out === null ? null : nativePath(out)
+  if (r.exitCode !== 0 || r.stdout.trim() === '') return null
+  return nativePath(r.stdout.replace(/\r?\n$/, ''))
 }
 
 /** Non-blank lines of a command's stdout, verbatim. */
@@ -698,10 +702,11 @@ export function symbolicRef(ref: string): GitVerb<string | null> {
 /**
  * Current branch shortname, or null when detached.
  *
- * `absent: []` — a detached HEAD and an empty repo both exit 0 with empty
- * stdout, so absence never needs an exit code here. Outside a repo git exits
- * 128, which throws. {@link headRef} is the variant that prints `"HEAD"` when
- * detached instead of answering `null`.
+ * `absent: []` — a detached HEAD exits 0 with empty stdout, so absence never
+ * needs an exit code here. An unborn branch, in a repo with no commits, has a
+ * name and is printed. Outside a repo git exits 128, which throws.
+ * {@link headRef} is the variant that prints `"HEAD"` when detached instead of
+ * answering `null`.
  */
 export function currentBranch(): GitVerb<string | null> {
   return { argv: ['branch', '--show-current'], absent: NONE, parse: trimmedOrNull }
@@ -1156,11 +1161,23 @@ export function repoStateFrom(exists: readonly boolean[], symbolicHead: boolean)
  * Local branch names matching `pattern` (all when omitted). The name is
  * `refs/heads/` stripped, never `%(refname:short)`, which answers
  * `heads/<name>` when a tag shares the name.
+ *
+ * A line without `refs/heads/` is not a branch and is dropped: on a detached
+ * HEAD git lists `(HEAD detached at <sha>)` first, and `(no branch, rebasing
+ * <name>)` during a rebase. `--no-column` keeps one name per line, whatever
+ * `column.ui` and `column.branch` say.
  */
 export function branches(pattern?: string | undefined): GitVerb<string[]> {
-  const argv = ['branch', '--list', '--format=%(refname:lstrip=2)']
+  const argv = ['branch', '--list', '--no-column', '--format=%(refname)']
   if (pattern !== undefined) argv.push(positional('branches', 'pattern', pattern))
-  return { argv, absent: NONE, parse: trimmedLines }
+  return {
+    argv,
+    absent: NONE,
+    parse: (r) =>
+      trimmedLines(r)
+        .filter((ref) => ref.startsWith('refs/heads/'))
+        .map((ref) => ref.slice('refs/heads/'.length)),
+  }
 }
 
 /**
@@ -1249,7 +1266,15 @@ export function mergeBase(a: string, b: string): GitVerb<string | null> {
 }
 
 /**
- * Subject line of a ref's HEAD commit (`log -1 --format=%s`), or null.
+ * Keeps a signature check out of `log`'s stdout: under `log.showSignature`
+ * git prints gpg's or ssh's words before each signed commit's own output,
+ * also with a `--format`.
+ */
+const NO_SHOW_SIGNATURE = '--no-show-signature'
+
+/**
+ * Subject line of a ref's HEAD commit
+ * (`log --no-show-signature -1 --format=%s`), or null.
  *
  * `absent: [128]`, which git also uses for a broken repository — the same
  * overload as {@link showAtRev}. A caller that must tell an empty history from
@@ -1258,7 +1283,14 @@ export function mergeBase(a: string, b: string): GitVerb<string | null> {
 export function logSubject(ref: string): GitVerb<string | null> {
   return {
     // `--` so a ref that is also a path name is read as the ref.
-    argv: ['log', '-1', '--format=%s', positional('logSubject', 'ref', ref), '--'],
+    argv: [
+      'log',
+      NO_SHOW_SIGNATURE,
+      '-1',
+      '--format=%s',
+      positional('logSubject', 'ref', ref),
+      '--',
+    ],
     absent: [128],
     parse(r) {
       if (r.exitCode !== 0) return null
@@ -1768,8 +1800,10 @@ export function diffCheck(opts: DiffCheckOptions = {}): GitVerb<DiffCheckResult>
 }
 
 /**
- * True iff the index differs from HEAD (`git diff --cached --quiet`): is there
- * anything staged to commit?
+ * True iff the index differs from HEAD
+ * (`git diff --no-relative --cached --quiet`): is there anything staged to
+ * commit? `--no-relative` keeps a change staged outside the cwd counted,
+ * whatever `diff.relative` says.
  *
  * A boolean carried by the exit code. `absent: [1]` — measured: nothing staged
  * → 0 (`false`); something staged → 1 (`true`). Anything else throws. Outside
@@ -1781,7 +1815,7 @@ export function diffCheck(opts: DiffCheckOptions = {}): GitVerb<DiffCheckResult>
  * throw.
  */
 export function hasStagedChanges(opts: HasStagedChangesOptions = {}): GitVerb<boolean> {
-  const argv = ['diff', '--cached', '--quiet']
+  const argv = ['diff', '--no-relative', '--cached', '--quiet']
   if (opts.allSubmodules) argv.push('--ignore-submodules=none')
   if (opts.intentToAdd) argv.push('--ita-visible-in-index')
   return { argv, absent: [1], parse: (r) => r.exitCode === 1 }
@@ -1948,7 +1982,11 @@ export interface LogOptions extends RevSelection {
   nameStatus?: boolean | undefined
   /** `--numstat` — append each commit's per-file added/deleted line counts. */
   numstat?: boolean | undefined
-  /** `--relative` — report paths relative to the client's cwd. */
+  /**
+   * `--relative` — report paths relative to the client's cwd, and leave out
+   * changes outside it. The user's `diff.relative=true` does the same for
+   * `nameStatus` and `numstat`.
+   */
   relative?: boolean | undefined
   /**
    * `--patch`: each commit's diff after its header, in the same plain form as
@@ -2037,9 +2075,12 @@ function logRevs(verb: string, opts: RevSelection): string[] {
  *
  * {@link logSubject} is the fixed-format convenience for the one question that
  * needs no format.
+ *
+ * `--no-show-signature` is always passed, so `log.showSignature` adds nothing
+ * to the text.
  */
 export function log(opts: LogOptions = {}): GitVerb<string> {
-  const argv = ['log']
+  const argv = ['log', NO_SHOW_SIGNATURE]
   if (opts.format !== undefined) argv.push(`--format=${opts.format}`)
   if (opts.maxCount !== undefined) argv.push(maxCountArg('log', opts.maxCount))
   if (opts.noMerges) argv.push('--no-merges')
@@ -2074,6 +2115,11 @@ export interface TreeEntry {
    * a fabricated zero.
    */
   sizeBytes: number | null
+  /**
+   * The path, `/`-separated. It is from the client's cwd, as `ls-tree` prints
+   * it, which is the tree's root for a client at the top of a checkout or in
+   * a bare store.
+   */
   path: string
 }
 
@@ -2088,7 +2134,8 @@ export interface LsTreeOptions {
 }
 
 /**
- * The entries of a tree at a rev (`git ls-tree -z`).
+ * The entries of a tree at a rev (`git ls-tree -z`). From a subdirectory of a
+ * checkout git lists that folder of the tree, not the root.
  *
  * `absent: []` — a pathspec matching nothing is exit 0 with empty stdout, so
  * `[]` means "no such entries"; a rev that does not resolve exits 128 and
@@ -3850,7 +3897,10 @@ export function worktreeAdd(path: string, opts: WorktreeAddOptions = {}): GitVer
   return { argv, absent: NONE, parse: nothing }
 }
 
-/** `git worktree remove [--force] <path>`. */
+/**
+ * `git worktree remove [--force] <path>`. `force` removes a dirty worktree. A
+ * locked one is not removed even with it: call {@link worktreeUnlock} first.
+ */
 export function worktreeRemove(
   path: string,
   opts: { force?: boolean | undefined } = {},
@@ -3898,7 +3948,8 @@ export interface WorktreePruneOptions {
   dryRun?: boolean | undefined
   /**
    * `--expire=<time>`: prune only records older than this (`'2.weeks.ago'`,
-   * `'now'`, `'never'`). git's default is `gc.worktreePruneExpire`, or now.
+   * `'now'`, `'never'`). Omitted, a record is pruned whatever its age: only
+   * `git gc` reads `gc.worktreePruneExpire`.
    */
   expire?: string | undefined
   /**
@@ -4111,23 +4162,27 @@ export function gc(opts: GcOptions = {}): GitVerb<void> {
 //
 //   git merge, conflict                     1   (stdout carries the report)
 //   git merge, unknown ref                  1   (stdout empty)
+//   git merge, a hook refused the commit    1   (stdout may say "Auto-merging")
 //   git merge, would overwrite local edits  2
 //   git merge, merge already in progress    128
 //   git merge, unrelated histories          128
 //   git merge, outside a repository         128
 //   git rebase, conflict                    1
 //   git rebase --continue, still conflicted 1
+//   git rebase --continue, next pick would
+//     overwrite an untracked file           1   (stdout names the last commit)
 //   git rebase, unknown ref                 128
 //   git rebase/merge --abort, none running  128
 //
 // An unknown ref exits 1 exactly like a conflict, so the exit code alone
-// cannot tell them apart. What does is that a conflict always writes its
-// report to stdout and a refusal writes nothing there. That depends on where
-// the output goes, not on matching git's words.
+// cannot tell them apart. What does is a line of git's conflict report on
+// stdout (CONFLICT_REPORT). Output there without one is progress git printed
+// before it failed for another reason.
 //
-// `fastForward`, `alreadyUpToDate` and the conflict list do read git's text.
-// That text is translatable, so `merge`, `rebase` and `rebaseContinue` run
-// with `LC_ALL=C`, and a caller's locale does not change an outcome.
+// That check, `fastForward`, `alreadyUpToDate` and the conflict list read
+// git's text. That text is translatable, so `merge`, `rebase` and
+// `rebaseContinue` run with `LC_ALL=C`, and a caller's locale does not change
+// an outcome.
 
 /** How an integration attempt ended. */
 export type IntegrationOutcome<Extra> =
@@ -4165,6 +4220,13 @@ export type MergeOutcome = IntegrationOutcome<{
 
 export type RebaseOutcome = IntegrationOutcome<{ alreadyUpToDate: boolean }>
 
+/**
+ * A line only a stop on conflicts prints on stdout: each conflict's own, the
+ * last line of a stopped `merge`, `rebase --continue` with paths still to mark
+ * as resolved, and the apply backend's (`rebase.backend=apply`).
+ */
+const CONFLICT_REPORT =
+  /^(?:CONFLICT \(|Automatic merge failed|You must edit all merge conflicts|Patch failed at )/m
 /** `CONFLICT (content|add/add|…): Merge conflict in <path>` */
 const CONFLICT_MERGE_IN = /^CONFLICT \([^)]*\): Merge conflict in (.+)$/
 /** `CONFLICT (modify/delete): <path> deleted in <x> and modified in <y>…` */
@@ -4196,15 +4258,16 @@ function conflictPaths(stdout: string): string[] {
 /**
  * Read an exit-1 integration result: a conflict, or a refusal that must throw.
  *
- * Empty stdout means git declined before it started merging — an unknown ref,
- * a name it cannot resolve. That is not an answer, so it fails like any other
- * broken invocation.
+ * stdout with no {@link CONFLICT_REPORT} line means git stopped for another
+ * reason — an unknown ref (nothing on stdout), or a hook that refused the
+ * commit of a clean merge ("Auto-merging" lines alone). That is not an
+ * answer, so it fails like any other broken invocation.
  */
 function conflictOrThrow(
   argv: string[],
   r: CommandResult,
 ): { status: 'conflict'; conflicts: string[]; rerereReplayed?: string[] } {
-  if (r.stdout.trim() === '') throw new CommandFailed(argv, r)
+  if (!CONFLICT_REPORT.test(r.stdout)) throw new CommandFailed(argv, r)
   const replayed = rerereReplayed(r.stderr)
   return {
     status: 'conflict',
@@ -4701,8 +4764,9 @@ export type LogOnelineOptions = Omit<LogOptions, (typeof ONELINE_OWN)[number]>
 
 /**
  * `<short sha> <subject>` lines, newest first
- * (`git log --format=tformat:%h %s … --`), as `log --oneline` prints them
- * without decorations, so `log.decorate` cannot add ref names. Takes
+ * (`git log --no-show-signature --format=tformat:%h %s … --`), as
+ * `log --oneline` prints them without decorations, so `log.decorate` cannot
+ * add ref names. Takes
  * {@link log}'s revision, path and limit options; one of the output or patch
  * options its type leaves out, set by a caller without the types, throws a
  * `TypeError`.
@@ -5096,12 +5160,13 @@ export interface ReflogOptions {
 
 /**
  * The reflog of `ref`, newest first
- * (`git log -g -z --format=%H%x1f%gD%x1f%gs [--max-count=<n>] <ref> --`).
+ * (`git log --no-show-signature -g -z --format=%H%x1f%gD%x1f%gs
+ * [--max-count=<n>] <ref> --`).
  * A ref with no reflog is `[]`; a ref that does not exist, HEAD on an unborn
  * branch included, throws.
  */
 export function reflog(ref: string = 'HEAD', opts: ReflogOptions = {}): GitVerb<ReflogEntry[]> {
-  const argv = ['log', '-g', '-z', '--format=%H%x1f%gD%x1f%gs']
+  const argv = ['log', NO_SHOW_SIGNATURE, '-g', '-z', '--format=%H%x1f%gD%x1f%gs']
   if (opts.maxCount !== undefined) argv.push(maxCountArg('reflog', opts.maxCount))
   argv.push(positional('reflog', 'ref', ref), '--')
   return {

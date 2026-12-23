@@ -14,22 +14,26 @@
 //! ```text
 //! git merge, conflict                     1   (stdout carries the report)
 //! git merge, unknown ref                  1   (stdout empty)
+//! git merge, a hook refused the commit    1   (stdout may say "Auto-merging")
 //! git merge, would overwrite local edits  2
 //! git merge, merge already in progress    128
 //! git merge, unrelated histories          128
 //! git merge, outside a repository         128
 //! git rebase, conflict                    1
 //! git rebase --continue, still conflicted 1
+//! git rebase --continue, next pick would
+//!   overwrite an untracked file           1   (stdout names the last commit)
 //! git rebase, unknown ref                 128
 //! git rebase/merge --abort, none running  128
 //! ```
 //!
 //! An unknown ref exits 1 exactly like a conflict, so the exit code alone
-//! cannot tell them apart. What does is that a conflict always writes its
-//! report to stdout and a refusal writes nothing there.
+//! cannot tell them apart. What does is a line of git's conflict report on
+//! stdout ([`CONFLICT_REPORT`]). Output there without one is progress git
+//! printed before it failed for another reason.
 //!
-//! `fast_forward`, `already_up_to_date` and the conflict list do read git's
-//! text. That text is translatable, so `merge`, `rebase` and
+//! That check, `fast_forward`, `already_up_to_date` and the conflict list
+//! read git's text. That text is translatable, so `merge`, `rebase` and
 //! `rebase_continue` run with `LC_ALL=C`, and a caller's locale does not
 //! change an outcome.
 //!
@@ -159,7 +163,7 @@ impl CommitOptions {
     }
 
     /// `--author=<author>`, `Name <email>`: commit as this author, with the
-    /// configured committer. The twin has no such option.
+    /// configured committer.
     #[must_use]
     pub fn author(mut self, author: impl Into<String>) -> Self {
         self.author = Some(author.into());
@@ -625,6 +629,15 @@ pub enum RebaseOutcome {
     Conflict(IntegrationConflict),
 }
 
+/// A line only a stop on conflicts prints on stdout: each conflict's own, the
+/// last line of a stopped `merge`, `rebase --continue` with paths still to
+/// mark as resolved, and the apply backend's (`rebase.backend=apply`).
+static CONFLICT_REPORT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?m)^(?:CONFLICT \(|Automatic merge failed|You must edit all merge conflicts|Patch failed at )",
+    )
+    .expect("the pattern compiles")
+});
 /// `CONFLICT (content|add/add|…): Merge conflict in <path>`
 static CONFLICT_MERGE_IN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^CONFLICT \([^)]*\): Merge conflict in (.+)$").expect("the pattern compiles")
@@ -679,12 +692,13 @@ fn conflict_paths(stdout: &str) -> Vec<String> {
 
 /// Reads an exit-1 integration result: a conflict, or a refusal that fails.
 ///
-/// Empty stdout means git declined before it started merging (an unknown
-/// ref, a name it cannot resolve). That is not an answer, so it fails like
-/// any other broken invocation.
+/// stdout with no [`CONFLICT_REPORT`] line means git stopped for another
+/// reason: an unknown ref (nothing on stdout), or a hook that refused the
+/// commit of a clean merge ("Auto-merging" lines alone). That is not an
+/// answer, so it fails like any other broken invocation.
 fn conflict_or_fail(r: &CommandResult) -> Result<IntegrationConflict, Unreadable> {
     let stdout = r.stdout_lossy();
-    if stdout.trim().is_empty() {
+    if !CONFLICT_REPORT.is_match(&stdout) {
         return Err(Unreadable::output());
     }
     Ok(IntegrationConflict {
@@ -929,7 +943,7 @@ impl Git {
     /// - when a merge, cherry-pick, revert, rebase or `git am` is under way,
     ///   or a multi-commit sequence has stopped (the marker files, read with
     ///   one `rev-parse --git-path`);
-    /// - when anything at all is staged (`diff --cached --quiet
+    /// - when anything at all is staged (`diff --no-relative --cached --quiet
     ///   --ignore-submodules=none --ita-visible-in-index`), so a submodule
     ///   commit and an intent-to-add entry count too.
     ///
@@ -956,7 +970,7 @@ impl Git {
     ///
     /// # Errors
     /// A refused rev; an operation under way; anything staged; a failed
-    /// `diff-tree`, `rev-parse --git-path`, `diff --cached --quiet`,
+    /// `diff-tree`, `rev-parse --git-path`, `diff --no-relative --cached --quiet`,
     /// `revert`, `revert --quit` (after a revert that changes nothing) or
     /// commit; a rollback whose `reset --merge` failed; no HEAD after the
     /// commit.
@@ -1156,10 +1170,11 @@ impl Git {
     /// caller hangs.
     ///
     /// # Errors
-    /// git refusing to merge at all: an unknown ref (exit 1 with nothing on
-    /// stdout), local changes it would overwrite (2), a merge in progress,
-    /// unrelated histories or `ff_only` on a diverged history (128); a
-    /// refused ref.
+    /// git refusing to merge at all: an unknown ref (exit 1), local changes it
+    /// would overwrite (2), a merge in progress, unrelated histories or
+    /// `ff_only` on a diverged history (128); a refused ref. A hook that
+    /// refuses the commit of a clean merge (exit 1) fails too, and leaves the
+    /// merge in progress: [`merge_abort`](Self::merge_abort) undoes it.
     pub fn merge(&self, name: &str, opts: &MergeOptions) -> Result<MergeOutcome, GitFailure> {
         self.exec(merge(name, opts)?)
     }
@@ -1197,7 +1212,9 @@ impl Git {
     /// [`Conflict`](RebaseOutcome::Conflict) outcome.
     ///
     /// # Errors
-    /// No rebase in progress, or paths still unmerged with nothing on stdout.
+    /// No rebase in progress (exit 128); a stop that is not a conflict, such
+    /// as an untracked file the next commit would overwrite (exit 1). Paths
+    /// still unmerged are a [`Conflict`](RebaseOutcome::Conflict).
     pub fn rebase_continue(&self) -> Result<RebaseOutcome, GitFailure> {
         self.exec(rebase_continue())
     }
@@ -1422,7 +1439,8 @@ mod tests {
     }
 
     const PATHS: &str = "diff-tree -r -z --no-commit-id --root --no-renames --ignore-submodules=none --name-only abc --";
-    const STAGED: &str = "diff --cached --quiet --ignore-submodules=none --ita-visible-in-index";
+    const STAGED: &str =
+        "diff --no-relative --cached --quiet --ignore-submodules=none --ita-visible-in-index";
     const MARKERS: &str = "rev-parse --path-format=absolute --git-path MERGE_HEAD --git-path CHERRY_PICK_HEAD --git-path REVERT_HEAD --git-path rebase-merge --git-path rebase-apply --git-path sequencer";
 
     /// `rev-parse --git-path` answering the markers under `dir/.git`.
@@ -1803,6 +1821,39 @@ mod tests {
         let (g, _) = replying(CommandResult::exited(1).stdout("  \n"));
         assert!(g.rebase("x", &RebaseOptions::new()).is_err());
         assert!(g.rebase_continue().is_err());
+    }
+
+    #[test]
+    fn exit_1_with_output_but_no_conflict_report_is_a_failure() {
+        // A hook refused the commit of a clean merge; a rebase stopped on an
+        // untracked file.
+        for stdout in ["Auto-merging f.txt\n", "[detached HEAD 1a2b3c4] one\n"] {
+            let (g, _) = replying(
+                CommandResult::exited(1)
+                    .stdout(stdout)
+                    .stderr("error: refused\n"),
+            );
+            let err = g.merge("topic", &MergeOptions::new()).unwrap_err();
+            assert_eq!(err.kind(), GitFailureKind::Exit);
+            assert_eq!(err.message(), "error: refused");
+            assert!(g.rebase("x", &RebaseOptions::new()).is_err());
+            assert!(g.rebase_continue().is_err());
+        }
+    }
+
+    #[test]
+    fn every_line_a_conflict_ends_on_is_a_conflict() {
+        for stdout in [
+            "Automatic merge failed; fix conflicts and then commit the result.\n",
+            "f: needs merge\nYou must edit all merge conflicts and then\nmark them as resolved using git add\n",
+            "Patch failed at 0001 one\n",
+        ] {
+            let (g, _) = replying(CommandResult::exited(1).stdout(stdout));
+            let RebaseOutcome::Conflict(conflict) = g.rebase_continue().unwrap() else {
+                panic!("expected a conflict");
+            };
+            assert!(conflict.conflicts.is_empty());
+        }
     }
 
     #[test]
