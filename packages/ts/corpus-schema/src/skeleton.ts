@@ -227,9 +227,10 @@ function possible(node: unknown, root: Data, rules: Rules[], depth = 0): boolean
 /**
  * Add to each type's schemas one branch of every `oneOf` and `anyOf` in them, one that the other
  * rules allow if there is any, and rather one that takes what the types state an object holds, the
- * fields the branch itself requires included. Of those the first that takes a value the types state, which is a `const`, a
- * `default`, an `enum` value or what an object holds, in that order, and then rather a branch that
- * asks for no further field. Else the first that is not only `null`, else the first.
+ * fields the branch itself requires included. Of those the first that takes a value the types
+ * state, which is a `const`, a `default`, an `enum` value or what an object holds, in that order,
+ * and then rather a branch that asks for no further field. Else the first that is not only `null`,
+ * else the first.
  */
 function choose(rules: Rules[]): void {
   const describesObject = (): boolean =>
@@ -248,9 +249,11 @@ function choose(rules: Rules[]): void {
   const pick = (union: unknown[], root: Data): unknown => {
     const more = rules.flatMap((r) => r.schemas.flatMap(requiredBy))
     const allowed = union.filter((b) => possible(b, root, rules))
+    // A null or another scalar that the types state is no object, so what one holds says nothing.
+    const isObject = describesObject() && stated().every(plain)
     const suited = allowed.filter((b) => {
       const own = parts(b, root).flatMap(requiredBy)
-      return (own.length === 0 && !describesObject()) || accepts(held(rules, own), b, root, more)
+      return (own.length === 0 && !isObject) || accepts(held(rules, own), b, root, more)
     })
     const from = [suited, allowed, union].find((list) => list.length > 0) ?? []
     for (const value of stated())

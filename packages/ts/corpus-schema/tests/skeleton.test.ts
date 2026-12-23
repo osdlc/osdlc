@@ -513,6 +513,18 @@ oneOf:
           { status: 'done', reviewed: true },
         ],
       ),
+      // A null default stays beside the fields of the object it may also be.
+      [
+        `required: [owner]
+properties:
+  owner:
+    default: null
+    required: [role]
+    properties: { role: { enum: [lead, member] } }
+    oneOf: [{ type: "null" }, { type: object }]`,
+        'title: b',
+        { owner: null },
+      ],
       // A field only the branches require: what the types state for it still picks the branch.
       ...['const', 'default'].flatMap((key) =>
         [
