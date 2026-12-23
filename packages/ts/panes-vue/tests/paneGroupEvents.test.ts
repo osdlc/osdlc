@@ -56,6 +56,23 @@ test('hiding a pane while it peeks reports the peek closed, once', async () => {
   ])
 })
 
+test('unmounting the group while a pane peeks reports the peek closed', async () => {
+  const events: [string, boolean][] = []
+  const { ctl } = mountGroup({
+    indicatorDefault: 'peek',
+    onPeek: (id: string, open: boolean) => events.push([id, open]),
+  })
+  ctl.setPeeking('nav')
+  await nextTick()
+  mounted!.app.unmount()
+  mounted!.host.remove()
+  mounted = null
+  expect(events).toEqual([
+    ['nav', true],
+    ['nav', false],
+  ])
+})
+
 test('hiding a pane that does not peek reports nothing', async () => {
   const events: [string, boolean][] = []
   const { ctl } = mountGroup({

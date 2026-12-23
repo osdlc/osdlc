@@ -117,6 +117,20 @@ describe('divider pointer drag', () => {
     expect(ctl.isDragging.value).toBe(false)
   })
 
+  test('a pointer that cannot be captured starts no drag', () => {
+    const { host, ctl } = mount()
+    const divider = host.querySelector<HTMLElement>('.pane-divider')!
+    divider.setPointerCapture = () => {
+      throw new DOMException('no such pointer', 'NotFoundError')
+    }
+    // jsdom reports a listener's error on window instead of throwing it here.
+    const swallow = (e: ErrorEvent) => e.preventDefault()
+    window.addEventListener('error', swallow)
+    divider.dispatchEvent(pointer('pointerdown', 500))
+    window.removeEventListener('error', swallow)
+    expect(ctl.isDragging.value).toBe(false)
+  })
+
   test('hiding a neighbour mid-drag ends the drag, so the pane that takes its place keeps its size', async () => {
     const { host, ctl } = mount([
       { id: 'a', mode: 'resizable', width: 300, minWidth: 100 },

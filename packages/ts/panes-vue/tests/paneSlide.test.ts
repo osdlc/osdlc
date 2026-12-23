@@ -56,13 +56,14 @@ describe('the body lock', () => {
     expect(ctl.state.nav!.width).toBe(375)
     expect(bodyStyle()).toEqual({})
 
+    // The pane's 1px border is part of its 375.
     ctl.collapse('nav')
     await nextTick()
-    expect(bodyStyle()).toEqual({ minWidth: '375px' })
+    expect(bodyStyle()).toEqual({ minWidth: '374px' })
 
     ctl.expand('nav')
     await nextTick()
-    expect(bodyStyle()).toEqual({ minWidth: '375px' })
+    expect(bodyStyle()).toEqual({ minWidth: '374px' })
     app.unmount()
   })
 

@@ -51,13 +51,14 @@ function widthOf(id: string): number {
 function onPointerDown(e: PointerEvent) {
   if (e.button !== 0) return
   if (dragging.value && e.pointerId !== dragPointer) return
+  // First, because it throws for a pointer that is already gone.
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
   dragPointer = e.pointerId
   dragging.value = true
   ctl.isDragging.value = true
   startPos = column ? e.clientY : e.clientX
   startLeft = widthOf(props.left)
   startRight = widthOf(props.right)
-  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
   document.addEventListener('pointermove', onPointerMove)
   for (const type of END_EVENTS) document.addEventListener(type, onPointerEnd)
 }

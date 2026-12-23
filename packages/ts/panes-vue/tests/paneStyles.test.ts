@@ -55,9 +55,10 @@ function draws(el: Element, property: string): boolean {
     )
 }
 
-test('a pane and a divider count their border and padding in their size', () => {
+test('a pane, its body and a divider count their border and padding in their size', () => {
   const { find } = mountGroup('row', true)
   expect(getComputedStyle(find('[data-pane="end"]')).boxSizing).toBe('border-box')
+  expect(getComputedStyle(find('.pane__body')).boxSizing).toBe('border-box')
   expect(getComputedStyle(find('.pane-divider')).boxSizing).toBe('border-box')
 })
 

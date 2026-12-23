@@ -145,6 +145,9 @@ onUnmounted(() => {
   clearPeekTimer()
 })
 
+/** The border on one edge of the pane, in px. The body is laid out inside it. */
+const PANE_BORDER = 1
+
 const PANEL = 'var(--pane-motion-panel, 0.32s cubic-bezier(0.32, 0, 0.12, 1))'
 
 // The focus ring's own fade (opacity, on the `::after` overlay) is always on
@@ -212,7 +215,8 @@ const bodyStyle = computed(() => {
     // A resizable pane's `width` is the size it is laid out at. That is less
     // than its preferred size, which expandedWidthOf() gives, while the
     // container clamps it. Collapsing leaves it as it was.
-    const w = ctl.isResizable(props.paneId) ? st.value.width : ctl.expandedWidthOf(props.paneId)
+    const size = ctl.isResizable(props.paneId) ? st.value.width : ctl.expandedWidthOf(props.paneId)
+    const w = size - PANE_BORDER
     return column.value ? { minHeight: `${w}px` } : { minWidth: `${w}px` }
   }
   return {}
