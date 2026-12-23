@@ -2,16 +2,26 @@
  * The review-state command line end to end: claim, record, answer, release, archive and rebuild
  * against a temporary bare remote, lost races, foreign claims, and the `from-pr` parser.
  */
-import { afterAll, beforeEach, describe, expect, test } from 'vitest'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import { runChecked, spawnRunner } from '@osdlc/command-seam'
 
 import { parseJsonArrays, parseReviewState } from '../src/parse.ts'
-import type { Finding } from '../src/store.ts'
+import { openGit, type Finding } from '../src/store.ts'
 import { CLI, type Entry } from './entries.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'review-state-'))
@@ -1023,6 +1033,65 @@ git update-ref -d refs/pr-review/7`)
         'refs/pr-review/7',
       )
       expect(go('archive', '8').json.archived).toBe(false)
+    })
+
+    describe.skipIf(process.getuid === undefined)('the cache folder', () => {
+      function shared() {
+        const fx = fixture()
+        const nogit = join(fx.dir, 'nogit')
+        const tmp = join(fx.dir, 'tmp')
+        mkdirSync(nogit)
+        mkdirSync(tmp)
+        const env = { ...GIT_ENV, TMPDIR: tmp, GIT_CEILING_DIRECTORIES: root }
+        const go = (extra: Record<string, string> = {}) =>
+          entry.run(['read', '7', '--remote', fx.bare], { cwd: nogit, env: { ...env, ...extra } })
+        const cache = () => join(tmp, readdirSync(tmp)[0]!)
+        return { fx, nogit, tmp, go, cache }
+      }
+      const REFUSED = 'is not a private folder of this user'
+
+      test('is private, whatever core.sharedRepository says', () => {
+        const { fx, tmp, go, cache } = shared()
+        const config = join(fx.dir, 'gitconfig')
+        writeFileSync(config, '[core]\n\tsharedRepository = group\n')
+        // a TMPDIR that nobody has made yet
+        rmdirSync(tmp)
+        for (let i = 0; i < 2; i++) {
+          expect(go({ GIT_CONFIG_GLOBAL: config }).code).toBe(0)
+          expect(statSync(cache()).mode & 0o777).toBe(0o700)
+        }
+      })
+
+      test('is refused when others can open it, or when it is a link', () => {
+        const { fx, go, cache } = shared()
+        expect(go().code).toBe(0)
+        const dir = cache()
+        chmodSync(dir, 0o750)
+        expect(go()).toMatchObject({ code: 1 })
+        expect(go().json.error).toContain(REFUSED)
+        rmSync(dir, { recursive: true })
+        const target = join(fx.dir, 'target')
+        mkdirSync(target, { mode: 0o700 })
+        symlinkSync(target, dir)
+        expect(go().json.error).toContain(REFUSED)
+      })
+
+      test('is refused when another user owns it, and is under the TMPDIR of this process', () => {
+        const { nogit, tmp } = shared()
+        const uid = process.getuid!()
+        vi.stubEnv('TMPDIR', relative(process.cwd(), tmp))
+        vi.stubEnv('GIT_CEILING_DIRECTORIES', root)
+        const getuid = vi.spyOn(process, 'getuid')
+        try {
+          expect(openGit(nogit).env).toEqual({ GIT_DIR: join(tmp, `review-state-git-${uid}`) })
+          // A folder of this user, looked at as the next user.
+          getuid.mockReturnValue(uid + 1)
+          expect(() => openGit(nogit)).toThrow(REFUSED)
+        } finally {
+          getuid.mockRestore()
+          vi.unstubAllEnvs()
+        }
+      })
     })
   })
 

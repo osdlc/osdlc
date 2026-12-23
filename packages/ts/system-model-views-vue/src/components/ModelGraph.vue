@@ -20,11 +20,12 @@ import {
   type ResolvedNodeStyle,
 } from '@osdlc/graph-canvas-vue'
 import type { GraphNode, GraphView } from '@osdlc/system-model-views'
+import { safeHref } from '../render/safe-href.ts'
 
 const props = withDefaults(
   defineProps<{
     graph: GraphView
-    /** Element id → URL; a click on a linked node navigates. */
+    /** Element id → URL, relative or `http(s)`; a click on a linked node navigates. */
     links?: Record<string, string>
     height?: number
     theme?: 'light' | 'dark'
@@ -133,8 +134,9 @@ watch(() => props.graph, frame)
 onBeforeUnmount(() => timers.forEach(clearTimeout))
 
 const hovered = ref<string | null>(null)
+const hrefOf = (id: string) => safeHref(props.links[id])
 function open(n: CanvasNode) {
-  const href = props.links[n.id]
+  const href = hrefOf(n.id)
   if (href) window.location.href = href
 }
 </script>
@@ -168,7 +170,7 @@ function open(n: CanvasNode) {
         <i class="line" :style="{ background: categorical(theme)[6] }" />
         crosses repos
       </span>
-      <span v-if="hovered && links[hovered]" class="hint">click to open</span>
+      <span v-if="hovered && hrefOf(hovered)" class="hint">click to open</span>
     </div>
   </div>
 </template>

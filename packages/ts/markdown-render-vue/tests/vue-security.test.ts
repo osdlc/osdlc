@@ -27,8 +27,15 @@ import { rehypeShiki } from '@osdlc/markdown-render/shiki'
 const highlight = rehypeShiki()
 
 const { createApp, defineComponent, h } = vue
-const { MarkdownRender, provideNoteSource, resolutionFromNode, routeKeys, toVueProps, attrName } =
-  markdownVue
+const {
+  MarkdownRender,
+  provideNoteSource,
+  resolutionFromNode,
+  routeKeys,
+  toVueProps,
+  attrName,
+  renderNode,
+} = markdownVue
 
 const NOTES: Record<string, string> = { '/vault/Real': 'real body' }
 
@@ -474,6 +481,84 @@ describe('the hast walker', () => {
     expect(host.innerHTML).not.toContain('srcdoc')
     expect(host.querySelector('a[href="https://example.com/ok"]')).not.toBeNull()
     expect((globalThis as Record<string, unknown>).__pwned).toBeUndefined()
+  })
+
+  test('a prefix that Vue strips does not carry a handler or a URL past the checks', async () => {
+    const host = await mount({
+      source: [
+        '<div ^onclick="globalThis.__pwned = 1" .onclick="x">a</div>',
+        '<p><a ^href="javascript:alert(1)" .href="javascript:alert(1)">b</a></p>',
+        '<div ^srcdoc="x">c</div>',
+      ].join('\n\n'),
+      options: { sanitize: false },
+    })
+    expect(host.textContent).toContain('b')
+    expect(host.innerHTML).not.toMatch(/onclick|javascript:|srcdoc/)
+  })
+
+  test('a prefixed element name and a <base> are refused as well', async () => {
+    const host = await mount({
+      source:
+        '<div><base href="https://example.com/"><webview src="https://example.com/"></webview><svg><svg:script>globalThis.__pwned = 1</svg:script>' +
+        '<a><svg:set attributeName="x:href" to="javascript:alert(1)"></svg:set><text>t</text></a></svg></div>',
+      options: { sanitize: false },
+    })
+    expect(host.textContent).toBe('t')
+    const names = [...host.querySelectorAll('*')].map((el) => el.localName)
+    expect(names).toEqual(['div', 'div', 'svg', 'a', 'text'])
+  })
+
+  test('a protocol attribute cannot turn a mail link into a script URL', async () => {
+    const host = await mount({
+      source: '<p><a href="mailto:alert(1)" protocol="javascript:">x</a></p>',
+      options: { sanitize: false },
+    })
+    expect(host.querySelector('a')?.getAttribute('href')).toBe('mailto:alert(1)')
+  })
+
+  test('a URL that a host-built tree holds as an object is checked as its string', () => {
+    expect(toVueProps({ href: new URL('javascript:alert(1)') })).toEqual({})
+    expect(toVueProps({ href: new URL('https://example.com/') }).href).toBe('https://example.com/')
+    expect(toVueProps({ href: { toString: 1, valueOf: 1 } })).toEqual({})
+  })
+
+  test('a tag name that is more than a name renders nothing', () => {
+    const el = (tagName: string) => ({ type: 'element', tagName, children: [] })
+    const refused = ['script ', 'img src=x onerror=alert(1)', 'x/onfocus=alert(1)', '!--', 'a>b']
+    for (const name of refused) expect(renderNode(el(name), { components: {} }, 'k')).toBeNull()
+    for (const name of ['h1', 'o:p', 'my-widget', 'linearGradient']) {
+      expect(renderNode(el(name), { components: {} }, 'k')).toMatchObject({ type: name })
+    }
+  })
+
+  test('a __proto__ property in a host-built tree sets nothing', () => {
+    // Asserted on the DOM: Vue reads inherited props, which `toEqual` does not see.
+    for (const key of ['__PROTO__', '__proto__']) {
+      const node = JSON.parse(
+        `{"type":"element","tagName":"a","properties":{"${key}":{"onclick":"alert(1)","href":"javascript:alert(1)","innerHTML":"<b>x</b>"},"title":"t"}}`,
+      )
+      const host = document.createElement('div')
+      app = createApp({ render: () => renderNode(node, { components: {} }, 'a') })
+      app.mount(host)
+      expect(host.innerHTML).toBe('<a title="t"></a>')
+      app.unmount()
+      app = null
+    }
+  })
+
+  test('an SVG animation cannot set a link to a script URL', async () => {
+    const host = await mount({
+      source:
+        '<svg><a><animate attributeName="href" values="javascript:alert(1)"/>' +
+        '<set attributeName=" xlink:href " to="javascript:alert(1)"/>' +
+        '<animateTransform attributeName="href" to="javascript:alert(1)"/>' +
+        '<animate attributeName="onclick" to="alert(1)"/>' +
+        '<animate attributeName="opacity" values="0;1"/><text>t</text></a></svg>',
+      options: { sanitize: false },
+    })
+    expect(host.innerHTML).not.toContain('javascript:')
+    expect(host.querySelectorAll('animate, animateTransform, set')).toHaveLength(1)
+    expect(host.querySelector('animate[attributeName="opacity"]')).not.toBeNull()
   })
 
   test('an inline handler cannot reach the DOM even with sanitize off', async () => {

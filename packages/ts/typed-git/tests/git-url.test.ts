@@ -158,6 +158,41 @@ describe('parseRemoteUrl', () => {
     expect(parseRemoteUrl('https://user:pw@host/a/b/')).toMatchObject({ owner: 'a', repo: 'b' })
   })
 
+  test('the host starts after the last @, so no part of a user or password is in it', () => {
+    const read = (url: string) => {
+      const { host, port } = parseRemoteUrl(url) ?? {}
+      return { host, port, repoHost: parseRemoteRepo(url)?.host }
+    }
+    const host = 'git.example.com'
+    // Made-up secrets.
+    for (const user of ['user:made@up', 'made@up', 'user:made@up@', 'user:m@d@e:up', '']) {
+      expect(read(`https://${user}@${host}/a/b.git`), user).toEqual({
+        host,
+        port: null,
+        repoHost: host,
+      })
+      expect(read(`https://${user}@${host}:8443/a/b.git`), user).toEqual({
+        host,
+        port: 8443,
+        repoHost: host,
+      })
+      expect(read(`ssh://${user}@${host}:22/a/b.git`), user).toEqual({
+        host,
+        port: null,
+        repoHost: host,
+      })
+    }
+    // With no host there is none to report.
+    expect(parseRemoteUrl('https://user:made@up@/a/b.git')).toBeNull()
+    expect(parseRemoteRepo('https://user:made@up@:8443/a/b.git')).toBeNull()
+    // An `@` in the path belongs to the path.
+    expect(parseRemoteUrl(`https://${host}/a@x/b@y.git`)).toMatchObject({
+      host,
+      owner: 'a@x',
+      repo: 'b@y',
+    })
+  })
+
   test('ssh:// drops its port: it is the SSH port, not a web port', () => {
     expect(parseRemoteUrl('ssh://git@git.example.com:2222/owner/repo.git')?.port).toBeNull()
   })

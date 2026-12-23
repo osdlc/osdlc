@@ -13,7 +13,7 @@
  * `authChecksFor` to run the chosen backend's auth checks.
  */
 
-import { Git, parseRemoteUrl, type RemoteCoordinate } from '@osdlc/typed-git'
+import { Git, type RemoteCoordinate } from '@osdlc/typed-git'
 
 import { spawnRunner, type CommandRunner } from '@osdlc/command-seam'
 import { err, ok, type Result } from '@osdlc/result'
@@ -23,6 +23,7 @@ import { DEFAULT_FORGEJO_TOKEN_ENV, ForgejoCodeHost } from './forgejo.ts'
 import { forgejoAuthChecks } from './forgejo-auth.ts'
 import { GithubCodeHost } from './github.ts'
 import { githubAuthChecks } from './github-auth.ts'
+import { readRemote, redactRemoteUrl } from './remote.ts'
 import type { AuthCheck, CodeHost, CodeHostAuthCheckDeps, CodeHostName } from './types.ts'
 
 /**
@@ -37,22 +38,10 @@ export function codeHostNameForRemote(
   if (url === null) return 'github'
   // Match the host, not the whole URL: a path such as `/github.com-mirror/r`
   // or a host such as `notgithub.com` names no GitHub repository. A remote
-  // `parseRemoteUrl` cannot read falls back to the substring test.
-  const ref = parseRemoteUrl(url)
+  // `readRemote` cannot read falls back to the substring test.
+  const ref = readRemote(url)
   if (ref === null) return url.includes('github.com') ? 'github' : 'forgejo'
   return isGithubHost(ref.host) ? 'github' : 'forgejo'
-}
-
-/**
- * Strips `user:pass@` or `user@` from a `scheme://` remote URL before it is
- * shown or logged. An error's `message` can end up in a terminal, a crash
- * report or a log line, and none of those should see a credential. A remote
- * that {@link parseRemoteUrl} could not read is the one most likely to still
- * carry credentials, because `parseRemoteUrl` strips `user@` only from the
- * forms it recognizes.
- */
-function redactRemoteUrl(url: string): string {
-  return url.replace(/(^[a-z][a-z0-9+.-]*:\/\/)[^/@]+@/i, '$1***@')
 }
 
 /**
@@ -65,7 +54,11 @@ function forgejoHost(ref: RemoteCoordinate): string {
   return ref.port !== null ? `${ref.host}:${ref.port}` : ref.host
 }
 
-/** The backend name for the repository at `cwd`, and the `origin` URL it was read from. */
+/**
+ * The backend name for the repository at `cwd`, and the `origin` URL it was
+ * read from. The URL is as git gave it and can hold a credential, so don't
+ * print it. The failures and checks here show it with the credential hidden.
+ */
 export function resolveCodeHost(
   cwd: string,
   gitRunner: CommandRunner,
@@ -94,7 +87,7 @@ type AuthChecks = (
 const AUTH_CHECKS: Record<CodeHostName, AuthChecks> = {
   github: async (deps, remoteUrl) => githubAuthChecks(deps, remoteUrl),
   forgejo: (deps, remoteUrl, opts) => {
-    const ref = remoteUrl === null ? null : parseRemoteUrl(remoteUrl)
+    const ref = remoteUrl === null ? null : readRemote(remoteUrl)
     return forgejoAuthChecks(
       deps,
       ref === null ? null : `https://${forgejoHost(ref)}`,
@@ -160,7 +153,7 @@ export function selectCodeHost(
       host: 'forgejo',
     })
   }
-  const ref = parseRemoteUrl(remoteUrl)
+  const ref = readRemote(remoteUrl)
   if (ref === null) return err(badRemoteFailure('forgejo', 'origin', remoteUrl))
   const hostForAdapter = forgejoHost(ref)
   const tokenEnv = opts.forgejoTokenEnv ?? DEFAULT_FORGEJO_TOKEN_ENV

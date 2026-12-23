@@ -282,6 +282,11 @@ Developed here, in this repository:
   process table on macOS and Linux: every process with its parent and command
   line, and per process the terminal, start time, environment, working folder
   and exact arguments; read-only, used by `agent-seat`)
+- `packages/ts/mac-vm` (`@osdlc/mac-vm` on npm once published, throwaway macOS
+  VMs on Tart for tests that need a real login session, launchd and restarts:
+  clone, run headless with shared folders, exec, copy files, reboot, delete;
+  it touches only VMs named `macvm-…` and runs only `tart` on the host; a
+  library and a `mac-vm` command)
 - `packages/ts/macos-procargs` (`@osdlc/macos-procargs` on npm, reads how a macOS
   process was started: every argument apart and whole, the executable path and
   the starting environment, from the kernel through Node.js's `node:ffi`;
