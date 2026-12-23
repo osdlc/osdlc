@@ -34,6 +34,7 @@ export interface WalkBox {
 export interface WalkStop {
   /** 1-based position in the tab order. */
   index: number
+  /** The ARIA role. For an element that has none, its tag, or `link` for an `a` and `button` for a `summary`. */
   role: string
   name: string
   /** `tag#id.class[data-testid="x"]` of the element and up to two ancestors, outermost first. */
@@ -86,7 +87,7 @@ export type WalkEnd =
   | 'left-document'
   /** Focus went to an element outside the story. */
   | 'left-root'
-  /** Focus went outside a modal dialog that was open. */
+  /** Focus went to an element outside every open modal dialog. */
   | 'escaped'
   /** Focus went into an `<iframe>`, whose content the walk does not enter. */
   | 'iframe'
@@ -99,7 +100,10 @@ export type WalkEnd =
  * @experimental
  */
 export interface WalkReverse {
-  /** At least two stops, so there was an order to reverse. */
+  /**
+   * There was an order to reverse: at least two stops, not counting an
+   * `<iframe>` the walk ended on, and the last one took focus again.
+   */
   checked: boolean
   /** Shift+Tab visited the stops in reverse. */
   ok: boolean
@@ -116,9 +120,16 @@ export interface WalkDialog {
   /** A stop is inside a `[role=dialog]`, `[role=alertdialog]` or `dialog[open]`, or a modal one was open at the start. */
   present: boolean
   modal: boolean
-  /** Focus left a modal dialog by Tab. */
+  /**
+   * Tab reached an element outside every open modal dialog. The walk starts at the
+   * top of the page, so a control behind the dialog counts, even when the
+   * dialog keeps focus that is already inside it.
+   */
   escaped: boolean
-  /** After Escape from inside it the dialog was gone; `null` when not checked. */
+  /**
+   * After Escape from inside it the dialog was gone; `null` when not checked,
+   * as when it had closed before the check.
+   */
   escapeCloses: boolean | null
   /** After Escape the dialog was still open and focus was still inside it; `null` when not checked or when the dialog closed. */
   focusStaysInside: boolean | null
@@ -171,6 +182,8 @@ interface FocusState {
   inRoot: boolean
   modalOutside: boolean
   inDialog: boolean
+  /** The dialog around it is a modal one. */
+  dialogModal: boolean
   iframe: boolean
 }
 
@@ -240,11 +253,20 @@ const INPUT_ROLES: Record<string, string> = {
   range: 'slider',
 }
 
-/** The first line of an `ariaSnapshot`: `- button "Save"`. */
+/**
+ * The first line of an `ariaSnapshot`: `- button "Save"`. The name is a JSON
+ * string, or bare when it starts and ends with a slash. YAML puts the whole key
+ * in single quotes when the name holds `: ` or a brace, say.
+ */
 export function parseAriaLine(snapshot: string): { role: string; name: string } | null {
-  const m = /^\s*- ([a-z]+)(?: "((?:[^"\\]|\\.)*)")?/.exec(snapshot)
+  const line = snapshot.split('\n', 1)[0]!
+  const quoted = /^\s*- '((?:[^']|'')*)'/.exec(line)
+  const key = quoted ? quoted[1]!.replaceAll("''", "'") : line.replace(/^\s*- /, '')
+  // After the name come attributes, the text after a colon, or nothing.
+  const m =
+    /^([a-z]+)(?: (?:("(?:[^"\\]|\\.)*")|(\/(?:(?:(?!: ).)*?\/)?)))?(?= \[|:(?:\s|$)|$)/.exec(key)
   if (!m) return null
-  return { role: m[1]!, name: (m[2] ?? '').replace(/\\(.)/g, '$1') }
+  return { role: m[1]!, name: m[2] ? (JSON.parse(m[2]) as string) : (m[3] ?? '') }
 }
 
 const TAB_SETTLE_MS = 60
@@ -263,7 +285,12 @@ async function installHelpers(page: Page): Promise<void> {
       const snaps: Array<{ els: Array<Element | null>; vals: string[] }> = []
 
       const rootEl = (): Element => document.getElementById('storybook-root') ?? document.body
-      const parentOf = (n: Node): Node | null => n.parentNode ?? (n as ShadowRoot).host ?? null
+      /** The parent as rendered: the slot of slotted content, the host of a shadow root. */
+      const parentOf = (n: Node): Node | null =>
+        (n as Element).assignedSlot ?? n.parentNode ?? (n as ShadowRoot).host ?? null
+      /** The parent element, or the host for one at the top of a shadow root. */
+      const elementAbove = (el: Element): Element | null =>
+        el.parentElement ?? (el.parentNode as ShadowRoot | null)?.host ?? null
       const within = (outer: Node, inner: Node): boolean => {
         for (let n: Node | null = inner; n; n = parentOf(n)) if (n === outer) return true
         return false
@@ -275,10 +302,27 @@ async function installHelpers(page: Page): Promise<void> {
           return d.getAttribute('aria-modal') === 'true'
         }
       }
-      const openModal = (): Element | undefined =>
-        Array.from(document.querySelectorAll(dialogSel)).find(
-          (d) => isModal(d) && d.getClientRects().length > 0,
-        )
+      // A `<dialog>` that lost its `open` attribute can stay rendered, faded out.
+      const isOpen = (d: Element): boolean =>
+        d.isConnected &&
+        d.matches(dialogSel) &&
+        d.getClientRects().length > 0 &&
+        getComputedStyle(d).visibility === 'visible'
+      /** Every match under `root`, those in open shadow roots included. */
+      const deepAll = (root: Document | ShadowRoot | Element, selector: string): Element[] => [
+        ...Array.from(root.querySelectorAll(selector)),
+        ...[root, ...Array.from(root.querySelectorAll('*'))].flatMap((el) =>
+          (el as Element).shadowRoot ? deepAll((el as Element).shadowRoot!, selector) : [],
+        ),
+      ]
+      const openModals = (): Element[] =>
+        deepAll(document, dialogSel).filter((d) => isModal(d) && isOpen(d))
+      /** The dialog around `el`, across shadow roots, where `closest` stops. */
+      const dialogOf = (el: Element): Element | null => {
+        for (let n: Node | null = el; n; n = parentOf(n))
+          if (n instanceof Element && n.matches(dialogSel)) return n
+        return null
+      }
       const activeEl = (): Element | null => {
         let el: Element | null = document.activeElement
         while (el && (el as HTMLElement).shadowRoot?.activeElement)
@@ -327,7 +371,7 @@ async function installHelpers(page: Page): Promise<void> {
         }> = []
         const levels = ['', 'parent ', 'grandparent ']
         let cur: Element | null = el
-        for (let i = 0; i < 3 && cur && cur !== rootEl(); i++, cur = cur.parentElement)
+        for (let i = 0; i < 3 && cur && cur !== rootEl(); i++, cur = elementAbove(cur))
           list.push({ el: cur, pseudo: null, label: levels[i]! })
         list.push({
           el: el.nextElementSibling,
@@ -414,6 +458,7 @@ async function installHelpers(page: Page): Promise<void> {
             inRoot: false,
             modalOutside: false,
             inDialog: false,
+            dialogModal: false,
             iframe: false,
           }
         let idx = els.indexOf(el)
@@ -423,14 +468,17 @@ async function installHelpers(page: Page): Promise<void> {
           idx = els.length - 1
           snaps[idx] = snapshot(el)
         }
-        const modal = openModal()
+        const modals = openModals()
+        const dialog = dialogOf(el)
         return {
           kind: 'stop' as const,
           idx,
           seen,
           inRoot: within(rootEl(), el),
-          modalOutside: !!modal && !within(modal, el),
-          inDialog: !!el.closest(dialogSel),
+          // One modal can open another: either holds focus.
+          modalOutside: modals.length > 0 && !modals.some((modal) => within(modal, el)),
+          inDialog: !!dialog,
+          dialogModal: !!dialog && isModal(dialog),
           iframe: el.tagName === 'IFRAME' || el.tagName === 'FRAME',
         }
       }
@@ -450,7 +498,7 @@ async function installHelpers(page: Page): Promise<void> {
       }
       const chain = (el: Element): string => {
         const out: string[] = []
-        for (let cur: Element | null = el, i = 0; cur && i < 3; cur = cur.parentElement, i++)
+        for (let cur: Element | null = el, i = 0; cur && i < 3; cur = elementAbove(cur), i++)
           out.unshift(describe(cur))
         return out.join(' > ')
       }
@@ -462,18 +510,22 @@ async function installHelpers(page: Page): Promise<void> {
         const role =
           el.getAttribute('role') ??
           (tag === 'input' ? (inputRoles[input.type] ?? 'textbox') : (tagRoles[tag] ?? tag))
-        const labelledby = el.getAttribute('aria-labelledby')
-        const name = (
-          el.getAttribute('aria-label') ??
-          (labelledby ? document.getElementById(labelledby)?.textContent : null) ??
-          input.labels?.[0]?.textContent ??
-          el.textContent ??
-          el.getAttribute('title') ??
-          ''
-        )
-          .replace(/\s+/g, ' ')
-          .trim()
-          .slice(0, 80)
+        const ids = el.getAttribute('aria-labelledby')?.split(/\s+/) ?? []
+        // An element that is gone by now has no document or shadow root above it.
+        const root = el.getRootNode()
+        const scope = root instanceof ShadowRoot ? root : document
+        // The first source that holds any text.
+        const name =
+          [
+            ids.map((id) => scope.getElementById(id)?.textContent ?? '').join(' '),
+            el.getAttribute('aria-label'),
+            input.labels?.[0]?.textContent,
+            el.textContent,
+            el.getAttribute('title'),
+          ]
+            .map((text) => (text ?? '').replace(/\s+/g, ' ').trim())
+            .find((text) => text !== '')
+            ?.slice(0, 80) ?? ''
         return { role, name, selector: chain(el) }
       }
 
@@ -486,10 +538,11 @@ async function installHelpers(page: Page): Promise<void> {
        */
       const pageBoxOf = (t: Element, r: DOMRect) => {
         for (
-          let cur: Element | null = t;
+          let cur: Node | null = t;
           cur && cur !== document.documentElement;
-          cur = cur.parentElement
+          cur = parentOf(cur)
         ) {
+          if (!(cur instanceof Element)) continue
           const position = getComputedStyle(cur).position
           if (position === 'fixed') return { x: r.left, y: r.top, w: r.width, h: r.height }
           if (position === 'sticky' && (window.scrollX || window.scrollY))
@@ -529,7 +582,18 @@ async function installHelpers(page: Page): Promise<void> {
         }
       }
 
-      W.__walk = { isModal, openModal, activeEl, blurredDiff, focusState, describeFocus, geometry }
+      W.__walk = {
+        within,
+        isOpen,
+        openModals,
+        deepAll,
+        dialogOf,
+        activeEl,
+        blurredDiff,
+        focusState,
+        describeFocus,
+        geometry,
+      }
     },
     {
       props: STYLE_PROPS,
@@ -548,6 +612,26 @@ const focusState = (page: Page): Promise<FocusState> =>
 
 const describeFocus = (page: Page, idx: number): Promise<FocusDescription> =>
   page.evaluate((i) => (window as any).__walk.describeFocus(i), idx)
+
+/**
+ * The focused element's role and name as Playwright computes them, or `null`
+ * when it has no role. A snapshot of an element without one, such as a
+ * focusable `div`, starts with its text or its first child, so the role read
+ * there has to be the element's own.
+ */
+async function focusedAria(page: Page): Promise<{ role: string; name: string } | null> {
+  // A shadow host that delegates focus matches too, before the element inside it.
+  const focused = page.locator(':focus').last()
+  try {
+    const aria = parseAriaLine(await focused.ariaSnapshot({ timeout: 2000 }))
+    if (!aria || aria.role === 'text' || aria.role === 'generic') return null
+    const role = aria.role as Parameters<Page['getByRole']>[0]
+    const own = await focused.and(page.getByRole(role, { includeHidden: true })).count()
+    return own > 0 ? aria : null
+  } catch {
+    return null
+  }
+}
 
 const focusGeometry = (page: Page, idx: number): Promise<FocusGeometry> =>
   page.evaluate((i) => (window as any).__walk.geometry(i), idx)
@@ -578,6 +662,7 @@ export async function walkPage(page: Page, options: WalkOptions): Promise<WalkRe
   const viewport = page.viewportSize() ?? { width: 0, height: 0 }
 
   // A transition would leave the blurred element mid-fade and look like no change.
+  // The rule does not reach into shadow roots.
   await page.addStyleTag({
     content:
       '*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}',
@@ -585,7 +670,8 @@ export async function walkPage(page: Page, options: WalkOptions): Promise<WalkRe
   await installHelpers(page)
   const interactive = await page.evaluate((selector) => {
     const root = document.getElementById('storybook-root') ?? document.body
-    return Array.from(root.querySelectorAll(selector)).filter(
+    const found: Element[] = (window as any).__walk.deepAll(root, selector)
+    return found.filter(
       (el) => !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0,
     ).length
   }, FOCUSABLE)
@@ -596,13 +682,11 @@ export async function walkPage(page: Page, options: WalkOptions): Promise<WalkRe
   // the opener that closing a dialog should return focus to: a story that opens
   // its dialog from a control leaves focus there. A story that renders its dialog
   // open and leaves focus on the body has no opener, and is not judged.
-  await page.evaluate((dialogSel) => {
-    const active = document.activeElement
+  await page.evaluate(() => {
+    const { activeEl, dialogOf } = (window as any).__walk
+    const active: Element | null = activeEl()
     ;(window as any).__walkOpener =
-      active &&
-      active !== document.body &&
-      active !== document.documentElement &&
-      !active.closest(dialogSel)
+      active && active !== document.body && active !== document.documentElement && !dialogOf(active)
         ? active
         : null
     ;(active as HTMLElement | null)?.blur?.()
@@ -613,14 +697,15 @@ export async function walkPage(page: Page, options: WalkOptions): Promise<WalkRe
     s.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;overflow:hidden'
     document.body.prepend(s)
     s.focus()
-  }, DIALOG_SELECTOR)
+  })
   await page.screenshot({ path: join(options.outDir, 'start.png') })
 
-  const modalOpen = await page.evaluate(() => (window as any).__walk.openModal() !== undefined)
+  const modalOpen = await page.evaluate(() => (window as any).__walk.openModals().length > 0)
 
   const stops: WalkStop[] = []
   let end: WalkEnd = 'max'
   let escaped = false
+  let dialogModal = false
   let prevIdx = -1
 
   for (let n = 0; n < max + 1; n++) {
@@ -653,19 +738,15 @@ export async function walkPage(page: Page, options: WalkOptions): Promise<WalkRe
     const index = stops.length + 1
     const described = await describeFocus(page, state.idx)
     const geometry = await focusGeometry(page, state.idx)
-    const aria = await page
-      .locator(':focus')
-      .first()
-      .ariaSnapshot({ timeout: 2000 })
-      .then(parseAriaLine)
-      .catch(() => null)
+    if (state.inDialog && !stops.some((s) => s.inDialog)) dialogModal = state.dialogModal
+    // Playwright gives a frame no name, so its title is read from the page.
+    const aria = state.iframe ? null : await focusedAria(page)
     const shot = `${String(index).padStart(2, '0')}.png`
     await page.screenshot({ path: join(options.outDir, shot) })
-    const ariaUsable = aria && aria.role !== 'generic' && aria.role !== 'text'
     stops.push({
       index,
-      role: ariaUsable ? aria.role : described.role,
-      name: ariaUsable ? aria.name : described.name,
+      role: aria?.role ?? described.role,
+      name: aria?.name ?? described.name,
       selector: described.selector,
       box: geometry.box,
       pageBox: geometry.pageBox,
@@ -693,7 +774,7 @@ export async function walkPage(page: Page, options: WalkOptions): Promise<WalkRe
 
   // The frame is a stop with nothing after it to retrace.
   const reverse = await checkReverse(page, end === 'iframe' ? stops.length - 1 : stops.length)
-  const dialog = await checkDialog(page, stops, escaped, modalOpen)
+  const dialog = await checkDialog(page, stops, { escaped, modalOpen, dialogModal })
 
   const record: WalkRecord = {
     id: options.id,
@@ -717,7 +798,7 @@ async function checkReverse(page: Page, count: number): Promise<WalkReverse> {
   const focused = await page.evaluate((i) => {
     const el = (window as any).__walkEls[i] as HTMLElement
     el.focus()
-    return document.activeElement === el
+    return (window as any).__walk.activeEl() === el
   }, count - 1)
   if (!focused) return { checked: false, ok: true, mismatch: null }
   for (let k = count - 1; k >= 1; k--) {
@@ -734,58 +815,53 @@ async function checkReverse(page: Page, count: number): Promise<WalkReverse> {
 
 /**
  * Escape from inside the first stop that is in a dialog: it closes, or focus
- * stays in it. When it closes, focus should go back to the opener.
+ * stays in it. When it closes, focus should go back to the opener. A dialog
+ * that is no longer open by then (one that closes when focus leaves it), or
+ * that focus cannot go back into, is not checked.
  */
 async function checkDialog(
   page: Page,
   stops: WalkStop[],
-  escaped: boolean,
-  modalOpen: boolean,
+  found: { escaped: boolean; modalOpen: boolean; dialogModal: boolean },
 ): Promise<WalkDialog> {
   const first = stops.find((s) => s.inDialog)
-  if (!first)
-    return {
-      present: modalOpen,
-      modal: modalOpen,
-      escaped,
-      escapeCloses: null,
-      focusStaysInside: null,
-      focusRestored: null,
-    }
-  const modal = await page.evaluate(
-    ({ i, dialogSel }) => {
-      const W = window as any
-      const el = W.__walkEls[i] as HTMLElement
-      el.focus()
-      return W.__walk.isModal(el.closest(dialogSel)!)
-    },
-    { i: first.index - 1, dialogSel: DIALOG_SELECTOR },
-  )
+  const unchecked: WalkDialog = {
+    present: !!first || found.modalOpen,
+    modal: first ? found.dialogModal : found.modalOpen,
+    escaped: found.escaped,
+    escapeCloses: null,
+    focusStaysInside: null,
+    focusRestored: null,
+  }
+  if (!first) return unchecked
+  const inside = await page.evaluate((i) => {
+    const W = window as any
+    const { activeEl, dialogOf, isOpen, within } = W.__walk
+    const el = W.__walkEls[i] as HTMLElement
+    const dialog: Element | null = (W.__walkDialog = dialogOf(el))
+    if (!dialog || !isOpen(dialog)) return false
+    el.focus()
+    const active = activeEl()
+    return !!active && within(dialog, active)
+  }, first.index - 1)
+  if (!inside) return unchecked
   await page.keyboard.press('Escape')
   await page.waitForTimeout(150)
-  const after = await page.evaluate(
-    ({ i, dialogSel }) => {
-      const W = window as any
-      const el = W.__walkEls[i] as HTMLElement
-      const dialog = el.closest(dialogSel)
-      const open = !!dialog && dialog.isConnected && dialog.getClientRects().length > 0
-      const active = W.__walk.activeEl() as Element | null
-      const opener = (W.__walkOpener as Element | null)?.isConnected
-        ? (W.__walkOpener as Element)
-        : null
-      const fellToBody = !active || active === document.body || active === document.documentElement
-      return {
-        open,
-        inside: open && dialog!.contains(document.activeElement),
-        focusRestored: open || !opener ? null : fellToBody ? false : active === opener,
-      }
-    },
-    { i: first.index - 1, dialogSel: DIALOG_SELECTOR },
-  )
+  const after = await page.evaluate(() => {
+    const W = window as any
+    const { activeEl, isOpen, within } = W.__walk
+    const dialog = W.__walkDialog as Element
+    const open: boolean = isOpen(dialog)
+    const active: Element | null = activeEl()
+    const opener = W.__walkOpener as Element | null
+    return {
+      open,
+      inside: open && !!active && (within(dialog, active) as boolean),
+      focusRestored: open || !opener?.isConnected ? null : active === opener,
+    }
+  })
   return {
-    present: true,
-    modal,
-    escaped,
+    ...unchecked,
     escapeCloses: !after.open,
     focusStaysInside: after.open ? after.inside : null,
     focusRestored: after.focusRestored,
