@@ -76,8 +76,8 @@ export function sumLoc(xs: LocStats[]): LocStats {
 }
 
 /**
- * Lines of code for a level: the node that owns its directory when there is one (a repo,
- * a package), every root repo for the workspace root, otherwise the packages inside.
+ * Lines of code for a level: the node that owns its directory when there is one (a repo at
+ * its root, a package below it), every root repo for the workspace root, otherwise the packages inside.
  */
 async function levelLoc(
   q: SystemModelQuery,

@@ -19,7 +19,7 @@ import type {
   ToolsView,
 } from './types.ts'
 import { moduleTree } from './modules.ts'
-import { packagesIn, repoOf, rootRepos } from './repo.ts'
+import { packagesIn, repoOf } from './repo.ts'
 
 /**
  * Makes a `Ref` (id, kind, label and repo) from a node.
@@ -72,8 +72,7 @@ async function importUsage(
   // under the repo, not above them, yet declares what they share.
   const inherited = new Set<string>()
   const dir = p.dir ?? ''
-  const roots = await rootRepos(q)
-  for (const o of await packagesIn(q, roots.length === 1 ? roots[0]!.id : repo)) {
+  for (const o of await packagesIn(q, repo)) {
     if (o.id === p.id) continue
     const od = o.dir ?? ''
     if (od !== '' && !dir.startsWith(`${od}/`)) continue
@@ -182,7 +181,9 @@ export async function packageView(
   if (alias) {
     for (const e of await q.edges({ to: alias.to, rel: 'depends_on' })) {
       const source = await q.node(e.from)
-      if (source?.kind === 'package' && (await repoOf(q, source)) !== repo)
+      if (source?.kind !== 'package') continue
+      const at = await repoOf(q, source)
+      if (repo !== undefined && at !== undefined && at !== repo)
         elsewhere.push({
           source: refOf(source),
           scope: String(e.props?.scope ?? ''),

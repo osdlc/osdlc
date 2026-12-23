@@ -15,17 +15,18 @@ export async function rootRepos(q: SystemModelQuery): Promise<Node[]> {
 }
 
 /**
- * The packages of `repo`, and those no repo can be found for; every package when `repo` is
- * undefined. A walked repo holds the packages of the repos nested in it: a combined model says
- * so in their `repo` prop, and in a single-repo model there is no other repo to hold them.
+ * The packages that can be in `repo`; every package when it is undefined. The `repo` prop
+ * decides where there is one. Without it, only a package of another root repo is left out:
+ * directories say the rest, as those of a nested repo are paths in the repo around it.
  */
 export async function packagesIn(q: SystemModelQuery, repo: string | undefined): Promise<Node[]> {
   const packages = await q.nodes({ kind: 'package' })
   if (repo === undefined) return packages
-  const roots = await rootRepos(q)
-  const only = roots.length === 1 && roots[0]!.id === repo
+  const roots = new Set((await rootRepos(q)).map((r) => r.id))
   const repos = await Promise.all(packages.map((p) => repoOf(q, p)))
-  return packages.filter(
-    (p, i) => repos[i] === undefined || repos[i] === repo || (only && p.props.repo === undefined),
-  )
+  return packages.filter((p, i) => {
+    const own = repos[i]
+    if (own === undefined || own === repo) return true
+    return p.props.repo === undefined && !(roots.has(repo) && roots.has(own))
+  })
 }
