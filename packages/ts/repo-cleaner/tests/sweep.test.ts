@@ -435,9 +435,11 @@ describe('contradictory options', () => {
     refusesBoth([root], { cwd: root, offline: true })
   })
 
-  test('a provider without remote', () => {
-    refusesBoth([root], { cwd: root, provider: 'github' })
-    refusesBoth([root], { cwd: root, provider: 'none' })
+  test('a provider without remote is taken: local rows use it too', () => {
+    expect(sweptWith([root], { cwd: root })).toMatchObject({ remotes: [], provider: 'auto' })
+    for (const provider of ['github', 'none'] as const) {
+      expect(sweptWith([root], { cwd: root, provider })).toMatchObject({ remotes: [], provider })
+    }
   })
 
   test('remote with an only that leaves remote out', () => {
@@ -907,7 +909,7 @@ describe('duplicate checkouts', () => {
   test('two clones of one remote are reported with both roots', () => {
     const first = clone('dup-one')
     const second = clone('dup-two')
-    const result = sweep([dupHome], { cwd: root })
+    const result = sweep([dupHome], { cwd: root, provider: 'none' })
     expect(result.duplicates).toEqual([{ slug: 'acme/dup', roots: [first, second] }])
     expect(renderText(result).startsWith('Duplicate checkouts\n  acme/dup\n')).toBe(true)
     const json = JSON.parse(renderJson(result)) as { duplicates: unknown[] }
@@ -917,7 +919,7 @@ describe('duplicate checkouts', () => {
   test('a clone and its linked worktree are not duplicates', () => {
     const dir = clone('solo')
     git(['worktree', 'add', '-b', 'solo-wt', join(dir, 'wt'), 'main'], dir)
-    const result = sweep([dir, join(dir, 'wt')], { cwd: root })
+    const result = sweep([dir, join(dir, 'wt')], { cwd: root, provider: 'none' })
     expect(result.duplicates).toEqual([])
     expect(renderText(result)).not.toContain('Duplicate checkouts')
   })
@@ -926,7 +928,7 @@ describe('duplicate checkouts', () => {
     const github = clone('host-github')
     const forge = clone('host-forge')
     git(['remote', 'set-url', 'origin', 'git@forge.example:acme/dup.git'], forge)
-    const result = sweep([github, forge], { cwd: root })
+    const result = sweep([github, forge], { cwd: root, provider: 'none' })
     expect(result.duplicates).toEqual([])
     expect(result.repos.map((r) => r.repo?.slug).sort()).toEqual([
       'acme/dup',
@@ -2537,8 +2539,9 @@ describe('a lookup that fails costs its evidence, not the repository (#653, #655
         ...p,
         missing: 'not signed in',
         gh: cannedGh([], { authenticated: false }),
-        why: '`gh` is not signed in',
-        fix: 'Sign in to `gh`',
+        // `gh auth status` fails offline too, so the words allow for both.
+        why: `\`gh\` is not signed in, or cannot reach ${p.provider === 'auto' ? 'github.com' : 'its host'}`,
+        fix: 'Check `gh auth status`',
       },
     ]),
   )('provider $provider, gh $missing: named as the reason and gates remote deletes', (c) => {
