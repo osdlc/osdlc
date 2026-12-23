@@ -16,6 +16,10 @@ osdlc/osdlc keeps them:
   that depend on them, for CI.
 - **`stage`** publishes a new package's placeholder to npm and adds its
   trusted publisher, which CI needs before it can publish the package.
+- **`first-release`** publishes a new crate's first version to crates.io and
+  adds its trusted publisher, which CI needs before it can publish the crate.
+- **`unpublished`** lists the libraries that still need `stage` or
+  `first-release`, and prints the two commands with every one of them named.
 - **`config <key>`** prints one setting from `package-checks.json`, with the
   default filled in, for a workflow step that needs it.
 
@@ -38,7 +42,8 @@ package. `ts` needs pnpm, npm and tar on the PATH; `rust` needs nothing else;
 `semver` needs cargo and
 [cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks);
 `stage` needs pnpm, npm (it runs a pinned npm through `npx`) and an npm
-login.
+login; `first-release` needs git, cargo, tar, the `gh` CLI logged in, and a
+crates.io token.
 
 ## The layout it reads
 
@@ -64,7 +69,9 @@ package-checks rust
 package-checks semver packages/rust/Cargo.toml HEAD^1
 EVENT=pull_request package-checks affected HEAD^1 HEAD
 EVENT=pull_request package-checks affected-crates HEAD^1 HEAD
+package-checks unpublished                  # which libraries need the next two
 package-checks stage --dry-run packages/ts/new-lib
+package-checks first-release --dry-run new-crate
 ```
 
 - `ts` checks the packages named, or all of them. It packs every package
@@ -89,6 +96,23 @@ package-checks stage --dry-run packages/ts/new-lib
   `npm trust github` with the repository from the package's `repository.url`
   and `--workflow` (default `packages-publish.yml`). A step already done is
   skipped.
+- `first-release` releases the named crates from `origin/main`, in a temporary
+  worktree, so the checkout is not read or changed. It drops `publish = false`
+  there, checks each crate's shape, asks, and runs one `cargo publish` for all
+  of them. Then it adds each crate's trusted publisher (`--workflow`, default
+  `release-plz.yml`; `--environment`, default `crates-io`) and creates the tag
+  and GitHub release `<crate>/v<version>` with the CHANGELOG section as its
+  notes. A step already done is skipped. crates.io takes five new crates at
+  once, then one every ten minutes: with more, the publish stops partway, and
+  the same command run again after about an hour goes on. `--yes` does not ask. The token is
+  `CARGO_REGISTRY_TOKEN` or the one `cargo login` stored, with the scopes
+  `publish-new` and `trusted-publishing`. A dry run needs neither the token
+  nor `gh`.
+- `unpublished` compares the checkout with npm and crates.io, with no login,
+  and publishes nothing. A package needs `stage` when npm lacks it or has only
+  its placeholder. A crate needs `first-release` when crates.io lacks it, or has
+  it while it is still held back from CI. New versions of other libraries are
+  listed as left to CI. It needs pnpm and cargo.
 
 The exit code is 0 when everything passes, 1 on a problem, and 2 on a bad
 command line.
@@ -124,6 +148,7 @@ optional; the defaults are osdlc's rules (`OSDLC`).
 | `rustShared`     | `[]`                                 | Path patterns that make `affected-crates` pick every crate            |
 | `rustTooling`    | `[]`                                 | Packages the crate checks run, by folder name                         |
 | `rustReads`      | `{}`                                 | A path prefix to the crates whose tests read files under it           |
+| `unreleasedCrates` | `[]` | Crates that are never released; `unpublished` and `first-release` leave them out |
 | `scope`          | `@osdlc`                             | The npm scope `stage` accepts; `null` for any                         |
 
 ## What a change picks
@@ -169,9 +194,9 @@ ends of the diff, so a change to one picks only what it reaches:
   more than its own folder does.
 
 Each falls back to everything when the two ends cannot be compared that way:
-a lockfile that is not pnpm's version 9 or has an entry missing, a change to the lockfile's settings
-or overrides, another Cargo.lock version, a member taken out of the
-workspace, or a change to `[workspace.package]`, the lints or a profile.
+a lockfile that is not pnpm's version 9 or has an entry missing, a change to
+the lockfile's settings or overrides, another Cargo.lock version, a member
+taken out of the workspace, or a change to `[workspace.package]`, the lints or a profile.
 
 On any event but `pull_request`, `affected` picks every package.
 `affected-crates` picks every crate, or none: none when it is given a base and

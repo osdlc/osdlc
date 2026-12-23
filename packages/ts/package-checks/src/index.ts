@@ -2,8 +2,8 @@
  * Checks for a repository of TypeScript and Rust packages: each package's
  * shape, its packed tarball in a clean consumer, that a breaking change to a
  * published crate sets its version, which packages and crates a pull request
- * affects,
- * and staging a new package on npm. The rules are osdlc's package standard;
+ * affects, staging a new package on npm, and the first release of a new crate.
+ * The rules are osdlc's package standard;
  * `package-checks.json` changes the parts that differ by repository.
  */
 
@@ -47,11 +47,23 @@ export {
   indexEntries,
   indexPath,
   publishesToCratesIo,
+  swappedName,
   type CargoDependency,
   type CargoMetadata,
   type CargoPackage,
   type IndexEntry,
 } from './crates-io.ts'
+export {
+  addTrustedPublisher,
+  CRATE_ENVIRONMENT,
+  CRATE_WORKFLOW,
+  cratesIoToken,
+  firstRelease,
+  releaseNotes,
+  withoutHold,
+  type FirstReleaseOptions,
+  type TrustedPublisher,
+} from './first-release.ts'
 export { appConfig, appManifest, layerSmoke } from './layer-smoke.ts'
 export { section } from './markdown.ts'
 export {
@@ -77,5 +89,12 @@ export {
   type StageOptions,
   type StageTarget,
 } from './stage.ts'
+export {
+  findUnpublished,
+  npmVersions,
+  unpublishedText,
+  type Unpublished,
+  type UnpublishedReport,
+} from './unpublished.ts'
 export { capture, RunFailed, stream } from './run.ts'
 export { main } from './cli.ts'

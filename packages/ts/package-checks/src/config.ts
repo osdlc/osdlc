@@ -61,6 +61,8 @@ export interface PackageChecksConfig {
    * repository root to the names of the crates that read under it.
    */
   rustReads: Record<string, string[]>
+  /** Crates that are never released to crates.io, by name. */
+  unreleasedCrates: string[]
   /** The npm scope `stage` publishes in, such as `@osdlc`, or null for any. */
   scope: string | null
 }
@@ -83,6 +85,7 @@ export const OSDLC: PackageChecksConfig = {
   rustShared: [],
   rustTooling: [],
   rustReads: {},
+  unreleasedCrates: [],
   scope: '@osdlc',
 }
 
@@ -138,6 +141,7 @@ const KEYS: Record<keyof PackageChecksConfig, (v: unknown) => boolean> = {
   rustShared: isPatterns,
   rustTooling: isStrings,
   rustReads: (v) => isObject(v) && Object.values(v).every(isStrings),
+  unreleasedCrates: isStrings,
   scope: (v) => v === null || (typeof v === 'string' && /^@[a-z0-9-~][a-z0-9-._~]*$/.test(v)),
 }
 
