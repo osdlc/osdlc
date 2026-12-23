@@ -23,7 +23,7 @@ import './index.css'
  * drag, resize, selection, in-place text editing, edge drawing and undo and
  * redo. Props: `canvasContent` (the document), `nodeComponents`, `theme`
  * (`'light'` or `'dark'`) and `readonly`. Emits `change` with the new
- * immutable canvas after every committed operation. Exposes `execute`,
+ * immutable canvas after every operation, undo or redo that changed it. Exposes `execute`,
  * `executeBatch`, `undo`, `redo` and `fitToView`.
  */
 export { default as JsonCanvas } from './components/Canvas/index.vue'
