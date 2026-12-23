@@ -14,9 +14,7 @@ const TASK: Record<RepairRequest['kind'], string> = {
     `Bringing the pull request's branch up to date with its base stopped on conflicts that no ` +
     `automatic rule could resolve. The merge or rebase is open in your working directory and the ` +
     `conflicted files hold conflict markers. Resolve each conflict so the result keeps what ` +
-    `both sides intended, and remove every marker. A conflicted submodule has no markers: check ` +
-    `out the commit to keep in its folder, run \`git add\` on its path if the commit there is the ` +
-    `right one, or remove the folder if the submodule should go.`,
+    `both sides intended, and remove every marker.`,
   'verify-failed':
     `The pull request's branch was brought up to date with its base, but the checks that must ` +
     `pass before it is pushed now fail. Fix the cause in the files so they pass.`,

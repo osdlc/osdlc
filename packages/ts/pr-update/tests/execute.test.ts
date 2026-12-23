@@ -21,7 +21,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -1033,24 +1032,6 @@ describe('the executor against real git', () => {
       const { git } = fx.worker
       git.fetch('origin')
       expect(git.showAtRev('origin/gen2', 'api.schema.json')).toBe('generated\n')
-    })
-
-    test('a repair that leaves a link to itself does not end the run', async () => {
-      makeBehindPr('loop', { 'shared.ts': 'branch\n' }, { 'shared.ts': 'main\n' })
-      const repair = fakeRepair((wt) => {
-        writeShared('both\n')(wt)
-        symlinkSync('self', join(wt, 'self'))
-      })
-      const out = await inWorktree((wt) =>
-        updateOne(
-          wt,
-          target({ head: 'loop' }),
-          settings({ repair, repairOn: ['conflict'] }),
-          recorder(),
-          { apply: true, worktree: wtRoot },
-        ),
-      )
-      expect(out).toMatchObject({ status: 'updated' })
     })
 
     test('a repair that fixes the conflict is committed and pushed by pr-update', async () => {
@@ -2727,87 +2708,6 @@ describe('submodules in the update worktree', () => {
     expect(out.status).toBe('updated')
     expect(keys()).toBe(before)
   })
-
-  test('a repair can settle a submodule pointer moved on both sides', async () => {
-    makeBehindPr(() => pin(s3))
-    const { git } = fx.worker
-    git.checkout('sub-pr')
-    pin(s2)
-    git.push('origin', 'sub-pr')
-    git.checkout('main')
-    git.fetch('origin')
-    const paths: string[][] = []
-    const results = await updateAll(
-      git,
-      [target({ head: 'sub-pr' })],
-      settings({
-        repairOn: ['conflict'],
-        repair: async (req) => {
-          paths.push([...req.paths])
-          new Git(join(req.worktree, 'deps', 'sub')).checkout(s3)
-          return { ok: true, note: 'took the base commit' }
-        },
-      }),
-      recorder(),
-      { apply: true, worktreeRoot: wtRoot },
-    )
-    expect(paths).toEqual([['deps/sub']])
-    expect(results[0]!.outcome).toMatchObject({ status: 'updated', pushed: true })
-    git.fetch('origin')
-    expect(git.rawChecked(['ls-tree', 'origin/sub-pr', 'deps/sub']).stdout).toContain(s3)
-  })
-
-  test.each([
-    ['merge', 'did nothing', false],
-    ['rebase', 'did nothing', false],
-    ['merge', 'staged the path', true],
-    ['rebase', 'staged the path', true],
-    ['merge', 'removed the folder', true],
-    ['rebase', 'removed the folder', true],
-  ] as const)(
-    'a pointer moved on both sides, by %s, and a repair that %s: settled %s',
-    async (strategy, what, settled) => {
-      makeBehindPr(() => pin(s3))
-      const { git } = fx.worker
-      git.checkout('sub-pr')
-      pin(s2)
-      git.push('origin', 'sub-pr')
-      git.checkout('main')
-      git.fetch('origin')
-      const headOid = git.resolveRef('origin/sub-pr')
-      const results = await updateAll(
-        git,
-        [target({ head: 'sub-pr', headOid, strategy })],
-        settings({
-          repairOn: ['conflict'],
-          onRebaseConflict: 'repair',
-          repair: async (req) => {
-            if (what === 'staged the path') fx.worker.git.at(req.worktree).add([...req.paths])
-            if (what === 'removed the folder') {
-              rmSync(join(req.worktree, 'deps', 'sub'), { recursive: true })
-            }
-            return { ok: true, note: what }
-          },
-        }),
-        recorder(),
-        { apply: true, worktreeRoot: wtRoot },
-      )
-      const { outcome } = results[0]!
-      git.fetch('origin')
-      if (settled) {
-        expect(outcome).toMatchObject({ status: 'updated', pushed: true })
-        const pinned = git.rawChecked(['ls-tree', 'origin/sub-pr', 'deps/sub']).stdout
-        if (what === 'staged the path') expect(pinned).toContain(s2)
-        else expect(pinned).toBe('')
-      } else {
-        expect(['failed', 'conflict']).toContain(outcome.status)
-        expect(describeOutcome(outcome)).toContain(
-          'did not pick a commit for the submodule deps/sub',
-        )
-        expect(git.resolveRef('origin/sub-pr')).toBe(headOid)
-      }
-    },
-  )
 
   test("the previous PR's submodule is gone before the next PR's resolution is staged", async () => {
     const { git } = fx.worker

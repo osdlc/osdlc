@@ -4,8 +4,6 @@
 
 Fixed: a tag or a local branch named like a tracking ref (`origin/main`) no longer stands in for it. git reads such a short name as the tag or local branch first, so drift was measured against it, the unpushed-work guard could miss local commits, and an update could be built on it.
 
-Fixed: a `repair` can settle a submodule pointer that moved on both sides, by checking the commit out in the submodule, by `git add`ing the path or by removing the folder; one that does none of these is rejected. The prompt of the built-in agents says so, though one that runs no shell commands may not be able to. The run ended with `EISDIR` instead.
-
 Fixed: a conflict that a repair fixed at a rebase stop is not counted among the ones resolvers resolved.
 
 Fixed: PRs the run did not reach, because it was stopped by a signal or had no worktree to go on in, are listed under `skipped` with why. They were missing from the output.

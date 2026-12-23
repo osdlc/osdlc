@@ -299,7 +299,7 @@ copies of the remote's record and lease. It runs its merges and rebases with
 git's rerere off, so it adds nothing to `rr-cache/` and replays nothing from it
 (see [Replaying a resolution](#replaying-a-resolution-rerere)). A kept tree with a verify log adds
 `/.pr-update-verify.log` to `info/exclude` once, and with submodules the
-`submodule.*` keys git copies from `.gitmodules` (`url`, `active`, `update`) are
+`submodule.*` keys git writes for them (`url`, `active`, `update`) are
 set for the update and put back after it. A run that is
 killed can leave its worktree's entry and scratch branch, which the next run
 on that checkout removes, and `submodule.*` keys that were not put back.
@@ -772,8 +772,8 @@ repaired is reported as a conflict.
 resolvers left: an unclaimed `conflict` (on a merge, or at each rebase stop with `on_rebase_conflict: repair`), and a failed verify step when `repair.on`
 lists `verify-failed` (for either strategy). It is async, because an agent run takes minutes.
 `repair.timeout_seconds` kills one that runs too long. The repair only edits files. `update`
-rejects it if HEAD moved or a ref was created, or if conflict markers, an undecided
-[submodule pointer](#git-submodules) or `git diff --check` errors remain. Otherwise `update` stages, commits, re-runs `verify` and pushes. The result lists each fix
+rejects it if HEAD moved or a ref was created, or if conflict markers or `git diff --check` errors
+remain. Otherwise `update` stages, commits, re-runs `verify` and pushes. The result lists each fix
 under `repaired`. A rehearsal never calls the repair.
 
 A conflict marker, here and for a replayed path, is a line that starts with a run of exactly the
@@ -880,11 +880,7 @@ A submodule that will not check out ends that PR as `failed` with
 `submodule setup failed: <detail>`. It says nothing about the PR, so it is not
 recorded as a failed attempt and the next run tries again. A pointer both sides
 moved has no built-in resolver; the conflict names the two commits, so a person
-or `repair` can pick one. A repair picks by checking the commit out in the
-submodule, by `git add`ing the path to keep the commit already checked out (at a
-rebase stop that can be another commit than either side's), or by removing the folder to drop
-the submodule. One that does none of these is rejected, and so is an agent that runs
-no shell commands and leaves the folder alone.
+or `repair` can pick one.
 
 ## Checking before a push
 

@@ -67,7 +67,7 @@ branches, the objects it builds, `origin/*` refs and, with a `git-ref` store,
 log adds `/.pr-update-verify.log` to `info/exclude` once
 (`update/kept.ts:491-501`), and with submodules the PR's `submodule.*.url`,
 `.active` and `.update` are set in its config for the update and put back after it
-(`update/execute.ts:466-478`), so a killed run can leave them. The README's
+(`update/execute.ts:467-478`), so a killed run can leave them. The README's
 [A checkout found on this machine](../../README.md#a-checkout-found-on-this-machine)
 lists it all. An old
 `<projectRoot>/.pr-update/` is not read; the run notes it once
@@ -125,8 +125,7 @@ flowchart TD
 ```
 
 A repair is accepted only if it did not move HEAD, create refs, give up, leave
-a conflicted submodule pointer undecided, leave conflict markers, or leave whitespace
-errors (`tryRepair`, `update/execute.ts`).
+conflict markers, or leave whitespace errors (`tryRepair`, `update/execute.ts`).
 
 git's rerere is used only in a managed clone, where pr-update owns
 `rr-cache/`, and only within one run. In `--apply` there, unless
@@ -351,8 +350,8 @@ kept.
     three places: `settleKept`, the keep step of `updateAll` with
     `keepWorktree`, and prune. A kept tree is pr-update's now, whatever is in
     it, so there is no such rule.
-12. Flag checks are split between `commands.ts`, the start of the run and after
-    the survey, and the repair choice is worked out twice
+12. Flag checks are split between `commands.ts` and the start of the run, and
+    the repair choice is worked out twice
     (`commands.ts:732-739`, `312-318`).
 13. Most code reads the environment the CLI passes in, but five places read
     `process.env` directly (`preflight.ts:113`, `machine.ts:166`,

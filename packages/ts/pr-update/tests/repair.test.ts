@@ -66,7 +66,6 @@ describe('repairPrompt', () => {
     expect(text).toMatch(/push/)
     expect(text).toMatch(/Leave no conflict markers/)
     expect(text).toMatch(/git diff --check/)
-    expect(text).toMatch(/conflicted submodule has no markers/)
   })
 
   test('a failed verify gets its own task, not the merge one', () => {

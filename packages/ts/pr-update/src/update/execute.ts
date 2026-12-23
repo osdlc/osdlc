@@ -42,7 +42,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
 import {
@@ -1355,37 +1355,20 @@ function conflictMarker(sizes: readonly number[] = [DEFAULT_MARKER_SIZE]): RegEx
   return new RegExp(`^(${runs.join('|')})( |$)`, 'm')
 }
 
-/** Whether `path` is a file, or a link to one. A submodule's folder, or a link to a folder, is not. */
-function isFile(path: string): boolean {
-  try {
-    return statSync(path, { throwIfNoEntry: false })?.isFile() === true
-  } catch {
-    // A link that leads back to itself.
-    return false
-  }
-}
-
 function hasConflictMarkers(file: string, sizes?: readonly number[]): boolean {
-  return isFile(file) && conflictMarker(sizes).test(readFileSync(file, 'utf8'))
+  return existsSync(file) && conflictMarker(sizes).test(readFileSync(file, 'utf8'))
 }
 
 function refNames(git: Git): Set<string> {
   return new Set(git.forEachRef('refs', { format: '%(refname)' }))
 }
 
-/**
- * Each changed or untracked path, with a hash of its content: empty when deleted, `folder` for a
- * path that is no file (a submodule), which holds no text to check.
- */
+/** Each changed or untracked path, with a hash of its content (empty when deleted). */
 function dirtyFiles(git: Git, worktree: string): Map<string, string> {
   const out = new Map<string, string>()
   for (const { path } of git.statusEntries()) {
     const file = join(worktree, path)
-    const hash = isFile(file)
-      ? createHash('sha1').update(readFileSync(file)).digest('hex')
-      : existsSync(file)
-        ? 'folder'
-        : ''
+    const hash = existsSync(file) ? createHash('sha1').update(readFileSync(file)).digest('hex') : ''
     out.set(path, hash)
   }
   return out
@@ -1397,30 +1380,9 @@ function touchedSince(before: Map<string, string>, after: Map<string, string>): 
   return [...touched, ...[...before.keys()].filter((p) => !after.has(p))]
 }
 
-/** The conflicted submodule pointers among `paths`, each with the commit its folder is at. */
-function conflictedPointers(
-  git: Git,
-  worktree: string,
-  paths: readonly string[],
-): Map<string, string | null> {
-  const links = new Set(
-    git
-      .lsFilesUnmerged()
-      .filter((e) => e.mode === '160000' && paths.includes(e.path))
-      .map((e) => e.path),
-  )
-  return new Map(
-    [...links].map((path) => {
-      const folder = join(worktree, path)
-      return [path, existsSync(folder) ? git.at(folder).soft.resolveRef('HEAD') : null]
-    }),
-  )
-}
-
 /**
  * Call the repair once, then reject it if it broke the {@link Repair} contract
- * or left conflict markers, an undecided submodule pointer or `git diff --check`
- * errors behind.
+ * or left conflict markers or `git diff --check` errors behind.
  */
 async function tryRepair(
   git: Git,
@@ -1430,8 +1392,6 @@ async function tryRepair(
   const headBefore = git.resolveRef('HEAD')
   const refsBefore = refNames(git)
   const dirtyBefore = dirtyFiles(git, req.worktree)
-  const pointersBefore =
-    req.kind === 'conflict' ? conflictedPointers(git, req.worktree, req.paths) : null
   // What a rejected repair's own git commands recorded in a clone's cache is cleared with the
   // PR's failure (`RerereCache.clear`).
   let res: RepairResult
@@ -1454,20 +1414,6 @@ async function tryRepair(
   const created = [...refNames(git)].filter((r) => !refsBefore.has(r))
   if (created.length > 0) return rejected(`created refs: ${created.join(', ')}`)
   if (!res.ok) return rejected('gave up')
-  // A pointer conflict leaves no marker. Its folder is still at the commit it was at before, which
-  // `add .` would stage as if someone had picked it.
-  if (pointersBefore !== null && pointersBefore.size > 0) {
-    const undecided = [...conflictedPointers(git, req.worktree, req.paths)]
-      .filter(([path, at]) => pointersBefore.get(path) === at)
-      .map(([path]) => path)
-    if (undecided.length > 0) {
-      return rejected(
-        `did not pick a commit for the submodule ${undecided.join(', ')} ` +
-          '(check it out in the submodule, `git add` the path to keep the one there, ' +
-          'or remove the folder to drop the submodule)',
-      )
-    }
-  }
   // Only what the repair wrote. Output from a rebuild that ran earlier is not its fault.
   const touched = [
     ...new Set([...req.paths, ...touchedSince(dirtyBefore, dirtyFiles(git, req.worktree))]),
