@@ -59,12 +59,15 @@ const USAGE = `usage: package-checks ts [<package dir> ...]
        package-checks unpublished
        package-checks config <key>`
 
+/** The commands that take no options, only names, folders and revisions. */
+const NO_OPTIONS = ['ts', 'layer-smoke', 'semver', 'affected', 'affected-crates']
+
 /** Runs the command with `argv` (without the program name) and resolves to its exit code. */
 export async function main(argv: string[], root: string = process.cwd()): Promise<number> {
   const [command, ...rest] = argv
-  // These take no options, so a stray one is not read as a folder or a revision.
+  // A stray option is not read as a folder or a revision.
   const option = rest.find((a) => a.startsWith('-'))
-  if (option !== undefined && ['ts', 'layer-smoke', 'semver', 'affected'].includes(command!))
+  if (option !== undefined && NO_OPTIONS.includes(command!))
     return usage(`${command} takes no option ${option}`)
   try {
     switch (command) {
