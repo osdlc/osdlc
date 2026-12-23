@@ -50,6 +50,9 @@ const SIGN = new Map<FilterOp, string>([
   ['nin', '!='],
 ])
 
+/** A character that ends a field's name in a term. */
+const OPERATOR = /[=!~<>]/
+
 const bad = (term: string, why: string): QueryError =>
   new QueryError('bad-filter', `'${term}': ${why}`)
 
@@ -100,7 +103,7 @@ function items(term: string, value: string, split: boolean): string[] {
  */
 export function parseTerm(term: string): Filter {
   if (term.trim() === '') throw new QueryError('bad-filter', 'empty filter term')
-  const at = term.search(/[=!~<>]/)
+  const at = term.search(OPERATOR)
   if (at === -1)
     throw bad(term, 'no operator; write <field><op><value> with one of = != ~ !~ > >= < <=')
   const found = OPS.find(([sign]) => term.startsWith(sign, at))
@@ -146,24 +149,38 @@ export function parseFilter(text: string): Filter[] {
   return terms.map(parseTerm)
 }
 
+/** A value as text: a list or an object as JSON. */
+export const textOf = (v: unknown): string =>
+  typeof v === 'object' ? JSON.stringify(v) : String(v)
+
 const quote = (v: unknown, inList: boolean): string => {
-  const s = typeof v === 'string' ? v : JSON.stringify(v)
-  return s === '' || /[\s"]/.test(s) || (inList && s.includes(',')) || s.startsWith('"')
+  const s = textOf(v)
+  // A bare `=` in front would read as part of the operator after `>` or `<`.
+  return s === '' || /[\s"]/.test(s) || (inList && s.includes(',')) || s.startsWith('=')
     ? `"${s.replace(/[\\"]/g, '\\$&')}"`
     : s
 }
 
 /**
  * A filter in the string form. `parseFilter` reads it back to an equal filter when its values
- * are strings.
+ * are strings, but for a list of one value, which reads back as that value: `in` as `eq`, `nin` as
+ * `ne`. A field with a space or a `"` in its name reads back with `parseTerm` only, since `parseFilter`
+ * splits terms by both.
  *
+ * @throws QueryError `bad-filter` for what no term can say: `in` or `nin` with an empty list, and a
+ *   field with one of `= ! ~ < >` in its name.
  * @experimental
  */
 export function formatFilter(filter: Filter): string {
+  if (OPERATOR.test(filter.field))
+    throw bad(filter.field, 'a field with one of = ! ~ < > in its name has no term')
   if (filter.op === 'exists') return `${filter.field}${filter.value === false ? '=' : '!='}`
   const sign = SIGN.get(filter.op) as string
-  if (filter.op === 'in' || filter.op === 'nin')
-    return `${filter.field}${sign}${(Array.isArray(filter.value) ? filter.value : [filter.value]).map((v) => quote(v, true)).join(',')}`
+  if (filter.op === 'in' || filter.op === 'nin') {
+    const values: unknown[] = Array.isArray(filter.value) ? filter.value : [filter.value]
+    if (values.length === 0) throw bad(filter.field, `'${filter.op}' of an empty list has no term`)
+    return `${filter.field}${sign}${values.map((v) => quote(v, true)).join(',')}`
+  }
   return `${filter.field}${sign}${quote(filter.value, filter.op === 'eq' || filter.op === 'ne')}`
 }
 
@@ -173,8 +190,8 @@ const OP_NAMES = new Set<string>(SIGN.keys()).add('exists')
  * The filters of a query's `where`: a string in the string form, a list of terms, a list of
  * filters, or a mix of the two.
  *
- * @throws QueryError `bad-filter` for a term that does not parse, `bad-query` for a value that
- *   is neither a string nor a filter.
+ * @throws QueryError `bad-filter` for a term that does not parse, `bad-query` for an item that is
+ *   neither a string nor a filter, and for a filter whose `op` or `value` it cannot use.
  */
 export function filtersOf(where: unknown): Filter[] {
   if (where === undefined || where === null) return []
@@ -193,10 +210,16 @@ export function filtersOf(where: unknown): Filter[] {
     if (!OP_NAMES.has(op))
       throw new QueryError(
         'bad-query',
-        `where[${i}]: no op '${String(op)}'; ops: ${[...OP_NAMES].join(', ')}`,
+        `where[${i}]: no op '${textOf(op)}'; ops: ${[...OP_NAMES].join(', ')}`,
       )
     if ((op === 'in' || op === 'nin') && !Array.isArray(f.value))
       throw new QueryError('bad-query', `where[${i}]: '${op}' takes a list of values`)
+    if (
+      (op === 'contains' || op === 'ncontains') &&
+      typeof f.value === 'object' &&
+      f.value !== null
+    )
+      throw new QueryError('bad-query', `where[${i}]: '${op}' takes text, not a list or an object`)
     if (op !== 'exists' && f.value === undefined)
       throw new QueryError('bad-query', `where[${i}]: '${op}' needs a value`)
     return { field: f.field, op, value: op === 'exists' ? f.value !== false : f.value }

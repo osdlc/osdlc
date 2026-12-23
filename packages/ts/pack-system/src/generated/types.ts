@@ -36,7 +36,7 @@ export interface Node {
   aspects?: Aspect[]
 }
 
-/** A technology an element uses, as an attribute with evidence: `lang:typescript`, `runtime:node@22`, or a bare category (`test`). The category is an AspectCategory. */
+/** A technology an element uses, as an attribute with evidence: `lang:typescript`, `runtime:node@22`, or a bare category (`test`). The category should be an AspectCategory; the pattern does not check it. */
 export interface Aspect {
   id: string
   evidence: Evidence[]
@@ -53,7 +53,7 @@ export interface Evidence {
   found: string
 }
 
-/** Lines of code under a package or repo. `own` leaves out packages nested inside; `total` is everything beneath its directory. Source and test files only. */
+/** Lines of code under a package or repo. `own` leaves out packages nested inside; `total` is everything beneath its directory. The line counts cover source and test files only; `byRole` also counts the other file groups. */
 export interface Loc {
   own: LocStats
   total: LocStats
@@ -71,7 +71,7 @@ export interface LocStats {
   blank: Count
   /** Logic lines per programming or markup language, largest first. */
   byLanguage: LanguageLogic[]
-  /** One entry per file group present, in FILE_GROUPS order (@osdlc/code-stats). */
+  /** One entry per file group present, such as source, tests or docs. */
   byRole: RoleLines[]
 }
 
@@ -379,7 +379,7 @@ export interface Module {
   parent?: string
   /** Root-relative. */
   path: string
-  /** As @osdlc/code-classify names it: TypeScript, Rust, Vue, … */
+  /** The language’s name: TypeScript, Rust, Vue, … */
   language: string
   role: ModuleRole
   lines: Count
@@ -458,7 +458,7 @@ export interface Package {
   repo?: string
 }
 
-/** A third-party package the project consumes, named by a manifest and resolved by a lockfile. Identified by purl without version; versions live on the dependency edge. */
+/** A third-party package the project consumes, named by a manifest and resolved by a lockfile. Identified by purl without version; versions live on the edges to it. */
 export interface Library {
   /** A purl without version: pkg:npm/vue. Global: one node however many repos use it. */
   id: string
@@ -471,7 +471,7 @@ export interface Library {
   ecosystem?: string | null
 }
 
-/** A build, run or dev tool the project uses: a package manager, task runner, tool manager, hook manager or CI system (pnpm, sbt, moon, mise, GitHub Actions). Has a role and, when pinned, a version. */
+/** A build, run or dev tool the project uses: a package manager, task runner, tool manager, hook manager or CI system (pnpm, sbt, moon, mise, GitHub Actions). Its roles say what it does; the node does not hold a version. */
 export interface Tool {
   /** tool:<name>: tool:moon. Global. */
   id: string
@@ -790,7 +790,7 @@ export interface DependsOnProps {
 /** A symbol occurrence refers to another symbol. */
 export interface ReferencesProps {}
 
-/** A call site. Symbol to symbol lives in the code index; the model holds the roll-up from the package holding the caller to the package or library defining the callee, with the number of call sites. */
+/** A call site. Symbol to symbol lives in the code index; the model holds the roll-up from the package or repo holding the caller to the package or library defining the callee, with the number of call sites. */
 export interface CallsProps {
   /** Call sites. */
   calls: Count

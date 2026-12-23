@@ -301,3 +301,21 @@ describe('vscode-tasks runner', () => {
     expect(catalog.reports).toEqual([])
   })
 })
+
+test('a dependsOn on a skipped task stays unresolved', async () => {
+  const { catalog } = await run({
+    '.vscode/tasks.json': JSON.stringify({
+      version: '2.0.0',
+      tasks: [
+        { label: 'run', type: 'shell', command: 'ls', dependsOn: ['gulp', 'later', 'bad'] },
+        { label: 'gulp', type: 'gulp', task: 'default' },
+        { label: 'bad', type: 'shell', command: 'x', args: [1] },
+        { label: 'later', type: 'shell', command: 'pwd' },
+      ],
+    }),
+  })
+  expect(tasks(catalog).map((t) => t.path[2])).toEqual(['run', 'later'])
+  const task = named(tasks(catalog), 'run')
+  expect(task.dependsOn).toEqual(['vscode-tasks:.vscode/tasks.json:later'])
+  expect(task.dependsOnUnresolved).toEqual(['gulp', 'bad'])
+})

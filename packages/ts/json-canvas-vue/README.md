@@ -80,7 +80,7 @@ createApp({
     }),
 }).mount('#app')
 
-// The board edits through operations. Each one that succeeds emits `change`.
+// The board edits through operations. Each one that changes the canvas emits `change`.
 board.value!.execute({
   type: 'createNode',
   node: { type: 'text', x: 0, y: 200, width: 200, height: 100, text: 'New' },
@@ -102,7 +102,7 @@ The board fills its parent, so give the parent a height.
 | Direction | What | Behaviour |
 | --- | --- | --- |
 | In | `canvasContent` prop | A value that is not the board's own last `change` payload replaces the board and clears its undo history. |
-| Out | `change` event | Fires once per committed operation, undo, redo or history jump, with the new immutable canvas. It does not fire for a view change or a failed operation. |
+| Out | `change` event | Fires once per committed operation, undo, redo or history jump, with the new immutable canvas. It does not fire for a view change, a failed operation, or an operation that changes nothing. |
 
 A host that stores each `change` payload and passes it back as
 `canvasContent` loops nowhere: the board recognises its own payload and keeps
@@ -132,7 +132,7 @@ the board from outside, such as a command palette or a toolbar of its own.
 
 | Method | Does |
 | --- | --- |
-| `execute(operation)` | Runs one `CanvasOperation`. Returns an `OperationResult`, and emits `change` on success. |
+| `execute(operation)` | Runs one `CanvasOperation`. Returns an `OperationResult`, and emits `change` when it changed the canvas. |
 | `executeBatch(operations)` | Runs several operations as one undo step. If one fails, none applies. |
 | `undo()`, `redo()` | Step through the history. Each emits `change` when it moves. |
 | `fitToView()` | Fits every node into the board. Emits nothing. |
@@ -176,9 +176,9 @@ built-in body. Group nodes cannot be replaced.
 ## Read-only
 
 `readonly` draws the board and refuses every edit. Panning, zooming and
-fitting stay on. The editing chrome (toolbar, undo and redo buttons, edit
-panel, context menu) is not drawn, and the keyboard shortcuts that edit are
-off. The board's shortcuts are bound on `window`, so a board that is only
+fitting stay on. The editing chrome (toolbar, undo and redo buttons, history
+panel, JSON panel, edit panel, context menu) is not drawn, and the keyboard
+shortcuts that edit are off. The board's shortcuts are bound on `window`, so a board that is only
 hidden with CSS would still delete nodes and take those chords from the app
 around it.
 

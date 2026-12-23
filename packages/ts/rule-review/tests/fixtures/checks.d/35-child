@@ -1,5 +1,5 @@
 #!/bin/sh
-# timeout: 1
+# timeout: 3
 # The child is not exec'd, so killing this shell alone would leave it running.
 # The inner sh prints its own pid, then becomes sleep.
 sh -c 'echo "child=$$"; exec sleep 30'

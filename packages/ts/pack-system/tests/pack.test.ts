@@ -134,6 +134,17 @@ describe('an instance the engine produced', () => {
     expect(findings.filter((f) => !pinned(f))).toEqual([])
   })
 
+  it('has aspects only on kinds their category lists', () => {
+    const on = new Map(
+      ir.enums['system.AspectCategory']!.values.map((v) => [v.value, v.meta!.on as string[]]),
+    )
+    const placed = inst.nodes.flatMap((n) =>
+      ((n.aspects as { id: string }[] | undefined) ?? []).map((a) => [a.id.split(':')[0]!, n.kind]),
+    )
+    expect(placed.length).toBeGreaterThan(0)
+    expect(placed.filter(([category, kind]) => !on.get(category!)?.includes(kind!))).toEqual([])
+  })
+
   it.each(GAPS)('still has the gap: $name', (g) => {
     expect(findings.some((f) => pinned(f) === g)).toBe(true)
   })
@@ -141,12 +152,13 @@ describe('an instance the engine produced', () => {
   it('catches what it should', () => {
     const repo = inst.nodes.find((n) => n.kind === 'repo')!
     const pkg = inst.nodes.find((n) => n.kind === 'package' && n.parent === repo.id)!
+    const moon = { id: 'tool:moon', kind: 'tool', label: 'moon', props: { roles: ['runner'] } }
     const bad: Instance = {
       nodes: [
         repo,
         { ...pkg, props: { ...pkg.props, stray: 1, repo: 'repo:github.com/nowhere/x' } },
         { id: 'svc:x', kind: 'gadget', label: 'x', props: {} },
-        { id: 'tool:moon', kind: 'tool', label: 'moon', props: { roles: ['runner'] } },
+        { ...moon, loose: 1 } as typeof moon,
       ],
       edges: [
         { from: repo.id, to: pkg.id, rel: 'contains', evidence: [] },
@@ -161,6 +173,7 @@ describe('an instance the engine produced', () => {
       'package /stray strict',
       'package /repo resolves',
       'gadget  kind',
+      'tool /loose strict',
       'contains /from end',
       'contains /to end',
       'contains /from stored',

@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/system-model-views",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "View models over a system model's query port: package, library, tool, cross-repo, graph and treemap models, a client for a static read API, and a request handler. No UI framework.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",

@@ -35,7 +35,7 @@ const q = createInstanceQuery(
           from: 'pkg:npm/app',
           to: 'pkg:npm/core',
           rel: 'depends_on',
-          props: { scope: 'dependencies', range: '^1' },
+          props: { scope: 'prod', range: '^1' },
           evidence: [],
         },
       ],

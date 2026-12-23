@@ -258,7 +258,7 @@ export function packageEntries(
 const IMPORT_LIMIT_MS = 30_000
 
 /** The `exports` conditions Node matches for an `import`. */
-const IMPORT_CONDITIONS = ['node', 'import', 'module-sync', 'default']
+const IMPORT_CONDITIONS = ['node', 'import', 'module-sync', 'node-addons', 'default']
 
 type Manifest = { version?: unknown; exports?: unknown; main?: unknown }
 

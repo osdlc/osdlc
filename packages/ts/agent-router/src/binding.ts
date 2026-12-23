@@ -13,8 +13,9 @@ import { err, ok, type Result } from '@osdlc/result'
 export type Binding = { profile?: string | readonly string[]; tool?: string }
 
 /**
- * Why a binding could not be walked: `binding-invalid` (both or neither of `profile` and `tool`),
- * `unknown-profile`, `invalid-profile` or `invalid-ref`.
+ * Why a binding could not be walked: `binding-invalid` (both or neither of `profile` and `tool`, a
+ * binding that is not an object, or a `tool` that is not a string), `unknown-profile`,
+ * `invalid-profile` or `invalid-ref`.
  */
 export type BindingError =
   | { kind: 'binding-invalid'; message: string }

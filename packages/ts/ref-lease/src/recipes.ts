@@ -4,8 +4,9 @@
  * callback, so the library still never reads a payload (D-04): what "live", "mine" and "the next
  * value" mean is the caller's.
  *
- * Each retries a lost compare-and-swap by reading the ref again, a bounded number of times. A
- * caller that wants a different policy uses the five operations directly.
+ * The first two retry a lost compare-and-swap by reading the ref again, a bounded number of times;
+ * a release that lost has nothing left to release, and says so. A caller that wants a different
+ * policy uses the five operations directly.
  */
 
 import { buildLeaseCommit, type LeaseIdentity } from './commit.ts'
@@ -49,7 +50,7 @@ function pause<T>(opts: RetryOptions<T>, attempt: number): void {
   if (ms > 0) sleepSync(ms)
 }
 
-/** The ref's sha and payload, `null` when absent, `unreadable` when it holds no usable payload. */
+/** The ref's sha and payload; `null` when absent, a `null` payload when the file is absent or not JSON. */
 function read<T>(
   authority: string,
   ref: string,
@@ -73,7 +74,8 @@ function read<T>(
  * pass reads the ref again, so `change` always sees what is really there.
  *
  * `change` gets `null` when the ref is absent (so the write is a create), and the current payload
- * otherwise. An unreadable payload reaches it as `null` too, and the write then replaces it.
+ * otherwise. A ref with no payload file, or one that is not JSON, reaches it as `null` too, and the
+ * write then replaces that ref, or deletes it.
  * Returning `null` deletes the ref (nothing to do when it is already absent).
  *
  * @throws CasFailed when every pass lost its swap.
@@ -123,8 +125,8 @@ export type ClaimResult<T> = { won: true; sha: string; payload: T } | { won: fal
 /**
  * Take `ref`, or take it over. Creates the ref when nobody has it. Otherwise reads the lease and
  * replaces it, only if it is still the lease that was read, when it is not live or is this
- * caller's own. Otherwise reports the lease that is held. A payload that cannot be read counts as
- * not live. A lost swap reads again, up to `attempts` passes.
+ * caller's own. Otherwise reports the lease that is held. A lease with no payload file, or one that
+ * is not JSON, counts as not live. A lost swap reads again, up to `attempts` passes.
  *
  * @throws CasFailed when every pass lost its swap.
  */

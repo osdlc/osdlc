@@ -2,7 +2,7 @@
 # built, deployed and operated. Kinds are graph nodes: each extends Node, the envelope every
 # instance node carries, and declares the props its producers emit.
 pack: system
-version: 0.1.0
+version: 0.1.1
 description: >-
   The system model's kinds and relations, by concern and layer, aligned to the standards they
   borrow from, with the props today's producers emit.
@@ -17,14 +17,14 @@ enums:
   Concern:
     - value: business
       description:
-        'Why the system exists: products, the drivers and goals behind them, who cares, and the
-        capabilities the business needs.'
+        'Why the system exists: products, the drivers, goals and principles behind them, who cares,
+        and the capabilities the business needs.'
       meta:
         label: Business and motivation
     - value: architecture
       description:
         'How the system is meant to be built: logical components, contracts between them, and
-        the decisions, principles and standards that bind them.'
+        the decisions and standards that bind them.'
       meta:
         label: Architecture (intended)
     - value: built
@@ -105,7 +105,7 @@ enums:
       description: A language the element is written in.
       meta:
         label: Language
-        on: [package, module, service, image]
+        on: [repo, package, module, service, image]
         examples: lang:typescript, lang:scala@3.4, lang:rust
         existing: [rust, typescript, javascript]
         aligns:
@@ -253,7 +253,8 @@ records:
   Aspect:
     description: >-
       A technology an element uses, as an attribute with evidence: `lang:typescript`,
-      `runtime:node@22`, or a bare category (`test`). The category is an AspectCategory.
+      `runtime:node@22`, or a bare category (`test`). The category should be an
+      AspectCategory; the pattern does not check it.
     strict: true
     props:
       id:
@@ -277,7 +278,8 @@ records:
   Loc:
     description: >-
       Lines of code under a package or repo. `own` leaves out packages nested inside; `total` is
-      everything beneath its directory. Source and test files only.
+      everything beneath its directory. The line counts cover source and test files only; `byRole`
+      also counts the other file groups.
     strict: true
     props:
       own: { type: LocStats, required: true }
@@ -299,7 +301,7 @@ records:
       byRole:
         list: { type: RoleLines }
         required: true
-        description: 'One entry per file group present, in FILE_GROUPS order (@osdlc/code-stats).'
+        description: 'One entry per file group present, such as source, tests or docs.'
   LanguageLogic:
     strict: true
     props:

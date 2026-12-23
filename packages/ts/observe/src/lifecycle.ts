@@ -203,9 +203,11 @@ export interface InteractiveResult extends HostOpened {
  * is left `starting`. For a host that waits, the session is over when `open`
  * returns. Unless a hook already moved it, it goes to `running` and then ends
  * with the exit code. For a host that does not wait, the session is `running`
- * once attached.
+ * once attached. An `afterAttach` that throws does not change that: the same
+ * events are written, and then the error is rethrown.
  *
- * @throws Whatever `run.open` throws, after the record (if any) is ended `failed`.
+ * @throws Whatever `run.open` throws, after the record (if any) is ended
+ * `failed`, or whatever `run.afterAttach` throws, after the rest is written.
  * @experimental
  */
 export function runInteractiveSession<Ho extends string>(
@@ -222,12 +224,20 @@ export function runInteractiveSession<Ho extends string>(
   }
   const conversationId = run.presetConversationId ?? opened.conversationId
   ports.emit({ kind: 'host_attached', host: run.host, conversationId, pid: null })
-  run.afterAttach?.(opened)
+  let afterAttachError: unknown
+  let afterAttachFailed = false
+  try {
+    run.afterAttach?.(opened)
+  } catch (err) {
+    afterAttachFailed = true
+    afterAttachError = err
+  }
   const stateNow = (): SessionRunState => ports.state() ?? 'starting'
   if (!run.waits) {
     if (stateNow() === 'starting') {
       ports.emit({ kind: 'state_changed', from: 'starting', to: 'running', cause: 'host_attached' })
     }
+    if (afterAttachFailed) throw afterAttachError
     return { exitCode: opened.exitCode, conversationId, endedAt: null }
   }
   const endedAt = ports.now()
@@ -238,6 +248,7 @@ export function runInteractiveSession<Ho extends string>(
     )
   }
   endExited(ports, 'starting', opened.exitCode, endedAt)
+  if (afterAttachFailed) throw afterAttachError
   return { exitCode: opened.exitCode, conversationId, endedAt }
 }
 
