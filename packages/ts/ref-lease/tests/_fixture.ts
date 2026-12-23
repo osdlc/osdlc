@@ -2,6 +2,7 @@
 
 import { join } from 'node:path'
 
+import { spawnRunner, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
 import { type Git } from '@osdlc/typed-git'
 import { makeBareAndWorker, makeGitFixture } from '@osdlc/typed-git/testing'
 
@@ -35,6 +36,22 @@ export function makePair(): Pair {
 }
 
 export const REF = 'refs/locks/build-cache'
+
+/** Real git, except that every call of `verb` that `when` picks gives `result`. */
+export function failing(
+  verb: string,
+  result: Partial<CommandResult> = {},
+  when: (argv: readonly string[]) => boolean = () => true,
+): CommandRunner {
+  const real = spawnRunner('git', { absolutePathOnly: true })
+  return {
+    binary: 'git',
+    run: (argv, opts) =>
+      argv[0] === verb && when(argv)
+        ? { exitCode: 128, stdout: '', stderr: 'fatal: broken', ...result }
+        : real.run(argv, opts),
+  }
+}
 
 /** The value `fn` throws; fails the test when it returns normally. */
 export function thrownBy(fn: () => unknown): unknown {

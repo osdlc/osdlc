@@ -65,8 +65,9 @@ root, in `lib/` and in `web/`:
 | `web/CLAUDE.md`     | not run: governs no changed file      |
 
 - A rule file is handed to the agent verbatim. `@path` imports in it are
-  inlined, as Claude Code reads them, up to two levels deep. An import or
-  symlink that leaves the repository is not read.
+  inlined, as Claude Code reads them, up to two levels deep. A path in a code
+  span or a fenced code block is not an import. An import or symlink that
+  leaves the repository is not read.
 - When `CLAUDE.md` and `AGENTS.md` in one directory carry the same rules (one
   is a symlink to the other, or imports it whole), the directory is judged
   once.
@@ -323,7 +324,7 @@ command is [experimental](#stability).
 rule-review checks checks.d             # checks whose scope holds uncommitted work
 rule-review checks checks.d --staged    # ... or the staged files: for pre-commit
 rule-review checks checks.d --base main # ... or the files changed against main
-rule-review checks checks.d --all       # ... or every tracked file
+rule-review checks checks.d --all       # ... or every tracked file on disk
 rule-review checks checks.d --dry-run   # what would run and what is skipped
 rule-review checks checks.d --json      # the results as JSON
 ```
@@ -373,7 +374,8 @@ exit $status
   (the name after the number), `CHECK_ORDER`, `CHECK_DIR` and `CHECK_BASE`
   set. `CHECK_BASE` is the commit the changeset was measured from: `HEAD`,
   the fork point of `--base` and `HEAD` (so `git diff "$CHECK_BASE"` shows the
-  same change), or empty with `--all`.
+  same change), or empty with `--all`. Before the first commit it is the empty
+  tree.
 - A `.md` file is a prompt check. It is listed and reported as skipped: prompt
   checks do not run yet.
 - Anything else is skipped with its reason: no number prefix, a bad name, a

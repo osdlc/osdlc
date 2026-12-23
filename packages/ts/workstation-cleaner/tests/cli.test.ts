@@ -1965,6 +1965,16 @@ describe('packages', () => {
     ])
     expect(json.plugins.fixture).toEqual({ enabled: true, keep: ['kept'], package: FIXTURE })
 
+    // A package whose package.json has no version is printed without one.
+    const bare = withPackage(fixture)
+    writeFileSync(
+      join(bare.path, 'package.json'),
+      JSON.stringify({ name: FIXTURE, type: 'module', exports: './index.js' }),
+    )
+    expect((await bare.go(['config'])).out).toContain(
+      `plugins.fixture  from ${FIXTURE} at ${bare.path}\n`,
+    )
+
     // A disabled package is still loaded, printed and checked by config.
     const off = withPackage({ fixture: { ...fixture.fixture, enabled: false } })
     expect((await off.go(['config'])).out).toContain('  enabled = false  (config)')

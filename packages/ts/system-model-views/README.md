@@ -59,34 +59,43 @@ const remote = createShardQuery('/system-model-data/')
 await packageView(remote, 'pkg:npm/app')
 ```
 
+The files hold one element or one kind each, so this query cannot list the whole model. `nodes()`
+needs a `kind`, and `edges()` needs `from` or `to`. `packagesIndex`, `librariesView`,
+`crossRepoView`, `summaryView` and `structureGraph` read the whole model, so they throw over it. Run
+them where the model is, and serve the result. `loadView(base, 'cross-repo')` reads the
+`CrossRepoView` that the handler serves.
+
 The code in `examples/` runs as part of the tests.
 
 ## Exports
 
 All exports are from `@osdlc/system-model-views`.
 
-Page models. Each takes a `SystemModelQuery` and returns a plain object:
+Page models. Each takes a `SystemModelQuery` and returns a plain object, but for the helpers `refOf`,
+`packagesAt` and `sumLoc`, which take model data:
 
-- `packageView`: one package's page: tools, tasks, dependencies and imports.
+- `packageView`: one package's page: tools, tasks, dependencies and imports. It is `undefined` for
+  an id that is not a package.
 - `packagesIndex`: every package, grouped by repo and area.
-- `librariesView`: the libraries that packages use.
-- `toolsView`: the tools in the model.
+- `librariesView`: every library, with the packages that use it.
+- `toolsView`: the tools in the model, with how many packages and repos use each.
 - `crossRepoView`: dependencies that cross from one repo to another.
 - `summaryView`: counts of repos and kinds.
 - `levelView`: the rollup of one level: a repo, a directory or a package.
-- `refOf`: a `Ref` (id, kind, label) for a node.
+- `refOf`: a `Ref` (id, kind, label and repo) for a node.
 - `packagesAt`: the packages at or below a level. It is a helper of `levelView`.
 - `sumLoc`: adds line counts. It is a helper of `levelView`.
 
 Graph models. Each returns a `GraphView` of nodes and edges:
 
-- `neighbourhoodGraph`: the nodes around one focus. `NeighbourhoodOptions` sets the limit.
+- `neighbourhoodGraph`: the nodes around one focus. `NeighbourhoodOptions` sets the relations to
+  follow and the limit.
 - `repoGraph`: repos as a graph, from a `CrossRepoView`.
 - `structureGraph`: one repo's structure.
 
 Treemap models:
 
-- `moduleTree`: the code of one package as a tree of `ModuleCell`.
+- `moduleTree`: the code of one package or repo as a tree of `ModuleCell`.
 - `codeTree`: the code at one level as a tree.
 - `layoutTreemap`: a squarified layout of a tree in a box. It returns `TreemapRect` items.
 - `languageSlot`, `LANGUAGE_SLOTS`: the palette slot of each language.

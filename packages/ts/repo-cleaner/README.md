@@ -25,13 +25,13 @@ they make a look much slower.
 ```console
 $ repo-cleaner status --all
 /Users/me/work/api  (acme/api, default main, origin)
-  branch    fix/login-redirect     delete   PR #412 merged
+  branch    fix/login-redirect         delete   PR #412 merged
             git update-ref -d refs/heads/fix/login-redirect 3f9c2e1d8b7a6c5d4e3f2a1b0c9d8e7f6a5b4c3d
-  branch    spike/cache            review   mixed or absent signals; needs --allow abandon-unmerged (drops 2 commits)
+  branch    spike/cache                review   mixed or absent signals; needs --allow abandon-unmerged (drops 2 commits)
             git update-ref -d refs/heads/spike/cache 9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b
-  worktree  /Users/me/work/wt/412  delete   clean; PR #412 merged
+  worktree  /Users/me/work/wt/412      delete   clean; PR #412 merged
             git -C /Users/me/work/api worktree remove /Users/me/work/wt/412
-  remote    origin/fix/login-…     delete   PR #412 merged (auto-delete didn't fire)
+  remote    origin/fix/login-redirect  delete   PR #412 merged (auto-delete didn't fire)
             git push --force-with-lease=refs/heads/fix/login-redirect:3f9c2e1d8b7a6c5d4e3f2a1b0c9d8e7f6a5b4c3d origin :refs/heads/fix/login-redirect
 
 3 to delete, 1 to review, across 1 repository.
@@ -49,10 +49,10 @@ and `clean` draws its steps as a list that updates in place, with a bar for the
 whole run underneath:
 
 ```text
-  ██████████ ✓ delete  branch:feat/a
-  █████░░░░░ › delete  branch:feat/b
+  ██████████ ✓ prune   worktree:/Users/me/work/wt/old
+  █████░░░░░ › delete  branch:feat/a
+  ░░░░░░░░░░   delete  branch:feat/b
   ░░░░░░░░░░   delete  remote:origin/feat/b
-  ░░░░░░░░░░   prune   worktree:/Users/me/work/wt/old
   ████████░░░░░░░░░░░░░░░░░░░░░░ 1/4
 ```
 
@@ -141,8 +141,36 @@ $ repo-cleaner status
 ```
 
 This repository's worktrees and local branches, each with a verdict, the
-reason and the exact git command that would delete it. No network. Run from
-anywhere inside the checkout.
+reason and the exact git command that would delete it. Run from anywhere
+inside the checkout. Nothing is fetched, but the default remote's pull
+requests are looked up when its CLI (`gh`, or `glab` for GitLab) is installed
+and signed in: a branch squash-merged on GitHub is `delete` with "PR #7
+merged", and one with an open PR is `keep`. The line under the report says
+what was looked up and what was not. A remote on github.com or gitlab.com is
+asked; any other host only when `gh` or `glab` is signed in to it by that
+name, so a Bitbucket or Gitea remote is not sent to GitHub. Each host's CLI is
+probed once per sweep. The listing goes through `gh api graphql`, up to 100
+pull requests a call, so a small repository costs three calls: its open pull
+requests, its newest of any state, and whether it is a fork. A busy one costs
+one more for each further hundred, and a fork's parent is listed too. A branch
+or worktree that is still undecided costs one call more, to ask which pull
+request holds its tip commit, up to 50 in one repository ([Finding a branch's
+pull request](#finding-a-branchs-pull-request)). A probe
+that does not answer in 15 seconds, or a listing call in 60, is stopped, and
+the lookup counts as one that failed.
+
+**"…without asking GitHub."**
+
+```console
+$ repo-cleaner status --provider none
+```
+
+No pull request is looked up, and rows are judged on git alone, so a
+squash-merged branch whose patch git cannot match on `main` is `review`. With
+`gh` missing or signed out, a local sweep judges the same way and says so
+once, in the line under the report. `--fetch` fetches the default remote
+first; nothing else does in a local sweep. `--provider github` asks `gh` for a
+host `auto` passes over, such as an SSH alias (`git@github-work:acme/app.git`).
 
 **"…and on the remote too."**
 
@@ -260,10 +288,10 @@ Shows the steps and asks:
 
 ```text
 /Users/me/work/api
-  delete  branch:fix/login-redirect
-          git update-ref -d refs/heads/fix/login-redirect 3f9c2e1d…
   prune   worktree:/Users/me/work/wt/old
           git -C /Users/me/work/api worktree remove /Users/me/work/wt/old
+  delete  branch:fix/login-redirect
+          git update-ref -d refs/heads/fix/login-redirect 3f9c2e1d…
   skip    worktree:/Users/me/work/wt/spike
           needs-pick: review: clean but no clear disposability signal; pick it to run it
 
@@ -278,8 +306,7 @@ it reports the disk space the removed worktrees freed (`freed: 4.2 GB (2
 worktrees)`), each measured with `du` just before it was removed.
 
 With no terminal to ask on (a script, an agent), it refuses unless `-y` is
-given. It throws away anything typed while it looked, so a key pressed early
-cannot answer the question.
+given.
 
 **"Only local", "only the remote", "both".**
 
@@ -347,9 +374,13 @@ against `upstream/main` instead; the fork's own `main` is still kept.
 A pull request belongs to the repository it targets, so the PRs opened from a
 fork live in its parent. For a fork on GitHub, the parent's pull requests
 whose head repository is the fork are listed too: an open one keeps the
-branch, one merged at the branch's exact commit proves it landed, and with
-none the branch is judged on git evidence, with no `confirm-open-pr`. A
-parent listing that fails or reaches its cap keeps that gate.
+branch, one merged at the branch's exact commit proves it landed on
+`upstream/main`, and with none the branch is judged on git evidence, with no
+`confirm-open-pr`. A parent listing that fails or reaches its cap keeps that
+gate. A merged pull request counts only for the repository it was merged in:
+one merged into your fork's own `main` says nothing about `upstream/main`, and
+without `--against` one merged in the parent says nothing about your fork's
+`main`.
 
 **"Every remote."**
 
@@ -428,6 +459,26 @@ carries a named risk, and is skipped until that risk is allowed; see
 [Pick and spare](#pick-and-spare) and [Rows, verdicts and
 risks](#rows-verdicts-and-risks).
 
+**"Delete the old branches I never came back to."**
+
+```console
+$ repo-cleaner clean --pick-review-older-than 30d --archive --allow discard-archived --dry-run
+$ repo-cleaner clean --pick-review-older-than 30d --archive --allow discard-archived -y
+```
+
+Picks every `review` local branch not committed to or moved for 30 days, and
+pushes its work to an archive branch on the default remote before deleting
+it. Read the dry run first: `--allow <risk>` covers **every** row of the run,
+not only the old branches, so a recent row judged `delete` that carries the
+risk goes too. To accept a risk for one row, name it: `--allow
+abandon-unmerged=feat/spike`. A branch whose pull requests could not be
+checked is skipped.
+
+Without `--archive` (`--allow abandon-unmerged` instead), a deleted branch's
+commits may be gone for good at the next `git gc`, which git also runs by
+itself. `--receipt <file>` records each deleted branch's sha, which brings it
+back until then: `git branch <name> <sha>`. See [Pick by age](#pick-by-age).
+
 **"Never touch these."**
 
 ```console
@@ -475,10 +526,13 @@ No prompts without a terminal, a JSON report or receipt on stdout, and
 **"No network."**
 
 ```console
-$ repo-cleaner status --all --offline
+$ repo-cleaner status --provider none
+$ repo-cleaner status --all --offline --provider none
 ```
 
-Judges remote branches from the remote-tracking refs on disk. `clean` still
+The first judges worktrees and local branches on git alone. The second also
+judges remote branches from the remote-tracking refs on disk. Without
+`--provider none`, pull requests are still looked up. `clean` still
 asks the remote before deleting a remote branch, and refuses if it cannot. See
 [`--offline` reads what is already on disk](#--offline-reads-what-is-already-on-disk).
 
@@ -528,9 +582,10 @@ form. `--json` and `--output`, in any form, are refused with exit 2.
 | | `--offline` | No fetch; judge from the refs on disk. Pull requests are still looked up; add `--provider none` for no network at all. |
 | | `--fetch-timeout <s>` | How long one repository's fetch, or one `ls-remote`, may take, in seconds, before it is stopped and that repository fails. Default 180. A whole number, 1 or more. See [A fetch that waits on a credential](#a-fetch-that-waits-on-a-credential). |
 | | `--against <remote>` | Judge every row against this remote's default branch. Without it, each remote's branches are judged against their own remote's default branch, and local rows against the default remote's. |
-| | `--provider <auto\|github\|gitlab\|none>` | Where pull requests come from. Default `auto`, by each remote's host. An explicit `github` or `gitlab` over remotes on different kinds of host is refused. |
+| | `--provider <auto\|github\|gitlab\|none>` | Where pull requests come from, for remote rows and for local rows (the default remote's). Default `auto`, by each remote's host. `none` looks nothing up. An explicit `github` or `gitlab` over remotes on different kinds of host is refused. |
 | | `--branch <name\|HEAD>` | One branch's rows: its worktree, local branch and remote branches. Never a default branch. |
 | which | `--pick <row>` | Also run this `review` row. Repeatable. |
+| | `--pick-review-older-than <duration>` | Also run every `review` local branch not committed to or moved for this long: `12h`, `30d`, `6w`. |
 | | `--spare <row\|glob>` | Leave these rows alone. Repeatable. |
 | | `--allow <risk>[=<row>]` | Accept a risk, for every row or one. Repeatable. |
 | | `--archive` | Push unlanded work to an archive branch before deleting. |
@@ -564,8 +619,12 @@ checkout: deleting one drops the stale record, with `git worktree remove
 repository-wide `git worktree prune` for one left without its `.git`, and a
 directory that is still there stays. `merged` counts rows whose work is on the
 default branch, by ancestry, by a merged PR at the branch's head, or by a patch
-match; the default branch and the primary worktree are counted in `total` but
-not judged.
+match; the default branch, the primary worktree, and a symbolic branch and the
+branch it points to are counted in `total` but not judged.
+
+The text and summary reports leave terminal controls out of the names, paths
+and commands they print. `--format commands` and `--format json` give them as
+they are, for a script.
 
 ## Reference
 
@@ -615,29 +674,42 @@ branch is there, and only then deletes:
    tip. Each accepted worktree with unpushed commits contributes HEAD.
 2. Each accepted worktree with modified, staged or untracked files contributes
    a snapshot commit, built in a temporary index (`GIT_INDEX_FILE`) on top of
-   HEAD, so the worktree's own index and files are not touched.
+   HEAD, so the worktree's own index and files are not touched. It holds the
+   files as they are on disk: where a staged change is undone in the file, or
+   the file was deleted after it, or a staged file matches an ignore rule, the
+   archive fails unless `discard-changes` is allowed for that worktree. A staged version of a file that was changed again
+   is not kept, only the file as it is.
 3. One archive commit has the remote default branch's tree and, as parents,
    the default branch's tip and everything contributed. Its message names the
    source of each parent and the files left out.
 4. It is pushed to `refs/heads/archive/<repo>-local-<YYYY-MM-DD>`, with `-2`,
-   `-3` and so on when that branch exists. If the push or the check fails, the
-   run stops before any delete and the receipt is `failed` at the `archive`
-   step. The step records the ref, the sha and, for each parent, the rows it
+   `-3` and so on when that branch exists. `<repo>` is the checkout's folder
+   name without a leading dot. If the push or the check fails, nothing in that
+   repository is deleted, and the receipt is `failed` at the `archive` step.
+   Other repositories in the run go on. The step records the ref, the sha and, for each parent, the rows it
    holds.
 
 `--allow discard-archived` then takes the place of `abandon-unmerged` and
-`discard-changes` on a row whose work the archive holds. The row is still
-`review` and still runs only when picked. It keeps its own risk where the
-archive does not hold the work:
+`discard-changes` on a row whose work the archive holds. A `review` row still
+runs only when picked. A row keeps its own risk where the archive does not hold
+the work:
 
 - A worktree with a file the snapshot leaves out keeps `discard-changes`.
-  Left out: ignored files, secret-shaped files (`.env*`, `*.pem`, `*.key`,
-  `id_rsa*`, `id_ed25519*`), files matching `--archive-exclude`, and files
-  over 10 MiB (`maxFileBytes` in the library).
+  Left out: secret-shaped files (`.env*`, `*.pem`, `*.key`,
+  `*.p12`, `*.pfx`, `id_rsa*`, `id_ed25519*`, `.npmrc`, `.netrc`,
+  `credentials` and `credentials.*`), files matching `--archive-exclude`, and files
+  over 10 MiB (`maxFileBytes` in the library). Ignored files are not archived
+  and need no grant: they go with the worktree, as in a clean without
+  `--archive`.
 - A worktree with submodule commits, stashes or files keeps `abandon-unmerged`
   and `discard-changes`: the archive holds none of them. Neither does it hold
   the worktree's stashes. A worktree whose directory is gone has nothing to
   snapshot.
+- A worktree with a git operation in progress, or with commits only its HEAD
+  reflog holds, keeps `abandon-unmerged`: the archive holds its HEAD and files,
+  not those.
+- A worktree whose HEAD names no commit, on a branch with no commit yet or one
+  that was deleted, keeps both risks: there is no commit to build on.
 
 An unattended run should not grant `discard-archived`.
 
@@ -689,6 +761,59 @@ the branch on the remote as a backup.
 - Sparing a worktree also spares its branch, which was only free to delete
   because the worktree was going.
 
+#### Pick by age
+
+**`--pick-review-older-than <duration>`** picks every `review` local branch
+that is older than the duration, so a long tail of old unfinished branches
+need not be named one by one. The duration is a whole number, 1 or more, and
+`h`, `d` or `w`: `12h`, `30d`, `6w`. It is at most 100 years (`36500d`); a
+longer one is refused.
+
+A branch is as old as the later of two dates: its last commit (the committer
+date), and the newest entry in its own reflog, when it has one. So a branch
+made, reset or rebased this week is not old, however old the commit it is at.
+One used between the plan and the run is skipped as `changed`, even when it is
+back at the same commit.
+
+- It picks local branches only. A worktree, a remote branch, and a `keep` or
+  `blocked` row are never picked by age; name them with `--pick`. A branch
+  with an open pull request, one checked out in a worktree, or one a rebase or
+  bisect in progress uses is `keep`, so a dirty worktree or one with a live
+  process is never touched by it. A branch whose worktree is judged `delete` is
+  judged on its own, and can be picked; it goes only when the same run removes
+  that worktree.
+- **It never takes a branch whose pull requests were not checked.** Where
+  the lookup gives no answer (`gh` or `glab` is missing or signed out, the
+  listing failed or is incomplete, no provider serves the default remote, or
+  `--provider none`), the row is skipped as `not-allowed`, and the reason says
+  so. Sign in, or pass `--allow confirm-open-pr` (`--allow
+  confirm-open-pr=<row>` for one) once you have checked yourself. With `--all`
+  or `--remote`, `auto` only guesses that a host other than github.com is
+  GitHub, which is no check either: name it with `--provider github`. A branch
+  whose names found no pull request, and whose tip commit was not looked up,
+  counts as checked; its row says so in a note. A branch picked by name with
+  `--pick` does not need this.
+- A picked row still needs `--allow` for its risks, usually
+  `abandon-unmerged`. The preview shows each one with its date.
+- `--allow <risk>` covers every row of the run, not only those picked by age: a
+  recent row judged `delete` that carries the risk goes too. Use `--allow
+  <risk>=<row>`, once per row, to accept it for only some.
+- A deleted branch's reflog goes with it, so without `--archive` its commits may
+  be gone at the next `git gc`. `--receipt <file>` records the sha of each, and
+  the rows picked by age in `pickedByAge`, as `--format json` does.
+- `--spare` leaves a row out of the pick.
+- With `--archive`, the work of each picked row is pushed to an archive branch
+  before it is deleted.
+- With `--plan`, both dates are read from the plan, which records them for
+  each local branch. The re-check looks pull requests up again, unless the
+  plan was made with `--provider none`, and judges on what it finds then, not
+  on what the plan found. The age is measured from when `clean` runs, not from when
+  the plan was made, as without `--plan`: `30d` means 30 days old now. The
+  preview shows what that picks and asks first. A plan made before it recorded
+  the date is refused; make a new one. A row spared or picked by name needs no
+  date.
+- A row picked by age runs only while the re-check still judges it `review`.
+
 ### Rows, verdicts and risks
 
 A **row** is one thing that could be deleted, named `<kind>:<name>`. A bare
@@ -707,7 +832,15 @@ A **verdict** is what the sweep concluded about a row:
 | `delete` | Its work is on the default branch, or it is otherwise safe to lose | Deletes it, once its risks are allowed |
 | `review` | The signals are mixed, or it holds work | Deletes it only when picked and its risks are allowed |
 | `blocked` | Something rules removal out, such as a lock, a running process, or a submodule that cannot be read | Never deletes it; fix the cause and sweep again |
-| `keep` | Structural (the default branch, the current checkout, the primary worktree), or in use (an open pull request) | Never deletes a structural row; deletes one in use only when picked and `confirm-open-pr` is allowed |
+| `keep` | Structural (the default branch, the current checkout, the primary worktree, a symbolic branch the remote or the checkout reports as one, the branch it points to, and a branch that a rebase or bisect in progress uses), or in use (an open pull request) | Never deletes a structural row; deletes one in use only when picked and `confirm-open-pr` is allowed |
+
+Deleting a symbolic branch deletes the branch it points to, so both are kept.
+A remote reached over git protocol v0 does not say which branches are symbolic,
+nor do remote-tracking refs, so there an alias is judged like any other branch.
+When its delete takes along the branch the remote's HEAD names, the step fails
+and gives the command that restores it, or the commit where the checkout does
+not have it; another branch lost that way is not noticed, nor is this one when
+the remote cannot be listed right after the delete.
 
 The report shows `prune` for a `delete` row whose worktree directory is
 already gone: only the stale record goes. The record holds the worktree's
@@ -725,7 +858,7 @@ you approve them by name with `--allow`:
 
 | Risk | Meaning |
 | --- | --- |
-| `abandon-unmerged` | Commits not on the default branch and not captured by an exact-head merged PR, or a worktree's (or its submodules') commits and stashes that no remote has. `evidence.uniqueCommits` counts the commits: on a branch row against `evidence.landedAgainst` (`origin/main`, not a local `main` that may be stale or missing), or against the local default branch named in `evidence.uniqueCommitsAgainst` when `origin/main` is missing; on a worktree row, the commits ahead of `evidence.compareAgainst`. It is null when they cannot be counted. |
+| `abandon-unmerged` | Commits not on the default branch and not captured by an exact-head merged PR, or a worktree's (or its submodules') commits and stashes that no remote has. Also what only a worktree's git dir holds: a git operation in progress (`evidence.operations`), or commits its detached HEAD moved off (`evidence.reflogOnlyCommits`). `evidence.uniqueCommits` counts the commits: on a branch row against `evidence.landedAgainst` (`origin/main`, not a local `main` that may be stale or missing), or against the local default branch named in `evidence.uniqueCommitsAgainst` when `origin/main` is missing; on a worktree row, the commits ahead of `evidence.compareAgainst`. It is null when they cannot be counted. |
 | `discard-changes` | Uncommitted or untracked files in the worktree or any of its submodules. |
 | `discard-archived` | With `--archive`, stands for `abandon-unmerged` and `discard-changes` on a row whose work the archive holds. See [Archive before delete](#archive-before-delete). |
 | `confirm-open-pr` | The branch has an open pull request, or open pull requests could not be checked (the CLI is missing or signed out, or the listing failed) so one cannot be ruled out; deleting the remote branch closes it. |
@@ -759,7 +892,8 @@ anything is swept; a row named two ways (a bare name and its id), and an
 | `--all` with `--remote=<name>` | `--all` is the default remote; write `--local --remote=<name>` |
 | The same row in `--pick` and `--spare` | Asks for the row to be deleted and kept |
 | `--allow <risk>=<row>` for a spared row | Approves deleting something that will not be deleted |
-| `-i` with `--pick`, or with `--plan -`; `-i` without a terminal | The checklist chooses the rows, on the terminal |
+| `-i` with `--pick` or `--pick-review-older-than`, or with `--plan -`; `-i` without a terminal | The checklist chooses the rows, on the terminal |
+| `--pick-review-older-than` with a scope that has no local branches (`--worktrees`, `--remote`) | It picks local branches only |
 | A picked or spared row of a kind the scope leaves out | The row cannot be in the run |
 | A picked or spared row that is not one of `--branch`'s rows | The same |
 | `--branch` with more than one target, with a remote URL, or naming a default branch | `--branch` means one branch of one checkout, and a default branch is never a candidate |
@@ -769,7 +903,7 @@ anything is swept; a row named two ways (a bare name and its id), and an
 | `--receipt` with `--dry-run` | Nothing runs, so there is nothing to record |
 | `--archive-exclude` without `--archive`, or `--allow discard-archived` without `--archive` | There is no archive for them to act on |
 | `--fetch` with `--offline`, or with remote rows only | They contradict, or remote rows fetch anyway |
-| `--offline` or `--provider` without remote rows | Nothing is fetched or looked up without them |
+| `--offline` without remote rows | Nothing is fetched without them |
 | `--mine` or `--author` without remote rows | Local rows are not filtered |
 | A remote URL target with `--local`, `--worktrees` or `--branches`, with `--offline`, or mixed with checkout targets | A remote URL has only remote branches, and it is fetched to be swept |
 | `--all-rows` with any `--format` but `text` | `--all-rows` shows keep rows in the text report only |
@@ -786,7 +920,9 @@ Refused after the sweep, before deleting, with exit 1:
   only the repository it is in (a bare name can also be given as its full id,
   when the matches are of different kinds);
 - a spared remote branch that moved since the plan, or that the re-check no
-  longer finds.
+  longer finds;
+- `--pick-review-older-than` with a plan that does not record when its
+  branches were last committed to.
 
 Allowed, because nothing contradicts:
 
@@ -823,7 +959,9 @@ removed cannot run; sweep again. The clone is a full one, not
 `--filter=blob:none`: the patch check reads file contents.
 
 A clone is reused only while its `origin` fetches from that URL and pushes to
-it alone; `clean --plan` checks the same of a plan's clone before deleting.
+it alone; `clean --plan` checks the same of a plan's clone before deleting. A
+`url.<base>.insteadOf` or `pushInsteadOf` in your own git config applies to the
+clone as to any other; one in the clone's config is refused.
 The clone's directory name and every message carry the URL with its
 credentials, query and fragment removed.
 
@@ -833,7 +971,7 @@ Three signals settle most items. The first two are enough alone; the third needs
 
 | Signal | Source |
 | --- | --- |
-| A `MERGED` pull request from this repository, into the default branch, whose head commit is the branch tip | `gh api` (or `glab` for GitLab), one listing per repository |
+| A `MERGED` pull request from this repository, into the default branch the row is judged against, in the repository that branch is in, whose head commit is the branch tip | `gh api` (or `glab` for GitLab), one listing per repository |
 | The branch tip is reachable from the default branch | `git merge-base --is-ancestor` |
 | The branch's changes are on the default branch under other commit ids (rebase merge, cherry-pick, squash merge) | `git cherry` plus `git merge-tree`, see [Patch equivalence](#patch-equivalence) |
 
@@ -841,8 +979,81 @@ Ancestry is measured against `<remote>/<default>`, so work merged only into an
 unpushed local default branch does not count. Without a remote, the local
 default branch is used.
 
-A merged PR that fails the head or base check is kept in `evidence.pr` with
-`proof` set to `head-moved` or `other-base`. Fork PRs are ignored.
+A merged PR that fails the repository, base or head check is kept in
+`evidence.pr` with `proof` set to `other-repo`, `other-base` or `head-moved`.
+The repository is the one the PR targets, compared by host and project path
+with the remote the row is judged against (`--against`, else its own); one that
+cannot be told is not proof. When the remotes' hosts differ, `ssh -G` says which
+host an SSH alias (`git@github-work:acme/app.git`) stands for. PRs from someone else's fork are ignored.
+
+### Finding a branch's pull request
+
+A local branch or a worktree finds its PR in three ways, in order. The first
+that finds a PR from this repository wins, and `evidence.pr.foundBy` says
+which:
+
+| `foundBy` | The PR whose head is |
+| --- | --- |
+| `name` | The local branch's name |
+| `upstream` | The name of the branch's upstream (`origin/feature/x` → `feature/x`), on the remote whose PRs were listed. It counts when the remote branch is gone too, and not when it is a default branch. |
+| `commit` | Asked by the tip commit: `gh api repos/<owner>/<name>/commits/<sha>/pulls`, or GitLab's `projects/<path>/repository/commits/<sha>/merge_requests` |
+
+The upstream covers a branch pushed under another name (`git push origin
+local:feature/x`) and a branch a tool made for a PR under a name of its own.
+The commit covers a branch with no upstream. A row found by upstream or commit
+has a note that says so:
+
+```text
+PR #412 was found by the branch's upstream `origin/feature/x`, not its own name.
+PR #413, whose head branch is `feature/y`, was found by the tip commit 1f3c…, not a branch name.
+```
+
+An upstream is not always where a branch was pushed. `git switch -c feat
+origin/main` makes one that tracks the branch it was started from:
+
+- An upstream that is the remote's default branch, or has the name of the
+  default branch the row is judged against, is ignored. A release PR from
+  `main` into `production` is not `feat`'s.
+- For any other upstream, git cannot tell the two apart. A branch started at
+  `origin/develop` and one pushed as `feature/x` and committed to since both
+  have the PR's head as an ancestor. So when that PR's head is not the row's
+  tip, the tip commit is asked about too, and a PR that fits better is used
+  instead: one merged at the tip into the branch the row is judged against, or
+  an open one at the tip. Without one, an open PR of the upstream keeps the
+  row, so a branch started from `develop` is kept while `develop` has an open
+  PR. When the upstream's PR is merged or closed and does not hold the tip, an
+  open PR that does is used instead.
+
+The commit lookup is one call per row, so it is made only for a row that
+nothing else settled, which would be `review` without it, kept only for such
+an upstream's open PR, or `delete` only on a [subject
+match](#matched-by-subject), and that a PR could settle: not a worktree with
+uncommitted files or submodule work, nor one whose HEAD is on the default
+branch already. A worktree just made from `main` can sit at the head of the PR
+that was merged last, which says nothing about the worktree. It is made for at
+most 50 commits per repository. The first lookup that fails stops the rest,
+since a rate limit or a network that is down would fail them all. A row left
+out by the cap or a failure has a note that says so, instead of that no PR was
+found, and the repository has one with the count and the reason. A commit the
+forge does not have, such as one never pushed, has no PRs: GitHub answers it
+with a 422.
+
+Several PRs can hold one commit. A PR merged at the tip into the branch the
+row is judged against comes first, even when an open PR stacked on the branch
+holds it too, since it shows the work landed. Then an open PR whose head is the
+tip, even when another PR merged that head into another branch. Then a PR whose
+head is the branch's name or its upstream's, then the most live (open, merged,
+closed). GitHub answers open and merged PRs by commit, not closed ones. A PR
+found by commit is judged as any other: it is landing proof only when it merged
+into the default branch at the exact tip, and an open one keeps the branch.
+With `--against` another remote, only open ones are used, since a PR merged
+here did not merge there. In a fork, PRs from the fork to its parent are not
+found by commit, only by name and upstream, and the parent's own PRs, which did
+not merge in the fork, are not used. Remote branches use their name
+alone, which is already the PR's head.
+
+A `--branch` sweep lists only that branch's PRs, so an upstream with another
+name is listed on its own; when that listing fails, the repository has a note.
 
 Everything else is held back, but for a local branch or a clean worktree
 whose commits are all [matched by subject](#matched-by-subject) and whose
@@ -905,6 +1116,58 @@ they count as one. So do an SSH and an HTTP(S) remote with the same path on two
 hosts, unless either is a public forge such as github.com: a self-hosted server
 can have a name for each.
 
+A clean worktree with a detached HEAD can go once a ref keeps its commit and
+its HEAD has sat still. Tools make these on purpose, as read-only snapshots of
+a repository at a commit. One whose HEAD is on the default branch, or on a
+branch of a remote the sweep fetched (named in `evidence.recoverableFrom`), is
+`delete` once its HEAD has not moved for 7 days: "clean; detached at a commit
+on origin/main, and HEAD has not moved for 12 days". So is one whose own
+commits landed by a patch match or as a merged PR's head, and one whose commits are all [matched by
+subject](#matched-by-subject), which still needs `--allow abandon-unmerged`.
+Another fetched remote's default branch does
+not count: one only on `upstream/main`, swept against `origin/main`, stays
+`review` with `abandon-unmerged`. An open pull request does not hold one back:
+a detached worktree at a commit of a fetched remote branch is `delete` after
+the wait even while that branch has an open one, since the branch keeps the
+work. The wait is there because `git worktree add
+../x origin/main` also makes a detached worktree, for work about to start, and
+removing it would lose its ignored files.
+
+The wait only says that HEAD has not moved, not that nobody uses the worktree.
+Editing an ignored file such as `.env`, running a build, stashing, or moving
+the worktree does not start it again. Ignored files are deleted with the
+worktree; a note on the `delete` row names them. Lock a worktree to keep it
+(`git worktree lock`).
+
+`evidence.headMovedAt` is when HEAD last moved: the later of the newest time in
+the worktree's HEAD reflog and the time its `HEAD` file was written. The file
+counts because a commit can carry an old date, and because a reflog expires. A
+younger worktree, one with a time in the future, or one where neither can be
+read (`null`), stays `review`, and a note says why.
+
+One whose HEAD no ref holds stays `review` with `abandon-unmerged`. So does one
+whose HEAD was at a commit before that no branch, tag or remote-tracking branch
+holds, after `git checkout --detach origin/main` or an amend, say: only its
+HEAD reflog has that commit, and the reflog goes with the worktree.
+`evidence.reflogOnlyCommits` lists them, a note names a few, and `null` means it
+could not be told, which is held the same way. Two cases are not looked for: a
+worktree that is on a branch now, whose HEAD reflog may hold commits made while
+it was detached (after a rebase or an amend it nearly always holds some, so
+every used worktree would be held), and a commit that only a `refs/worktree/`
+ref holds. A dirty one stays `review` with
+`discard-changes`; a lock or a running process still blocks it.
+
+A worktree with a rebase, `git am`, bisect, merge, cherry-pick or revert left
+unfinished is never `delete`, on a branch or detached: "clean, but a rebase is
+in progress". git detaches HEAD for a rebase, so it can look like a finished
+snapshot, while its git dir holds the only copy of the edits `--autostash` put
+aside. The row is `review`, `evidence.operations` names the operation, and even
+a pick needs `--allow abandon-unmerged`. Finish or abort it, then sweep again.
+A prune of a worktree whose directory is gone is held the same way, by an
+unfinished operation and by commits only its reflog has. A local branch that an
+unfinished rebase or bisect will come back to is `keep`, though git lists it as
+checked out nowhere: "held by an unfinished rebase or bisect".
+
 Some worktrees are held back whatever their branch says and whatever is
 allowed. Each lands in `row.blockers`, the row's verdict is `blocked`, and it
 carries no command and no action:
@@ -915,7 +1178,7 @@ carries no command and no action:
 | `live-process` | A process other than an idle shell has its working directory in the worktree (`evidence.liveProcesses`), lock or not. |
 | `process-probe-failed` | The process table could not be read (no `lsof`, a timeout, an `lsof` that failed outright), so nobody can say the directory is idle. `evidence.processProbeError` has the message. |
 | `hidden-index-flags` | Files marked skip-worktree or assume-unchanged hide edits from `status`. |
-| `nested-repository` | An untracked or ignored directory holds a repository with its own history. |
+| `nested-repository` | An untracked directory, at any depth, or an ignored directory, at its top, is a repository with its own history. One further down in an ignored directory is not looked for, and goes with the worktree as every ignored file does. |
 | `branch-in-other-worktree` | Another worktree has the same branch checked out (`evidence.otherWorktrees`). |
 | `submodule-unreadable` | A submodule could not be read, so nobody can say it is safe to lose (see [Submodules](#submodules)). |
 
@@ -994,8 +1257,8 @@ branch as safe as an ancestor. A second, independent check must agree:
 the default branch's tree, which shows the branch's content is already there. It
 needs git 2.38 or later; an older git, a conflict or any failure counts as not
 agreed. The row is `delete` either way, but only an agreed check drops the
-`abandon-unmerged` risk. Without it the row keeps carrying that risk, and a
-worktree with unpushed commits stays `review`. The row carries three pieces of
+`abandon-unmerged` risk. Without it a branch row keeps carrying that risk, and
+a worktree with unpushed commits stays `review`. The row carries three pieces of
 evidence, and its reason says which case applied:
 
 | Evidence | Value |
@@ -1004,7 +1267,7 @@ evidence, and its reason says which case applied:
 | `evidence.landingCheck` | which check passed, below |
 | `evidence.landingContentConfirmed` | `true` when the merge-tree check agreed, `false` otherwise |
 
-| `landing_check` | Meaning |
+| `evidence.landingCheck` | Meaning |
 | --- | --- |
 | `per-commit` | Every commit on the branch has a commit with the same patch id on the default branch. Covers rebase merges and cherry-picks. |
 | `squashed` | A commit holding the branch's combined change (its tree on the merge base) has a commit with the same patch id on the default branch. Covers squash merges. |
@@ -1151,13 +1414,17 @@ reason, so a free-form reason such as `keep, build running` always blocks.
 - Before the unlock and again before the remove, `clean` asks again, and reads
   the process table afresh. If the owner is alive by then, or a process other
   than an idle shell works in the directory, or the table cannot be read, the
-  step fails, and the steps that depend on it are skipped. A row dropped at the re-sweep touches nothing;
-  a step that fails at the unlock leaves the lock in place. `stale_lock` is part
+  step fails, and the steps that depend on it are skipped. So does a remove
+  when a git operation such as a rebase was begun in the worktree since, when a
+  detached worktree's HEAD is no longer the commit it was judged at or was at
+  new commits in between, or when a worktree that was on a branch is detached
+  now. A row dropped at the re-sweep touches nothing;
+  a step that fails at the unlock leaves the lock in place. `staleLock` is part
   of a worktree row's fingerprint, so a lock taken after the plan was written
   drops the row too.
-- If the remove fails after the unlock succeeded, the lock stays cleared:
-  `@osdlc/typed-git` has no `worktree lock` verb to put it back. The failed
-  step's receipt error says so.
+- If the remove fails after the unlock succeeded, the lock stays cleared: its
+  owner is dead, so it guarded nothing. The failed step's receipt error says
+  so.
 - Separately, any process whose working directory is inside the worktree blocks
   it as `live-process`, lock or not. A shell (`sh`, `bash`, `zsh`, `fish`) is
   idle only when it has no child processes; it is then listed in
@@ -1212,7 +1479,9 @@ sweep keeps going on what git alone can tell it: see
 
 Every branch delete names the full sha the sweep judged. `update-ref -d` and
 the pinned `--force-with-lease` push both refuse when the branch has moved
-since, so a commit pushed while you read the plan survives it.
+since, so a commit pushed while you read the plan survives it. Just before a
+local delete, `clean` also refuses a branch that a worktree has checked out or
+that a rebase or bisect in progress uses, as `git branch -D` does.
 
 ## When a lookup fails
 
@@ -1228,8 +1497,10 @@ a failed fetch costs the whole repository.
 
 | What failed | What you get |
 | --- | --- |
-| `gh api` / `glab api` (the PR listing) | Every row is judged on git evidence. Remote branches with no known PR need `--allow confirm-open-pr` to delete. One note on the repository. |
-| `gh` / `glab` not installed or not signed in | The provider is never asked, so this is treated like a failed listing: every row is judged on git evidence, remote branches with no known PR need `--allow confirm-open-pr` to delete, and a note on the repository says why. Pass `--provider none` if the remote has no pull requests, so there is nothing to check. |
+| `gh api` / `glab api` (the PR listing) | Every row is judged on git evidence. Remote branches with no known PR, and local branches [picked by age](#pick-by-age), need `--allow confirm-open-pr` to delete. One note on the repository. |
+| The PR lookup by tip commit (`gh api …/commits/<sha>/pulls`) | The row is judged as if no PR held its tip, with a note that says it was not looked up, and no other row is looked up by commit. One note on the repository, with the reason and the count. Not asked when the listing failed. |
+| `gh` / `glab` not installed, or `auth status` fails (signed out, or no network: `gh` does not tell them apart) | The provider is never asked, so this is treated like a failed listing: every row is judged on git evidence, remote branches with no known PR and local branches picked by age need `--allow confirm-open-pr` to delete, and a note on the repository says why. Pass `--provider none` if the remote has no pull requests, so there is nothing to check. A local sweep, with no remote branch to gate, says it once for the whole sweep, in the line under the report, and `clean` says it once on stderr. |
+| `gh` / `glab` does not answer: 15 seconds for `--version` or `auth status`, 60 for any other call | It is stopped. The first reads as not signed in, or cannot reach the host; the second as a listing that failed, whose reason says it timed out. |
 | `git ls-remote`, after a fetch that worked | Remote branches are read from the refs that fetch just wrote. A note on the repository and on each remote row. |
 | `git ls-remote`, in `clean`'s re-check of an `--offline` plan | The run is refused before anything runs. The refs on disk are what the re-check is there to replace, and `clean` does not delete on a remote it cannot ask. |
 | `git fetch` | The repository is an error with no rows. Every row would otherwise be judged against an older default branch than the one you asked for. The error names the remotes, and the cause when it is `auth`, `timeout` or `network`. |
@@ -1320,7 +1591,7 @@ failed, or could not run because `gh` is missing or signed out, it cannot
 tell, so it does not delete a remote branch on its own say:
 
 ```console
-$ repo-cleaner clean --remote --offline --yes
+$ repo-cleaner clean --all --offline --yes
 repo-cleaner clean: ~/work/app: Listing PRs with `gh api` failed (GitHub has no such pull request, …); judged on git evidence alone.
 skipped  remote:origin/feat/login — not-allowed (needs confirm-open-pr)
 ok       branch:feat/login — git update-ref -d refs/heads/feat/login 44d2db93… (ref does not resolve)
@@ -1415,7 +1686,8 @@ The same information is on the result, for a host to show or act on:
 - `RepoSweep.notes`: one sentence for each lookup the repository was judged
   without. Empty when everything answered.
 - `RepoInfo.provider.listError`: the provider's own reason, when its listing
-  failed.
+  failed. `RepoInfo.notAsked`: the host and the CLI, when `auto` asked no
+  provider because the CLI is not signed in there.
 - `Preview.notes` (`check`) and `RunOptions.onNotes` (`run`): the same notes
   from their re-checks. A re-check that sweeps again can meet a failure the
   first sweep did not. `check` given the sweep (`CheckOptions.sweep`) reports
@@ -1481,14 +1753,23 @@ older version is refused, not translated: sweep again.
 Before it deletes anything, `clean` sweeps again, with the plan's options, and
 drops a row that is gone (`gone`), that can no longer be deleted (`blocked`,
 `keep`, or `held` for a branch whose worktree this run does not remove), that
-was not picked and is no longer `delete` (`needs-pick`), whose evidence moved
-(`changed`), or that carries a risk you did not `--allow` (`not-allowed`). The
+was not picked and was not `delete` both in the plan and now (`needs-pick`),
+whose evidence moved (`changed`), or that carries a risk you did not `--allow` (`not-allowed`). The
 re-check reads only the kinds the selected rows are in, so running a plan of
 local rows does not compare every remote branch again, and it fetches when the
 plan's sweep did, so it judges against the same, current default branch.
+It looks pull requests up again too, with the plan's provider, and an answer
+that differs counts only where a verdict rests on it: a branch git alone proves
+merged runs whether or not its pull request was found, but one that has an
+open pull request now is dropped, picked or not. A row the plan
+judged on a merged pull request is not deleted on git evidence alone: when the
+re-check cannot look the pull request up (`gh` missing, signed out or
+offline), the row is dropped, and its detail says so: `PR #7, which the plan
+judged it on, could not be looked up again (`gh` is not installed)`.
 
-On yes it runs only the steps it showed: spared remote tips first, then
-worktrees, local branches and remote branches, in that order. Branch
+On yes it runs only the steps it showed: spared remote tips first, then with
+`--archive` the archives, then worktrees, local branches and remote branches,
+in that order. Branch
 deletes are compare-and-swap and every step is verified.
 
 A step that fails is marked `failed`, and the steps that depend on it are
@@ -1499,6 +1780,7 @@ rest undone.
 | Failed step | Skipped | Why |
 | --- | --- | --- |
 | `verify-remote` (a spared tip moved or is gone) | every later step: the run stops | the plan's premise no longer holds |
+| `archive` | every other step in the same repository | nothing is deleted that was not saved |
 | `unlock-worktree` | that row's `remove-worktree` or `prune-worktrees` | it is still locked |
 | `remove-worktree`, `prune-worktrees` | the `delete-branch` of the branch that worktree held, and a repository-wide prune | the branch was deletable only because its worktree was going; the prune counted on the removal |
 | `delete-branch` | the same branch's `delete-remote` in the same repository | the remote copy may be the one the plan relied on |
@@ -1571,13 +1853,14 @@ const receipt = run(preview)
 
 | Export | What it does |
 | --- | --- |
-| `sweep(targets, opts?)` | Resolve the targets and judge every row. Options as on the command line: `only`, `remotes` (a name, `''` for the default remote, `*` for every remote), `fetch`, `offline`, `fetchTimeoutMs` (default `DEFAULT_FETCH_TIMEOUT_MS`, three minutes), `against`, `provider`, `branch`, `mine`, `authors`, `sizes`, plus `sizeTimeoutMs`, `cwd`, `cacheDir`, `annotate`, `onProgress`, `onWarn`, and the injectable `git`, `gh`, `glab`, `du`, `ssh` runners and `probe` |
+| `sweep(targets, opts?)` | Resolve the targets and judge every row. Options as on the command line: `only`, `remotes` (a name, `''` for the default remote, `*` for every remote), `fetch`, `offline`, `fetchTimeoutMs` (default `DEFAULT_FETCH_TIMEOUT_MS`, three minutes), `against`, `provider`, `branch`, `mine`, `authors`, `sizes`, `maxDepth`, plus `sizeTimeoutMs`, `cwd`, `cacheDir`, `annotate`, `onProgress`, `onWarn`, and the injectable `git`, `gh`, `glab`, `ssh`, `du` runners and `probe` |
 | `plan(sweep)` | Every row, fingerprinted, with the sweep's options |
-| `check(plan, approval, opts?)` | Resolve `{ select, pick, spare, allow }` against the plan, sweep again, and return a `Preview`: the steps, the rows dropped and why, the allows no row needed, and `notes`, what the re-check judged without. Deletes nothing |
+| `check(plan, approval, opts?)` | Resolve `{ select, pick, spare, allow, pickReviewBefore }` against the plan, sweep again, and return a `Preview`: the steps, the rows dropped and why, the allows no row needed, and `notes`, what the re-check judged without. `pickReviewBefore`, a `Date`, picks every `review` local branch last committed to and last moved before it; the preview's `approval.aged` lists them with those dates. Such a row needs `confirm-open-pr` when its pull requests could not be looked up. Deletes nothing |
+| `pickedByAge(plan, before)`, `parseAge(text)` | The plan rows `pickReviewBefore` picks, before `check` drops those it cannot run; a duration such as `30d` in milliseconds |
 | `run(preview, opts?)` | Sweep once more and take the preview's steps, writing a `Receipt` (to `receiptPath` after every step, when given). `onNotes` hears what its own re-check judged without. Each worktree it removes is measured with `du` first, into the step's `freedBytes` |
 | `inspectWorktree(path, opts?)` | One worktree judged as a sweep judges it, submodules included |
 | `candidatesOf(sweep)` | The sweep's deletable or objecting rows as plain data (`CleanCandidate`): id, kind, path, evidence, fingerprint, `requires`, blockers, risks, and the row's `notes` (on a blocked row, one per blocker) |
-| `removeCandidate(candidate, opts?)` | Delete one candidate as `run` takes one row: archive first with `archive`, the live-process and unsafe-force checks, the removal, its verification. Returns a `CandidateRemoval` (`ok`, `steps`, `error`, `reason`, and `archiveFailed` for a failed archive push, which a host should treat as fatal). `reason` is `error` as a code with its facts, such as `{ code: 'prune-drops-others', others }` or `{ code: 'live-process', path, processes }`; `REMOVAL_CODES` lists every code and `RemovalReason` documents each. With `inRun`, the paths of the repository's other worktrees in the caller's run, a `git worktree prune` for the candidate keeps their records: each is locked for the prune and unlocked after, so it goes only by its own removal. What the prune would drop is read from `git worktree prune --verbose --dry-run` (typed-git's `worktreePrune({ dryRun: true, strict: true })`), run with `LC_ALL=C` and after the locks are taken, so a record `git worktree list` does not show (one whose `gitdir` file is missing) counts too; a prune that would drop any record outside `inRun` is refused, and a worktree no longer registered completes as gone. The dry run must list the candidate itself and every line it prints must be read, or the prune is refused as `prune-unreadable`. With `archived`, an `archiveCandidates` answer, nothing is pushed, and a candidate whose unlanded work it does not hold as it is now is refused. Never throws for a refused or failed delete |
+| `removeCandidate(candidate, opts?)` | Delete one candidate as `run` takes one row: archive first with `archive`, the live-process, unsafe-force and worked-on (`operation-in-progress`, `head-moved`) checks, the removal, its verification. Returns a `CandidateRemoval` (`ok`, `steps`, `error`, `reason`, and `archiveFailed` for a failed archive push, which a host should treat as fatal). `reason` is `error` as a code with its facts, such as `{ code: 'prune-drops-others', others }` or `{ code: 'live-process', path, processes }`; `REMOVAL_CODES` lists every code and `RemovalReason` documents each. With `inRun`, the paths of the repository's other worktrees in the caller's run, a `git worktree prune` for the candidate keeps their records: each is locked for the prune and unlocked after, so it goes only by its own removal. What the prune would drop is read from `git worktree prune --verbose --dry-run` (typed-git's `worktreePrune({ dryRun: true, strict: true })`), run with `LC_ALL=C` and after the locks are taken, so a record `git worktree list` does not show (one whose `gitdir` file is missing) counts too; a prune that would drop any record outside `inRun` is refused, and a worktree no longer registered completes as gone. The dry run must list the candidate itself and every line it prints must be read, or the prune is refused as `prune-unreadable`. With `archived`, an `archiveCandidates` answer, nothing is pushed, and a candidate whose unlanded work it does not hold as it is now is refused. Never throws for a refused or failed delete |
 | `prunableWorktrees(git)` | What a `git worktree prune` would drop now, as git says (`git worktree prune --verbose --dry-run`, through typed-git's strict `worktreePrune`): each record's admin id and folder, the checkout its `gitdir` file names (null when that file is missing, so `git worktree list` does not show it), and git's reason. A locked worktree is not in it. Runs with `LC_ALL=C` and reads both streams, as git 2.34 prints its `Removing worktrees/` lines on stdout and 2.35 and later on stderr; throws `PruneListUnreadable`, naming the first, for any other non-blank line on either |
 | `archiveCandidates(candidates, opts)` | Push one archive of the unlanded work of one repository's candidates, as `run` does, and check the remote has it. Returns a `CandidateArchive`; throws when it cannot be made. Deletes nothing |
 | `archiveProblem(candidate, archived)` | Why a candidate may not be deleted on that archive, or null when it may |
@@ -1655,7 +1938,9 @@ per repository, before the host deletes anything, pass its candidates to
 
 Pull request evidence comes from a provider. Classification reads the same
 fields whichever one answered: number, state, head branch, head commit, target
-branch. `--mine` and `--author` read the author's login too, and `--mine` asks
+branch. A provider can also look PRs up by commit (`prsForCommit`), for
+[a branch whose name finds none](#finding-a-branchs-pull-request).
+`--mine` and `--author` read the author's login too, and `--mine` asks
 the provider which account it is signed in as, once per host: `gh api user`
 and `gh api user/emails`, or `glab api user` and `glab api user/emails`. A
 provider of your own can leave `whoami` out; `--mine` then goes by email.
@@ -1686,8 +1971,15 @@ sweep keys duplicate checkouts by them, and a fork's pull requests in its
 parent are matched by its current owner as well as the one in the URL. GitLab
 does not yet, so its checkouts are keyed by the URL.
 
-With `--remote`, `--provider auto` (the default) reads the remote's host: a
-remote that names no host (a local path or `file://`) gets no provider, since
+`--provider auto` (the default) reads each remote's host, and local rows use
+the default remote's provider, with or without `--remote`. In a sweep with no
+remote rows, a host other than github.com or gitlab.com is asked only when its
+CLI is signed in to that host; if it is not, the host gets no provider: nothing gates a
+local branch, so a host that may be no forge at all is left alone. The line
+under the report names the host, and what to do if it is a GitHub Enterprise or
+a GitLab server. `ssh.github.com` is read as github.com, and
+`altssh.gitlab.com` as gitlab.com. Otherwise
+`auto` goes by the name: a remote that names no host (a local path or `file://`) gets no provider, since
 it can have no pull requests; a host with `gitlab` in its name is GitLab; any
 other is GitHub, which is what the tool did before providers existed. Name one with `--provider github|gitlab` for a host the
 name does not give away, or `--provider none` to skip pull requests. A plan
@@ -1709,7 +2001,10 @@ Not done yet:
   listing: the rows are judged on git evidence with a note (see
   [When a lookup fails](#when-a-lookup-fails)). `glab` signed in only to a
   different host than the remote's reads as not signed in for that host,
-  which gates remote deletes the same way.
+  which gates remote deletes the same way. `gh` is asked about the remote's
+  own host too, and a github.com repository is never looked up on another
+  host. For a host `gh` does not know, which may be an SSH alias, any login
+  counts.
 - Squash metadata. GitLab reports `squash_commit_sha`; it is not used, so a
   squashed MR proves landing only by its head commit, as on GitHub.
 - GitLab under a sub-path (`https://host/gitlab/group/proj`). The URL does not

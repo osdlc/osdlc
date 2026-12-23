@@ -99,7 +99,7 @@ test suite runs; `tests/docs-snippets.test.ts` fails when they differ.
 | Lease ref | A ref under a namespace you choose, such as `refs/locks/build-cache`. |
 | Lease commit | The commit a lease ref points at. Its tree holds the payload as canonical JSON (`lease.json` by default) and any extra files you add. |
 | Local repository | The repository the calls run in (`cwd`). It holds the commits a push sends and the mirror refs a fetch writes. |
-| Mirror | The local copy of a lease ref, at the same name. Each write updates it, so a local reader sees the write without a fetch. If another process had moved it, the write leaves it alone, and the next fetch of that ref corrects it. |
+| Mirror | The local copy of a lease ref, at the same name. Each write updates it, so a local reader sees the write without a fetch. If it was not at the sha the write replaced (another process moved it, or this repository never had it), the write leaves it alone, and the next fetch of that ref corrects it. |
 
 | Operation | git | Fails with |
 |---|---|---|
@@ -112,8 +112,9 @@ test suite runs; `tests/docs-snippets.test.ts` fails when they differ.
 Any other git failure, such as an unreachable authority or a declined hook, is a `GitFailed`.
 
 - Each call is one attempt. After a `CasFailed`, read the ref again and decide whether to retry.
+  The helpers `claim` and `updateWithRetry` do that for you, up to `attempts` times.
 - A fetch that collides with another local process on a ref lock retries a few times with a short
-  backoff. That is the only retry.
+  backoff. The operations retry nothing else.
 - `buildLeaseCommit` writes the commit with git plumbing. It touches no index, work tree or branch.
   Pass `parentSha` to chain each write to the one before, so `git log <ref>` is the lease's history.
 - Equal payloads encode to equal bytes (`canonicalJson`), so they give equal blobs on every host.
@@ -133,6 +134,11 @@ Every item has TSDoc in the source. The entry point is `@osdlc/ref-lease`.
 | `fetchNamespace` | Every lease ref under a prefix, mapped to its sha. |
 | `buildLeaseCommit` | Write a lease commit. Options: `parentSha`, `extraParentShas`, `payloadFile`, `files`, `identity`, `commitDate`, `message`. |
 | `DEFAULT_PAYLOAD_FILE`, `DEFAULT_IDENTITY`, `DETERMINISTIC_EPOCH` | The defaults, and a fixed date for tests that need stable shas. |
+| `claim` | Take a lease, or take over one that is not live, reading again after a lost write. Options: `decode`, `build`, `isLive`, `isMine`, `attempts`, `backoffMs`, `payloadFile`, `identity`. |
+| `updateWithRetry` | Read-modify-write one lease, reading again after a lost write. Options: `decode`, `attempts`, `backoffMs`, `payloadFile`, `identity`. |
+| `release` | Delete a lease only if it is still at your sha. Returns whether it did. |
+| `refKey` | A safe, readable ref name for any non-empty string key. |
+| `refStore` | A keyed store of JSON records, one ref per key under a prefix. |
 | `checkNamespaceConflict` | Fail early when a literal ref blocks the namespace. |
 | `gitOptionsOf` | Only the `cwd`, `env` and `runner` of an options object, for a wrapper that passes them on. |
 | `canonicalJson` | The payload encoding. |
@@ -147,9 +153,10 @@ git works on `cwd`'s repository and not the hook's. Tests can pass a fake. Witho
 found on an absolute `PATH` entry.
 
 Refs and namespaces must be paths under `refs/` outside `refs/heads`, `refs/tags` and
-`refs/remotes`, and shas full object ids; anything else throws a `TypeError` before git runs. A
-fetch force-updates your local copy of the refs it reads, and `fetchNamespace` deletes local refs
-under the prefix that the authority no longer has, so a lease namespace must be one of its own.
+`refs/remotes`, with no character git refuses in every ref name (such as `*`), and shas full object
+ids; anything else throws a `TypeError` before git runs. A fetch force-updates your local copy of
+the refs it reads, and `fetchNamespace` deletes local refs under the prefix that the authority no
+longer has, so a lease namespace must be one of its own. A fetch brings no tags with it.
 
 ### Errors
 
@@ -159,7 +166,7 @@ under the prefix that the authority no longer has, so a lease namespace must be 
 | `RefNotFound` | `ref-not-found` | The authority has no such ref. |
 | `PayloadUnreadable` | `payload-unreadable` | The lease commit has no payload file, or it is not JSON. |
 | `NamespaceConflict` | `namespace-conflict` | A literal ref sits at the namespace path. |
-| `GitFailed` | `git-failed` | Any other git failure. It carries `op`, `exitCode` and `stderr`. |
+| `GitFailed` | `git-failed` | Any other git failure, a failed read of the payload included. It carries `op`, `exitCode` (`null` when git never exited) and `stderr`. |
 | `RefLeaseError` | `other` | The base class. Your own lease errors may extend it. |
 
 Which ones to retry, with an example handler:

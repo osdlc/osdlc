@@ -482,7 +482,7 @@
         11
       ],
       "prs": [],
-      "text": "One TypeScript corpus model, markdown-corpus: markdown-vault and vault-graph-core merged into osdlc on top of markdown-link's resolver. After 11.\n\nOut of scope for now: markdown-vault and vault-graph-core are in sksizer/dev, and [D19](../decisions/D19%20Profiles%20and%20corpora%20come%20to%20osdlc%20osdlc.md) keeps them there. The merge waits until they move.\n\nDeferred: out of scope under [D19](../decisions/D19%20Profiles%20and%20corpora%20come%20to%20osdlc%20osdlc.md). It is opened again if markdown-vault and vault-graph-core move here.",
+      "text": "One TypeScript corpus model, markdown-corpus: markdown-vault and vault-graph-core merged into osdlc on top of markdown-link's resolver. After 11.\n\nmarkdown-vault's code is in osdlc as markdown-corpus. What is left is to merge in vault-graph-core.\n\nOut of scope for now: vault-graph-core is in sksizer/dev, and [D19](../decisions/D19%20Profiles%20and%20corpora%20come%20to%20osdlc%20osdlc.md) keeps it there. The merge waits until it moves.\n\nDeferred: out of scope under [D19](../decisions/D19%20Profiles%20and%20corpora%20come%20to%20osdlc%20osdlc.md). It is opened again if vault-graph-core moves here.",
       "source": "docs/planning/markdown/tasks/12 One TS model.md"
     },
     {
@@ -496,7 +496,7 @@
         12
       ],
       "prs": [],
-      "text": "Switch the users to the new model and resolver: markdown-vault-query, markdown-astro, and determined (its vault-graph app and its graph and notes experiences). They already use the published markdown-link (sksizer/dev 48b62783). After 12.\n\nDeferred: it follows task 12, which is out of scope under [D19](../decisions/D19%20Profiles%20and%20corpora%20come%20to%20osdlc%20osdlc.md). It is opened again with task 12.",
+      "text": "Switch the users to the new model and resolver: markdown-vault-bases, markdown-astro, and determined (its vault-graph app and its graph and notes experiences). They already use the published markdown-link (sksizer/dev 48b62783). After 12.\n\nDeferred: it follows task 12, which is out of scope under [D19](../decisions/D19%20Profiles%20and%20corpora%20come%20to%20osdlc%20osdlc.md). It is opened again with task 12.",
       "source": "docs/planning/markdown/tasks/13 Switch users.md"
     },
     {
@@ -525,7 +525,7 @@
         12
       ],
       "prs": [],
-      "text": "One query layer. Move markdown-vault-query to osdlc on top of the corpus model. After 12 and D5.\n\nOut of scope for now: markdown-vault-query is in sksizer/dev, and [D19](../decisions/D19%20Profiles%20and%20corpora%20come%20to%20osdlc%20osdlc.md) keeps it there.\n\nDeferred: out of scope under [D19](../decisions/D19%20Profiles%20and%20corpora%20come%20to%20osdlc%20osdlc.md). It is opened again if markdown-vault-query moves here.",
+      "text": "One query layer: markdown-vault-bases on top of the corpus model. After 12 and D5.\n\nmarkdown-vault-bases is dev's markdown-vault-query under a new name. It is in osdlc and runs on markdown-corpus. What is left is to make it and corpus-query one layer.\n\nDeferred: it follows task 12, which is out of scope under [D19](../decisions/D19%20Profiles%20and%20corpora%20come%20to%20osdlc%20osdlc.md). It is opened again with task 12.",
       "source": "docs/planning/markdown/tasks/15 Query layer.md"
     },
     {
@@ -539,7 +539,7 @@
         15
       ],
       "prs": [],
-      "text": "The JSON/SQLite build: write every valid record to JSON files and a SQLite file. After 15.\n\nDeferred: it follows task 15, which is deferred. `@osdlc/corpus-query` (task 72) now answers queries over a corpus. If this build is wanted, open it again on top of that package, not on markdown-vault-query.",
+      "text": "The JSON/SQLite build: write every valid record to JSON files and a SQLite file. After 15.\n\nDeferred: it follows task 15, which is deferred. `@osdlc/corpus-query` (task 72) now answers queries over a corpus. If this build is wanted, open it again on top of that package, not on markdown-vault-bases.",
       "source": "docs/planning/markdown/tasks/16 JSON and SQLite.md"
     },
     {

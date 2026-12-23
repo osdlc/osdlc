@@ -1,9 +1,10 @@
 /**
  * Plain text for a value that is not one scalar: an object or a list on one line, and whether
- * a string reads as code. No imports but types, so the browser code shares it.
+ * a string reads as code. Nothing here needs Node, so the browser code shares it.
  */
 
 import type { DataTree } from './data-types.ts'
+import { parseWholeLink } from './link.ts'
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -19,13 +20,7 @@ export function keyLabel(key: string): string {
 }
 
 /** The text of a string that is one whole Markdown link or wikilink, else the string. */
-function linkText(value: string): string {
-  const md = /^\[([^\]]*)\]\(\s*<?[^)>]+?>?\s*\)$/.exec(value.trim())
-  if (md !== null && md[1] !== '') return md[1] as string
-  const wiki = /^\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]$/.exec(value.trim())
-  if (wiki !== null) return wiki[2] ?? (wiki[1] as string)
-  return value
-}
+const linkText = (value: string): string => parseWholeLink(value)?.text || value
 
 /**
  * Whether a string reads as code and not as words: a flag, a path, a command, a variable or a

@@ -21,3 +21,4 @@ waits for the owner's sign-off.
 
 - [D-01](decisions/D-01-name.md): Name
 - [D-02](decisions/D-02-version-line-and-stability.md): Version line and stability
+- [D-03](decisions/D-03-sibling-corpora-link-in-place.md): Sibling corpora that link to each other in place

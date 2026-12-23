@@ -6,7 +6,7 @@ const src = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
 export default defineConfig({
   resolve: {
-    // The examples and the smoke test import the package by name. Run them on the source.
+    // The examples import the package by name. Run them on the source.
     alias: [{ find: /^@osdlc\/frontmatter-edit$/, replacement: src('./src/index.ts') }],
   },
   test: {
