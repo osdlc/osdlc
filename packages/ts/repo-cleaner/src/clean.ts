@@ -13,9 +13,10 @@
  * 2. with `archive`, one archive per repository, pushed to its remote and
  *    checked with `ls-remote` before anything is deleted (see `archive.ts`);
  * 3. worktrees, each unlocked first when its lock's owner is dead, and each
- *    checked again for live processes just before it is unlocked or removed;
- *    one with submodules is removed with `--force` after its files and every
- *    submodule are checked again; none goes while a git operation begun since
+ *    checked again for live processes just before it is unlocked or removed,
+ *    and for nested repositories, hidden edits and submodule work just before
+ *    it is removed; one with submodules is removed with `--force`, after its
+ *    files are checked again too; none goes while a git operation begun since
  *    is unfinished in it, nor a detached one whose HEAD moved;
  * 4. local branches;
  * 5. remote branches.
@@ -99,7 +100,7 @@ import {
   type RepositoryName,
 } from './repository.ts'
 import { sizeOf } from './size.ts'
-import { inspectSubmodules, submoduleHazards } from './submodules.ts'
+import { inspectSubmodules, readIndexHazards, submoduleHazards } from './submodules.ts'
 import { holdFreedBranches, sweepRepo, type Runners } from './sweep.ts'
 import {
   KINDS,
@@ -1096,20 +1097,27 @@ function assertNoLiveProcess(path: string, probe: ProcessProbe): void {
 }
 
 /**
- * Refuse a forced remove that would now lose something not allowed. The force
- * skips git's own check, so this one stands in for it: the worktree's own
- * files must be clean unless `discard-changes` was allowed, and every
- * submodule clean (or `discard-changes`), pushed (or `abandon-unmerged`) and
- * readable, read afresh.
+ * Refuse a remove that would now lose something not allowed, read afresh. No
+ * remove is safe with a repository inside the worktree or edits hidden by
+ * index flags, and each submodule must be clean (or `discard-changes`
+ * allowed), pushed (or `abandon-unmerged`) and readable: git's own check sees
+ * none of these where the submodule is not checked out. A forced remove skips
+ * git's check altogether, so for one the worktree's own files must be clean
+ * too, unless `discard-changes` was allowed.
  */
-function assertSafeToForce(path: string, git: Git, a: Accepted): void {
+function assertSafeToRemove(path: string, git: Git, a: Accepted, force: boolean): void {
   const reasons: string[] = []
   const report = inspectSubmodules(git, path)
-  if (!a.discard && report.worktreeDirtyFiles > 0) {
+  if (force && !a.discard && report.worktreeDirtyFiles > 0) {
     reasons.push(
       `${path} has ${report.worktreeDirtyFiles} modified or untracked file(s) since the sweep`,
     )
   }
+  const own = readIndexHazards(git.at(path), path)
+  if (own.nestedRepositories.length > 0) {
+    reasons.push(`${path} holds nested repositories (${own.nestedRepositories.join(', ')})`)
+  }
+  if (own.hiddenIndexPaths.length > 0) reasons.push(`${path} hides edits behind index flags`)
   reasons.push(...submoduleHazards(report, { discard: a.discard, abandon: a.abandon }))
   if (reasons.length > 0) {
     throw new Refusal(`refused: ${reasons.join('; ')}`, { code: 'unsafe-force', path, reasons })
@@ -1331,6 +1339,15 @@ function execute(
       if (self?.locked === true && isOwnPruneHold(self.lockReason)) at.worktreeUnlock(row.name)
       // A worktree whose directory is gone goes on its own.
       if (row.evidence.directoryLeft !== true) {
+        // Judged with no directory, so nobody looked at what is in this one.
+        if (existsSync(row.name)) {
+          const reason = `${row.name} is there again`
+          throw new Refusal(`refused: ${reason}`, {
+            code: 'unsafe-force',
+            path: row.name,
+            reasons: [reason],
+          })
+        }
         at.worktreeRemove(row.name)
         if (registered(row.name)) throw new Error('still registered after remove')
         return 'unregistered'
@@ -1387,11 +1404,10 @@ function execute(
         })
       }
       const force = removeIsForced(row.evidence)
-      if (force) assertSafeToForce(path, git, a!)
-      // Measured just before the remove: what this step frees. Recorded only
-      // once the remove took; a failed remove frees nothing.
+      // What this step frees. Recorded only once the remove took; a failed
+      // remove frees nothing. Before the checks, since it can take a while.
       const bytes = measure(path)
-      // Last, since measuring a large worktree takes a while.
+      assertSafeToRemove(path, git, a!, force)
       assertNotWorkedOn(at.at(path), row.evidence)
       at.worktreeRemove(path, { force })
       if (existsSync(path)) throw new Error(`directory still exists: ${path}`)
@@ -1707,7 +1723,7 @@ export interface RemoveCandidateOptions extends Runners {
  * - `lock-no-owner`, `lock-owner-alive`: its lock names no owner, or one still alive.
  * - `process-unknown`, `live-process`: whether a program works in it could not be
  *   told, or one does; `processes` names them.
- * - `unsafe-force`: a forced remove would now lose what was not allowed; `reasons` says what.
+ * - `unsafe-force`: the remove would now lose what was not allowed; `reasons` says what.
  * - `operation-in-progress`: a rebase, `am`, bisect or the like was begun in the worktree
  *   since it was judged; `operations` names it.
  * - `head-moved`: the detached worktree's HEAD is no longer the commit it was judged at, or

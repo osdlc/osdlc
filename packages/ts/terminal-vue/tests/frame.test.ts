@@ -67,6 +67,11 @@ describe('frame errors', () => {
     expect(() => decodeFrame(fromHex('12000000000000000000'))).toThrow(FrameError)
   })
 
+  it('keeps a leading U+FEFF of a text payload, as the Rust codec does', () => {
+    const body = { type: 'Cwd', path: '\uFEFF/work' } as const
+    expect(decodeFrame(encodeFrame({ seq: 0n, body })).body).toEqual(body)
+  })
+
   it('refuses invalid UTF-8 text', () => {
     expect(() => decodeFrame(fromHex('0400000000000000ffff'))).toThrow(/UTF-8/)
   })

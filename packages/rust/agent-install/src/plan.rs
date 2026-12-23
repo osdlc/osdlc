@@ -2,8 +2,10 @@
 //! Nothing here touches the disk or the network, so a plan can be shown
 //! (`--dry-run`) or checked in a test before anything happens. Only the
 //! defaults (home folder, temp folder, this machine's platform) read the
-//! process.
+//! process, and only the name of the default work folder is random.
 
+use std::collections::hash_map::RandomState;
+use std::hash::BuildHasher;
 use std::path::{Path, PathBuf};
 
 use command_seam::shell_join;
@@ -41,9 +43,11 @@ pub struct InstallOptions {
     /// home.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home: Option<PathBuf>,
-    /// A scratch folder for downloads. Default: `agent-install` in
-    /// `$RUNNER_TEMP` on a GitHub Actions runner, else in the system temp
-    /// folder.
+    /// A scratch folder for downloads. An absolute path to a folder only you
+    /// can write to, since what is downloaded there is run. Default:
+    /// `agent-install` in `$RUNNER_TEMP` on a GitHub Actions runner, else a new
+    /// folder in the system temp folder, open to this user only and deleted
+    /// when the install succeeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub work_dir: Option<PathBuf>,
     /// The operating system to plan for, as Node's `process.platform` names it
@@ -117,6 +121,10 @@ pub enum InstallStep {
     Mkdir {
         /// The folder.
         path: PathBuf,
+        /// Create this one folder, so that only this user can open it, and
+        /// fail if anything is there already.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        private: bool,
     },
     /// Delete a file or folder, if it is there.
     Remove {
@@ -201,6 +209,15 @@ const CURL_ARGS: [&str; 6] = ["-fsSL", "--proto", "=https", "--tlsv1.2", "--retr
 /// assert!(matches!(plan.steps.last(), Some(InstallStep::Check { .. })));
 /// ```
 pub fn plan_install(options: &InstallOptions) -> Result<InstallPlan> {
+    plan_with(options, std::env::var("RUNNER_TEMP").ok().as_deref())
+}
+
+/// [`plan_install`], with `RUNNER_TEMP` passed in, so the command can take it
+/// from its context.
+pub(crate) fn plan_with(
+    options: &InstallOptions,
+    runner_temp: Option<&str>,
+) -> Result<InstallPlan> {
     let Some(harness) = Harness::from_name(&options.harness) else {
         let names: Vec<&str> = HARNESSES.iter().map(|h| h.as_str()).collect();
         return Err(Error::new(
@@ -260,21 +277,29 @@ pub fn plan_install(options: &InstallOptions) -> Result<InstallPlan> {
             )
         })?,
     };
-    let work = match &options.work_dir {
-        Some(dir) => dir.clone(),
-        None => default_work_dir(std::env::var("RUNNER_TEMP").ok().as_deref()),
-    };
+    let given = options
+        .work_dir
+        .clone()
+        .or_else(|| runner_work_dir(runner_temp));
+    // The system temp folder can be shared with other users, so the default there is a new
+    // folder for this install alone.
+    let temporary = given.is_none();
+    let work = given.unwrap_or_else(new_temp_dir);
     utf8("home", &home)?;
     utf8("work folder", &work)?;
 
     let local = home.join(".local");
     let bin_dir = local.join("bin");
-    let mut steps = vec![
-        InstallStep::Mkdir {
-            path: bin_dir.clone(),
-        },
-        InstallStep::Mkdir { path: work.clone() },
-    ];
+    let mut steps = vec![mkdir(&bin_dir)];
+    if temporary {
+        steps.push(mkdir(&std::env::temp_dir()));
+        steps.push(InstallStep::Mkdir {
+            path: work.clone(),
+            private: true,
+        });
+    } else {
+        steps.push(mkdir(&work));
+    }
     let cli_path = match harness {
         Harness::Claude => {
             // The official installer takes the version as its argument and installs to ~/.local/bin.
@@ -344,7 +369,7 @@ pub fn plan_install(options: &InstallOptions) -> Result<InstallPlan> {
                     sha256: want,
                 },
                 InstallStep::Remove { path: dest.clone() },
-                InstallStep::Mkdir { path: dest.clone() },
+                mkdir(&dest),
                 InstallStep::Run {
                     command: "tar".to_owned(),
                     args: vec![
@@ -370,6 +395,9 @@ pub fn plan_install(options: &InstallOptions) -> Result<InstallPlan> {
     steps.push(InstallStep::Check {
         cli: cli_path.clone(),
     });
+    if temporary {
+        steps.push(InstallStep::Remove { path: work.clone() });
+    }
     Ok(InstallPlan {
         harness,
         version,
@@ -386,12 +414,19 @@ pub fn plan_install(options: &InstallOptions) -> Result<InstallPlan> {
 /// ```
 /// use agent_install::{InstallStep, describe_step};
 ///
-/// let step = InstallStep::Mkdir { path: "/a b".into() };
+/// let step = InstallStep::Mkdir { path: "/a b".into(), private: false };
 /// assert_eq!(describe_step(&step), "+ mkdir -p '/a b'");
 /// ```
 pub fn describe_step(step: &InstallStep) -> String {
     let words: Vec<String> = match step {
-        InstallStep::Mkdir { path } => vec!["mkdir".into(), "-p".into(), text(path)],
+        InstallStep::Mkdir {
+            path,
+            private: false,
+        } => vec!["mkdir".into(), "-p".into(), text(path)],
+        InstallStep::Mkdir {
+            path,
+            private: true,
+        } => vec!["mkdir".into(), "-m".into(), "700".into(), text(path)],
         InstallStep::Remove { path } => vec!["rm".into(), "-rf".into(), text(path)],
         InstallStep::Download { url, to } => std::iter::once("curl".to_owned())
             .chain(curl_args(url, to))
@@ -422,14 +457,26 @@ pub(crate) fn curl_args(url: &str, to: &Path) -> Vec<String> {
         .collect()
 }
 
-/// The scratch folder when none is given: `agent-install` in `runner_temp`
-/// when it is set and not empty, else in the system temp folder.
-pub(crate) fn default_work_dir(runner_temp: Option<&str>) -> PathBuf {
-    match runner_temp {
-        Some(dir) if !dir.is_empty() => PathBuf::from(dir),
-        _ => std::env::temp_dir(),
+fn mkdir(path: &Path) -> InstallStep {
+    InstallStep::Mkdir {
+        path: path.to_owned(),
+        private: false,
     }
-    .join("agent-install")
+}
+
+/// The scratch folder on a GitHub Actions runner: `agent-install` in
+/// `runner_temp`, when it is set and not empty.
+fn runner_work_dir(runner_temp: Option<&str>) -> Option<PathBuf> {
+    runner_temp
+        .filter(|dir| !dir.is_empty())
+        .map(|dir| Path::new(dir).join("agent-install"))
+}
+
+/// A folder in the system temp folder with a name of its own. The name only
+/// has to be new: the step that makes the folder fails if it is there.
+fn new_temp_dir() -> PathBuf {
+    let id = RandomState::new().hash_one(std::process::id());
+    std::env::temp_dir().join(format!("agent-install-{id:016x}"))
 }
 
 /// A path as text. Plans hold UTF-8 paths only ([`plan_install`] refuses
@@ -529,15 +576,29 @@ mod tests {
     }
 
     #[test]
-    fn the_work_folder_falls_back_to_the_temp_folder() {
-        assert_eq!(
-            default_work_dir(Some("/r")),
-            Path::new("/r").join("agent-install")
-        );
-        assert_eq!(
-            default_work_dir(Some("")),
-            std::env::temp_dir().join("agent-install")
-        );
+    fn the_work_folder_is_the_runners_or_a_new_private_one() {
+        let options = InstallOptions::new("codex").home("/h").platform("linux");
+        let plan = |runner_temp| plan_with(&options, runner_temp).unwrap();
+
+        let on_runner = plan(Some("/r"));
+        assert_eq!(on_runner.work_dir, Path::new("/r").join("agent-install"));
+        assert!(on_runner.steps.contains(&mkdir(&on_runner.work_dir)));
+
+        for runner_temp in [None, Some("")] {
+            let own = plan(runner_temp);
+            assert_eq!(own.work_dir.parent(), Some(std::env::temp_dir().as_path()));
+            assert_ne!(own.work_dir, plan(runner_temp).work_dir);
+            assert!(own.steps.contains(&InstallStep::Mkdir {
+                path: own.work_dir.clone(),
+                private: true,
+            }));
+            assert_eq!(
+                own.steps.last(),
+                Some(&InstallStep::Remove {
+                    path: own.work_dir.clone()
+                })
+            );
+        }
     }
 
     #[test]

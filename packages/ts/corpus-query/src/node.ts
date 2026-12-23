@@ -119,7 +119,9 @@ export interface RestServer {
   close(): Promise<void>
 }
 
-const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
+/** Whether a host is one only this machine reaches: `localhost`, `::1` or 127.0.0.0/8. */
+const isLoopback = (host: string): boolean =>
+  /^(localhost|::1|\[::1\]|127(\.\d{1,3}){3})$/i.test(host)
 
 function hostName(header: string | undefined): string {
   const host = header ?? ''
@@ -202,9 +204,14 @@ export async function serveRest(
         })
       : undefined
 
+  // The address the server is bound to, which `host` can name in many ways: `127.1`, a hosts-file name.
+  let bound = host
+  const hostAllowed = (name: string): boolean =>
+    !isLoopback(bound) || isLoopback(name) || name === host.toLowerCase()
+
   const server = createServer((req, res) => {
     void (async () => {
-      if (LOOPBACK.has(host) && !LOOPBACK.has(hostName(req.headers.host)))
+      if (!hostAllowed(hostName(req.headers.host)))
         return send(res, refuse(403, 'forbidden', 'the Host header names another host'))
       const request = await requestOf(req)
       if (request instanceof Response) return send(res, request)
@@ -218,6 +225,8 @@ export async function serveRest(
     server.once('error', fail)
     server.listen(options.port ?? 0, host, () => {
       server.off('error', fail)
+      const at = server.address()
+      if (typeof at === 'object' && at !== null) bound = at.address.replace(/^::ffff:/i, '')
       done()
     })
   }).catch((e: unknown) => {

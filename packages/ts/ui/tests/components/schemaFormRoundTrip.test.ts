@@ -206,4 +206,16 @@ describe('schemaFormRoundTrip', () => {
     expect(warn.mock.calls.flat().join('\n')).not.toMatch(/already been registered/)
     warn.mockRestore()
   })
+
+  test('text with a line break is edited, and no component is left unresolved', async () => {
+    const warn = quietWarnings()
+    const trip = await schemaFormRoundTrip(named, {
+      name: 'Rye\nbread',
+      part: { a: 'one', b: 'two' },
+    })
+    expect(trip.inert).toEqual([])
+    expect(trip.leaked).toEqual([])
+    expect(warn.mock.calls.filter(([text]) => String(text).includes('resolve'))).toEqual([])
+    warn.mockRestore()
+  })
 })

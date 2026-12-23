@@ -12,6 +12,7 @@ import type { ExecGate } from '@osdlc/trust-repo'
 
 import { DISCOVERY_VALUES, type ConfigLayer, type Settings } from '../config.ts'
 import { execOffSource, type Unknown } from '../core/unknowns.ts'
+import { groupRank } from '../groups.ts'
 import { terminalSafe } from '../terminal-text.ts'
 import type { ToolSummary } from '../tool-info.ts'
 import {
@@ -227,18 +228,27 @@ export function toggleRunner(settings: Settings, runner: string): SettingsEdit {
   return { key: 'runners.disabled', value }
 }
 
-/** The edit that moves `runner` by `step` places in the display order, or null at an end. */
+/**
+ * The edit that moves `runner` past the runner before or after it on screen.
+ * Null when the list would not change: at the end of its group, since groups
+ * keep their order, and for a runner that is turned off.
+ *
+ * The configured order can name runners that are not on screen, which this
+ * repository lacks or a flag hides. They keep their place.
+ */
 export function moveRunner(
   facts: Pick<SettingsFacts, 'settings' | 'reports'>,
   runner: string,
   step: -1 | 1,
 ): SettingsEdit | null {
-  const order = knownRunners(facts)
-  const at = order.indexOf(runner)
-  const to = at + step
-  if (at === -1 || to < 0 || to >= order.length) return null
-  order.splice(at, 1)
-  order.splice(to, 0, runner)
+  const shown = facts.reports.map((r) => r.runner)
+  const at = shown.indexOf(runner)
+  const neighbor = at === -1 ? undefined : shown[at + step]
+  if (neighbor === undefined || groupRank(neighbor) !== groupRank(runner)) return null
+  const configured = valueOf<string[] | undefined>(facts.settings, 'runners.order').value ?? []
+  // A runner the order does not name comes after those it names, as on screen.
+  const order = [...new Set([...configured, ...shown])].filter((r) => r !== runner)
+  order.splice(order.indexOf(neighbor) + (step === 1 ? 1 : 0), 0, runner)
   return { key: 'runners.order', value: order }
 }
 

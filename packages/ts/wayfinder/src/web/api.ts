@@ -7,7 +7,7 @@
  */
 
 import { commandString } from '@osdlc/command-seam/quote'
-import type { RunnerCacheState, RunnerReport } from '@osdlc/system-model/detect'
+import type { RunnerCacheState, RunnerReport, Task } from '@osdlc/system-model/detect'
 import { CATALOG_SCHEMA_VERSION } from '@osdlc/system-model/schema'
 
 import type { SkillRow } from '../core/skills.ts'
@@ -18,14 +18,12 @@ import { countRunners, countTasks, WAITING_AFTER_MS } from '../vocabulary.ts'
 import { $, serverPlatform, state, type CatalogDocument, type ToolInfo } from './state.ts'
 import {
   announce,
-  escapeHtml,
+  pageGone,
   refreshStatus,
   render,
-  renderStatus,
   renderTrustBar,
-  scopedReports,
   showSignedOut,
-  taskRows,
+  shown,
 } from './view.ts'
 
 // ---------------------------------------------------------------- auth
@@ -247,7 +245,8 @@ export function failureText(result: { message: string; hint?: string }): string 
 }
 
 function showError(prefix: string, detail: string): void {
-  $('status').innerHTML = '<span class="err">' + escapeHtml(prefix + ': ' + detail) + '</span>'
+  if (pageGone()) return
+  $('status').innerHTML = '<span class="err">' + shown(prefix + ': ' + detail, true) + '</span>'
 }
 
 // ---------------------------------------------------------------- catalog
@@ -297,6 +296,7 @@ let busy = false
  * position and open groups.
  */
 export async function load(opts: LoadOptions = {}): Promise<void> {
+  if (pageGone()) return
   if (busy) {
     if (again === null) {
       let resolve: () => void = () => {}
@@ -440,9 +440,15 @@ async function loadOnce(opts: LoadOptions): Promise<void> {
   state.live = false
   state.pending = []
   state.order = []
+  // A 401 signed the tab out, and that page has no list to draw.
+  if (pageGone()) return
   if (!result.ok) {
-    if (live) announce('loading failed')
-    // Rows a failed probe already sent stay on screen; the status says it failed.
+    if (live) {
+      announce('loading failed')
+      // Drawn again without the spinners: no other runner will answer. Rows
+      // the failed probe already sent stay on screen; the status says it failed.
+      render()
+    }
     showError(
       'refresh failed',
       result.status === 0 ? 'the server is gone (is it still running?)' : failureText(result),
@@ -450,16 +456,9 @@ async function loadOnce(opts: LoadOptions): Promise<void> {
     return
   }
   const cat = result.doc
-  const fp = JSON.stringify([
-    cat.reports.map((s) => [
-      s.runner,
-      s.status,
-      s.tasks.map((e) => e.display + ' ' + (e.doc || '') + ' ' + (e.parametersUnknown ?? '')),
-    ]),
-    cat.unknowns?.map((u) => u.label),
-    cat.skills?.map((s) => [s.id, s.argumentHint, s.description, s.harnesses]),
-    cat.trustedTools,
-  ])
+  // Everything the rows, their buttons and the banners are drawn from. The
+  // times (`generatedAt`, `cache`) are left out: they change on every read.
+  const fp = JSON.stringify([cat.reports, cat.unknowns, cat.skills, cat.trustedTools])
   state.checkedAt = cat.generatedAt
   state.cache = cat.cache ?? []
   state.unknowns = cat.unknowns ?? []
@@ -467,8 +466,7 @@ async function loadOnce(opts: LoadOptions): Promise<void> {
   if (fp === state.fingerprint && state.catalog) {
     // Nothing moved: advance the clock, leave the table and scroll alone.
     state.catalog = cat
-    const inScope = scopedReports().reduce((n, s) => n + s.tasks.length, 0)
-    renderStatus(taskRows().length, inScope)
+    refreshStatus()
     renderTrustBar()
     return
   }
@@ -531,13 +529,15 @@ async function grant(
 }
 
 /**
- * Grant trust with `way trust`, confirmed by the person. Returns true when
- * the grant was made.
+ * Grant trust with `way trust`, confirmed by the person. A failure is shown
+ * in the status line too, for the callers that have no place of their own.
  */
-export async function trustRepo(ask: (question: string) => boolean = confirm): Promise<boolean> {
+export async function trustRepo(
+  ask: (question: string) => boolean = confirm,
+): Promise<GrantResult> {
   const result = await grant({}, TRUST_QUESTION, ask)
   if (!result.ok && !result.declined) showError('trust failed', result.detail)
-  return result.ok
+  return result
 }
 
 /** Remove the repository's trust with `way trust --untrust`. */
@@ -606,18 +606,21 @@ export interface ConfigView {
  * --show`. Null when either fails.
  */
 export async function readConfig(): Promise<ConfigView | null> {
+  const began = orderChanges
   const [list, trust] = await Promise.all([
     call<{ settings: Setting[]; locations: ConfigView['locations'] }>(['config', 'list']),
     call<{ roots: { trusted: boolean; by: string | null }[] }>(['trust'], { show: true }),
   ])
   if (!list.ok || !trust.ok) return null
   const root = trust.doc.roots[0]
-  return {
+  const view: ConfigView = {
     settings: list.doc.settings,
     locations: list.doc.locations,
     trusted: root?.trusted === true,
     trustedBy: root?.by ?? null,
   }
+  readAt.set(view, began)
+  return view
 }
 
 /** A setting's value in `view`. */
@@ -628,6 +631,39 @@ export function settingValue(view: ConfigView | null, key: string): unknown {
 /** A setting's source in `view`: `default`, `user` or `project`. */
 export function settingSource(view: ConfigView | null, key: string): string {
   return view?.settings.find((s) => s.key === key)?.source ?? 'default'
+}
+
+/** `runners.order` in `view`; empty when it is not set. */
+export function orderIn(view: ConfigView): string[] {
+  const value = settingValue(view, 'runners.order')
+  return Array.isArray(value) ? value.filter((r): r is string => typeof r === 'string') : []
+}
+
+/** Counts the starts and ends of saves of the runner order. */
+let orderChanges = 0
+
+/** What {@link orderChanges} was when each settings read began. */
+const readAt = new WeakMap<ConfigView, number>()
+
+/** Say that a save of the runner order starts or has ended. */
+export function noteOrderSave(): void {
+  orderChanges++
+}
+
+/**
+ * Use the runner order `view` holds, and the layer that set it. Every read of
+ * the settings calls this, so a drag starts from the file as it is now, not
+ * as it was when the page opened. A read that a save of the order overlapped
+ * can hold the order from before it, so it is not used.
+ */
+export function takeRunnerOrder(view: ConfigView): void {
+  if ((readAt.get(view) ?? orderChanges) !== orderChanges) return
+  const order = orderIn(view)
+  const moved = JSON.stringify(order) !== JSON.stringify(state.runnerOrder)
+  state.runnerOrder = order
+  state.runnerOrderSource = settingSource(view, 'runners.order')
+  // With no catalog yet, the first load draws the page.
+  if (moved && state.catalog !== null) render()
 }
 
 /** What `config set` answers. */
@@ -661,26 +697,38 @@ export function unsetSetting(
  * The result of a run request. `taken` is the server's 409: another run got
  * the terminal first. `gone` is the same case seen as a closed connection
  * instead of a status: the server already stopped and handed off the
- * terminal. `failed` is anything else, with the reason.
+ * terminal. `failed` is anything else, with the reason; `changed` says the
+ * task is gone or runs something else than its row shows, so the rows are out
+ * of date.
  */
 export type RunResult =
   | { outcome: 'handed-off'; command: string }
   | { outcome: 'taken' }
   | { outcome: 'gone' }
-  | { outcome: 'failed'; detail: string }
+  | { outcome: 'failed'; detail: string; changed?: true }
 
 /**
  * Ask the server to hand its terminal to a task, as `way run <id> -- <args>`
  * does. The id selects the task, and `args` are its trailing arguments. The
- * binary, the leading arguments and the cwd never come from the page.
+ * binary, the leading arguments and the cwd never come from the page. `seen`
+ * is the task as its row showed it. The server compares it with the task and
+ * refuses one that runs something else now.
  */
-export async function requestRun(id: string, args: readonly string[] = []): Promise<RunResult> {
+export async function requestRun(
+  id: string,
+  args: readonly string[] = [],
+  seen?: Pick<Task, 'argv' | 'cwd'>,
+): Promise<RunResult> {
   let res: Response
   try {
     res = await fetch('/run', {
       method: 'POST',
       headers: authHeaders({ 'content-type': 'application/json' }),
-      body: JSON.stringify({ id, args }),
+      body: JSON.stringify({
+        id,
+        args,
+        ...(seen !== undefined ? { seen: { argv: seen.argv, cwd: seen.cwd } } : {}),
+      }),
       cache: 'no-store',
     })
   } catch {
@@ -697,12 +745,15 @@ export async function requestRun(id: string, args: readonly string[] = []): Prom
     hint?: string
   } | null
   if (!res.ok) {
-    // The rows were out of date: read them again, so the page shows what runs now.
-    if (body?.code === 'task-changed') void load()
     const message = body?.message ?? `the server answered ${res.status}`
     return {
       outcome: 'failed',
       detail: failureText({ message, ...(body?.hint !== undefined ? { hint: body.hint } : {}) }),
+      // Another `way` can have saved a listing without the task: then its id
+      // is unknown, though this page still shows the row.
+      ...(body?.code === 'task-changed' || body?.code === 'task-not-found'
+        ? { changed: true as const }
+        : {}),
     }
   }
   // Quoted as the copy text is, so a word with a space reads as one word.

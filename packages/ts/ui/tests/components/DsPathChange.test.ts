@@ -222,6 +222,44 @@ describe('computePathChange — highlighting', () => {
   })
 })
 
+describe('computePathChange — what a delete marks', () => {
+  const marked = (from: string, extra: { children?: string[]; peersMove?: boolean } = {}) =>
+    chain(computePathChange({ from, to: null, kind: 'delete', ...extra }).before)
+      .filter((n) => n.changed)
+      .map((n) => n.label)
+
+  test('a folder marks itself, not the folder it is in', () => {
+    expect(marked('notes/projects/old/')).toEqual(['old'])
+  })
+
+  test('a plain file marks itself', () => {
+    expect(marked('docs/guide/intro.md')).toEqual(['intro.md'])
+    expect(marked('intro.md')).toEqual(['intro.md'])
+  })
+
+  test('a file named after its folder, or one with peers, takes its folder along', () => {
+    expect(marked('skills/review/review.md')).toEqual(['review', 'review.md'])
+    expect(marked('skills/review/SKILL.md', { children: ['a.md'] })).toEqual(['review', 'SKILL.md'])
+    expect(marked('skills/review/SKILL.md', { peersMove: true })).toEqual(['review', 'SKILL.md'])
+  })
+
+  test('dense marks the same entries, though it lists no peers', () => {
+    const removed = (dense: boolean) => {
+      const m = mountComponent(DsPathChange, {
+        from: 'skills/review/SKILL.md',
+        kind: 'delete',
+        children: ['SKILL.md'],
+        dense,
+      })
+      const labels = m.host.querySelectorAll('.sr-only').length
+      m.unmount()
+      return labels
+    }
+    // Dense: the folder and the file. Otherwise the peer as well.
+    expect([removed(true), removed(false)]).toEqual([2, 3])
+  })
+})
+
 describe('describeOperation', () => {
   test('names both endpoints for a normal change', () => {
     expect(describeOperation('rename', 'skills/a/a.md', 'skills/b/b.md')).toBe(

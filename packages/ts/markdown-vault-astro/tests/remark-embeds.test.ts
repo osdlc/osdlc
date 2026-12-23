@@ -280,3 +280,50 @@ test('an embed in code stays as written', () => {
   assert.match(html, /<code>!\[\[embedded\]\]\n<\/code>/)
   assert.doesNotMatch(html, /markdown-embed/)
 })
+
+test('an embedded note in a file named .MD is found', () => {
+  const dir = tree({ 'Upper.MD': 'upper body\n' })
+  const html = render('![[Upper]]', null, {
+    ...options,
+    collections: [{ name: 'n', dir, route: null }],
+  })
+  assert.match(html, /<p>upper body<\/p>/)
+})
+
+test('links in an embedded note resolve as they do on its own page', () => {
+  const dir = tree({
+    'note.md': 'note body\n',
+    'in.md':
+      'See [[note|the *key* idea]] and [[note]].\n\n![[note]]\n\n[note]: https://e.example\n',
+    'outer.md': '![[in]]\n',
+  })
+  const opts: RemarkWikilinksOptions = {
+    ...options,
+    collections: [{ name: 'n', dir, route: '/n/:slug' }],
+    danglingRefPolicy: 'error',
+  }
+  for (const page of ['![[in]]', '![[outer]]']) {
+    const html = render(page, null, opts)
+    assert.match(html, /<a href="\/n\/note" class="wikilink">the key idea<\/a>/)
+    assert.match(html, /and <a href="\/n\/note" class="wikilink">note<\/a>/)
+    assert.match(html, /<p>note body<\/p>/)
+    assert.doesNotMatch(html, /\[\[|embed-\d/)
+  }
+})
+
+test('an embed whose target is also a link definition renders', () => {
+  assert.match(render('![[tiny]]\n\n[tiny]: https://e.example\n'), /<p>tiny<\/p>/)
+})
+
+test('a dangling link in an embedded note names that note', () => {
+  const dir = tree({ 'in.md': '[[gone]]\n' })
+  const opts: RemarkWikilinksOptions = {
+    ...options,
+    collections: [{ name: 'n', dir, route: null }],
+    danglingRefPolicy: 'error',
+  }
+  assert.throws(
+    () => render('![[in]]', 'host.md', opts),
+    (e: Error) => e.message.includes(`dangling wikilink-ref in ${join(dir, 'in.md')}: "gone"`),
+  )
+})

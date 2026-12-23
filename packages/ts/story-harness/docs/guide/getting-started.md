@@ -119,3 +119,4 @@ moved, it fails, and the expected, actual and diff images are in
 - [Interaction specs](./interaction-specs.md): drive a story from a Playwright test.
 - [Perf scenes](./perf-scenes.md): measure a story and record budgets.
 - [Shots for documentation](./docs-shots.md): PNGs for a README, with no comparison.
+- [Accessibility check and keyboard walk](./accessibility-and-walk.md): `--a11y` and `--walk`.

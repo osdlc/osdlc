@@ -70,7 +70,10 @@ describe('treemapSvg', () => {
 describe('treemapLegend and treemapVars', () => {
   it('lists the languages and whether a nested package is present', () => {
     expect(treemapLegend(root)).toEqual({
-      languages: [{ language: 'TypeScript', color: expect.stringMatching(/^var\(--tm-c\d\)$/) }],
+      languages: ['TypeScript', 'Rust'].map((language) => ({
+        language,
+        color: expect.stringMatching(/^var\(--tm-c\d\)$/),
+      })),
       packages: true,
     })
   })

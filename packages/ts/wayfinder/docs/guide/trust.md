@@ -65,8 +65,8 @@ Giving two mode flags is a usage error. Trusting an already-trusted
 repository says so and changes nothing. `--untrust` on a root that was not
 trusted exits 1. `--show` exits 0 either way.
 
-A grant is made from the command line only. The web view can show and list
-trust, and its server refuses a grant.
+The web view shows and lists trust too, and its server makes a grant only once
+you have confirmed it on the page.
 
 ### One tool's trust
 
@@ -91,7 +91,7 @@ withheld runner's info panel and in the runner picker.
 ## The policy
 
 A root can also be trusted without a marker, through a `trust` block in the
-user config file:
+user config file. The file is strict JSON, so leave the comments out:
 
 ```jsonc
 // ~/.config/wayfinder/config.json
@@ -100,9 +100,9 @@ user config file:
     "paths": ["/home/me/work/**"], // a glob over the resolved root
     "owners": ["my-org", "gitlab.com/other-org"], // origin remote owners; bare means github.com
     "tools": {
-      "mise": { "paths": ["/home/me/scratch/**"] }, // mise only, under this path
-    },
-  },
+      "mise": { "paths": ["/home/me/scratch/**"] } // mise only, under this path
+    }
+  }
 }
 ```
 
@@ -116,7 +116,8 @@ Trust is decided in order: a marker in the store, then `trust.paths`, then
 `trust.owners`. The decision comes from `@osdlc/trust-repo`, whose README
 documents the glob dialect: `*`, `?`, `**`, and a trailing `/**` that does not
 match the directory itself. wayfinder expands a leading `~` in a `trust.paths`
-entry against `$HOME`.
+entry against `$HOME`. Write any other entry as an absolute path: a relative one
+is read against the directory you run `way` in.
 
 `trust.owners` reads the host and owner from the `origin` remote URL in the
 local `.git/config`. An entry is `host/owner` (`gitlab.com/my-org`) or a bare
@@ -159,7 +160,8 @@ paths are used on Linux and macOS, macOS included; Windows uses
 
 The store is a directory of marker files, one per trusted root. A marker is
 named `<basename>-<first 16 hex digits of sha256(root)>` and holds the
-resolved path. Writes are atomic, so a partial write is never read as a
+resolved path. A one-tool grant is a file in the `<marker>.scopes/` directory
+beside it. Writes are atomic, so a partial write is never read as a
 grant.
 
 ## The cache is not the trust store
@@ -183,7 +185,7 @@ way clean --cache              remove stored probe results
 way clean --trust              forget which repositories you have trusted
 way clean --user-config --yes  remove your user configuration file
 way clean --dev                remove way dev link state and the shims way dev install wrote
-way clean --legacy             remove files left under the tool's name before its first release
+way clean --legacy             remove files left where older releases kept them
 way clean --everything --yes   every store above
 way clean --json               the same answer as one JSON object
 ```
@@ -193,8 +195,13 @@ need `--yes`, because the config file is the only one you wrote by hand. A
 config file that `WAYFINDER_CONFIG` names is labelled with the variable in the
 report, in the `--yes` refusal and again before it is removed. `--dev` removes
 only shims that carry devlink's marker line, so a file of your own with the
-same name is kept. `--dev` and `--legacy` stores appear in the report only
-when something is there.
+same name is kept, and only in the default directory, not one you gave
+`--bin-dir`. The report always lists the `way dev` link state; it lists the
+shims and the `--legacy` files only when there are any.
+
+`--legacy` is the files kept under the tool's name before its first release,
+and on macOS and Windows also those from before 0.8, which moved the
+directories.
 
 Once a store is removed, the empty directories above it are removed too, up
 to the base directory such as `~/.config`.
@@ -204,8 +211,8 @@ to the base directory such as `~/.config`.
 | cache  | one slow probe                                      |
 | trust  | answering the trust question again, per repository  |
 | config | everything in it                                    |
-| dev    | running `way dev install` again                     |
-| legacy | nothing: wayfinder does not read these files        |
+| dev    | running `way dev link` and `way dev install` again  |
+| legacy | nothing you use now: wayfinder does not read these files |
 
 `--json` prints `{mode, stores}`. `mode` is `report` or `remove`. Each store is
 `{key, flag, what, path, bytes, removed, envVar}`. `bytes` is `null` when

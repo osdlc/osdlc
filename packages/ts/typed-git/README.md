@@ -1350,8 +1350,10 @@ GitHub and a GitLab nested group stays whole in `owner`, then falls back to
 `parseRemoteUrl`, so a GitHub Enterprise or self-hosted Forgejo remote
 answers too. `host` is lower-cased and carries no port, and GitHub's other
 names for itself (`ssh.github.com`, its SSH over port 443, and
-`www.github.com`) read as `github.com`. Decide which forge a
-remote is on from `host`, not from the URL text.
+`www.github.com`) read as `github.com`. In a `scheme://` URL the host starts
+after the last `@` before the path, so an unescaped `@` in a password puts no
+part of it in `host`. An unescaped `/` ends the user part, as in any URL.
+Decide which forge a remote is on from `host`, not from the URL text.
 
 ```ts
 parseRemoteRepo("git@github.com:acme/widgets.git");

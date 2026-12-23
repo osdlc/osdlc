@@ -5,7 +5,7 @@
  */
 
 import { afterAll, describe, expect, test } from 'vitest'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { resolveTrustRoot } from '@osdlc/trust-repo'
@@ -105,6 +105,64 @@ describe('way trust --untrust', () => {
     expect(ran.exit).toBe(1)
     expect(ran.json()).toMatchObject({ action: 'untrust', changed: false })
     expect(ran.err).toContain(`not trusted: ${s.key}`)
+  })
+
+  test('removes the grant of a repository whose directory is gone', async () => {
+    const s = await setup()
+    const gone = join(s.dir, 'gone')
+    await mkdir(join(gone, '.git'), { recursive: true })
+    await s.run(['trust', '-C', gone])
+    await s.run(['trust', '--scope', 'mise', '-C', gone])
+    const grants = async () => (await s.run(['trust', '--list'])).out
+    expect(await grants()).toContain('mise')
+    await rm(gone, { recursive: true })
+    const ran = await s.run(['trust', '--untrust', '-C', gone])
+    expect(ran.exit).toBe(0)
+    expect((await s.run(['trust', '--untrust-all', '-C', gone])).exit).toBe(0)
+    expect(await grants()).not.toContain(gone)
+    // Nothing left to remove: a directory that does not exist is the error again.
+    for (const mode of ['--untrust', '--untrust-all']) {
+      const typo = await s.run(['trust', mode, '-C', gone])
+      expect(typo.exit).toBe(1)
+      expect(typo.err).toContain('no such directory')
+    }
+    expect((await s.run(['trust', '-C', gone])).exit).toBe(1)
+  })
+
+  test('removes the grant although the project config will not parse', async () => {
+    const s = await setup()
+    await s.run(['trust'])
+    await writeFile(join(s.dir, 'wayfinder.config.json'), '{ nope')
+    const ran = await s.run(['trust', '--untrust'])
+    expect(ran.exit).toBe(0)
+    expect(await s.store.list()).toEqual([])
+  })
+
+  test('a removal names the user rule that still trusts, with the directory gone or the project config broken', async () => {
+    const s = await setup()
+    await userTrust(s.home, { paths: [`${s.key}/**`] })
+    const gone = join(s.key, 'gone')
+    await mkdir(join(gone, '.git'), { recursive: true })
+    await s.run(['trust', '-C', gone])
+    await rm(gone, { recursive: true })
+    const still = { roots: [{ root: gone, trusted: true, by: 'path' }] }
+    expect((await s.run(['trust', '--untrust', '--json', '-C', gone])).json()).toMatchObject(still)
+
+    await mkdir(join(gone, '.git'), { recursive: true })
+    await s.run(['trust', '-C', gone])
+    await writeFile(join(gone, 'wayfinder.config.json'), '{ nope')
+    expect((await s.run(['trust', '--untrust', '--json', '-C', gone])).json()).toMatchObject(still)
+  })
+
+  test('a user config that will not parse does not stop a removal, which says so', async () => {
+    const s = await setup()
+    await s.run(['trust'])
+    await mkdir(join(s.home, CONFIG_HOME, 'wayfinder'), { recursive: true })
+    await writeFile(join(s.home, CONFIG_HOME, 'wayfinder', 'config.json'), '{ nope')
+    const ran = await s.run(['trust', '--untrust'])
+    expect(ran.exit).toBe(0)
+    expect(ran.err).toContain('its trust rules were not checked')
+    expect(await s.store.list()).toEqual([])
   })
 
   test('notes when the owner policy still trusts the root', async () => {

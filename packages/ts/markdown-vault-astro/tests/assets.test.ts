@@ -234,3 +234,58 @@ test('a note named with an upper-case extension is a note, not an asset', () => 
   assert.equal(idx.resolve('pic.png').resolved, true)
   assert.deepEqual(listMarkdown(join(root, 'Notes')).sort(), ['Note.MD', 'other.Md'])
 })
+
+test('`./`, `..` and a leading `/` in a path are resolved, so a namesake is not picked', () => {
+  const idx = buildAssetIndex(vault(['_attachments/x.png', 'images/x.png']), '_attachments')
+  for (const target of [
+    'images/x.png',
+    '../images/x.png',
+    '/images/x.png',
+    'images/./a/../x.png',
+  ]) {
+    assert.equal(idx.resolve(target).vaultPath, 'images/x.png', target)
+  }
+})
+
+test('a name resolves whichever Unicode normalization form the file has', () => {
+  const nfd = 'café.png'.normalize('NFD')
+  const idx = buildAssetIndex(
+    vault([`_attachments/a/${nfd}`, `_attachments/${nfd}`, `images/${nfd}`]),
+    '_attachments',
+  )
+  assert.equal(idx.resolve('café.png').vaultPath, `_attachments/${nfd}`)
+  assert.equal(idx.resolve('images/café.png').vaultPath, `images/${nfd}`)
+  assert.equal(idx.resolve('Images/Café.png').vaultPath, `images/${nfd}`)
+})
+
+test('a `#` in a file name is part of the name, not a fragment', () => {
+  const idx = buildAssetIndex(vault(['_attachments/a#b.png', '_attachments/p.pdf']), '_attachments')
+  assert.equal(idx.resolve('a#b.png').vaultPath, '_attachments/a#b.png')
+  assert.equal(idx.resolve('p.pdf#x/p.pdf').vaultPath, '_attachments/p.pdf')
+  assert.equal(idx.resolve('a').resolved, false)
+})
+
+test('an asset dir written as `./_attachments` flattens like `_attachments`', () => {
+  const idx = buildAssetIndex(vault(['_attachments/p.png']), './_attachments/')
+  assert.equal(idx.resolve('p.png').outSub, 'p.png')
+  assert.equal(idx.resolve('gone.png').vaultPath, '_attachments/gone.png')
+})
+
+test('vaultPathOf is the inverse of outSub', () => {
+  const files = ['x.png', '_attachments/x.png', '_attachments/y.png', 'images/z.png']
+  const idx = buildAssetIndex(vault(files), '_attachments')
+  for (const f of files) assert.equal(idx.vaultPathOf(idx.resolve(f).outSub), f)
+  assert.equal(idx.vaultPathOf('nope.png'), undefined)
+})
+
+test('the manifest is found by a target smartypants has changed', () => {
+  const file = join(vault([]), 'assets.json')
+  const names = ['clip--final.mp4', 'wait...what.pdf', `it's "x".mp4`, 'a-b.mp4', 'a---b.mp4']
+  writeAssetManifest(file, new Map(names.map((n) => [n, `out/${n}`])))
+  const find = assetManifestReader(file)
+  assert.equal(find('clip\u2014final.mp4'), 'out/clip--final.mp4')
+  assert.equal(find('wait\u2026what.pdf'), 'out/wait...what.pdf')
+  assert.equal(find('it\u2019s \u201cx\u201d.mp4'), `out/it's "x".mp4`)
+  for (const n of names) assert.equal(find(n), `out/${n}`)
+  assert.equal(find('a\u2014b.mp4'), null)
+})

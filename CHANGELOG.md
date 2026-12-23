@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- `review-state.mjs` beside `review-pr` keeps its cache repository, used outside a git checkout, in a
+  folder of your own that nobody else can open. It was a folder with a fixed name in the system temp
+  folder, which users can share. A folder that another user made or can open is refused.
+
 ## [0.17.0] - 2026-10-22
 
 ### Fixed

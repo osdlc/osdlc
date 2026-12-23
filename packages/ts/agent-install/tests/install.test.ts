@@ -1,13 +1,25 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readlinkSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { AgentInstallError, installAgent, planInstall, runPlan } from '../src/index.ts'
 
 import { fakeRunner } from './fake.ts'
+
+const posix = process.platform === 'linux' || process.platform === 'darwin'
 
 let dir: string
 let home: string
@@ -126,5 +138,52 @@ describe('runPlan', () => {
     await expect(
       installAgent({ harness: 'codex', home, workDir, ...linux, runner }),
     ).rejects.toMatchObject({ kind: 'step-failed' })
+  })
+})
+
+describe.runIf(posix)('the default work folder', () => {
+  let temp: string
+
+  beforeEach(() => {
+    temp = join(dir, 'temp')
+    mkdirSync(temp)
+    chmodSync(temp, 0o1777)
+    vi.stubEnv('RUNNER_TEMP', '')
+    vi.stubEnv('TMPDIR', temp)
+  })
+  afterEach(() => vi.unstubAllEnvs())
+
+  test('is new for each plan, open to this user only while it is used, and gone after', async () => {
+    const plan = planInstall({ harness: 'claude', home, ...linux })
+    expect(plan.workDir.startsWith(join(temp, 'agent-install-'))).toBe(true)
+    expect(planInstall({ harness: 'claude', home, ...linux }).workDir).not.toBe(plan.workDir)
+
+    const { runner, calls } = fakeRunner()
+    const modes: number[] = []
+    await runPlan(plan, {
+      runner: (binary) => {
+        modes.push(statSync(plan.workDir).mode & 0o777)
+        return runner(binary)
+      },
+    })
+    expect(modes).toEqual([0o700, 0o700, 0o700])
+    expect(calls.every((c) => c.cwd === plan.workDir)).toBe(true)
+    expect(readdirSync(temp)).toEqual([])
+  })
+
+  test('a folder that is already there is refused before anything runs', async () => {
+    const plan = planInstall({ harness: 'claude', home, ...linux })
+    mkdirSync(plan.workDir)
+    const { runner, calls } = fakeRunner()
+    await expect(runPlan(plan, { runner })).rejects.toMatchObject({ code: 'EEXIST' })
+    expect(calls).toEqual([])
+  })
+
+  test('a work folder that was passed in is used as it is and kept', async () => {
+    const { runner } = fakeRunner()
+    const options = { harness: 'claude', home, workDir, ...linux, runner }
+    await installAgent(options)
+    await installAgent(options)
+    expect(existsSync(join(workDir, 'claude-install.sh'))).toBe(true)
   })
 })

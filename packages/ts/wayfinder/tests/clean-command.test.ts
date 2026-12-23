@@ -234,8 +234,28 @@ describe('way clean', () => {
     await put(own, '{"mine": true}')
     const ran = await clean(p.home, ['--user-config', '--yes'], { WAYFINDER_CONFIG: own })
     expect(ran.exit).toBe(1)
-    expect(ran.err).toContain('did not write it')
+    expect(ran.err).toContain("it may not be wayfinder's; remove it yourself")
     expect(await exists(own)).toBe(true)
+  })
+
+  test('a WAYFINDER_CONFIG file wayfinder wrote is removed, a byte order mark in front or not', async () => {
+    const p = await populated()
+    const own = join(p.home, 'mine.json')
+    await put(own, `\uFEFF${JSON.stringify({ $schema: CONFIG_SCHEMA_URL })}`)
+    const ran = await clean(p.home, ['--user-config', '--yes'], { WAYFINDER_CONFIG: own })
+    expect(ran.exit).toBe(0)
+    expect(await exists(own)).toBe(false)
+  })
+
+  test('a relative WAYFINDER_CONFIG is ignored, and says so when the user config is concerned', async () => {
+    const p = await populated()
+    const env = { WAYFINDER_CONFIG: 'mine.json' }
+    const ignored = /WAYFINDER_CONFIG=mine\.json is ignored/
+    expect((await clean(p.home, [], env)).err).toMatch(ignored)
+    expect((await clean(p.home, ['--cache'], env)).err).not.toMatch(ignored)
+    const ran = await clean(p.home, ['--user-config', '--yes'], env)
+    expect(ran.err).toMatch(ignored)
+    expect(await exists(p.config)).toBe(false)
   })
 
   test('a user config path that is a directory is not removed', async () => {

@@ -9,9 +9,11 @@
  *
  * Attributes: `data` (base URL), `node` (focus id, for a neighbourhood), `view`
  * (`neighbourhood`, the default, or `repos`), `graph` (a {@link GraphView} the host wrote
- * as a view, such as a repo's structure), `height` in pixels.
+ * as a view, such as a repo's structure), `height` in pixels (480 when it is not a positive
+ * number). The colours are dark while `<html>` has `data-theme="dark"`, and light otherwise;
+ * where the page sets the renderer's `--d-viz-*` tokens, those decide.
  */
-import { defineComponent, defineCustomElement, h, ref, watch } from 'vue'
+import { defineComponent, defineCustomElement, h, onBeforeUnmount, ref, watch } from 'vue'
 import ModelGraph from '../components/ModelGraph.vue'
 import '@osdlc/graph-canvas-vue/style.css'
 import {
@@ -23,6 +25,14 @@ import {
   type CrossRepoView,
   type GraphView,
 } from '@osdlc/system-model-views'
+
+const pageTheme = () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+
+/** Pixels from the attribute: `480` or `480px`. */
+const pixels = (height: string | undefined) => {
+  const n = Number(height?.trim().replace(/px$/i, ''))
+  return n > 0 && Number.isFinite(n) ? n : 480
+}
 
 const Loader = defineComponent({
   props: {
@@ -36,13 +46,18 @@ const Loader = defineComponent({
     const graph = ref<GraphView>()
     const links = ref<Record<string, string>>({})
     const error = ref('')
-    const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+    const theme = ref<'light' | 'dark'>(pageTheme())
+    const themes = new MutationObserver(() => (theme.value = pageTheme()))
+    themes.observe(document.documentElement, { attributeFilter: ['data-theme'] })
+    onBeforeUnmount(() => themes.disconnect())
     let seq = 0
     watch(
       () => [props.data, props.node, props.view, props.graph] as const,
       async ([data, node, view, name]) => {
         const mine = ++seq
         try {
+          // An empty one is the site's root.
+          if (data === undefined) throw new Error('the element needs a data attribute')
           let g: GraphView | undefined
           const l = await loadLinks(data)
           if (name) {
@@ -76,14 +91,13 @@ const Loader = defineComponent({
           ? h(ModelGraph, {
               graph: graph.value,
               links: links.value,
-              height: Number(props.height ?? 480),
-              theme,
+              height: pixels(props.height),
+              theme: theme.value,
             })
           : h('p', { class: 'sm-graph-loading' }, 'Loading graph…')
   },
 })
 
-// Light DOM: graph-canvas positions its canvas and tooltips against the page.
 /**
  * Defines `<system-model-graph>` once. Importing this module calls it, so a page needs only the
  * script tag. Under Node, where there is no `customElements`, it does nothing.
@@ -92,6 +106,7 @@ const Loader = defineComponent({
  */
 export function defineSystemModelGraph(): void {
   if (typeof customElements === 'undefined' || customElements.get('system-model-graph')) return
+  // Light DOM: graph-canvas positions its canvas and tooltips against the page.
   customElements.define('system-model-graph', defineCustomElement(Loader, { shadowRoot: false }))
 }
 

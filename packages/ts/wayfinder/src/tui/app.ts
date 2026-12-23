@@ -21,7 +21,7 @@ import type {
 import { humanAge, humanMs } from '@osdlc/system-model/duration'
 import type { Mode } from '@osdlc/system-model/match'
 import { paramShape } from '@osdlc/system-model/params'
-import { fitWidth } from '@osdlc/ux'
+import { displayWidth, fitWidth } from '@osdlc/ux'
 
 import { BIN } from '../app.ts'
 import { splitArgs } from '../args.ts'
@@ -30,10 +30,17 @@ import type { Settings } from '../config.ts'
 import { COPY_REFUSED, skillCopyText, taskCopyText } from '../core/copy-text.ts'
 import type { TaskHit } from '../core/filter.ts'
 import type { HandOffResult } from '../core/run.ts'
-import { SessionError, type CacheState, type RunPlan, type Session } from '../core/session.ts'
+import {
+  sameCommand,
+  SessionError,
+  type CacheState,
+  type RunPlan,
+  type Session,
+} from '../core/session.ts'
 import { skillLine, skillPrompt, type SkillHit, type SkillRow } from '../core/skills.ts'
+import { trackWrite } from '../core/writes.ts'
 import { groupOf, SKILLS_GROUP } from '../groups.ts'
-import { footerHints, keyLines, keysFor } from '../keys.ts'
+import { footerHints, keyLines, keysFor, type KeyView } from '../keys.ts'
 import { agentClis, planSkillHandOff, SkillHandOffError, type AgentCli } from '../skills.ts'
 import { terminalSafe } from '../terminal-text.ts'
 import {
@@ -45,7 +52,7 @@ import {
   withheldLabel,
   WAITING_AFTER_MS,
 } from '../vocabulary.ts'
-import { isText, namedKey, splitKeys } from './keys-input.ts'
+import { dropLast, isText, namedKey, splitKeys } from './keys-input.ts'
 import {
   cycleDiscovery,
   editPaths,
@@ -59,7 +66,7 @@ import {
   type SettingsLine,
   type WithheldRunner,
 } from './settings.ts'
-import { CLEAR_EOL, chunksWidth, line, type Chunk, type Styles } from './style.ts'
+import { CLEAR_EOL, chunksWidth, entryChunks, line, type Chunk, type Styles } from './style.ts'
 
 /** What the terminal UI needs from the terminal it runs in. */
 export interface TuiHost {
@@ -74,7 +81,7 @@ export interface TuiHost {
   release(): void
   /** Run a task, or an agent CLI with a skill, with the terminal, after {@link release}. */
   handOff(plan: Pick<RunPlan, 'argv' | 'env' | 'cwd'>): HandOffResult
-  /** End the process. The real host never returns. */
+  /** End the process, once the writes in flight are done. It can return before that. */
   exit(code: number): void
 }
 
@@ -142,9 +149,8 @@ export interface TuiState {
   /** True once a probe has finished, so an empty list is an answer. */
   probed: boolean
   /**
-   * True when the rows came from a probe in this run. Until then they come
-   * from the saved listing or the store, and a task is probed again before
-   * it runs.
+   * True when the catalog came from a probe in this run. Until then it is
+   * the saved listing, and a task's runner is read again before it runs.
    */
   fromProbe: boolean
   /** The selected tab: `all`, a runner id or {@link SKILLS_TAB}. */
@@ -157,6 +163,8 @@ export interface TuiState {
   scope: number
   /** Held by task or skill id, not row index, so a refresh cannot move it to another row. */
   selectedId: string | null
+  /** Which of the rows with that id, from 0: two tasks can share one. */
+  selectedNth: number
   scroll: number
   message: Message | null
   loading: boolean
@@ -209,7 +217,7 @@ export interface Tui {
   entries(): ListEntry[]
   /** Write a frame to the host. */
   draw(): void
-  /** Show the stored probe, then probe. */
+  /** Show the saved listing, then probe. */
   boot(): Promise<void>
   /** Probe again. */
   refresh(): Promise<void>
@@ -292,6 +300,9 @@ const RULE = '─'
 
 const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
+/** The tab row, the query and the status line. */
+const TOP_LINES = 3
+
 /** At most this many failed runners get a line above the rows. */
 const MAX_FAILURE_LINES = 3
 
@@ -335,6 +346,7 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
     declaredOnly: false,
     scope: 0,
     selectedId: null,
+    selectedNth: 0,
     scroll: 0,
     message: null,
     loading: false,
@@ -451,6 +463,7 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
     const all = entries()
     if (state.selectedId !== null && !all.some((e) => entryId(e) === state.selectedId)) {
       state.selectedId = entryId(all[0])
+      state.selectedNth = 0
     }
     // While rows arrive, Enter runs the row on screen, not whatever lands
     // at the top after it was drawn.
@@ -459,18 +472,23 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
 
   function cursor(): number {
     if (state.selectedId === null) return 0
-    const at = entries().findIndex((e) => entryId(e) === state.selectedId)
-    return at === -1 ? 0 : at
+    const all = entries()
+    const same = [...all.keys()].filter((i) => entryId(all[i]) === state.selectedId)
+    return same[Math.min(state.selectedNth, same.length - 1)] ?? 0
   }
 
   function select(index: number): void {
     const all = entries()
     const clamped = Math.max(0, Math.min(index, all.length - 1))
     state.selectedId = entryId(all[clamped])
+    state.selectedNth = all
+      .slice(0, Math.max(0, clamped))
+      .filter((e) => entryId(e) === state.selectedId).length
   }
 
   const resetSelection = (): void => {
     state.selectedId = null
+    state.selectedNth = 0
     state.scroll = 0
   }
 
@@ -506,7 +524,8 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
           marked = on
         }
         run += ch
-        at++
+        // The marks count UTF-16 units, and an emoji is two.
+        at += ch.length
       }
       if (run) chunks.push({ text: run, paint: marked ? s.match : plain })
       if (!leaf) {
@@ -619,6 +638,11 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
   }
 
   function statusLine(width: number): string {
+    // Alone, so nothing can push it out of sight while the next key answers it.
+    if (state.confirmingTrust) {
+      const what = state.trustScope === null ? 'this repository' : `${state.trustScope} here`
+      return line([{ text: `trust ${what}? y/n`, paint: s.warning }], width)
+    }
     const shown = state.rows.length + state.skillRows.length
     const chunks: Chunk[] = [{ text: `${shown}/${tabTotal()}`, paint: s.dim }]
     // The clock and the probe time give way first when the line is too long,
@@ -673,10 +697,7 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
       })
     }
     const held = withheld()
-    if (state.confirmingTrust) {
-      const what = state.trustScope === null ? 'this repository' : `${state.trustScope} here`
-      chunks.push({ text: `  trust ${what}? y/n`, paint: s.warning })
-    } else if (held !== null) {
+    if (held !== null) {
       chunks.push({
         text: `  ${countRunners(held.count)} ${held.cause}${held.trustable ? ' (^s to trust)' : ''}`,
         paint: s.warning,
@@ -685,9 +706,8 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
     for (const r of reports().filter((r) => r.status === 'error')) {
       chunks.push({ text: `  ${runnerLabel(r.runner)} failed`, paint: s.error })
     }
-    const length = (list: readonly Chunk[]): number => list.reduce((n, c) => n + c.text.length, 0)
-    const fitted = length(chunks) > width ? chunks.filter((c) => !clock.includes(c)) : chunks
-    if (named !== null && length(fitted) > width) named.chunk.text = named.short
+    const fitted = chunksWidth(chunks) > width ? chunks.filter((c) => !clock.includes(c)) : chunks
+    if (named !== null && chunksWidth(fitted) > width) named.chunk.text = named.short
     return line(fitted, width)
   }
 
@@ -695,11 +715,12 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
     // One cursor on screen: the query's only while the list takes the keys.
     const active = state.view === 'list' && state.entering === null
     return line(
-      [
-        { text: '> ', paint: s.accent },
+      entryChunks(
+        [{ text: '> ', paint: s.accent }],
         { text: state.query, paint: active ? undefined : s.dim },
-        ...(active ? [{ text: '█', paint: s.accent }] : []),
-      ],
+        { text: active ? '█' : '', paint: s.accent },
+        width,
+      ),
       width,
     )
   }
@@ -713,7 +734,7 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
 
   /** The lines of the help screen. */
   function helpLines(width: number): { text: string; heading?: boolean }[] {
-    const section = (title: string, view: 'list' | 'arguments' | 'settings') => [
+    const section = (title: string, view: KeyView) => [
       { text: title, heading: true },
       ...keyLines('tui', view).map((text) => ({ text })),
       { text: '' },
@@ -722,6 +743,7 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
       ...section('LIST', 'list'),
       ...section('ARGUMENTS', 'arguments'),
       ...section('SETTINGS', 'settings'),
+      ...section('THIS SCREEN', 'help'),
       { text: 'MARKS', heading: true },
       { text: '  >        the selected row' },
       { text: '  [all 9]  the selected tab' },
@@ -786,6 +808,28 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
     return out
   }
 
+  /**
+   * The failed runners whose reasons are above the rows, as the web view shows
+   * them, with `below` lines under the rows. A short window keeps its room for
+   * a row.
+   */
+  function failuresShown(height: number, below: number): RunnerReport[] {
+    return (state.runner === ALL ? reports() : [reportFor(state.runner)])
+      .filter((r): r is RunnerReport => r?.status === 'error')
+      .slice(0, Math.max(0, Math.min(MAX_FAILURE_LINES, height - TOP_LINES - below - 1)))
+  }
+
+  /**
+   * The frame's lines as one write. A window too short for all of them loses
+   * lines from `from` on, so the last lines, with the keys, stay as long as
+   * there is room under the lines before `from`.
+   */
+  function compose(out: string[], from: number, height: number): string {
+    if (out.length > height) out.splice(from, out.length - height)
+    out.length = Math.min(out.length, Math.max(1, height))
+    return HOME + out.join('\r\n') + CLEAR_BELOW
+  }
+
   function frame(width: number, height: number): string {
     const out: string[] = [tabRow(width), queryLine(width), statusLine(width)]
 
@@ -794,9 +838,10 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
       const room = Math.max(1, height - out.length - 2)
       state.helpScroll = Math.max(0, Math.min(state.helpScroll, lines.length - room))
       out.push(...body(lines, state.helpScroll, room, null, width))
+      const rule = out.length
       out.push(line([{ text: RULE.repeat(width), paint: s.dim }], width))
       out.push(footer('help', width))
-      return HOME + out.join('\r\n') + CLEAR_BELOW
+      return compose(out, rule, height)
     }
 
     if (state.view === 'settings' && state.settings !== null) {
@@ -804,17 +849,27 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
       const lines = linesOf(screen)
       const at = cursorLine(screen, lines)
       const room = Math.max(1, height - out.length - 2)
+      const end = Math.max(0, lines.length - room)
+      screen.scroll = Math.min(screen.scroll, end)
+      // The lines above the first item and below the last hold no item, so
+      // the cursor on either one brings them into view.
+      if (itemIndex(lines, at - 1, -1) === null) screen.scroll = 0
+      if (itemIndex(lines, at + 1, 1) === null) screen.scroll = end
       if (at < screen.scroll) screen.scroll = at
       if (at >= screen.scroll + room) screen.scroll = at - room + 1
       out.push(...body(lines, screen.scroll, room, at, width))
+      const rule = out.length
       out.push(line([{ text: RULE.repeat(width), paint: s.dim }], width))
       if (screen.adding !== null) {
         out.push(
           line(
             [
-              { text: 'add path: ', paint: s.dim },
-              { text: screen.adding },
-              { text: '█', paint: s.accent },
+              ...entryChunks(
+                [{ text: 'add path: ', paint: s.dim }],
+                { text: screen.adding },
+                { text: '█', paint: s.accent },
+                width,
+              ),
               { text: '   enter add  esc cancel', paint: s.dim },
             ],
             width,
@@ -823,27 +878,27 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
       } else {
         out.push(footer('settings', width))
       }
-      return HOME + out.join('\r\n') + CLEAR_BELOW
+      return compose(out, rule, height)
     }
 
     // The list, in the rows left over. The entry line takes one more row than
     // the key hints it replaces, so the list gives up a row while arguments
     // are typed.
-    // A failed runner's reason, above the rows, as the web view shows it.
-    const failures = (state.runner === ALL ? reports() : [reportFor(state.runner)])
-      .filter((r): r is RunnerReport => r?.status === 'error')
-      .slice(0, MAX_FAILURE_LINES)
-    for (const r of failures) {
+    const below = state.entering ? 5 : 4
+    for (const r of failuresShown(height, below)) {
       out.push(line([{ text: `  ${failureText(r)}`, paint: s.error }], width))
     }
     const at = cursor()
     const list = entries()
-    const listHeight = Math.max(1, height - out.length - (state.entering ? 5 : 4))
-    if (at < state.scroll) state.scroll = at
-    if (at >= state.scroll + listHeight) state.scroll = at - listHeight + 1
-    if (state.scroll < 0) state.scroll = 0
+    const listHeight = Math.max(1, height - out.length - below)
     // A runner the first probe has not heard from yet holds a line after the rows.
     const placeholders = state.runner === ALL ? waiting() : []
+    // A list that got shorter, or a window that got taller, leaves no blank
+    // lines under rows that are scrolled off the top.
+    const end = Math.max(0, list.length + placeholders.length - listHeight)
+    state.scroll = Math.min(state.scroll, end)
+    if (at < state.scroll) state.scroll = at
+    if (at >= state.scroll + listHeight) state.scroll = at - listHeight + 1
     for (let i = 0; i < listHeight; i++) {
       const entry = list[state.scroll + i]
       if (!entry) {
@@ -887,6 +942,7 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
     // What Enter would run, always on screen.
     const currentEntry = list[at]
     const current = currentEntry?.task
+    const rule = out.length
     out.push(line([{ text: RULE.repeat(width), paint: s.dim }], width))
     if (currentEntry?.skill !== undefined) {
       const skill = currentEntry.skill.skill
@@ -896,7 +952,7 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
         `skill for ${skill.harnesses.join(', ')}` +
           (agent !== undefined ? ` · ^g starts ${agent.binary}` : ''),
       )
-      const gap = width - text.length - where.length - 1
+      const gap = width - displayWidth(text) - displayWidth(where) - 1
       out.push(
         line(
           gap >= 3
@@ -920,7 +976,7 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
       const shape = chainOf(current.task.runner)
         .map((c) => c.label)
         .join(' > ')
-      const gap = width - current.task.display.length - shape.length - 1
+      const gap = width - chunksWidth([{ text: current.task.display }, { text: shape }]) - 1
       out.push(
         line(
           gap >= 3
@@ -943,12 +999,15 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
       const { skill, agent, text } = state.entering
       out.push(
         line(
-          [
-            { text: `${agent.binary} ▸ `, paint: s.dim },
-            { text: terminalSafe(skillPrompt(skill, agent.harness)) + ' ', paint: s.bold },
+          entryChunks(
+            [
+              { text: `${agent.binary} ▸ `, paint: s.dim },
+              { text: terminalSafe(skillPrompt(skill, agent.harness)) + ' ', paint: s.bold },
+            ],
             { text },
             { text: '█', paint: s.accent },
-          ],
+            width,
+          ),
           width,
         ),
       )
@@ -965,12 +1024,15 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
       const { task, text } = state.entering
       out.push(
         line(
-          [
-            { text: '$ ', paint: s.dim },
-            { text: terminalSafe(commandLine(task.argv)) + ' ', paint: s.bold },
+          entryChunks(
+            [
+              { text: '$ ', paint: s.dim },
+              { text: terminalSafe(commandLine(task.argv)) + ' ', paint: s.bold },
+            ],
             { text },
             { text: '█', paint: s.accent },
-          ],
+            width,
+          ),
           width,
         ),
       )
@@ -989,13 +1051,13 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
     } else {
       out.push(footer('list', width, currentEntry?.skill !== undefined ? 'skill' : 'task'))
     }
-    return HOME + out.join('\r\n') + CLEAR_BELOW
+    return compose(out, rule, height)
   }
 
   /** The first list line when there are no rows: why. */
   function emptyList(width: number): string {
     let text: string
-    if (state.runner === SKILLS_TAB) text = state.query !== '' ? 'no match' : 'no skills'
+    if (state.runner === SKILLS_TAB && state.skills.length === 0) text = 'no skills'
     else if (state.runner !== ALL && waiting().includes(state.runner)) {
       text = `… loading ${runnerLabel(state.runner)}`
     } else if (shown() === null) text = state.probed ? 'nothing collected' : 'loading…'
@@ -1006,6 +1068,7 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
       text = held === null ? 'withheld' : `${held.cause}${held.trustable ? ' — ^s to trust' : ''}`
     } else if (state.query !== '') text = 'no match'
     else if (tabTasks().length > 0) text = 'no task passes the filters'
+    else if (showsSkills() && state.skills.length > 0) text = 'no skill passes the filters'
     else text = state.probed || !state.loading ? 'nothing collected' : 'loading…'
     return line([{ text: `    ${text}`, paint: s.dim }], width)
   }
@@ -1035,10 +1098,32 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
   // --------------------------------------------------------------- actions
 
   function quit(code: number): void {
-    state.inFlight?.abort()
+    if (ended) return
+    stopWork()
     ended = true
     host.release()
     host.exit(code)
+  }
+
+  /** The check of a saved row that Enter started, while it runs. */
+  let confirming: (AbortController & { task: Task }) | null = null
+
+  /** Say why Enter does nothing: one check at a time, so two cannot both hand off. */
+  function sayStillChecking(): void {
+    say(`still checking ${confirming!.task.display}; it runs once that ends`)
+  }
+
+  /** Stop the probe and the check in flight, before the terminal is given back. */
+  function stopWork(): void {
+    state.inFlight?.abort()
+    confirming?.abort()
+  }
+
+  /** Stop the probe in flight, so {@link refresh} starts another. */
+  function dropProbe(): void {
+    state.inFlight?.abort()
+    state.inFlight = null
+    state.loading = false
   }
 
   /**
@@ -1046,13 +1131,28 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
    * first, so a refusal (an editor variable, arguments the tool will not
    * take) is shown on the status line and nothing is handed over.
    */
-  let confirming = false
   function run(task: Task, args: readonly string[]): void {
-    const catalog = shown()
-    if (catalog === null) return
+    if (confirming !== null) {
+      sayStillChecking()
+      return
+    }
+    const report = reportFor(task.runner)
+    // The rows can be replaced while arguments are typed. Only the command
+    // on the entry line runs, so a task that now runs another is refused.
+    const now = report?.tasks.find((t) => t.id === task.id && sameCommand(t, task))
+    if (report === undefined || now === undefined) {
+      say(
+        report?.tasks.some((t) => t.id === task.id) === true
+          ? `${task.display}: changed while you typed; nothing ran`
+          : `${task.display}: no longer in the list; nothing ran`,
+        'error',
+      )
+      return
+    }
     let plan: RunPlan
     try {
-      plan = session.resolveRun(catalog, task.id, args)
+      // Only this task, since another can have the same id.
+      plan = session.resolveRun({ reports: [{ ...report, tasks: [now] }] }, now.id, args)
     } catch (err) {
       if (err instanceof SessionError) {
         say(err.message, 'error')
@@ -1065,27 +1165,34 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
       handOver(task, plan, args)
       return
     }
-    // The row came from the saved listing or the store: read its runner
-    // again first, and refuse a task that changed. One check at a time, so a
-    // second Enter cannot hand off twice.
-    if (confirming) return
-    confirming = true
+    // The row came from the saved listing: read its runner again first, and
+    // refuse a task that changed.
+    const check = Object.assign(new AbortController(), { task })
+    confirming = check
     say(`checking ${task.display} — ${runnerLabel(task.runner)} is read again first`, 'note')
     draw()
-    void session.confirmRun(plan, args).then(
+    void session.confirmRun(plan, args, check.signal).then(
       (confirmed) => handOver(task, confirmed, args),
       (err: unknown) => {
-        confirming = false
-        say(err instanceof Error ? err.message : String(err), 'error')
+        confirming = null
+        if (ended) return
+        const reason: Message = { text: errorText(err), tone: 'error' }
+        state.message = reason
         draw()
-        if (err instanceof SessionError && err.code === 'task-changed') track(refresh())
+        // The reason stays on screen after the refresh, or nobody could read it.
+        if (err instanceof SessionError && err.code === 'task-changed') {
+          // A probe already running can have read the files before the change.
+          dropProbe()
+          track(refresh(reason, { keepNote: true }))
+        }
       },
     )
   }
 
   /** Hand the terminal to `plan`'s task and exit with its code. */
   function handOver(task: Task, plan: RunPlan, args: readonly string[]): void {
-    state.inFlight?.abort()
+    if (ended) return
+    stopWork()
     ended = true
     host.release()
     host.write(`$ ${terminalSafe(commandLine(plan.argv))}\n`)
@@ -1095,19 +1202,17 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
     const result = host.handOff(plan)
     if (result.error !== undefined) {
       host.write(terminalSafe(`${BIN}: ${plan.argv[0]}: ${result.error}`) + '\n')
-      const from = cacheFor(task.runner)
-      if (from !== undefined && from.state === 'stale') {
-        host.write(
-          `${BIN}: that row came from a cached listing of ${terminalSafe(runnerLabel(task.runner))} taken ${humanAge(from.ageMs)}` +
-            ` — the task may no longer exist; start ${BIN} again to re-probe\n`,
-        )
-      }
     }
     host.exit(result.exit)
   }
 
   /** Enter on a row: run it, or ask for its arguments first. */
   function activate(task: Task): void {
+    // A check that ends takes the terminal, also while arguments are typed.
+    if (confirming !== null) {
+      sayStillChecking()
+      return
+    }
     if (task.parametersUnknown === 'editor-variable') {
       say(parametersUnknownLabel('editor-variable'), 'error')
       return
@@ -1122,8 +1227,9 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
     run(task, [])
   }
 
-  async function refresh(note?: Message): Promise<void> {
-    if (state.loading) return
+  /** Probe again, with `note` on the status line until it ends, or with `keepNote` after it too. */
+  async function refresh(note?: Message, opts: { keepNote?: boolean } = {}): Promise<void> {
+    if (ended || state.loading) return
     const generation = ++state.generation
     const controller = new AbortController()
     state.inFlight = controller
@@ -1198,7 +1304,11 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
       state.cache = snapshot.cache
       state.skills = snapshot.skills
       state.fromProbe = snapshot.origin === 'probe'
-      if (state.runner === SKILLS_TAB && state.skills.length === 0) state.runner = ALL
+      // The selected tab can be gone: its runner is off now, or has left.
+      if (!tabs().includes(state.runner)) {
+        state.runner = ALL
+        resetSelection()
+      }
     } catch (err) {
       if (generation === state.generation && !controller.signal.aborted) {
         say(`refresh failed: ${errorText(err)}`, 'error')
@@ -1210,7 +1320,9 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
         state.inFlight = null
         state.probed = true
         state.pending = []
-        if (note !== undefined && state.message === note) state.message = null
+        if (opts.keepNote !== true && note !== undefined && state.message === note) {
+          state.message = null
+        }
       }
     }
   }
@@ -1332,11 +1444,16 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
       handOverSkill(skill, '', agent)
       return
     }
+    if (confirming !== null) {
+      sayStillChecking()
+      return
+    }
     state.entering = { skill, agent, text: '' }
   }
 
   /** Hand the terminal to an agent CLI started with `skill`, and exit with its code. A refused plan is shown as an error and the UI stays. */
   function handOverSkill(skill: SkillRow, args: string, agent: AgentCli | undefined): void {
+    if (ended) return
     let plan: ReturnType<typeof planSkillHandOff>
     try {
       plan = planSkillHandOff(skill, {
@@ -1353,7 +1470,7 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
       }
       throw err
     }
-    state.inFlight?.abort()
+    stopWork()
     ended = true
     host.release()
     host.write(`$ ${terminalSafe(commandLine(plan.argv))}\n`)
@@ -1398,12 +1515,16 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
 
   async function openSettings(): Promise<void> {
     let settings: Settings
+    // The files as the edits asked for so far leave them.
+    await editing
     try {
       settings = (await session.reloadSettings()).settings
     } catch (err) {
       say(`settings unavailable: ${errorText(err)}`, 'error')
       return
     }
+    // Keys pressed while the files were read may have opened something else.
+    if (state.view !== 'list' || state.entering !== null) return
     const screen: SettingsScreen = { settings, at: null, hint: 0, scroll: 0, adding: null }
     state.settings = screen
     state.view = 'settings'
@@ -1450,6 +1571,23 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
     screen.hint = at
   }
 
+  /** The last edit asked for. Each waits for the one before it. */
+  let editing: Promise<void> = Promise.resolve()
+
+  /**
+   * Save the edit `make` returns, after the edits before it. `make` gets the
+   * settings those left, so two quick key presses both take effect.
+   */
+  function edit(make: (settings: Settings) => SettingsEdit | null): void {
+    editing = editing.then(async () => {
+      const next = make(state.settings?.settings ?? session.settings().settings)
+      if (next !== null) await applyEdit(next)
+      draw()
+    })
+    // Tracked as a write, so leaving at once does not drop it.
+    track(trackWrite(editing))
+  }
+
   async function applyEdit(edit: SettingsEdit): Promise<void> {
     let saved: string
     try {
@@ -1471,11 +1609,13 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
       return
     }
     // Probe again so the list shows what the new setting collects.
-    state.inFlight?.abort()
-    state.inFlight = null
-    state.loading = false
-    await refresh({ text: `${saved} — re-probing`, tone: 'note' })
-    if (state.message === null) say(saved)
+    // Not awaited: the next edit does not wait for the probe.
+    dropProbe()
+    track(
+      refresh({ text: `${saved} — re-probing`, tone: 'note' }).then(() => {
+        if (state.message === null) say(saved)
+      }),
+    )
   }
 
   function handleSettings(key: string): void {
@@ -1487,10 +1627,10 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
     if (screen.adding !== null) {
       if (key === '\x1b' || key === '\x03') screen.adding = null
       else if (key === '\r' || key === '\n') {
-        const edit = editPaths(screen.settings, { add: screen.adding })
+        const path = screen.adding
         screen.adding = null
-        if (edit !== null) track(applyEdit(edit))
-      } else if (key === '\x7f' || key === '\x08') screen.adding = screen.adding.slice(0, -1)
+        edit((settings) => editPaths(settings, { add: path }))
+      } else if (key === '\x7f' || key === '\x08') screen.adding = dropLast(screen.adding)
       else if (key === '\x15') screen.adding = ''
       else if (isText(key)) screen.adding += key
       return
@@ -1528,8 +1668,8 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
       case ' ':
       case '\r':
       case '\n':
-        if (item?.kind === 'runner') track(applyEdit(toggleRunner(screen.settings, item.runner)))
-        else if (item?.kind === 'discovery') track(applyEdit(cycleDiscovery(screen.settings)))
+        if (item?.kind === 'runner') edit((settings) => toggleRunner(settings, item.runner))
+        else if (item?.kind === 'discovery') edit(cycleDiscovery)
         else if (item?.kind === 'add-path') screen.adding = ''
         else if (item?.kind === 'trust') {
           if (session.trustable()) askTrust()
@@ -1542,24 +1682,22 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
       case '[':
       case ']': {
         if (item?.kind !== 'runner') return
-        const edit = moveRunner(
-          { settings: screen.settings, reports: reports() },
-          item.runner,
-          key === '[' ? -1 : 1,
-        )
-        if (edit !== null) track(applyEdit(edit))
+        // The order is made from the runners shown, and more are still to come.
+        if (state.loading && state.partial !== null) {
+          say('still loading; move a runner once every one has answered')
+          return
+        }
+        const step = key === '[' ? -1 : 1
+        edit((settings) => moveRunner({ settings, reports: reports() }, item.runner, step))
         return
       }
       case 'a':
         screen.adding = ''
         return
       case 'x':
-      case '\x1b[3~': {
-        if (item?.kind !== 'path') return
-        const edit = editPaths(screen.settings, { remove: item.path })
-        if (edit !== null) track(applyEdit(edit))
+      case '\x1b[3~':
+        if (item?.kind === 'path') edit((settings) => editPaths(settings, { remove: item.path }))
         return
-      }
       case 't':
       case '\x13':
         askTrust(item?.kind === 'tool' && !item.trusted ? item.tool : null)
@@ -1577,6 +1715,8 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
   // ------------------------------------------------------------------- keys
 
   function handle(key: string): void {
+    // One read can hold keys typed after the one that quit or ran a task.
+    if (ended) return
     // The trust question takes exactly one key. `y` grants; any other key
     // cancels and is used up, so it does not also do its usual job.
     if (state.confirmingTrust) {
@@ -1629,16 +1769,17 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
         if (entering.skill !== undefined)
           handOverSkill(entering.skill, entering.text, entering.agent)
         else run(entering.task, splitArgs(entering.text))
-      } else if (key === '\x7f' || key === '\x08') entering.text = entering.text.slice(0, -1)
+      } else if (key === '\x7f' || key === '\x08') entering.text = dropLast(entering.text)
       else if (key === '\x15') entering.text = ''
       else if (isText(key)) entering.text += key
       return
     }
 
-    const page = Math.max(1, host.rows() - 7)
+    const page = Math.max(1, host.rows() - 7 - failuresShown(host.rows(), 4).length)
     const move = (n: number): void => {
       select(cursor() + n)
-      state.message = null
+      // The check goes on, and its task runs when it ends, so it stays named.
+      if (confirming === null) state.message = null
     }
     switch (namedKey(key) ?? key) {
       case '\x03': // ctrl-c
@@ -1725,7 +1866,7 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
         return
       case '\x7f':
       case '\x08':
-        state.query = state.query.slice(0, -1)
+        state.query = dropLast(state.query)
         resetSelection()
         return
       case '\x15': // ctrl-u

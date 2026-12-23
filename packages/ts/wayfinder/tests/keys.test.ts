@@ -90,9 +90,15 @@ describe('splitKeys', () => {
     expect(splitKeys('\x1b[1;2A\x1b[5~\x1bOHx')).toEqual(['\x1b[1;2A', '\x1b[5~', '\x1bOH', 'x'])
   })
 
+  test('a function key of a Linux console is one key', () => {
+    expect(splitKeys('\x1b[[Ax')).toEqual(['\x1b[[A', 'x'])
+  })
+
   test('Esc alone, Esc before Esc, and Alt with a letter', () => {
     expect(splitKeys('\x1b')).toEqual(['\x1b'])
-    expect(splitKeys('\x1b\x1b[A')).toEqual(['\x1b', '\x1b[A'])
+    expect(splitKeys('\x1b\x1b')).toEqual(['\x1b', '\x1b'])
+    // Alt+Up from some terminals: read as Esc and Up, it would quit.
+    expect(splitKeys('a\x1b\x1b[Ab\x1b\x1bOH')).toEqual(['a', '\x1b\x1b[A', 'b', '\x1b\x1bOH'])
     expect(splitKeys('\x1bb')).toEqual(['\x1bb'])
   })
 

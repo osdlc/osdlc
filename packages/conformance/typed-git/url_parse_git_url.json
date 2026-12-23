@@ -1053,6 +1053,61 @@
           "expect": null
         },
         {
+          "name": "\"https://user:made@up@git.example.com/acme/widgets.git\"",
+          "input": {
+            "url": "https://user:made@up@git.example.com/acme/widgets.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://user:made@up:x@git.example.com:8443/acme/widgets.git\"",
+          "input": {
+            "url": "https://user:made@up:x@git.example.com:8443/acme/widgets.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://made@up@git.example.com/acme/widgets.git\"",
+          "input": {
+            "url": "https://made@up@git.example.com/acme/widgets.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://user:made@up@github.com/acme/widgets.git\"",
+          "input": {
+            "url": "https://user:made@up@github.com/acme/widgets.git"
+          },
+          "expect": {
+            "type": "github",
+            "domain": "github.com",
+            "user": "acme",
+            "project": "widgets",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"https://user:made@up@/acme/widgets.git\"",
+          "input": {
+            "url": "https://user:made@up@/acme/widgets.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"ssh://me@corp.example@git.example.com:2222/acme/widgets.git\"",
+          "input": {
+            "url": "ssh://me@corp.example@git.example.com:2222/acme/widgets.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://user:pw@git.example.com/acme/wid@gets.git\"",
+          "input": {
+            "url": "https://user:pw@git.example.com/acme/wid@gets.git"
+          },
+          "expect": null
+        },
+        {
           "name": "\"https://github.com/acme/widgets.git/\"",
           "input": {
             "url": "https://github.com/acme/widgets.git/"

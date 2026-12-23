@@ -33,7 +33,7 @@ import {
   staleLabel,
   withheldLabel,
 } from '../src/vocabulary.ts'
-import { fixtureRoot, removeRoot } from './support.ts'
+import { USER_CONFIG, fixtureRoot, removeRoot } from './support.ts'
 
 const roots: string[] = []
 afterAll(async () => {
@@ -772,6 +772,53 @@ describe('createSession', () => {
     await flushWrites()
     const file = viewPath(session.store, session.root, session.viewKey())
     expect((await stat(file)).isFile()).toBe(true)
+  })
+
+  test('a catalog stopped part-way rejects and is not saved over the last one', async () => {
+    const dir = await root({
+      'package.json': '{"name":"p","scripts":{"b":"x"}}',
+      Procfile: 'web: echo one\n',
+    })
+    const session = await createSession({ dir, cwd: dir, env: {}, home: dir })
+    const { catalog } = await session.catalog()
+    const closed = new AbortController()
+    await expect(
+      session.catalog({
+        signal: closed.signal,
+        // Stopped once a runner has answered, as Ctrl-C or a closed tab does.
+        progress: { onRunner: () => closed.abort(new Error('tab closed')) },
+      }),
+    ).rejects.toThrow('tab closed')
+    await flushWrites()
+    expect((await session.savedCatalog())?.catalog.generatedAt).toBe(catalog.generatedAt)
+  })
+
+  test('a catalog read before a setting changed is not saved as the view under the new one', async () => {
+    const dir = await root({
+      'package.json': '{"name":"p","scripts":{"b":"x"}}',
+      'slow.txt': '',
+      // A runner that answers once the test lets it.
+      'slow.mjs': `
+export const tools = [{
+  id: 'slow', binary: 'slow', markers: [{ files: '/slow.txt', tier: 'files' }],
+  roles: { runner: { kind: 'parse', async collect() {
+    await globalThis.wayfinderTestGate
+    return { status: 'ok', diagnostics: [], tasks: [] }
+  } } },
+}]
+`,
+    })
+    const home = await root({ [USER_CONFIG]: JSON.stringify({ tools: [join(dir, 'slow.mjs')] }) })
+    const session = await createSession({ dir, cwd: dir, env: {}, home })
+    let release: () => void = () => {}
+    const gate = new Promise<void>((done) => (release = done))
+    Object.assign(globalThis, { wayfinderTestGate: gate })
+    const reading = session.catalog()
+    await session.saveSetting('runners.disabled', ['node-scripts'])
+    release()
+    await reading
+    await flushWrites()
+    expect(await session.savedCatalog()).toBeNull()
   })
 
   test('confirmRun says so when the runner could not be read again', async () => {

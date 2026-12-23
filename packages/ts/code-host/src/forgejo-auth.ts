@@ -1,4 +1,5 @@
 import { DEFAULT_FORGEJO_TOKEN_ENV } from './forgejo.ts'
+import { tokenLine } from './token.ts'
 import type { AuthCheck, CodeHostAuthCheckDeps } from './types.ts'
 
 const TIMEOUT_MS = 5000
@@ -44,19 +45,24 @@ export async function forgejoAuthChecks(
   return checks
 }
 
-/** Why the request did not return HTTP 200, or null when it did. */
+/**
+ * Why the request did not return HTTP 200, or null when it did. `fetch` quotes
+ * a header it refuses in its error, so the token is taken out of the message.
+ */
 async function getUserFailure(
   fetchFn: typeof fetch,
   url: string,
   token: string,
 ): Promise<string | null> {
+  const sent = tokenLine(token)
   try {
     const res = await fetchFn(url, {
-      headers: { Authorization: `token ${token}` },
+      headers: { Authorization: `token ${sent}` },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
     return res.status === 200 ? null : `HTTP ${res.status}`
   } catch (err) {
-    return err instanceof Error ? err.message : String(err)
+    const message = err instanceof Error ? err.message : String(err)
+    return sent.trim() === '' ? message : message.replaceAll(sent.trim(), '***')
   }
 }

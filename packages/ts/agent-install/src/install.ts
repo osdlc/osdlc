@@ -56,7 +56,9 @@ export interface InstallResult {
 const TEN_MINUTES = 10 * 60 * 1000
 
 /**
- * Run each step of a plan in order.
+ * Run each step of a plan in order. A plan that makes its own work folder in the
+ * system temp folder deletes it as its last step, so an install that fails leaves
+ * the folder behind.
  *
  * @param plan - a plan from {@link planInstall}
  * @param options - the runner, the progress log and the time limit
@@ -93,7 +95,8 @@ export async function runPlan(plan: InstallPlan, options: RunOptions = {}): Prom
     log(describeStep(step))
     switch (step.kind) {
       case 'mkdir':
-        await mkdir(step.path, { recursive: true })
+        // Not recursive for a private folder: that would accept one that is already there.
+        await mkdir(step.path, step.private ? { mode: 0o700 } : { recursive: true })
         break
       case 'remove':
         await rm(step.path, { recursive: true, force: true })

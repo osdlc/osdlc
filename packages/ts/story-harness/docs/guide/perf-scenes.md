@@ -100,7 +100,7 @@ test('10,000 rows', async ({ page, baseURL }) => {
 | `mountedRows(page, selector?)` | Rows mounted now. |
 | `maxMountedRows(page, run, selector?)` | The most rows mounted at any frame while `run` executes. |
 | `scrollSteps(page, selector, steps, px)` | Scrolls an element `steps` times by `px`, one frame apart. |
-| `holdKey(page, key, presses, intervalMs)` | Presses a key repeatedly, as a held key repeats. |
+| `holdKey(page, key, presses, intervalMs)` | Presses a key repeatedly, at the pace a held key repeats. Each is a whole press, with a `keyup`, and `event.repeat` is false. |
 | `paintedAt(page, selector)` | The time of the frame after `selector` first matches. Start it before the action, await it after. |
 | `responseEnd(page, urlPart)` | When the latest matching network request finished. |
 
@@ -155,7 +155,7 @@ Every run writes one report, `test-results/story-perf.json`:
 The CPU model and the load averages before and after tell you whether the machine was busy.
 Several workers and a worker restarted after a failure all merge into the same file, under a
 lock. `STORY_PERF_FILE` moves it. `runId` is `STORY_PERF_RUN`, a new id that
-`defineStoryConfig` sets for each run, so a new run replaces the last run's report. In
+`defineStoryConfig` sets for each run unless you set one, so a new run replaces the last run's report. In
 `playwright test --ui` or watch mode the runner stays up, so its reruns share one report.
 
 Measure on a host browser, never inside the baseline container, which may be emulated.

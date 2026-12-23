@@ -58,6 +58,16 @@ describe('agent-install', () => {
     expect(calls.map((c) => c.cwd)).toEqual(Array(calls.length).fill(join(dir, 'agent-install')))
   })
 
+  test.runIf(posix)('without RUNNER_TEMP, downloads go to a new private folder', async () => {
+    const { ctx, out } = context()
+    ctx.env = {}
+    expect(await main(['claude', '--dry-run', '--json'], ctx, '0.1.0')).toBe(0)
+    const plan = JSON.parse(out.stdout)
+    expect(plan.workDir.startsWith(join(tmpdir(), 'agent-install-'))).toBe(true)
+    expect(plan.steps).toContainEqual({ kind: 'mkdir', path: plan.workDir, private: true })
+    expect(plan.steps.at(-1)).toEqual({ kind: 'remove', path: plan.workDir })
+  })
+
   test.runIf(posix)('--json prints one document with what was installed', async () => {
     const { ctx, out } = context()
     expect(await main(['claude', '--json'], ctx, '0.1.0')).toBe(0)

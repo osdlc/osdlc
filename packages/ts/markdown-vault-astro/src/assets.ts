@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, posix } from 'node:path'
 import { noteBasename as basename } from '@osdlc/markdown-render/plugins'
 import { byCodeUnit, isMarkdown, walkFiles } from './walk.ts'
 
@@ -17,6 +17,36 @@ export interface AssetIndex {
   resolve(target: string): AssetRef
 }
 
+/** The index of a real vault, which also answers the other way round. */
+export interface VaultAssetIndex extends AssetIndex {
+  /** The vault file published at `outSub` under the public asset base, if there is one. */
+  vaultPathOf(outSub: string): string | undefined
+}
+
+/**
+ * The vault's asset dir as the prefix of a vault-relative path: `_attachments/`,
+ * also when it is configured as `./_attachments`, and `''` for the vault root.
+ */
+export function assetDirPrefix(vaultAssetDir: string): string {
+  const dir = posix.normalize(vaultAssetDir).replace(/\/+$/, '')
+  return dir === '.' ? '' : `${dir}/`
+}
+
+/** `path` with `.`, `..` and empty segments resolved. A leading `/` or `..` is dropped, as for note links. */
+function cleanPath(path: string): string {
+  const segs: string[] = []
+  for (const seg of path.trim().split('/')) {
+    if (seg === '..') segs.pop()
+    else if (seg && seg !== '.') segs.push(seg)
+  }
+  return segs.join('/')
+}
+
+/** The one spelling of a name that can be stored composed (`é`) or decomposed (`e` and an accent). */
+const nfc = (s: string): string => s.normalize('NFC')
+/** A path as the fallback lookup compares it: any case, any normalization form. */
+const fold = (path: string): string => nfc(path).toLowerCase()
+
 /**
  * Index every non-markdown file in the vault so embeds can be resolved the way
  * Obsidian resolves them — by explicit vault-relative path OR by bare basename
@@ -28,20 +58,22 @@ export interface AssetIndex {
  * vault-root `x.png`), the `vaultAssetDir` asset keeps its full path, so no two
  * assets share a URL.
  */
-export function buildAssetIndex(vaultRoot: string, vaultAssetDir: string): AssetIndex {
+export function buildAssetIndex(vaultRoot: string, vaultAssetDir: string): VaultAssetIndex {
   const byBasename = new Map<string, string[]>()
   const allPaths = new Set<string>()
+  const byNfc = new Map<string, string>()
 
   if (existsSync(vaultRoot)) {
     for (const { rel } of walkFiles(vaultRoot)) {
       if (isMarkdown(rel)) continue
       allPaths.add(rel)
-      const key = basename(rel).toLowerCase()
+      if (!byNfc.has(nfc(rel))) byNfc.set(nfc(rel), rel)
+      const key = fold(basename(rel))
       ;(byBasename.get(key) ?? byBasename.set(key, []).get(key)!).push(rel)
     }
   }
 
-  const assetPrefix = `${vaultAssetDir.replace(/\/+$/, '')}/`
+  const assetPrefix = assetDirPrefix(vaultAssetDir)
   const outSubs = new Map<string, string>()
   for (const rel of allPaths) {
     outSubs.set(rel, rel.startsWith(assetPrefix) ? rel.slice(assetPrefix.length) : rel)
@@ -58,6 +90,7 @@ export function buildAssetIndex(vaultRoot: string, vaultAssetDir: string): Asset
       }
     }
   }
+  const byOutSub = new Map([...outSubs].map(([rel, sub]) => [sub, rel]))
   const toOutSub = (rel: string): string => outSubs.get(rel) ?? rel
   const found = (rel: string): AssetRef => ({
     vaultPath: rel,
@@ -65,34 +98,43 @@ export function buildAssetIndex(vaultRoot: string, vaultAssetDir: string): Asset
     resolved: true,
   })
 
+  /** The file at a vault-relative path, whichever normalization form its name is stored in. */
+  const at = (path: string): string | undefined =>
+    allPaths.has(path) ? path : byNfc.get(nfc(path))
+
+  const lookup = (clean: string): string | undefined => {
+    // 1. exact vault-relative path
+    // 2. a path under the asset dir written without its prefix, the way
+    //    export-vault writes it (the inverse of toOutSub)
+    const exact = at(clean) ?? at(assetPrefix + clean)
+    if (exact !== undefined) return exact
+    // 3. basename found anywhere. A written directory part picks the files
+    //    whose path ends with it, as Obsidian does; among the rest, prefer
+    //    one already under _attachments.
+    const cands = byBasename.get(fold(basename(clean)))
+    if (!cands) return undefined
+    const folded = fold(clean)
+    const bySuffix = clean.includes('/')
+      ? cands.filter((p) => fold(p) === folded || fold(p).endsWith(`/${folded}`))
+      : []
+    const pool = bySuffix.length ? bySuffix : cands
+    return pool.find((p) => p.startsWith(assetPrefix)) ?? pool[0]
+  }
+
   return {
     resolve(target: string): AssetRef {
-      const clean = target.split('#')[0]!.replace(/^\.\//, '').trim()
-      // 1. exact vault-relative path
-      if (allPaths.has(clean)) return found(clean)
-      // 2. a path under the asset dir written without its prefix, the way
-      //    export-vault writes it (the inverse of toOutSub)
-      if (allPaths.has(assetPrefix + clean)) return found(assetPrefix + clean)
-      // 3. basename found anywhere. A written directory part picks the files
-      //    whose path ends with it, as Obsidian does; among the rest, prefer
-      //    one already under _attachments.
-      const cands = byBasename.get(basename(clean).toLowerCase())
-      if (cands && cands.length) {
-        const lower = clean.toLowerCase()
-        const bySuffix = clean.includes('/')
-          ? cands.filter((p) => {
-              const l = p.toLowerCase()
-              return l === lower || l.endsWith(`/${lower}`)
-            })
-          : []
-        const pool = bySuffix.length ? bySuffix : cands
-        return found(pool.find((p) => p.startsWith(assetPrefix)) ?? pool[0]!)
-      }
+      // A `#` starts a fragment, unless a file has it in its name. An embed
+      // cannot name such a file, but a frontmatter path or URL can.
+      const clean = cleanPath(target.split('#')[0]!)
+      const whole = target.includes('#') ? lookup(cleanPath(target)) : undefined
+      const rel = whole?.includes('#') ? whole : lookup(clean)
+      if (rel !== undefined) return found(rel)
       // 4. unresolved — assume the conventional _attachments location so the URL
       //    is still sensible and run() reports the missing copy.
       const base = basename(clean)
       return { vaultPath: `${assetPrefix}${base}`, outSub: base, resolved: false }
     },
+    vaultPathOf: (outSub) => byOutSub.get(outSub),
   }
 }
 
@@ -113,6 +155,19 @@ export function writeAssetManifest(file: string, assets: Map<string, string>): v
   renameSync(tmp, file)
 }
 
+/**
+ * `target` as Astro's smartypants leaves it, so a target can be compared with
+ * the manifest's, which are as written: quotes straight, `--` a dash, three or
+ * more dots an ellipsis.
+ */
+function smartFold(target: string): string {
+  return target
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/--/g, '\u2014')
+    .replace(/\.{3,}/g, '\u2026')
+}
+
 /** How long a reader answers from memory before it stats the manifest again. */
 const MANIFEST_RECHECK_MS = 250
 
@@ -122,7 +177,8 @@ const MANIFEST_RECHECK_MS = 250
  * is a new inode even within one timestamp tick), so a long-lived `astro dev`
  * server sees media the transform copies after it started. The file is stat'ed
  * at most once per `recheckMs`, not once per lookup. A missing manifest
- * answers `null` for everything.
+ * answers `null` for everything. A target that is not listed as written is
+ * looked up once more as smartypants would have changed it (see {@link smartFold}).
  */
 export function assetManifestReader(
   file: string,
@@ -132,6 +188,7 @@ export function assetManifestReader(
   let checkedAt = -Infinity
   let present = false
   let assets: Record<string, string> = {}
+  let folded = new Map<string, string>()
   return (target) => {
     const now = Date.now()
     // `now < checkedAt` is a clock that stepped back: stat again.
@@ -144,9 +201,11 @@ export function assetManifestReader(
         if (stamp !== loadedStamp) {
           try {
             assets = JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>
+            folded = new Map(Object.entries(assets).map(([t, sub]) => [smartFold(t), sub]))
             loadedStamp = stamp
           } catch {
             assets = {} // unreadable now: answer nothing, and read again on the next check
+            folded = new Map()
             loadedStamp = ''
           }
         }
@@ -155,6 +214,7 @@ export function assetManifestReader(
       }
     }
     if (!present) return null
-    return Object.hasOwn(assets, target) ? (assets[target] ?? null) : null
+    if (Object.hasOwn(assets, target)) return assets[target] ?? null
+    return folded.get(smartFold(target)) ?? null
   }
 }

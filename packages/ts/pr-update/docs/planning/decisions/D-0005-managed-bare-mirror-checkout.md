@@ -708,8 +708,8 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
     record and lease;
   - the line `/.pr-update-verify.log` in `info/exclude`, written once, when a
     kept tree gets a verify log;
-  - with submodules, the `submodule.<name>.url` and `.active` keys in its
-    config, set for the update and put back as they were after each PR, and
+  - with submodules, the `submodule.<name>.url`, `.active` and `.update` keys
+    in its config, set for the update and put back as they were after each PR, and
     the submodule clones git makes for the run worktree;
   - nothing in `rr-cache/`: pr-update's merges, rebases and commits there run
     with `rerere.enabled=false`, so rerere neither replays nor records, and no

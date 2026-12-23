@@ -39,24 +39,27 @@ function storage(): Storage | null {
   }
 }
 
-function load(): string[] {
+/** The stored set, or `null` when storage cannot be read. */
+function readStored(): string[] | null {
   const s = storage()
-  if (!s) return []
+  if (!s) return null
   try {
     const raw = readWithLegacy(s, STORAGE_PREFIX, STORAGE_NAME)
     if (!raw) return []
     const parsed: unknown = JSON.parse(raw)
     return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === 'string') : []
   } catch {
-    return []
+    return null
   }
 }
 
-function persist(keys: readonly string[]): void {
-  const s = storage()
-  if (!s) return
+/** Set the shared set and store it. */
+function save(keys: string[]): void {
+  hiddenKeys.value = keys
+  stored = false
   try {
-    s.setItem(STORAGE_KEY, JSON.stringify(keys))
+    storage()?.setItem(STORAGE_KEY, JSON.stringify(keys))
+    stored = true
   } catch {
     // Quota exceeded / serialization failure — drop the write silently,
     // same as `createLocalStorageAppearanceStore`'s `set`.
@@ -70,33 +73,39 @@ function persist(keys: readonly string[]): void {
 // prefix first.
 const hiddenKeys: Ref<string[]> = ref([])
 let loaded = false
+// False after a write that failed: storage is then behind `hiddenKeys`.
+let stored = true
+
+/**
+ * The set to change: the stored one, since another tab may have written it since this one loaded it.
+ * This tab's own where storage cannot be read or missed the last write.
+ */
+function current(): string[] {
+  return (stored ? readStored() : null) ?? hiddenKeys.value
+}
 
 function isHidden(key: string): boolean {
   return hiddenKeys.value.includes(key)
 }
 
 function hide(key: string): void {
-  if (hiddenKeys.value.includes(key)) return
-  hiddenKeys.value = [...hiddenKeys.value, key]
-  persist(hiddenKeys.value)
+  const keys = current()
+  save(keys.includes(key) ? keys : [...keys, key])
 }
 
 function show(key: string): void {
-  if (!hiddenKeys.value.includes(key)) return
-  hiddenKeys.value = hiddenKeys.value.filter((k) => k !== key)
-  persist(hiddenKeys.value)
+  save(current().filter((k) => k !== key))
 }
 
 /** "Show confirmations again": un-hides every key at once. */
 function resetAll(): void {
-  hiddenKeys.value = []
-  persist([])
+  save([])
 }
 
 export function useDsConfirmPreference() {
   if (!loaded) {
     loaded = true
-    hiddenKeys.value = load()
+    hiddenKeys.value = readStored() ?? []
   }
   return { hiddenKeys, isHidden, hide, show, resetAll }
 }

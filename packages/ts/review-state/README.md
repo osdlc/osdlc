@@ -74,6 +74,9 @@ const reply = validateFindings(
 if (!reply.ok) throw new Error(reply.errors.join('\n'))
 ```
 
+`record` takes another shape: a JSON array of `{ path, line, title, comment }`.
+Map each finding's `file` to `path` and its `claim` to `title`.
+
 ## API
 
 - `main(argv, deps)` runs one invocation of the command line and returns its
