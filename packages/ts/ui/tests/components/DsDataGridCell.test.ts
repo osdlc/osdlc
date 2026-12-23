@@ -99,6 +99,7 @@ describe('DsDataGridCell', () => {
     ['checkbox', 'maybe'],
     ['date', 'soon'],
     ['link', 'plain text'],
+    ['list', 'red'],
   ] as [DsGridColumnType, DsGridValue][])(
     'text in a %s column shows as mistyped',
     (type, value) => {

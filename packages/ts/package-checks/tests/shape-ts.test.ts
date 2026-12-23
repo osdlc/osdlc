@@ -566,3 +566,111 @@ test('schemaProblems holds what the tarball ships under schemas/ to the exports'
     ],
   )
 })
+
+test('a script that invokes bun through sh -c or before a separator fails', () => {
+  const scripts = { a: 'sh -c "bun test"', b: 'bun;tsc', c: "sh -c 'bunx x'", d: 'echo `bun x`' }
+  assert.equal(bunScripts(scripts).length, 4)
+  assert.deepEqual(
+    bunScripts({
+      a: 'node "bundle.js"',
+      b: 'node bun.mjs',
+      c: 'x --bun-less',
+      d: 'vitest -t "no bun"',
+      e: "rimraf 'bun'",
+    }),
+    [],
+  )
+})
+
+test('@types/bun fails in every dependency field, for a library and a layer', () => {
+  for (const field of [
+    'dependencies',
+    'devDependencies',
+    'peerDependencies',
+    'optionalDependencies',
+  ]) {
+    const pkg = { [field]: { '@types/bun': '^1' } }
+    const input = { pkg, packedFiles: ['nuxt.config.ts'], tsconfigs: {} }
+    const problems = [`@types/bun is in ${field}; tests run on Vitest under Node`]
+    assert.deepEqual(shapeProblems({ ...input, packedFiles: [] }), problems)
+    assert.deepEqual(shapeTs.layerShapeProblems(input), problems)
+  }
+})
+
+test('a tsconfig path is outside the package when it is absolute or above it', () => {
+  const at = (target: string) =>
+    tsconfigProblems('t.json', { compilerOptions: { paths: { x: [target] } } }).length
+  assert.equal(at('/elsewhere/lib/index.ts'), 1)
+  assert.equal(at('..'), 1)
+  assert.equal(at('./src/../../lib/index.ts'), 1)
+  assert.equal(at('..generated/index.ts'), 0, 'a name that starts with two dots')
+  assert.equal(at('./src/index.ts'), 0)
+  assert.equal(at('${configDir}/../lib/index.ts'), 1)
+  assert.equal(at('${configDir}/src/index.ts'), 0)
+})
+
+test('the older names of the bun types fail in a tsconfig', () => {
+  const at = (type: string) => tsconfigProblems('t.json', { compilerOptions: { types: [type] } })
+  for (const type of ['bun', 'bun/test', 'bun-types', '@types/bun'])
+    assert.deepEqual(at(type), ['t.json adds the bun types'], type)
+  assert.deepEqual(at('bundler-types'), [])
+})
+
+test('the README must install this package, not one whose name starts the same', () => {
+  const at = (line: string) => readmeProblems('@osdlc/app', README.replace(/npm install .*/, line))
+  assert.match(at('npm install @osdlc/app-frame')[0]!, /does not show `npm install @osdlc\/app`/)
+  assert.equal(at('npm install @osdlc/app.js').length, 1)
+  assert.equal(at('npm install @osdlc/app/x').length, 1)
+  for (const line of [
+    'npm install @osdlc/app@next',
+    'npm install "@osdlc/app@^1" vue',
+    'npm install @osdlc/app-frame @osdlc/app',
+    'pnpm install @osdlc/app.',
+  ])
+    assert.deepEqual(at(line), [], line)
+})
+
+test('files with CRLF line ends read as with LF', () => {
+  const crlf = (text: string) => text.replaceAll('\n', '\r\n')
+  assert.deepEqual(readmeProblems('@osdlc/app', crlf(README)), [])
+  assert.deepEqual(changelogProblems('@osdlc/app', crlf('# @osdlc/app\n\n## 1.0.0\n')), [])
+})
+
+test('a section ends at the next heading outside a fence, whatever the fence holds', () => {
+  const inner = '````md\n```sh\n## B\n```\n## C\n````\nend\n'
+  assert.equal(section(`## A\n${inner}\n## D\nx\n`, 'A'), inner)
+  const tilde = '```\n~~~\n## B\n```\nend\n'
+  assert.equal(section(`## A\n${tilde}\n## D\nx\n`, 'A'), tilde)
+  // A closing fence has no info string, and its indent does not matter up to three spaces.
+  assert.equal(section('```\n```sh\n## A\n  ```\n## A\nx', 'A'), 'x')
+  // Inline code that starts a line is not a fence.
+  assert.equal(section('```x``` is code\n\n## A\nx', 'A'), 'x')
+  assert.equal(section('## A  \nx', 'A'), 'x')
+})
+
+test('P13: a comment after `catalog:` does not hide the catalog', () => {
+  const text = 'catalog: # shared versions\n  zod: ^4\n'
+  assert.deepEqual(parseCatalog(text), { zod: '^4' })
+  assert.deepEqual(parseCatalog(text.replaceAll('\n', '\r\n')), { zod: '^4' })
+})
+
+test('a dependency named after an Object.prototype member is an ordinary one', () => {
+  const dependencies = { constructor: '^1.0.0' }
+  assert.deepEqual(catalogProblems({ dependencies }, {}), [])
+  assert.deepEqual(enginesProblems({ engines: { node: '>=22' }, dependencies }, {}), [])
+})
+
+test('P14: a config package with null exports has none', () => {
+  const files = ['SECURITY.md', 'CONTRIBUTING.md']
+  assert.deepEqual(
+    configPackageProblems({ type: 'module', exports: null, sideEffects: false, files }, files),
+    ['exports is missing; map every file a consumer may name'],
+  )
+})
+
+test('entryPoints leaves out a subpath closed with null, and reads null exports as none', () => {
+  const exports = { '.': './a.js', './internal': null, './internal/*': null }
+  assert.deepEqual(entryPoints({ name: 'x', exports }), ['x'])
+  assert.deepEqual(entryPoints({ name: 'x', main: 'a.js', exports: null }), ['x'])
+  assert.deepEqual(entryPoints({ name: 'x', exports: null }), [])
+})

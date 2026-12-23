@@ -219,6 +219,26 @@ describe('archive before delete', () => {
     expect(stage().status).toBe('complete')
   })
 
+  test('a repository in the place of a tracked file blocks, and is not archived as a reference', () => {
+    const fx = buildFixture()
+    const inner = join(fx.worktree, 'tracked.txt')
+    rmSync(inner)
+    sh(fx.root, ['init', '-q', inner])
+    sh(inner, ['commit', '-q', '--allow-empty', '-m', 'only here'])
+    expect(sh(fx.worktree, ['status', '--porcelain'])).toContain('T tracked.txt')
+    const row = wt(fx.worktree)
+    const preview = check(
+      makePlan(fx.root),
+      { pick: [row], allow: ['discard-archived', 'discard-changes'] },
+      { cwd: fx.root, archive: {} },
+    )
+    expect(preview.steps).toEqual([])
+    expect(preview.dropped.find((d) => d.row === row)).toMatchObject({
+      reason: 'blocked',
+      detail: 'blocked: nested-repository',
+    })
+  })
+
   test('a worktree whose HEAD names no commit is not archived, so its risks stay', () => {
     const fx = buildFixture()
     const row = wt(fx.worktree)

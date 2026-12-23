@@ -97,6 +97,16 @@ describe('fileAttemptStore', () => {
     expect(store.get({ ...KEY, headOid: 'h2' })).toMatchObject({ failures: 1 })
   })
 
+  test('an entry older than 30 days no longer counts, though nothing has written since', () => {
+    let now = new Date('2026-01-01T00:00:00Z')
+    const store = fileAttemptStore(file, { now: () => now })
+    store.recordFailure(KEY, 'old')
+    now = new Date('2026-01-31T00:00:00Z')
+    expect(store.get(KEY)).toMatchObject({ failures: 1 })
+    now = new Date('2026-01-31T00:00:01Z')
+    expect(store.get(KEY)).toBeNull()
+  })
+
   test('the write leaves no temp file and the file parses', () => {
     fileAttemptStore(file).recordFailure(KEY, 'boom')
     expect(readdirSync(file)).toEqual([basename(attemptFile(file, KEY.repo, KEY.head, KEY.base))])

@@ -18,10 +18,16 @@ export interface Profile {
   [extra: string]: unknown
 }
 
-/** What `spawn` needs: a profile, a size and optionally a directory and environment. */
+/**
+ * What `spawn` takes: a profile or a command, and optionally a size, a
+ * directory, an environment and a title.
+ */
 export interface SpawnRequest {
+  /** A `Profile.id`. */
   profile?: string
+  /** A program to run. The host ignores it when `profile` is set. */
   command?: string
+  /** Arguments for `command`; for a profile, only when it takes them. */
   args?: string[]
   cwd?: string
   env?: Record<string, string>
@@ -68,7 +74,10 @@ export interface TransportAttachment {
 
 /** The callbacks a transport calls for an attachment: each frame, and the end of the stream. */
 export interface AttachHandlers {
-  /** One frame per call, in stream order, after the attach reply. */
+  /**
+   * One frame per call, in stream order. The snapshot comes before all of them,
+   * but a Tauri channel can deliver a frame before `attach` resolves.
+   */
   onFrame(frame: Frame): void
   /** The channel or socket ended, whether by `detach`, the host or the network. */
   onClose?(): void

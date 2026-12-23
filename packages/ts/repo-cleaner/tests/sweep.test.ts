@@ -553,7 +553,12 @@ describe('worktree blockers', () => {
     const { checkout: fx } = makeOriginAndCheckout({ parent })
     checkout = fx.dir
     wt = (name) => join(checkout, 'wt', name)
-    const tip = fx.commit('main: tracked', { 'tracked.txt': 'x\n', '.gitignore': 'ignored/\n' })
+    const tip = fx.commit('main: tracked', {
+      'tracked.txt': 'x\n',
+      'lib/deep/tracked.txt': 'x\n',
+      'swapped.txt': 'x\n',
+      '.gitignore': 'ignored/\n',
+    })
     git(['push', '-q', 'origin', 'main'], checkout)
 
     // Each worktree is clean at main's tip with a merged PR, so only its
@@ -567,6 +572,11 @@ describe('worktree blockers', () => {
     git(['init', '-q', join(wt('nested'), 'ignored')], checkout)
     git(['init', '-q', join(wt('nested'), 'untracked/deep/inner')], checkout)
     git(['init', '-q', join(wt('nested'), 'untracked/ignored')], checkout)
+    git(['init', '-q', join(wt('nested'), 'lib')], checkout)
+    git(['init', '-q', join(wt('nested'), 'lib/deep')], checkout)
+    // In the place of a tracked file: git shows ` D swapped.txt`.
+    rmSync(join(wt('nested'), 'swapped.txt'))
+    git(['init', '-q', join(wt('nested'), 'swapped.txt')], checkout)
     // `-f`: git refuses a branch already checked out elsewhere without it.
     git(['worktree', 'add', '-q', '-f', wt('shared-2'), 'wt-shared'], checkout)
     // `worktree prune` skips a locked entry, so a missing directory is no excuse.
@@ -615,10 +625,13 @@ describe('worktree blockers', () => {
     expect(hidden?.evidence.hiddenIndexPaths).toEqual(['tracked.txt'])
   })
 
-  test('a repository inside an ignored directory is found', () => {
+  test('a repository inside an ignored, untracked or tracked directory is found', () => {
     expect(blockersOf(wt('nested'))).toEqual(['nested-repository'])
-    expect(rows.get(wt('nested'))?.evidence.nestedRepositories).toEqual([
+    expect([...(rows.get(wt('nested'))?.evidence.nestedRepositories ?? [])].sort()).toEqual([
       'ignored/',
+      'lib/',
+      'lib/deep/',
+      'swapped.txt/',
       'untracked/deep/inner/',
       'untracked/ignored/',
     ])

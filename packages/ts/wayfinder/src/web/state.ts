@@ -91,7 +91,6 @@ export interface AppState {
   // null until the first catalog arrives; then a Set of enabled runner ids.
   enabled: Set<string> | null
   collapsed: Set<string>
-  allCollapsed: boolean
   fingerprint: string
   mainWidth: number
   knownRunners: Set<string>
@@ -131,13 +130,14 @@ export interface AppState {
   /** Every registered tool's description, language and homepage. Empty until read. */
   tools: ToolInfo[]
   /**
-   * The row in the results list that has keyboard focus, held as the task's
-   * `id` rather than its position. render() rebuilds all of #out on a resize,
-   * a filter change and the 15s poll, so a position would point at a
+   * The row in the results list the keyboard last moved to, held as the
+   * task's `id` rather than its position. render() rebuilds all of #out on a
+   * resize, a filter change and the 15s poll, so a position would point at a
    * different row after any of those.
    *
-   * null means focus is not in the list, which also makes the enter-target
-   * marking revert to the top hit.
+   * It keeps its row while focus is on a toolbar button. null, set when the
+   * search box takes focus, puts the enter-target mark back on the top hit.
+   * A row focused by a click does not set it, until a render restores focus.
    */
   focusedId: string | null
 }
@@ -154,7 +154,6 @@ export const state: AppState = {
   depth: 99,
   enabled: null,
   collapsed: new Set(),
-  allCollapsed: false,
   fingerprint: '',
   mainWidth: 0,
   knownRunners: new Set(),
@@ -175,9 +174,4 @@ export const state: AppState = {
 /** A tool's info by id, when `way providers` listed it. */
 export function toolInfo(id: string): ToolInfo | undefined {
   return state.tools.find((t) => t.id === id)
-}
-
-/** Every task in the catalog, in catalog order. */
-export function allTasks(): Task[] {
-  return (state.catalog?.reports ?? []).flatMap((r) => r.tasks)
 }

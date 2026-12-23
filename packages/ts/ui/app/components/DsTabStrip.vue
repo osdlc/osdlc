@@ -32,9 +32,10 @@ export interface DsTabStripTab {
 //
 // Do NOT use for view switching inside one document (that is a segmented
 // control / `UTabs` job — those tabs are not closable and not reorderable),
-// and do NOT use for navigation between pages (that is `DsNavbar`).
+// and do NOT use for navigation between pages (that is `DsSidebar`).
 //
 // Keyboard: Left/Right/Home/End select (and move focus with the selection);
+// Enter or Space selects a focused tab that is not active;
 // Delete closes a closable, unpinned, clean tab; mod+shift+Left/Right reorder (never a
 // pinned tab, and never to or past one). The reorder chord exists because
 // drag-to-reorder alone fails WCAG 2.2 SC 2.5.7; consumers are expected to
@@ -139,6 +140,8 @@ const fadeStyle = computed(() => {
 })
 
 const activeIndex = computed(() => props.tabs.findIndex((t) => t.key === props.active))
+/** The tab holding `tabindex="0"`: the active one, or the first when `active` names no tab. */
+const tabStop = computed(() => Math.max(0, activeIndex.value))
 
 /**
  * Move DOM focus onto a tab, after the render that made it the active one.
@@ -158,6 +161,24 @@ function focusTab(key: string) {
     root.value?.querySelector<HTMLElement>(`[data-tab-key="${CSS.escape(key)}"]`)?.focus()
   })
 }
+
+/** The tab last closed from the keyboard, until the caller removes it. */
+let closing: string | null = null
+// Give focus back to the strip once the caller has removed the tab that held
+// it, which can be some time later (a save first). Nothing moves while the
+// caller keeps the tab, or when focus is somewhere else, such as a dialog the
+// caller asked with.
+watch(
+  () => props.tabs.map((t) => t.key),
+  (keys) => {
+    if (closing === null || keys.includes(closing)) return
+    closing = null
+    if (document.activeElement && document.activeElement !== document.body) return
+    const next = props.tabs[tabStop.value]
+    if (next) focusTab(next.key)
+  },
+  { flush: 'post' },
+)
 
 // Middle-click closes, matching every tabbed editor. `click` does not fire
 // for the middle button; `auxclick` fires for every non-primary button,
@@ -182,8 +203,8 @@ function onAux(event: MouseEvent, tab: DsTabStripTab) {
 //
 // The handler is bound on the strip's ROOT, which wraps the `#trailing` slot as
 // well as the tabs, so it first drops anything that came from that slot.
-// Without this, an Arrow/Home/End pressed on slotted trailing content (the
-// a host may put a back button there) bubbles up, changes the selection
+// Without this, an Arrow/Home/End pressed on slotted trailing content (a host
+// may put a back button there) bubbles up, changes the selection
 // and has its default suppressed — from a control that is not a tab. Scoped to
 // the trailing region rather than "did not come from a tab", so a keystroke
 // that reaches the strip any other way — the root itself, focused by a
@@ -194,7 +215,7 @@ function onKeydown(event: KeyboardEvent) {
 
   const count = props.tabs.length
   if (count === 0) return
-  const current = activeIndex.value < 0 ? 0 : activeIndex.value
+  const current = tabStop.value
 
   if ((event.metaKey || event.ctrlKey) && event.shiftKey) {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
@@ -219,8 +240,21 @@ function onKeydown(event: KeyboardEvent) {
     const tab = props.tabs[current]!
     if (canClose(tab)) {
       event.preventDefault()
+      closing = tab.key
       emit('close', tab.key)
     }
+    return
+  }
+
+  // With Alt, Ctrl or Meta the rest are the browser's keys: Alt+Left goes back.
+  if (event.altKey || event.ctrlKey || event.metaKey) return
+
+  if (event.key === 'Enter' || event.key === ' ') {
+    const focused = (event.target as Element | null)?.closest?.<HTMLElement>('[role="tab"]')
+    const key = focused?.dataset.tabKey
+    if (key === undefined || key === props.active) return
+    event.preventDefault()
+    emit('select', key)
     return
   }
 
@@ -244,18 +278,28 @@ function onDragStart(index: number, event: DragEvent) {
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
 }
 
+/** A move onto or past a pinned tab would shift it, so none between the two ends may be pinned. */
+function crossesPinned(from: number, to: number) {
+  return props.tabs.slice(Math.min(from, to), Math.max(from, to) + 1).some((t) => t.pinned)
+}
+
 function onDragOver(index: number, event: DragEvent) {
-  if (!props.reorderable || dragFrom.value === null || props.tabs[index]?.pinned) return
+  if (!props.reorderable || dragFrom.value === null) return
+  if (crossesPinned(dragFrom.value, index)) {
+    dragOver.value = null
+    return
+  }
   event.preventDefault()
   dragOver.value = index
 }
 
-function onDrop(index: number) {
+function onDrop(index: number, event: DragEvent) {
   const from = dragFrom.value
   onDragEnd()
-  if (from === null || from === index) return
-  // Not onto a pinned tab: that would put the dragged tab before it.
-  if (props.tabs[index]?.pinned) return
+  if (from === null) return
+  // Firefox opens dropped text as an address unless the drop is prevented.
+  event.preventDefault()
+  if (from === index || crossesPinned(from, index)) return
   emit('reorder', from, index)
 }
 
@@ -332,7 +376,7 @@ function tabClass(tab: DsTabStripTab) {
         @auxclick="onAux($event, tab)"
         @dragstart="onDragStart(index, $event)"
         @dragover="onDragOver(index, $event)"
-        @drop="onDrop(index)"
+        @drop="onDrop(index, $event)"
         @dragend="onDragEnd"
       >
         <!-- Active tab wears an accent rule along its top edge; the strip
@@ -345,7 +389,7 @@ function tabClass(tab: DsTabStripTab) {
         <div
           role="tab"
           :aria-selected="tab.key === active"
-          :tabindex="tab.key === active || (active == null && index === 0) ? 0 : -1"
+          :tabindex="index === tabStop ? 0 : -1"
           :title="tab.title ?? tab.label"
           :id="idPrefix ? `${idPrefix}-tab-${tab.key}` : undefined"
           :aria-controls="idPrefix && tab.key === active ? `${idPrefix}-panel` : undefined"

@@ -19,9 +19,9 @@
  * Every subcommand prints one JSON value to stdout.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const USAGE = `usage:
@@ -69,13 +69,40 @@ function gitOrDie(args, opts) {
 }
 
 /**
+ * The cache folder of this user, open to nobody else. The temp dir can be shared, so a folder that
+ * another user made or can open is refused.
+ */
+function ownCacheDir() {
+  const uid = process.getuid?.()
+  const dir = resolve(tmpdir(), uid === undefined ? 'review-state-git' : `review-state-git-${uid}`)
+  try {
+    mkdirSync(dirname(dir), { recursive: true })
+    mkdirSync(dir, { mode: 0o700 })
+  } catch (e) {
+    if (e.code !== 'EEXIST') throw new Exit(1, `cannot make the cache folder ${dir}: ${e.message}`)
+  }
+  const st = lstatSync(dir)
+  // Windows has no uid, and its temp dir normally belongs to one user.
+  if (!st.isDirectory() || (uid !== undefined && (st.uid !== uid || (st.mode & 0o077) !== 0)))
+    throw new Exit(
+      1,
+      `the cache folder ${dir} is not a private folder of this user; remove it, or set TMPDIR to a folder of your own`,
+    )
+  return dir
+}
+
+/**
  * Outside a git repository every git call would fail, even with --remote <url>. Point git at a
- * cached bare repository under the temp dir instead; it only holds the state refs and objects.
+ * cached bare repository under the temp dir instead; it only holds the state refs and objects. Each user has their own, since git runs what a
+ * repository's config says.
  */
 function ensureWorkRepo() {
   if (git(['rev-parse', '--git-dir']).ok) return
-  const dir = join(tmpdir(), 'review-state-git')
-  if (!existsSync(join(dir, 'HEAD'))) gitOrDie(['init', '--bare', '--quiet', dir])
+  const dir = ownCacheDir()
+  if (!existsSync(join(dir, 'HEAD'))) {
+    // Without --shared=umask, a user's core.sharedRepository would open the folder to others.
+    gitOrDie(['init', '--bare', '--quiet', '--shared=umask', dir])
+  }
   process.env.GIT_DIR = dir
 }
 

@@ -60,9 +60,10 @@ Top to bottom:
 | `required` | `boolean` | `false` | Shows a required marker beside the label. |
 | `docHref` | `string?` | `undefined` | Route to a fuller reference page; renders a "Learn more" link. |
 
-Default slot: the control. It is given `describedBy`, the description's id
-(undefined with no description), for a control that should carry it as its
-own `aria-describedby`. No named slots.
+Default slot: the control. It is given two ids. `labelledBy` is the label's,
+for a control that takes its name from it (`aria-labelledby`). `describedBy`
+is the description's (undefined with no description), for a control that
+should carry it as its own `aria-describedby`. No named slots.
 
 ## Accessibility
 

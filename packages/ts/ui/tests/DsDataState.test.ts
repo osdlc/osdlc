@@ -47,6 +47,27 @@ function mountError(props: Record<string, unknown>) {
   return { host, retries }
 }
 
+describe('DsDataState error text', () => {
+  test.each([
+    ['an Error with no message', new Error('')],
+    ['a blank message', { message: '  ' }],
+    ['an undefined message', { message: undefined }],
+    ['an empty string', ''],
+    ['nothing', undefined],
+  ])('%s still says something', (_, error) => {
+    const { host } = mountError({ error, retryable: false })
+    expect(host.textContent!.trim()).toBe('Something went wrong.')
+  })
+
+  test.each([['disk full'], [{ message: 'disk full' }], [new Error('disk full')]])(
+    'the message is shown as it is',
+    (error) => {
+      const { host } = mountError({ error, retryable: false })
+      expect(host.textContent!.trim()).toBe('disk full')
+    },
+  )
+})
+
 describe('DsDataState retryable', () => {
   test('shows Retry by default and emits retry', () => {
     const { host, retries } = mountError({})

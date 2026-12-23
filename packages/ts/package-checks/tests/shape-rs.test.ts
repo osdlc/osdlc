@@ -258,3 +258,52 @@ test('licence words come from the SPDX expression, and the settings move the wor
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+test('README.md must add this crate, not one whose name starts the same', () => {
+  const at = (line: string) => readmeProblems('demo', GOOD_README.replace('cargo add demo', line))
+  assert.match(at('cargo add demo-core').join(), /does not show `cargo add demo`/)
+  assert.deepEqual(at('cargo add demo@0.1 --features x'), [])
+  assert.deepEqual(readmeProblems('demo', GOOD_README.replaceAll('\n', '\r\n')), [])
+  assert.deepEqual(changelogProblems('# Changelog\r\n'), [])
+})
+
+test('a publish list without crates-io keeps a crate off crates.io, like publish = false', () => {
+  const at = (publish: unknown) => isUnpublished({ package: { publish } })
+  assert.equal(at([]), true)
+  assert.equal(at(['other']), true)
+  assert.equal(at(['other', 'crates-io']), false)
+  assert.equal(at(true), false)
+  assert.equal(at(undefined), false)
+})
+
+test('checkWorkspace reads nested members and globs, and names a crate by its own folder', () => {
+  const root = mkdtempSync(join(tmpdir(), 'package-shape-rs-'))
+  try {
+    const rust = join(root, 'packages', 'rust')
+    const crate = (dir: string) => {
+      mkdirSync(join(rust, dir, 'src'), { recursive: true })
+      for (const f of ['LICENSE-MIT', 'LICENSE-APACHE']) writeFileSync(join(rust, dir, f), '')
+      const keys = ['edition', 'rust-version', 'license', 'repository']
+      writeFileSync(
+        join(rust, dir, 'Cargo.toml'),
+        `[package]\nname = "${dir.split('/').at(-1)}"\ndescription = "d"\npublish = false\n${keys
+          .map((k) => `${k}.workspace = true\n`)
+          .join('')}[lints]\nworkspace = true\n`,
+      )
+    }
+    for (const dir of ['tools/gen', 'libs/a', 'libs/b', 'libs/old']) crate(dir)
+    mkdirSync(join(rust, 'libs', 'no-crate'))
+    writeFileSync(
+      join(rust, 'Cargo.toml'),
+      '[workspace]\nmembers = ["tools/gen", "libs/*", "libs/a/", "none/*"]\nexclude = ["./libs/old/"]\n',
+    )
+    assert.deepEqual(checkWorkspace(root), [
+      { member: 'tools/gen', problems: [] },
+      { member: 'libs/a', problems: [] },
+      { member: 'libs/b', problems: [] },
+      { member: 'none/*', problems: ['Cargo.toml is missing'] },
+    ])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

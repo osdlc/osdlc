@@ -17,13 +17,35 @@
  * grammar can carry — see README.md.
  */
 
-/** A diff's shape: every leaf optional, arrays kept whole. */
+/**
+ * What {@link diff} never splits, as far as types can say. Its other opaque
+ * leaves, class instances, look like plain objects to the type system, so
+ * {@link DeepPartial} cannot tell them apart.
+ */
+type Whole =
+  | string // The primitives come first for branded ones: `string & { brand }` extends object.
+  | number
+  | bigint
+  | boolean
+  | symbol
+  | readonly unknown[]
+  | Date
+  | ReadonlyMap<unknown, unknown>
+  | ReadonlySet<unknown>
+  | ((...args: never[]) => unknown)
+
+/** One value of a diff. Distributes, so the group in `Group | null` is partial too. */
+type DeepPartialValue<V> = V extends Whole ? V : V extends object ? DeepPartial<V> : V
+
+/**
+ * A diff's shape: every key optional at every level, in a nullable or optional
+ * group too. Scalars, arrays, functions, `Date`s, `Map`s and `Set`s are kept
+ * whole. {@link diff} keeps any other class instance whole too, but types cannot
+ * tell one from a group, so its keys read as optional here.
+ */
 export type DeepPartial<T> = {
-  [K in keyof T]?: T[K] extends readonly unknown[]
-    ? T[K]
-    : T[K] extends object
-      ? DeepPartial<T[K]>
-      : T[K]
+  // `T[K]` changes nothing for a known `T`. For a generic one it lets a caller assign a `T[K]`.
+  [K in keyof T]?: T[K] | DeepPartialValue<T[K]>
 }
 
 const FIELD_TYPES = ['string', 'number', 'boolean', 'string[]', 'number[]', 'boolean[]'] as const
@@ -46,7 +68,8 @@ export interface CodecOptions {
   omit?: readonly string[]
   /**
    * The type for a key whose default does not imply the right one. The single
-   * declaration point for a `null` default that is not a string.
+   * declaration point for a `null` default that is not a string. A type declared
+   * for a group makes the group one field, in place of the fields under it.
    */
   types?: Readonly<Record<string, FieldType>>
 }
@@ -101,7 +124,8 @@ function deepClone<T>(value: T): T {
 function same(a: unknown, b: unknown): boolean {
   if (a === b || Object.is(a, b)) return true
   if (Array.isArray(a) && Array.isArray(b)) {
-    return a.length === b.length && a.every((v, i) => same(v, b[i]))
+    // Not `every`, which skips the holes of a sparse array.
+    return a.length === b.length && a.findIndex((v, i) => !same(v, b[i])) === -1
   }
   if (isPlainObject(a) && isPlainObject(b)) {
     const keys = Object.keys(a)
@@ -132,6 +156,9 @@ function difference(value: unknown, base: unknown): unknown {
  * Arrays compare whole because a view spec holds sets written as lists, and half
  * of one is not a meaningful saving. Plain objects and arrays in the result are
  * fresh copies; an opaque leaf is returned by reference.
+ *
+ * A key that is missing from `value`, or `undefined` over a default, is no
+ * difference: a diff has no way to say "removed".
  */
 export function diff<T extends object>(value: T, defaults: T): DeepPartial<T> {
   return (difference(value, defaults) ?? {}) as DeepPartial<T>
@@ -142,8 +169,10 @@ export function diff<T extends object>(value: T, defaults: T): DeepPartial<T> {
  *
  * Recurses plain objects against the defaults, replaces arrays, scalars and
  * other non-plain objects (a `Date`) whole, and ignores keys the defaults do not
- * have. The result is a fresh deep clone, so no caller shares structure with
- * `defaults`.
+ * have. Where the default is a plain object, a patch value that is not one (a
+ * `null`, an array) is ignored too. Plain objects and arrays in the result are
+ * fresh copies, so changing them leaves `defaults` and `patch` alone; an opaque
+ * leaf is copied by reference.
  */
 export function merge<T extends object>(patch: unknown, defaults: T): T {
   return mergeValue(patch, defaults) as T
@@ -311,10 +340,11 @@ const elementType = (type: FieldType): FieldType =>
  * One query pair, carrying RAW text.
  *
  * No percent-encoding and no reserved tokens: a value is what the field
- * actually holds. `null` is an explicit null, which vue-router renders as a
- * valueless key and `URLSearchParams` writes as the text `null`. An array field
- * takes the `string[]` form only when an element contains `,`; otherwise it is
- * comma-joined, which is what keeps a link readable.
+ * actually holds. `null` is an explicit null, the form in which vue-router hands
+ * out a valueless key. {@link decodeEntries} reads it where the default is null;
+ * {@link encodeEntries} never writes it, because it drops a null over any other
+ * default. An array field takes the `string[]` form only when an element contains
+ * `,`; otherwise it is comma-joined, which is what keeps a link readable.
  */
 export interface SpecEntry {
   /** The dotted path of the field from the root of the defaults object. */
@@ -382,7 +412,11 @@ function parseField(raw: unknown, type: FieldType, nullable: boolean): unknown |
   const isList = type.endsWith('[]')
   if (Array.isArray(raw)) {
     // A repeated key: the element list for an array field, last-wins otherwise.
-    if (!isList) return parseField(raw[raw.length - 1], type, nullable)
+    if (!isList) {
+      const last: unknown = raw[raw.length - 1]
+      // Not a query value, and an array that holds itself would recurse for ever.
+      return Array.isArray(last) ? undefined : parseField(last, type, nullable)
+    }
     const element = elementType(type)
     const out: unknown[] = []
     for (const item of raw) {
@@ -443,9 +477,14 @@ export function encodeEntries<T extends object>(
  * Raw query pairs back to a whole value. Total — no input throws.
  *
  * Takes anything that iterates key/value tuples, so `Object.entries` of a
- * router query goes straight in. Unknown keys are ignored, a value that will
- * not parse to the type its default implies falls back to that default, and a
- * repeated scalar key takes the last.
+ * router query goes straight in. Unknown keys are ignored, and a value that will
+ * not parse to the type its default implies falls back to that default.
+ *
+ * A pair whose value is an array is a repeated key: the elements of an array
+ * field, the last value for a scalar one. Separate pairs with the same key are not
+ * collected: the last one wins, for an array field too, and a pair whose value is
+ * `undefined` counts as absent. Group the pairs of a `URLSearchParams` first; the
+ * README shows how.
  */
 export function decodeEntries<T extends object>(
   entries: Iterable<readonly [string, unknown]>,
@@ -453,16 +492,20 @@ export function decodeEntries<T extends object>(
   options?: CodecOptions,
 ): T {
   const byKey = new Map(fields(defaults, options).map((f) => [f.key, f]))
-  const patch: Record<string, unknown> = {}
+  const last = new Map<Field, unknown>()
   for (const [key, raw] of entries) {
     const field = byKey.get(key)
-    if (field === undefined) continue
+    if (field !== undefined && raw !== undefined) last.set(field, raw)
+  }
+  // Written over a copy of the defaults, not merged as a patch: `merge` would ignore a scalar or
+  // an array whose default is a group, which `types` allows.
+  const out = merge({}, defaults)
+  for (const [field, raw] of last) {
     const nullable = readPath(defaults, field.path) === null
     const value = parseField(raw, field.type, nullable)
-    if (value === undefined) continue
-    writePath(patch, field.path, value)
+    if (value !== undefined) writePath(out as Record<string, unknown>, field.path, value)
   }
-  return merge(patch, defaults)
+  return out
 }
 
 /** A raw pair value to its escaped form in the joined grammar. */

@@ -52,7 +52,7 @@ export interface CliDeps {
   cwd: string
   git?: CommandRunner
   gh?: CommandRunner
-  /** Records the posts the loop makes itself; the standalone bundle has none. */
+  /** Told of each post this run makes, so the caller can skip its own posts; none by default. */
   sink?: post.SelfPostSink
   /** Subcommands the caller allows; every one when absent. */
   only?: readonly string[]
@@ -96,7 +96,9 @@ function need(flags: Flags, ...names: string[]): void {
 }
 
 function staleMsOf(flags: Flags): number {
-  const ms = Number(flags['stale-min'] ?? 60) * 60_000
+  const given = flags['stale-min'] ?? '60'
+  // Number('') is 0, which would take over every claim.
+  const ms = given.trim() === '' ? NaN : Number(given) * 60_000
   if (!Number.isFinite(ms) || ms < 0) throw new Exit(2, '--stale-min must be a non-negative number')
   return ms
 }
@@ -132,11 +134,12 @@ function valid<T>(v: Validated<T>, what: string): T {
   throw new Exit(1, `invalid ${what}: ${v.errors.length} problem(s)`, { errors: v.errors })
 }
 
-/** Run a post, turning its refusal into exit 1. */
+/** Run a post, turning its refusal or a failed gh call into exit 1. */
 function posting<T>(fn: () => T): T {
   try {
     return fn()
   } catch (e) {
+    if (e instanceof Exit) throw e
     if (e instanceof post.PostError) throw new Exit(1, e.message, { kind: e.kind })
     throw new Exit(1, errText(e))
   }
@@ -149,11 +152,14 @@ const store = (flags: Flags, deps: CliDeps): Store => ({
   remote: flags['remote'] ?? 'origin',
 })
 
-const ghFor = (flags: Flags, deps: CliDeps): Gh =>
-  new Gh(deps.cwd, {
+function ghFor(flags: Flags, deps: CliDeps): Gh {
+  // An empty value is a caller's unset variable; the clone's own repository would be a guess.
+  if (flags['repo'] !== undefined) need(flags, 'repo')
+  return new Gh(deps.cwd, {
     runner: deps.gh ?? spawnRunner('gh'),
-    ...(flags['repo'] ? { repo: flags['repo'] } : {}),
+    ...(flags['repo'] !== undefined ? { repo: flags['repo'] } : {}),
   })
+}
 
 const COMMANDS: Record<string, Command> = {
   read: (pr, flags, deps) => cmd.read(store(flags, deps), pr),
@@ -271,7 +277,7 @@ export function main(argv: readonly string[], deps: CliDeps): number {
   }
   try {
     const [name, ...rest] = argv as [string, ...string[]]
-    const run = COMMANDS[name]
+    const run = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined
     if (!run || (deps.only && !deps.only.includes(name)))
       throw new Exit(2, `unknown subcommand ${name}`)
     const { positional, flags } = parseArgs(rest)

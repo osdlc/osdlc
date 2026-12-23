@@ -15,7 +15,7 @@ created: 2026-11-08
 - `rewriteFile`, `buildRefIndex`, `resolveRef`, `pathKey` and `exportVault` are `@experimental`: reachable, but free to change in a minor release. The README lists them, and a test compares that list with the tags.
 - `remarkWikilinksFromConfig` takes `{ vault }`, like `loadConfig`.
 - The package no longer re-exports `WIKILINK_RE`, `FIELD_MAX` and `MAX_SCAN_LENGTH` from `@osdlc/markdown-render`.
-- One named error class, to let the options grow, is deferred to 0.9.
+- One named error class, to let the options grow, is deferred. It was first planned for 0.9, which shipped without it.
 
 ## Why
 

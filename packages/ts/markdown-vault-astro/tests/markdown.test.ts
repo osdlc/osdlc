@@ -537,3 +537,127 @@ test('an embed alias that ends in a backslash still makes an image', () => {
   assert.equal(two, '![a\\\\\\\\](/_media/img.png)\n')
   assert.equal(rewriteFile(two, toVault).text, '![[img.png|a\\\\]]\n')
 })
+
+test('toVault: every CommonMark form of an image src and title is read', () => {
+  const src = [
+    "![a](/_media/x.png 'a title')",
+    '![b](/_media/x.png (a title))',
+    '![c](</_media/my img.png>)',
+    '![d](/_media/shot(1).png)',
+    '![e](/_media/snake\\_case.png)',
+    '![f](/_media/x.png "say `hi` \\"there\\"")',
+    '![g](/_media/a\\(b.png)',
+  ].join('\n\n')
+  const { text, copies } = rewriteFile(src, toVault)
+  assert.equal(
+    text,
+    [
+      '![[x.png|a]]',
+      '![[x.png|b]]',
+      '![[my img.png|c]]',
+      '![[shot(1).png|d]]',
+      '![[snake_case.png|e]]',
+      '![[x.png|f]]',
+      '![[a(b.png|g]]',
+    ].join('\n\n'),
+  )
+  assert.deepEqual(
+    copies.map((c) => c.srcRel),
+    ['x.png', 'my img.png', 'shot(1).png', 'snake_case.png', 'a(b.png'],
+  )
+})
+
+test('toVault: an alt an alias cannot hold keeps the image, and its file is still copied', () => {
+  // `![[x.png|a]b]]` is no embed.
+  const src = '![a\\]b](/_media/x.png) ![\\[x\\]](/_media/y.png) ![see [1]](/_media/z.png)'
+  const { text, copies } = rewriteFile(src, toVault)
+  assert.equal(text, src)
+  assert.deepEqual(
+    copies.map((c) => c.srcRel),
+    ['x.png', 'y.png', 'z.png'],
+  )
+})
+
+test('an alias in a table cell round-trips with its pipes escaped', () => {
+  const vault = [
+    'a | b in prose ![[p.png|Cap]]',
+    '',
+    '| a | b |',
+    '| --- | --- |',
+    '| ![[p.png\\|Cap]] | ![[q.png\\|A\\|b]] |',
+    '',
+    '![[p.png|Cap]]',
+    '',
+    '> x | y',
+    '> -- | --',
+    '> ![[p.png\\|Quoted]] | y',
+    '>',
+    '> ![[p.png|Cap]]',
+  ].join('\n')
+  const astro = rewriteFile(vault, toAstro).text
+  // `\\|` would end the cell.
+  assert.match(astro, /\| !\[A\\\|b\]\(\/_media\/q\.png\) \|/)
+  assert.equal(rewriteFile(astro, toVault).text, vault)
+})
+
+test('toVault: a pipe outside a table is not escaped', () => {
+  for (const vault of [
+    'a | b\n---\n![[x.png|Cap]]',
+    '| a |\n| - |\n| b |\n# H ![[x.png|Cap]]',
+    '| a |\n| - |\n- ![[x.png|Cap]]',
+    '> | a |\n> | - |\n\n![[x.png|Cap]]',
+    '| a | b |\n| - |\n![[x.png|Cap]]',
+    '# a | b\n-- | --\n![[x.png|Cap]]',
+    'a | b\n- | -\n![[x.png|Cap]]',
+    ...['1. ', '---\n', '[^1]: ', '~~~ x\n~~~\n', '<div>\n'].map(
+      (block) => `| a |\n| - |\n${block}![[x.png|Cap]]`,
+    ),
+    '> | a |\n> | - |\n![[x.png|Cap]]',
+    '```\n| a |\n| - |\n```\n![[x.png|Cap]]',
+  ]) {
+    const astro = rewriteFile(vault, toAstro).text
+    assert.equal(rewriteFile(astro, toVault).text, vault)
+  }
+})
+
+test('toVault: a cell escapes its pipe in every table GFM reads', () => {
+  for (const vault of [
+    'a | b\n-- | --\n![[x.png\\|Cap]] | c',
+    '- | a |\n  | - |\n  | ![[x.png\\|Cap]] |',
+    '| ![[x.png\\|Cap]] | `a\\|b` |\r\n|:-:|--|\r\n| 1 | 2 |',
+    'a\n:-:\n![[x.png\\|Cap]]',
+    // A pipe in a code span splits cells too, so this header has three.
+    '| ![[x.png\\|Cap]] | `a|b` |\n| - | - | - |',
+    '| a |\n| - |\n<br>![[x.png\\|Cap]]',
+    'a | b\n-- | --\n[^1] | ![[x.png\\|Cap]]',
+  ]) {
+    const astro = rewriteFile(vault, toAstro).text
+    assert.equal(rewriteFile(astro, toVault).text, vault)
+  }
+})
+
+test('toVault: an alt that is the file name in the other normalization form is no alias', () => {
+  const src = `![caf\u00e9.png](/_media/cafe%CC%81.png)`
+  assert.equal(rewriteFile(src, toVault).text, '![[cafe\u0301.png]]')
+})
+
+test('toVault: an escape in an alt is undone, and the backslash an alias holds is kept', () => {
+  assert.equal(rewriteFile('![a\\*b\\_c](/_media/x.png)', toVault).text, '![[x.png|a*b_c]]')
+  const vault = '![[x.png|a\\*b]]'
+  assert.equal(rewriteFile(rewriteFile(vault, toAstro).text, toVault).text, vault)
+})
+
+test('toAstro: the file of an image export-vault left as an image is copied', () => {
+  const index: AssetIndex = {
+    resolve: (t) =>
+      t === 'elsewhere.png'
+        ? { vaultPath: 'images/elsewhere.png', outSub: 'images/elsewhere.png', resolved: true }
+        : { vaultPath: `_attachments/${t}`, outSub: t, resolved: t === 'a#b.png' },
+  }
+  const src =
+    '![x](/_media/a%23b.png) ![y](/_media/not-in-vault.png) ![w](/_media/elsewhere.png) `![z](/_media/a%23b.png)`'
+  const res = rewriteFile(src, { ...toAstro, assetIndex: index })
+  assert.equal(res.text, src)
+  assert.deepEqual(res.copies, [{ srcRel: '_attachments/a#b.png', destRel: 'a#b.png' }])
+  assert.deepEqual(res.missing, [])
+})

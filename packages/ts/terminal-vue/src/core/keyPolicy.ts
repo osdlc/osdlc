@@ -1,6 +1,6 @@
 /**
- * The skip-shell keyboard policy while a terminal has
- * focus, which chords belong to the app and which belong to the shell.
+ * The skip-shell keyboard policy: while a terminal has focus, which chords
+ * belong to the app and which belong to the shell.
  *
  * ONE pure function, `routeChord`, answers it, and both sides read that answer:
  * the module's xterm key handler (`createKeyHandler`) and, through it, the
@@ -23,7 +23,7 @@ export interface ChordCommand {
 }
 
 /**
- * What `routeChord` reads: the skip-shell command list, the platform and the user's settings.
+ * The two user settings the policy reads: the skip-shell list and the switch that narrows it.
  *
  * @experimental
  */
@@ -99,7 +99,7 @@ export function isSkipShell(commandId: string, config: KeyPolicyConfig, mac: boo
 }
 
 /**
- * Where a chord goes: to the app, to the shell, or nowhere in particular.
+ * Where a chord goes: to the shell, or to the app with the command it runs.
  *
  * @experimental
  */
@@ -118,7 +118,8 @@ export type ChordRoute =
     }
 
 /**
- * The input of `routeChord`: the key event and the command that would win the chord.
+ * What `routeChord` reads besides the key event: the commands, the settings, the platform, and the
+ * frame's chord matcher and `when` evaluator.
  *
  * @experimental
  */

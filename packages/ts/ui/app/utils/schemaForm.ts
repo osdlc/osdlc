@@ -429,9 +429,14 @@ export function schemaFormShapeLabel(root: DsSchema, branch: DsSchema): string {
   return (typeof type === 'string' && TYPE_WORDS[type]) || 'Any JSON'
 }
 
-/** A value to choose, in words: a tagged union's variant by its tag's value, or an enum's option. */
+/**
+ * A value to choose, in words: a tagged union's variant by its tag's value, or an enum's option.
+ * Text that starts with `-` is as written, so a sort order's `-created` is not read as `created`;
+ * so is text with no word in it.
+ */
 export function schemaFormVariantLabel(tag: unknown): string {
-  return typeof tag === 'string' ? schemaFormWords(tag) : schemaFormText(tag)
+  if (typeof tag !== 'string') return schemaFormText(tag)
+  return tag.startsWith('-') ? tag : schemaFormWords(tag) || tag
 }
 
 /**

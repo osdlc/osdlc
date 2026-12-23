@@ -31,8 +31,12 @@ export class HrWidget extends WidgetType {
  */
 export const insertHorizontalRule: StateCommand = ({ state, dispatch }) => {
   if (state.readOnly) return false
+  const ruled = new Set<number>()
   const spec = state.changeByRange((range) => {
     const line = state.doc.lineAt(range.head)
+    // Several cursors on one line insert one rule.
+    if (ruled.has(line.number)) return { range }
+    ruled.add(line.number)
     const blank = line.text.trim().length === 0
     const prevBlank = line.number === 1 || state.doc.line(line.number - 1).text.trim().length === 0
     if (blank && prevBlank) {

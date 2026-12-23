@@ -19,6 +19,7 @@ import {
   pickedCompletion,
 } from '@codemirror/autocomplete'
 import type { Extension } from '@codemirror/state'
+import { BLOCK_ID_RE } from '@osdlc/markdown-render'
 import { DEFAULT_TAG_DIALECT, type TagDialect, tagAt } from '@osdlc/markdown-tags'
 import { extractOutline } from './outline.ts'
 import { optionsFacet } from './state.ts'
@@ -41,6 +42,34 @@ function applyWikilink(text: string): NonNullable<Completion['apply']> {
       annotations: pickedCompletion.of(completion),
     })
   }
+}
+
+/**
+ * A heading's text as a link fragment. `[`, `]` and `|` cannot appear in a
+ * wikilink target, so a heading holding one is linked by the words a reader
+ * sees: links give their label, escapes and formatting marks go, and what is
+ * left of those characters becomes a space. `@osdlc/markdown-render` compares a
+ * fragment with its heading the same way. Empty when no words are left.
+ */
+function headingFragment(heading: string): string {
+  if (!/[[\]|]/.test(heading)) return heading
+  return (
+    heading
+      .replace(BLOCK_ID_RE, '')
+      .replace(/\\([\p{P}\p{S}])/gu, '$1')
+      .replace(
+        /\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g,
+        (_, target: string, alias?: string) => alias ?? target,
+      )
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/[*`~]/g, '')
+      // An underscore inside a word (`snake_case`) is no formatting mark.
+      .replace(/(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, '')
+      // A `^` would read as a block id.
+      .replace(/[[\]|\\^]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  )
 }
 
 /**
@@ -74,12 +103,12 @@ async function headingCompletions(
 
   return {
     from: match.from + 2,
-    options: headings.map((h) => ({
-      label: h.heading,
-      detail: `H${h.depth}`,
-      type: 'heading',
-      apply: applyWikilink(`${note}#${h.heading}]]`),
-    })),
+    options: headings.flatMap((h) => {
+      const fragment = headingFragment(h.heading)
+      if (fragment === '') return []
+      const apply = applyWikilink(`${note}#${fragment}]]`)
+      return [{ label: h.heading, detail: `H${h.depth}`, type: 'heading', apply }]
+    }),
     filter: false,
   }
 }

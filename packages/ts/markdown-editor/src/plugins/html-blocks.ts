@@ -48,6 +48,7 @@ import {
 import type { Tree } from '@lezer/common'
 import { renderToHtmlSync } from '@osdlc/markdown-render'
 import type { EditorCommand } from '../commands/catalogue.ts'
+import { lineTaker } from '../commands.ts'
 import { activeLines } from '../decorations.ts'
 import { defineEditorPlugin } from '../plugin.ts'
 import { getMode, redrawEffect } from '../state.ts'
@@ -301,18 +302,16 @@ export function toggleDetailsFold(view: EditorView, openerFrom: number): boolean
   return true
 }
 
-const INIT_TRACK_CAP = 500
-
 /**
  * Applies the default fold to each pair exactly once: no `open` attribute →
  * start folded. Dispatching inside an update is illegal, so folds are
  * scheduled with `queueMicrotask`, guarded against a destroyed view.
- * Initialized openers are tracked by position (mapped through changes, capped
- * at {@link INIT_TRACK_CAP}) so a user's unfold is never re-folded.
+ * Initialized openers are tracked by position (mapped through changes) so a
+ * user's unfold is not re-folded, also when an edit replaces the opener tag.
  */
 const initialFolds = ViewPlugin.fromClass(
   class {
-    private seen: number[] = []
+    private seen = new Set<number>()
     private queued = false
     private destroyed = false
 
@@ -324,7 +323,7 @@ const initialFolds = ViewPlugin.fromClass(
       if (update.docChanged) {
         // assoc 1: text inserted at an opener's start pushes the opener
         // along, and its remembered position has to travel with it.
-        this.seen = this.seen.map((pos) => update.changes.mapPos(pos, 1))
+        this.seen = new Set(Array.from(this.seen, (pos) => update.changes.mapPos(pos, 1)))
       }
       this.schedule()
     }
@@ -359,10 +358,8 @@ const initialFolds = ViewPlugin.fromClass(
       if (getMode(state) !== 'live') return
       const effects = []
       for (const pair of detailsAnalysis(state).pairs) {
-        if (pair.selfContained || this.seen.includes(pair.openerFrom)) continue
-        this.seen.push(pair.openerFrom)
-        if (this.seen.length > INIT_TRACK_CAP)
-          this.seen.splice(0, this.seen.length - INIT_TRACK_CAP)
+        if (pair.selfContained || this.seen.has(pair.openerFrom)) continue
+        this.seen.add(pair.openerFrom)
         const range = detailsFoldRange(pair)
         if (range && !pair.initiallyOpen && !detailsFolded(state, pair)) {
           effects.push(foldEffect.of(range))
@@ -507,9 +504,13 @@ export const wrapInDetails: StateCommand = ({ state, dispatch }) => {
   const closeText = `${br}${br}</details>`
   // Doc positions count every line break as length 1, whatever `br` is.
   const summaryStart = DETAILS_OPEN_TEXT.length + 1 + SUMMARY_OPEN_TEXT.length
+  const takeLines = lineTaker(state)
   const spec = state.changeByRange((range) => {
-    const firstLine = state.doc.lineAt(range.from)
-    const lastLine = state.doc.lineAt(range.to)
+    const lines = takeLines(range)
+    const firstLine = lines[0]
+    const lastLine = lines.at(-1)
+    // Several cursors on one line wrap it once.
+    if (!firstLine || !lastLine) return { range }
     // A text line right after `</details>` would continue the closer's HTML
     // block (it runs to a blank line), hiding that line and leaving it
     // unparsed; a blank line after the closer keeps it markdown.

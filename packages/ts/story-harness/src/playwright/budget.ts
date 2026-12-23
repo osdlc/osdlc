@@ -33,7 +33,7 @@ export interface PerfReport {
   date: string
   userAgent: string
   cpu: string
-  /** 1/5/15-minute load averages when the run's first recorder was made, and at the last write. */
+  /** 1/5/15-minute load averages: when the recorder that wrote first was made, and at the last write. */
   loadBefore: number[]
   loadAfter: number[]
   values: Record<string, unknown>
