@@ -23,10 +23,11 @@
  *  - Sections: a section in every file is required. The others become `minContains: 0` and
  *    `maxContains: 1`. Every section seen is listed, so `additionalSections` is `false`. `order`
  *    is the strictest that fits every file: `strict` when every file has the same sections in the
- *    same order, `recognized-relative` when the files agree on relative order, else `none`.
+ *    same order, `recognized-relative` when one order of the sections fits every file, else `none`.
  *  - Frontmatter: an object schema. `required` lists the keys in every file.
  *    `additionalProperties` is `false` unless `--relax` is set. Field types come from the steps
- *    in `inferFieldSchema`.
+ *    in `inferFieldSchema`. When some file's frontmatter is not a mapping there is no schema, with
+ *    a warning.
  *  - Field types, tried in order: `const` (one value everywhere), number, boolean, array,
  *    `format` (date, datetime, email, url, uuid, …), `enum` (at most 12 values and fewer than
  *    half the files), string, then a nested object. Each step accepts every value seen. A field
@@ -48,7 +49,7 @@ import { type DocTree, parse } from '../core/index.js'
 import { frontmatterYamlErrors } from '../core/projection.js'
 import { DEFAULT_MAX_CONST_STRING_LENGTH, DEFAULT_MIN_CONST_EXAMPLES } from './constants.js'
 import { DeclarativeError } from './errors.js'
-import { walkSync } from '../runner/corpus.js'
+import { escapeGlob, walkSync } from '../runner/corpus.js'
 import { compileSchemaV2 } from './schema-v2.js'
 
 /**
@@ -160,8 +161,11 @@ interface ParsedDoc {
   rel: string
   /** The top-level section names, in document order. */
   sections: string[]
-  /** The parsed frontmatter object, or `{}` when the file has none. */
-  frontmatter: Record<string, unknown>
+  /**
+   * The parsed frontmatter object, `{}` when the file has none or an empty one, or `null` when it
+   * is a list or a single value, which no object schema accepts.
+   */
+  frontmatter: Record<string, unknown> | null
 }
 
 /** Converts a path to `/` separators, so globs and names are the same on every platform. */
@@ -197,11 +201,10 @@ function discover(root: string, scope?: { include?: string[]; exclude?: string[]
   return walkSync(root).filter((rel) => rel.endsWith('.md') && keep(rel))
 }
 
-/** The parsed frontmatter when it is an object, else `{}`. */
-function asFrontmatterMap(data: unknown): Record<string, unknown> {
-  return data !== null && typeof data === 'object' && !Array.isArray(data)
-    ? (data as Record<string, unknown>)
-    : {}
+/** The parsed frontmatter as `ParsedDoc.frontmatter` holds it. */
+function asFrontmatterMap(data: unknown): Record<string, unknown> | null {
+  if (data === null || data === undefined) return {}
+  return isPlainObject(data) ? data : null
 }
 
 /**
@@ -254,11 +257,14 @@ function sectionUnion(docs: ParsedDoc[]): string[] {
 
 /**
  * True when every doc has exactly the same list of sections in the same order, which allows
- * `strict`. A doc with other sections or another order breaks it.
+ * `strict`. A doc with other sections or another order breaks it. So does a heading that comes
+ * back after another one (`Log`, `Notes`, `Log`): a `strict` slot takes its repeats in one run.
  */
 function allIdenticalSequences(docs: ParsedDoc[]): boolean {
   if (docs.length === 0) return false
   const first = docs[0]!.sections
+  const comesBack = first.some((n, i) => first.indexOf(n) !== i && first[i - 1] !== n)
+  if (comesBack) return false
   return docs.every(
     (d) => d.sections.length === first.length && d.sections.every((n, i) => n === first[i]),
   )
@@ -266,8 +272,9 @@ function allIdenticalSequences(docs: ParsedDoc[]): boolean {
 
 /**
  * Builds the "comes before" graph over section names: an edge `a → b` when some doc has `a`
- * anywhere before `b`. `recognized-relative` fits when no two sections have edges both ways
- * (no two docs disagree on the order of a pair). A pair with both edges means `order: none`.
+ * anywhere before `b`. `recognized-relative` fits when the graph has no cycle. Two docs that
+ * disagree on a pair make one, and so do three that each hold two of `A`, `B` and `C` in the
+ * orders `A B`, `B C` and `C A`.
  */
 function precedence(docs: ParsedDoc[]): Map<string, Set<string>> {
   const edges = new Map<string, Set<string>>()
@@ -286,16 +293,6 @@ function precedence(docs: ParsedDoc[]): Map<string, Set<string>> {
   return edges
 }
 
-/** True when some pair of sections appears in both orders across the docs. */
-function hasOrderConflict(edges: Map<string, Set<string>>): boolean {
-  for (const [a, tos] of edges) {
-    for (const b of tos) {
-      if (edges.get(b)?.has(a)) return true
-    }
-  }
-  return false
-}
-
 /**
  * The strictest `order` that fits every doc, and the section list in that order. For `strict`
  * it is the shared sequence. For `recognized-relative` it is a sort of the "comes before" graph
@@ -309,21 +306,19 @@ function detectOrder(docs: ParsedDoc[]): { order: Order; sections: string[] } {
     return { order: 'strict', sections: docs[0]!.sections }
   }
 
-  const edges = precedence(docs)
-  if (!hasOrderConflict(edges)) {
-    return { order: 'recognized-relative', sections: topoSort(union, edges) }
-  }
-
-  return { order: 'none', sections: union }
+  const sorted = topoSort(union, precedence(docs))
+  return sorted === undefined
+    ? { order: 'none', sections: union }
+    : { order: 'recognized-relative', sections: sorted }
 }
 
 /**
  * A topological sort: names in `union` order, but never before a name that must come first.
- * Each pass takes the earliest name in `union` whose predecessors are all placed. The caller
- * checks `hasOrderConflict` first, so every name gets placed. Ties follow `union`, so the result
- * is the same on every run.
+ * Each pass takes the earliest name in `union` whose predecessors are all placed. Ties follow
+ * `union`, so the result is the same on every run. Returns `undefined` when the graph has a cycle,
+ * so no order fits every doc.
  */
-function topoSort(union: string[], edges: Map<string, Set<string>>): string[] {
+function topoSort(union: string[], edges: Map<string, Set<string>>): string[] | undefined {
   const out: string[] = []
   const emitted = new Set<string>()
   const predsSatisfied = (name: string): boolean => {
@@ -334,15 +329,7 @@ function topoSort(union: string[], edges: Map<string, Set<string>>): string[] {
   }
   while (out.length < union.length) {
     const next = union.find((n) => !emitted.has(n) && predsSatisfied(n))
-    // `next` is always defined when the graph has no cycle. This guard ends the loop anyway.
-    if (next === undefined) {
-      for (const n of union) {
-        if (emitted.has(n)) continue
-        out.push(n)
-        emitted.add(n)
-      }
-      break
-    }
+    if (next === undefined) return undefined
     out.push(next)
     emitted.add(next)
   }
@@ -409,7 +396,9 @@ function isScalar(v: unknown): v is string | number | boolean {
  *
  *  1. All values the same scalar, seen in at least `opts.minConstExamples` docs, and for a
  *     string at most `opts.maxConstStringLength` long: `{ const: <value> }`.
- *  2. All numbers: `{ type: number }`, or `type: integer` when all are integers.
+ *  2. All numbers: `{ type: number }`, or `type: integer` when all are integers that JavaScript
+ *     holds exactly (`type: integer` rejects a larger one). `.nan` and `.inf` fit neither, so a
+ *     field with one goes to step 8.
  *  3. All booleans: `{ type: boolean }`.
  *  4. All arrays: `{ type: array, items: <loose schema inferred from every element> }`.
  *  5. All strings that match one `format` (most specific first, `date` before `datetime`):
@@ -417,7 +406,7 @@ function isScalar(v: unknown): v is string | number | boolean {
  *  6. A small set of strings: at most 12 distinct values, fewer than half the files, and none
  *     over the length limit: `{ enum: [<values, in first-appearance order>] }`.
  *  7. All plain objects: `{ type: object, ... }`, inferred key by key as the frontmatter is.
- *  8. Otherwise (mixed types, such as a number in one doc and a string in another) `null`: no
+ *  8. Otherwise (such as a number in one doc and a string in another) `null`: no
  *     schema in the subset accepts every value, so the caller leaves the field unconstrained.
  *
  * `fileCount` is the number of files in the group, used in step 6. `opts.relax` skips step 6.
@@ -456,10 +445,8 @@ function inferFieldSchema(
   if (constSchema) return constSchema
 
   // Step 2: all numbers → number, or integer when every value is one.
-  if (values.every((v) => typeof v === 'number')) {
-    return (values as number[]).every((n) => Number.isInteger(n))
-      ? { type: 'integer' }
-      : { type: 'number' }
+  if (values.every((v) => Number.isFinite(v))) {
+    return values.every((v) => Number.isSafeInteger(v)) ? { type: 'integer' } : { type: 'number' }
   }
 
   // Step 3: all booleans → boolean.
@@ -491,9 +478,9 @@ function inferFieldSchema(
   return null
 }
 
-/** True for a mapping (not null, not an array). */
+/** True for a mapping: not null, an array, or what a YAML tag such as `!!binary` builds. */
 function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === 'object' && !Array.isArray(v)
+  return v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype
 }
 
 /**
@@ -550,20 +537,26 @@ function enumRung(
 }
 
 /**
- * Infers the frontmatter as an object schema, or `undefined` when no doc has a key. See
+ * Infers the frontmatter as an object schema, or `undefined` when no doc has a key, or when some
+ * doc's frontmatter is not a mapping, which gets a warning since no object schema accepts it. See
  * `inferObjectSchema`. Step 6 compares against the group's file count, not the number of files
  * with the field, so a field present in only some files does not become an enum by chance.
  */
 function inferFrontmatter(
   docs: ParsedDoc[],
   opts: FieldInferOptions,
+  sink: InferSink,
 ): Record<string, unknown> | undefined {
-  if (docs.every((d) => Object.keys(d.frontmatter).length === 0)) return undefined
-  return inferObjectSchema(
-    docs.map((d) => d.frontmatter),
-    docs.length,
-    opts,
-  )
+  if (docs.every((d) => Object.keys(d.frontmatter ?? {}).length === 0)) return undefined
+  const records = docs.flatMap((d) => (d.frontmatter === null ? [] : [d.frontmatter]))
+  if (records.length < docs.length) {
+    const notMaps = docs.filter((d) => d.frontmatter === null).map((d) => d.rel)
+    sink.warnings.push(
+      `no frontmatter schema: the frontmatter is not a mapping in ${sampleList(notMaps)}`,
+    )
+    return undefined
+  }
+  return inferObjectSchema(records, docs.length, opts)
 }
 
 /**
@@ -646,7 +639,8 @@ function dedupePreservingOrder(names: string[]): string[] {
  * Two different headings with the same camelCase key (`core/camel.ts`) cannot be two sibling
  * sections. `contract()` rejects that (`contract/key-collision`). So headings are grouped by key
  * and each group becomes one section: the first spelling seen is the name, and the rest become
- * `aliases`. A warning records the merge. Two such headings side by side in one doc cannot be
+ * `aliases`. The order is detected with every spelling read as that name. A warning records the
+ * merge. Two such headings side by side in one doc cannot be
  * merged, since the one slot would then match twice (`structure/duplicate-section`). That adds an
  * error to `sink.errors` naming the files. A heading with no letters or digits has no key, so it
  * cannot collide and is listed as it is.
@@ -667,7 +661,11 @@ function inferBody(
       }>
     }
   | undefined {
-  const { order, sections: detected } = detectOrder(docs)
+  const byKey = groupSpellingsByKey(sectionUnion(docs))
+  const primaryOf = (name: string): string => byKey.get(toCamelKey(name))?.[0] ?? name
+  const { order, sections: detected } = detectOrder(
+    docs.map((d) => ({ ...d, sections: d.sections.map(primaryOf) })),
+  )
   // A heading repeated in one doc (a repeatable slot) appears once in the contract. The `none`
   // and `recognized-relative` results are already unique. The `strict` result is `docs[0]`'s
   // list as it is, so remove repeats here.
@@ -684,17 +682,14 @@ function inferBody(
     for (const [name, n] of counts) if (n >= 2) repeatedSpellings.add(name)
   }
 
-  const byKey = groupSpellingsByKey(sections)
-
   const entries: Array<{
     section: string
     aliases?: string[]
     minContains?: number
     maxContains?: number
   }> = []
-  const emitted = new Set<string>() // section names already added
   for (const name of sections) {
-    emitSectionEntry(name, byKey, emitted, repeatedSpellings, docs, sink, entries)
+    emitSectionEntry(name, byKey, repeatedSpellings, docs, sink, entries)
   }
 
   return relax
@@ -716,9 +711,8 @@ function groupSpellingsByKey(sections: string[]): Map<string, string[]> {
 }
 
 /**
- * Adds the section entry for `name`, once per merged group, at its first spelling. Other
- * spellings, and a name already added, are skipped. The entry carries any `aliases` and its
- * counts, and the merge is recorded. The counts match what `markdown-contract migrate` writes:
+ * Adds the section entry for `name`, the first spelling of its group. The entry carries any
+ * `aliases` and its counts, and the merge is recorded. The counts match what `markdown-contract migrate` writes:
  *   - required, not repeating   → a plain slot (no count keys)
  *   - optional, not repeating   → `minContains: 0` and `maxContains: 1`
  *   - required, repeating       → `minContains: 1` (no upper bound)
@@ -727,7 +721,6 @@ function groupSpellingsByKey(sections: string[]): Map<string, string[]> {
 function emitSectionEntry(
   name: string,
   byKey: Map<string, string[]>,
-  emitted: Set<string>,
   repeatedSpellings: Set<string>,
   docs: ParsedDoc[],
   sink: InferSink,
@@ -740,11 +733,6 @@ function emitSectionEntry(
 ): void {
   const key = toCamelKey(name)
   const spellings = key === '' ? [name] : byKey.get(key)!
-  const primary = spellings[0]!
-  if (name !== primary) return // an alias: its entry is added at the first spelling
-  if (emitted.has(primary)) return
-  emitted.add(primary)
-
   const aliases = spellings.slice(1)
   // Required when every doc has at least one of the spellings.
   const required = docs.every((d) => spellings.some((s) => d.sections.includes(s)))
@@ -755,7 +743,7 @@ function emitSectionEntry(
     aliases?: string[]
     minContains?: number
     maxContains?: number
-  } = { section: primary }
+  } = { section: name }
   if (aliases.length > 0) entry.aliases = aliases
   if (repeatable) {
     entry.minContains = required ? 1 : 0 // repeatable, no upper bound
@@ -765,7 +753,7 @@ function emitSectionEntry(
   }
   entries.push(entry)
 
-  if (aliases.length > 0) recordAliasMerge(spellings, key, primary, docs, sink)
+  if (aliases.length > 0) recordAliasMerge(spellings, key, name, docs, sink)
 }
 
 /**
@@ -853,7 +841,7 @@ function generalize(
   sink: InferSink,
 ): Record<string, unknown> {
   const def: Record<string, unknown> = {}
-  const frontmatter = inferFrontmatter(docs, opts)
+  const frontmatter = inferFrontmatter(docs, opts, sink)
   if (frontmatter) def.frontmatter = frontmatter
   const body = inferBody(docs, opts.relax, sink)
   if (body) def.body = body
@@ -891,7 +879,8 @@ function bucketFor(groups: Map<string, ParsedDoc[]>, order: string[], key: strin
  *
  * Each file goes by its parent folder at `depth`:
  *  - A file in a folder at depth `depth` or deeper belongs to its parent at `depth`. That folder
- *    gets one contract for everything below it (`<reldir>/**\/*.md`).
+ *    gets one contract for everything below it (`<reldir>/**\/*.md`, with glob characters in the
+ *    folder's name escaped).
  *  - A file directly in the run folder always belongs to the root contract. Its glob is `*.md`,
  *    not `**\/*.md`, so it never overlaps a subfolder's glob, whatever the depth.
  *  - A file in a folder between the root and the cut (depth 1 or more, but less than `depth`)
@@ -945,7 +934,7 @@ function inferMeta(
     }
     return {
       name,
-      include: [key === '' ? '*.md' : `${key}/**/*.md`],
+      include: [key === '' ? '*.md' : `${escapeGlob(key)}/**/*.md`],
       def: generalize(groups.get(key)!, opts, sink),
     }
   })

@@ -358,3 +358,43 @@ describe('markdown-contract init — heading key-collision', () => {
     expect(r.stdout).toContain('self-check: clean')
   })
 })
+
+describe('folder names with glob characters', () => {
+  /** A folder `docs` with `notes (old)` and `[draft]` in it, one file in each. */
+  function oddFolders(): string {
+    const dir = tmp('mc-glob-')
+    for (const name of ['notes (old)', '[draft]']) {
+      mkdirSync(join(dir, 'docs', name), { recursive: true })
+      writeFileSync(join(dir, 'docs', name, 'a.md'), '## Summary\n\nx\n')
+    }
+    return dir
+  }
+
+  test('init --meta covers them, so --check sees a file that drifts', async () => {
+    const dir = oddFolders()
+    expect((await runCli(['init', 'docs', '--meta'], { cwd: dir })).code).toBe(0)
+    expect((await runCli(['init', 'docs', '--check'], { cwd: dir })).code).toBe(0)
+    writeFileSync(join(dir, 'docs', 'notes (old)', 'a.md'), '## Other\n')
+    expect((await runCli(['init', 'docs', '--check'], { cwd: dir })).code).toBe(1)
+  })
+
+  test('init over several such roots writes a config that covers each', async () => {
+    const dir = join(oddFolders(), 'docs')
+    expect((await runCli(['init', 'notes (old)', '[draft]'], { cwd: dir })).code).toBe(0)
+    const r = await runCli(['validate'], { cwd: dir })
+    expect(r.stdout).toContain('2 matched')
+  })
+
+  test('validate --contract with --path checks such a folder', async () => {
+    const dir = oddFolders()
+    writeFileSync(
+      join(dir, 'c.yaml'),
+      'mcVersion: 2\nkind: contract\nbody:\n  sections:\n    - section: Missing\n',
+    )
+    const r = await runCli(['validate', '--contract', 'c.yaml', '--path', 'docs/notes (old)'], {
+      cwd: dir,
+    })
+    expect(r.stdout).toContain('1 matched')
+    expect(r.code).toBe(1)
+  })
+})

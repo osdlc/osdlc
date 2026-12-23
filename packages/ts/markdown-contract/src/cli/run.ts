@@ -27,6 +27,7 @@ import {
   loadContractFile,
 } from '../declarative/index.js'
 import { assertLoads, isVersion2, migrateV1ToV2 } from '../declarative/migrate.js'
+import { escapeGlob } from '../runner/corpus.js'
 import { type CorpusConfig, runCorpus } from '../runner/index.js'
 import { formatHuman, formatJson, formatRunSummary, formatSarif } from './format.js'
 import { VERSION } from './version.generated.js'
@@ -637,13 +638,13 @@ function mergeFiles(
 
 /**
  * The glob prefix (`api/`) for a root's rules in a config written to `outDir`: the root's path
- * from `outDir`, with `/` separators. Empty when the root is `outDir` itself, or not inside it
- * (a glob cannot reach a folder above the run folder).
+ * from `outDir`, with `/` separators and glob characters escaped. Empty when the root is `outDir`
+ * itself, or not inside it (a glob cannot reach a folder above the run folder).
  */
 function rootGlobPrefix(outDir: string, absRoot: string): string {
   const rel = relative(outDir, absRoot)
   if (rel === '' || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return ''
-  return `${rel.split(sep).join('/')}/`
+  return `${escapeGlob(rel.split(sep).join('/'))}/`
 }
 
 /**
@@ -785,7 +786,7 @@ function buildInlineConfig(
         `--path '${raw}' is outside the current folder; run validate from a folder that holds it`,
       )
     }
-    const dir = rel.split(sep).join('/')
+    const dir = escapeGlob(rel.split(sep).join('/'))
     const include = dir === '' ? '**/*.md' : `${dir}/**/*.md`
     return { include: [include], contract: load(ref) }
   })
@@ -870,9 +871,9 @@ const validateCommand = defineCommand({
   summary: 'Check a folder of markdown against a config or a contract.',
   description:
     'Runs the folder <path> (default: the current folder) against the config named by --config, ' +
-    'the default config file in it, or --contract (with --path for each, when several). A .js ' +
-    'or .mjs config is loaded with import(), which runs its code. The findings go to stdout in ' +
-    'the --format.',
+    'the default config file in the current folder, or --contract (with --path for each, when ' +
+    'several). A .js or .mjs config is loaded with import(), which runs its code. The findings ' +
+    'go to stdout in the --format.',
   positionals: [{ name: 'path', variadic: true, help: 'The folder to check.' }],
   flags: {
     format: {
@@ -883,7 +884,7 @@ const validateCommand = defineCommand({
     config: {
       kind: 'string',
       valueName: 'file',
-      help: 'The config file. Default: look in <path>.',
+      help: 'The config file. Default: look in the current folder.',
     },
     contract: {
       kind: 'list',

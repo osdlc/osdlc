@@ -1,6 +1,7 @@
 /**
  * The migration from YAML contract version 1 to version 2, behind `markdown-contract migrate`.
- * It works on the YAML document, so comments and key order survive. Two cases need care:
+ * It works on the YAML document, so key order survives, and so do comments, except one on a key
+ * that is dropped, which a warning repeats. Two cases need care:
  * - Required fields: v1 fields are required unless marked `optional:`. v2 lists the required
  *   ones in `required: [...]`.
  * - Bounds beside a `format`: v1 ignored `min`, `max` and `pattern` next to a `format`, but v2
@@ -8,6 +9,7 @@
  */
 import {
   type Document,
+  isNode,
   Pair,
   parseDocument,
   Scalar,
@@ -47,9 +49,18 @@ function renameKey(map: YAMLMap, from: string, to: string): void {
   const p = getPair(map, from)
   if (p) (p.key as Scalar).value = to
 }
-function deleteKey(map: YAMLMap, key: string): void {
+/** Removes a key. A comment on it goes too, so a warning repeats its text. */
+function deleteKey(cx: Cx, map: YAMLMap, key: string): void {
   const i = map.items.findIndex((p) => keyOf(p) === key)
-  if (i >= 0) map.items.splice(i, 1)
+  if (i < 0) return
+  const [pair] = map.items.splice(i, 1)
+  const text = [pair?.key, pair?.value]
+    .filter(isNode)
+    .flatMap((n) => [n.commentBefore, n.comment])
+    .filter((c) => typeof c === 'string')
+    .map((c) => c.trim().replace(/\s*\n\s*/g, ' '))
+    .join(' / ')
+  if (text !== '') cx.warnings.push(`${cx.file}: dropped the comment on '${key}': ${text}`)
 }
 /** Insert a key: value pair at a position (default: end), returning the new pair. */
 function insertPair(cx: Cx, map: YAMLMap, key: string, value: unknown, at?: number): Pair {
@@ -73,7 +84,7 @@ function transformSchemaNode(cx: Cx, node: unknown, path: string): void {
   // An object field's `optional` is consumed by its parent. Anywhere else (a table cell, a list
   // item, an array element) it had no effect, and v2 rejects the key.
   if (has(node, 'optional')) {
-    deleteKey(node, 'optional')
+    deleteKey(cx, node, 'optional')
     cx.warnings.push(`${cx.file}: ${path}: dropped 'optional' (it had no effect here in version 1)`)
   }
 
@@ -83,7 +94,7 @@ function transformSchemaNode(cx: Cx, node: unknown, path: string): void {
         // v1 ignored these beside a format. Drop them so v2 does not start applying them.
         for (const inert of ['min', 'max', 'pattern']) {
           if (has(node, inert)) {
-            deleteKey(node, inert)
+            deleteKey(cx, node, inert)
             cx.warnings.push(
               `${cx.file}: ${path}: dropped '${inert}' (version 1 ignored it beside 'format'; version 2 would apply it)`,
             )
@@ -97,10 +108,10 @@ function transformSchemaNode(cx: Cx, node: unknown, path: string): void {
     }
     case 'number': {
       if (scalarOf(node, 'int') === true) {
-        deleteKey(node, 'int')
         const tp = getPair(node, 'type')
         if (tp) tp.value = new Scalar('integer')
       }
+      deleteKey(cx, node, 'int') // `int: false` was the default
       renameKey(node, 'min', 'minimum')
       renameKey(node, 'max', 'maximum')
       break
@@ -123,11 +134,11 @@ function transformSchemaNode(cx: Cx, node: unknown, path: string): void {
   // `nullable: true` becomes `type: [T, "null"]`. Any other value (`nullable: false`) is the v2
   // default, so the key is just dropped.
   if (has(node, 'nullable') && scalarOf(node, 'nullable') !== true) {
-    deleteKey(node, 'nullable')
+    deleteKey(cx, node, 'nullable')
   } else if (has(node, 'nullable')) {
     const base = scalarOf(node, 'type')
     if (typeof base === 'string') {
-      deleteKey(node, 'nullable')
+      deleteKey(cx, node, 'nullable')
       const tp = getPair(node, 'type')
       if (tp) tp.value = flowSeq(cx, [base, 'null'])
     } else {
@@ -153,7 +164,7 @@ function transformObjectSchema(cx: Cx, node: YAMLMap, path: string): void {
       const name = keyOf(p)
       const child = p.value
       const optional = isMap(child) && scalarOf(child, 'optional') === true
-      if (isMap(child)) deleteKey(child, 'optional')
+      if (isMap(child)) deleteKey(cx, child, 'optional')
       if (!optional) required.push(name)
       transformSchemaNode(cx, child, `${path}.${name}`)
     }
@@ -161,7 +172,7 @@ function transformObjectSchema(cx: Cx, node: YAMLMap, path: string): void {
   }
 
   const strict = scalarOf(node, 'strict') === true
-  deleteKey(node, 'strict')
+  deleteKey(cx, node, 'strict')
 
   // Key order: type, required, additionalProperties, properties.
   const typeAt = node.items.findIndex((p) => keyOf(p) === 'type')
@@ -197,11 +208,16 @@ function transformBodyNode(cx: Cx, node: unknown, path: string): void {
   if (has(node, 'gap')) {
     for (const key of ['optional', 'repeatable', 'min', 'max']) {
       if (has(node, key)) {
-        deleteKey(node, key)
+        deleteKey(cx, node, key)
         cx.warnings.push(`${cx.file}: ${path}: dropped '${key}' (it had no effect on a gap)`)
       }
     }
     return
+  }
+
+  // `optional: false` and `repeatable: false` were the defaults, so the keys are just dropped.
+  for (const key of ['optional', 'repeatable']) {
+    if (scalarOf(node, key) === false) deleteKey(cx, node, key)
   }
 
   // Occurrence: optional / repeatable / min / max become minContains / maxContains.
@@ -210,10 +226,10 @@ function transformBodyNode(cx: Cx, node: unknown, path: string): void {
   const min = scalarOf(node, 'min')
   const max = scalarOf(node, 'max')
   if (wasOptional || wasRepeatable) {
-    deleteKey(node, 'optional')
-    deleteKey(node, 'repeatable')
-    deleteKey(node, 'min')
-    deleteKey(node, 'max')
+    deleteKey(cx, node, 'optional')
+    deleteKey(cx, node, 'repeatable')
+    deleteKey(cx, node, 'min')
+    deleteKey(cx, node, 'max')
     if (wasOptional && !wasRepeatable) {
       insertPair(cx, node, 'minContains', 0, 1)
       insertPair(cx, node, 'maxContains', 1, 2)
@@ -234,7 +250,7 @@ function transformBodyNode(cx: Cx, node: unknown, path: string): void {
   if (childrenPair && isMap(childrenPair.value)) {
     const children = childrenPair.value as YAMLMap
     transformBodyLevel(cx, children, `${path}.children`)
-    deleteKey(node, 'children')
+    deleteKey(cx, node, 'children')
     for (const p of children.items) node.items.push(p)
   }
 
@@ -280,9 +296,10 @@ function transformContractObject(cx: Cx, raw: YAMLMap, path: string): void {
 }
 
 /**
- * Rewrites one `mcVersion: 1` contract or config document as `mcVersion: 2`, keeping comments and
- * key order. `file` labels the warnings and errors. A warning names a v1 spelling that has no exact
- * v2 form, or a v1 key that had no effect and was dropped so the findings stay the same.
+ * Rewrites one `mcVersion: 1` contract or config document as `mcVersion: 2`, keeping key order
+ * and comments. `file` labels the warnings and errors. A warning names a v1 spelling that has no
+ * exact v2 form, a v1 key that had no effect and was dropped so the findings stay the same, or a
+ * comment that was dropped with its key.
  *
  * @throws {Error} When the text is not valid YAML, not a YAML mapping, not `mcVersion: 1`, or of an
  *   unknown kind.

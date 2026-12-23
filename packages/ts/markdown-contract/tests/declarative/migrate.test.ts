@@ -303,6 +303,13 @@ describe('migrateV1ToV2 branches the corpus contracts do not use', () => {
     expect(fm(out, '---\nstatus: null\nkind: a\n---\n')).toEqual(['frontmatter/type'])
   })
 
+  it('drops `int: false`, the default, and keeps the number', () => {
+    const { out, warnings } = migrate('    n: { type: number, int: false }')
+    expect(warnings).toEqual([])
+    expect(parseYaml(out).frontmatter.properties.n).toEqual({ type: 'number' })
+    expect(fm(out, '---\nn: 1.5\n---\n')).toEqual([])
+  })
+
   it('renames min and max on numbers and arrays, and of to items', () => {
     const { out } = migrate(
       '    n: { type: number, min: 1, max: 9 }\n    a: { type: array, of: { type: string }, min: 1, max: 2 }',
@@ -373,6 +380,24 @@ describe('migrateV1ToV2 branches the corpus contracts do not use', () => {
       expect(ids(out, 1)).toEqual(['structure/repeat-count'])
       expect(ids(out, 2)).toEqual([])
       expect(ids(out, 4)).toEqual(['structure/repeat-count'])
+    })
+
+    it('optional: false and repeatable: false, the defaults, are dropped', () => {
+      const { out, warnings } = body('      optional: false\n      repeatable: false')
+      expect(warnings).toEqual([])
+      expect(parseYaml(out).body.sections[0]).toEqual({ section: 'S' })
+      expect(ids(out, 0)).toEqual(['structure/section-missing'])
+      expect(ids(out, 2)).toEqual(['structure/duplicate-section'])
+    })
+
+    it('a comment on a dropped key is repeated in a warning; other comments stay', () => {
+      const { out, warnings } = body(
+        '      # not every note has one\n      optional: true # yet\n      # the anchor\n      anchor: a',
+      )
+      expect(warnings).toEqual([
+        "f.yaml: dropped the comment on 'optional': not every note has one / yet",
+      ])
+      expect(out).toContain('# the anchor')
     })
 
     it('optional and repeatable allows none and warns when a minimum above 0 is lost', () => {
