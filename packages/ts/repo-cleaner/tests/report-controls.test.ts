@@ -58,3 +58,28 @@ test('an error line on stderr holds none either', async () => {
   expect(err).toContain('noplan.json')
   expect(err).not.toContain('\x1b')
 })
+
+test('the risk question of `clean -i` holds none either', async () => {
+  const pair = makeBareAndWorker()
+  cleanups.push(pair.cleanup)
+  const root = pair.worker.dir
+  sh(root, ['commit', '-q', '--allow-empty', '-m', 'initial'])
+  sh(root, ['push', '-q', '-u', 'origin', 'main'])
+  const worktree = join(pair.parent, 'wt\x1b[2J-end')
+  sh(root, ['worktree', 'add', '-q', '-b', 'topic', worktree, 'main'])
+  writeFileSync(join(worktree, 'new.txt'), 'new\n')
+  const asked: string[] = []
+  await main(
+    ['clean', '-i'],
+    { cwd: root, env: { HOME: pair.parent }, io: { stdout: () => {}, stderr: () => {} } },
+    {
+      checklist: (_q, items) => items.flatMap((item, i) => (item.label.includes('wt') ? [i] : [])),
+      confirm: (question) => {
+        asked.push(question)
+        return false
+      },
+    },
+  )
+  expect(asked[0]).toContain('wt-end carries discard-changes')
+  expect(asked.join('')).not.toContain('\x1b')
+})

@@ -15,14 +15,30 @@ export function isDir(path: string): boolean {
 }
 
 /**
+ * `text` with every URL's credentials removed: the user-info before the last
+ * `@` of a `scheme://` URL's host part (a password may hold an `@`, `?` or `#`
+ * unescaped), and any query string or fragment. For a message or a name that
+ * must not carry a token. Where there is no such `@`, a `:` followed by
+ * anything but a port starts a password with a `/` in it, which goes up to the
+ * URL's last `@`.
+ */
+export function redactUrl(text: string): string {
+  return text
+    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^/\s]*@/gi, '$1')
+    .replace(/([a-z][a-z0-9+.-]*:\/\/)(?!\[)[^/\s@:]*:(?!\d*(?:[/\s?#]|$))\S*@/gi, '$1')
+    .replace(/([a-z][a-z0-9+.-]*:\/\/[^\s?#]*)[?#]\S*/gi, '$1')
+}
+
+/**
  * An error as one line for a person: a failed git call's own output, or the
  * message. Takes a thrown error or a `try` door's failure, which is a
  * `Failure` rather than an `Error`; a failure's classified message reads
  * better than the raw output it was classified from. The text goes into
- * notes and report lines, so line breaks are folded into spaces.
+ * notes and report lines, so line breaks are folded into spaces and a URL
+ * loses its credentials.
  */
 export function errorText(err: unknown): string {
-  return oneLine(rawErrorText(err))
+  return redactUrl(oneLine(rawErrorText(err)))
 }
 
 function rawErrorText(err: unknown): string {

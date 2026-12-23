@@ -29,7 +29,7 @@ import { defaultProcessProbe, type ProcessProbe } from './processes.ts'
 import { lookupPrs, prsUnchecked } from './prs.ts'
 import { providers, type ProviderChoice } from './providers/index.ts'
 import type { ForgeTarget, ForgeUser, ProviderStatus } from './providers/types.ts'
-import { defaultCacheDir, ensureMirror, redactUrl } from './remote-mirror.ts'
+import { defaultCacheDir, ensureMirror } from './remote-mirror.ts'
 import { addressOf } from './repository.ts'
 import { sizeOf } from './size.ts'
 import { resolveEntries, type Resolution } from './resolve.ts'
@@ -51,7 +51,7 @@ import {
   type SweepProgress,
   type WorktreeRow,
 } from './types.ts'
-import { errorText, isDir } from './util.ts'
+import { errorText, isDir, redactUrl } from './util.ts'
 import { gatherWorktrees } from './worktrees.ts'
 
 /** Runners and the process probe: what a test or a host injects. */
@@ -891,7 +891,7 @@ function fetchFailure(remotes: readonly string[], error: GitFailure, timeoutMs: 
     .find((l) => cause.line.test(l))
     ?.replace(/^(fatal|error): /, '')
     .trim()
-  return `${what} (${cause.word}): ${said || errorText(error)}`
+  return `${what} (${cause.word}): ${redactUrl(said || errorText(error))}`
 }
 
 /** The remotes `fetch` names for `repo`; see {@link RepoSweepOptions.fetch}. */

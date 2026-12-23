@@ -1220,6 +1220,9 @@ function execute(
           path: holder.path,
         })
       }
+      // `update-ref -d` on a symbolic branch deletes the branch it points to.
+      const target = at.symbolicRef(`refs/heads/${name}`)
+      if (target !== null) throw new Error(`refused: ${name} is an alias of ${target}`)
       at.deleteRef(`refs/heads/${name}`, { expected: step.expectedSha! })
       // `update-ref -d` does not remove the `branch.<name>` config section.
       at.configRemoveSection(`branch.${name}`)

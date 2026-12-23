@@ -620,8 +620,10 @@ branch is there, and only then deletes:
 2. Each accepted worktree with modified, staged or untracked files contributes
    a snapshot commit, built in a temporary index (`GIT_INDEX_FILE`) on top of
    HEAD, so the worktree's own index and files are not touched. It holds the
-   files as they are on disk: where a staged change is undone in the file, the
-   archive fails unless `discard-changes` is allowed for that worktree.
+   files as they are on disk: where a staged change is undone in the file, or
+   the file was deleted after it, the archive fails unless `discard-changes` is
+   allowed for that worktree. A staged version of a file that was changed again
+   is not kept, only the file as it is.
 3. One archive commit has the remote default branch's tree and, as parents,
    the default branch's tip and everything contributed. Its message names the
    source of each parent and the files left out.
@@ -646,6 +648,8 @@ archive does not hold the work:
   and `discard-changes`: the archive holds none of them. Neither does it hold
   the worktree's stashes. A worktree whose directory is gone has nothing to
   snapshot.
+- A worktree whose HEAD names no commit, on a branch with no commit yet or one
+  that was deleted, keeps both risks: there is no commit to build on.
 
 An unattended run should not grant `discard-archived`.
 
@@ -715,7 +719,7 @@ A **verdict** is what the sweep concluded about a row:
 | `delete` | Its work is on the default branch, or it is otherwise safe to lose | Deletes it, once its risks are allowed |
 | `review` | The signals are mixed, or it holds work | Deletes it only when picked and its risks are allowed |
 | `blocked` | Something rules removal out, such as a lock, a running process, or a submodule that cannot be read | Never deletes it; fix the cause and sweep again |
-| `keep` | Structural (the default branch, the current checkout, the primary worktree), or in use (an open pull request) | Never deletes a structural row; deletes one in use only when picked and `confirm-open-pr` is allowed |
+| `keep` | Structural (the default branch, the current checkout, the primary worktree, a symbolic branch and the branch it points to), or in use (an open pull request) | Never deletes a structural row; deletes one in use only when picked and `confirm-open-pr` is allowed |
 
 The report shows `prune` for a `delete` row whose worktree directory is
 already gone: only the stale record goes. The record holds the worktree's

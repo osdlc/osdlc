@@ -14,8 +14,22 @@ import { join, resolve } from 'node:path'
 
 import { isSshRemote, parseRemoteRepo, readRemote, type SshAliasResolver } from '@osdlc/typed-git'
 
+import { redactUrl } from './util.ts'
+
 /** The port each scheme uses when a URL names none. */
 const DEFAULT_PORT: Record<string, string> = { http: '80', https: '443', ssh: '22', git: '9418' }
+
+/** A `scheme://` URL whose host is what follows its first `@`, if it has one. */
+const PLAIN_URL = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/\s]*@)?(?:\[[^\]]*\]|[^@/:\s]+)(?::\d*)?(?:\/|$)/i
+
+/**
+ * `url` as given, or without its credentials where part of a password would
+ * read as the host or the path: one with an `@` or a `/` that is not escaped.
+ * git cannot use such a URL, but its reports name the remote.
+ */
+export function readableUrl(url: string): string {
+  return !/^[a-z][a-z0-9+.-]*:\/\//i.test(url) || PLAIN_URL.test(url) ? url : redactUrl(url)
+}
 
 /**
  * A network URL as `host[:port]/path`, the same for `git@host:o/r.git`,
@@ -24,7 +38,7 @@ const DEFAULT_PORT: Record<string, string> = { http: '80', https: '443', ssh: '2
  * for a path on this machine, including `file://` and a Windows drive path.
  */
 export function networkRemoteKey(url: string): string | null {
-  const u = url.trim()
+  const u = readableUrl(url.trim())
   if (/^[a-z]:[\\/]/i.test(u) || /^file:/i.test(u)) return null
   const uri = /^([a-z][a-z0-9+.-]*):\/\/(?:[^@/]+@)?([^/:]+)(?::(\d+))?(\/.*)?$/i.exec(u)
   const scp = uri === null ? /^(?:[^@/:]+@)?([^/:]+):(?!\/\/)(.+)$/.exec(u) : null
@@ -45,7 +59,7 @@ export function networkRemoteKey(url: string): string | null {
  * on a network host.
  */
 export function repositoryAddress(url: string | null): string | null {
-  const remote = url === null ? null : parseRemoteRepo(url)
+  const remote = url === null ? null : parseRemoteRepo(readableUrl(url))
   const key = url === null ? null : networkRemoteKey(url)
   if (remote === null || key === null) return null
   // Its SSH-over-443 endpoint has a port, and is still github.com.
@@ -91,7 +105,7 @@ export function nameFromUrl(url: string, root: string): RepositoryName {
   if (key === null) return { host: null, path: localRepository(url, root), url }
   const slash = key.indexOf('/')
   return {
-    host: parseRemoteRepo(url)?.host ?? key.slice(0, slash).replace(/:\d+$/, ''),
+    host: parseRemoteRepo(readableUrl(url))?.host ?? key.slice(0, slash).replace(/:\d+$/, ''),
     path: key.slice(slash + 1).toLowerCase(),
     url,
   }

@@ -11,7 +11,8 @@ import { join } from 'node:path'
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
 import { commitFile, git, newRepo, sh, withRemotes } from './helpers.ts'
-import { check, run } from '../src/clean.ts'
+import { candidatesOf } from '../src/candidates.ts'
+import { check, removeCandidate, run } from '../src/clean.ts'
 import { plan } from '../src/plan.ts'
 import { sweep, type SweepOptions } from '../src/sweep.ts'
 import type { Row, Sweep } from '../src/types.ts'
@@ -153,6 +154,76 @@ describe('what HEAD and the default branch are read from', () => {
     sh(root, ['tag', 'main', 'trunk'])
     expect(sweep([root], { cwd: root }).repos[0]!.error).toContain(
       'could not determine the default branch',
+    )
+  })
+})
+
+describe('a symbolic branch', () => {
+  test('neither the alias nor the branch it points to is deleted', () => {
+    const { root } = buildFixture()
+    sh(root, ['branch', 'done', 'main'])
+    sh(root, ['branch', 'old', 'main'])
+    // Deleting `master` would delete `main`: git follows the alias.
+    sh(root, ['symbolic-ref', 'refs/heads/master', 'refs/heads/main'])
+    sh(root, ['symbolic-ref', 'refs/heads/alias', 'refs/heads/done'])
+    const s = swept(root)
+    const rows = rowsOf(s)
+    expect(rows.get('branch:master')).toMatchObject({
+      verdict: 'keep',
+      action: null,
+      why: 'an alias of refs/heads/main',
+      commands: [],
+    })
+    expect(rows.get('branch:main')).toMatchObject({ verdict: 'keep', why: 'default branch' })
+    expect(rows.get('branch:alias')).toMatchObject({ verdict: 'keep', action: null })
+    expect(rows.get('branch:done')).toMatchObject({
+      verdict: 'keep',
+      action: null,
+      why: 'alias is an alias of it',
+    })
+    const receipt = run(check(plan(s), {}, { cwd: root }), { cwd: root })
+    expect(receipt.steps.map((step) => step.command)).toEqual([
+      expect.stringContaining('refs/heads/old '),
+    ])
+    expect(git(['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads'], root)).toBe(
+      'alias\ndone\nmain\nmaster',
+    )
+  })
+
+  test('a branch made an alias after the sweep is refused', () => {
+    const { root } = buildFixture()
+    sh(root, ['branch', 'old', 'main'])
+    const s = swept(root)
+    const row = rowsOf(s).get('branch:old')!
+    const candidate = candidatesOf(s).find((c) => c.id === row.id)!
+    sh(root, ['symbolic-ref', 'refs/heads/old', 'refs/heads/main'])
+    const removal = removeCandidate(candidate, { cwd: root })
+    expect(removal.ok).toBe(false)
+    expect(removal.error).toContain('refused: old is an alias of refs/heads/main')
+    expect(git(['rev-parse', '--verify', 'refs/heads/main'], root)).not.toBe('')
+  })
+
+  test('on the remote, both are kept too, also when one branch is asked for', () => {
+    const fx = withRemotes('repo-cleaner-alias', { origin: {} })
+    cleanups.push(fx.cleanup)
+    sh(fx.root, ['push', '-q', 'origin', 'main:done', 'main:old'])
+    const bare = git(['remote', 'get-url', 'origin'], fx.root)
+    sh(bare, ['symbolic-ref', 'refs/heads/master', 'refs/heads/main'])
+    sh(bare, ['symbolic-ref', 'refs/heads/alias', 'refs/heads/done'])
+    const s = swept(fx.root, { only: ['remote'], provider: 'none' })
+    const rows = rowsOf(s)
+    for (const name of ['main', 'master', 'done', 'alias']) {
+      expect(rows.get(`remote:origin/${name}`)).toMatchObject({ verdict: 'keep', action: null })
+    }
+    expect(rows.get('remote:origin/old')).toMatchObject({ verdict: 'delete' })
+    const one = swept(fx.root, { only: ['remote'], provider: 'none', branch: 'done' })
+    expect([...rowsOf(one).values()]).toMatchObject([
+      { name: 'origin/done', verdict: 'keep', why: 'alias is an alias of it' },
+    ])
+    const receipt = run(check(plan(s), {}, { cwd: fx.root }), { cwd: fx.root })
+    expect(receipt.status).toBe('complete')
+    expect(git(['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads'], bare)).toBe(
+      'alias\ndone\nmain\nmaster',
     )
   })
 })

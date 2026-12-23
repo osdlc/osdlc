@@ -19,7 +19,7 @@ import {
   type ProviderChoice,
   type ProviderName,
 } from './providers/index.ts'
-import { repositoryAddress } from './repository.ts'
+import { readableUrl, repositoryAddress } from './repository.ts'
 import type { RemoteInfo, RepoInfo } from './types.ts'
 
 /**
@@ -375,7 +375,7 @@ function remoteDefaults(at: Git, remotes: readonly string[]): Map<string, string
  */
 function remoteSlugOf(url: string | null): string | null {
   if (url === null) return null
-  const remote = parseRemoteRepo(url)
+  const remote = parseRemoteRepo(readableUrl(url))
   if (remote === null) return null
   return slugAt(remote.host, `${remote.owner}/${remote.repo}`)
 }

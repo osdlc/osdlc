@@ -7,7 +7,7 @@
  */
 
 import { afterEach, describe, expect, test } from 'vitest'
-import { chmodSync, existsSync, realpathSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
@@ -15,7 +15,7 @@ import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 import { sh } from './helpers.ts'
 import type { Approval } from '../src/approval.ts'
 import { check, run, type RunOptions } from '../src/clean.ts'
-import { coverageOf, leftOutReason, mayContribute } from '../src/archive.ts'
+import { coverageOf, leftOutReason, mayContribute, pushArchive } from '../src/archive.ts'
 import { plan, type Plan } from '../src/plan.ts'
 import type { Receipt } from '../src/receipt.ts'
 import { sweep } from '../src/sweep.ts'
@@ -153,6 +153,74 @@ describe('archive before delete', () => {
     })
     expect(allowed.status).toBe('complete')
     expect(existsSync(fx.worktree)).toBe(false)
+  })
+
+  test('a staged change whose file was then deleted is refused', () => {
+    const fx = buildFixture()
+    writeFileSync(join(fx.worktree, 'tracked.txt'), 'staged only\n')
+    sh(fx.worktree, ['add', 'tracked.txt'])
+    rmSync(join(fx.worktree, 'tracked.txt'))
+    const p = makePlan(fx.root)
+    const { receipt } = apply(fx, p, { select: [wt(fx.worktree)], allow: ['discard-archived'] })
+    expect(receipt.status).toBe('failed')
+    expect(receipt.steps[0]!.error).toContain('staged changes the files no longer show')
+    expect(existsSync(fx.worktree)).toBe(true)
+  })
+
+  test('a worktree whose HEAD names no commit is not archived, so its risks stay', () => {
+    const fx = buildFixture()
+    const row = wt(fx.worktree)
+    sh(fx.worktree, ['commit', '-q', '--allow-empty', '-m', 'wip'])
+    writeFileSync(join(fx.worktree, 'new.txt'), 'new\n')
+    // A branch with no commit yet, and one deleted under the worktree.
+    for (const args of [
+      ['symbolic-ref', 'HEAD', 'refs/heads/fresh'],
+      ['update-ref', '-d', 'refs/heads/wt-branch'],
+    ]) {
+      if (args[0] === 'update-ref')
+        sh(fx.worktree, ['symbolic-ref', 'HEAD', 'refs/heads/wt-branch'])
+      sh(args[0] === 'update-ref' ? fx.root : fx.worktree, args)
+      const p = makePlan(fx.root)
+      const preview = check(
+        p,
+        { select: [row], allow: ['discard-archived'] },
+        { cwd: fx.root, archive: {} },
+      )
+      expect(preview.steps).toEqual([])
+      expect(preview.dropped).toMatchObject([
+        { reason: 'not-allowed', detail: 'needs abandon-unmerged, discard-changes' },
+      ])
+    }
+    // Both allowed by name, it goes, with nothing to archive.
+    const { receipt } = apply(fx, makePlan(fx.root), {
+      select: [row],
+      allow: ['abandon-unmerged', 'discard-changes'],
+    })
+    expect(receipt.status).toBe('complete')
+    expect(existsSync(fx.worktree)).toBe(false)
+    expect(archiveBranches(fx)).toEqual([])
+  })
+
+  test('a worktree whose HEAD is lost after the check stops the archive', () => {
+    const fx = buildFixture()
+    sh(fx.worktree, ['commit', '-q', '--allow-empty', '-m', 'wip'])
+    const p = makePlan(fx.root)
+    const row = p.repos[0]!.rows.find((r) => r.id === wt(fx.worktree))!
+    expect(row.risks).toEqual(['abandon-unmerged'])
+    const swept = sweep([fx.root], { cwd: fx.root })
+    const live = swept.repos[0]!.rows.find((r) => r.id === row.id)!
+    sh(fx.root, ['update-ref', '-d', 'refs/heads/wt-branch'])
+    expect(() =>
+      pushArchive(
+        new Git(fx.root),
+        'origin',
+        'origin/main',
+        [{ id: live.id, row: live, discardAllowed: false }],
+        {},
+        NOW(),
+      ),
+    ).toThrow('no longer names a commit')
+    expect(archiveBranches(fx)).toEqual([])
   })
 
   test('a repository whose folder name starts with a dot gets a valid archive branch', () => {

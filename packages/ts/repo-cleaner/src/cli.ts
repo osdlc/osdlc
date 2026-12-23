@@ -63,13 +63,7 @@ import {
 import { PROVIDER_CHOICES } from './providers/index.ts'
 import type { Receipt, Step } from './receipt.ts'
 import { EXITS, REFERENCE } from './reference.ts'
-import {
-  cachedMirrorOf,
-  defaultCacheDir,
-  listMirrors,
-  redactUrl,
-  type CachedMirror,
-} from './remote-mirror.ts'
+import { cachedMirrorOf, defaultCacheDir, listMirrors, type CachedMirror } from './remote-mirror.ts'
 import {
   PLAIN,
   TERMINAL_STYLE,
@@ -107,6 +101,7 @@ import {
   type Sweep,
   type SweepProgress,
 } from './types.ts'
+import { redactUrl } from './util.ts'
 import { VERSION } from './version.generated.ts'
 
 const EXIT_NOTHING_TO_SWEEP = 10
@@ -747,7 +742,8 @@ function chooseRows(
     const { at, row } = rows[i]!
     for (const risk of row.risks) {
       if (allowed(given.allow, at, risk)) continue
-      if (ask(`${row.id} carries ${risk}: allow it?`) === true) allow.push({ risk, row: at })
+      if (ask(stripControls(`${row.id} carries ${risk}: allow it?`)) === true)
+        allow.push({ risk, row: at })
     }
   }
   return { select: ticked.map((i) => rows[i]!.at), spare: approval.spare, allow }

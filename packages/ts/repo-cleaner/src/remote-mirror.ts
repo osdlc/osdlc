@@ -24,6 +24,7 @@ import { parseRemoteRepo } from '@osdlc/typed-git'
 import { VENDOR_DIRS } from './devlink.ts'
 import { gitClient } from './git-client.ts'
 import { sizeOf } from './size.ts'
+import { redactUrl } from './util.ts'
 
 /** A remote URL that cannot be mirrored, or a mirror that cannot be made or reused. */
 export class RemoteMirrorError extends Error {
@@ -35,17 +36,6 @@ export class RemoteMirrorError extends Error {
 
 /** Characters kept in a directory name; anything else becomes `-`. */
 const UNSAFE = /[^A-Za-z0-9._-]+/g
-
-/**
- * `text` with every URL's credentials removed: the user-info before the last
- * `@` of a `scheme://` URL's host part (a password may hold an `@`, `?` or `#` unescaped), and any query string or fragment. For a message or a name
- * that must not carry a token.
- */
-export function redactUrl(text: string): string {
-  return text
-    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^/\s]*@/gi, '$1')
-    .replace(/([a-z][a-z0-9+.-]*:\/\/[^\s?#]*)[?#]\S*/gi, '$1')
-}
 
 /**
  * The directory name for `url`'s mirror: readable `host-owner-repo`, then a
@@ -136,6 +126,8 @@ export function ensureMirror(
     gitClient(dirname(dir), opts.git).clone(url, staging, {
       quiet: true,
       noCheckout: true,
+      // The user's config may name a clone's remote something else.
+      config: [['clone.defaultRemoteName', 'origin']],
     })
     renameSync(staging, dir)
   } catch (err) {

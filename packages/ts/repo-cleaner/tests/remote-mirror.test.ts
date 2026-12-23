@@ -9,7 +9,11 @@ import { spawnRunner, type CommandRunner } from '@osdlc/command-seam'
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
 import { sh } from './helpers.ts'
-import { ensureMirror, mirrorName, mirrorProblem, redactUrl } from '../src/remote-mirror.ts'
+import { renderText } from '../src/render.ts'
+import { nameFromUrl, networkRemoteKey, repositoryAddress } from '../src/repository.ts'
+import { sweep } from '../src/sweep.ts'
+import { ensureMirror, mirrorName, mirrorProblem } from '../src/remote-mirror.ts'
+import { redactUrl } from '../src/util.ts'
 
 describe('redactUrl', () => {
   test('drops user-info, query and fragment, and leaves other text alone', () => {
@@ -35,6 +39,48 @@ describe('redactUrl', () => {
       )
     }
   })
+
+  test('a password that holds an unescaped `/` is dropped whole', () => {
+    for (const secret of ['se/cret', 'se?cr/et', '12a/b#c']) {
+      expect(redactUrl(`fatal: 'https://me:${secret}@host.example/acme/repo.git' failed`)).toBe(
+        "fatal: 'https://host.example/acme/repo.git' failed",
+      )
+    }
+    // Neither a port nor a path with an `@` is a password.
+    for (const url of ['https://host.example:8443/a/@scope/b', 'ssh://[::1]:22/a/@b']) {
+      expect(redactUrl(url)).toBe(url)
+    }
+  })
+})
+
+test('a remote is named without a password git cannot read', () => {
+  const key = 'host.example/acme/repo'
+  for (const secret of ['to@ken', 'se/cret']) {
+    const url = `https://me:${secret}@host.example/acme/repo.git`
+    expect(networkRemoteKey(url)).toBe(key)
+    expect(repositoryAddress(url)).toBe(key)
+    expect(nameFromUrl(url, '/').host).toBe('host.example')
+  }
+  expect(networkRemoteKey('https://me:TOKEN@host.example:8443/acme/repo.git')).toBe(
+    'host.example:8443/acme/repo',
+  )
+  const pair = makeBareAndWorker()
+  try {
+    const root = pair.worker.dir
+    sh(root, ['commit', '-q', '--allow-empty', '-m', 'initial'])
+    sh(root, ['push', '-q', '-u', 'origin', 'main'])
+    for (const secret of ['q9x@z7k', 'q9x/z7k']) {
+      sh(root, ['remote', 'set-url', 'origin', `https://me:${secret}@127.0.0.1:1/acme/repo.git`])
+      const s = sweep([root], { cwd: root, provider: 'none', remotes: [''], offline: true })
+      const failed = sweep([root], { cwd: root, provider: 'none', remotes: [''] })
+      expect(s.repos[0]!.repo!.slug).toBe('127.0.0.1/acme/repo')
+      for (const text of [JSON.stringify([s, failed]), renderText(s), renderText(failed)]) {
+        for (const part of secret.split(/[@/]/)) expect(text).not.toContain(part)
+      }
+    }
+  } finally {
+    pair.cleanup()
+  }
 })
 
 describe('mirrorName', () => {
@@ -96,6 +142,34 @@ describe('ensureMirror', () => {
       sh(dir, ['config', 'extensions.worktreeConfig', 'true'])
       sh(dir, ['config', '--worktree', 'url./elsewhere.pushInsteadOf', url])
       expect(mirrorProblem(dir, url, { git })).toContain('pushes somewhere other than')
+    } finally {
+      rmSync(cache, { recursive: true, force: true })
+      pair.cleanup()
+    }
+  })
+
+  test('a mirror is reused when the user’s git config names a clone’s remote', () => {
+    const pair = makeBareAndWorker()
+    const cache = realpathSync(mkdtempSync(join(tmpdir(), 'repo-cleaner-mirror-')))
+    try {
+      sh(pair.worker.dir, ['commit', '-q', '--allow-empty', '-m', 'initial'])
+      sh(pair.worker.dir, ['push', '-q', 'origin', 'main'])
+      const real = spawnRunner('git', { absolutePathOnly: true })
+      const git: CommandRunner = {
+        binary: 'git',
+        run: (argv, opts) =>
+          real.run(argv, {
+            ...opts,
+            env: {
+              ...opts?.env,
+              GIT_CONFIG_COUNT: '1',
+              GIT_CONFIG_KEY_0: 'clone.defaultRemoteName',
+              GIT_CONFIG_VALUE_0: 'upstream',
+            },
+          }),
+      }
+      const dir = ensureMirror(pair.bare.dir, cache, { git })
+      expect(ensureMirror(pair.bare.dir, cache, { git })).toBe(dir)
     } finally {
       rmSync(cache, { recursive: true, force: true })
       pair.cleanup()
