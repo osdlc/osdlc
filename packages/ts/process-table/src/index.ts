@@ -1,5 +1,5 @@
 /**
- * `readProcessTable`: one read of the operating system's process table, and of what the system
+ * `readProcessTable` and `readProcessTableAsync`: one read of the operating system's process table, and of what the system
  * knows about single processes: the terminal, the start time, the environment, the working
  * folder and the exact arguments.
  *
@@ -11,7 +11,14 @@
 import { accessSync, constants, readFileSync, readlinkSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 
-import { resolveRunner, runFailed, type CommandRunner } from '@osdlc/command-seam'
+import {
+  resolveRunner,
+  resolveRunnerAsync,
+  runFailed,
+  type AsyncCommandRunner,
+  type CommandResult,
+  type CommandRunner,
+} from '@osdlc/command-seam'
 
 /** Options for {@link readProcessTable}. All but `timeoutMs` are for tests. */
 export interface ProcessTableOptions {
@@ -27,6 +34,23 @@ export interface ProcessTableOptions {
   readText?: ((path: string) => string | null) | undefined
   /** Reads a symbolic link, or null. Default `readlinkSync` (Linux: `/proc/<pid>/cwd`). */
   readLink?: ((path: string) => string | null) | undefined
+}
+
+/**
+ * Options for {@link readProcessTableAsync}: those of {@link ProcessTableOptions}, with async
+ * runners, and a signal. `asAsync` of `@osdlc/command-seam` makes an async runner of a sync one.
+ */
+export interface AsyncProcessTableOptions extends Omit<ProcessTableOptions, 'ps' | 'lsof'> {
+  /** Runs `ps`. */
+  ps?: AsyncCommandRunner | undefined
+  /** Runs `lsof` (macOS: the working folder of each process). */
+  lsof?: AsyncCommandRunner | undefined
+  /**
+   * Stops the reads: that of the table, and those of the {@link AsyncProcessTable} it gives. A
+   * `ps` or `lsof` that is running is stopped. An aborted read does not reject: the table is
+   * null, and a method leaves out each process it had not read.
+   */
+  signal?: AbortSignal | undefined
 }
 
 /** One process of the table. */
@@ -116,6 +140,21 @@ export interface ProcessTable {
    * Linux a folder that was deleted reads as its old path followed by ` (deleted)`.
    */
   cwds(pids: readonly number[]): Map<number, string>
+}
+
+/**
+ * A {@link ProcessTable} whose methods do not block the event loop while `ps` or `lsof` runs.
+ * Each resolves to what the method of the same name returns, and never rejects.
+ */
+export interface AsyncProcessTable {
+  /** As {@link ProcessTable.rows}: already read. */
+  rows: ReadonlyMap<number, ProcessRow>
+  /** As {@link ProcessTable.argv}. */
+  argv(pids: readonly number[]): Promise<Map<number, ProcessArgv>>
+  /** As {@link ProcessTable.details}. */
+  details(pids: readonly number[]): Promise<Map<number, ProcessDetails>>
+  /** As {@link ProcessTable.cwds}. */
+  cwds(pids: readonly number[]): Promise<Map<number, string>>
 }
 
 /**
@@ -306,116 +345,130 @@ function pidLines(stdout: string): Array<[number, string]> {
 }
 
 /**
- * Reads the process table, read-only. Null when it could not be read: `ps` failed or is not
- * there, and on a platform other than macOS and Linux. Never throws.
- *
- * The table is read once. The methods of the result read more about the processes they are
- * given, at the time they are called, so a process can have gone in between.
+ * How one method of a table reads: from `/proc`, one process at a time, or from one command
+ * for all of them. The sync and the async table differ only in how they carry it out.
  */
-export function readProcessTable(opts: ProcessTableOptions = {}): ProcessTable | null {
+type Read<T> =
+  | {
+      /** Called once for each call of the method. What it returns reads one process into `out`. */
+      open: () => (pid: number, out: Map<number, T>) => void
+    }
+  | {
+      tool: 'ps' | 'lsof'
+      argv: (pids: readonly number[]) => string[]
+      parse: (stdout: string) => Map<number, T>
+    }
+
+/** What the sync and the async read share: everything but running a command. */
+interface Reader {
+  platform: 'darwin' | 'linux'
+  run: { cwd: string; timeoutMs: number; env: Record<string, string> }
+  /** The table from its `ps` run, or null when that failed. */
+  table: (res: CommandResult) => {
+    rows: Map<number, ProcessRow>
+    argv: Read<ProcessArgv>
+    details: Read<ProcessDetails>
+    cwds: Read<string>
+  } | null
+}
+
+/** Null on a platform that is not read. */
+function reader(
+  opts: Pick<ProcessTableOptions, 'platform' | 'timeoutMs' | 'readText' | 'readLink'>,
+): Reader | null {
   const platform = opts.platform ?? process.platform
   if (platform !== 'darwin' && platform !== 'linux') return null
-  const ps = resolveRunner('ps', opts.ps)
   const readText = opts.readText ?? readTextOrNull
   const readLink = opts.readLink ?? readLinkOrNull
-  // In the C locale (cron, launchd, `LANG=C`) macOS `ps` writes each non-ASCII byte as `M-x`
-  // and `lsof` as `\xNN`, so a value or a folder with one would not be read back. `TZ` makes
-  // `lstart` a UTC time.
-  const run = {
-    cwd: runFolder(),
-    timeoutMs: opts.timeoutMs ?? 15_000,
-    env: { LC_ALL: platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8', TZ: 'UTC' },
-  }
-  /**
-   * Stdout of a command that may exit nonzero and still print (one pid of several has gone).
-   * Output that was cut short is not read: its last line is part of a line.
-   */
-  const lenient = (runner: CommandRunner, argv: string[]): string => {
-    try {
-      const res = runner.run(argv, run)
-      return res.neverExited === true || res.outputIncomplete === true ? '' : res.stdout
-    } catch {
-      return ''
-    }
-  }
-
-  let table: ReturnType<typeof parseProcessTable>
-  try {
-    const res = ps.run(psProcessTableArgv(platform), run)
-    // A table cut short at the runner's cap is not the table.
-    if (runFailed(res)) return null
-    table = parseProcessTable(res.stdout, platform)
-  } catch {
-    return null
-  }
-  const { rows, ttys } = table
-  /**
-   * The command line the table showed for `pid`, when a process whose first argument is now
-   * `first` can still be that one; else null. A row that does not start with the program is a
-   * process that replaced itself, or another one that got the pid.
-   */
-  const rowOf = (pid: number, first: string): string | null => {
-    const command = rows.get(pid)?.command
-    return command !== undefined && startsWithWhole(command, first) ? command : null
-  }
-
   return {
-    rows,
-    argv(pids) {
-      const exact = new Map<number, ProcessArgv>()
-      if (pids.length === 0) return exact
-      const put = (pid: number, first: string, argv: string[] | null, tty: string | null) => {
-        const command = rowOf(pid, first)
-        if (command === null || first === '') return
-        const words = argv ?? [first, ...commandWords(command.slice(first.length))]
-        exact.set(pid, { first, argv, words, tty })
-      }
-      if (platform === 'linux') {
-        for (const pid of pids) {
-          // NUL-separated arguments, with a NUL after the last.
-          const argv = readText(`/proc/${pid}/cmdline`)?.replace(/\0$/, '').split('\0')
-          const first = argv?.[0]
-          if (argv === undefined || first === undefined) continue
-          put(pid, first, argv, ttys.get(pid) ?? null)
-        }
-        return exact
-      }
-      for (const [pid, rest] of pidLines(lenient(ps, psFirstArgArgv(pids)))) {
-        const m = /^ *(\S+) +(.*)$/s.exec(rest)
-        if (m !== null) put(pid, m[2]!, null, ttyPath(m[1]!))
-      }
-      return exact
+    platform,
+    // In the C locale (cron, launchd, `LANG=C`) macOS `ps` writes each non-ASCII byte as `M-x`
+    // and `lsof` as `\xNN`, so a value or a folder with one would not be read back. `TZ` makes
+    // `lstart` a UTC time.
+    run: {
+      cwd: runFolder(),
+      timeoutMs: opts.timeoutMs ?? 15_000,
+      env: { LC_ALL: platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8', TZ: 'UTC' },
     },
-    cwds(pids) {
-      if (pids.length === 0) return new Map()
-      if (platform !== 'linux') {
-        return parseLsofCwd(lenient(resolveRunner('lsof', opts.lsof), lsofCwdArgv(pids)))
-      }
-      const cwds = new Map<number, string>()
-      for (const pid of pids) {
+    table(res) {
+      // A table cut short at the runner's cap is not the table.
+      if (runFailed(res)) return null
+      const { rows, ttys } = parseProcessTable(res.stdout, platform)
+      const reads =
+        platform === 'linux' ? procReads(rows, ttys, readText, readLink) : commandReads(rows)
+      return { rows, ...reads }
+    },
+  }
+}
+
+/** The further reads of a table, by method. */
+type Reads = Omit<NonNullable<ReturnType<Reader['table']>>, 'rows'>
+
+/**
+ * The command line the table showed for `pid`, when a process whose first argument is now
+ * `first` can still be that one; else null. A row that does not start with the program is a
+ * process that replaced itself, or another one that got the pid.
+ */
+function rowOf(rows: ReadonlyMap<number, ProcessRow>, pid: number, first: string): string | null {
+  const command = rows.get(pid)?.command
+  return command !== undefined && startsWithWhole(command, first) ? command : null
+}
+
+/** What is known of the arguments of `pid`, or null when it is left out. */
+function knownArgv(
+  rows: ReadonlyMap<number, ProcessRow>,
+  pid: number,
+  first: string,
+  argv: string[] | null,
+  tty: string | null,
+): ProcessArgv | null {
+  const command = rowOf(rows, pid, first)
+  if (command === null || first === '') return null
+  const words = argv ?? [first, ...commandWords(command.slice(first.length))]
+  return { first, argv, words, tty }
+}
+
+/** Linux: from `/proc`. */
+function procReads(
+  rows: ReadonlyMap<number, ProcessRow>,
+  ttys: ReadonlyMap<number, string | null>,
+  readText: (path: string) => string | null,
+  readLink: (path: string) => string | null,
+): Reads {
+  return {
+    argv: {
+      open: () => (pid, out) => {
+        // NUL-separated arguments, with a NUL after the last.
+        const argv = readText(`/proc/${pid}/cmdline`)?.replace(/\0$/, '').split('\0')
+        const first = argv?.[0]
+        if (argv === undefined || first === undefined) return
+        const known = knownArgv(rows, pid, first, argv, ttys.get(pid) ?? null)
+        if (known !== null) out.set(pid, known)
+      },
+    },
+    cwds: {
+      open: () => (pid, out) => {
         const cwd = readLink(`/proc/${pid}/cwd`)
-        if (cwd !== null) cwds.set(pid, cwd)
-      }
-      return cwds
+        if (cwd !== null) out.set(pid, cwd)
+      },
     },
-    details(pids) {
-      const details = new Map<number, ProcessDetails>()
-      if (pids.length === 0) return details
-      if (platform === 'linux') {
+    details: {
+      open: () => {
         // Seconds since the epoch at boot. A process's start is counted from it.
         const boot = /^btime\s+(\d+)$/m.exec(readText('/proc/stat') ?? '')?.[1]
-        for (const pid of pids) {
+        return (pid, out) => {
           // The 22nd field is the start, in clock ticks (a hundredth of a second) since boot.
           // The second is the program's name in brackets, and can hold a space or a bracket.
           const stat = readText(`/proc/${pid}/stat`)
           // Any user can read it while the process is there.
-          if (stat === null) continue
+          if (stat === null) return
           // A program that is not the row's is another process: nothing on it is trusted.
           const cmdline = readText(`/proc/${pid}/cmdline`)
-          if (rowOf(pid, cmdline?.split('\0')[0] ?? '') === null) continue
+          const command = rowOf(rows, pid, cmdline?.split('\0')[0] ?? '')
+          if (command === null) return
           // Nor on one with no command line at all, unless its row shows that, in brackets: it
           // has exited, and its parent has not collected it yet.
-          if (cmdline === '' && !rows.get(pid)!.command.startsWith('[')) continue
+          if (cmdline === '' && !command.startsWith('[')) return
           const ticks = stat.slice(stat.lastIndexOf(')') + 1).split(' ')[20]
           const startedMs =
             boot === undefined || ticks === undefined || !/^\d+$/.test(ticks)
@@ -432,26 +485,179 @@ export function readProcessTable(opts: ProcessTableOptions = {}): ProcessTable |
                     return eq > 0 ? [[e.slice(0, eq), e.slice(eq + 1)]] : []
                   }),
                 )
-          details.set(pid, { tty: ttys.get(pid) ?? null, startedMs, env })
+          out.set(pid, { tty: ttys.get(pid) ?? null, startedMs, env })
         }
-        return details
-      }
-      for (const [pid, rest] of pidLines(lenient(ps, psDetailsArgv(pids)))) {
-        const m = /^ *(\S+) +(\w{3} +\w{3} +\d+ +[\d:]+ +\d{4}) +(.*)$/s.exec(rest)
-        const command = rows.get(pid)?.command
-        // The environment follows the command line. A line that no longer starts with it is a
-        // process that replaced itself between the two reads: nothing on it is trusted.
-        if (m === null || command === undefined || !startsWithWhole(m[3]!, command)) continue
-        const env = parsePsEnvironment(m[3]!.slice(command.length))
-        details.set(pid, {
-          tty: ttyPath(m[1]!),
-          startedMs: lstartMs(m[2]!),
-          // `ps` prints no environment for another user's process, nor for a program that
-          // ships with the system.
-          env: Object.keys(env).length === 0 ? null : env,
-        })
-      }
-      return details
+      },
     },
+  }
+}
+
+/** macOS: from `ps` and `lsof`. */
+function commandReads(rows: ReadonlyMap<number, ProcessRow>): Reads {
+  return {
+    argv: {
+      tool: 'ps',
+      argv: psFirstArgArgv,
+      parse(stdout) {
+        const out = new Map<number, ProcessArgv>()
+        for (const [pid, rest] of pidLines(stdout)) {
+          const m = /^ *(\S+) +(.*)$/s.exec(rest)
+          const known = m === null ? null : knownArgv(rows, pid, m[2]!, null, ttyPath(m[1]!))
+          if (known !== null) out.set(pid, known)
+        }
+        return out
+      },
+    },
+    cwds: { tool: 'lsof', argv: lsofCwdArgv, parse: parseLsofCwd },
+    details: {
+      tool: 'ps',
+      argv: psDetailsArgv,
+      parse(stdout) {
+        const out = new Map<number, ProcessDetails>()
+        for (const [pid, rest] of pidLines(stdout)) {
+          const m = /^ *(\S+) +(\w{3} +\w{3} +\d+ +[\d:]+ +\d{4}) +(.*)$/s.exec(rest)
+          const command = rows.get(pid)?.command
+          // The environment follows the command line. A line that no longer starts with it is a
+          // process that replaced itself between the two reads: nothing on it is trusted.
+          if (m === null || command === undefined || !startsWithWhole(m[3]!, command)) continue
+          const env = parsePsEnvironment(m[3]!.slice(command.length))
+          out.set(pid, {
+            tty: ttyPath(m[1]!),
+            startedMs: lstartMs(m[2]!),
+            // `ps` prints no environment for another user's process, nor for a program that
+            // ships with the system.
+            env: Object.keys(env).length === 0 ? null : env,
+          })
+        }
+        return out
+      },
+    },
+  }
+}
+
+/**
+ * Stdout of a later command, which may exit nonzero and still print (one pid of several has
+ * gone). Output that was cut short is not read: its last line is part of a line.
+ */
+function lenientStdout(res: CommandResult): string {
+  return res.neverExited === true || res.outputIncomplete === true ? '' : res.stdout
+}
+
+/**
+ * Reads the process table, read-only. Null when it could not be read: `ps` failed or is not
+ * there, and on a platform other than macOS and Linux. Never throws.
+ *
+ * The table is read once. The methods of the result read more about the processes they are
+ * given, at the time they are called, so a process can have gone in between.
+ *
+ * It blocks the event loop while `ps` or `lsof` runs, which on macOS can be seconds.
+ * {@link readProcessTableAsync} does not.
+ */
+export function readProcessTable(opts: ProcessTableOptions = {}): ProcessTable | null {
+  const from = reader(opts)
+  if (from === null) return null
+  const ps = resolveRunner('ps', opts.ps)
+  let table: ReturnType<Reader['table']>
+  try {
+    table = from.table(ps.run(psProcessTableArgv(from.platform), from.run))
+  } catch {
+    return null
+  }
+  if (table === null) return null
+
+  const method =
+    <T>(read: Read<T>) =>
+    (pids: readonly number[]): Map<number, T> => {
+      const out = new Map<number, T>()
+      if (pids.length === 0) return out
+      if ('open' in read) {
+        const one = read.open()
+        for (const pid of pids) one(pid, out)
+        return out
+      }
+      const runner = read.tool === 'ps' ? ps : resolveRunner('lsof', opts.lsof)
+      let stdout: string
+      try {
+        stdout = lenientStdout(runner.run(read.argv(pids), from.run))
+      } catch {
+        return out
+      }
+      return read.parse(stdout)
+    }
+  return {
+    rows: table.rows,
+    argv: method(table.argv),
+    details: method(table.details),
+    cwds: method(table.cwds),
+  }
+}
+
+/** How long the async table reads `/proc` before it lets the event loop run. */
+const SLICE_MS = 8
+
+/**
+ * {@link readProcessTable} without blocking the event loop while `ps` or `lsof` runs, for a
+ * program that must stay responsive: a terminal UI, or a server. It gives the same results, and
+ * null in the same cases. Never rejects.
+ *
+ * On Linux the files of `/proc` are read as {@link readProcessTable} reads them, a few
+ * milliseconds at a time, with the event loop running in between.
+ *
+ * The methods of the result can run at the same time, as in
+ * `Promise.all([table.details(pids), table.cwds(pids)])`.
+ */
+export async function readProcessTableAsync(
+  opts: AsyncProcessTableOptions = {},
+): Promise<AsyncProcessTable | null> {
+  const from = reader(opts)
+  if (from === null) return null
+  const { signal } = opts
+  const ps = resolveRunnerAsync('ps', opts.ps)
+  /** The result of a command, or null when it could not be run or the read was aborted. */
+  const run = async (runner: AsyncCommandRunner, argv: string[]): Promise<CommandResult | null> => {
+    // The runner starts the command even under a signal that has fired, and then stops it.
+    if (signal?.aborted === true) return null
+    try {
+      const res = await runner.run(argv, { ...from.run, signal })
+      // A runner of the caller's need not heed the signal.
+      return signal?.aborted ? null : res
+    } catch {
+      return null
+    }
+  }
+
+  const res = await run(ps, psProcessTableArgv(from.platform))
+  const table = res === null ? null : from.table(res)
+  if (table === null) return null
+
+  const method =
+    <T>(read: Read<T>) =>
+    async (pids: readonly number[]): Promise<Map<number, T>> => {
+      const out = new Map<number, T>()
+      if (pids.length === 0 || signal?.aborted === true) return out
+      if ('open' in read) {
+        // A copy: the caller can change its list while the event loop runs.
+        const asked = [...pids]
+        const one = read.open()
+        let until = performance.now() + SLICE_MS
+        for (const pid of asked) {
+          if (performance.now() >= until) {
+            await new Promise((resolve) => setImmediate(resolve))
+            if (signal?.aborted) break
+            until = performance.now() + SLICE_MS
+          }
+          one(pid, out)
+        }
+        return out
+      }
+      const runner = read.tool === 'ps' ? ps : resolveRunnerAsync('lsof', opts.lsof)
+      const ran = await run(runner, read.argv(pids))
+      return ran === null ? out : read.parse(lenientStdout(ran))
+    }
+  return {
+    rows: table.rows,
+    argv: method(table.argv),
+    details: method(table.details),
+    cwds: method(table.cwds),
   }
 }
