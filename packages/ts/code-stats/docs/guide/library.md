@@ -137,19 +137,25 @@ experimental. See [Review prep](./review-prep.md).
 A `LanguageScanner` reads files the built-in table reads poorly, or not at all:
 
 ```ts
-import { createScannerRegistry, type LanguageScanner } from '@osdlc/code-stats/scan'
+import { countDirectory } from '@osdlc/code-stats'
+import { createScannerRegistry, splitLines, type LanguageScanner } from '@osdlc/code-stats/scan'
 
 const sql: LanguageScanner = {
   id: 'my-sql',
   language: 'SQL',
   matches: (path) => path.endsWith('.sql'),
-  scan: (text) => text.split('\n').map((line) => (line.trim().startsWith('--') ? 'comment' : 'logic')),
+  scan: (text) =>
+    splitLines(text).map((line) => {
+      if (line.trim() === '') return 'blank'
+      return line.trim().startsWith('--') ? 'comment' : 'logic'
+    }),
 }
 const registry = createScannerRegistry({ scanners: [sql] })
 countDirectory({ dir, registry })
 ```
 
-It must return one kind per line, as `splitLines` splits the text. A scanner that throws, returns
+It must return one kind per line, as `splitLines` splits the text: a final newline starts no line,
+so `text.split('\n')` gives one too many. A scanner that throws, returns
 the wrong number of kinds or an unknown kind is not trusted. Its file falls back to the built-in
 table, or to the one-line rule when the table does not know the language, and
 `scan.fallback` says why.

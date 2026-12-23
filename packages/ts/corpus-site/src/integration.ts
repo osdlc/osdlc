@@ -1,6 +1,6 @@
 /** The Astro integration: load the corpus once, inject the routes, and serve the components. */
 import { existsSync, readFileSync } from 'node:fs'
-import { isAbsolute, join, resolve } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { AstroIntegration } from 'astro'
 import type { CorpusSiteConfig } from './config.ts'
@@ -113,7 +113,7 @@ export function corpusSite(options: CorpusSiteOptions): AstroIntegration {
     hooks: {
       'astro:config:setup': async ({ config, injectRoute, updateConfig, addWatchFile, logger }) => {
         const projectRoot = fileURLToPath(config.root)
-        const root = isAbsolute(options.root) ? options.root : resolve(projectRoot, options.root)
+        const root = resolve(projectRoot, options.root)
         const prefix = (options.base ?? '/').replace(/^\/+|\/+$/g, '')
         const base = `/${[config.base, prefix].join('/')}/`.replace(/\/+/g, '/')
 
@@ -211,7 +211,7 @@ export function corpusSite(options: CorpusSiteOptions): AstroIntegration {
                   server.watcher.add(root)
                   let timer: ReturnType<typeof setTimeout> | undefined
                   const changed = (path: string): void => {
-                    if (!resolve(path).startsWith(root)) return
+                    if (!resolve(path).startsWith(root.endsWith(sep) ? root : root + sep)) return
                     clearTimeout(timer)
                     timer = setTimeout(() => {
                       try {

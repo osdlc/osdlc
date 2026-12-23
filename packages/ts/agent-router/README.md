@@ -40,7 +40,7 @@ const catalogue = queryCatalogue(layerCatalogue([SNAPSHOT_LAYER]), {
   pins: { 'codex/max': 'gpt-6.1-sol' },
 })
 
-const profile = parseProfile(['codex/max', 'claude/opus-5.5@high'])
+const profile = parseProfile(['codex/max', 'claude/claude-opus-5-5@high'])
 if (!profile.ok) throw new Error(profile.error.message)
 
 const choice = chooseFromProfile(profile.value, {
@@ -52,7 +52,7 @@ const choice = chooseFromProfile(profile.value, {
 })
 
 choice.kind // 'chosen' | 'wait' | 'person' | 'none' | 'invalid'
-choice.trace // one line per entry considered, and why it was taken or skipped
+choice.trace // each entry considered, and why it was taken or skipped
 choice.skipped // the entries passed over, as { ref, reason, detail?, step? }
 choice.summary // the closing statement, e.g. 'chosen: codex/max'
 ```
@@ -171,7 +171,7 @@ config declares runs as its id.
 (`remove: true`); a row for an offering already there keeps the fields it leaves out, and a row
 naming a tool the catalogue lacks is a problem, as is an added row naming a model it lacks.
 `native_name` is, in order: the tool's alias when it declares aliases and sets `prefer_alias`; a
-curated tool's own name; the provider's model id; `provider/id` for an `open` tool.
+curated tool's own name; `provider/id` for an `open` tool; the provider's model id.
 
 **`provider_keys`** marks a tool that calls each provider with that provider's key (`key_env`, or
 credentials it stored), not through its own sign-in: opencode and pi. A caller's availability check
@@ -258,8 +258,8 @@ A reference is `tool/model[qualifiers]@effort`. Only the tool is required.
 | `claude` | the tool, with its own default model | yes |
 | `claude/max` | the tool's strongest tier | yes |
 | `claude/opus` | the latest model in a family | yes |
-| `claude/opus-5.5` | exactly that model | no |
-| `claude/opus-5.5@high` | that model at high effort | no |
+| `claude/claude-opus-5-5` | exactly that model | no |
+| `claude/claude-opus-5-5@high` | that model at high effort | no |
 | `claude@high` | the tool's default model at high effort | yes |
 | `pi/qwen2.5-coder:7b` | a specific local model | no |
 | `pi/ollama/qwen2.5-coder:7b` | a provider-qualified model | no |
@@ -272,9 +272,10 @@ Parsing rules:
 
 - Split off the effort at the last `@` that follows the last `]`, then a
   trailing `[...]` group as qualifiers, then the tool at the first `/`. The rest
-  is the model string, passed through unchanged. Without qualifiers a model name
-  therefore cannot contain `@`: in `pi/user@host/model` the effort is `host/model`,
-  which is no level, so it is an `unknown-effort` error.
+  is the model string, passed through unchanged. A model name that contains `@`
+  therefore needs an effort after it (`pi/foo@v1@high`) and takes no qualifiers:
+  in `pi/user@host/model` the effort is `host/model`, which is no level, so it is
+  an `unknown-effort` error.
 - The tool is a lower-case identifier matching `^[a-z][a-z0-9-]*$`, or `*` with a
   tier; anything else (`Claude/max`) is an `invalid-tool` parse error. A bare `*`
   or `*/opus` is `wildcard-needs-tier`. Tool comparison, including the author
@@ -288,7 +289,7 @@ Parsing rules:
 - `:` is never a separator, because local model tags contain it.
 - The model part is a **tier** when it is exactly `fast`, `standard` or `max`.
   Those words are reserved. Otherwise it is a model name; the library does not
-  tell a family (`opus`) from a pinned id (`opus-5.5`), because only the tool
+  tell a family (`opus`) from a pinned id (`claude-opus-5-5`), because only the tool
   can.
 - `parseRef` returns a typed error for an empty tool, an empty model after `/`, an empty effort
   after `@`, an empty reference, any whitespace, an effort that is not one of agent-call's
@@ -313,9 +314,9 @@ An effort the set does not hold moves at most one step on `EFFORT_LEVELS`
 (`adjustEffort`): one step up when that level is accepted, else one step down,
 else it is an `unsupported-effort` error that lists the accepted levels. Steps
 count on the full scale, so `none` is two steps from `low`. The result's
-`effort` is the level used, `effortAdjusted` records `{ requested, direction }`,
-and `text` keeps the reference as written. A profile walk traces the move and
-adds it to `chosen.warnings`. For a model whose levels stop at `high`,
+`effort` is the level used, `effortAdjusted` records
+`{ requested, direction, used }`, and `text` keeps the reference as written. A
+profile walk traces the move and adds it to `chosen.warnings`. For a model whose levels stop at `high`,
 `xhigh` runs at `high`; `antigravity@max` is an error, two steps from `high`.
 
 The snapshot's effort sets: `claude` accepts
@@ -328,7 +329,8 @@ the provider's model id, and the row lists `serves`, `model` and `effort` under
 The tools are the catalogue's (`knownTools()`); a reference to any other tool is
 an `unknown-tool` error. Callers that want a narrower set pass `knownTools` in
 the context. `resolveRef(ref, ctx)` and `validateProfile(profile, ctx)`
-take the same context as `chooseFromProfile`, less `isAvailable` and `author`.
+take the same context as `chooseFromProfile`, less `isAvailable` and the author
+fields (`authorRule`, `author`, `authorUnknown`).
 `resolveRef` refuses a wildcard (`wildcard`): only a profile walk expands one.
 
 ## Context
@@ -407,7 +409,7 @@ A profile is an ordered list of references. The first available one runs.
 profiles:
   mechanical: [pi/qwen2.5-coder:7b, claude/fast, codex/fast]
   author: [claude/standard, codex/standard]
-  reviewer: [codex/max, claude/opus-5.5@high]
+  reviewer: [codex/max, claude/claude-opus-5-5@high]
 ```
 
 Two profiles are built in, `default` (`['*/standard']`) and `small` (`['*/fast']`):
@@ -442,9 +444,12 @@ When no entry is available but some were skipped only for `cooling-down`, the
 first of those is taken and the choice carries `allCooling: true`: a rate limit
 is a reason to prefer another entry, not to stop.
 
-Every outcome carries a `trace`, exactly one line per entry considered with the reason it was taken
-or skipped (the author rule's lines name the step), and a `summary` string with the closing
-statement. A run log or a UI can show them as is. `skipped` holds the same skips as data,
+Every outcome carries a `trace` and a `summary` string with the closing statement. A run log or a UI
+can show them as is. The trace starts with what the catalogue says about the entries (wildcard
+expansions and the candidates passed over, pins, warnings, moved efforts). Then comes a line for
+each entry the walk reached, with why it was taken or skipped. An entry can have more than one: under
+the author rule, one per step that looked at it, naming the step, or when it was cooling down and is
+taken after all. `skipped` holds the same skips as data,
 `{ ref, reason, detail?, step? }`, and never the chosen entry: `reason` is a code from
 `PROFILE_SKIP_REASONS`, `detail` what failed, and `step` the author rule's step that decided it.
 `skipReasonText(skip)` is the trace's wording. A host can record the same `{ref, reason, detail?}`
@@ -463,7 +468,7 @@ in its run log, so a report can group skips by code:
 | `untrusted-fork` | its tool may not run on an untrusted fork's tree |
 | `not-agent` | a wildcard candidate whose model is not an `agent` model (or is an `embedding` one) |
 | `missing-trait` | its model lacks a trait the entry asks for (`[local]`) |
-| `unresolved` | a wildcard candidate that does not resolve (an effort more than one step from its tool's) |
+| `unresolved` | a wildcard candidate, or the author rule's next model of a tier, that does not resolve (an effort more than one step from its tool's) |
 | `withdrawn-model` | the catalogue marks its model withdrawn |
 | `below-context` | its model offers less context on its tool than asked |
 | `no-candidate` | a wildcard expanded to nothing |
@@ -494,7 +499,7 @@ set aside and `ifOnlyAuthorLeft` decides. Using the reviewer profile above with
 | Who wrote the change | Who is available | Result |
 | --- | --- | --- |
 | Claude Code | Codex and Claude Code | Codex reviews (`codex/max`) |
-| Codex | Codex and Claude Code | Claude Code reviews (`claude/opus-5.5@high`) |
+| Codex | Codex and Claude Code | Claude Code reviews (`claude/claude-opus-5-5@high`) |
 | Claude Code | Claude Code only | `ifOnlyAuthorLeft` decides (below) |
 | unknown (`ctx.authorUnknown`) | both | `ifOnlyAuthorLeft` decides; under `different-model`, `codex/max`, flagged `modelMayMatchAuthor` |
 
@@ -503,16 +508,21 @@ When only the author's tool is left:
 - `different-model` (the default), among the available author-tool entries:
   (a) an entry whose resolved model is explicit and differs from the author's
   known model (two names of one catalogue model, `opus` and `claude-opus-5-5`,
-  do not differ); otherwise (b) the first model of that entry's tier on the
+  do not differ, nor do a dated release (`-20261014`, `-2026-10-14`) and its
+  undated base); otherwise (b) the first model of that entry's tier on the
   author's tool, in chain order, that passes the entry's trait filter (`[local]`
-  and the like), differs from the author's and is available, never a lower
-  tier (a tier entry's own tier, a named model's
-  catalogue tier); otherwise (c) the first available author-tool entry, with
+  and the like), takes its effort and reaches its context, differs from the
+  author's and is available, never a lower tier (a tier entry's own tier, a
+  named model's catalogue tier); otherwise (c) the first available author-tool
+  entry, with
   `modelMayMatchAuthor: true` on the choice. Case (c) covers an unknown author
   model, a tool-default entry (no model), an unclassified model, and a tier with
-  no other available model. If no author-tool entry is available the
-  outcome is `none`. Either choice carries `sameToolAsAuthor: true` so the caller
-  can say so on the pull request, and the trace says which case applied.
+  no other available model. If no author-tool entry is available, the first
+  entry skipped only for `cooling-down` is taken, one off the author's tool
+  before one on it, with `allCooling: true`; with none cooling the outcome is
+  `none`. A choice on the author's tool carries `sameToolAsAuthor: true` so the
+  caller can say so on the pull request (not when the author is unknown: nobody
+  knows the tool), and the trace says which case applied.
 - `wait` / `person`: these apply whenever no non-author entry is available and at
   least one entry was set aside by the author rule, whether or not the
   author-tool entries are themselves available (waiting, or a person, is the

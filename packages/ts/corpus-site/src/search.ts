@@ -24,15 +24,15 @@ export function prepareSearch(data: SearchData): SearchIndex {
 export interface SearchHit {
   url: string
   title: string
-  /** The type's label. */
+  /** The name of one record of the type (`singular`), such as `Statement`. */
   type: string
   /** The record's summary line, or `''`. */
   summary: string
   /** The ranges of `summary` that match a word. */
   summaryMarks: [number, number][]
   /**
-   * Text around the first match in the fields or the body. `''` when the title and the summary
-   * already show every word that matched.
+   * Text around the first match in the fields or the body. `''` when the record has a summary,
+   * and the title and the summary already show every word that matched.
    */
   snippet: string
   /** The ranges of `snippet` that match a word, as `[start, end]`. */
@@ -124,7 +124,7 @@ const WEIGHT = { titleStart: 12, title: 8, summary: 5, fields: 3, body: 1 }
  * the records that hold all of them. A longer one finds those that hold more than half, and a
  * record's score is scaled by the share it holds. A word of a synonym group is found by any
  * word of the group.
- * `type` keeps the records of one type, by name.
+ * `type` keeps the records of one type, named as `SearchData.types` and a hit's `type` name it.
  */
 export function search(
   index: SearchIndex,
@@ -133,7 +133,7 @@ export function search(
 ): { total: number; hits: SearchHit[] } {
   const words = searchWords(query)
   if (words.length === 0) return { total: 0, hits: [] }
-  const typeIndex = type === undefined ? -1 : index.data.types.indexOf(type)
+  const typeIndex = type === undefined ? null : index.data.types.indexOf(type)
   const phrase = queryWords(query).join(' ')
   const wanted = alternatives(words, index.data.synonyms)
   const marks = wanted.flat()
@@ -142,7 +142,7 @@ export function search(
   const scored: { i: number; score: number; held: number }[] = []
   for (let i = 0; i < index.lower.length; i++) {
     const row = index.data.docs[i] as SearchData['docs'][number]
-    if (typeIndex !== -1 && row[2] !== typeIndex) continue
+    if (typeIndex !== null && row[2] !== typeIndex) continue
     const doc = index.lower[i] as SearchIndex['lower'][number]
     let score = 0
     let held = 0
@@ -169,8 +169,11 @@ export function search(
     const doc = index.data.docs[i] as SearchData['docs'][number]
     const lower = index.lower[i] as SearchIndex['lower'][number]
     const summary = doc[5] ?? ''
-    // The snippet is for a word the title and the summary do not show.
-    const hidden = wanted.filter((any) => !has(lower.title, any) && !has(lower.summary, any)).flat()
+    // The snippet is for a word that matched and that the title and the summary do not show.
+    const hidden = wanted
+      .filter((any) => !has(lower.title, any) && !has(lower.summary, any))
+      .filter((any) => has(lower.fields, any) || has(lower.body, any))
+      .flat()
     const inBody = hidden.some((w) => lower.body.includes(w))
     const snippet =
       hidden.length === 0 && summary !== ''

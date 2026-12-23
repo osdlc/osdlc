@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -151,6 +151,20 @@ describe('fileDiffs', () => {
     expect(diff?.diff).toContain('+two')
   })
 
+  test('keeps the spaces that end the last line, tracked or not', () => {
+    const { root, git: g } = makeRepo({ 'a.txt': 'a\n' })
+    try {
+      writeIn(root, 'a.txt', 'a\nb  \n')
+      writeIn(root, 'new.txt', 'n\t\n')
+      const [a, n] = fileDiffs(g, 'HEAD', ['a.txt', 'new.txt'])
+
+      expect(a?.diff.endsWith('\n+b  ')).toBe(true)
+      expect(n?.diff.endsWith('\n+n\t')).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   test('renders an untracked file as all-added', () => {
     const [diff] = fileDiffs(git, 'HEAD', ['untracked.txt'])
 
@@ -192,6 +206,82 @@ describe('fileDiffs', () => {
     expect(diff?.diff).toContain('+id2')
     expect(diff?.diff).not.toContain('SECRET')
     rmSync(root, { recursive: true, force: true })
+  })
+})
+
+describe('a file replaced by a symlink', () => {
+  test('is still a changed file for the callers that leave deletions out', () => {
+    const { root, git: g } = makeRepo({ 'a.txt': 'a\n', 'link.txt': 'l\n' })
+    try {
+      rmSync(join(root, 'link.txt'))
+      symlinkSync('a.txt', join(root, 'link.txt'))
+      expect(changedFiles(g, 'HEAD', { existingOnly: true })).toEqual(['link.txt'])
+
+      g.add(['link.txt'])
+      expect(stagedFiles(g)).toEqual(['link.txt'])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('a tag that shares its name with a branch', () => {
+  test('the branch is the base, though git reads the short name as the tag', () => {
+    const { root, git: g } = makeRepo({ 'a.txt': 'a\n' })
+    try {
+      sh(g, ['switch', '-q', '-c', 'feature'])
+      writeIn(root, 'b.txt', 'b\n')
+      g.add(['.'])
+      g.commit({ message: 'feature' })
+      // The tag names the feature's own tip, so a diff against it is empty.
+      sh(g, ['tag', 'main'])
+
+      expect(resolveBase(g, 'main')).toBe('refs/heads/main')
+      expect(changedFiles(g, 'main')).toEqual(['b.txt'])
+
+      // Equal to its remote copy, which a tag can shadow too.
+      sh(g, ['update-ref', 'refs/remotes/origin/main', 'refs/heads/main'])
+      expect(resolveBase(g, 'main')).toBe('origin/main')
+      sh(g, ['tag', 'origin/main'])
+      expect(resolveBase(g, 'main')).toBe('refs/remotes/origin/main')
+      expect(changedFiles(g, 'main')).toEqual(['b.txt'])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test('a remote branch is the base over a tag or a local branch with its whole name', () => {
+    const { root, git: g } = makeRepo({ 'a.txt': 'a\n' })
+    try {
+      sh(g, ['update-ref', 'refs/remotes/origin/main', 'HEAD'])
+      sh(g, ['switch', '-q', '-c', 'feature'])
+      writeIn(root, 'b.txt', 'b\n')
+      g.add(['.'])
+      g.commit({ message: 'feature' })
+      expect(resolveBase(g, 'origin/main')).toBe('origin/main')
+
+      sh(g, ['tag', 'origin/main'])
+      expect(resolveBase(g, 'origin/main')).toBe('refs/remotes/origin/main')
+      expect(changedFiles(g, 'origin/main')).toEqual(['b.txt'])
+      sh(g, ['tag', '-d', 'origin/main'])
+
+      sh(g, ['update-ref', 'refs/heads/origin/main', 'HEAD'])
+      expect(resolveBase(g, 'main')).toBe('refs/remotes/origin/main')
+      expect(changedFiles(g, 'main')).toEqual(['b.txt'])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test('defaultBase does not take a tag named main for the branch', () => {
+    const { root, git: g } = makeRepo({ 'a.txt': 'a\n' })
+    try {
+      sh(g, ['branch', '-m', 'main', 'master'])
+      sh(g, ['tag', 'main'])
+      expect(defaultBase(g)).toBe('master')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })
 
