@@ -1542,7 +1542,8 @@ async function runCommand(
     if (!present(path)) return { text: `already gone: ${path}`, outcome: 'already-gone' }
     throw err
   }
-  const fill = (text: string): string => text.replaceAll('{path}', real)
+  // By a function: in a replacement string, a `$` in the folder's name has a meaning of its own.
+  const fill = (text: string): string => text.replaceAll('{path}', () => real)
   const argv = entry.command!.map(fill)
   const env = Object.fromEntries(Object.entries(entry.env ?? {}).map(([k, v]) => [k, fill(v)]))
   const r = await kit.run(argv, { signal: ctx.signal, cwd: home, env, timeoutMs: DELETE_LIMIT_MS })

@@ -62,13 +62,15 @@ It runs only when a person runs it.
 | `src/vscode.ts` | The `vscode` and `cursor` plugins, one code over each editor's folders. |
 | `src/docker.ts`, `src/ollama.ts`, `src/agent-history.ts`, `src/jetbrains.ts`, `src/toolchains.ts` | The `docker`, `ollama`, `agent-history`, `jetbrains` and `toolchains` plugins. |
 | `src/helpers.ts` | What the core and the plugins share: wording, objections, and the check a plugin makes again right before it deletes. |
-| `src/cli.ts`, `src/bin.ts` | The `workstation-cleaner` command: `status`, `plan`, `clean`, `config`, `plugins`. |
+| `src/cli.ts`, `src/bin.ts` | The `workstation-cleaner` command: `status`, `plan`, `clean`, `config`, `plugins`, `report`, `serve`. |
+| `src/results.ts`, `src/view.ts`, `src/report.ts` | A plan or a receipt made ready to show, and `report`'s HTML file. |
+| `src/serve/`, `src/web/` | The `serve` web view: its server and routes, and its page. |
 | `src/plugin.ts` | `@osdlc/workstation-cleaner/plugin`: what a code plugin is written with, `z` included. |
 | `src/testing.ts` | `@osdlc/workstation-cleaner/testing`: fakes and the contract suite. |
 
 The package depends on its siblings as `workspace:^`: repo-cleaner,
 command-seam (every program it runs), typed-git, path-guard, config-layers,
-cli-tool and ux, plus zod, and yaml and smol-toml for descriptors and their
+etag-write, cli-tool and ux, plus zod, and yaml and smol-toml for descriptors and their
 variable sources. It is published as `@osdlc/workstation-cleaner`.
 
 ## One run
@@ -260,7 +262,7 @@ still answers active, with the reason as its note.
 
 ## Command line
 
-`status`, `plan`, `clean`, `config` and `plugins`, in repo-cleaner's words
+`status`, `plan`, `clean`, `config`, `plugins`, `report` and `serve`, in repo-cleaner's words
 (`--pick`, `--spare`, `--allow`, `-i`). What each command and flag does is in
 the README's [command line](../../README.md#command-line).
 
@@ -275,7 +277,7 @@ line per plugin:
   <name>  <source>  <state>[: <reason>][; note: <note>]
 ```
 
-- `<source>` is `built-in` or `given`; the README's
+- `<source>` is `built-in`, `package`, `shipped`, `user`, `flag` or `given`; the README's
   [which plugins run here](../../README.md#which-plugins-run-here) says which.
 - `<state>` is `disabled`, `not detected`, or `detected; roots: <roots>`. A
   self root is followed by ` (itself too)`; a plugin with no roots reads
