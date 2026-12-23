@@ -31,6 +31,7 @@ describe('days', () => {
     for (const day of ['tomorrow', '2026-02-30']) {
       expect(() => addDays(day, 1), day).toThrow(RangeError)
       expect(() => startOfMonth(day), day).toThrow(RangeError)
+      expect(() => daysFrom(day, 0), day).toThrow(RangeError)
     }
   })
 

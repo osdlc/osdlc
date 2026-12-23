@@ -57,8 +57,10 @@ export const daysBetween = (from: string, to: string): number =>
   Math.round((toUtc(to) - toUtc(from)) / DAY_MS)
 
 /** `count` days in a row, the first of them `start`. */
-export const daysFrom = (start: string, count: number): string[] =>
-  Array.from({ length: count }, (_, i) => addDays(start, i))
+export function daysFrom(start: string, count: number): string[] {
+  requireDays([start])
+  return Array.from({ length: count }, (_, i) => addDays(start, i))
+}
 
 /** The day of the week of `day`, 0 for Sunday. */
 export const weekdayOf = (day: string): Weekday => new Date(toUtc(day)).getUTCDay() as Weekday
