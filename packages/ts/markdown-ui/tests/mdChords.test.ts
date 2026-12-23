@@ -8,6 +8,9 @@ describe('mdChordKeys', () => {
     expect(mdChordKeys('mod+shift+k', 'windows')).toEqual(['meta', 'shift', 'k'])
     expect(mdChordKeys('alt+mod+x', 'linux')).toEqual(['meta', 'alt', 'x'])
     expect(mdChordKeys('mod+shift+alt+k', 'mac')).toEqual(['alt', 'shift', 'meta', 'k'])
+    expect(mdChordHint('mod+shift+alt+k', 'mac')).toBe('⌥⇧⌘K')
+    expect(mdChordKeys('mod+shift+alt+k', 'windows')).toEqual(['meta', 'alt', 'shift', 'k'])
+    expect(mdChordHint('mod+shift+alt+k', 'windows')).toBe('Ctrl+Alt+Shift+K')
   })
 
   test('bare key and alias pass through parseChord', () => {

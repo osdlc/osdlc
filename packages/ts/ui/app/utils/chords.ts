@@ -7,9 +7,9 @@
  * auto-imported, so consumers use these names unprefixed.
  *
  * A chord is a string like `'mod+shift+n'` — `mod` resolves to ⌘ on mac /
- * Ctrl on windows and linux, by the `os` the caller passes, simplified: a chord string can't express
- * "don't care about shift", so every unlisted modifier means "must be
- * absent" (unlike tri-state modifiers).
+ * Ctrl on windows and linux, by the `os` the caller passes. A modifier the
+ * chord does not name must be absent, except a Shift that the keyboard layout
+ * needs to type the chord's symbol or digit.
  *
  * @experimental
  */

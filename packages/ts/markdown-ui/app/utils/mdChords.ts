@@ -11,7 +11,7 @@ import type { DsOs } from '@osdlc/ui/src/index.ts'
 
 /**
  * `DsKbd` `value` tokens for a chord, one per chip, in the order `chordHint`
- * shows them: ⌥⇧⌘ on mac and Ctrl, Shift, Alt elsewhere. `'mod+shift+k'` is
+ * shows them: ⌥⇧⌘ on mac and Ctrl, Alt, Shift elsewhere. `'mod+shift+k'` is
  * `['shift', 'meta', 'k']` on mac. `'meta'` is the token
  * Nuxt UI resolves platform-aware (⌘ / Ctrl), which is exactly what `mod`
  * means. Empty for a command with no keybinding.
@@ -21,8 +21,9 @@ import type { DsOs } from '@osdlc/ui/src/index.ts'
 export function mdChordKeys(keybinding: string | undefined, os: DsOs): string[] {
   if (!keybinding) return []
   const parsed = parseChord(keybinding)
-  const modifiers = [parsed.mod && 'meta', parsed.shift && 'shift', parsed.alt && 'alt']
-  if (os === 'mac') modifiers.reverse()
+  const mod = parsed.mod && 'meta'
+  const altShift = [parsed.alt && 'alt', parsed.shift && 'shift']
+  const modifiers = os === 'mac' ? [...altShift, mod] : [mod, ...altShift]
   return [...modifiers, parsed.key].filter((key): key is string => Boolean(key))
 }
 
