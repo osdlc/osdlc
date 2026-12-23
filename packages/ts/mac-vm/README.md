@@ -60,7 +60,8 @@ code can pass fakes built on `@osdlc/command-seam/testing`.
 
 ## State directory
 
-VM records and `tart run` logs go to `$MAC_VM_STATE_DIR` when it is set. Otherwise they go to
+VM records and `tart run` logs go to `$MAC_VM_STATE_DIR` when it is set; it must be an absolute
+path. Otherwise they go to
 `mac-vm`'s directory in the osdlc state home, as the osdlc
 [machine-files standard](https://github.com/osdlc/osdlc/blob/main/standards/machine-files.md)
 places it (`defaultStateDir()`):

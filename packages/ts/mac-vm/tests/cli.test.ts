@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 
@@ -183,6 +183,15 @@ describe('mac-vm', () => {
       ['delete', VM],
     ])
     expect(r.out).toBe('deleted macvm-a\n')
+  })
+
+  test("the state directory comes from the context's MAC_VM_STATE_DIR", async () => {
+    const fake = fakeTart({ [VM]: 'stopped' })
+    const stateDir = mkdtempSync(join(tmpdir(), 'mac-vm-ctx-state-'))
+    const app = makeApp({ tart: fake.tart, pollMs: 0 })
+    const r = await runApp(app, ['start', VM], { cwd: '/', env: { MAC_VM_STATE_DIR: stateDir } })
+    expect(r.exit).toBe(0)
+    expect(existsSync(join(stateDir, `${VM}.json`))).toBe(true)
   })
 
   test('--dir reads name:path and name:path:ro', () => {

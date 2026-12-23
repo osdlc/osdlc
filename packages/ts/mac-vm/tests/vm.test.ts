@@ -275,6 +275,12 @@ describe('defaultStateDir', () => {
     expect(defaultStateDir()).toBe('/tmp/mac-vm-state')
   })
 
+  test('a relative MAC_VM_STATE_DIR is refused', () => {
+    expect(() => defaultStateDir({ MAC_VM_STATE_DIR: '.state', HOME: '/h' })).toThrow(
+      /MAC_VM_STATE_DIR must be an absolute path, not '.state'/,
+    )
+  })
+
   test('MAC_VM_STATE_DIR wins over the osdlc variables', () => {
     expect(defaultStateDir({ MAC_VM_STATE_DIR: '/m', OSDLC_ROOT: '/r', HOME: '/h' })).toBe('/m')
   })
@@ -296,6 +302,20 @@ describe('defaultStateDir', () => {
     test('OSDLC_ROOT moves it', () => {
       expect(defaultStateDir({ HOME: '/h', OSDLC_ROOT: '/r' })).toBe('/r/state/osdlc/mac-vm')
     })
+  })
+})
+
+describe('records', () => {
+  test('a record that is not JSON is an error, not a VM with no shares', async () => {
+    const fake = fakeTart()
+    const { vm } = await running(fake)
+    writeFileSync(join(fake.stateDir, `${VM}.json`), '{"shares": [')
+    expect(() => vm.shares()).toThrow(/the record of 'macvm-test' at .* is not JSON/)
+  })
+
+  test('no record is no shares', () => {
+    const fake = fakeTart({ [VM]: 'stopped' })
+    expect(MacVm.open(VM, opts(fake)).shares()).toEqual([])
   })
 })
 
@@ -426,6 +446,28 @@ describe('withVm', () => {
     release()
     await run
     expect(process.listenerCount(signal)).toBe(before)
+  })
+
+  test('a signal as the work throws deletes the VM once, then exits', async () => {
+    const fake = fakeTart({ 'sequoia-base': 'stopped' })
+    const events: string[] = []
+    vi.spyOn(process, 'exit').mockImplementation(((n?: number) => {
+      events.push(`exit ${n}`)
+    }) as typeof process.exit)
+    // A terminal's Ctrl-C reaches the `tart exec` too, so the work fails in the same moment.
+    const run = withVm('sequoia-base', VM, opts(fake), async () => {
+      process.emit('SIGINT', 'SIGINT')
+      throw new Error('tart exec was killed')
+    }).catch((error: Error) => {
+      events.push(error.message)
+    })
+    await run
+    expect(events).toEqual(['exit 130', 'tart exec was killed'])
+    expect(fake.vms.has(VM)).toBe(false)
+    expect(fake.calls.filter((argv) => argv[0] === 'stop' || argv[0] === 'delete')).toEqual([
+      ['stop', VM],
+      ['delete', VM],
+    ])
   })
 
   test('deletes the VM when the work throws', async () => {

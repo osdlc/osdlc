@@ -12,7 +12,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 import {
@@ -92,7 +92,7 @@ const STOP_MS = 120_000
 const STATE_APP = 'mac-vm'
 
 /**
- * `env.MAC_VM_STATE_DIR` when set, else `mac-vm`'s directory in the osdlc family's state home, as
+ * `env.MAC_VM_STATE_DIR` when set, which must be absolute, else `mac-vm`'s directory in the osdlc family's state home, as
  * the osdlc machine-files standard places it: `osdlcDirs` from `@osdlc/ecosystem`, pinned to the
  * Xdg convention, then `.app('mac-vm')`. On macOS and Linux with no variable set that is
  * `~/.local/state/osdlc/mac-vm`; `XDG_STATE_HOME`, `OSDLC_STATE_DIR` and `OSDLC_ROOT` move it.
@@ -100,7 +100,15 @@ const STATE_APP = 'mac-vm'
  * @experimental
  */
 export function defaultStateDir(env: Record<string, string | undefined> = process.env): string {
-  if (env.MAC_VM_STATE_DIR) return env.MAC_VM_STATE_DIR
+  const moved = env.MAC_VM_STATE_DIR
+  if (moved) {
+    // Relative, it would name a different directory from each working directory, and a later
+    // process would not find the VM's record.
+    if (!isAbsolute(moved)) {
+      throw new Error(`MAC_VM_STATE_DIR must be an absolute path, not '${moved}'`)
+    }
+    return moved
+  }
   const dirs = osdlcDirs(env === process.env ? {} : { env })
   return dirs.standalone('osdlc').state().app(STATE_APP).path
 }
@@ -230,7 +238,7 @@ export class MacVm {
       if (ended) {
         throw new Error(
           `tart run for '${this.name}' ended (exit ${ended.exitCode}) before the guest answered; ` +
-            `see ${this.record()?.log ?? 'its log'}`,
+            `see ${this.logForMessage()}`,
         )
       }
       if (Date.now() >= deadline) {
@@ -345,7 +353,10 @@ export class MacVm {
     rmSync(this.recordFile(), { force: true })
   }
 
-  /** The shares the VM was started with, from its record; none when it has no record. */
+  /**
+   * The shares the VM was started with, from its record; none when it has no record. Throws when
+   * the record is there but cannot be read.
+   */
   shares(): Share[] {
     return this.record()?.shares ?? []
   }
@@ -384,11 +395,33 @@ export class MacVm {
     return join(this.stateDir, `${this.name}.json`)
   }
 
+  /** The VM's record; `undefined` when it has none. A record that cannot be read throws. */
   private record(): VmRecord | undefined {
+    const file = this.recordFile()
+    let text: string
     try {
-      return JSON.parse(readFileSync(this.recordFile(), 'utf8')) as VmRecord
+      text = readFileSync(file, 'utf8')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+      throw new Error(`cannot read the record of '${this.name}' at ${file}: ${messageOf(error)}`, {
+        cause: error,
+      })
+    }
+    try {
+      return JSON.parse(text) as VmRecord
+    } catch (error) {
+      throw new Error(`the record of '${this.name}' at ${file} is not JSON: ${messageOf(error)}`, {
+        cause: error,
+      })
+    }
+  }
+
+  /** The record's log, for an error message; never throws. */
+  private logForMessage(): string {
+    try {
+      return this.record()?.log ?? 'its log'
     } catch {
-      return undefined
+      return 'its log'
     }
   }
 }
@@ -423,13 +456,17 @@ export async function bootVm(image: string, name: string, opts: BootOptions = {}
   return vm
 }
 
-/** Starts `vm` and waits for the guest; deletes it when either fails. */
-async function ready(vm: MacVm, opts: BootOptions): Promise<void> {
+/** Starts `vm` and waits for the guest; calls `cleanUp` (default: delete it) when either fails. */
+async function ready(
+  vm: MacVm,
+  opts: BootOptions,
+  cleanUp: () => Promise<void> = () => deleteLogged(vm, vm.delete()),
+): Promise<void> {
   try {
     await vm.start(opts)
     await vm.waitReady(opts.readyMs)
   } catch (error) {
-    await deleteLogged(vm)
+    await cleanUp()
     throw error
   }
 }
@@ -455,45 +492,55 @@ export async function withVm<T>(
   // name may be another run's.
   let vm: MacVm | undefined
   const owned = () => (opts.keep === true ? undefined : vm)
-  // `on`, not `once`, and later signals are ignored: a second signal's default action would kill
-  // the process mid-delete.
-  let ending = false
+  // One delete, whichever of the signal handler and the run's own end asks first. A terminal's
+  // Ctrl-C also ends the `tart exec` that `work` is waiting on, so both can ask at once, and two
+  // `tart stop`s must not race.
+  let deleting: Promise<void> | undefined
+  const deleteOnce = (target: MacVm): Promise<void> => (deleting ??= target.delete())
+  // Set by the first signal. It settles once `process.exit` has been called, which in a real
+  // process is never, and the run's end waits for it: the run cannot throw or return past the
+  // handler's delete and exit. `on`, not `once`, and later signals are ignored: a second signal's
+  // default action would kill the process mid-delete.
+  let exiting: Promise<void> | undefined
   const onSignal = (signal: keyof typeof SIGNAL_EXIT): void => {
-    if (ending) return
-    ending = true
-    void (async () => {
+    if (exiting) return
+    exiting = (async () => {
       const own = owned()
-      if (own) await deleteLogged(own)
+      if (own) await deleteLogged(own, deleteOnce(own))
       process.exit(SIGNAL_EXIT[signal])
     })()
   }
   for (const signal of SIGNALS) process.on(signal, onSignal)
   try {
     vm = await MacVm.clone(image, name, opts)
-    await ready(vm, opts)
+    const cloned = vm
+    await ready(cloned, opts, () => deleteLogged(cloned, deleteOnce(cloned)))
     let result: T
     try {
-      result = await work(vm)
+      result = await work(cloned)
     } catch (error) {
       const own = owned()
-      if (own) await deleteLogged(own)
+      if (own) await deleteLogged(own, deleteOnce(own))
       throw error
     }
     const own = owned()
-    if (own) await own.delete()
+    if (own) await deleteOnce(own)
     return result
   } finally {
+    if (exiting) await exiting
     for (const signal of SIGNALS) process.off(signal, onSignal)
   }
 }
 
-/** `vm.delete()`, its error written to stderr rather than thrown. */
-async function deleteLogged(vm: MacVm): Promise<void> {
+/** Waits for `deletion` of `vm`, its error written to stderr rather than thrown. */
+async function deleteLogged(vm: MacVm, deletion: Promise<void>): Promise<void> {
   try {
-    await vm.delete()
+    await deletion
   } catch (error) {
-    process.stderr.write(
-      `mac-vm: could not delete '${vm.name}': ${error instanceof Error ? error.message : String(error)}\n`,
-    )
+    process.stderr.write(`mac-vm: could not delete '${vm.name}': ${messageOf(error)}\n`)
   }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }

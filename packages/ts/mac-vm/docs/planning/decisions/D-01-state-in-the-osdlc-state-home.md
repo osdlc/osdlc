@@ -16,7 +16,9 @@ first user.
 
 ## Decision
 
-`defaultStateDir(env)` returns `env.MAC_VM_STATE_DIR` when it is set. Otherwise it returns
+`defaultStateDir(env)` returns `env.MAC_VM_STATE_DIR` when it is set, and throws when that value
+is not absolute, since a relative one would name another directory from each working directory.
+Otherwise it returns
 `mac-vm`'s directory in the osdlc family's state home, as the osdlc
 [machine-files standard](../../../../../../standards/machine-files.md) places a tool's files:
 `osdlcDirs()` from `@osdlc/ecosystem` (`standalone('osdlc')` with `envVars('OSDLC')`, pinned to
