@@ -18,7 +18,11 @@ import {
   confirmationNote,
   judgeLanding,
   landingConfirmed,
+  landingNotes,
   recordLanding,
+  subjectsAllLanded,
+  subjectsOf,
+  subjectsReason,
   unmatchedSentence,
   type Landing,
 } from './landing.ts'
@@ -296,6 +300,7 @@ function classifyLocalBranch(opts: {
   const patch: Landing | null = landed || isAncestor ? null : judgeLanding(onto, sha, pr, gap, git)
   if (patch !== null) recordLanding(evidence, patch)
   const patchLanded = patch !== null && patch.check !== null
+  const subjects = subjectsOf(patch)
   const unmerged = !landed && !isAncestor && !landingConfirmed(patch)
   evidence.merged = mergedFact({ landed, ancestor: isAncestor, patchLanded })
   if (!landed && !isAncestor) {
@@ -325,6 +330,7 @@ function classifyLocalBranch(opts: {
   if (pr && pr.state === 'OPEN') {
     return row({ verdict: 'keep', action: 'delete', why: `open PR #${pr.number}`, commands, risks })
   }
+  if (subjectsAllLanded(subjects)) return deletes(subjectsReason(subjects, compareRef))
 
   const lead =
     ancestor === null
@@ -341,8 +347,7 @@ function classifyLocalBranch(opts: {
     pr ? `Associated PR #${pr.number} is ${pr.state} (${pr.url}).` : noPrSentence(repo.provider),
   )
   if (pr && gap) notes.push(gapSentence(pr, gap, against))
-  const unmatched = patch === null ? null : unmatchedSentence(patch, compareRef)
-  if (unmatched !== null) notes.push(unmatched)
+  notes.push(...landingNotes(patch, compareRef))
   notes.push(`Last commit: ${lastCommit} (${sha}).`)
   return row({
     verdict: 'review',
@@ -568,11 +573,14 @@ function classifyRemoteBranch(opts: {
   const pr = prs.get(branch)
   const { landed, gap } = recordPr(evidence, pr, sha, against)
   // A `sha` from `ls-remote` may not be in this clone; the check then finds
-  // nothing and the branch stays unlanded.
+  // nothing and the branch stays unlanded. A subject match does not change this
+  // row's verdict, so the files behind one are not read.
   const patch: Landing | null =
     landed || isAncestor
       ? null
-      : judgeLanding({ root: repo.root, ref: landedRef }, sha, pr, gap, git)
+      : judgeLanding({ root: repo.root, ref: landedRef }, sha, pr, gap, git, {
+          subjectContent: false,
+        })
   if (patch !== null) recordLanding(evidence, patch)
   const patchLanded = patch !== null && patch.check !== null
   const unmerged = !landed && !isAncestor && !landingConfirmed(patch)
