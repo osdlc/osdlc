@@ -1,6 +1,6 @@
 import { lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, isAbsolute, join, relative } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
 import { defaultAnalyzers } from './analysis/complexity.ts'
 import { typeScriptAt } from './analysis/typescript.ts'
@@ -69,17 +69,18 @@ function canonicalParent(path: string): string {
 }
 
 /**
- * An absolute `path` as it lies under `root`, the canonical repository root: the canonical form, but
- * a symbolic link keeps its own name unless it leads to `root` itself.
+ * An absolute `path` in its canonical form. A symbolic link that lies inside `root`, the canonical
+ * repository root, keeps its own name, since git tracks the link; one outside is resolved.
  */
 function canonicalPath(root: string, path: string): string {
+  const own = canonicalParent(path)
   try {
-    const real = realpathSync.native(path)
-    if (real === root || !lstatSync(path).isSymbolicLink()) return real
+    if (lstatSync(path).isSymbolicLink() && relativeWithin(root, own) !== null) return own
+    return realpathSync.native(path)
   } catch {
     // Not on disk: only the folders above it can be resolved.
+    return own
   }
-  return canonicalParent(path)
 }
 
 /** `paths` relative to `cwd`, made relative to the repository root, which git and reports use. */
@@ -90,9 +91,10 @@ function fromRoot(root: string, cwd: string, paths: readonly string[]): string[]
   const from = realpathSync.native(cwd)
   const top = realpathSync.native(root)
   return paths.map((p) => {
+    // `resolve` drops a trailing slash, with which `lstat` would follow a link.
     const rel =
       relativeWithin(top, p, from) ??
-      (isAbsolute(p) ? relativeWithin(top, canonicalPath(top, p), from) : null)
+      (isAbsolute(p) ? relativeWithin(top, canonicalPath(top, resolve(p)), from) : null)
     if (rel === null) {
       throw new CodeStatsError(`${p} is outside the repository`, { kind: 'bad-input' })
     }
