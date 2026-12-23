@@ -1,0 +1,5 @@
+{
+  // Typechecks src/, tests/ and examples/. The build has its own include.
+  "extends": "@osdlc/tsconfig/node-lib",
+  "include": ["src", "tests", "examples", "vitest.config.ts"]
+}

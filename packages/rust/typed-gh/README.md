@@ -208,6 +208,13 @@ variables a call sets, and `Verb::command_line` shows them first.
 
 ## Compared with the TypeScript package
 
+Both run one conformance suite, `packages/conformance/typed-gh/suite.json` in
+the repository, of which the package is the reference: the command lines of
+`api` and `graphql`, the reading of their answers and of paged output, the
+classification of a failure, the pull request `pr_view_with` reads, and the
+branch-name rule. Its README lists what the suite leaves out, and where the two
+do not agree yet.
+
 This crate covers part of `@osdlc/typed-gh`: the calls in the table above. It
 has no total pull request model, partial GraphQL answers, labels, issues,
 search, merges or reviews to write. Names follow the package in snake case.
@@ -216,7 +223,8 @@ These are its own:
 - `pr_check_rollup`, `pr_commits`, `pr_reviews`, `issue_comments`,
   `issue_comment_create`, `commit_status_create`, `repo_owner` and
   `current_login`.
-- `pr_view` reads a smaller model than the package's.
+- `pr_view` and `pr_view_with` read a smaller model than the package's, and a
+  field not asked for is `None`, where the package gives its "not known" value.
 - `issue_comment_edit` takes the id as a number, returns the comment and sends
   its body on stdin.
 - A bot's `login` ends in `[bot]`. The package gives the bare name and

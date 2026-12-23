@@ -17,6 +17,7 @@
  * unfinished operation, commits only its HEAD reflog has).
  */
 
+import { createHash } from 'node:crypto'
 import { lstatSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -190,20 +191,43 @@ function snapshotTree(git: Git, leftOut: readonly LeftOut[], missing: readonly s
 
 /**
  * What a worktree held when it was archived: its HEAD and, with `files`, its
- * snapshot tree. The remove step compares it again, so work added after the
- * archive is not deleted on the strength of an archive that lacks it.
+ * snapshot tree, its index and the paths that tree leaves out. The remove step
+ * compares it again ({@link stampHolds}), so work added after the archive is
+ * not deleted on the strength of an archive that lacks it.
  */
 export function worktreeStamp(git: Git, opts: ArchiveOptions, files: boolean): string {
   const head = git.resolveRef('HEAD')
-  return stampOf(
-    head,
-    files && head !== null
-      ? snapshotTree(git, snapshotLeftOut(git, opts), missingSubmodules(git, git.cwd))
-      : null,
-  )
+  if (!files || head === null) return stampOf(head)
+  const index = indexDigest(git)
+  const leftOut = snapshotLeftOut(git, opts)
+  const tree = snapshotTree(git, leftOut, missingSubmodules(git, git.cwd))
+  return stampOf(head, { tree, index, leftOut })
 }
 
-const stampOf = (head: string | null, tree: string | null): string => `${head ?? ''}:${tree ?? ''}`
+/** Staged content the files no longer show is in no snapshot, so the index is compared as well. */
+const indexDigest = (git: Git): string =>
+  createHash('sha256')
+    .update(git.rawChecked(['ls-files', '--stage', '-z']).stdout)
+    .digest('hex')
+
+const stampOf = (
+  head: string | null,
+  files?: { tree: string; index: string; leftOut: readonly LeftOut[] },
+): string =>
+  [
+    `${head ?? ''}:${files?.tree ?? ''}:${files?.index ?? ''}`,
+    ...(files?.leftOut ?? []).map((f) => f.path),
+  ].join('\0')
+
+/**
+ * Whether a worktree with the {@link worktreeStamp} `now` holds nothing that
+ * came after `archived`. A left-out path that is gone since is no such thing.
+ */
+export function stampHolds(archived: string, now: string): boolean {
+  const [was, ...paths] = archived.split('\0')
+  const [is, ...left] = now.split('\0')
+  return was === is && left.every((path) => paths.includes(path))
+}
 
 const UNSHOWN = 'staged changes the files no longer show, or an ignore rule matches'
 
@@ -220,12 +244,13 @@ function snapshot(
 ): { sha: string | null; leftOut: LeftOut[]; unheld: string | null; stamp: string } {
   const head = git.resolveRef('HEAD')
   if (head === null) {
-    return { sha: null, leftOut: [], unheld: 'HEAD names no commit', stamp: stampOf(null, null) }
+    return { sha: null, leftOut: [], unheld: 'HEAD names no commit', stamp: stampOf(null) }
   }
+  const index = indexDigest(git)
   const leftOut = snapshotLeftOut(git, opts)
   const missing = missingSubmodules(git, git.cwd)
   const tree = snapshotTree(git, leftOut, missing)
-  const stamp = stampOf(head, tree)
+  const stamp = stampOf(head, { tree, index, leftOut })
   if (tree === git.resolveRef('HEAD^{tree}')) {
     const changed = git.statusEntries().filter((e) => !missing.includes(e.path))
     return { sha: null, leftOut, unheld: changed.length > leftOut.length ? UNSHOWN : null, stamp }

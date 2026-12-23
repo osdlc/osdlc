@@ -120,7 +120,8 @@ the standard.
   `agent-seat`, `config-layers`, `corpus-schema`, `detect-harness`,
   `etag-write`, `file-lock`, `frontmatter-lossless`, `gfm-table`,
   `harness-knowledge`, `intersect`, `markdown-contract`, `markdown-corpus`,
-  `markdown-link`, `markdown-tags`, `path-guard`, `ref-lease`, `typed-git` and
+  `markdown-link`, `markdown-tags`, `path-guard`, `ref-lease`, `typed-gh`,
+  `typed-git` and
   `yaml-splice` are there.
 - **Each language's idiom.** An implementation does not copy the other's names or
   signatures when that breaks its own language's habits. Rust uses
@@ -357,6 +358,13 @@ Developed here, in this repository:
 - `packages/ts/spec-query` (`@osdlc/spec-query` on npm, minimal diffs against a
   defaults object and a readable query string over them, so view state can
   live in a URL)
+- `packages/ts/pack-document` (`@osdlc/pack-document`, not on npm yet: the document
+  pack for pack-schema, the frontmatter base every markdown document carries and
+  the OKF provenance records, with TypeScript types)
+- `packages/ts/pack-intent` (`@osdlc/pack-intent`, not on npm yet: the intent
+  pack for pack-schema, the principles, standards, decisions, drivers, products,
+  capabilities, terms and references of a project, with TypeScript types, JSON
+  Schema and a validator)
 - `packages/ts/pack-schema` (`@osdlc/pack-schema` on npm, reads packs,
   versioned bundles of YAML files that declare kinds, records, enums and
   relations, and emits TypeScript types, JSON Schema, zod schemas and
@@ -364,6 +372,9 @@ Developed here, in this repository:
 - `packages/ts/pack-system` (`@osdlc/pack-system` on npm, the system
   pack for pack-schema, the kinds and relations of a system model, with
   TypeScript types, JSON Schema and a validator)
+- `packages/ts/pack-sdlc` (`@osdlc/pack-sdlc`, not on npm yet: the sdlc pack
+  for pack-schema, the work items, milestones, backlog, roadmaps, friction and
+  notes of a project, with TypeScript types, JSON Schema and a validator)
 - `packages/ts/system-model-contract` (`@osdlc/system-model-contract` on npm, the
   contract of a system model, the kind and relation registry, the instance format and the
   query, producer, resolver and store ports; the wire graph is `system-model`)
@@ -396,6 +407,11 @@ Developed here, in this repository:
   and panes, and registries that modules fill in for commands, panels,
   settings, context menus and deep links; built on `@osdlc/ui`; it ships as
   source, in the Nuxt layer shape)
+- `packages/ts/app-frame-terminal` (`@osdlc/app-frame-terminal`, not on npm yet: a
+  Nuxt layer that mounts `@osdlc/terminal-vue` in `@osdlc/app-frame`, with the
+  terminal frame module's plugin, a panel with tabs and splits, its settings
+  section, the Tauri capability and a mapping of the `--terminal-*` variables
+  onto the `--ds-*` tokens; it ships as source, in the Nuxt layer shape)
 - `packages/ts/terminal-vue` (`@osdlc/terminal-vue` on npm, a Vue 3
   front end for a PTY terminal session host, with the binary frame codec,
   Tauri and WebSocket transports, an ack-paced client and an xterm 6 view,

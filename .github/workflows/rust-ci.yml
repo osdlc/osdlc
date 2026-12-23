@@ -180,6 +180,15 @@ jobs:
           cargo clippy -p glob-intersect --no-default-features --all-targets --locked -- -D warnings
           cargo test -p glob-intersect --no-default-features --locked
 
+      # `tauri` holds all but one function of the crate, and builds against WebKitGTK.
+      - uses: ./.github/actions/rust-tauri-libs
+
+      - name: fleet-tauri with its tauri feature
+        run: |
+          cargo clippy -p fleet-tauri --features __tauri-test --all-targets --locked -- -D warnings
+          cargo test -p fleet-tauri --features __tauri-test --locked
+          RUSTDOCFLAGS='-D warnings' cargo doc --no-deps -p fleet-tauri --features tauri --locked
+
       # Builds each crate from its packaged files only, so a file missing from
       # a crate's `include` list fails here and not on crates.io. Crates with
       # `publish = false` are left out: they never ship, and a crate held back

@@ -162,7 +162,7 @@ describe('keybinding hints', () => {
 
     ;(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {}
     menu.openFor('hint-tab', 'a', 0, 0)
-    expect(hints(), 'desktop').toEqual(['⌘W', '⌘⇧P'])
+    expect(hints(), 'desktop').toEqual(['⌘W', '⇧⌘P'])
     dispose()
   })
 })

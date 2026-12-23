@@ -1,0 +1,10 @@
+{
+  // Emit config for dist/. The dev tsconfig.json stays noEmit.
+  // `include` keeps tests out of dist/.
+  "extends": ["./tsconfig.json", "@osdlc/tsconfig/build"],
+  "compilerOptions": {
+    "rootDir": "src",
+    "declarationMap": false
+  },
+  "include": ["src"]
+}

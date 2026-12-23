@@ -47,6 +47,7 @@ import {
 import {
   coverageOf,
   mayContribute,
+  stampHolds,
   worktreeStamp,
   pushArchive,
   type ArchiveOptions,
@@ -218,10 +219,12 @@ interface Accepted {
   row: Row
   /** `discard-changes` was allowed: modified and untracked files may go. */
   discard: boolean
-  /** `abandon-unmerged` was allowed: work no remote has may go, a submodule's included. */
+  /** `abandon-unmerged` was allowed: work no remote has may go. For a submodule's, see `abandonNamed`. */
   abandon: boolean
   /** `discard-changes` was allowed by name for the row, not only through the archive. */
   discardNamed: boolean
+  /** `abandon-unmerged` was allowed by name for the row, not only through the archive. */
+  abandonNamed: boolean
   /** The risks the row needs allowed: `discard-archived` where the archive covers one. */
   needs: Risk[]
 }
@@ -430,6 +433,7 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
       discard: false,
       abandon: false,
       discardNamed: false,
+      abandonNamed: false,
       needs: [],
     })
   }
@@ -507,6 +511,7 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
       discard: judged.discard,
       abandon: judged.abandon,
       discardNamed: allowed(approval.allow, s, 'discard-changes'),
+      abandonNamed: allowed(approval.allow, s, 'abandon-unmerged'),
       needs: judged.needs,
     })
   }
@@ -1103,7 +1108,8 @@ function assertNoLiveProcess(path: string, probe: ProcessProbe): void {
  * allowed), pushed (or `abandon-unmerged`) and readable: git's own check sees
  * none of these where the submodule is not checked out. A forced remove skips
  * git's check altogether, so for one the worktree's own files must be clean
- * too, unless `discard-changes` was allowed.
+ * too, unless `discard-changes` was allowed. For submodules a grant through the
+ * archive does not count: it holds nothing of them.
  */
 function assertSafeToRemove(path: string, git: Git, a: Accepted, force: boolean): void {
   const reasons: string[] = []
@@ -1118,7 +1124,7 @@ function assertSafeToRemove(path: string, git: Git, a: Accepted, force: boolean)
     reasons.push(`${path} holds nested repositories (${own.nestedRepositories.join(', ')})`)
   }
   if (own.hiddenIndexPaths.length > 0) reasons.push(`${path} hides edits behind index flags`)
-  reasons.push(...submoduleHazards(report, { discard: a.discard, abandon: a.abandon }))
+  reasons.push(...submoduleHazards(report, { discard: a.discardNamed, abandon: a.abandonNamed }))
   if (reasons.length > 0) {
     throw new Refusal(`refused: ${reasons.join('; ')}`, { code: 'unsafe-force', path, reasons })
   }
@@ -1391,12 +1397,17 @@ function execute(
     case 'remove-worktree': {
       if (row?.kind !== 'worktree') throw new Error('remove without a worktree')
       const path = row.name
+      // What this step frees. Recorded only once the remove took; a failed
+      // remove frees nothing. Before every check, since it can take a while.
+      const bytes = measure(path)
       assertNoLiveProcess(path, probe)
       const stamp = archive.stamps.get(`${step.repo}\0${row.id}`)
       if (
         stamp !== undefined &&
-        stamp !==
-          worktreeStamp(at.at(path), archive.options!, row.risks.includes('discard-changes'))
+        !stampHolds(
+          stamp,
+          worktreeStamp(at.at(path), archive.options!, row.risks.includes('discard-changes')),
+        )
       ) {
         throw new Refusal(`refused: ${path} changed since it was archived`, {
           code: 'changed-since-archived',
@@ -1404,9 +1415,6 @@ function execute(
         })
       }
       const force = removeIsForced(row.evidence)
-      // What this step frees. Recorded only once the remove took; a failed
-      // remove frees nothing. Before the checks, since it can take a while.
-      const bytes = measure(path)
       assertSafeToRemove(path, git, a!, force)
       assertNotWorkedOn(at.at(path), row.evidence)
       at.worktreeRemove(path, { force })
@@ -1875,6 +1883,7 @@ function acceptCandidate(
     discard: judged.discard,
     abandon: judged.abandon,
     discardNamed: allow.has('discard-changes'),
+    abandonNamed: allow.has('abandon-unmerged'),
     needs: judged.needs,
   }
 }
@@ -1891,7 +1900,7 @@ export interface CandidateArchive {
   options: ArchiveOptions
   /** What was pushed; null when the candidates held nothing the remote lacks. */
   record: ArchiveRecord | null
-  /** What each archived candidate held: a branch's commit, a worktree's HEAD and files. */
+  /** What each archived candidate held: a branch's commit, a worktree's HEAD, files and index. */
   stamps: ReadonlyMap<RowId, string>
   /** Why a candidate was left out of it. */
   refused: ReadonlyMap<RowId, string>
@@ -2006,7 +2015,8 @@ export function archiveProblem(
   } catch (err) {
     return `refused: ${candidate.id}: ${errorText(err)}`
   }
-  return archived.stamps.get(candidate.id) === now
+  // Its stamp is there: `notArchived` looked.
+  return stampHolds(archived.stamps.get(candidate.id)!, now)
     ? null
     : `refused: ${candidate.path} changed since it was archived`
 }

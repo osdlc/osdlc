@@ -1369,6 +1369,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fleet-tauri"
+version = "0.1.0"
+dependencies = [
+ "osdlc-fleet",
+ "tauri",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "fluent-uri"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2898,7 +2907,7 @@ dependencies = [
 
 [[package]]
 name = "osdlc-cli-tool"
-version = "0.24.0"
+version = "0.27.0"
 dependencies = [
  "clap",
  "jsonschema",
@@ -2919,6 +2928,13 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "uuid",
+]
+
+[[package]]
+name = "osdlc-fleet"
+version = "0.1.0"
+dependencies = [
+ "tiered-dirs",
 ]
 
 [[package]]

@@ -1,0 +1,95 @@
+{
+  "name": "@osdlc/app-frame-terminal",
+  "version": "0.1.0",
+  "description": "A Nuxt layer that mounts @osdlc/terminal-vue in @osdlc/app-frame: the terminal frame module's plugin (host transport, commands, settings, detach), a panel with tabs and splits, its settings section, the Tauri capability, and a mapping of the --terminal-* variables onto the --ds-* tokens.",
+  "license": "MIT OR Apache-2.0",
+  "author": "sksizer",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/osdlc/osdlc.git",
+    "directory": "packages/ts/app-frame-terminal"
+  },
+  "homepage": "https://github.com/osdlc/osdlc/tree/main/packages/ts/app-frame-terminal#readme",
+  "bugs": "https://github.com/osdlc/osdlc/issues",
+  "keywords": [
+    "nuxt",
+    "nuxt-layer",
+    "vue",
+    "vue3",
+    "terminal",
+    "xterm",
+    "pty",
+    "tauri"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "./nuxt.config.ts",
+  "sideEffects": [
+    "**/*.css",
+    "**/*.vue"
+  ],
+  "files": [
+    "nuxt.config.ts",
+    "app/",
+    "capabilities/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "SECURITY.md",
+    "CONTRIBUTING.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "coverage": "vitest run --coverage",
+    "smoke": "package-checks layer-smoke",
+    "storybook": "storybook dev -p 14746",
+    "storybook:build": "storybook build -o storybook-static",
+    "storybook:e2e": "playwright test -c playwright.e2e.config.ts --trace off",
+    "dev-server": "cargo run --manifest-path ../../rust/Cargo.toml -p terminal-host --features http --example dev_server",
+    "typecheck": "vue-tsc --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "oxlint ."
+  },
+  "dependencies": {
+    "@osdlc/app-frame": "workspace:^",
+    "@osdlc/terminal-vue": "workspace:^",
+    "@tauri-apps/api": "^2.8.0"
+  },
+  "peerDependencies": {
+    "@nuxt/ui": "^4.13.3",
+    "nuxt": "^4.7.1",
+    "vue": "^3.5.2"
+  },
+  "devDependencies": {
+    "@nuxt/ui": "catalog:",
+    "@osdlc/command-seam": "workspace:^",
+    "@osdlc/panes-vue": "workspace:^",
+    "@osdlc/prettier-config": "workspace:^",
+    "@osdlc/story-harness": "workspace:^",
+    "@osdlc/tsconfig": "workspace:^",
+    "@osdlc/ui": "workspace:^",
+    "@playwright/test": "^1.62.0",
+    "@storybook/addon-a11y": "^10.6.7",
+    "@storybook/vue3": "^10.6.7",
+    "@storybook/vue3-vite": "^10.6.7",
+    "@types/node": "catalog:",
+    "@vitejs/plugin-vue": "^6.0.10",
+    "@vitest/coverage-v8": "catalog:",
+    "jsdom": "^26.1.0",
+    "nuxt": "catalog:",
+    "oxlint": "catalog:",
+    "prettier": "catalog:",
+    "storybook": "^10.6.7",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "vue": "^3.5.25",
+    "vue-tsc": "^3.3.14"
+  }
+}
