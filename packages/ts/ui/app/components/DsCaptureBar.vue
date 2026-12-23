@@ -7,7 +7,7 @@
 export interface DsCaptureHint {
   /**
    * Rendered as given — `⌘⏎`, not `meta+enter`. An array is two ways to
-   * reach one thing, shown as `>` or `⌘⇧P` under a single label. Repeating
+   * reach one thing, shown as `>` or `⇧⌘P` under a single label. Repeating
    * the label instead costs a whole hint's width and says nothing new.
    */
   keys: string | string[]

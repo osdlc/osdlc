@@ -41,7 +41,7 @@ const capture = useCapture()
 const contribution = useCommandPaletteContribution()
 const contributed = computed(() => resolvePaletteContribution(contribution.value))
 
-// Command mode reached FROM the capture bar (a leading `>`, or ⌘⇧P) carries
+// Command mode reached FROM the capture bar (a leading `>`, or ⇧⌘P) carries
 // two things into the palette: the text after the `>` as its starting query,
 // and a chip saying which mode this is, since the person arrived from another
 // one. Opened directly, `capture.state.query` is null: no seed

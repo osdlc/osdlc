@@ -178,14 +178,16 @@ describe('the commands', () => {
     expect(plugin, 'and now asks the arbiter what to open').toContain('capture.toggle()')
   })
 
-  test('⌘⇧P is a second command, always command mode', () => {
+  test('⇧⌘P is a second command, always command mode', () => {
     expect(plugin).toContain("id: 'shell.commandPaletteCommands'")
     expect(plugin).toContain("keybinding: 'mod+shift+p'")
     expect(plugin).toContain("capture.open({ mode: 'commands' })")
   })
 
-  test('the surface answers ⌘⇧P itself while the bar has focus', () => {
-    expect(shellCapture).toContain('isCommandsChord')
+  test('the surface answers ⇧⌘P itself while the bar has focus', () => {
+    expect(shellCapture).toContain(
+      "matchChord(event, 'mod+shift+p', os.value, { allowEditable: true })",
+    )
     expect(shellCapture).toContain('capture.switchToCommands()')
   })
 })

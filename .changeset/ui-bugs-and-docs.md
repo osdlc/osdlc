@@ -42,7 +42,7 @@ New, all optional: `DsDateTimeInput` emits `unreadable` and takes `describedby` 
 
 **Chords, formats and the codemod**
 
-- On macOS, chords with `alt` and a letter, digit or symbol match. `mod++` names the plus key (`mod+shift++` where typing `+` needs Shift), and Delete, Home, End and the page keys have proper hints.
+- On macOS, chords with `alt` and a letter, digit or symbol match. `mod++` names the plus key, and Delete, Home, End and the page keys have proper hints.
 - `formatBytes` of less than one byte is in bytes.
 - `migrate-ds.mjs` runs from a pnpm install, where it did nothing, and leaves class names such as `d-flex` alone. On Windows, the old `D` component names are registered.
 
