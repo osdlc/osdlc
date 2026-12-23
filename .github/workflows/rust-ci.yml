@@ -347,7 +347,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    # cargo-binstall compiles release-plz when no prebuilt binary is found.
+    # cargo-binstall compiles release-plz when it finds no prebuilt glibc binary.
     timeout-minutes: 20
     permissions:
       contents: read
@@ -399,8 +399,9 @@ jobs:
           node scripts/crates-io-unpublished-patch.ts packages/rust/Cargo.toml packages/rust/release-plz.toml >> "$cfg"
           cat "$cfg"
 
-      # Same action pin and version as release-plz.yml. It installs the
-      # release-plz binary, which the `release-plz update` step reuses.
+      # Same action pin, version and install settings as release-plz.yml, which
+      # says why it sets the last two variables. It installs the release-plz
+      # binary, which the `release-plz update` step reuses.
       - uses: release-plz/action@8921286633dfa0c4020f7f30bd1c14fe19cbb10e # v0.5.142
         with:
           command: release
@@ -410,6 +411,8 @@ jobs:
           dry_run: 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          CARGO_BUILD_TARGET: x86_64-unknown-linux-gnu
+          BINSTALL_MAXIMUM_RESOLUTION_TIMEOUT: 60
 
       - name: Remove the patch
         run: |

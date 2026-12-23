@@ -62,11 +62,13 @@ import {
   type ResolvedApproval,
 } from './approval.ts'
 import { localDeleteCommand, remoteDeleteCommand } from './branches.ts'
+import { probedOnce } from './discover.ts'
 import { gitClient } from './git-client.ts'
 import { branchesBusy, operationsIn } from './in-progress.ts'
 import type { Annotate } from './hooks.ts'
 import type { CleanCandidate } from './candidates.ts'
-import { fingerprint, runnable, sameFingerprint, type Plan, type PlanRepo } from './plan.ts'
+import { fingerprint, movedSince, runnable, type Plan, type PlanRepo } from './plan.ts'
+import { notAskedWhy, prsUnchecked } from './prs.ts'
 import {
   busyHolders,
   defaultProcessProbe,
@@ -83,6 +85,7 @@ import {
   type Receipt,
   type Step,
 } from './receipt.ts'
+import { ghClient, providers, type PrProvider, type ProviderName } from './providers/index.ts'
 import { defaultCacheDir, mirrorProblem } from './remote-mirror.ts'
 import {
   canonicalAddress,
@@ -199,6 +202,8 @@ export interface Preview {
   notes: RepoNote[]
   /** The archive option `check` was given. */
   archive?: ArchiveOptions | undefined
+  /** Each repository the re-check judged rows of, with what became of its pull request lookup. */
+  repos?: RepoInfo[] | undefined
 }
 
 // ── the re-check ───────────────────────────────────────────────────────────
@@ -252,6 +257,7 @@ function resweep(
   plan: Plan,
   kinds: readonly Kind[],
   opts: CheckOptions,
+  asked: Record<ProviderName, PrProvider>,
 ): { rows: Row[]; notes: string[]; info: RepoInfo } {
   const branchScoped = plan.options.branch !== null
   const given = opts.sweep?.repos.find((r) => r.repo?.root === repo.root)
@@ -279,6 +285,7 @@ function resweep(
     liveRemoteTips: kinds.includes('remote'),
     branch: plan.options.branch ?? undefined,
     cwd: opts.cwd ?? process.cwd(),
+    providers: asked,
   })
   if (swept.repo === null || swept.error !== null) {
     throw new Error(`${repo.root}: ${swept.error ?? 'could not read the repository'}`)
@@ -325,6 +332,11 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
   const currentRows = new Map<string, Row>()
   const infos = new Map<string, RepoInfo>()
   const notes: RepoNote[] = []
+  // One set of providers for every repository, as a sweep has, so each host's
+  // CLI is probed once.
+  const asked = probedOnce(
+    providers({ gh: ghClient(opts.cwd ?? process.cwd(), opts.gh), glab: opts.glab }),
+  )
   for (const [root, wanted] of kindsIn) {
     const repo = plan.repos.find((r) => r.root === root)!
     // Only the kinds the selection is in: a plan of local rows need not
@@ -336,6 +348,7 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
       plan,
       KINDS.filter((k) => wanted.has(k)),
       opts,
+      asked,
     )
     infos.set(root, now.info)
     for (const row of now.rows) currentRows.set(keyOf({ repo: root, id: row.id }), row)
@@ -343,6 +356,37 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
   }
   const planned = (s: Resolved) => plannedRows.get(keyOf(s))!
   const current = (s: Resolved): Row | undefined => currentRows.get(keyOf(s))
+  // A row the plan judged on a pull request the re-check could not look up
+  // is not run on git evidence alone; the drop says which lookup it missed.
+  const prLost = (s: Resolved, row: Row): string => {
+    const { restsOnPr, fingerprint: was } = planned(s)
+    // A plan that does not say which PR its verdict rests on: the one it saw.
+    const number =
+      restsOnPr === undefined || was['prState'] === 'OPEN' ? was['prNumber'] : restsOnPr
+    if (typeof number !== 'number' || row.evidence.pr !== undefined) return ''
+    const info = infos.get(s.repo)
+    const provider =
+      row.kind === 'remote'
+        ? (info?.remotes.find((r) => r.name === row.evidence.remote)?.provider ?? null)
+        : (info?.provider ?? null)
+    const notAsked =
+      info?.notAsked === undefined ? 'no provider was asked' : notAskedWhy(info.notAsked)
+    const why = provider === null ? notAsked : prsUnchecked(provider)?.why
+    return why === undefined
+      ? `; PR #${number}, which the plan judged it on, was not found again`
+      : `; PR #${number}, which the plan judged it on, could not be looked up again (${why})`
+  }
+  // What a dropped row's pull request did since the plan, in words: a null
+  // that became a number says little on its own.
+  const prMoved = (s: Resolved, row: Row): string => {
+    const now = row.evidence.pr
+    if (now === undefined || row.kind === 'worktree') return prLost(s, row)
+    const { prNumber: number, prState: state } = planned(s).fingerprint
+    if (number === now.number && state === now.state) return ''
+    return typeof number === 'number'
+      ? `; the plan saw PR #${number} (${String(state)}), and it now has PR #${now.number} (${now.state})`
+      : `; it now has PR #${now.number} (${now.state}), which the plan did not know of`
+  }
   // A refusal ends the check before its notes are shown, so it carries them.
   const alsoNoted = (root: string): string => {
     const said = notes.filter((n) => n.repo === root).map((n) => n.note)
@@ -393,7 +437,7 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
       continue
     }
     if (mustDelete(s) && row.verdict !== 'delete') {
-      drop('needs-pick', `${row.verdict}: ${row.why}; pick it to run it`)
+      drop('needs-pick', `${row.verdict}: ${row.why}${prLost(s, row)}; pick it to run it`)
       continue
     }
     // A row can turn `delete` by waiting (a detached worktree's idle days):
@@ -406,10 +450,10 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
       )
       continue
     }
-    const now = fingerprint(row)
-    const was = planned(s).fingerprint
-    if (!sameFingerprint(was, now)) {
-      drop('changed', `planned ${JSON.stringify(was)}, now ${JSON.stringify(now)}`)
+    if (movedSince(planned(s), row)) {
+      const was = JSON.stringify(planned(s).fingerprint)
+      const now = JSON.stringify(fingerprint(row))
+      drop('changed', `planned ${was}, now ${now}${prMoved(s, row)}`)
       continue
     }
     const judged = judgeRisks(
@@ -718,6 +762,7 @@ interface Planned {
   /** Worktrees this run removes or prunes, by resolved path. */
   removedHere: Set<string>
   notes: RepoNote[]
+  repos: RepoInfo[]
   /** The rows each `archive` step holds, and where it pushes them. */
   archives: Map<Step, ArchiveJob>
 }
@@ -790,7 +835,15 @@ function planSteps(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): 
     ...archiveSteps,
     ...ordered.flatMap((a) => stepsFor(a).map((step): [Step, Accepted | null] => [step, a])),
   ]
-  return { steps, dropped, accepted: ordered, removedHere, notes: rechecked.notes, archives }
+  return {
+    steps,
+    dropped,
+    accepted: ordered,
+    removedHere,
+    notes: rechecked.notes,
+    repos: [...rechecked.infos.values()],
+    archives,
+  }
 }
 
 const NONE: ReadonlySet<string> = new Set()
@@ -950,7 +1003,7 @@ export function check(plan: Plan, approval: Approval, opts: CheckOptions = {}): 
   if (opts.archive === undefined && resolved.allow.some((a) => a.risk === 'discard-archived')) {
     throw new RepoCleanerError('conflict', '--allow discard-archived has no effect without archive')
   }
-  const { steps, dropped, accepted, notes } = planSteps(plan, resolved, opts)
+  const { steps, dropped, accepted, notes, repos } = planSteps(plan, resolved, opts)
   for (const [step] of steps) step.result = 'would-run'
   const unusedAllows = resolved.allow
     .filter(
@@ -970,6 +1023,7 @@ export function check(plan: Plan, approval: Approval, opts: CheckOptions = {}): 
     unusedAllows,
     notes,
     archive: opts.archive,
+    repos,
   }
 }
 

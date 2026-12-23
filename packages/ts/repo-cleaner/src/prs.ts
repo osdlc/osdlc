@@ -8,11 +8,11 @@
  * `providers/`.
  */
 
-import type { Git } from '@osdlc/typed-git'
+import type { Git, SshAliasResolver } from '@osdlc/typed-git'
 
-import type { PrProvider } from './providers/index.ts'
-import type { PrListing, ProviderStatus } from './providers/types.ts'
-import type { LandedAgainst, PRInfo } from './types.ts'
+import { resolvedHost, type PrProvider } from './providers/index.ts'
+import type { ForgeTarget, PrListing, ProviderStatus } from './providers/types.ts'
+import type { LandedAgainst, NotAsked, PRInfo, RemoteInfo } from './types.ts'
 import { errorText, plural } from './util.ts'
 
 /** Why open pull requests cannot be ruled out, and the words for it. */
@@ -34,7 +34,12 @@ export function prsUnchecked(status: ProviderStatus): PrsUnchecked | null {
   if (!status.available)
     return { kind: 'not-installed', why: `\`${status.tool}\` is not installed` }
   if (!status.authenticated) {
-    return { kind: 'not-signed-in', why: `\`${status.tool}\` is not signed in` }
+    // `gh auth status` also fails with no network, and says nothing that tells
+    // the two apart, so the words do not send anyone to sign in again.
+    return {
+      kind: 'not-signed-in',
+      why: `\`${status.tool}\` is not signed in, or cannot reach ${status.host ?? 'its host'}`,
+    }
   }
   if (status.listError !== undefined) {
     return { kind: 'list-failed', why: `\`${status.listing}\` failed` }
@@ -45,16 +50,90 @@ export function prsUnchecked(status: ProviderStatus): PrsUnchecked | null {
   return null
 }
 
+/**
+ * What a person does about a CLI that is missing or could not sign in, for a
+ * sentence: "install `gh`", "check `gh auth status`".
+ */
+export function prsFix(kind: 'not-installed' | 'not-signed-in', tool: string): string {
+  return kind === 'not-installed' ? `install \`${tool}\`` : `check \`${tool} auth status\``
+}
+
+/** Why no provider was asked about a host `auto` passed over, for a sentence. */
+export function notAskedWhy({ tool, host }: NotAsked): string {
+  return `\`${tool}\` is not signed in to ${host}, or cannot reach it`
+}
+
 /** Open outranks merged outranks closed. */
 function priority(state: string): number {
   return ({ OPEN: 3, MERGED: 2, CLOSED: 1 } as Record<string, number>)[state] ?? 0
 }
 
-/** Whether `a` is the more live of two PRs: by {@link priority}, then the higher number. */
-function outranks(a: PRInfo, b: PRInfo): boolean {
-  const pa = priority(a.state)
-  const pb = priority(b.state)
-  return pa > pb || (pa === pb && a.number > b.number)
+/** Whether two `<host>/<project>` names are one repository; false when either is not known. */
+export function sameRepository(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean {
+  // Both forges ignore case in a project's path.
+  return a != null && b != null && a.toLowerCase() === b.toLowerCase()
+}
+
+/**
+ * How to spell a `<host>/<project>` name so that one repository has one
+ * spelling among `remotes`: with an SSH alias (`github-work/acme/app`) as the
+ * host it stands for. The alias comes from a remote's URL and is in the names
+ * of the pull requests listed for it, but a second remote may name the same
+ * host outright. Remotes that agree on the host need no answer from ssh.
+ */
+export function repositorySpelling(
+  remotes: readonly Pick<RemoteInfo, 'repository'>[],
+  resolveAlias: SshAliasResolver,
+): (name: string) => string {
+  const hosts = new Set(
+    remotes.flatMap(({ repository }) => (repository == null ? [] : [hostOf(repository)])),
+  )
+  if (hosts.size < 2) return (name) => name
+  return (name) => {
+    const host = hostOf(name)
+    return `${resolvedHost(host, resolveAlias)}${name.slice(host.length)}`
+  }
+}
+
+function hostOf(name: string): string {
+  return name.slice(0, name.indexOf('/'))
+}
+
+/** `provider`, with the repository of each PR it answers with spelled by `spelling`. */
+export function spelledBy(provider: PrProvider, spelling: (name: string) => string): PrProvider {
+  const spell = (rows: PRInfo[]): PRInfo[] =>
+    rows.map((r) => (r.repository == null ? r : { ...r, repository: spelling(r.repository) }))
+  return {
+    ...provider,
+    listPrs(root, target, branch) {
+      const answer = provider.listPrs(root, target, branch)
+      if (answer === null) return null
+      return Array.isArray(answer) ? spell(answer) : { ...answer, prs: spell(answer.prs) }
+    },
+    ...(provider.prsForCommit === undefined
+      ? {}
+      : {
+          prsForCommit(root: string, target: ForgeTarget, sha: string) {
+            const answer = provider.prsForCommit!(root, target, sha)
+            return answer === null ? null : spell(answer)
+          },
+        }),
+  }
+}
+
+/**
+ * Whether `a` is the PR to keep over `b`: by {@link priority}, then the one
+ * merged in `landsIn`, then the higher number.
+ */
+function outranks(a: PRInfo, b: PRInfo, landsIn?: string | null): boolean {
+  const byState = priority(a.state) - priority(b.state)
+  if (byState !== 0) return byState > 0
+  const lands = (pr: PRInfo): boolean =>
+    pr.state === 'MERGED' && sameRepository(pr.repository, landsIn)
+  return lands(a) === lands(b) ? a.number > b.number : lands(a)
 }
 
 /** A provider's answer for one repository: its pull requests, and why any could be missing. */
@@ -94,11 +173,16 @@ export interface PrLookup {
  *   `at.provider` names and that probe found it signed in.
  * @param branch Ask only for PRs whose head is exactly this branch; rows
  *   for any other head are dropped here too.
+ * @param landsIn The repository the rows are judged against, as
+ *   {@link PRInfo.repository} names it. Of two merged PRs with one head (a
+ *   fork's own, and the one in its parent), the one merged there is kept, since
+ *   only it can prove landing.
  */
 export function lookupPrs(
   at: { root: string; provider: ProviderStatus | null },
   provider: PrProvider,
   branch?: string,
+  landsIn?: string | null,
 ): PrLookup {
   const byHead = new Map<string, PRInfo>()
   const status = at.provider
@@ -123,7 +207,7 @@ export function lookupPrs(
     if (!head) continue
     if (branch !== undefined && head !== branch) continue
     const existing = byHead.get(head)
-    if (existing === undefined || outranks(info, existing)) byHead.set(head, info)
+    if (existing === undefined || outranks(info, existing, landsIn)) byHead.set(head, info)
   }
   return { prs: byHead, error: null, incomplete }
 }
@@ -240,6 +324,7 @@ export interface PrFinder {
  * @param opts.against What local rows are judged against. When it is on
  *   another remote, a PR merged here did not merge there, so only the open
  *   ones are found by commit.
+ * @param opts.landsIn As {@link lookupPrs}'s `landsIn`, for a head listed on its own.
  * @param opts.git Reads the branches' upstreams, at the repository's root.
  * @param opts.limit The most commits looked up; {@link COMMIT_LOOKUP_LIMIT} by default.
  */
@@ -251,6 +336,7 @@ export function prFinder(opts: {
   remote: string | null
   defaultBranch: string
   against: LandedAgainst
+  landsIn?: string | null | undefined
   git?: Git | undefined
   limit?: number | undefined
 }): PrFinder {
@@ -282,7 +368,7 @@ export function prFinder(opts: {
     if (!heads.has(name)) {
       if (at === null || provider === null) heads.set(name, undefined)
       else {
-        const looked = lookupPrs(at, provider, name)
+        const looked = lookupPrs(at, provider, name, opts.landsIn)
         const noun = at.provider?.noun ?? 'PR'
         if (looked.error !== null) {
           headNotes.push(
