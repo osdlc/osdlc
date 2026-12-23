@@ -186,6 +186,10 @@ describe('spliceSection for the statistics', () => {
     const once = spliceBody('text\n\n<!-- todo\n', block)
     expect(once).toBe(`text\n\n<!-- todo\n-->\n\n## Change statistics\n\n${block}\n`)
     expect(spliceBody(once, block)).toBe(once)
+    // A line that ends the comment is not a footer to stay below.
+    expect(spliceBody('<!-- todo\n<!-- foot -->\n', block)).toBe(
+      `<!-- todo\n<!-- foot -->\n\n## Change statistics\n\n${block}\n`,
+    )
     const open = `<!-- todo\n${STATS_START}\nold\n${STATS_END}\n`
     expect(spliceBody(open, block)).toBe(`<!-- todo\n${block}\n`)
   })

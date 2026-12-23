@@ -24,17 +24,23 @@ const COMMENT_OPEN = /^ {0,3}<!--/
 /**
  * Offsets of lines that are exactly `marker` (a trailing `\r` allowed) outside
  * fenced code, and the line that closes a fence or an HTML comment still open
- * at the end, `''` for none. Inside an HTML
+ * at the end, `''` for none, and the index of the last line that goes on with
+ * a comment an earlier line opened, -1 for none. Inside an HTML
  * comment, such as a template's instructions, a fence opens nothing and a
  * heading is none; a marker that is itself a comment ends the one around it.
  */
-function markerLines(body: string, marker: string): { at: number[]; closing: string } {
+function markerLines(
+  body: string,
+  marker: string,
+): { at: number[]; closing: string; continued: number } {
   const at: number[] = []
   let fence = ''
   let inComment = false
   let offset = 0
+  let continued = -1
   const isComment = COMMENT_OPEN.test(marker)
-  for (const line of body.split('\n')) {
+  for (const [i, line] of body.split('\n').entries()) {
+    if (inComment) continued = i
     const wasFenced = fence !== ''
     const hidden = wasFenced || (inComment && !isComment)
     if (!wasFenced && (inComment || COMMENT_OPEN.test(line))) inComment = !line.includes('-->')
@@ -42,7 +48,7 @@ function markerLines(body: string, marker: string): { at: number[]; closing: str
     if (!hidden && line.replace(/\r$/, '') === marker) at.push(offset)
     offset += line.length + 1
   }
-  return { at, closing: inComment ? '-->' : fence }
+  return { at, closing: inComment ? '-->' : fence, continued }
 }
 
 /** A line this package writes: one of its block markers. Never a footer to keep below a new block. */
@@ -92,7 +98,7 @@ function spliceLf(body: string, block: string, section: MarkedSection): string {
   while (last >= 0 && lines[last]!.trim() === '') last -= 1
   let footer = last + 1
   while (
-    footer > 0 &&
+    footer - 1 > ends.continued &&
     COMMENT_LINE.test(lines[footer - 1]!) &&
     !OWN_MARKER.test(lines[footer - 1]!)
   ) {

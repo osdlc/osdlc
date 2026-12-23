@@ -357,6 +357,15 @@ describe('what is not a declaration here, and what a signature holds', () => {
     const template =
       '\uFEFFconst t = `\r\nexport const zero = 0 ${x}\r\nexport const one = 1\r\n${y}\r\nexport const two = 2\r\n`\r\nexport const real = "a\\\r\nexport const three = 3"\r\nexport const last = `\r\n`\r\n'
     expect(parsed(template)).toEqual(['real', 'last'])
+    // The lexer, out of step after the lone backtick, takes the template's lines for code.
+    expect(parsed(`${lone}const t = \`\nexport const no = 1\n\`\nexport const b = 1\n`)).toEqual([
+      'A',
+      'b',
+    ])
+    expect(parsed('const t = `\n`; export { t }\n')).toEqual(['t'])
+    expect(parsed('const t = `\n${1} export { no }\n`\nexport { t }\n')).toEqual(['t'])
+    const deep = `const t = \`\n\`\nexport const s = ${'"a" + '.repeat(8000)}"a"\n`
+    expect(parsed(deep)).toEqual(['s'])
   })
 
   test('the members of a one-line `const enum` are left out, as an `enum`’s are', () => {

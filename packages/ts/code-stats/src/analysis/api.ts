@@ -158,47 +158,55 @@ const LEXED_AS: Record<ApiLanguage, string> = { ts: 'TypeScript', rust: 'Rust' }
  * which knows strings, regex literals and Rust lifetimes. A line that starts
  * inside a string, as in a template that holds code, is left empty: what it
  * quotes is not declared here. The lexer can misread one, since a backtick in
- * JSX text opens no template: `quoted`, when given, says which lines do start
- * inside a string, and without it every line of a file that ends inside one is
- * kept.
+ * JSX text opens no template. So `quoted`, when given, is asked instead; without
+ * it every line of a file that ends inside a string is kept, and two misread
+ * backticks still hide the lines between them.
  */
 function stripComments(
   language: ApiLanguage,
   source: string,
-  quoted: (() => ReadonlySet<number>) | null = null,
+  quoted: (() => ReadonlyMap<number, number>) | null = null,
 ): string {
   const lexed = languageNamed(LEXED_AS[language])
   if (lexed === null) throw new Error(`${LEXED_AS[language]} is missing from the language table`)
   // The line added at the end shows whether a string is still open there.
   const facts = lexLines(lexed, [...splitLines(source), ''])
   const misread = facts.pop()!.startsInString
-  const parsed = facts.some((f) => f.startsInString) ? quoted?.() : undefined
-  const inString = (i: number) =>
-    facts[i]!.startsInString && (parsed === undefined ? !misread : parsed.has(i))
-  return facts.map((f, i) => (inString(i) ? '' : f.codeText)).join('\n')
+  if (quoted !== null && facts.some((f) => f.startsInString)) {
+    const ends = quoted()
+    return facts.map((f, i) => f.codeText.slice(ends.get(i) ?? 0)).join('\n')
+  }
+  return facts.map((f) => (f.startsInString && !misread ? '' : f.codeText)).join('\n')
 }
 
-/** The lines, from 0, that start inside a template or a string of a TypeScript or JavaScript `source`. */
-function quotedLines(ts: TypeScript, path: string, source: string): Set<number> {
-  const strings: { from: number; to: number }[] = []
+/**
+ * The lines, from 0, that start inside a template or a string of a TypeScript
+ * or JavaScript `source`, each with the column its code starts at: after the
+ * closing quote, or never when the line holds none.
+ */
+function quotedLines(ts: TypeScript, path: string, source: string): Map<number, number> {
+  const strings: { from: number; to: number; closed: boolean }[] = []
   const sf = parseSource(ts, path, source)
-  const visit = (node: import('typescript').Node): void => {
-    if (
-      ts.isStringLiteralLike(node) ||
-      ts.isTemplateHead(node) ||
-      ts.isTemplateMiddleOrTemplateTail(node)
-    ) {
-      strings.push({ from: node.getStart(sf), to: node.end })
+  // Not by recursion: a long concatenation nests one level for each `+`.
+  const left: import('typescript').Node[] = [sf]
+  for (let node = left.pop(); node !== undefined; node = left.pop()) {
+    const closed = ts.isStringLiteralLike(node) || ts.isTemplateTail(node)
+    if (closed || ts.isTemplateHead(node) || ts.isTemplateMiddle(node)) {
+      strings.push({ from: node.getStart(sf), to: node.end, closed })
     }
-    ts.forEachChild(node, visit)
+    ts.forEachChild(node, (child) => void left.push(child))
   }
-  visit(sf)
-  const out = new Set<number>()
+  strings.sort((a, b) => a.from - b.from)
+  const out = new Map<number, number>()
   let at = 0
   let next = 0
   for (const [i, line] of source.split('\n').entries()) {
     while (next < strings.length && strings[next]!.to <= at) next += 1
-    if (next < strings.length && strings[next]!.from < at) out.add(i)
+    const string = strings[next]
+    if (string !== undefined && string.from < at) {
+      const ends = string.closed && string.to <= at + line.length
+      out.set(i, ends ? string.to - at : Infinity)
+    }
     at += line.length + 1
   }
   return out
@@ -265,7 +273,7 @@ export function extractApi(
   const stripped = stripComments(
     'ts',
     source,
-    ts === null ? null : () => quotedLines(ts, path, source),
+    ts === null || !/\bexport\b/.test(source) ? null : () => quotedLines(ts, path, source),
   )
   for (const line of stripped.split('\n')) {
     const m = TS_DECL.exec(line)
