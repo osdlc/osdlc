@@ -204,6 +204,55 @@ describe('runInteractiveSession', () => {
     expect(f.kinds()).toEqual(['host_attached'])
   })
 
+  test('an afterAttach that throws still ends a waiting session with its exit code, then rethrows', () => {
+    const f = fakePorts(null)
+    expect(() =>
+      runInteractiveSession(f.ports, {
+        host: 'terminal',
+        waits: true,
+        open: (before) => {
+          before()
+          return { exitCode: 2, conversationId: null }
+        },
+        beforeLaunch: () => f.setState('starting'),
+        presetConversationId: null,
+        afterAttach: () => {
+          throw new Error('disk full')
+        },
+      }),
+    ).toThrow('disk full')
+    expect(f.events.map((e) => e.event)).toEqual([
+      { kind: 'host_attached', host: 'terminal', conversationId: null, pid: null },
+      { kind: 'state_changed', from: 'starting', to: 'running', cause: 'host_returned' },
+      { kind: 'outcome', outcome: 'failed', exitCode: 2 },
+      { kind: 'state_changed', from: 'running', to: 'ended', cause: 'exit' },
+      { kind: 'ended' },
+    ])
+    expect(f.ends).toEqual([{ outcome: 'failed', at: 't1' }])
+  })
+
+  test('an afterAttach that throws leaves a hands-off session running, then rethrows', () => {
+    const f = fakePorts(null)
+    expect(() =>
+      runInteractiveSession(f.ports, {
+        host: 'tmux',
+        waits: false,
+        open: (before) => {
+          before()
+          return opened
+        },
+        beforeLaunch: () => f.setState('starting'),
+        presetConversationId: null,
+        afterAttach: () => {
+          throw new Error('disk full')
+        },
+      }),
+    ).toThrow('disk full')
+    expect(f.kinds()).toEqual(['host_attached', 'state_changed'])
+    expect(f.ports.state()).toBe('running')
+    expect(f.ends).toEqual([])
+  })
+
   test('a host that fails before the record exists writes nothing', () => {
     const f = fakePorts(null)
     expect(() =>

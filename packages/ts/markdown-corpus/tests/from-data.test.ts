@@ -129,6 +129,24 @@ test('tags: frontmatter tag/tags singular+plural key handling matches scanVault 
   assert.deepEqual(index.byPath.get('a.md')!.tags, ['solo-tag'])
 })
 
+test('tags: an entry with no name is left out', () => {
+  const index = createVaultIndex([
+    { path: 'a.md', frontmatter: { tags: ['', '#', 'kept'] }, tags: ['#', ''] },
+    { path: 'b.md', frontmatter: { tags: '#, kept' } },
+  ])
+  assert.deepEqual(index.byPath.get('a.md')!.tags, ['kept'])
+  assert.deepEqual(index.byPath.get('b.md')!.tags, ['kept'])
+})
+
+test('tags: a lone number is read as it is in a list', () => {
+  const index = createVaultIndex([
+    { path: 'a.md', frontmatter: { tags: 2024 } },
+    { path: 'b.md', frontmatter: { tags: [2024] } },
+  ])
+  assert.deepEqual(index.byPath.get('a.md')!.tags, ['2024'])
+  assert.deepEqual(index.byPath.get('b.md')!.tags, ['2024'])
+})
+
 // links / embeds / backlinks: default unresolved; resolveLinks opts in.
 
 test('links/embeds default to unresolved LinkRefs; backlinks default to []', () => {

@@ -108,6 +108,46 @@ describe('parseCargo', () => {
     })
   })
 
+  test('target-specific tables follow the top-level ones, in platform order', () => {
+    const text = [
+      '[target.x86_64-apple-darwin.build-dependencies]',
+      'd = "2"',
+      "[target.'cfg(unix)'.dependencies]",
+      'libc = "1"',
+      '[dependencies]',
+      'serde = "1"',
+    ].join('\n')
+    expect(parseCargo(text, 'Cargo.toml').deps?.map((d) => [d.name, d.kind])).toEqual([
+      ['serde', 'prod'],
+      ['libc', 'prod'],
+      ['d', 'build'],
+    ])
+  })
+
+  test('publish = [] is private, a registry list is not', () => {
+    expect(parseCargo('[package]\nname = "c"\npublish = []\n', 'Cargo.toml').private).toBe(true)
+    expect(
+      parseCargo('[package]\nname = "d"\npublish = ["mine"]\n', 'Cargo.toml').private,
+    ).toBeUndefined()
+  })
+
+  test('workspace is read from the parsed tables, not from the text', () => {
+    const inString = '[package]\nname = "x"\ndescription = """\n[workspace]\n"""\n'
+    expect(parseCargo(inString, 'Cargo.toml').workspace).toBe(false)
+    expect(parseCargo('[workspace.dependencies]\na = "1"\n', 'Cargo.toml').workspace).toBe(true)
+    // Unparseable TOML falls back to the headers.
+    expect(parseCargo('[workspace.dependencies]\na = \n', 'Cargo.toml').workspace).toBe(true)
+    expect(parseCargo('[package]\nname = \n', 'Cargo.toml').workspace).toBe(false)
+  })
+
+  test('[workspace.dependencies] renames are kept by key', () => {
+    const text = '[workspace.dependencies]\nbee = { package = "real-b", path = "b" }\nplain = "1"\n'
+    expect(parseCargo(text, 'Cargo.toml').workspaceRenames).toEqual({ bee: 'real-b' })
+    expect(
+      parseCargo('[workspace.dependencies]\nplain = "1"\n', 'Cargo.toml').workspaceRenames,
+    ).toBeUndefined()
+  })
+
   test('invalid TOML still yields a fact, with the error and the [workspace] header', () => {
     const fact = parseCargo('[workspace]\nmembers = ["crates/*"\n', 'Cargo.toml')
     expect(fact.error).toMatch(/^parse failed/)
@@ -152,7 +192,8 @@ describe('parsePackageJson', () => {
         { name: 'f', kind: 'prod', specifier: '^1', specifierKind: 'registry' },
         { name: 'g', kind: 'prod', specifier: 'workspace:*', specifierKind: 'workspace' },
         { name: 'h', kind: 'prod', specifier: 'file:../h', specifierKind: 'file' },
-        { name: 'i', kind: 'prod', specifier: 'npm:x@1', specifierKind: 'other' },
+        // An alias goes by the package it installs; `dependencies` keeps its key.
+        { name: 'x', kind: 'prod', specifier: 'npm:x@1', specifierKind: 'other' },
         { name: 'j', kind: 'prod', specifier: './vendor/j', specifierKind: 'other' },
         { name: 'n', kind: 'prod', specifier: '1', specifierKind: 'registry' },
         { name: 'd', kind: 'dev', specifier: '^2', specifierKind: 'registry' },

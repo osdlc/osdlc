@@ -358,7 +358,7 @@ export function createApp(options: CliOptions = {}): App {
       'list: none of), ~ (contains, any case), !~, >, >=, <, <=. "field=" holds when the field has no ' +
       'value and "field!=" when it has one. Quote a term that has a space or one of < > for the shell. ' +
       'A field is a data field, a path into one (scope.since), or a record fact: @id, @type, @title, ' +
-      '@path, @corpus, @body. On a reference field the value names the record pointed at, by id or ' +
+      '@path, @corpus, @body. On a reference field, = and != name the record pointed at, by id or ' +
       '<type>/<id>.',
     readOnly: true,
     flags: {
@@ -453,7 +453,7 @@ export function createApp(options: CliOptions = {}): App {
       const rows = o.records.map((r) => [
         r.ref,
         ...(r.title === r.id ? [] : [r.title]),
-        ...fields.map((f) => shown(r.data?.[f])),
+        ...fields.map((f) => shown(Object.hasOwn(r.data ?? {}, f) ? r.data?.[f] : undefined)),
         ...(search ? [r.snippet ?? ''] : []),
       ])
       const titled = o.records.some((r) => r.title !== r.id)

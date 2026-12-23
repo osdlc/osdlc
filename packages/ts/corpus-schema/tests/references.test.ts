@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, rmSync, symlinkSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, test } from 'vitest'
 
-import { syncCorpus } from '../src/sync.ts'
+import { namedRoots, syncCorpus } from '../src/sync.ts'
 import { findCorpora, validateCorpus } from '../src/validate.ts'
 import { has, scratch } from './corpora.ts'
 
@@ -298,6 +298,14 @@ describe('the copy check', () => {
     assert.deepEqual(errors(), [])
   })
 
+  test('validate --fix asks for no copy for a wikilink in a schema that is no link', () => {
+    org()
+    root('c', { references: { org: '../org' } })
+    put('c/_schema/notes/notes.schema.yaml', 'properties:\n  a: { enum: ["[[Be Kind]]"] }\n')
+    const r = validateCorpus(at('c'), { fix: true })
+    assert.deepEqual([r.fixed, r.errors, r.warnings], [[], [], []])
+  })
+
   test('an x-ref into a corpus that did not load adds no second error', () => {
     root('c', { references: { gone: '../gone' } })
     put(
@@ -400,6 +408,57 @@ describe('syncCorpus', () => {
     assert.equal(read('c/_references/org/guide'), 'Now a file.\n')
     assert.equal(read('c/_references/org/guide.md/part.md'), 'Now a folder.\n')
     assert.deepEqual(errors(), [])
+  })
+
+  test(
+    'updates a copy that took the read-only mode of its source',
+    // chmod does not stop root from writing.
+    { skip: process.platform === 'win32' || process.getuid?.() === 0 },
+    () => {
+      org()
+      chmodSync(at('org/principles/Be Kind.md'), 0o444)
+      root('c', { references: { org: '../org' } })
+      assert.deepEqual(sync().errors, [])
+      rmSync(at('org/principles/Be Kind.md'))
+      put('org/principles/Be Kind.md', '---\nstatement: Care more.\n---\n')
+      const r = sync()
+      assert.deepEqual([r.errors, r.written], [[], ['_references/org/principles/Be Kind.md']])
+    },
+  )
+
+  test(
+    'keeps the old copy of a file it cannot read, and reports it',
+    { skip: process.platform === 'win32' || process.getuid?.() === 0 },
+    () => {
+      org()
+      put('org/counts.csv', '1')
+      root('c', { references: { org: '../org' } })
+      assert.deepEqual(sync().errors, [])
+      chmodSync(at('org/counts.csv'), 0o000)
+      assert.deepEqual(sync().errors, ['_references/org/counts.csv: (file): cannot write (EACCES)'])
+      assert.equal(read('c/_references/org/counts.csv'), '1')
+    },
+  )
+
+  test('updates a copy in a folder it cannot write to', () => {
+    org()
+    root('c', { references: { org: '../org' } })
+    assert.deepEqual(sync().errors, [])
+    put('org/principles/Be Kind.md', '---\nstatement: Care more.\n---\n')
+    chmodSync(at('c/_references/org/principles'), 0o555)
+    try {
+      const r = sync()
+      assert.deepEqual([r.errors, r.written], [[], ['_references/org/principles/Be Kind.md']])
+    } finally {
+      chmodSync(at('c/_references/org/principles'), 0o755)
+    }
+  })
+
+  test('namedRoots reads the root file, not a dot file named like one', () => {
+    org()
+    root('c', { references: { org: '../org' } })
+    put('c/._c.corpus-schema.yaml', '\0binary')
+    assert.equal(namedRoots(at('c')).length, 1)
   })
 
   test('a relative corpus root resolves a package, for validate and sync', () => {

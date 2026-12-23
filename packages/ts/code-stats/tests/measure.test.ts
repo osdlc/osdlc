@@ -62,6 +62,8 @@ test('countTree from a cwd reached through a symlink', () => {
   const link = join(mkdtempSync(join(tmpdir(), 'code-stats-link-')), 'repo')
   symlinkSync(r.dir, link)
   expect(countTree({ cwd: link, paths: ['src'] }).files).toBe(3)
+  // An absolute path keeps the symlink, as a shell's $PWD does.
+  expect(countTree({ cwd: link, paths: [join(link, 'src')] }).files).toBe(3)
 })
 
 test('countTree takes an absolute path that reaches the repository through a symlink', () => {

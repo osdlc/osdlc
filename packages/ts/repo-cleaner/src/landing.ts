@@ -37,7 +37,7 @@ import {
 
 import type { LandingEvidence, PRInfo, PrEvidenceGap, SubjectsLanded } from './types.ts'
 
-/** Where a tip is judged: the repository's root, and the ref its work must be on (`origin/main`). */
+/** Where a tip is judged: the repository's root, and the ref its work must be on, whole (`refs/remotes/origin/main`). */
 export interface Onto {
   root: string
   ref: string
@@ -369,12 +369,17 @@ export function recordLanding(evidence: LandingEvidence, landing: Landing): void
 
 /**
  * The part of a row's reason that says whether the content check agreed, for a
- * patch-equivalent verdict.
+ * patch-equivalent verdict. `heldBy` names the ref that has the commits all the
+ * same, for a row that needs no `abandon-unmerged`.
  */
-export function confirmationNote(landing: Extract<Landing, { check: LandingCheck }>): string {
-  return landing.confirmed
-    ? 'content confirmed by merge-tree'
-    : 'content not confirmed by merge-tree, so abandon-unmerged is required'
+export function confirmationNote(
+  landing: Extract<Landing, { check: LandingCheck }>,
+  heldBy?: string,
+): string {
+  if (landing.confirmed) return 'content confirmed by merge-tree'
+  return heldBy === undefined
+    ? 'content not confirmed by merge-tree, so abandon-unmerged is required'
+    : `content not confirmed by merge-tree, but ${heldBy} has its commits`
 }
 
 /** One sentence naming the commits that kept a partly landed branch from counting, or null. */

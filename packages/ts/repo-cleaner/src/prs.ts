@@ -425,7 +425,7 @@ export function prFinder(opts: {
     if (upstreams === null) {
       upstreams = new Map()
       const rows = opts.git.try.forEachRef('refs/heads/', {
-        format: '%(refname:short)%09%(upstream:remotename)%09%(upstream:remoteref)',
+        format: '%(refname:lstrip=2)%09%(upstream:remotename)%09%(upstream:remoteref)',
       })
       for (const line of rows.ok ? rows.value : []) {
         const [branch, from, ref] = line.split('\t')

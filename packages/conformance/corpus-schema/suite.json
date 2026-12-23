@@ -961,6 +961,19 @@
             ],
             "warnings": []
           }
+        },
+        {
+          "name": "a link is checked when its text wraps or its title is in parentheses, and an escaped one is no link",
+          "input": {
+            "corpus": "corpora/links-text"
+          },
+          "expect": {
+            "errors": [
+              "notes/Title.md: body",
+              "notes/Wrapped.md: body"
+            ],
+            "warnings": []
+          }
         }
       ]
     },
@@ -1020,6 +1033,17 @@
             "fixed": [
               "notes/A.md"
             ]
+          }
+        },
+        {
+          "name": "validate --fix leaves a value in a schema that looks like a wikilink",
+          "input": {
+            "corpus": "corpora/fix-schema-values"
+          },
+          "expect": {
+            "errors": [],
+            "warnings": [],
+            "fixed": []
           }
         }
       ]

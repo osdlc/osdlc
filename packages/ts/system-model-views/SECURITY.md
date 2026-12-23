@@ -11,9 +11,15 @@ Include the version, a short description and the steps to reproduce.
 
 ## Trust
 
-The package holds types, a registry read from JSON and one hash function. It reads no files and
-runs no code from your input. `shardKey` is a 64-bit hash that is not cryptographic. Do not use it
-where an attacker can choose ids. A writer that meets two ids with one key must fail.
+The package turns model data into plain objects. It reads no files and runs no code from your input.
+The labels, paths and URLs in the objects come from the model as they are, so escape them where you
+draw them. The shard client fetches only URLs under the base you give it, with `fetch` or the
+function you pass.
+
+`createModelHandler` answers with everything the query holds and checks no caller. Put your own
+access check in front of it. It finds an element by `shardKey`, a 64-bit hash that is not
+cryptographic, and does not detect two ids with one key. Do not serve a model whose ids an attacker
+can choose.
 
 ## Supported versions
 

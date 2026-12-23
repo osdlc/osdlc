@@ -16,8 +16,8 @@
 import { z } from 'zod'
 
 /**
- * The harness ids whose payloads {@link normalizeHook} reads without help: the
- * ids `@osdlc/detect-harness` uses for Claude Code, Codex, Cursor, pi and
+ * The harness ids {@link normalizeHook} takes: the ids
+ * `@osdlc/detect-harness` uses for Claude Code, Codex, Cursor, pi and
  * opencode, so an envelope joins a harness report by id. Claude Code and Codex
  * send the envelope keys natively. Cursor's payload must be re-keyed first
  * (`conversation_id` to `session_id`, `generation_id` to `prompt_id` and so

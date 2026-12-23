@@ -130,6 +130,19 @@ describe('test-only-export', () => {
     expect(testOnly(prep(fx))).toMatchObject([{ line: 3, measurements: { name: 'helper' } }])
   })
 
+  test('a default export written as a list entry is not checked, as no default is', () => {
+    const { fx } = branchRepo(
+      { 'src/util.ts': 'export const kept = 1\n' },
+      {
+        'src/util.ts':
+          'export const kept = 1\nfunction format() { return 1 }\nexport { format as default }\n',
+        'src/app.ts': "import format from './util'\nformat()\n",
+        'tests/util.test.ts': "import { default as format } from '../src/util'\nformat()\n",
+      },
+    )
+    expect(testOnly(prep(fx))).toEqual([])
+  })
+
   test('an export a Vue component imports is not test-only', () => {
     const { fx } = branchRepo(
       { 'src/util.ts': 'export const kept = 1\n' },

@@ -50,8 +50,8 @@ const SWEEP = `What to look at (status, plan and clean)
 
 How sure
   --fetch                 Fetch the default remote before judging local rows.
-  --offline               No network: no fetch; judge against the remote-tracking
-                          refs already on disk. Tips can be stale; clean asks the
+  --offline               No fetch; judge against the remote-tracking refs already
+                          on disk. Tips can be stale; clean asks the
                           remote before deleting on it. Pull requests are still
                           looked up; add --provider none for no network at all.
   --fetch-timeout <s>     How long one repository's fetch, or one ls-remote, may
@@ -117,8 +117,8 @@ const CLEAN = `repo-cleaner clean [target...]
                           checked needs --allow confirm-open-pr. Worktrees and
                           remote branches are never picked by age.
   --spare <row|glob>      Leave this row, or every row the glob matches, alone. A
-                          glob matches row names, and a remote branch's name
-                          without its remote; * stays within a /, ** does not. A
+                          glob matches row names, a remote branch's name without
+                          its remote, and a worktree's branch; * stays within a /, ** does not. A
                           remote branch spared by name is still checked: if its tip
                           moved or it is gone since the plan, the run stops before
                           deleting anything. Sparing a worktree also spares its
