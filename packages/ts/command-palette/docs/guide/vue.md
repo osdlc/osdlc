@@ -54,9 +54,11 @@ Bind each getter's result with `v-bind`:
 - **Mounting.** A palette that is mounted already open starts with no active row. Mount it closed,
   or set `activeKey`.
 - **Debouncing.** The composable never waits. To search less often than on every key, keep the
-  query you last searched for, use `filter: 'none'`, and search at once on Enter in a
-  `@keydown.capture` handler on an element around the input. The palette takes the new rows into
-  account before it chooses.
+  query you last searched for and use `filter: 'none'`. Enter then has to catch up with what was
+  typed. If your search answers at once, run it in a `@keydown.capture` handler on an element around
+  the input: the palette reads the new rows before it chooses. If it answers later, the palette
+  would choose from the old rows, so stop that Enter in the capture handler with
+  `stopPropagation()`, and act on the top row when the answer arrives.
 
 ## `usePaletteShortcuts` options
 

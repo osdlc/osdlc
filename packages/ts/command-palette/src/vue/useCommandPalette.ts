@@ -17,6 +17,7 @@ import { settleActive, stepActive } from '../movement.ts'
 import { resultCountText } from '../resultCount.ts'
 import type { PaletteGroup, PaletteItem, PaletteModifiers, PaletteScope } from '../types.ts'
 import { elementId } from './elementId.ts'
+import { keepFocus } from './keepFocus.ts'
 import { useResultAnnouncement } from './useResultAnnouncement.ts'
 import { useScopeChips } from './useScopeChips.ts'
 
@@ -77,7 +78,10 @@ function usePaletteList<T extends PaletteItem>(
     settledRanking = ranking.value
     return activate(settleActive(items.value, activeKey.value, reranked))
   }
-  watch([items, ranking], settle)
+  const disabledKeys = computed(() =>
+    JSON.stringify(items.value.filter((item) => item.disabled).map((item) => item.key)),
+  )
+  watch([items, ranking, disabledKeys], settle)
 
   watch(open, (isOpen) => {
     if (!isOpen) return
@@ -207,15 +211,18 @@ export function useCommandPalette<T extends PaletteItem = PaletteItem>(
       role: group.label ? 'group' : undefined,
       'aria-labelledby': group.label ? groupLabelId(index) : undefined,
     }),
-    getGroupLabelProps: (index: number) => ({ id: groupLabelId(index), role: 'presentation' }),
+    getGroupLabelProps: (index: number) => ({
+      id: groupLabelId(index),
+      role: 'presentation',
+      onMousedown: keepFocus,
+    }),
     getOptionProps: (item: T) => ({
       id: optionId(item.key),
       role: 'option',
       'aria-selected': item.key === activeKey.value,
       'aria-disabled': item.disabled || undefined,
       'data-active': item.key === activeKey.value ? '' : undefined,
-      // Focus stays in the input, where the keys are handled.
-      onMousedown: (event: MouseEvent) => event.preventDefault(),
+      onMousedown: keepFocus,
       onClick: (event: MouseEvent) => list.choose(item.key, event),
       // Not `mouseenter`: that also fires when the list scrolls under a resting pointer, and
       // would take the active row away from the arrow keys.

@@ -110,7 +110,7 @@ const startsWith: PaletteRanker = (groups, query) =>
 filterGroups(groups, 'New', startsWith)
 ```
 
-The local filter keeps the active row while it is still listed. With the other two, new results or a
+The local filter keeps the active row while it can still be chosen. With the other two, new results or a
 new query move it back to the top hit.
 
 ### Scope chips

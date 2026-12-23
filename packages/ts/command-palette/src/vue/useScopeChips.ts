@@ -4,6 +4,7 @@ import { isUnmodified } from '../keys.ts'
 import { activeScopeKey, scopeForPrefix, stepScope } from '../scopes.ts'
 import type { PaletteScope } from '../types.ts'
 import { elementId } from './elementId.ts'
+import { keepFocus } from './keepFocus.ts'
 
 /** The scope chip row: a roving tabindex over toggle buttons, and prefixes typed in the field. */
 export function useScopeChips(
@@ -55,8 +56,7 @@ export function useScopeChips(
         type: 'button' as const,
         tabindex: isActive ? 0 : -1,
         'aria-pressed': isActive,
-        // Focus stays in the input, where the keys are handled.
-        onMousedown: (event: MouseEvent) => event.preventDefault(),
+        onMousedown: keepFocus,
         onClick: () => {
           scope.value = chip.key
         },

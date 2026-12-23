@@ -122,6 +122,19 @@ describe('matchChord', () => {
     expect(matchChord(press('˚', { altKey: true, code: 'KeyK' }), 'alt+left')).toBe(false)
   })
 
+  test('a letter the layout moved is itself, not the key it sits on', () => {
+    const azerty = press('a', { altKey: true, code: 'KeyQ' })
+    expect(matchChord(azerty, 'alt+a')).toBe(true)
+    expect(matchChord(azerty, 'alt+q')).toBe(false)
+  })
+
+  test('a character typed with AltGr, reported as Ctrl+Alt, is not a chord', () => {
+    const altGr = (key: string) => key === 'AltGraph'
+    const euro = press('€', { ctrlKey: true, altKey: true, code: 'KeyE' })
+    expect(matchChord(euro, 'mod+alt+e')).toBe(true)
+    expect(matchChord({ ...euro, getModifierState: altGr }, 'mod+alt+e')).toBe(false)
+  })
+
   test('keys have short names', () => {
     expect(matchChord(press('ArrowLeft', { altKey: true }), 'alt+left')).toBe(true)
     expect(matchChord(press(' ', { ctrlKey: true }), 'ctrl+space')).toBe(true)

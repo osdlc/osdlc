@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { computed, defineComponent, h, nextTick, ref, shallowRef, type Ref } from 'vue'
+import { computed, defineComponent, h, nextTick, reactive, ref, shallowRef, type Ref } from 'vue'
 
 import type { PaletteGroup, PaletteItem } from '../../src/index.ts'
 import { useCommandPalette, type UseCommandPaletteOptions } from '../../src/vue/index.ts'
@@ -208,6 +208,14 @@ describe('which row is active', () => {
     expect(palette.activeKey.value).toBe('q')
   })
 
+  test('a row that is disabled in place stops being active', async () => {
+    const groups = reactive([{ items: [item('x'), item('y')] }])
+    const { palette } = setup({ groups, activeKey: ref('y') })
+    groups[0]!.items[1]!.disabled = true
+    await nextTick()
+    expect(palette.activeKey.value).toBe('x')
+  })
+
   test('the same ranked rows in new objects keep the active row', async () => {
     const groups = shallowRef([{ items: [item('x'), item('y')] }])
     const { palette } = setup({ groups, filter: 'none', activeKey: ref('y') })
@@ -331,9 +339,10 @@ describe('ARIA', () => {
     expect(list.hasAttribute('aria-label')).toBe(false)
   })
 
-  test('pressing the mouse on a row or a chip leaves focus in the input', () => {
-    const { options, chips } = setup({ scopes: SCOPES })
-    for (const el of [options()[0]!, chips[1]!]) {
+  test('pressing the mouse on a row, a heading or a chip leaves focus in the input', () => {
+    const { host, options, chips } = setup({ scopes: SCOPES })
+    const heading = host.querySelector('.list [role=presentation]')!
+    for (const el of [options()[0]!, heading, chips[1]!]) {
       const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
       el.dispatchEvent(event)
       expect(event.defaultPrevented).toBe(true)

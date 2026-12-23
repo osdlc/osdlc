@@ -60,6 +60,7 @@ export function isCommandChord(chord: string): boolean {
 export interface ChordEvent extends ModifierState {
   key: string
   code?: string
+  getModifierState?: (key: string) => boolean
 }
 
 function modifiersMatch(event: ChordEvent, chord: ParsedChord, platform: ChordPlatform): boolean {
@@ -87,6 +88,10 @@ function keyMatches(event: ChordEvent, chord: ParsedChord): boolean {
   // Shift and ⌥ change the character a key reports: ⇧[ gives `{`, and ⌥K gives `˚` on macOS.
   const remapped = chord.alt || (chord.shift && !/^[a-z]$/.test(chord.key))
   if (!remapped || event.shiftKey !== chord.shift) return false
+  // A plain letter or digit is the key the layout means: Alt+A on AZERTY sits where Q is on QWERTY.
+  if (/^[a-z\d]$/i.test(event.key)) return false
+  // Windows reports AltGr as Ctrl+Alt, but it types a character, such as `€`.
+  if (event.getModifierState?.('AltGraph')) return false
   const code = codeOf(chord.key)
   return code !== undefined && event.code === code
 }
