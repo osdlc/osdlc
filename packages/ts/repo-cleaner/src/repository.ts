@@ -3,8 +3,8 @@
  *
  * Two questions, answered differently. {@link repositoryAddress} and
  * {@link canonicalAddress} are keys: equal only where two remotes surely name
- * one repository, since a sweep leaves out the rows of a remote whose key it
- * has seen. {@link mayBeSameRepository} is the careful one `clean` asks before
+ * one repository (but for a URL's query, which they leave out), since a sweep
+ * leaves out the rows of a remote whose key it has seen. {@link mayBeSameRepository} is the careful one `clean` asks before
  * it removes a worktree that a remote branch covers: true as well where the
  * names match but the hosts cannot be told apart.
  */
@@ -21,7 +21,7 @@ const DEFAULT_PORT: Record<string, string> = { http: '80', https: '443', ssh: '2
 
 /** A `scheme://` URL with no query or fragment whose host is what follows its first `@`, if it has one. */
 const PLAIN_URL =
-  /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/\s]*@)?(?:\[[^\]]*\]|[^@/:\s]+)(?::\d*)?(?:\/[^?#]*)?$/i
+  /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/\s]*@)?(?:\[[^\]]*\]|[^@/:?#\s]+)(?::\d*)?(?:\/[^?#]*)?$/i
 
 /**
  * `url` as given, or without its credentials, query and fragment where part of

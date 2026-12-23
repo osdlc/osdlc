@@ -1245,6 +1245,12 @@ function execute(
       if (row?.kind !== 'remote') throw new Error('delete-remote without a remote branch')
       const { remote } = row.evidence
       const ref = `refs/heads/${row.evidence.branch}`
+      // A remote need not say that a branch is an alias (git protocol v0 does
+      // not), and deleting an alias of the default branch deletes that branch.
+      const main = remoteDefaults(at, [remote]).get(remote) ?? null
+      const mainRef = `refs/heads/${main}`
+      const mainTip = main === null ? null : at.resolveRef(`refs/remotes/${remote}/${main}`)
+      const mainAtRisk = mainTip === step.expectedSha && remoteTip(remote, mainRef)?.sha === mainTip
       const report = at.push(remote, `:${ref}`, {
         forceWithLease: { ref, expect: step.expectedSha! },
       })
@@ -1267,13 +1273,9 @@ function execute(
         )
       }
       if (remoteTip(remote, ref) !== undefined) throw new Error(`ls-remote still lists ${ref}`)
-      // A remote need not say that a branch is an alias (git protocol v0 does
-      // not), and deleting an alias of the default branch deletes that branch.
-      const main = remoteDefaults(at, [remote]).get(remote) ?? null
-      const tip = main === null ? null : at.resolveRef(`refs/remotes/${remote}/${main}`)
-      if (tip === step.expectedSha && remoteTip(remote, `refs/heads/${main}`) === undefined) {
+      if (mainAtRisk && remoteTip(remote, mainRef) === undefined) {
         throw new Error(
-          `${remote} no longer has its default branch ${main}: ${row.evidence.branch} was an alias of it; restore it with \`${shellJoin(['git', 'push', remote, `${tip}:refs/heads/${main}`])}\``,
+          `the default branch ${main} went from ${remote} with it, so ${row.evidence.branch} was an alias of it; restore it with \`${shellJoin(['git', 'push', remote, `${mainTip}:${mainRef}`])}\``,
         )
       }
       return 'ls-remote lists nothing'

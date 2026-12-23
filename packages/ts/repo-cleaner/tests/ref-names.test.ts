@@ -233,6 +233,8 @@ test('a delete that took the remote’s default branch along fails, and says how
   cleanups.push(fx.cleanup)
   const bare = git(['remote', 'get-url', 'origin'], fx.root)
   sh(bare, ['symbolic-ref', 'refs/heads/master', 'refs/heads/main'])
+  // An ordinary branch at the same commit, deleted after `main` is gone.
+  sh(fx.root, ['push', '-q', 'origin', 'main:zold'])
   // Protocol v0 reports only HEAD as symbolic.
   sh(fx.root, ['config', 'protocol.version', '0'])
   const main = git(['rev-parse', 'refs/heads/main'], fx.root)
@@ -240,7 +242,11 @@ test('a delete that took the remote’s default branch along fails, and says how
   expect(rowsOf(s).get('remote:origin/master')).toMatchObject({ verdict: 'delete' })
   const receipt = run(check(plan(s), {}, { cwd: fx.root }), { cwd: fx.root })
   expect(receipt.status).toBe('failed')
-  expect(receipt.steps.at(-1)!.error).toContain(
+  expect(receipt.steps.map((step) => [step.row, step.result])).toEqual([
+    ['remote:origin/master', 'failed'],
+    ['remote:origin/zold', 'ok'],
+  ])
+  expect(receipt.steps[0]!.error).toContain(
     `restore it with \`git push origin ${main}:refs/heads/main\``,
   )
 })

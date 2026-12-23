@@ -6,6 +6,7 @@
 import { resolveRunner, type CommandRunner } from '@osdlc/command-seam'
 import type { Gh } from '@osdlc/typed-gh'
 
+import { readableUrl } from '../repository.ts'
 import { githubProvider } from './github.ts'
 import { gitlabProvider } from './gitlab.ts'
 import type {
@@ -40,7 +41,7 @@ const NO_TARGET: ForgeTarget = { host: null, project: null }
  */
 export function forgeTarget(url: string | null): ForgeTarget {
   if (url === null) return NO_TARGET
-  const trimmed = url.trim()
+  const trimmed = readableUrl(url.trim())
   if (/^file:/i.test(trimmed)) return NO_TARGET
   // scp form, user optional (`host:path` is valid git). A one-letter host is a
   // Windows drive (`C:/repo`), which git reads as a local path.

@@ -102,10 +102,10 @@ export interface SubmoduleReport {
 /**
  * What `status` cannot show in the checkout at `dir`: files marked
  * skip-worktree or assume-unchanged, whose edits status hides, and untracked
- * or ignored directories that hold a repository of their own: an untracked one
- * at any depth, but of an ignored directory only the top is checked, since
- * listing what is under it (`node_modules`) is slow. For a worktree and each
- * submodule alike.
+ * or ignored directories that hold a repository of their own: under an
+ * untracked directory at any depth, but of an ignored one only the top is
+ * checked, since listing what is under it (`node_modules`) is slow. For a
+ * worktree and each submodule alike.
  */
 export function readIndexHazards(
   at: Git,
@@ -115,6 +115,10 @@ export function readIndexHazards(
     ...at.lsFiles({ others: true, directory: true }),
     // git does not go into a repository, and lists it as a directory.
     ...at.lsFiles({ others: true, excludeStandard: true }),
+    // Each ignored directory by its own name, also inside an untracked one.
+    ...at
+      .rawChecked(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'])
+      .stdout.split('\0'),
   ])
   return {
     hiddenIndexPaths: at

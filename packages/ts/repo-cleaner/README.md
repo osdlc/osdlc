@@ -640,10 +640,12 @@ branch is there, and only then deletes:
 archive does not hold the work:
 
 - A worktree with a file the snapshot leaves out keeps `discard-changes`.
-  Left out: ignored files, secret-shaped files (`.env*`, `*.pem`, `*.key`,
+  Left out: secret-shaped files (`.env*`, `*.pem`, `*.key`,
   `*.p12`, `*.pfx`, `id_rsa*`, `id_ed25519*`, `.npmrc`, `.netrc`,
   `credentials` and `credentials.*`), files matching `--archive-exclude`, and files
-  over 10 MiB (`maxFileBytes` in the library).
+  over 10 MiB (`maxFileBytes` in the library). Ignored files are not archived
+  and need no grant: they go with the worktree, as in a clean without
+  `--archive`.
 - A worktree with submodule commits, stashes or files keeps `abandon-unmerged`
   and `discard-changes`: the archive holds none of them. Neither does it hold
   the worktree's stashes. A worktree whose directory is gone has nothing to
@@ -720,6 +722,12 @@ A **verdict** is what the sweep concluded about a row:
 | `review` | The signals are mixed, or it holds work | Deletes it only when picked and its risks are allowed |
 | `blocked` | Something rules removal out, such as a lock, a running process, or a submodule that cannot be read | Never deletes it; fix the cause and sweep again |
 | `keep` | Structural (the default branch, the current checkout, the primary worktree, a symbolic branch the remote or the checkout reports as one, and the branch it points to), or in use (an open pull request) | Never deletes a structural row; deletes one in use only when picked and `confirm-open-pr` is allowed |
+
+Deleting a symbolic branch deletes the branch it points to, so both are kept.
+A remote reached over git protocol v0 does not say which branches are symbolic,
+nor do remote-tracking refs, so there an alias is judged like any other branch.
+When its delete takes the default branch along, the step fails and gives the
+command that restores it; another branch lost that way is not noticed.
 
 The report shows `prune` for a `delete` row whose worktree directory is
 already gone: only the stale record goes. The record holds the worktree's
@@ -925,7 +933,7 @@ carries no command and no action:
 | `live-process` | A process other than an idle shell has its working directory in the worktree (`evidence.liveProcesses`), lock or not. |
 | `process-probe-failed` | The process table could not be read (no `lsof`, a timeout, an `lsof` that failed outright), so nobody can say the directory is idle. `evidence.processProbeError` has the message. |
 | `hidden-index-flags` | Files marked skip-worktree or assume-unchanged hide edits from `status`. |
-| `nested-repository` | An untracked directory, at any depth, or an ignored one, at its top, holds a repository with its own history. One further down in an ignored directory is not looked for, and goes with the worktree as every ignored file does. |
+| `nested-repository` | An untracked directory, at any depth, or an ignored directory, at its top, is a repository with its own history. One further down in an ignored directory is not looked for, and goes with the worktree as every ignored file does. |
 | `branch-in-other-worktree` | Another worktree has the same branch checked out (`evidence.otherWorktrees`). |
 | `submodule-unreadable` | A submodule could not be read, so nobody can say it is safe to lose (see [Submodules](#submodules)). |
 

@@ -8,7 +8,7 @@ import { basename, join } from 'node:path'
 import { spawnRunner, type CommandRunner } from '@osdlc/command-seam'
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
-import { sh } from './helpers.ts'
+import { cannedGh, sh } from './helpers.ts'
 import { renderText } from '../src/render.ts'
 import { nameFromUrl, networkRemoteKey, repositoryAddress } from '../src/repository.ts'
 import { sweep } from '../src/sweep.ts'
@@ -71,12 +71,18 @@ test('a remote is named without a password git cannot read', () => {
     sh(root, ['commit', '-q', '--allow-empty', '-m', 'initial'])
     sh(root, ['push', '-q', '-u', 'origin', 'main'])
     for (const secret of ['q9x@z7k', 'q9x/z7k']) {
-      sh(root, ['remote', 'set-url', 'origin', `https://me:${secret}@127.0.0.1:1/acme/repo.git`])
-      const s = sweep([root], { cwd: root, provider: 'none', remotes: [''], offline: true })
+      const url = `https://me:${secret}@127.0.0.1:1/acme/repo.git?token=q9x`
+      sh(root, ['remote', 'set-url', 'origin', url])
+      const gh = cannedGh([])
+      const s = sweep([root], { cwd: root, remotes: [''], offline: true, provider: 'github', gh })
+      expect(s.repos[0]!.repo!.provider).toMatchObject({
+        host: '127.0.0.1',
+        project: 'acme/repo',
+      })
       const failed = sweep([root], { cwd: root, provider: 'none', remotes: [''] })
       expect(s.repos[0]!.repo!.slug).toBe('127.0.0.1/acme/repo')
       for (const text of [JSON.stringify([s, failed]), renderText(s), renderText(failed)]) {
-        for (const part of secret.split(/[@/]/)) expect(text).not.toContain(part)
+        for (const part of ['q9x', 'z7k']) expect(text).not.toContain(part)
       }
     }
   } finally {
