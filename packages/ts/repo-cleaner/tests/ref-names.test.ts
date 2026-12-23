@@ -9,6 +9,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { spawnRunner, type CommandRunner } from '@osdlc/command-seam'
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
 import { commitFile, git, newRepo, sh, withRemotes } from './helpers.ts'
@@ -264,6 +265,8 @@ test('a delete that took the remote’s default branch along fails, and says how
     ['remote:origin/zold', 'ok'],
   ])
   expect(receipt.steps[0]!.error).toContain('the default branch main went from origin with it')
+  sh(fx.root, ['push', '-q', 'origin', `${main}:refs/heads/main`])
+  expect(git(['rev-parse', 'refs/heads/main'], bare)).toBe(main)
   expect(receipt.steps[0]!.error).toContain(
     `restore it with \`git push origin ${main}:refs/heads/main\``,
   )
@@ -287,6 +290,30 @@ test('the default branch is the remote’s own, whatever the refs on disk say', 
   expect(receipt.steps[0]!.error).toContain(
     `restore it with \`git push origin ${tip}:refs/heads/trunk\``,
   )
+})
+
+test('a default branch someone else moved or deleted meanwhile is not blamed on the delete', () => {
+  const { root } = buildFixture()
+  const bare = git(['remote', 'get-url', 'origin'], root)
+  sh(root, ['push', '-q', 'origin', 'main:old', 'main:other'])
+  commitFile(root, 'more.txt', 'more\n', 'more')
+  sh(root, ['push', '-q', 'origin', 'main'])
+  const s = swept(root, { only: ['remote'], provider: 'none' })
+  const preview = check(plan(s), {}, { cwd: root })
+  // `main` goes away on the remote during the first delete's push.
+  const real = spawnRunner('git', { absolutePathOnly: true })
+  const runner: CommandRunner = {
+    binary: 'git',
+    run: (argv, opts) => {
+      if (argv.includes('push')) git(['update-ref', '-d', 'refs/heads/main'], bare)
+      return real.run(argv, opts)
+    },
+  }
+  const receipt = run(preview, { cwd: root, git: runner })
+  expect(receipt.steps.map((step) => [step.row, step.result])).toEqual([
+    ['remote:origin/old', 'ok'],
+    ['remote:origin/other', 'ok'],
+  ])
 })
 
 test('a merged branch main beside the default branch master is deleted, and is no alias', () => {

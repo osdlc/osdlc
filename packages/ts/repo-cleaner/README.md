@@ -726,8 +726,9 @@ A **verdict** is what the sweep concluded about a row:
 Deleting a symbolic branch deletes the branch it points to, so both are kept.
 A remote reached over git protocol v0 does not say which branches are symbolic,
 nor do remote-tracking refs, so there an alias is judged like any other branch.
-When its delete takes the default branch along, the step fails and gives the
-command that restores it; another branch lost that way is not noticed.
+When its delete takes along the branch the remote's HEAD names, the step fails
+and gives the command that restores it, or the commit where the checkout does
+not have it; another branch lost that way is not noticed.
 
 The report shows `prune` for a `delete` row whose worktree directory is
 already gone: only the stale record goes. The record holds the worktree's
