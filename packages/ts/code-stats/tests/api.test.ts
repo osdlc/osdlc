@@ -388,6 +388,8 @@ describe('what is not a declaration here, and what a signature holds', () => {
     // Nor does a backtick in a regex the lexer takes for a division.
     const regex = 'export function f(s) {\n  if (s) /`/.test(s)\n}\n'
     expect(parsed(`${regex}${after}${regex.replace('f(', 'g(')}`)).toEqual(['f', 'b', 'g'])
+    const nested = '(\n<p>\n<b>x</b>\nexport const no = 1\n</p>\n)\n'
+    expect(parsed(`export const a = ${nested}${after}`)).toEqual(['a', 'b'])
     // A JSX attribute has no escapes: this backslash is the whole of it.
     expect(parsed(`export const a = <p t="\\" u="/*" />\n${after}`)).toEqual(['a', 'b'])
     const fallback = (text: string) =>
@@ -398,7 +400,7 @@ describe('what is not a declaration here, and what a signature holds', () => {
     for (const start of ['`\n', '`${1}\n', '`\n${1}\n', '`x ${`y\n']) {
       expect(parsed(`const u = ${start}export const b = 1\n`)).toEqual(['b'])
     }
-    // `<T>` of a Flow function reads as a tag; its end is the next closing tag, quoted or not.
+    // `<T>` of a Flow function reads as a tag; ended by the next closing tag, quoted or not.
     for (const open of [
       '<T>(x: T): T => x',
       '<p>hi',
@@ -406,7 +408,6 @@ describe('what is not a declaration here, and what a signature holds', () => {
       '<p><b>hi</b>',
       '<p a="b"',
       '<p>hi</p',
-      "<T>(x: T): T => x\nconst h = '</b>'",
     ]) {
       expect(parsed(`export const a = ${open}\nexport const b = 1\nexport { c }\n`)).toEqual([
         'a',
@@ -414,6 +415,12 @@ describe('what is not a declaration here, and what a signature holds', () => {
         'c',
       ])
     }
+    const quotedTag = "export const m = 1\nconst h = '</b>'\n"
+    expect(parsed(`export const a = <T>(x: T): T => x\n${quotedTag}${after}`)).toEqual([
+      'a',
+      'm',
+      'b',
+    ])
     const type = (path: string) => extractApi('ts', `export type P = \`${path}\n/x\`\n`, 'x.ts', ts)
     expect(diffApi(type('/v1/${string}'), type('/v2/${string}')).changed).toEqual(['P'])
     const deep = `const t = \`\n\`\nexport const s = ${'"a" + '.repeat(8000)}"a"\n`
