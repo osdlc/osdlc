@@ -4,7 +4,7 @@
 //! `serde_yaml` drops the source text once it has a value, so it cannot say
 //! which bytes were the value of `status:`. Without that, the only way to
 //! change one key is to reserialize the whole block, which loses comments, key
-//! order and quoting style. `saphyr-parser` keeps a [`Span`] per event, so the
+//! order and quoting style. `saphyr-parser` keeps a span per event, so the
 //! splice can replace exactly the bytes of one value and leave every other
 //! byte of the file untouched.
 //!
@@ -52,9 +52,9 @@
 //!
 //! `title: !!str 2024` reads as the string `"2024"`, as in `yaml@2`. The
 //! scalar tags `!!str`, `!!int`, `!!float`, `!!bool` and `!!null` are
-//! honoured, and any local tag (`!foo`) reads as a string. `!!binary`,
-//! `!!timestamp` and every tag on a collection are ignored, so the value
-//! resolves by its spelling; `yaml@2` ignores tags on collections too.
+//! honoured, in shorthand or verbatim (`!<tag:yaml.org,2002:str>`), and any
+//! other tag on a scalar (`!foo`, `!!binary`, `!!map`) reads as a string. A
+//! tag on a collection is ignored, as `yaml@2` ignores it.
 //!
 //! ## Integers are exact
 //!
@@ -77,7 +77,7 @@
 //! - one with two different keys that read as the same text, such as `1:`
 //!   and `'1':`, [`ParseError::KeyCollision`].
 
-use saphyr_parser::{Event, Parser, ScalarStyle, Span};
+use saphyr_parser::{Event, Parser, ScalarStyle};
 
 use crate::value::{Mapping, Value, integer_from_digits};
 
@@ -152,7 +152,8 @@ pub struct Parsed {
     pub top_level: Vec<KeySpan>,
 }
 
-/// Parses a YAML document and keeps the top-level spans.
+/// Parses a YAML document and keeps the top-level spans, which are offsets
+/// into `src`. A byte-order mark at the start is skipped.
 ///
 /// # Errors
 ///
@@ -161,6 +162,17 @@ pub struct Parsed {
 /// [`ParseError::KeyCollision`] when a mapping's keys are not unique, distinct
 /// scalars (see the module docs).
 pub fn parse_with_spans(src: &str) -> Result<Parsed, ParseError> {
+    // The parser reads a byte-order mark into the first scalar.
+    if let Some(rest) = src.strip_prefix('\u{feff}') {
+        let bom = src.len() - rest.len();
+        let mut parsed = parse_with_spans(rest)?;
+        for span in &mut parsed.top_level {
+            span.key_range = span.key_range.start + bom..span.key_range.end + bom;
+            span.assign_end += bom;
+            span.value_range = span.value_range.start + bom..span.value_range.end + bom;
+        }
+        return Ok(parsed);
+    }
     let events = collect_events(src)?;
     let mut builder = Builder::new(&events);
     let root = builder.build_document()?;
@@ -212,7 +224,10 @@ fn require_mapping(v: Value) -> Result<Mapping, ParseError> {
 #[derive(Debug, Clone)]
 pub(crate) struct Ev {
     pub(crate) kind: EvKind,
-    pub(crate) span: Span,
+    /// Byte offsets into the source. An anchor or a tag is not part of the
+    /// node: it starts after them, and an empty one sits right after them.
+    pub(crate) start: usize,
+    pub(crate) end: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -241,14 +256,13 @@ pub(crate) enum EvKind {
 /// | `!!float` | float, else the raw text | [`TagKind::Float`] |
 /// | `!!bool` | boolean, else the raw text | [`TagKind::Bool`] |
 /// | `!!null` | null, else the raw text | [`TagKind::Null`] |
-/// | `!foo`, `!<verbatim>` | the raw text as a string (warns) | [`TagKind::Str`] |
-/// | `!!binary`, `!!timestamp` | `Buffer` / `Date` | not honoured: [`TagKind::Ignored`] |
+/// | `!foo`, `!!foo`, `!!map` on a scalar | the raw text as a string (warns) | [`TagKind::Str`] |
+/// | `!!binary`, `!!timestamp` | `Buffer` / `Date` | the raw text: [`TagKind::Str`] |
 /// | any tag on a seq or a map | ignored | ignored |
 ///
-/// The two deliberate gaps are `!!binary` and `!!timestamp`: this value model
-/// has no variant for a byte string or an instant, so honouring them would
-/// mean inventing a representation the canonical emitter could not write back.
-/// They fall through to spelling-based resolution.
+/// The one deliberate gap is `!!binary` and `!!timestamp`: this value model
+/// has no variant for a byte string or an instant, so they read as their text,
+/// as `yaml@2` reads them with `resolveKnownTags: false`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TagKind {
     Str,
@@ -256,39 +270,102 @@ pub(crate) enum TagKind {
     Float,
     Bool,
     Null,
-    /// Recognised but not representable here; resolve by spelling instead.
-    Ignored,
 }
 
 impl TagKind {
     fn from_tag(tag: &saphyr_parser::Tag) -> TagKind {
-        if !tag.is_yaml_core_schema() {
-            // `yaml@2` cannot resolve a local or verbatim tag either, and its
-            // fallback is the unresolved string: `!foo 42` is "42", not 42.
-            return TagKind::Str;
-        }
-        match tag.suffix.as_str() {
-            "str" => TagKind::Str,
-            "int" => TagKind::Int,
-            "float" => TagKind::Float,
-            "bool" => TagKind::Bool,
-            "null" => TagKind::Null,
-            _ => TagKind::Ignored,
+        // A verbatim tag (`!<tag:yaml.org,2002:int>`) has no handle, and its
+        // suffix is the whole tag.
+        let core = if tag.is_yaml_core_schema() {
+            Some(tag.suffix.as_str())
+        } else if tag.handle.is_empty() {
+            tag.suffix.strip_prefix("tag:yaml.org,2002:")
+        } else {
+            None
+        };
+        match core {
+            Some("int") => TagKind::Int,
+            Some("float") => TagKind::Float,
+            Some("bool") => TagKind::Bool,
+            Some("null") => TagKind::Null,
+            // `yaml@2` cannot resolve any other tag, and its fallback is the
+            // unresolved string: `!foo 42` is "42", not 42.
+            _ => TagKind::Str,
         }
     }
 }
 
 pub(crate) fn collect_events(src: &str) -> Result<Vec<Ev>, ParseError> {
-    let mut out = Vec::new();
+    // YAML allows no NUL, and the parser takes one as the end of the input.
+    if let Some(at) = src.find('\0') {
+        return Err(ParseError::Syntax(format!(
+            "a NUL character at byte {at} is not allowed"
+        )));
+    }
+    let mut out: Vec<Ev> = Vec::new();
+    let offsets = CharOffsets::new(src);
+    // Each open collection: its shape, and whether its next node is a value of
+    // a mapping.
+    let mut open: Vec<(Shape, bool)> = Vec::new();
+    // Where the event before this one ends.
+    let mut before = 0;
     for item in Parser::new_from_str(src) {
         let (event, span) = item.map_err(|e| ParseError::Syntax(e.to_string()))?;
+        let mut start = offsets.byte(span.start.index());
+        let mut end = offsets.byte(span.end.index());
+        let parent = open.last().copied();
         let kind = match event {
-            Event::Scalar(v, style, anchor, tag) => EvKind::Scalar(
-                v.into_owned(),
-                style,
-                anchor,
-                tag.as_deref().map(TagKind::from_tag),
-            ),
+            Event::Scalar(v, style, anchor, tag) => {
+                let mut text = v.into_owned();
+                if matches!(style, ScalarStyle::Literal | ScalarStyle::Folded) {
+                    // The parser starts the span at the first content
+                    // character, or at the next token when there is none.
+                    let header = past_properties(src, before, usize::MAX);
+                    if src[header..].starts_with(['|', '>']) {
+                        fix_final_block(&mut text, src, header, start, end);
+                        start = header;
+                    }
+                } else if style == ScalarStyle::Plain
+                    && (text.is_empty() || text == "~" && src.get(start..end) != Some("~"))
+                {
+                    // An empty node. The parser gives one with no anchor or
+                    // tag the text `~`, and any other the span of the next
+                    // token.
+                    text.clear();
+                    let count = usize::from(anchor != 0) + usize::from(tag.is_some());
+                    if count > 0 {
+                        start = past_properties(src, before, count);
+                    } else if let Some((_, true)) = parent
+                        && let Some(key) = out.last()
+                        && matches!(key.kind, EvKind::Scalar(..) | EvKind::Alias(_))
+                    {
+                        // The parser has it at the next token when the key has
+                        // no `:`, or a `?` before it.
+                        let key_end = scalar_end(src, key);
+                        let next = past_trivia(src, key_end, false);
+                        start = if src[next..].starts_with(':') {
+                            next
+                        } else {
+                            key_end
+                        };
+                    } else if let Some((Shape::BlockSeq, _)) = parent
+                        && let Some(dash) = dash_before(src, start)
+                    {
+                        // The parser has it at the end of the line, past a
+                        // comment, and starts a sequence at its key's own
+                        // column at its first item.
+                        start = dash + 1;
+                        if let Some(seq) = out.last_mut()
+                            && matches!(seq.kind, EvKind::SeqStart(_))
+                            && seq.start > start
+                        {
+                            (seq.start, seq.end) = (start, start);
+                        }
+                    }
+                    end = start;
+                }
+                EvKind::Scalar(text, style, anchor, tag.as_deref().map(TagKind::from_tag))
+            }
             Event::Alias(id) => EvKind::Alias(id),
             // A tag on a collection is dropped on purpose: `yaml@2` ignores it
             // too (`!!str [1,2]` is still the array), and `!!seq`/`!!map` are
@@ -299,9 +376,154 @@ pub(crate) fn collect_events(src: &str) -> Result<Vec<Ev>, ParseError> {
             Event::MappingEnd => EvKind::MapEnd,
             _ => EvKind::Other,
         };
-        out.push(Ev { kind, span });
+        if !matches!(kind, EvKind::SeqEnd | EvKind::MapEnd | EvKind::Other)
+            && let Some((shape, is_value)) = open.last_mut()
+        {
+            *is_value = !*is_value && shape.is_map();
+        }
+        match kind {
+            EvKind::SeqStart(_) | EvKind::MapStart(_) => {
+                let shape = Shape::of(&kind, &src[start..end], parent.map(|(shape, _)| shape));
+                open.push((shape, false));
+            }
+            EvKind::SeqEnd | EvKind::MapEnd => match open.pop().map(|(shape, _)| shape) {
+                // The parser starts the end's span at a comma before the
+                // closing bracket, and runs it on over a comment after it.
+                Some(Shape::FlowSeq | Shape::FlowMap) => {
+                    start = past_trivia(src, start, true);
+                    // It also ends a mapping that is the value of a pair in a
+                    // flow sequence at its first comma, and reads the rest of
+                    // it as entries of the pair.
+                    if !src[start..].starts_with(['}', ']']) {
+                        return Err(ParseError::Syntax(format!(
+                            "a flow mapping with a comma, as the value of a pair in a flow \
+                             sequence, cannot be read (at byte {start})"
+                        )));
+                    }
+                    end = start + 1;
+                }
+                // It puts the end of a pair past the bracket after it.
+                Some(Shape::FlowPair) => {
+                    start = out.last().map_or(start, |ev| ev.end);
+                    end = start;
+                }
+                // It runs the end of a sequence at its key's own column on
+                // over a `?` after it.
+                _ => end = start,
+            },
+            _ => {}
+        }
+        before = end;
+        out.push(Ev { kind, start, end });
     }
     Ok(out)
+}
+
+/// How a collection is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Shape {
+    BlockSeq,
+    BlockMap,
+    /// `[...]`.
+    FlowSeq,
+    /// `{...}`.
+    FlowMap,
+    /// The mapping of a pair in a flow sequence, `[a: 1]` or `[? a : 1]`.
+    FlowPair,
+}
+
+impl Shape {
+    fn is_map(self) -> bool {
+        matches!(self, Shape::BlockMap | Shape::FlowMap | Shape::FlowPair)
+    }
+
+    /// The shape of the collection that starts with an event of `kind` over
+    /// `text`, its bracket if it has one, inside a collection of shape `parent`.
+    fn of(kind: &EvKind, text: &str, parent: Option<Shape>) -> Shape {
+        if text.starts_with('[') {
+            Shape::FlowSeq
+        } else if text.starts_with('{') {
+            Shape::FlowMap
+        } else if parent == Some(Shape::FlowSeq) {
+            Shape::FlowPair
+        } else if matches!(kind, EvKind::SeqStart(_)) {
+            Shape::BlockSeq
+        } else {
+            Shape::BlockMap
+        }
+    }
+}
+
+/// Corrects the text of a block scalar that ends the document. `saphyr-parser`
+/// reads a line break into an empty one (`a: |`), and an extra one when the
+/// last line holds only spaces.
+///
+/// `header` is the offset of its `|` or `>`; `start` and `end` are the
+/// parser's span, which starts at the header only in the first case.
+fn fix_final_block(text: &mut String, src: &str, header: usize, start: usize, end: usize) {
+    let keep = block_header(&src[header..]).contains('+');
+    if start == header {
+        // The header's own line break is not content. Spaces with no line break
+        // after them count as one empty line when they are all there is.
+        let blank = src[header..end].split_once('\n').map_or("", |(_, b)| b);
+        let breaks = blank.matches('\n').count();
+        *text = "\n".repeat(if keep {
+            breaks.max(usize::from(!blank.is_empty()))
+        } else {
+            0
+        });
+    } else if !keep {
+        while text.ends_with("\n\n") {
+            text.pop();
+        }
+    } else {
+        let breaks = |s: &str| s[s.trim_end().len()..].matches('\n').count();
+        if breaks(text) > breaks(&src[header..end]) && text.ends_with("\n\n") {
+            text.pop();
+        }
+    }
+}
+
+/// The offset past the properties (an anchor, a tag) of the node that follows
+/// `pos`, the end of the event before it, and past the indicators (`:`, `-`,
+/// `?`, `,`) between them. It stops right after property number `count`, or at
+/// the node's content.
+fn past_properties(src: &str, mut pos: usize, mut count: usize) -> usize {
+    while count > 0 {
+        pos = past_trivia(src, pos, true);
+        let rest = &src[pos..];
+        if rest.starts_with([':', '-', '?']) {
+            pos += 1;
+            continue;
+        }
+        if !rest.starts_with(['&', '!']) {
+            break;
+        }
+        count -= 1;
+        // A verbatim tag (`!<tag:yaml.org,2002:int>`) may hold a comma.
+        pos += if rest.starts_with("!<") {
+            rest.find('>').map_or(rest.len(), |i| i + 1)
+        } else {
+            rest.find([' ', '\t', '\r', '\n', ',', '[', ']', '{', '}'])
+                .unwrap_or(rest.len())
+        };
+    }
+    pos
+}
+
+/// The first offset at or after `pos` that is not a blank, a line break or a
+/// comment, nor, with `commas`, a comma.
+fn past_trivia(src: &str, pos: usize, commas: bool) -> usize {
+    let mut rest = &src[pos..];
+    loop {
+        rest = rest.trim_start_matches(|c: char| {
+            matches!(c, ' ' | '\t' | '\r' | '\n') || commas && c == ','
+        });
+        if !rest.starts_with('#') {
+            return src.len() - rest.len();
+        }
+        rest = &rest[rest.find(['\r', '\n']).unwrap_or(rest.len())..];
+    }
 }
 
 /// Resolve a scalar, honouring an explicit tag when there is one.
@@ -330,9 +552,7 @@ fn resolve_scalar(text: &str, style: ScalarStyle, tag: Option<TagKind>) -> Value
                 _ => as_str(),
             };
         }
-        // `!!binary` / `!!timestamp` and every tag on a collection: fall
-        // through to the untagged rules. See [`TagKind`] for why.
-        Some(TagKind::Ignored) | None => {}
+        None => {}
     }
     resolve_plain(text, style)
 }
@@ -693,50 +913,24 @@ pub(crate) fn map_entries(
                 continue;
             }
         };
-        let key_range = byte_range(src, key_ev.span);
+        let key_range = key_ev.start..key_ev.end;
         let value_idx = i + 1;
         if value_idx >= events.len() {
             break;
         }
-        let mut value_start = byte_index(src, events[value_idx].span.start.index());
+        let value_start = events[value_idx].start;
         let after_value = skip_node(events, value_idx);
         let subtree = &events[value_idx..after_value];
         // An alias is a leaf with source text, exactly like a scalar, so it
         // counts towards the floor that protects real `#` content from being
         // trimmed as a comment.
-        let mut value_scalar_end = subtree
+        let value_scalar_end = subtree
             .iter()
             .filter(|e| matches!(e.kind, EvKind::Scalar(..) | EvKind::Alias(_)))
             .map(|e| scalar_end(src, e))
             .max()
             .unwrap_or(value_start);
-        // An empty block scalar (`a: |` and no content lines) has an empty
-        // span at the start of the next line. Its source text is the header
-        // line after the colon (a tag or anchor included), up to a comment.
-        if subtree.len() == 1 && is_empty_block_scalar(&subtree[0]) {
-            let bytes = src.as_bytes();
-            let mut s = assign_end(src, key_range.end, value_start);
-            while s < bytes.len() && matches!(bytes[s], b' ' | b'\t') {
-                s += 1;
-            }
-            let mut e = s;
-            while e < bytes.len() && !matches!(bytes[e], b'\r' | b'\n') {
-                if bytes[e] == b'#' && matches!(bytes[e - 1], b' ' | b'\t') {
-                    break;
-                }
-                e += 1;
-            }
-            while e > s && matches!(bytes[e - 1], b' ' | b'\t') {
-                e -= 1;
-            }
-            value_start = s;
-            value_scalar_end = e;
-        }
-        let value_event_end = subtree
-            .iter()
-            .map(|e| byte_index(src, e.span.end.index()))
-            .max()
-            .unwrap_or(value_start);
+        let value_event_end = subtree.iter().map(|e| e.end).max().unwrap_or(value_start);
         raws.push(Raw {
             key,
             key_range,
@@ -782,8 +976,8 @@ pub(crate) struct ItemSpan {
 
 /// The items of the block sequence that starts at event `seq_idx`, in source
 /// order, bounded like [`map_entries`] by `hard_stop`. `None` for a shape whose
-/// spans are not known: an item with no value (`-` alone), or an empty block
-/// scalar.
+/// spans are not known: an item with no value (`-` alone), or one whose `-` is
+/// not found.
 pub(crate) fn seq_items(
     events: &[Ev],
     src: &str,
@@ -801,9 +995,8 @@ pub(crate) fn seq_items(
     let mut i = seq_idx + 1;
     while i < events.len() && !matches!(events[i].kind, EvKind::SeqEnd) {
         let ev = &events[i];
-        let start = byte_index(src, ev.span.start.index());
-        let empty_scalar =
-            matches!(ev.kind, EvKind::Scalar(..)) && ev.span.start.index() == ev.span.end.index();
+        let start = ev.start;
+        let empty_scalar = matches!(ev.kind, EvKind::Scalar(..)) && ev.start == ev.end;
         if empty_scalar {
             return None;
         }
@@ -816,11 +1009,7 @@ pub(crate) fn seq_items(
             .map(|e| scalar_end(src, e))
             .max()
             .unwrap_or(start);
-        let event_end = subtree
-            .iter()
-            .map(|e| byte_index(src, e.span.end.index()))
-            .max()
-            .unwrap_or(start);
+        let event_end = subtree.iter().map(|e| e.end).max().unwrap_or(start);
         raws.push(Raw {
             dash,
             value_idx: i,
@@ -855,13 +1044,23 @@ pub(crate) struct FlowElem {
     /// The event that starts the value.
     pub(crate) value_idx: usize,
     /// The value's bytes: the scalar, or the collection with its brackets.
+    /// Empty, at the end of the key, for a key with no `:` (`{a, b: 1}`).
     pub(crate) value_range: std::ops::Range<usize>,
+}
+
+impl FlowElem {
+    /// Whether this is a key with no `:` and no value.
+    pub(crate) fn is_bare_key(&self) -> bool {
+        self.key
+            .as_ref()
+            .is_some_and(|(_, key)| self.value_range == (key.end..key.end))
+    }
 }
 
 /// The elements of the flow collection that starts at event `open_idx`
 /// (`{` when `is_map`, `[` otherwise), in source order. `None` for a shape
 /// whose spans are not known: a key that is not a scalar, a pair written
-/// inside a flow sequence, or an element with no value (`{a, b: 1}`).
+/// inside a flow sequence, or a `:` with no value after it (`{a: , b: 1}`).
 pub(crate) fn flow_elems(
     events: &[Ev],
     src: &str,
@@ -883,7 +1082,7 @@ pub(crate) fn flow_elems(
             let EvKind::Scalar(text, ..) = &ev.kind else {
                 return None;
             };
-            let start = byte_index(src, ev.span.start.index());
+            let start = ev.start;
             let range = start..scalar_end(src, ev);
             i += 1;
             Some((text.clone(), range))
@@ -893,8 +1092,21 @@ pub(crate) fn flow_elems(
         let value_idx = i;
         let first = events.get(value_idx)?;
         let after = skip_node(events, value_idx);
-        let start = byte_index(src, first.span.start.index());
-        let empty = matches!(first.kind, EvKind::Scalar(..)) && first.span.start == first.span.end;
+        let start = first.start;
+        let empty = matches!(first.kind, EvKind::Scalar(..)) && first.start == first.end;
+        // A key with no `:`: its empty value sits right after it.
+        if empty
+            && key.as_ref().is_some_and(|(_, k)| k.end == start)
+            && !src[start..].starts_with(':')
+        {
+            out.push(FlowElem {
+                key,
+                value_idx,
+                value_range: start..start,
+            });
+            i = after;
+            continue;
+        }
         let nested_pair = !is_map
             && matches!(first.kind, EvKind::MapStart(_))
             && src.as_bytes().get(start) != Some(&b'{');
@@ -905,7 +1117,7 @@ pub(crate) fn flow_elems(
             .iter()
             .map(|e| match e.kind {
                 EvKind::Scalar(..) | EvKind::Alias(_) => scalar_end(src, e),
-                _ => byte_index(src, e.span.end.index()),
+                _ => e.end,
             })
             .max()
             .unwrap_or(start);
@@ -919,14 +1131,44 @@ pub(crate) fn flow_elems(
     Some(out)
 }
 
+/// Whether the text between two scalars of a flow collection holds a comment:
+/// a `#` after a blank, a line break or an indicator. The `:` is there because
+/// the parser takes a `#` right after the one of a quoted key. Any other `#`
+/// in an anchor or a tag (`&a#b`) is part of its name.
+pub(crate) fn has_comment(between: &str) -> bool {
+    between.match_indices('#').any(|(i, _)| {
+        between[..i]
+            .chars()
+            .next_back()
+            .is_none_or(|c| " \t\r\n,:[]{}".contains(c))
+    })
+}
+
+/// Whether a comment sits inside the value of a flow element, outside its
+/// scalars.
+pub(crate) fn flow_value_has_comment(events: &[Ev], src: &str, elem: &FlowElem) -> bool {
+    let has_hash = |r: std::ops::Range<usize>| src.get(r).is_some_and(has_comment);
+    let mut pos = elem.value_range.start;
+    for ev in &events[elem.value_idx..skip_node(events, elem.value_idx)] {
+        if !matches!(ev.kind, EvKind::Scalar(..) | EvKind::Alias(_)) {
+            continue;
+        }
+        if has_hash(pos..ev.start) {
+            return true;
+        }
+        pos = pos.max(scalar_end(src, ev));
+    }
+    has_hash(pos..elem.value_range.end)
+}
+
 /// The byte offset where the node that starts at event `idx` begins.
-pub(crate) fn node_start(events: &[Ev], src: &str, idx: usize) -> usize {
-    byte_index(src, events[idx].span.start.index())
+pub(crate) fn node_start(events: &[Ev], idx: usize) -> usize {
+    events[idx].start
 }
 
 /// The offset of the `-` that starts the sequence item whose value starts at
 /// `start`. The value may be on a later line than the `-`, after comment lines,
-/// and after a block scalar header, an anchor or a tag.
+/// and after an anchor or a tag.
 fn dash_before(src: &str, start: usize) -> Option<usize> {
     let mut ls = src[..start].rfind('\n').map_or(0, |i| i + 1);
     let mut line = &src[ls..start];
@@ -940,15 +1182,13 @@ fn dash_before(src: &str, start: usize) -> Option<usize> {
         line = src[ls..end].trim_end_matches('\r');
         earlier = true;
     }
-    if earlier && let Some(i) = line.find(" #") {
+    if let Some(i) = line.find(" #").into_iter().chain(line.find("\t#")).min() {
         line = &line[..i];
     }
     let mut head = line.trim_end();
-    // Properties, and on an earlier line a block scalar header, sit between
-    // the `-` and the value.
+    // An anchor and a tag sit between the `-` and the value.
     while let Some((rest, token)) = head.rsplit_once([' ', '\t']) {
-        let header = earlier && token.starts_with(['|', '>']);
-        if !(header || token.starts_with(['&', '!'])) {
+        if !token.starts_with(['&', '!']) {
             break;
         }
         head = rest.trim_end();
@@ -966,19 +1206,28 @@ fn dash_before(src: &str, start: usize) -> Option<usize> {
 ///   whitespace and comment that follow it on the line. Taken as is, a `Set`
 ///   would delete that trailing `# comment`. The end is found by scanning for
 ///   the closing quote instead.
-/// - A block scalar's (`|` or `>`) span ends after its final line break, and
-///   after any trailing blank lines. Taken as is, the value would own the
-///   line break before the next key: a `Set` would join the next key onto the
-///   new value's line, and a `Remove` would delete the next line too. The end
-///   is moved back to the end of the last line with content.
+/// - A block scalar's span starts at its `|` or `>` and ends after its final
+///   line break, and after any trailing blank lines. Taken as is, the value
+///   would own the line break before the next key: a `Set` would join the next
+///   key onto the new value's line, and a `Remove` would delete the next line
+///   too. The end is moved back to the end of the last line with content, or
+///   to the end of the header (`|`, `>-`, `|2+`) when there is none, so a
+///   comment after the header of an empty one is not part of it.
 fn scalar_end(src: &str, ev: &Ev) -> usize {
-    let span_end = byte_index(src, ev.span.end.index());
-    let start = byte_index(src, ev.span.start.index());
+    let span_end = ev.end;
+    let start = ev.start;
     let quote = match ev.kind {
         EvKind::Scalar(_, ScalarStyle::SingleQuoted, ..) => b'\'',
         EvKind::Scalar(_, ScalarStyle::DoubleQuoted, ..) => b'"',
-        EvKind::Scalar(_, ScalarStyle::Literal | ScalarStyle::Folded, ..) => {
-            return block_scalar_end(src.as_bytes(), start, span_end);
+        EvKind::Scalar(ref text, ScalarStyle::Literal | ScalarStyle::Folded, ..) => {
+            if ends_in_spaces(text) {
+                return spaces_end(src, start, span_end);
+            }
+            let end = block_scalar_end(src.as_bytes(), start, span_end);
+            if !src[start..end].contains('\n') {
+                return start + block_header(&src[start..end]).len();
+            }
+            return end;
         }
         _ => return span_end,
     };
@@ -987,11 +1236,31 @@ fn scalar_end(src: &str, ev: &Ev) -> usize {
         .unwrap_or(span_end)
 }
 
-fn is_empty_block_scalar(ev: &Ev) -> bool {
-    matches!(
-        ev.kind,
-        EvKind::Scalar(_, ScalarStyle::Literal | ScalarStyle::Folded, ..)
-    ) && ev.span.start.index() == ev.span.end.index()
+/// The header token that starts a block scalar's source: `|` or `>` and its
+/// indicators, without the comment that may follow.
+pub(crate) fn block_header(scalar: &str) -> &str {
+    let end = scalar
+        .find(|c: char| !matches!(c, '|' | '>' | '+' | '-' | '0'..='9'))
+        .unwrap_or(scalar.len());
+    &scalar[..end]
+}
+
+/// Whether the last line of a block scalar's text holds spaces alone. Such a
+/// line is content, though it looks blank in the source.
+fn ends_in_spaces(text: &str) -> bool {
+    let text = text.trim_end_matches('\n');
+    let line = &text[text.rfind('\n').map_or(0, |i| i + 1)..];
+    !line.is_empty() && line.trim_matches([' ', '\t']).is_empty()
+}
+
+/// The end of the last line that holds spaces of the block scalar over
+/// `start..end`. `end` can be part-way into the next key's line.
+fn spaces_end(src: &str, start: usize, end: usize) -> usize {
+    let mut scalar = &src[start..end];
+    if end < src.len() {
+        scalar = &scalar[..scalar.rfind('\n').map_or(scalar.len(), |i| i + 1)];
+    }
+    start + scalar.trim_end_matches(['\n', '\r']).len()
 }
 
 /// Moves `end` back over trailing line breaks and blank lines, but never
@@ -1116,24 +1385,39 @@ fn trim_value_end(src: &str, hard_stop: usize, floor: usize, event_end: usize) -
     end
 }
 
-fn byte_range(src: &str, span: Span) -> std::ops::Range<usize> {
-    byte_index(src, span.start.index())..byte_index(src, span.end.index())
+/// The byte offset of each character of a source.
+///
+/// `saphyr-parser`'s `Marker::index` is a character index, though its accessor
+/// is documented as "in bytes": `unicode_keys_produce_valid_byte_ranges`
+/// below slices a Cyrillic key and fails if that changes. The table is built
+/// once per parse, since a walk from the start for each event would make
+/// reading take time quadratic in the length of the document.
+struct CharOffsets {
+    /// Empty for ASCII, where a character index is a byte offset.
+    starts: Vec<usize>,
+    len: usize,
 }
 
-/// `saphyr-parser`'s `Marker` documents its index inconsistently: "in chars"
-/// on the field, "in bytes" on the accessor. It is chars, verified by
-/// `unicode_keys_produce_valid_byte_ranges` below, which slices a Cyrillic
-/// key and fails loudly if this is ever wrong again. Treating the index as
-/// bytes does not merely misalign: it panics on a char boundary, and real
-/// frontmatter has non-ASCII keys and titles.
-pub(crate) fn byte_index(src: &str, char_idx: usize) -> usize {
-    if src.is_ascii() {
-        return char_idx.min(src.len());
+impl CharOffsets {
+    fn new(src: &str) -> Self {
+        let starts = if src.is_ascii() {
+            Vec::new()
+        } else {
+            src.char_indices().map(|(b, _)| b).collect()
+        };
+        CharOffsets {
+            starts,
+            len: src.len(),
+        }
     }
-    src.char_indices()
-        .nth(char_idx)
-        .map(|(b, _)| b)
-        .unwrap_or(src.len())
+
+    /// The byte offset of character `idx`, or the source's length past its end.
+    fn byte(&self, idx: usize) -> usize {
+        if self.starts.is_empty() {
+            return idx.min(self.len);
+        }
+        self.starts.get(idx).copied().unwrap_or(self.len)
+    }
 }
 
 #[cfg(test)]
@@ -1545,5 +1829,139 @@ mod tests {
         assert_eq!(kind("[b]: c\na: {1: x, \"1\": y}\n"), "collection_key");
         // An alias inside the node it names, though an earlier anchor has the name.
         assert_eq!(kind("a: &x 1\nb: &x [*x]\n"), "invalid_yaml");
+    }
+
+    #[test]
+    fn a_nul_is_refused_rather_than_ending_the_document() {
+        for src in ["a: 1\0", "a: 1\n\0b: 2\n", "a: \"x\0y\"\n"] {
+            assert!(matches!(parse(src), Err(ParseError::Syntax(_))), "{src:?}");
+            assert!(parse_with_spans(src).is_err(), "{src:?}");
+        }
+    }
+
+    #[test]
+    fn a_bom_is_not_part_of_the_first_key() {
+        let src = "\u{feff}a: 1\nb: 2\n";
+        assert_eq!(parse(src).unwrap(), parse("a: 1\nb: 2\n").unwrap());
+        assert_eq!(parse_mapping(src).unwrap().get("a"), Some(&Value::Int(1)));
+        // The spans count it.
+        let p = parse_with_spans(src).unwrap();
+        assert_eq!(&src[p.top_level[0].key_range.clone()], "a");
+        assert_eq!(&src[p.top_level[1].value_range.clone()], "2");
+    }
+
+    #[test]
+    fn a_verbatim_core_tag_reads_like_its_short_form() {
+        for (long, short) in [
+            ("!<tag:yaml.org,2002:int> '42'", "!!int '42'"),
+            ("!<tag:yaml.org,2002:str> 42", "!!str 42"),
+            ("!<tag:yaml.org,2002:null> x", "!!null x"),
+            ("!<tag:example.org,2002:int> 42", "!other 42"),
+        ] {
+            assert_eq!(parse(long).unwrap(), parse(short).unwrap(), "{long}");
+        }
+        assert_eq!(parse("!!map 42\n").unwrap(), Value::Str("42".into()));
+        assert_eq!(parse("!!map\n").unwrap(), Value::Str(String::new()));
+    }
+
+    #[test]
+    fn a_block_scalar_that_ends_the_document_reads_as_yaml_says() {
+        for (src, want) in [
+            ("|", ""),
+            ("|\n", ""),
+            ("|\n\n\n", ""),
+            ("|-\n\n", ""),
+            ("|+\n", ""),
+            ("|+\n\n\n", "\n\n"),
+            ("|+\n  \n   ", "\n"),
+            ("|\n  x\n  ", "x\n"),
+            ("|+\n  x\n  ", "x\n"),
+            ("|+\n  x\n\n  ", "x\n\n"),
+            ("|+\n  x\n \n ", "x\n\n"),
+            ("|\n  x\n   ", "x\n \n"),
+            (">\n  x\n\n", "x\n"),
+        ] {
+            let map = parse_mapping(&format!("a: {src}")).unwrap();
+            assert_eq!(map.get("a"), Some(&Value::from(want)), "{src:?}");
+            // The same text before another key reads the same.
+            if src.ends_with('\n') {
+                let map = parse_mapping(&format!("a: {src}b: 1\n")).unwrap();
+                assert_eq!(map.get("a"), Some(&Value::from(want)), "{src:?}, then b");
+            }
+        }
+    }
+
+    /// The parser reads the entries after the first comma as entries of the
+    /// pair, so `b` would be lost from the mapping it is in.
+    #[test]
+    fn a_flow_mapping_the_parser_splits_is_refused() {
+        for src in [
+            "[k: {a: 1, b: 2}]",
+            "[k: {a: 1, b}, x]",
+            "[k: {a, b}]",
+            "[k: {q: {r: 1, s: 2}}]",
+        ] {
+            assert!(matches!(parse(src), Err(ParseError::Syntax(_))), "{src}");
+        }
+        for src in [
+            "[k: {a: 1}, x]",
+            "[k: {a: 1, }, x]",
+            "[k: [{a: 1, b: 2}]]",
+            "[{k: {a: 1, b: 2}}]",
+            "[? k : {a: 1, b: 2}]",
+        ] {
+            assert!(parse(src).is_ok(), "{src}");
+        }
+    }
+
+    #[test]
+    fn an_empty_node_sits_where_it_is_written() {
+        let at = |src: &str| {
+            collect_events(src)
+                .unwrap()
+                .iter()
+                .filter(|e| matches!(&e.kind, EvKind::Scalar(t, ..) if t.is_empty()))
+                .map(|e| {
+                    assert_eq!(e.start, e.end, "{src:?}");
+                    e.start
+                })
+                .collect::<Vec<_>>()
+        };
+        // On its `:`, right after its anchor or tag, or right after its `-`.
+        assert_eq!(at("a: # c\nb: 1\n"), [1]);
+        assert_eq!(at("a: &x # c\nb: 1\n"), [5]);
+        assert_eq!(at("a: &x !!null # c\nb: 1\n"), [12]);
+        assert_eq!(at("- # c\n-\n- &x\n- - # c\n"), [1, 7, 12, 16]);
+        // Right after a key with no `:`.
+        assert_eq!(at("? a # c\n? b\n"), [3, 11]);
+        assert_eq!(at("{a , b: 1, c}"), [2, 12]);
+        assert_eq!(at("[? k : , 1]"), [5]);
+    }
+
+    #[test]
+    fn a_long_document_with_wide_characters_reads_fast() {
+        // The parser counts characters. Finding each byte offset from the
+        // start of the source took time in the square of its length.
+        let src = format!("a:\n{}", "  - é\n".repeat(50_000));
+        let start = std::time::Instant::now();
+        let spans = parse_with_spans(&src).unwrap().top_level;
+        assert_eq!(spans[0].value_range.end, src.len() - 1);
+        assert!(start.elapsed().as_secs() < 30, "{:?}", start.elapsed());
+    }
+
+    #[test]
+    fn a_hash_in_an_anchor_or_tag_name_is_not_a_comment() {
+        for comment in ["# c", " # c", "\n# c", ", # c", "[# c", ":# c", "&a # c"] {
+            assert!(has_comment(comment), "{comment:?}");
+        }
+        for name in ["", " &a#b ", ", !t#u ", "&a#b [", " !<tag:x#y> "] {
+            assert!(!has_comment(name), "{name:?}");
+        }
+        // The parser takes a `#` right after the `:` of a quoted key.
+        let edit = crate::FieldEdit::RemovePath {
+            path: vec!["k".into(), 1.into()],
+        };
+        let got = crate::edit_yaml(b"k: [a, {\"x\":# c\n y}]\n", &[edit]);
+        assert!(matches!(got, Err(crate::EditError::UnsupportedPath { .. })));
     }
 }

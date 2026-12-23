@@ -55,6 +55,12 @@ describe('the values a Set writes', () => {
     expect(editYaml(enc('a: 1\n'), [{ Set: { key: 'a', value: 1n } }]).changed).toBe(false)
   })
 
+  test('a value that differs but is written as the bytes there is not a change', () => {
+    const out = editYaml(enc('a: -0\n'), [{ Set: { key: 'a', value: -0 } }])
+    expect(bytesToString(out.bytes)).toBe('a: -0\n')
+    expect(out.changed).toBe(false)
+  })
+
   test('a Map keeps its order', () => {
     expect(
       set(
@@ -115,6 +121,12 @@ describe('parseYaml', () => {
     // Read as the string '3', this was a no-op that left the float.
     const out = editYaml(enc('a: !!float 3\n'), [{ Set: { key: 'a', value: '3' } }])
     expect(bytesToString(out.bytes)).toBe('a: "3"\n')
+  })
+
+  test('a NUL is refused, not read as text', () => {
+    for (const src of ['a: 1\0', 'a: 1\n\0b: 2\n', 'a: "x\0y"\n']) {
+      expect(() => parseYaml(src)).toThrow(expect.objectContaining({ kind: 'invalid_yaml' }))
+    }
   })
 
   test('an empty document is null', () => {
