@@ -136,6 +136,9 @@ describe('matchChord', () => {
     // Firefox on macOS reports ⌥ as AltGraph.
     const option = press('˚', { altKey: true, code: 'KeyK', getModifierState: altGr })
     expect(matchChord(option, 'alt+k')).toBe(true)
+    const controlOption = { ...option, ctrlKey: true }
+    expect(matchChord(controlOption, 'ctrl+alt+k', 'mac')).toBe(true)
+    expect(matchChord(controlOption, 'ctrl+alt+k', 'windows')).toBe(false)
   })
 
   test('keys have short names', () => {

@@ -84,7 +84,9 @@ The key is what `KeyboardEvent.key` reports, such as `k`, `/`, `f2` or `enter`. 
 - With ⌥ or a shifted symbol, and on a layout without Latin letters, a chord matches by the physical
   key. The exception is a key that types other punctuation there: `mod+/` does not match the Russian
   slash key, which types `.`.
-- A character typed with AltGr is never a chord.
+- On Windows, a character typed with AltGr is never a chord, although the browser reports Ctrl and Alt
+  as held. Firefox on macOS reports ⌥ in the same way, so chords with `ctrl+alt` need
+  `platform: 'mac'` there.
 
 `matchChord(event, chord, platform)` checks one chord against one event. It does not look at text
 fields or input methods. `parseChord` gives a chord's parts, and `chordIdentity` gives one spelling

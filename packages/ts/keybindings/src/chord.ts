@@ -114,12 +114,12 @@ function codeOf(key: string): string | undefined {
  */
 const NON_LATIN = /^(?!\p{Script=Latin})[\p{L}\p{M}\p{Nd}]+$/u
 
-function keyMatches(event: ChordEvent, chord: ParsedChord): boolean {
-  // Windows reports AltGr as Ctrl+Alt, but it types a character, such as `€`. Without Ctrl it is
-  // ⌥ in Firefox on macOS, which reports that as AltGraph too.
-  // A dead key, such as `~` on Spanish AltGr+4, types too.
+function keyMatches(event: ChordEvent, chord: ParsedChord, platform: ChordPlatform): boolean {
+  // Windows reports AltGr as Ctrl+Alt, but it types a character, such as `€`, or a dead key, such as
+  // the `~` on Spanish AltGr+4. On macOS there is no AltGr, and Firefox reports ⌥ as AltGraph.
   const types = event.key.length === 1 || event.key === 'Dead'
-  if (event.ctrlKey && types && event.getModifierState?.('AltGraph')) return false
+  if (platform !== 'mac' && event.ctrlKey && types && event.getModifierState?.('AltGraph'))
+    return false
   const pressed = event.key.toLowerCase() === chord.key
   // Some layouts need Shift for a symbol: German types `/` with ⇧7.
   if (pressed) return event.shiftKey === chord.shift || (!chord.shift && isSymbol(chord.key))
@@ -149,7 +149,7 @@ export function matchChord(
   const parsed = parseChord(chord)
   // Browser autofill sends keydown events that have no `key`.
   if (typeof event.key !== 'string') return false
-  return modifiersMatch(event, parsed, platform) && keyMatches(event, parsed)
+  return modifiersMatch(event, parsed, platform) && keyMatches(event, parsed, platform)
 }
 
 /** Select all, copy, paste, cut, undo and redo. */
