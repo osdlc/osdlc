@@ -176,6 +176,29 @@ describe('the event loop', () => {
     expect(turns).toBeGreaterThan(2)
   })
 
+  test('runs as often when many reads go on at once', async () => {
+    // The turns of the event loop in which a file was read.
+    const readIn = new Set<number>()
+    let turn = 0
+    const wait = busy(2)
+    const options = linux(30, () => {
+      readIn.add(turn)
+      wait()
+    })
+    const table = (await readProcessTableAsync(asyncly(options)))!
+    let reading = true
+    const count = (): void => {
+      turn++
+      if (reading) setImmediate(count)
+    }
+    setImmediate(count)
+    const all = await Promise.all([...table.rows.keys()].map((pid) => table.argv([pid])))
+    reading = false
+    expect(all.map((known) => known.size)).toEqual(all.map(() => 1))
+    // 60 ms of reads. With a slice for each they would all run in one turn.
+    expect(readIn.size).toBeGreaterThan(3)
+  })
+
   test.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
     'runs while the real ps does',
     async () => {
@@ -231,15 +254,14 @@ describe('the signal', () => {
     let reads = 0
     const options = linux(1_000, () => {
       reads++
+      if (reads === 3) stop.abort()
       const until = performance.now() + 1
       while (performance.now() < until);
     })
     const table = (await readProcessTableAsync({ ...asyncly(options), signal: stop.signal }))!
-    const argv = table.argv([...table.rows.keys()])
-    stop.abort()
-    const known = await argv
+    const known = await table.argv([...table.rows.keys()])
     expect(known.size).toBe(reads)
-    expect(known.size).toBeGreaterThan(0)
+    expect(known.size).toBeGreaterThanOrEqual(3)
     expect(known.size).toBeLessThan(1_000)
   })
 })

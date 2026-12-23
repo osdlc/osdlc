@@ -1,7 +1,7 @@
 /**
- * `readProcessTable` and `readProcessTableAsync`: one read of the operating system's process table, and of what the system
- * knows about single processes: the terminal, the start time, the environment, the working
- * folder and the exact arguments.
+ * `readProcessTable` and `readProcessTableAsync`: one read of the operating system's process
+ * table, and of what the system knows about single processes: the terminal, the start time, the
+ * environment, the working folder and the exact arguments.
  *
  * It only reads. On Linux everything but the table comes from `/proc`; on macOS from `ps` and
  * `lsof`. Windows is not read. See `docs/planning/research/prior-art.md` for what each source
@@ -592,7 +592,7 @@ export function readProcessTable(opts: ProcessTableOptions = {}): ProcessTable |
   }
 }
 
-/** How long the async table reads `/proc` before it lets the event loop run. */
+/** How long the reads of an async table use `/proc`, together, before the event loop runs. */
 const SLICE_MS = 8
 
 /**
@@ -630,6 +630,19 @@ export async function readProcessTableAsync(
   const table = res === null ? null : from.table(res)
   if (table === null) return null
 
+  // One slice for all reads of the table, so that many at once block no longer than one.
+  let until = 0
+  let turn: Promise<void> | null = null
+  /** Lets the event loop run, then starts a new slice. */
+  const nextTurn = (): Promise<void> =>
+    (turn ??= new Promise((resolve) => {
+      setImmediate(() => {
+        turn = null
+        until = performance.now() + SLICE_MS
+        resolve()
+      })
+    }))
+
   const method =
     <T>(read: Read<T>) =>
     async (pids: readonly number[]): Promise<Map<number, T>> => {
@@ -638,14 +651,14 @@ export async function readProcessTableAsync(
       if ('open' in read) {
         // A copy: the caller can change its list while the event loop runs.
         const asked = [...pids]
-        const one = read.open()
-        let until = performance.now() + SLICE_MS
+        let one: ReturnType<typeof read.open> | undefined
         for (const pid of asked) {
-          if (performance.now() >= until) {
-            await new Promise((resolve) => setImmediate(resolve))
-            if (signal?.aborted) break
-            until = performance.now() + SLICE_MS
+          // Again after a turn: another read can have used up its slice.
+          while (performance.now() >= until) {
+            await nextTurn()
+            if (signal?.aborted) return out
           }
+          one ??= read.open()
           one(pid, out)
         }
         return out
