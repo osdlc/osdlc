@@ -232,6 +232,8 @@ The Vue layer is made of these functions, and a layer for another framework can 
 - [cmdk](https://github.com/pacocoursey/cmdk) is the well-known one, for React.
 - [Reka UI](https://reka-ui.com) has headless Vue listbox and combobox components. They own the
   elements, and have no scope chips, async sources, page contributions or shortcuts.
+- [cmdk-vue](https://www.npmjs.com/package/cmdk-vue) is a port of cmdk to Vue 3, on top of Reka UI.
+  Choose it for one palette whose rows you write as components in the template.
 - [Nuxt UI](https://ui.nuxt.com)'s `CommandPalette` is a finished, styled component with fuzzy
   search. Choose it if its look and markup suit you.
 
@@ -240,7 +242,8 @@ behaviour under them.
 
 ## Stability
 
-The package is 0.x, so any minor release may break the API. The CHANGELOG lists each breaking change.
+No export is marked experimental. The package is 0.x, so any minor release may break the API. The
+CHANGELOG lists each breaking change.
 
 ## Licence
 
