@@ -6,14 +6,22 @@
  * `tasks` wins and a diagnostic says so.
  *
  * `kind: "parse"`: turbo.json is plain data, so there is no need to run
- * turbo.
+ * turbo. Turbo accepts comments and trailing commas in `turbo.json` as well as
+ * in `turbo.jsonc`, so both are read as JSONC.
  */
 
 import type { ProviderContext } from '../../contract.ts'
 import type { Diagnostic, ProviderResult, RunnerBrand, Task } from '../../model.ts'
 import type { RunnerRole } from '../../tool.ts'
-import { parseJsonc } from '../support/jsonc.ts'
-import { afterSeparator, dependencies, dirOf, looksPersistent, taskId } from '../support/shared.ts'
+import { readJsonc } from '../support/jsonc.ts'
+import {
+  afterSeparator,
+  dependencies,
+  dirOf,
+  isTable,
+  looksPersistent,
+  taskId,
+} from '../support/shared.ts'
 
 const CHAIN = [
   {
@@ -55,9 +63,6 @@ export const turboRunner: RunnerRole = {
 
   async collect(ctx: ProviderContext): Promise<ProviderResult> {
     const jsonFiles = await ctx.files(TURBO_JSON)
-    // turbo.jsonc may hold comments and trailing commas, which `ctx.readJson`
-    // does not accept, so it is parsed as JSONC. A file that still fails to
-    // parse becomes a diagnostic.
     const jsoncFiles = await ctx.files(TURBO_JSONC)
     const files = [...jsonFiles, ...jsoncFiles].sort()
     if (files.length === 0) return { status: 'absent', tasks: [], diagnostics: [] }
@@ -66,7 +71,8 @@ export const turboRunner: RunnerRole = {
     const tasks: Task[] = []
 
     for (const file of files) {
-      const parsed = await readTurboConfig(ctx, file)
+      const read = await readJsonc(ctx, file)
+      const parsed = read !== null && 'value' in read ? read.value : null
       if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
         diagnostics.push({ severity: 'warning', message: 'unparseable turbo.json', source: file })
         continue
@@ -151,7 +157,10 @@ export const turboRunner: RunnerRole = {
           (dep) => {
             if (dep.startsWith('^')) return undefined
             const scoped = scope === undefined || dep.includes('#') ? undefined : `${scope}#${dep}`
-            const hit = [scoped, dep].find((k) => k !== undefined && Object.hasOwn(map!, k))
+            // `isTable`, because an entry that is not an object is not listed.
+            const hit = [scoped, dep].find(
+              (k) => k !== undefined && Object.hasOwn(map!, k) && isTable(map![k]),
+            )
             return hit === undefined ? undefined : taskId('turbo', file, hit)
           },
         )
@@ -190,21 +199,4 @@ export const turboRunner: RunnerRole = {
 
   // Arguments after `--` reach the task, not the tool.
   invoke: afterSeparator,
-}
-
-/**
- * Reads a turbo config file. `.json` files go straight through
- * `ctx.readJson`. `.jsonc` files may hold comments and trailing commas, and
- * `ctx.readJson` parses strict JSON, so they are parsed as JSONC.
- */
-async function readTurboConfig(ctx: ProviderContext, file: string): Promise<unknown> {
-  if (!file.endsWith('.jsonc')) return ctx.readJson(file)
-
-  const text = await ctx.readText(file)
-  if (text === null) return null
-  try {
-    return parseJsonc(text)
-  } catch {
-    return null
-  }
 }

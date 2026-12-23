@@ -6,7 +6,7 @@
  * losing an hour of someone's work costs more than any amount of clutter.
  */
 
-import { existsSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute, join, resolve, sep } from 'node:path'
 
 import { shellJoin } from '@osdlc/command-seam'
@@ -14,6 +14,8 @@ import { nodeGuard } from '@osdlc/path-guard/node'
 import type { Git } from '@osdlc/typed-git'
 
 import { gapSentence, mergedFact, recordPr } from './branches.ts'
+import { operationsIn } from './in-progress.ts'
+import { asksByCommit, type FoundPr, type PrFinder } from './prs.ts'
 import {
   confirmationNote,
   judgeLanding,
@@ -45,6 +47,7 @@ import {
   type SubmoduleReport,
 } from './submodules.ts'
 import {
+  fullRefOf,
   landedFor,
   refOf,
   makeRow,
@@ -53,6 +56,7 @@ import {
   type BranchUse,
   type PRInfo,
   type RepoInfo,
+  type Risk,
   type RowFields,
   type WorktreeEvidence,
   type WorktreeRow,
@@ -329,7 +333,7 @@ function readBlockers(opts: {
  */
 export function gatherWorktrees(
   repo: RepoInfo,
-  prs: Map<string, PRInfo>,
+  prs: PrFinder,
   cwd: string,
   git: Git,
   only: { branch?: string | undefined; path?: string | undefined },
@@ -391,7 +395,53 @@ export function gatherWorktrees(
   return [items, new Set(pathsByBranch.keys())]
 }
 
-function classifyWorktree(opts: {
+/**
+ * A worktree, judged. When nothing settled it, unless an open PR of its
+ * branch's upstream, and a PR could, the PR that holds its HEAD commit is
+ * asked for, and the worktree is judged again with it.
+ */
+function classifyWorktree(opts: Parameters<typeof judgeWorktree>[0]): WorktreeRow {
+  const row = judgeWorktree(opts)
+  const { prs, head, branch } = opts
+  // A full subject match is a `delete`, but not proof: an open PR keeps the
+  // worktree, and a merged one shows that the work landed.
+  const unsettled =
+    row.verdict === 'review' ||
+    row.verdict === 'keep' ||
+    (row.verdict === 'delete' && subjectsAllLanded(row.evidence.subjectsLanded ?? null))
+  if (!unsettled || head === null) return row
+  if (!prCouldSettle(row.evidence)) return row
+  const named = branch ? prs.byBranch(branch) : undefined
+  if (!asksByCommit(named, head)) return row
+  const found = prs.byCommit(head, branch, named)
+  if (found !== undefined) return judgeWorktree({ ...opts, found })
+  const missed = prs.missed(head)
+  if (missed === null) return row
+  return { ...row, notes: [...row.notes.filter((n) => n !== NO_PR), missed] }
+}
+
+/** The note of a worktree for which no PR was found. */
+const NO_PR = 'No associated PR.'
+
+/**
+ * Whether a PR could change a worktree's verdict: it is on disk, and holds no
+ * uncommitted file and no submodule work, which a PR never accounts for. Nor
+ * does one settle a worktree whose HEAD is on the default branch already: the
+ * PR that brought the commit there says nothing of this worktree, which may
+ * have just been made from it.
+ */
+function prCouldSettle(evidence: WorktreeEvidence): boolean {
+  return (
+    evidence.onDisk === true &&
+    evidence.merged !== true &&
+    evidence.dirtyFiles === 0 &&
+    (evidence.submodules ?? []).every(
+      (s) => s.dirtyFiles === 0 && s.unpushedCommits === 0 && s.stashes === 0,
+    )
+  )
+}
+
+function judgeWorktree(opts: {
   path: string
   branch: string
   /** The worktree's HEAD commit; null when git reported none. */
@@ -404,7 +454,9 @@ function classifyWorktree(opts: {
   /** Other worktrees with the same branch checked out. */
   otherWorktrees: string[]
   repo: RepoInfo
-  prs: Map<string, PRInfo>
+  prs: PrFinder
+  /** The PR found by HEAD's commit, after a first pass did not settle the row. */
+  found?: FoundPr | undefined
   cwd: string
   git: Git
   /** Answers lock-owner and working-directory questions. One per sweep: it caches the process table. */
@@ -415,6 +467,7 @@ function classifyWorktree(opts: {
   const { path, branch, head, isBare, isDetached, isPrimary, repo, prs, cwd, git } = opts
   const against = landedFor(repo)
   const landedOn = refOf(against)
+  const landedRef = fullRefOf(against)
   const evidence: WorktreeEvidence = {
     path,
     branch: branch || null,
@@ -423,10 +476,17 @@ function classifyWorktree(opts: {
     detached: isDetached,
     primary: isPrimary,
   }
+  const found = opts.found ?? (branch ? prs.byBranch(branch) : undefined)
+  /** How the PR was found, when not by name: a note on every row that has one. */
+  let foundNote: string | null = null
   const row = (r: RowFields<WorktreeRow>): WorktreeRow => {
-    // Here, not in each branch: the note goes with whatever verdict the row gets.
+    // Here, not in each branch: the notes go with whatever verdict the row gets.
     const missing = evidence.missingSubmodules
-    const notes = missing ? [...(r.notes ?? []), missingSubmodulesNote(missing)] : (r.notes ?? [])
+    const notes = [
+      ...(r.notes ?? []),
+      ...(missing ? [missingSubmodulesNote(missing)] : []),
+      ...(foundNote === null ? [] : [foundNote]),
+    ]
     return makeRow<WorktreeRow>({ kind: 'worktree', name: path, evidence, ...r, notes })
   }
   const pinned = (why: string): WorktreeRow => row({ verdict: 'keep', action: null, why })
@@ -453,7 +513,8 @@ function classifyWorktree(opts: {
   // The worktree's git dir from the map read once per repository; a gone
   // worktree has no checkout to ask, and its git dir may still hold
   // submodule history that removing it would delete.
-  const submodules = inspectSubmodules(git, path, { gitDir: opts.gitDirOf(path) })
+  const gitDir = opts.gitDirOf(path)
+  const submodules = inspectSubmodules(git, path, { gitDir })
   const submoduleDirty = submodules.dirty.reduce((n, s) => n + s.dirtyFiles, 0)
   if (submodules.submodules.length > 0) {
     evidence.submodules = submoduleFacts(submodules)
@@ -476,36 +537,36 @@ function classifyWorktree(opts: {
     dirtyLines = submodules.worktreeDirtyLines
     if (submodules.missing.length > 0) evidence.missingSubmodules = submodules.missing
 
-    let compareAgainst = ''
+    let compareAgainst = landedOn
+    /** `compareAgainst` as git is asked for it. */
+    let compareRef = landedRef
     if (branch) {
       // `try`: a branch with no upstream exits 128, which is an ordinary state
       // here, not a failure.
       const upstream = git.at(path).try.revParse('--abbrev-ref', `${branch}@{upstream}`)
-      if (upstream.ok && upstream.value) compareAgainst = upstream.value
-    }
-    if (!compareAgainst) {
-      compareAgainst = landedOn
+      if (upstream.ok && upstream.value) compareAgainst = compareRef = upstream.value
     }
     // `try`: `compareAgainst` is a guess — the fallback `origin/main` need not
     // exist locally (a remote never fetched). A range that does not resolve
     // leaves the count unknown, which is not none.
-    const range = git.at(path).try.logLines({ range: `${compareAgainst}..HEAD`, format: '%h %s' })
+    const range = git.at(path).try.logLines({ range: `${compareRef}..HEAD`, format: '%h %s' })
     if (range.ok) unpushed = range.value
     else {
       evidence.aheadUnknown = true
       // A deleted branch leaves HEAD unborn while the base resolves.
-      unresolved = git.at(path).resolveRef(compareAgainst) === null ? compareAgainst : 'HEAD'
+      unresolved = git.at(path).resolveRef(compareRef) === null ? compareAgainst : 'HEAD'
     }
     evidence.compareAgainst = compareAgainst
   }
   evidence.dirtyFiles = dirtyFiles
   evidence.unpushedCommits = unpushed.length
 
-  const branchExists = !!branch && git.at(repo.root).resolveRef(branch) !== null
+  const branchExists = !!branch && git.at(repo.root).resolveRef(`refs/heads/${branch}`) !== null
   evidence.branchExists = branchExists
 
-  const pr = branch ? prs.get(branch) : undefined
-  const { landed, gap } = recordPr(evidence, pr, head ?? '', against)
+  const pr = found?.pr
+  const { landed, gap, note } = recordPr(evidence, found, head ?? '', repo)
+  foundNote = note
   if (unpushed.length > 0) evidence.uniqueCommits = unpushed.length
   // A merged PR at HEAD lands every commit, even ones the fallback
   // `compareAgainst` (a squash merge, a deleted upstream) counts as ahead.
@@ -515,7 +576,7 @@ function classifyWorktree(opts: {
   const patch: Landing | null =
     landed || !onDisk || head === null
       ? null
-      : judgeLanding({ root: repo.root, ref: landedOn }, head, pr, gap, git)
+      : judgeLanding({ root: repo.root, ref: landedRef }, head, pr, gap, git)
   if (patch !== null) recordLanding(evidence, patch)
   const patchLanded = patch !== null && patch.check !== null
   const subjects = subjectsOf(patch)
@@ -528,7 +589,7 @@ function classifyWorktree(opts: {
     evidence.merged = mergedFact({
       landed,
       patchLanded,
-      ancestor: git.at(repo.root).soft.isAncestor(head, landedOn),
+      ancestor: git.at(repo.root).soft.isAncestor(head, landedRef),
     })
   }
   const dirty = dirtyFiles > 0 || submoduleDirty > 0
@@ -540,16 +601,17 @@ function classifyWorktree(opts: {
   const submoduleWorkText = submoduleWork ? unpushedPhrase(submodules.unpushed) : ''
 
   // Work that a remote branch holds is not lost with the worktree. Only a
-  // clean worktree on a used branch: a dirty one has files no remote holds;
-  // a fresh branch is left alone (see `branchUse`).
+  // clean worktree on a used branch or with a detached HEAD: a dirty one has
+  // files no remote holds; a fresh branch is left alone (see `branchUse`), and
+  // a fresh detached HEAD too, further down (see `DETACHED_IDLE_DAYS`).
   let remoteNote: string | null = null
   const settled = landed || patchLanded || evidence.merged === true
-  if (onDisk && !settled && !dirty && !submoduleWork && branch && head !== null && branchExists) {
+  const onBranch = !!branch && branchExists
+  if (onDisk && !settled && !dirty && !submoduleWork && head !== null && (onBranch || isDetached)) {
     const holders = remoteBranchesHolding(repo, git, head)
     if (holders.length > 0) {
-      const used = branchUse(git.at(repo.root), branch, repo.mainBranch)
-      evidence.branchUsed = used
-      if (used !== null) {
+      if (onBranch) evidence.branchUsed = branchUse(git.at(repo.root), branch, repo.mainBranch)
+      if (isDetached || evidence.branchUsed != null) {
         const recoverable = holders.filter((h) =>
           repo.fetchedRemotes.includes(remoteOf(h, repo.allRemotes) ?? ''),
         )
@@ -566,12 +628,13 @@ function classifyWorktree(opts: {
   // deletes: on a branch that still exists the branch holds it, else only
   // another ref can. One no ref holds, or one that cannot be read, is lost.
   let headLost = false
-  if (!onDisk && !(branch && branchExists)) {
+  if (!onDisk && !onBranch) {
     evidence.headOnRef = headOnRef(git.at(repo.root), head)
     headLost = evidence.headOnRef !== true
   }
+  const only = readGitDirOnly(git.at(repo.root), { gitDir, head, isDetached, evidence })
   const riskFlags = {
-    'abandon-unmerged': unlanded || submoduleWork || headLost,
+    'abandon-unmerged': unlanded || submoduleWork || headLost || only !== null,
     'discard-changes': dirty,
     'confirm-open-pr': pr?.state === 'OPEN',
   }
@@ -612,7 +675,6 @@ function classifyWorktree(opts: {
     const inSubmodules = submoduleWork
       ? `; its git dir keeps work no remote has in ${submoduleWorkText}`
       : ''
-    const admin = opts.gitDirOf(path)
     return row({
       verdict: 'review',
       action: 'prune',
@@ -627,8 +689,9 @@ function classifyWorktree(opts: {
           ? [`Its git dir also keeps ${submoduleWorkText}; pruning it deletes them.`]
           : []),
         sha === null
-          ? `To keep them, find the commit first: ${admin === null ? '' : `it may be the second id on the last line of \`${join(admin, 'logs', 'HEAD')}\`, and `}\`${shellJoin(['git', '-C', repo.root, 'fsck', '--lost-found'])}\` may list it as a dangling commit. Then make a branch at it (\`git branch <name> <commit>\`), or allow abandon-unmerged to prune it anyway.`
+          ? `To keep them, find the commit first: ${gitDir === null ? '' : `it may be the second id on the last line of \`${join(gitDir, 'logs', 'HEAD')}\`, and `}\`${shellJoin(['git', '-C', repo.root, 'fsck', '--lost-found'])}\` may list it as a dangling commit. Then make a branch at it (\`git branch <name> <commit>\`), or allow abandon-unmerged to prune it anyway.`
           : `Make a branch at it (\`git branch <name> ${sha}\`), or allow abandon-unmerged to prune it anyway.`,
+        ...(only?.notes ?? []),
       ],
     })
   }
@@ -643,7 +706,19 @@ function classifyWorktree(opts: {
       notes: [
         `Worktree ${path} is gone, but its git dir keeps ${submoduleWorkText}; pruning it deletes them.`,
         'Push the work from that git dir, or allow abandon-unmerged to prune it anyway.',
+        ...(only?.notes ?? []),
       ],
+    })
+  }
+
+  if (!onDisk && only !== null) {
+    return row({
+      verdict: 'review',
+      action: 'prune',
+      why: `directory gone, but ${only.why}`,
+      commands: pruneOnly,
+      risks,
+      notes: [`Worktree ${path} is gone, but its git dir is not.`, ...only.notes],
     })
   }
 
@@ -689,6 +764,7 @@ function classifyWorktree(opts: {
       : []),
     ...landingNotes(patch, landedOn),
     ...(remoteNote !== null ? [remoteNote] : []),
+    ...(only?.notes ?? []),
     ...(unresolved === undefined
       ? []
       : [
@@ -726,8 +802,9 @@ function classifyWorktree(opts: {
   }
 
   // A full subject match is not landed work: a clean worktree with unpushed
-  // commits is removed right below, with abandon-unmerged, before any other
-  // delete can give it a reason that leaves the commits out.
+  // commits is a delete below, with abandon-unmerged, before any other delete
+  // can give it a reason that leaves the commits out. A detached one first
+  // waits `DETACHED_IDLE_DAYS`.
   const bySubjects = unlanded && subjectsLanded
   if (dirty || (unlanded && !bySubjects) || submoduleWork) {
     return row({
@@ -744,19 +821,86 @@ function classifyWorktree(opts: {
     })
   }
 
-  const deletes = (why: string, rowRisks = risks): WorktreeRow =>
-    row({ verdict: 'delete', action: 'remove', why, commands: removes, risks: rowRisks })
-  const deletesBySubjects = (): WorktreeRow =>
-    deletes(
-      `clean; ${subjectsReason(subjects!, landedOn)}${forced}`,
-      risksFor({ ...riskFlags, 'abandon-unmerged': true }),
-    )
-  if (bySubjects) return deletesBySubjects()
+  // Before every delete rule: none of them looks at what the git dir holds.
+  if (only !== null) {
+    if (pr?.state === 'OPEN') return keepForOpenPr(pr, only.notes)
+    return row({
+      verdict: 'review',
+      action: 'remove',
+      why: `clean, but ${only.why}`,
+      commands: removes,
+      risks,
+      notes: [
+        `Worktree \`${path}\` is clean.`,
+        ...(branch ? [`Branch: \`${branch}\`.`] : []),
+        ...only.notes,
+      ],
+    })
+  }
 
-  if (pr && landed) return deletes(`clean; PR #${pr.number} merged${forced}`)
-  if (patchLanded) {
+  const deletes = (
+    why: string,
+    { notes = [], rowRisks = risks }: { notes?: string[]; rowRisks?: Risk[] } = {},
+  ): WorktreeRow =>
+    row({ verdict: 'delete', action: 'remove', why, commands: removes, risks: rowRisks, notes })
+  // A subject match alone never shows that the work landed.
+  const subjectRisks = risksFor({ ...riskFlags, 'abandon-unmerged': true })
+  const deletesBySubjects = (): WorktreeRow =>
+    deletes(`clean; ${subjectsReason(subjects!, landedOn)}${forced}`, { rowRisks: subjectRisks })
+
+  // A clean detached HEAD that the default branch or a fetched remote branch
+  // holds, that a PR merged, or whose patches landed, loses no commit, and one whose commits all
+  // match by subject probably loses none. Tools leave such worktrees as
+  // read-only snapshots, but `git worktree add ../x origin/main` makes one too,
+  // for work about to start; so its HEAD must also have sat still for a while.
+  let detachedNote: string | null = null
+  if (isDetached) {
+    const on = evidence.merged === true ? landedOn : evidence.recoverableFrom?.join(', ')
+    const bySubject = (): DetachedSafe => ({
+      why: subjectsReason(subjects!, landedOn),
+      at: `Detached with every commit matched by subject on ${landedOn}`,
+      rowRisks: subjectRisks,
+    })
+    const safe: DetachedSafe | null = bySubjects
+      ? bySubject()
+      : pr && landed
+        ? { why: `PR #${pr.number} merged`, at: `Detached at the head of merged PR #${pr.number}` }
+        : patchLanded
+          ? {
+              why: `patch-equivalent to commits on ${landedOn} (${patch.check}); ${confirmationNote(patch)}`,
+              at: `Detached with its patches on ${landedOn}`,
+            }
+          : on !== undefined
+            ? { why: `detached at a commit on ${on}`, at: `Detached at a commit on ${on}` }
+            : subjectsLanded
+              ? bySubject()
+              : null
+    if (safe !== null) {
+      const moved = headMovedAt(gitDir)
+      evidence.headMovedAt = moved === null ? null : moved.toISOString()
+      const idle =
+        moved === null ? null : Math.max(0, Math.floor((Date.now() - moved.getTime()) / DAY_MS))
+      if (idle !== null && idle >= DETACHED_IDLE_DAYS) {
+        return deletes(`clean; ${safe.why}, and HEAD has not moved for ${idle} days${forced}`, {
+          notes: ignoredNotes(git.at(path)),
+          ...(safe.rowRisks && { rowRisks: safe.rowRisks }),
+        })
+      }
+      const { at } = safe
+      detachedNote =
+        moved === null
+          ? `${at}, but when its HEAD last moved could not be read, so nothing says it was not just made to start work in.`
+          : moved.getTime() > Date.now() + DAY_MS
+            ? `${at}, but its HEAD is dated ${moved.toISOString()}, in the future, so how long it has sat still is not known.`
+            : `${at}, but its HEAD moved ${plural(idle!, 'day', 'days')} ago; a worktree made to start work in looks the same until it has sat still for ${DETACHED_IDLE_DAYS} days.`
+    }
+  }
+  if (bySubjects && !isDetached) return deletesBySubjects()
+
+  if (pr && landed && !isDetached) return deletes(`clean; PR #${pr.number} merged${forced}`)
+  if (patchLanded && !isDetached) {
     return deletes(
-      `clean; patch-equivalent to commits on ${landedOn} (${patch.check}); ${confirmationNote(patch)}${forced}`,
+      `clean; patch-equivalent to commits on ${landedOn} (${patch.check}); ${confirmationNote(patch, held.against)}${forced}`,
     )
   }
   if (branch && !branchExists) {
@@ -773,21 +917,21 @@ function classifyWorktree(opts: {
       return deletes(`clean; merged into ${landedOn}, and ${USE_REASON[used]}${forced}`)
     }
   }
-
-  if (evidence.recoverableFrom !== undefined) {
+  if (!isDetached && evidence.recoverableFrom !== undefined) {
     return deletes(
       `clean; HEAD is on ${evidence.recoverableFrom.join(', ')}, and the branch was worked on (${USE_REASON[evidence.branchUsed!]})${forced}`,
     )
   }
 
-  if (subjectsLanded) return deletesBySubjects()
+  if (subjectsLanded && !isDetached) return deletesBySubjects()
 
   const notes = [`Worktree \`${path}\` is clean.`]
   if (branch) notes.push(`Branch: \`${branch}\`.`)
-  notes.push(pr ? `PR #${pr.number} is ${pr.state}.` : 'No associated PR.')
-  if (pr && gap) notes.push(gapSentence(pr, gap, against))
+  notes.push(pr ? `PR #${pr.number} is ${pr.state}.` : NO_PR)
+  if (pr && gap) notes.push(gapSentence(pr, gap, repo))
   notes.push(...landingNotes(patch, landedOn))
   if (remoteNote !== null) notes.push(remoteNote)
+  if (detachedNote !== null) notes.push(detachedNote)
   return row({
     verdict: 'review',
     action: 'remove',
@@ -834,6 +978,194 @@ export function remoteOf(name: string, remotes: readonly string[]): string | nul
     if (name.startsWith(`${r}/`) && (found === null || r.length > found.length)) found = r
   }
   return found
+}
+
+/** Why a detached worktree's commits are not lost with it, before its wait is looked at. */
+interface DetachedSafe {
+  /** The reason of a `delete`. */
+  why: string
+  /** The start of a `review`'s note. */
+  at: string
+  /** The risks of the `delete`, when not the row's own. */
+  rowRisks?: Risk[]
+}
+
+/**
+ * Days a clean detached worktree's HEAD must have sat still before it is a
+ * `delete`: a worktree just made to start work in has a detached HEAD on the
+ * default branch too, and removing it would lose its ignored files.
+ */
+export const DETACHED_IDLE_DAYS = 7
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** The latest time a `Date` can hold; a later one would throw when printed. */
+const LAST_DATE_MS = 8.64e15
+
+/**
+ * The lines of `<gitDir>/logs/HEAD`, which `git worktree add` starts; empty
+ * when there is no reflog (it expired, or `core.logAllRefUpdates` is off).
+ * Null when one is there and cannot be read, as in the reftable format.
+ */
+function headLog(gitDir: string): string[] | null {
+  if (existsSync(join(gitDir, 'reftable'))) return null
+  try {
+    return readFileSync(join(gitDir, 'logs', 'HEAD'), 'utf-8')
+      .split('\n')
+      .filter((line) => line !== '')
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT' ? [] : null
+  }
+}
+
+/**
+ * When the worktree's HEAD last moved: the later of the newest time in its
+ * reflog and the time its `HEAD` file was written. A reflog entry carries the
+ * committer date, which a commit can set to any time, and a reflog expires;
+ * git writes the file each time HEAD moves. Null when neither can be read.
+ */
+function headMovedAt(gitDir: string | null): Date | null {
+  if (gitDir === null) return null
+  const times: number[] = []
+  try {
+    times.push(statSync(join(gitDir, 'HEAD')).mtimeMs)
+  } catch {
+    // The reflog may still say.
+  }
+  for (const line of headLog(gitDir) ?? []) {
+    // `<old> <new> <name> <<email>> <seconds> <zone>[\t<message>]`
+    const seconds = /> (\d+) [+-]\d{4}(?:\t|$)/.exec(line)?.[1]
+    if (seconds !== undefined) times.push(Number(seconds) * 1000)
+  }
+  if (times.length === 0) return null
+  // Not a spread: a reflog can hold more entries than a call takes arguments.
+  const newest = times.reduce((a, b) => Math.max(a, b))
+  return new Date(Math.min(newest, LAST_DATE_MS))
+}
+
+/**
+ * The commits the detached HEAD of `gitDir` has been at that only its reflog
+ * holds, with the ones under them; null when that cannot
+ * be told. `head` itself is left out, with its history: the row's own rules
+ * say whether that is safe to lose.
+ *
+ * @param git A client in the repository.
+ */
+export function reflogOnlyCommits(
+  git: Git,
+  gitDir: string,
+  head: string | null,
+): { sha: string; subject: string }[] | null {
+  const log = headLog(gitDir)
+  if (log === null) return null
+  const shas = new Set<string>()
+  for (const line of log) {
+    const ids = /^([0-9a-f]{40,64}) ([0-9a-f]{40,64}) /.exec(line)
+    if (ids === null) return null
+    for (const sha of [ids[1]!, ids[2]!]) if (knownHead(sha) !== null) shas.add(sha)
+  }
+  const tip = knownHead(head)
+  if (tip !== null) shas.delete(tip)
+  if (shas.size === 0) return []
+  // On stdin: a long reflog names more commits than a command line holds. A
+  // commit whose object is gone fails the lookup, and so does output cut short.
+  const input = [...shas, ...(tip === null ? [] : [`^${tip}`])].map((l) => `${l}\n`).join('')
+  try {
+    return git
+      .rawChecked(
+        ['rev-list', '--pretty=oneline', '--stdin', '--not', '--branches', '--tags', '--remotes'],
+        { input },
+      )
+      .stdout.split('\n')
+      .filter((line) => line !== '')
+      .map((line) => {
+        const [sha, ...subject] = line.split(' ')
+        return { sha: sha!, subject: subject.join(' ') }
+      })
+  } catch {
+    return null
+  }
+}
+
+/** What is lost with a worktree's git dir and is in no file or ref: a reason, and notes. */
+interface GitDirOnly {
+  /** Follows `clean, but` or `directory gone, but`. */
+  why: string
+  notes: string[]
+}
+
+/**
+ * What the worktree's own git dir may hold the only copy of, or null for
+ * nothing: an operation git left unfinished, and commits its detached HEAD was
+ * moved off. A detached worktree whose git dir or reflog cannot be read is
+ * held the same way. Writes `operations` and `reflogOnlyCommits` into
+ * `evidence`.
+ *
+ * @param git The client at the repository's root.
+ */
+function readGitDirOnly(
+  git: Git,
+  opts: {
+    gitDir: string | null
+    head: string | null
+    isDetached: boolean
+    evidence: WorktreeEvidence
+  },
+): GitDirOnly | null {
+  const { gitDir, head, isDetached, evidence } = opts
+  const why: string[] = []
+  const notes: string[] = []
+  const operations = gitDir === null ? [] : operationsIn(gitDir)
+  if (operations.length > 0) {
+    evidence.operations = operations
+    const phrase = operationsPhrase(operations)
+    why.push(phrase)
+    notes.push(
+      `In this worktree ${phrase}, and its git dir may hold the only copy of work, such as edits \`--autostash\` put aside. Finish or abort it (\`git status\` there says how), then sweep again, or allow abandon-unmerged to remove it anyway.`,
+    )
+  }
+  if (isDetached) {
+    const commits = gitDir === null ? null : reflogOnlyCommits(git, gitDir, head)
+    if (commits === null) {
+      evidence.reflogOnlyCommits = null
+      why.push('whether its HEAD reflog alone holds commits could not be told')
+      notes.push(
+        gitDir === null
+          ? 'Its git dir was not found, so an operation in progress, or commits only its HEAD reflog holds, cannot be ruled out.'
+          : 'Its HEAD reflog could not be read, or names a commit that is gone, so commits only it holds cannot be ruled out; `git reflog` there lists them.',
+      )
+    } else if (commits.length > 0) {
+      evidence.reflogOnlyCommits = commits.map((c) => c.sha)
+      why.push(
+        `only its HEAD reflog holds ${plural(commits.length, 'commit', 'commits')} it moved off`,
+      )
+      const named = commits.map((c) => `${c.sha.slice(0, 12)} ${c.subject}`.trim())
+      notes.push(
+        `Its HEAD moved off commits that no branch, tag or remote branch holds, and removing it deletes the reflog that does: ${listed(named, '; ')}. Make a branch at any to keep (\`git branch <name> <commit>\`), or allow abandon-unmerged to remove it anyway.`,
+      )
+    }
+  }
+  return why.length === 0 ? null : { why: why.join('; '), notes }
+}
+
+/** `a rebase is in progress`, for {@link operationsIn}'s names. */
+export function operationsPhrase(operations: readonly string[]): string {
+  const named = operations.map((o) => (o === 'am' ? 'a git am' : `a ${o}`))
+  return `${named.join(' and ')} ${named.length === 1 ? 'is' : 'are'} in progress`
+}
+
+/**
+ * A note naming the ignored files that go with the worktree `git` is at; none
+ * without any. An ignored folder is one entry, so `node_modules` is not walked.
+ */
+function ignoredNotes(git: Git): string[] {
+  const status = git.try.statusReport({ ignored: true, untrackedFiles: 'normal' })
+  if (!status.ok) {
+    return ['Its ignored files could not be listed; any it has are deleted with it.']
+  }
+  const ignored = status.value.entries.filter((e) => e.kind === 'ignored')
+  if (ignored.length === 0) return []
+  return [`Its ignored files are deleted with it: ${listed(ignored.map((e) => codeSpan(e.path)))}.`]
 }
 
 const USE_REASON: Record<BranchUse, string> = {

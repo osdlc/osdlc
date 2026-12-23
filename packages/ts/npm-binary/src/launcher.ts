@@ -28,7 +28,9 @@ export interface LauncherOptions {
  * The launcher script's source: a dependency-free CommonJS file for the
  * launcher package's `bin`. On the user's machine it finds the platform package
  * npm installed for the host, runs its binary with inherited stdio, passes
- * signals through and exits with the binary's code (or `128 + signal`).
+ * SIGTERM, SIGHUP and, outside a terminal, SIGINT through, and ends as the
+ * binary did: with its exit code, or by the same signal (exit code
+ * `128 + signal` when that signal does not end the launcher).
  *
  * Every value is written into the script as a JavaScript string literal, so a
  * name with quotes or backslashes is safe.

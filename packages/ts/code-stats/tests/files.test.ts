@@ -11,7 +11,7 @@ import { readFiles } from '../src/files/read.ts'
 import { listFiles } from '../src/files/walk.ts'
 import { checkAttr, MACRO_CASE } from './check-attr.ts'
 import { countReportSchema } from '../src/report/schema.ts'
-import { testRepo } from './repo-fixture.ts'
+import { testRepo, type TestRepo } from './repo-fixture.ts'
 
 const made: string[] = []
 afterEach(() => {
@@ -49,6 +49,118 @@ describe('listFiles', () => {
       'sub/x.ts',
     ])
     expect(listFiles(dir, ['sub/x.ts', 'a.ts'])).toEqual(['a.ts', 'sub/x.ts'])
+  })
+
+  /** What git lists of an uncommitted repository's files, in this reader's order. */
+  const listedByGit = (r: TestRepo) =>
+    r.git('ls-files', '--others', '--exclude-standard').split('\n').sort()
+
+  test('letter case counts as it does for git, by `core.ignoreCase`', () => {
+    const r = testRepo()
+    r.write({
+      '.gitignore': 'build\n*.LOG\nout/*\n',
+      'Build/a.ts': '',
+      'b.log': '',
+      'c.LOG': '',
+      'out/.gitignore': '!KEEP\n',
+      'out/keep': '',
+    })
+    r.git('config', 'core.ignoreCase', 'false')
+    expect(listFiles(r.dir)).toEqual(['.gitignore', 'Build/a.ts', 'b.log'])
+    expect(listFiles(r.dir)).toEqual(listedByGit(r))
+    r.git('config', 'core.ignoreCase', 'true')
+    expect(listFiles(r.dir)).toEqual(['.gitignore', 'out/keep'])
+    expect(listFiles(r.dir)).toEqual(listedByGit(r))
+  })
+
+  test('the pattern-by-pattern reading keeps letter case, `/`, comments and odd lines as git does', () => {
+    const r = testRepo()
+    r.write({
+      '.gitignore': '\uFEFF*.log.ts\nbuild/\n//\n#a.ts\nGen/\nKEEP\n/pkg/build/(x)/\n',
+      'pkg/.gitignore': '!build/\n',
+      'pkg/build/#a.ts': '',
+      'pkg/build/(x)/a.ts': '',
+      'pkg/build/a.log.ts': '',
+      'pkg/build/gen/a.ts': '',
+      'pkg/build/Keep': '',
+      'pkg/build/sub/Gen': '',
+      'pkg/build/x/a.ts': '',
+    })
+    const base = ['.gitignore', 'pkg/.gitignore', 'pkg/build/#a.ts']
+    r.git('config', 'core.ignoreCase', 'false')
+    expect(listFiles(r.dir)).toEqual([
+      ...base,
+      'pkg/build/Keep',
+      'pkg/build/gen/a.ts',
+      'pkg/build/sub/Gen',
+      'pkg/build/x/a.ts',
+    ])
+    expect(listFiles(r.dir)).toEqual(listedByGit(r))
+    r.git('config', 'core.ignoreCase', 'true')
+    expect(listFiles(r.dir)).toEqual([...base, 'pkg/build/sub/Gen', 'pkg/build/x/a.ts'])
+    expect(listFiles(r.dir)).toEqual(listedByGit(r))
+  })
+
+  test('info/exclude and a CRLF .gitignore are read pattern by pattern too, from the root only', () => {
+    const r = testRepo()
+    r.write({
+      '.git/info/exclude': '/local\n*.tmp\n',
+      '.gitignore': 'build/\r\n*.log\r\n/!pkg\r\n',
+      'pkg/.gitignore': '!build/\n',
+      'pkg/build/a.log': '',
+      'pkg/build/a.tmp': '',
+      'pkg/build/a.ts': '',
+      'pkg/build/local': '',
+      'pkg/local': '',
+      local: '',
+    })
+    expect(listFiles(r.dir)).toEqual([
+      '.gitignore',
+      'pkg/.gitignore',
+      'pkg/build/a.ts',
+      'pkg/build/local',
+      'pkg/local',
+    ])
+    expect(listFiles(r.dir)).toEqual(listedByGit(r))
+  })
+
+  test('`core.ignoreCase` is read from the `[core]` section of the config', () => {
+    const listed = (config: string) =>
+      listFiles(folder({ '.git/HEAD': '', '.git/config': config, '.gitignore': 'A\n', a: '' }))
+    for (const on of ['[core]\n\tignorecase = true ; as here\n', '[Core]\nignoreCase\n']) {
+      expect([on, listed(on)]).toEqual([on, ['.gitignore']])
+    }
+    for (const off of ['[x]\n\tignorecase = true\n', '[core]\n\tignorecase = false # true\n']) {
+      expect([off, listed(off)]).toEqual([off, ['.gitignore', 'a']])
+    }
+  })
+
+  test('a directory a deeper .gitignore lets back in is read, pattern by pattern', () => {
+    const r = testRepo()
+    r.write({
+      '.gitignore': 'build/\n*.log\n/pkg/build/gen\n!keep.log\n# a comment\ntrail\\  \n',
+      'build/out.js': '',
+      'pkg/.gitignore': '!build/\n',
+      'pkg/build/a.ts': '',
+      'pkg/build/a.log': '',
+      'pkg/build/keep.log': '',
+      'pkg/build/gen/b.ts': '',
+      'pkg/build/trail /c.ts': '',
+      'pkg/build/sub/build/d.ts': '',
+      'pkg/build/sub/.gitignore': 'e.ts\n',
+      'pkg/build/sub/e.ts': '',
+      'pkg/build/sub/f.ts': '',
+    })
+    expect(listFiles(r.dir)).toEqual([
+      '.gitignore',
+      'pkg/.gitignore',
+      'pkg/build/a.ts',
+      'pkg/build/keep.log',
+      'pkg/build/sub/.gitignore',
+      'pkg/build/sub/build/d.ts',
+      'pkg/build/sub/f.ts',
+    ])
+    expect(listFiles(r.dir)).toEqual(listedByGit(r))
   })
 
   test('skips version-control metadata, installed packages and symlinks', () => {
@@ -186,6 +298,57 @@ describe('readLinguistAttributes', () => {
     expect(git.size).toBeGreaterThan(15)
   })
 
+  test('parentheses, `|` and an unpaired `]` in an attributes pattern are plain text', () => {
+    const r = testRepo()
+    r.write({
+      '.gitattributes':
+        '/!x/** linguist-generated\nn[0-9]+.ts linguist-vendored\n\\(y\\) linguist-generated\napp/(auth)/** linguist-generated\n*(1).ts linguist-vendored\na|b linguist-generated\nc] linguist-generated\n[a]?z linguist-generated\n"" linguist-generated\n',
+    })
+    const paths = ['app/(auth)/a.ts', 'app/auth/a.ts', 'x(1).ts', 'x1.ts', 'a|b', 'a', 'b', 'c]']
+    paths.push('[a]?z', 'abz', '!x/a', 'n1+.ts', 'n1.ts', 'n11.ts', '(y)', 'y')
+    const read = readLinguistAttributes(r.dir, paths)
+    expect(Object.fromEntries(read)).toEqual({
+      'app/(auth)/a.ts': { generated: true },
+      'x(1).ts': { vendored: true },
+      'a|b': { generated: true },
+      'c]': { generated: true },
+      abz: { generated: true },
+      '!x/a': { generated: true },
+      'n1+.ts': { vendored: true },
+      '(y)': { generated: true },
+    })
+    expect(Object.fromEntries(read)).toEqual(Object.fromEntries(checkAttr(r.open(), paths, null)))
+  })
+
+  test('a bracket is a character class and `a/**` leaves out `a`, as `git check-attr` shows', () => {
+    const r = testRepo()
+    r.write({
+      '.gitattributes':
+        '[id].ts linguist-generated\napp/[id]/** linguist-vendored\nold/** linguist-documentation\n**/x/** linguist-generated\n',
+    })
+    const paths = [
+      '[id].ts',
+      'i.ts',
+      'app/[id]/a.ts',
+      'app/d/a.ts',
+      'old',
+      'old/a',
+      'x',
+      'y/x',
+      'x/x',
+      'x/a',
+    ]
+    const read = readLinguistAttributes(r.dir, paths)
+    expect(Object.fromEntries(read)).toEqual({
+      'i.ts': { generated: true },
+      'app/d/a.ts': { vendored: true },
+      'old/a': { documentation: true },
+      'x/x': { generated: true },
+      'x/a': { generated: true },
+    })
+    expect(Object.fromEntries(read)).toEqual(Object.fromEntries(checkAttr(r.open(), paths, null)))
+  })
+
   test('expands [attr] macros from the top .gitattributes and info/attributes, as `git check-attr` does', () => {
     const r = testRepo()
     r.write({ ...MACRO_CASE.files, '.git/info/attributes': MACRO_CASE.info })
@@ -253,5 +416,21 @@ describe('countDirectory', () => {
     expect(report.notes).toContain('no files under nowhere')
     expect(() => countDirectory({ dir: join(dir, 'pkg'), paths: ['../x'] })).toThrow(CodeStatsError)
     expect(() => countDirectory({ dir: join(dir, 'missing') })).toThrow('no such directory')
+  })
+
+  test('an absolute path may go through a symlink, as a shell’s $PWD does', () => {
+    const dir = sample()
+    const link = join(folder({}), 'link')
+    symlinkSync(join(dir, 'pkg'), link)
+    symlinkSync(folder({}), join(dir, 'pkg', 'esc'))
+    for (const from of [link, join(dir, 'pkg')]) {
+      const paths = (path: string) => countDirectory({ dir: from, paths: [path] }).paths
+      expect(paths(join(link, 'src'))).toEqual(['src'])
+      expect(paths(join(link, 'gone', 'deeper'))).toEqual(['gone/deeper'])
+      expect(paths(link)).toEqual(['.'])
+      // The last name is kept when it is itself a symlink, here to a folder outside.
+      expect(paths(join(link, 'esc'))).toEqual(['esc'])
+      expect(() => paths(join(dir, 'other'))).toThrow('is outside')
+    }
   })
 })

@@ -1,5 +1,6 @@
 /** The REST API: the handler called directly, and served on a free port. */
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { request, type RequestOptions } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -31,6 +32,9 @@ describe('queryFromParams', () => {
       queryFromParams(new URLSearchParams('sort=-rating,title&sort=pages&fields=a&fields=b,c')),
     ).toEqual({ sort: ['-rating', 'title', 'pages'], fields: ['a', 'b', 'c'] })
     expect(queryFromParams(new URLSearchParams(''))).toEqual({})
+    expect(() => queryFromParams(new URLSearchParams('q=a%3D1&where=b%3D2'))).toThrow(
+      'give q or where, not both',
+    )
     expect(
       queryFromParams(new URLSearchParams('q=status%3Dread+tags%3Dutopia&body=false')),
     ).toEqual({
@@ -149,6 +153,32 @@ describe('the handler', () => {
     ])
   })
 
+  test('the OpenAPI description says which answers are lists, and that facets need fields', async () => {
+    const { body } = await get('/openapi.json')
+    const id = encodeURIComponent('Too Like the Lightning')
+    const examples: Record<string, string> = {
+      '/': '/',
+      '/types': '/types',
+      '/types/{type}': '/types/books',
+      '/records': '/records',
+      '/records/{type}/{id}': `/records/books/${id}`,
+      '/records/{type}/{id}/references': `/records/books/${id}/references`,
+      '/records/{type}/{id}/backlinks': `/records/books/${id}/backlinks`,
+      '/records/{type}/{id}/traverse': `/records/books/${id}/traverse`,
+      '/facets': '/facets?fields=status',
+    }
+    for (const [path, url] of Object.entries(examples)) {
+      const { type } = body.paths[path].get.responses['200'].content['application/json'].schema
+      expect([path, type]).toEqual([
+        path,
+        Array.isArray((await get(url)).body) ? 'array' : 'object',
+      ])
+    }
+    expect(
+      body.paths['/facets'].get.parameters.find((p: { name: string }) => p.name === 'fields'),
+    ).toMatchObject({ required: true })
+  })
+
   test('errors are JSON with a status', async () => {
     const cases: [string, RequestInit | undefined, number, string][] = [
       ['/nope', undefined, 404, 'not-found'],
@@ -194,6 +224,13 @@ describe('the handler', () => {
     const small = createRestHandler(library, { maxLimit: 2 })
     const r = await small(new Request('http://corpus.test/records?limit=500'))
     expect(((await r.json()) as { limit: number }).limit).toBe(2)
+    // The description says the limits in force.
+    const spec = await small(new Request('http://corpus.test/openapi.json'))
+    const said = await spec.text()
+    expect(said.match(/Default 2, at most 2\./g)).toHaveLength(3)
+    // The default limit is cut too.
+    const bare = await small(new Request('http://corpus.test/records'))
+    expect(await bare.json()).toMatchObject({ total: 9, limit: 2, next: 2 })
   })
 
   test('comma-joined sort, fields and via work end to end', async () => {
@@ -229,7 +266,7 @@ describe('the handler', () => {
   })
 
   test('a value of the wrong shape is a bad-query', async () => {
-    for (const body of [{ sort: 1 }, { fields: [1] }, { type: 5 }, { type: [1] }]) {
+    for (const body of [{ sort: 1 }, { fields: [1] }, { type: 5 }, { type: [1] }, { corpus: 5 }]) {
       const r = await post('/query', body)
       expect([JSON.stringify(body), r.status, r.body.error.code]).toEqual([
         JSON.stringify(body),
@@ -249,6 +286,12 @@ describe('the handler', () => {
     const walk = (await r.json()) as { nodes: unknown[]; truncated: boolean }
     expect(walk.nodes).toHaveLength(1)
     expect(walk.truncated).toBe(true)
+    // A traversal takes 5000 at most, whatever `maxLimit` says.
+    const large = createRestHandler(library, { maxLimit: 10_000 })
+    const url = 'http://corpus.test/records/authors/Ada%20Palmer/traverse?limit=6000'
+    expect((await large(new Request(url))).status).toBe(200)
+    const spec = await large(new Request('http://corpus.test/openapi.json'))
+    expect(await spec.text()).toContain('Default 200, at most 5000.')
   })
 
   test('a body is counted in bytes, and its length is checked first', async () => {
@@ -345,7 +388,6 @@ describe('serveRest', () => {
     const r = await fetch(`${server.url}/`, { headers: { host: 'evil.example' } })
     // fetch may not let a caller set Host; a raw request always can.
     if (r.status !== 200) expect(r.status).toBe(403)
-    const { request } = await import('node:http')
     const status = await new Promise<number>((done, fail) => {
       const req = request(
         { host: '127.0.0.1', port: server.port, path: '/', headers: { host: 'evil.example' } },
@@ -358,6 +400,46 @@ describe('serveRest', () => {
       req.end()
     })
     expect(status).toBe(403)
+  })
+
+  test('a request the handler never sees is answered in JSON too', async () => {
+    const answer = (options: RequestOptions) =>
+      new Promise<Record<string, unknown>>((done, fail) => {
+        const req = request({ host: server.host, port: server.port, ...options }, (res) => {
+          let text = ''
+          res.on('data', (chunk: Buffer) => (text += chunk.toString()))
+          res.on('end', () => {
+            const { error } = JSON.parse(text) as { error?: { code: string } }
+            done({ status: res.statusCode, allow: res.headers.allow, code: error?.code })
+          })
+        })
+        req.on('error', fail)
+        req.end()
+      })
+    expect(await answer({ method: 'TRACE' })).toEqual({
+      status: 405,
+      allow: 'GET, HEAD, POST, OPTIONS',
+      code: 'method-not-allowed',
+    })
+    expect(await answer({ headers: { host: '127.0.0.1:99999' } })).toMatchObject({
+      status: 400,
+      code: 'bad-query',
+    })
+    expect(await answer({ path: `http://a:b@127.0.0.1:${server.port}/types` })).toMatchObject({
+      status: 400,
+      code: 'bad-query',
+    })
+    expect(await answer({ path: `${server.url}/types` })).toMatchObject({ status: 200 })
+  })
+
+  test('a port that is taken leaves no watcher open', async () => {
+    const watchers = (): number =>
+      process.getActiveResourcesInfo().filter((r) => r.startsWith('FSEvent')).length
+    const before = watchers()
+    await expect(serveRest(LIBRARY, { port: server.port, watch: true })).rejects.toMatchObject({
+      code: 'EADDRINUSE',
+    })
+    await expect.poll(watchers).toBe(before)
   })
 
   test('a corpus given by path is loaded, and loaded again when a file changes', async () => {

@@ -70,13 +70,15 @@ export function parseState(
         break
       case 'range': {
         const at = first.indexOf('..')
-        if (at === -1) filter = { kind: 'range', min: first, max: first }
-        else
-          filter = {
-            kind: 'range',
-            min: first.slice(0, at) || null,
-            max: first.slice(at + 2) || null,
-          }
+        const bound = (text: string): string | null =>
+          text.trim() === '' || (field.kind === 'number' && !Number.isFinite(Number(text)))
+            ? null
+            : text
+        filter = {
+          kind: 'range',
+          min: bound(at === -1 ? first : first.slice(0, at)),
+          max: bound(at === -1 ? first : first.slice(at + 2)),
+        }
         break
       }
       case 'toggle':

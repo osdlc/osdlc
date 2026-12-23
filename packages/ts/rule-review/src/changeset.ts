@@ -96,7 +96,7 @@ export function defaultBase(repo: Repo): string {
   const head = git.symbolicRef('refs/remotes/origin/HEAD')
   if (head !== null) return head.replace(/^refs\/remotes\/origin\//, '')
   const has = (name: string): boolean =>
-    git.objectExists(name) || git.objectExists(`origin/${name}`)
+    git.objectExists(`refs/heads/${name}`) || git.objectExists(`refs/remotes/origin/${name}`)
   return !has('main') && has('master') ? 'master' : 'main'
 }
 
@@ -119,7 +119,9 @@ const NOT_A_BRANCH = /^HEAD$|[~^:]|@\{/
  * like part of this change. A local branch ahead of or diverged from its
  * remote is the caller's own fork point and is used as written. When only one
  * of the two exists, that one is used; when neither does, the name as
- * written.
+ * written. A branch comes back as its full ref (`refs/heads/<name>` or
+ * `refs/remotes/<name>`) when git would read the short name as another ref: a
+ * tag, or for a remote branch also a local branch with that whole name.
  */
 export function resolveBase(repo: Repo, base: string): string {
   const git = asGit(repo)
@@ -129,11 +131,29 @@ export function resolveBase(repo: Repo, base: string): string {
   const remote = `origin/${base}`
   const localExists = git.objectExists(`refs/heads/${base}`)
   const remoteExists = git.objectExists(`refs/remotes/${remote}`)
-  if (!localExists) return remoteExists ? remote : base
-  if (!remoteExists) return base
+  if (!localExists) {
+    if (remoteExists) return unambiguous(git, remote, 'remotes')
+    // `base` may itself name a remote branch, such as `origin/main`.
+    return git.objectExists(`refs/remotes/${base}`) ? unambiguous(git, base, 'remotes') : base
+  }
+  if (!remoteExists) return unambiguous(git, base, 'heads')
   // Both exist: local an ancestor of (behind or equal to) remote keeps the
   // stale-branch protection; ahead or diverged uses the local ref.
-  return git.isAncestor(base, remote) ? remote : base
+  return git.isAncestor(`refs/heads/${base}`, `refs/remotes/${remote}`)
+    ? unambiguous(git, remote, 'remotes')
+    : unambiguous(git, base, 'heads')
+}
+
+/**
+ * A branch's short name, or its full ref when git would read the short name as
+ * another ref: it looks under `refs/tags`, then `refs/heads`, then `refs/remotes`.
+ * (A name git finds in its own directory or right under `refs/`, such as
+ * `stash`, still wins over the branch.)
+ */
+function unambiguous(git: Git, name: string, kind: 'heads' | 'remotes'): string {
+  const first = kind === 'heads' ? ['tags'] : ['tags', 'heads']
+  const shadowed = first.some((other) => git.objectExists(`refs/${other}/${name}`))
+  return shadowed ? `refs/${kind}/${name}` : name
 }
 
 /**
@@ -175,8 +195,8 @@ function emptyTree(git: Git): string {
  * mid-change it reports what you are actually about to be judged on, rather
  * than an empty changeset because nothing is committed yet.
  *
- * Deleted files are included unless `opts.existingOnly` is set, which keeps
- * only added, copied, modified and renamed files, as {@link stagedFiles} does.
+ * Deleted files are included unless `opts.existingOnly` is set, which leaves
+ * them out, as {@link stagedFiles} does.
  * A renamed file is listed under both paths; `existingOnly` keeps the new one.
  */
 export function changedFiles(
@@ -188,13 +208,19 @@ export function changedFiles(
   return filesSince(git, forkPoint(git, base), opts)
 }
 
+/**
+ * The git statuses of a path that is still there after the change: added,
+ * copied, modified, renamed, and type-changed (a file replaced by a symlink).
+ */
+const EXISTING = 'ACMRT'
+
 /** {@link changedFiles} against a fork point already found. */
 export function filesSince(git: Git, ref: string, opts: { existingOnly?: boolean } = {}): string[] {
   // `noRenames` lists a rename as its deleted old path plus its added new
   // path, so the rules that governed the old path still see the removal.
   const tracked = git
     .diffNameStatus({ range: ref, noRenames: true })
-    .filter((e) => opts.existingOnly !== true || 'ACMR'.includes(e.status[0] ?? ''))
+    .filter((e) => opts.existingOnly !== true || EXISTING.includes(e.status[0] ?? ''))
     .map((e) => e.path)
   // `git diff` never lists an untracked file, so a brand-new file would go
   // unjudged — exactly the case a rule about new code most wants to see.
@@ -202,10 +228,13 @@ export function filesSince(git: Git, ref: string, opts: { existingOnly?: boolean
   return [...new Set([...tracked, ...untracked])].sort()
 }
 
-/** Files added, copied, modified or renamed in the index, sorted. */
+/**
+ * Files the index changes and does not delete, sorted. A renamed file is listed
+ * under its new path, and a file with an unresolved merge conflict is left out.
+ */
 export function stagedFiles(repo: Repo): string[] {
   const git = asGit(repo)
-  return git.diffNameOnly({ cached: true, diffFilter: 'ACMR' }).sort()
+  return git.diffNameOnly({ cached: true, diffFilter: EXISTING }).sort()
 }
 
 /** Every file in the index, sorted, once each. */
@@ -237,7 +266,7 @@ export function diffsSince(git: Git, ref: string, files: readonly string[]): Fil
   const out: FileDiff[] = []
   for (const file of files) {
     // `:(literal)` so a path such as `pages/[id].vue` is not read as a glob.
-    const tracked = git.diffText(ref, { paths: [`:(literal)${file}`] }).trim()
+    const tracked = withoutFinalNewline(git.diffText(ref, { paths: [`:(literal)${file}`] }))
     if (tracked !== '') {
       out.push({ file, diff: tracked })
       continue
@@ -246,7 +275,17 @@ export function diffsSince(git: Git, ref: string, files: readonly string[]): Fil
     // above. An untracked file is rendered as all-added, so new and modified
     // files reach the judge in the same shape.
     const added = git.try.diffAddedFile(file)
-    if (added.ok && added.value.trim() !== '') out.push({ file, diff: added.value.trim() })
+    if (added.ok && added.value !== '') {
+      out.push({ file, diff: withoutFinalNewline(added.value) })
+    }
   }
   return out
+}
+
+/**
+ * `text` without the newline that ends its last line. Only that: spaces at the
+ * end of the last line are part of the change, and a rule may be about them.
+ */
+function withoutFinalNewline(text: string): string {
+  return text.endsWith('\n') ? text.slice(0, -1) : text
 }

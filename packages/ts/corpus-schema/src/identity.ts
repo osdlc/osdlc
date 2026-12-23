@@ -35,11 +35,12 @@ const encode = (s: string): string =>
  * @experimental
  */
 export function packageUrl(p: PackageUrl): string {
-  const fold = (s: string): string => (p.type === 'github' ? s.toLowerCase() : s)
+  const type = p.type.toLowerCase()
+  const fold = (s: string): string => (type === 'github' ? s.toLowerCase() : s)
   const path = [...(p.namespace ?? []), p.name].map((s) => encode(fold(s))).join('/')
   const version = p.version === undefined ? '' : `@${encode(p.version)}`
   const sub = (p.subpath ?? []).filter((s) => s !== '' && s !== '.' && s !== '..')
-  return `pkg:${p.type.toLowerCase()}/${path}${version}${sub.length > 0 ? `#${sub.map(encode).join('/')}` : ''}`
+  return `pkg:${type}/${path}${version}${sub.length > 0 ? `#${sub.map(encode).join('/')}` : ''}`
 }
 
 /**

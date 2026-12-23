@@ -160,6 +160,44 @@ describe('found by code review', () => {
     expect(JSON.stringify(value)).not.toContain(gh)
   })
 
+  test('an AggregateError keeps its errors, redacted', async () => {
+    const e = new AggregateError(
+      [new Error('connect ECONNREFUSED'), new Error('password=hunter2hunter2')],
+      'all failed',
+    )
+    const { value } = await r.redactJson({ e })
+    const { errors } = (value as { e: { errors: { message: string }[] } }).e
+    expect(errors.map((x) => x.message)).toEqual([
+      'connect ECONNREFUSED',
+      'password=[REDACTED:assigned-secret]',
+    ])
+  })
+
+  test('a cause that is also one of the errors is written once, so nested retries stay small', async () => {
+    const byOption = (last: Error) => new AggregateError([last], 'retry', { cause: last })
+    const assigned = (last: Error) =>
+      Object.assign(new AggregateError([last], 'retry'), { cause: last })
+    for (const wrap of [byOption, assigned]) {
+      let e: Error = new Error('first')
+      for (let i = 0; i < 12; i++) e = wrap(e)
+      const text = JSON.stringify((await r.redactJson(e)).value)
+      expect(text.match(/"message":"first"/g)).toHaveLength(1)
+    }
+    const other = new AggregateError([new Error('a')], 'both', { cause: new Error('b') })
+    expect((await r.redactJson(other)).value).toMatchObject({
+      cause: { message: 'b' },
+      errors: [{ message: 'a' }],
+    })
+  })
+
+  test('an AggregateError whose errors field is enumerable lists it once', async () => {
+    const e = Object.assign(new AggregateError([], 'all failed'), { errors: [1] })
+    Object.defineProperty(e, 'errors', { enumerable: true })
+    const { value } = await r.redactJson({ e })
+    expect((value as { e: object }).e).toMatchObject({ errors: [1] })
+    expect((value as { e: object }).e).not.toHaveProperty('errors#2')
+  })
+
   test('a boxed string is redacted as the string it holds', async () => {
     // eslint-disable-next-line no-new-wrappers -- the case under test
     const { value } = await r.redactJson({ note: new String(`token=${gh}`), n: new Number(3) })

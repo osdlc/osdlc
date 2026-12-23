@@ -16,7 +16,8 @@ import {
 } from '@osdlc/corpus-schema'
 import { split } from '@osdlc/frontmatter-lossless'
 import {
-  templateFields,
+  fillTemplate,
+  filterNames,
   validateConfig,
   type BadgeColor,
   type CorpusSiteConfig,
@@ -37,13 +38,13 @@ import { defaultFormat, formatScalar } from './format.ts'
 import {
   defaultColumns,
   defaultControl,
-  defaultFilters,
   fieldSchemaAt,
+  fieldShape,
   humanize,
-  shapeOf,
   type FieldShape,
 } from './schema.ts'
 import { slugify } from './slug.ts'
+import { parseWholeLink } from './link.ts'
 import { oneLine } from './value-text.ts'
 
 /** What `Site` and `loadSite` need beside the corpus. */
@@ -104,7 +105,10 @@ export interface SiteType {
   /** The index page, or null for a hidden type and for a type of another corpus. */
   url: string | null
   count: number
-  /** Every field: the schema's top-level fields in order, then the dotted, derived, and column or filter paths the config adds. */
+  /**
+   * Every field: the schema's top-level fields in order, then the dotted, derived, and column,
+   * filter or default sort paths the config adds.
+   */
   fields: SiteField[]
   columns: string[]
   filters: string[]
@@ -136,7 +140,7 @@ export interface SiteRecord {
   key: string
 }
 
-export { slugify }
+export { parseWholeLink, slugify }
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -184,9 +188,10 @@ export function readRootBody(model: CorpusModel): string | null {
   }
 }
 
-/** The text of a body's first `# heading` and the body without it. */
+/** The text of the `# heading` a body starts with, and the body without it. */
 function splitHeading(body: string): { heading: string | null; rest: string } {
-  const m = /^\s*#\s+(.+?)\s*#*\s*(?:\n|$)/.exec(body)
+  // A closing run of `#` has a space before it, so the one of `# C#` is text.
+  const m = /^\s*#[ \t]+(\S.*?)(?:[ \t]+#+)?[ \t]*(?:\r?\n|$)/.exec(body)
   return m === null
     ? { heading: null, rest: body }
     : { heading: m[1] as string, rest: body.slice(m[0].length) }
@@ -271,15 +276,16 @@ export class Site {
 
     const shapes = type.fields.map((field) => ({
       field,
-      shape: shapeOf(field.schema, field.ref, type.schema),
+      shape: fieldShape(type, field.name, this.model),
     }))
-    const fields: SiteField[] = shapes.map(({ field, shape }, i) =>
-      siteField(field.name, shape, field, fieldSchemaAt(type, field.name), config.fields, i),
-    )
+    const fields: SiteField[] = shapes.map(({ field, shape }, i) => {
+      const schema = fieldSchemaAt(type, field.name, this.model)
+      return siteField(field.name, shape, field, schema, config.fields, i)
+    })
     for (const name of Object.keys(config.fields ?? {})) {
-      if (!name.includes('.')) continue
-      const schema = fieldSchemaAt(type, name)
-      const shape = shapeOf(schema, null, type.schema)
+      if (!name.includes('.') || Object.hasOwn(config.derived ?? {}, name)) continue
+      const schema = fieldSchemaAt(type, name, this.model)
+      const shape = fieldShape(type, name, this.model)
       fields.push(siteField(name, shape, null, schema, config.fields, fields.length))
     }
     for (const [name, derived] of Object.entries(config.derived ?? {})) {
@@ -293,19 +299,21 @@ export class Site {
         derived,
       })
     }
-    // A column or filter the config names and nothing else describes: a path into an object or a list.
-    for (const name of [...(config.columns ?? []), ...(config.filters ?? [])]) {
+    const sort = parseSort(config.sort)
+    // A column, filter or sort the config names and nothing else describes: a path into an
+    // object or a list.
+    const named = [...(config.columns ?? []), ...(config.filters ?? []), sort?.field ?? 'title']
+    for (const name of named) {
       if (name === 'title' || fields.some((f) => f.name === name)) continue
-      const schema = fieldSchemaAt(type, name)
-      const shape = shapeOf(schema, null, type.schema)
+      const schema = fieldSchemaAt(type, name, this.model)
+      const shape = fieldShape(type, name, this.model)
       fields.push(siteField(name, shape, null, schema, config.fields, fields.length))
     }
     const visible = shapes.filter(({ field }) => config.fields?.[field.name]?.hidden !== true)
-    const columns = config.columns ?? defaultColumns(visible)
-    const filters = (config.filters ?? defaultFilters(visible)).filter((name) => {
-      const field = fields.find((f) => f.name === name)
-      return field !== undefined && field.control !== 'hidden'
-    })
+    const columns = (config.columns ?? defaultColumns(visible)).filter(
+      (name) => name === 'title' || config.fields?.[name]?.hidden !== true,
+    )
+    const filters = filterNames(type, config, this.model)
     for (const field of fields) {
       field.column = columns.includes(field.name)
       field.filter = filters.includes(field.name)
@@ -328,7 +336,7 @@ export class Site {
       fields,
       columns,
       filters,
-      sort: parseSort(config.sort),
+      sort,
       sections: config.sections ?? [],
       titleTemplate: config.title ?? null,
       summaryTemplate: config.summary ?? null,
@@ -414,16 +422,14 @@ export class Site {
   }
 
   #fill(template: string, record: SiteRecord, seen?: Set<SiteRecord>): string {
-    let out = template
-    for (const name of templateFields(template)) {
-      let text: string
-      if (name === 'id') text = record.record.id
-      else if (name === 'name') text = record.record.name
-      else if (name === 'title') text = record.record.title
-      else text = this.textOf(record, name, seen).join(', ')
-      out = out.split(`{${name}}`).join(text)
-    }
-    return out.replace(/\s+/g, ' ').trim()
+    return fillTemplate(template, (name) => {
+      if (name === 'id') return record.record.id
+      if (name === 'name') return record.record.name
+      if (name === 'title') return record.record.title
+      return this.textOf(record, name, seen).join(', ')
+    })
+      .replace(/\s+/g, ' ')
+      .trim()
   }
 
   /**
@@ -431,7 +437,7 @@ export class Site {
    * enum's label, a date or a number in its format. Empty when the record lacks the field.
    */
   textOf(record: SiteRecord, fieldName: string, seen?: Set<SiteRecord>): string[] {
-    const field = this.field(record.type, fieldName)
+    const field = this.readAs(record.type, fieldName)
     if (field === undefined) {
       // A path the config does not describe: through a reference, or into an object or a list.
       const through = this.follow(record, fieldName)
@@ -439,13 +445,15 @@ export class Site {
         return through.flatMap((at) =>
           at.path === 'title' ? [at.record.title] : this.textOf(at.record, at.path, seen),
         )
-      const raw = valueAt(record.record.data, fieldName)
+      const raw = this.#visible(record.type, fieldName, valueAt(record.record.data, fieldName))
       const items = Array.isArray(raw) && raw.every((v) => !isObject(v)) ? raw : [raw]
       return items.map((v) => oneLine(v)).filter(Boolean)
     }
-    if (field.derived !== null) return [String(this.derivedValue(record, field.name))]
+    if (field.derived !== null)
+      return [formatScalar(this.derivedValue(record, field.name), field.format, this.locale)]
     if (field.kind === 'json') {
-      const text = oneLine(valueAt(record.record.data, fieldName))
+      const value = valueAt(record.record.data, fieldName)
+      const text = oneLine(this.#visible(record.type, fieldName, value))
       return text === '' ? [] : [text]
     }
     if (field.kind === 'reference')
@@ -467,8 +475,35 @@ export class Site {
       .map((v) => {
         if (field.kind === 'enum')
           return field.options.find((o) => o.value === String(v))?.label ?? String(v)
-        return formatScalar(v as string | number | boolean, field.format, this.locale)
+        // Text that is one whole link reads as the link's text.
+        const plain = typeof v === 'string' ? linkText(v) : (v as number | boolean)
+        return formatScalar(plain, field.format, this.locale)
       })
+  }
+
+  /** The value at `path` without the keys of its objects that the config hides. */
+  #visible(type: SiteType, path: string, value: unknown): unknown {
+    if (Array.isArray(value)) return value.map((v) => this.#visible(type, path, v))
+    if (!isObject(value)) return value
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([key]) => this.field(type, `${path}.${key}`)?.hidden !== true)
+        .map(([key, v]) => [key, this.#visible(type, `${path}.${key}`, v)]),
+    )
+  }
+
+  /**
+   * The field `path` names in `type`. A place inside an object or a list that the config does not
+   * name counts when its schema says how its values read: an enum's labels or a date.
+   */
+  readAs(type: SiteType, path: string): SiteField | undefined {
+    const known = this.field(type, path)
+    if (known !== undefined || !path.includes('.')) return known
+    const schema = fieldSchemaAt(type.source, path, this.model)
+    const shape = fieldShape(type.source, path, this.model)
+    return ['enum', 'date', 'datetime'].includes(shape.kind)
+      ? siteField(path, shape, null, schema, undefined, 0)
+      : undefined
   }
 
   /**
@@ -498,14 +533,14 @@ export class Site {
     if (
       path === 'title' ||
       this.field(record.type, path) !== undefined ||
-      fieldSchemaAt(record.type.source, path) !== undefined
+      fieldSchemaAt(record.type.source, path, this.model) !== undefined
     )
       return [{ record, path }]
     const parts = path.split('.')
     for (let i = 1; i < parts.length; i++) {
       const head = parts.slice(0, i).join('.')
       const reference = this.field(record.type, head)?.kind === 'reference'
-      if (!reference && fieldSchemaAt(record.type.source, head) === undefined) continue
+      if (!reference && fieldSchemaAt(record.type.source, head, this.model) === undefined) continue
       const named = this.namedAt(record, head)
       if (!reference && named.length === 0) continue
       const rest = parts.slice(i).join('.')
@@ -533,10 +568,35 @@ export class Site {
   linked(from: SiteRecord, href: string): SiteRecord | undefined {
     if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return undefined
     const target = safeDecode(href.split('#')[0] ?? '')
-    const known = from.record.links.find((l) => l.href === target || safeDecode(l.href) === target)
-    if (known !== undefined) return this.record(known.target)
-    const path = posix.normalize(posix.join(posix.dirname(from.record.path), target))
-    return this.#records.get(`${from.corpus}\0${path}`)
+    const known = this.#bodyLink(from, target)
+    if (known !== undefined) return known
+    const at = this.#place(from.corpus, from.record.path, target)
+    return at === null ? undefined : this.#records.get(`${at.corpus}\0${at.path}`)
+  }
+
+  /** The record a link of a record's body points at. The loader has resolved those, wikilinks by id included. */
+  #bodyLink(from: SiteRecord | undefined, target: string): SiteRecord | undefined {
+    const known = from?.record.links.find((l) => l.href === target || safeDecode(l.href) === target)
+    return known === undefined ? undefined : this.record(known.target)
+  }
+
+  /**
+   * The corpus and the path in it that a relative path written in a file names. A path into
+   * `_references/<prefix>/` is one of the corpus with that prefix. Null outside the corpus.
+   */
+  #place(
+    corpus: string,
+    fromPath: string,
+    target: string,
+  ): { corpus: string; path: string } | null {
+    const path = posix.normalize(posix.join(posix.dirname(fromPath), target))
+    const copy = /^_references\/([^/]+)\/(.+)$/.exec(path)
+    const model = corpus === '' ? this.model : this.model.corpora[corpus]
+    if (copy !== null && model !== undefined) {
+      const named = model.references[copy[1] as string]
+      return named === undefined ? null : { corpus: named, path: copy[2] as string }
+    }
+    return path.startsWith('../') ? null : { corpus, path }
   }
 
   /**
@@ -590,8 +650,26 @@ export class Site {
     if (count === undefined) return 0
     const found = this.incoming(record, count.from, count.via, count.where)
     if (count.distinct === undefined) return found.length
-    const distinct = count.distinct
-    return new Set(found.flatMap((r) => this.textOf(r, distinct))).size
+    // Counted by what the records hold: two records may have one title, and two numbers one text.
+    const { distinct } = count
+    return new Set(found.flatMap((r) => this.#held(r, distinct))).size
+  }
+
+  /** A key for each value at `path` of a record: the record a reference or a link names, else the value. */
+  #held(record: SiteRecord, path: string): string[] {
+    return this.follow(record, path).flatMap((at) => {
+      if (at.path === 'title') return [at.record.title]
+      if (this.field(at.record.type, at.path)?.kind === 'reference')
+        return this.referencesOf(at.record, at.path).map((r) => r.target?.key ?? `\0${r.text}`)
+      const value = valueAt(at.record.record.data, at.path)
+      return (Array.isArray(value) ? value : [value])
+        .filter((v) => v !== undefined && v !== null && v !== '')
+        .map((v) => {
+          const link = typeof v === 'string' ? parseWholeLink(v) : null
+          const target = link === null ? undefined : this.linked(at.record, link.href)
+          return target?.key ?? JSON.stringify(v)
+        })
+    })
   }
 
   /** Every view of every type, in navigation order. */
@@ -658,24 +736,11 @@ export class Site {
     fromPath: string,
     target: string,
   ): { url: string | null; title: string } | null {
-    const from = this.#records.get(`${corpus}\0${fromPath}`)
-    // The loader has resolved the links of a record's body, wikilinks by id included.
-    const known = from?.record.links.find((l) => l.href === target || safeDecode(l.href) === target)
-    if (known !== undefined) {
-      const to = this.record(known.target)
-      if (to !== undefined) return { url: to.url, title: to.title }
-    }
-    let path = posix.normalize(posix.join(posix.dirname(fromPath), target))
-    let key = corpus
-    const copy = /^_references\/([^/]+)\/(.+)$/.exec(path)
-    const model = corpus === '' ? this.model : this.model.corpora[corpus]
-    if (copy !== null && model !== undefined) {
-      const named = model.references[copy[1] as string]
-      if (named === undefined) return null
-      key = named
-      path = copy[2] as string
-    }
-    if (path.startsWith('../')) return null
+    const to = this.#bodyLink(this.#records.get(`${corpus}\0${fromPath}`), target)
+    if (to !== undefined) return { url: to.url, title: to.title }
+    const at = this.#place(corpus, fromPath, target)
+    if (at === null) return null
+    const { corpus: key, path } = at
     const record = this.#records.get(`${key}\0${path}`)
     if (record !== undefined) return { url: record.url, title: record.title }
     const corpusModel = key === '' ? this.model : this.model.corpora[key]
@@ -715,15 +780,6 @@ export const safeDecode = (text: string): string => {
   } catch {
     return text
   }
-}
-
-/** A string that is one whole Markdown link or wikilink, as a reference or a frontmatter link is. */
-export function parseWholeLink(value: string): { text: string; href: string } | null {
-  const md = /^\[([^\]]*)\]\(\s*<?([^)>]+?)>?\s*\)$/.exec(value.trim())
-  if (md !== null) return { text: md[1] as string, href: md[2] as string }
-  const wiki = /^\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]$/.exec(value.trim())
-  if (wiki !== null) return { text: wiki[2] ?? (wiki[1] as string), href: wiki[1] as string }
-  return null
 }
 
 /** The text of a reference value: a link's text, or the value. */

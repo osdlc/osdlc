@@ -75,7 +75,7 @@ export function failureResult(failure: GitFailure): CommandResult {
 export function gitFailed(
   op: string,
   what: string,
-  res: Pick<CommandResult, 'exitCode' | 'stderr' | 'error'>,
+  res: Pick<CommandResult, 'stderr' | 'error'> & { exitCode: number | null },
   cause?: GitFailure,
 ): GitFailed {
   const stderr = stderrOrError(res)
@@ -88,9 +88,14 @@ export function gitFailed(
   })
 }
 
-/** `gitFailed` for a typed-git failure. */
+/**
+ * `gitFailed` for a typed-git failure. The exit code is the failure's, which is
+ * `null` when git never exited (it did not start, or was killed); the raw result
+ * holds a stand-in `1` there.
+ */
 export function gitFailedFrom(op: string, what: string, failure: GitFailure): GitFailed {
-  return gitFailed(op, what, failureResult(failure), failure)
+  const { stderr, error } = failureResult(failure)
+  return gitFailed(op, what, { exitCode: failure.exitCode, stderr, error }, failure)
 }
 
 /** Block the thread for `ms` milliseconds, for a sync retry backoff. */
