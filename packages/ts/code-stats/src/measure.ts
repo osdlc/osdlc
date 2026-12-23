@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 
@@ -68,6 +68,20 @@ function canonicalParent(path: string): string {
   }
 }
 
+/**
+ * An absolute `path` as it lies under `root`, the canonical repository root: the canonical form, but
+ * a symbolic link keeps its own name unless it leads to `root` itself.
+ */
+function canonicalPath(root: string, path: string): string {
+  try {
+    const real = realpathSync.native(path)
+    if (real === root || !lstatSync(path).isSymbolicLink()) return real
+  } catch {
+    // Not on disk: only the folders above it can be resolved.
+  }
+  return canonicalParent(path)
+}
+
 /** `paths` relative to `cwd`, made relative to the repository root, which git and reports use. */
 function fromRoot(root: string, cwd: string, paths: readonly string[]): string[] {
   if (paths.length === 0) return []
@@ -78,7 +92,7 @@ function fromRoot(root: string, cwd: string, paths: readonly string[]): string[]
   return paths.map((p) => {
     const rel =
       relativeWithin(top, p, from) ??
-      (isAbsolute(p) ? relativeWithin(top, canonicalParent(p), from) : null)
+      (isAbsolute(p) ? relativeWithin(top, canonicalPath(top, p), from) : null)
     if (rel === null) {
       throw new CodeStatsError(`${p} is outside the repository`, { kind: 'bad-input' })
     }
