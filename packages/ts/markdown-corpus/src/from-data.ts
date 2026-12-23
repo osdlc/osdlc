@@ -4,12 +4,13 @@
  * that already hold per-note data — path, frontmatter, tags, links — rather
  * than a directory `scanVault` can walk.
  *
- * Reuses `frontmatterTags` and `resolveVaultLinks` from `./scan.ts` so tag
+ * Reuses `frontmatterTags`, `normalizeTags` and `resolveVaultLinks` from `./scan.ts` so tag
  * normalization and link/backlink resolution match `scanVault` exactly.
  */
 
 import {
   frontmatterTags,
+  normalizeTags,
   resolveVaultLinks,
   type FileMeta,
   type LinkRef,
@@ -33,16 +34,23 @@ export interface ExternalNote {
    * mirroring `scanVault`'s malformed-YAML handling.
    */
   frontmatter?: Record<string, unknown> | string | null
-  /** Unioned with any tags found in frontmatter (`tags`/`tag` keys), deduped. */
+  /** Unioned with the tags in frontmatter (`tags`, or `tag` when there is no `tags`), deduped. */
   tags?: string[]
-  /** Falls back into `properties.aliases` when frontmatter has no `aliases` key. */
+  /** Falls back into `properties.aliases` when frontmatter has no `aliases` key. An empty list is ignored. */
   aliases?: string[]
+  /** Size in bytes. Default 0. */
   size?: number
+  /** When the content was last changed, in ms since the epoch. Default 0. */
   mtimeMs?: number | null
+  /** When the file was created, in ms since the epoch. Default `mtimeMs`. */
   ctimeMs?: number | null
-  /** Outgoing wikilink targets, as written (resolved against the supplied set when `resolveLinks` is set). */
+  /**
+   * Outgoing wikilink targets, without alias, heading or block suffix: `Plan`
+   * for `[[Plan#Goals|the plan]]`. Resolved against the supplied set when
+   * `resolveLinks` is set.
+   */
   links?: string[]
-  /** Outgoing embed targets, as written; resolved like `links`. */
+  /** Outgoing embed targets, in the same form; resolved like `links`. */
   embeds?: string[]
   /** Vault-relative paths of notes that link to this note. Default []. */
   backlinks?: string[]
@@ -128,8 +136,7 @@ function deriveProperties(
 /** Union of frontmatter-derived tags and supplied tags, deduped, '#' stripped — same shape as scanVault's frontmatter+inline union. */
 function deriveTags(properties: Record<string, unknown>, note: ExternalNote): string[] {
   const fromFrontmatterKeys = frontmatterTags(properties)
-  const supplied = (note.tags ?? []).map((t) => t.replace(/^#/, ''))
-  return [...new Set([...fromFrontmatterKeys, ...supplied])]
+  return [...new Set([...fromFrontmatterKeys, ...normalizeTags(note.tags ?? [])])]
 }
 
 function toLinkRefs(targets: string[] | undefined): LinkRef[] {

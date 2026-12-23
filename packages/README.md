@@ -285,7 +285,7 @@ Developed here, in this repository:
 - `packages/ts/macos-procargs` (`@osdlc/macos-procargs` on npm, reads how a macOS
   process was started: every argument apart and whole, the executable path and
   the starting environment, from the kernel through Node.js's `node:ffi`;
-  TypeScript only, reads on Node.js 26.1 or later and returns null elsewhere)
+  TypeScript only, reads on Node.js 26.9 or later and returns null elsewhere)
 - `packages/ts/observe` (`@osdlc/observe` on npm, a JSONL log envelope with
   correlation ids, a secret redactor in front of the writer, one envelope for
   agent hook payloads, agent session records, a process scan and reconcile)
@@ -312,11 +312,14 @@ Developed here, in this repository:
   relative markdown link parsing with spans, and the code lexer that keeps
   links in code out; the TypeScript implementation of the parsing half of the
   `markdown-link` crate)
-- `packages/ts/markdown-corpus` (`@osdlc/markdown-corpus`, not on npm yet: a
+- `packages/ts/markdown-corpus` (`@osdlc/markdown-corpus` on npm, a
   one-time scan of a folder of markdown notes into each note's frontmatter,
   tags, links, embeds and backlinks, or the same index built from note data;
   the TypeScript side of the `markdown-corpus` crate, with known differences in
   the walk, link resolution and symbolic links; every export is experimental)
+- `packages/ts/markdown-vault-bases` (`@osdlc/markdown-vault-bases` on npm,
+  a tool and library that runs Obsidian Bases (`.base`) queries over a
+  `@osdlc/markdown-corpus` index, with no Obsidian app)
 - `packages/ts/markdown-render` (`@osdlc/markdown-render` on npm, markdown to
   HTML on unified and remark for CommonMark, GFM and the Obsidian extensions,
   with injected link resolution and sanitized output; framework-free)
@@ -349,17 +352,17 @@ Developed here, in this repository:
 - `packages/ts/spec-query` (`@osdlc/spec-query` on npm, minimal diffs against a
   defaults object and a readable query string over them, so view state can
   live in a URL)
-- `packages/ts/pack-schema` (`@osdlc/pack-schema`, not on npm yet: reads packs,
+- `packages/ts/pack-schema` (`@osdlc/pack-schema` on npm, reads packs,
   versioned bundles of YAML files that declare kinds, records, enums and
   relations, and emits TypeScript types, JSON Schema, zod schemas and
   corpus-schema profiles; a library and a `pack-schema` command)
-- `packages/ts/pack-system` (`@osdlc/pack-system`, not on npm yet: the system
+- `packages/ts/pack-system` (`@osdlc/pack-system` on npm, the system
   pack for pack-schema, the kinds and relations of a system model, with
   TypeScript types, JSON Schema and a validator)
 - `packages/ts/system-model-contract` (`@osdlc/system-model-contract` on npm, the
   contract of a system model, the kind and relation registry, the instance format and the
   query, producer, resolver and store ports; the wire graph is `system-model`)
-- `packages/ts/system-model-views` (`@osdlc/system-model-views`, not on npm yet: view models
+- `packages/ts/system-model-views` (`@osdlc/system-model-views` on npm: view models
   over the system-model query port, a client and a handler for a static read API; no UI
   framework)
 - `packages/ts/system-model-views-vue` (`@osdlc/system-model-views-vue` on npm: Vue 3
@@ -371,7 +374,7 @@ Developed here, in this repository:
   tree that opens one level at a time over a paged node source, with branch
   caching, a multi-root scope that survives a failing item, reveal and a
   keyboard-navigable pane; themed through `--ds-*` variables)
-- `packages/ts/frontmatter-edit` (`@osdlc/frontmatter-edit`, not on npm yet: set or
+- `packages/ts/frontmatter-edit` (`@osdlc/frontmatter-edit` on npm, set or
   remove top-level keys in a Markdown note's YAML frontmatter and rewrite only
   those keys' lines, so a one-field change is a one-line diff)
 - `packages/ts/ui` (`@osdlc/ui`, not on npm yet: a Nuxt layer of Vue components

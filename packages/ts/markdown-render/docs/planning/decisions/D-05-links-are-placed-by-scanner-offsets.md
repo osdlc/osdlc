@@ -18,6 +18,6 @@ The first tokenizer was a regular expression over each text node, bounded by a 5
 ## Consequences
 
 - No field cap and no skipped node: a long target, alias or heading links, and a very large node is scanned like any other.
-- The renderer and any tool built on the scanner agree on every link. `tests/link-conformance.test.ts` runs the scanner's shared body cases through the plugins.
+- The renderer and any tool built on the scanner agree on every link, bar the differences the README lists. `tests/link-conformance.test.ts` runs the scanner's shared body cases through the plugins and names each difference.
 - A host that runs `createMarkdownProcessor` by hand passes the source to `run` so offsets are available.
 - The ReDoS regression tests keep their payloads and assert the shape of the cost, not milliseconds.

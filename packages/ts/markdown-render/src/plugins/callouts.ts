@@ -40,16 +40,19 @@ export function defaultTitle(type: string): string {
  * Split a paragraph's children at the first line end, so a callout title keeps
  * whatever inline markup the author put on that line (`> [!tip] **Do** this`)
  * instead of degrading to plain text. A hard break (`break` node, from two
- * trailing spaces or a `\`) ends the line too, and is dropped.
+ * trailing spaces or a `\`) ends the line too, and is dropped. So is the line
+ * ending itself: LF, CRLF or a lone CR.
  */
 function splitAtFirstNewline(children: MdNode[]): { head: MdNode[]; tail: MdNode[] } {
   const head: MdNode[] = []
   for (const [i, child] of children.entries()) {
     if (child.type === 'break') return { head, tail: children.slice(i + 1) }
-    if (child.type === 'text' && typeof child.value === 'string' && child.value.includes('\n')) {
-      const at = child.value.indexOf('\n')
-      const before = child.value.slice(0, at)
-      const after = child.value.slice(at + 1)
+    const ending =
+      child.type === 'text' && typeof child.value === 'string' ? /\r\n?|\n/.exec(child.value) : null
+    if (ending) {
+      const value = child.value as string
+      const before = value.slice(0, ending.index)
+      const after = value.slice(ending.index + ending[0].length)
       if (before) head.push({ type: 'text', value: before })
       const tail: MdNode[] = []
       if (after) tail.push({ type: 'text', value: after })

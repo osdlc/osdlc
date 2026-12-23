@@ -768,8 +768,8 @@
       "source": "docs/planning/markdown/components/corpus-query.md"
     },
     {
-      "id": "markdown-vault-query",
-      "name": "@osdlc/markdown-vault-query",
+      "id": "markdown-vault-bases",
+      "name": "@osdlc/markdown-vault-bases",
       "kind": "package",
       "language": "ts",
       "layer": "query",
@@ -778,27 +778,26 @@
         "target"
       ],
       "repo": {
-        "present": "sksizer/dev",
+        "present": "osdlc/osdlc",
         "target": "osdlc/osdlc"
       },
       "path": {
-        "present": "packages/ts/markdown-vault-query",
-        "target": "packages/ts/markdown-vault-query"
+        "present": "packages/ts/markdown-vault-bases",
+        "target": "packages/ts/markdown-vault-bases"
       },
-      "status": "unpublished",
-      "version": null,
-      "registry": null,
+      "status": "published",
+      "version": "0.2.1",
+      "registry": "https://www.npmjs.com/package/@osdlc/markdown-vault-bases",
       "published": {
-        "npm": null,
+        "npm": "0.2.1",
         "crates": null
       },
       "twin": null,
-      "purpose": "Runs Obsidian Bases (.base) queries over a vault. In the target it becomes the one query layer, on top of the corpus model.",
+      "purpose": "Runs Obsidian Bases (.base) queries over a vault, on top of the corpus model.",
       "notes": [
-        "Version 0.2.1 in dev; not on npm.",
-        "Open [osdlc/osdlc#1015](https://github.com/osdlc/osdlc/pull/1015) moves it to osdlc/osdlc for its first release. The name is being reconsidered, so the target name here is unchanged.",
+        "It came from sksizer/dev, where it is markdown-vault-query, in [osdlc/osdlc#1450](https://github.com/osdlc/osdlc/pull/1450) ([D-SM4K](https://github.com/osdlc/osdlc/blob/main/docs/decisions/D-SM4K-markdown-ecosystem-home.md), amended).",
         "Problem F9: two query layers (this and a loader corpus-schema planned).",
-        "It stays in sksizer/dev for now (decision D19). Task 15 puts it on top of the corpus model. It also planned to move it to osdlc. Its target name is not decided; the architecture keeps the word db for this layer, and decision D5 (what db means) is open.",
+        "The architecture keeps the word db for this layer, and decision D5 (what db means) is open.",
         "Task 16 adds a build that writes every valid record to JSON files and a SQLite file."
       ],
       "tasks": [
@@ -808,7 +807,7 @@
         72
       ],
       "links": [],
-      "source": "docs/planning/markdown/components/markdown-vault-query.md"
+      "source": "docs/planning/markdown/components/markdown-vault-bases.md"
     },
     {
       "id": "acceptance-testing-profile",
@@ -1624,29 +1623,29 @@
       "language": "ts",
       "layer": "corpus-model",
       "states": [
+        "present",
         "target"
       ],
       "repo": {
-        "present": null,
+        "present": "osdlc/osdlc",
         "target": "osdlc/osdlc"
       },
       "path": {
-        "present": null,
+        "present": "packages/ts/markdown-corpus",
         "target": "packages/ts/markdown-corpus"
       },
-      "status": "planned",
-      "version": null,
-      "registry": null,
+      "status": "published",
+      "version": "0.3.1",
+      "registry": "https://www.npmjs.com/package/@osdlc/markdown-corpus",
       "published": {
-        "npm": null,
+        "npm": "0.3.1",
         "crates": null
       },
       "twin": "markdown-corpus-rs",
-      "purpose": "The planned TypeScript corpus model: markdown-vault and vault-graph-core made into one package, built on markdown-link's resolver, the twin of the Rust crate.",
+      "purpose": "The TypeScript corpus model, the twin of the Rust crate. Today it is dev's markdown-vault under a new name. The plan is to merge vault-graph-core into it, on markdown-link's resolver.",
       "notes": [
         "Decision D3 names it markdown-corpus.",
-        "The plan does not give a path. This follows osdlc/osdlc's `packages/ts/<name>` layout.",
-        "Its shared test cases are planned as a conformance family."
+        "It came to osdlc in [osdlc/osdlc#1355](https://github.com/osdlc/osdlc/pull/1355), with a conformance family that records where it differs from the crate."
       ],
       "tasks": [
         12,
@@ -1855,7 +1854,7 @@
         "Version 0.2.2 in dev; not on npm.",
         "Problems F1 and F4: it resolves links its own way, and says vault instead of corpus.",
         "Task 12 merges it with vault-graph-core into the TypeScript markdown-corpus.",
-        "It stays in sksizer/dev for now (decision D19). Whether task 12 still retires it is not decided."
+        "Its code is in osdlc as [markdown-corpus](markdown-corpus.md). dev's copy goes when its users switch (task 13)."
       ],
       "tasks": [
         12,
@@ -2794,7 +2793,7 @@
     },
     {
       "from": "determined",
-      "to": "markdown-vault-query",
+      "to": "markdown-vault-bases",
       "kind": "depends",
       "states": [
         "present",
@@ -3403,7 +3402,7 @@
       ]
     },
     {
-      "from": "markdown-vault-query",
+      "from": "markdown-vault-bases",
       "to": "path-guard",
       "kind": "depends",
       "states": [
@@ -3412,24 +3411,16 @@
       ]
     },
     {
-      "from": "markdown-vault-query",
+      "from": "markdown-vault-bases",
       "to": "markdown-corpus",
       "kind": "depends",
       "states": [
+        "present",
         "target"
-      ],
-      "note": "Task 15: the query layer sits on the corpus model."
-    },
-    {
-      "from": "markdown-vault-query",
-      "to": "markdown-vault",
-      "kind": "depends",
-      "states": [
-        "present"
       ]
     },
     {
-      "from": "markdown-vault-query",
+      "from": "markdown-vault-bases",
       "to": "corpus-schema-ts",
       "kind": "reads",
       "states": [
@@ -3727,21 +3718,41 @@
     },
     {
       "from": "markdown-corpus",
+      "to": "frontmatter-lossless",
+      "kind": "depends",
+      "states": [
+        "present",
+        "target"
+      ]
+    },
+    {
+      "from": "markdown-corpus",
       "to": "markdown-link",
       "kind": "depends",
       "states": [
+        "present",
         "target"
       ],
-      "note": "Built on markdown-link's resolver (task 12)."
+      "note": "Task 12 puts it on markdown-link's resolver too."
+    },
+    {
+      "from": "markdown-corpus",
+      "to": "markdown-tags",
+      "kind": "depends",
+      "states": [
+        "present",
+        "target"
+      ]
     },
     {
       "from": "markdown-corpus-rs",
       "to": "markdown-corpus",
       "kind": "twin",
       "states": [
+        "present",
         "target"
       ],
-      "note": "Planned: the TypeScript model is the crate's twin (task 12)."
+      "note": "The conformance family records where the two differ. Task 12 closes the gap."
     },
     {
       "from": "markdown-corpus-rs",

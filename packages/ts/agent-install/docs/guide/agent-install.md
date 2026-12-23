@@ -9,8 +9,9 @@ says how to move to a new version.
 
 ## In a workflow or composite action
 
-The runner needs Node 22 or later, curl, and, for cursor, tar. GitHub's
-hosted Ubuntu and macOS runners have all three.
+The runner needs Node 22 or later and, by harness: bash and curl for claude,
+npm for codex, curl and tar for cursor. GitHub's hosted Ubuntu and macOS
+runners have them all.
 
 ```yaml
 - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -50,8 +51,10 @@ short:
   cursor's own install script does, at the build you chose rather than the
   newest one.
 
-Every install then runs the CLI with `--version` and fails if it does not
-answer. Every download uses curl with `--proto =https --tlsv1.2 --retry 3`.
+Every install then runs the CLI with `--version` and fails unless that exits 0.
+The downloads of claude's script and cursor's tarball use curl with
+`--proto =https --tlsv1.2 --retry 3`; claude's script and npm fetch the rest
+their own way.
 
 ## Moving to a new version
 
@@ -66,18 +69,34 @@ curl -fsSL "$url" | sha256sum
 agent-install cursor@2026.12.01-abc1234 --sha256 <the hex above>
 ```
 
+Where there is no `sha256sum`, as on some Macs, use `shasum -a 256`.
+
 A checksum is per platform: a workflow on Linux and macOS runners needs one for
 each, and passes the one for the runner it is on.
 
 To move a default, change `DEFAULT_VERSIONS` in `src/harnesses.ts` and, for
 cursor, add the new build's four checksums to `CURSOR_CHECKSUMS`. That is a
-minor release.
+minor release. The same versions and checksums are kept in other places of this
+repository; search it for the old version and change these together:
+
+- the Rust crate, `packages/rust/agent-install`: `src/harnesses.rs`, the
+  example at the top of `src/lib.rs` (a cursor checksum) and `tests/cli.rs`
+  (claude's version);
+- the actions under `packages/gh-actions`: `agent-setup`'s `setup.sh` and
+  `action.yml`, and the default in the `action.yml` of `claude-pr`, `codex-pr`
+  or `cursor-pr`. `setup.sh` has checksums for its own default cursor build
+  only, so it refuses `cursor-pr`'s default when the two differ;
+- the READMEs of both packages and of those actions.
+
+Then run `pnpm run conformance:write` in this package's folder to rewrite the
+shared suite.
 
 ## Failures
 
 The exit code says what to do: `2` means the command line is wrong (an unknown
-harness, a malformed version or checksum); `1` means the machine is: an
-unsupported platform, a cursor build with no checksum, a download that does not
-match its checksum, or a step that failed. The message names the step and
-quotes its error. Under `--json` the error document's `code` is the
-`AgentInstallError` kind.
+harness, a malformed version or checksum); `1` means the install could not be
+done: an unsupported platform, a cursor build with no checksum, a download that
+does not match its checksum, or a step that failed. When a program fails, the
+message names the step and quotes the program's error. Under `--json` the error
+document's `code` is the `AgentInstallError` kind, or `error` when a folder, file
+or link could not be made, removed, read or written.

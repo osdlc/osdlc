@@ -2,9 +2,9 @@
  * The sweep: resolve the targets, then inventory every repository they name.
  *
  * Every row carries the commands that would act on it, and running them is
- * the caller's decision. The only write is the fetch a sweep of remote
- * branches makes, which updates remote-tracking refs and nothing else, and the
- * clone a remote URL target is swept through.
+ * the caller's decision. What it writes: what `git fetch --prune` writes, when
+ * it sweeps remote branches or is asked to fetch; the clone a remote URL target
+ * is swept through; and the unreferenced commit of a patch check (landing.ts).
  */
 
 import { existsSync, realpathSync } from 'node:fs'
@@ -18,18 +18,23 @@ import {
   type GitFailure,
   type SshAliasResolver,
 } from '@osdlc/typed-git'
-import { Gh } from '@osdlc/typed-gh'
 
 import { ownerJudge, parseAuthors, type Owners } from './authors.ts'
 import { HELD_BY_WORKTREE, gatherLocalBranches, gatherRemoteBranches } from './branches.ts'
-import { discoverRepo, resolveRemoteDefaults, withCanonicalNames } from './discover.ts'
+import { discoverRepo, probedOnce, resolveRemoteDefaults, withCanonicalNames } from './discover.ts'
 import { gitClient } from './git-client.ts'
 import type { Annotate } from './hooks.ts'
 import { defaultProcessProbe, type ProcessProbe } from './processes.ts'
-import { lookupPrs, prsUnchecked } from './prs.ts'
-import { providers, type ProviderChoice } from './providers/index.ts'
+import { lookupPrs, prFinder, prsFix, prsUnchecked, repositorySpelling, spelledBy } from './prs.ts'
+import {
+  ghClient,
+  providers,
+  type PrProvider,
+  type ProviderChoice,
+  type ProviderName,
+} from './providers/index.ts'
 import type { ForgeTarget, ForgeUser, ProviderStatus } from './providers/types.ts'
-import { defaultCacheDir, ensureMirror, redactUrl } from './remote-mirror.ts'
+import { defaultCacheDir, ensureMirror } from './remote-mirror.ts'
 import { addressOf } from './repository.ts'
 import { sizeOf } from './size.ts'
 import { resolveEntries, type Resolution } from './resolve.ts'
@@ -37,6 +42,7 @@ import { sweptWith } from './scope.ts'
 import {
   RepoCleanerError,
   judgedRemotes,
+  landedFor,
   countRows,
   emptyScan,
   reclaimableOf,
@@ -51,7 +57,7 @@ import {
   type SweepProgress,
   type WorktreeRow,
 } from './types.ts'
-import { errorText, isDir } from './util.ts'
+import { errorText, isDir, redactUrl } from './util.ts'
 import { gatherWorktrees } from './worktrees.ts'
 
 /** Runners and the process probe: what a test or a host injects. */
@@ -106,7 +112,11 @@ export interface SweepOptions extends Runners {
    * default branch, and local rows against the default remote's.
    */
   against?: string | undefined
-  /** With `remotes`: where pull requests come from. Default `auto`, by each remote's host. */
+  /**
+   * Where pull requests come from, for the remote rows and for the local rows
+   * (the default remote's). Default `auto`, by each remote's host; `none`
+   * looks nothing up.
+   */
   provider?: ProviderChoice | undefined
   /**
    * One branch only: its worktree, its local branch, and its remote branches
@@ -130,8 +140,8 @@ export interface SweepOptions extends Runners {
   authors?: readonly string[] | undefined
   /**
    * Where the caller is standing: the base for relative targets, the target
-   * when none is given, and a worktree that is never offered for removal.
-   * Defaults to the process's cwd.
+   * when none is given, and, without `branch`, a worktree that is never
+   * offered for removal. Defaults to the process's cwd.
    */
   cwd?: string | undefined
   /** Where remote URL targets' clones are kept. Defaults to {@link defaultCacheDir}. */
@@ -236,6 +246,9 @@ export function sweep(targets: readonly string[], opts: SweepOptions = {}): Swee
     )
   }
   const of = resolution.repos.length
+  // One set of providers for the whole sweep, so each host's CLI is probed
+  // once, not once per checkout.
+  const asked = probedOnce(providers({ gh: ghClient(cwd, opts.gh), glab: opts.glab }))
   const shared: SweepShared = {
     checkouts: of,
     names: new Map(),
@@ -256,6 +269,7 @@ export function sweep(targets: readonly string[], opts: SweepOptions = {}): Swee
         fetch: options.offline ? [] : options.fetch ? 'local' : 'scope',
         branch,
         cwd,
+        providers: asked,
         owners,
         position: { index: i + 1, of },
         shared,
@@ -288,9 +302,10 @@ export function sweep(targets: readonly string[], opts: SweepOptions = {}): Swee
 
 /**
  * The repository's note about its pull request lookup, or null when the
- * provider answered or nothing hangs on it. A failed listing is always noted;
- * a CLI that is missing or signed out only when a remote branch could be
- * deleted on its account, which then needs confirm-open-pr.
+ * provider answered or nothing hangs on it. A failed or an incomplete listing
+ * is always noted, with its reason; a CLI that is missing or signed out only
+ * when a remote branch could be deleted on its account, which then needs
+ * confirm-open-pr. Local rows alone have that said once for the whole sweep.
  */
 function providerNote(
   status: ProviderStatus | null,
@@ -310,14 +325,16 @@ function providerNote(
   if (unchecked.kind === 'list-failed') {
     return `Listing ${status.noun}s with \`${status.listing}\` failed (${status.listError}); judged on git evidence alone.${hint}`
   }
+  if (unchecked.kind === 'incomplete' && !kinds.has('remote')) {
+    return `The ${status.noun} listing from \`${status.listing}\` is incomplete (${status.incomplete}), so a local branch or worktree with no ${status.noun} found may still have an open one.${hint}`
+  }
+  // The rest matters only to a remote branch: the local rows' own notes say a
+  // lookup was not made.
+  if (!kinds.has('remote')) return null
   if (unchecked.kind === 'incomplete') {
     return `The ${status.noun} listing from \`${status.listing}\` is incomplete (${status.incomplete}), so a remote branch with no ${status.noun} found needs confirm-open-pr to delete.${hint}`
   }
-  if (!kinds.has('remote')) return null
-  const fix =
-    unchecked.kind === 'not-installed'
-      ? `Install \`${status.tool}\``
-      : `Sign in to \`${status.tool}\``
+  const fix = prsFix(unchecked.kind, status.tool).replace(/^./, (c) => c.toUpperCase())
   return `Could not check for open ${status.noun}s: ${unchecked.why}, so deleting a remote branch needs confirm-open-pr. ${fix}, or pass \`--allow confirm-open-pr\` once you have checked.${hint}`
 }
 
@@ -416,6 +433,8 @@ interface RepoSweepOptions extends Runners {
    */
   liveRemoteTips?: boolean | undefined
   branch?: string | undefined
+  /** The providers to ask, shared across a sweep's repositories. Defaults to new ones. */
+  providers?: Record<ProviderName, PrProvider> | undefined
   /** Keep only these owners' remote branches; every remote branch when absent. */
   owners?: OwnersOption | undefined
   /** Only the worktree at this path; for {@link inspectWorktree}. */
@@ -449,8 +468,8 @@ interface RepoSweepOptions extends Runners {
 export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
   const kinds = new Set<Kind>(opts.only)
   const git = gitClient(path, opts.git)
-  const gh = new Gh(path, { runner: opts.gh })
-  const known = providers({ gh, glab: opts.glab })
+  const gh = ghClient(path, opts.gh)
+  const known = opts.providers ?? providers({ gh, glab: opts.glab })
   const only = opts.branch
   const at = opts.position ?? { index: 1, of: 1 }
   const report = (
@@ -627,14 +646,40 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
       local ? [[repo.remote ?? '', repo.provider]] : [],
     )
     for (const r of judgedRemotes(repo)) if (!statuses.has(r.name)) statuses.set(r.name, r.provider)
+    let asked = known
     const answered = new Map<string, { prs: Map<string, PRInfo>; status: ProviderStatus | null }>()
+    if ([...statuses.values()].some((s) => s?.authenticated === true)) {
+      const spelling = repositorySpelling(
+        repo.remotes,
+        opts.shared?.resolveAlias ?? sshAliasResolver(opts.ssh),
+      )
+      repo = {
+        ...repo,
+        remotes: repo.remotes.map((r) =>
+          r.repository == null ? r : { ...r, repository: spelling(r.repository) },
+        ),
+      }
+      asked = {
+        github: spelledBy(known.github, spelling),
+        gitlab: spelledBy(known.gitlab, spelling),
+      }
+    }
     for (const [name, status] of statuses) {
       if (status === null) {
         answered.set(name, { prs: new Map(), status })
         continue
       }
       if (status.authenticated) report('prs', undefined, undefined, status.tool)
-      const looked = lookupPrs({ root, provider: status }, known[status.name], only)
+      const landsOn = landedFor(
+        repo,
+        repo.remotes.find((r) => r.name === name),
+      ).remote
+      const looked = lookupPrs(
+        { root, provider: status },
+        asked[status.name],
+        only,
+        repo.remotes.find((r) => r.name === landsOn)?.repository,
+      )
       const after: ProviderStatus =
         looked.error !== null
           ? { ...status, listError: looked.error }
@@ -642,15 +687,31 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
             ? { ...status, incomplete: looked.incomplete }
             : status
       answered.set(name, { prs: looked.prs, status: after })
-      // With no remote there is no remote branch to gate and no forge to point
-      // at; the local rows already say the lookup failed.
-      const note = name === '' ? null : providerNote(after, kinds, opts.provider)
+      // With no default remote, the local rows' lookup has no remote branch to
+      // gate: only a listing that failed or left some out is worth a note, and
+      // not even that with no remote at all, where it could not have answered.
+      const note =
+        name === '' && repo.allRemotes.length === 0
+          ? null
+          : providerNote(after, name === '' ? new Set<Kind>() : kinds, opts.provider)
       if (note !== null) notes.push(statuses.size > 1 ? `${name}: ${note}` : note)
     }
-    const prs = answered.get(repo.remote ?? '')?.prs ?? new Map<string, PRInfo>()
+    const localAnswer = answered.get(repo.remote ?? '')
+    const localStatus = localAnswer?.status ?? null
+    const prs = prFinder({
+      prs: localAnswer?.prs ?? new Map<string, PRInfo>(),
+      at: { root, provider: localStatus },
+      provider: localStatus === null ? undefined : asked[localStatus.name],
+      narrowed: only,
+      landsIn: repo.remotes.find((r) => r.name === landedFor(repo!).remote)?.repository,
+      remote: repo.remote,
+      defaultBranch: repo.mainBranch,
+      against: landedFor(repo),
+      git: git.at(root),
+    })
     repo = {
       ...repo,
-      provider: answered.get(repo.remote ?? '')?.status ?? repo.provider,
+      provider: localStatus ?? repo.provider,
       remotes: repo.remotes.map((r) => ({
         ...r,
         provider: answered.get(r.name)?.status ?? r.provider,
@@ -665,7 +726,7 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
     if (kinds.has('worktree') || kinds.has('branch')) {
       ;[worktreeRows, worktreeBranches] = gatherWorktrees(
         repo,
-        prs,
+        kinds.has('worktree') ? prs : prs.namesOnly(),
         cwd,
         git,
         { branch: only, path: opts.worktree },
@@ -690,7 +751,14 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
         }
       }
       const pinned = new Set([...worktreeBranches].filter((name) => !freed.has(name)))
-      const localRows = gatherLocalBranches(repo, prs, pinned, git, only, ticker('branch'))
+      const localRows = gatherLocalBranches(
+        repo,
+        kinds.has('branch') ? prs : prs.namesOnly(),
+        pinned,
+        git,
+        only,
+        ticker('branch'),
+      )
       // A run drops a freed branch unless it also removes the worktree.
       for (const row of localRows) {
         const worktree = freed.get(row.name)
@@ -699,6 +767,7 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
       localBranchNames = new Set(localRows.map((row) => row.name))
       if (kinds.has('branch')) rows.push(...localRows)
     }
+    notes.push(...prs.notes())
 
     // Whose remote branches to keep, judged before they are classified.
     const owners = opts.owners
@@ -891,7 +960,7 @@ function fetchFailure(remotes: readonly string[], error: GitFailure, timeoutMs: 
     .find((l) => cause.line.test(l))
     ?.replace(/^(fatal|error): /, '')
     .trim()
-  return `${what} (${cause.word}): ${said || errorText(error)}`
+  return `${what} (${cause.word}): ${redactUrl(said || errorText(error))}`
 }
 
 /** The remotes `fetch` names for `repo`; see {@link RepoSweepOptions.fetch}. */

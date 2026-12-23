@@ -22,7 +22,8 @@
  * source directory with `-S`. The build and test commands have no such flag
  * and read the presets of the directory they run in, so `cwd` is the
  * presets' directory. A build or test preset depends on its
- * `configurePreset`, its own or inherited.
+ * `configurePreset`, its own or inherited. One that is not listed here stays
+ * unresolved.
  */
 
 import { posix } from 'node:path'
@@ -107,11 +108,9 @@ export const cmakePresetsRunner: RunnerRole = {
       )
       // One evaluation per condition object, however many presets inherit it.
       const evaluated = new Map<unknown, boolean | undefined>()
-      const ids = new Map<string, string>()
-      for (const [kind, byName] of presets) {
-        for (const [name, p] of byName)
-          ids.set(`${kind}:${name}`, taskId('cmake-presets', p.source, `${kind}:${name}`))
-      }
+      // The listed configure presets. `KINDS` lists configure first, so the map
+      // is complete before a build or test preset looks its own up.
+      const configureIds = new Map<string, string>()
       for (const { kind } of KINDS) {
         for (const [name, p] of presets.get(kind)!) {
           if (p.def['hidden'] === true) continue
@@ -131,8 +130,10 @@ export const cmakePresetsRunner: RunnerRole = {
           const doc = [p.def['displayName'], p.def['description']].find(
             (d): d is string => typeof d === 'string' && d !== '',
           )
+          const id = taskId('cmake-presets', p.source, `${kind}:${name}`)
+          if (kind === 'configure') configureIds.set(name, id)
           tasks.push({
-            id: ids.get(`${kind}:${name}`)!,
+            id,
             runner: 'cmake-presets',
             path: ['cmake-presets', dir, kind, name],
             argv,
@@ -142,12 +143,9 @@ export const cmakePresetsRunner: RunnerRole = {
             source: p.source,
             origin: 'declared',
             ...(doc === undefined ? {} : { doc }),
-            ...dependencies(typeof configure === 'string' ? [configure] : [], (dep) => {
-              const target = presets.get('configure')!.get(dep)
-              return target === undefined || target.def['hidden'] === true
-                ? undefined
-                : ids.get(`configure:${dep}`)
-            }),
+            ...dependencies(typeof configure === 'string' ? [configure] : [], (dep) =>
+              configureIds.get(dep),
+            ),
             tags: ['cmake-presets', dir, kind, ...(condition === undefined ? ['conditional'] : [])],
             persistent: { value: false, declared: false },
             executes: 'local',

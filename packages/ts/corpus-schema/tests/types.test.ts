@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, test } from 'vitest'
 
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import ts from 'typescript'
@@ -87,6 +87,20 @@ describe('field types', () => {
       '[string]',
     )
     assert.equal(typeOf({ $ref: '#/$defs/x' }), 'unknown')
+    const patternProperties = { '^x-': { type: 'number' } }
+    assert.equal(
+      typeOf({ type: 'object', patternProperties, additionalProperties: false }),
+      'Record<string, unknown>',
+    )
+    assert.equal(
+      typeOf({
+        type: 'object',
+        properties: { a: { type: 'string' } },
+        patternProperties,
+        additionalProperties: { type: 'boolean' },
+      }),
+      '{ a?: string; [key: string]: unknown }',
+    )
     assert.equal(typeOf(true), 'unknown')
     assert.equal(
       typeOf({ type: 'array', prefixItems: [{ type: 'string' }], items: { type: 'number' } }),
@@ -135,6 +149,7 @@ describe('generated module', () => {
           },
           next: { type: ['string', 'null'], 'x-ref': 'a' },
           nexts: { type: ['array', 'null'], items: { type: 'string', 'x-ref': 'a' } },
+          maybe: { type: 'array', items: { type: ['string', 'null'], 'x-ref': 'a' } },
         },
       }),
     )
@@ -145,6 +160,7 @@ describe('generated module', () => {
     )
     assert.match(source, /next\?: Ref<"a"> \| null/)
     assert.match(source, /nexts\?: Ref<"a">\[\] \| null/)
+    assert.match(source, /maybe\?: \(Ref<"a"> \| null\)\[\]\n/)
     assert.match(source, /v\?: Record<string, unknown> \| null\n/)
     const file = join(dir, 'g.d.ts')
     writeFileSync(file, source)
@@ -175,6 +191,22 @@ describe('corpus-schema types', () => {
     assert.equal(w.stdout, '')
     assert.equal(readFileSync(join(dir, 'out.d.ts'), 'utf8'), r.stdout)
   })
+
+  test(
+    'reports a folder it cannot read in one line, not as a stack trace',
+    // chmod does not stop root or Windows from reading.
+    { skip: process.platform === 'win32' || process.getuid?.() === 0 },
+    () => {
+      mkdirSync(join(dir, 'locked'))
+      chmodSync(join(dir, 'locked'), 0o000)
+      try {
+        const r = cli('types', '.')
+        assert.deepEqual([r.status, r.stderr], [1, 'locked: cannot read folder (EACCES)\n'])
+      } finally {
+        chmodSync(join(dir, 'locked'), 0o755)
+      }
+    },
+  )
 
   test('fails with no corpus, with a usage error on bad arguments', () => {
     mkdirSync(join(dir, 'empty'))

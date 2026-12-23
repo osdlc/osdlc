@@ -53,6 +53,17 @@ describe('splitFrontmatter — pure { raw, body } split', () => {
   })
 })
 
+describe('splitFrontmatter — a byte order mark at the start', () => {
+  test('the body starts right after the closing fence', () => {
+    const md = '\uFEFF---\na: 1\n---\n# Heading\n'
+    expect(splitFrontmatter(md)).toEqual({ raw: 'a: 1', body: '# Heading\n' })
+  })
+
+  test('with no frontmatter the body is the whole source', () => {
+    expect(splitFrontmatter('\uFEFF# Heading\n')).toEqual({ raw: null, body: '\uFEFF# Heading\n' })
+  })
+})
+
 describe('parse() agreement — DocTree.body uses the same splitter', () => {
   const cases = [
     '---\ntitle: x\n---\n# Heading\n\nbody text\n',
@@ -61,6 +72,8 @@ describe('parse() agreement — DocTree.body uses the same splitter', () => {
     '---\na: 1\n---',
     '---\na: 1\n---\nintro\n\n---\n\nafter\n',
     '---\r\na: 1\r\n---\r\nbody line\r\n',
+    '\uFEFF---\na: 1\n---\n# Heading\n',
+    '\uFEFF# Heading\n',
   ]
 
   for (const md of cases) {

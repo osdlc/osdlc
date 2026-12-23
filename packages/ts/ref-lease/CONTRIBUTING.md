@@ -47,4 +47,6 @@ is the standard.
 - Prettier formats the code and oxlint checks it. Run `bun run format` and `bun run lint` before
   you commit.
 - Add a test for each behaviour change or bug fix.
-- Add a line to `CHANGELOG.md` under `[Unreleased]` for a change users can see.
+- For a change users can see, add a changeset: run `pnpm changeset` at the
+  repository root. Do not edit `CHANGELOG.md` or `version` by hand; the release
+  writes them.

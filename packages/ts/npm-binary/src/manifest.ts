@@ -64,15 +64,21 @@ export interface LauncherManifestOptions {
  * The launcher package's package.json. Lists every platform package as an
  * optional dependency at the same version, built or not. `files` defaults to
  * the launcher and the README; a template's `files` gets the launcher added
- * when it lacks it. `engines.node` defaults to `>=18`. The launcher is
- * CommonJS, so a template with `"type": "module"` is refused unless
- * `launcherPath` ends in `.cjs`.
+ * when it lacks it. `engines` defaults to `{ node: '>=18' }`; a template's
+ * `engines` replaces it whole. The launcher is CommonJS, so a `launcherPath`
+ * that ends in `.mjs` is refused, and so is a template with
+ * `"type": "module"` unless `launcherPath` ends in `.cjs`.
  */
 export function launcherManifest(
   product: BinaryProduct,
   platforms: readonly NpmPlatform[],
   { version, description, launcherPath, template = {} }: LauncherManifestOptions,
 ): Manifest {
+  if (launcherPath.endsWith('.mjs')) {
+    throw new Error(
+      `launcherManifest: Node runs ${JSON.stringify(launcherPath)} as an ES module, but the launcher is CommonJS; give launcherPath a .js or .cjs extension`,
+    )
+  }
   if (template.type === 'module' && !launcherPath.endsWith('.cjs')) {
     throw new Error(
       'launcherManifest: the template sets "type": "module", but the launcher is CommonJS; leave "type" out of the launcher template or give launcherPath a .cjs extension',
@@ -124,7 +130,11 @@ export function writeJson(path: string, value: unknown): void {
   writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`)
 }
 
-/** Copies a binary into a package and marks it executable (mode `0o755`). */
+/**
+ * Copies a binary into a package and marks it executable (mode `0o755`).
+ * Windows has no executable bit, so a macOS or Linux package written and
+ * published there holds a binary that cannot be run: do both on macOS or Linux.
+ */
 export function copyExecutable(src: string, dest: string): void {
   copyFileSync(src, dest)
   chmodSync(dest, 0o755)

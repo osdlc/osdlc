@@ -46,7 +46,7 @@ export interface ReconcileEvidence {
    * or the record has no host to ask. `'failed'`: asking threw, which is not evidence of absence.
    */
   hostOpen: boolean | null | 'failed'
-  /** Milliseconds since the newest sign of life (events, activity, transcript). */
+  /** Milliseconds since the newest sign of life (events, activity, transcript). `NaN` is "could not tell". */
   quietMs: number
   /** How long a session may be quiet, with no process and no pane, before it counts as lost. */
   graceMs: number
@@ -70,7 +70,8 @@ export interface ReconcileDecision {
  * The decision table. A record is ended only when the grace period has passed
  * and both checks agree it is gone: no process, and no pane. When there is no
  * host to ask, the process check decides alone. A record is never ended when
- * the process scan could not tell or the host probe failed.
+ * the process scan could not tell, the host probe failed, or `quietMs` or
+ * `graceMs` is `NaN`.
  */
 export function decideReconcile(e: ReconcileEvidence): ReconcileDecision {
   if (e.process === true) return { verdict: 'live', reason: 'a process carries the session id' }
@@ -80,6 +81,10 @@ export function decideReconcile(e: ReconcileEvidence): ReconcileDecision {
   }
   if (e.hostOpen === 'failed') {
     return { verdict: 'unknown', reason: 'the host could not be asked (the probe failed)' }
+  }
+  // Every comparison with NaN is false, so without this check it would read as past the grace.
+  if (Number.isNaN(e.quietMs) || Number.isNaN(e.graceMs)) {
+    return { verdict: 'unknown', reason: 'how long it has been quiet could not be told' }
   }
   if (e.quietMs < e.graceMs) {
     return { verdict: 'quiet', reason: 'no process, but active within the grace period' }
@@ -164,7 +169,7 @@ export interface ReconcileDeps<R extends ReconcilableRecord> {
   liveIds: () => ReadonlySet<string> | null
   /** The host's answer for a non-ended record. `null` when there is no host to ask. Throws when asking failed, which counts as unknown, never as gone. */
   hostOpen: (record: R) => boolean | null
-  /** Instant (ms) of the newest sign of life for `record`, never before its start. */
+  /** Instant (ms) of the newest sign of life for `record`, never before its start. `NaN`, or a value too large for a `Date`, counts as unknown, never as gone. So does one too small for a `Date`, such as `-Infinity`, when the start does not parse. */
   lastEvidence: (record: R) => number
   /** The record as it is now (fresh read), or `null`. */
   reread: (id: string) => R | null
@@ -199,6 +204,16 @@ export interface ReconcileReport<R extends ReconcilableRecord = ReconcilableReco
 /** An instant (ms) as the RFC 3339 string events carry. */
 const iso = (ms: number): string => new Date(ms).toISOString()
 
+/**
+ * The instant (ms) a lost record ended: its last evidence, never before its
+ * start. A `startedAt` that does not parse is no bound. `NaN` when the result is
+ * not an instant a `Date` can hold, for which {@link iso} would throw mid-run.
+ */
+function endInstant(evidenceAt: number, startedAt: string): number {
+  const start = Date.parse(startedAt)
+  return new Date(Number.isNaN(start) ? evidenceAt : Math.max(evidenceAt, start)).getTime()
+}
+
 async function backfillOf<R extends ReconcilableRecord>(
   deps: ReconcileDeps<R>,
   record: R,
@@ -223,8 +238,9 @@ function askHost<R extends ReconcilableRecord>(
  * Reconcile `deps.records`, only this machine's (another machine's records are
  * history). Each non-ended record is probed. When the table says `lost`, the
  * record is ended at the time of the last evidence, so durations and cost
- * windows stay correct. A record ended by this run is always digested. With
- * `backfill`, an already-ended record without a digest marker is digested too.
+ * windows stay correct. A record ended by this run is digested when its harness
+ * has an adapter and it has no digest marker yet. With `backfill`, so is a
+ * record that had already ended.
  *
  * @experimental
  */
@@ -255,7 +271,9 @@ export async function reconcileSessions<R extends ReconcilableRecord>(
     const decision = decideReconcile({
       process: live === null ? null : live.has(record.id),
       hostOpen: askHost(deps, record),
-      quietMs: deps.now.getTime() - evidenceAt,
+      quietMs: Number.isNaN(endInstant(evidenceAt, record.startedAt))
+        ? NaN
+        : deps.now.getTime() - evidenceAt,
       graceMs: deps.graceMs,
     })
     if (decision.verdict !== 'lost') {
@@ -277,14 +295,7 @@ export async function reconcileSessions<R extends ReconcilableRecord>(
       })
       continue
     }
-    // Never end before the start. A `startedAt` that does not parse is no
-    // bound: `Math.max` with NaN is NaN, and `iso(NaN)` throws mid-run.
-    const startedAt = Date.parse(fresh.startedAt)
-    deps.end(
-      fresh,
-      iso(Number.isNaN(startedAt) ? evidenceAt : Math.max(evidenceAt, startedAt)),
-      reconcileCause(decision.reason),
-    )
+    deps.end(fresh, iso(endInstant(evidenceAt, fresh.startedAt)), reconcileCause(decision.reason))
     const backfill = await backfillOf(deps, fresh)
     rows.push({
       ...base,

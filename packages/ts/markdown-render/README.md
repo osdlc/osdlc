@@ -41,7 +41,8 @@ note-reading views, static site and Astro builds, and previews beside an editor.
   one syntax each. This package covers wikilinks, embeds, callouts, tags, block
   ids, comments and highlights together, with one sanitizing pipeline, and finds
   links with [`@osdlc/markdown-link`](../markdown-link)'s scanner, so a tool
-  that reads the same notes agrees with the renderer on every link.
+  that reads the same notes agrees with the renderer on every link, bar the
+  few listed [below](#where-the-rendered-page-and-the-link-scanner-differ).
 - `markdown-it` with Obsidian plugins: a different parser and plugin model; this
   package is unified-native, so remark and rehype plugins compose with it.
 - Obsidian's own renderer: not embeddable outside the app.
@@ -49,7 +50,7 @@ note-reading views, static site and Astro builds, and previews beside an editor.
 ## Stability
 
 The package is 0.x: a minor release may break the API. The stable API is every
-export not listed under *Experimental exports* below. 
+export not listed under *Experimental exports* below.
 
 ### Experimental exports
 
@@ -59,9 +60,9 @@ Each carries an `@experimental` TSDoc tag, and a test keeps this list and the
 tags in step.
 
 - Root and `/plugins`: `setHProps`, `hastNode`, `MdParent`, `wikilinkNode`,
-  `splitMarkdownLink`, `splitMarkdownImage`, `remarkDataLine`, `hastText`,
-  `CLASS_ROUTES`, `STRIPPED_CLASSES`, `FENCE_LANG_PROP`, `carriesRoutingSignal`,
-  `isRoutingClass`, `stripRoutingSignals`, `ClassRoute`.
+  `splitMarkdownLink`, `splitMarkdownImage`, `remarkDataLine`.
+- Root only: `hastText`, `CLASS_ROUTES`, `STRIPPED_CLASSES`, `FENCE_LANG_PROP`,
+  `carriesRoutingSignal`, `isRoutingClass`, `stripRoutingSignals`, `ClassRoute`.
 
 For Vue 3 components over this renderer, see [`@osdlc/markdown-render-vue`](../markdown-render-vue).
 
@@ -70,15 +71,16 @@ For Vue 3 components over this renderer, see [`@osdlc/markdown-render-vue`](../m
 | Feature | Syntax | Renders as |
 | --- | --- | --- |
 | Wikilink | `[[Note]]`, `[[Note\|alias]]`, `[[Note#Heading]]`, `[[Note#^block]]`, `[[#Heading]]` | `<a class="wikilink" data-wikilink data-kind [data-path] [data-heading] [data-block-id]>` |
-| Markdown note link | `[label](Note.md)`, `[label](a/b.md#Heading)` | the same `<a class="wikilink">` — relative `.md` targets only |
+| Markdown note link | `[label](Note.md)`, `[label](a/b.md#Heading)` | the same `<a class="wikilink">` — relative `.md` and `.markdown` targets only |
 | Missing link | any unresolvable target | `<a class="wikilink wikilink-missing">` — no `href` |
 | Embed | `![[Note]]`, `![[img.png\|300]]`, `![[clip.mp4]]`, `![[Note#Heading]]`, `![[Note#^block]]` | `<markdown-embed data-embed-target data-embed-kind="note\|image\|video\|audio\|pdf\|heading\|block">` |
+| Markdown image | `![alt](assets/pic.png)` | the same `<markdown-embed>`, with the alt text as `data-embed-display` — relative attachment targets only |
 | Callout | `> [!type]` `+` optional `-`/`+` fold and title | `<div class="callout" data-callout [data-fold]>` wrapping `.callout-title` + `.callout-content` |
 | Tag | `#project/alpha` | `<a class="tag" data-tag="project/alpha">` |
 | Highlight | `==text==` | `<mark>` |
 | Comment | `%%hidden%%`, block `%%…%%`, unclosed `%%` | removed — `%%` is document-level, so a comment runs to the next `%%` across any number of blocks, and an unclosed one to the end of the note |
-| Escaped syntax | `\[\[x]]`, `\#tag`, `\==m==`, `\^id`, `\%%…%%` | literal text; no dialect feature activates |
-| Block id | line-terminal `^abc123` | `id` + `data-block-id` on the block, marker text removed |
+| Escaped syntax | `\[\[x]]`, `\#tag`, `\==m==`, `\^id`, `\%\%…\%\%` | literal text; no dialect feature activates. Escape both `%` at each end: a bare closing `%%` would open a comment |
+| Block id | line-terminal `^abc123` | `id` + `data-block-id` on the block, marker text removed. The first marker for an id owns it and a block holds one id; any other marker stays text |
 | Task | `- [ ]` / `- [x]` | GFM's checkbox, plus `data-line` on the `<li>` |
 | Math | `$a^2$`, `$$…$$` (opt-in) | `<code class="language-math math-inline">` / a `math` fence |
 | Everything else | CommonMark + GFM | as remark renders it |
@@ -134,7 +136,8 @@ export lists are maintained by hand and must stay in step.
 
 Resolution is always injected — the renderer never touches a filesystem, an
 index, or a router. `resolution.path` becomes the anchor's `href` for every kind
-but `missing`.
+but `missing`, when it passes `isSafeLinkPath`. The link's text comes from the
+note (the alias, else the target's last segment), not from `resolution.display`.
 
 ### Sync rendering and framework-free helpers
 
@@ -164,7 +167,7 @@ for a diagram.
 ### Pipeline
 
 `remark-parse` → `remark-gfm` → (`remark-math`) → *escape mask* → comments →
-wikilinks → embeds → markdown note links → callouts → tags → highlight → block
+wikilinks → markdown images → embeds → markdown note links → callouts → tags → highlight → block
 ids → *escape restore* → heading ids → `data-line` → `remark-rehype` (raw HTML
 allowed) → fence metadata → *mark* → `rehype-raw` → *enforce* →
 `rehype-sanitize` → (the consumer's `highlight` pass).
@@ -211,7 +214,7 @@ assemble their own pipeline.
 
 `markdownSchema` extends `rehype-sanitize`'s GitHub-derived default minimally:
 dialect `data-*` attributes, `<mark>`, `<markdown-embed>`, task-list
-checkboxes, and `id` on flow elements. Raw HTML in a note is parsed by
+checkboxes, and `id` on every element. Raw HTML in a note is parsed by
 `rehype-raw` and *then* sanitized, which is the only safe order. `<script>`,
 event handlers, `javascript:` URLs, and `data:` iframes are stripped — see
 `tests/sanitize.test.ts`, which asserts each of those adversarially.

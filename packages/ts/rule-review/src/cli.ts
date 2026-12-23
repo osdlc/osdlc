@@ -24,7 +24,7 @@ import { exitCodeFor } from './findings.ts'
 import { print, printJson, say } from './output.ts'
 import { reviewChanges } from './review-changes.ts'
 import { estimateTokens, formatTokens, jobLabel } from './tokens.ts'
-import { DEFAULT_CONFIG, SEVERITY_ORDER, type ReviewConfig } from './types.ts'
+import { DEFAULT_CONFIG, SEVERITY_ORDER, type ReviewConfig, type ReviewJob } from './types.ts'
 
 /** The `kind` of the `--json` document, and its version. */
 export const REVIEW_KIND = 'review'
@@ -182,6 +182,17 @@ function plural(n: number, word: string): string {
 }
 
 /**
+ * How many of the changed files `jobs` hold: `3 changed files`, or
+ * `1 of 3 changed files` when no rule file governs the rest, `--exclude`
+ * dropped them, or their judgements failed or would not start.
+ * A file that git has no diff for counts with the job that holds it.
+ */
+function filesIn(jobs: readonly ReviewJob[], changed: number): string {
+  const held = new Set(jobs.flatMap((j) => j.files)).size
+  return `${held === changed ? '' : `${held} of `}${plural(changed, 'changed file')}`
+}
+
+/**
  * Run `rule-review` with `argv` (the arguments after the binary name) and
  * return the exit code. Output goes to the process streams.
  */
@@ -231,17 +242,22 @@ export async function main(argv: string[]): Promise<number> {
   }
 
   if (run.jobs.length === 0) {
-    say(
-      `rule-review: ${plural(files.length, 'changed file')}, but no CLAUDE.md or AGENTS.md governs any of them.\n`,
-    )
+    // The built-in provider returns only sources that govern a changed file,
+    // so one that was skipped lost its files to --exclude.
+    const why =
+      opts.config.exclude.length > 0 && run.skipped.length > 0
+        ? '--exclude drops every one that a CLAUDE.md or AGENTS.md governs'
+        : 'no CLAUDE.md or AGENTS.md governs any of them'
+    say(`rule-review: ${plural(files.length, 'changed file')}, but ${why}.\n`)
     return EXIT_CODE.ok
   }
 
   if (opts.dryRun) {
     const bytes = run.outcomes.reduce((n, o) => n + o.promptBytes, 0)
+    const dispatched = run.outcomes.filter((o) => o.error === undefined).map((o) => o.job)
     const shards = run.jobs.filter((j) => j.shard !== undefined).length
     say(
-      `rule-review --dry-run: would judge ${plural(files.length, 'changed file')} against ${baseLabel} ` +
+      `rule-review --dry-run: would judge ${filesIn(dispatched, files.length)} against ${baseLabel} ` +
         `in ${plural(run.jobs.length, 'job')}` +
         (shards > 0 ? ` (${shards} of them shards)` : '') +
         `, ~${formatTokens(estimateTokens(bytes))} tokens of prompt total.\n\n`,
@@ -264,11 +280,11 @@ export async function main(argv: string[]): Promise<number> {
   }
 
   // Count judgements, not rule sources: a sharded source has several.
-  const judged = run.outcomes.filter((o) => o.error === undefined).length
+  const judged = run.outcomes.filter((o) => o.error === undefined).map((o) => o.job)
   const sourceCount = new Set(run.jobs.map((j) => j.source.id)).size
   say(
-    `rule-review: ${judged}/${run.jobs.length} judgements over ${plural(sourceCount, 'rule source')} ` +
-      `covered ${plural(files.length, 'changed file')} against ${baseLabel}.\n`,
+    `rule-review: ${judged.length}/${run.jobs.length} judgements over ${plural(sourceCount, 'rule source')} ` +
+      `covered ${filesIn(judged, files.length)} against ${baseLabel}.\n`,
   )
   for (const o of run.outcomes) {
     if (o.error !== undefined) say(`  ! ${jobLabel(o.job)}: ${o.error}\n`)

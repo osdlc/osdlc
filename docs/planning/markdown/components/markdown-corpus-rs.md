@@ -26,7 +26,7 @@ depends:
 edge_notes:
   - edge: twin
     to: "[markdown-corpus](markdown-corpus.md)"
-    note: "Planned: the TypeScript model is the crate's twin (task 12)."
+    note: "The conformance family records where the two differ. Task 12 closes the gap."
 ---
 
 The corpus model in Rust: every note and file in a folder, their links in both directions, tags and
