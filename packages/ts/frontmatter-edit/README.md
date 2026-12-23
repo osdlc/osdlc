@@ -50,11 +50,11 @@ The tests run the examples in `examples/`.
 
 ## Behaviour
 
-- A key set to a value is printed on its own and replaces the lines of that key. The value uses the list style of the block (`- a` flush with the key, or indented) and its quote style: `'` when the block quotes only with `'`, and `"` otherwise. A text with an apostrophe, or one that needs an escape, gets `"` in both. The key itself is printed plain, so a quoted key loses quotes that it does not need. A flow mapping or list (`{x: 1}`, `[a, b]`) is printed again in block style.
-- A text with line breaks is printed as a block (`|`). When a comment or a blank line below would become part of it, the new texts of that call are printed in quotes instead.
+- A key set to a value is printed on its own and replaces the lines of that key. The value uses the list style of the block (`- a` flush with the key, or indented) and its quote style: `'` when the block quotes only with `'`, and `"` otherwise. A text that needs an escape, or that needs quotes and has an apostrophe but no `"`, gets `"` in both. The key itself is printed plain, so a quoted key loses quotes that it does not need. A flow mapping or list (`{x: 1}`, `[a, b]`) is printed again in block style.
+- A text with line breaks is printed as a block (`|`). When a comment or a blank line below would become part of it, the new texts with line breaks in that call are printed in quotes instead.
 - `null` removes the key and its lines. `undefined` leaves the key alone.
 - A new key goes at the end of the block, in place of a blank last line that is not part of a value. A note with no frontmatter gets a block. When the keys of the block are indented, a new or changed key is too.
-- The comment lines above a removed key stay in place. A comment on the same line as a changed or removed key, or inside its value, goes with the key.
+- The comment lines above a removed key stay in place. A comment on the same line as a changed or removed key, or inside its value, goes with the key. A comment line below the value that starts in the column of the keys stays.
 - CRLF line endings and a byte-order mark are kept. New lines in a CRLF note end in CRLF.
 - `editYaml(text, changes)` does the same to the text between the fences.
 - YAML that does not parse, including a duplicate key, throws a `FrontmatterEditError` with the code `Unparseable`. A block whose top level is not a mapping throws one with the code `NotMapping`.

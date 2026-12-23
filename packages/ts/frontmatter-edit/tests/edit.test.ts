@@ -138,6 +138,30 @@ describe('the lines around an edit', () => {
     )
     expect(editYaml('a: 1\r\nb: 2\r', { a: 9, b: null })).toBe('a: 9\r')
   })
+  test('a comment below a value whose last item is empty stays', () => {
+    const items = ['  k:', '  k: # c', '  -', '- x\n-', '- k:', '  ? k', '  k: &x', '  k: !!str']
+    items.push('  k:\n    j: 1\n    # deep\n  # mid', '  k:\n    # deep')
+    for (const item of items)
+      for (const below of ['# about b\n', '\n# x\n\n  # y\n\n# about b\n\n']) {
+        const text = `a:\n${item}\n${below}b: 2`
+        expect(editYaml(text, { a: null })).toBe(`${below}b: 2`)
+        expect(editYaml(text, { a: 1 })).toBe(`a: 1\n${below}b: 2`)
+        const crlf = `${text.replaceAll('\n', '\r\n')}\r`
+        expect(editYaml(crlf, { a: null })).toBe(
+          `${below}b: 2\n`.replaceAll('\n', '\r\n').slice(0, -1),
+        )
+      }
+    expect(editFrontmatter('---\na:\n  k:\n# todo\n---\n', { a: null })).toBe('---\n# todo\n---\n')
+  })
+  test('a line of a text that starts with # is not a comment', () => {
+    expect(editYaml('a: |\n  x\n  # y\nb: 2', { a: 1 })).toBe('a: 1\nb: 2')
+    expect(editYaml('  a: |\n   # x\n  # about b\n  b: 2', { a: 1 })).toBe(
+      '  a: 1\n  # about b\n  b: 2',
+    )
+  })
+  test('an empty nested key does not reach the next key of an indented block', () => {
+    expect(editYaml('  a:\n    ? k\n  b: 2', { a: 3 })).toBe('  a: 3\n  b: 2')
+  })
   test('changes apply in any order', () => {
     expect(editYaml('a: 1\nb: 2\nc: 3', { c: 7, a: 'a longer value', b: null })).toBe(
       'a: a longer value\nc: 7',
@@ -177,6 +201,9 @@ describe('the lines around an edit', () => {
     expect(editYaml('!!map\na: 1', { a: null })).toBe('!!map')
     expect(editYaml('&m\na: 1', { a: null })).toBe('&m')
   })
+  test('a new key after a line that ends in \\n keeps that line ending', () => {
+    expect(editYaml('a: 1\r\nb: 2', { c: 3 })).toBe('a: 1\r\nb: 2\nc: 3')
+  })
   test('each changed line keeps its own line ending', () => {
     expect(editYaml('a: 1\nb: 2\r\nc: 3', { a: 7, b: 8, c: 9 })).toBe('a: 7\nb: 8\r\nc: 9')
   })
@@ -192,6 +219,9 @@ describe('a new block in a CRLF note', () => {
   test('has CRLF on every line', () => {
     expect(editFrontmatter('x\r\n', changes)).toBe(`---\r\n${yaml}---\r\nx\r\n`)
     expect(editFrontmatter('\uFEFFx\r\n', changes)).toBe(`\uFEFF---\r\n${yaml}---\r\nx\r\n`)
+  })
+  test('has the line ending of the fence when the body has another', () => {
+    expect(editFrontmatter('---\n---\nx\r\n', { a: 1 })).toBe('---\na: 1\n---\nx\r\n')
   })
   test('has CRLF on every line when the block was empty', () => {
     expect(editFrontmatter('---\r\n---\r\nx\r\n', changes)).toBe(`---\r\n${yaml}---\r\nx\r\n`)
@@ -218,6 +248,12 @@ describe('a block with every key indented', () => {
 })
 
 describe('the style of a new value', () => {
+  test('a text of only spaces and line breaks reads back the same', () => {
+    for (const text of [' \n', ' \t\n', '\n  \n', ' ', '\n', '\n\n', '']) {
+      const out = editYaml('a: 1\nb: 2', { a: text, b: [text, { c: text }] })
+      expect(parse(`${out}\n`)).toEqual({ a: text, b: [text, { c: text }] })
+    }
+  })
   test('a list with each dash alone on its line is flush too', () => {
     expect(editYaml('a:\n-\n  x: 1\n', { b: [1] })).toBe('a:\n-\n  x: 1\nb:\n- 1')
     expect(editYaml('a:\r\n-\r\n  x: 1\r', { b: [1] })).toBe('a:\r\n-\r\n  x: 1\r\nb:\r\n- 1\r')
@@ -271,6 +307,7 @@ describe('an edit that would change another key', () => {
     refused('{a: 1, b: 2}', { a: 3 })
     refused('{a: 1, b: 2}', { a: null })
     refused('{a: 1, b: 2}', { c: 3 })
+    refused('{a: 1,\n b: 2}', { b: null })
     refused('{}', { a: 1 })
   })
   test('is refused when another key uses an anchor in the changed one', () => {

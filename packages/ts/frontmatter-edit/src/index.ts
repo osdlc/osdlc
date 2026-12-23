@@ -87,13 +87,36 @@ export function editYaml(text: string, changes: FrontmatterChanges): string {
   const lineStart = (at: number) => full.lastIndexOf('\n', at - 1) + 1
   const lineEnd = (at: number) => full.indexOf('\n', at) + 1
 
+  // The keys of the block can all be indented.
+  const first = pairs[0]?.key?.range?.[0]
+  const indent = first === undefined ? '' : /^ */.exec(full.slice(lineStart(first)))![0]
+
+  // Where the lines of a value that ends at `end` stop. When the last item in a value is empty, its
+  // range takes in the comments below, also the ones that are not indented under the key. Those are
+  // not part of the value, nor are the blank lines above them.
+  const valueEnd = (from: number, end: number) => {
+    let stop = end
+    for (let at = end; at > from; at = lineStart(at - 1)) {
+      const line = /^([ \t]*)(#|\r?\n)/.exec(full.slice(lineStart(at - 1), at))
+      if (!line) break
+      const kept = line[2] === '#' ? line[1]!.length <= indent.length : at === stop && stop < end
+      if (kept) stop = lineStart(at - 1)
+    }
+    return stop
+  }
+
   // Each key's span: from the start of its line to the end of the line its value ends on.
   const spans = new Map<string, [number, number]>()
-  for (const { key, value } of pairs) {
+  for (const [i, { key, value }] of pairs.entries()) {
     if (!isScalar(key) || !key.range || typeof key.value !== 'string') continue
+    const from = lineStart(key.range[0])
     const end = value?.range ? value.range[1] : key.range[1]
     // A value's range can end on the newline after it; step back so the span stays on its line.
-    spans.set(key.value, [lineStart(key.range[0]), lineEnd(Math.max(key.range[0], end - 1))])
+    let to = lineEnd(Math.max(key.range[0], end - 1))
+    // The range of an empty nested value can reach into the line of the next key.
+    const next = lineStart(pairs[i + 1]?.key?.range?.[0] ?? full.length)
+    if (next > from) to = Math.min(to, next)
+    spans.set(key.value, [from, valueEnd(from, to)])
   }
 
   const entries = Object.entries(changes).filter(
@@ -102,17 +125,14 @@ export function editYaml(text: string, changes: FrontmatterChanges): string {
   if (!entries.length) return text
   const wanted = new Map(entries)
 
-  // The keys of the block can all be indented. A list written flush with its key (`- a` under
-  // `tags:`) stays flush.
-  const first = pairs[0]?.key?.range?.[0]
-  const indent = first === undefined ? '' : /^ */.exec(full.slice(lineStart(first)))![0]
+  // A list written flush with its key (`- a` under `tags:`) stays flush.
   const indentSeq = !new RegExp(`(?:^|\\n)${indent}-\\s`).test(full)
   const singleQuote = quotesSingle(doc)
 
   const attempt = (blockQuote: boolean, fillBlank: boolean): string | null => {
     const printed = new Map<string, Item>()
     const print = (key: string, value: unknown) => {
-      const lines = new Document({ [key]: value })
+      const lines = quoteBlank(new Document({ [key]: value }))
         .toString({ indentSeq, lineWidth: 0, singleQuote, blockQuote })
         .replace(/\n$/, '')
       printed.set(
@@ -195,6 +215,17 @@ export function editFrontmatter(note: string, changes: FrontmatterChanges): stri
 interface Item {
   readonly key: { readonly range?: readonly [number, number, number] | null } | null
   readonly value: { readonly range?: readonly [number, number, number] | null } | null
+}
+
+/** Quote each text of only spaces, tabs and line breaks. `yaml` prints some with a space lost. */
+function quoteBlank(doc: Document): Document {
+  visit(doc, {
+    Scalar(_, node) {
+      if (typeof node.value === 'string' && /^[ \t\n]*[ \t][ \t\n]*$/.test(node.value))
+        node.type = 'QUOTE_DOUBLE'
+    },
+  })
+  return doc
 }
 
 /** Whether the block quotes with `'` and never with `"`. A new quoted value then gets `'` too. */

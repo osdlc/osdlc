@@ -6,7 +6,9 @@ Fixed: edits that changed another key, wrote YAML that does not parse, or left w
 
 - An edit whose result would not parse, or would change the value of another key, is refused with the new `FrontmatterEditError` code `InvalidResult`. Changing `a` in `{a: 1, b: 2}` deleted `b`, changing a key whose anchor another key uses left an alias to nothing, and removing a key could move an indented comment or a blank line into the block scalar above it.
 - Changing or removing both keys of `{a: 1, b: 2}` in one call works, and no longer cuts text from the lines below.
-- When an indented comment or a blank line would become part of a new value with line breaks, the new texts of that call are printed in quotes.
+- When an indented comment or a blank line would become part of a new value with line breaks, the new texts with line breaks in that call are printed in quotes.
+- A comment below a value whose last item is empty (`a:`, then `  k:`, then `# about b`) stays when that value changes or goes. It was cut.
+- A text of only spaces, tabs and line breaks is printed in quotes. Some lost a space, such as `' \n'`.
 - A key added after a last value in `|+` that ends in blank lines no longer takes one of them.
 - In a note with mixed line endings, a changed line keeps its own.
 - A block whose keys are all indented can be edited. The new lines were written with no indent, which broke the block.
