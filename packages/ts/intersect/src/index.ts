@@ -71,7 +71,7 @@ const WITNESS_SEPARATOR = '/'
 /** Check `patterns` is a string or an array of strings, and return it as an array. */
 function asList(patterns: unknown): readonly string[] {
   if (typeof patterns === 'string') return [patterns]
-  if (Array.isArray(patterns) && patterns.every((p) => typeof p === 'string')) {
+  if (Array.isArray(patterns) && Array.from(patterns).every((p) => typeof p === 'string')) {
     return patterns as readonly string[]
   }
   throw new IntersectError(
@@ -282,11 +282,12 @@ export function overlapping(query: Patterns, candidates: Patterns, opts?: Option
  * @returns A concrete path matching both sets, or `null` if none exists.
  * @throws {@link IntersectError} for unsupported syntax or a bad argument.
  * @remarks The returned string always matches both sets. The search skips a
- * path that ends in an empty segment, because `parse` drops a trailing
- * separator and no string spells it, and goes on to a longer path. So `null`
- * means disjoint, with one exception: when the only common path ends in an
- * empty segment (`a/{,x}` against `a/{,y}` has only `a/`), this returns `null`
- * even though {@link intersects} says `true`. An empty segment before a `**` or
+ * path that ends in an empty segment, because `parse` drops one trailing
+ * separator and would read the joined string back as a shorter path, and goes
+ * on to a longer path. So `null` means disjoint, with one exception: when every
+ * common path has two or more segments and ends in an empty one (`a/{,x}` and
+ * `a/{,y}` share only the segments `["a", ""]`), this returns `null` even
+ * though {@link intersects} says `true`. An empty segment before a `**` or
  * inside a brace such as `{,x}` can produce such a pair.
  * @example
  * ```ts

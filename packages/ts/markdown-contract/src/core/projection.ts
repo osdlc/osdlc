@@ -38,7 +38,7 @@ import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { isMap, isSeq, parseDocument } from 'yaml'
 import { extractTrailingAnchor, isStandaloneAnchor } from './dialect/index.js'
-import { bodyAfterFrontmatter } from './frontmatter.js'
+import { bodyAfterFrontmatter, withoutBom } from './frontmatter.js'
 import { isLeafBlock } from './block-kinds.js'
 import type {
   BlockNode,
@@ -407,8 +407,9 @@ function projectFootnote(
 /**
  * A `table` BlockNode for a `table` node. The header cells become `columns` and the body rows
  * become `rows` (`string[][]`), as flattened text. GFM reads an anchor line directly under a
- * table as an extra row. So a last row with a single cell that is only a `^block-id` becomes the
- * table's anchor, not a data row. `rowPos(i)` returns the source line of body row `i`.
+ * table as an extra row. So a last row with a single cell that is only a `^block-id` in plain
+ * text (not in inline code) becomes the table's anchor, not a data row. `rowPos(i)` returns the
+ * source line of body row `i`.
  */
 function projectTable(
   node: Table,
@@ -426,8 +427,9 @@ function projectTable(
   let absorbedAnchor: string | undefined
   let dataRows = bodyRows
   const lastRow = bodyRows[bodyRows.length - 1]
-  if (lastRow && lastRow.children.length === 1 && lastRow.children[0]) {
-    const onlyCellText = flattenInline(lastRow.children[0].children).trim()
+  const onlyCell = lastRow?.children.length === 1 ? lastRow.children[0] : undefined
+  if (onlyCell && endsInText(onlyCell.children)) {
+    const onlyCellText = flattenInline(onlyCell.children).trim()
     const id = isStandaloneAnchor(onlyCellText)
     if (id) {
       absorbedAnchor = id
@@ -717,7 +719,7 @@ function keyOffset(contents: unknown, path: (string | number)[]): number | undef
   let offset: number | undefined
   for (const seg of path) {
     if (isMap(node)) {
-      const pair = node.items.find((p) => scalarKey(p.key) === seg)
+      const pair = node.items.find((p) => keyText(p.key) === String(seg))
       if (!pair) return undefined
       offset = rangeStart(pair.key)
       node = pair.value
@@ -734,12 +736,14 @@ function keyOffset(contents: unknown, path: (string | number)[]): number | undef
   return offset
 }
 
-/** The value of a map key node, or the key itself when it is already a primitive. */
-function scalarKey(key: unknown): unknown {
-  if (key && typeof key === 'object' && 'value' in key) {
-    return (key as { value: unknown }).value
-  }
-  return key
+/**
+ * The property name a map key gets in `frontmatter.data`, which a Zod issue path uses: a key such
+ * as `2024` or `true` is the string `"2024"` or `"true"`, and an empty key is `""`.
+ */
+function keyText(key: unknown): string {
+  const value =
+    key && typeof key === 'object' && 'value' in key ? (key as { value: unknown }).value : key
+  return value === null || value === undefined ? '' : String(value)
 }
 
 /** The 0-based start offset of a node's source range, if it has one. */
@@ -794,7 +798,8 @@ export function parse(markdown: string, opts?: ParseOptions): DocTree {
   const frontmatter = yamlNode ? buildFrontmatter(yamlNode) : null
 
   const body = bodyAfterFrontmatter(markdown, yamlNode)
-  const { docRoot, title } = buildTree(mdast, markdown)
+  // The tree is read by offset, and the parser's offsets do not count a byte order mark.
+  const { docRoot, title } = buildTree(mdast, withoutBom(markdown))
   docRoot.name = title ?? ''
 
   return { frontmatter, source: markdown, body, root: docRoot, mdast }

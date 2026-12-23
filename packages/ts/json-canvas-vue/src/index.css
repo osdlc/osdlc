@@ -230,8 +230,9 @@
   top: calc(50% - 5px);
 }
 
-/* The edge being drawn, before it lands on a node. */
-.vjc-edge-draft {
+/* The edge being drawn, before it lands on a node. Two classes, to outrank
+   `.vjc-edges path`. */
+.vjc-edges .vjc-edge-draft {
   stroke: var(--vjc-color-ax-1);
   stroke-width: 2;
   stroke-dasharray: 6 4;
@@ -417,7 +418,8 @@
   user-select: none;
 }
 
-.vjc-toolbar-btn {
+/* Two classes, to outrank `.vjc-canvas-container button`. */
+.vjc-toolbar .vjc-toolbar-btn {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -434,7 +436,7 @@
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
 }
 
-.vjc-toolbar-btn:hover {
+.vjc-toolbar .vjc-toolbar-btn:hover {
   background: var(--vjc-color-bg-2);
   border-color: var(--vjc-color-ui-2);
 }

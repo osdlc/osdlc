@@ -9,8 +9,8 @@ description: The layers, where git comes in, and why the numbers can be trusted.
 
 ```mermaid
 flowchart TB
-  cli["CLI<br/>code-stats count / diff / compare / describe"]
-  measure["Measure<br/>countDirectory · countTree · diffChange · describeChange"]
+  cli["CLI<br/>code-stats count / diff / compare / describe / prep"]
+  measure["Measure<br/>countDirectory · countTree · diffChange · describeChange · runPrep"]
   files["Files on disk<br/>src/files: walk, .gitignore, .gitattributes"]
   git["Git and GitHub<br/>src/git: commits, diffs, blobs, PRs"]
   reports["Reports<br/>src/report, src/diff, src/analysis, src/describe"]
@@ -29,16 +29,18 @@ Each layer only knows the ones below it:
 
 - **Scanner** (`@osdlc/code-stats/scan`): pure functions. Text and a path go in, and one kind per
   line comes out. It reads no file and runs no process, and a test keeps it that way.
-- **Reports**: they turn files, or a unified diff plus both sides' files, into a report. They are
-  pure too: the caller supplies the content. This is where operations (added, changed, moved),
+- **Reports**: they turn files, or a unified diff plus both sides' files, into a report. The caller
+  supplies the content, and they start no process, except the lizard complexity analyzer when it is
+  used. This is where operations (added, changed, moved),
   file groups, change categories, API delta, complexity and the package map are worked out.
 - **Files on disk** (`src/files`): it lists and reads a directory, applying `.gitignore` and
   `.gitattributes`. It never runs git. A test checks it imports nothing that does, apart from
   typed-git's `checkoutRoot`, which finds the repository's top from the `.git` entry on disk;
   another test proves that starts no process.
 - **Git and GitHub** (`src/git`): it resolves revisions and pull requests, reads diffs and
-  file contents at a commit, and edits PR descriptions. It is the only layer that runs `git` or
-  `gh`, and it does so through `@osdlc/command-seam`.
+  file contents at a commit. It also opens the repository through which the layer above lists the
+  working tree and edits PR descriptions, so every `git` and `gh` call goes through
+  `@osdlc/command-seam`.
 - **Measure** (`src/measure.ts`, `src/files/count.ts`): it wires a source to the reports. Each
   public function names its source: `countDirectory` reads disk, and `countTree` and the change
   functions read git. For uncommitted work (`--worktree`) the change functions read the new

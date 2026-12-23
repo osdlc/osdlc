@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'vitest'
 
 import { createLocalStoragePaneStore } from '../app/composables/usePanePersistence'
-import { panelLocationStoreKey } from '../app/composables/usePanelLocations'
+import { effectiveLocation, panelLocationStoreKey } from '../app/composables/usePanelLocations'
 import { DEFAULT_STORAGE_PREFIX, setStoragePrefix, storageKey } from '../app/utils/storagePrefix'
 
 afterEach(() => {
@@ -34,5 +34,11 @@ describe('the storage prefix', () => {
     store.set('notes', { widths: [1] } as never)
     expect(localStorage.getItem('myapp.panes.notes')).not.toBeNull()
     expect(localStorage.getItem('frame.panes.notes')).toBeNull()
+  })
+
+  test('a moved panel is read under a prefix set after the module loaded', () => {
+    localStorage.setItem('myapp.panel-locations', JSON.stringify({ log: 'right' }))
+    setStoragePrefix('myapp')
+    expect(effectiveLocation({ id: 'log', location: 'bottom' })).toBe('right')
   })
 })

@@ -191,3 +191,26 @@ test('a failed write does not stop the next one to the same path', async () => {
     rmSync(dir2, { recursive: true, force: true })
   }
 })
+
+test('a getter that throws keeps the envelope alone and counts the error', async () => {
+  const line = {
+    kind: 'k',
+    out: 'password=hunter2hunter2',
+    get bad(): string {
+      throw new Error('boom')
+    },
+  }
+  expect(await appendRedactedJsonl(file, line, r)).toEqual({ 'redactor-error': 1 })
+  expect(readJsonl(file)).toEqual([{ kind: 'k' }])
+})
+
+test('a line that cannot be read at all is written as the error marker', async () => {
+  const line = {
+    kind: 'k',
+    get toJSON(): () => unknown {
+      throw new Error('boom')
+    },
+  }
+  expect(await appendRedactedJsonl(file, line, r)).toEqual({ 'redactor-error': 1 })
+  expect(readJsonl(file)).toEqual(['[REDACTED:redactor-error]'])
+})

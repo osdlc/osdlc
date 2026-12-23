@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/pack-system",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The system pack for @osdlc/pack-schema: the kinds and relations of a system model, from why a system exists to what is built and how it runs, with TypeScript types, JSON Schema and a validator.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
@@ -68,7 +68,7 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit"
   },
   "peerDependencies": {
-    "@osdlc/pack-schema": "^0.1.2"
+    "@osdlc/pack-schema": "^0.2.0"
   },
   "devDependencies": {
     "@osdlc/pack-schema": "workspace:^",

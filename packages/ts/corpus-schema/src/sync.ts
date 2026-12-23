@@ -3,6 +3,8 @@
  * a copy of each corpus a corpus references into `_references/<prefix>/`.
  */
 import {
+  accessSync,
+  constants,
   copyFileSync,
   type Dirent,
   lstatSync,
@@ -46,14 +48,6 @@ export interface SyncReport {
 const isLink = (abs: string): boolean => {
   try {
     return lstatSync(abs).isSymbolicLink()
-  } catch {
-    return false
-  }
-}
-
-const isDir = (abs: string): boolean => {
-  try {
-    return lstatSync(abs).isDirectory()
   } catch {
     return false
   }
@@ -119,8 +113,8 @@ export function syncCorpus(root: string): SyncReport {
       report.errors.push(`${REFERENCES}/${f}: (file): cannot remove (${whyFailed(e)})`)
     }
   }
-  // A parent that turned a folder into a file leaves that folder empty here, or holding only
-  // files a corpus skips, such as `.DS_Store`.
+  // A referenced corpus that turned a folder into a file leaves that folder empty here, or holding
+  // only files a corpus skips, such as `.DS_Store`.
   pruneEmpty(base)
   const links = new Set<string>()
   for (const [f, from] of [...wanted].sort(([a], [b]) => (a < b ? -1 : 1))) {
@@ -133,9 +127,16 @@ export function syncCorpus(root: string): SyncReport {
     }
     if (sameBytes(from, to)) continue
     try {
-      if (isDir(to)) rmSync(to, { recursive: true })
       mkdirSync(dirname(to), { recursive: true })
-      copyFileSync(from, to)
+      try {
+        copyFileSync(from, to)
+      } catch {
+        // `to` is a folder, or a copy that took the read-only mode of its source, so replace it. A
+        // source that cannot be read throws here again, and leaves the old copy in place.
+        accessSync(from, constants.R_OK)
+        rmSync(to, { recursive: true, force: true })
+        copyFileSync(from, to)
+      }
       report.written.push(`${REFERENCES}/${f}`)
     } catch (e) {
       report.errors.push(`${REFERENCES}/${f}: (file): cannot write (${whyFailed(e)})`)
@@ -153,9 +154,10 @@ export function syncCorpus(root: string): SyncReport {
 export function namedRoots(root: string): string[] {
   let data: Data
   try {
-    const file = readdirSync(root)
-      .sort()
-      .find((f) => rootName(f) !== undefined)
+    const file = entries(root)
+      .filter((d) => d.isFile() && rootName(d.name) !== undefined)
+      .map((d) => d.name)
+      .sort()[0]
     if (file === undefined) return []
     data = readData(readFileSync(join(root, file), 'utf8'), extname(file))
   } catch {
