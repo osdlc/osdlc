@@ -501,6 +501,21 @@ anyOf:
         'title: b',
         { kind: '' },
       ],
+      // A field only the branches require: what the types state for it still picks the branch.
+      ...['const', 'default'].flatMap((key) =>
+        [
+          `anyOf:
+  - { required: [kind], not: { properties: { kind: { const: web } } } }
+  - { required: [kind, url] }`,
+          `oneOf:
+  - { required: [kind], properties: { kind: { const: file } } }
+  - { required: [kind, url], properties: { kind: { const: web } } }`,
+        ].map((union): [string, string, Record<string, unknown>] => [
+          `properties: { kind: { type: string, default: file }, url: { type: string } }\n${union}`,
+          `properties: { kind: { ${key}: web } }`,
+          { kind: 'web', url: '' },
+        ]),
+      ),
       // Each branch takes its required field and its const from two schemas.
       [
         `$defs:

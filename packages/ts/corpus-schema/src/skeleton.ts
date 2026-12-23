@@ -178,11 +178,12 @@ function accepts(
 
 /**
  * What the types say an object holds: the keys of their `default` objects, and the `default` and
- * `const` of each field it gets, the nearest type's first and a `const` before a `default`.
+ * `const` of each field it gets, the nearest type's first and a `const` before a `default`. `also`
+ * names fields it gets besides those the types require.
  */
-function held(rules: Rules[]): Data {
+function held(rules: Rules[], also: string[] = []): Data {
   const out: Data = {}
-  const needed = rules.flatMap((r) => r.schemas.flatMap(requiredBy))
+  const needed = [...rules.flatMap((r) => r.schemas.flatMap(requiredBy)), ...also]
   const add = (name: string, key: 'const' | 'default', i: number): void => {
     const field = step(rules, (s) => property(s, name))
     const value = field[i]?.schemas.find((s) => key in s)?.[key]
@@ -225,7 +226,8 @@ function possible(node: unknown, root: Data, rules: Rules[], depth = 0): boolean
 
 /**
  * Add to each type's schemas one branch of every `oneOf` and `anyOf` in them, one that the other
- * rules allow if there is any: the first that takes a value the types state, which is a `const`, a
+ * rules allow if there is any, and rather one that takes what the types state for the fields it
+ * requires itself. Of those the first that takes a value the types state, which is a `const`, a
  * `default`, an `enum` value or what an object holds, in that order, and then rather a branch that
  * asks for no further field. Else the first that is not only `null`, else the first.
  */
@@ -242,9 +244,13 @@ function choose(rules: Rules[]): void {
     ].filter((value) => passes(value, rules))
   }
   const pick = (union: unknown[], root: Data): unknown => {
-    const allowed = union.filter((b) => possible(b, root, rules))
-    const from = allowed.length > 0 ? allowed : union
     const more = rules.flatMap((r) => r.schemas.flatMap(requiredBy))
+    const allowed = union.filter((b) => possible(b, root, rules))
+    const suited = allowed.filter((b) => {
+      const own = parts(b, root).flatMap(requiredBy)
+      return own.length === 0 || accepts(held(rules, own), b, root, more)
+    })
+    const from = [suited, allowed, union].find((list) => list.length > 0) ?? []
     for (const value of stated())
       for (const how of ['whole', 'partly'] as const) {
         const taken = from.find((b) => accepts(value, b, root, more, how))
