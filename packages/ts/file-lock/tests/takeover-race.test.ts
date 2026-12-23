@@ -3,7 +3,16 @@
  * lock; here the first reaper's read runs a second claim to completion before
  * the first continues.
  */
-import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -146,5 +155,66 @@ test('a lock taken over between the token check and the rename is put back', () 
 
   expect(taker).toBeDefined()
   expect(JSON.parse(readFileSync(lock, 'utf-8')).token).toBe(taker)
+  expect(readdirSync(dir)).toEqual(['x.lock'])
+})
+
+test('a new claim that lands while a taken-over lock is aside is kept, and nothing is left beside it', () => {
+  const first = claimLock(lock, {}, { isStale: () => false })
+  if (!first.ok) throw new Error('expected a free lock')
+
+  let newest: string | undefined
+  hooks.afterRead = (p) => {
+    if (p === lock) {
+      // A taker replaces the lock before the rename.
+      rmSync(lock)
+      writeFileSync(lock, JSON.stringify({ token: 'taker' }))
+      return
+    }
+    // The taker's lock is aside and the path is free: another claim lands.
+    hooks.afterRead = undefined
+    const r = claimLock(lock, {}, { isStale: () => false })
+    if (r.ok) newest = r.token
+  }
+  expect(releaseLock(lock, first.token)).toBe(false)
+
+  expect(newest).toBeDefined()
+  expect(JSON.parse(readFileSync(lock, 'utf-8')).token).toBe(newest)
+  expect(readdirSync(dir)).toEqual(['x.lock'])
+})
+
+test("a taker's lock that cannot be read once renamed aside is put back, and the error thrown", () => {
+  const first = claimLock(lock, {}, { isStale: () => false })
+  if (!first.ok) throw new Error('expected a free lock')
+
+  // The taker is another user, whose lock this process may not read.
+  const theirs = JSON.stringify({ token: 'theirs' })
+  hooks.afterRead = (p) => {
+    if (p === lock) {
+      rmSync(lock)
+      writeFileSync(lock, theirs)
+    } else {
+      throw Object.assign(new Error('EACCES: injected'), { code: 'EACCES' })
+    }
+  }
+  expect(() => releaseLock(lock, first.token)).toThrow('EACCES')
+  hooks.afterRead = undefined
+
+  expect(readFileSync(lock, 'utf-8')).toBe(theirs)
+  expect(readdirSync(dir)).toEqual(['x.lock'])
+})
+
+test('something that cannot be hard-linked back is renamed back', () => {
+  const first = claimLock(lock, {}, { isStale: () => false })
+  if (!first.ok) throw new Error('expected a free lock')
+
+  // A directory cannot be hard-linked. Nor can another user's lock, on a Linux
+  // with fs.protected_hardlinks set, unless this process may write it.
+  onFirstRead(() => {
+    rmSync(lock)
+    mkdirSync(lock)
+  })
+  expect(releaseLock(lock, first.token)).toBe(false)
+
+  expect(statSync(lock).isDirectory()).toBe(true)
   expect(readdirSync(dir)).toEqual(['x.lock'])
 })

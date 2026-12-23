@@ -384,6 +384,20 @@ describe('readPlugin — Claude Code plugin layouts', () => {
     expect(byName['block']!.allowedTools).toEqual(['Read', 'Write'])
   })
 
+  // On Windows `\\` separates folders, so no file has it in its name.
+  test.skipIf(process.platform === 'win32')(
+    'a resource and a document whose names hold a backslash are read',
+    () => {
+      writeFileSync(join(root, 'skills', 'setup', 'a\\b.txt'), 'resource')
+      writeFileSync(join(root, 'conventions', 'c\\d.md'), 'document')
+      const m = readPlugin(root)
+      expect(m.capabilities.find((c) => c.name === 'setup')!.resources).toEqual([
+        { path: 'a\\b.txt', contents: 'resource', executable: false },
+      ])
+      expect(m.documents.map((d) => [d.name, d.body])).toContainEqual(['c\\d', 'document'])
+    },
+  )
+
   test('a missing manifest gives the placeholder metadata', () => {
     rmSync(join(root, '.claude-plugin'), { recursive: true })
     const m = readPlugin(root)

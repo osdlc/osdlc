@@ -61,6 +61,7 @@ describe('parseTrustRepo', () => {
     ['github.com/acme\\x/api', 'backslash'],
     ['github.com/acme/a\u0000pi', 'control'],
     ['github.com/acme/a\u007fpi', 'control'],
+    ['github.com/acme/a\u009bpi', 'control'],
     ['c:/acme/api', 'not a host name'],
     ['github.com:443/acme/api', 'not a host name'],
     ['-github.com/acme/api', 'not a host name'],

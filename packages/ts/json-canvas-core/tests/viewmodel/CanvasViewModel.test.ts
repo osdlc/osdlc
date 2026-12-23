@@ -208,6 +208,19 @@ describe('CanvasViewModel', () => {
       })
     })
 
+    it('should ignore a scale or pan that is not a number', () => {
+      const vm = new CanvasViewModel(createMockCanvas())
+      const callback = vi.fn()
+      vm.on('viewportChange', callback)
+
+      vm.setScale(NaN).setPan(NaN, 5).setPan(5, Infinity)
+      vm.setScale(undefined as unknown as number) // an untyped caller
+
+      expect([vm.scale, vm.panX, vm.panY]).toEqual([1, 0, 0])
+      expect(callback).not.toHaveBeenCalled()
+      expect(vm.setScale(Infinity).scale).toBe(3)
+    })
+
     describe('setPan', () => {
       it('should set pan values', () => {
         const vm = new CanvasViewModel(createMockCanvas())
@@ -580,6 +593,27 @@ describe('CanvasViewModel', () => {
 
         const node = vm.findNodeAtPoint({ x: 175, y: 150 })
         expect(node?.id).toBe('n2')
+      })
+
+      it('should return a node over a group that comes later in the array', () => {
+        const group = (id: string): INode => ({
+          id,
+          type: 'group',
+          x: 0,
+          y: 0,
+          width: 500,
+          height: 500,
+        })
+        const canvas = createMockCanvas([
+          createMockNode('n1', 100, 100, 200, 150),
+          group('g1'),
+          group('g2'),
+        ])
+        const vm = new CanvasViewModel(canvas)
+
+        expect(vm.findNodeAtPoint({ x: 150, y: 150 })?.id).toBe('n1')
+        expect(vm.findNodeAtPoint({ x: 400, y: 400 })?.id).toBe('g2')
+        expect(vm.nodes.map((n) => n.id)).toEqual(['n1', 'g1', 'g2'])
       })
     })
 

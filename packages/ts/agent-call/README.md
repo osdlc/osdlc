@@ -10,8 +10,8 @@ approximation. The result comes back normalized (final text, structured
 output, session id, token usage, cost) with the raw output kept. On request,
 the whole transcript is also converted into one conversation model for
 analysis afterwards. Two dependencies: `@osdlc/command-seam`, for its `PATH`
-lookup, and `yaml`, which only the `agent-call run` command loads. The library
-import does not.
+lookup and its process-group signal forwarding, and `yaml`, which only the
+`agent-call run` command loads. The library import does not.
 
 ## Why
 
@@ -43,8 +43,8 @@ When not to use it:
 - **acpx** is a session client. It drives agents through Agent Client Protocol
   adapters such as `@agentclientprotocol/claude-agent-acp`, not through the
   CLIs, keeps its sessions under `~/.acpx`, and has runtime dependencies.
-  agent-call is a one-shot call over the CLIs themselves, with one small
-  dependency and no state on disk. Pick acpx for multi-turn sessions,
+  agent-call is a one-shot call over the CLIs themselves, with two
+  dependencies and no state on disk. Pick acpx for multi-turn sessions,
   queues, flows, or an agent that speaks only ACP.
 - **The Agent Client Protocol** (ACP) is a protocol between a client, such as
   an editor, and an agent. `@agentclientprotocol/sdk` is its library.
@@ -213,8 +213,8 @@ A throw from `onOutput` is swallowed and stops later calls. The run carries
 on. Nothing is delivered past `maxOutputBytes`.
 
 To track the process while it runs, pass `onSpawn`: it is called once, right
-after the process starts, with its `pid` and the planned `argv` (the binary as named, before the PATH
-lookup). It is not called
+after the process starts, with its `pid` and its `argv` (temp-file paths filled
+in, the binary as named, before the PATH lookup). It is not called
 when nothing starts (an already-aborted signal, a missing binary), and a throw
 is swallowed. There is no exit callback: the call settling is the exit.
 
@@ -287,7 +287,9 @@ which returns the cause or `undefined` and never throws, and
 `parseOutput(agent, stdout, format, { stderr, exitCode, schema })`, which
 returns the `ParsedOutput` fields `parseResult` gives, plus `model` from
 claude's `modelUsage`. `parseOutput` never throws: output it cannot read gives
-`{ text: '' }`, or an `isError` result from the adapter. `classifyFailure`,
+what the adapter makes of it (for `json` and `stream-json`, an `isError` result
+from most), and an unknown agent name or a parser that throws gives
+`{ text: '' }`. `classifyFailure`,
 `parseOutput`, `FailureCause` and `FailureOutput` are all experimental. `model`
 is the one field `parseOutput` fills that `parseResult` does not, and codex's
 `usage.inputTokens` includes cached tokens, as in `parseResult`.
@@ -364,8 +366,8 @@ agent-call run spec.yml [--agent <id>] [--root <dir>] \
   placeholder, or an `input:` part with no matching `--input`, is an error.
 - `--input name=@path` reads the file for prompt parts. A `context` `input:`
   entry takes the path and must come from `name=@path`.
-- `--explain` prints to stderr the agent, the exact argv, the names (never
-  values) of the environment variables set, and every capability note. Then it
+- `--explain` prints to stderr the agent, the argv (a temp file's directory
+  shows as `__AGENT_CALL_TMP__`), the names (never values) of the environment variables set, and every capability note. Then it
   runs. `--dry-run` prints the same and exits 0 without running.
 - `strict: true` exits 3 before running if any note is `approximated` or
   `dropped` (`emulated` is allowed), or if a field has no home in the library
@@ -376,11 +378,13 @@ agent-call run spec.yml [--agent <id>] [--root <dir>] \
   reported as dropped, which fails a strict spec.
 - stdout is the normalized result as one JSON document (`ok`, `text`,
   `structured`, `sessionId`, `usage`, `costUsd`, `model`, `error`, `exitCode`,
-  `durationMs`, `agent`, `notes`). `raw`, `planned` and `events` are left out.
-- Exit codes: `0` success, `1` the run failed (`ok: false`), `2` usage or spec
-  error, `3` strict mode refused the call, `130` SIGINT or SIGTERM stopped the
-  run (the agent's process group is stopped first, and the result is still
-  printed).
+  `durationMs`, `agent`, `notes`, and `stopReason`, `isError` and `errorDetail`
+  where the adapter sets them). `raw`, `planned` and `events` are left out.
+- Exit codes: `0` success, `1` the run failed (`ok: false`) or a write of the
+  output failed (which also stops an agent still running), `2` usage or spec
+  error, `3` strict mode refused the call, `130` SIGINT, SIGTERM or SIGHUP
+  stopped the run (the agent's process group is stopped first, and the result
+  is still printed, if its terminal or pipe is still open).
 
 ## API
 
@@ -433,9 +437,9 @@ and `allowedTools` (the tools the session may use in every turn without asking,
 one comma-joined `--allowedTools` value), kept on resume.
 
 `sessionIdFromArgv(tool, argv)` is the inverse of the session flags: the id a
-command line opens or resumes, or `null`. It reads `--session-id <id>` and
-`--resume=<id>` for claude, `resume <id>` for codex, `--resume` for cursor,
-`--session` for opencode and `--session-id` or `--session` for pi. A command
+command line opens or resumes, or `null`. It reads `--session-id <id>`,
+`--resume=<id>` and `-r <id>` for claude, `resume <id>` for codex, `--resume` or
+`--new-session-id` for cursor, `--session` or `-s` for opencode and `--session-id` or `--session` for pi. A command
 line that forks a session (`--fork-session`, `--fork`) gives `null`, since the
 id on it is the parent's. `pi --session` also takes the start of an id, which
 is returned as written. Use it on the command line of a process you found
@@ -488,12 +492,13 @@ in order. `JSON.stringify(conversation)` is stable, so you can store it.
 
 ### Best-effort translation, reported
 
-Every planned call carries `notes: CapabilityNote[]`, one entry per spec field
-that did not map one to one:
+Every planned call carries `notes: CapabilityNote[]`, which say how the spec
+fields were translated. A field that maps straight to a flag may have no note.
+The support levels:
 
 - `native`: the CLI has a flag for it.
 - `approximated`: mapped to the closest available behaviour.
-- `emulated`: reproduced in the prompt or through the environment.
+- `emulated`: reproduced in the prompt.
 - `dropped`: the CLI cannot express it. The field is ignored and the note says
   why.
 
@@ -503,13 +508,13 @@ that did not map one to one:
 |---|---|---|---|---|
 | `prompt` | stdin | stdin (`-`) | `-p <prompt>` | positional |
 | `model` | `--model` | `--model` | `--model` | `--model` (provider/model) |
-| `effort` (`none` to `max`, least to most reasoning) | `--effort` (`none`, `minimal` → `low`) | `model_reasoning_effort` | `--effort` (`none`, `minimal` → `low`; `xhigh`, `max` → `high`) | `--variant` (2.x with `version`: `#variant` on `--model`) |
+| `effort` (`none` to `max`, least to most reasoning) | `--effort` (`none`, `minimal` → `low`) | `model_reasoning_effort` | `--effort` (`none`, `minimal` → `low`; `xhigh`, `max` → `high`) | `--variant` (approximated; 2.x with `version`: `#variant` on `--model`) |
 | `systemPrompt` | `--system-prompt` | prompt-emulated | prompt-emulated | prompt-emulated |
 | `appendSystemPrompt` | `--append-system-prompt` | prompt-emulated | prompt-emulated | prompt-emulated |
-| `permissions.mode: read-only` | `--permission-mode plan` (approximated) | `--sandbox read-only` | `--sandbox` (approximated) | `OPENCODE_PERMISSION` deny map |
-| `permissions.mode: edits` | `--permission-mode acceptEdits` | `--sandbox workspace-write` | `--mode accept-edits` | `OPENCODE_PERMISSION` |
-| `permissions.mode: full-auto` | acceptEdits + allowed Bash/Web (approximated) | `--sandbox workspace-write` | `--dangerously-skip-permissions` | `OPENCODE_PERMISSION` allow map |
-| `permissions.mode: bypass` | `--dangerously-skip-permissions` | `--dangerously-bypass-approvals-and-sandbox` | `--dangerously-skip-permissions` | `OPENCODE_PERMISSION` allow map |
+| `permissions.mode: read-only` | `--permission-mode plan` (approximated) | `--sandbox read-only` | `--sandbox` (approximated) | `OPENCODE_PERMISSION` deny map (approximated) |
+| `permissions.mode: edits` | `--permission-mode acceptEdits` | `--sandbox workspace-write` (approximated) | `--mode accept-edits` | `OPENCODE_PERMISSION` (approximated) |
+| `permissions.mode: full-auto` | acceptEdits + allowed Bash/Web (approximated) | `--sandbox workspace-write` | `--dangerously-skip-permissions` (approximated) | `OPENCODE_PERMISSION` allow map (approximated) |
+| `permissions.mode: bypass` | `--dangerously-skip-permissions` | `--dangerously-bypass-approvals-and-sandbox` | `--dangerously-skip-permissions` | `OPENCODE_PERMISSION` allow map (approximated) |
 | `permissions.allowTools` | `--allowedTools` | dropped | dropped | dropped |
 | `permissions.denyTools` | `--disallowedTools` | dropped | dropped | dropped |
 | `permissions.tools` | `--tools` (`--tools ""` for `[]`) | dropped | dropped | dropped |
@@ -522,7 +527,7 @@ that did not map one to one:
 | `session.continueLast` | `--continue` | `exec resume --last` | `--continue` | `--continue` |
 | `session.id` | `--session-id` | dropped | dropped | dropped |
 | `session.persist: false` | `--no-session-persistence` | `--ephemeral` | dropped | dropped |
-| `mcp.servers` | `--mcp-config` | `-c mcp_servers.*` | dropped | dropped |
+| `mcp.servers` | `--mcp-config` | `-c mcp_servers.*` (approximated) | dropped | dropped |
 | `budgetUsd` | `--max-budget-usd` | dropped | dropped | dropped |
 | `limits.maxTurns` | `--max-turns` | dropped | dropped | dropped |
 | `timeoutMs` | library-level (SIGTERM → SIGKILL) on all agents | | | |
@@ -590,7 +595,7 @@ format (a JSON envelope or an event stream), so metadata is captured.
   `128 + signal`. After that signal a new call starts no agent and resolves
   `ok: false` with reason `spawn-failed`. Forwarding acts only while an agent
   is running. A host without it must pass a `signal` to `callAgent` and abort
-  it from its own SIGINT/SIGTERM handler, or the agent keeps running. The
+  it from its own SIGINT, SIGTERM and SIGHUP handlers, or the agent keeps running. The
   package installs no signal handlers of its own.
 
 ## Security
@@ -605,7 +610,7 @@ format (a JSON envelope or an event stream), so metadata is captured.
   the spec's `env`, so credentials in your environment reach the agent CLI.
   Set `unsetEnv` to name variables it must not get (`GH_TOKEN`,
   `GITHUB_TOKEN`), or `inheritEnv` to a list so it inherits only those. See
-  "Keeping variables from the agent" under API. A bare binary name still needs
+  "Keeping variables from the agent" under Quick start. A bare binary name still needs
   `PATH` in the child's environment.
 - Any local user can read argv in the process list. The prompt travels in
   argv for antigravity (`-p <prompt>`) and opencode (positional), so do not
@@ -659,10 +664,11 @@ format (a JSON envelope or an event stream), so metadata is captured.
   would widen the grant); `mcp__server__tool` -> `Mcp(server:tool)`;
   `WebFetch(domain:x)` -> `WebFetch(x)`; these are `approximated`. Any other
   name is `dropped` with a note. Denies held under `--force` on agent
-  2026.10.19. A second cursor call in the same directory is refused
+  2026.10.19. A second cursor call with tool rules in the same directory is refused
   (`spawn-failed`) while one runs: a lock file `.cursor/cli.json.agent-call.lock`
-  holds the owner pid and the original bytes. A hard kill (SIGKILL, power loss)
-  leaves both files behind; the next call sees the dead pid, restores the
+  holds the owner pid and the original bytes. A host that dies before the call
+  settles (SIGKILL, power loss, or a Ctrl+C it does not handle) leaves both files
+  behind; the next such call sees the dead pid, restores the
   original from the lock and carries on (if two calls find the same stale lock,
   one wins and the other is refused). If restoring fails at the end of a call,
   the lock is left in place so the original stays recoverable. To recover by hand, put back
@@ -678,10 +684,10 @@ format (a JSON envelope or an event stream), so metadata is captured.
 ## Development
 
 The tests run on [Vitest](https://vitest.dev) under Node. From the package
-directory, `pnpm test` runs the unit tests. Parsers are tested against
+directory, after a build (see [CONTRIBUTING.md](./CONTRIBUTING.md)), `pnpm test`
+runs the unit tests. Parsers are tested against
 fixtures and the runner against real processes. `pnpm run typecheck` and
-`pnpm run build` (tsc to `dist/`) check the types and the emit. See
-[CONTRIBUTING.md](./CONTRIBUTING.md).
+`pnpm run build` (tsc to `dist/`) check the types and the emit.
 
 The Rust twin is the `osdlc-agent-call` crate in `packages/rust/osdlc-agent-call`.
 This package is the reference for their shared conformance suite,

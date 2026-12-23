@@ -27,11 +27,21 @@ test('every value names a known harness and subject and carries a basis link', (
   }
 })
 
-test('every value in the file is found by lookup without throwing', () => {
+test('every value in the file is found by a lookup at its own scope', () => {
   const k = loadKnowledge()
   for (const v of k.values) {
-    expect(() =>
-      lookup(k, v.harness, v.subject, { accept: { weak: true, disputed: true } }),
-    ).not.toThrow()
+    // Any version below `until` will do for a value that has no `since`.
+    const oldest = k.harnesses[v.harness]?.versioning === 'date' ? '1970-01-01' : '0.0.0-0'
+    const version = v.scope.since ?? (v.scope.until === null ? undefined : oldest)
+    const [platform] = v.scope.platform
+    const found = lookup(k, v.harness, v.subject, {
+      ...(version === undefined ? {} : { version }),
+      ...(platform === undefined ? {} : { platform }),
+      ...(v.scope.model === null ? {} : { model: v.scope.model }),
+      accept: { weak: true, disputed: true },
+    })
+    // An undisputed value of the same scope wins over a disputed one.
+    if (v.disputed === true) expect(found, v.basis).toBeDefined()
+    else expect(found?.basis).toBe(v.basis)
   }
 })

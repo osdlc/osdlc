@@ -356,6 +356,19 @@ describe('prFind', () => {
     expect(list?.variables['head']).toBe('feature/x')
   })
 
+  test('an open PR older than the newest twenty of its branch is still found', async () => {
+    const newer = Array.from({ length: 25 }, (_, i) => pr(100 - i, 'MERGED', 'develop'))
+    const { gh, agh, github } = client({ prs: [...newer, pr(3, 'OPEN', 'develop')] })
+    expect(gh.prFind('develop')?.number).toBe(3)
+    expect((await agh.prFind('develop'))?.number).toBe(3)
+    expect(operations(github)).toHaveLength(4)
+
+    const none = client({ prs: newer })
+    expect(none.gh.prFind('develop')?.number).toBe(100)
+    expect((await none.agh.prFind('develop'))?.number).toBe(100)
+    expect(operations(none.github)).toHaveLength(4)
+  })
+
   test('a branch lookup asks for the fields it reads', () => {
     const { gh, github } = client()
     gh.prFind('feature/x', { fields: ['title'] })

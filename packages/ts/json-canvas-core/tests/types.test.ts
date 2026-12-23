@@ -52,6 +52,12 @@ describe('resolveColor', () => {
     expect(resolveColor('7')).toBe('7')
     expect(resolveColor('invalid')).toBe('invalid')
   })
+
+  it('should not find what every object inherits', () => {
+    for (const name of ['toString', 'constructor', '__proto__']) {
+      expect(resolveColor(name)).toBe(name)
+    }
+  })
 })
 
 describe('isTextNode', () => {

@@ -41,6 +41,12 @@ describe('leafSchema / keyExists', () => {
     expect(keyExists(MachineSchema, 'authority')).toBe(false)
   })
 
+  test('a name every object inherits is not a key', () => {
+    expect(keyExists(ProjectSchema, 'constructor')).toBe(false)
+    expect(keyExists(ProjectSchema, 'checkout.toString')).toBe(false)
+    expect(keyDescription(ProjectSchema, 'constructor')).toBeNull()
+  })
+
   test('a key past a record value must resolve inside it', () => {
     const schema = z.object({
       paths: z.record(z.string(), z.string()).default({}),

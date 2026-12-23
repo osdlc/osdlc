@@ -2,17 +2,17 @@
 // Create Node Operation
 // =============================================================================
 
-import { isValidColor } from '../../data/validation.ts'
+import { isValidColor, validateNode } from '../../data/validation.ts'
 import type { ICanvasContent, INode } from '../../types.ts'
 import type { CreateNodeOperation, HandlerResult } from '../types.ts'
 import { handlerFailure, handlerSuccess } from '../types.ts'
-import { badDimension, badPosition, generateId, nodeExists } from './helpers.ts'
+import { badDimension, badElement, badPosition, generateUniqueId, nodeExists } from './helpers.ts'
 
 export function handleCreateNode(canvas: ICanvasContent, op: CreateNodeOperation): HandlerResult {
-  const id = op.node.id ?? generateId()
+  const id = op.node.id ?? generateUniqueId(canvas.nodes)
 
-  // Check if ID already exists
-  if (nodeExists(canvas, id)) {
+  // A generated id is unique already
+  if (op.node.id !== undefined && nodeExists(canvas, id)) {
     return handlerFailure('ID_ALREADY_EXISTS', `Node with ID "${id}" already exists`)
   }
 
@@ -36,6 +36,13 @@ export function handleCreateNode(canvas: ICanvasContent, op: CreateNodeOperation
 
   // Create the node with the ID
   const node: INode = { ...op.node, id } as INode
+
+  // Everything else the canvas validator would reject, such as an empty id, a
+  // missing `text` or a subpath without its `#`.
+  const badNode = badElement(validateNode(node, 'node'), 'node')
+  if (badNode) {
+    return badNode
+  }
 
   // Add to canvas (mutates the Immer draft)
   canvas.nodes.push(node)

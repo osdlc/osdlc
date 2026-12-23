@@ -15,7 +15,7 @@ VS Code terminal. Each built-in host is a `Host` object with a `name` such as
 `'tmux'`.
 
 **A harness is the agent that runs in it.** It is a coding-agent CLI: `claude`,
-`codex`, `cursor-agent`, `pi` or `opencode`. The two choices are independent:
+`codex`, `cursor` (its binary is `agent` or `cursor-agent`), `pi` or `opencode`. The two choices are independent:
 every host runs any harness. The same request opens Codex in tmux or Claude in
 WezTerm; only the `harness` and `binary` fields change.
 
@@ -88,10 +88,12 @@ What happens:
 1. The host builds the harness's command line with `harnessArgv`, here
    `claude -- 'Read TODO.md and fix the first item.'`.
 2. It opens a detached tmux session in `/work/my-repo` running that command, and
-   returns at once with `exitCode` 0. Only the `terminal` host blocks until the
-   agent exits, because it runs in your own terminal.
+   returns with `exitCode` 0 while the agent runs. The `terminal` host blocks until
+   the agent exits, because it runs in your own terminal, and tmux does when you
+   ask it to [wait](./sessions.md#wait-for-a-session-to-finish).
 3. `conversationId` is the agent's own session id when the harness exposes one
-   (codex writes it to a file the host can find). It is `null` otherwise.
+   (codex writes it to a file, which the call looks for during up to 3 seconds). It
+   is `null` otherwise.
 
 `supportsPlatform(host)` says whether the host runs on this operating system at
 all. `available()` says whether it can open a session right now: the app is

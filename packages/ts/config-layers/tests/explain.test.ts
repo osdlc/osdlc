@@ -112,6 +112,13 @@ describe('resolveKeyPath', () => {
     )
   })
 
+  test('a name every object inherits is an unknown key', () => {
+    expect(() => resolveKeyPath(SHAPE, ['constructor'])).toThrow(/unknown config key 'constructor'/)
+    expect(() => resolveKeyPath(SHAPE, ['limits', 'toString'])).toThrow(
+      /unknown key 'limits.toString'/,
+    )
+  })
+
   test('walking past a scalar reports it is not a mapping', () => {
     expect(() => resolveKeyPath(SHAPE, ['docs_site', 'nope'])).toThrow(
       "'docs_site' is not a mapping, so 'nope' cannot be under it",
@@ -164,6 +171,37 @@ describe('describeShape, defaultOf, nestedFields, jsonSchemaOf', () => {
     expect(json).not.toHaveProperty('default')
     expect(json['type']).toBe('string')
   })
+
+  test('jsonSchemaOf keeps a definition named after a meta key', () => {
+    const shared = z.object({ help: z.string() }).meta({ id: 'label' })
+    expect(jsonSchemaOf(z.object({ a: shared, b: shared }))).toMatchObject({
+      properties: { a: { $ref: '#/$defs/label' }, b: { $ref: '#/$defs/label' } },
+      $defs: { label: { type: 'object', properties: { help: { type: 'string' } } } },
+    })
+  })
+
+  test('jsonSchemaOf strips every meta key, on the section and on a nested field', () => {
+    const schema = z
+      .object({
+        token: z.string().meta({ title: 'T', examples: ['x'], label: 'Token', secret: true }),
+      })
+      .describe('A section.')
+      .meta({
+        ...META,
+        label: 'L',
+        help: 'h',
+        control: 'c',
+        hidden: true,
+        secret: true,
+        stability: 'experimental',
+        deprecation: { since: '1', removeIn: '2' },
+      })
+    expect(jsonSchemaOf(schema)).toEqual({
+      type: 'object',
+      properties: { token: { type: 'string' } },
+      required: ['token'],
+    })
+  })
 })
 
 describe('getIn and omitPath', () => {
@@ -178,6 +216,7 @@ describe('getIn and omitPath', () => {
   test('omitPath removes one key and leaves siblings and the input alone', () => {
     expect(omitPath(value, ['a', 'b'])).toEqual({ a: { d: 2 }, e: [1] })
     expect(value.a.b).toEqual({ c: 1 })
-    expect(omitPath(value, ['a', 'nope', 'deeper'])).toEqual(value)
+    expect(omitPath(value, ['a', 'nope', 'deeper'])).toBe(value)
+    expect(omitPath(value, ['a', 'nope'])).toBe(value)
   })
 })

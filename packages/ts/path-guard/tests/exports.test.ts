@@ -179,11 +179,11 @@ test('the package has no dependencies, and its sources import only node: and rel
     expect(MANIFEST[field]).toBeUndefined()
   }
   const imported: string[] = []
-  for (const file of readdirSync(PACKAGE_DIR).filter((f) => f.endsWith('.ts'))) {
-    if (file === 'vitest.config.ts') continue
+  const dir = join(PACKAGE_DIR, 'src')
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.ts'))) {
     const sf = ts.createSourceFile(
       file,
-      readFileSync(join(PACKAGE_DIR, file), 'utf-8'),
+      readFileSync(join(dir, file), 'utf-8'),
       ts.ScriptTarget.Latest,
     )
     for (const s of sf.statements) {
@@ -192,5 +192,7 @@ test('the package has no dependencies, and its sources import only node: and rel
       }
     }
   }
+  // The scan read the sources: some module imports a sibling.
+  expect(imported).toContain('./errors.ts')
   expect(imported.filter((m) => !m.startsWith('node:') && !m.startsWith('./'))).toEqual([])
 })

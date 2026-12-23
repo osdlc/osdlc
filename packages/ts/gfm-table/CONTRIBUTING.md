@@ -20,8 +20,8 @@ merged there.
 
 The repository is a pnpm workspace. Install from the repository root, then
 work in the package directory. The tests run on Vitest under Node 22 or
-later. Build first: the workspace packages and the examples resolve each other
-through `dist/`.
+later, on the sources, so they need no build. Build before `pnpm run typecheck`
+and `pnpm run smoke`, which resolve the package's own name through `dist/`.
 
 ```sh
 pnpm install

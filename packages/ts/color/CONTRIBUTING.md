@@ -31,8 +31,9 @@ pnpm test
 `pnpm run coverage` reports test coverage. It sets no threshold.
 
 `pnpm run build` compiles the package to `dist/`. `pnpm run smoke` runs
-`tests/smoke.mjs`, a short check of the built package under Node. Build first.
-It is not published.
+`tests/smoke.mjs`, a short check of the built package under Node. It is not
+published. Build before the smoke check and before the typecheck: both resolve
+`@osdlc/color` to `dist/`.
 
 Other checks:
 

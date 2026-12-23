@@ -105,7 +105,8 @@ export function inputSchema(
 
 /**
  * The Zod schema of a data command's JSON document: its output with
- * `schemaVersion` and `kind` fixed in front.
+ * `schemaVersion` and `kind` fixed in front. A strict or loose output, or one
+ * with a catchall, stays so.
  * @experimental
  */
 export function documentZod(
@@ -113,9 +114,12 @@ export function documentZod(
   kind: string,
   schemaVersion: number,
 ): z.ZodObject {
-  return z
+  const doc = z
     .object({ schemaVersion: z.literal(schemaVersion), kind: z.literal(kind) })
     .extend(output.shape)
+  // Zod keeps strict and loose as a catchall, which is not part of `shape`.
+  const { catchall } = output.def
+  return catchall === undefined ? doc : doc.catchall(catchall)
 }
 
 /**

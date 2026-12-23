@@ -57,7 +57,7 @@ Any CLI tool gets its own store by name.
 | `untrustAll(key)` | removes every grant for the key (its marker and its whole `.scopes/` folder) and returns the scopes removed |
 | `list()` | every key with a whole-repository grant, roots first, then repositories, each sorted; `[]` when the store has never been written to |
 | `listGrants()` | every grant as `{ root, kind, scope, marker }`, roots first, then repositories, each sorted by key, then scope with `*` first. `kind` is `path` or `repo` |
-| `tighten()` | sets the store directory to 0700 and each marker to 0600 where looser; returns the paths it changed |
+| `tighten()` | sets the store directory and each marker's `.scopes/` folder to 0700 and each marker to 0600 where looser, and touches no file or folder with another kind of name; returns the paths it changed |
 
 A key is a root (a path) or a repository, `{ repo: 'host/owner/name' }`. See
 [What a decision is keyed on](#what-a-decision-is-keyed-on).
@@ -176,8 +176,9 @@ await trust.isTrusted(root, 'mise') // false, until `trust(root)` or `trust(root
 The root is the absolute, symlink-resolved repository root. It is a path, not a hash of
 the repository's contents. Two paths that lead to one repository share one
 decision, because the person answered about the repository, not about the
-path they typed. A trusted repository stays trusted if it later pulls
-hostile changes. `untrust` is the only way to remove the grant. A content
+path they typed. A `..` after a symlink is followed as the OS follows it. A
+trusted repository stays trusted if it later pulls hostile changes, until
+`untrust` or `untrustAll` removes the grant. A content
 hash would ask again after ordinary edits. People asked that often learn to
 approve without reading, which is less safe than a simple path rule.
 
@@ -213,7 +214,8 @@ current directory.
 
 A directory of marker files, one per trusted root, named
 `${basename(root)}-${sha256(root).slice(0, 16)}`, containing the resolved
-absolute path. A repository's marker follows the same rule with its key in
+absolute path. In the name each character outside `A-Za-z0-9._-` becomes `-`.
+A repository's marker follows the same rule with its key in
 place of the root: `api-<hash>`, holding `github.com/acme/api`. An older
 release lists it as a root of that name and never reads it as a grant on a
 folder. Creating and deleting a file are atomic and independent, so
@@ -307,9 +309,9 @@ reads no marker and does not call `ownerOf`, so no git runs.
 
 `policy.scopes` holds rules for one scope each, checked after the top-level
 rules, which cover every scope. `trustDecision` and `policyDecision` take the
-scope as `opts.scope`. `policyExecGate` takes `scopes` like `resolveExecGate`,
-calls `ownerOf` at most once, and returns one decision per scope in
-`decisions`. A decision's `scope` says which grant or rules decided: `*` or the
+scope as `opts.scope`, trimmed and checked as the store does. `policyExecGate`
+takes `scopes` like `resolveExecGate`, calls `ownerOf` at most once, and
+returns one decision per scope in `decisions`. A decision's `scope` says which grant or rules decided: `*` or the
 scope itself.
 
 ```ts
@@ -347,7 +349,8 @@ named in the key, by the person or by the tool that made the clone.
 
 `expandTrustPath(raw, home, { platform?, resolveRoot? })` is the `expandPath`
 most tools want. It expands a leading `~` (and `~\` on Windows), then resolves
-symlinks in the pattern's static prefix, the part before the first `*` or `?`.
+symlinks in the pattern's static prefix, the folders before the segment with the
+first `*` or `?`.
 Without it, `/tmp/**` never matches on macOS, where the root resolves to
 `/private/tmp/...`. Write patterns as absolute or `~` paths. A relative one
 resolves against the current directory.
@@ -406,7 +409,7 @@ argument. A tool with a nested verb (`tooly repo trust`) or a different flag nam
 ## Runtime
 
 Runs under Bun and Node. It uses `node:fs/promises`, `node:path`, `node:crypto`,
-`node:os`, `@osdlc/etag-write`, `@osdlc/path-guard` and `@osdlc/tiered-dirs`. It does not use `child_process`.
+`@osdlc/etag-write`, `@osdlc/path-guard` and `@osdlc/tiered-dirs`. It does not use `child_process`.
 `@osdlc/trust-repo/git` runs git through `@osdlc/command-seam` and `@osdlc/typed-git`.
 
 ## Stability
