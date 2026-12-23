@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 
+import { localPrDoubt } from './prs.ts'
 import { PROVIDER_CHOICES } from './providers/types.ts'
 import {
   judgedRemotes,
@@ -39,6 +40,24 @@ export const PlanRowSchema = z.object({
   action: z.enum(ACTIONS).nullable(),
   risks: z.array(z.enum(RISKS)),
   fingerprint: z.record(z.string(), z.unknown()),
+  /**
+   * A local branch's last commit date (ISO 8601), for a pick by age. Not part
+   * of the fingerprint: the sha already fixes it. Absent for other rows, and
+   * in a plan made before it was recorded.
+   */
+  lastCommit: z.string().optional(),
+  /**
+   * The time of the newest entry in a local branch's own reflog (ISO 8601): a
+   * branch made or moved lately is in use, however old its last commit. Absent
+   * for a branch with no reflog, for other rows, and in an older plan.
+   */
+  lastUsed: z.string().optional(),
+  /**
+   * The merged pull request the verdict rests on, git alone not proving the
+   * work landed; null when it rests on none. Not part of the fingerprint, and
+   * absent in a plan made before it was recorded.
+   */
+  restsOnPr: z.number().nullable().optional(),
 })
 
 export type PlanRow = z.infer<typeof PlanRowSchema>
@@ -49,6 +68,12 @@ export const PlanRepoSchema = z.object({
   remotes: z.array(z.string()),
   /** The remotes the sweep fetched; the re-check fetches them too, so it judges against the same default branches. */
   fetched: z.array(z.string()),
+  /**
+   * The provider answered for the local rows with a whole listing, so a branch
+   * with no pull request here has no open one. A record for the reader: `check`
+   * judges on its own lookup. Absent in an older plan, which reads as false.
+   */
+  prsChecked: z.boolean().optional(),
   /**
    * The provider's current name for each remote's repository, by remote name,
    * where the sweep was given one: how `clean` knows two checkouts for one
@@ -125,6 +150,41 @@ export function fingerprint(row: Row): Record<string, unknown> {
   }
 }
 
+/** The number of the merged PR `row`'s verdict rests on, or null when git alone gives the same one. */
+export function restsOnPr(row: Row): number | null {
+  const { pr, landingCheck } = row.evidence
+  if (pr === undefined || provenByAncestry(row)) return null
+  return pr.proof === 'exact-head' || landingCheck === 'head-moved' ? pr.number : null
+}
+
+/** The branch's tip is on the default branch, so no pull request is needed to say it landed. */
+function provenByAncestry(row: Row): boolean {
+  return row.kind !== 'worktree' && row.evidence.ancestorOfRemoteMain === true
+}
+
+/**
+ * Whether the evidence `planned` rests on moved: `row` is the same row now. A
+ * pull request that came or went between the two, because a lookup answered
+ * once and not the other time, counts only when a verdict rests on it, or when
+ * it is or was open: an open one says the work is still in flight.
+ */
+export function movedSince(planned: PlanRow, row: Row): boolean {
+  const was = planned.fingerprint
+  const now = fingerprint(row)
+  if (sameFingerprint(was, now)) return false
+  if (!sameFingerprint({ ...was, ...NO_PR }, { ...now, ...NO_PR })) return true
+  if (was['prState'] === 'OPEN' || now['prState'] === 'OPEN') return true
+  if (provenByAncestry(row)) return false
+  // A plan that does not say: a merged PR may have been all a `delete` had.
+  const rested =
+    planned.restsOnPr === undefined
+      ? planned.verdict === 'delete' && was['prState'] === 'MERGED'
+      : planned.restsOnPr !== null
+  return rested || restsOnPr(row) !== null
+}
+
+const NO_PR = { prNumber: null, prState: null }
+
 /** Equal fingerprints, treating a missing key as null. */
 export function sameFingerprint(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)])
@@ -146,6 +206,11 @@ function planRows(rows: readonly Row[]): PlanRow[] {
     action: row.action,
     risks: row.risks,
     fingerprint: fingerprint(row),
+    ...(row.kind === 'branch' ? { lastCommit: row.evidence.lastCommit } : {}),
+    ...(row.kind === 'branch' && row.evidence.lastUsed !== undefined
+      ? { lastUsed: row.evidence.lastUsed }
+      : {}),
+    restsOnPr: restsOnPr(row),
   }))
 }
 
@@ -168,6 +233,7 @@ export function plan(sweep: Sweep, now: Date = new Date()): Plan {
               root: s.repo.root,
               remotes: judgedRemotes(s.repo).map((r) => r.name),
               fetched: s.repo.fetchedRemotes,
+              prsChecked: localPrDoubt(s.repo, sweep.options.provider) === null,
               ...canonicalNames(s.repo.remotes),
               rows: planRows(s.rows),
             },
