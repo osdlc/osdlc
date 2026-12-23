@@ -31,7 +31,8 @@ package` in CI builds the crate from that list.
   section that names MIT and Apache. `CHANGELOG.md` starts `# Changelog`, as
   release-plz writes it.
 
-A crate with `publish = false` is not on crates.io. It keeps the code-health
+A crate with `publish = false`, or with a `publish` list that leaves out
+`crates-io`, does not go to crates.io. It keeps the code-health
 subset: the workspace fields and `[lints]`, `name`, `description`, the two
 licence files and `src/`. It needs no README, CHANGELOG, examples, keywords,
 categories or `include`.
@@ -53,9 +54,9 @@ job also runs when a change touches `packages/ts/package-checks/`.
 
 ## Exemptions
 
-One crate has `publish = false` and is checked against the code-health
-subset above only:
-
-- `yaml-splice/compare`, a comparison tool that is never released.
+A crate that `publish` keeps off crates.io is checked against the code-health
+subset above only. Most such crates are held until their first release and then
+keep the whole shape. `yaml-splice/compare`, a comparison tool that is never
+released, is not a member of the workspace, so it is not checked.
 
 No other crate is exempt.
