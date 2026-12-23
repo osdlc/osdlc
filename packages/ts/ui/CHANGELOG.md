@@ -57,6 +57,22 @@ and type from semantic design tokens, so a theme is a token swap and not a compo
   composables, utilities, constants and types are aliases, and `--d-*` tokens alias `--ds-*`. The
   aliases cover reading a name, not setting a token. The next release removes them.
 
+## [0.13.0] - 2026-12-23
+
+### Added
+
+- 1b825cc: `DsPathChange` and `DsPathChangeTree` (a rename, move, delete or restore drawn as before and after folder trees, with the `DsPathChangeNode` type, `computePathChange` and `describeOperation`), `DsAttachmentView` (one image, PDF, video or audio attachment drawn from a URL you give it), `DsFileSaveBanners` (save error, changed on disk and lost compare-and-swap) and `DsDisclosure` (a collapsed section with a label and a first-line summary around your own content). Fixed: `scripts/migrate-ds.mjs`, which the README tells you to run, was missing from the published package, so `files` now lists it.
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/color@1.1.1
+  - @osdlc/gfm-table@0.5.2
+
+### Fixed
+
+- 17958aa: the `standard` contrast setting changes the text and status ink colours again. A comment in `tokens.css` was not closed, so browsers skipped the rule after it.
+
 ## [0.12.0] - 2026-12-22
 
 ### Added
