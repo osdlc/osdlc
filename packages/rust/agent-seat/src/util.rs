@@ -1,6 +1,7 @@
 //! Small private helpers the hosts share, plus the session-id slug the
 //! public name builders are made of.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use path_guard::Guard;
@@ -24,20 +25,20 @@ pub(crate) fn non_empty(v: Option<&Value>) -> Option<&str> {
 
 /// `text` parsed as JSON, or `None` when it is not JSON.
 pub(crate) fn parse_json(text: &str) -> Option<Value> {
-    serde_json::from_str(text.trim_matches(is_js_space)).ok()
+    serde_json::from_str(text).ok()
 }
 
-/// The characters `JSON.parse` skips around a value; `serde_json` skips
-/// only the four JSON ones.
-fn is_js_space(c: char) -> bool {
-    matches!(c, ' ' | '\t' | '\n' | '\r')
+/// The text of the file at `path`, or `None` when it cannot be read. A byte
+/// sequence that is not UTF-8 becomes U+FFFD, as Node reads a file as text:
+/// one such byte does not hide the rest.
+pub(crate) fn read_text(path: &Path) -> Option<String> {
+    let bytes = std::fs::read(path).ok()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// The JSON in the file at `path`, or `None` when it is missing, unreadable or not JSON.
 pub(crate) fn read_json(path: &Path) -> Option<Value> {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|t| parse_json(&t))
+    parse_json(&read_text(path)?)
 }
 
 /// Writes `data` as two-space-indented JSON to `path` atomically.
@@ -66,11 +67,13 @@ pub(crate) fn time_ms(t: std::io::Result<std::time::SystemTime>) -> f64 {
 }
 
 /// True when `pid` names a running process (one of another user counts).
-/// Pids are recycled, so a reused pid reads as alive.
+/// Pids are recycled, so a reused pid reads as alive. Zero and a negative
+/// number name no process.
 pub fn pid_alive(pid: i64) -> bool {
     #[cfg(unix)]
     {
-        let Ok(raw) = i32::try_from(pid) else {
+        // `kill` reads zero and a negative number as a group of processes.
+        let Some(raw) = i32::try_from(pid).ok().filter(|raw| *raw > 0) else {
             return false;
         };
         let Some(pid) = rustix::process::Pid::from_raw(raw) else {
@@ -174,13 +177,44 @@ pub(crate) fn js_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-/// The system temporary directory, as Node's `os.tmpdir()` gives it: without
-/// a trailing separator (macOS's `TMPDIR` ends in `/`, Windows' temporary
-/// path in `\`), except for a root such as `/` or `C:\`.
+/// The folder a command that is about no folder runs in: the system
+/// temporary directory, or, except on Windows, `/` when that is not a folder
+/// this process can enter, where nothing would start.
 pub(crate) fn tmpdir() -> PathBuf {
-    strip_trailing_separator(std::env::temp_dir())
+    let dir = if cfg!(windows) {
+        strip_trailing_separator(std::env::temp_dir())
+    } else {
+        temp_dir_of(|name| std::env::var_os(name))
+    };
+    if cfg!(windows) || can_enter(&dir) {
+        dir
+    } else {
+        PathBuf::from("/")
+    }
 }
 
+/// The temporary directory on a POSIX system, as Node's `os.tmpdir()` gives
+/// it: the first of `TMPDIR`, `TMP` and `TEMP` that is set and not empty,
+/// else `/tmp`, without a trailing `/` (macOS's `TMPDIR` has one).
+fn temp_dir_of(var: impl Fn(&str) -> Option<OsString>) -> PathBuf {
+    ["TMPDIR", "TMP", "TEMP"]
+        .into_iter()
+        .filter_map(var)
+        .find(|v| !v.is_empty())
+        .map_or_else(
+            || PathBuf::from("/tmp"),
+            |v| strip_trailing_separator(PathBuf::from(v)),
+        )
+}
+
+/// Whether `dir` is a folder this process can enter: looking up `.` in it
+/// needs that.
+fn can_enter(dir: &Path) -> bool {
+    std::fs::metadata(dir.join(".")).is_ok_and(|m| m.is_dir())
+}
+
+/// `dir` without a trailing separator, except for a root such as `/` or
+/// `C:\`.
 fn strip_trailing_separator(dir: PathBuf) -> PathBuf {
     let text = dir.to_string_lossy();
     let trimmed = text.trim_end_matches(std::path::is_separator);
@@ -192,12 +226,13 @@ fn strip_trailing_separator(dir: PathBuf) -> PathBuf {
     }
 }
 
-/// The home directory: `HOME` (or `USERPROFILE` on Windows), else `/`.
+/// The home directory: `HOME` (`USERPROFILE` on Windows), else, when that is
+/// not set, the one the system has on record for the user. `/` when that
+/// leaves none or an empty one.
 pub(crate) fn home_dir() -> PathBuf {
-    let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-    std::env::var_os(var)
-        .filter(|v| !v.is_empty())
-        .map_or_else(|| PathBuf::from("/"), PathBuf::from)
+    std::env::home_dir()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or_else(|| PathBuf::from("/"))
 }
 
 /// This process's uid, or `None` where there is none (Windows).
@@ -321,7 +356,11 @@ pub(crate) fn js_to_number(text: &str) -> f64 {
         ("0B", 2),
     ] {
         if let Some(digits) = t.strip_prefix(prefix) {
-            return u64::from_str_radix(digits, radix).map_or(f64::NAN, |n| n as f64);
+            // `from_str_radix` also takes a sign, which `Number` does not.
+            return u64::from_str_radix(digits, radix)
+                .ok()
+                .filter(|_| !digits.starts_with('+'))
+                .map_or(f64::NAN, |n| n as f64);
         }
     }
     let decimal = !body.is_empty()
@@ -371,5 +410,153 @@ mod tests {
             PathBuf::from("/tmp")
         );
         assert_eq!(strip_trailing_separator("/".into()), PathBuf::from("/"));
+    }
+
+    #[test]
+    fn the_temporary_directory_is_the_first_variable_that_names_one() {
+        let of = |vars: &[(&str, &str)]| {
+            temp_dir_of(|name| {
+                let (_, value) = vars.iter().find(|(n, _)| *n == name)?;
+                Some(OsString::from(value))
+            })
+        };
+        assert_eq!(of(&[]), PathBuf::from("/tmp"));
+        assert_eq!(of(&[("TMPDIR", "/var/T/")]), PathBuf::from("/var/T"));
+        assert_eq!(
+            of(&[("TMPDIR", ""), ("TMP", "/t"), ("TEMP", "/u")]),
+            PathBuf::from("/t")
+        );
+        assert_eq!(of(&[("TEMP", "/u")]), PathBuf::from("/u"));
+        assert_eq!(of(&[("TMPDIR", "")]), PathBuf::from("/tmp"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_a_folder_that_is_there_can_be_entered() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        assert!(can_enter(dir.path()));
+        assert!(!can_enter(&dir.path().join("gone")));
+        let file = dir.path().join("file");
+        std::fs::write(&file, "x").expect("write");
+        assert!(!can_enter(&file));
+        // Root enters any folder, so ask only when the mode counts.
+        use std::os::unix::fs::PermissionsExt;
+        let shut = dir.path().join("shut");
+        std::fs::create_dir(&shut).expect("mkdir");
+        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o600)).expect("chmod");
+        if current_uid() != Some(0) {
+            assert!(!can_enter(&shut));
+        }
+    }
+
+    /// Holds the test's name in the process [`in_a_process`] starts.
+    #[cfg(unix)]
+    const ALONE: &str = "AGENT_SEAT_TEST_ALONE";
+
+    /// Runs the test `name` of this module again in a process of its own, so
+    /// that it can have another environment, and tells whether this is that
+    /// process.
+    #[cfg(unix)]
+    fn in_a_process(name: &str, env: impl FnOnce(&mut std::process::Command)) -> bool {
+        if std::env::var(ALONE).is_ok_and(|v| v == name) {
+            return true;
+        }
+        let mut command = std::process::Command::new(std::env::current_exe().expect("this test"));
+        command
+            .args(["--exact", &format!("util::tests::{name}")])
+            .env(ALONE, name);
+        env(&mut command);
+        let out = command.output().expect("the test runs");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success() && stdout.contains("1 passed"),
+            "{}\n{stdout}\n{}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr)
+        );
+        false
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn with_no_temporary_directory_a_command_runs_in_the_root() {
+        use command_seam::CommandResult;
+        use command_seam::testing::FakeRunner;
+        use std::sync::Arc;
+
+        let name = "with_no_temporary_directory_a_command_runs_in_the_root";
+        if !in_a_process(name, |c| {
+            c.env("TMPDIR", "/no/such/folder");
+        }) {
+            return;
+        }
+        let ps = Arc::new(FakeRunner::from_fn(|_, _| Some(CommandResult::exited(0))));
+        let listing = crate::list_harness_processes(
+            &[],
+            &crate::ListHarnessProcessesOptions {
+                ps: Some(ps.clone()),
+                platform: Some(crate::Platform::Linux),
+                ..Default::default()
+            },
+        );
+        assert!(listing.complete);
+        let ran_in: Vec<_> = ps.calls().into_iter().map(|c| c.opts.cwd).collect();
+        assert_eq!(ran_in, [Some(PathBuf::from("/"))]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_home_directory_is_known_without_the_variable() {
+        let name = "the_home_directory_is_known_without_the_variable";
+        if !in_a_process(name, |c| {
+            c.env_remove("HOME");
+        }) {
+            return;
+        }
+        // `~name` in a shell is what the system has on record.
+        let sh = |script: &str| {
+            let out = std::process::Command::new("sh")
+                .args(["-c", script])
+                .output();
+            String::from_utf8_lossy(&out.expect("sh runs").stdout)
+                .trim()
+                .to_string()
+        };
+        let user = sh("id -un");
+        let home = sh(&format!("echo ~{user}"));
+        if !home.starts_with('~') {
+            assert_eq!(home_dir(), PathBuf::from(home));
+        }
+    }
+
+    #[test]
+    fn a_pid_that_is_not_positive_is_no_process() {
+        assert!(pid_alive(i64::from(std::process::id())));
+        for pid in [0, -1, -i64::from(std::process::id()), i64::MIN] {
+            assert!(!pid_alive(pid), "{pid}");
+        }
+        // Windows trusts any positive number.
+        #[cfg(unix)]
+        assert!(!pid_alive(i64::MAX));
+    }
+
+    #[test]
+    fn a_file_that_is_not_utf8_is_still_read() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("f.json");
+        std::fs::write(&path, b"{\"a\":\"x\xffy\"}").expect("write");
+        assert_eq!(read_text(&path).as_deref(), Some("{\"a\":\"x\u{fffd}y\"}"));
+        assert_eq!(
+            read_json(&path),
+            Some(serde_json::json!({ "a": "x\u{fffd}y" }))
+        );
+        assert_eq!(read_text(&dir.path().join("gone")), None);
+    }
+
+    #[test]
+    fn a_sign_inside_a_hex_number_is_not_a_number() {
+        assert_eq!(js_to_number("0x1f"), 31.0);
+        assert!(js_to_number("0x+5").is_nan());
+        assert!(js_to_number("0x").is_nan());
     }
 }
