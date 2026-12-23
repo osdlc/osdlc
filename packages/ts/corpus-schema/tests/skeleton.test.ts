@@ -501,6 +501,18 @@ anyOf:
         'title: b',
         { kind: '' },
       ],
+      // The default of a field that the right branch refuses does not leave a wrong branch.
+      ...['reviewed: { type: boolean, default: false }', 'reviewed: { default: null }'].map(
+        (field): [string, string, Record<string, unknown>] => [
+          `required: [status]
+properties: { status: { enum: [draft, done] }, ${field} }
+oneOf:
+  - { required: [reviewed], properties: { status: { const: done }, reviewed: { const: true } } }
+  - { properties: { status: { not: { const: done } } } }`,
+          'properties: { status: { const: done } }',
+          { status: 'done', reviewed: true },
+        ],
+      ),
       // A field only the branches require: what the types state for it still picks the branch.
       ...['const', 'default'].flatMap((key) =>
         [
