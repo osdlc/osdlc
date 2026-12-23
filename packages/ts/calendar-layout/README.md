@@ -148,7 +148,9 @@ format.formatRange(new Date('2026-11-22'), new Date('2026-11-28')) // 'Nov 22 â€
 - **An event that cannot be read**, such as one with an empty `end`, is left out of every layout.
 - **A timed event of 24 hours or more** counts as a banner, next to the all-day ones.
 
-A day that is not `YYYY-MM-DD` or that the calendar does not have, or a time zone the runtime does not know, throws a `RangeError`.
+A day that is not `YYYY-MM-DD` or that the calendar does not have throws a `RangeError`. So does a
+time zone the runtime does not know, wherever it is used: an all-day event given as days does not
+need the zone, so `eventDays`, `layoutBars` and `eventsByDay` do not check it for one.
 
 ## Alternatives
 

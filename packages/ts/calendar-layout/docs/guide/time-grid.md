@@ -16,8 +16,15 @@ How to draw a day, or a week of days, with hours down the side. Start from the
 An event partly outside `hours` is cut, and its `clippedTop` or `clippedBottom` is `true`, so you can
 draw an open edge. One wholly outside is left out.
 
-To fit the grid into a height without scrolling, work back from it:
-`hourPx = height / (hours.to - hours.from)`.
+To fit the grid into a height without scrolling, divide it by the number of hours the grid shows,
+which is its height at one pixel an hour. A day that changes the clocks can have an hour more or
+less:
+
+```ts
+const hourPx = height / gridHeight({ ...grid, hourPx: 1 })
+```
+
+Columns side by side need one `hourPx`: take the smallest of theirs.
 
 ## Lanes
 

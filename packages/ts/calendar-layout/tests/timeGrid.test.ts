@@ -317,6 +317,18 @@ describe('a day that changes the clocks', () => {
   })
 })
 
+describe('fitting a height', () => {
+  test.each([DAY, SPRING, AUTUMN])('the grid of %s fills it, with either scale', (day) => {
+    for (const scale of ['elapsed', 'clock'] as const) {
+      for (const hours of [undefined, { from: 1, to: 9 }]) {
+        const grid = { day, timeZone: ZONE, scale, hours }
+        const hourPx = 480 / gridHeight({ ...grid, hourPx: 1 })
+        expect(gridHeight({ ...grid, hourPx })).toBeCloseTo(480)
+      }
+    }
+  })
+})
+
 describe('hours and now', () => {
   const grid: DayGrid = { day: DAY, timeZone: ZONE, hourPx: 60, hours: { from: 7, to: 21 } }
 

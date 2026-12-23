@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'vitest'
 
-import { dayBounds, daysFrom, eventDays, eventsByDay, isBanner, splitByDay } from '../src/index.ts'
+import {
+  dayBounds,
+  daysFrom,
+  eventDays,
+  eventsByDay,
+  isBanner,
+  layoutBars,
+  splitByDay,
+} from '../src/index.ts'
 import { allDay, at, DAY, SPRING, timed, ZONE } from './helpers.ts'
 
 const NEXT = '2026-11-23'
@@ -96,4 +104,16 @@ test('a day the calendar does not have is refused', () => {
   const days = ['2026-02-28', '2026-02-30']
   expect(() => eventsByDay([], days, ZONE)).toThrow(RangeError)
   expect(() => splitByDay([], days, ZONE)).toThrow(RangeError)
+})
+
+test('an unknown zone is refused only where an event needs it', () => {
+  const zone = 'Mars/Olympus'
+  const conference = allDay('conference', DAY, NEXT)
+  const call = timed('call', at(9), at(10))
+  expect(eventDays(conference, zone)).toEqual({ first: DAY, last: DAY })
+  expect(eventsByDay([conference], [DAY], zone).get(DAY)).toEqual([conference])
+  expect(layoutBars([conference], [DAY], zone).bars).toHaveLength(1)
+  expect(() => eventDays(call, zone)).toThrow(RangeError)
+  expect(() => eventsByDay([call], [DAY], zone)).toThrow(RangeError)
+  expect(() => layoutBars([call], [DAY], zone)).toThrow(RangeError)
 })
