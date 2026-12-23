@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { constants, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import {
   forwardedExitCode,
@@ -334,6 +334,40 @@ test.skipIf(!posix)(
       await released(h.pid)
       uninstall()
     }
+  },
+)
+
+test.skipIf(!posix)(
+  'a second signal that the host listens for does not keep a stopping host alive',
+  async () => {
+    const codes: number[] = []
+    const uninstall = installGroupSignalForwarding({
+      graceMs: 5_000,
+      exit: (code) => codes.push(code),
+    })
+    let own = 0
+    const listener = () => own++
+    process.on('SIGINT', listener)
+    const h = managedProcessRunner('sh').run(['-c', 'trap "" TERM; sleep 30 & wait; wait'], {
+      cwd: CWD,
+      processGroup: true,
+    })
+    try {
+      // Nothing else listens for this one, so forwarding is ending the host.
+      process.emit('SIGTERM')
+      process.emit('SIGINT')
+      expect(own).toBe(1)
+      await released(h.pid)
+      // Well inside the 5 s grace: the second signal cut it short.
+      await vi.waitFor(() => expect(codes).toEqual([143]), { timeout: 2_000 })
+      expect(forwardedExitCode()).toBe(143)
+    } finally {
+      process.off('SIGINT', listener)
+      h.kill('SIGKILL')
+      await released(h.pid)
+      uninstall()
+    }
+    expect(codes).toEqual([143])
   },
 )
 

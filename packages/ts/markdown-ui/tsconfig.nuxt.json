@@ -1,0 +1,7 @@
+{
+  // The layer's own typecheck. It extends the config `nuxt prepare` generates,
+  // which supplies Nuxt's auto-import types. tsconfig.json is the plain one,
+  // with no `.nuxt` to point at.
+  "extends": "./.nuxt/tsconfig.json",
+  "exclude": ["node_modules", "dist", ".data"]
+}
