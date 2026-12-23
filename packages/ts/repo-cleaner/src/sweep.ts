@@ -25,7 +25,7 @@ import { discoverRepo, probedOnce, resolveRemoteDefaults, withCanonicalNames } f
 import { gitClient } from './git-client.ts'
 import type { Annotate } from './hooks.ts'
 import { defaultProcessProbe, type ProcessProbe } from './processes.ts'
-import { lookupPrs, prsFix, prsUnchecked, repositorySpelling } from './prs.ts'
+import { lookupPrs, prFinder, prsFix, prsUnchecked, repositorySpelling, spelledBy } from './prs.ts'
 import {
   ghClient,
   providers,
@@ -646,10 +646,10 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
       local ? [[repo.remote ?? '', repo.provider]] : [],
     )
     for (const r of judgedRemotes(repo)) if (!statuses.has(r.name)) statuses.set(r.name, r.provider)
-    let spelling = (name: string): string => name
+    let asked = known
     const answered = new Map<string, { prs: Map<string, PRInfo>; status: ProviderStatus | null }>()
     if ([...statuses.values()].some((s) => s?.authenticated === true)) {
-      spelling = repositorySpelling(
+      const spelling = repositorySpelling(
         repo.remotes,
         opts.shared?.resolveAlias ?? sshAliasResolver(opts.ssh),
       )
@@ -658,6 +658,10 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
         remotes: repo.remotes.map((r) =>
           r.repository == null ? r : { ...r, repository: spelling(r.repository) },
         ),
+      }
+      asked = {
+        github: spelledBy(known.github, spelling),
+        gitlab: spelledBy(known.gitlab, spelling),
       }
     }
     for (const [name, status] of statuses) {
@@ -672,10 +676,9 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
       ).remote
       const looked = lookupPrs(
         { root, provider: status },
-        known[status.name],
+        asked[status.name],
         only,
         repo.remotes.find((r) => r.name === landsOn)?.repository,
-        spelling,
       )
       const after: ProviderStatus =
         looked.error !== null
@@ -693,10 +696,22 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
           : providerNote(after, name === '' ? new Set<Kind>() : kinds, opts.provider)
       if (note !== null) notes.push(statuses.size > 1 ? `${name}: ${note}` : note)
     }
-    const prs = answered.get(repo.remote ?? '')?.prs ?? new Map<string, PRInfo>()
+    const localAnswer = answered.get(repo.remote ?? '')
+    const localStatus = localAnswer?.status ?? null
+    const prs = prFinder({
+      prs: localAnswer?.prs ?? new Map<string, PRInfo>(),
+      at: { root, provider: localStatus },
+      provider: localStatus === null ? undefined : asked[localStatus.name],
+      narrowed: only,
+      landsIn: repo.remotes.find((r) => r.name === landedFor(repo!).remote)?.repository,
+      remote: repo.remote,
+      defaultBranch: repo.mainBranch,
+      against: landedFor(repo),
+      git: git.at(root),
+    })
     repo = {
       ...repo,
-      provider: answered.get(repo.remote ?? '')?.status ?? repo.provider,
+      provider: localStatus ?? repo.provider,
       remotes: repo.remotes.map((r) => ({
         ...r,
         provider: answered.get(r.name)?.status ?? r.provider,
@@ -711,7 +726,7 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
     if (kinds.has('worktree') || kinds.has('branch')) {
       ;[worktreeRows, worktreeBranches] = gatherWorktrees(
         repo,
-        prs,
+        kinds.has('worktree') ? prs : prs.namesOnly(),
         cwd,
         git,
         { branch: only, path: opts.worktree },
@@ -736,7 +751,14 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
         }
       }
       const pinned = new Set([...worktreeBranches].filter((name) => !freed.has(name)))
-      const localRows = gatherLocalBranches(repo, prs, pinned, git, only, ticker('branch'))
+      const localRows = gatherLocalBranches(
+        repo,
+        kinds.has('branch') ? prs : prs.namesOnly(),
+        pinned,
+        git,
+        only,
+        ticker('branch'),
+      )
       // A run drops a freed branch unless it also removes the worktree.
       for (const row of localRows) {
         const worktree = freed.get(row.name)
@@ -745,6 +767,7 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
       localBranchNames = new Set(localRows.map((row) => row.name))
       if (kinds.has('branch')) rows.push(...localRows)
     }
+    notes.push(...prs.notes())
 
     // Whose remote branches to keep, judged before they are classified.
     const owners = opts.owners

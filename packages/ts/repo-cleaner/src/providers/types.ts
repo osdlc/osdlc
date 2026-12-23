@@ -113,6 +113,13 @@ export interface PrProvider {
    */
   listPrs(root: string, target: ForgeTarget, branch?: string): PRInfo[] | PrListing | null
   /**
+   * The repository's pull requests whose commits include `sha`, fork PRs
+   * already dropped, in any order. A commit the forge does not have has none.
+   * Null, or a throw whose message says why, when the lookup failed. Optional:
+   * without it, rows find their PR by branch name only.
+   */
+  prsForCommit?(root: string, target: ForgeTarget, sha: string): PRInfo[] | null
+  /**
    * The host and project path the forge gives `target`'s repository now,
    * following a rename (`acme/old-name` answers `acme/new-name`); null when
    * it cannot say. The host is the one that answered, which can be another
