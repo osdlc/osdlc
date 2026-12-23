@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'vitest'
+import { parse } from 'yaml'
+
 import { editFrontmatter, editYaml, FrontmatterEditError } from '../src/index.ts'
 
 const NOTE = `---
@@ -136,12 +138,22 @@ describe('the lines around an edit', () => {
     )
     expect(editYaml('a: 1\r\nb: 2\r', { a: 9, b: null })).toBe('a: 9\r')
   })
+  test('changes apply in any order', () => {
+    expect(editYaml('a: 1\nb: 2\nc: 3', { c: 7, a: 'a longer value', b: null })).toBe(
+      'a: a longer value\nc: 7',
+    )
+  })
   test('a new key keeps the blank line above a removed last key', () => {
+    expect(editYaml('a: 1\n\nb: |+\n  x\n\n', { b: null, c: 3 })).toBe('a: 1\n\nc: 3')
     expect(editYaml('a: 1\n\nb: 2', { b: null, c: 3 })).toBe('a: 1\n\nc: 3')
     expect(editYaml('a: 1\r\n\r\nb: 2\r', { b: null, c: 3 })).toBe('a: 1\r\n\r\nc: 3\r')
   })
   test('a new key takes the place of a blank last line, but not of one in a value', () => {
     expect(editFrontmatter('---\na: 1\n\n---\n', { b: 2 })).toBe('---\na: 1\nb: 2\n---\n')
+    expect(editFrontmatter('---\r\na: 1\r\n\r\n---\r\n', { b: 2 })).toBe(
+      '---\r\na: 1\r\nb: 2\r\n---\r\n',
+    )
+    expect(editYaml('a: |+\n  x\n\n', { b: 'p\nq' })).toBe('a: |+\n  x\n\n\nb: |-\n  p\n  q')
     expect(editFrontmatter('---\na: |+\n  x\n\n---\n', { b: 2 })).toBe(
       '---\na: |+\n  x\n\nb: 2\n---\n',
     )
@@ -151,6 +163,19 @@ describe('the lines around an edit', () => {
       expect(editFrontmatter(note, {})).toBe(note)
       expect(editFrontmatter(note, { a: null, b: undefined })).toBe(note)
     }
+  })
+  test('two keys on one line change together, and the lines below stay', () => {
+    const text = '{a: 1, b: 2}\n# a comment'
+    expect(editYaml(text, { a: null, b: null })).toBe('# a comment')
+    expect(editYaml(text, { a: null, b: 'x' })).toBe('b: x\n# a comment')
+    expect(editYaml(text, { b: 4, a: 3 })).toBe('a: 3\nb: 4\n# a comment')
+  })
+  test('the text of an emptied CRLF block still ends in its carriage return', () => {
+    expect(editYaml('a: 1\r', { a: null })).toBe('\r')
+  })
+  test('a tag or an anchor of the block stays when every key goes', () => {
+    expect(editYaml('!!map\na: 1', { a: null })).toBe('!!map')
+    expect(editYaml('&m\na: 1', { a: null })).toBe('&m')
   })
   test('each changed line keeps its own line ending', () => {
     expect(editYaml('a: 1\nb: 2\r\nc: 3', { a: 7, b: 8, c: 9 })).toBe('a: 7\nb: 8\r\nc: 9')
@@ -216,6 +241,16 @@ describe('a value that would take in the lines after it', () => {
   })
   test('is quoted before a blank line when it ends in one', () => {
     expect(editYaml('a: 1\n\nb: 1', { a: 'x\n\n' })).toBe('a: "x\\n\\n"\n\nb: 1')
+  })
+  test('is quoted in the style of the block, with its line endings', () => {
+    const out = editYaml("k: 'x'\r\na: 1\r\n  # note\r\nb: 1\r", { a: 'p\nq' })
+    expect(out).toBe("k: 'x'\r\na: 'p\r\n\r\n  q'\r\n  # note\r\nb: 1\r")
+    expect(parse(`${out}\n`)).toEqual({ k: 'x', a: 'p\nq', b: 1 })
+  })
+  test('is quoted while a new key goes after a blank line in a value', () => {
+    expect(editYaml('a: 1\n  # note\nb: |+\n  x\n', { a: 'p\nq', c: 2 })).toBe(
+      'a: "p\\nq"\n  # note\nb: |+\n  x\n\nc: 2',
+    )
   })
   test('stays a block scalar where nothing is taken in', () => {
     expect(editYaml('a: 1\n\nb: 1', { a: 'x\ny\n' })).toBe('a: |\n  x\n  y\n\nb: 1')

@@ -6,7 +6,7 @@ Set or remove top-level keys in a Markdown note's YAML frontmatter. The package 
 
 A program that changes one field of a note usually parses the frontmatter and prints it again. The values come back right, but the text does not. Lists are re-indented, strings are re-quoted, long lines are folded, and the whole block shows as changed in version control.
 
-This package parses the block only to find where each key starts and ends. It replaces the lines of a changed key, cuts the lines of a removed key, and adds a new key at the end. Every other byte is copied from the input.
+This package parses the block to find where each key starts and ends. It replaces the lines of a changed key, cuts the lines of a removed key, and adds a new key at the end. Every other byte is copied from the input.
 
 It is for tools that write notes that people also edit by hand.
 
@@ -50,9 +50,10 @@ The tests run the examples in `examples/`.
 
 ## Behaviour
 
-- A key set to a value is printed on its own and replaces the lines of that key. The value uses the list style of the block (`- a` flush with the key, or indented) and its quote style: `'` where YAML allows it when the block quotes only with `'`, and `"` otherwise. The key itself is printed plain, so a quoted key loses quotes that it does not need. A flow mapping or list (`{x: 1}`, `[a, b]`) is printed again in block style.
+- A key set to a value is printed on its own and replaces the lines of that key. The value uses the list style of the block (`- a` flush with the key, or indented) and its quote style: `'` when the block quotes only with `'`, and `"` otherwise. A text with an apostrophe, or one that needs an escape, gets `"` in both. The key itself is printed plain, so a quoted key loses quotes that it does not need. A flow mapping or list (`{x: 1}`, `[a, b]`) is printed again in block style.
+- A text with line breaks is printed as a block (`|`). When a comment or a blank line below would become part of it, the new texts of that call are printed in quotes instead.
 - `null` removes the key and its lines. `undefined` leaves the key alone.
-- A new key goes at the end of the block, in place of a blank last line. A note with no frontmatter gets a block. When the keys of the block are indented, a new or changed key is too.
+- A new key goes at the end of the block, in place of a blank last line that is not part of a value. A note with no frontmatter gets a block. When the keys of the block are indented, a new or changed key is too.
 - The comment lines above a removed key stay in place. A comment on the same line as a changed or removed key, or inside its value, goes with the key.
 - CRLF line endings and a byte-order mark are kept. New lines in a CRLF note end in CRLF.
 - `editYaml(text, changes)` does the same to the text between the fences.

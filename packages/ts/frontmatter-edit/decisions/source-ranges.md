@@ -2,7 +2,7 @@
 
 ## Decision
 
-The package parses the block with `yaml` only to read the source range of each top-level key. It does not print the parsed document.
+The package parses the block with `yaml` to read the source range of each top-level key. It does not print the parsed document.
 
 ## Why
 

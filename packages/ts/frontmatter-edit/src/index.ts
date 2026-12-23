@@ -3,7 +3,7 @@
  *
  * A YAML library that parses and prints the block again changes lines no one edited: it re-indents
  * lists, re-quotes strings and folds long lines, so the note's diff shows every line. Here the
- * block is parsed only to find where each key's lines start and end. A changed key's lines are
+ * block is parsed to find where each key's lines start and end. A changed key's lines are
  * replaced by the key printed on its own, in the block's list style and line ending; a removed
  * key's lines are cut; a new key is added at the end. Everything else is kept byte for byte. The
  * edited block is parsed once more, and an edit that would change another key's value is refused.
@@ -25,7 +25,8 @@ import {
  * Why an edit was refused. `Unparseable` is YAML that does not parse, including a duplicate key.
  * `NotMapping` is a block whose top level is not a mapping of keys. `InvalidResult` is an edit that
  * would leave YAML that does not parse, or would change the value of another key: for example, the
- * removed key has an anchor that another key uses, or the block is a flow mapping (`{a: 1, b: 2}`).
+ * removed key has an anchor that another key uses, or one key of a flow mapping (`{a: 1, b: 2}`)
+ * is changed.
  * A minor release may add a code, so a `switch` over it needs a `default` branch.
  *
  * @experimental
@@ -59,7 +60,8 @@ export type FrontmatterChanges = Record<string, unknown>
 /**
  * Apply `changes` to the YAML text of a frontmatter block: the text between the fences, without
  * the line break before the closing fence. A key added at the end has no line break after it
- * either, and takes the place of a blank last line. The comment lines above a removed key stay.
+ * either, and takes the place of a blank last line that is not part of a value. In a CRLF note the
+ * text ends in a bare `\r`, and so does the result. The comment lines above a removed key stay.
  *
  * Throws {@link FrontmatterEditError} when the text does not parse or is not a mapping, and when
  * the edited text would not parse or would give another key a different value.
@@ -98,6 +100,7 @@ export function editYaml(text: string, changes: FrontmatterChanges): string {
     ([key, value]) => value !== undefined && (value !== null || spans.has(key)),
   )
   if (!entries.length) return text
+  const wanted = new Map(entries)
 
   // The keys of the block can all be indented. A list written flush with its key (`- a` under
   // `tags:`) stays flush.
@@ -122,24 +125,24 @@ export function editYaml(text: string, changes: FrontmatterChanges): string {
         .join(eol)
     }
 
-    const edits: { from: number; to: number; text: string }[] = []
-    const added: string[] = []
-    for (const [key, value] of entries) {
-      const span = spans.get(key)
-      if (!span) {
-        added.push(print(key, value))
-        continue
-      }
-      const [from, to] = span
+    // The keys that have lines, in the order of the block. Two keys can share a line, as in
+    // `{a: 1, b: 2}`: cut it once.
+    let out = ''
+    let at = 0
+    for (const [key, [from, to]] of spans) {
+      if (!wanted.has(key)) continue
+      const value = wanted.get(key)
+      if (from > at) out += full.slice(at, from)
       // The last line of the key keeps its line break.
-      const end = full[to - 2] === '\r' ? '\r\n' : '\n'
-      edits.push({ from, to, text: value === null ? '' : print(key, value) + end })
+      if (value !== null) out += print(key, value) + (full[to - 2] === '\r' ? '\r\n' : '\n')
+      at = to
     }
     // Whether the text ends in the blank line it had, and not in one above a removed last key.
-    const blankEnd = /\n\r?\n$/.test(full) && edits.every((e) => e.to < full.length)
-    let out = full
-    for (const e of edits.sort((a, b) => b.from - a.from))
-      out = out.slice(0, e.from) + e.text + out.slice(e.to)
+    const blankEnd = /\n\r?\n$/.test(full) && at < full.length
+    out += full.slice(at)
+    const added = entries
+      .filter(([key]) => !spans.has(key))
+      .map(([key, value]) => print(key, value))
 
     // Take the last line break off again, all but the `\r` of a CRLF one.
     if (out === '') out = eol
@@ -155,7 +158,7 @@ export function editYaml(text: string, changes: FrontmatterChanges): string {
 
   // A new key takes the place of a blank last line, unless that line is part of a `|+` value. A
   // block scalar takes in an indented comment or a blank line that follows it. Where that changes
-  // a value, print the strings in quotes instead.
+  // a value, print the new strings in quotes instead.
   const out =
     attempt(true, true) ?? attempt(true, false) ?? attempt(false, true) ?? attempt(false, false)
   if (out === null)
@@ -218,7 +221,10 @@ function readsAs(
   removed: ReadonlySet<string>,
 ): boolean {
   const doc = parseDocument(text)
-  if (doc.errors.length || (doc.contents != null && !isMap(doc.contents))) return false
+  if (doc.errors.length) return false
+  // With every key removed, a tag or an anchor of the block can be left, on no value.
+  const root = doc.contents
+  if (root != null && !isMap(root) && !(isScalar(root) && !root.source)) return false
 
   const want = new Outline()
   const rest = new Map(printed)
@@ -236,7 +242,7 @@ function readsAs(
   for (const pair of rest.values()) want.addOwn(pair)
 
   const got = new Outline()
-  for (const pair of (doc.contents?.items ?? []) as Item[]) got.add(pair)
+  for (const pair of (isMap(root) ? root.items : []) as Item[]) got.add(pair)
   return want.nodes.length === got.nodes.length && want.nodes.every((n, i) => n === got.nodes[i])
 }
 
