@@ -207,9 +207,10 @@ jobs:
         run: pnpm $BUILD --if-present run build
 
       # The Build step above builds only the picked packages, so the tooling
-      # is built here, for the steps that use it.
+      # is built here. Every leg with a picked package needs it: a Nuxt layer's
+      # `smoke` script is `package-checks layer-smoke`.
       - name: Build the tooling
-        if: inputs.tooling-build != '' && env.MAIN == 'true' && (env.PICKED == 'true' || (inputs.conformance && env.FIRST == 'true'))
+        if: inputs.tooling-build != '' && (env.PICKED == 'true' || (inputs.conformance && env.MAIN == 'true' && env.FIRST == 'true'))
         run: eval "$TOOLING_BUILD"
 
       # Every suite whose reference is TypeScript, picked or not: a generator

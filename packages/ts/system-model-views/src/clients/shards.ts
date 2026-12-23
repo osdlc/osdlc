@@ -1,11 +1,11 @@
 /**
- * The query port over the read API's resource layout (`SHARD_PATHS`): static files
- * today, server routes later, the same client either way. It fetches only what a view
+ * The query port over the read API's resource layout (`SHARD_PATHS`): static files or a
+ * server's routes (`createModelHandler`), the same client either way. It fetches only what a view
  * asks for, one node's shard at a time, so a page stays small however large the model
  * is.
  *
  * What the layout cannot answer cheaply it does not pretend to: an edge query must
- * name `from` or `to`.
+ * name `from` or `to`, and a node query a `kind`.
  */
 import {
   SHARD_PATHS,
@@ -34,7 +34,13 @@ const browserFetch: FetchJson = async (url) => {
 }
 
 /**
- * A `SystemModelQuery` over the files of a static or served read API under `base`.
+ * A `SystemModelQuery` over the files of a static or served read API under `base`. Each file
+ * is fetched once and kept, but for `meta.json`: a server's on-demand runs change it.
+ *
+ * It cannot list every node or every edge, so `nodes()` needs a `kind` and `edges()` needs
+ * `from` or `to`; without them they throw. The views that read the whole model
+ * (`packagesIndex`, `librariesView`, `crossRepoView`, `summaryView` and `structureGraph`)
+ * therefore do not run over it.
  *
  * @experimental
  */
@@ -56,7 +62,7 @@ export function createShardQuery(
   }
   const shard = (id: string) => get<NodeShard>(SHARD_PATHS.node(id))
   return {
-    meta: async () => (await get<InstanceMeta>(SHARD_PATHS.meta))!,
+    meta: async () => (await fetchJson(root + SHARD_PATHS.meta)) as InstanceMeta,
     node: async (id) => (await shard(id))?.node,
     nodes: async (f = {}) => {
       if (f.kind === undefined) throw new Error('shard query: nodes() needs a kind')
@@ -102,7 +108,7 @@ export async function loadView<T>(
   fetchJson: FetchJson = browserFetch,
 ): Promise<T | undefined> {
   const root = base.endsWith('/') ? base : `${base}/`
-  return (await fetchJson(root + SHARD_PATHS.view(name))) as T | undefined
+  return ((await fetchJson(root + SHARD_PATHS.view(name))) as T | null | undefined) ?? undefined
 }
 
 /**
@@ -116,7 +122,7 @@ export interface DetailsClient {
 }
 
 /**
- * A `DetailsClient` that fetches one element's details and levels under `base`.
+ * A `DetailsClient` that fetches one element's details and level under `base`.
  *
  * @experimental
  */
@@ -129,6 +135,8 @@ export function createDetailsClient(
     entity: async (id) =>
       ((await fetchJson(root + SHARD_PATHS.entity(id))) as PackageView | null | undefined) ??
       undefined,
-    level: async (id) => (await fetchJson(root + SHARD_PATHS.level(id))) as LevelView | undefined,
+    level: async (id) =>
+      ((await fetchJson(root + SHARD_PATHS.level(id))) as LevelView | null | undefined) ??
+      undefined,
   }
 }

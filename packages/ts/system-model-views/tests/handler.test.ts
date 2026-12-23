@@ -76,14 +76,15 @@ describe('createModelHandler', () => {
     const q = createInstanceQuery(inst)
     const counted = createModelHandler({
       ...q,
-      meta: async () => {
+      nodes: async (f) => {
         if (fail) throw new Error('boom')
-        return q.meta()
+        return q.nodes(f)
       },
     })
-    await expect(counted(SHARD_PATHS.meta)).rejects.toThrow('boom')
+    const path = SHARD_PATHS.kind('package')
+    await expect(counted(path)).rejects.toThrow('boom')
     fail = false
-    expect(await counted(SHARD_PATHS.meta)).toBeDefined()
+    expect(await counted(path)).toHaveLength(2)
     const del = vi.spyOn(Map.prototype, 'delete')
     await counted('x/1.json')
     await new Promise((r) => setTimeout(r))
@@ -95,11 +96,11 @@ describe('createModelHandler', () => {
     const del = vi.spyOn(Map.prototype, 'delete')
     expect(await h('kind/x1.json')).toEqual([])
     expect(await h('view/cross-repo.json/1')).toBeUndefined()
-    expect(await h('///meta.json')).toEqual(await h('meta.json'))
+    expect(await h('///links.json')).toBe(await h('links.json'))
     await new Promise((r) => setTimeout(r))
     expect(del).toHaveBeenCalledWith('kind/x1.json')
     expect(del).toHaveBeenCalledWith('view/cross-repo.json/1')
-    expect(del).not.toHaveBeenCalledWith('meta.json')
+    expect(del).not.toHaveBeenCalledWith('links.json')
     del.mockRestore()
   })
 

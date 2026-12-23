@@ -14,7 +14,8 @@ there.
 | [`decisions/`](decisions/) | Choices that shape the package, one per topic | `D-nn` |
 
 Ids are numbers in order of writing, zero-padded to two digits so they sort.
-They are never reused. A decision is `proposed`, `accepted` or `superseded`.
+They are never reused, except that two decisions have the id `D-03`. A decision
+is `proposed`, `accepted` or `superseded`.
 
 ## Decisions
 

@@ -6,6 +6,38 @@ All notable changes to `@osdlc/workstation-cleaner` are listed here. The format 
 
 ## [Unreleased]
 
+## [0.10.8] - 2026-12-23
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/repo-cleaner@0.32.0
+
+## [0.10.7] - 2026-12-23
+
+### Changed
+
+- ea45f21: A clean worktree with a detached HEAD on the default branch, or on a branch of a fetched remote, is now `delete` once its HEAD has not moved for 7 days ("clean; detached at a commit on origin/main, and HEAD has not moved for 12 days"), not `review`. A younger one stays `review`, since `git worktree add ../x origin/main` makes one for work about to start; a detached one whose commits landed by a patch match, or all match by subject, now waits the 7 days too. `evidence.headMovedAt` gives the later of the newest time in its HEAD reflog and the time its `HEAD` file was written, and a note on the `delete` row names the ignored files that go with it. One whose HEAD no ref holds stays `review` with `abandon-unmerged`.
+
+  A worktree with a rebase, `git am`, bisect, merge, cherry-pick or revert in progress is no longer `delete`, on a branch or detached: it is `review` with `abandon-unmerged`, and `evidence.operations` names the operation. So is a detached worktree whose HEAD reflog alone holds commits (`evidence.reflogOnlyCommits`). Both hold for a worktree whose directory is gone too. A local branch that an unfinished rebase or bisect will come back to is `keep`; it could be `delete`, since git lists it as checked out nowhere.
+
+  A row planned as `review` no longer runs without a pick when it has become `delete` by the time the plan runs. A remove stops when a git operation was begun in the worktree since it was judged, or its detached HEAD moved; `RemovalReason` has the new codes `operation-in-progress` and `head-moved`, and workstation-cleaner explains both.
+- Updated dependencies:
+  - @osdlc/cli-tool@0.26.1
+  - @osdlc/command-seam@0.16.1
+  - @osdlc/config-layers@0.13.2
+  - @osdlc/etag-write@0.3.2
+  - @osdlc/path-guard@0.3.2
+  - @osdlc/repo-cleaner@0.31.0
+  - @osdlc/typed-git@0.25.1
+  - @osdlc/ux@0.1.2
+
+## [0.10.6] - 2026-12-22
+
+### Changed
+
+- 938ffc6: An `XDG_*` folder from the environment is trusted only when the run's home is your account's real home. Before, a run with a throwaway `HOME` that inherited `XDG_CACHE_HOME` from the real home treated the real cache as cleanable. `jetbrains` (its `XDG_*` folders on Linux), `vscode` and `cursor` (`VSCODE_APPDATA`, and `XDG_CONFIG_HOME` on Linux) and `agent-history` (`CLAUDE_CONFIG_DIR`) now use the default under a throwaway `HOME` when the variable points outside it; `vscode` and `cursor` now find their folders under the run's home rather than `HOME` alone. Plans, receipts and the run log are written mode 0600, and the folders workstation-cleaner keeps them in are made 0700; a folder or log an older version left readable by others is narrowed on the next write.
+
 ## [0.10.5] - 2026-12-22
 
 ### Changed

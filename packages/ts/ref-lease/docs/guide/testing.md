@@ -20,7 +20,8 @@ const authority = bare.dir
 const cwd = worker.dir
 ```
 
-The working repository needs one commit before it can fetch into itself; `worker.commit` makes it.
+`worker.commit` gives the working repository a branch, as a real checkout has. The library does not
+need one: it also works in an empty repository.
 
 ## The same sha on every run
 

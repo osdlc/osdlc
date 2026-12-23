@@ -240,9 +240,9 @@ describe('build-data', () => {
 
   it('checks that a repo is set only for a state the component is in', () => {
     const problems = problemsAfter(({ edit }) =>
-      edit('components/markdown-corpus.md', 'repo_target:', 'repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"\nrepo_target:'),
+      edit('components/acceptance-testing-profile.md', 'repo_target:', 'repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"\nrepo_target:'),
     )
-    expect(problems).toContainEqual(expect.stringMatching(/markdown-corpus\.md: repo_present: set, but present is not in states/))
+    expect(problems).toContainEqual(expect.stringMatching(/acceptance-testing-profile\.md: repo_present: set, but present is not in states/))
   })
 
   it('reads only a Notes section in a component body', () => {

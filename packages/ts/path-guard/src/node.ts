@@ -34,14 +34,19 @@ export const nodeResolver: Resolver = {
     if (WINDOWS) return realpathSync.native(path)
     const { absolute, segs } = components(path)
     let current = absolute ? '/' : '.'
+    // The names since the last `..`, joined at once: one by one is quadratic in a long path.
+    let names: string[] = []
+    const joined = () => (names.length === 0 ? current : joinPath(current, names.join('/')))
     for (const seg of segs) {
       if (seg === '..') {
-        const real = realpathSync(current)
-        if (!statSync(real).isDirectory()) throw fsError('ENOTDIR', current)
+        const at = joined()
+        const real = realpathSync(at)
+        if (!statSync(real).isDirectory()) throw fsError('ENOTDIR', at)
         current = posix.dirname(real)
-      } else current = joinPath(current, seg)
+        names = []
+      } else names.push(seg)
     }
-    return realpathSync(current)
+    return realpathSync(joined())
   },
   readlink: (path) => readlinkSync(path),
 }

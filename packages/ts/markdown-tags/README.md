@@ -21,11 +21,21 @@ the one it wants and gets the same result from TypeScript and from Rust.
 
 | | `obsidian` (default) | `unicode` | `ascii` |
 |---|---|---|---|
-| alphabet | any Unicode letter or number, `_`, `/`, `-` | the same | ASCII letters and digits, `_`, `/`, `-` |
+| alphabet | any Unicode alphabetic character or number, `_`, `/`, `-` | the same | ASCII letters and digits, `_`, `/`, `-` |
 | must hold | one character that is not a number | anything | a letter or `_` first |
 | preceded by | start, whitespace or `(` | start or whitespace | start, whitespace or `(` |
 | code spans and fences | blanked first | scanned | blanked first |
 | link destinations, reference definitions | blanked first | scanned | scanned |
+
+Alphabetic is the Unicode property. It takes in vowel signs, so `#हिंदी` is one
+tag, and letter-like numbers such as `Ⅻ`, which `obsidian` accepts as the one
+character that is not a number. Some marks are not Alphabetic and end a tag. A
+combining accent is one, so `#é` written as `e` and U+0301 gives `e`. So is the
+virama that joins consonants in Hindi, so `#हिन्दी` gives `हिन`.
+
+Whitespace is Unicode's `White_Space` property for `unicode` and `ascii`, and
+JavaScript's `\s` for `obsidian`. The two differ on U+0085,
+which only `White_Space` holds, and U+FEFF, which only `\s` holds.
 
 | note text | `obsidian` | `unicode` | `ascii` |
 |---|---|---|---|
@@ -129,10 +139,10 @@ choices.
 
 ## Runtimes and platforms
 
-Node.js 22 or later, ESM only. The built package is tested on Node.js 22 and
-24. The code is ES2022 string handling with no DOM, but other runtimes, such as
-Bun, Deno or a browser, are not tested. It has no file system or platform code.
-Its tests run on Linux and macOS.
+Node.js 22 or later, ESM only. The built package is tested on Node.js 22, 24
+and 26. The code is ES2022 string handling with no DOM, but other runtimes,
+such as Bun, Deno or a browser, are not tested. It has no file system or
+platform code. Its tests run on Linux and macOS.
 
 ## Licence
 

@@ -2,16 +2,16 @@
  * The Codex provider: MCP servers, hooks with their trust, skill folders,
  * instruction files and sign-in evidence.
  *
- * The Codex home is `$CODEX_HOME` (made absolute) or `~/.codex`. MCP servers
- * are the `[mcp_servers.<name>]` tables of the user and project `config.toml`;
- * a project server replaces a same-named user one, and `enabled = false` makes
- * a server inactive. Hooks come from the user and project `hooks.json`; each
- * carries the trust Codex recorded for it under `[hooks.state]` in the user
- * `config.toml` (see `../read/hooks.ts`). Plugins, marketplaces and permissions
- * are not read yet.
+ * The Codex home is `$CODEX_HOME`, when it is absolute, or `~/.codex`. MCP
+ * servers are the `[mcp_servers.<name>]` tables of the user and project
+ * `config.toml`; a project server replaces a same-named user one, and
+ * `enabled = false` makes a server inactive. Hooks come from the user and
+ * project `hooks.json`; each carries the trust Codex recorded for it under
+ * `[hooks.state]` in the user `config.toml` (see `../read/hooks.ts`). Plugins,
+ * marketplaces and permissions are not read yet.
  */
 
-import { parse as parseToml } from 'smol-toml'
+import { TomlError, parse as parseToml } from 'smol-toml'
 
 import type { HarnessProvider, ProviderContext, ProviderResult } from '../contract.ts'
 import { errorMessage } from '../json.ts'
@@ -31,6 +31,17 @@ import { SCOPE_RANK, SourceLog, configDirs, locate, type Located } from '../read
 
 const H = 'codex' as const
 
+/**
+ * The message of an error `parseToml` threw, without the file's text: the
+ * parser's own message ends with the lines around the error, which can hold a
+ * secret.
+ */
+function tomlErrorMessage(err: unknown): string {
+  if (!(err instanceof TomlError)) return errorMessage(err)
+  const reason = err.message.split('\n', 1)[0]!.replace(/^Invalid TOML document: /, '')
+  return `${reason} at line ${err.line} column ${err.column}`
+}
+
 /** Read and parse a TOML location, recording it. */
 function readToml(
   ctx: ProviderContext,
@@ -43,11 +54,12 @@ function readToml(
     return null
   }
   try {
-    const value = parseToml(read.text) as Record<string, unknown>
+    // An integer past 2^53 is read as a bigint; by default it fails the whole file.
+    const value: Record<string, unknown> = parseToml(read.text, { integersAsBigInt: 'asNeeded' })
     log.record(loc.resolved, loc.scope, 'config', read, SCOPE_RANK[loc.scope])
     return value
   } catch (err) {
-    const error = `not valid TOML (${errorMessage(err)})`
+    const error = `not valid TOML (${tomlErrorMessage(err)})`
     log.record(loc.resolved, loc.scope, 'config', { status: 'error', error }, SCOPE_RANK[loc.scope])
     return null
   }

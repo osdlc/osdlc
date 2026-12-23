@@ -7,7 +7,7 @@
 import { resolve } from 'node:path'
 
 import { LogEnvelopeSchema } from './envelope.ts'
-import { mergeRedactions, type Redactions, type Redactor } from './redactor.ts'
+import { FAILED_CLOSED, mergeRedactions, type Redactions, type Redactor } from './redactor.ts'
 import { appendJsonl, type AppendOptions } from './writer.ts'
 
 /**
@@ -39,11 +39,15 @@ const CONVERTED = [Map, Set, Error, Date, String, Number, Boolean, BigInt]
  * number, boolean or null; a string passes {@link Redactor.redact}, which
  * leaves an id as it is, so the `session` id is not blanked as a
  * secret-named key would be. Every other key and its value pass
- * {@link Redactor.redactJson}. If that pass fails, the line keeps the
- * envelope keys alone and the result counts `redactor-error`. A `line` that
- * is an array, a `Map`, an `Error` or has a `toJSON` is redacted whole, as
- * {@link Redactor.redactJson} converts it. Returns what was replaced, by rule,
- * so the caller can count or report it; the matched text is never returned.
+ * {@link Redactor.redactJson}. If that call fails as a whole (a getter on the
+ * line, or a getter or `toJSON` inside one of its fields, throws), the line
+ * keeps the envelope keys alone and the result counts `redactor-error`. If
+ * secretlint cannot load, each string it would have read becomes
+ * `[REDACTED:redactor-error]`, the envelope's included. A `line` that is an
+ * array, a `Map`, an `Error` or has a `toJSON` is redacted whole, as
+ * {@link Redactor.redactJson} converts it, and is that marker alone when this
+ * fails. Returns what was replaced, by rule, so the caller can count or report
+ * it; the matched text is never returned.
  *
  * Lines reach a file in the order of the calls in this process, even when
  * the calls are not awaited one by one: redaction takes longer for some
@@ -60,8 +64,6 @@ export async function appendRedactedJsonl(
   options: AppendOptions = {},
 ): Promise<Redactions> {
   const redacted = redactLine(line, redactor)
-  // Awaited below; this only keeps an early rejection from being reported as unhandled.
-  redacted.catch(() => undefined)
   const key = resolve(path)
   const write = (pending.get(key) ?? Promise.resolve()).then(async () => {
     const { out, redactions } = await redacted
@@ -83,8 +85,20 @@ export async function appendRedactedJsonl(
 /** The last write queued for each resolved path, so lines land in call order. */
 const pending = new Map<string, Promise<void>>()
 
-/** `line` redacted for {@link appendRedactedJsonl}: what to write, and what was replaced. */
+/** {@link redactFields}, failing closed when `line` cannot be read at all (a getter named `toJSON` or a proxy throws). */
 async function redactLine(
+  line: unknown,
+  redactor: Redactor,
+): Promise<{ out: unknown; redactions: Redactions }> {
+  try {
+    return await redactFields(line, redactor)
+  } catch {
+    return { out: FAILED_CLOSED, redactions: { 'redactor-error': 1 } }
+  }
+}
+
+/** `line` redacted for {@link appendRedactedJsonl}: what to write, and what was replaced. */
+async function redactFields(
   line: unknown,
   redactor: Redactor,
 ): Promise<{ out: unknown; redactions: Redactions }> {
@@ -95,10 +109,18 @@ async function redactLine(
   // The envelope's keys first, then the redacted rest, in the line's own order within each.
   const envelope: [string, unknown][] = []
   const rest: [string, unknown][] = []
-  for (const entry of Object.entries(line)) {
-    const [key, value] = entry
+  let unreadable = false
+  for (const key of Object.keys(line)) {
+    let value: unknown
+    try {
+      value = line[key]
+    } catch {
+      // A getter that throws fails the rest of the line, as one deeper in it fails `redactJson`.
+      unreadable = true
+      continue
+    }
     const kept = ENVELOPE_KEYS.has(key) && (value === null || KEPT_TYPES.has(typeof value))
-    ;(kept ? envelope : rest).push(entry)
+    ;(kept ? envelope : rest).push([key, value])
   }
   const redactions: Redactions = {}
   // Free text put in an envelope field (`subject`, `kind`) still passes the text filter.
@@ -107,6 +129,10 @@ async function redactLine(
     const r = await redactor.redact(entry[1])
     mergeRedactions(redactions, r.redactions)
     entry[1] = r.text
+  }
+  if (unreadable) {
+    mergeRedactions(redactions, { 'redactor-error': 1 })
+    return { out: Object.fromEntries(envelope), redactions }
   }
   const { value, redactions: restRedactions } = await redactor.redactJson(Object.fromEntries(rest))
   mergeRedactions(redactions, restRedactions)

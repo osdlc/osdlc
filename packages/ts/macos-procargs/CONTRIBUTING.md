@@ -34,7 +34,7 @@ pnpm test
 under Node. It is not published. `pnpm run coverage` reports test coverage.
 
 `tests/live.test.ts` starts child processes and reads them back. It runs on
-macOS under Node.js 26.1 or later; elsewhere it checks that the package says
+macOS under Node.js 26.9 or later; elsewhere it checks that the package says
 it cannot read. `tests/examples.test.ts` runs the scripts in `examples/`
 against the built package, so build before it too.
 

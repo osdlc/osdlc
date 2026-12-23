@@ -27,12 +27,12 @@ Accept. The audit asked this as owner question 2, and it settles the API gate (Q
 - `checkNamespaceConflict` takes the namespace as an argument and keeps no cache (D-06).
 - `onMirrorSkip` replaces a line printed to stderr.
 - The default identity is a neutral `ref-lease <ref-lease@local>`.
-- The push and fetch classifiers are exported, marked experimental.
+- The push and fetch classifiers are internal (`src/classify.ts`).
 
 ## Why
 
 Each change removes a choice that belonged to the first caller: a payload type, an error shape, a
-cache, a stderr line, an identity. The experimental marking keeps the classifiers free to change.
+cache, a stderr line, an identity. Keeping the classifiers internal leaves them free to change.
 
 ## Since 0.2.4
 

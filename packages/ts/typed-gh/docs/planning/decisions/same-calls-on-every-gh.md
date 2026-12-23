@@ -71,9 +71,9 @@ Some of what gh's commands did for free has to be done here:
 - gh 2.4.0 fills `{owner}` and `{repo}` from the git remote only, not from
   `GH_REPO`, and `gh repo view` with no argument ignores `GH_REPO` too. So the
   library fills the repository itself.
-- `gh api` with no `--hostname` goes to `GH_HOST`, else github.com, even in a
-  clone of a GitHub Enterprise Server repository. So a clone is looked up
-  first and its host sent as `GH_HOST`.
+- `gh api` with no `--hostname` goes to `GH_HOST`, else the one host gh is
+  signed in to, else github.com, even in a clone of a GitHub Enterprise Server
+  repository. So a clone is looked up first and its host sent as `GH_HOST`.
 - `gh api --hostname` refuses a host with a port, in every release tested,
   and `GH_HOST` takes one. So every call through `gh api`, `api` and
   `graphql` included, sends its host as `GH_HOST`.

@@ -3,8 +3,8 @@
  *
  * `packages/conformance/harness-knowledge/suite.json` is the family's suite, and
  * this package is its reference implementation. `conformance-write.ts` calls
- * {@link run} to write each case's `expect` or `error`, and `conformance.test.ts`
- * calls it to check them, so the two cannot drift.
+ * {@link outcome} to write each case's `expect` or `error`, and
+ * `conformance.test.ts` calls it to check them, so the two cannot drift.
  *
  * Lookups over the shipped file report `basis` without the repository, commit
  * and corpus folder it starts with, so the suite does not change with the
@@ -27,7 +27,8 @@ import {
 } from '@osdlc/harness-knowledge'
 
 // The generator runs under plain Node, which cannot load `src/` (its imports end in `.js`), so
-// the runner reads the build: run `pnpm run build` first. `versions` is not exported.
+// there both imports read the build. Under Vitest the package name is the source, but `versions`,
+// which is not exported, is still the build. Run `pnpm run build` first.
 import { compareVersions, isCalendarDate, validVersion, type Versioning } from '../dist/versions.js'
 
 export const SUITE_PATH = join(
@@ -69,6 +70,9 @@ export const INPUT_KEYS: Record<string, string[]> = {
   is_calendar_date: ['value'],
 }
 
+/** The keys a case may leave out. */
+const OPTIONAL_KEYS = ['query']
+
 /**
  * Throws unless `section` is one this implementation runs and `raw` holds only
  * keys that section's `input` may hold, every required one among them.
@@ -80,6 +84,8 @@ export function checkInput(section: string, raw: Record<string, unknown>): void 
   }
   const extra = Object.keys(raw).filter((k) => !allowed.includes(k))
   if (extra.length > 0) throw new Error(`${section}: unknown input keys ${extra.join(', ')}`)
+  const missing = allowed.filter((k) => !OPTIONAL_KEYS.includes(k) && !Object.hasOwn(raw, k))
+  if (missing.length > 0) throw new Error(`${section}: missing input keys ${missing.join(', ')}`)
 }
 
 /** An error a case expects: the kind the suite names, and the message. */

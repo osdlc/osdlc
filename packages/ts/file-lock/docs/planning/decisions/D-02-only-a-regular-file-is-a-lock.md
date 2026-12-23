@@ -24,8 +24,9 @@ created: 2026-11-09
   error is thrown.
 - A non-file at a stale lock's takeover marker name is a `NotALockError` too,
   naming the marker: it would block every takeover of that lock.
-- `claimLock` and `withLock` take a `mode`, applied exactly with `fchmod`
-  before the content is written. It must include `0o400`, or it throws a
+- `claimLock` and `withLock` take a `mode`, applied exactly with `fchmod` to
+  a temp file created owner-only, after the content is written, since a write
+  can clear the setuid and setgid bits. It must include `0o400`, or it throws a
   `RangeError`. `updateLock` copies the lock's mode onto its replacement.
   Without `mode`, nothing changes.
 - `touchLock` sets the time through the descriptor it read the token from.
@@ -57,5 +58,5 @@ created: 2026-11-09
   trusted, as before.
 - Windows has no `O_NOFOLLOW` in Node, so a symlink swapped in between the
   `lstat` and the open is followed there, and `touchLock` sets the time by
-  path. The package is not tested on Windows.
+  path.
 - A Rust twin held to the same protocol must refuse a non-file the same way.

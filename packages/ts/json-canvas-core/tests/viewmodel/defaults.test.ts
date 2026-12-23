@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CONFIG, mergeConfig } from '../../src/viewmodel/defaults.ts'
+import type { ViewModelConfig } from '../../src/viewmodel/types.ts'
 
 describe('DEFAULT_CONFIG', () => {
   it('should have all required fields', () => {
@@ -82,6 +83,13 @@ describe('mergeConfig', () => {
 
     const config = mergeConfig(customConfig)
     expect(config).toEqual(customConfig)
+  })
+
+  it('should use the default for a value that is undefined', () => {
+    // Untyped callers, and those without exactOptionalPropertyTypes, can pass one.
+    const partial = { snapThreshold: undefined, minScale: undefined, maxScale: 2 }
+    const config = mergeConfig(partial as unknown as ViewModelConfig)
+    expect(config).toEqual({ ...DEFAULT_CONFIG, maxScale: 2 })
   })
 
   it('should not mutate DEFAULT_CONFIG', () => {

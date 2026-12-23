@@ -120,7 +120,8 @@ functions index a model the first time they read it, so do not change a model af
 
 Every result names a record by a `RecordHeader`: `corpus`, `type`, `id`, `path`, `title`, and
 `ref`. The `ref` is the one string that names the record everywhere: to `readRecord`, on the
-command line, in a URL and to an MCP tool. A `RecordRef` is that string or an object:
+command line and to an MCP tool. A URL holds the type and the id as path segments, and the key of a
+referenced corpus as `?corpus=`. A `RecordRef` is that string or an object:
 
 | `RecordRef` | Names |
 | --- | --- |
@@ -188,8 +189,9 @@ in no package), `data` when `fields` asks for any, `body` with `body: true`, and
 `snippet` with `search`. The body and the data are left out by default because of their size.
 
 Without `sort`, a search is ordered by score, best first. Anything else is ordered by corpus key,
-type, id and path. Those four break every tie, so the order is the same on every run. A record
-with no value for a sort field comes last in both directions.
+type, id and path. Those four break every tie, so the order is the same on every run. A field
+that holds both sorts numbers, by size, before strings, by code unit; `-field` turns that round. A record with no value for a sort field comes
+last in both directions.
 
 ### Filters
 
@@ -223,7 +225,8 @@ item   = bare | '"' text '"'             in quotes, \" is a quote and \\ a backs
   with a space is quoted: `harness="Claude Code" status=current`.
 - `parseTerm(term)` reads one term. Its value runs to the end, so a term that is one command-line
   argument or one URL parameter needs no quotes: `'harness=Claude Code'`.
-- `formatFilter(filter)` writes a `Filter` back as a term.
+- `formatFilter(filter)` writes a `Filter` back as a term. An `in` or `nin` with an empty list has
+  no term, nor has a field with an operator's character in its name, so it throws.
 - A comma splits a list only after `=` and `!=`. Quote an item to keep its comma:
   `title="a, b",c`.
 - A value in the string form is text. It stands for a number, `true`, `false` or `null` when the
@@ -234,9 +237,10 @@ What a field can be:
 - A data field: `status`. Or a path into one: `scope.since`, `edition.year`. A list on the way
   gives the values of each of its items.
 - A list field holds a value when one of its items does: `tags=utopia`.
-- A reference field (one with `x-ref`) compares the record it points at, not the link text. The
-  value is the record's id, its `<type>/<id>`, its `ref` or its path: `harness=Claude Code`,
-  `harness=harnesses/Claude Code`. In JSON it may be `{ type, id }`.
+- A reference field (one with `x-ref`), with `=` and `!=`: the record it points at. The value is the
+  record's id, its `<type>/<id>`, its `ref` or its path: `harness=Claude Code`,
+  `harness=harnesses/Claude Code`. In JSON it may be `{ type, id }`. The other operators, and
+  `sort`, read the link as the file holds it.
 - A record fact, with `@` in front: `@id`, `@type`, `@title`, `@path`, `@corpus`, `@ref`,
   `@name`, `@format`, `@valid`, `@identity`, `@body`. The `@` may be left off when no type the
   query reads has a data field of that name.
@@ -300,7 +304,7 @@ most frequent first. An item of a list counts once for its record. A reference c
 `references` and `backlinks`. `ReadOptions` leaves parts out: `{ body: false }`,
 `{ references: false }`, `{ backlinks: false }`. An `OutgoingReference` is a value of a
 reference field or a link in the body, with the record it points at, or the reason it points at
-none. An `IncomingReference` is the same seen from the other side, with the record that holds it.
+none. Its `field` is a path when the value is nested: `scope.owner`. An `IncomingReference` is the same seen from the other side, with the record that holds it.
 
 `traverse(model, ref, options?)` returns the records within a few hops, breadth first, as a
 `TraverseResult`: `nodes` with the `depth` each was reached at, `edges`, and `truncated`.
@@ -436,15 +440,16 @@ Every answer is JSON. An error is `{ "error": { "code", "message" } }`:
 
 | Status | When |
 | --- | --- |
-| 400 | The query cannot run: every `QueryError` code but the two below, and a body that is not JSON |
+| 400 | The query cannot run: every `QueryError` code but `not-found`, and a body or a URL that cannot be read |
+| 403 | `forbidden`: the `Host` header names another host. `serveRest` only, as the end of this section says |
 | 404 | `not-found`: no such record, or no such route |
 | 405 | `method-not-allowed`: the API is read-only. It takes `GET`, `HEAD`, `OPTIONS`, and `POST` to `/query` and `/facets` |
-| 409 | `ambiguous`: a record name that fits more than one record |
 | 413 | `too-large`: a body over 1 MiB |
 | 415 | `unsupported-media-type`: a body that is not `application/json` |
 
 `RestOptions`: `basePath` (the path the API is mounted under), `cors` (`true` for any origin, or
-one origin; default off) and `maxLimit` (the largest `limit`, default 1000). `ServeOptions` adds
+one origin; default off) and `maxLimit` (the most records `/records`, `/query` and
+`/traverse` return, default 1000). `ServeOptions` adds
 `host` (default `127.0.0.1`), `port` (default 0, any free port; the command's default is 4010),
 `watch` (load the corpus again when a file in its folder changes), `before` (routes of your own,
 tried first) and `log`. `serveRest` returns a `RestServer`: `url`, `host`, `port`, `server`,
@@ -505,7 +510,8 @@ as the record's JSON. The list is paged 100 at a time.
 
 In code, `createMcpServer(model, options?)` returns the SDK's `Server`, not yet connected.
 `serveMcpStdio(model, options?)` serves stdio until the client goes away. `mcpTools()` lists the
-tools. `McpOptions`: `name`, `defaultLimit` (20), `maxLimit` (200) and `bodyLimit` (8000).
+tools. `McpOptions`: `name`, `defaultLimit` (20), `maxLimit` (200) and `bodyLimit` (8000). The tools'
+descriptions say the numbers in force.
 
 For MCP over streamable HTTP, `corpus-query serve --mcp` adds the endpoint `/mcp` beside the REST
 routes. `createMcpHandler(model, options?)` is that endpoint as a `(Request) => Response`
@@ -535,7 +541,7 @@ repository: 2,417 records, 5.6 MB as JSON. One run on an Apple M-series laptop, 
 - Search is a substring scan: no stemming, no fuzzy match, no ranking by how rare a term is. It
   is fast to a few tens of thousands of records. A larger corpus needs an index.
 - A filter checks top-level reference fields against their targets. A link inside an object or
-  a list of objects is compared as text.
+  a list of objects is compared as text, and a facet counts it as text.
 - The command loads the corpus on every run. There is no cache on disk.
 - Nothing writes. To change a corpus, edit its files.
 - `watch` loads the whole corpus again on a change.
@@ -544,8 +550,8 @@ repository: 2,417 records, 5.6 MB as JSON. One run on an Apple M-series laptop, 
 In the [Markdown Ecosystem Plan](../../../docs/planning/markdown/milestones/m-query.md) this
 package is the query layer of tasks 15 and 72: one query layer over the corpus model that spans
 referenced corpora, names a referenced type by its namespace path and gives each result its
-identity. Task 15 also names a move of markdown-vault-query, which decision D19 leaves where it
-is; nothing of it is here. Task 16, the JSON and SQLite build, is not here either:
+identity. Task 15 also names `@osdlc/markdown-vault-bases`, which runs Obsidian Bases queries;
+nothing of it is here. Task 16, the JSON and SQLite build, is not here either:
 `JSON.stringify(loadCorpus(root))` is the JSON build this package reads.
 
 ## Stability

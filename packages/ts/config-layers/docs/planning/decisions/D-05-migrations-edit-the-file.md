@@ -16,9 +16,10 @@ the file instead of rendering it again.
   when `assembleConfig` gets `migrations`, for the project file and its
   overlay. A file's version is its top-level integer `version`; without one it
   is version 1. The project file and its overlay each carry their own version.
-- **Declarative moves.** `defineMigrations` builds the steps. A step's `moves`
-  run first, then its optional `run`. A move whose destination is already set
-  keeps the destination and drops the source, with a warning. A move whose
+- **Declarative moves.** `defineMigrations` builds the steps. A step's optional
+  `before` runs first, then its `moves`, then its optional `run`. A move whose
+  destination is already set keeps the destination and drops the source, with a
+  warning. A move whose
   destination cannot be made, because a segment of it is a scalar or a list,
   leaves the source where it is, with a warning. `pruneEmpty` (on by default)
   removes the mappings on the source path that the move emptied, and only

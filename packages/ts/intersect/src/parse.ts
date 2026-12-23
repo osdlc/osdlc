@@ -59,6 +59,10 @@ export function literal(path: string): string {
 /** A short description of a bad argument for an error message. */
 export function describe(value: unknown): string {
   if (value === null) return 'null'
-  if (Array.isArray(value)) return 'an array with a non-string element'
+  if (Array.isArray(value)) {
+    return Array.from(value).every((v) => typeof v === 'string')
+      ? 'an array of strings'
+      : 'an array with a non-string element'
+  }
   return typeof value
 }

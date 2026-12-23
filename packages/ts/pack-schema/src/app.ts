@@ -66,14 +66,15 @@ const buildCommand = (check: boolean) =>
   })
 
 const corpusCommand = command({
-  summary: "write a pack's corpus-schema profile: a corpus of types, one folder per kind",
+  summary:
+    "write a pack's corpus-schema profile: a corpus of types, one per kind that has a folder",
   positionals: [{ name: 'dir', required: true, help: 'the pack directory, holding pack.yaml' }],
   flags: {
     out: {
       kind: 'string',
       valueName: 'dir',
       required: true,
-      help: 'the profile folder; the build owns it and removes files it does not write',
+      help: 'the profile folder; the build removes the generated files it no longer writes, and no other file',
     },
     check: {
       kind: 'boolean',

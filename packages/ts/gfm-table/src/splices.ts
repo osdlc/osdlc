@@ -134,7 +134,8 @@ export interface RowPad {
 /**
  * Pad a short row to `width` cells, appended after its last cell in the
  * row's own padding style. A row without a closing pipe gets one first: an
- * empty last cell needs a pipe after it. Null when the row is wide enough.
+ * empty last cell needs a pipe after it. Null when the row is wide enough, or
+ * when the line has no pipe and no cell, such as an empty line: it is not a row.
  *
  * @experimental
  */
@@ -154,7 +155,8 @@ export function padRowSplice(
     from = append.change.from
     cell = append.change.insert ?? '|'
   } else {
-    const last = span.cells[span.cells.length - 1]!
+    const last = span.cells[span.cells.length - 1]
+    if (!last) return null
     const text = newCellText(line, span, last, filler)
     from = last.to
     insert = text === filler || cellSource(line, span, last).endsWith(' ') ? '|' : ' |'

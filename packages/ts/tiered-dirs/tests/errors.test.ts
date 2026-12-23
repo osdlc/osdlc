@@ -68,6 +68,16 @@ describe('every throw site sets its code', () => {
   })
 })
 
+test('MISSING_BASE_DIR names the variable the platform reads', () => {
+  const message = (platform: string, env: Record<string, string>): string =>
+    thrown(() => systemBaseDirs(ENV, { platform, env })).message
+  // Each environment sets the other platform's variable, which is not read.
+  const linux = message('linux', { USERPROFILE: '/home/x' })
+  expect(linux).toContain('does not set HOME to an absolute path')
+  const windows = message('win32', { HOME: 'C:\\Users\\x' })
+  expect(windows).toContain('does not set USERPROFILE to an absolute path')
+})
+
 test('the code does not change the message', () => {
   const error = new TieredDirsError('INVALID_KEY', 'the message')
   expect(error.message).toBe('the message')

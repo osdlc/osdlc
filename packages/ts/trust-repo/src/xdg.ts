@@ -10,9 +10,9 @@
  *
  * A shell expands `~` before it runs a program, so a path from the
  * environment is usually expanded already. But direnv, `.env` loaders and CI
- * YAML pass a literal `~` through. `XDG_STATE_HOME=~/.local/state` in a
- * `.env` file would then become `<cwd>/~/.local/state`, a real directory in
- * the wrong place, created with no error. Expanding `~` here prevents that.
+ * YAML pass a literal `~` through. Without the expansion,
+ * `XDG_STATE_HOME=~/state` in a `.env` file would be a relative path, which is
+ * ignored, so the store would be in the fallback place with no error.
  *
  * `home` is a parameter and is never read from `node:os` here. Every caller
  * passes it, so a test cannot read or write the developer's real home

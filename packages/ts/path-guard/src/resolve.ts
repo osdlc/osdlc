@@ -134,10 +134,10 @@ function walk(calls: Calls, path: string, hops: number): string | null {
       if (target !== null) {
         if (hops === MAX_LINK_HOPS) return null
         const start = split(target).root !== '' ? target : joinPath(base, target)
-        return walk(calls, all.slice(i + 1).reduce(joinPath, start), hops + 1)
+        return walk(calls, joinAll(start, all.slice(i + 1)), hops + 1)
       }
     }
-    if (lastDotDot < i) return all.slice(i).reduce(joinPath, base)
+    if (lastDotDot < i) return joinAll(base, all.slice(i))
     // Fold the rest against `base` up to the first `..` that lands on a directory
     // that exists, or that nothing is known to: a symlink may follow there, so the
     // walk resumes.
@@ -179,7 +179,7 @@ function deepestExisting(
   i: number,
   whole: boolean,
 ): [number, string | null] {
-  const probe = (n: number) => tryRealpath(calls, all.slice(i, i + n).reduce(joinPath, base))
+  const probe = (n: number) => tryRealpath(calls, joinAll(base, all.slice(i, i + n)))
   const rest = all.length - i
   if (whole) {
     const r = probe(rest)
@@ -289,6 +289,17 @@ function foldText(path: string): string {
 export function joinPath(base: string, rel: string): string {
   if (base === '') return rel
   return base.endsWith('/') || (WINDOWS && BARE_DRIVE.test(base)) ? base + rel : `${base}/${rel}`
+}
+
+/**
+ * {@link joinPath} of `base` and each of `segs` in turn, in linear time. The first of `segs` may be
+ * a root, as {@link parts} lists it; the others are names.
+ */
+function joinAll(base: string, segs: string[]): string {
+  const [first, ...rest] = segs
+  if (first === undefined) return base
+  const start = joinPath(base, first)
+  return rest.length === 0 ? start : joinPath(start, rest.join('/'))
 }
 
 /** Takes one of `calls`, or throws {@link OUT_OF_CALLS} when none are left. */

@@ -42,8 +42,11 @@ export {
 export { DEFAULT_MAX_DEPTH } from './resolve.ts'
 export {
   isGlob,
+  parseAge,
+  pickedByAge,
   type Allow,
   type Approval,
+  type PickedByAge,
   type ResolvedApproval,
   type Resolved,
 } from './approval.ts'
@@ -108,6 +111,7 @@ export {
   type LandedAgainst,
   type LandingEvidence,
   type PrEvidence,
+  type PrFoundBy,
   type RemoteEvidence,
   type RemoteInfo,
   type RemoteRow,
@@ -118,6 +122,7 @@ export {
   type Risk,
   type Row,
   type RowId,
+  type SubjectsLanded,
   type SubmoduleEvidence,
   type Sweep,
   type SweepProgress,

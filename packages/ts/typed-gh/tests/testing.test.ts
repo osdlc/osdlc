@@ -15,6 +15,7 @@ import {
   issueList,
   issueView,
   openPrsForBranch,
+  PR_FIELDS,
   parsePullRequest,
   runVerb,
 } from '../src/index.ts'
@@ -458,5 +459,39 @@ describe('fakeGitHub drives a Gh client', () => {
       'POST repos/octo-org/hello-world/labels',
       'PullRequestCreate',
     ])
+  })
+
+  test("createPr's PR takes nothing from the rows that are there", () => {
+    const github = fakeGitHub({
+      prs: [
+        prRow({
+          number: 5,
+          state: 'CLOSED',
+          reviewDecision: 'APPROVED',
+          mergeStateStatus: 'BEHIND',
+          isCrossRepository: true,
+          headRepositoryOwner: { id: 'x', login: 'forker' },
+        }),
+      ],
+    })
+    const gh = new Gh('/repo', { runner: github.runner })
+    gh.createPr({ head: 'task/new', base: 'main', title: 't', body: '' })
+    expect(gh.prView('task/new', { fields: PR_FIELDS })).toMatchObject({
+      number: 6,
+      reviewDecision: null,
+      mergeStateStatus: 'CLEAN',
+      isCrossRepository: false,
+      headRepositoryOwner: 'octo-org',
+      headRefOid: expect.stringMatching(/^[0-9a-f]{40}$/),
+    })
+    gh.createPr({ head: 'octo-org:task/own', base: 'main', title: 't', body: '' })
+    expect(gh.prView('task/own', { fields: PR_FIELDS })).toMatchObject({ isCrossRepository: false })
+    gh.createPr({ head: 'forker:task/fork', base: 'main', title: 't', body: '' })
+    expect(gh.prView('forker:task/fork', { fields: PR_FIELDS })).toMatchObject({
+      number: 8,
+      headRefName: 'task/fork',
+      isCrossRepository: true,
+      headRepositoryOwner: 'forker',
+    })
   })
 })

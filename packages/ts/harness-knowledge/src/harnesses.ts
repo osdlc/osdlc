@@ -32,13 +32,19 @@ function isId(name: string): name is HarnessId {
   return Object.hasOwn(HARNESS_SLUGS, name)
 }
 
-/** The knowledge slug for a short id; a slug resolves to itself; undefined for anything else. */
+/**
+ * The knowledge slug for a short id; a slug in {@link HARNESS_SLUGS} resolves to itself. Undefined
+ * for anything else, a slug of the file with no short id (`gemini-cli`) included.
+ */
 export function slugFor(harness: string): HarnessSlug | undefined {
   if (isId(harness)) return HARNESS_SLUGS[harness]
   return Object.values(HARNESS_SLUGS).find((slug) => slug === harness)
 }
 
-/** The short id for a knowledge slug; an id resolves to itself; undefined for anything else. */
+/**
+ * The short id for a knowledge slug; an id resolves to itself. Undefined for anything else, a slug
+ * of the file with no short id (`gemini-cli`) included.
+ */
 export function idFor(harness: string): HarnessId | undefined {
   if (isId(harness)) return harness
   return (Object.keys(HARNESS_SLUGS) as HarnessId[]).find((id) => HARNESS_SLUGS[id] === harness)
@@ -62,7 +68,7 @@ export function credentialEnv(harness: string): string[] {
 /**
  * The variable that moves the harness's config folder. Weak and disputed values are skipped, as
  * in {@link fact}. Undefined when the harness is unknown, the file states none, or the file says
- * the variable moves the folder only partly (`supported` is `partial` or `false`).
+ * the variable moves the folder only partly or not at all (`supported` is `partial` or `false`).
  *
  * @throws `AmbiguousValue` when two values fit equally well, as `fact` does.
  */

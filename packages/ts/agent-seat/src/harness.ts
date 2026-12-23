@@ -38,15 +38,16 @@ import {
   type PluginSpec,
 } from '@osdlc/agent-call'
 
-import { ran, resolveRunner, type CommandRunner } from '@osdlc/command-seam'
+import { resolveRunner, type CommandRunner } from '@osdlc/command-seam'
 import { withEnv } from './command-line.ts'
-import { realResolve, sleepSync, which } from './util.ts'
+import { anyCwd, realResolve, sleepSync, which } from './util.ts'
 import { isRecord, parseJsonOrNull, strOrNull } from './json.ts'
 
 // `contract.ts` imports only types from this file (`Harness` for
-// `SessionRequest.harness`), so the value imported back here makes no runtime cycle.
+// `SessionRequest.harness`), so the values imported back here make no runtime cycle.
 import {
   hostCanWait,
+  quietRun,
   type CommandRequest,
   type HostName,
   type SendReceipt,
@@ -165,7 +166,7 @@ type NativeSendFn = (
  * TUI, versus only queuing for a future `codex resume`, is
  * unresolved — no bundled source to check, no live test run. Through
  * the command seam, `opts.runner` injectable so a test never shells out for
- * real (`cwd: process.cwd()` — `queue` addresses by `--thread <id>`, not by
+ * real (`cwd: anyCwd()` — `queue` addresses by `--thread <id>`, not by
  * working directory, so any real directory does). `ack` is always
  * false regardless of exit code: a clean exit only proves the daemon
  * ACCEPTED the queue request, never that a live session consumed it — the
@@ -179,11 +180,12 @@ function codexNativeSend(
   opts: { runner?: CommandRunner | undefined },
 ): NativeSendResult {
   const runner = resolveRunner('codex', opts.runner)
-  const res = runner.run(['queue', '--thread', sessionId, '--message', text], {
-    cwd: process.cwd(),
+  // The runner throws on text it cannot pass at all (a NUL byte): nothing was sent.
+  const out = quietRun(runner, ['queue', '--thread', sessionId, '--message', text], {
+    cwd: anyCwd(),
     timeoutMs: 30_000,
   })
-  return { accepted: ran(res), ack: false }
+  return { accepted: out !== null, ack: false }
 }
 
 /**

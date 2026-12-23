@@ -10,10 +10,10 @@ import { COLOR_TOKENS, CONTRAST_PAIRS, THEMES, ansi16, colors, fonts, radii } fr
 const AA = 4.5
 
 describe('colors', () => {
-  test.each(THEMES)('%s has every token, each a hex or rgb() value', (theme) => {
+  test.each(THEMES)('%s has every token, each a #rrggbb value', (theme) => {
     expect(Object.keys(colors[theme]).sort()).toEqual([...COLOR_TOKENS].sort())
     for (const value of Object.values(colors[theme])) {
-      expect(value).toMatch(/^(#[0-9a-f]{6}|rgb\(\d{1,3}, \d{1,3}, \d{1,3}\))$/)
+      expect(value).toMatch(/^#[0-9a-f]{6}$/)
       expect(parseColor(value).a).toBe(1)
     }
   })

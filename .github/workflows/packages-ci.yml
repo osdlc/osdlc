@@ -55,6 +55,10 @@ on:
         description: Leave out the Windows tier-2 job; the caller runs it.
         type: boolean
         default: false
+      linux-only:
+        description: Run the verify matrix on Linux only. packages-publish.yml sets it while macOS runners are short; pull requests still run macOS.
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -71,6 +75,7 @@ jobs:
   packages:
     uses: ./.github/workflows/ts-packages-ci.yml
     with:
+      os: ${{ inputs.linux-only && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]' }}
       node: '["22", "24", "26"]'
       tooling-build: pnpm run build:tooling
       repo-checks: |
@@ -255,6 +260,7 @@ jobs:
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/wayfinder') ||
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/ref-lease') ||
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/file-lock') ||
+      contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/code-stats') ||
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/typed-git') ||
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/config-layers') ||
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/ecosystem') ||

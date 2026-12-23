@@ -1,7 +1,8 @@
 /**
  * Reads the public exports with the TypeScript compiler API: the exports of
- * each entry point, whether each has TSDoc, and whether it is tagged
+ * the entry points, whether each has TSDoc, and whether it is tagged
  * `@experimental`. Shared by the documentation tests and the example tests.
+ * `./harnesses` and `./which` are left out: the root entry exports the same names.
  */
 
 import { dirname, join } from 'node:path'

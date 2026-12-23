@@ -7,8 +7,9 @@
  * once truncates buffered stdout. A piped run can lose its last lines, and the
  * bug only shows up under a pipe.
  *
- * A thrown error becomes one line on stderr, from {@link renderError} (so
- * with terminal controls removed), and {@link EXIT.error}. A thrown
+ * An error thrown by `main` or the devlink hook becomes one line on stderr,
+ * from {@link renderError} (so with terminal controls removed), and
+ * {@link EXIT.error}. A thrown
  * failure (a `FailureError`, which includes `CommandFailed`) is rendered by
  * {@link renderFailure} and exits with the code {@link exitCodeFor} gives its
  * kind. So a missing tool, a signed-out `gh` and a network failure read the
@@ -170,7 +171,12 @@ export async function runMain(main: MainFn, options: RunMainOptions): Promise<vo
   const ctx = options.context ?? processContext()
   const argv = options.argv ?? process.argv.slice(2)
   if (options.devlink !== undefined) {
-    const code = options.devlink(argv, ctx)
+    let code: number | null
+    try {
+      code = options.devlink(argv, ctx)
+    } catch (err) {
+      code = reportThrown(err, ctx, options.name)
+    }
     if (code !== null) {
       process.exitCode = code
       return
@@ -188,7 +194,13 @@ export async function runMain(main: MainFn, options: RunMainOptions): Promise<vo
     return
   }
   if (argv[0] === '--where') {
-    const described = options.devlink?.describe?.() ?? null
+    let described: DevlinkWhere | null
+    try {
+      described = options.devlink?.describe?.() ?? null
+    } catch (err) {
+      process.exitCode = reportThrown(err, ctx, options.name)
+      return
+    }
     const w = where({
       name: options.name,
       version: options.version,
@@ -210,7 +222,7 @@ export async function runMain(main: MainFn, options: RunMainOptions): Promise<vo
   await notice?.finish(ctx.io)
 }
 
-/** Report what `main` threw on stderr, and return the exit code. */
+/** Report what `main` or the devlink hook threw on stderr, and return the exit code. */
 function reportThrown(err: unknown, ctx: CliContext, name: string): number {
   if (err instanceof NotInteractiveError) {
     ctx.io.stderr(renderError(err.message, name))

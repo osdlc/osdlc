@@ -833,3 +833,28 @@ describe('label: a leaf reads the block after a label paragraph', () => {
     ])
   })
 })
+
+describe('frontmatter — a value of the wrong type with a size limit', () => {
+  const c = contract({
+    frontmatter: z.object({
+      tags: z.array(z.string()).max(2),
+      title: z.string().min(3),
+    }),
+  })
+
+  test('gets the type finding only, not one about its length', () => {
+    const findings = find(c, '---\ntags: abcdef\ntitle: [x]\n---\n')
+    expect(findings.map((f) => f.message)).toEqual([
+      'frontmatter field ‘tags’ must be a array (got string)',
+      'frontmatter field ‘title’ must be a string (got array)',
+    ])
+  })
+
+  test('a value of the right type is still measured', () => {
+    const findings = find(c, '---\ntags: [a, b, c]\ntitle: x\n---\n')
+    expect(findings.map((f) => f.message)).toEqual([
+      'frontmatter field ‘tags’ is too large',
+      'frontmatter field ‘title’ is too small',
+    ])
+  })
+})

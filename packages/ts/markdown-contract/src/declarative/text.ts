@@ -6,13 +6,15 @@
  * A `requires:` or `forbids:` value is a list of entries. Each entry must have exactly one of
  * `pattern` (a literal) or `regex` (a source), and may have `normalize`, `ignoreCase`, `min`,
  * `max`, `id`, `note` and `level`. An unknown key, a missing or doubled `pattern`/`regex`, or a
- * value of the wrong type is a `DeclarativeError`. Two more checks apply:
+ * value of the wrong type is a `DeclarativeError`. Three more checks apply:
  *
  *   - Duplicates: two entries in one list with the same search text, `normalize` and
  *     `ignoreCase` are rejected, because they would get the same finding id. Two `regex` entries
  *     with the same source are duplicates.
- *   - Contradictions: a `requires` and a `forbids` entry with the same literal `pattern` in one
- *     scope are rejected. Only literals are compared. Overlapping regexes are not detected.
+ *   - Contradictions: a `requires` and a `forbids` entry with the same literal `pattern` (and
+ *     `normalize` and `ignoreCase`) in one scope are rejected, whatever their counts. One
+ *     `requires` entry with `min` and `max` says how often a phrase may appear. Regexes are not
+ *     compared.
  *   - Count bounds: the code builders' check (`countBoundProblem`) runs here too, so a
  *     `requires` whose `max` means absence, or a `forbids` with a negative `max`, is rejected
  *     the same way in YAML and in code.
@@ -181,8 +183,7 @@ export function hasTextKeys(node: Record<string, unknown>): boolean {
 
 /**
  * Compiles one scope's `requires` and `forbids` lists. Throws when a `requires` and a `forbids`
- * entry have the same literal `pattern` in this scope, since both cannot pass. Regexes are not
- * compared. `scopeLabel` names the scope in the error.
+ * entry have the same literal `pattern` in this scope, as the module comment says. `scopeLabel` names the scope in the error.
  */
 function compileScopeTextSpecs(
   node: Record<string, unknown>,

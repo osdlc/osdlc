@@ -15,11 +15,12 @@ created: 2026-11-07
 - It is always on. Options add rules (`envNames`, `extraPatterns`). No option
   removes one.
 - It fails closed. When a pass throws, or secretlint cannot load, the whole
-  value is replaced with `[REDACTED:redactor-error]`. It never returns what it
+  string is replaced with `[REDACTED:redactor-error]`. It never returns what it
   matched, only counts per rule.
 - `appendRedactedJsonl` writes the envelope's own keys (`v`, `ts`, `kind`,
-  `writer`, `source`, `session`, `run`, `subject`) as they are when they hold a
-  primitive, and redacts the rest of the line.
+  `writer`, `source`, `session`, `run`, `subject`) when they hold a primitive,
+  with a string passed through `redact`, and puts the rest of the line through
+  `redactJson`.
 - secretlint is a runtime dependency, loaded with a dynamic import on the first
   text that could hold a secret. Importing the entry loads nothing.
 - The entry is stable for 0.x.

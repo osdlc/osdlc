@@ -11,14 +11,14 @@ the way:
 
 - A browser reports colours in more than one syntax. `getComputedStyle` gives
   `rgb(…)` for most colours, but `color(srgb …)`, with 0-1 channels, for a
-  colour made with `color-mix()`.
+  colour made with `color-mix(in srgb, …)`.
 - A translucent colour never paints its own channels. It paints a mix with
   what is under it.
 - The browser stores that mix as 8-bit channels, so the painted pixel is a
   rounded number.
 
-This package reads the syntaxes a browser reports into one value, `Rgba`, with
-channels 0-255 and alpha 0-1. It mixes the way `color-mix(in srgb, …)` does,
+This package reads the syntaxes a browser reports for an sRGB colour into one
+value, `Rgba`, with channels 0-255 and alpha 0-1. It mixes the way `color-mix(in srgb, …)` does,
 composites the way a browser paints, rounded to 8 bits, and gives the WCAG 2
 contrast ratio. It throws on input it cannot read, so a typo does not become a
 wrong contrast number.
@@ -75,7 +75,8 @@ No function changes its arguments.
   `rgb()` when it computes the value; it keeps an out-of-range `color(srgb …)`
   as written, so there the clamp is this package's choice. Anything else
   throws: named colours, `hsl()`, `none`, extra arguments such as
-  `rgb(1 2 3 4 5)`, and text such as `rgb(12abc 0 0)`.
+  `rgb(1 2 3 4 5)`, text such as `rgb(12abc 0 0)`, and whitespace CSS does not
+  allow, such as a no-break space.
 - `formatHex(color)` writes `#rrggbb`, or `#rrggbbaa` when the alpha is below
   1. Channels are rounded and clamped.
 - `mixColors(base, overlay, amount)` blends `amount` (0-1) of `overlay` into
@@ -117,8 +118,9 @@ There is no error class. Every message starts with `color:`.
   `contrastRatio` and `colorDistance` for a string side, and `fromPixel` for fewer than 4 entries.
 - `mixColors` and `withAlpha` throw a `RangeError` when `amount` or `alpha` is
   `NaN` or infinite. A finite value outside 0-1 is clamped.
-- `compositeOver` throws a `RangeError` when `ground.a` is below 1. Composite
-  the ground over its own background first.
+- `compositeOver` throws a `RangeError` when `ground.a` is below 1 or `NaN`.
+  Composite the ground over its own background first. It also throws one when
+  `src.a` is `NaN` or infinite.
 
 Each export has TSDoc in the source, with `@throws`. Your editor shows it.
 
@@ -166,7 +168,7 @@ None of them composites with the 8-bit rounding a browser paints.
 
 ## Stability
 
-Every export is stable from 1.0.0. A breaking change to any of them needs a
+Every export is stable. A breaking change to any of them needs a
 new major version and is marked `Breaking:` in the CHANGELOG.
 
 The experimental exports:
@@ -175,8 +177,8 @@ The experimental exports:
 
 ## Runtimes and platforms
 
-Node.js 22 or later, ESM only. The built package is tested on Node.js 22 and
-24. The code is plain ES2022 arithmetic with no imports and no DOM, but other
+Node.js 22 or later, ESM only. The built package is tested on Node.js 22,
+24 and 26. The code is plain ES2022 arithmetic with no imports and no DOM, but other
 runtimes, such as Bun, Deno or a browser, are not tested. It has no file system
 or platform code, so it runs on any operating system. Its tests run on Linux and macOS.
 

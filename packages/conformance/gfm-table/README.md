@@ -46,7 +46,5 @@ design, so a case never sets `error.message`. There are two kinds:
 
 - The Rust crate's `Delimiter` and `DelimitedLineEnding` enums and its
   one-sided exports. The crate's README lists them.
-- `pad_row_splice` on a line that is not a row: Rust returns `None` and
-  TypeScript throws a `TypeError`.
 - `apply_delimited_changes` with an offset past the end of the text or inside
   a character: Rust panics and TypeScript clamps.

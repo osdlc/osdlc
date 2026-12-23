@@ -25,14 +25,13 @@ import { spawnRunner, type CommandResult, type CommandRunner } from '@osdlc/comm
 import { Git, PUSH_REJECTIONS } from '@osdlc/typed-git'
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
-import { cannedGh, sh } from './helpers.ts'
+import { cannedGh, commitFile, git, gitDirOf, settleHead, sh } from './helpers.ts'
 import { resolveApproval, type Approval } from '../src/approval.ts'
 import { candidatesOf } from '../src/candidates.ts'
 import {
   archiveCandidates,
   archiveProblem,
   check,
-  networkRemoteKey,
   prunableWorktrees,
   PruneListUnreadable,
   removeCandidate,
@@ -45,6 +44,7 @@ import {
 import { PLAN_VERSION, parsePlan, plan, readPlan, writePlan, type Plan } from '../src/plan.ts'
 import type { Receipt } from '../src/receipt.ts'
 import { summarizeRun } from '../src/render.ts'
+import { networkRemoteKey } from '../src/repository.ts'
 import { sweep, type SweepOptions } from '../src/sweep.ts'
 import { RepoCleanerError, type ErrorCode, type Row, type Sweep } from '../src/types.ts'
 
@@ -559,6 +559,161 @@ describe('a worktree whose HEAD only a remote branch holds (#659)', () => {
   })
 })
 
+/** A plan of `fx`'s worktrees alone. */
+const planWorktrees = (fx: Fixture): Plan =>
+  plan(sweep([fx.root], { only: ['worktree'], cwd: fx.root }))
+
+/** A detached worktree of `fx` at main, its HEAD `days` old (years when absent). */
+function snapshot(fx: Fixture, days?: number): string {
+  const path = join(tempDir('rc-snap-'), 'snap')
+  sh(fx.root, ['worktree', 'add', '-q', '--detach', path, 'main'])
+  settleHead(path, days)
+  return realpathSync(path)
+}
+
+describe('a row planned as review that turned delete by waiting', () => {
+  test('runs only when picked', () => {
+    const fx = buildFixture()
+    const snap = snapshot(fx, 6.9)
+    const p = planWorktrees(fx)
+    expect(p.repos[0]!.rows.find((r) => r.id === wt(snap))?.verdict).toBe('review')
+    // Hours pass.
+    settleHead(snap, 7.1)
+    const drops = preview(fx, p, {}).dropped.filter((d) => d.row === wt(snap))
+    expect(drops).toMatchObject([
+      {
+        reason: 'needs-pick',
+        detail: expect.stringMatching(/^planned as review, now delete: clean; detached at/),
+      },
+    ])
+    const { receipt } = apply(fx, p, {})
+    expect(receipt.status).toBe('complete')
+    expect(receipt.steps).toEqual([])
+    expect(existsSync(snap)).toBe(true)
+
+    expect(apply(fx, p, { pick: [wt(snap)] }).receipt.status).toBe('complete')
+    expect(existsSync(snap)).toBe(false)
+  })
+
+  test('planned as delete, it runs with no pick', () => {
+    const fx = buildFixture()
+    const snap = snapshot(fx)
+    const { receipt } = apply(fx, planWorktrees(fx), {})
+    expect(receipt.steps.map((s) => [s.row, s.result])).toEqual([[wt(snap), 'ok']])
+    expect(existsSync(snap)).toBe(false)
+  })
+})
+
+describe('a worktree worked on after it was judged', () => {
+  test('a commit on a detached HEAD, just before the remove, stops it', () => {
+    const fx = buildFixture()
+    const snap = snapshot(fx)
+    const judged = sh(snap, ['rev-parse', 'HEAD'])
+    const { receipt } = apply(
+      fx,
+      planWorktrees(fx),
+      {},
+      {
+        onStep: () => void commitFile(snap, 'late.txt', 'late\n', 'late work'),
+      },
+    )
+    expect(receipt.status).toBe('failed')
+    expect(receipt.steps[0]).toMatchObject({
+      action: 'remove-worktree',
+      result: 'failed',
+      error: expect.stringMatching(new RegExp(`^refused: HEAD of .* judged at ${judged}$`)),
+    })
+    expect(existsSync(join(snap, 'late.txt'))).toBe(true)
+  })
+
+  test('a git operation begun just before the remove stops it, on a branch too', () => {
+    const fx = buildFixture()
+    mergeWorktreeBranch(fx)
+    const p = planWorktrees(fx)
+    const { receipt } = apply(
+      fx,
+      p,
+      {},
+      {
+        onStep: () => void git(['rebase', '--exec', 'false', 'HEAD~1'], fx.worktree),
+      },
+    )
+    expect(receipt.status).toBe('failed')
+    expect(receipt.steps[0]?.error).toBe(`refused: a rebase is in progress in ${fx.worktree}`)
+    expect(existsSync(fx.worktree)).toBe(true)
+  })
+
+  test('one begun between the plan and the check drops a pick as changed, whatever is allowed', () => {
+    const fx = buildFixture()
+    const snap = snapshot(fx)
+    const p = planWorktrees(fx)
+    sh(snap, ['bisect', 'start', 'HEAD', 'HEAD~2'])
+    sh(snap, ['checkout', '-q', '--detach', 'main'])
+    const approval = { pick: [wt(snap)], allow: [{ risk: 'abandon-unmerged' as const }] }
+    const { dropped } = preview(fx, p, approval)
+    expect(dropped.find((d) => d.row === wt(snap))?.reason).toBe('changed')
+  })
+
+  test('one the plan showed goes when picked and allowed; the archive does not stand in', () => {
+    const fx = buildFixture()
+    const snap = snapshot(fx)
+    sh(snap, ['bisect', 'start', 'HEAD', 'HEAD~2'])
+    const p = planWorktrees(fx)
+    const reason = (approval: Approval, opts: CheckOptions = {}) =>
+      preview(fx, p, approval, opts).dropped.find((d) => d.row === wt(snap))
+    expect(reason({ pick: [wt(snap)] })).toMatchObject({
+      reason: 'not-allowed',
+      detail: 'needs abandon-unmerged',
+    })
+    expect(
+      reason({ pick: [wt(snap)], allow: [{ risk: 'discard-archived' }] }, { archive: {} }),
+    ).toMatchObject({ reason: 'not-allowed', detail: 'needs abandon-unmerged' })
+    const { receipt } = apply(fx, p, {
+      pick: [wt(snap)],
+      allow: [{ risk: 'abandon-unmerged' }],
+    })
+    expect(receipt.status).toBe('complete')
+    expect(existsSync(snap)).toBe(false)
+  })
+})
+
+describe('a detached worktree whose reflog alone holds commits', () => {
+  test('the archive does not stand in for them', () => {
+    const fx = buildFixture()
+    const snap = snapshot(fx)
+    commitFile(snap, 'left.txt', 'left\n', 'left behind')
+    sh(snap, ['checkout', '-q', '--detach', 'main'])
+    const p = planWorktrees(fx)
+    const approval = { pick: [wt(snap)], allow: [{ risk: 'discard-archived' as const }] }
+    const { dropped } = preview(fx, p, approval, { archive: {} })
+    expect(dropped.find((d) => d.row === wt(snap))).toMatchObject({
+      reason: 'not-allowed',
+      detail: 'needs abandon-unmerged',
+    })
+  })
+})
+
+describe('a detached worktree whose HEAD only a remote branch holds', () => {
+  test('is dropped when the run deletes that branch too', () => {
+    const fx = buildFixture()
+    const snap = snapshot(fx)
+    commitFile(snap, 'topic.txt', 'topic\n', 'topic work')
+    sh(snap, ['push', '-q', 'origin', 'HEAD:refs/heads/solo'])
+    settleHead(snap)
+    const p = plan(sweep([fx.root], { remotes: [''], provider: 'none', cwd: fx.root }))
+    expect(p.repos[0]!.rows.find((r) => r.id === wt(snap))?.verdict).toBe('delete')
+    const drops = (approval: Approval) =>
+      preview(fx, p, approval).dropped.filter((d) => d.row === wt(snap))
+    expect(drops({ select: [wt(snap)] })).toEqual([])
+    expect(
+      drops({
+        select: [wt(snap), 'remote:origin/solo'],
+        allow: [{ risk: 'abandon-unmerged', row: 'remote:origin/solo' }],
+      }),
+    ).toHaveLength(1)
+  })
+})
+
 describe('a worktree held by two remote branches (#659)', () => {
   test('deleting only one of them leaves the worktree to run', () => {
     const fx = buildFixture()
@@ -667,6 +822,7 @@ describe('resolveApproval refuses', () => {
         { repo: '/r', id: 'remote:origin/feat/x' },
       ],
       pick: [],
+      aged: [],
       spare: [{ repo: '/r', id: 'branch:feat/y' }],
       spareMatched: [],
       allow: [
@@ -1873,6 +2029,80 @@ describe('candidatesOf and removeCandidate', () => {
       expect(existsSync(join(fx.worktree, 'late.txt'))).toBe(true)
     })
 
+    test('head-moved: a detached HEAD that is not the judged commit', () => {
+      const fx = buildFixture()
+      const snap = snapshot(fx)
+      const c = candidate(fx, wt(snap))
+      const judged = sh(snap, ['rev-parse', 'HEAD'])
+      const head = commitFile(snap, 'late.txt', 'late\n', 'late work')
+      const out = removeCandidate(c, { cwd: fx.root, probe: idle })
+      expect(out).toMatchObject({
+        ok: false,
+        reason: { code: 'head-moved', path: snap, expected: judged, head },
+      })
+      expect(existsSync(join(snap, 'late.txt'))).toBe(true)
+    })
+
+    test('head-moved: a detached HEAD that left the judged commit and came back', () => {
+      const fx = buildFixture()
+      const snap = snapshot(fx)
+      const c = candidate(fx, wt(snap))
+      const judged = sh(snap, ['rev-parse', 'HEAD'])
+      const late = commitFile(snap, 'late.txt', 'late\n', 'late work')
+      sh(snap, ['checkout', '-q', '--detach', judged])
+      const out = removeCandidate(c, { cwd: fx.root, probe: idle })
+      expect(out).toMatchObject({
+        ok: false,
+        error: `refused: HEAD of ${snap} left ${late} since, which only its reflog holds`,
+        reason: { code: 'head-moved', path: snap, expected: judged, head: judged },
+      })
+      expect(existsSync(snap)).toBe(true)
+    })
+
+    test('head-moved: a worktree on a branch whose HEAD was detached since', () => {
+      const fx = buildFixture()
+      const c = candidate(fx, wt(fx.worktree))
+      const judged = sh(fx.worktree, ['rev-parse', 'HEAD'])
+      sh(fx.worktree, ['checkout', '-q', '--detach'])
+      const head = commitFile(fx.worktree, 'late.txt', 'late\n', 'late work')
+      const out = removeCandidate(c, { cwd: fx.root, probe: idle })
+      expect(out).toMatchObject({
+        ok: false,
+        reason: { code: 'head-moved', path: fx.worktree, expected: judged, head },
+      })
+      expect(existsSync(join(fx.worktree, 'late.txt'))).toBe(true)
+    })
+
+    test('a worktree whose branch was deleted is still removed once its risks are allowed', () => {
+      const fx = buildFixture()
+      const branch = sh(fx.worktree, ['symbolic-ref', '--short', 'HEAD'])
+      sh(fx.root, ['update-ref', '-d', `refs/heads/${branch}`])
+      const p = planWorktrees(fx)
+      const row = p.repos[0]!.rows.find((r) => r.id === wt(fx.worktree))!
+      const { receipt } = apply(fx, p, {
+        pick: [wt(fx.worktree)],
+        allow: row.risks.map((risk) => ({ risk })),
+      })
+      expect(receipt.steps.map((s) => s.error ?? null)).toEqual([null])
+      expect(receipt.status).toBe('complete')
+      expect(existsSync(fx.worktree)).toBe(false)
+    })
+
+    test('operation-in-progress names what was begun since', () => {
+      const fx = buildFixture()
+      const snap = snapshot(fx)
+      const c = candidate(fx, wt(snap))
+      // The bisect moves HEAD too: said first, as the reason it moved.
+      sh(snap, ['bisect', 'start', 'HEAD', 'HEAD~2'])
+      const out = removeCandidate(c, { cwd: fx.root, probe: idle })
+      expect(out).toMatchObject({
+        ok: false,
+        error: `refused: a bisect is in progress in ${snap}`,
+        reason: { code: 'operation-in-progress', path: snap, operations: ['bisect'] },
+      })
+      expect(existsSync(join(gitDirOf(snap), 'BISECT_LOG'))).toBe(true)
+    })
+
     test('prune-drops-others lists every other prunable worktree', () => {
       const fx = buildFixture()
       const other = join(fx.root, '..', 'wt-gone')
@@ -2200,6 +2430,21 @@ describe('candidatesOf and removeCandidate', () => {
       expect(removeCandidate(merged, { cwd: fx.root, probe: idle }).reason).toEqual({
         code: 'failed',
       })
+    })
+
+    test('checked-out-elsewhere for a branch a rebase begun since will come back to', () => {
+      const fx = buildFixture()
+      const branch = candidate(fx, 'branch:merged-a')
+      const other = join(fx.root, '..', 'wt-rebase')
+      sh(fx.root, ['worktree', 'add', '-q', other, 'merged-a'])
+      const path = realpathSync(other)
+      git(['rebase', '--force-rebase', '--exec', 'false', 'HEAD~1'], path)
+      expect(removeCandidate(branch, { cwd: fx.root, probe: idle })).toMatchObject({
+        ok: false,
+        error: `refused: an unfinished rebase or bisect in ${path} holds it`,
+        reason: { code: 'checked-out-elsewhere', path },
+      })
+      expect(sh(fx.root, ['rev-parse', '--verify', 'merged-a'])).not.toBe('')
     })
 
     test('every code is listed', () => {

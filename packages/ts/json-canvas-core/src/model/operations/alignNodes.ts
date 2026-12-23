@@ -5,7 +5,7 @@
 import type { ICanvasContent, INode } from '../../types.ts'
 import type { AlignNodesOperation, HandlerResult } from '../types.ts'
 import { handlerFailure, handlerSuccess } from '../types.ts'
-import { distinctIds, getNode } from './helpers.ts'
+import { badNodePosition, distinctIds, getNode } from './helpers.ts'
 
 export function handleAlignNodes(canvas: ICanvasContent, op: AlignNodesOperation): HandlerResult {
   const nodeIds = distinctIds(op.nodeIds)
@@ -59,5 +59,7 @@ export function handleAlignNodes(canvas: ICanvasContent, op: AlignNodesOperation
     }
   }
 
-  return handlerSuccess()
+  const horizontal =
+    op.direction === 'left' || op.direction === 'right' || op.direction === 'center-h'
+  return badNodePosition(nodes, [horizontal ? 'x' : 'y']) ?? handlerSuccess()
 }

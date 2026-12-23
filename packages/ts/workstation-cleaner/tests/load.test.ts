@@ -248,6 +248,11 @@ describe('where a package is looked for', () => {
     })
     expect(r.failed).toEqual([])
     expect(r.loaded[0]!.definition.name).toBe('fixture')
+    // Node matches `node-addons` too, unless it runs with `--no-addons`.
+    const addons = await load(FIXTURE_PLUGIN, 'fixture', {
+      exports: { 'node-addons': './index.js' },
+    })
+    expect(addons.failed).toEqual([])
   })
 
   test.each(['../other/index.js', 'index.js', './node_modules/other/index.js', './a/../index.js'])(
