@@ -40,7 +40,8 @@ const props = defineProps<{
    *  projection is present, the document's own mode decides the colours. */
   theme: 'light' | 'dark'
   /** Asks the canvas to centre on a node. A new `at` value is a new request. `null` for none.
-   *  A request for a node that is not in `nodes` is dropped. */
+   *  A request for a node that is not in `nodes` is dropped, until you pass it again as a
+   *  new object. */
   focusRequest: { id: string; at: number } | null
 }>()
 
@@ -332,10 +333,15 @@ function refreshHighlight(node: FgNode | null) {
  * simulation; since then one that touches only link accessors does not, so on a
  * settled layout the curved links would vanish. Starting it does not reheat it:
  * a cooled layout stays where it is.
+ *
+ * Not while a link's end is missing from the graph: the renderer has refused
+ * that data, and its simulation would throw on it in the frame loop.
  */
 function redrawCurves() {
   if (fgMode !== '3d') return
-  if (![...linkObjs.values()].some((l) => l.style?.curvature)) return
+  const links = [...linkObjs.values()]
+  if (!links.some((l) => l.style?.curvature)) return
+  if (links.some((l) => typeof l.source !== 'object' || typeof l.target !== 'object')) return
   // 3d-force-graph does not forward this method; its scene holds the object
   // that has it.
   fg.scene()
@@ -842,7 +848,8 @@ watch(defaultLinkColor, () => {
  * onEngineTick handler). That wait is bounded by FOCUS_WAIT_MS, counted from
  * the first try with a renderer present: a stopped engine sends no tick, and
  * one from a much later reheat must not move the view. A request for a node
- * the graph does not hold is dropped.
+ * the graph does not hold is dropped, until the host passes it as a new object
+ * (see the focusRequest watch).
  */
 function applyFocus() {
   const req = pendingFocus

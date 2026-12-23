@@ -114,7 +114,7 @@ All props are required.
 | `hoverHighlight` | `boolean` | While a node is hovered, thicken its links and run particles along them. 2D also dims every node but it and its neighbours. |
 | `background` | `string` | The canvas ground as a CSS colour. `surface()` gives the palette's. |
 | `theme` | `'light' \| 'dark'` | Picks the palette's fallback literals. Where the tokens exist, the document's own mode decides. |
-| `focusRequest` | `{ id: string; at: number } \| null` | Centre on a node. A new `at` is a new request, so asking twice for the same node works. A request made before the renderer loads is applied once the node has a position. One for a node that is not in `nodes` is dropped. |
+| `focusRequest` | `{ id: string; at: number } \| null` | Centre on a node. A new `at` is a new request, so asking twice for the same node works. A request made before the renderer loads is applied once the node has a position. One for a node that is not in `nodes` is dropped, until you pass it again as a new object. |
 
 Events:
 

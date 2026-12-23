@@ -74,8 +74,9 @@ function makeInstance(kind: '2d' | '3d', el: HTMLElement): any {
         // only means something if the fake tells the same truth.
         if (prop === 'postProcessingComposer') return kind === '3d' ? () => composer : undefined
         if (prop === '_destructor') return () => {}
-        // The scene holds lights as well as the graph object.
-        if (prop === 'scene' && kind === '3d') {
+        // The scene holds lights as well as the graph object. 2D has none.
+        if (prop === 'scene') {
+          if (kind === '2d') return undefined
           return () => ({ children: [{}, { resetCountdown: () => rec.restarts++ }] })
         }
         // What three-forcegraph does since 1.44.2, so 3D must not rely on it.
@@ -957,6 +958,36 @@ describe('painting and events', () => {
     // curved one again only in a frame where the simulation runs.
     expect(await restarts(0.2)).toEqual([0, 1, 2, 3])
     expect(await restarts(0)).toEqual([0, 0, 0, 0])
+  })
+
+  it('does not restart the 3D simulation on data the renderer refused', async () => {
+    const edges: GraphCanvasEdge[] = [
+      { source: 'a', target: 'b' },
+      { source: 'a', target: 'missing' },
+    ]
+    mount({
+      mode: '3d',
+      edges,
+      edgeStyles: new Map<object, ResolvedEdgeStyle>(
+        edges.map((e) => [e, { ...edgeStyle(), curvature: 0.2 }]),
+      ),
+    })
+    const inst = await ready('3d')
+    inst.calls.get('onNodeHover')(inst.calls.get('graphData').nodes[0])
+    expect(inst.restarts).toBe(0)
+  })
+
+  it('hovers a node with a curved link in 2D, whose renderer has no scene', async () => {
+    const edges: GraphCanvasEdge[] = [{ source: 'a', target: 'b' }]
+    mount({
+      edges,
+      edgeStyles: new Map<object, ResolvedEdgeStyle>([
+        [edges[0]!, { ...edgeStyle(), curvature: 0.2 }],
+      ]),
+    })
+    const inst = await ready('2d')
+    const { nodes } = inst.calls.get('graphData')
+    expect(() => inst.calls.get('onNodeHover')(nodes[0])).not.toThrow()
   })
 
   it('does not re-digest the 3D links when the hover leaves their highlight unchanged', async () => {
