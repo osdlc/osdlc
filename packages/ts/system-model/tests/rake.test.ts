@@ -620,6 +620,7 @@ test('a block that stays open still takes its own `end`', () => {
     ['if n / 2 > 1 # the a/b end', '  1', 'end'],
     ['if x / 2 # what to do', '  1', 'end'],
     ['if path =~ %r{^/} # slash at the end', '  1', 'end'],
+    ['if path =~ %r{/} # slash at the end', '  1', 'end'],
     ['if "a" == b # list #{x} at the end', '  1', 'end'],
     ["sh 'x' do# note", '  1', 'end'],
   ]
