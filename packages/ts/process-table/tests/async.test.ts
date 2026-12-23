@@ -199,6 +199,16 @@ describe('the event loop', () => {
     expect(readIn.size).toBeGreaterThan(3)
   })
 
+  test('a short read does not wait for a long one that started before it', async () => {
+    const table = (await readProcessTableAsync(asyncly(linux(50, busy(1)))))!
+    const done: string[] = []
+    await Promise.all([
+      table.details([...table.rows.keys()]).then(() => done.push('long')),
+      table.cwds([1]).then(() => done.push('short')),
+    ])
+    expect(done).toEqual(['short', 'long'])
+  })
+
   test.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
     'runs while the real ps does',
     async () => {

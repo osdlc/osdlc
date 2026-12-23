@@ -660,6 +660,8 @@ export async function readProcessTableAsync(
           }
           one ??= read.open()
           one(pid, out)
+          // Lets another read of the table have the next process, so a short one is not held up.
+          await null
         }
         return out
       }
