@@ -320,7 +320,9 @@ export function readPayloadFile(
     if (!found.ok) throw gitFailedFrom(op, what, found.error)
     return found.value
   }
-  if (resolve(`${sha}:${payloadFile}`) === null && isMissing(resolve, sha, payloadFile)) return null
+  // The trees first, then the file: a tree that was unreadable only for a moment must not leave
+  // behind a lookup that failed on it.
+  if (isMissing(resolve, sha, payloadFile) && resolve(`${sha}:${payloadFile}`) === null) return null
   // The file is there, or a tree on the way cannot be read: read again, for the text or git's error.
   const again = git.try.showAtRevChecked(sha, payloadFile)
   if (!again.ok) throw gitFailedFrom(op, what, again.error)
@@ -328,8 +330,8 @@ export function readPayloadFile(
 }
 
 /**
- * Whether `path`, which does not resolve in `rev`, is really absent. `false`
- * when an object on the way is damaged or gone: that does not resolve either.
+ * Whether a failed lookup of `path` in `rev` would mean that it is absent.
+ * `false` when an object on the way is damaged or gone: a lookup fails then too.
  */
 function isMissing(resolve: (rev: string) => string | null, rev: string, path: string): boolean {
   let tree = resolve(`${rev}^{tree}`)

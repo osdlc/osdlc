@@ -143,8 +143,10 @@ describe('compare-and-swap writes', () => {
     casCreate(env.authority, REF, sha0, at(env.worker))
     const reclaim = commit({ holder: 'worker-b' })
     env.workerGit.rawChecked(['update-ref', REF, reclaim])
-    casDelete(env.authority, REF, sha0, at(env.worker))
+    const skips: MirrorSkip[] = []
+    casDelete(env.authority, REF, sha0, { cwd: env.worker, onMirrorSkip: (s) => skips.push(s) })
     expect(localSha(REF)).toBe(reclaim)
+    expect(skips).toEqual([{ ref: REF, expectedSha: sha0, newSha: null }])
   })
 
   test('a mirror that is already where the write put it is not reported as skipped', () => {
@@ -231,7 +233,7 @@ describe('lost races raise CasFailed', () => {
 
   test('a delete from the wrong sha', () => {
     casCreate(env.authority, REF, commit(), at(env.worker))
-    expect(() => casDelete(env.authority, REF, '0'.repeat(40), at(env.worker))).toThrow(CasFailed)
+    expect(() => casDelete(env.authority, REF, 'f'.repeat(40), at(env.worker))).toThrow(CasFailed)
   })
 
   test('a replace of a ref that is gone', () => {

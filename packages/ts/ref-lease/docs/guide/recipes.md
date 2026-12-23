@@ -65,8 +65,8 @@ function takeLease(
 }
 ```
 
-Two workers taking over the same expired lease at once both read the same `current.sha`. One
-replace lands; the other fails with `CasFailed` and reports the winner.
+Two workers taking over the same expired lease at once both read the same commit. One replace lands.
+The other loses the swap, so its `claim` reads again and returns the winner's lease with `won: false`.
 
 Clocks: the expiry check uses the caller's clock. Leave a margin larger than the clock skew
 between your workers, or have a lease expire only after a grace period.

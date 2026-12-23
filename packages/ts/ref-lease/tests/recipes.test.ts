@@ -5,6 +5,7 @@
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { spawnRunner, type CommandRunner } from '@osdlc/command-seam'
 import { Git } from '@osdlc/typed-git'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -213,6 +214,38 @@ describe('a damaged object is not an unreadable payload', () => {
     const drop = { ...base(), ...mine, payloadFile: 'dir/lease.json' }
     expect(() => updateWithRetry<P>(env.authority, REF, () => null, drop)).toThrow(GitFailed)
     expect(env.authorityGit.resolveRef(REF)).toBe(sha)
+  })
+
+  test('a tree that is unreadable only for the first reads does not lose the lease', () => {
+    claim(env.authority, REF, opts('a'))
+    const { sha } = read()
+    // What git answers while the tree cannot be read: 128 from show, 1 from a quiet rev-parse.
+    // Reads of the lease's commit fail `n` times, then work.
+    const flaky = (n: number): CommandRunner => {
+      const real = spawnRunner('git', { absolutePathOnly: true })
+      let left = n
+      return {
+        binary: 'git',
+        run: (argv, o) => {
+          const reads =
+            ['show', 'rev-parse'].includes(argv[0]!) && argv.some((a) => a.startsWith(sha))
+          if (!reads || left === 0) return real.run(argv, o)
+          left -= 1
+          return { exitCode: argv[0] === 'show' ? 128 : 1, stdout: '', stderr: '' }
+        },
+      }
+    }
+    for (let n = 0; n <= 6; n++) {
+      let got: unknown
+      try {
+        got = fetchRef(env.authority, REF, { cwd: env.worker, runner: flaky(n) }).sha
+      } catch (e) {
+        got = e
+      }
+      // The lease or git's failure, never "no payload".
+      if (got !== sha) expect(got, `${n} failed reads`).toBeInstanceOf(GitFailed)
+    }
+    expect(claim(env.authority, REF, opts('b', { runner: flaky(2) })).won).toBe(false)
   })
 
   test('a lookup that fails while a miss is confirmed is a GitFailed', () => {
