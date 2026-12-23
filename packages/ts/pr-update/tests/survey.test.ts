@@ -800,7 +800,11 @@ describe('tracking refs a tag or a local branch shadows — real git', () => {
   test('drift is measured against the remote, not the tag of the same name', () => {
     const { git } = fx.checkout
     const got = measure(git, pr(1, 'topic', 'next'))
-    expect(got).toMatchObject({ ahead: 1, behind: 1, merge: 'clean' })
+    // Predicting the merge needs `merge-tree --write-tree`, from git 2.38: an older git
+    // gives no prediction.
+    const probe = git.try.mergeTree('HEAD', 'HEAD')
+    const tooOld = !probe.ok && probe.error.kind === 'unsupported-git'
+    expect(got).toMatchObject({ ahead: 1, behind: 1, merge: tooOld ? 'unknown' : 'clean' })
     expect(got.baseOid).toBe(git.resolveRef('refs/remotes/origin/next'))
   })
 
