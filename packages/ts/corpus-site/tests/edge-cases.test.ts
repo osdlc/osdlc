@@ -128,7 +128,7 @@ file('shop/_schema/parts/parts.schema.md', [
   '      grade: { type: string }',
   '      secret: { type: string }',
   '      when: { type: string, format: date }',
-  '      load: { type: number }',
+  '      load: { type: [number, string, array] }',
   '  prices: { type: array, items: { $ref: "#/$defs/price" } }',
   '  notes: { type: array, items: { $ref: "#/$defs/text" } }',
   '$defs:',
@@ -487,12 +487,18 @@ describe('the data files', () => {
     try {
       expect(groups('size', [more[0]!])).toEqual(['9', '10', 'Other'])
       // Parts of a number compare by size, also in a place the config does not name.
-      const loads = (a: number, b: number) => {
+      const loads = (a: string, b: string, c: string) => {
         file('shop/parts/Bar.md', ['---', more[0]!, `spec: { load: ${a} }`, '---'])
+        file('shop/parts/Cog.md', ['---', more[0]!, `spec: { load: ${c} }`, '---'])
         return groups('spec.load', [more[0]!, `spec: { load: ${b} }`])
       }
-      expect(loads(0.5, 0.25)).toEqual(['0.25', '0.5', 'Other'])
-      expect(loads(-5, -10)).toEqual(['-10', '-5', 'Other'])
+      expect(loads('0.5', '0.25', '1')).toEqual(['0.25', '0.5', '1', 'Other'])
+      expect(loads('-5', '-10', '3')).toEqual(['-10', '-5', '3', 'Other'])
+      // A text that starts with a number, and a list, stand beside the number.
+      expect(loads('3', '2-3', '2')).toEqual(['2', '2-3', '3', 'Other'])
+      expect(loads('10', '[1, 2]', '2')).toEqual(['1, 2', '2', '10', 'Other'])
+      expect(loads('n/a', '10', '9 kN')).toEqual(['9 kN', '10', 'n/a', 'Other'])
+      rmSync(join(root, 'shop/parts/Cog.md'))
       rmSync(join(root, 'shop/parts/Bar.md'))
       expect(groups('spec.when')).toEqual(['Dec 1, 2025', 'Apr 1, 2026', 'Other'])
       expect(groups('seen', [more[0]!, 'seen: 2025-12-01'])).toEqual([
@@ -501,8 +507,15 @@ describe('the data files', () => {
         'Apr 1, 2026',
         'Other',
       ])
+      expect(groups('seen', [more[0]!, 'seen: 2026'])).toEqual([
+        '2026',
+        '2026-01-02/2026-02-03',
+        'Apr 1, 2026',
+        'Other',
+      ])
     } finally {
-      rmSync(join(root, 'shop/parts/Bar.md'), { force: true })
+      for (const name of ['Bar', 'Cog'])
+        rmSync(join(root, `shop/parts/${name}.md`), { force: true })
       rmSync(join(root, 'shop/parts/Pin.md'))
     }
   })

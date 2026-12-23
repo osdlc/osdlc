@@ -327,15 +327,18 @@ export function relatedTables(site: Site, record: SiteRecord): RelatedTable[] {
 }
 
 /**
- * How the texts of the values at `path` of the records sort: numbers by size, then dates by time,
- * both by what the records hold and not by how it is written, then other text by the alphabet.
+ * How the texts of the values at `path` of the records sort. A number or a date counts as what the
+ * record holds, not as how it is written. When some record holds a number, a text that starts with
+ * a number sorts by it, so `2-3` comes between 2 and 3. Other text sorts by the alphabet, with a
+ * run of digits as a whole number: `Step 2` comes before `Step 10`.
  */
 function textOrder(
   site: Site,
   records: SiteRecord[],
   path: string,
 ): (a: string, b: string) => number {
-  const held = new Map<string, number | string>()
+  const numbers = new Map<string, number>()
+  const dates = new Map<string, string>()
   for (const at of records.flatMap((r) => site.follow(r, path))) {
     const field = site.readAs(at.record.type, at.path)
     const isDate = [field?.kind, field?.format.kind].some((k) => k === 'date' || k === 'datetime')
@@ -347,17 +350,18 @@ function textOrder(
     const texts = site.textOf(at.record, at.path)
     // A list that reads as one text, or that holds a value with no text, has no text per value.
     if (texts.length !== values.length) continue
-    for (const [i, v] of values.entries())
-      if (typeof v === 'number' || (isDate && typeof v === 'string'))
-        held.set(texts[i] as string, v)
+    for (const [i, v] of values.entries()) {
+      // A year alone sorts among the dates.
+      if (isDate && isScalar(v)) dates.set(texts[i] as string, String(v))
+      else if (typeof v === 'number') numbers.set(texts[i] as string, v)
+    }
   }
-  const group = (v: number | string | undefined): number =>
-    typeof v === 'number' ? 0 : v === undefined ? 2 : 1
+  const size = (text: string): number =>
+    numbers.get(text) ?? Number(/^-?\d+(?:\.\d+)?/.exec(text)?.[0] ?? Infinity)
   return (a, b) => {
-    const [x, y] = [held.get(a), held.get(b)]
-    if (group(x) !== group(y)) return group(x) - group(y)
-    if (x !== undefined && y !== undefined && x !== y) return x < y ? -1 : 1
-    return a.localeCompare(b, undefined, { numeric: true })
+    const [x, y] = numbers.size > 0 ? [size(a), size(b)] : [0, 0]
+    if (x !== y) return x < y ? -1 : 1
+    return (dates.get(a) ?? a).localeCompare(dates.get(b) ?? b, undefined, { numeric: true })
   }
 }
 
