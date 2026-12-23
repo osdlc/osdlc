@@ -228,6 +228,23 @@ describe('a symbolic branch', () => {
   })
 })
 
+test('a delete that took the remote’s default branch along fails, and says how to restore it', () => {
+  const fx = withRemotes('repo-cleaner-alias-v0', { origin: {} })
+  cleanups.push(fx.cleanup)
+  const bare = git(['remote', 'get-url', 'origin'], fx.root)
+  sh(bare, ['symbolic-ref', 'refs/heads/master', 'refs/heads/main'])
+  // Protocol v0 reports only HEAD as symbolic.
+  sh(fx.root, ['config', 'protocol.version', '0'])
+  const main = git(['rev-parse', 'refs/heads/main'], fx.root)
+  const s = swept(fx.root, { only: ['remote'], provider: 'none' })
+  expect(rowsOf(s).get('remote:origin/master')).toMatchObject({ verdict: 'delete' })
+  const receipt = run(check(plan(s), {}, { cwd: fx.root }), { cwd: fx.root })
+  expect(receipt.status).toBe('failed')
+  expect(receipt.steps.at(-1)!.error).toContain(
+    `restore it with \`git push origin ${main}:refs/heads/main\``,
+  )
+})
+
 describe('a remote with a `/` in its name', () => {
   test('a bare --spare name spares its branch too', () => {
     const fx = withRemotes('repo-cleaner-slash', { 'team/mirror': {} })

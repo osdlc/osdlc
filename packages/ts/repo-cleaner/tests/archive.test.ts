@@ -167,6 +167,26 @@ describe('archive before delete', () => {
     expect(existsSync(fx.worktree)).toBe(true)
   })
 
+  test('a staged file an ignore rule matches is refused beside another change', () => {
+    const fx = buildFixture()
+    writeFileSync(join(fx.worktree, '.gitignore'), '*.log\n')
+    writeFileSync(join(fx.worktree, 'kept.log'), 'only here\n')
+    sh(fx.worktree, ['add', '-f', 'kept.log'])
+    const stage = (): Receipt =>
+      apply(fx, makePlan(fx.root), { select: [wt(fx.worktree)], allow: ['discard-archived'] })
+        .receipt
+    expect(stage().steps[0]!.error).toContain('or an ignore rule matches')
+    // Renamed to an ignored name: the snapshot would hold only the deletion.
+    sh(fx.worktree, ['rm', '-q', '--cached', 'kept.log'])
+    sh(fx.worktree, ['mv', 'tracked.txt', 'tracked.log'])
+    expect(stage().steps[0]!.error).toContain('or an ignore rule matches')
+    expect(existsSync(fx.worktree)).toBe(true)
+    // A staged deletion alone is held.
+    sh(fx.worktree, ['reset', '-q', '--hard'])
+    sh(fx.worktree, ['rm', '-q', 'tracked.txt'])
+    expect(stage().status).toBe('complete')
+  })
+
   test('a worktree whose HEAD names no commit is not archived, so its risks stay', () => {
     const fx = buildFixture()
     const row = wt(fx.worktree)

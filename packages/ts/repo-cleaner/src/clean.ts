@@ -61,6 +61,7 @@ import {
   type ResolvedApproval,
 } from './approval.ts'
 import { localDeleteCommand, remoteDeleteCommand } from './branches.ts'
+import { remoteDefaults } from './discover.ts'
 import { gitClient } from './git-client.ts'
 import type { Annotate } from './hooks.ts'
 import type { CleanCandidate } from './candidates.ts'
@@ -1266,6 +1267,15 @@ function execute(
         )
       }
       if (remoteTip(remote, ref) !== undefined) throw new Error(`ls-remote still lists ${ref}`)
+      // A remote need not say that a branch is an alias (git protocol v0 does
+      // not), and deleting an alias of the default branch deletes that branch.
+      const main = remoteDefaults(at, [remote]).get(remote) ?? null
+      const tip = main === null ? null : at.resolveRef(`refs/remotes/${remote}/${main}`)
+      if (tip === step.expectedSha && remoteTip(remote, `refs/heads/${main}`) === undefined) {
+        throw new Error(
+          `${remote} no longer has its default branch ${main}: ${row.evidence.branch} was an alias of it; restore it with \`${shellJoin(['git', 'push', remote, `${tip}:refs/heads/${main}`])}\``,
+        )
+      }
       return 'ls-remote lists nothing'
     }
   }

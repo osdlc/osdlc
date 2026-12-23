@@ -19,13 +19,15 @@ import { redactUrl } from './util.ts'
 /** The port each scheme uses when a URL names none. */
 const DEFAULT_PORT: Record<string, string> = { http: '80', https: '443', ssh: '22', git: '9418' }
 
-/** A `scheme://` URL whose host is what follows its first `@`, if it has one. */
-const PLAIN_URL = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/\s]*@)?(?:\[[^\]]*\]|[^@/:\s]+)(?::\d*)?(?:\/|$)/i
+/** A `scheme://` URL with no query or fragment whose host is what follows its first `@`, if it has one. */
+const PLAIN_URL =
+  /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/\s]*@)?(?:\[[^\]]*\]|[^@/:\s]+)(?::\d*)?(?:\/[^?#]*)?$/i
 
 /**
- * `url` as given, or without its credentials where part of a password would
- * read as the host or the path: one with an `@` or a `/` that is not escaped.
- * git cannot use such a URL, but its reports name the remote.
+ * `url` as given, or without its credentials, query and fragment where part of
+ * them would read as the host or the path: a query, which may hold a token, or
+ * a password with an `@` or a `/` that is not escaped. What is read from the
+ * answer names the remote in reports.
  */
 export function readableUrl(url: string): string {
   return !/^[a-z][a-z0-9+.-]*:\/\//i.test(url) || PLAIN_URL.test(url) ? url : redactUrl(url)

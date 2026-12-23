@@ -564,8 +564,8 @@ checkout: deleting one drops the stale record, with `git worktree remove
 repository-wide `git worktree prune` for one left without its `.git`, and a
 directory that is still there stays. `merged` counts rows whose work is on the
 default branch, by ancestry, by a merged PR at the branch's head, or by a patch
-match; the default branch and the primary worktree are counted in `total` but
-not judged.
+match; the default branch, the primary worktree, and a symbolic branch and the
+branch it points to are counted in `total` but not judged.
 
 The text and summary reports leave terminal controls out of the names, paths
 and commands they print. `--format commands` and `--format json` give them as
@@ -621,8 +621,8 @@ branch is there, and only then deletes:
    a snapshot commit, built in a temporary index (`GIT_INDEX_FILE`) on top of
    HEAD, so the worktree's own index and files are not touched. It holds the
    files as they are on disk: where a staged change is undone in the file, or
-   the file was deleted after it, the archive fails unless `discard-changes` is
-   allowed for that worktree. A staged version of a file that was changed again
+   the file was deleted after it, or a staged file matches an ignore rule, the
+   archive fails unless `discard-changes` is allowed for that worktree. A staged version of a file that was changed again
    is not kept, only the file as it is.
 3. One archive commit has the remote default branch's tree and, as parents,
    the default branch's tip and everything contributed. Its message names the
@@ -719,7 +719,7 @@ A **verdict** is what the sweep concluded about a row:
 | `delete` | Its work is on the default branch, or it is otherwise safe to lose | Deletes it, once its risks are allowed |
 | `review` | The signals are mixed, or it holds work | Deletes it only when picked and its risks are allowed |
 | `blocked` | Something rules removal out, such as a lock, a running process, or a submodule that cannot be read | Never deletes it; fix the cause and sweep again |
-| `keep` | Structural (the default branch, the current checkout, the primary worktree, a symbolic branch and the branch it points to), or in use (an open pull request) | Never deletes a structural row; deletes one in use only when picked and `confirm-open-pr` is allowed |
+| `keep` | Structural (the default branch, the current checkout, the primary worktree, a symbolic branch the remote or the checkout reports as one, and the branch it points to), or in use (an open pull request) | Never deletes a structural row; deletes one in use only when picked and `confirm-open-pr` is allowed |
 
 The report shows `prune` for a `delete` row whose worktree directory is
 already gone: only the stale record goes. The record holds the worktree's
@@ -925,7 +925,7 @@ carries no command and no action:
 | `live-process` | A process other than an idle shell has its working directory in the worktree (`evidence.liveProcesses`), lock or not. |
 | `process-probe-failed` | The process table could not be read (no `lsof`, a timeout, an `lsof` that failed outright), so nobody can say the directory is idle. `evidence.processProbeError` has the message. |
 | `hidden-index-flags` | Files marked skip-worktree or assume-unchanged hide edits from `status`. |
-| `nested-repository` | An untracked or ignored directory holds a repository with its own history. |
+| `nested-repository` | An untracked directory, at any depth, or an ignored one, at its top, holds a repository with its own history. One further down in an ignored directory is not looked for, and goes with the worktree as every ignored file does. |
 | `branch-in-other-worktree` | Another worktree has the same branch checked out (`evidence.otherWorktrees`). |
 | `submodule-unreadable` | A submodule could not be read, so nobody can say it is safe to lose (see [Submodules](#submodules)). |
 

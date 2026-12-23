@@ -545,6 +545,7 @@ describe('worktree blockers', () => {
     git(['update-index', '--skip-worktree', 'tracked.txt'], wt('hidden'))
     writeFileSync(join(wt('hidden'), 'tracked.txt'), 'edited\n', 'utf-8')
     git(['init', '-q', join(wt('nested'), 'ignored')], checkout)
+    git(['init', '-q', join(wt('nested'), 'untracked/deep/inner')], checkout)
     // `-f`: git refuses a branch already checked out elsewhere without it.
     git(['worktree', 'add', '-q', '-f', wt('shared-2'), 'wt-shared'], checkout)
     // `worktree prune` skips a locked entry, so a missing directory is no excuse.
@@ -595,7 +596,10 @@ describe('worktree blockers', () => {
 
   test('a repository inside an ignored directory is found', () => {
     expect(blockersOf(wt('nested'))).toEqual(['nested-repository'])
-    expect(rows.get(wt('nested'))?.evidence.nestedRepositories).toEqual(['ignored/'])
+    expect(rows.get(wt('nested'))?.evidence.nestedRepositories).toEqual([
+      'ignored/',
+      'untracked/deep/inner/',
+    ])
   })
 
   test('a branch checked out twice blocks both worktrees, each naming the other', () => {

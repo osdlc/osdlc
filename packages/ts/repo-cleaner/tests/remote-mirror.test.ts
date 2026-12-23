@@ -64,6 +64,7 @@ test('a remote is named without a password git cannot read', () => {
   expect(networkRemoteKey('https://me:TOKEN@host.example:8443/acme/repo.git')).toBe(
     'host.example:8443/acme/repo',
   )
+  expect(networkRemoteKey('https://host.example/acme/repo.git?token=TOKEN')).toBe(key)
   const pair = makeBareAndWorker()
   try {
     const root = pair.worker.dir

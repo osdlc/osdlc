@@ -20,7 +20,8 @@ export function isDir(path: string): boolean {
  * unescaped), and any query string or fragment. For a message or a name that
  * must not carry a token. Where there is no such `@`, a `:` followed by
  * anything but a port starts a password with a `/` in it, which goes up to the
- * URL's last `@`.
+ * URL's last `@`. What reads as a host, a port or a path stays: of
+ * `https://me:12/x@host/`, all of it.
  */
 export function redactUrl(text: string): string {
   return text

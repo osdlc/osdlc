@@ -132,7 +132,9 @@ export function coverageOf(row: Row, opts: ArchiveOptions, git: (path: string) =
 /**
  * True when a row, or the candidate of one, could put something in an archive:
  * it risks `abandon-unmerged` or `discard-changes`, and is not a worktree whose
- * directory is gone, of which {@link pushArchive} holds nothing.
+ * directory is gone, of which {@link pushArchive} holds nothing. It holds
+ * nothing of one whose HEAD names no commit either; that one needs its own
+ * risks allowed ({@link coverageOf}).
  */
 export function mayContribute(row: {
   kind: string
@@ -196,7 +198,7 @@ export function worktreeStamp(git: Git, opts: ArchiveOptions, files: boolean): s
 
 const stampOf = (head: string | null, tree: string | null): string => `${head ?? ''}:${tree ?? ''}`
 
-const UNSHOWN = 'staged changes the files no longer show'
+const UNSHOWN = 'staged changes the files no longer show, or an ignore rule matches'
 
 /**
  * Commit the worktree `git` is at, uncommitted files included, without
@@ -226,7 +228,8 @@ function snapshot(
     { parents: [head], message: `snapshot of ${git.cwd}\n\nuncommitted files on top of ${head}` },
     { env: identityEnv(git) },
   )
-  // Staged, and the file since put back to what HEAD has, or deleted.
+  // Staged, and not in the snapshot: the file was since put back to what HEAD
+  // has, or an ignore rule matches it. Or staged, and the file since deleted.
   const kept = new Set([
     ...git.diffTree(sha, { noRenames: true }).map((e) => e.path),
     ...leftOut.map((f) => f.path),
@@ -235,7 +238,7 @@ function snapshot(
     .statusEntries()
     .some(
       (e) =>
-        (!' ?'.includes(e.x) && e.y !== ' ' && !kept.has(e.path)) ||
+        (!' ?'.includes(e.x) && (e.x !== 'D' || e.y !== ' ') && !kept.has(e.path)) ||
         ('MARCT'.includes(e.x) && e.y === 'D'),
     )
   return { sha, leftOut, unheld: unheld ? UNSHOWN : null, stamp }
