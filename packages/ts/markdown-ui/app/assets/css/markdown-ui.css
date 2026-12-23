@@ -1,0 +1,447 @@
+/*
+ * @osdlc/markdown-ui — the layer's stylesheet.
+ *
+ * Two jobs, and only two:
+ *
+ * 1. Bridge the renderer/editor theme contract onto `@osdlc/ui`'s `--ds-*`
+ *    semantic tokens — `--markdown-*` for both `@osdlc/markdown-render` and
+ *    `@osdlc/markdown-editor`. The renderer derives each `--markdown-x` from
+ *    `--markdown-x-override` on `.markdown-render`; the editor reads
+ *    `--markdown-x` directly, so `.md-editor` re-scopes them below. Setting
+ *    variables is the hook each library documents; the bridge overrides no
+ *    renderer selector — the chrome sections add layout and fallback styling
+ *    under the layer's own wrappers: `.md-reading` in `@osdlc/ui`'s `reading.css`,
+ *    imported above, and `.md-editor` below.
+ *    Because `--ds-*` already resolves light/dark, the bridge carries no
+ *    per-theme VALUES. It is declared on `:root, .dark, [data-theme]` — the
+ *    selector list `@osdlc/ui`'s own Nuxt UI bridge uses in
+ *    tokens.css — because a custom property resolves where it is declared:
+ *    on `:root` alone it would fix the light values at `<html>` and a
+ *    themed SUBTREE (a themed card, a live-preview pane) would
+ *    inherit them; redeclared at each theme root, it re-derives there.
+ *
+ * 2. Chrome for the reading and editing surfaces — the CodeMirror internals a
+ *    scoped block would need `:deep()` for and the pane-filling
+ *    layout Tailwind utilities express poorly.
+ */
+
+@import '@osdlc/ui/app/assets/css/reading.css';
+
+/* ── The `--markdown-*` ← `--ds-*` bridge ─────────────────────────────────── */
+
+:root,
+.dark,
+[data-theme] {
+  --markdown-text-override: var(--ds-text-primary);
+  --markdown-muted-override: var(--ds-text-secondary);
+  --markdown-link-override: var(--ds-accent);
+  --markdown-link-missing-override: var(--ds-status-warning-ink);
+  --markdown-tag-bg-override: color-mix(in srgb, var(--ds-accent) 14%, transparent);
+  --markdown-tag-fg-override: var(--ds-accent);
+  --markdown-highlight-bg-override: color-mix(in srgb, var(--ds-status-warning) 32%, transparent);
+  --markdown-code-bg-override: var(--ds-bg-elevated);
+  --markdown-blockquote-border-override: var(--ds-border);
+  --markdown-table-border-override: var(--ds-border);
+  --markdown-hr-override: var(--ds-border);
+  --markdown-surface-override: var(--ds-bg-surface);
+
+  /* Code-fence chrome: the language label, the copy button, the wrap toggle.
+     The bar floats over a code block backed by `--ds-bg-elevated`, so it takes
+     the CONTROL tier rather than a surface tier — `--ds-bg-surface` is below
+     elevated in both themes and read as a sunken chip in dark. */
+  --markdown-chrome-fg-override: var(--ds-text-muted);
+  --markdown-chrome-bg-override: var(--ds-bg-control);
+  --markdown-chrome-hover-bg-override: var(--ds-bg-control-hover);
+  --markdown-chrome-border-override: var(--ds-border-control);
+  --markdown-chrome-ok-override: var(--ds-status-success-ink);
+  --markdown-chrome-radius-override: var(--ds-radius-sm);
+  --markdown-focus-ring-override: var(--ds-focus-ring-color);
+
+  /* The callout accent also colours the callout's title text, so it takes the
+     ink; the side border and 8% tint follow it. */
+  --markdown-callout-note-override: var(--ds-status-info-ink);
+  --markdown-callout-info-override: var(--ds-status-info-ink);
+  --markdown-callout-tip-override: var(--ds-status-success-ink);
+  --markdown-callout-warning-override: var(--ds-status-warning-ink);
+  --markdown-callout-danger-override: var(--ds-status-error-ink);
+  --markdown-callout-quote-override: var(--ds-text-muted);
+}
+
+/* ── Layer variables ──────────────────────────────────────────────────────
+ *
+ * One knob each for the prose measure, the base font size and the editor's
+ * bottom pad, shared by the reading and editing surfaces so switching modes
+ * does not reflow the prose the reader was following. A host overrides them
+ * on its own scope, not here.
+ */
+:root {
+  --md-measure: 46rem;
+  --md-font-size: 14px;
+  --md-bottom-pad: 40vh;
+}
+
+/* ── The editing surface ──────────────────────────────────────────────────
+ *
+ * `@osdlc/markdown-editor` reads the SAME `--markdown-*` contract the renderer
+ * does, through `EditorView.baseTheme` — so the `-override` block above,
+ * re-scoped onto `.md-editor` below, themes every colour it draws. What is
+ * left is what a baseTheme cannot know: the editor's chrome inside the host's
+ * panes. The rule that matters is the flexed `.cm-editor`: CodeMirror sizes
+ * itself to its content by default, which inside a flex pane means a document
+ * shorter than the viewport leaves dead space you cannot click into to place
+ * the cursor.
+ */
+
+/* The engine's decorations read the renderer's `--markdown-*` variables, but
+   `theme.css` declares those on `.markdown-render` and the editor is not inside
+   one. Without this block every reference in the engine theme resolves to the
+   LIGHT literal baked in beside it as a fallback, so in dark mode a code fence
+   renders near-white with pale text on it.
+
+   Taken from the `-override` variables rather than restating the renderer's
+   defaults: the bridge at the top of this file already maps every one of them
+   onto a `--ds-*` token, so this adds a scope, not a second set of values.
+   `.markdown-render` keeps its own prose rules (colour, line-height) — the editor
+   wants the palette, not the prose. */
+.md-editor {
+  --markdown-text: var(--markdown-text-override);
+  --markdown-muted: var(--markdown-muted-override);
+  --markdown-link: var(--markdown-link-override);
+  --markdown-link-missing: var(--markdown-link-missing-override);
+  --markdown-tag-bg: var(--markdown-tag-bg-override);
+  --markdown-tag-fg: var(--markdown-tag-fg-override);
+  --markdown-highlight-bg: var(--markdown-highlight-bg-override);
+  --markdown-code-bg: var(--markdown-code-bg-override);
+  --markdown-blockquote-border: var(--markdown-blockquote-border-override);
+  --markdown-hr: var(--markdown-hr-override);
+  --markdown-surface: var(--markdown-surface-override);
+  --markdown-chrome-fg: var(--markdown-chrome-fg-override);
+  --markdown-chrome-bg: var(--markdown-chrome-bg-override);
+  --markdown-chrome-hover-bg: var(--markdown-chrome-hover-bg-override);
+  --markdown-chrome-border: var(--markdown-chrome-border-override);
+  --markdown-chrome-radius: var(--markdown-chrome-radius-override);
+  --markdown-callout-note: var(--markdown-callout-note-override);
+  --markdown-callout-tip: var(--markdown-callout-tip-override);
+  --markdown-callout-info: var(--markdown-callout-info-override);
+  --markdown-callout-warning: var(--markdown-callout-warning-override);
+  --markdown-callout-danger: var(--markdown-callout-danger-override);
+  --markdown-callout-quote: var(--markdown-callout-quote-override);
+}
+
+.md-editor {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+/* The edit modes' placeholder: the note's own text, rendered by `MdSurface` on
+   the server and held on the client until the editor is mounted. It takes the
+   same box and measure as `.md-editor`, so the pane keeps its height across
+   the swap and CodeMirror replacing it moves nothing below. `overflow: hidden`
+   with a viewport cap, because the placeholder has no scroller of its own:
+   inside a host that bounds the pane, `flex: 1` already sizes it; outside
+   one, the cap stops a long note from stretching the page for markup that is about to be thrown
+   away. `MdSurface` clips the text to match. Monospace, to read as source
+   rather than as a rendered document nobody can edit yet. */
+.md-editor-fallback {
+  flex: 1;
+  min-height: 0;
+  max-height: 100vh;
+  overflow: hidden;
+  max-width: var(--md-measure);
+  padding: 4px 0 var(--md-bottom-pad);
+  font-family: var(--ds-font-mono);
+  font-size: var(--md-font-size);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ds-text-muted);
+}
+
+/* The four sizing rules below (`.cm-editor`, `.cm-scroller`, `.cm-content`,
+   `.cm-line`) use child combinators from `.md-editor`, not descendant ones: a
+   table's cell editor is a nested CodeMirror editor inside the document's
+   `.cm-table-widget`, and a descendant selector would hand it the document's
+   bottom pad, measure and scroller, growing the row. */
+.md-editor > .cm-editor {
+  flex: 1;
+  min-height: 0;
+  /* Focus is shown by the cursor and the app's own pane chrome; CodeMirror's
+     default outline draws a second, differently-shaped ring around the whole
+     document. */
+  outline: none;
+}
+
+.md-editor > .cm-editor > .cm-scroller {
+  font-family: var(--ds-font-sans);
+  font-size: var(--md-font-size);
+  line-height: 1.6;
+  overflow-y: auto;
+}
+
+/* The bottom pad is not decoration: without it the last line of a note sits
+   against the bottom edge and cannot be scrolled into a comfortable position
+   to type in. */
+.md-editor > .cm-editor > .cm-scroller > .cm-content {
+  caret-color: var(--ds-text-primary);
+  max-width: var(--md-measure);
+  padding: 4px 0 var(--md-bottom-pad);
+}
+
+.md-editor > .cm-editor > .cm-scroller > .cm-content > .cm-line {
+  padding-inline: 0;
+}
+
+.md-editor .cm-gutters {
+  background: transparent;
+  border: none;
+  color: var(--ds-text-muted);
+}
+
+.md-editor .cm-activeLine {
+  background: color-mix(in srgb, var(--ds-accent) 5%, transparent);
+}
+
+.md-editor .cm-activeLineGutter {
+  background: transparent;
+}
+
+.md-editor .cm-selectionBackground,
+.md-editor .cm-content ::selection {
+  background: color-mix(in srgb, var(--ds-accent) 22%, transparent) !important;
+}
+
+.md-editor .cm-cursor {
+  border-left-color: var(--ds-text-primary);
+}
+
+/* Block widgets the editor draws below their line. */
+.md-editor .cm-embed-image {
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  max-width: 100%;
+}
+
+.md-editor .cm-transclusion-pill {
+  background: color-mix(in srgb, var(--ds-accent) 8%, transparent);
+  border-radius: var(--ds-radius-xs);
+  color: var(--ds-text-secondary);
+  font-size: 0.9em;
+  padding: 1px 6px;
+}
+
+.md-editor .cm-transclusion-missing {
+  color: var(--ds-status-warning-ink);
+}
+
+/* The expanded embed and its fold header. The engine's baseTheme draws both
+ * off `--markdown-*` fallbacks; these re-draw them on the app's own tiers so an
+ * embed sits at the same weight as a blockquote beside it. */
+.md-editor .cm-transclusion-embed {
+  border-left: 2px solid var(--ds-border);
+  padding-left: 0.8em;
+}
+
+.md-editor .cm-transclusion-header {
+  color: var(--ds-text-secondary);
+  font-size: 0.8em;
+}
+
+.md-editor .cm-transclusion-kind {
+  background: color-mix(in srgb, var(--ds-accent) 8%, transparent);
+  border: none;
+  border-radius: var(--ds-radius-xs);
+  padding: 1px 6px;
+}
+
+/* ── Autocomplete tooltip (slash menu, `[[` and `#` completion) ───────────
+ *
+ * The engine's baseTheme draws the popup's surface (background, border,
+ * radius, text), its selected-row wash and its detail text through the
+ * `--markdown-chrome-*` contract, at a `.ͼ*`-prefixed specificity a plain
+ * selector here cannot beat — so those are themed the way the engine
+ * documents, by re-pointing the variables ON the popup. The `:root` bridge
+ * above tunes the chrome tier for the code-fence bar (a control over an
+ * elevated block); a popup floating over the page takes the elevated tier
+ * and the accent wash instead. Only what no baseTheme sets is a rule here:
+ * elevation, the app font, the section headers (the engine's rule for those
+ * never matches — see below) and the entry details.
+ */
+.cm-tooltip.cm-tooltip-autocomplete {
+  --markdown-chrome-bg: var(--ds-bg-elevated);
+  --markdown-chrome-border: var(--ds-border);
+  --markdown-chrome-hover-bg: color-mix(in srgb, var(--ds-accent) 16%, transparent);
+  --markdown-chrome-radius: var(--ds-radius-sm);
+}
+
+/* The editor's other tooltips (hover, lint) get the same surface; for the
+   autocomplete popup only the shadow and font of this rule survive the
+   engine's baseTheme, the rest is the variable block above. */
+.md-editor .cm-tooltip,
+.cm-tooltip.cm-tooltip-autocomplete {
+  background: var(--ds-bg-elevated);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  box-shadow: var(--ds-shadow-popover);
+  color: var(--ds-text-primary);
+  font-family: var(--ds-font-sans);
+  font-size: 12px;
+}
+
+/* Entries. Class and element names per `@codemirror/autocomplete`:
+   the list is `> ul`, section headers are literal `<completion-section>`
+   elements in it, rows carry `.cm-completionLabel` (with
+   `.cm-completionMatchedText` spans) and `.cm-completionDetail`. The engine
+   sets `icons: false` and renders the host's `renderIcon` span (an
+   `aria-hidden` `i-lucide-*`) into each `.markdown-slash-option` row instead —
+   an empty span, for the reason under that rule below.
+   Selectors carry `.md-editor` where CodeMirror's own baseTheme sets the
+   same property at `.ͼ* .cm-tooltip…` specificity: equal weight, and this
+   sheet comes later. */
+
+/* CodeMirror's baseTheme makes the list monospace; slash and link entries
+   are app chrome, not code. */
+.md-editor .cm-tooltip.cm-tooltip-autocomplete > ul {
+  font-family: var(--ds-font-sans);
+}
+
+/* Section headers (`section` on a completion). This rule is their sole
+   styler: the engine's theme targets `.cm-completionSection`, a class the
+   `<completion-section>` element never carries. Muted by colour, so
+   CodeMirror's own opacity on the element is reset. */
+.md-editor .cm-tooltip.cm-tooltip-autocomplete > ul > completion-section {
+  border-bottom: 1px solid var(--ds-border-subtle);
+  color: var(--ds-text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  opacity: 1;
+  padding: 4px 8px 2px;
+  text-transform: uppercase;
+}
+
+/* The typed characters inside a label: emphasis by weight and colour, not
+   the baseTheme's underline. */
+.cm-tooltip-autocomplete .cm-completionMatchedText {
+  color: var(--ds-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* Detail (an alias, a path, a tag count) as a quiet trailing chip; its
+   colour and right-alignment are the engine's. Control tier for the fill —
+   `--ds-bg-surface` reads sunken on the elevated popup in dark. */
+.cm-tooltip-autocomplete .cm-completionDetail {
+  background: var(--ds-bg-control);
+  border-radius: var(--ds-radius-xs);
+  font-size: 10px;
+  padding: 1px 4px;
+}
+
+/* The host-rendered icon before a slash row's label. It draws nothing today:
+   an `i-lucide-*` class is inert until something mounts its mask rule, and
+   nothing mounts one for these — `@nuxt/icon` names its own rules after the
+   colon form (`.i-lucide\:bold`). See `app/utils/mdIcons.ts`; the fix is a
+   mount at the `renderIcon` seam, which moves these rows' pixels and so wants
+   the visual baselines regenerated with it. */
+.cm-tooltip-autocomplete .markdown-slash-option > [aria-hidden='true'] {
+  color: var(--ds-text-muted);
+  flex: none;
+}
+
+/* ── In-document find highlights ──────────────────────────────────────────
+ *
+ * Highlight names match what `useMarkdownFind` registers
+ * (`MD_FIND_MATCH_HIGHLIGHT`, `MD_FIND_ACTIVE_HIGHLIGHT`). Two surfaces, one
+ * look: reading mode paints matches with the CSS Custom Highlight API, the
+ * editing modes paint them with CodeMirror mark decorations (`cm-note-find-*`,
+ * the engine's own class names), and both take the same two colours from here
+ * so the bar means the same thing whichever mode it is over.
+ */
+
+/* Anchored at `:root` rather than left bare. A bare `::highlight()` is really
+   `*::highlight()`, so it matches every descendant and can beat a more
+   specific ancestor rule for no reason a reader of this file would predict.
+
+   `::highlight()` accepts a narrow property set — colour, background-colour,
+   the text-decoration family, text-shadow, fill/stroke — and silently drops
+   everything else, so there is no padding and no border-radius to be had here.
+   Colour and background-colour do the whole job, and both themes resolve
+   through `--ds-*` with no `.dark` branch.
+
+   BOTH properties are declared on both rules, and the foreground is the one
+   that is easy to leave out and expensive to get wrong. A highlight pseudo
+   does not inherit the originating element's `color`: with `color` undeclared
+   it computes to the INITIAL value, black, not to the prose ink around it —
+   and black on the accent fill is the least legible thing on the screen. */
+:root::highlight(md-find-match) {
+  background-color: color-mix(in srgb, var(--ds-status-warning) 40%, transparent);
+  color: var(--ds-text-primary);
+}
+
+/* Registered at a higher priority than the match entry it also belongs to, so
+   this is what paints where the two overlap — which is why it is the one that
+   has to carry a foreground fit for a SOLID accent fill rather than for the
+   page. `--ds-accent-fg` is the token for exactly that job: the extreme end of
+   the ground scale, clearing AA on the accent in both themes. */
+:root::highlight(md-find-active) {
+  background-color: var(--ds-accent);
+  color: var(--ds-accent-fg);
+}
+
+/* The editing modes' half of the same pair, and a different case in one
+   respect: these are ordinary elements, so `color` DOES inherit here — leaving
+   it out would give the editor's prose ink rather than the black a highlight
+   pseudo would compute. It is declared anyway, because prose ink on a solid
+   accent fill is the wrong answer too, just a less dramatic one. */
+.md-editor .cm-note-find-match {
+  background-color: color-mix(in srgb, var(--ds-status-warning) 40%, transparent);
+  color: var(--ds-text-primary);
+}
+
+.md-editor .cm-note-find-active {
+  background-color: var(--ds-accent);
+  color: var(--ds-accent-fg);
+}
+
+/* Finding markers (`cm-note-finding-*`, the engine's names): a bar on the
+   line's left edge and a faint tint, both from one level colour. The level
+   sets the colour, `muted` fades it, and the prose ink is never touched. Only
+   flagged lines gain the left pad, so a push shifts nothing else. */
+.md-editor .cm-note-finding-error {
+  --md-finding: var(--ds-status-error);
+}
+.md-editor .cm-note-finding-warning {
+  --md-finding: var(--ds-status-warning);
+}
+.md-editor .cm-note-finding-info {
+  --md-finding: var(--ds-status-info);
+}
+.md-editor .cm-note-finding-muted {
+  --md-finding-alpha: 45%;
+}
+.md-editor .cm-line.cm-note-finding {
+  --md-finding-ink: color-mix(
+    in srgb,
+    var(--md-finding) var(--md-finding-alpha, 100%),
+    transparent
+  );
+  background-color: color-mix(in srgb, var(--md-finding-ink) 10%, transparent);
+  box-shadow: inset 3px 0 0 var(--md-finding-ink);
+  padding-left: 8px;
+}
+
+/* A rendered table hides its source lines, so the engine marks the row
+   instead: the tint on every cell, the bar on the first. */
+.md-editor .cm-table-widget tr.cm-note-finding > * {
+  --md-finding-ink: color-mix(
+    in srgb,
+    var(--md-finding) var(--md-finding-alpha, 100%),
+    transparent
+  );
+  background-color: color-mix(in srgb, var(--md-finding-ink) 10%, transparent);
+}
+.md-editor .cm-table-widget tr.cm-note-finding > :first-child {
+  box-shadow: inset 3px 0 0 var(--md-finding-ink);
+}

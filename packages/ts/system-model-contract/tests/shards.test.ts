@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { KINDS } from '../src/registry.ts'
 import { SHARD_PATHS, shardKey } from '../src/shards.ts'
 
 describe('shardKey', () => {
@@ -21,7 +22,7 @@ describe('shardKey', () => {
 
   it('does not collide on a sample of 20000 ids', () => {
     const keys = new Set<string>()
-    for (let i = 0; i < 20000; i++) keys.add(shardKey(`pkg:npm/%40acme/lib-${i}`))
+    for (let i = 0; i < 20000; i++) keys.add(shardKey(`pkg:npm/@acme/lib-${i}`))
     expect(keys.size).toBe(20000)
   })
 })
@@ -42,5 +43,10 @@ describe('SHARD_PATHS', () => {
   it('encodes kind and view names', () => {
     expect(SHARD_PATHS.kind('aws.rds_instance')).toBe('kind/aws.rds_instance.json')
     expect(SHARD_PATHS.view('cross repo')).toBe('view/cross%20repo.json')
+  })
+
+  it('leaves every registry kind and `cross-repo` as they are, so a static host finds the file', () => {
+    for (const { id } of KINDS) expect(SHARD_PATHS.kind(id)).toBe(`kind/${id}.json`)
+    expect(SHARD_PATHS.view('cross-repo')).toBe('view/cross-repo.json')
   })
 })

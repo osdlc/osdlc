@@ -32,7 +32,7 @@ const producer: Producer = {
   rels: ['contains'],
   async produce(ctx) {
     const pkg = ctx.upsert({
-      id: 'pkg:npm/%40acme/lib',
+      id: 'pkg:npm/@acme/lib',
       kind: 'package',
       label: '@acme/lib',
       parent: ctx.repo.id,
@@ -50,7 +50,7 @@ Name the files of a static read API. `shardKey` turns a node id into a short key
 import { SHARD_PATHS } from '@osdlc/system-model-contract'
 
 SHARD_PATHS.meta // 'meta.json'
-SHARD_PATHS.node('pkg:npm/%40acme/lib') // 'node/<16 hex digits>.json'
+SHARD_PATHS.node('pkg:npm/@acme/lib') // 'node/<16 hex digits>.json'
 ```
 
 Read the registry from the `./registry` entry.
@@ -97,21 +97,23 @@ Lines of code:
 
 Read-API layout:
 
-- `SHARD_PATHS`: the path of each resource.
+- `SHARD_PATHS`: the path of each resource. Kind and view names are percent-encoded for a URL. A
+  static build must use names that encoding leaves alone. Every registry kind id is one.
 - `shardKey`: a 16-digit hex key for a node id. It is a 64-bit hash. It is not cryptographic and it
   does not detect collisions.
 - `NodeShard`: a node with its edges.
 
 ### `@osdlc/system-model-contract/registry`
 
-The registry is read from `@osdlc/pack-system`.
+The registry is read from `@osdlc/pack-system`, except `IDS`, `STANDARDS` and two example kinds,
+`aws.rds_instance` and `k8s.service`. This package declares those.
 
 - `CONCERNS`, `LAYERS`, `KINDS`, `RELATIONS`, `ASPECT_CATEGORIES`, `EVIDENCE`: the lists.
 - `IDS`, `STANDARDS`: the identity schemes and the standards the registry aligns to.
 - `materializationOf`: how instances of a kind exist.
 - `Concern`, `Layer`, `Kind`, `KindProp`, `Relation`, `AspectCategory`, `EvidenceKindDef`,
   `IdScheme`, `Standard`: the shapes of the list items.
-- `Alignment`, `Fit`: how a kind or relation corresponds to a standard's element.
+- `Alignment`, `Fit`: how a kind, relation or aspect category corresponds to a standard's element.
 - `Materialization`: `persisted`, `snapshot` or `on_demand`.
 
 `Node` and `Edge` are short names. They are the names of the model, not the DOM. Import them with
