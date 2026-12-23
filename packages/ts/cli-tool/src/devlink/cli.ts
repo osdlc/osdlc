@@ -12,7 +12,7 @@ import { shellQuote } from '@osdlc/command-seam/quote'
 import { EXIT } from '../exit.ts'
 import type { CliIo } from '../io.ts'
 import { DevlinkError, history, install, link, off, status, use, type OpOptions } from './ops.ts'
-import { cwdDevVar, homeVar, type ToolSpec } from './spec.ts'
+import { cwdDevVar, homeVar, projectVar, type ToolSpec } from './spec.ts'
 
 /**
  * The output interface the dev command writes through: the package's one
@@ -61,11 +61,19 @@ ${order(spec)}
 }
 
 function order(spec: ToolSpec): string {
-  return spec.cwdLayer === true
-    ? `Resolution order, first hit wins: \$${homeVar(spec)}, a checkout above the
-cwd (\$${cwdDevVar(spec)}=0 turns that off), the linked checkout, the local
+  const first = `Resolution order, first hit wins: \$${homeVar(spec)}`
+  const cwd = `a checkout above the
+cwd (\$${cwdDevVar(spec)}=0 turns that off)`
+  if (spec.packageName !== undefined && spec.projectLayer !== false) {
+    const rest = `the linked checkout, a copy in
+the project's node_modules (\$${projectVar(spec)}=0 turns that off), the local
 install.`
-    : `Resolution order, first hit wins: \$${homeVar(spec)}, the linked checkout, the
+    return spec.cwdLayer === true ? `${first}, ${cwd}, ${rest}` : `${first}, ${rest}`
+  }
+  return spec.cwdLayer === true
+    ? `${first}, ${cwd}, the linked checkout, the local
+install.`
+    : `${first}, the linked checkout, the
 local install.`
 }
 

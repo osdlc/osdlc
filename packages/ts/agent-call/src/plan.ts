@@ -5,7 +5,7 @@ import type { AgentCallSpec, OutputFormat } from './spec.js'
  *
  * - `native`       — the CLI has a flag for it.
  * - `approximated` — mapped to the closest available behavior.
- * - `emulated`     — reproduced in the prompt or through environment variables.
+ * - `emulated`     — reproduced in the prompt.
  * - `dropped`      — the CLI cannot express it. The field was ignored.
  */
 export type Support = 'native' | 'approximated' | 'emulated' | 'dropped'
@@ -21,7 +21,9 @@ export interface CapabilityNote {
 /**
  * Placeholder that adapters put in argv and env values where a temp-file path
  * is needed. The runner writes `PlannedCall.tempFiles` to a per-call temp
- * directory, then replaces the placeholder with that directory's path.
+ * directory, then replaces the placeholder with that directory's path. It
+ * replaces every occurrence in argv and env values, so one in a prompt that
+ * travels in argv is replaced too, when the plan has temp files.
  */
 export const TMP_TOKEN = '__AGENT_CALL_TMP__'
 
@@ -29,7 +31,7 @@ export const TMP_TOKEN = '__AGENT_CALL_TMP__'
 export interface TempFile {
   /** File name inside the per-call temp directory. */
   name: string
-  /** Content written before spawn. Empty string reserves the path only. */
+  /** Content written before spawn. An empty string makes an empty file, for a CLI to write to. */
   content: string
   /** Read the file back after the run (exposed as `RawProcessOutput.files`). */
   readBack?: boolean | undefined
@@ -48,7 +50,7 @@ export interface ProjectFileEdit {
   value: unknown
   /** Combines the key's existing value (undefined when absent) with `value`; default is replace. */
   merge?: ((existing: unknown, value: unknown) => unknown) | undefined
-  /** The file's content when it did not exist before (for `--explain` and dry runs). */
+  /** The file's content during the call when it did not exist before, for a caller that shows the plan. */
   preview: string
 }
 

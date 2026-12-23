@@ -148,6 +148,18 @@ describe('README: the plain door throws on a failure; soft answers null; try ans
       },
     ])
     expect(noIssue.gh.issueView(99)).toBeNull()
+    // What gh prints: it asks GitHub for an issue or a pull request by number.
+    const noNumber = clients([
+      {
+        exitCode: 1,
+        stdout: '',
+        stderr:
+          'GraphQL: Could not resolve to an issue or pull request with the number of 99. (repository.issue)',
+      },
+    ])
+    expect(noNumber.gh.issueView(99)).toBeNull()
+    expect(noNumber.gh.try.issueView(99)).toEqual({ ok: true, value: null })
+    expect(await noNumber.agh.issueView(99)).toBeNull()
     const noRepo = clients([
       {
         exitCode: 1,
@@ -338,6 +350,23 @@ describe('README: UNKNOWN is a legitimate final verdict', () => {
     expect(fromAsync?.mergeable).toBe('UNKNOWN')
     // Three calls each, on two clients.
     expect(f.seen).toHaveLength(6)
+  })
+
+  test('a merge field that was not asked for is not waited on', async () => {
+    const settled = fakeGitHub({ prs: [prRow({ number: 1 })] })
+    let slept = 0
+    const ask = async (from: typeof github, fields: string[]) => {
+      const f = clients((argv) => from.answer(argv)!, 'octo-org/hello-world')
+      f.gh.prViewSettled(1, { fields, sleep: () => void slept++ })
+      await f.agh.prViewSettled(1, { fields, sleep: async () => void slept++ })
+      return f.seen.length
+    }
+    expect(await ask(settled, ['mergeable'])).toBe(2)
+    expect(await ask(settled, ['title'])).toBe(2)
+    expect(await ask(github, ['title'])).toBe(2)
+    expect(slept).toBe(0)
+    expect(await ask(github, ['mergeable'])).toBe(6)
+    expect(slept).toBe(4)
   })
 
   test('UNKNOWN is the answer that asks again; a settled one is not', () => {

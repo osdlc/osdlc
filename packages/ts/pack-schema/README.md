@@ -65,7 +65,14 @@ kinds:
 ## Use
 
 ```ts
-import { compile, createValidator, emitJsonSchema, emitTypes, loadPack } from '@osdlc/pack-schema'
+import {
+  compile,
+  createValidator,
+  emitCorpusProfile,
+  emitJsonSchema,
+  emitTypes,
+  loadPack,
+} from '@osdlc/pack-schema'
 import { emitZod } from '@osdlc/pack-schema/zod'
 
 const { packs, errors } = loadPack('packs/acme') // acme and every pack it requires
@@ -131,7 +138,7 @@ One shape for every property, list item and map value: exactly one form, then co
 | `unique`                 | list            | no two items equal                                                |
 | `relation`, `inverse`    | ref             | the relation the ref stores, and its name read backwards          |
 | `nullable`               | any             | `null` is a value too                                             |
-| `description`            | any             | carried into JSDoc, JSON Schema and zod                           |
+| `description`            | any             | carried into JSON Schema; a property's or an alias's into JSDoc in its own pack's `types.ts` too; a property's into zod too |
 | `required`               | a property      | must be present, unless it has a default                          |
 | `default`                | a property      | filled in when absent; checked at compile                         |
 
@@ -284,9 +291,9 @@ profile carries only what corpus-schema can check, and the pack keeps the rest.
 
 | Pack                                    | Profile                                                                                           |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| a kind with `document.type`             | a type folder, `<folder>/<folder>.schema.json`; `<folder>` is `document.folder`, else `document.type` |
+| a kind with a `document.folder` or `document.type` | a type folder, `<folder>/<folder>.schema.json`; `<folder>` is `document.folder`, else `document.type` |
 | the kind's JSON Schema                  | the type's schema, without `default` or `description`                                             |
-| the kind's `id` pattern                 | `x-id-pattern`, as it is. corpus-schema takes the longest part of a file name it matches, ending before a `-`, as the id, so `<id>-<slug>.md` has the id `<id>` |
+| the kind's `id` pattern                 | `x-id-pattern`, as it is. corpus-schema takes as the id the longest part of a file name it matches: the whole name, or a part ending before a `-`, so `<id>-<slug>.md` has the id `<id>` |
 | `document.recordFile`                   | `x-record-file`                                                                                   |
 | a ref, or a list of refs, through aliases | `x-ref` on the property or its `items`: the target's type, or a list of types for several; `x-ref-form` is `document.links` (`id` or `wikilink`). The pattern stays beside it |
 | a ref to a kind of a required pack      | `x-ref: <pack>/<folder>`                                                                          |
@@ -295,10 +302,14 @@ profile carries only what corpus-schema can check, and the pack keeps the rest.
 | rules                                   | as the pack's JSON Schema holds them: `if`/`then`, and `contains` for a `contains` rule          |
 
 Not carried: defaults, relations and inverses, augments as such (their props are in the flattened
-kind), rules past what JSON Schema holds, and body sections. corpus-schema places `x-ref` only on a
-top-level property and its `items`, and names types, so a ref in a map value, in a record a prop
-holds, in a rule's spec, to `'*'`, or to a kind with no document binding keeps its pattern and has
-no `x-ref`. The profile is for version 0 of the corpus-schema spec.
+kind), rules past what JSON Schema holds, and body sections. The profile puts `x-ref` only on a
+top-level property and its `items`, and corpus-schema names types, so a ref in a map value, in a
+record a prop holds, in a rule's spec, to `'*'`, or to a kind with no folder keeps its pattern and
+has no `x-ref`.
+
+The profile is for version 0 of the corpus-schema spec, in the layout that corpus-schema read
+before 0.9. From 0.9 on, types live in `_schema/`, and `corpus-schema validate` reports each
+`<folder>/<folder>.schema.json` as out of place.
 
 | Option  | Means                                                                                       |
 | ------- | ------------------------------------------------------------------------------------------- |
@@ -309,10 +320,11 @@ no `x-ref`. The profile is for version 0 of the corpus-schema spec.
 `pack-schema corpus <dir> --out <dir>` writes the profile. It removes a file it no longer emits
 only when the file name has the shape of one it writes (`<name>.corpus-schema.md`, `README.md` or
 `<type>/<type>.schema.json`) and the file carries the line `Generated by @osdlc/pack-schema; do not
-edit.` (in JSON, as `$comment`). It leaves every other file and prints a warning for it. It does not
-follow symbolic links. It refuses a folder that is a symbolic link, a folder that holds the pack, and
-a folder that holds files and no `<name>.corpus-schema.*` root file. `--check` writes nothing and exits 1 when the folder is out of date. `--inline`
-and `--links` are the options above.
+edit.` (in JSON, as `$comment`). It leaves every other file, and prints a warning for one whose name
+has that shape. It does not follow symbolic links. It refuses a folder that is a symbolic link, or
+that holds one at a path it would write; a folder that holds the pack; and a folder that holds files
+and no `<name>.corpus-schema.*` root file. `--check` writes nothing and exits 1 when the folder is
+out of date. `--inline` and `--links` are the options above.
 
 ## A pack package
 
@@ -358,10 +370,16 @@ a `matchesWhen` spec.
 record by qualified name. By default it reads values as the validator does (`tests/zod.test.ts` runs
 every case through both): patterns with the `u` flag, a non-strict record that keeps undeclared keys
 (`z.looseObject`), rules checked even when a prop fails, and a constraint zod has no method for (on
-a nullable alias, an enum, a `types` overlay) kept as a refinement. A strict record is a `z.object`
+a nullable alias, an enum, a `types` overlay, an alias where it recurs in itself) kept as a refinement. A strict record is a `z.object`
 with a check for undeclared keys that passes another pack's (see [Augment](#augment)), or with
-`foreign: 'reject'` a `z.strictObject`. zod reads `date-time` as `datetime({ offset: true })` beside
-the prop's pattern, and `uri` as `url()` (WHATWG).
+`foreign: 'reject'` a `z.strictObject`. zod reads `integer` as `int()`, which admits only safe
+integers, `date-time` as `datetime({ offset: true })` beside the prop's pattern, and `uri` as
+`url()` (WHATWG).
+
+A default is given as the pack writes it, with the defaults of any record in it filled in, unless
+`props` replaces the prop or `types` a type in it: then it is given as written. zod and ajv take a
+prop named as something every object inherits, such as `constructor`, to be present when it is
+absent; the validator does not.
 
 `zodNative: true` gives zod's own semantics instead, as a consumer that predates this package reads:
 patterns without `u` (zod quotes them in its messages), `datetime` in place of a `date-time`
@@ -466,6 +484,7 @@ Windows is not tested.
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | `where` rules over defaulted props: the validator sees defaults, JSON Schema does not | a known trap, described above; revisited with model checking  |
 | `types.ts` writes required packs' types inline                                        | revisited when values pass across packs                       |
+| The corpus-schema profile in the `_schema/` layout of corpus-schema 0.9               | it changes the path of every file a profile holds             |
 
 Also not here: pack packages themselves, Markdown body checks, migrations and a query engine.
 

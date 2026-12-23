@@ -18,8 +18,11 @@ is the latest minor release. Upgrade to it.
 ## What this package runs
 
 - Each host runs its app's CLI (`tmux`, `wezterm`, `cmux`, `herdr`, `hc`,
-  `herdr-app`, `orca`, `otty`, `curl`) as an argument vector through the command runner it is
-  given. No shell parses the arguments, except where a host must hand one
+  `herdr-app`, `orca`, `otty`, `curl`, `osascript`) as an argument vector through the command runner
+  it is given. The `vscode` host runs a small Node.js client the same way, the `jetbrains` host
+  runs `git` to find a folder's repository, and `harnessNativeSend` runs `codex queue`.
+  `listHarnessProcesses` runs `ps` and, on macOS, `lsof`, and reads the environments of harness
+  processes and the ones above them. No shell parses the arguments, except where a host must hand one
   command line to a terminal app; that line is quoted for the target shell
   (POSIX `sh`, or PowerShell on Windows).
 - The text a caller sends into a session (`send`) is typed into that session as
@@ -32,7 +35,8 @@ is the latest minor release. Upgrade to it.
   On POSIX a registry directory or file that another user owns, or that its
   group or others can write, is ignored; the JetBrains host names it among the
   IDEs it skipped. Windows has no such check.
-- Pane bindings are written under `<runtimeDir>/hosts/<name>/sessions/`.
+- Pane bindings are written under `<runtimeDir>/hosts/<name>/sessions/`, and the panes the
+  `wezterm` host spawned under `<runtimeDir>/hosts/wezterm/spawned/`.
 
 ## What to expect
 

@@ -10,10 +10,10 @@ created: 2026-10-18
 ## Decision
 
 - The first published version is `1.0.0`.
-- All nine exports are stable: `Rgba`, `parseColor`, `formatHex`,
+- All nine exports of `1.0.0` are stable: `Rgba`, `parseColor`, `formatHex`,
   `mixColors`, `withAlpha`, `fromPixel`, `compositeOver`, `relativeLuminance`
   and `contrastRatio`. None is experimental, and the README's experimental
-  list is empty.
+  list is empty. `colorDistance`, added in 1.1.0, is stable too.
 - Versions 0.1.0 to 0.1.2 were used during development and never published.
 
 ## Why
@@ -27,6 +27,6 @@ created: 2026-10-18
 ## Consequences
 
 - Removing or renaming an export, or changing its shape so that callers
-  break, needs `2.0.0` and is listed under "Breaking" in the CHANGELOG.
+  break, needs `2.0.0` and is marked `Breaking:` in the CHANGELOG.
 - A new experimental export must carry `@experimental` and be listed in the
   README. A test checks that the two agree.

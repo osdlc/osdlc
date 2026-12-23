@@ -44,11 +44,12 @@ const specificity = (v: KnowledgeValue): number =>
  *   strings. With no version, only values with `until: null` count. A value with no version limit
  *   fits every version.
  * - A version query is checked against the harness's versioning and throws when malformed. For a
- *   harness with `unknown` versioning the version is ignored.
+ *   harness with `unknown` versioning, or one the file does not list, any version is accepted and
+ *   fits every value.
  * - Platform and model: an empty platform list or a null model fits any query. A listed platform
- *   or a model fits only when the query names it. A value that is narrow on a dimension the query
- *   leaves out loses to one that is broad on it; candidates are ranked by how many omitted
- *   dimensions they narrow first, then by how narrow the supplied dimensions are.
+ *   or a model does not fit a query that names another. A value that is narrow on a dimension the
+ *   query leaves out fits, but loses to one that is broad on it; candidates are ranked by how many
+ *   omitted dimensions they narrow first, then by how narrow the supplied dimensions are.
  * - Among those, the narrowest scope wins. Two equally narrow candidates throw {@link AmbiguousValue}; a
  *   disputed one loses to an undisputed one.
  * - Weak and disputed values are skipped unless `query.accept` allows them.

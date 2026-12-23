@@ -1,0 +1,32 @@
+[package]
+name = "schedule-spec"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Schedule math: a cron in a time zone or a fixed interval, its next occurrence, and what to do about occurrences missed while nothing was running."
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["schedule", "cron", "scheduler", "timezone", "interval"]
+categories = ["date-and-time"]
+include = [
+  "src/**/*.rs",
+  "examples/**/*.rs",
+  "README.md",
+  "CHANGELOG.md",
+  "LICENSE-MIT",
+  "LICENSE-APACHE",
+]
+
+[dependencies]
+chrono = { version = "0.4.42", features = ["serde"] }
+chrono-tz = "0.10.4"
+croner = "4"
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

@@ -15,17 +15,15 @@ macOS. This comes before `1.0`, if that is feasible
 
 ## Today
 
-The README states POSIX only. On Windows:
+The argv runners start programs on Windows, `.cmd` and `.bat` shims included,
+and the README says so. The suite runs on Windows as tier 2, which reports but
+never blocks. Still open on Windows:
 
-- the shell runners call `sh -c`, and Windows has no `sh`;
+- the shell runners call `sh -c`, and Windows has no `sh`. A missing `sh`
+  comes back as `reason: 'spawn'` with an `ENOENT` error;
 - `processGroup` kills with a negative pid, which Windows does not have. The
-  async runner falls back to the direct child, and `kill()` on a managed
-  process signals nothing;
-- npm tools ship as `.cmd` shims, which `spawn` does not find without a shell
-  or a lookup.
-
-A missing `sh` or an unresolved shim comes back as `reason: 'spawn'` with an
-`ENOENT` error. The group kill fails silently.
+  async runner and `kill()` on a managed process fall back to the direct
+  child, with no error. `killTree` on the async runners kills the tree there.
 
 ## Approach
 
@@ -37,8 +35,8 @@ A missing `sh` or an unresolved shim comes back as `reason: 'spawn'` with an
    - the shell runners use `cmd /d /s /c`, with its own quoting rules, or
      require a POSIX shell such as Git Bash;
    - the group kill and `kill()` on a managed process use `taskkill /T /F`;
-   - the runners resolve `.cmd` shims;
-   - CI gains a `windows-latest` job that runs the whole suite.
+   - the runners resolve `.cmd` shims. Done for the argv runners;
+   - CI gains a `windows-latest` job that runs the whole suite. Done, as tier 2.
 
 ## Acceptance criteria
 

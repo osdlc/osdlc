@@ -24,8 +24,8 @@ on `@osdlc/markdown-editor` and `@osdlc/markdown-render`.
 - In-cell table editing, live preview for a mermaid fence, editor settings (vim mode), and a
   `tagDialect` prop on `MdEditorPane`.
 - `createMdCachedProvider`, a provider that batches link resolution over a host's async reads.
-- The `--markdown-*` theme bridge in `markdown-ui.css`, and `reading.css` for the reading styles
-  alone.
+- The `--markdown-*` theme bridge in `markdown-ui.css`, which imports the reading styles from
+  `@osdlc/ui/app/assets/css/reading.css`.
 
 ### Changed
 

@@ -1,15 +1,15 @@
 /** Configuration for CanvasViewModel; every field is optional, defaulted otherwise. */
 export interface ViewModelConfig {
   // Resize/interaction boundaries
-  /** Size of resize handle hit area in pixels. Default: 8 */
+  /** Size of resize handle hit area, in canvas units. Default: 8 */
   resizeBoundary?: number
-  /** Minimum node width in pixels. Default: 100 */
+  /** Minimum node width, in canvas units, for the UI to apply. Default: 100 */
   minNodeWidth?: number
-  /** Minimum node height in pixels. Default: 50 */
+  /** Minimum node height, in canvas units, for the UI to apply. Default: 50 */
   minNodeHeight?: number
 
   // Snapping
-  /** Distance in pixels at which snap engages. Default: 8 */
+  /** Distance below which snap engages, in canvas units. Default: 8 */
   snapThreshold?: number
   /** Whether snapping is enabled. Default: true */
   snapEnabled?: boolean

@@ -26,7 +26,7 @@ created: 2026-10-19
 - **Failures are data.** An unreadable or malformed file becomes an entry in
   `sources` with status `error` and a message in `diagnostics`. `detect()`
   does not throw for a bad config file.
-- **Entries.** The package has three:
+- **Entries.** The package has five:
   - `@osdlc/detect-harness`: stable. `detect`, `current`, `which`, the
     provider types and the report schemas.
   - `@osdlc/detect-harness/locations`: experimental. The table of where each
@@ -35,6 +35,9 @@ created: 2026-10-19
   - `@osdlc/detect-harness/model`: experimental. `readPlugin` reads one
     Claude Code plugin folder into a typed `HarnessModel`. A harness-neutral
     surface is planned, and this shape will change.
+  - `@osdlc/detect-harness/harnesses` and `@osdlc/detect-harness/which`:
+    stable. The ids and `which` from the root entry, for a caller that must not
+    load the rest of the package.
 - The location table and its resolvers are also exported from the root entry,
   and carry the same experimental status there. The plugin reader is on
   `./model` only.

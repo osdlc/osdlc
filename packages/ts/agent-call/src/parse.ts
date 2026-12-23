@@ -15,11 +15,14 @@ import type { AgentName, OutputFormat } from './spec.js'
  * where the output carries a `modelUsage` map (claude's json envelope) it also
  * fills `model` with the model that used the most tokens.
  *
- * Never throws. Empty or malformed output, or an unknown agent name, gives
- * `{ text: '' }` with every other field `undefined`; an adapter that reads the
- * output but finds no result sets `isError`. A
- * `codex` text run reads its answer from a file the runner arranges, so
- * `text` is stdout. Call `adapter.parseResult` directly if you need that.
+ * Never throws. An unknown agent name, or an adapter whose parser throws,
+ * gives `{ text: '' }` with every other field `undefined`. Empty or malformed
+ * output gives what the adapter's `parseResult` makes of it. For `json` and
+ * `stream-json` that is `isError: true` with an `errorDetail` from most
+ * adapters, and an empty `text` with `isError: false` from codex and opencode.
+ * For `text` it is the trimmed stdout. Two adapters also read a file the runner
+ * arranges, which is not here: a `codex` text run's `text` is stdout, and
+ * `copilot` has no `usage`. Call `adapter.parseResult` with `raw.files` if you need those.
  *
  * @experimental
  */

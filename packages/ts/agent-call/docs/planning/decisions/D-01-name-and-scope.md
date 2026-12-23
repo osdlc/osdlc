@@ -7,6 +7,13 @@ created: 2026-10-18
 
 # D-01: Name and scope
 
+## Update (December 2026)
+
+The Decision below lists the first four agents; [D-09](D-09-more-built-in-agents.md)
+added six. A call can now hand its output to the caller as it arrives
+(`CallOptions.onOutput`), so "does not stream output to the caller" no longer
+holds. The parsed result still comes only after the run.
+
 ## Decision
 
 - The package is `@osdlc/agent-call`, published to npm from this repository,

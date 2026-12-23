@@ -4,7 +4,8 @@
  *
  * A flow element is a bracketed, comma-separated value, so each edit is one
  * replacement, insertion or deletion inside the brackets. New values are
- * written on one line in flow style.
+ * written in flow style, on one line (`flowText` in render.ts has the one
+ * exception).
  */
 import { keyEq } from './edit.ts'
 import {

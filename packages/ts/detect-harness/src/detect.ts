@@ -16,7 +16,7 @@ import { ran, spawnRunnerAsync } from '@osdlc/command-seam'
 import { homeDir } from '@osdlc/tiered-dirs'
 
 import { createContext, forHarness } from './context.ts'
-import type { DetectOptions, HarnessProvider, ProviderContext } from './contract.ts'
+import type { DetectOptions, HarnessProvider, ProviderContext, ProviderResult } from './contract.ts'
 import { harnessId } from './harnesses.ts'
 import { errorMessage } from './json.ts'
 import { defaultSystemRoot, resolveTemplate } from './locations.ts'
@@ -141,7 +141,10 @@ async function runProvider(
   }
 
   try {
-    const result = await provider.collect(ctx)
+    // A field given as `undefined` is a field left out: it takes the empty value.
+    const result: ProviderResult = Object.fromEntries(
+      Object.entries(await provider.collect(ctx)).filter(([, value]) => value !== undefined),
+    )
     const report: HarnessReport = {
       ...base,
       ...result,

@@ -4,7 +4,8 @@
  */
 
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { isAbsolute, resolve } from 'node:path'
 
 import { which as whichOn } from '@osdlc/detect-harness/which'
@@ -39,9 +40,10 @@ export function sleepSync(ms: number): void {
  * True when `pid` names a running process. Signal 0 delivers nothing; it only
  * asks the OS whether the process exists. `EPERM` means it exists but belongs
  * to another user, so it is alive. Pids are recycled, so a reused pid reads as
- * alive.
+ * alive. Zero and a negative number name process groups, not a process.
  */
 export function pidAlive(pid: number): boolean {
+  if (pid <= 0) return false
   try {
     process.kill(pid, 0)
     return true
@@ -50,9 +52,25 @@ export function pidAlive(pid: number): boolean {
   }
 }
 
+/**
+ * A folder to run a command in when the command does not care which: this process's own, or the
+ * temp directory once that folder was removed. `process.cwd()` then throws, or gives the removed
+ * folder when Node had read it before, and no command starts there.
+ */
+export function anyCwd(): string {
+  try {
+    const cwd = process.cwd()
+    if (existsSync(cwd)) return cwd
+  } catch {
+    // Removed.
+  }
+  return tmpdir()
+}
+
 /** `bin`'s path on `PATH` (PATHEXT-aware on Windows), or null. */
 export function which(bin: string): string | null {
-  return whichOn(bin, process.env)
+  // The default for the last argument is `process.cwd()`, which throws once that folder was removed.
+  return whichOn(bin, process.env, process.platform, anyCwd())
 }
 
 /**

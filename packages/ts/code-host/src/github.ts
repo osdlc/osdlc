@@ -298,7 +298,8 @@ export class GithubCodeHost implements CodeHost {
         headSha: pr.headRefOid,
         isDraft: pr.isDraft,
         labels: pr.labels.map((l) => l.name),
-        reviewCount: pr.reviews.length,
+        // GitHub lists the viewer's own unsent review too, as `PENDING`.
+        reviewCount: pr.reviews.filter((r) => r.state !== 'PENDING').length,
         isCrossRepository: pr.isCrossRepository,
       })),
     )
@@ -450,9 +451,17 @@ export class GithubCodeHost implements CodeHost {
   }
 
   prForBranch(branch: string): Result<number | null, CodeHostFailure> {
-    const pr = tried(this.gh.try.openPrFor(branch))
-    if (!pr.ok) return pr
-    return ok(pr.value === null ? null : pr.value.number)
+    // Not `openPrFor`: it answers the newest PR, which can be a fork's.
+    const rows = tried(
+      this.gh.try.prList({
+        head: branch,
+        limit: 1000,
+        fields: [...PR_REF_FIELDS, 'isCrossRepository'],
+      }),
+    )
+    if (!rows.ok) return rows
+    const named = rows.value.rows
+    return ok((named.find((pr) => !pr.isCrossRepository) ?? named[0])?.number ?? null)
   }
 }
 
