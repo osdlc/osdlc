@@ -91,3 +91,9 @@ test('eventsByDay lists an event under every day it touches', () => {
   const byDay = eventsByDay([trip, call, other], daysFrom('2026-11-09', 5), ZONE)
   expect([...byDay.values()]).toEqual([[], [trip], [trip, call], [trip], []])
 })
+
+test('a day the calendar does not have is refused', () => {
+  const days = ['2026-02-28', '2026-02-30']
+  expect(() => eventsByDay([], days, ZONE)).toThrow(RangeError)
+  expect(() => splitByDay([], days, ZONE)).toThrow(RangeError)
+})

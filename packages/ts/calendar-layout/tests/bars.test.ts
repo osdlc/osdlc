@@ -69,6 +69,10 @@ describe('layoutBars', () => {
     expect(layout.hidden).toEqual([2, 2, 2, 0, 0, 0, 0])
   })
 
+  test('a day the calendar does not have is refused, with or without events', () => {
+    expect(() => row([], undefined, ['2026-02-28', '2026-02-30'])).toThrow(RangeError)
+  })
+
   test('no days and no events are empty', () => {
     expect(row([allDay('a', DAY, DAY)], undefined, [])).toEqual({ bars: [], lanes: 0, hidden: [] })
     expect(row([])).toEqual({ bars: [], lanes: 0, hidden: [0, 0, 0, 0, 0, 0, 0] })

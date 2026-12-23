@@ -32,6 +32,11 @@ function toUtc(day: string): number {
 export const isDay = (value: unknown): value is string =>
   typeof value === 'string' && readDay(value) !== null
 
+/** Throws a `RangeError` unless each of `days` is a day the calendar has. */
+export function requireDays(days: readonly string[]): void {
+  for (const day of days) toUtc(day)
+}
+
 /** The day `count` days after `day`, or before it when `count` is negative. */
 export const addDays = (day: string, count: number): string => fromUtc(toUtc(day) + count * DAY_MS)
 

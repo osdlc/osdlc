@@ -3,6 +3,7 @@ import { addDays, daysBetween } from './days.ts'
 
 export const HOUR_MS = 3_600_000
 export const DAY_HOURS = 24
+const DAY_MS = DAY_HOURS * HOUR_MS
 const MINUTE_MS = 60_000
 
 const formatters = new Map<string, Intl.DateTimeFormat>()
@@ -36,7 +37,8 @@ export const dayAt = (instant: number, timeZone: string): string =>
 
 /** Milliseconds since midnight on the clock of `timeZone` at `instant`. */
 export const clockMs = (instant: number, timeZone: string): number =>
-  wallAsUtc(instant, timeZone) % (DAY_HOURS * HOUR_MS)
+  // `%` keeps the sign, and an instant before 1970 is negative.
+  ((wallAsUtc(instant, timeZone) % DAY_MS) + DAY_MS) % DAY_MS
 
 /**
  * The instant at which the clock of `timeZone` reads `minutes` after midnight on `day`. A time that
@@ -44,10 +46,10 @@ export const clockMs = (instant: number, timeZone: string): number =>
  * time that a clock change repeats is the first of the two.
  */
 export function instantAt(day: string, minutes: number, timeZone: string): number {
-  const wall = daysBetween('1970-01-01', day) * DAY_HOURS * HOUR_MS + minutes * MINUTE_MS
+  const wall = daysBetween('1970-01-01', day) * DAY_MS + minutes * MINUTE_MS
   const offsetNear = (utc: number) => wallAsUtc(utc, timeZone) - utc
-  const before = wall - offsetNear(wall - DAY_HOURS * HOUR_MS)
-  const after = wall - offsetNear(wall + DAY_HOURS * HOUR_MS)
+  const before = wall - offsetNear(wall - DAY_MS)
+  const after = wall - offsetNear(wall + DAY_MS)
   const matches = [before, after].filter((t) => wallAsUtc(t, timeZone) === wall)
   return matches.length > 0 ? Math.min(...matches) : before
 }

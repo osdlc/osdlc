@@ -1,5 +1,5 @@
 /** Which days an event falls on, and the piece of it that belongs to each day. */
-import { addDays, hasDayShape, isDay } from './days.ts'
+import { addDays, hasDayShape, isDay, requireDays } from './days.ts'
 import { DAY_HOURS, dayAt, dayBounds, HOUR_MS } from './zone.ts'
 
 /** What the layout reads of an event. Yours can have any other fields, and come back as they are. */
@@ -119,6 +119,7 @@ export function eventsByDay<E extends CalendarEvent>(
   days: readonly string[],
   timeZone: string,
 ): Map<string, E[]> {
+  requireDays(days)
   const byDay = new Map<string, E[]>(days.map((day) => [day, []]))
   for (const event of events) {
     const range = eventDays(event, timeZone)

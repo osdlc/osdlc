@@ -1,5 +1,5 @@
 /** Events as horizontal bars across a row of days: a week of a month, or the all-day row. */
-import { daysBetween } from './days.ts'
+import { daysBetween, requireDays } from './days.ts'
 import { type CalendarEvent, eventDays } from './events.ts'
 
 export interface EventBar<E extends CalendarEvent = CalendarEvent> {
@@ -39,6 +39,7 @@ export function layoutBars<E extends CalendarEvent>(
   timeZone: string,
   { maxLanes = Infinity }: BarOptions = {},
 ): BarLayout<E> {
+  requireDays(days)
   const layout: BarLayout<E> = { bars: [], lanes: 0, hidden: days.map(() => 0) }
   const rowFirst = days[0]
   const rowLast = days.at(-1)

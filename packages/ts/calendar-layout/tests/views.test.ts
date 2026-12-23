@@ -60,6 +60,7 @@ test('every view refuses an anchor that is not a day', () => {
   for (const view of ['day', 'week', 'month', 'agenda'] as const) {
     expect(() => viewDays(view, 'nope'), view).toThrow(RangeError)
     expect(() => shiftAnchor(view, 'nope', 1), view).toThrow(RangeError)
-    expect(() => viewHolds(view, 'nope', 'nope'), view).toThrow(RangeError)
+    expect(() => viewHolds(view, 'nope', SUNDAY), view).toThrow(RangeError)
+    expect(() => viewHolds(view, SUNDAY, '2026-02-30'), view).toThrow(RangeError)
   }
 })

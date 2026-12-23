@@ -1,5 +1,13 @@
 /** Which days a calendar view shows, and how it moves to the ones before and after. */
-import { addDays, addMonths, daysFrom, startOfMonth, startOfWeek, type Weekday } from './days.ts'
+import {
+  addDays,
+  addMonths,
+  daysFrom,
+  requireDays,
+  startOfMonth,
+  startOfWeek,
+  type Weekday,
+} from './days.ts'
 
 export type CalendarView = 'day' | 'week' | 'month' | 'agenda'
 
@@ -88,6 +96,7 @@ export function viewHolds(
   day: string,
   options: ViewOptions = {},
 ): boolean {
+  requireDays([day])
   if (view === 'month') return startOfMonth(anchor) === startOfMonth(day)
   return viewDays(view, anchor, options).includes(day)
 }

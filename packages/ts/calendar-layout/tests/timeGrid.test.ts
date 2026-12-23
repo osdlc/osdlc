@@ -347,3 +347,14 @@ describe('hours and now', () => {
     expect(layoutDay(slice?.segments ?? [], grid).events[0]?.event).toBe(event)
   })
 })
+
+test.each(['elapsed', 'clock'] as const)('a day before 1970 is like any other: %s', (scale) => {
+  const day = '1969-07-20'
+  const grid: DayGrid = { day, timeZone: ZONE, hourPx: 60, scale }
+  expect(hourRows(grid).map((row) => [row.hour, row.minute])).toEqual(
+    Array.from({ length: 24 }, (_, hour) => [hour, 0]),
+  )
+  expect(nowLine(at(9, day), grid)).toBe(540)
+  const layout = place([timed('a', at(9, day), at(10, day))], { ...WHOLE_DAY, day, scale })
+  expect(layout.events).toMatchObject([{ top: 540, height: 60 }])
+})
