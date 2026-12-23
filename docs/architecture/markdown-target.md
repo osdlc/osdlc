@@ -200,9 +200,8 @@ Reading a corpus as a database.
 - It owns: loading records into memory, queries, and building other forms from them, such as JSON or
   SQLite files.
 - It reads the corpus model and corpus-schema. It does not have its own file walk or link rules.
-- Today: markdown-vault-query (dev) runs Obsidian Bases queries over a vault. It stays in
-  sksizer/dev; no move is planned. Target: it sits on top of the corpus model and becomes the one
-  query layer. We keep the word "db" for this layer.
+- Today: markdown-vault-bases (osdlc) runs Obsidian Bases queries on top of markdown-corpus. It was
+  markdown-vault-query in sksizer/dev. Target: one query layer. We keep the word "db" for this layer.
 
 ### 8. Render, edit, sites
 
@@ -306,7 +305,7 @@ A twin can have extras the other doesn't need. It just has to pass the shared ca
 | Corpus model, Rust | markdown-corpus in osdlc | the same |
 | corpus-schema | osdlc; 0.6.0 is on npm, published from osdlc | the same |
 | Profiles, packs, starter corpora | model-schema and packs in dev, merged to a branch that is not on main yet; the claims and sdlc profiles and the starter are in osdlc (`packages/profiles/*`, `packages/corpora/*`) and on npm; the planning profile is in osdlc, with the plan | profiles and the starter in osdlc, at `packages/profiles/*` and `packages/corpora/*`; model-schema and the packs stay in dev for now |
-| Query | markdown-vault-query in dev; corpus-query in osdlc | markdown-vault-query moves to osdlc in the open [osdlc/osdlc#1015](https://github.com/osdlc/osdlc/pull/1015) |
+| Query | markdown-vault-bases and corpus-query in osdlc | one query layer in osdlc |
 | Render, edit, sites | markdown-render, markdown-render-vue, markdown-vault-astro and corpus-site in osdlc; markdown-editor and markdown-ui in dev | the same; no move out of dev is planned |
 | Typed records from Rust | markdown-store in rust-ontogen | on the shared parts; it stays in rust-ontogen for now |
 
