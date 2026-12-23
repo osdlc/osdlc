@@ -16,7 +16,9 @@ import {
   cannedGh,
   cannedGlab,
   commit,
+  getUrlOf,
   git,
+  interposedRunner,
   settleHead,
   sh,
   withRemotes,
@@ -104,11 +106,18 @@ describe('finding a PR by upstream and by tip commit', () => {
   let worktree: string
   let detached: string
 
+  /** `origin` and `other` as two repositories on GitHub: only a PR of `origin`'s lands on it. */
+  const onGitHub = interposedRunner((argv) => {
+    const named = getUrlOf(argv)
+    if (named === null) return undefined
+    const project = named === 'origin' ? 'acme/app' : 'acme/other'
+    return { exitCode: 0, stdout: `https://github.com/${project}.git\n`, stderr: '' }
+  })
+
   const options = (opts: SweepOptions = {}): SweepOptions => ({
     cwd: checkout,
     gh,
-    // The remote is a local path, so name the provider: `auto` asks none.
-    provider: 'github',
+    git: onGitHub,
     remotes: [''],
     offline: true,
     ...opts,
@@ -745,6 +754,86 @@ describe("a PR that is not the row's own", () => {
   )
 })
 
+test.each([{}, { alias: 'github-work' }])(
+  'a PR merged in the fork lands on the fork alone, whichever way it is found (%o)',
+  (via) => {
+    const fx = withRemotes('repo-cleaner-found-by-repo', {
+      origin: { github: 'acme/app', ...via },
+      upstream: { github: 'up/app' },
+    })
+    try {
+      const d = fx.root
+      const byName = fx.pushBranch('origin', 'by-name')
+      const local = (name: string): string => {
+        sh(d, ['switch', '-q', '-c', name, 'main'])
+        writeFileSync(join(d, `${name}.txt`), `${name}\n`, 'utf-8')
+        commit(d, name)
+        const sha = sh(d, ['rev-parse', 'HEAD'])
+        sh(d, ['switch', '-q', 'main'])
+        return sha
+      }
+      const byUpstream = local('by-upstream')
+      sh(d, ['push', '-q', '-u', 'origin', 'by-upstream:feature/x'])
+      const byCommit = local('by-commit')
+      const proofs = (opts: SweepOptions) => {
+        const { rows } = sweep([d], {
+          cwd: d,
+          git: fx.git,
+          ssh: { run: () => ({ exitCode: 0, stdout: 'hostname github.com\n', stderr: '' }) },
+          gh: cannedGh([merged(1, 'by-name', byName), merged(2, 'feature/x', byUpstream)], {
+            signedInHosts: ['github.com'],
+            commits: { [byCommit]: [merged(3, 'pushed', byCommit)] },
+          }),
+          provider: 'github',
+          ...opts,
+        }).repos[0]!
+        return ['by-name', 'by-upstream', 'by-commit'].map((name) => {
+          const row = rowOf(rows, 'branch', name)
+          return [row?.verdict, row?.evidence.pr?.foundBy, row?.evidence.pr?.proof]
+        })
+      }
+      expect(proofs({})).toEqual([
+        ['delete', 'name', 'exact-head'],
+        ['delete', 'upstream', 'exact-head'],
+        ['delete', 'commit', 'exact-head'],
+      ])
+      expect(proofs({ against: 'upstream' })).toEqual([
+        ['review', 'name', 'other-repo'],
+        ['review', 'upstream', 'other-repo'],
+        // Only an open one is looked for by commit.
+        ['review', undefined, undefined],
+      ])
+      const both = sweep([d], {
+        cwd: d,
+        git: fx.git,
+        provider: 'github',
+        branch: 'by-upstream',
+        ssh: { run: () => ({ exitCode: 0, stdout: 'hostname github.com\n', stderr: '' }) },
+        gh: cannedGh([], {
+          signedInHosts: ['github.com'],
+          forks: { 'acme/app': 'up/app' },
+          byRepo: {
+            'acme/app': [merged(2, 'feature/x', byUpstream)],
+            'up/app': [
+              {
+                ...merged(900, 'feature/x', byUpstream),
+                isCrossRepository: true,
+                headRepositoryOwner: { login: 'acme' },
+              },
+            ],
+          },
+        }),
+      }).repos[0]!
+      const got = rowOf(both.rows, 'branch', 'by-upstream')
+      expect([got?.evidence.pr?.number, got?.evidence.pr?.proof]).toEqual([2, 'exact-head'])
+      expect(proofs({ branch: 'by-upstream' })[1]).toEqual(['delete', 'upstream', 'exact-head'])
+    } finally {
+      fx.cleanup()
+    }
+  },
+  HOOK_TIMEOUT_MS,
+)
+
 describe('a lookup by commit that was not made', () => {
   let parent: string
   let d: string
@@ -940,11 +1029,30 @@ describe('the providers by commit', () => {
       )
     }
     expect(asked('someone/app', { fork: 'acme/app' })).toEqual([])
-    expect(asked('acme/old-name')).toEqual([7])
+    expect(asked('acme/old-name', { renamed: { 'acme/old-name': 'acme/app' } })).toEqual([7])
+    // Merged inside another repository, a fork that shares the commit.
+    expect(asked('up/app')).toEqual([])
     expect(asked('Acme/App', { fork: 'up/app' })).toEqual([7])
     // A fork that was renamed: its own PRs have its new name.
     const renamed = { 'acme/old-fork': 'acme/app' }
     expect(asked('acme/old-fork', { fork: 'up/app', renamed })).toEqual([7])
+  })
+
+  test('a PR found by commit names the repository asked, as a listing does', () => {
+    const pr = merged(7, 'feat', sha)
+    const renamed = { 'acme/old-name': 'acme/app' }
+    const gh = githubProvider(
+      new Gh('/', { runner: cannedGh([pr], { commits: { [sha]: [pr] }, renamed }) }),
+    )
+    for (const project of ['acme/app', 'acme/old-name']) {
+      const found = gh.prsForCommit!('/', { ...GITHUB, project }, sha)
+      expect(found?.map((r) => r.repository)).toEqual([`github.com/${project}`])
+      const listed = gh.listPrs('/', { ...GITHUB, project })
+      expect(Array.isArray(listed) && listed[0]?.repository).toBe(`github.com/${project}`)
+    }
+    const glab = cannedGlab([{ iid: 3, state: 'merged', source_branch: 'feat', sha }])
+    const found = gitlabProvider(glab).prsForCommit!('/', GITLAB, sha)
+    expect(found?.map((r) => r.repository)).toEqual(['gitlab.com/acme/app'])
   })
 
   test('GitLab asks for the commit, maps its merge requests, and drops a fork MR', () => {

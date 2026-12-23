@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { captureContext } from '@osdlc/cli-tool'
-import type { CommandRunner } from '@osdlc/command-seam'
+import type { CommandResult, CommandRunner } from '@osdlc/command-seam'
 import { Gh } from '@osdlc/typed-gh'
 import { makeOriginAndCheckout } from '@osdlc/typed-git/testing'
 
@@ -26,21 +26,20 @@ import { main } from '../src/cli.ts'
 import { parsePlan } from '../src/plan.ts'
 import { lookupPrs } from '../src/prs.ts'
 import {
+  CALL_TIMEOUT_MS,
   chooseProvider,
   forgeTarget,
+  ghClient,
   githubProvider,
   OPEN_PR_LIMIT,
   gitlabProvider,
+  PROBE_TIMEOUT_MS,
+  providers,
   type PrProvider,
   type ProviderStatus,
 } from '../src/providers/index.ts'
 import { sweep, type SweepOptions } from '../src/sweep.ts'
-import {
-  RepoCleanerError,
-  type BranchRow,
-  type RepoInfo,
-  type SweepProgress,
-} from '../src/types.ts'
+import { type BranchRow, type RepoInfo, type SweepProgress } from '../src/types.ts'
 
 const HOOK_TIMEOUT_MS = 60_000
 
@@ -98,6 +97,10 @@ describe('forgeTarget', () => {
     ['ssh://git@GitLab.Example.com:2222/a/b/c.git', 'gitlab.example.com', 'a/b/c'],
     ['https://gitlab.example.com/a/b.git/', 'gitlab.example.com', 'a/b'],
     ['https://user@github.com/o/r', 'github.com', 'o/r'],
+    // SSH over port 443, under the forge's other name.
+    ['ssh://git@ssh.github.com:443/o/r.git', 'github.com', 'o/r'],
+    ['git@SSH.github.com:o/r.git', 'github.com', 'o/r'],
+    ['ssh://git@altssh.gitlab.com:443/group/sub/proj.git', 'gitlab.com', 'group/sub/proj'],
   ])('%s is %s project %s', (url, host, project) => {
     expect(forgeTarget(url)).toEqual({ host, project })
   })
@@ -155,6 +158,7 @@ describe('the GitLab provider', () => {
       title: 'MR 4',
       url: 'https://gitlab.example.invalid/-/merge_requests/4',
       author: 'ann',
+      repository: 'gitlab.example.com/group/sub/proj',
     })
     expect(prs.get('feat/b')).toMatchObject({ state: 'OPEN', baseRef: 'dev', author: null })
   })
@@ -550,6 +554,102 @@ describe('the GitLab provider', () => {
   })
 })
 
+describe("the GitHub probe asks about the remote's own host", () => {
+  const at = (host: string | null) => ({ ...GITHUB, host })
+  const probe = (gh: CommandRunner, host: string | null) =>
+    githubProvider(new Gh('/srv', { runner: gh })).probe('/srv', at(host))
+
+  test('signed in only to another server, github.com is signed out and never listed there', () => {
+    const gh = cannedGh([], { signedInHosts: ['ghe.example.com'] })
+    expect(probe(gh, 'github.com')).toEqual({ available: true, authenticated: false })
+    // Even asked outright, a github.com repository is listed on github.com.
+    lookupPrs(repoWith(at('github.com')), githubProvider(new Gh('/srv', { runner: gh })))
+    expect(gh.listings.map((l) => l.host)).toEqual(['github.com', 'github.com'])
+  })
+
+  test('a broken login on another host does not sign github.com out', () => {
+    // `gh auth status` alone fails when any host's login does.
+    const gh = cannedGh([], { signedInHosts: ['github.com'], authenticated: false })
+    expect(probe(gh, 'github.com')).toEqual({ available: true, authenticated: true })
+    expect(gh.calls).toEqual([['--version'], ['auth', 'status', '--hostname', 'github.com']])
+  })
+
+  test.each(['github-work', 'github_work', null])(
+    'a host gh does not know (%s) goes by any login, as an SSH alias needs',
+    (host) => {
+      expect(probe(cannedGh([], { signedInHosts: ['github.com'] }), host)).toEqual({
+        available: true,
+        authenticated: true,
+      })
+      const out = cannedGh([], { signedInHosts: [], authenticated: false })
+      expect(probe(out, host)).toEqual({ available: true, authenticated: false })
+    },
+  )
+})
+
+describe('time limits', () => {
+  const STUCK: CommandResult = {
+    exitCode: 1,
+    stdout: '',
+    stderr: '',
+    neverExited: true,
+    reason: 'timeout',
+    error: 'spawnSync ETIMEDOUT',
+  }
+  /** `runner`, stopped by its time limit on the calls `stuck` picks; `limits` records each call's. */
+  function limited(runner: CommandRunner, stuck: (argv: string[]) => boolean = () => false) {
+    const limits: Array<[string, number | undefined]> = []
+    const wrapped: CommandRunner = {
+      run(argv, opts) {
+        limits.push([argv[0]!, opts.timeoutMs])
+        return stuck(argv) ? STUCK : runner.run(argv, opts)
+      },
+    }
+    return { limits, runner: wrapped }
+  }
+  const all = (runner: CommandRunner) =>
+    providers({ gh: ghClient('/srv/proj', runner), glab: runner })
+
+  test.each([
+    ['github', cannedGh([]), GITHUB],
+    ['gitlab', cannedGlab([]), GITLAB],
+  ] as const)('every %s call has one, shorter for a probe', (name, runner, target) => {
+    const seen = limited(runner)
+    const provider = all(seen.runner)[name]
+    provider.probe('/srv/proj', target)
+    provider.listPrs('/srv/proj', target)
+    provider.whoami!('/srv/proj', target)
+    expect(new Set(seen.limits.map(([word]) => word))).toEqual(
+      new Set(['--version', 'auth', 'api']),
+    )
+    for (const [word, ms] of seen.limits) {
+      expect([word, ms]).toEqual([word, word === 'api' ? CALL_TIMEOUT_MS : PROBE_TIMEOUT_MS])
+    }
+    expect([PROBE_TIMEOUT_MS, CALL_TIMEOUT_MS]).toEqual([15_000, 60_000])
+  })
+
+  test.each([
+    ['github', cannedGh([]), GITHUB],
+    ['gitlab', cannedGlab([]), GITLAB],
+  ] as const)(
+    'a %s that does not answer is not signed in, or a failed listing',
+    (name, runner, target) => {
+      for (const word of ['--version', 'auth']) {
+        const provider = all(limited(runner, (argv) => argv[0] === word).runner)[name]
+        // Installed: a CLI that hangs is there.
+        expect(provider.probe('/srv/proj', target)).toEqual({
+          available: true,
+          authenticated: false,
+        })
+      }
+      const provider = all(limited(runner, (argv) => argv[0] === 'api').runner)[name]
+      const looked = lookupPrs(repoWith(target), provider)
+      expect(looked.prs.size).toBe(0)
+      expect(looked.error).toBe(`\`${target.tool}\` timed out and was stopped.`)
+    },
+  )
+})
+
 describe('a sweep of a GitLab checkout', () => {
   const GITLAB_URL = 'git@gitlab.example.com:group/sub/proj.git'
   let parent: string
@@ -576,7 +676,7 @@ describe('a sweep of a GitLab checkout', () => {
     isGetUrlOrigin(argv) ? { exitCode: 0, stdout: `${GITLAB_URL}\n`, stderr: '' } : undefined,
   )
 
-  /** A provider is asked only for a sweep with remote branches; nothing is fetched. */
+  /** Remote branches too, read from the refs on disk: nothing is fetched. */
   const remoteSweep = (opts: SweepOptions = {}) => {
     const swept = sweep([checkout], {
       cwd: checkout,
@@ -622,12 +722,15 @@ describe('a sweep of a GitLab checkout', () => {
     expect(glab.calls).toEqual([])
   })
 
-  test('a sweep without remote branches asks no provider at all', () => {
+  test("a sweep without remote branches asks the default remote's provider for its local rows", () => {
     const glab = cannedGlab([{ iid: 12, state: 'merged', source_branch: 'feat', sha: tip }])
     const swept = sweep([checkout], { cwd: checkout, git: gitlabUrlGit, glab })
-    expect(swept.options.provider).toBe('none')
-    expect(swept.repos[0]?.repo?.provider).toBeNull()
-    expect(glab.calls).toEqual([])
+    expect(swept.options.provider).toBe('auto')
+    expect(swept.repos[0]?.repo?.provider).toMatchObject({ name: 'gitlab', authenticated: true })
+    const feat = swept.repos[0]?.rows.find((r): r is BranchRow => r.id === 'branch:feat')
+    expect(feat?.verdict).toBe('delete')
+    expect(feat?.evidence.pr).toMatchObject({ number: 12, proof: 'exact-head' })
+    expect(swept.repos[0]?.rows.some((r) => r.kind === 'remote')).toBe(false)
   })
 
   test("provider 'none' with remote branches asks no provider either", () => {
@@ -637,22 +740,16 @@ describe('a sweep of a GitLab checkout', () => {
     expect(glab.calls).toEqual([])
   })
 
-  test('a provider without remote branches is refused, not ignored', () => {
-    const glab = cannedGlab([])
-    const refused = (opts: SweepOptions) => {
-      try {
-        sweep([checkout], { cwd: checkout, git: gitlabUrlGit, glab, ...opts })
-      } catch (err) {
-        return err
-      }
-      return null
-    }
-    for (const opts of [{ provider: 'gitlab' }, { provider: 'none', only: ['branch'] }] as const) {
-      const err = refused(opts)
-      expect(err, JSON.stringify(opts)).toBeInstanceOf(RepoCleanerError)
-      expect((err as RepoCleanerError).code).toBe('conflict')
-    }
-    expect(glab.calls).toEqual([])
+  test('a provider without remote branches is taken, and none asks nothing', () => {
+    const glab = cannedGlab([{ iid: 12, state: 'merged', source_branch: 'feat', sha: tip }])
+    const feat = (opts: SweepOptions) =>
+      sweep([checkout], { cwd: checkout, git: gitlabUrlGit, glab, ...opts }).repos[0]?.rows.find(
+        (r): r is BranchRow => r.id === 'branch:feat',
+      )
+    expect(feat({ provider: 'gitlab', only: ['branch'] })?.verdict).toBe('delete')
+    const asked = glab.calls.length
+    expect(feat({ provider: 'none', only: ['branch'] })?.verdict).toBe('review')
+    expect(glab.calls).toHaveLength(asked)
   })
 
   test('a plan records the provider choice in its options, and a plan without one is refused', async () => {
@@ -673,25 +770,32 @@ describe('a sweep of a GitLab checkout', () => {
     )
   })
 
-  test('without --remote the plan records that no provider was asked', async () => {
+  test('without --remote the plan records the provider choice, and its fingerprints the PR', async () => {
+    const glab = cannedGlab([{ iid: 12, state: 'merged', source_branch: 'feat', sha: tip }])
+    const runners = { git: gitlabUrlGit, glab }
     const ctx = captureContext({ cwd: checkout })
-    expect(await main(['plan', '--no-progress'], ctx, {})).toBe(0)
+    expect(await main(['plan', '--no-progress'], ctx, { runners })).toBe(0)
     const plan = parsePlan(ctx.io.out, 'stdout')
     expect(plan.options.remotes).toEqual([])
-    expect(plan.options.provider).toBe('none')
+    expect(plan.options.provider).toBe('auto')
     expect(plan.options.only).toEqual(['worktree', 'branch'])
-    // Branch fingerprints carry no PR, since none was looked up.
     const feat = plan.repos[0]?.rows.find((r) => r.id === 'branch:feat')
     expect(feat?.fingerprint).toEqual({
       sha: tip,
-      prNumber: null,
-      prState: null,
+      prNumber: 12,
+      prState: 'MERGED',
       landedAgainst: 'origin/main',
     })
 
-    const refused = captureContext({ cwd: checkout })
-    expect(await main(['plan', '--provider', 'gitlab', '--no-progress'], refused, {})).toBe(2)
-    expect(refused.io.err).toContain('--provider has no effect without remote rows')
+    // With none, the fingerprint carries no PR, since none was looked up.
+    const none = captureContext({ cwd: checkout })
+    expect(await main(['plan', '--provider', 'none', '--no-progress'], none, { runners })).toBe(0)
+    const unlooked = parsePlan(none.io.out, 'stdout')
+    expect(unlooked.options.provider).toBe('none')
+    expect(unlooked.repos[0]?.rows.find((r) => r.id === 'branch:feat')?.fingerprint).toMatchObject({
+      prNumber: null,
+      prState: null,
+    })
   })
 
   test('--no-gh is gone: --provider none does the same', async () => {

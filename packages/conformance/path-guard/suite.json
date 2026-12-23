@@ -1,7 +1,7 @@
 {
   "family": "path-guard",
   "reference": "ts",
-  "referenceVersion": "0.3.1",
+  "referenceVersion": "0.3.2",
   "sections": {
     "validate_relative": {
       "description": "`lexical.validateRelative(path)` (Rust `lexical::validate_relative`): a root-relative path checked as text. `expect.path` is the path with `\\` folded to `/` and trailing slashes dropped. Pure text, the same on every host.",

@@ -141,8 +141,36 @@ $ repo-cleaner status
 ```
 
 This repository's worktrees and local branches, each with a verdict, the
-reason and the exact git command that would delete it. No network. Run from
-anywhere inside the checkout.
+reason and the exact git command that would delete it. Run from anywhere
+inside the checkout. Nothing is fetched, but the default remote's pull
+requests are looked up when its CLI (`gh`, or `glab` for GitLab) is installed
+and signed in: a branch squash-merged on GitHub is `delete` with "PR #7
+merged", and one with an open PR is `keep`. The line under the report says
+what was looked up and what was not. A remote on github.com or gitlab.com is
+asked; any other host only when `gh` or `glab` is signed in to it by that
+name, so a Bitbucket or Gitea remote is not sent to GitHub. Each host's CLI is
+probed once per sweep. The listing goes through `gh api graphql`, up to 100
+pull requests a call, so a small repository costs three calls: its open pull
+requests, its newest of any state, and whether it is a fork. A busy one costs
+one more for each further hundred, and a fork's parent is listed too. A branch
+or worktree that is still undecided costs one call more, to ask which pull
+request holds its tip commit, up to 50 in one repository ([Finding a branch's
+pull request](#finding-a-branchs-pull-request)). A probe
+that does not answer in 15 seconds, or a listing call in 60, is stopped, and
+the lookup counts as one that failed.
+
+**"…without asking GitHub."**
+
+```console
+$ repo-cleaner status --provider none
+```
+
+No pull request is looked up, and rows are judged on git alone, so a
+squash-merged branch whose patch git cannot match on `main` is `review`. With
+`gh` missing or signed out, a local sweep judges the same way and says so
+once, in the line under the report. `--fetch` fetches the default remote
+first; nothing else does in a local sweep. `--provider github` asks `gh` for a
+host `auto` passes over, such as an SSH alias (`git@github-work:acme/app.git`).
 
 **"…and on the remote too."**
 
@@ -347,9 +375,13 @@ against `upstream/main` instead; the fork's own `main` is still kept.
 A pull request belongs to the repository it targets, so the PRs opened from a
 fork live in its parent. For a fork on GitHub, the parent's pull requests
 whose head repository is the fork are listed too: an open one keeps the
-branch, one merged at the branch's exact commit proves it landed, and with
-none the branch is judged on git evidence, with no `confirm-open-pr`. A
-parent listing that fails or reaches its cap keeps that gate.
+branch, one merged at the branch's exact commit proves it landed on
+`upstream/main`, and with none the branch is judged on git evidence, with no
+`confirm-open-pr`. A parent listing that fails or reaches its cap keeps that
+gate. A merged pull request counts only for the repository it was merged in:
+one merged into your fork's own `main` says nothing about `upstream/main`, and
+without `--against` one merged in the parent says nothing about your fork's
+`main`.
 
 **"Every remote."**
 
@@ -428,6 +460,26 @@ carries a named risk, and is skipped until that risk is allowed; see
 [Pick and spare](#pick-and-spare) and [Rows, verdicts and
 risks](#rows-verdicts-and-risks).
 
+**"Delete the old branches I never came back to."**
+
+```console
+$ repo-cleaner clean --pick-review-older-than 30d --archive --allow discard-archived --dry-run
+$ repo-cleaner clean --pick-review-older-than 30d --archive --allow discard-archived -y
+```
+
+Picks every `review` local branch not committed to or moved for 30 days, and
+pushes its work to an archive branch on the default remote before deleting
+it. Read the dry run first: `--allow <risk>` covers **every** row of the run,
+not only the old branches, so a recent row judged `delete` that carries the
+risk goes too. To accept a risk for one row, name it: `--allow
+abandon-unmerged=feat/spike`. A branch whose pull requests could not be
+checked is skipped.
+
+Without `--archive` (`--allow abandon-unmerged` instead), a deleted branch's
+commits may be gone for good at the next `git gc`, which git also runs by
+itself. `--receipt <file>` records each deleted branch's sha, which brings it
+back until then: `git branch <name> <sha>`. See [Pick by age](#pick-by-age).
+
 **"Never touch these."**
 
 ```console
@@ -475,10 +527,12 @@ No prompts without a terminal, a JSON report or receipt on stdout, and
 **"No network."**
 
 ```console
-$ repo-cleaner status --all --offline
+$ repo-cleaner status --provider none
+$ repo-cleaner status --all --offline --provider none
 ```
 
-Judges remote branches from the remote-tracking refs on disk. `clean` still
+The first judges worktrees and local branches on git alone. The second also
+judges remote branches from the remote-tracking refs on disk. `clean` still
 asks the remote before deleting a remote branch, and refuses if it cannot. See
 [`--offline` reads what is already on disk](#--offline-reads-what-is-already-on-disk).
 
@@ -528,9 +582,10 @@ form. `--json` and `--output`, in any form, are refused with exit 2.
 | | `--offline` | No fetch; judge from the refs on disk. Pull requests are still looked up; add `--provider none` for no network at all. |
 | | `--fetch-timeout <s>` | How long one repository's fetch, or one `ls-remote`, may take, in seconds, before it is stopped and that repository fails. Default 180. A whole number, 1 or more. See [A fetch that waits on a credential](#a-fetch-that-waits-on-a-credential). |
 | | `--against <remote>` | Judge every row against this remote's default branch. Without it, each remote's branches are judged against their own remote's default branch, and local rows against the default remote's. |
-| | `--provider <auto\|github\|gitlab\|none>` | Where pull requests come from. Default `auto`, by each remote's host. An explicit `github` or `gitlab` over remotes on different kinds of host is refused. |
+| | `--provider <auto\|github\|gitlab\|none>` | Where pull requests come from, for remote rows and for local rows (the default remote's). Default `auto`, by each remote's host. `none` looks nothing up. An explicit `github` or `gitlab` over remotes on different kinds of host is refused. |
 | | `--branch <name\|HEAD>` | One branch's rows: its worktree, local branch and remote branches. Never a default branch. |
 | which | `--pick <row>` | Also run this `review` row. Repeatable. |
+| | `--pick-review-older-than <duration>` | Also run every `review` local branch not committed to or moved for this long: `12h`, `30d`, `6w`. |
 | | `--spare <row\|glob>` | Leave these rows alone. Repeatable. |
 | | `--allow <risk>[=<row>]` | Accept a risk, for every row or one. Repeatable. |
 | | `--archive` | Push unlanded work to an archive branch before deleting. |
@@ -692,6 +747,59 @@ the branch on the remote as a backup.
 - Sparing a worktree also spares its branch, which was only free to delete
   because the worktree was going.
 
+#### Pick by age
+
+**`--pick-review-older-than <duration>`** picks every `review` local branch
+that is older than the duration, so a long tail of old unfinished branches
+need not be named one by one. The duration is a whole number, 1 or more, and
+`h`, `d` or `w`: `12h`, `30d`, `6w`. It is at most 100 years (`36500d`); a
+longer one is refused.
+
+A branch is as old as the later of two dates: its last commit (the committer
+date), and the newest entry in its own reflog, when it has one. So a branch
+made, reset or rebased this week is not old, however old the commit it is at.
+One used between the plan and the run is skipped as `changed`, even when it is
+back at the same commit.
+
+- It picks local branches only. A worktree, a remote branch, and a `keep` or
+  `blocked` row are never picked by age; name them with `--pick`. A branch
+  with an open pull request, one checked out in a worktree, or one a rebase or
+  bisect in progress uses is `keep`, so a dirty worktree or one with a live
+  process is never touched by it. A branch whose worktree is judged `delete` is
+  judged on its own, and can be picked; it goes only when the same run removes
+  that worktree.
+- **It never takes a branch whose pull requests were not checked.** Where
+  the lookup gives no answer (`gh` or `glab` is missing or signed out, the
+  listing failed or is incomplete, no provider serves the default remote, or
+  `--provider none`), the row is skipped as `not-allowed`, and the reason says
+  so. Sign in, or pass `--allow confirm-open-pr` (`--allow
+  confirm-open-pr=<row>` for one) once you have checked yourself. With `--all`
+  or `--remote`, `auto` only guesses that a host other than github.com is
+  GitHub, which is no check either: name it with `--provider github`. A branch
+  whose names found no pull request, and whose tip commit was not looked up,
+  counts as checked; its row says so in a note. A branch picked by name with
+  `--pick` does not need this.
+- A picked row still needs `--allow` for its risks, usually
+  `abandon-unmerged`. The preview shows each one with its date.
+- `--allow <risk>` covers every row of the run, not only those picked by age: a
+  recent row judged `delete` that carries the risk goes too. Use `--allow
+  <risk>=<row>`, once per row, to accept it for only some.
+- A deleted branch's reflog goes with it, so without `--archive` its commits may
+  be gone at the next `git gc`. `--receipt <file>` records the sha of each, and
+  the rows picked by age in `pickedByAge`, as `--format json` does.
+- `--spare` leaves a row out of the pick.
+- With `--archive`, the work of each picked row is pushed to an archive branch
+  before it is deleted.
+- With `--plan`, both dates are read from the plan, which records them for
+  each local branch. The re-check looks pull requests up again, unless the
+  plan was made with `--provider none`, and judges on what it finds then, not
+  on what the plan found. The age is measured from when `clean` runs, not from when
+  the plan was made, as without `--plan`: `30d` means 30 days old now. The
+  preview shows what that picks and asks first. A plan made before it recorded
+  the date is refused; make a new one. A row spared or picked by name needs no
+  date.
+- A row picked by age runs only while the re-check still judges it `review`.
+
 ### Rows, verdicts and risks
 
 A **row** is one thing that could be deleted, named `<kind>:<name>`. A bare
@@ -710,7 +818,7 @@ A **verdict** is what the sweep concluded about a row:
 | `delete` | Its work is on the default branch, or it is otherwise safe to lose | Deletes it, once its risks are allowed |
 | `review` | The signals are mixed, or it holds work | Deletes it only when picked and its risks are allowed |
 | `blocked` | Something rules removal out, such as a lock, a running process, or a submodule that cannot be read | Never deletes it; fix the cause and sweep again |
-| `keep` | Structural (the default branch, the current checkout, the primary worktree), or in use (an open pull request) | Never deletes a structural row; deletes one in use only when picked and `confirm-open-pr` is allowed |
+| `keep` | Structural (the default branch, the current checkout, the primary worktree, a branch that a rebase or bisect in progress uses), or in use (an open pull request) | Never deletes a structural row; deletes one in use only when picked and `confirm-open-pr` is allowed |
 
 The report shows `prune` for a `delete` row whose worktree directory is
 already gone: only the stale record goes. The record holds the worktree's
@@ -762,7 +870,8 @@ anything is swept; a row named two ways (a bare name and its id), and an
 | `--all` with `--remote=<name>` | `--all` is the default remote; write `--local --remote=<name>` |
 | The same row in `--pick` and `--spare` | Asks for the row to be deleted and kept |
 | `--allow <risk>=<row>` for a spared row | Approves deleting something that will not be deleted |
-| `-i` with `--pick`, or with `--plan -`; `-i` without a terminal | The checklist chooses the rows, on the terminal |
+| `-i` with `--pick` or `--pick-review-older-than`, or with `--plan -`; `-i` without a terminal | The checklist chooses the rows, on the terminal |
+| `--pick-review-older-than` with a scope that has no local branches (`--worktrees`, `--remote`) | It picks local branches only |
 | A picked or spared row of a kind the scope leaves out | The row cannot be in the run |
 | A picked or spared row that is not one of `--branch`'s rows | The same |
 | `--branch` with more than one target, with a remote URL, or naming a default branch | `--branch` means one branch of one checkout, and a default branch is never a candidate |
@@ -772,7 +881,7 @@ anything is swept; a row named two ways (a bare name and its id), and an
 | `--receipt` with `--dry-run` | Nothing runs, so there is nothing to record |
 | `--archive-exclude` without `--archive`, or `--allow discard-archived` without `--archive` | There is no archive for them to act on |
 | `--fetch` with `--offline`, or with remote rows only | They contradict, or remote rows fetch anyway |
-| `--offline` or `--provider` without remote rows | Nothing is fetched or looked up without them |
+| `--offline` without remote rows | Nothing is fetched without them |
 | `--mine` or `--author` without remote rows | Local rows are not filtered |
 | A remote URL target with `--local`, `--worktrees` or `--branches`, with `--offline`, or mixed with checkout targets | A remote URL has only remote branches, and it is fetched to be swept |
 | `--all-rows` with any `--format` but `text` | `--all-rows` shows keep rows in the text report only |
@@ -789,7 +898,9 @@ Refused after the sweep, before deleting, with exit 1:
   only the repository it is in (a bare name can also be given as its full id,
   when the matches are of different kinds);
 - a spared remote branch that moved since the plan, or that the re-check no
-  longer finds.
+  longer finds;
+- `--pick-review-older-than` with a plan that does not record when its
+  branches were last committed to.
 
 Allowed, because nothing contradicts:
 
@@ -836,7 +947,7 @@ Three signals settle most items. The first two are enough alone; the third needs
 
 | Signal | Source |
 | --- | --- |
-| A `MERGED` pull request from this repository, into the default branch, whose head commit is the branch tip | `gh api` (or `glab` for GitLab), one listing per repository |
+| A `MERGED` pull request from this repository, into the default branch the row is judged against, in the repository that branch is in, whose head commit is the branch tip | `gh api` (or `glab` for GitLab), one listing per repository |
 | The branch tip is reachable from the default branch | `git merge-base --is-ancestor` |
 | The branch's changes are on the default branch under other commit ids (rebase merge, cherry-pick, squash merge) | `git cherry` plus `git merge-tree`, see [Patch equivalence](#patch-equivalence) |
 
@@ -844,8 +955,12 @@ Ancestry is measured against `<remote>/<default>`, so work merged only into an
 unpushed local default branch does not count. Without a remote, the local
 default branch is used.
 
-A merged PR that fails the head or base check is kept in `evidence.pr` with
-`proof` set to `head-moved` or `other-base`. Fork PRs are ignored.
+A merged PR that fails the repository, base or head check is kept in
+`evidence.pr` with `proof` set to `other-repo`, `other-base` or `head-moved`.
+The repository is the one the PR targets, compared by host and project path
+with the remote the row is judged against (`--against`, else its own); one that
+cannot be told is not proof. When the remotes' hosts differ, `ssh -G` says which
+host an SSH alias (`git@github-work:acme/app.git`) stands for. PRs from someone else's fork are ignored.
 
 ### Finding a branch's pull request
 
@@ -987,7 +1102,10 @@ commits landed by a patch match or as a merged PR's head, and one whose commits 
 subject](#matched-by-subject), which still needs `--allow abandon-unmerged`.
 Another fetched remote's default branch does
 not count: one only on `upstream/main`, swept against `origin/main`, stays
-`review` with `abandon-unmerged`. The wait is there because `git worktree add
+`review` with `abandon-unmerged`. An open pull request does not hold one back:
+a detached worktree at a commit of a fetched remote branch is `delete` after
+the wait even while that branch has an open one, since the branch keeps the
+work. The wait is there because `git worktree add
 ../x origin/main` also makes a detached worktree, for work about to start, and
 removing it would lose its ignored files.
 
@@ -1337,7 +1455,9 @@ sweep keeps going on what git alone can tell it: see
 
 Every branch delete names the full sha the sweep judged. `update-ref -d` and
 the pinned `--force-with-lease` push both refuse when the branch has moved
-since, so a commit pushed while you read the plan survives it.
+since, so a commit pushed while you read the plan survives it. Just before a
+local delete, `clean` also refuses a branch that a worktree has checked out or
+that a rebase or bisect in progress uses, as `git branch -D` does.
 
 ## When a lookup fails
 
@@ -1353,9 +1473,10 @@ a failed fetch costs the whole repository.
 
 | What failed | What you get |
 | --- | --- |
-| `gh api` / `glab api` (the PR listing) | Every row is judged on git evidence. Remote branches with no known PR need `--allow confirm-open-pr` to delete. One note on the repository. |
+| `gh api` / `glab api` (the PR listing) | Every row is judged on git evidence. Remote branches with no known PR, and local branches [picked by age](#pick-by-age), need `--allow confirm-open-pr` to delete. One note on the repository. |
 | The PR lookup by tip commit (`gh api …/commits/<sha>/pulls`) | The row is judged as if no PR held its tip, with a note that says it was not looked up, and no other row is looked up by commit. One note on the repository, with the reason and the count. Not asked when the listing failed. |
-| `gh` / `glab` not installed or not signed in | The provider is never asked, so this is treated like a failed listing: every row is judged on git evidence, remote branches with no known PR need `--allow confirm-open-pr` to delete, and a note on the repository says why. Pass `--provider none` if the remote has no pull requests, so there is nothing to check. |
+| `gh` / `glab` not installed, or `auth status` fails (signed out, or no network: `gh` does not tell them apart) | The provider is never asked, so this is treated like a failed listing: every row is judged on git evidence, remote branches with no known PR and local branches picked by age need `--allow confirm-open-pr` to delete, and a note on the repository says why. Pass `--provider none` if the remote has no pull requests, so there is nothing to check. A local sweep, with no remote branch to gate, says it once for the whole sweep, in the line under the report, and `clean` says it once on stderr. |
+| `gh` / `glab` does not answer: 15 seconds for `--version` or `auth status`, 60 for any other call | It is stopped. The first reads as not signed in, or cannot reach the host; the second as a listing that failed, whose reason says it timed out. |
 | `git ls-remote`, after a fetch that worked | Remote branches are read from the refs that fetch just wrote. A note on the repository and on each remote row. |
 | `git ls-remote`, in `clean`'s re-check of an `--offline` plan | The run is refused before anything runs. The refs on disk are what the re-check is there to replace, and `clean` does not delete on a remote it cannot ask. |
 | `git fetch` | The repository is an error with no rows. Every row would otherwise be judged against an older default branch than the one you asked for. The error names the remotes, and the cause when it is `auth`, `timeout` or `network`. |
@@ -1541,7 +1662,8 @@ The same information is on the result, for a host to show or act on:
 - `RepoSweep.notes`: one sentence for each lookup the repository was judged
   without. Empty when everything answered.
 - `RepoInfo.provider.listError`: the provider's own reason, when its listing
-  failed.
+  failed. `RepoInfo.notAsked`: the host and the CLI, when `auto` asked no
+  provider because the CLI is not signed in there.
 - `Preview.notes` (`check`) and `RunOptions.onNotes` (`run`): the same notes
   from their re-checks. A re-check that sweeps again can meet a failure the
   first sweep did not. `check` given the sweep (`CheckOptions.sweep`) reports
@@ -1612,6 +1734,14 @@ whose evidence moved (`changed`), or that carries a risk you did not `--allow` (
 re-check reads only the kinds the selected rows are in, so running a plan of
 local rows does not compare every remote branch again, and it fetches when the
 plan's sweep did, so it judges against the same, current default branch.
+It looks pull requests up again too, with the plan's provider, and an answer
+that differs counts only where a verdict rests on it: a branch git alone proves
+merged runs whether or not its pull request was found, but one that has an
+open pull request now is dropped, picked or not. A row the plan
+judged on a merged pull request is not deleted on git evidence alone: when the
+re-check cannot look the pull request up (`gh` missing, signed out or
+offline), the row is dropped, and its detail says so: `PR #7, which the plan
+judged it on, could not be looked up again (`gh` is not installed)`.
 
 On yes it runs only the steps it showed: spared remote tips first, then
 worktrees, local branches and remote branches, in that order. Branch
@@ -1697,9 +1827,10 @@ const receipt = run(preview)
 
 | Export | What it does |
 | --- | --- |
-| `sweep(targets, opts?)` | Resolve the targets and judge every row. Options as on the command line: `only`, `remotes` (a name, `''` for the default remote, `*` for every remote), `fetch`, `offline`, `fetchTimeoutMs` (default `DEFAULT_FETCH_TIMEOUT_MS`, three minutes), `against`, `provider`, `branch`, `mine`, `authors`, `sizes`, plus `sizeTimeoutMs`, `cwd`, `cacheDir`, `annotate`, `onProgress`, `onWarn`, and the injectable `git`, `gh`, `glab`, `du`, `ssh` runners and `probe` |
+| `sweep(targets, opts?)` | Resolve the targets and judge every row. Options as on the command line: `only`, `remotes` (a name, `''` for the default remote, `*` for every remote), `fetch`, `offline`, `fetchTimeoutMs` (default `DEFAULT_FETCH_TIMEOUT_MS`, three minutes), `against`, `provider`, `branch`, `mine`, `authors`, `sizes`, plus `sizeTimeoutMs`, `cwd`, `cacheDir`, `annotate`, `onProgress`, `onWarn`, and the injectable `git`, `gh`, `glab`, `ssh`, `du` runners and `probe` |
 | `plan(sweep)` | Every row, fingerprinted, with the sweep's options |
-| `check(plan, approval, opts?)` | Resolve `{ select, pick, spare, allow }` against the plan, sweep again, and return a `Preview`: the steps, the rows dropped and why, the allows no row needed, and `notes`, what the re-check judged without. Deletes nothing |
+| `check(plan, approval, opts?)` | Resolve `{ select, pick, spare, allow, pickReviewBefore }` against the plan, sweep again, and return a `Preview`: the steps, the rows dropped and why, the allows no row needed, and `notes`, what the re-check judged without. `pickReviewBefore`, a `Date`, picks every `review` local branch last committed to and last moved before it; the preview's `approval.aged` lists them with those dates. Such a row needs `confirm-open-pr` when its pull requests could not be looked up. Deletes nothing |
+| `pickedByAge(plan, before)`, `parseAge(text)` | The plan rows `pickReviewBefore` picks, before `check` drops those it cannot run; a duration such as `30d` in milliseconds |
 | `run(preview, opts?)` | Sweep once more and take the preview's steps, writing a `Receipt` (to `receiptPath` after every step, when given). `onNotes` hears what its own re-check judged without. Each worktree it removes is measured with `du` first, into the step's `freedBytes` |
 | `inspectWorktree(path, opts?)` | One worktree judged as a sweep judges it, submodules included |
 | `candidatesOf(sweep)` | The sweep's deletable or objecting rows as plain data (`CleanCandidate`): id, kind, path, evidence, fingerprint, `requires`, blockers, risks, and the row's `notes` (on a blocked row, one per blocker) |
@@ -1814,8 +1945,15 @@ sweep keys duplicate checkouts by them, and a fork's pull requests in its
 parent are matched by its current owner as well as the one in the URL. GitLab
 does not yet, so its checkouts are keyed by the URL.
 
-With `--remote`, `--provider auto` (the default) reads the remote's host: a
-remote that names no host (a local path or `file://`) gets no provider, since
+`--provider auto` (the default) reads each remote's host, and local rows use
+the default remote's provider, with or without `--remote`. In a sweep with no
+remote rows, a host other than github.com or gitlab.com is asked only when its
+CLI is signed in to that host; if it is not, the host gets no provider: nothing gates a
+local branch, so a host that may be no forge at all is left alone. The line
+under the report names the host, and what to do if it is a GitHub Enterprise or
+a GitLab server. `ssh.github.com` is read as github.com, and
+`altssh.gitlab.com` as gitlab.com. Otherwise
+`auto` goes by the name: a remote that names no host (a local path or `file://`) gets no provider, since
 it can have no pull requests; a host with `gitlab` in its name is GitLab; any
 other is GitHub, which is what the tool did before providers existed. Name one with `--provider github|gitlab` for a host the
 name does not give away, or `--provider none` to skip pull requests. A plan
@@ -1837,7 +1975,10 @@ Not done yet:
   listing: the rows are judged on git evidence with a note (see
   [When a lookup fails](#when-a-lookup-fails)). `glab` signed in only to a
   different host than the remote's reads as not signed in for that host,
-  which gates remote deletes the same way.
+  which gates remote deletes the same way. `gh` is asked about the remote's
+  own host too, and a github.com repository is never looked up on another
+  host. For a host `gh` does not know, which may be an SSH alias, any login
+  counts.
 - Squash metadata. GitLab reports `squash_commit_sha`; it is not used, so a
   squashed MR proves landing only by its head commit, as on GitHub.
 - GitLab under a sub-path (`https://host/gitlab/group/proj`). The URL does not

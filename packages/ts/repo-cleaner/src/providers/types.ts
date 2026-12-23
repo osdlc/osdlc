@@ -12,6 +12,12 @@ export const PROVIDER_NAMES = ['github', 'gitlab'] as const
 
 export type ProviderName = (typeof PROVIDER_NAMES)[number]
 
+/** The host each provider serves without being signed in to it by name. */
+export const HOME_HOSTS: Record<ProviderName, string> = {
+  github: 'github.com',
+  gitlab: 'gitlab.com',
+}
+
 /** What a caller may ask for: one provider, none, or the one the remote's host suggests. */
 export const PROVIDER_CHOICES = ['auto', ...PROVIDER_NAMES, 'none'] as const
 
@@ -23,6 +29,14 @@ export interface ForgeTarget {
   host: string | null
   /** The full project path, groups included (`group/sub/name`); null when there is none. */
   project: string | null
+}
+
+/**
+ * The repository `target` names, as one string to compare: `<host>/<project>`,
+ * groups kept. Null when it names no project.
+ */
+export function forgeRepository(target: ForgeTarget): string | null {
+  return target.host === null || target.project === null ? null : `${target.host}/${target.project}`
 }
 
 /** How a report names a provider's requests and the lookup that lists them. */
@@ -53,6 +67,12 @@ export interface ProviderStatus extends ForgeTarget, ProviderWords {
    * as after a failed listing.
    */
   incomplete?: string | undefined
+  /**
+   * True when `auto` chose GitHub for a host other than github.com only because
+   * the host is not GitLab's: `gh` may be signed in elsewhere, and may answer
+   * for another repository of the same name. Absent otherwise.
+   */
+  guessed?: boolean | undefined
 }
 
 /** A listing that answered, with what it could not read. */
@@ -74,8 +94,19 @@ export interface ForgeUser {
 export interface PrProvider {
   readonly name: ProviderName
   readonly words: ProviderWords
-  /** Whether the CLI is installed and signed in for `target`'s host. */
+  /**
+   * Whether the CLI is installed and signed in for `target`'s host. A CLI that
+   * is there but does not answer in time is installed and not signed in.
+   */
   probe(root: string, target: ForgeTarget): { available: boolean; authenticated: boolean }
+  /**
+   * Whether the CLI is installed and signed in to `host` itself. In a sweep
+   * of local rows only, `auto` asks it before it sends a host other than the
+   * provider's own ({@link HOME_HOSTS}) to this provider: such a host may be
+   * no forge of this kind at all. Without it, {@link probe} for that host
+   * answers.
+   */
+  signedInTo?(root: string, host: string): boolean
   /**
    * The repository's pull requests, fork PRs already dropped, in any order;
    * null, or a throw whose message says why, when the listing failed. A
