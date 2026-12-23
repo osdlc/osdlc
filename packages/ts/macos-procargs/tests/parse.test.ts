@@ -34,7 +34,8 @@ function paddedPath(path: string): Uint8Array {
 
 /** The strings the kernel adds after the environment, as a new process has them. */
 const KERNEL_STRINGS = [
-  'pfz=0xffffff000',
+  // Not a multiple of 8 bytes, so the next string is off a pointer boundary.
+  'pfz=0xfffffc000000',
   'stack_guard=0x1f2e3d4c5b6a7988',
   'malloc_entropy=0x1122334455667788,0x99aabbccddeeff00',
   'ptr_munge=0x3',
@@ -113,6 +114,123 @@ test('bytes that end at the last argument: the environment was left out', () => 
 
 test('a process started with no environment has an empty one, not null', () => {
   expect(parseProcArgs(procArgs('/bin/tool', ['tool'], []))?.env).toEqual({})
+})
+
+/**
+ * What the kernel gives for `argv` and `env` when it leaves the environment out. It ends the
+ * bytes by walking the strings: the path with every NUL after it, then as many strings as
+ * there are arguments (`sysctl_procargsx`). The NULs after the path include the arguments at
+ * the start that are empty.
+ */
+function cutByKernel(argv: string[], env: string[], age: 'new' | 'settled'): Uint8Array {
+  const data = procArgs('/bin/sleep', argv, env, age)
+  let at = data.indexOf(0, 4)
+  while (data[at] === 0) at++
+  for (let i = 0; i < argv.length; i++) at = data.indexOf(0, at) + 1
+  return data.subarray(0, at)
+}
+
+test('the environment was left out, after empty arguments at the start', () => {
+  for (const age of ['new', 'settled'] as const) {
+    for (const argv of [['', '30'], ['', '', 'x', ''], [''], ['', '']]) {
+      // The bytes run on into one string for each of those, here a variable, or padding and
+      // the kernel's own strings. None of it is the environment.
+      for (const env of [['SECRET=x', 'B=2', 'C=3'], ['SECRET=xy', 'B=2', 'C=3'], []]) {
+        expect(parseProcArgs(cutByKernel(argv, env, age))).toEqual({
+          executable: '/bin/sleep',
+          argv,
+          env: null,
+        })
+      }
+    }
+  }
+})
+
+test('empty arguments at the start do not hide an environment that is there', () => {
+  for (const age of ['new', 'settled'] as const) {
+    for (const argv of [['', '30'], ['', '', 'x', ''], [''], ['', '']]) {
+      expect(parseProcArgs(procArgs('/bin/tool', argv, ['A=1'], age))).toEqual({
+        executable: '/bin/tool',
+        argv,
+        env: { A: '1' },
+      })
+      expect(parseProcArgs(procArgs('/bin/tool', argv, [], age))?.env).toEqual({})
+    }
+  }
+})
+
+/** Writes `title` over the arguments and NULs over the rest of them, as libuv does. */
+function retitle(data: Uint8Array, executable: string, argv: string[], title: string): Uint8Array {
+  const start = 4 + paddedPath(executable).length
+  const out = data.slice()
+  out.fill(0, start, start + concat(strings(argv)).length)
+  out.set(encoder.encode(title), start)
+  return out
+}
+
+test('a title written over the arguments does not hide the environment', () => {
+  const argv = ['node', '/work/cli.js', '--resume', 'two words']
+  const env = ['HOME=/Users/me', 'NOTE=a b', 'MallocNanoZone=0']
+  for (const age of ['new', 'settled'] as const) {
+    for (let length = 0; length < 16; length++) {
+      const title = 't'.repeat(length)
+      const pad = `PAD=${'x'.repeat(length)}`
+      const data = procArgs('/bin/node', argv, [...env, pad], age)
+      expect(parseProcArgs(retitle(data, '/bin/node', argv, title))).toEqual({
+        executable: '/bin/node',
+        argv: [title, '', '', ''],
+        env: { HOME: '/Users/me', NOTE: 'a b', MallocNanoZone: '0', PAD: 'x'.repeat(length) },
+      })
+    }
+  }
+})
+
+test('a title over the arguments of a process with no environment: still an empty one', () => {
+  // Every length mod 8, so the kernel's strings follow the arguments with and without padding.
+  for (const age of ['new', 'settled'] as const) {
+    for (let length = 0; length < 8; length++) {
+      const argv = ['node', '/work/cli.js', 'x'.repeat(length)]
+      const data = procArgs('/bin/node', argv, [], age)
+      expect(parseProcArgs(retitle(data, '/bin/node', argv, 'title'))?.env).toEqual({})
+    }
+  }
+})
+
+test('no environment, however far start-up has cleared the kernel\u2019s strings', () => {
+  // `MallocNanoZone=1` is there for some programs, after `pfz`. Start-up leaves it alone.
+  for (const nano of [[], ['MallocNanoZone=1']]) {
+    const kernel = strings([KERNEL_STRINGS[0]!, ...nano, ...KERNEL_STRINGS.slice(1)])
+    for (let cleared = 0; cleared < kernel.length; cleared++) {
+      const left = kernel.map((bytes, i) =>
+        i < cleared && !(nano.length > 0 && i === 1) ? new Uint8Array(bytes.length) : bytes,
+      )
+      // The arguments end off a pointer boundary, then on one.
+      for (const args of [['tool'], ['tool', 'ab']]) {
+        const area = concat(strings(args))
+        const padding = new Uint8Array((8 - (area.length % 8)) % 8)
+        const head = [int32(args.length), paddedPath('/bin/tool'), area, padding]
+        expect(parseProcArgs(concat([...head, ...left]))?.env).toEqual({})
+      }
+    }
+  }
+})
+
+test('a variable that only starts like MallocNanoZone=1, first after a title', () => {
+  const data = procArgs('/bin/node', ['node', 'x'], ['MallocNanoZone=10', 'A=1'])
+  expect(parseProcArgs(retitle(data, '/bin/node', ['node', 'x'], 't'))?.env).toEqual({
+    MallocNanoZone: '10',
+    A: '1',
+  })
+})
+
+test('a process that blanked many arguments keeps its environment', () => {
+  const argv = Array.from({ length: 200 }, () => 'a')
+  for (const age of ['new', 'settled'] as const) {
+    const some = procArgs('/bin/node', argv, ['A=1'], age)
+    expect(parseProcArgs(retitle(some, '/bin/node', argv, ''))?.env).toEqual({ A: '1' })
+    const none = procArgs('/bin/node', argv, [], age)
+    expect(parseProcArgs(retitle(none, '/bin/node', argv, ''))?.env).toEqual({})
+  }
 })
 
 test('no arguments at all', () => {

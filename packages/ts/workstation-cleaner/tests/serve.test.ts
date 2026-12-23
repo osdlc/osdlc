@@ -31,6 +31,7 @@ import { hostDirs } from '../src/config.ts'
 import type { Plugin } from '../src/index.ts'
 import { PlanSchema, type Plan } from '../src/plan.ts'
 import { startServer, type WebServer } from '../src/serve/index.ts'
+import { checkOrigin } from '../src/serve/routes.ts'
 import { renderConfirm, renderTickGroups, tickTotal } from '../src/web/clean.ts'
 import { renderPlan, tickKinds } from '../src/web/render.ts'
 import type {
@@ -242,6 +243,19 @@ describe('the web view server', () => {
         })
       ).status,
     ).toBe(403)
+  })
+
+  test('a Host with no port names port 80, as browsers send it there', () => {
+    const status = (port: number, headers: Record<string, string>): number =>
+      checkOrigin(new Request('http://127.0.0.1/', { headers }), port)?.status ?? 200
+    expect(status(80, { host: '127.0.0.1' })).toBe(200)
+    expect(status(80, { host: 'localhost', origin: 'http://localhost' })).toBe(200)
+    expect(status(80, { host: '127.0.0.1:80' })).toBe(200)
+    expect(status(80, { host: '127.0.0.1:8080' })).toBe(403)
+    expect(status(80, { host: 'evil.example' })).toBe(403)
+    expect(status(80, { host: '127.0.0.1', origin: 'http://evil.example' })).toBe(403)
+    expect(status(8080, { host: '127.0.0.1' })).toBe(403)
+    expect(status(8080, { host: '127.0.0.1:8080' })).toBe(200)
   })
 
   test('the page needs no token, says what it deletes and runs only its own script', async () => {

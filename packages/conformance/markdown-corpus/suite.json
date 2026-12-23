@@ -206,7 +206,7 @@
             "path": null
           },
           "skip": {
-            "rust": "the crate resolves a folder-qualified target with no file in that folder to a same-name note in another folder (markdown-link's LinkIndex rules)"
+            "rust": "the crate resolves a folder-qualified target with no file in that folder to a same-name file in another folder (markdown-link's LinkIndex rules)"
           }
         },
         {
@@ -266,6 +266,143 @@
           },
           "expect": {
             "path": "_templates/t.md"
+          }
+        },
+        {
+          "name": "folder_qualified_shortest_path",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "archive/2019/b/Plan.md": "x\n",
+              "z/b/Plan.md": "x\n"
+            },
+            "from": "Home.md",
+            "target": "b/Plan"
+          },
+          "expect": {
+            "path": "z/b/Plan.md"
+          }
+        },
+        {
+          "name": "shortest_path_over_linking_folder",
+          "input": {
+            "files": {
+              "b/Plan.md": "x\n",
+              "notes/Home.md": "x\n",
+              "notes/Plan.md": "x\n"
+            },
+            "from": "notes/Home.md",
+            "target": "Plan"
+          },
+          "expect": {
+            "path": "b/Plan.md"
+          },
+          "skip": {
+            "rust": "the crate prefers a file in the linking note's folder before the shortest path (markdown-link's LinkIndex rules)"
+          }
+        },
+        {
+          "name": "note_before_file_with_no_extension",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "TODO": "x\n",
+              "docs/TODO.md": "x\n"
+            },
+            "from": "Home.md",
+            "target": "TODO"
+          },
+          "expect": {
+            "path": "docs/TODO.md"
+          },
+          "skip": {
+            "rust": "the crate takes the shorter path, a note or not (markdown-link's LinkIndex rules)"
+          }
+        },
+        {
+          "name": "relative_no_file_at_path",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "deep/sib.md": "x\n"
+            },
+            "from": "Home.md",
+            "target": "./sib"
+          },
+          "expect": {
+            "path": null
+          },
+          "skip": {
+            "rust": "the crate resolves a relative target with no file at its path to a file the name matches"
+          }
+        },
+        {
+          "name": "named_file_before_note_named_after_it",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "files/paper.pdf": "x\n",
+              "paper.pdf.md": "x\n"
+            },
+            "from": "Home.md",
+            "target": "paper.pdf"
+          },
+          "expect": {
+            "path": "files/paper.pdf"
+          },
+          "skip": {
+            "rust": "the crate takes the shorter path, a note or not (markdown-link's LinkIndex rules)"
+          }
+        },
+        {
+          "name": "percent_escape_is_read_as_written",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "A B.md": "x\n"
+            },
+            "from": "Home.md",
+            "target": "A%20B"
+          },
+          "expect": {
+            "path": null
+          },
+          "skip": {
+            "rust": "the crate decodes percent escapes in a target (markdown-link's normalize_target)"
+          }
+        },
+        {
+          "name": "leading_slash_is_ignored",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "a/Plan.md": "x\n"
+            },
+            "from": "Home.md",
+            "target": "/Plan"
+          },
+          "expect": {
+            "path": "a/Plan.md"
+          },
+          "skip": {
+            "rust": "the crate finds no file for a plain name that starts with a slash"
+          }
+        },
+        {
+          "name": "md_target_is_not_a_file_with_no_extension",
+          "input": {
+            "files": {
+              "Home.md": "x\n",
+              "LICENSE": "x\n"
+            },
+            "from": "Home.md",
+            "target": "LICENSE.md"
+          },
+          "expect": {
+            "path": null
+          },
+          "skip": {
+            "rust": "the crate drops a trailing `.md` from a target, so it finds the file (markdown-link's normalize_target)"
           }
         }
       ]
@@ -356,6 +493,37 @@
             "backlinks": [
               "_t/T.md"
             ]
+          }
+        },
+        {
+          "name": "link_from_uppercase_md_extension",
+          "input": {
+            "files": {
+              "A.MD": "See [[B]]\n",
+              "B.md": "x\n"
+            },
+            "note": "B.md"
+          },
+          "expect": {
+            "backlinks": [
+              "A.MD"
+            ]
+          }
+        },
+        {
+          "name": "markdown_link_is_not_a_link",
+          "input": {
+            "files": {
+              "A.md": "[x](B.md)\n",
+              "B.md": "x\n"
+            },
+            "note": "B.md"
+          },
+          "expect": {
+            "backlinks": []
+          },
+          "skip": {
+            "rust": "the crate counts a relative Markdown link; the TypeScript package reads wikilinks and embeds only"
           }
         }
       ]

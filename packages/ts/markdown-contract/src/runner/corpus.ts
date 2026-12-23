@@ -67,6 +67,14 @@ export function compileMatcher(globs: string[]): ReturnType<typeof picomatch> {
   return picomatch(globs, PICOMATCH_OPTS)
 }
 
+/**
+ * A path as a glob that matches only that path: a backslash before each character a glob gives a
+ * meaning, so a folder named `notes (old)` or `[draft]` matches itself.
+ */
+export function escapeGlob(path: string): string {
+  return path.replace(/[\\*?()[\]{}|"!]/g, '\\$&')
+}
+
 function compile(config: CorpusConfig): CompiledRule[] {
   return config.rules.map((r) => ({
     include: compileMatcher(r.include),
