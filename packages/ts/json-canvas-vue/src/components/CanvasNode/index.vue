@@ -97,6 +97,7 @@ import {
   resolveColor,
 } from '@osdlc/json-canvas-core'
 import { type Component, computed, nextTick, type PropType, ref, watch } from 'vue'
+import { toLongHex } from '../../hex.ts'
 import { plainTextRenderer, renderedMarkdown, useRendererVersion } from '../../markdown.ts'
 
 const ANCHOR_SIDES = ['top', 'right', 'bottom', 'left'] as const
@@ -172,6 +173,9 @@ function commit() {
 }
 
 function onEditorKeydown(e: KeyboardEvent) {
+  // While an input method composes, Escape and Enter are its own keys. Safari ends the
+  // composition before the key arrives, and marks the key with code 229 only.
+  if (e.isComposing || e.keyCode === 229) return
   if (e.key === 'Escape') {
     cancelled = true
     emit('edit-cancel')
@@ -189,12 +193,6 @@ const contentComponent = computed<Component | null>(() => {
   if (type !== 'text' && type !== 'file' && type !== 'link') return null
   return props.nodeComponents?.[type] ?? null
 })
-
-/** Expand #RGB to #RRGGBB, so an alpha suffix can be appended. */
-function toLongHex(color: string): string {
-  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(color)
-  return short ? `#${short[1]!.repeat(2)}${short[2]!.repeat(2)}${short[3]!.repeat(2)}` : color
-}
 
 // Computed styles
 const nodeStyle = computed(() => {
@@ -284,8 +282,7 @@ watch(
         html = await renderedMarkdown(text)
       } catch {
         // A renderer that rejects must not leave the PREVIOUS text's HTML on
-        // the node — wrong content, silently. Degrade to the escaped source,
-        // the same way the math and mermaid blocks degrade to theirs.
+        // the node — wrong content, silently. Degrade to the escaped source.
         html = plainTextRenderer.render(text) as string
       }
     }
