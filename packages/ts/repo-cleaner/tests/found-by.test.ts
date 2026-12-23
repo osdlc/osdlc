@@ -147,6 +147,10 @@ describe('finding a PR by upstream and by tip commit', () => {
     git(['push', '-q', '-u', 'origin', 'gone:feature/gone'], checkout)
     git(['push', '-q', 'origin', ':feature/gone'], checkout)
     git(['fetch', '-q', '--prune', 'origin'], checkout)
+    // The same, with a tag of the branch's name: git's short name for it is `heads/tagged`.
+    branch('tagged')
+    git(['push', '-q', '-u', 'origin', 'tagged:feature/tagged'], checkout)
+    git(['tag', 'tagged', 'main'], checkout)
     // No upstream at all: only the tip commit finds its PR.
     branch('by-commit')
     branch('by-commit-open')
@@ -190,6 +194,7 @@ describe('finding a PR by upstream and by tip commit', () => {
         { ...merged(15, 'fork-name', tips['fork-name']!), isCrossRepository: true },
         { ...merged(16, 'feature/fork-up', tips['fork-up']!), isCrossRepository: true },
         merged(17, 'feature/elsewhere', tips['elsewhere']!),
+        merged(18, 'feature/tagged', tips['tagged']!),
       ],
       {
         commits: {
@@ -226,6 +231,13 @@ describe('finding a PR by upstream and by tip commit', () => {
     expect(row?.notes).toContain(
       "PR #11 was found by the branch's upstream `origin/feature/x`, not its own name.",
     )
+  })
+
+  test('a tag with the name of the branch does not hide its upstream', () => {
+    const row = rowOf(swept.rows, 'branch', 'tagged')
+    expect(row?.evidence.pr?.number).toBe(18)
+    expect(row?.evidence.pr?.foundBy).toBe('upstream')
+    expect(row?.verdict).toBe('delete')
   })
 
   test('an upstream whose remote branch is gone still finds it', () => {
