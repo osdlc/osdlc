@@ -41,6 +41,16 @@ describe('scanAspects', () => {
     ])
   })
 
+  test('a virtual workspace root is rust by its [workspace]: it has no [package]', () => {
+    expect(scanAspects(at('crates'))).toEqual([
+      {
+        id: 'rust',
+        tier: 1,
+        evidence: [{ kind: 'manifest', tier: 1, source: 'Cargo.toml', found: '[workspace]' }],
+      },
+    ])
+  })
+
   test('one field can support two aspects at once', () => {
     // The Nuxt-layer convention and the entry point's extension are separate
     // claims that happen to read the same `main`. A package is rarely one

@@ -7,7 +7,7 @@ in one command, for CI.
 npx --yes @osdlc/agent-install@0.1.0 claude@2.1.319
 ```
 
-It installs the CLI under `~/.local`, checks that it answers `--version`, and
+It installs the CLI under `~/.local`, checks that its `--version` exits 0, and
 prints its path. On a GitHub Actions runner it also puts the CLI's folder on
 `PATH` for the later steps.
 
@@ -65,7 +65,8 @@ agent-install <harness>[@<version>] [--sha256 <hex>] [--dry-run] [--json]
 - `--json` prints one JSON document on stdout: `kind: "agent-install"` with
   `harness`, `version`, `binDir`, `cliPath` and `versionOutput`; with
   `--dry-run`, `kind: "agent-install-plan"` with the steps; on a failure,
-  `kind: "error"` with `code`, `message` and `exit`.
+  `kind: "error"` with `code`, `message` and `exit`, and a `hint` when `exit`
+  is `2`.
 - `--version` prints agent-install's own version.
 
 Without `--json` it prints the CLI's path on stdout. Progress and the
@@ -99,7 +100,7 @@ console.log(result.cliPath, result.versionOutput)
 | `runPlan(plan, options?)`                  | Runs each step in order and returns an `InstallResult`.                                        |
 | `installAgent(options)`                    | `planInstall`, then `runPlan`.                                                                 |
 | `describeStep(step)`                       | One step as the line `--dry-run` prints.                                                       |
-| `AgentInstallError`                        | The one error thrown, with a `kind`: `usage`, `unsupported`, `no-checksum`, `checksum-mismatch` or `step-failed`. |
+| `AgentInstallError`                        | The error thrown for refused options, a failed program or a wrong checksum, with a `kind`: `usage`, `unsupported`, `no-checksum`, `checksum-mismatch` or `step-failed`. |
 | `HARNESSES`, `isHarness`                   | The harnesses it installs, and a check for one.                                                |
 | `DEFAULT_VERSIONS`, `VERSION_PATTERNS`     | The version installed when none is given, and the shape a version must have.                  |
 | `CURSOR_CHECKSUMS`                         | The built-in SHA-256 of each cursor build and platform.                                        |
@@ -116,14 +117,22 @@ this machine's). `RunOptions` takes a `runner` factory, which makes a
 so a test can pass a fake; a `log` for progress; and `timeoutMs` for each
 program (default: ten minutes).
 
+Pass `home` and `workDir` as absolute paths, since each program runs in
+`workDir`. claude's installer reads `$HOME`, not `home`, so for claude `home`
+must be the folder `$HOME` names. A folder, file or link that cannot be made,
+removed or read throws Node's own error, not an `AgentInstallError`; the command
+reports it as code `error`, exit `1`, as it does a `GITHUB_PATH` or
+`GITHUB_OUTPUT` file it cannot write to.
+
 ## Trust
 
 An install downloads and runs code: claude's install script, the codex npm
 package, cursor's tarball. Pin a version, and pin this package's version too,
-since it pins the default versions and the cursor checksums. Every download is
+since it pins the default versions and the cursor checksums. The two downloads
+this package makes itself, claude's install script and cursor's tarball, are
 HTTPS only, with TLS 1.2 or later. The cursor tarball is checked against its
-SHA-256 before it is unpacked; claude's installer and npm check their own
-downloads.
+SHA-256 before it is unpacked; claude's install script is not checked. claude's
+installer and npm make and check their own downloads.
 
 ## Rust
 

@@ -6,7 +6,7 @@
  */
 
 import type { BaseDef, BaseViewDef, FilterNode, SortKey } from './base/parse.ts'
-import { parseExpression } from './expr/parser.ts'
+import { ExpressionError, parseExpression } from './expr/parser.ts'
 import { evaluateSafe, runLinkResolver, type EvalContext } from './expr/eval.ts'
 import {
   DateValue,
@@ -93,11 +93,22 @@ function makeContext(
 }
 
 /**
- * Evaluate a filter tree; evaluation errors exclude the row rather than throwing.
+ * Whether a note passes a filter tree. A null filter passes every note. Nothing here throws: an
+ * expression that fails to evaluate counts as false, so a `not` group around it passes, and a tree
+ * nested too deeply for the stack fails the note.
  *
  * @experimental
  */
 export function matchesFilter(filter: FilterNode | null, ctx: EvalContext): boolean {
+  try {
+    return passesFilter(filter, ctx)
+  } catch (e) {
+    if (e instanceof RangeError) return false
+    throw e
+  }
+}
+
+function passesFilter(filter: FilterNode | null, ctx: EvalContext): boolean {
   if (filter === null) return true
   switch (filter.type) {
     case 'expr': {
@@ -105,12 +116,12 @@ export function matchesFilter(filter: FilterNode | null, ctx: EvalContext): bool
       return !(result instanceof ErrorValue) && isTruthy(result)
     }
     case 'and':
-      return filter.children.every((child) => matchesFilter(child, ctx))
+      return filter.children.every((child) => passesFilter(child, ctx))
     case 'or':
-      return filter.children.some((child) => matchesFilter(child, ctx))
+      return filter.children.some((child) => passesFilter(child, ctx))
     case 'not':
       // "None of the following are true".
-      return !filter.children.some((child) => matchesFilter(child, ctx))
+      return !filter.children.some((child) => passesFilter(child, ctx))
   }
 }
 
@@ -224,10 +235,17 @@ export interface FilterQueryResult {
  * given keys, then page with offset/limit. Returns the page plus the pre-page
  * `total` — the ergonomic shape a UI needs when it renders its own rows
  * (unlike `runView`, which evaluates per-view columns/groups/summaries).
+ * Throws `RangeError` when `offset` or `limit` is not a non-negative integer.
  *
  * @experimental
  */
 export function queryVault(vault: VaultIndex, options: FilterQueryOptions = {}): FilterQueryResult {
+  for (const name of ['offset', 'limit'] as const) {
+    const value = options[name]
+    if (value !== undefined && !(Number.isInteger(value) && value >= 0)) {
+      throw new RangeError(`${name} must be a non-negative integer, got ${value}`)
+    }
+  }
   const base: BaseDef = {
     filters: null,
     formulas: {},
@@ -424,10 +442,15 @@ function computeSummary(
     // to the builtin table here would report the custom name as unknown.
     if (!contextNote) return null
     const ctx = makeContext(contextNote, vault, base, options)
-    return evaluateSafe(parseExpression(custom), {
-      ...ctx,
-      locals: { ...ctx.locals, values: columnValues },
-    })
+    let expr
+    try {
+      expr = parseExpression(custom)
+    } catch (e) {
+      // parseBase checks this up front; a base built by hand can still hold a bad one.
+      if (e instanceof ExpressionError) return new ErrorValue(`Summary "${name}": ${e.message}`)
+      throw e
+    }
+    return evaluateSafe(expr, { ...ctx, locals: { ...ctx.locals, values: columnValues } })
   }
   const builtinName = name.toLowerCase()
   const builtin = Object.hasOwn(BUILTIN_SUMMARIES, builtinName)

@@ -822,6 +822,7 @@ describe('resolveApproval refuses', () => {
         { repo: '/r', id: 'remote:origin/feat/x' },
       ],
       pick: [],
+      aged: [],
       spare: [{ repo: '/r', id: 'branch:feat/y' }],
       spareMatched: [],
       allow: [

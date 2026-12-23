@@ -19,24 +19,29 @@ import { ink as vizInk, link as vizLink } from './palette.ts'
 const props = defineProps<{
   /** The nodes to draw. Any object with the `GraphCanvasNode` fields; events hand back your own object. */
   nodes: N[]
-  /** The links between nodes, by node id. Pass the same objects to `edgeStyles`. */
+  /** The links between nodes, by node id. Pass the same objects to `edgeStyles`. Both
+   *  ends must be in `nodes`: the renderer throws on a link to a node it does not have. */
   edges: GraphCanvasEdge[]
-  /** Paint per node, keyed by node id. A node with no entry is not drawn. */
+  /** Paint per node, keyed by node id. A node with no entry is not drawn, nor are its links. */
   nodeStyles: Map<string, ResolvedNodeStyle>
-  /** Keyed by edge object identity — the exact objects passed in `edges`. */
+  /** Keyed by edge object identity — the exact objects passed in `edges`. An edge with no
+   *  entry is not drawn. */
   edgeStyles: Map<object, ResolvedEdgeStyle>
   /** `'2d'` draws on a canvas, `'3d'` with three.js. Switching keeps node positions. */
   mode: '2d' | '3d'
   /** Physics and DAG layout knobs, applied live to the running simulation. */
   layout: GraphCanvasLayout
-  /** Dim everything but the hovered node, its neighbours and their links. */
+  /** While a node is hovered, thicken its links and run particles along them. 2D also dims
+   *  every node but it and its neighbours. */
   hoverHighlight: boolean
   /** The canvas ground, as a CSS colour. `surface()` gives the palette's own. */
   background: string
   /** Picks the palette's fallback literals only; where the `--d-viz-*`
    *  projection is present, the document's own mode decides the colours. */
   theme: 'light' | 'dark'
-  /** Asks the canvas to centre on a node. A new `at` value is a new request. `null` for none. */
+  /** Asks the canvas to centre on a node. A new `at` value is a new request. `null` for none.
+   *  A request for a node that is not in `nodes` is dropped, until you pass it again as a
+   *  new object. */
   focusRequest: { id: string; at: number } | null
 }>()
 
@@ -54,6 +59,7 @@ const container = ref<HTMLDivElement | null>(null)
 interface FgNode {
   id: string
   node: N
+  /** Undefined at run time when `nodeStyles` has no entry; nodeDrawn() then hides the node. */
   style: ResolvedNodeStyle
   x?: number
   y?: number
@@ -67,6 +73,7 @@ interface FgLink {
   source: string | FgNode
   target: string | FgNode
   edge: GraphCanvasEdge
+  /** Undefined at run time when `edgeStyles` has no entry; linkDrawn() then hides the link. */
   style: ResolvedEdgeStyle
 }
 
@@ -74,10 +81,14 @@ let fg: any = null
 const nodeObjs = new Map<string, FgNode>()
 /** Keyed `source\0target\0ordinal`; see buildData(). */
 const linkObjs = new Map<string, FgLink>()
+/** When `fg` last got graph data; see redrawCurves(). */
+let dataSetAt = 0
 /** Which renderer `fg` is. `props.mode` runs ahead of it while a chunk loads. */
 let fgMode: '2d' | '3d' | null = null
 /** The latest focus request not yet applied; see applyFocus(). */
 let pendingFocus: { id: string; at: number } | null = null
+/** The request the view last moved to, while the host still passes it. */
+let appliedFocus: { id: string; at: number } | null = null
 /** When a pending request stops waiting for its node to get a position. */
 let focusWaitUntil: number | null = null
 /** How long a request waits for that once a renderer holds the graph. */
@@ -87,7 +98,7 @@ let reportedDagLoops = new Set<string>()
 let dagModeApplied: string | null = null
 let hovered: FgNode | null = null
 let neighborIds = new Set<string>()
-let adjacentLinks = new Set<object>()
+let adjacentLinks = new Set<FgLink>()
 let clickTimer: ReturnType<typeof setTimeout> | null = null
 /** The click the debounce is holding, and the node that armed it. */
 let pendingClick: { obj: FgNode; event: MouseEvent } | null = null
@@ -114,9 +125,11 @@ const alphaCache = new Map<string, string>()
  *
  * Rewrites hex, `rgb()`/`rgba()` and `hsl()`/`hsla()` — what palette.ts
  * rasterises tokens to, plus the syntaxes a consumer's own rules realistically
- * hand over. Anything else — a named colour, `oklch()`, an alpha hiding behind
- * a `var()` — is returned untouched rather than mangled into a different
- * colour or stripped of an alpha this cannot read.
+ * hand over. The result is in the comma syntax, the one both the canvas and
+ * three-forcegraph's colour parser read. Anything else — a named colour,
+ * `oklch()`, an alpha hiding behind a `var()` — is returned untouched rather
+ * than mangled into a different colour or stripped of an alpha this cannot
+ * read.
  */
 function withAlpha(color: string, opacity: number): string {
   const a = Math.max(0, Math.min(1, opacity))
@@ -135,6 +148,39 @@ function withAlpha(color: string, opacity: number): string {
 /** One CSS alpha component: `0.5` or `50%`. NaN when it is neither. */
 function alphaValue(part: string): number {
   return part.endsWith('%') ? Number(part.slice(0, -1)) / 100 : Number(part)
+}
+
+/** Degrees in one of each unit a CSS hue can carry. */
+const HUE_UNITS: Record<string, number> = { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 }
+
+/** At most two decimals, with no trailing zeros. */
+const short = (n: number) => String(Number(n.toFixed(2)))
+
+/**
+ * Three colour channels as the comma syntax takes them, or null when one is
+ * not a plain value. The space syntax allows more than the comma syntax does:
+ * `none`, bare numbers for an `hsl()` saturation and lightness, and numbers
+ * mixed with percentages in `rgb()`. Copied over as they are, those make a
+ * colour the canvas ignores, and the link is stroked in whatever was set before.
+ * A hue comes back as degrees from 0 to 360: three-forcegraph's parser reads no
+ * unit and clamps a hue outside that range instead of wrapping it.
+ */
+function commaChannels(channels: string[], hsl: boolean): string[] | null {
+  const out: string[] = []
+  for (const [i, channel] of channels.entries()) {
+    const part = channel.toLowerCase() === 'none' ? '0' : channel.toLowerCase()
+    const value = /^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(%|deg|grad|rad|turn)?$/.exec(part)
+    if (!value) return null
+    const n = Number(value[1])
+    const unit = value[2]
+    if (hsl && i === 0) {
+      if (unit === '%') return null
+      out.push(short((((n * HUE_UNITS[unit ?? 'deg']!) % 360) + 360) % 360))
+    } else if (unit !== undefined && unit !== '%') return null
+    else if (hsl) out.push(`${short(n)}%`)
+    else out.push(short(unit === '%' ? n * 2.55 : n))
+  }
+  return out
 }
 
 function composeAlpha(color: string, a: number): string {
@@ -158,9 +204,10 @@ function composeAlpha(color: string, a: number): string {
       const base = parts.length >= 4 ? alphaValue(parts[3]!) : 1
       // An alpha this cannot read has to survive, so leave the whole colour
       // alone rather than quietly swap it for the new one.
-      if (Number.isFinite(base)) {
-        const name = fn[1]!.toLowerCase().startsWith('hsl') ? 'hsla' : 'rgba'
-        return `${name}(${parts[0]},${parts[1]},${parts[2]},${(base * a).toFixed(3)})`
+      const hsl = fn[1]!.toLowerCase().startsWith('hsl')
+      const channels = commaChannels(parts.slice(0, 3), hsl)
+      if (Number.isFinite(base) && channels) {
+        return `${hsl ? 'hsla' : 'rgba'}(${channels.join(',')},${(base * a).toFixed(3)})`
       }
     }
   }
@@ -184,8 +231,9 @@ function buildData(mode: '2d' | '3d' = props.mode) {
     obj.style = props.nodeStyles.get(n.id)!
     // d3-force-3d re-seeds x, y AND z together the moment any one of them is
     // not a number. The 2D renderer never writes z, so without this every node
-    // arriving from a settled 2D layout would be thrown back to a random
-    // position — losing exactly what this reuse cache exists to preserve.
+    // arriving from a settled 2D layout would be thrown back to its place on
+    // the starting spiral — losing exactly what this reuse cache exists to
+    // preserve.
     // Spread rather than a flat 0: manyBody breaks an exactly-coplanar layer
     // with only ~1e-6 of noise, so a plane stays a plane until the sim cools.
     // linkDistance is the layout's own unit of node spacing.
@@ -219,7 +267,8 @@ function buildData(mode: '2d' | '3d' = props.mode) {
     // Bound to the node objects, never back to ids: the running simulation
     // still holds a reused link until the renderer's debounced update, and a
     // tick in between writes `vx` on its endpoints, which throws on a string.
-    // An id is left only for an endpoint this graph does not hold.
+    // An id is left only for an endpoint this graph does not hold, and the
+    // renderer throws on that one.
     obj.source = nodeObjs.get(e.source) ?? e.source
     obj.target = nodeObjs.get(e.target) ?? e.target
     obj.edge = e
@@ -247,6 +296,7 @@ function refreshHighlight(node: FgNode | null) {
     neighborIds.add(node.id)
     const { links } = fg.graphData()
     for (const link of links) {
+      if (!linkDrawn(link)) continue // no line on screen joins the two
       const s = typeof link.source === 'object' ? link.source.id : link.source
       const t = typeof link.target === 'object' ? link.target.id : link.target
       if (s === node.id || t === node.id) {
@@ -256,27 +306,82 @@ function refreshHighlight(node: FgNode | null) {
       }
     }
   }
-  // The 2D renderer re-runs the link accessors every frame. three-forcegraph
-  // runs them only in a digest, and only setting one of them again starts a
-  // digest. Without this a 3D hover never shows, and a hover that a data
-  // update's digest baked in never clears. Particles, not linkWidth: a new
-  // linkWidth makes it throw away and rebuild every link mesh, while a
-  // particles digest re-reads every link's width and resizes it in place.
-  if (fg && fgMode === '3d' && !sameMembers(before, adjacentLinks)) {
+  // three-forcegraph runs the link accessors only in a digest, and only
+  // setting one of them again starts a digest. Without this a 3D hover never
+  // shows, and a hover that a data update's digest baked in never clears.
+  // Particles, not linkWidth: a new linkWidth makes it throw away and rebuild
+  // every link mesh, while a particles digest re-reads every link's width and
+  // resizes a straight link in place. A curved one needs redrawCurves().
+  //
+  // The 2D renderer re-runs the other accessors every frame, but it too makes
+  // a link's particles only when the data or this accessor is set. Setting it
+  // restarts every particle in the graph, so 2D does it only when the hover
+  // changes some link's particle count.
+  if (!fg) return
+  const changed = [...before, ...adjacentLinks].filter(
+    (l) => before.has(l) !== adjacentLinks.has(l),
+  )
+  if (fgMode === '3d' ? changed.length > 0 : changed.some(hoverAddsParticles)) {
     fg.linkDirectionalParticles(linkParticles)
+    redrawCurves()
   }
 }
 
-function sameMembers(a: Set<object>, b: Set<object>): boolean {
-  if (a.size !== b.size) return false
-  for (const x of a) if (!b.has(x)) return false
-  return true
+/**
+ * Has 3D shape its curved links again after a link accessor was set.
+ *
+ * A digest gives every link a straight cylinder, and three-forcegraph bends it
+ * only in a frame where the simulation runs. Up to 1.44.1 a digest started the
+ * simulation; since then one that touches only link accessors does not, so on a
+ * settled layout the curved links would vanish. Starting it does not reheat it:
+ * a cooled layout stays where it is.
+ *
+ * Not just after new data: its own digest starts the simulation, for 15 s, and
+ * until then the renderer keeps it stopped because it still holds the old data.
+ * And not while a link's end is missing from the graph: the renderer has
+ * refused that data, and its simulation would throw on it in the frame loop.
+ */
+function redrawCurves() {
+  if (fgMode !== '3d' || Date.now() - dataSetAt < 1000) return
+  const links = [...linkObjs.values()]
+  if (!links.some((l) => l.style?.curvature)) return
+  if (links.some((l) => typeof l.source !== 'object' || typeof l.target !== 'object')) return
+  // 3d-force-graph does not forward this method; its scene holds the object
+  // that has it.
+  fg.scene()
+    .children.find((child: any) => typeof child.resetCountdown === 'function')
+    ?.resetCountdown()
 }
 
+/** How many particles a hovered node's link shows at least. */
+const HOVER_PARTICLES = 2
+const hoverAddsParticles = (l: FgLink) =>
+  l.style !== undefined && l.style.particles < HOVER_PARTICLES
+
+/**
+ * What each renderer is told to draw. Without these an accessor or painter
+ * below throws on the missing style: in 2D that stops the frame loop for good,
+ * and in 3D the update that builds the scene.
+ */
+const nodeDrawn = (obj: FgNode) => obj.style !== undefined
+const linkDrawn = (l: FgLink) =>
+  l.style !== undefined &&
+  typeof l.source === 'object' &&
+  typeof l.target === 'object' &&
+  nodeDrawn(l.source) &&
+  nodeDrawn(l.target)
+
 /** The hover highlight's two link accessors, shared by both renderers. */
-const linkWidth = (l: FgLink) => (adjacentLinks.has(l) ? l.style.width * 2 : l.style.width)
-const linkParticles = (l: FgLink) =>
-  adjacentLinks.has(l) ? Math.max(l.style.particles, 2) : l.style.particles
+const linkWidth = (l: FgLink) => (l.style?.width ?? 0) * (adjacentLinks.has(l) ? 2 : 1)
+const linkParticles = (l: FgLink) => {
+  // The 2D renderer asks this of every link, drawn or not.
+  const own = l.style?.particles ?? 0
+  return adjacentLinks.has(l) && l.style ? Math.max(own, HOVER_PARTICLES) : own
+}
+
+// Per-link opacity has no accessor in either renderer; the alpha channel of
+// the colour is where it travels. See withAlpha().
+const linkColor = (l: FgLink) => withAlpha(l.style.color ?? defaultLinkColor(), l.style.opacity)
 
 const dimmed = (id: string) => hovered !== null && props.hoverHighlight && !neighborIds.has(id)
 
@@ -357,6 +462,10 @@ function paintNode(obj: FgNode, ctx: CanvasRenderingContext2D, globalScale: numb
   }
 
   if (style.icon && globalScale > 0.6) {
+    // A glyph that is not an emoji takes the fill colour, which is still the
+    // body's. Not the background colour: that may be transparent, which would
+    // hide an emoji too.
+    ctx.fillStyle = ink()
     ctx.font = `${r * 1.4}px sans-serif`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
@@ -418,21 +527,27 @@ function paintLinkLabel(l: FgLink, ctx: CanvasRenderingContext2D, globalScale: n
 
 function applyCommon() {
   fg.backgroundColor(props.background)
+    .nodeVisibility(nodeDrawn)
+    .linkVisibility(linkDrawn)
+    // `style?.` in both tips: a renderer can still ask for the tip of a node or
+    // link that has just lost its style. 2D finds what is under the pointer on
+    // a hidden canvas it repaints at most every 800 ms.
     .nodeLabel((obj: FgNode) => {
       const n = obj.node
       const path = n.path || (n.type === 'ghost' ? 'unresolved link' : n.type)
-      return `<div class="fg-tip"><b>${escapeHtml(obj.style.label || n.title)}</b><br><span>${escapeHtml(path)}</span></div>`
+      return `<div class="fg-tip"><b>${escapeHtml(obj.style?.label || n.title)}</b><br><span>${escapeHtml(path)}</span></div>`
     })
     .linkLabel((l: FgLink) =>
-      l.style.label ? `<div class="fg-tip">${escapeHtml(l.style.label)}</div>` : '',
+      l.style?.label ? `<div class="fg-tip">${escapeHtml(l.style.label)}</div>` : '',
     )
-    // Per-link opacity has no accessor in either renderer; the alpha channel
-    // of the colour is where it travels. See withAlpha().
-    .linkColor((l: FgLink) => withAlpha(l.style.color ?? defaultLinkColor(), l.style.opacity))
+    .linkColor(linkColor)
     .linkWidth(linkWidth)
-    .linkDirectionalArrowLength((l: FgLink) => (l.style.arrow ? 3.2 : 0))
+    // `style?.` here, in linkWidth, linkCurvature and nodeVal: 3D places the
+    // links and arrows it already has in its frames, and a frame can fall
+    // between a style going and the digest that removes them.
+    .linkDirectionalArrowLength((l: FgLink) => (l.style?.arrow ? 3.2 : 0))
     .linkDirectionalArrowRelPos(0.92)
-    .linkCurvature((l: FgLink) => l.style.curvature)
+    .linkCurvature((l: FgLink) => l.style?.curvature ?? 0)
     .linkDirectionalParticles(linkParticles)
     .linkDirectionalParticleWidth((l: FgLink) => l.style.width * 1.6 + 1)
     .linkDirectionalParticleSpeed(0.006)
@@ -514,13 +629,16 @@ function applyPhysics() {
   // A different dagMode is a different question, so its cycles are news again.
   if (layout.dagMode !== dagModeApplied) reportedDagLoops = new Set()
   dagModeApplied = layout.dagMode
+  // Setting dagMode, even to the value it has, makes both renderers digest, and
+  // that digest reheats the simulation with everything set here. Their own
+  // d3ReheatSimulation() is not called: three-forcegraph's throws from 1.44.2
+  // on, which made 3D mode start with an empty graph.
   fg.dagMode(layout.dagMode === 'off' ? null : layout.dagMode)
     .dagLevelDistance(60)
     .d3VelocityDecay(layout.velocityDecay)
     .d3AlphaDecay(layout.alphaDecay)
   fg.d3Force('charge')?.strength(layout.charge)
   fg.d3Force('link')?.distance(layout.linkDistance)
-  fg.d3ReheatSimulation?.()
 }
 
 function apply2dExtras() {
@@ -537,9 +655,7 @@ function apply2dExtras() {
     .linkLineDash((l: FgLink) =>
       Array.isArray(l.style.dash) ? [...l.style.dash] : l.style.dash ? [3, 2] : null,
     )
-    .linkDirectionalParticleColor((l: FgLink) =>
-      withAlpha(l.style.color ?? defaultLinkColor(), l.style.opacity),
-    )
+    .linkDirectionalParticleColor(linkColor)
     .autoPauseRedraw(false)
   // 'after' keeps force-graph's own line and adds the label over it; a link
   // with no label falls through to the default line drawing.
@@ -554,7 +670,7 @@ function apply3dExtras() {
   // from "a 3D instance", which is all a capability check can tell.
   const target = fg
   fg.nodeColor((obj: FgNode) => obj.style.color)
-    .nodeVal((obj: FgNode) => Math.max(obj.style.size, 1.5) ** 2 / 4)
+    .nodeVal((obj: FgNode) => Math.max(obj.style?.size ?? 0, 1.5) ** 2 / 4)
     .nodeOpacity(0.92)
     // three-forcegraph paints a link at `linkOpacity * colorAlpha(color)`, and
     // the resolved per-edge opacity is already in that alpha (withAlpha). Any
@@ -625,6 +741,7 @@ async function createInstance() {
     delete n.fz
   }
   fg.graphData(data)
+  dataSetAt = Date.now()
   // A request that arrived while there was no renderer to take it.
   applyFocus()
 }
@@ -663,13 +780,15 @@ function escapeHtml(s: string): string {
 let resizeObserver: ResizeObserver | null = null
 
 onMounted(async () => {
-  await createInstance()
+  // Before the renderer, not after: createInstance() rejects when a chunk fails
+  // to load or 3D finds no WebGL, and a later mode switch can still succeed.
   resizeObserver = new ResizeObserver(() => {
     if (fg && container.value) {
       fg.width(container.value.clientWidth).height(container.value.clientHeight)
     }
   })
   if (container.value) resizeObserver.observe(container.value)
+  await createInstance()
 })
 
 onBeforeUnmount(() => {
@@ -690,6 +809,7 @@ watch(
   () => {
     if (!fg) return
     fg.graphData(buildData())
+    dataSetAt = Date.now()
     // buildData() reuses an FgLink only for an edge it has seen before, and
     // the edge set may have changed, so the identity-keyed adjacency cache can
     // name links the graph no longer holds or miss new ones. Re-derive it —
@@ -717,6 +837,15 @@ watch(
   (bg) => fg?.backgroundColor(bg),
 )
 
+// The default link colour follows the theme and the document's tokens. 2D reads
+// it every frame; three-forcegraph only when it digests, which setting the
+// accessor again starts.
+watch(defaultLinkColor, () => {
+  if (fgMode !== '3d') return
+  fg.linkColor(linkColor)
+  redrawCurves()
+})
+
 /**
  * Move the view to `pendingFocus`'s node, once there is a renderer and the
  * node has a position. Until then the request stays pending: a request can
@@ -725,7 +854,8 @@ watch(
  * onEngineTick handler). That wait is bounded by FOCUS_WAIT_MS, counted from
  * the first try with a renderer present: a stopped engine sends no tick, and
  * one from a much later reheat must not move the view. A request for a node
- * the graph does not hold is dropped.
+ * the graph does not hold is dropped, until the host passes it as a new object
+ * (see the focusRequest watch).
  */
 function applyFocus() {
   const req = pendingFocus
@@ -744,6 +874,7 @@ function applyFocus() {
     return
   }
   clearFocus()
+  appliedFocus = req
   if (fgMode === '3d') {
     const dist = 120
     const x = obj.x
@@ -769,10 +900,17 @@ function clearFocus() {
   focusWaitUntil = null
 }
 
+// Compared by value: a host that writes the request inline in its template
+// makes a new object on every render, and one that keeps a reactive request
+// changes `at` on the same object. The object is watched too, so that an inline
+// request that was dropped, its node not there yet, is tried again on the next
+// render.
 watch(
-  () => props.focusRequest,
-  (req) => {
-    pendingFocus = req
+  [() => props.focusRequest, () => props.focusRequest?.id, () => props.focusRequest?.at],
+  ([req]) => {
+    if (req && req.id === appliedFocus?.id && req.at === appliedFocus.at) return
+    appliedFocus = null
+    pendingFocus = req && { id: req.id, at: req.at }
     focusWaitUntil = null
     applyFocus()
   },

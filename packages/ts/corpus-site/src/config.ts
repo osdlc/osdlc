@@ -3,7 +3,14 @@
  * value is JSON, so a config can live in a `.json` file as well as in a module.
  */
 import type { CorpusType, LoadedCorpus } from '@osdlc/corpus-schema'
-import { fieldSchemaAt } from './schema.ts'
+import {
+  defaultControl,
+  defaultFilters,
+  fieldSchemaAt,
+  fieldShape,
+  holdsText,
+  type FieldShape,
+} from './schema.ts'
 import { slugify } from './slug.ts'
 
 /** How a filter is drawn. `hidden` keeps a field out of the filters. */
@@ -60,9 +67,15 @@ export interface FieldConfig {
   link?: DocLink
   /** The filter control. Default: chosen from the field's schema. */
   control?: ControlKind
-  /** The field's place among the filters and on the record page. Lower comes first. */
+  /**
+   * The field's place on the record page and, when the type names no `filters`, among the
+   * filters it gets by default. Lower comes first. Default: its place in the schema.
+   */
   order?: number
-  /** Keep the field off the record page, the columns and the filters. */
+  /**
+   * Keep the field off the record page, the columns and the filters. A key inside an object is
+   * then also off the object's text, in a template and in the search index.
+   */
   hidden?: boolean
   /** How values are written: a format, or the name of its kind. */
   format?: FieldFormat | FieldFormat['kind']
@@ -74,7 +87,8 @@ export interface FieldConfig {
    * For a field that names records, by reference or as Markdown links: what to show of each
    * record beside its link. A list names fields of the record, shown after the link:
    * `['urls', 'publisher']`. Text with `{field}` places is written out in full, and `{title}`
-   * in it is the link: `'{title} ({urls})'`.
+   * in it is the link: `'{title} by {publisher}'`. A place with no value is left out with the
+   * text before it, and brackets with nothing left in them go too.
    */
   show?: string[] | string
   /**
@@ -199,7 +213,7 @@ export interface TypeConfig {
   intro?: string
   /** Leave the type's index and record pages out of the site. References to its records become text. */
   hidden?: boolean
-  /** The type's path segment. Default: the type name. */
+  /** The type's path segment. Default: the type name as a slug, such as `task-runs` for `task_runs`. */
   slug?: string
   /**
    * How a record's title is formed: text with `{field}` places, such as
@@ -231,7 +245,7 @@ export interface TypeConfig {
   searchWeight?: number
   /**
    * Field metadata by field name. A dotted name such as `scope.platform` names a field inside
-   * an object, and makes it usable as a column or a filter.
+   * an object, and makes it usable as a column or a filter. The name of a `derived` field works too.
    */
   fields?: Record<string, FieldConfig>
 }
@@ -249,7 +263,7 @@ export interface ReferencedCorpusConfig {
 
 /** What a publisher adds to a corpus. Pass it to `defineCorpusSite`. */
 export interface CorpusSiteConfig {
-  /** The site's title. Default: the first heading of the root file, else the corpus name. */
+  /** The site's title. Default: the `# heading` the root file's body starts with, else the corpus name. */
   title?: string
   /** One line under the title on the home page, and the pages' meta description. */
   description?: string
@@ -263,7 +277,7 @@ export interface CorpusSiteConfig {
   locale?: string
   /**
    * Words search treats as one: a query word in a group finds a record that holds any word of
-   * the group. `[['call', 'invoke', 'run']]` lets "called" find "invocation".
+   * the group. `[['call', 'invoke', 'invocation']]` lets "called" find "invocation".
    */
   searchSynonyms?: string[][]
   /** Type metadata by type name. */
@@ -374,10 +388,16 @@ const FIELD_KEYS = [
 
 const list = (names: Iterable<string>): string => [...names].join(', ') || '(none)'
 
+const PLACE = /\{([^{}]+)\}/g
+
 /** The `{field}` places of a title or summary template. */
 export function templateFields(template: string): string[] {
-  return [...template.matchAll(/\{([^{}]+)\}/g)].map((m) => (m[1] as string).trim())
+  return [...template.matchAll(PLACE)].map((m) => (m[1] as string).trim())
 }
+
+/** `template` with each `{field}` place replaced by what `text` gives for its field. */
+export const fillTemplate = (template: string, text: (field: string) => string): string =>
+  template.replace(PLACE, (_, name: string) => text(name.trim()))
 
 /**
  * The problems in `config` for `model`: unknown keys, types and fields, with the names that
@@ -399,11 +419,13 @@ export function configProblems(config: CorpusSiteConfig, model: LoadedCorpus): s
     !(
       Array.isArray(config.searchSynonyms) &&
       config.searchSynonyms.every(
-        (group) => Array.isArray(group) && group.every((word) => typeof word === 'string'),
+        (group) =>
+          Array.isArray(group) &&
+          group.every((word) => typeof word === 'string' && word.trim() !== ''),
       )
     )
   )
-    problems.push('searchSynonyms: must be a list of lists of words')
+    problems.push('searchSynonyms: must be a list of lists of words, none of them empty')
 
   const typeNames = model.types.map((t) => t.name)
   for (const name of config.typeOrder ?? [])
@@ -429,7 +451,7 @@ export function configProblems(config: CorpusSiteConfig, model: LoadedCorpus): s
     const known = (field: string): boolean =>
       field === 'title' ||
       derivedNames.includes(field) ||
-      fieldSchemaAt(corpusType, field) !== undefined
+      fieldSchemaAt(corpusType, field, model) !== undefined
     const checkField = (setting: string, field: string, allowTitle: boolean): void => {
       if (known(field) && (allowTitle || field !== 'title' || fieldNames.includes('title'))) return
       problems.push(
@@ -448,10 +470,11 @@ export function configProblems(config: CorpusSiteConfig, model: LoadedCorpus): s
       problems.push(`${where}.slug: "${type.slug}" must be lower-case letters, digits and "-"`)
 
     const referenceFields = corpusType.fields.filter((f) => f.ref !== null).map((f) => f.name)
+    const filters = filterNames(corpusType, type, model)
     for (const field of Object.keys(type.defaultFilters ?? {}))
-      if (type.filters !== undefined && !type.filters.includes(field))
+      if (!filters.includes(field))
         problems.push(
-          `${where}.defaultFilters: "${field}" is not one of the type's filters. Filters: ${list(type.filters)}`,
+          `${where}.defaultFilters: "${field}" is not one of the type's filters. Filters: ${list(filters)}`,
         )
       else checkField('defaultFilters', field, false)
     if (
@@ -471,7 +494,7 @@ export function configProblems(config: CorpusSiteConfig, model: LoadedCorpus): s
       }
       const refs = fromType.fields.filter((f) => f.ref !== null).map((f) => f.name)
       // A path into an object or a list may hold Markdown links to records.
-      const nested = String(via).includes('.') && holdsText(fieldSchemaAt(fromType, String(via)))
+      const nested = String(via).includes('.') && holdsText(fromType, String(via), model)
       if (!refs.includes(String(via)) && !nested) {
         problems.push(
           `${at}.via: type "${fromType.name}" has no reference field "${String(via)}". Reference fields: ${list(refs)}`,
@@ -629,13 +652,18 @@ export function configProblems(config: CorpusSiteConfig, model: LoadedCorpus): s
 
     for (const [fieldName, field] of Object.entries(type.fields ?? {})) {
       const at = `${where}.fields.${fieldName}`
-      if (fieldSchemaAt(corpusType, fieldName) === undefined) {
+      const isDerived = derivedNames.includes(fieldName)
+      if (!isDerived && fieldSchemaAt(corpusType, fieldName, model) === undefined) {
         problems.push(
           `${at}: type "${typeName}" has no field "${fieldName}". Fields: ${list(fieldNames)}`,
         )
         continue
       }
       unknownKeys(at, field, FIELD_KEYS)
+      if (isDerived)
+        for (const setting of ['keysFrom', 'mark', 'values'] as const)
+          if (field[setting] !== undefined)
+            problems.push(`${at}.${setting}: is not for a derived field, which is a number`)
       if (field.control !== undefined && !CONTROLS.includes(field.control))
         problems.push(
           `${at}.control: "${String(field.control)}" is not a control. Controls: ${list(CONTROLS)}`,
@@ -658,7 +686,7 @@ export function configProblems(config: CorpusSiteConfig, model: LoadedCorpus): s
       if (
         (field.show !== undefined || field.linkText !== undefined) &&
         (own === undefined || own.ref === null) &&
-        !holdsText(fieldSchemaAt(corpusType, fieldName))
+        !holdsText(corpusType, fieldName, model)
       )
         problems.push(
           `${at}: "show" and "linkText" are for a field that names records. Reference fields: ${list(referenceFields)}`,
@@ -712,6 +740,33 @@ export function configProblems(config: CorpusSiteConfig, model: LoadedCorpus): s
   return problems
 }
 
+/**
+ * The fields of `type` that get a filter, in order: the ones the config lists, else the default
+ * ones by their `order`. Left out are a hidden field, one with no control, and one whose values
+ * are drawn with something beside them (`mark`, `show`, `linkText`), unless it has a text box.
+ */
+export function filterNames(type: CorpusType, config: TypeConfig, model: LoadedCorpus): string[] {
+  const shapeAt = (name: string): FieldShape =>
+    Object.hasOwn(config.derived ?? {}, name)
+      ? { kind: 'number', list: false, options: [] }
+      : fieldShape(type, name, model)
+  const orderOf = (name: string): number =>
+    config.fields?.[name]?.order ?? type.fields.findIndex((f) => f.name === name)
+  const visible = type.fields.filter((f) => config.fields?.[f.name]?.hidden !== true)
+  const defaults = (): string[] =>
+    defaultFilters(visible.map((field) => ({ field, shape: shapeAt(field.name) }))).sort(
+      (a, b) => orderOf(a) - orderOf(b),
+    )
+  const names = [...(config.filters ?? defaults())]
+  return names.filter((name) => {
+    const { hidden, control, mark, show, linkText } = config.fields?.[name] ?? {}
+    const shape = shapeAt(name)
+    const drawn = control ?? defaultControl(shape)
+    const more = mark !== undefined || show !== undefined || linkText !== undefined
+    return hidden !== true && drawn !== 'hidden' && (!more || drawn === 'search')
+  })
+}
+
 /** The routes `injectRoute` adds in `integration.ts`, which a type's path may not take. */
 const RESERVED_SLUGS = ['data', 'search', 'ref']
 
@@ -720,7 +775,7 @@ const RESERVED_SLUGS = ['data', 'search', 'ref']
  * list field, or, through a reference field, a field of a record it names.
  */
 function pathExists(model: LoadedCorpus, type: CorpusType, path: string): boolean {
-  if (fieldSchemaAt(type, path) !== undefined) return true
+  if (fieldSchemaAt(type, path, model) !== undefined) return true
   const parts = path.split('.')
   const field = type.fields.find((f) => f.name === parts[0])
   if (field === undefined || parts.length < 2) return false
@@ -731,20 +786,11 @@ function pathExists(model: LoadedCorpus, type: CorpusType, path: string): boolea
     return true
   // Text inside an object or a list may be a Markdown link to a record of any type.
   for (let i = 2; i < parts.length; i++)
-    if (holdsText(fieldSchemaAt(type, parts.slice(0, i).join('.')))) {
+    if (holdsText(type, parts.slice(0, i).join('.'), model)) {
       const rest = parts.slice(i).join('.')
       return rest === 'title' || model.types.some((t) => pathExists(model, t, rest))
     }
   return false
-}
-
-/** Whether a field schema is for a string, or for a list of strings. */
-function holdsText(schema: Record<string, unknown> | undefined): boolean {
-  if (schema === undefined) return false
-  const items = schema['items']
-  if (schema['type'] === 'array' && typeof items === 'object' && items !== null)
-    return (items as Record<string, unknown>)['type'] === 'string'
-  return schema['type'] === 'string'
 }
 
 /** Throw a `CorpusSiteConfigError` when `configProblems` finds any. */

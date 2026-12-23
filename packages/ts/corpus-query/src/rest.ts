@@ -7,12 +7,14 @@ import type { LoadedCorpus } from '@osdlc/corpus-schema'
 
 import { describeCorpus, describeType, listTypes } from './describe.ts'
 import { given } from './given.ts'
-import { MAX_BODY, QueryError } from './model.ts'
+import { ALLOW, MAX_BODY, QueryError } from './model.ts'
 import { openApi } from './openapi.ts'
-import { countFacets, type FacetQuery, findRecords, type Query } from './query.ts'
+import { countFacets, DEFAULT_LIMIT, type FacetQuery, findRecords, type Query } from './query.ts'
 import {
+  DEFAULT_WALK,
   getBacklinks,
   getReferences,
+  MAX_WALK,
   readRecord,
   traverse,
   type TraverseOptions,
@@ -31,7 +33,11 @@ export interface RestOptions {
    * false, which sends no CORS header.
    */
   cors?: boolean | string
-  /** The most records or nodes one request may ask for. A larger `limit` is cut to it. Default 1000. */
+  /**
+   * The most records `/records`, `/query` and `/traverse` return. A larger `limit`, or the default
+   * one, is cut to it, and a traversal to 5000 at most. The references and backlinks of one record
+   * are not cut. Default 1000.
+   */
   maxLimit?: number
 }
 
@@ -53,10 +59,6 @@ class HttpError extends Error {
     this.headers = headers
   }
 }
-
-const ALLOW = 'GET, HEAD, POST, OPTIONS'
-
-const STATUS: Record<string, number> = { 'not-found': 404, ambiguous: 409 }
 
 const flag = (value: string | null): boolean | undefined =>
   value === null ? undefined : value !== 'false' && value !== '0'
@@ -82,16 +84,19 @@ const list = (p: URLSearchParams, name: string): string[] | undefined =>
  * and `body` as the query's keys, `where` once per term, and `q` for a whole filter in the
  * string form. `type`, `sort` and `fields` may repeat or join their values with commas.
  *
- * @throws QueryError `bad-query` for a `limit` or `offset` that is not a whole number.
+ * @throws QueryError `bad-query` for a `limit` or `offset` that is not a whole number, and for both
+ *   `q` and `where`.
  * @experimental
  */
 export function queryFromParams(params: URLSearchParams): Query {
   const q = params.get('q')
   const where = all(params, 'where')
+  if (q !== null && where !== undefined)
+    throw new QueryError('bad-query', 'give q or where, not both')
   return given({
     type: list(params, 'type'),
     corpus: params.get('corpus') ?? undefined,
-    where: q === null ? where : where === undefined ? q : undefined,
+    where: q ?? where,
     search: params.get('search') ?? undefined,
     sort: list(params, 'sort'),
     limit: whole('limit', params.get('limit')),
@@ -102,8 +107,6 @@ export function queryFromParams(params: URLSearchParams): Query {
 }
 
 function facetsFromParams(params: URLSearchParams): FacetQuery {
-  if (params.has('q') && params.has('where'))
-    throw new QueryError('bad-query', 'give q or where, not both')
   const { type, corpus, where, search } = queryFromParams(params)
   return given({
     type,
@@ -135,7 +138,7 @@ function facetsFromParams(params: URLSearchParams): FacetQuery {
  *
  * Every answer is JSON. An error is `{ "error": { "code", "message" } }` with status 400 for a
  * query that cannot run, 404 for a record or a route that does not exist, 405 for a method a
- * route does not take, 409 for an ambiguous record name, 413 for a body over 1 MiB and 415 for
+ * route does not take, 413 for a body over 1 MiB and 415 for
  * a body that is not JSON. It never writes: only `GET`, `HEAD`, `POST` and `OPTIONS` are taken,
  * and `POST` only carries a query.
  *
@@ -162,13 +165,11 @@ export function createRestHandler(
       status,
       headers: { 'content-type': 'application/json; charset=utf-8', ...cors, ...headers },
     })
-  const capped = <Q extends { limit?: number }>(query: Q): Q =>
-    typeof query === 'object' &&
-    query !== null &&
-    typeof query.limit === 'number' &&
-    query.limit > maxLimit
-      ? { ...query, limit: maxLimit }
-      : query
+  const capped = (query: Query): Query => {
+    if (typeof query !== 'object' || query === null || Array.isArray(query)) return query
+    const { limit = DEFAULT_LIMIT } = query
+    return typeof limit === 'number' && limit > maxLimit ? { ...query, limit: maxLimit } : query
+  }
 
   async function bodyOf(request: Request): Promise<unknown> {
     const type = request.headers.get('content-type') ?? ''
@@ -245,7 +246,7 @@ export function createRestHandler(
     }
     if (head === 'openapi.json' && parts.length === 1) {
       get()
-      return json(200, openApi(model, base))
+      return json(200, openApi(model, base, maxLimit))
     }
     if (head === 'types' && parts.length <= 2) {
       get()
@@ -272,8 +273,6 @@ export function createRestHandler(
       )
     if (head === 'records' && parts.length === 1) {
       get()
-      if (p.has('q') && p.has('where'))
-        throw new QueryError('bad-query', 'give q or where, not both')
       return json(200, findRecords(model, capped(queryFromParams(p))))
     }
     if (head === 'records' && second !== undefined && third !== undefined && parts.length <= 4) {
@@ -306,7 +305,7 @@ export function createRestHandler(
               via: list(p, 'via'),
               links: flag(p.get('links')),
               depth: whole('depth', p.get('depth')),
-              limit: Math.min(whole('limit', p.get('limit')) ?? 200, maxLimit),
+              limit: Math.min(whole('limit', p.get('limit')) ?? DEFAULT_WALK, maxLimit, MAX_WALK),
             }),
           ),
         )
@@ -324,7 +323,9 @@ export function createRestHandler(
       if (e instanceof HttpError)
         return json(e.status, { error: { code: e.code, message: e.message } }, e.headers)
       if (e instanceof QueryError)
-        return json(STATUS[e.code] ?? 400, { error: { code: e.code, message: e.message } })
+        return json(e.code === 'not-found' ? 404 : 400, {
+          error: { code: e.code, message: e.message },
+        })
       return json(500, { error: { code: 'internal', message: 'the query failed' } })
     }
   }

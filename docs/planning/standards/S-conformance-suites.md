@@ -226,12 +226,18 @@ migration finishes:
   fixtures, until its family moves here.
 
 The check fails when an entry in either list is no longer needed; a
-`catchingUp` entry is stale once the versions agree, now or after the
-pending changesets.
+`catchingUp` entry is stale once the versions agree after the pending
+changesets.
 
 A third list, `skipScan`, names a library whose tests are not scanned for
-suite paths at all, with the reason. `@osdlc/conformance-suites` is on it: its own
-tests hold suite paths as test data.
+suite paths and the other language's fixtures, with the reason. A library that
+`families.json` lists must still name its suite. `@osdlc/conformance-suites`
+is on it: its own tests hold suite paths as test data.
+
+Two more, `notFamilies` and `noSuiteYet`, exempt a name that is in both
+`packages/ts/` and `packages/rust/` and is not a registered family. The first
+is for a binding, the second for a real pair with no shared cases yet. Any
+other such name must be in `families.json` or `unmigrated`.
 
 ## Migration
 

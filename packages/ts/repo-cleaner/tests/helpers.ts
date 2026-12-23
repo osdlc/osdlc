@@ -406,7 +406,10 @@ export function withRemotes(prefix: string, remotes: Record<string, RemoteSpec>)
     const dir = join(parent, `${name}.git`)
     const head = spec.defaultBranch ?? 'main'
     makeGitFixture({ dir, bare: true, initialBranch: head })
-    sh(root, ['remote', 'add', name, dir])
+    // Not `git remote add`: newer git refuses a name inside another's, such as
+    // `origin/mirror` beside `origin`, though a config that has both still works.
+    sh(root, ['config', `remote.${name}.url`, dir])
+    sh(root, ['config', `remote.${name}.fetch`, `+refs/heads/*:refs/remotes/${name}/*`])
     sh(root, ['push', '-q', name, `main:${head}`])
     sh(root, ['remote', 'set-head', name, '--auto'])
     bare[name] = dir

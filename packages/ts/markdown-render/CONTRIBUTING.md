@@ -44,7 +44,7 @@ pnpm run format:check
 
 ## The shared cases
 
-Two suites read case files that live outside this package. `tests/tag-conformance.test.ts` reads `packages/conformance/markdown-tags/suite.json`, and `tests/link-conformance.test.ts` reads `@osdlc/markdown-link`'s `conformance.json`. A new case for tag or link syntax goes into those files, not here.
+Two suites read case files that live outside this package. `tests/tag-conformance.test.ts` reads `packages/conformance/markdown-tags/suite.json`, and `tests/link-conformance.test.ts` reads `packages/conformance/markdown-link/suite.json`. A new case for tag or link syntax goes into those files, not here.
 
 ## Code style
 

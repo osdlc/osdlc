@@ -298,6 +298,8 @@ export interface BranchEvidence extends LandingEvidence {
   upstream: string | null
   track: string | null
   lastCommit: string
+  /** The time of the newest entry in the branch's own reflog (ISO 8601); absent when it has none. */
+  lastUsed?: string
   sha: string
   /** Null when the remote default branch was not found. */
   ancestorOfRemoteMain?: boolean | null
@@ -489,9 +491,17 @@ export interface LandedAgainst {
   branch: string
 }
 
-/** `<remote>/<branch>`, or the bare branch without a remote. */
+/** `<remote>/<branch>`, or the bare branch without a remote: for a person to read. Git given it may find a local branch or a tag of that name first. */
 export function refOf(against: LandedAgainst): string {
   return against.remote === null ? against.branch : `${against.remote}/${against.branch}`
+}
+
+/**
+ * {@link refOf} as a whole ref name, for a git call. `origin/main` alone is
+ * also a local branch or a tag of that name, which git reads first.
+ */
+export function fullRefOf(against: LandedAgainst): string {
+  return `refs/${against.remote === null ? 'heads' : 'remotes'}/${refOf(against)}`
 }
 
 /**

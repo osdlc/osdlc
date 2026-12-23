@@ -9,7 +9,7 @@
 
 import { PayloadUnreadable, RefNotFound } from './errors.ts'
 import { client, gitOptionsOf, type GitOptions } from './git.ts'
-import { DEFAULT_PAYLOAD_FILE, fetchNamespace, fetchRef } from './primitives.ts'
+import { DEFAULT_PAYLOAD_FILE, fetchNamespace, fetchRef, readPayloadFile } from './primitives.ts'
 import { refKey } from './ref-key.ts'
 import { DEFAULT_ATTEMPTS, release, updateWithRetry, type UpdateOutcome } from './recipes.ts'
 
@@ -20,7 +20,7 @@ export interface RefStoreOptions<T> extends GitOptions {
   prefix: string
   /** Turns the parsed payload into `T`; see `fetchRef`. */
   decode: (value: unknown) => T
-  /** Passes through to `updateWithRetry`. Default 5. */
+  /** Passes through to `updateWithRetry`, and bounds the reads of each record in `prune`. Default 5. */
   attempts?: number
   backoffMs?: (attempt: number) => number
   /** The readable part of a key's ref name. Default: the key. The ref is still unique per key. */
@@ -48,8 +48,9 @@ export interface RefStore<T> {
   update: (key: string, change: (current: T | null) => T | null) => UpdateOutcome<T>
   /**
    * Delete each loaded record that `isStale` says is stale, after reading it again: a record that
-   * was refreshed since it was loaded is kept, and one that changes between that read and the
-   * delete is kept too (the delete is pinned to the sha read). Returns how many were deleted.
+   * was refreshed since it was loaded is kept. The delete is pinned to the sha read, so a record
+   * that changes between that read and the delete is not deleted unseen: it is read and judged
+   * again, up to `attempts` times, and then kept. Returns how many were deleted.
    */
   prune: (isStale: (payload: T) => boolean) => number
 }
@@ -73,11 +74,11 @@ export function refStore<T>(opts: RefStoreOptions<T>): RefStore<T> {
     const loaded = new Map<string, StoredRef<T>>()
     const repo = client(git)
     for (const [ref, sha] of Object.entries(fetchNamespace(remote, prefix, git))) {
-      const shown = repo.try.showAtRev(sha, DEFAULT_PAYLOAD_FILE)
-      if (!shown.ok || shown.value === null) continue
+      const text = readPayloadFile(repo, 'STORE-LOAD', sha, DEFAULT_PAYLOAD_FILE)
+      if (text === null) continue // not a record of this store
       let parsed: unknown
       try {
-        parsed = JSON.parse(shown.value)
+        parsed = JSON.parse(text)
       } catch {
         continue // not a record of this store
       }

@@ -7,7 +7,7 @@
  */
 
 import { afterEach, describe, expect, test } from 'vitest'
-import { chmodSync, existsSync, realpathSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
@@ -15,7 +15,7 @@ import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 import { sh } from './helpers.ts'
 import type { Approval } from '../src/approval.ts'
 import { check, run, type RunOptions } from '../src/clean.ts'
-import { coverageOf, leftOutReason, mayContribute } from '../src/archive.ts'
+import { coverageOf, leftOutReason, mayContribute, pushArchive } from '../src/archive.ts'
 import { plan, type Plan } from '../src/plan.ts'
 import type { Receipt } from '../src/receipt.ts'
 import { sweep } from '../src/sweep.ts'
@@ -127,6 +127,169 @@ describe('archive before delete', () => {
     expect(sh(fx.bare, ['log', '-1', '--format=%B', branch])).toContain(
       `parent 2: ${step.archive!.parents[0]!.sha}`,
     )
+  })
+
+  test('a staged change its file no longer shows is refused beside another change too', () => {
+    const fx = buildFixture()
+    // Staged, then put back in the file: only the index has it.
+    writeFileSync(join(fx.worktree, 'tracked.txt'), 'staged only\n')
+    sh(fx.worktree, ['add', 'tracked.txt'])
+    writeFileSync(join(fx.worktree, 'tracked.txt'), 'one\n')
+    writeFileSync(join(fx.worktree, 'new.txt'), 'new\n')
+    const p = makePlan(fx.root)
+    const row = wt(fx.worktree)
+
+    const { receipt } = apply(fx, p, { select: [row], allow: ['discard-archived'] })
+    expect(receipt.status).toBe('failed')
+    expect(receipt.steps[0]).toMatchObject({ action: 'archive', result: 'failed' })
+    expect(receipt.steps[0]!.error).toContain('staged changes the files no longer show')
+    expect(existsSync(fx.worktree)).toBe(true)
+    expect(archiveBranches(fx)).toEqual([])
+
+    // Allowed to lose it by name, the rest is archived and the worktree goes.
+    const { receipt: allowed } = apply(fx, p, {
+      select: [row],
+      allow: ['discard-archived', 'discard-changes'],
+    })
+    expect(allowed.status).toBe('complete')
+    expect(existsSync(fx.worktree)).toBe(false)
+  })
+
+  test('a staged change whose file was then deleted is refused', () => {
+    const fx = buildFixture()
+    writeFileSync(join(fx.worktree, 'tracked.txt'), 'staged only\n')
+    sh(fx.worktree, ['add', 'tracked.txt'])
+    rmSync(join(fx.worktree, 'tracked.txt'))
+    const p = makePlan(fx.root)
+    const { receipt } = apply(fx, p, { select: [wt(fx.worktree)], allow: ['discard-archived'] })
+    expect(receipt.status).toBe('failed')
+    expect(receipt.steps[0]!.error).toContain('staged changes the files no longer show')
+    expect(existsSync(fx.worktree)).toBe(true)
+  })
+
+  test('a staged file an ignore rule matches is refused beside another change', () => {
+    const fx = buildFixture()
+    writeFileSync(join(fx.worktree, '.gitignore'), '*.log\n')
+    writeFileSync(join(fx.worktree, 'kept.log'), 'only here\n')
+    sh(fx.worktree, ['add', '-f', 'kept.log'])
+    const stage = (): Receipt =>
+      apply(fx, makePlan(fx.root), { select: [wt(fx.worktree)], allow: ['discard-archived'] })
+        .receipt
+    expect(stage().steps[0]!.error).toContain('or an ignore rule matches')
+    // Renamed to an ignored name: the snapshot would hold only the deletion.
+    sh(fx.worktree, ['rm', '-q', '--cached', 'kept.log'])
+    sh(fx.worktree, ['mv', 'tracked.txt', 'tracked.log'])
+    expect(stage().steps[0]!.error).toContain('or an ignore rule matches')
+    expect(existsSync(fx.worktree)).toBe(true)
+    // The same with `git add -N`, which stages only the name.
+    sh(fx.worktree, ['reset', '-q', '--hard'])
+    writeFileSync(join(fx.worktree, '.gitignore'), '*.log\n')
+    writeFileSync(join(fx.worktree, 'kept.log'), 'only here\n')
+    sh(fx.worktree, ['add', '-N', '-f', 'kept.log'])
+    expect(stage().steps[0]!.error).toContain('or an ignore rule matches')
+    // And moved to an ignored name with it.
+    sh(fx.worktree, ['rm', '-q', '--cached', 'kept.log'])
+    renameSync(join(fx.worktree, 'tracked.txt'), join(fx.worktree, 'tracked.log'))
+    sh(fx.worktree, ['add', '-N', '-f', 'tracked.log'])
+    expect(sh(fx.worktree, ['status', '--porcelain'])).toContain('R tracked.txt -> tracked.log')
+    expect(stage().steps[0]!.error).toContain('or an ignore rule matches')
+    sh(fx.worktree, ['reset', '-q', '--hard'])
+    // A staged deletion is held, also of a file that is still there.
+    sh(fx.worktree, ['rm', '-q', '--cached', 'tracked.txt'])
+    writeFileSync(join(fx.worktree, 'new.txt'), 'new\n')
+    const row = wt(fx.worktree)
+    expect(
+      pushArchive(
+        new Git(fx.root),
+        'origin',
+        'origin/main',
+        [
+          {
+            id: row,
+            row: sweep([fx.root], { cwd: fx.root }).repos[0]!.rows.find((r) => r.id === row)!,
+            discardAllowed: false,
+          },
+        ],
+        {},
+        NOW(),
+      ).record?.parents,
+    ).toHaveLength(1)
+    sh(fx.worktree, ['reset', '-q', '--hard'])
+    sh(fx.worktree, ['rm', '-q', 'tracked.txt'])
+    expect(stage().status).toBe('complete')
+  })
+
+  test('a worktree whose HEAD names no commit is not archived, so its risks stay', () => {
+    const fx = buildFixture()
+    const row = wt(fx.worktree)
+    sh(fx.worktree, ['commit', '-q', '--allow-empty', '-m', 'wip'])
+    writeFileSync(join(fx.worktree, 'new.txt'), 'new\n')
+    // A branch with no commit yet, and one deleted under the worktree.
+    for (const args of [
+      ['symbolic-ref', 'HEAD', 'refs/heads/fresh'],
+      ['update-ref', '-d', 'refs/heads/wt-branch'],
+    ]) {
+      if (args[0] === 'update-ref')
+        sh(fx.worktree, ['symbolic-ref', 'HEAD', 'refs/heads/wt-branch'])
+      sh(args[0] === 'update-ref' ? fx.root : fx.worktree, args)
+      const p = makePlan(fx.root)
+      const preview = check(
+        p,
+        { select: [row], allow: ['discard-archived'] },
+        { cwd: fx.root, archive: {} },
+      )
+      expect(preview.steps).toEqual([])
+      expect(preview.dropped).toMatchObject([
+        { reason: 'not-allowed', detail: 'needs abandon-unmerged, discard-changes' },
+      ])
+    }
+    // Both allowed by name, it goes, with nothing to archive.
+    const { receipt } = apply(fx, makePlan(fx.root), {
+      select: [row],
+      allow: ['abandon-unmerged', 'discard-changes'],
+    })
+    expect(receipt.status).toBe('complete')
+    expect(existsSync(fx.worktree)).toBe(false)
+    expect(archiveBranches(fx)).toEqual([])
+  })
+
+  test('a worktree whose HEAD is lost after the check stops the archive', () => {
+    const fx = buildFixture()
+    sh(fx.worktree, ['commit', '-q', '--allow-empty', '-m', 'wip'])
+    const p = makePlan(fx.root)
+    const row = p.repos[0]!.rows.find((r) => r.id === wt(fx.worktree))!
+    expect(row.risks).toEqual(['abandon-unmerged'])
+    const swept = sweep([fx.root], { cwd: fx.root })
+    const live = swept.repos[0]!.rows.find((r) => r.id === row.id)!
+    sh(fx.root, ['update-ref', '-d', 'refs/heads/wt-branch'])
+    expect(() =>
+      pushArchive(
+        new Git(fx.root),
+        'origin',
+        'origin/main',
+        [{ id: live.id, row: live, discardAllowed: false }],
+        {},
+        NOW(),
+      ),
+    ).toThrow('no longer names a commit')
+    expect(archiveBranches(fx)).toEqual([])
+  })
+
+  test('a repository whose folder name starts with a dot gets a valid archive branch', () => {
+    const fx = buildFixture()
+    const root = join(fx.parent, '.dotfiles..old')
+    sh(fx.parent, ['clone', '-q', fx.bare, root])
+    sh(root, ['checkout', '-q', '-b', 'unmerged'])
+    sh(root, ['commit', '--allow-empty', '-m', 'wip: unmerged'])
+    sh(root, ['checkout', '-q', 'main'])
+
+    const at = { ...fx, root: realpathSync(root) }
+    const { receipt } = apply(at, makePlan(at.root), {
+      select: ['branch:unmerged'],
+      allow: ['discard-archived'],
+    })
+    expect(receipt.steps.map((s) => s.error)).toEqual([null, null])
+    expect(archiveBranches(fx)).toEqual(['archive/dotfiles.old-local-2026-11-19'])
   })
 
   test('a secret-shaped file is left out, so the row needs discard-changes as well', () => {
