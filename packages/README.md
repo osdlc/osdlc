@@ -547,10 +547,15 @@ mistake caught within hours, such as a leaked secret, and the owner does it.
 
 ### Publishing a new library for the first time
 
-`pnpm exec package-checks unpublished` lists every library, TypeScript and
-Rust, that still needs its owner's first step, and prints the commands to run:
-`stage` for npm packages (below) and `first-release` for crates
-([Releasing a Rust crate](#releasing-a-rust-crate), rule 3).
+`pnpm exec package-checks publish` finds every library, TypeScript and Rust,
+that needs its first release and publishes it (build the package checks first:
+`pnpm run build:tooling`). It shows the plan, checks the npm, crates.io and
+GitHub logins, and asks before it starts. `--dry-run` publishes nothing. When
+crates.io takes no more new crates for a while, it waits and goes on. It does
+the steps below for npm packages, and those of
+[Releasing a Rust crate](#releasing-a-rust-crate), rule 3, for crates.
+`package-checks unpublished` only lists the libraries, and
+`package-checks logins` only checks the logins.
 
 npm can only set up trusted publishing on a package that already exists, so
 CI cannot publish a new library's first version. Before its first release
