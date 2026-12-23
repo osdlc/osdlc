@@ -1,4 +1,6 @@
-# Authoring a Theme (@osdlc/ui)
+---
+title: Authoring a Theme (@osdlc/ui)
+---
 
 How to add a theme to the `@osdlc/ui` design system, from an app, a theme layer, or this package.
 
