@@ -71,6 +71,7 @@ function canonicalParent(path: string): string {
 /**
  * An absolute `path` in its canonical form. A symbolic link that lies inside `root`, the canonical
  * repository root, keeps its own name, since git tracks the link; one outside is resolved.
+ * Only the last name is kept so: a link among the folders above it is resolved.
  */
 function canonicalPath(root: string, path: string): string {
   const own = canonicalParent(path)
