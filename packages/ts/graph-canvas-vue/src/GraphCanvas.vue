@@ -81,6 +81,8 @@ let fg: any = null
 const nodeObjs = new Map<string, FgNode>()
 /** Keyed `source\0target\0ordinal`; see buildData(). */
 const linkObjs = new Map<string, FgLink>()
+/** When `fg` last got graph data; see redrawCurves(). */
+let dataSetAt = 0
 /** Which renderer `fg` is. `props.mode` runs ahead of it while a chunk loads. */
 let fgMode: '2d' | '3d' | null = null
 /** The latest focus request not yet applied; see applyFocus(). */
@@ -334,11 +336,13 @@ function refreshHighlight(node: FgNode | null) {
  * settled layout the curved links would vanish. Starting it does not reheat it:
  * a cooled layout stays where it is.
  *
- * Not while a link's end is missing from the graph: the renderer has refused
- * that data, and its simulation would throw on it in the frame loop.
+ * Not just after new data: its own digest starts the simulation, for 15 s, and
+ * until then the renderer keeps it stopped because it still holds the old data.
+ * And not while a link's end is missing from the graph: the renderer has
+ * refused that data, and its simulation would throw on it in the frame loop.
  */
 function redrawCurves() {
-  if (fgMode !== '3d') return
+  if (fgMode !== '3d' || Date.now() - dataSetAt < 1000) return
   const links = [...linkObjs.values()]
   if (!links.some((l) => l.style?.curvature)) return
   if (links.some((l) => typeof l.source !== 'object' || typeof l.target !== 'object')) return
@@ -737,6 +741,7 @@ async function createInstance() {
     delete n.fz
   }
   fg.graphData(data)
+  dataSetAt = Date.now()
   // A request that arrived while there was no renderer to take it.
   applyFocus()
 }
@@ -804,6 +809,7 @@ watch(
   () => {
     if (!fg) return
     fg.graphData(buildData())
+    dataSetAt = Date.now()
     // buildData() reuses an FgLink only for an edge it has seen before, and
     // the edge set may have changed, so the identity-keyed adjacency cache can
     // name links the graph no longer holds or miss new ones. Re-derive it —

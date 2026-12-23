@@ -268,6 +268,12 @@ const ready = (kind: '2d' | '3d') =>
     return inst?.kind === kind && inst.calls.has('graphData') ? inst : null
   })
 
+/** Moves the clock past the time new graph data takes to reach the simulation. */
+function settle() {
+  const now = Date.now() + 5000
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+}
+
 /** A canvas context that records what was painted, not how it looked. */
 function fakeCtx() {
   const fills: number[] = []
@@ -320,6 +326,7 @@ afterEach(() => {
   holds.fg3d?.release()
   holds.bloom?.release()
   vi.useRealTimers()
+  vi.restoreAllMocks()
   mounted?.app.unmount()
   mounted?.host.remove()
   mounted = null
@@ -942,6 +949,7 @@ describe('painting and events', () => {
       })
       const inst = await ready('3d')
       const counts = [inst.restarts]
+      settle()
       inst.calls.get('onNodeHover')(inst.calls.get('graphData').nodes[0])
       counts.push(inst.restarts)
       inst.calls.get('onNodeHover')(null)
@@ -954,10 +962,31 @@ describe('painting and events', () => {
       return counts
     }
 
-    // The digest leaves every link straight, and three-forcegraph bends a
+    // That digest leaves every link straight, and three-forcegraph bends a
     // curved one again only in a frame where the simulation runs.
     expect(await restarts(0.2)).toEqual([0, 1, 2, 3])
     expect(await restarts(0)).toEqual([0, 0, 0, 0])
+  })
+
+  it('leaves the 3D simulation stopped until the renderer has taken in new data', async () => {
+    const curved = (edges: GraphCanvasEdge[]) =>
+      new Map<object, ResolvedEdgeStyle>(edges.map((e) => [e, { ...edgeStyle(), curvature: 0.2 }]))
+    const edges: GraphCanvasEdge[] = [{ source: 'a', target: 'b' }]
+    const view = mount({ mode: '3d', edges, edgeStyles: curved(edges) })
+    const inst = await ready('3d')
+    settle()
+    inst.calls.get('onNodeHover')(inst.calls.get('graphData').nodes[0])
+    expect(inst.restarts).toBe(1)
+
+    // The hovered node gets another link, so the particles are set again in
+    // the same turn as the data, which the renderer digests only later.
+    const next: GraphCanvasEdge[] = [{ source: 'a', target: 'c' }]
+    const before = inst.sets.get('linkDirectionalParticles')!
+    view.state.edgeStyles = curved(next)
+    view.state.edges = next
+    await flush()
+    expect(inst.sets.get('linkDirectionalParticles')).toBe(before + 1)
+    expect(inst.restarts).toBe(1)
   })
 
   it('does not restart the 3D simulation on data the renderer refused', async () => {
@@ -973,6 +1002,7 @@ describe('painting and events', () => {
       ),
     })
     const inst = await ready('3d')
+    settle()
     inst.calls.get('onNodeHover')(inst.calls.get('graphData').nodes[0])
     expect(inst.restarts).toBe(0)
   })
