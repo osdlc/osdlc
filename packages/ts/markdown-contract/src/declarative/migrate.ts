@@ -9,11 +9,13 @@
  */
 import {
   type Document,
+  isAlias,
   isNode,
   Pair,
   parseDocument,
   Scalar,
   stringify as stringifyYaml,
+  visit,
   YAMLMap,
   YAMLSeq,
 } from 'yaml'
@@ -28,6 +30,8 @@ interface Cx {
   doc: Document
   file: string
   warnings: string[]
+  /** The mappings that had `optional: true`, collected before any key is dropped. */
+  optional: Set<unknown>
 }
 
 const isMap = (v: unknown): v is YAMLMap => v instanceof YAMLMap
@@ -49,10 +53,15 @@ function renameKey(map: YAMLMap, from: string, to: string): void {
   const p = getPair(map, from)
   if (p) (p.key as Scalar).value = to
 }
-/** Changes a scalar value in place, which keeps a comment on it. */
+/**
+ * Changes a scalar value in place, which keeps a comment on it. Its anchor goes, since an alias
+ * to it means the old value: the document is then refused instead of changing the alias too.
+ */
 function setScalar(map: YAMLMap, key: string, value: unknown): void {
   const p = getPair(map, key)
-  if (p?.value instanceof Scalar) p.value.value = value
+  if (!(p?.value instanceof Scalar)) return
+  p.value.value = value
+  delete p.value.anchor
 }
 /** Removes a key. A comment on it goes too, so a warning repeats its text. */
 function deleteKey(cx: Cx, map: YAMLMap, key: string): void {
@@ -170,7 +179,7 @@ function transformObjectSchema(cx: Cx, node: YAMLMap, path: string): void {
     for (const p of fields.items) {
       const name = keyOf(p)
       const child = p.value
-      const optional = isMap(child) && scalarOf(child, 'optional') === true
+      const optional = cx.optional.has(isAlias(child) ? child.resolve(cx.doc) : child)
       if (isMap(child)) deleteKey(cx, child, 'optional')
       if (!optional) required.push(name)
       transformSchemaNode(cx, child, `${path}.${name}`)
@@ -316,7 +325,12 @@ export function migrateV1ToV2(text: string, file: string): { out: string; warnin
   if (doc.errors.length > 0) {
     throw new Error(`${file}: invalid YAML: ${doc.errors[0]!.message.split('\n')[0]}`)
   }
-  const cx: Cx = { doc, file, warnings: [] }
+  const cx: Cx = { doc, file, warnings: [], optional: new Set() }
+  visit(doc, {
+    Map: (_, map) => {
+      if (scalarOf(map, 'optional') === true) cx.optional.add(map)
+    },
+  })
   const root = doc.contents
   if (!isMap(root)) throw new Error(`${file}: not a YAML mapping`)
 

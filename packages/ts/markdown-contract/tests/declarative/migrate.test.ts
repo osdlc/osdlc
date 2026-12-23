@@ -440,6 +440,22 @@ describe('migrateV1ToV2 branches the corpus contracts do not use', () => {
       })
     })
 
+    it('an alias of an optional field is optional too', () => {
+      const v1 =
+        'mcVersion: 1\nkind: contract\nfrontmatter:\n  fields:\n' +
+        '    a: &x { type: string, optional: true }\n    b: *x\n    c: { type: string }\n'
+      const { out } = migrateV1ToV2(v1, 'f.yaml')
+      assertLoads(out)
+      expect(parseYaml(out).frontmatter.required).toEqual(['c'])
+    })
+
+    it('an alias of a type that changes is refused, not changed too', () => {
+      const v1 =
+        'mcVersion: 1\nkind: contract\nfrontmatter:\n  fields:\n' +
+        '    a: { type: &t number, int: true }\n    b: { type: *t }\n'
+      expect(() => migrateV1ToV2(v1, 'f.yaml')).toThrow(/Unresolved alias/)
+    })
+
     it('optional and repeatable allows none and warns when a minimum above 0 is lost', () => {
       const { out, warnings } = body('      optional: true\n      repeatable: true\n      min: 2')
       expect(warnings).toHaveLength(1)
