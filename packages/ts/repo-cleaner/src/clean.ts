@@ -33,7 +33,14 @@ import { isAbsolute, join, resolve, sep } from 'node:path'
 import { failureOf } from '@osdlc/cli-tool'
 import { shellJoin } from '@osdlc/command-seam'
 import { nodeGuard } from '@osdlc/path-guard/node'
-import { PUSH_REJECTIONS, type Git, type GitFailure, type PrunedWorktree } from '@osdlc/typed-git'
+import {
+  PUSH_REJECTIONS,
+  sshAliasResolver,
+  type Git,
+  type GitFailure,
+  type PrunedWorktree,
+  type SshAliasResolver,
+} from '@osdlc/typed-git'
 
 import {
   coverageOf,
@@ -75,6 +82,16 @@ import {
   type Step,
 } from './receipt.ts'
 import { defaultCacheDir, mirrorProblem } from './remote-mirror.ts'
+import {
+  canonicalAddress,
+  mayBeSameRepository,
+  mayDeleteFrom,
+  nameFromCanonical,
+  nameFromUrl,
+  networkRemoteKey,
+  repositoryAddress,
+  type RepositoryName,
+} from './repository.ts'
 import { sizeOf } from './size.ts'
 import { inspectSubmodules, submoduleHazards } from './submodules.ts'
 import { holdFreedBranches, sweepRepo, type Runners } from './sweep.ts'
@@ -98,7 +115,7 @@ import {
   type RepoNote,
 } from './types.ts'
 import { errorText } from './util.ts'
-import { removeIsForced, worktreeCommands } from './worktrees.ts'
+import { remoteOf, removeIsForced, worktreeCommands } from './worktrees.ts'
 import { writeJsonAtomic } from './write-json.ts'
 
 interface Shared extends Runners {
@@ -395,34 +412,54 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
       needs: judged.needs,
     })
   }
+  const resolveAlias = sshAliasResolver(opts.ssh)
+  const namesOf = remoteNames(plan, gitClient(opts.cwd ?? process.cwd(), opts.git), resolveAlias)
+  const unique = onePerRemoteBranch({ accepted, verified }, namesOf)
+  dropped.push(...unique.dropped)
   // A worktree judged safe because remote branches hold its HEAD loses that
-  // cover when the same run deletes every one of them.
-  const deletedRemotes = new Set(
-    accepted.flatMap((a) =>
-      a.row.kind === 'remote'
-        ? [`${a.repo}\0${a.row.evidence.remote}/${a.row.evidence.branch}`]
-        : [],
-    ),
+  // cover when the same run deletes every one of them, through whichever
+  // checkout or remote. A duplicate row is deleted by the row it repeats, so
+  // it counts; one spared through another checkout stays.
+  const spare = new Set(
+    unique.dropped.filter((d) => d.reason === 'spared').map((d) => `${d.repo}\0${d.row}`),
   )
-  const coverGone = (a: Accepted): string[] | null => {
-    if (a.row.kind !== 'worktree' || a.abandon) return null
-    const from = a.row.evidence.recoverableFrom ?? []
-    return from.length > 0 && from.every((name) => deletedRemotes.has(`${a.repo}\0${name}`))
-      ? from
-      : null
+  const deleted = accepted.flatMap((a) =>
+    a.row.kind === 'remote' && !spare.has(keyOf({ repo: a.repo, id: a.row.id }))
+      ? [{ repo: a.repo, remote: a.row.evidence.remote, branch: a.row.evidence.branch }]
+      : [],
+  )
+  /** The checkout that deletes the branch `name` (`origin/topic`) of `repo` tracks; null when none does. */
+  const deleterOf = (repo: string, name: string): string | null => {
+    const at = deleted.filter((d) => name.endsWith(`/${d.branch}`))
+    if (at.length === 0) return null
+    if (at.some((d) => d.repo === repo && name === `${d.remote}/${d.branch}`)) return repo
+    const remote = remoteOf(name, infos.get(repo)!.allRemotes)
+    if (remote === null) return null
+    const { fetches } = namesOf(repo, remote)
+    const found = at.find(
+      (d) =>
+        name === `${remote}/${d.branch}` &&
+        namesOf(d.repo, d.remote).pushes.some((p) =>
+          fetches.some((f) => mayDeleteFrom(p, f, resolveAlias)),
+        ),
+    )
+    return found?.repo ?? null
   }
   const stillCovered: Accepted[] = []
-  for (const a of accepted) {
-    const from = coverGone(a)
-    if (from === null) {
+  for (const a of unique.accepted) {
+    const from =
+      a.row.kind === 'worktree' && !a.abandon ? (a.row.evidence.recoverableFrom ?? []) : []
+    const by = from.map((name) => deleterOf(a.repo, name))
+    if (from.length === 0 || by.includes(null)) {
       stillCovered.push(a)
       continue
     }
+    const others = [...new Set(by)].filter((root) => root !== a.repo)
     dropped.push({
       repo: a.repo,
       row: a.row.id,
       reason: 'not-allowed',
-      detail: `needs abandon-unmerged: this run also deletes ${from.join(', ')}, the only remote copies of its HEAD`,
+      detail: `needs abandon-unmerged: this run also deletes ${from.join(', ')}${others.length === 0 ? '' : ` (from ${others.join(', ')})`}, the only remote copies of its HEAD`,
     })
   }
   // A branch freed by its worktree's removal goes only with that worktree.
@@ -468,37 +505,66 @@ function uniqueNotes(notes: readonly RepoNote[]): RepoNote[] {
 // ── one row per remote branch ──────────────────────────────────────────────
 
 /**
- * A network URL as `host[:port]/path`, the same for `git@host:o/r.git`,
- * `ssh://git@host/o/r` and `https://host/o/r/`; the whole path is kept, so
- * nested groups stay apart. Null for a path on this machine, including
- * `file://` and a Windows drive path.
+ * What a remote's repository is called, read once per checkout and remote.
+ * `canonical` is the plan's: the provider's name for the repository the remote
+ * fetches from, after a rename.
  */
-export function networkRemoteKey(url: string): string | null {
-  const u = url.trim()
-  if (/^[a-z]:[\\/]/i.test(u) || /^file:/i.test(u)) return null
-  const uri = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]+@)?([^/:]+)(?::(\d+))?(\/.*)?$/i.exec(u)
-  const scp = uri === null ? /^(?:[^@/:]+@)?([^/:]+):(?!\/\/)(.+)$/.exec(u) : null
-  const host = uri?.[1] ?? scp?.[1]
-  if (host === undefined) return null
-  const port = uri?.[2] === undefined ? '' : `:${uri[2]}`
-  const path = (uri?.[3] ?? scp?.[2] ?? '').replace(/^\/+|\/+$/g, '').replace(/\.git$/, '')
-  return `${host.toLowerCase()}${port}/${path}`
+interface RemoteNames {
+  /**
+   * One string for where a delete goes, so two clones that push to the same
+   * repository agree. Null when git reports no push URL; such a row is never
+   * treated as a duplicate.
+   */
+  pushKey: string | null
+  /** The names of every repository a delete reaches. */
+  pushes: RepositoryName[]
+  /** The names of the repository its tracking refs are read from. */
+  fetches: RepositoryName[]
 }
 
-/**
- * One string per remote repository, so two clones that push to the same one
- * agree. Built from the push URLs git would use (`remote get-url --push
- * --all`, which applies `url.*.insteadOf` and `pushInsteadOf`). Null when git
- * reports no URL; such a row is never treated as a duplicate.
- */
-function remoteKey(git: Git, repo: string, remote: string): string | null {
-  const urls = git.at(repo).try.remoteGetUrls(remote, { push: true })
-  if (!urls.ok || urls.value === null || urls.value.length === 0) return null
-  const keys = urls.value.map(
-    (url) =>
-      networkRemoteKey(url) ?? resolve(repo, url.trim().replace(/^file:\/\/(localhost)?/i, '')),
-  )
-  return [...new Set(keys)].sort().join('\n')
+/** Reads {@link RemoteNames} from `plan` and the URLs git uses (`remote get-url`, with `insteadOf` applied). */
+function remoteNames(
+  plan: Plan,
+  git: Git,
+  resolveAlias: SshAliasResolver,
+): (repo: string, remote: string) => RemoteNames {
+  const read = new Map<string, RemoteNames>()
+  return (repo, remote) => {
+    const at = `${repo}\0${remote}`
+    const known = read.get(at)
+    if (known !== undefined) return known
+    const urlsOf = (push: boolean): string[] => {
+      const urls = git.at(repo).try.remoteGetUrls(remote, push ? { push } : {})
+      return urls.ok && urls.value !== null ? urls.value : []
+    }
+    const push = urlsOf(true)
+    const pushes = push.map((url) => nameFromUrl(url, repo))
+    // `git fetch` reads the first URL only; a push goes to every one.
+    const fetches = urlsOf(false)
+      .slice(0, 1)
+      .map((url) => nameFromUrl(url, repo))
+    const canonical = plan.repos.find((r) => r.root === repo)?.canonical?.[remote]
+    const keys = push.map(
+      (url) =>
+        repositoryAddress(url) ??
+        networkRemoteKey(url) ??
+        resolve(repo, url.trim().replace(/^file:\/\/(localhost)?/i, '')),
+    )
+    let pushKey = push.length === 0 ? null : [...new Set(keys)].sort().join('\n')
+    if (canonical !== undefined) {
+      const name = nameFromCanonical(canonical)
+      // The canonical name is the fetch URL's: a remote that pushes elsewhere deletes elsewhere.
+      const same = pushes.filter((p) =>
+        fetches.some((f) => mayBeSameRepository(p, f, resolveAlias)),
+      )
+      if (same.length > 0) pushes.push(name)
+      if (same.length > 0 && push.length === 1) pushKey = canonicalAddress(canonical)
+      fetches.push(name)
+    }
+    const names = { pushKey, pushes, fetches }
+    read.set(at, names)
+    return names
+  }
 }
 
 /**
@@ -507,15 +573,14 @@ function remoteKey(git: Git, repo: string, remote: string): string | null {
  * run, so the later row is dropped as `duplicate`, and one spared through
  * another clone as `spared`.
  */
-function onePerRemoteBranch(r: Rechecked, git: Git): { accepted: Accepted[]; dropped: Dropped[] } {
-  // One `remote get-url` per repository and remote, not per row.
-  const remotes = new Map<string, string | null>()
+function onePerRemoteBranch(
+  r: Pick<Rechecked, 'accepted' | 'verified'>,
+  namesOf: (repo: string, remote: string) => RemoteNames,
+): { accepted: Accepted[]; dropped: Dropped[] } {
   const branchKey = (a: Accepted): string | null => {
     if (a.row.kind !== 'remote') return null
-    const at = `${a.repo}\0${a.row.evidence.remote}`
-    if (!remotes.has(at)) remotes.set(at, remoteKey(git, a.repo, a.row.evidence.remote))
-    const remote = remotes.get(at)!
-    return remote === null ? null : `${remote}\0${a.row.evidence.branch}`
+    const { pushKey } = namesOf(a.repo, a.row.evidence.remote)
+    return pushKey === null ? null : `${pushKey}\0${a.row.evidence.branch}`
   }
   const sparedAt = new Map<string, string>()
   for (const a of r.verified) {
@@ -554,7 +619,7 @@ function onePerRemoteBranch(r: Rechecked, git: Git): { accepted: Accepted[]; dro
     if (key !== null) seen.set(key, a.repo)
     kept.push(a)
   }
-  return { accepted: kept, dropped: [...r.dropped, ...extra] }
+  return { accepted: kept, dropped: extra }
 }
 
 // ── steps ──────────────────────────────────────────────────────────────────
@@ -648,16 +713,15 @@ function planSteps(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): 
   const cwd = opts.cwd ?? process.cwd()
   const git = gitClient(cwd, opts.git)
   const rechecked = recheck(plan, approval, opts)
-  const unique = onePerRemoteBranch(rechecked, git)
-  const dropped = [...unique.dropped]
+  const dropped = [...rechecked.dropped]
   // A worktree whose directory is left without its `.git` goes only by the
   // repository-wide `git worktree prune`, which drops every gone worktree.
   // It runs last, and only while every other gone worktree it would drop goes
   // in this run anyway: a prune must not take a row the run did not select.
   const removedHere = new Set(
-    unique.accepted.filter((a) => a.row.kind === 'worktree').map((a) => resolve(a.row.name)),
+    rechecked.accepted.filter((a) => a.row.kind === 'worktree').map((a) => resolve(a.row.name)),
   )
-  const accepted = unique.accepted.filter((a) => {
+  const accepted = rechecked.accepted.filter((a) => {
     if (!prunesAll(a.row)) return true
     let detail: string
     try {

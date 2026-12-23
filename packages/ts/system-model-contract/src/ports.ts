@@ -81,8 +81,8 @@ export interface SystemModelQuery {
 
 /**
  * What a producer sees and writes while it runs. Producers run in order, so a later one
- * reads what earlier ones built: the detect producer attaches tools to packages
- * manifest scanner found, and adds the packages it alone can see.
+ * reads what earlier ones built: the detect producer attaches tools to the packages
+ * the manifest scanner found, and adds the packages it alone can see.
  *
  * @experimental
  */

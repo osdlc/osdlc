@@ -7,6 +7,7 @@ import {
   pointInRect,
 } from '../geometry/index.ts'
 import type { ICanvasContent, IEdge, INode } from '../types.ts'
+import { sortNodesForRendering } from '../types.ts'
 import { mergeConfig } from './defaults.ts'
 import type { SelectionState, ViewModelConfig, ViewModelEvent, ViewportState } from './types.ts'
 
@@ -119,9 +120,11 @@ export class CanvasViewModel {
     return Math.round(this._viewport.scale * 100)
   }
 
-  /** Set zoom scale (clamped to config bounds). Returns this for chaining. */
+  /** Set zoom scale (clamped to config bounds). Ignores NaN. Returns this for chaining. */
   setScale(scale: number): this {
     const clamped = Math.max(this._config.minScale, Math.min(this._config.maxScale, scale))
+    // A NaN would stay: every later zoom step adds to it.
+    if (Number.isNaN(clamped)) return this
     if (clamped !== this._viewport.scale) {
       this._viewport.scale = clamped
       this.emit('viewportChange')
@@ -129,8 +132,9 @@ export class CanvasViewModel {
     return this
   }
 
-  /** Set pan offset. Returns this for chaining. */
+  /** Set pan offset. Ignores a value that is not finite. Returns this for chaining. */
   setPan(x: number, y: number): this {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return this
     if (x !== this._viewport.panX || y !== this._viewport.panY) {
       this._viewport.panX = x
       this._viewport.panY = y
@@ -270,7 +274,10 @@ export class CanvasViewModel {
     return this
   }
 
-  /** Select nodes intersecting a rectangle. Returns this for chaining. */
+  /**
+   * Add the nodes that intersect a rectangle to the selection. Clears the edge
+   * selection. Returns this for chaining.
+   */
   selectNodesInRect(rect: Rect): this {
     this._selection.edgeId = null
     for (const node of this._canvas.nodes) {
@@ -287,15 +294,13 @@ export class CanvasViewModel {
   // ---------------------------------------------------------------------------
 
   /**
-   * The last node in the canvas array whose bounds, widened by `resizeBoundary`, contain the
-   * point, or `null`.
+   * The topmost node whose bounds, widened by `resizeBoundary`, contain the point, or `null`.
+   * Topmost follows `sortNodesForRendering`: a group is below every other node, and among
+   * the rest, or among groups, the later one in the canvas array is on top.
    */
   findNodeAtPoint(point: Point): INode | null {
-    // Tests the array in reverse, so the last node in it wins. A renderer that paints groups
-    // below other nodes (`sortNodesForRendering`) can disagree: see T-02 in
-    // docs/planning/tasks/T-02-hit-testing-follows-paint-order.md in the package source.
     // The resize band counts as a hit, so a point just outside a node still finds it.
-    const nodes = [...this._canvas.nodes].reverse()
+    const nodes = sortNodesForRendering(this._canvas.nodes).reverse()
     for (const node of nodes) {
       if (pointInRect(point, node, this._config.resizeBoundary)) {
         return node
