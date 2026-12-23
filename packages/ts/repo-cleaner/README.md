@@ -711,6 +711,12 @@ the work:
 - A worktree whose HEAD names no commit, on a branch with no commit yet or one
   that was deleted, keeps both risks: there is no commit to build on.
 
+A worktree whose uncommitted files were archived is not removed when its files,
+its index or its HEAD changed since, or when a new file that the snapshot leaves
+out is there. A file, a stash, or a commit on HEAD or a local branch that came
+into a submodule needs `discard-changes` or `abandon-unmerged` by name. Both are
+checked after the worktree's size is measured, right before the remove.
+
 An unattended run should not grant `discard-archived`.
 
 To restore from an archive, fetch it and read the parent that holds your work.

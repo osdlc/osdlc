@@ -32,7 +32,14 @@ import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 import { sh } from './helpers.ts'
 import type { Approval } from '../src/approval.ts'
 import { worktreeStamp } from '../src/archive.ts'
-import { check, run as runPreview, type RunOptions } from '../src/clean.ts'
+import { candidatesOf } from '../src/candidates.ts'
+import {
+  archiveCandidates,
+  check,
+  removeCandidate,
+  run as runPreview,
+  type RunOptions,
+} from '../src/clean.ts'
 import { plan as makePlan, type Plan } from '../src/plan.ts'
 import type { Receipt } from '../src/receipt.ts'
 import { inspectSubmodules, submoduleHazards, worktreeGitDirs } from '../src/submodules.ts'
@@ -684,6 +691,63 @@ describe('running a worktree with submodules', () => {
     expect(receipt.steps[0]!.command).not.toContain('--force')
     expect(receipt.steps[0]!.error).toContain(why)
     expect(existsSync(fx.worktree)).toBe(true)
+  })
+
+  test.each([
+    ['a file', 'have uncommitted changes'],
+    ['a stash', '1 stash'],
+  ])('refuses the remove for %s made in a submodule after the archive', (what, why) => {
+    const fx = buildFixture()
+    // Work of the worktree's own, which the archive holds: files or a commit.
+    writeFileSync(join(fx.worktree, 'new.txt'), 'new\n')
+    if (what === 'a stash') {
+      sh(fx.worktree, ['add', 'new.txt'])
+      sh(fx.worktree, ['commit', '-q', '-m', 'new'])
+    }
+    const at = join(fx.worktree, 'sub')
+    const preview = check(
+      planOf(fx).plan,
+      { pick: [wtId(fx)], allow: ['discard-archived'] },
+      { cwd: fx.root, archive: {} },
+    )
+    const receipt = runPreview(preview, {
+      cwd: fx.root,
+      onStepDone: (_i, _n, step) => {
+        if (step.action !== 'archive') return
+        writeFileSync(join(at, 'late.txt'), 'late\n')
+        if (what === 'a stash') sh(at, ['stash', 'push', '-q', '--include-untracked'])
+      },
+    })
+    expect(receipt.steps.map((s) => [s.action, s.result])).toEqual([
+      ['archive', 'ok'],
+      ['remove-worktree', 'failed'],
+    ])
+    expect(receipt.steps[1]!.error).toContain(why)
+    expect(existsSync(at)).toBe(true)
+  })
+
+  test('removeCandidate refuses a stash made in a submodule after the archive, unless allowed by name', () => {
+    const fx = buildFixture()
+    writeFileSync(join(fx.worktree, 'new.txt'), 'new\n')
+    sh(fx.worktree, ['add', 'new.txt'])
+    sh(fx.worktree, ['commit', '-q', '-m', 'new'])
+    const c = candidatesOf(planOf(fx).swept).find((one) => one.id === wtId(fx))!
+    const opts = { cwd: fx.root, allow: ['discard-archived' as const] }
+    const archived = archiveCandidates([c], { ...opts, archive: {} })
+    writeFileSync(join(fx.worktree, 'sub', 'late.txt'), 'late\n')
+    // Made after the candidate was judged again, just before its remove.
+    const late = {
+      run: (argv: readonly string[]) => {
+        sh(join(fx.worktree, 'sub'), ['stash', 'push', '-q', '--include-untracked'])
+        return { exitCode: 0, stdout: `4\t${argv.at(-1)!}\n`, stderr: '' }
+      },
+    }
+    const out = removeCandidate(c, { ...opts, archived, du: late })
+    expect(out.ok).toBe(false)
+    expect(out.error).toContain('1 stash')
+    expect(existsSync(join(fx.worktree, 'sub'))).toBe(true)
+    const named = removeCandidate(c, { ...opts, allow: ['abandon-unmerged'], archived })
+    expect(named).toMatchObject({ ok: true, error: null })
   })
 
   test('refuses the forced remove when the worktree itself got dirty after the re-check', () => {
