@@ -2,8 +2,8 @@
  * The --terminal-* theming contract.
  *
  * <TerminalView>'s styles read these via var(--terminal-*, <fallback>), and the xterm theme
- * leaves out one that is not declared, so without this file the view renders in xterm's own
- * colours, light text on black. Importing it gives a neutral light/dark default; a host with a design system maps the variables onto its own tokens
+ * leaves out one that is not declared, so without this file the view renders light text on
+ * xterm's own black ground. Importing it gives a neutral light/dark default; a host with a design system maps the variables onto its own tokens
  * instead. See "Theming" in ../README.md.
  *
  * The 16 ANSI colours are not tokens: programs expect red to be red, so the palette is a

@@ -157,7 +157,7 @@ in the corner.
 ### Theming
 
 `<TerminalView>` and the xterm theme read these custom properties. Without `tokens.css` the view still
-renders, in xterm's own colours (light text on black). `tokens.css` gives a neutral light and dark default; a host with a
+renders, as light text on xterm's own black ground. `tokens.css` gives a neutral light and dark default; a host with a
 design system maps them onto its own tokens instead.
 
 | Variable | Used for |
