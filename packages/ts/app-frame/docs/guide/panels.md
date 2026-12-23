@@ -1,4 +1,6 @@
-# Panels and detached views
+---
+title: Panels and detached views
+---
 
 ## Panels
 

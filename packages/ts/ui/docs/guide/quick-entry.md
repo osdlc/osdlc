@@ -1,4 +1,6 @@
-# Quick entry — the capture primitives
+---
+title: Quick entry — the capture primitives
+---
 
 Five components and three helpers for forms people fill in many times a day:
 a training log, a food diary, a blood-pressure reading. Their goal: the common case takes one keystroke, nothing needs the

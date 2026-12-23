@@ -1,8 +1,7 @@
 ---
+title: '@osdlc/ui Design System'
 need_human_review: true
 ---
-
-# @osdlc/ui Design System
 
 Canonical spec for the shared UI layer. Every component in this package MUST
 conform to this document. When a component and this document disagree, the
