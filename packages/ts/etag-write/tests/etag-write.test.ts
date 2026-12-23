@@ -116,13 +116,20 @@ describe.each([
     'mode is exact, whatever the umask, and replaces a looser one',
     async () => {
       const p = join(root, 'secret.json')
+      const shared = join(root, 'shared.json')
       writeFileSync(p, 'old', { mode: 0o644 })
-      await write(p, 'new', 0o600)
+      const umask = process.umask(0o077)
+      try {
+        await write(p, 'new', 0o600)
+        await write(shared, 'new', 0o666)
+      } finally {
+        process.umask(umask)
+      }
       expect(statSync(p).mode & 0o777).toBe(0o600)
+      expect(statSync(shared).mode & 0o777).toBe(0o666)
     },
   )
 
-  // Root keeps setuid through a write, so as root this passes either way.
   test.skipIf(process.platform === 'win32')('mode sets setuid on a file with content', async () => {
     const p = join(root, 'tool')
     await write(p, 'new', 0o4755)
@@ -133,10 +140,20 @@ describe.each([
     'an overwrite without mode keeps the old permission bits',
     async () => {
       const p = join(root, 'secret.json')
+      const shared = join(root, 'shared.json')
       writeFileSync(p, 'old')
       chmodSync(p, 0o600)
-      await write(p, 'new')
+      writeFileSync(shared, 'old')
+      chmodSync(shared, 0o666)
+      const umask = process.umask(0o077)
+      try {
+        await write(p, 'new')
+        await write(shared, 'new')
+      } finally {
+        process.umask(umask)
+      }
       expect(statSync(p).mode & 0o777).toBe(0o600)
+      expect(statSync(shared).mode & 0o777).toBe(0o666)
       expect(readFileSync(p, 'utf8')).toBe('new')
     },
   )

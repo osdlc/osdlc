@@ -10,7 +10,8 @@
  * request for that session targets that terminal among the worktree's, so two
  * sessions in one worktree reach two terminals. A request without a remembered
  * handle (no id, or a terminal opened before handles were remembered) targets the
- * worktree's one live, writable agent terminal, and none when there are several.
+ * worktree's one live, writable agent terminal, and none when there are several. `close` and
+ * `interrupt` with an id act only on its remembered terminal.
  */
 
 import { existsSync } from 'node:fs'
@@ -145,8 +146,8 @@ function orcaFound(
 
 /**
  * The handle of the terminal for `cwd` to act on, or null. With a remembered handle
- * (`bound`) that is that terminal if Orca still lists it live and writable, and nothing
- * otherwise: another session's terminal at the same worktree is not this one's. Without
+ * (`bound`) that is that terminal if Orca still lists it as writable, whether or not it shows
+ * an agent there, and nothing otherwise: another session's terminal at the same worktree is not this one's. Without
  * one it is the one live, writable agent terminal on `cwd` (of `harness` when given), or
  * null when there are none or several: delivering into the wrong session is worse than no
  * delivery. Handles change when Orca restarts, so resolve one right before using it.
@@ -281,12 +282,12 @@ export function makeOrcaHost(
       if (bin === null) return { accepted: false, ack: false }
       const runner = resolveRunner(bin, opts.runner)
       const trySend = () => {
-        const handle = resolveOrcaHandle(runner, req.cwd, boundHandle(req), req.harness)
-        if (handle === null) return null
         try {
+          const handle = resolveOrcaHandle(runner, req.cwd, boundHandle(req), req.harness)
+          if (handle === null) return null
           return runner.run(orcaSendArgv(handle, req.text), { cwd: req.cwd, timeoutMs: 30_000 })
         } catch {
-          // The runner throws on text it cannot pass at all (a NUL byte); `send` never throws.
+          // The runner throws on text or a cwd it cannot pass at all (a NUL byte); `send` never throws.
           return null
         }
       }
@@ -298,8 +299,13 @@ export function makeOrcaHost(
     find(query: FindQuery): FoundSession[] {
       const bin = binary()
       if (bin === null) return []
-      // A find failure means "nothing found", not an exception.
-      const found = listOrcaTerminals(resolveRunner(bin, opts.runner), query.cwd)
+      // A find failure means "nothing found", not an exception, also when the runner throws.
+      let found: OrcaTerminalEntry[]
+      try {
+        found = listOrcaTerminals(resolveRunner(bin, opts.runner), query.cwd)
+      } catch {
+        return []
+      }
       const bound = boundHandle(query)
       const { sessionId, cwd } = query
       if (bound === null || sessionId === undefined) {

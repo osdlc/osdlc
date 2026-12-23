@@ -160,10 +160,10 @@ synchronous client does not force its callers to be async.
 is a server that must not block, when calls run concurrently, or when git
 should come from something other than a subprocess.
 
-Both use the same verb table, which holds the one definition of every argv
-and every parser, so they cannot drift apart. The tests check this: they run
-the two clients side by side against a recording runner and compare their
-argv.
+Both use the same verb table, which holds the one definition of a verb's argv
+and parser. Each client still passes a call's options to the verb itself, and
+writes a few helpers. The tests run the two clients side by side against a
+recording runner and compare their argv.
 
 ## Absence is an answer; failure is not
 
@@ -496,11 +496,11 @@ words, because git's messages are translated and a locale must not change
 what an outcome means.
 
 `conflicts` on the outcome is that report, so treat it as a summary:
-rename/rename and rename/delete have no parseable form in it, and under a
-localized git it can be empty on a real conflict. `lsFilesUnmerged()` is the
-authoritative list. Its stage detail is also what tells the shapes apart:
-all of 1/2/3 is both-modified, 1+3 is we-deleted, 1+2 is they-deleted, 2+3
-with no base is add/add. A resolver that assumes both-modified deletes files.
+rename/rename and rename/delete have no parseable form in it.
+`lsFilesUnmerged()` is the authoritative list. Its stage detail is also what
+tells the shapes apart: all of 1/2/3 is both-modified, 1+3 is we-deleted, 1+2
+is they-deleted, 2+3 with no base is add/add. A resolver that assumes
+both-modified deletes files.
 For the paths alone, `diffNameOnly({ diffFilter: "U" })` is cheaper.
 
 With git's rerere on, a conflict outcome also carries `rerereReplayed`, the
@@ -524,8 +524,9 @@ conflict, before it stops again.
 `merge`, `rebase` and `rebaseContinue` run with `LC_ALL=C`, over the client,
 backend and call `env`, so `fastForward`, `alreadyUpToDate` and `conflicts` do
 not change with the caller's locale. `push` does the same for its
-reasons, `worktreePrune` for its lines, and `mergeBase` and `diffNoIndex` to
-tell an `error:` line. Other verbs keep the caller's locale.
+reasons, `worktreePrune` for its lines, `mergeBase` and `diffNoIndex` to tell
+an `error:` or `fatal:` line, and `version` for its one line. Other verbs keep
+the caller's locale.
 
 One trap in `checkoutSide`: on a path that is not conflicted, git exits 0 and
 does nothing. There is no error to catch, so take the path list from
@@ -891,8 +892,10 @@ the index, discarding its changes, and exits 0.
 
 `configGet`, `configGetAll`, `configGetBool`, `configAdd` and `configUnsetAll`
 also refuse a key with no section or no name: no `.`, or a leading or trailing
-`.`. git exits 1 for such a key, the code the reads take as unset. `clone` and
-`fetch` refuse a `depth` that is not a positive integer. Both checks throw a `TypeError` before git runs.
+`.`. For a read of such a key git exits 1, the code the reads take as unset. For
+`configAdd` and `configUnsetAll` it exits 2. `clone` and `fetch` refuse a
+`depth` that is not a positive integer. Both checks throw a `TypeError` before
+git runs.
 
 ### Queries
 
@@ -953,8 +956,8 @@ exit throws the classified failure.
 | `diffStat({ rangeArgs, paths })` | `diff --stat [range…] [--] [paths]` | none — raw stdout |
 | `diffCheck({ paths })` | `diff --check` | `1`, `2` → `{ ok: false, output }` |
 | `diffText(rev?, { staged, binary, context, findRenames, paths })` | `diff --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ --no-relative --submodule=short --inter-hunk-context=0 --unified=<context, default 3> [--cached] [--binary] [-M] [rev] [--] [paths]`, without `GIT_DIFF_OPTS` | none — empty string only when nothing differs; a bad rev or a non-repository throws; `--` is passed once, when there is a rev or a path, so git never reads the rev as a path; the text is plain under the [settings the flags pin](#diff-output-and-the-users-git-configuration); `binary` writes a binary file's change as a patch `git apply` replays |
-| `diffNoIndex(a, b, { context, binary, findRenames, stat, numstat })` | `diff <the diffText pinned flags> (--unified=<context, default 3> \| --stat \| --numstat) [--binary] [-M] --no-index -- <a> <b>`, without `GIT_DIFF_OPTS`, `LC_ALL=C`; no repository needed | none — exit 0 is `''`, exit 1 with output is the diff; exit 1 with no output or an `error:` line, or 129, throws; `-` as a path, `stat` with `numstat`, or either with `context`/`binary` throws a `TypeError` |
-| `diffAddedFile(relPath, { context })` | `diff --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ --no-relative --submodule=short --inter-hunk-context=0 --unified=<context, default 3> --no-index -- /dev/null <path>`, without `GIT_DIFF_OPTS` | none — exit 1 with output is success; exit 1 with no output, or exit 2, throws; the text is plain, as for `diffText`; `context` is checked but changes nothing |
+| `diffNoIndex(a, b, { context, binary, findRenames, stat, numstat })` | `diff <the diffText pinned flags> (--unified=<context, default 3> \| --stat \| --numstat) [--binary] [-M] --no-index -- <a> <b>`, without `GIT_DIFF_OPTS`, `LC_ALL=C`; no repository needed | none — exit 0 is `''`, exit 1 with output is the diff; exit 1 with no output or an `error:` or `fatal:` line, or 129, throws; `-` as a path, `stat` with `numstat`, or either with `context`/`binary` throws a `TypeError` |
+| `diffAddedFile(relPath, { context })` | `diff --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ --no-relative --submodule=short --inter-hunk-context=0 --unified=<context, default 3> --no-index -- /dev/null <path>`, without `GIT_DIFF_OPTS` | none — exit 1 with output is success; exit 1 with no output, or any other exit but 0, throws; the text is plain, as for `diffText`; `context` is checked but changes nothing |
 | `log(opts)` | `log [flags] [--patch <pinned flags> --unified=<context>] [rev] [range] [--not …] [--] [paths]` | none — raw stdout, unsplit; `--` is passed once, when there is a revision or a path; `patch` adds each commit's diff with [the flags `diffText` pins](#diff-output-and-the-users-git-configuration) and no `GIT_DIFF_OPTS`, so the paths keep their `a/` and `b/` prefixes |
 | `revListCount({ rev, range, refSets, notRefs, notRefSets, paths })` | `rev-list --count <revs> [--branches…] [--not …] -- [paths]` | none — a number (digits only, or it throws); needs `rev`, `range` or a `refSets` selector |
 | `reflog(ref = "HEAD", { maxCount })` | `log -g -z --format=%H%x1f%gD%x1f%gs [--max-count=<n>] <ref> --` | none — `{ sha, selector, message }` rows, newest first; a ref with no reflog is `[]`, an unknown ref throws |
@@ -1568,9 +1571,10 @@ shows how the answer covers the usual hand-written readers.
   `CommandFailed`, with the raw `result`.
 - `UnsupportedRequest` is not a git failure, so `try` and `soft` let it
   through.
-- `merge`, `rebase`, `rebaseContinue`, `push`, `mergeBase`, `diffNoIndex` and
-  `worktreePrune` run with `LC_ALL=C`. Any other verb that reads git's messages
-  assumes English output, so a localized git can change what it returns.
+- `merge`, `rebase`, `rebaseContinue`, `push`, `mergeBase`, `diffNoIndex`,
+  `worktreePrune` and `version` run with `LC_ALL=C`. Any other verb that reads
+  git's messages assumes English output, so a localized git can change what it
+  returns.
 - Test fixtures need a manual `cleanup()`.
 
 ## Licence

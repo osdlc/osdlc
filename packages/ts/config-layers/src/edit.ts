@@ -22,7 +22,7 @@
  * Pure: text in, text out. The caller validates against the config schema.
  *
  * Imports the `yaml` package directly. It needs its node helpers (`isAlias`,
- * `isMap`, `isScalar`, `parseDocument`, `visit`) to find and cut an exact
+ * `isMap`, `isScalar`, `isSeq`, `parseDocument`, `visit`) to find and cut an exact
  * range out of the source text.
  */
 
@@ -33,9 +33,11 @@ import {
   isAlias,
   isMap,
   isScalar,
+  isSeq,
   parseDocument,
   stringify as yamlStringify,
   visit,
+  type Document,
   type Pair,
   type YAMLMap,
 } from 'yaml'
@@ -74,6 +76,9 @@ type Op = { kind: 'set'; value: unknown } | { kind: 'unset' }
  * items beneath it. A comment on a line of its own, and every byte outside
  * the edited value, stay where they were. `@osdlc/yaml-splice` defines this
  * placement.
+ *
+ * Throws when the edit cannot be made without changing another value, such as
+ * one that removes an anchor an alias elsewhere uses.
  * @experimental
  */
 export function setPath(text: string, path: readonly string[], value: unknown): string {
@@ -92,6 +97,8 @@ export function setPath(text: string, path: readonly string[], value: unknown): 
  * before the whole section, when the parent is removed too) is not part of the
  * key's span, so it stays. It then describes a setting that is no longer
  * there. A caller that cares removes that comment itself.
+ *
+ * Throws in the cases {@link setPath} does.
  * @experimental
  */
 export function unsetPath(text: string, path: readonly string[]): string {
@@ -229,12 +236,13 @@ function edit(text: string, path: readonly string[], op: Op): string {
       if (op.kind === 'unset' && isEmptyMapping(spliced.inner)) {
         return splice(text, [{ Remove: { key: head } }])
       }
+      assertOnlyPathChanged(text, spliced.text, path, op)
       return spliced.text
     }
   }
 
   // Fallback: re-render the whole top-level section from its merged value.
-  const current: unknown = node === null || node === undefined ? undefined : doc.toJS()[head]
+  const current = node === null || node === undefined ? undefined : resolvedValue(doc, head)
   if (op.kind === 'unset' && !hasPath(current, rest)) {
     // The nested path was never set. `applyPlain` would still drop `head` when
     // it ends up with no keys: `a: 1` or `a: {}` would lose `a` when unsetting
@@ -271,9 +279,141 @@ function externalAliasIn(node: object): string | null {
   return null
 }
 
+/**
+ * Throw when a nested edit did more than change `path`. The block is edited
+ * without sight of the lines around it, so an edit can remove an anchor
+ * (`x: &a 1`) that a `*a` outside the block names, or leave a line of spaces
+ * where a block scalar above takes it in. `@osdlc/yaml-splice` makes the same
+ * check on a top-level edit.
+ */
+function assertOnlyPathChanged(
+  before: string,
+  after: string,
+  path: readonly string[],
+  op: Op,
+): void {
+  const old = parseDocument(before, { logLevel: 'error' })
+  const next = parseDocument(after, { logLevel: 'error' })
+  const first = next.errors[0]
+  if (first) throw new UneditableError(`the edited document no longer parses: ${first.message}`)
+  const symbols = new Map<string, symbol>()
+  const oldKept = keepAliases(old, symbols)
+  const nextKept = keepAliases(next, symbols)
+  for (const [name, count] of nextKept.dangling) {
+    if (count <= (oldKept.dangling.get(name) ?? 0)) continue
+    throw new UneditableError(
+      `the edited document no longer parses: the edit removes the anchor '&${name}', ` +
+        `which '*${name}' elsewhere in the file refers to`,
+    )
+  }
+  // Two readings of each document, with aliases kept and with aliases resolved. An edit inside
+  // an anchored mapping changes what its aliases resolve to; re-rendering a section replaces
+  // its aliases with plain values. A key the edit left alone is equal in one of the two.
+  let readings: [old: unknown, next: unknown][] = [[oldKept.value, nextKept.value]]
+  try {
+    readings.push([old.toJS(), next.toJS()])
+  } catch {
+    // An alias that was dangling before, or more aliases than `yaml` resolves. The loader
+    // refuses such a file; the first reading still checks the edit.
+  }
+  for (const [depth, seg] of path.entries()) {
+    const maps = readings.map(([a, b]) => [mappingOrEmpty(a), mappingOrEmpty(b)] as const)
+    for (const key of new Set(maps.flatMap(([a, b]) => [...Object.keys(a), ...Object.keys(b)]))) {
+      if (key === seg) continue
+      const kept = maps.some(
+        ([a, b]) =>
+          Object.hasOwn(a, key) === Object.hasOwn(b, key) && isDeepStrictEqual(a[key], b[key]),
+      )
+      if (kept) continue
+      const changed = [...path.slice(0, depth), key].join('.')
+      throw new UneditableError(
+        `cannot edit '${path.join('.')}': the edit would change '${changed}' as well`,
+      )
+    }
+    readings = maps.map(([a, b]) => [ownValue(a, seg), ownValue(b, seg)])
+  }
+  const want = jsonOf(op.kind === 'set' ? op.value : undefined)
+  // An alias kept as a symbol has no value to compare; the resolved reading has.
+  const readsBack = readings.some(
+    ([, got]) => typeof got !== 'symbol' && isDeepStrictEqual(jsonOf(got), want),
+  )
+  if (!readsBack) {
+    throw new UneditableError(`the edit of '${path.join('.')}' does not read back as given`)
+  }
+}
+
+/**
+ * `doc` as plain data, with each alias as a symbol that equals only an alias to
+ * an anchor of the same name in the same place, and how many aliases of each
+ * name no anchor before them defines. Two documents compare when they share
+ * `symbols`.
+ */
+function keepAliases(
+  doc: Document,
+  symbols: Map<string, symbol>,
+): { value: unknown; dangling: Map<string, number> } {
+  const anchors = new Map<string, string>()
+  const dangling = new Map<string, number>()
+  const read = (node: unknown, at: string): unknown => {
+    if (isAlias(node)) {
+      const place = anchors.get(node.source)
+      if (place === undefined) dangling.set(node.source, (dangling.get(node.source) ?? 0) + 1)
+      const id = `*${node.source} ${place ?? ''}`
+      if (!symbols.has(id)) symbols.set(id, Symbol(id))
+      return symbols.get(id)
+    }
+    const anchor = (node as { anchor?: string } | null | undefined)?.anchor
+    if (anchor) anchors.set(anchor, at)
+    if (isMap(node)) {
+      return Object.fromEntries(
+        node.items.map((pair) => {
+          const key = keyOf(pair)
+          read(pair.key, `${at}\0?${key}`)
+          return [key, read(pair.value, `${at}\0${key}`)]
+        }),
+      )
+    }
+    if (isSeq(node)) return node.items.map((item, i) => read(item, `${at}\0${i}`))
+    return isScalar(node) ? node.value : node
+  }
+  return { value: read(doc.contents, ''), dangling }
+}
+
+function mappingOrEmpty(value: unknown): Record<string, unknown> {
+  return isPlainObject(value) ? value : {}
+}
+
+/** The value at `key`, or `undefined` when `key` is only inherited (`constructor`). */
+function ownValue(map: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(map, key) ? map[key] : undefined
+}
+
+/** `value` as JSON holds it, so `-0`, a bigint and an `undefined` member compare as the file reads. */
+function jsonOf(value: unknown): unknown {
+  if (value === undefined) return undefined
+  return JSON.parse(JSON.stringify(value, (_, v) => (typeof v === 'bigint' ? Number(v) : v)))
+}
+
+function keyOf(pair: Pair): string {
+  return isScalar(pair.key) ? String(pair.key.value) : String(pair.key)
+}
+
+/**
+ * The value at `head`, aliases resolved. An alias `yaml` cannot resolve makes
+ * the section uneditable. A file that loads can hold one here: the cut-out
+ * block has lost an anchor outside it, when the block defines the name again
+ * after the alias.
+ */
+function resolvedValue(doc: Document, head: string): unknown {
+  try {
+    return ownValue(mappingOrEmpty(doc.toJS()), head)
+  } catch (err) {
+    throw new UneditableError(`cannot render '${head}' again: ${(err as Error).message}`)
+  }
+}
+
 function findPair(map: YAMLMap, key: string): Pair | undefined {
-  return map.items.find((p) => (isScalar(p.key) ? String(p.key.value) : String(p.key)) === key) as
-    Pair | undefined
+  return map.items.find((p) => keyOf(p) === key) as Pair | undefined
 }
 
 /** `['a','b']`, v → `{ a: { b: v } }`. */
@@ -298,13 +438,23 @@ function applyPlain(current: unknown, path: readonly string[], op: Op): unknown 
     current !== null && typeof current === 'object' && !Array.isArray(current)
       ? { ...(current as Record<string, unknown>) }
       : {}
-  if (rest.length === 0) {
-    if (op.kind === 'set') base[head] = op.value
-    else delete base[head]
+  const isLeaf = rest.length === 0
+  const next = isLeaf
+    ? op.kind === 'set'
+      ? op.value
+      : undefined
+    : applyPlain(ownValue(base, head), rest, op)
+  // Setting `undefined` is not an unset: it stays in, for yaml-splice to refuse.
+  if (next === undefined && !(isLeaf && op.kind === 'set')) {
+    delete base[head]
   } else {
-    const child = applyPlain(base[head], rest, op)
-    if (child === undefined) delete base[head]
-    else base[head] = child
+    // Not an assignment: `base.__proto__ = next` would set no key.
+    Object.defineProperty(base, head, {
+      value: next,
+      configurable: true,
+      enumerable: true,
+      writable: true,
+    })
   }
   return Object.keys(base).length === 0 ? undefined : base
 }
@@ -318,7 +468,10 @@ function isEmptyMapping(text: string): boolean {
 /**
  * Cut the whole lines spanning `[start, end)` out of `text`, dedent them by
  * the column of `start`, hand the dedented sub-document to `transform`, then
- * re-indent its result and splice it back. `null` when the lines cannot be
+ * re-indent its result and splice it back. A line `transform` left alone gets
+ * its original bytes back: a line of spaces has no text to tell its indent
+ * from its content, and inside a block scalar the difference is part of the
+ * value. `null` when the lines cannot be
  * dedented cleanly (the caller falls back to re-rendering the section).
  */
 function spliceBlock(
@@ -340,16 +493,27 @@ function spliceBlock(
   const pad = ' '.repeat(indent)
   const block = text.slice(lineStart, lineEnd)
 
+  const original = splitLines(block)
   const dedented: string[] = []
-  for (const line of splitLines(block)) {
+  for (const line of original) {
     if (line.startsWith(pad)) dedented.push(line.slice(indent))
     else if (line.trim() === '') dedented.push(line.replace(/^ +/, ''))
     else return null
   }
   const inner = transform(dedented.join(''))
-  const reindented = splitLines(inner)
-    .map((line) => (line.trim() === '' ? line : pad + line))
-    .join('')
+  const lines = splitLines(inner)
+  const shared = Math.min(lines.length, dedented.length)
+  let head = 0
+  while (head < shared && lines[head] === dedented[head]) head++
+  let foot = 0
+  while (foot < shared - head && lines.at(-1 - foot) === dedented.at(-1 - foot)) foot++
+  const reindented = [
+    ...original.slice(0, head),
+    ...lines
+      .slice(head, lines.length - foot)
+      .map((line) => (/^\r?\n?$/.test(line) ? line : pad + line)),
+    ...original.slice(original.length - foot),
+  ].join('')
   // Keep the block newline-terminated when it was, so the next key stays on
   // its own line.
   const tail = block.endsWith('\n') && reindented !== '' && !reindented.endsWith('\n') ? '\n' : ''

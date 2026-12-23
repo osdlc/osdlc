@@ -260,11 +260,10 @@ export function parseJsonResult<T = unknown>(
   try {
     value = opts.parse(parsed.value)
   } catch (e) {
-    const why = e instanceof Error ? e.message : String(e)
     return {
       ...err<JsonFailure>({
         kind: 'invalid',
-        message: `stdout JSON was rejected: ${why}`,
+        message: `stdout JSON was rejected: ${thrownMessage(e)}`,
         cause: e,
       }),
       result,
@@ -284,6 +283,18 @@ export function parseJsonResult<T = unknown>(
     }
   }
   return { ...ok(value), result }
+}
+
+/**
+ * The message of a thrown value. `String()` itself throws for a value with no
+ * string form, such as an object with a null prototype.
+ */
+export function thrownMessage(e: unknown): string {
+  try {
+    return String(e instanceof Error ? e.message : e)
+  } catch {
+    return 'a value with no string form'
+  }
 }
 
 function isThenable(v: unknown): v is PromiseLike<unknown> {

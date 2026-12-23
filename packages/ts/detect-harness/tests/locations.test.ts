@@ -131,7 +131,7 @@ describe('current', () => {
     expect(current({ PI_CODING_AGENT: 'true' })?.harness).toBe('pi')
   })
 
-  test('AI_AGENT is read last, through the aliases', () => {
+  test('AI_AGENT is read after every strong marker, through the aliases', () => {
     expect(current({ AI_AGENT: 'agy' })).toEqual({ harness: 'antigravity', evidence: 'AI_AGENT' })
     expect(current({ AI_AGENT: 'pi', CLAUDECODE: '1' })?.harness).toBe('claude')
     expect(current({ AI_AGENT: 'something-else' })).toBeNull()

@@ -19,11 +19,14 @@ there.
 ## Running the tests
 
 The repository is a pnpm workspace. Install from the repository root, then
-work in the package directory. The tests run on [Vitest](https://vitest.dev)
-under Node 22 or later.
+work in the package directory. The tests run this package's TypeScript source,
+but the workspace packages it depends on resolve to their `dist/`, so build
+those first. The tests run on [Vitest](https://vitest.dev) under a Node version
+in the `engines` range.
 
 ```sh
 pnpm install
+pnpm --filter '@osdlc/detect-harness...' run build
 cd packages/ts/detect-harness
 pnpm test
 ```

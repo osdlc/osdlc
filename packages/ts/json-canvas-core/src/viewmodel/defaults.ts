@@ -23,11 +23,13 @@ export const DEFAULT_CONFIG: Required<ViewModelConfig> = {
 
 /**
  * Merge partial config with defaults.
- * Returns a complete config with all required values.
+ * Returns a complete config with all required values. A value that is
+ * `undefined` counts as unspecified.
  *
  * @param partial - Optional partial configuration to merge
  * @returns Complete configuration with defaults for unspecified values
  */
 export function mergeConfig(partial?: ViewModelConfig): Required<ViewModelConfig> {
-  return { ...DEFAULT_CONFIG, ...partial }
+  const given = Object.entries(partial ?? {}).filter(([, value]) => value !== undefined)
+  return { ...DEFAULT_CONFIG, ...(Object.fromEntries(given) as ViewModelConfig) }
 }

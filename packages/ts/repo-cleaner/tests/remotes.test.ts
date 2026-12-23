@@ -521,6 +521,36 @@ describe("a fork's pull requests (U10)", () => {
     }).repos[0]!
     expect(rowOf(swept, 'remote:origin/feat/open')?.verdict).toBe('keep')
   })
+
+  test('an open PR in the parent is found under the owner the fork moved to', () => {
+    const fx = forkAndParent()
+    const sha = fx.pushBranch('origin', 'feat/open')
+    const by = (login: string) => {
+      const pr = {
+        number: 3,
+        state: 'OPEN' as const,
+        headRefName: 'feat/open',
+        headRefOid: sha,
+        isCrossRepository: true,
+        headRepositoryOwner: { login },
+      }
+      const swept = sweep([fx.root], {
+        cwd: fx.root,
+        remotes: [''],
+        git: fx.git,
+        gh: cannedGh([], {
+          forks: { 'me/app': 'acme/app' },
+          renamed: { 'me/app': 'My-Org/app' },
+          byRepo: { 'me/app': [], 'acme/app': [pr] },
+        }),
+      }).repos[0]!
+      const row = rowOf(swept, 'remote:origin/feat/open')
+      return row?.kind === 'remote' && row.evidence.pr?.number
+    }
+    expect(by('my-org')).toBe(3)
+    expect(by('me')).toBe(3)
+    expect(by('someone-else')).toBeUndefined()
+  })
 })
 
 describe('fetching', () => {

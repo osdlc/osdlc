@@ -28,10 +28,10 @@ order, with these ids:
   an id or an alias and returns the id, or `undefined`.
 - `detect()` returns one report for each harness, in the fixed order, also
   when the harness is absent. The report's `status` says `absent`.
-- Depth differs by harness. Claude Code, Codex and Cursor are read for
-  plugins, skills, hooks, MCP servers and instructions as far as each has
-  them. opencode, pi and Antigravity are read for install, folders and
-  sign-in evidence only.
+- Depth differs by harness. Claude Code, Codex and Cursor are read for skills,
+  hooks, MCP servers and instructions, and Claude Code for plugins, commands,
+  agents and permissions too. opencode, pi and Antigravity are read for
+  install, folders and sign-in evidence only.
 - A caller adds or replaces a harness with a `HarnessProvider`, passed as the
   `providers` option. The package's own `builtinProviders` is the default.
 

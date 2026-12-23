@@ -2,11 +2,17 @@
 // Update Edge Operation
 // =============================================================================
 
-import { isValidColor } from '../../data/validation.ts'
-import type { ICanvasContent } from '../../types.ts'
+import { isValidColor, validateEdge } from '../../data/validation.ts'
+import type { ICanvasContent, IEdge } from '../../types.ts'
 import type { HandlerResult, UpdateEdgeOperation } from '../types.ts'
 import { handlerFailure, handlerSuccess } from '../types.ts'
-import { findEdgeIndex, nodeExists } from './helpers.ts'
+import {
+  badElement,
+  changesSomething,
+  findEdgeIndex,
+  nodeExists,
+  problemsFromUpdate,
+} from './helpers.ts'
 
 export function handleUpdateEdge(canvas: ICanvasContent, op: UpdateEdgeOperation): HandlerResult {
   const index = findEdgeIndex(canvas, op.edgeId)
@@ -15,6 +21,11 @@ export function handleUpdateEdge(canvas: ICanvasContent, op: UpdateEdgeOperation
   const existing = canvas.edges[index]
   if (!existing) {
     return handlerFailure('EDGE_NOT_FOUND', `Edge with ID "${op.edgeId}" not found`)
+  }
+
+  // The types leave `id` out. A changed id could repeat another edge's.
+  if ('id' in op.updates && op.updates.id !== existing.id) {
+    return handlerFailure('VALIDATION_FAILED', 'Edge id cannot be changed')
   }
 
   // Validate endpoint nodes if being updated
@@ -32,8 +43,29 @@ export function handleUpdateEdge(canvas: ICanvasContent, op: UpdateEdgeOperation
     }
   }
 
+  // Everything else the canvas validator would reject, such as an unknown side
+  const merged: IEdge = { ...existing, ...op.updates }
+  const nodeIds = new Set(canvas.nodes.map((node) => node.id))
+  const badEdge = badElement(
+    problemsFromUpdate(
+      validateEdge(existing, 'edge', nodeIds),
+      validateEdge(merged, 'edge', nodeIds),
+      op.updates,
+      'edge',
+    ),
+    'edge',
+  )
+  if (badEdge) {
+    return badEdge
+  }
+
+  // Writing an equal edge would still make a new canvas, and an undo step.
+  if (!changesSomething(existing, op.updates)) {
+    return handlerSuccess()
+  }
+
   // Apply updates
-  canvas.edges[index] = { ...existing, ...op.updates }
+  canvas.edges[index] = merged
 
   return handlerSuccess()
 }

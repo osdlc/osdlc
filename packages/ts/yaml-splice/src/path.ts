@@ -176,7 +176,7 @@ export function unsupported(cx: Cx, message: string): EditError {
 export function ambiguousAt(cx: Cx, key: string, range: Range): EditError {
   return new EditError(
     'AmbiguousKey',
-    `key ${JSON.stringify(key)} is ambiguous: it resolves to more than one existing top-level key`,
+    `key ${JSON.stringify(key)} is ambiguous: it resolves to more than one existing key`,
     byteSpan(cx.src, range, cx.bomLen),
   )
 }
@@ -307,7 +307,10 @@ function walkSeq(
   if (typeof i !== 'number') throw mismatch(cx, depth, 'a sequence')
   const items = seqItems(cx.events, cx.src, seqIdx, hardStop)
   if (items === undefined) {
-    throw unsupported(cx, 'a sequence with an empty, anchored or tagged item is not edited')
+    throw unsupported(
+      cx,
+      'a sequence with an item that is empty, or whose `-` is not found, is not edited',
+    )
   }
   const last = depth + 1 === cx.path.length
   const item = items[i]

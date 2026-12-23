@@ -449,8 +449,9 @@ export function renderSummary(sweep: Sweep, style: Style = PLAIN): string {
 function renderDuplicates(duplicates: readonly DuplicateCheckout[]): string | null {
   if (duplicates.length === 0) return null
   const lines = ['Duplicate checkouts']
-  for (const { slug, roots } of duplicates) {
-    lines.push(`  ${slug}`)
+  for (const { slug, roots, renamedFrom } of duplicates) {
+    const renamed = renamedFrom === undefined ? '' : ` (renamed from ${renamedFrom.join(', ')})`
+    lines.push(`  ${slug}${renamed}`)
     for (const root of roots) lines.push(`    ${root}`)
   }
   return lines.join('\n')

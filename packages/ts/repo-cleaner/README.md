@@ -190,6 +190,61 @@ $ repo-cleaner status ~/Developer
 A directory that is not a checkout is searched for checkouts. Every phase
 takes the same targets; see [Targets](#targets).
 
+**"Do I have the same project checked out twice?"**
+
+```console
+$ repo-cleaner status --all ~/Developer
+Duplicate checkouts
+  acme/app (renamed from acme/old-app)
+    /Users/me/Developer/app
+    /Users/me/Developer/old-app
+```
+
+Two main checkouts of one repository are listed first, under "Duplicate
+checkouts". A checkout is matched by the repository its default remote's URL
+names: the host, the port and the whole path. Case is ignored only on a host
+known to be GitHub or GitLab. With remote rows (`--remote`, `--all`) and the
+provider signed in, the provider is asked for the repository's current name
+(`gh api repos/<owner>/<name>`), so a checkout whose remote still uses a
+repository's old name is matched with one that uses the new name;
+`renamedFrom` in `--format json` lists the old names. An answer from another
+host than the URL's counts only for an SSH alias that `ssh -G` maps to that
+host, so `codeberg.org/acme/app` is never taken for `github.com/acme/app`. A
+name the provider cannot give is noted, and that checkout is matched by its
+URL, as is one whose URL has a port of its own. Without remote rows, or with
+`--provider none`, the URL is the key, and an old and a new name are two
+repositories.
+
+Each distinct name is asked for once. Where a remote's pull requests are
+listed, the listing makes the same call anyway, so `--all` adds none. A remote
+whose pull requests are not listed costs one call more: the default remote
+under `--remote=<name>`, the `--against` remote, or a later checkout's remote
+when only remote branches are swept.
+
+A repository's remote branches are judged once in a sweep, in the first of
+its checkouts by path, and by the first of its remotes there when two name
+it. The others list no rows for that remote and say where they were judged:
+
+```text
+/Users/me/Developer/old-app  (acme/old-app, default main, origin)
+  note: Remote branches of `origin` are judged in /Users/me/Developer/app, a checkout of the same repository.
+```
+
+So the totals count each remote branch once, and `clean --all` over the same
+directory deletes each once. The checkouts with local rows still fetch every
+remote they would alone, so a worktree gets the same verdict either way. A
+remote row's `hasLocal` says whether the checkout that judged it has a local
+branch of that name.
+
+The first checkout decides by its path, not by what it knows. A single-branch
+clone, one whose `refs/remotes/origin/HEAD` names an old default branch, or,
+with `--mine`, one with another `user.email` can give a remote branch a
+different verdict than the next checkout would, or not show it. Sweep the
+checkout you trust on its own (`repo-cleaner status --remote <path>`) to have
+it judge them. With `--offline` every checkout lists its own remote-tracking
+refs, which can be missing or older in another, so there a branch can be
+listed, and counted, more than once; `clean` still deletes it once.
+
 **"Which worktrees take the most disk?"**
 
 ```console
@@ -872,6 +927,14 @@ worktree or one with submodule work is judged as before. `evidence.recoverableFr
 lists the remote branches (`origin/topic`) and is part of the plan's
 fingerprint. If a run also deletes every branch in that list, the worktree
 needs `--allow abandon-unmerged`, since the run would remove the last copy.
+That counts a delete made through another checkout or another remote of the
+same repository. A plan keeps the provider's current name for each remote
+(`canonical`), so the two names of a renamed repository are matched too; with
+`--provider none`, or when the provider did not answer, they are not. Where two
+remotes have the same path and one's host may be an SSH alias of the other's,
+they count as one. So do an SSH and an HTTP(S) remote with the same path on two
+hosts, unless either is a public forge such as github.com: a self-hosted server
+can have a name for each.
 
 Some worktrees are held back whatever their branch says and whatever is
 allowed. Each lands in `row.blockers`, the row's verdict is `blocked`, and it
@@ -1431,10 +1494,13 @@ says `freed: at least 4.2 GB (2 worktrees, 1 not measured)`. `--format json`
 carries the totals as `summary.freedBytes` and `summary.unmeasured`. A dry run
 measures nothing.
 
-Two clones of one remote list the same remote branches; `clean` deletes each
-once and drops the other clone's row as `duplicate`, or as `spared` when the
-branch is spared through the other clone. Remotes are compared by the push URL
-git uses, with `url.*.insteadOf` applied.
+A sweep judges a repository's remote branches in one of its checkouts (see
+[Looking](#looking)). Two clones it cannot match by name, such as two clones
+of one local path, and any two clones with `--offline`, list the same remote
+branches; `clean` deletes each once and drops the other clone's row as
+`duplicate`, or as `spared` when the branch is spared through the other clone.
+Remotes are compared by the push URL git uses, with `url.*.insteadOf` applied,
+or by the current name the plan has for them.
 
 A receipt records every step and is rewritten after each one. With
 `--plan plan.json` it goes beside the plan, as
@@ -1581,7 +1647,11 @@ with no PR found needs `confirm-open-pr` to delete, as after a failed listing.
 
 The GitHub provider names the repository the sweep judges (`--repo`), not the
 one `gh` would pick from the checkout's remotes, which prefers `upstream` over
-`origin`.
+`origin`. The `gh api repos/<owner>/<name>` call that reads a repository's
+fork status also gives its current name and host, which follow a rename; a
+sweep keys duplicate checkouts by them, and a fork's pull requests in its
+parent are matched by its current owner as well as the one in the URL. GitLab
+does not yet, so its checkouts are keyed by the URL.
 
 `--provider auto` (the default) reads each remote's host, and local rows use
 the default remote's provider, with or without `--remote`. In a sweep with no

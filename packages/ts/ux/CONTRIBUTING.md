@@ -37,8 +37,8 @@ pnpm test
 It is not published.
 
 `pnpm test` runs from source and needs no build. `typecheck` and `build`
-read `@osdlc/color` from its `dist/`, so build it first:
-`pnpm --filter @osdlc/color build`.
+read `@osdlc/color` from its `dist/`, and `typecheck` also reads this
+package's own `dist/`, so build both first: `pnpm --filter @osdlc/ux... build`.
 
 Other checks:
 
@@ -51,8 +51,8 @@ pnpm run format:check
 ## Tokens
 
 A change to a color must keep every pair in `CONTRAST_PAIRS` at WCAG AA in
-both themes. `tests/tokens.test.ts` checks it. Colors are `#rrggbb` or
-`rgb()` only. Color arithmetic belongs in `@osdlc/color`, not here.
+both themes. `tests/tokens.test.ts` checks it. Colors are lower-case
+`#rrggbb` only. Color arithmetic belongs in `@osdlc/color`, not here.
 
 ## Code style
 

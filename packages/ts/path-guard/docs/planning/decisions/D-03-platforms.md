@@ -10,7 +10,7 @@ created: 2026-10-19
 ## Decision
 
 - Linux, macOS and Windows are supported. CI runs the tests and the smoke
-  check on each, on Node 22 and 24.
+  check on each, on Node 22, 24 and 26.
 - Node.js 22 or later (`engines.node` is `>=22`), ESM only. The
   `@osdlc/path-guard/lexical` entry also runs in browsers.
 - On Windows the containment layer reads `\` as a separator, a drive or UNC

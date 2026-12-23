@@ -75,7 +75,7 @@ export interface HelpEntry {
   /** True when the node runs something: a command, or a group with a default. */
   runs: boolean
   interactive: boolean
-  /** The usage line, for a node that runs. */
+  /** The usage line, for a node that runs or a group with commands to name. */
   usage?: string
   description?: string
   flags?: HelpFlag[]
@@ -204,7 +204,7 @@ export interface HelpScope {
   globals: FlagSpec
   /** The flags only the root takes, such as `--version`. */
   rootFlags: FlagSpec
-  /** The flags every command takes: `--json`, `--help`, `--all`, and the app's full-help alias. */
+  /** The flags every command takes: `--json`, `--output`, `--help`, `--all`, and the app's full-help alias. */
   builtins: FlagSpec
 }
 

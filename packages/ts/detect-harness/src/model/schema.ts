@@ -89,13 +89,13 @@ export type CapabilityKind = z.infer<typeof CapabilityKindSchema>
  * A capability an agent or user can invoke. `name` is the kebab-case id and the
  * last part of the invocation name. `instructions` is the markdown the agent
  * follows, `allowedTools` the permitted tools, and `argumentHint` the CLI-style
- * hint for commands that take arguments. `annotations` holds the frontmatter
- * keys the model has no field for.
+ * hint for commands that take arguments. `annotations` holds every frontmatter
+ * key but `description`, `allowed-tools` and `argument-hint`.
  *
  * @experimental
  */
 export const HarnessCapabilitySchema = z.object({
-  /** Kebab id, unique within the harness (`"task-work"`). */
+  /** Kebab id (`"task-work"`). `readPlugin` gives no two capabilities of one kind the same name. */
   name: z.string().min(1),
   /** skill (model-invoked) or command (user-invoked). */
   kind: CapabilityKindSchema.default('skill'),
@@ -109,7 +109,7 @@ export const HarnessCapabilitySchema = z.object({
   argumentHint: z.string().optional(),
   /** Helper files next to the capability, by path relative to it. */
   resources: z.array(HarnessResourceSchema).default([]),
-  /** Frontmatter keys with no field of their own (e.g. `need_human_review`). */
+  /** The other frontmatter keys as written (e.g. `need_human_review`), `name` included. */
   annotations: z.record(z.string(), z.unknown()).default({}),
 })
 /**
@@ -200,7 +200,7 @@ export const HarnessPermissionsSchema = z.object({
   ask: z.array(z.string()).default([]),
 })
 /**
- * Allow, deny and ask rules, and the default mode.
+ * Allow, deny and ask rules. The default mode is not read into the model.
  *
  * @experimental
  */
