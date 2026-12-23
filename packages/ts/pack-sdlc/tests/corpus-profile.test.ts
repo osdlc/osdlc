@@ -23,13 +23,20 @@ const PROFILE: CorpusProfileOptions = { inline: true }
 function compile(schema: object) {
   const ajv = new Ajv2020({ strict: true, strictRequired: false })
   addFormats.default(ajv)
-  for (const keyword of ['x-ref', 'x-ref-form', 'x-id-pattern', 'x-extends', 'x-record-file'])
+  for (const keyword of [
+    'x-ref',
+    'x-ref-form',
+    'x-id-pattern',
+    'x-extends',
+    'x-record-file',
+    'x-abstract',
+  ])
     ajv.addKeyword({ keyword })
   return ajv.compile(schema)
 }
 
 const schemaOf = (files: CorpusProfile, type: string) =>
-  JSON.parse(files[`${type}/${type}.schema.json`]!) as object
+  JSON.parse(files[`_schema/${type}/${type}.schema.json`]!) as object
 const kindIn = (i: Ir, folder: string): KindDef =>
   Object.values(i.kinds).find((k) => folderOf(k) === folder)!
 
@@ -63,7 +70,7 @@ describe('the sdlc profile', () => {
     expect(
       Object.keys(files)
         .filter((f) => f.endsWith('.schema.json'))
-        .map((f) => f.split('/')[0]),
+        .map((f) => f.split('/')[1]),
     ).toEqual(Object.keys(samples(wikilink)).sort())
   })
 
