@@ -1,5 +1,0 @@
----
-"@osdlc/spec-query": patch
----
-
-Fixed: a duplicate key takes its last value even when that value does not parse, so `n=5&n=x` gives the default, as the README says and as a repeated key from a router already did; it gave `5`. A type declared in `types` for a key whose default is a group now decodes: `encode` wrote the key and `decode` ignored it. `decodeEntries` gives the default for an array nested in a repeated key, and no longer overflows the stack on one that holds itself. `diff` no longer reads a hole in a sparse array as equal to any element. `DeepPartial` types a nullable or optional group as partial, as `diff` returns it, and keeps a branded string, `Date`, `Map`, `Set` or function whole, so code that read a key of such a group as always present, or assigned or spread the group as whole, may now need a check. A nullable or optional class instance of any other kind, such as `URL | null`, now reads as partial too, as one that is never null already did. The README now says which values `merge` cannot give back, that `encodeEntries` never writes a `null`, and how to pass `URLSearchParams` to `decodeEntries`.

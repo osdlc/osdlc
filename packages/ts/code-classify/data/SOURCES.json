@@ -1,0 +1,22 @@
+{
+  "files": [
+    {
+      "path": "scc-languages.json",
+      "url": "https://raw.githubusercontent.com/boyter/scc/c161e240e416e31a800e5ffef23cbeb762f7410c/languages.json",
+      "sha256": "b5ecbf55869e69fffaf444fc5511804042939235e062c8dec355855f14b31dbf",
+      "licence": "MIT (scc-LICENSE)"
+    },
+    {
+      "path": "linguist-vendor.yml",
+      "url": "https://raw.githubusercontent.com/github-linguist/linguist/73ee9a3b277f398c37ca4ab0dea0193849de6460/lib/linguist/vendor.yml",
+      "sha256": "4d59676f307e8541c1925315b8b51ee79e00393a1c67f726206c68e8bf4d802b",
+      "licence": "MIT (linguist-LICENSE)"
+    },
+    {
+      "path": "linguist-documentation.yml",
+      "url": "https://raw.githubusercontent.com/github-linguist/linguist/73ee9a3b277f398c37ca4ab0dea0193849de6460/lib/linguist/documentation.yml",
+      "sha256": "700d66ff76b900c5208e17feb85771dc8c1779387ea78fb516079ab70455c3a4",
+      "licence": "MIT (linguist-LICENSE)"
+    }
+  ]
+}

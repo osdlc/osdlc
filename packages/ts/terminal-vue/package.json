@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/terminal-vue",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Vue 3 front end for a PTY terminal session host: a binary frame codec, Tauri and WebSocket transports you plug in, an ack-paced client, an xterm 6 view and a <TerminalView> component, themed through a --terminal-* CSS variable contract.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",

@@ -1,0 +1,16 @@
+/*
+ * Maps `@osdlc/terminal-vue`'s `--terminal-*` theming contract onto the `--ds-*`
+ * design tokens, so the terminal follows the app's theme live. A host that
+ * does not extend this layer imports `@osdlc/app-frame-terminal/app/assets/terminal-theme.css`.
+ */
+:root {
+  --terminal-background: var(--ds-bg-stage);
+  --terminal-foreground: var(--ds-text-primary);
+  --terminal-cursor: var(--ds-accent);
+  --terminal-font-mono: var(--ds-font-mono);
+  --terminal-hud-foreground: var(--ds-text-secondary);
+  --terminal-hud-muted: var(--ds-text-muted);
+  --terminal-hud-background: var(--ds-bg-elevated);
+  --terminal-hud-border: var(--ds-border);
+  --terminal-hud-radius: var(--ds-radius-sm);
+}

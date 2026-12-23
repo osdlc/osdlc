@@ -1,9 +1,11 @@
 /**
  * Text from outside the tool (a file's keys, a path, a message) made safe to
- * print on a terminal.
+ * print on a terminal, or shown with its hidden characters made visible.
  */
 
 import { stripControls } from '@osdlc/ux'
+
+export { reveal, revealLine } from '@osdlc/ux'
 
 /**
  * `text` with every terminal control removed except line feeds and tabs, so
@@ -19,5 +21,7 @@ export function safe(text: string): string {
  * the line, and every other terminal control is removed.
  */
 export function safeLine(text: string): string {
-  return stripControls(text.replaceAll('\n', '\\n').replaceAll('\t', '\\t'))
+  // Cleaned first: once line feeds and tabs are escaped, an unfinished CSI
+  // would end on the `\` and take the line break with it.
+  return safe(text).replaceAll('\n', '\\n').replaceAll('\t', '\\t')
 }

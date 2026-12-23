@@ -222,9 +222,6 @@ export function useIsSurfaceWindow(): ComputedRef<boolean> {
   return computed(() => ctx.value.mode === 'surface')
 }
 
-// Re-exported: the probe lives in a leaf (`utils/runtime.ts`).
-export { isDesktopRuntime }
-
 // ── The window-scoped command registry ──
 
 /**

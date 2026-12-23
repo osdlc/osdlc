@@ -10,26 +10,25 @@ import { chordHint, parseChord } from '@osdlc/ui/app/utils/chords'
 import type { DsOs } from '@osdlc/ui/src/index.ts'
 
 /**
- * `DsKbd` `value` tokens for a chord, one per chip, in mod→shift→alt→key
- * order — `'mod+shift+k'` → `['meta', 'shift', 'k']`. `'meta'` is the token
+ * `DsKbd` `value` tokens for a chord, one per chip, in the order `chordHint`
+ * shows them: ⌥⇧⌘ on mac and Ctrl, Alt, Shift elsewhere. `'mod+shift+k'` is
+ * `['shift', 'meta', 'k']` on mac. `'meta'` is the token
  * Nuxt UI resolves platform-aware (⌘ / Ctrl), which is exactly what `mod`
  * means. Empty for a command with no keybinding.
  *
  * @experimental
  */
-export function mdChordKeys(keybinding: string | undefined): string[] {
+export function mdChordKeys(keybinding: string | undefined, os: DsOs): string[] {
   if (!keybinding) return []
   const parsed = parseChord(keybinding)
-  const keys: string[] = []
-  if (parsed.mod) keys.push('meta')
-  if (parsed.shift) keys.push('shift')
-  if (parsed.alt) keys.push('alt')
-  if (parsed.key) keys.push(parsed.key)
-  return keys
+  const mod = parsed.mod && 'meta'
+  const altShift = [parsed.alt && 'alt', parsed.shift && 'shift']
+  const modifiers = os === 'mac' ? [...altShift, mod] : [mod, ...altShift]
+  return [...modifiers, parsed.key].filter((key): key is string => Boolean(key))
 }
 
 /**
- * Single-string hint (`'⌘⇧K'` / `'Ctrl+Shift+K'`) for `trailingHint`-style
+ * Single-string hint (`'⇧⌘K'` / `'Ctrl+Shift+K'`) for `trailingHint`-style
  * slots; `null` for a command with no keybinding.
  *
  * @experimental

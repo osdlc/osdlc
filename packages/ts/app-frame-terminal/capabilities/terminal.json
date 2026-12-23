@@ -1,0 +1,6 @@
+{
+  "identifier": "terminal",
+  "description": "CANONICAL — edit here, never in an app. Synced by scripts/sync-tauri-capabilities.ts into every Tauri app that depends on terminal-host, and gated against drift. Grants the terminal plugin (plugin:terminal|<op>) to the same windows shell-windows does: the main window and the detached focus-* and surface-* windows, because a detached terminal attaches to the same session from its own window. An app opts in by listing terminal-host in its src-tauri/Cargo.toml: Tauri resolves a plugin's permissions from the app crate's own dependency graph, so a capability naming terminal:default in an app that lacks the dependency fails the build.",
+  "windows": ["main", "focus-*", "surface-*"],
+  "permissions": ["terminal:default"]
+}

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.8.6] - 2026-12-23
+
+### Changed
+
+- 5d92725: `sliceByHeading`, `sourceHeadings` and `sliceByBlockId` count a tab at the start of a line as the page does, to the next multiple of four, when they work out which list item a line is in. A `---` under a line indented by a tab below an empty bullet (`-`, a tab and `text`, `---`) is no longer read as a heading's underline.
+
 ## [0.8.5] - 2026-12-23
 
 ### Changed

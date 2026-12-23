@@ -23,6 +23,7 @@ import {
   cratesIoToken,
   firstRelease,
   releaseNotes,
+  retryTime,
   withoutHold,
 } from '@osdlc/package-checks'
 
@@ -61,6 +62,15 @@ test('the notes are the section of the version, or the unreleased one', () => {
   assert.equal(releaseNotes(log, '0.1.0'), '### Added\n\n- x')
   assert.equal(releaseNotes(log, '0.2.0'), 'new')
   assert.equal(releaseNotes('# Changelog\n', '0.2.0'), '')
+})
+
+test('only the rate limit gives a retry time, ten minutes on when it names none', () => {
+  const now = new Date('2026-12-23T01:00:00Z')
+  assert.equal(retryTime('error: failed to verify', now), null)
+  assert.equal(
+    retryTime('You have published too many new crates', now)?.toISOString(),
+    '2026-12-23T01:10:05.000Z',
+  )
 })
 
 test('the token is the environment one, else the one cargo login stored', () => {
@@ -190,12 +200,19 @@ if (argv[0] === 'metadata') {
   const held = argv.filter((a, i) => argv[i - 1] === '--package'
     && fs.readFileSync(a + '/Cargo.toml', 'utf8').includes('publish = false'))
   log('cargo ' + argv.join(' ') + held.map((h) => ' (' + h + ' held)').join(''))
+  const limited = ${JSON.stringify(join(dir, 'limited'))}
+  if (process.env.CARGO_LIMITED && !fs.existsSync(limited)) {
+    fs.writeFileSync(limited, '')
+    console.error('    Uploaded extra v0.1.0 to registry crates-io')
+    console.error('error: status 429 Too Many Requests: You have published too many new crates in a short period of time. Please try again after Wed, 23 Dec 2026 02:00:00 GMT and see x')
+    process.exit(101)
+  }
   process.exit(process.env.CARGO_FAILS ? 101 : 0)
 }`,
     )
     program(
       'gh',
-      `if (argv[0] === 'auth') process.exit(process.env.GH_FAILS ? 1 : 0)
+      `if (argv[0] === 'api') { console.log(!process.env.GH_FAILS); process.exit(0) }
 log('gh ' + argv.map((a) => a.replace(/\\n/g, ' ')).join(' '))
 if (argv[1] === 'view') process.exit(1)`,
     )
@@ -215,6 +232,11 @@ if (argv[1] === 'view') process.exit(1)`,
       }
       assert.match(url, /^https:\/\/crates\.io\/api\/v1\/trusted_publishing\/github_configs/)
       assert.equal(new Headers(init?.headers).get('authorization'), 'secret')
+      if (url.endsWith('?user_id=0'))
+        return Response.json(
+          { errors: [{ detail: 'this action requires authentication as the specified user' }] },
+          { status: 403 },
+        )
       if (configsStatus !== 200)
         return Response.json({ errors: [{ detail: 'wrong scope' }] }, { status: configsStatus })
       if (init?.method === 'POST') added.push(JSON.parse(String(init.body)).github_config)
@@ -255,6 +277,7 @@ if (argv[1] === 'view') process.exit(1)`,
     process.env['GH_FAILS'] = '1'
     assert.equal(await firstRelease(['demo'], { root: root(), dryRun: true }), 0, out)
     assert.deepEqual(calls(), ['cargo publish --locked --allow-dirty --package demo --dry-run'])
+    assert.match(out, /MISSING {2}crates\.io: no token/)
     assert.deepEqual(added, [])
     assertClean()
   })
@@ -265,6 +288,37 @@ if (argv[1] === 'view') process.exit(1)`,
     assert.equal(await firstRelease(['extra'], { root: root(), yes: true }), 1)
     assert.deepEqual(calls(), ['cargo publish --locked --allow-dirty --package extra'])
     assert.deepEqual(added, [])
+    assertClean()
+  })
+
+  test('at the crates.io limit it finishes what went up, waits and publishes the rest', async () => {
+    const added = cratesIo({})
+    process.env['CARGO_LIMITED'] = '1'
+    const waits: string[] = []
+    const wait = async (until: Date) => {
+      waits.push(until.toISOString())
+      assert.equal(added.length, 1, 'extra is set up before the wait')
+      return true
+    }
+    assert.equal(await firstRelease(['demo', 'extra'], { root: root(), yes: true, wait }), 0, out)
+    assert.deepEqual(waits, ['2026-12-23T02:00:05.000Z'])
+    assert.deepEqual(
+      calls().filter((c) => c.startsWith('cargo')),
+      [
+        'cargo publish --locked --allow-dirty --package demo --package extra',
+        'cargo publish --locked --allow-dirty --no-verify --package demo',
+      ],
+    )
+    assert.equal(calls().filter((c) => c.startsWith('gh release create')).length, 2)
+    assertClean()
+  })
+
+  test('stopping the wait publishes nothing more', async () => {
+    cratesIo({})
+    process.env['CARGO_LIMITED'] = '1'
+    const wait = async () => false
+    assert.equal(await firstRelease(['demo', 'extra'], { root: root(), yes: true, wait }), 1)
+    assert.match(out, /Stopped\. Not published: demo\./)
     assertClean()
   })
 
@@ -289,11 +343,11 @@ if (argv[1] === 'view') process.exit(1)`,
     assert.equal(added.length, 1)
   })
 
-  test('a refused publisher fails the run and says what to add, and the release is still made', async () => {
+  test('a refused publisher fails the run says what it needs, and makes no tag', async () => {
     cratesIo({}, 403)
     assert.equal(await firstRelease(['extra'], { root: root(), yes: true }), 1)
-    assert.match(out, /wrong scope\n.*crates\/extra\/settings: repository acme\/repo/)
-    assert.match(calls().at(-1)!, /^gh release create extra/)
+    assert.match(out, /wrong scope\n.*finish extra\. It needs repository acme\/repo/)
+    assert.equal(calls().length, 1)
   })
 
   test('refuses before publishing what cannot be a first release', async () => {
@@ -303,10 +357,14 @@ if (argv[1] === 'view') process.exit(1)`,
     await assert.rejects(run(['demo']), /demo: needs extra, which is not on crates\.io/)
     cratesIo({ extra: ['0.0.9'] })
     await assert.rejects(run(['extra']), /already on crates\.io, without 0\.1\.0/)
+    cratesIo({})
     process.env['GH_FAILS'] = '1'
-    await assert.rejects(run(['extra']), /gh auth login/)
     delete process.env['CARGO_REGISTRY_TOKEN']
-    await assert.rejects(run(['extra']), /no crates\.io token/)
+    // Both missing logins are named at once.
+    await assert.rejects(
+      run(['extra']),
+      /^Error: Nothing was published\.\nMISSING {2}crates\.io: no token.*\nMISSING {2}GitHub: .*not an admin of acme\/repo/,
+    )
     assert.deepEqual(calls(), [])
     assertClean()
   })
