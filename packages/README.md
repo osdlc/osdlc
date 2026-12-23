@@ -352,6 +352,10 @@ Developed here, in this repository:
 - `packages/ts/pack-document` (`@osdlc/pack-document`, not on npm yet: the document
   pack for pack-schema, the frontmatter base every markdown document carries and
   the OKF provenance records, with TypeScript types)
+- `packages/ts/pack-intent` (`@osdlc/pack-intent`, not on npm yet: the intent
+  pack for pack-schema, the principles, standards, decisions, drivers, products,
+  capabilities, terms and references of a project, with TypeScript types, JSON
+  Schema and a validator)
 - `packages/ts/pack-schema` (`@osdlc/pack-schema`, not on npm yet: reads packs,
   versioned bundles of YAML files that declare kinds, records, enums and
   relations, and emits TypeScript types, JSON Schema, zod schemas and
