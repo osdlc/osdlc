@@ -73,9 +73,9 @@ as your source:
 | --- | --- |
 | `source` | Code in a programming language. |
 | `tests` | Any file but prose under a test path (`tests/`, `__tests__/`, `*.test.ts`, `*_test.go`, …). |
-| `docs` | Prose: Markdown, reStructuredText, plain text. |
+| `docs` | Prose (Markdown, reStructuredText, plain text), and other files on a documentation path: `docs/`, `examples/`, `LICENSE`, … |
 | `instructions` | Agent instructions (`CLAUDE.md`, `AGENTS.md`, `SKILL.md`, …). Their prose counts as logic, since it steers what agents do. |
-| `other` | Config, data and licences. |
+| `other` | Config and data. |
 | `generated` | Lockfiles, minified files, source maps, snapshots, `*.generated.*`, and files whose first lines say `DO NOT EDIT` or `@generated`. |
 | `vendored` | `vendor/`, `third_party/`, `third-party/`, `node_modules/` and `bower_components/`. |
 
@@ -99,10 +99,34 @@ The first rule that matches decides:
    packages/api/src/client/** linguist-generated
    ```
 
-3. The built-in rules in the table above for generated, vendored and instructions files
-   (`DEFAULT_RULES` in the library).
+3. The built-in rules in the table above for generated, vendored and instructions files, in that
+   order, then for [documentation paths](#documentation-paths) (`DEFAULT_RULES` in the library).
 4. The language, then the path: prose is docs, even under a test path; anything else under a test
    path is tests; other code is source; and the rest is other.
+
+### Documentation paths
+
+These are the paths GitHub linguist's
+[`documentation.yml`](https://github.com/github-linguist/linguist/blob/main/lib/linguist/documentation.yml)
+lists, so an HTML page under `docs/` is not counted as your source:
+
+- `docs/`, `doc/`, `man/`, `examples/`, `demo/`, `demos/`, `sample/` and `samples/`, at the
+  repository's root only, because deeper in a tree such a name is often a module's. Every file in
+  them is docs, code and tests included;
+- `documentation/`, `javadoc/`, `groovydoc/` and `inst/doc/` at any depth;
+- files named `README`, `LICENSE`, `CHANGELOG`, `CONTRIBUTING`, `COPYING`, `INSTALL`, `CITATION`
+  and the like, with any extension, unless they are code: `tests/readme.test.ts` is a test.
+
+To count such a directory as code, turn the rule off for it in `.gitattributes`; to have one deeper
+in the tree count as docs, turn it on:
+
+```gitattributes
+examples/** -linguist-documentation
+packages/*/docs/** linguist-documentation
+```
+
+A documentation page's lines keep their kinds, so the markup of an HTML page is still in the
+report's `logic` total. The file-group table is what tells it from the logic of your source.
 
 ## What is counted
 
