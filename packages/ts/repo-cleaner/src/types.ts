@@ -298,6 +298,8 @@ export interface BranchEvidence extends LandingEvidence {
   upstream: string | null
   track: string | null
   lastCommit: string
+  /** The time of the newest entry in the branch's own reflog (ISO 8601); absent when it has none. */
+  lastUsed?: string
   sha: string
   /** Null when the remote default branch was not found. */
   ancestorOfRemoteMain?: boolean | null

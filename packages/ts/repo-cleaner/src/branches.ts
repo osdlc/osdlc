@@ -10,6 +10,9 @@
  * leaves the branch for a person to look at.
  */
 
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { shellJoin } from '@osdlc/command-seam'
 import { forceWithLeaseArg, type Git } from '@osdlc/typed-git'
 
@@ -223,6 +226,36 @@ export function remoteDeleteCommand(remote: string, name: string, sha: string): 
 
 // ── local branches ─────────────────────────────────────────────────────────
 
+/**
+ * When branch `name` was last made or moved: the newest time in its own
+ * reflog, or null when it has none. Read from the file, since typed-git's
+ * `reflog` gives no times. A repository with reftable refs has no such file, so
+ * there git is asked, at one call a branch. A line that cannot be read is passed
+ * over. A time after `now`, or a reflog that is there and cannot be read, counts
+ * as now, so neither makes a branch look older than it may be.
+ */
+function lastUsedOf(at: Git, commonDir: string | null, name: string, now: number): string | null {
+  if (commonDir === null) return null
+  let log: string
+  // `<old> <new> <name> <<email>> <seconds> <zone>\t<message>`
+  let entry = /^[^\t\n]*> ([0-9]+) [+-][0-9]{4}(?:\t|$)/gm
+  if (existsSync(join(commonDir, 'reftable'))) {
+    const read = at.raw(['log', '-g', '--date=unix', '--format=%gd', `refs/heads/${name}`, '--'])
+    if (read.exitCode !== 0) return new Date(now).toISOString()
+    log = read.stdout
+    entry = /@\{([0-9]+)\}$/gm
+  } else {
+    try {
+      log = readFileSync(join(commonDir, 'logs', 'refs', 'heads', name), 'utf-8')
+    } catch (err) {
+      return (err as NodeJS.ErrnoException).code === 'ENOENT' ? null : new Date(now).toISOString()
+    }
+  }
+  const times = [...log.matchAll(entry)].map((m) => Math.min(Number(m[1]) * 1000, now))
+  if (times.length === 0) return null
+  return new Date(times.reduce((a, b) => Math.max(a, b))).toISOString()
+}
+
 export function gatherLocalBranches(
   repo: RepoInfo,
   prs: PrFinder,
@@ -231,6 +264,8 @@ export function gatherLocalBranches(
   only?: string,
   tick?: (done: number, total: number) => void,
 ): BranchRow[] {
+  const commonDir = git.at(repo.root).soft.gitCommonDir()
+  const now = Date.now()
   const rows = git.at(repo.root).forEachRef('refs/heads/', { format: LOCAL_FORMAT })
   const busy = branchesBusy(git, repo.root)
   const items: BranchRow[] = []
@@ -252,6 +287,7 @@ export function gatherLocalBranches(
         upstream,
         track,
         lastCommit,
+        lastUsed: lastUsedOf(git.at(repo.root), commonDir, name, now),
         sha,
         repo,
         prs,
@@ -269,6 +305,7 @@ function classifyLocalBranch(opts: {
   upstream: string
   track: string
   lastCommit: string
+  lastUsed: string | null
   sha: string
   repo: RepoInfo
   prs: PrFinder
@@ -285,6 +322,7 @@ function classifyLocalBranch(opts: {
     upstream: upstream || null,
     track: track || null,
     lastCommit,
+    ...(opts.lastUsed === null ? {} : { lastUsed: opts.lastUsed }),
     sha,
   }
   const row = (r: RowFields<BranchRow>): BranchRow =>

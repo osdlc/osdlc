@@ -9,6 +9,7 @@
 
 import { ansiColors, paint, stripControls } from '@osdlc/ux'
 
+import { keyOf } from './approval.ts'
 import type { Preview } from './clean.ts'
 import { notAskedWhy, prsFix, prsUnchecked } from './prs.ts'
 import type { ProviderChoice } from './providers/types.ts'
@@ -26,6 +27,7 @@ import {
   type RepoInfo,
   type RepoSweep,
   type Row,
+  type RowId,
   type Sweep,
 } from './types.ts'
 import { formatBytes } from './size.ts'
@@ -602,13 +604,13 @@ export function renderFreed(s: RunSummary): string | null {
 
 /**
  * How to include a dropped row next time, for the reasons a person can act
- * on. A `not-allowed` detail is `needs <risk>, <risk>`.
+ * on. A `not-allowed` detail is `needs <risk>, <risk>`, then `: <why>` where there is more to say.
  */
 function dropHints(dropped: readonly Dropped[]): Partial<Record<string, string>> {
   const risks = new Set<string>()
   for (const d of dropped) {
     if (d.reason !== 'not-allowed') continue
-    for (const risk of d.detail.replace(/^needs /, '').split(', ')) if (risk) risks.add(risk)
+    for (const risk of d.detail.replace(/^needs |:.*$/gs, '').split(', ')) if (risk) risks.add(risk)
   }
   return {
     'needs-pick': 'name with --pick',
@@ -690,10 +692,21 @@ function shownRow(id: string): string {
  * approved.
  */
 export function renderPreview(
-  p: Pick<Preview, 'steps' | 'dropped'> & Partial<Pick<Preview, 'unusedAllows'>>,
+  p: Pick<Preview, 'steps' | 'dropped'> & Partial<Pick<Preview, 'unusedAllows' | 'approval'>>,
   style: Style = PLAIN,
 ): string {
   const repos = [...new Set([...p.steps.map((s) => s.repo), ...p.dropped.map((d) => d.repo)])]
+  const aged = new Map((p.approval?.aged ?? []).map((a) => [keyOf(a), a]))
+  const byAge = (repo: string, row: RowId): string[] => {
+    const a = aged.get(keyOf({ repo, id: row }))
+    if (a === undefined) return []
+    // The later date, which is the one it was picked by.
+    const last =
+      a.lastUsed !== undefined && Date.parse(a.lastUsed) > Date.parse(a.lastCommit)
+        ? `last used ${a.lastUsed}`
+        : `last commit ${a.lastCommit}`
+    return [`          ${style.muted(`picked by age: ${stripControls(last)}`)}`]
+  }
   const blocks: string[] = []
   for (const repo of repos) {
     const lines = [style.strong(stripControls(repo))]
@@ -702,10 +715,12 @@ export function renderPreview(
       const color = wordStyle(style, verb === 'unlock' || verb === 'verify' ? 'review' : verb)
       lines.push(`  ${color(pad(verb, 6))}  ${shownRow(s.row)}`)
       lines.push(`          ${style.muted(stripControls(s.command))}`)
+      if (s.action === 'delete-branch') lines.push(...byAge(repo, s.row))
     }
     for (const d of p.dropped.filter((d) => d.repo === repo)) {
       lines.push(`  ${style.review(pad('skip', 6))}  ${shownRow(d.row)}`)
       lines.push(`          ${d.reason}: ${stripControls(d.detail)}`)
+      lines.push(...byAge(repo, d.row))
     }
     blocks.push(lines.join('\n'))
   }

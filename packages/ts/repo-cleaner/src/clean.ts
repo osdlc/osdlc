@@ -58,6 +58,7 @@ import {
   same,
   uniq,
   type Approval,
+  type PickedByAge,
   type Resolved,
   type ResolvedApproval,
 } from './approval.ts'
@@ -68,7 +69,7 @@ import { branchesBusy, operationsIn } from './in-progress.ts'
 import type { Annotate } from './hooks.ts'
 import type { CleanCandidate } from './candidates.ts'
 import { fingerprint, movedSince, runnable, type Plan, type PlanRepo } from './plan.ts'
-import { notAskedWhy, prsUnchecked } from './prs.ts'
+import { localPrDoubt, notAskedWhy, prsUnchecked } from './prs.ts'
 import {
   busyHolders,
   defaultProcessProbe,
@@ -301,24 +302,32 @@ interface Rechecked {
   notes: RepoNote[]
   /** Each swept repository, by root. */
   infos: Map<string, RepoInfo>
+  /** The approval's `aged` that the re-check still finds picked: not held, and not `keep` or `blocked`. */
+  aged: PickedByAge[]
 }
 
 /**
  * Re-sweep, then split the selection into rows to run and rows dropped: the
  * selected rows, or every row that could run, and the picked rows, less the
  * spared. A row no one picked or selected by name runs only when the plan
- * judged it `delete` and the re-sweep still does.
+ * judged it `delete` and the re-sweep still does. One picked by age runs while
+ * the re-sweep judges it `review` or `delete`, and only when its pull requests
+ * were checked (or `confirm-open-pr` is allowed): no one looked at it, so a
+ * doubt about an open one is not theirs to have settled. Nor does it run once
+ * its reflog has a newer entry than it was picked by.
  */
 function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Rechecked {
   const chosen = new Set([...(approval.select ?? []), ...approval.pick].map(keyOf))
   const mustDelete = (s: Resolved): boolean => !chosen.has(keyOf(s))
+  const aged = approval.aged ?? []
+  const byAge = new Map(aged.map((a) => [keyOf(a), a]))
   const spared = new Set([...approval.spare, ...approval.spareMatched].map(keyOf))
   // By default every row that could run: a plan also holds the blocked and
   // structural rows, so a pick of one can be skipped with its reason.
   const base: Resolved[] =
     approval.select ??
     plan.repos.flatMap((r) => r.rows.filter(runnable).map((row) => ({ repo: r.root, id: row.id })))
-  const selected = uniq([...base, ...approval.pick]).filter((s) => !spared.has(keyOf(s)))
+  const selected = uniq([...base, ...approval.pick, ...aged]).filter((s) => !spared.has(keyOf(s)))
   const all = [...selected, ...approval.spare]
   const plannedRows = new Map(
     plan.repos.flatMap((r) => r.rows.map((row) => [keyOf({ repo: r.root, id: row.id }), row])),
@@ -436,14 +445,16 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
       drop(row.verdict === 'blocked' ? 'blocked' : 'keep', row.why)
       continue
     }
-    if (mustDelete(s) && row.verdict !== 'delete') {
+    const pickedBy = mustDelete(s) ? byAge.get(keyOf(s)) : undefined
+    const agedReview = pickedBy !== undefined && row.verdict === 'review'
+    if (mustDelete(s) && row.verdict !== 'delete' && !agedReview) {
       drop('needs-pick', `${row.verdict}: ${row.why}${prLost(s, row)}; pick it to run it`)
       continue
     }
     // A row can turn `delete` by waiting (a detached worktree's idle days):
     // whoever read the plan was told it would stay.
     const plannedAs = planned(s).verdict
-    if (mustDelete(s) && plannedAs !== 'delete') {
+    if (mustDelete(s) && pickedBy === undefined && plannedAs !== 'delete') {
       drop(
         'needs-pick',
         `planned as ${plannedAs}, now ${row.verdict}: ${row.why}; pick it to run it`,
@@ -456,14 +467,34 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
       drop('changed', `planned ${was}, now ${now}${prMoved(s, row)}`)
       continue
     }
+    // The fingerprint has the sha, which a branch moved and moved back, or made
+    // again, still has.
+    const usedNow = row.kind === 'branch' ? row.evidence.lastUsed : undefined
+    if (
+      pickedBy !== undefined &&
+      usedNow !== undefined &&
+      Date.parse(usedNow) > Date.parse(pickedBy.lastUsed ?? pickedBy.lastCommit)
+    ) {
+      drop('changed', `picked by age, and used since the plan (${usedNow})`)
+      continue
+    }
     const judged = judgeRisks(
       row,
       (risk) => allowed(approval.allow, s, risk),
       opts.archive,
       (path) => gitClient(path, opts.git),
     )
-    if (judged.missing.length > 0) {
-      drop('not-allowed', `needs ${judged.missing.join(', ')}`)
+    // Judged on this sweep's own lookup, whatever the plan's found.
+    const prDoubt =
+      pickedBy === undefined ? null : localPrDoubt(infos.get(s.repo)!, plan.options.provider)
+    if (prDoubt !== null) judged.needs = [...new Set<Risk>([...judged.needs, 'confirm-open-pr'])]
+    const prUnconfirmed = prDoubt !== null && !allowed(approval.allow, s, 'confirm-open-pr')
+    if (judged.missing.length > 0 || prUnconfirmed) {
+      const missing = new Set<Risk>([
+        ...judged.missing,
+        ...(prUnconfirmed ? (['confirm-open-pr'] as const) : []),
+      ])
+      drop('not-allowed', `needs ${[...missing].join(', ')}${prUnconfirmed ? `: ${prDoubt}` : ''}`)
       continue
     }
     accepted.push({
@@ -543,6 +574,13 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
       detail: `checked out in ${worktree}, which this run does not remove`,
     })
   }
+  // Not the rows a worktree this run leaves holds: those were never going.
+  const agedNow = aged.filter((a) => {
+    const row = current(a)
+    if (row === undefined || !runnable(row) || row.verdict === 'keep') return false
+    const worktree = row.kind === 'branch' ? row.evidence.worktree : undefined
+    return worktree === undefined || leaving.has(worktree)
+  })
   // A sweep passed in speaks for every repository it read, selected or not: a
   // repository with nothing to run is where a missing listing matters most.
   return {
@@ -550,6 +588,7 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
     dropped,
     verified,
     infos,
+    aged: agedNow,
     notes: opts.sweep === undefined ? notes : uniqueNotes([...sweepNotes(opts.sweep), ...notes]),
   }
 }
@@ -762,6 +801,8 @@ interface Planned {
   /** Worktrees this run removes or prunes, by resolved path. */
   removedHere: Set<string>
   notes: RepoNote[]
+  /** As {@link Rechecked}'s. */
+  aged: PickedByAge[]
   repos: RepoInfo[]
   /** The rows each `archive` step holds, and where it pushes them. */
   archives: Map<Step, ArchiveJob>
@@ -835,15 +876,9 @@ function planSteps(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): 
     ...archiveSteps,
     ...ordered.flatMap((a) => stepsFor(a).map((step): [Step, Accepted | null] => [step, a])),
   ]
-  return {
-    steps,
-    dropped,
-    accepted: ordered,
-    removedHere,
-    notes: rechecked.notes,
-    repos: [...rechecked.infos.values()],
-    archives,
-  }
+  const { notes, aged, infos } = rechecked
+  const repos = [...infos.values()]
+  return { steps, dropped, accepted: ordered, removedHere, notes, aged, repos, archives }
 }
 
 const NONE: ReadonlySet<string> = new Set()
@@ -1003,7 +1038,7 @@ export function check(plan: Plan, approval: Approval, opts: CheckOptions = {}): 
   if (opts.archive === undefined && resolved.allow.some((a) => a.risk === 'discard-archived')) {
     throw new RepoCleanerError('conflict', '--allow discard-archived has no effect without archive')
   }
-  const { steps, dropped, accepted, notes, repos } = planSteps(plan, resolved, opts)
+  const { steps, dropped, accepted, notes, aged, repos } = planSteps(plan, resolved, opts)
   for (const [step] of steps) step.result = 'would-run'
   const unusedAllows = resolved.allow
     .filter(
@@ -1017,7 +1052,7 @@ export function check(plan: Plan, approval: Approval, opts: CheckOptions = {}): 
     .map((a) => ({ risk: a.risk, row: a.row?.id ?? null }))
   return {
     plan,
-    approval: resolved,
+    approval: { ...resolved, aged },
     steps: steps.map(([s]) => s),
     dropped,
     unusedAllows,
@@ -1485,6 +1520,9 @@ export function run(preview: Preview, opts: RunOptions = {}): Receipt {
   const approval: ResolvedApproval = {
     select: null,
     pick: shown.filter((s) => named.has(keyOf(s))),
+    aged: (preview.approval.aged ?? []).filter(
+      (a) => shownKeys.has(keyOf(a)) && !named.has(keyOf(a)),
+    ),
     spare: preview.approval.spare,
     spareMatched: uniq([...preview.approval.spareMatched, ...unshown]),
     allow: preview.approval.allow.filter(
@@ -1499,6 +1537,7 @@ export function run(preview: Preview, opts: RunOptions = {}): Receipt {
     finishedAt: null,
     dropped: [...preview.dropped],
     steps: [],
+    ...(preview.approval.aged?.length ? { pickedByAge: preview.approval.aged } : {}),
   }
   const save = (): void => {
     if (opts.receiptPath !== undefined) writeJsonAtomic(opts.receiptPath, receipt)

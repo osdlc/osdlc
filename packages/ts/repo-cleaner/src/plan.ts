@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 
+import { localPrDoubt } from './prs.ts'
 import { PROVIDER_CHOICES } from './providers/types.ts'
 import {
   judgedRemotes,
@@ -40,6 +41,18 @@ export const PlanRowSchema = z.object({
   risks: z.array(z.enum(RISKS)),
   fingerprint: z.record(z.string(), z.unknown()),
   /**
+   * A local branch's last commit date (ISO 8601), for a pick by age. Not part
+   * of the fingerprint: the sha already fixes it. Absent for other rows, and
+   * in a plan made before it was recorded.
+   */
+  lastCommit: z.string().optional(),
+  /**
+   * The time of the newest entry in a local branch's own reflog (ISO 8601): a
+   * branch made or moved lately is in use, however old its last commit. Absent
+   * for a branch with no reflog, for other rows, and in an older plan.
+   */
+  lastUsed: z.string().optional(),
+  /**
    * The merged pull request the verdict rests on, git alone not proving the
    * work landed; null when it rests on none. Not part of the fingerprint, and
    * absent in a plan made before it was recorded.
@@ -55,6 +68,12 @@ export const PlanRepoSchema = z.object({
   remotes: z.array(z.string()),
   /** The remotes the sweep fetched; the re-check fetches them too, so it judges against the same default branches. */
   fetched: z.array(z.string()),
+  /**
+   * The provider answered for the local rows with a whole listing, so a branch
+   * with no pull request here has no open one. A record for the reader: `check`
+   * judges on its own lookup. Absent in an older plan, which reads as false.
+   */
+  prsChecked: z.boolean().optional(),
   /**
    * The provider's current name for each remote's repository, by remote name,
    * where the sweep was given one: how `clean` knows two checkouts for one
@@ -187,6 +206,10 @@ function planRows(rows: readonly Row[]): PlanRow[] {
     action: row.action,
     risks: row.risks,
     fingerprint: fingerprint(row),
+    ...(row.kind === 'branch' ? { lastCommit: row.evidence.lastCommit } : {}),
+    ...(row.kind === 'branch' && row.evidence.lastUsed !== undefined
+      ? { lastUsed: row.evidence.lastUsed }
+      : {}),
     restsOnPr: restsOnPr(row),
   }))
 }
@@ -210,6 +233,7 @@ export function plan(sweep: Sweep, now: Date = new Date()): Plan {
               root: s.repo.root,
               remotes: judgedRemotes(s.repo).map((r) => r.name),
               fetched: s.repo.fetchedRemotes,
+              prsChecked: localPrDoubt(s.repo, sweep.options.provider) === null,
               ...canonicalNames(s.repo.remotes),
               rows: planRows(s.rows),
             },
