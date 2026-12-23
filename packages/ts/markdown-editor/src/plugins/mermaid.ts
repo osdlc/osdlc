@@ -145,8 +145,7 @@ const PREVIEW_DEBOUNCE_MS = 300
 /**
  * Debounces the render {@link MermaidPreviewWidget} kicks for a brand-new
  * source: a key arriving within `debounceMs` of the last restarts the shared
- * timer, so `mermaid.render` — a lazy import plus a full re-layout, per
- * `MdMermaidBlock.ts`'s own comment — fires once typing pauses rather than
+ * timer, so `mermaid.render` — a lazy import plus a full re-layout — fires once typing pauses rather than
  * once per keystroke. When the timer fires, the last requested key renders,
  * and so does every other pending key whose preview is still in its view.
  * Keys typed over in the meantime have no preview left and are dropped. A
