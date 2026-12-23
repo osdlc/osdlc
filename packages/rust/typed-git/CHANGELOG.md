@@ -21,9 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   committed that too.
 - `merge`, `rebase` and `rebase_continue` read exit 1 as a conflict only when
   git's conflict report is on stdout. A clean merge whose commit a hook
-  refused, or a rebase stopped by an untracked file, read as a conflict with
-  no paths; both are now failures. They run with `GIT_MERGE_VERBOSITY=2`,
+  refused, or a `rebase --continue` stopped by an unstaged change, an
+  untracked file or (with `rebase.backend=apply`) an emptied commit, read as a
+  conflict with no paths; each is now a failure. They run with `GIT_MERGE_VERBOSITY=2`,
   git's default, so `merge.verbosity=0` cannot hide the report.
+- `rebase` no longer reports `already_up_to_date` for a commit whose subject
+  says "is up to date", under `rebase.backend=apply`.
 - `top_level`, `git_dir`, `git_common_dir` and `main_checkout` keep a space
   that ends a folder's name.
 - A local file git may not read (`unable to access '<path>': Permission

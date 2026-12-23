@@ -2737,6 +2737,70 @@
           }
         },
         {
+          "name": "rebase of a detached HEAD up to date",
+          "input": {
+            "method": "rebase",
+            "args": [
+              "main"
+            ],
+            "replies": [
+              {
+                "stdout": "HEAD is up to date.\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rebase",
+                  "main"
+                ],
+                "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "clean",
+              "alreadyUpToDate": true
+            }
+          }
+        },
+        {
+          "name": "rebase of a commit whose subject says up to date",
+          "input": {
+            "method": "rebase",
+            "args": [
+              "main"
+            ],
+            "replies": [
+              {
+                "stdout": "Applying: docs: say when a cache is up to date\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rebase",
+                  "main"
+                ],
+                "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "clean",
+              "alreadyUpToDate": false
+            }
+          }
+        },
+        {
           "name": "rebase with every option",
           "input": {
             "method": "rebase",
@@ -3115,6 +3179,39 @@
             "returns": {
               "status": "conflict",
               "conflicts": []
+            }
+          }
+        },
+        {
+          "name": "rebaseContinue with an unstaged change and no conflict",
+          "input": {
+            "method": "rebaseContinue",
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "",
+                "stdout": "You must edit all merge conflicts and then\nmark them as resolved using git add\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "-c",
+                  "core.editor=true",
+                  "rebase",
+                  "--continue"
+                ],
+                "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "You must edit all merge conflicts and then"
             }
           }
         },

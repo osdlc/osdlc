@@ -2543,6 +2543,12 @@ sections['verb_write'] = {
     v('rebase up to date', 'rebase', ['main'], {
       replies: [ok('Current branch feature is up to date.\n')],
     }),
+    v('rebase of a detached HEAD up to date', 'rebase', ['main'], {
+      replies: [ok('HEAD is up to date.\n')],
+    }),
+    v('rebase of a commit whose subject says up to date', 'rebase', ['main'], {
+      replies: [ok('Applying: docs: say when a cache is up to date\n')],
+    }),
     v('rebase with every option', 'rebase', ['main'], {
       options: { autostash: true, upstream: 'origin/main', forkPoint: true },
       replies: [ok('')],
@@ -2596,6 +2602,15 @@ sections['verb_write'] = {
           1,
           '',
           'a.txt: needs merge\nYou must edit all merge conflicts and then\nmark them as resolved using git add\n',
+        ),
+      ],
+    }),
+    v('rebaseContinue with an unstaged change and no conflict', 'rebaseContinue', [], {
+      replies: [
+        exit(
+          1,
+          '',
+          'You must edit all merge conflicts and then\nmark them as resolved using git add\n',
         ),
       ],
     }),

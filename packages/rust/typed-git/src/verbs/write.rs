@@ -68,8 +68,8 @@ use crate::verbs::status::has_staged_changes as has_staged_changes_verb;
 const C_LOCALE: (&str, &str) = ("LC_ALL", "C");
 
 /// The child env that makes a merge print its conflicts, whatever
-/// `merge.verbosity` says: git's default level. Below it a rebase of the
-/// apply backend stops on a conflict without a word of it.
+/// `merge.verbosity` says: git's default level. At 0 a rebase of the apply
+/// backend stops on a conflict without a word of it.
 const CONFLICTS_SHOWN: (&str, &str) = ("GIT_MERGE_VERBOSITY", "2");
 
 // ── commit ──────────────────────────────────────────────────────────────────
@@ -636,11 +636,12 @@ pub enum RebaseOutcome {
 }
 
 /// A line only a stop on conflicts prints on stdout: each conflict's own, the
-/// last line of a stopped `merge`, and `rebase --continue` with paths still to
-/// mark as resolved. `Patch failed at`, from the apply backend
-/// (`rebase.backend=apply`), is not one: it follows any failure there.
+/// last line of a stopped `merge`, and `rebase --continue`'s for each path
+/// still unmerged. Two more look like one and are not: `Patch failed at`
+/// follows any failure of the apply backend (`rebase.backend=apply`), and `You
+/// must edit all merge conflicts` any unstaged change.
 static CONFLICT_REPORT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?m)^(?:CONFLICT \(|Automatic merge failed|You must edit all merge conflicts)")
+    Regex::new(r"(?m)^(?:CONFLICT \(|Automatic merge failed|.+: needs merge$)")
         .expect("the pattern compiles")
 });
 /// `CONFLICT (content|add/add|…): Merge conflict in <path>`
@@ -661,6 +662,11 @@ static FAST_FORWARD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^Fast-forward$").expect("the pattern compiles"));
 static ALREADY_UP_TO_DATE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?m)^Already up[- ]to[- ]date\.?$").expect("the pattern compiles")
+});
+
+/// The whole line: the apply backend prints commit subjects on stdout too.
+static REBASE_UP_TO_DATE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^(?:Current branch .+|HEAD) is up to date\.$").expect("the pattern compiles")
 });
 
 /// Each captured path once, in first-seen order.
@@ -864,7 +870,7 @@ fn rebase(onto: &str, opts: &RebaseOptions) -> Result<GitVerb<RebaseOutcome>, Gi
             return conflict_or_fail(r).map(RebaseOutcome::Conflict);
         }
         Ok(RebaseOutcome::Clean {
-            already_up_to_date: r.stdout_lossy().contains("is up to date"),
+            already_up_to_date: REBASE_UP_TO_DATE.is_match(&r.stdout_lossy()),
         })
     })
     .env(C_LOCALE.0, C_LOCALE.1)
@@ -1220,8 +1226,10 @@ impl Git {
     /// [`Conflict`](RebaseOutcome::Conflict) outcome.
     ///
     /// # Errors
-    /// No rebase in progress (exit 128); a stop that is not a conflict, such
-    /// as an untracked file the next commit would overwrite (exit 1). Paths
+    /// No rebase in progress (exit 128); a stop that is not a conflict (exit
+    /// 1): an unstaged change to a tracked file, an untracked file the next
+    /// commit would overwrite, or, with `rebase.backend=apply`, a resolution
+    /// that leaves the commit empty. Paths
     /// still unmerged are a [`Conflict`](RebaseOutcome::Conflict).
     pub fn rebase_continue(&self) -> Result<RebaseOutcome, GitFailure> {
         self.exec(rebase_continue())
@@ -1841,6 +1849,7 @@ mod tests {
             "Auto-merging f.txt\n",
             "[detached HEAD 1a2b3c4] one\n",
             "Applying: two\nPatch failed at 0002 two\n",
+            "You must edit all merge conflicts and then\nmark them as resolved using git add\n",
         ] {
             let (g, _) = replying(
                 CommandResult::exited(1)

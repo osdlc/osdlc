@@ -172,7 +172,8 @@ fn a_rebase_stopped_by_an_untracked_file_is_a_failure_not_a_conflict() {
 
 fn stopped_by_an_untracked_file(backend: &str) {
     let fx = repo();
-    fx.commit("base", &[("f.md", "base\n")]).unwrap();
+    fx.commit("base", &[("f.md", "base\n"), ("k.md", "k\n")])
+        .unwrap();
     let git = fx.git();
     git.checkout("main", &CheckoutOptions::new().branch("topic"))
         .unwrap();
@@ -198,6 +199,11 @@ fn stopped_by_an_untracked_file(backend: &str) {
     // Resolved, but the next commit adds a file that is there untracked.
     fs::write(fx.dir().join("f.md"), "both\n").unwrap();
     git.add(&["f.md"], &AddOptions::new()).unwrap();
+    // First, an unstaged change to another file: git's words speak of
+    // conflicts, and there is none.
+    fs::write(fx.dir().join("k.md"), "edited\n").unwrap();
+    assert!(git.rebase_continue().is_err(), "{backend}");
+    fs::write(fx.dir().join("k.md"), "k\n").unwrap();
     fs::write(fx.dir().join("new.md"), "mine\n").unwrap();
     let failure = git.rebase_continue().unwrap_err();
     assert_eq!(failure.kind(), GitFailureKind::Exit, "{backend}");

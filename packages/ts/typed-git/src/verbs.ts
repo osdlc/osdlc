@@ -4223,7 +4223,7 @@ export type RebaseOutcome = IntegrationOutcome<{ alreadyUpToDate: boolean }>
 
 /**
  * The child env of the integration verbs: English, and a merge prints its
- * conflicts whatever `merge.verbosity` says. Below git's default level a
+ * conflicts whatever `merge.verbosity` says: git's default level. At 0 a
  * rebase of the apply backend stops on a conflict without a word of it.
  */
 const INTEGRATION_ENV: Readonly<Record<string, string>> = Object.freeze({
@@ -4233,11 +4233,14 @@ const INTEGRATION_ENV: Readonly<Record<string, string>> = Object.freeze({
 
 /**
  * A line only a stop on conflicts prints on stdout: each conflict's own, the
- * last line of a stopped `merge`, and `rebase --continue` with paths still to
- * mark as resolved. `Patch failed at`, from the apply backend
- * (`rebase.backend=apply`), is not one: it follows any failure there.
+ * last line of a stopped `merge`, and `rebase --continue`'s for each path
+ * still unmerged. Two more look like one and are not: `Patch failed at`
+ * follows any failure of the apply backend (`rebase.backend=apply`), and `You
+ * must edit all merge conflicts` any unstaged change.
  */
-const CONFLICT_REPORT = /^(?:CONFLICT \(|Automatic merge failed|You must edit all merge conflicts)/m
+const CONFLICT_REPORT = /^(?:CONFLICT \(|Automatic merge failed|.+: needs merge$)/m
+/** The whole line: the apply backend prints commit subjects on stdout too. */
+const REBASE_UP_TO_DATE = /^(?:Current branch .+|HEAD) is up to date\.$/m
 /** `CONFLICT (content|add/add|…): Merge conflict in <path>` */
 const CONFLICT_MERGE_IN = /^CONFLICT \([^)]*\): Merge conflict in (.+)$/
 /** `CONFLICT (modify/delete): <path> deleted in <x> and modified in <y>…` */
@@ -4391,7 +4394,7 @@ export function rebase(onto: string, opts: RebaseOptions = {}): GitVerb<RebaseOu
       if (r.exitCode !== 0) return conflictOrThrow(ranArgv, r)
       return {
         status: 'clean',
-        alreadyUpToDate: /is up to date/m.test(r.stdout),
+        alreadyUpToDate: REBASE_UP_TO_DATE.test(r.stdout),
       }
     },
   }
@@ -4410,7 +4413,9 @@ export function rebaseAbort(): GitVerb<void> {
  * describes the whole command.
  *
  * `absent: [1]` — the replay can conflict again on the next commit, which is
- * an answer, not a failure.
+ * an answer, not a failure. A stop that is not a conflict throws: an unstaged
+ * change to a tracked file, an untracked file the next commit would overwrite,
+ * or, with `rebase.backend=apply`, a resolution that leaves the commit empty.
  */
 export function rebaseContinue(): GitVerb<RebaseOutcome> {
   const verb: GitVerb<RebaseOutcome> = {

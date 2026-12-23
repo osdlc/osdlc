@@ -114,7 +114,7 @@ describe('states that must not be misread', () => {
     'a %s rebase stopped by an untracked file is a failure, not a conflict',
     (backend) => {
       const fx = repo()
-      fx.commit('base', { 'f.md': 'base\n' })
+      fx.commit('base', { 'f.md': 'base\n', 'k.md': 'k\n' })
       fx.git.checkout('main', { branch: 'topic' })
       fx.commit('one', { 'f.md': 'topic\n' })
       fx.commit('two', { 'new.md': 'new\n' })
@@ -131,6 +131,11 @@ describe('states that must not be misread', () => {
       // Resolved, but the next commit adds a file that is there untracked.
       writeFileSync(join(fx.dir, 'f.md'), 'both\n')
       fx.git.add(['f.md'])
+      // First, an unstaged change to another file: git's words speak of
+      // conflicts, and there is none.
+      writeFileSync(join(fx.dir, 'k.md'), 'edited\n')
+      expect(fx.git.try.rebaseContinue()).toMatchObject({ ok: false, error: { kind: 'exit' } })
+      writeFileSync(join(fx.dir, 'k.md'), 'k\n')
       writeFileSync(join(fx.dir, 'new.md'), 'mine\n')
       expect(fx.git.try.rebaseContinue()).toMatchObject({ ok: false, error: { kind: 'exit' } })
       expect(fx.git.lsFilesUnmerged()).toEqual([])
