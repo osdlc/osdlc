@@ -469,9 +469,10 @@ describe('the data files', () => {
     ])
     // The config does not name `spec.when`, and gives `seen`, a plain string, the format of a date.
     const more = ['kit: "[Starter](../kits/Starter.md)"', 'spec: { when: 2025-12-01 }']
-    const groups = (groupBy: string, lines: string[] = more) => {
+    const groups = (groupBy: string, lines: string[] = more, locale = 'en') => {
       const related = [{ label: 'R', from: 'parts', via: 'kit', columns: ['kind'], groupBy }]
       const of = withPart(lines, {
+        locale,
         types: { kits: { related }, parts: { fields: { seen: { format: 'date' } } } },
       })
       const [table] = relatedTables(of, recordBySlug(of, 'kits', 'starter')!)
@@ -507,6 +508,16 @@ describe('the data files', () => {
         '13',
         '1200',
         '12,000',
+        'Other',
+      ])
+      // German writes a million with dots, which is no version.
+      file('shop/parts/Bar.md', ['---', more[0]!, 'size: 1200000', '---'])
+      expect(groups('size', [more[0]!, 'size: 80000'], 'de')).toEqual([
+        '9',
+        '10',
+        '13',
+        '80.000',
+        '1.200.000',
         'Other',
       ])
       // YAML reads the version 1.9 as a number.

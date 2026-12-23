@@ -350,7 +350,10 @@ function textOrder(
         : site.derivedValue(at.record, at.path)
     const values = Array.isArray(value) ? value : [value]
     const texts = site.textOf(at.record, at.path)
-    versions ||= texts.some((text) => /^\d+(?:\.\d+){2}/.test(text))
+    // Not a number a locale writes with dots, such as 1.200.000.
+    versions ||= texts.some(
+      (text, i) => typeof values[i] !== 'number' && /^\d+(?:\.\d+){2}/.test(text),
+    )
     // A list that reads as one text, or that holds a value with no text, has no text per value.
     if (texts.length !== values.length) continue
     for (const [i, v] of values.entries()) {
