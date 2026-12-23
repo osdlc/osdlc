@@ -1367,6 +1367,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fleet-tauri"
+version = "0.1.0"
+dependencies = [
+ "osdlc-fleet",
+ "tauri",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "fluent-uri"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
