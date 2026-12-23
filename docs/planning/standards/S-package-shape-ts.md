@@ -92,9 +92,9 @@ A package is a layer when its folder name is in `nuxtLayers` in the root
   a component name or prop, or to a config key is a breaking change. A moved
   library ships experimental, as for every library.
 - **Smoke test.** The `smoke` script is `package-checks layer-smoke`. It
-  packs the layer, makes a scratch Nuxt app outside the workspace that extends
-  the tarball, installs the app with pnpm, and runs `nuxt build`. The build
-  must write `.output/nitro.json`. If the layer has `tests/smoke/app.vue`, that
+  packs the layer and its workspace dependencies, makes a scratch Nuxt app
+  outside the workspace that extends the layer's tarball, installs the app with
+  pnpm, and runs `nuxt build`. The build must write `.output/nitro.json`. If the layer has `tests/smoke/app.vue`, that
   file is the app's `app.vue`, so the build can use the layer's components.
 - **Scripts.** `typecheck` is not fixed for a layer, because `tsc` cannot read
   a Nuxt app. A layer may use `nuxt typecheck`.
