@@ -1,7 +1,7 @@
 {
   "family": "intersect",
   "reference": "ts",
-  "referenceVersion": "0.3.1",
+  "referenceVersion": "0.3.2",
   "sections": {
     "parse": {
       "description": "Split a path or glob string into segments. Input: `path` (string), and optionally `opts.separator` (string). Expect: the segment array.",

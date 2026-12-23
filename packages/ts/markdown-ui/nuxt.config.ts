@@ -111,6 +111,9 @@ export default defineNuxtConfig({
       // hard-errors on. Excluded here so every consumer inherits the fix. A
       // host that extends another layer with CodeMirror packages gets the
       // lists merged.
+      // The editor package is listed too: pre-bundled, it carries its own
+      // @codemirror/state, which rejects extensions made with the excluded
+      // copy, and the editor throws instead of mounting.
       exclude: [
         '@codemirror/autocomplete',
         '@codemirror/commands',
@@ -123,6 +126,7 @@ export default defineNuxtConfig({
         '@lezer/highlight',
         '@lezer/markdown',
         '@lezer/lr',
+        '@osdlc/markdown-editor',
       ],
     },
     // `exclude` covers dev, `dedupe` covers the production build. Both are
