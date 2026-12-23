@@ -194,9 +194,28 @@ describe('matchChord', () => {
   })
 })
 
+// What TanStack Hotkeys' matcher adds: these presses reached no chord before.
+describe('matchChord on other keyboard layouts', () => {
+  test('a letter chord matches the physical key on a layout without Latin letters', () => {
+    const e = keydown({ key: 'л', code: 'KeyK', ctrlKey: true })
+    expect(matchChord(e, 'mod+k', 'windows')).toBe(true)
+    expect(matchChord(e, 'mod+j', 'windows')).toBe(false)
+  })
+
+  test('a symbol chord matches when the layout needs Shift to type it', () => {
+    // German types `/` with Shift+7.
+    const e = keydown({ key: '/', code: 'Digit7', shiftKey: true })
+    expect(matchChord(e, '/', 'windows')).toBe(true)
+  })
+
+  test('an alt chord matches although Option changes the character on mac', () => {
+    expect(matchChord(keydown({ key: '˚', code: 'KeyK', altKey: true }), 'alt+k', 'mac')).toBe(true)
+  })
+})
+
 describe('chordHint', () => {
-  test('renders mac glyphs with no separator, mod->shift->alt->key order', () => {
-    expect(chordHint('mod+shift+n', 'mac')).toBe('⌘⇧N')
+  test('renders mac glyphs with no separator, in Apple’s ⌃⌥⇧⌘ order', () => {
+    expect(chordHint('mod+shift+n', 'mac')).toBe('⇧⌘N')
   })
 
   test('renders windows words joined with +', () => {
@@ -213,11 +232,13 @@ describe('chordHint', () => {
     expect(parseChord('mod+enter').key).toBe('enter')
   })
 
-  // The uppercase path would render `⌘⇧ARROWLEFT`, which is not a chord anyone
+  // The uppercase path would render `⇧⌘ARROWLEFT`, which is not a chord anyone
   // recognises — and this is what a context menu actually shows the user.
   test('renders a named key as a glyph on mac and a word on windows', () => {
-    expect(chordHint('mod+shift+left', 'mac')).toBe('⌘⇧←')
+    expect(chordHint('mod+shift+left', 'mac')).toBe('⇧⌘←')
     expect(chordHint('mod+shift+left', 'windows')).toBe('Ctrl+Shift+Left')
+    expect(chordHint('mod+enter', 'windows')).toBe('Ctrl+Enter')
+    expect(chordHint('ctrl+alt+shift+space', 'mac')).toBe('⌃⌥⇧␣')
     expect(chordHint('esc', 'mac')).toBe('⎋')
     expect(chordHint('esc', 'windows')).toBe('Esc')
   })

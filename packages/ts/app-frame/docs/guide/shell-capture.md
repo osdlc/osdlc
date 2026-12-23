@@ -87,7 +87,7 @@ defineExpose({
 This table is the bar's keyboard. `DCaptureBar` binds it to its own input, so
 every row below holds while the caret is in the bar. Inside the proposal's
 fields only the keys the provider itself takes are live (`FitnessCaptureProvider`
-takes `⏎` and `⌘⏎` on its field grid), plus `⎋` and `⌘⇧P`, which the
+takes `⏎` and `⌘⏎` on its field grid), plus `⎋` and `⇧⌘P`, which the
 surface handles wherever focus sits (below).
 
 | Key | Does | Who answers |
@@ -99,7 +99,7 @@ surface handles wherever focus sits (below).
 | `↑` / `↓` | Cycles the alternatives | `cycle(-1)` / `cycle(1)` |
 | `⎋` | Clears the text, then closes on the next press | The surface |
 | `>` | First character only: leaves for the commands, carrying the rest as the palette's query | The surface |
-| `⌘⇧P` | Leaves for the commands with the typed text untouched | The surface |
+| `⇧⌘P` | Leaves for the commands with the typed text untouched | The surface |
 
 After `⌘⏎` the surface stays up and the provider drops its proposal, which
 takes the focused control with it. `ShellCapture` calls the `focus()` that

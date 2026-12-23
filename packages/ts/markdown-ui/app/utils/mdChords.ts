@@ -29,7 +29,7 @@ export function mdChordKeys(keybinding: string | undefined): string[] {
 }
 
 /**
- * Single-string hint (`'⌘⇧K'` / `'Ctrl+Shift+K'`) for `trailingHint`-style
+ * Single-string hint (`'⇧⌘K'` / `'Ctrl+Shift+K'`) for `trailingHint`-style
  * slots; `null` for a command with no keybinding.
  *
  * @experimental

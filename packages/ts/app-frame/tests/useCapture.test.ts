@@ -195,7 +195,7 @@ describe('the two ways to commands', () => {
     expect(capture.state.text).toBe('5 > 3')
   })
 
-  test('⌘⇧P leaves the typed text alone and starts the palette empty', () => {
+  test('⇧⌘P leaves the typed text alone and starts the palette empty', () => {
     registerModule(capturing())
     const capture = useCapture()
     capture.toggle()
@@ -208,7 +208,7 @@ describe('the two ways to commands', () => {
     expect(capture.state.text, 'the sentence is still there to come back to').toBe('20 pushups')
   })
 
-  test('⌘⇧P on an OPEN surface switches rather than reopens, keeping the text', () => {
+  test('⇧⌘P on an OPEN surface switches rather than reopens, keeping the text', () => {
     registerModule(capturing())
     const capture = useCapture()
     capture.toggle()
@@ -227,7 +227,7 @@ describe('the two ways to commands', () => {
     expect(capture.state.text).toBe('bench press 3x5')
   })
 
-  test('⌘⇧P opens commands even where a module contributes capture', () => {
+  test('⇧⌘P opens commands even where a module contributes capture', () => {
     registerModule(capturing())
     const capture = useCapture()
 
@@ -308,7 +308,7 @@ describe('⎋', () => {
     expect(capture.state.open, 'no capture bar on a route that has none').toBe(false)
   })
 
-  test('⌘⇧P on a directly-opened palette leaves ⎋ closing the surface', () => {
+  test('⇧⌘P on a directly-opened palette leaves ⎋ closing the surface', () => {
     registerModule(plain)
     const capture = useCapture()
     capture.toggle()
@@ -319,7 +319,7 @@ describe('⎋', () => {
     expect(capture.state.open, 'no capture bar on a route that has none').toBe(false)
   })
 
-  test('⌘⇧P again in command mode reached from the bar keeps ⎋ returning to it', () => {
+  test('⇧⌘P again in command mode reached from the bar keeps ⎋ returning to it', () => {
     registerModule(capturing())
     const capture = useCapture()
     capture.toggle()

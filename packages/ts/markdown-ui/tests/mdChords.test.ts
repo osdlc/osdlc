@@ -22,7 +22,7 @@ describe('mdChordKeys', () => {
 
 describe('mdChordHint', () => {
   test('delegates to chordHint per platform', () => {
-    expect(mdChordHint('mod+shift+k', 'mac')).toBe('⌘⇧K')
+    expect(mdChordHint('mod+shift+k', 'mac')).toBe('⇧⌘K')
     expect(mdChordHint('mod+shift+k', 'windows')).toBe('Ctrl+Shift+K')
   })
 
