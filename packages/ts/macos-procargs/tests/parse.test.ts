@@ -115,6 +115,99 @@ test('a process started with no environment has an empty one, not null', () => {
   expect(parseProcArgs(procArgs('/bin/tool', ['tool'], []))?.env).toEqual({})
 })
 
+/**
+ * What the kernel gives for `argv` and `env` when it leaves the environment out. It ends the
+ * bytes by walking the strings: the path with every NUL after it, then as many strings as
+ * there are arguments (`sysctl_procargsx`). The NULs after the path include the arguments at
+ * the start that are empty.
+ */
+function cutByKernel(argv: string[], env: string[], age: 'new' | 'settled'): Uint8Array {
+  const data = procArgs('/bin/sleep', argv, env, age)
+  let at = data.indexOf(0, 4)
+  while (data[at] === 0) at++
+  for (let i = 0; i < argv.length; i++) at = data.indexOf(0, at) + 1
+  return data.subarray(0, at)
+}
+
+test('the environment was left out, after empty arguments at the start', () => {
+  for (const age of ['new', 'settled'] as const) {
+    for (const argv of [['', '30'], ['', '', 'x', ''], [''], ['', '']]) {
+      // The bytes run on into one string for each of those, here a variable, or padding and
+      // the kernel's own strings. None of it is the environment.
+      for (const env of [['SECRET=x', 'B=2', 'C=3'], ['SECRET=xy', 'B=2', 'C=3'], []]) {
+        expect(parseProcArgs(cutByKernel(argv, env, age))).toEqual({
+          executable: '/bin/sleep',
+          argv,
+          env: null,
+        })
+      }
+    }
+  }
+})
+
+test('empty arguments at the start do not hide an environment that is there', () => {
+  for (const age of ['new', 'settled'] as const) {
+    for (const argv of [['', '30'], ['', '', 'x', ''], [''], ['', '']]) {
+      expect(parseProcArgs(procArgs('/bin/tool', argv, ['A=1'], age))).toEqual({
+        executable: '/bin/tool',
+        argv,
+        env: { A: '1' },
+      })
+      expect(parseProcArgs(procArgs('/bin/tool', argv, [], age))?.env).toEqual({})
+    }
+  }
+})
+
+/** Writes `title` over the arguments and NULs over the rest of them, as libuv does. */
+function retitle(data: Uint8Array, executable: string, argv: string[], title: string): Uint8Array {
+  const start = 4 + paddedPath(executable).length
+  const out = data.slice()
+  out.fill(0, start, start + concat(strings(argv)).length)
+  out.set(encoder.encode(title), start)
+  return out
+}
+
+test('a title written over the arguments does not hide the environment', () => {
+  const argv = ['node', '/work/cli.js', '--resume', 'two words']
+  const env = ['HOME=/Users/me', 'NOTE=a b', 'MallocNanoZone=0']
+  for (const age of ['new', 'settled'] as const) {
+    for (let length = 0; length < 16; length++) {
+      const title = 't'.repeat(length)
+      const pad = `PAD=${'x'.repeat(length)}`
+      const data = procArgs('/bin/node', argv, [...env, pad], age)
+      expect(parseProcArgs(retitle(data, '/bin/node', argv, title))).toEqual({
+        executable: '/bin/node',
+        argv: [title, '', '', ''],
+        env: { HOME: '/Users/me', NOTE: 'a b', MallocNanoZone: '0', PAD: 'x'.repeat(length) },
+      })
+    }
+  }
+})
+
+test('a title over the arguments of a process with no environment: still an empty one', () => {
+  // Every length mod 8, so the kernel's strings follow the arguments with and without padding.
+  for (const age of ['new', 'settled'] as const) {
+    for (let length = 0; length < 8; length++) {
+      const argv = ['node', '/work/cli.js', 'x'.repeat(length)]
+      const data = procArgs('/bin/node', argv, [], age)
+      expect(parseProcArgs(retitle(data, '/bin/node', argv, 'title'))?.env).toEqual({})
+    }
+  }
+})
+
+test('no environment, for a program the kernel adds MallocNanoZone for', () => {
+  // Added after `pfz`, which start-up clears, so it is the first string left.
+  const kernel = ['MallocNanoZone=1', 'ptr_munge=', 'main_stack=']
+  const data = concat([
+    int32(1),
+    paddedPath('/bin/tool'),
+    ...strings(['tool']),
+    new Uint8Array(20),
+    ...strings(kernel),
+  ])
+  expect(parseProcArgs(data)?.env).toEqual({})
+})
+
 test('no arguments at all', () => {
   expect(parseProcArgs(procArgs('/bin/tool', [], ['A=1']))).toEqual({
     executable: '/bin/tool',

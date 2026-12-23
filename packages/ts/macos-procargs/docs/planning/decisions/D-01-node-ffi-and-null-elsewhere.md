@@ -21,7 +21,8 @@ created: 2026-12-13
 - `procArgsSupport()` says whether the call can be made here, with a reason
   when it cannot: `not-macos`, `no-ffi` or `ffi-refused`.
 - `engines.node` is `>=22`, as for every library here. The package installs
-  and imports everywhere and reads only on macOS under Node.js 26.1 or later.
+  and imports everywhere and reads only on macOS under Node.js 26.9 or later,
+  or 26.1 to 26.8 started with `--experimental-ffi`.
 - `node:ffi` is loaded on the first call, through
   `process.getBuiltinModule`, not with an `import` at the top of the module.
 - The parser, `parseProcArgs`, is exported and runs on any system.
@@ -30,8 +31,12 @@ created: 2026-12-13
 - The environment ends at an empty string, or at an entry named `pfz` or
   `stack_guard` that starts on a multiple of 8 bytes.
 - A read that fills the whole buffer is null.
-- `env` is null when the bytes end at the last argument, and an object, which
-  may be empty, when they go on.
+- `env` is null when the bytes end where the kernel ends them for an
+  environment it leaves out, and an object, which may be empty, when they go
+  on. That place is the last argument, or one string later for each empty
+  argument at the start.
+- When NULs follow the last argument, the environment starts after them,
+  unless one of the kernel's own strings stands there. Then it is empty.
 - The package does not hide Node.js's warning that `node:ffi` is
   experimental.
 
@@ -54,7 +59,7 @@ created: 2026-12-13
   back to `ps` in one `if`.
 - `engines.node` stays at `>=22` because a library's range here is never
   wider than a dependency's ([S-package-shape-ts](../../../../../../docs/planning/standards/S-package-shape-ts.md)).
-  At `>=26.1`, no library that supports Node.js 22 could depend on this one.
+  At `>=26.9`, no library that supports Node.js 22 could depend on this one.
 - A top-level `import 'node:ffi'` fails the whole module on Node.js 22 and
   24. Loading it on first use also keeps the warning away from a program
   that imports the package and never reads.
@@ -66,6 +71,13 @@ created: 2026-12-13
 - The `env` rule follows what the kernel does: it either stops at the last
   argument or goes on through the environment and its own strings
   ([R-01](../research/R-01-kern-procargs2.md)).
+- One string later for each empty first argument: the kernel miscounts there
+  ([R-01](../research/R-01-kern-procargs2.md)). Without the rule, the first
+  variable of an environment the kernel leaves out reads as the whole of it.
+- NULs after the last argument: a program that writes a short title over its
+  arguments, as Node.js does for `process.title`, leaves more NULs than it
+  has arguments. A reader that stops at the first one returns an empty
+  environment for a process that has one.
 - The two names: the kernel's own strings follow the environment, and
   nothing but padding marks where they begin. When no padding is needed, a
   reader that waits for an empty string returns the kernel's strings as

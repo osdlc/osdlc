@@ -49,7 +49,12 @@ kernel has `node` and `server.js` as they were typed.
 For a script, the kernel runs the interpreter. A file that begins
 `#!/usr/bin/env node`, started as `/work/my-script --fast`, reads as `argv`
 `['node', '/work/my-script', '--fast']`, with `executable` the path of
-`node`.
+`node`. Options on the `#!` line come before the script's path.
+
+A program can write over its arguments while it runs, and `argv` is then what
+it wrote. A Node.js script that sets `process.title = 'my-tool'` reads as
+`['my-tool', '', '']`: the title, then empty entries for the arguments it
+replaced. Its `env` is still the one it started with.
 
 ## What comes back null
 
@@ -61,7 +66,7 @@ For a script, the kernel runs the interpreter. A file that begins
 | It has exited and its parent has not collected it | null                      |
 | It belongs to another user, and you are not root  | null                      |
 | `pid` is 0, negative, or not a whole number       | null                      |
-| Not macOS, or no `node:ffi`                       | null for every pid        |
+| Not macOS, or no `node:ffi` that makes the call   | null for every pid        |
 | A program that ships with macOS                   | `argv` read, `env` null   |
 | A process started with no environment             | `env` is `{}`             |
 | Arguments and environment of about 1 MB together  | null                      |
@@ -71,8 +76,8 @@ user's process reads as null too.
 
 ## Where it cannot read at all
 
-The read needs macOS and a Node.js with `node:ffi`: 26.1 or later.
-`procArgsSupport()` says whether both are there:
+The read needs macOS and a Node.js with `node:ffi`: 26.9 or later, or 26.1 to
+26.8 started with `--experimental-ffi`. `procArgsSupport()` says whether both are there:
 
 ```ts
 import { procArgsSupport } from '@osdlc/macos-procargs'
@@ -153,4 +158,5 @@ console.log(parseProcArgs(bytes))
 The bytes are: a 32-bit count of arguments; the path, padded with NULs to a
 multiple of 8 bytes; the arguments; the environment, padded the same way;
 then strings the kernel adds for its own use, the first named `pfz`. When
-the kernel hides the environment the bytes end at the last argument.
+the kernel hides the environment the bytes end at the last argument, or a
+little later when the first argument is empty.

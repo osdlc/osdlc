@@ -143,6 +143,42 @@ describe.skipIf(!support.supported)('this machine', () => {
     })
   })
 
+  test('a program that ships with macOS, with an empty first argument', async () => {
+    // The kernel ends these bytes one string late, inside the environment it leaves out.
+    const pid = await start('/bin/sleep', ['30'], { argv0: '', env: ENV })
+    expect(readProcArgs(pid)).toEqual({
+      executable: '/bin/sleep',
+      argv: ['', '30'],
+      env: hidden(ENV),
+    })
+  })
+
+  test('a script whose first line gives the interpreter an option', async () => {
+    const script = join(dir, 'with option')
+    writeFileSync(script, `#!${process.execPath} --no-warnings\n${SCRIPT}\n`)
+    chmodSync(script, 0o755)
+    const pid = await start(script, ['an argument'])
+    expect(readProcArgs(pid)?.argv).toEqual([
+      process.execPath,
+      '--no-warnings',
+      script,
+      'an argument',
+    ])
+  })
+
+  test('a process that set its title: the title, and the environment it started with', async () => {
+    const marker = join(dir, 'titled')
+    const script = `process.title = 'my title'
+      require('node:fs').writeFileSync(${JSON.stringify(marker)}, ''); ${SCRIPT}`
+    const pid = await start(process.execPath, ['-e', script, 'last'], { env: ENV })
+    await expect.poll(() => existsSync(marker), { timeout: 20_000 }).toBe(true)
+    expect(readProcArgs(pid)).toEqual({
+      executable: process.execPath,
+      argv: ['my title', '', '', ''],
+      env: ENV,
+    })
+  })
+
   test('a script: the interpreter is the first argument, the script path the next', async () => {
     const script = join(dir, 'my tool')
     writeFileSync(script, `#!${process.execPath}\n${SCRIPT}\n`)

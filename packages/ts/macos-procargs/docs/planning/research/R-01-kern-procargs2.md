@@ -15,6 +15,10 @@ kernel statements marked Docs-only are from Apple's published xnu source,
 Node.js statements marked Docs-only are from `doc/api/ffi.md` and
 `doc/api/cli.md` in <https://github.com/nodejs/node>.
 
+Added 2026-12-23, without a Mac: the statements marked **Verified on Linux**.
+They were run on Linux x64, with official Node.js builds. Where they needed
+`sysctl`, a stand-in library answered in its place.
+
 The question: can TypeScript alone read a macOS process's exact arguments,
 and what exactly does the kernel return?
 
@@ -93,7 +97,14 @@ and what exactly does the kernel return?
   Protection is off, or the caller has a private entitlement. When it leaves
   it out: "Adjust argslen and copy_end to make the copyout range extend to
   the end of argv".
-- So data that ends at the last argument means "environment left out", and
+- **Docs-only.** To find the end of argv then, `sysctl_procargsx` walks the
+  strings: first the path with every NUL after it, "The bare executable path
+  may have multiple null bytes after it for alignment", then as many strings
+  as there are arguments. An empty first argument is one of those NULs, so
+  the walk ends one string late, after the first environment entry. Each
+  further empty argument at the start adds one. The parser allows for it, and
+  `tests/live.test.ts` has the case, not yet run on a Mac.
+- So data that ends there means "environment left out", and
   data that goes on means the environment is there, even when it is empty.
   This is an inference from the two statements above; the kernel has no flag
   for it.
@@ -102,12 +113,23 @@ and what exactly does the kernel return?
 
 - **Verified.** The path is the one the starter gave: `./tool` for a program
   started as `./tool`, with a link in it not followed.
+- **Docs-only.** Options on a `#!` line are split at white space, and each is
+  an argument between the interpreter and the script path
+  (`exec_extract_strings`).
 - **Verified.** For a script with a `#!` line the path is the interpreter's,
   and the arguments are the interpreter, the script path, then the script's
   arguments. A script beginning `#!/usr/bin/env node` reads as `node`, the
   script, and its arguments once `env` has started `node`.
 - **Verified.** The environment is the one at start. A Node.js process that
   set one variable, changed one and deleted one still read as it started.
+- A program can write over its arguments. **Docs-only.** libuv, which Node.js
+  runs on, does so on macOS for `process.title`: `uv_set_process_title` in
+  `src/unix/proctitle.c` copies the title over the arguments and fills the
+  rest of their space with NULs. The kernel still has the count from the
+  start, so the title and empty strings make up the count, and the NULs left
+  over stand before the environment. **Verified on Linux**, where the same
+  code runs: a Node.js process with six arguments that set the title
+  `claude` had the title, 107 NULs, then its environment untouched.
 - **Verified.** Node.js itself shows other arguments than the kernel has:
   `process.argv[1]` is made absolute, and the kernel keeps `tests/smoke.mjs`
   as typed.
@@ -115,8 +137,11 @@ and what exactly does the kernel return?
 ## `node:ffi`
 
 - **Docs-only.** `node:ffi` was added in Node.js 26.1.0, is "Stability: 1 -
-  Experimental", is on unless Node.js is started with
-  `--no-experimental-ffi`, and is only in builds with FFI support.
+  Experimental", and is only in builds with FFI support.
+- **Verified on Linux.** Node.js 26.1.0, 26.4.0, 26.5.0, 26.7.0, 26.8.0 and
+  26.8.2 have it only when started with `--experimental-ffi`. Node.js 26.9.0,
+  26.10.0, 26.11.0, 26.12.0, 26.13.0 and 26.15.1 have it with no flag. The
+  package's call to `sysctl` returned the stand-in's bytes on each of them.
 - **Verified.** On Node.js 26.13, `process.getBuiltinModule('node:ffi')`
   returns the module with no flag, and Node.js prints
   `ExperimentalWarning: FFI is an experimental feature and might change at
@@ -134,10 +159,10 @@ and what exactly does the kernel return?
 
 ## Not checked
 
-- A process started with the spawn flag that adds `MallocNanoZone=1`: at the
-  one layout above it would read as a variable of that name.
+- A process started with the spawn flag that adds `MallocNanoZone=1`. It
+  comes after `pfz=`, so the parser stops before it, or takes it for the
+  kernel's when it is the first string after a run of NULs.
 - A Mac with System Integrity Protection off.
-
 - An Intel Mac, and a macOS before 26.
 - Running as root.
 - A process running under Rosetta.

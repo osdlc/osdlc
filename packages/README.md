@@ -285,7 +285,7 @@ Developed here, in this repository:
 - `packages/ts/macos-procargs` (`@osdlc/macos-procargs` on npm, reads how a macOS
   process was started: every argument apart and whole, the executable path and
   the starting environment, from the kernel through Node.js's `node:ffi`;
-  TypeScript only, reads on Node.js 26.1 or later and returns null elsewhere)
+  TypeScript only, reads on Node.js 26.9 or later and returns null elsewhere)
 - `packages/ts/observe` (`@osdlc/observe` on npm, a JSONL log envelope with
   correlation ids, a secret redactor in front of the writer, one envelope for
   agent hook payloads, agent session records, a process scan and reconcile)
