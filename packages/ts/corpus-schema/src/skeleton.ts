@@ -40,71 +40,43 @@ function pointer(root: Data, ref: string): unknown {
   return node
 }
 
-/**
- * `node` and every schema it adds rules from: `allOf`, a `$ref` and, with `branches`, the first
- * `oneOf` or `anyOf` branch, whose rules a value may break by passing another branch.
- */
-function parts(node: unknown, root: Data, depth: number, branches: boolean): Data[] {
+/** `node` and every schema it adds rules from through `allOf` and `$ref`, its branches left out. */
+function parts(node: unknown, root: Data, depth = 0): Data[] {
   const own = asMap(node)
   if (depth > MAX_DEPTH || Object.keys(own).length === 0) return []
   const ref = typeof own['$ref'] === 'string' ? pointer(root, own['$ref']) : undefined
-  const more = [
-    ref,
-    ...(Array.isArray(own['allOf']) ? own['allOf'] : []),
-    ...(branches ? ['oneOf', 'anyOf'] : []).map((k) =>
-      Array.isArray(own[k]) ? own[k][0] : undefined,
-    ),
-  ]
-  return [own, ...more.flatMap((m) => parts(m, root, depth + 1, branches))]
+  const more = [ref, ...(Array.isArray(own['allOf']) ? own['allOf'] : [])]
+  return [own, ...more.flatMap((m) => parts(m, root, depth + 1))]
 }
 
 /** What one type's schema says about a value. */
 interface Rules {
-  /** Every schema that adds rules for the value, a first `oneOf` or `anyOf` branch included. */
+  /** Every schema the value must pass; `choose` adds a branch of each `oneOf` and `anyOf`. */
   schemas: Data[]
-  /** Those that every value must pass: `schemas` without the branches. */
-  binding: Data[]
   /** The type's whole schema, which its `$ref`s point into. */
   root: Data
 }
 
+/** The `oneOf` and `anyOf` lists of `schema`. */
+const unions = (schema: Data): unknown[][] =>
+  [schema['oneOf'], schema['anyOf']].filter((u) => Array.isArray(u))
+
+/** The schema of the field `name` in `schema`. */
+const property = (schema: Data, name: string): unknown => {
+  const properties = asMap(schema['properties'])
+  return Object.hasOwn(properties, name) ? properties[name] : undefined
+}
+
 /** The rules each type gives the value one step down, whose schemas `under` takes from a schema. */
-const step = (rules: Rules[], depth: number, under: (schema: Data) => unknown): Rules[] =>
-  rules.map(({ schemas, binding, root }) => ({
-    schemas: schemas.flatMap((s) => parts(under(s), root, depth + 1, true)),
-    binding: binding.flatMap((s) => parts(under(s), root, depth + 1, false)),
+const step = (rules: Rules[], under: (schema: Data) => unknown): Rules[] =>
+  rules.map(({ schemas, root }) => ({
+    schemas: schemas.flatMap((s) => parts(under(s), root)),
     root,
   }))
 
-/**
- * An object with every required field, in schema order, the furthest type's first, then every other
- * key of a type's `default` object. Such a key is its type's `default` for that field. A `default`
- * object may be for any `oneOf` or `anyOf` branch, so what only the first one requires, in its own
- * type or one further off, is left out.
- */
-function object(rules: Rules[], depth: number): Data {
-  const out: Data = {}
-  const stated = rules.map(({ schemas }) => schemas.find((s) => 'default' in s)?.['default'])
-  const defaults = stated.map(asMap)
-  if (depth >= MAX_DEPTH)
-    return defaults.reduceRight((into, d) => merge(into, structuredClone(d)), out)
-  const required = rules
-    .map(({ schemas, binding }, i) => (stated.slice(0, i + 1).some(plain) ? binding : schemas))
-    .reverse()
-    .flat()
-    .flatMap((s) => (Array.isArray(s['required']) ? s['required'].map(String) : []))
-  for (const name of [...required, ...[...defaults].reverse().flatMap((d) => Object.keys(d))]) {
-    if (Object.hasOwn(out, name)) continue
-    const field = step(rules, depth, (s) => {
-      const properties = asMap(s['properties'])
-      return Object.hasOwn(properties, name) ? properties[name] : undefined
-    })
-    for (const [i, own] of defaults.entries())
-      if (Object.hasOwn(own, name)) field[i]?.schemas.unshift({ default: own[name] })
-    set(out, name, build(field, depth + 1))
-  }
-  return out
-}
+/** The first `default` of each type, nearest type first. */
+const defaults = (rules: Rules[]): unknown[] =>
+  rules.map(({ schemas }) => schemas.find((s) => 'default' in s)?.['default'])
 
 /** Whether `value` has the JSON Schema type `type`. */
 const isType = (value: unknown, type: unknown): boolean =>
@@ -125,11 +97,8 @@ function allows(schema: Data, type: unknown): boolean {
   return allowed === undefined || [allowed].flat().some((t) => same(t) === same(type))
 }
 
-/**
- * Whether `value` passes the rules of `schema` that a type built on another narrows most often, and
- * those of at least one `oneOf` and one `anyOf` branch. `root` is what a `$ref` points into.
- */
-function fits(value: unknown, schema: Data, root: Data, depth = 0): boolean {
+/** Whether `value` passes the rules of `schema` that a type built on another narrows most often. */
+function fits(value: unknown, schema: Data): boolean {
   const { type, enum: values, minimum, maximum, minLength, maxLength, minItems, maxItems } = schema
   const within = (n: number, min: unknown, max: unknown): boolean =>
     !(typeof min === 'number' && n < min) && !(typeof max === 'number' && n > max)
@@ -139,44 +108,168 @@ function fits(value: unknown, schema: Data, root: Data, depth = 0): boolean {
     (!('const' in schema) || isDeepStrictEqual(schema['const'], value)) &&
     (typeof value !== 'number' || within(value, minimum, maximum)) &&
     (typeof value !== 'string' || within([...value].length, minLength, maxLength)) &&
-    (!Array.isArray(value) || within(value.length, minItems, maxItems)) &&
-    (depth >= MAX_DEPTH ||
-      [schema['oneOf'], schema['anyOf']].every(
-        (branches) =>
-          !Array.isArray(branches) ||
-          branches.some((branch) =>
-            parts(branch, root, 0, false).every((p) => fits(value, p, root, depth + 1)),
-          ),
-      ))
+    (!Array.isArray(value) || within(value.length, minItems, maxItems))
   )
 }
 
 /**
+ * Whether `value` fits `node`, its branches and the fields an object holds. With `more`, the names
+ * of fields an object gets as well, it must also have every required field. `seen` holds the
+ * schemas on the way, so a recursive one ends.
+ */
+function accepts(
+  value: unknown,
+  node: unknown,
+  root: Data,
+  more?: unknown[],
+  seen: Data[] = [],
+): boolean {
+  return parts(node, root).every((s) => {
+    if (seen.includes(s)) return true
+    if (!fits(value, s)) return false
+    if (!unions(s).every((u) => u.some((b) => accepts(value, b, root, more, [...seen, s]))))
+      return false
+    if (!plain(value)) return true
+    const properties = asMap(s['properties'])
+    const closed = s['additionalProperties'] === false && s['patternProperties'] === undefined
+    const required = more !== undefined && Array.isArray(s['required']) ? s['required'] : []
+    return (
+      required.every((name) => Object.hasOwn(value, String(name)) || more?.includes(name)) &&
+      (!closed || (more ?? []).every((name) => Object.hasOwn(properties, String(name)))) &&
+      Object.entries(value).every(([name, v]) =>
+        Object.hasOwn(properties, name) ? accepts(v, properties[name], root, more && []) : !closed,
+      )
+    )
+  })
+}
+
+/**
+ * What the types say an object holds: the keys of their `default` objects and the fields with a
+ * `const`, the nearest type's first and a `const` before a `default`.
+ */
+function held(rules: Rules[]): Data {
+  const out: Data = {}
+  for (const d of defaults(rules).filter(plain).reverse()) merge(out, structuredClone(d))
+  for (const { schemas, root } of [...rules].reverse())
+    for (const s of schemas)
+      for (const [name, field] of Object.entries(asMap(s['properties'])))
+        for (const p of parts(field, root)) if ('const' in p) set(out, name, p['const'])
+  return out
+}
+
+/** Whether every rule allows `value`; of an object, only those for the object itself count. */
+const passes = (value: unknown, rules: Rules[]): boolean =>
+  rules.every((r) =>
+    r.schemas.every((s) => (plain(value) ? fits(value, s) : accepts(value, s, r.root))),
+  )
+
+/** Whether the `const`, `enum` or `type` of `node`, and of each field it requires, passes `rules`. */
+const possible = (node: unknown, root: Data, rules: Rules[], depth = 0): boolean =>
+  parts(node, root).every((p) => {
+    const { const: only, enum: values, type, required } = p
+    const some =
+      only !== undefined
+        ? passes(only, rules)
+        : Array.isArray(values)
+          ? values.some((v) => passes(v, rules))
+          : type === undefined ||
+            [type].flat().some((t) => rules.every((r) => r.schemas.every((s) => allows(s, t))))
+    const names = depth === 0 && Array.isArray(required) ? required.map(String) : []
+    return (
+      some &&
+      names.every((name) => {
+        const under = (s: Data): unknown => property(s, name)
+        return possible(under(p), root, step(rules, under), depth + 1)
+      })
+    )
+  })
+
+/**
+ * Add to each type's schemas one branch of every `oneOf` and `anyOf` in them, one that the other
+ * rules allow if there is any: the first that takes a value the types state, which is a `const`, a
+ * `default`, an `enum` value or what an object holds, in that order. Else the first that is not
+ * only `null`, else the first.
+ */
+function choose(rules: Rules[]): void {
+  const stated = (): unknown[] => {
+    const all = rules.flatMap((r) => r.schemas)
+    return [
+      ...all.flatMap((s) => ('const' in s ? [s['const']] : [])),
+      ...all.flatMap((s) =>
+        'default' in s ? [plain(s['default']) ? held(rules) : s['default']] : [],
+      ),
+      ...all.flatMap((s) => (Array.isArray(s['enum']) ? s['enum'] : [])),
+      ...(all.some((s) => 'properties' in s || 'required' in s) ? [held(rules)] : []),
+    ].filter((value) => passes(value, rules))
+  }
+  const pick = (union: unknown[], root: Data): unknown => {
+    const allowed = union.filter((b) => possible(b, root, rules))
+    const from = allowed.length > 0 ? allowed : union
+    const required = rules.flatMap((r) => r.schemas.flatMap((s) => s['required'] ?? []))
+    for (const value of stated())
+      for (const more of [required, undefined]) {
+        const taken = from.find((b) => accepts(value, b, root, more))
+        if (taken !== undefined) return taken
+      }
+    const onlyNull = (b: unknown): boolean =>
+      parts(b, root).some((p) => p['type'] === 'null' || p['const'] === null)
+    return from.find((b) => !onlyNull(b)) ?? from[0]
+  }
+  for (const { schemas, root } of rules) {
+    const done = new Set<Data>()
+    // The list grows while it is read, as a branch can hold branches.
+    for (const s of schemas) {
+      if (done.has(s)) continue
+      done.add(s)
+      for (const union of unions(s)) schemas.push(...parts(pick(union, root), root))
+    }
+  }
+}
+
+/**
+ * An object with every required field, in schema order, the furthest type's first, then every other
+ * key of a type's `default` object. Such a key is its type's `default` for that field.
+ */
+function object(rules: Rules[], depth: number): Data {
+  const out: Data = {}
+  const stated = defaults(rules).map(asMap)
+  if (depth >= MAX_DEPTH)
+    return stated.reduceRight((into, d) => merge(into, structuredClone(d)), out)
+  const required = [...rules]
+    .reverse()
+    .flatMap((r) => r.schemas)
+    .flatMap((s) => (Array.isArray(s['required']) ? s['required'].map(String) : []))
+  for (const name of [...required, ...[...stated].reverse().flatMap((d) => Object.keys(d))]) {
+    if (Object.hasOwn(out, name)) continue
+    const field = step(rules, (s) => property(s, name))
+    for (const [i, own] of stated.entries())
+      if (Object.hasOwn(own, name)) field[i]?.schemas.unshift({ default: own[name] })
+    set(out, name, build(field, depth + 1))
+  }
+  return out
+}
+
+/**
  * The value the rules of a chain of types, nearest first, ask for: the nearest `const`, else the
- * nearest `default`, that fits the rules of every type. A `const` in a `oneOf` or `anyOf` branch is
- * one choice of several, so it counts as a `default` that comes after its own type's. Else a
- * placeholder for the nearest `enum` with values that fit, or an empty value: of the first `type`
+ * nearest `default`, that fits the rules of every type, the branches `choose` takes included. Else
+ * a placeholder for the nearest `enum` with values that fit, or an empty value: of the first `type`
  * that every type allows, those the nearest one names first and `null` last, else of the one it
  * names. So a type that only requires, describes or narrows a field leaves its value to the types
  * it builds on. An object holds the required fields of every type and the keys of each `default`
  * object, each chosen the same way.
  */
 function build(rules: Rules[], depth: number): unknown {
+  choose(rules)
   const everywhere = rules.flatMap((r) => r.schemas)
-  const binding = rules.flatMap((r) => r.binding)
-  const passes = (value: unknown): boolean =>
-    rules.every((r) => r.binding.every((b) => fits(value, b, r.root)))
-  for (const [key, schemas] of [
-    ['const', binding] as const,
-    ...rules.flatMap((r) => [['default', r.schemas] as const, ['const', r.schemas] as const]),
-  ])
-    for (const s of schemas) {
+  const fitsAll = (value: unknown): boolean => everywhere.every((s) => fits(value, s))
+  for (const key of ['const', 'default'])
+    for (const s of everywhere) {
       const value = s[key]
-      if (value === undefined || !passes(value)) continue
+      if (value === undefined || !fitsAll(value)) continue
       return key === 'default' && plain(value) ? object(rules, depth) : structuredClone(value)
     }
   for (const { enum: values } of everywhere) {
-    const left = Array.isArray(values) ? values.filter(passes) : []
+    const left = Array.isArray(values) ? values.filter(fitsAll) : []
     if (left.length > 0) return placeholder(left)
   }
   const types = (schemas: Data[]): unknown[] => {
@@ -185,15 +278,21 @@ function build(rules: Rules[], depth: number): unknown {
   }
   for (const { schemas } of rules) {
     const named = types(schemas)
-    const allowed = [...named, ...types(everywhere)].find((t) => binding.every((b) => allows(b, t)))
+    const allowed = [...named, ...types(everywhere)].find((t) =>
+      everywhere.every((s) => allows(s, t)),
+    )
     const type = named.length === 0 ? undefined : (allowed ?? named[0])
     if (type === 'object' || schemas.some((p) => 'properties' in p || 'required' in p))
       return object(rules, depth)
     if (type === 'array') {
       const min = Math.max(0, ...everywhere.map((p) => Number(p['minItems'] ?? 0)))
-      const items = step(rules, depth, (s) => s['items'])
       return min > 0 && depth < MAX_DEPTH
-        ? Array.from({ length: min }, () => build(items, depth + 1))
+        ? Array.from({ length: min }, () =>
+            build(
+              step(rules, (s) => s['items']),
+              depth + 1,
+            ),
+          )
         : []
     }
     if (type === 'integer' || type === 'number')
@@ -220,15 +319,7 @@ function find(root: string, name: string): { c: Corpus; type: Type } {
 /** See `recordSkeleton`. */
 function skeleton(type: Type): Data {
   const rules = chain(type).flatMap(({ schema }) =>
-    schema === undefined
-      ? []
-      : [
-          {
-            schemas: parts(schema, schema, 0, true),
-            binding: parts(schema, schema, 0, false),
-            root: schema,
-          },
-        ],
+    schema === undefined ? [] : [{ schemas: parts(schema, schema), root: schema }],
   )
   const data = build(rules, 0)
   return plain(data) ? data : {}
@@ -239,7 +330,8 @@ function skeleton(type: Type): Data {
  * field of the type and of each type it extends or uses, in schema order, furthest type first. A
  * field is its `const` or `default`, a `<a | b>` placeholder for an `enum`, or an empty string,
  * number, boolean or list, and a required object is built out the same way. The keys of a `default`
- * object are in it too. It is a template, not a valid record. Throws when the corpus has an error in its root file or the type is unknown.
+ * object are in it too. It is a template, not a valid record. Throws when the corpus has an error
+ * in its root file or the type is unknown.
  *
  * @experimental
  */

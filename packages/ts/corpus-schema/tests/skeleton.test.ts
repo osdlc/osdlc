@@ -244,9 +244,9 @@ properties:
       pick: '<y>',
       level: 'low',
       shape: 'round',
-      one: '<q>',
+      one: 'q',
     })
-    newRecord(at('c'), 'b', 'X', { values: { pick: 'y', one: 'q' } })
+    newRecord(at('c'), 'b', 'X', { values: { pick: 'y' } })
     assert.deepEqual(report('c').errors, [])
   })
 
@@ -409,6 +409,75 @@ properties:
     assert.deepEqual(report('c').errors, [])
   })
 
+  test('a new record takes the branch that fits what the types say', () => {
+    const cases: [string, string, Record<string, unknown>][] = [
+      // A base type's default among labelled constants.
+      [
+        'required: [s]\nproperties: { s: { type: string, default: draft } }',
+        `required: [s]
+properties: { s: { oneOf: [{ const: open, title: Open }, { const: draft, title: Draft }] } }`,
+        { s: 'draft' },
+      ],
+      // The default of a type is kept whole by neither branch, so the first one's fields are added.
+      [
+        `oneOf:
+  - { required: [path], properties: { path: { type: string } } }
+  - { required: [url], properties: { url: { type: string } } }`,
+        'default: { s: draft }\nproperties: { s: { type: string } }',
+        { path: '', s: 'draft' },
+      ],
+      // A default, and a const, that picks the second branch and lacks a field of it.
+      ...['default: { kind: file }', 'properties: { kind: { const: file } }'].map(
+        (b): [string, string, Record<string, unknown>] => [
+          `oneOf:
+  - { required: [kind, url], properties: { kind: { const: web }, url: { type: string } } }
+  - { required: [kind, path], properties: { kind: { const: file }, path: { type: string } } }`,
+          b,
+          { kind: 'file', path: '' },
+        ],
+      ),
+      // A field the nearer type requires picks the branch, and a closed branch without it is out.
+      ['oneOf: [{ required: [p] }, { required: [q] }]', 'required: [q]', { q: '' }],
+      [
+        `oneOf:
+  - { required: [q], properties: { q: { type: string } }, additionalProperties: false }
+  - { required: [q], properties: { q: {}, p: {} } }`,
+        'required: [p]',
+        { q: '', p: '' },
+      ],
+      // The nearer type's enum rules the first branch out.
+      [
+        `oneOf:
+  - { required: [kind, url], properties: { kind: { const: web }, url: { type: string } } }
+  - { required: [kind, path], properties: { kind: { const: file }, path: { type: string } } }`,
+        'properties: { kind: { enum: [file, dir] } }',
+        { kind: 'file', path: '' },
+      ],
+      // Two unions that share one value.
+      [
+        'required: [s]\nproperties: { s: { oneOf: [{ const: p }, { const: q }] } }',
+        'properties: { s: { oneOf: [{ const: r }, { const: q }] } }',
+        { s: 'q' },
+      ],
+      // Null only when nothing else fits.
+      [
+        'required: [a, b]',
+        `properties:
+  a: { anyOf: [{ type: "null" }, { type: integer }] }
+  b: { type: "null", anyOf: [{ type: string }, { type: "null" }] }`,
+        { a: 0, b: null },
+      ],
+    ]
+    for (const [i, [a, b, want]] of cases.entries()) {
+      root(`c${i}`)
+      put(`c${i}/_schema/a/a.schema.yaml`, `${a}\n`)
+      put(`c${i}/_schema/b/b.schema.yaml`, `x-extends: a\n${b}\n`)
+      assert.deepEqual(recordSkeleton(at(`c${i}`), 'b'), want, `case ${i}`)
+      newRecord(at(`c${i}`), 'b', 'X', { values: {} })
+      assert.deepEqual(report(`c${i}`).errors, [])
+    }
+  })
+
   test('a recursive branch ends', () => {
     root('c')
     put(
@@ -419,6 +488,20 @@ properties: { n: { $ref: "#/$defs/n" } }
 `,
     )
     assert.deepEqual(recordSkeleton(at('c'), 'a'), { n: 1 })
+
+    // Wide recursion through allOf, which would take minutes if every path were followed.
+    const kinds = Array.from({ length: 12 }, (_, i) => `k${i}`)
+    root('w')
+    put(
+      'w/_schema/a/a.schema.yaml',
+      `required: [pet]
+$defs:
+  pet: { oneOf: [${kinds.map((k) => `{ $ref: "#/$defs/${k}" }`).join(', ')}] }
+${kinds.map((k) => `  ${k}: { allOf: [{ $ref: "#/$defs/pet" }, { type: object }] }\n`).join('')}properties:
+  pet: { $ref: "#/$defs/pet", default: x }
+`,
+    )
+    assert.deepEqual(recordSkeleton(at('w'), 'a'), { pet: {} })
   })
 
   test('a default that another oneOf or anyOf branch allows stays', () => {
