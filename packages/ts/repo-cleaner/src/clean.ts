@@ -1063,6 +1063,20 @@ class Gone {
 }
 
 /**
+ * The default branch of the remote `row` is on, as the sweep judged it by, or
+ * as the refs on disk say when it was judged by another remote's; null when
+ * that is `row`'s own branch, or not known.
+ */
+function defaultBeside(at: Git, row: RemoteRow): string | null {
+  const { remote, branch, landedAgainst } = row.evidence
+  const main =
+    landedAgainst?.startsWith(`${remote}/`) === true
+      ? landedAgainst.slice(remote.length + 1)
+      : (remoteDefaults(at, [remote]).get(remote) ?? null)
+  return main === branch ? null : main
+}
+
+/**
  * Run one step, then confirm it took. Throws with the reason on failure.
  */
 function execute(
@@ -1247,7 +1261,7 @@ function execute(
       const ref = `refs/heads/${row.evidence.branch}`
       // A remote need not say that a branch is an alias (git protocol v0 does
       // not), and deleting an alias of the default branch deletes that branch.
-      const main = remoteDefaults(at, [remote]).get(remote) ?? null
+      const main = defaultBeside(at, row)
       const mainRef = `refs/heads/${main}`
       const mainTip = main === null ? null : at.resolveRef(`refs/remotes/${remote}/${main}`)
       const mainAtRisk = mainTip === step.expectedSha && remoteTip(remote, mainRef)?.sha === mainTip

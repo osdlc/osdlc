@@ -234,13 +234,13 @@ function snapshot(
     ...git.diffTree(sha, { noRenames: true }).map((e) => e.path),
     ...leftOut.map((f) => f.path),
   ])
-  const unheld = git
-    .statusEntries()
-    .some(
-      (e) =>
-        (!' ?'.includes(e.x) && (e.x !== 'D' || e.y !== ' ') && !kept.has(e.path)) ||
-        ('MARCT'.includes(e.x) && e.y === 'D'),
-    )
+  const unheld = git.statusEntries().some(
+    (e) =>
+      (!' ?'.includes(e.x) && (e.x !== 'D' || e.y !== ' ') && !kept.has(e.path)) ||
+      // Added, or moved to its name, with `git add -N`.
+      (e.x === ' ' && 'ARC'.includes(e.y) && !kept.has(e.path)) ||
+      ('MARCT'.includes(e.x) && e.y === 'D'),
+  )
   return { sha, leftOut, unheld: unheld ? UNSHOWN : null, stamp }
 }
 

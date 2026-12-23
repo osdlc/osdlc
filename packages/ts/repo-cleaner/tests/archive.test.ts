@@ -181,7 +181,33 @@ describe('archive before delete', () => {
     sh(fx.worktree, ['mv', 'tracked.txt', 'tracked.log'])
     expect(stage().steps[0]!.error).toContain('or an ignore rule matches')
     expect(existsSync(fx.worktree)).toBe(true)
-    // A staged deletion alone is held.
+    // The same with `git add -N`, which stages only the name.
+    sh(fx.worktree, ['reset', '-q', '--hard'])
+    writeFileSync(join(fx.worktree, '.gitignore'), '*.log\n')
+    writeFileSync(join(fx.worktree, 'kept.log'), 'only here\n')
+    sh(fx.worktree, ['add', '-N', '-f', 'kept.log'])
+    expect(stage().steps[0]!.error).toContain('or an ignore rule matches')
+    sh(fx.worktree, ['rm', '-q', '--cached', 'kept.log'])
+    // A staged deletion is held, also of a file that is still there.
+    sh(fx.worktree, ['rm', '-q', '--cached', 'tracked.txt'])
+    writeFileSync(join(fx.worktree, 'new.txt'), 'new\n')
+    const row = wt(fx.worktree)
+    expect(
+      pushArchive(
+        new Git(fx.root),
+        'origin',
+        'origin/main',
+        [
+          {
+            id: row,
+            row: sweep([fx.root], { cwd: fx.root }).repos[0]!.rows.find((r) => r.id === row)!,
+            discardAllowed: false,
+          },
+        ],
+        {},
+        NOW(),
+      ).record?.parents,
+    ).toHaveLength(1)
     sh(fx.worktree, ['reset', '-q', '--hard'])
     sh(fx.worktree, ['rm', '-q', 'tracked.txt'])
     expect(stage().status).toBe('complete')

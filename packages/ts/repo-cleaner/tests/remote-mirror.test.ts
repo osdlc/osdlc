@@ -13,7 +13,7 @@ import { renderText } from '../src/render.ts'
 import { nameFromUrl, networkRemoteKey, repositoryAddress } from '../src/repository.ts'
 import { sweep } from '../src/sweep.ts'
 import { ensureMirror, mirrorName, mirrorProblem } from '../src/remote-mirror.ts'
-import { redactUrl } from '../src/util.ts'
+import { errorText, redactUrl } from '../src/util.ts'
 
 describe('redactUrl', () => {
   test('drops user-info, query and fragment, and leaves other text alone', () => {
@@ -65,6 +65,10 @@ test('a remote is named without a password git cannot read', () => {
     'host.example:8443/acme/repo',
   )
   expect(networkRemoteKey('https://host.example/acme/repo.git?token=TOKEN')).toBe(key)
+  expect(networkRemoteKey('https://12?z/zk@host.example/acme/repo.git')).not.toContain('zk')
+  expect(errorText(new Error('fatal: https://me:TOKEN@host.example/a/b.git\ngone'))).toBe(
+    'fatal: https://host.example/a/b.git gone',
+  )
   const pair = makeBareAndWorker()
   try {
     const root = pair.worker.dir
@@ -146,6 +150,11 @@ describe('ensureMirror', () => {
       expect(mirrorProblem(dir, url, { git })).toContain('pushes somewhere other than')
       sh(dir, ['config', '--unset', 'url./elsewhere.pushInsteadOf'])
       expect(mirrorProblem(dir, url, { git })).toBeNull()
+      for (const key of ['include.path', 'includeIf.gitdir:/.path']) {
+        sh(dir, ['config', key, '/elsewhere'])
+        expect(mirrorProblem(dir, url, { git })).toContain('pushes somewhere other than')
+        sh(dir, ['config', '--unset', key])
+      }
       sh(dir, ['config', 'extensions.worktreeConfig', 'true'])
       sh(dir, ['config', '--worktree', 'url./elsewhere.pushInsteadOf', url])
       expect(mirrorProblem(dir, url, { git })).toContain('pushes somewhere other than')

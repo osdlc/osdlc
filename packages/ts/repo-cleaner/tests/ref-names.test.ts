@@ -5,7 +5,8 @@
  */
 
 import { afterEach, describe, expect, test } from 'vitest'
-import { realpathSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
@@ -249,6 +250,27 @@ test('a delete that took the remote’s default branch along fails, and says how
   expect(receipt.steps[0]!.error).toContain(
     `restore it with \`git push origin ${main}:refs/heads/main\``,
   )
+})
+
+test('a merged branch main beside the default branch master is deleted, and is no alias', () => {
+  const root = newRepo('repo-cleaner-old-main')
+  const bare = realpathSync(mkdtempSync(join(tmpdir(), 'repo-cleaner-bare-')))
+  cleanups.push(() => {
+    rmSync(root, { recursive: true, force: true })
+    rmSync(bare, { recursive: true, force: true })
+  })
+  sh(bare, ['init', '-q', '--bare'])
+  sh(root, ['branch', '-q', '-m', 'main', 'master'])
+  sh(root, ['remote', 'add', 'origin', bare])
+  sh(root, ['push', '-q', '-u', 'origin', 'master', 'master:main'])
+  // No `origin/HEAD`: the local branch says which is the default.
+  sh(root, ['config', 'remote.origin.followRemoteHEAD', 'never'])
+  const s = swept(root, { only: ['remote'], provider: 'none' })
+  expect(rowsOf(s).get('remote:origin/main')).toMatchObject({ verdict: 'delete' })
+  const receipt = run(check(plan(s), {}, { cwd: root }), { cwd: root })
+  expect(receipt.steps.map((step) => [step.row, step.result, step.error])).toEqual([
+    ['remote:origin/main', 'ok', null],
+  ])
 })
 
 describe('a remote with a `/` in its name', () => {
