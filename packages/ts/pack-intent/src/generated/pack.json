@@ -1,0 +1,989 @@
+{
+  "pack": "intent",
+  "version": "0.1.0",
+  "description": "Principles, standards, decisions, drivers, products, capabilities, terms and references.",
+  "requires": {
+    "document": "^0.1.0"
+  },
+  "records": {
+    "AppliesTo": {
+      "description": "Where a standard binds.",
+      "strict": true,
+      "props": {
+        "paths": {
+          "list": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "unique": true,
+          "required": true
+        }
+      }
+    }
+  },
+  "aliases": {
+    "EntityWikilink": {
+      "type": "string",
+      "pattern": "^\\[\\[[A-Z]{1,3}-[0-9A-Z]{4}(\\.\\d+)?(-[a-z0-9]+(?:-[a-z0-9]+)*)?\\]\\]$",
+      "description": "A wikilink naming an entity of any type by id, slug optional: [[AA-NNNN(.N)?(-slug)?]]."
+    },
+    "DocWikilink": {
+      "type": "string",
+      "pattern": "^\\[\\[[A-Za-z0-9][A-Za-z0-9._/-]*\\]\\]$",
+      "description": "A wikilink naming an entity by id or a planning document by slug: [[DR-0001-slow-ci]] or [[roadmap]]."
+    }
+  },
+  "enums": {
+    "PrincipleState": [
+      {
+        "value": "open/draft"
+      },
+      {
+        "value": "open/published"
+      },
+      {
+        "value": "closed/retired"
+      }
+    ],
+    "StandardState": [
+      {
+        "value": "open/draft"
+      },
+      {
+        "value": "open/proposed"
+      },
+      {
+        "value": "open/active"
+      },
+      {
+        "value": "closed/superseded"
+      },
+      {
+        "value": "closed/deprecated"
+      }
+    ],
+    "Enforcement": [
+      {
+        "value": "advise"
+      },
+      {
+        "value": "block"
+      }
+    ],
+    "SeverityFloor": [
+      {
+        "value": "violation"
+      },
+      {
+        "value": "tension"
+      },
+      {
+        "value": "drift"
+      }
+    ],
+    "DecisionState": [
+      {
+        "value": "open/proposed"
+      },
+      {
+        "value": "open/accepted"
+      },
+      {
+        "value": "closed/superseded"
+      },
+      {
+        "value": "closed/deprecated"
+      }
+    ],
+    "DriverState": [
+      {
+        "value": "open/proposed"
+      },
+      {
+        "value": "open/validated"
+      },
+      {
+        "value": "closed/resolved"
+      },
+      {
+        "value": "closed/retired"
+      }
+    ],
+    "DriverKind": [
+      {
+        "value": "pain-point"
+      },
+      {
+        "value": "use-case"
+      },
+      {
+        "value": "opportunity"
+      }
+    ],
+    "ProductState": [
+      {
+        "value": "open/draft"
+      },
+      {
+        "value": "open/active"
+      },
+      {
+        "value": "closed/sunset"
+      }
+    ],
+    "CapabilityState": [
+      {
+        "value": "open/planned"
+      },
+      {
+        "value": "open/building"
+      },
+      {
+        "value": "open/verified"
+      },
+      {
+        "value": "closed/retired"
+      }
+    ],
+    "CapabilityKind": [
+      {
+        "value": "system"
+      },
+      {
+        "value": "subsystem"
+      },
+      {
+        "value": "service"
+      },
+      {
+        "value": "workflow"
+      },
+      {
+        "value": "component"
+      },
+      {
+        "value": "datastore"
+      },
+      {
+        "value": "external"
+      },
+      {
+        "value": "module"
+      },
+      {
+        "value": "adapter"
+      },
+      {
+        "value": "generated"
+      },
+      {
+        "value": "page"
+      }
+    ],
+    "Audience": [
+      {
+        "value": "user"
+      },
+      {
+        "value": "system"
+      }
+    ],
+    "TermState": [
+      {
+        "value": "open/draft"
+      },
+      {
+        "value": "open/active"
+      },
+      {
+        "value": "closed/retired"
+      }
+    ],
+    "ReferenceState": [
+      {
+        "value": "open/draft"
+      },
+      {
+        "value": "open/active"
+      },
+      {
+        "value": "closed/retired"
+      }
+    ]
+  },
+  "kinds": {
+    "principle": {
+      "description": "A belief that drives design judgment.",
+      "extends": [
+        "document.Document"
+      ],
+      "strict": true,
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^P-[0-9A-Z]{4}$",
+          "description": "Immutable identifier in canonical P-NNNN shape: 'P-' + 4 zero-padded chars [0-9A-Z] (Principles use incrementing numbering). Never renamed once assigned.",
+          "required": true
+        },
+        "state": {
+          "enum": "intent.PrincipleState",
+          "description": "Lifecycle stage. open/* states are active; closed/* are terminal. open/draft: actively being authored; open/published: stable for downstream reference; closed/retired: the principle no longer drives design judgment but is retained for historical reference.",
+          "default": "open/draft"
+        },
+        "related": {
+          "list": {
+            "ref": [
+              "intent.principle",
+              "intent.standard"
+            ]
+          },
+          "description": "Cross-references to other principles or standards. Slug is optional.",
+          "default": []
+        },
+        "tags": {
+          "list": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Free-form labels. MUST include exactly one principle/<category> tag (product | technical | project | llm-ai). Per-type extension of the common `tags` field, adding the `contains`/minContains/maxContains constraint.",
+          "default": [
+            "principle/project"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "contains": {
+            "prop": "tags",
+            "pattern": "^principle/(product|technical|project|llm-ai)$",
+            "min": 1,
+            "max": 1,
+            "message": "tags must include exactly one principle/<category> tag (product | technical | project | llm-ai)"
+          }
+        }
+      ],
+      "version": "2",
+      "document": {
+        "type": "principle",
+        "folder": "principles",
+        "links": "wikilink",
+        "body": {
+          "order": "strict",
+          "allowUnknown": false,
+          "sections": [
+            {
+              "name": "Summary"
+            },
+            {
+              "name": "Statement"
+            },
+            {
+              "name": "Why"
+            },
+            {
+              "name": "How it applies"
+            },
+            {
+              "name": "Examples",
+              "optional": true
+            },
+            {
+              "name": "Implications"
+            },
+            {
+              "name": "Notes",
+              "optional": true
+            }
+          ]
+        }
+      }
+    },
+    "standard": {
+      "description": "A prescriptive rule about the codebase: an architectural rule, design convention, style requirement or workflow expectation.",
+      "extends": [
+        "document.Document"
+      ],
+      "strict": true,
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^S-[0-9A-Z]{4}$",
+          "description": "Immutable identifier in canonical S-NNNN shape: 'S-' + 4 zero-padded chars [0-9A-Z] (Standards use incrementing numbering). Never renamed once assigned.",
+          "required": true
+        },
+        "state": {
+          "enum": "intent.StandardState",
+          "description": "Lifecycle stage. open/* states are active; closed/* are terminal. Standards move from open/draft → open/proposed → open/active; closed/superseded means a newer Standard replaces this one; closed/deprecated means the rule no longer applies.",
+          "default": "open/proposed"
+        },
+        "related": {
+          "list": {
+            "type": "intent.DocWikilink"
+          },
+          "description": "Cross-references. Entries are wikilinks — typically to other entities by id (slug optional), but may also reference non-entity planning docs by their wikilink slug.",
+          "default": []
+        },
+        "applies_to": {
+          "type": "intent.AppliesTo",
+          "description": "Scope of the rule. Required. `paths` is a list of glob patterns naming where the rule binds.",
+          "required": true
+        },
+        "supersedes": {
+          "ref": [
+            "intent.standard"
+          ],
+          "description": "Wikilink to the Standard this one replaces, if any. Slug is optional."
+        },
+        "superseded_by": {
+          "ref": [
+            "intent.standard"
+          ],
+          "description": "Wikilink to the Standard that replaces this one, if any. Required when state is closed/superseded. Slug is optional."
+        },
+        "enforcement": {
+          "enum": "intent.Enforcement",
+          "description": "How hard `verify changes` enforces this standard. 'advise': its findings never block, even when the project is blocking. 'block': they block at this standard's own floor, even when the project is advisory. Absent: the project-wide `verify.blocking` and `verify.severity_floor` apply."
+        },
+        "severity_floor": {
+          "enum": "intent.SeverityFloor",
+          "description": "Lowest severity of this standard's findings that blocks. Only with `enforcement: block`; when absent the project's `verify.severity_floor` applies."
+        },
+        "deprecation_note": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Short note on why the standard was deprecated. Required when state is deprecated."
+        }
+      },
+      "rules": [
+        {
+          "requiredWhen": {
+            "prop": "superseded_by",
+            "where": {
+              "state": "closed/superseded"
+            }
+          }
+        },
+        {
+          "requiredWhen": {
+            "prop": "deprecation_note",
+            "where": {
+              "state": "closed/deprecated"
+            }
+          }
+        },
+        {
+          "allowedWhen": {
+            "prop": "severity_floor",
+            "where": {
+              "enforcement": "block"
+            },
+            "message": "severity_floor requires enforcement: 'block'"
+          }
+        }
+      ],
+      "version": "2",
+      "document": {
+        "type": "standard",
+        "folder": "standards",
+        "links": "wikilink",
+        "body": {
+          "order": "none",
+          "allowUnknown": true,
+          "sections": [
+            {
+              "name": "Summary"
+            },
+            {
+              "name": "Rule",
+              "aliases": [
+                "Standard",
+                "Statement"
+              ]
+            },
+            {
+              "name": "Why",
+              "aliases": [
+                "Rationale"
+              ]
+            },
+            {
+              "name": "How to apply",
+              "aliases": [
+                "Application",
+                "How this applies"
+              ]
+            },
+            {
+              "name": "Anti-examples",
+              "optional": true,
+              "aliases": [
+                "Counter-examples",
+                "Violations"
+              ]
+            },
+            {
+              "name": "Scope",
+              "optional": true
+            },
+            {
+              "name": "Notes",
+              "optional": true
+            },
+            {
+              "name": "References",
+              "optional": true
+            }
+          ]
+        }
+      }
+    },
+    "decision": {
+      "description": "A recorded choice: what was decided, why, and what it replaces.",
+      "extends": [
+        "document.Document"
+      ],
+      "strict": true,
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^D-[0-9A-Z]{4}$",
+          "description": "Immutable identifier in canonical shape: 'D-' + 4 chars [0-9A-Z]. Decisions mint base-36 ids so parallel branches do not collide; sequential ids are accepted too. Never renamed once assigned.",
+          "required": true
+        },
+        "state": {
+          "enum": "intent.DecisionState",
+          "description": "Lifecycle stage. open/* states are active; closed/* are terminal. Decisions move from open/proposed → open/accepted; closed/superseded means a newer Decision replaces this one; closed/deprecated means the decision no longer applies.",
+          "default": "open/proposed"
+        },
+        "related": {
+          "list": {
+            "type": "intent.DocWikilink"
+          },
+          "description": "Cross-references. Entries are wikilinks — typically to other entities by id (slug optional), but may also reference non-entity planning docs by their wikilink slug (e.g. [[roadmap]]).",
+          "default": []
+        },
+        "supersedes": {
+          "ref": [
+            "intent.decision"
+          ],
+          "description": "Wikilink to the Decision this one replaces, if any. Slug is optional."
+        },
+        "superseded_by": {
+          "ref": [
+            "intent.decision"
+          ],
+          "description": "Wikilink to the Decision that replaces this one, if any. Required when state is closed/superseded. Slug is optional."
+        },
+        "deprecation_note": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Short note on why the decision was deprecated. Required when state is deprecated."
+        }
+      },
+      "rules": [
+        {
+          "requiredWhen": {
+            "prop": "superseded_by",
+            "where": {
+              "state": "closed/superseded"
+            }
+          }
+        },
+        {
+          "requiredWhen": {
+            "prop": "deprecation_note",
+            "where": {
+              "state": "closed/deprecated"
+            }
+          }
+        }
+      ],
+      "version": "2",
+      "document": {
+        "type": "decision",
+        "folder": "decisions",
+        "recordFile": "README.md",
+        "links": "wikilink",
+        "body": {
+          "order": "none",
+          "allowUnknown": true,
+          "sections": [
+            {
+              "name": "Summary"
+            },
+            {
+              "name": "Decision",
+              "aliases": [
+                "Recommendation",
+                "Conclusion",
+                "Resolution"
+              ]
+            },
+            {
+              "name": "Status",
+              "optional": true
+            },
+            {
+              "name": "Context",
+              "optional": true,
+              "aliases": [
+                "What this is",
+                "Background"
+              ]
+            },
+            {
+              "name": "Why",
+              "optional": true,
+              "aliases": [
+                "Rationale"
+              ]
+            },
+            {
+              "name": "Prior art",
+              "optional": true,
+              "aliases": [
+                "Alternatives elsewhere"
+              ]
+            },
+            {
+              "name": "Options considered",
+              "optional": true
+            },
+            {
+              "name": "Consequences",
+              "optional": true,
+              "aliases": [
+                "Implications"
+              ]
+            },
+            {
+              "name": "Migration",
+              "optional": true
+            },
+            {
+              "name": "Out of scope",
+              "optional": true
+            },
+            {
+              "name": "Open questions",
+              "optional": true
+            },
+            {
+              "name": "Notes",
+              "optional": true
+            },
+            {
+              "name": "References",
+              "optional": true
+            }
+          ]
+        }
+      }
+    },
+    "driver": {
+      "description": "A motivating force behind a product: the root of the why chain.",
+      "extends": [
+        "document.Document"
+      ],
+      "strict": true,
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^DR-[0-9A-Z]{4}$",
+          "description": "Immutable identifier in canonical DR-NNNN shape: 'DR-' + 4 zero-padded chars [0-9A-Z] (Drivers use incrementing numbering; 'D' is taken by Decision). Never renamed once assigned.",
+          "required": true
+        },
+        "state": {
+          "enum": "intent.DriverState",
+          "description": "Lifecycle stage. open/* states are active; closed/* are terminal. open/proposed: hypothesized, not yet evidence-backed; open/validated: backed by cited evidence; closed/resolved: the driver has been fully addressed; closed/retired: no longer motivating work.",
+          "default": "open/proposed"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Human-readable headline stating the driver in one line. Frontmatter is canonical; the body opens with `# <title>` for readability.",
+          "required": true
+        },
+        "created": {
+          "type": "document.IsoDate",
+          "description": "ISO date the driver was first authored.",
+          "required": true
+        },
+        "last_reviewed": {
+          "type": "document.IsoDate",
+          "description": "ISO date the driver was last reviewed."
+        },
+        "related": {
+          "list": {
+            "type": "intent.EntityWikilink"
+          },
+          "description": "Cross-references to other entities as wikilinks (any AA-NNNN id). Slug is optional.",
+          "default": []
+        },
+        "kind": {
+          "enum": "intent.DriverKind",
+          "description": "The flavour of motivation: pain-point (friction to remove), use-case (workflow to enable), or opportunity (upside to capture).",
+          "required": true
+        },
+        "product": {
+          "ref": [
+            "intent.product"
+          ],
+          "description": "Wikilink to the Product this driver motivates (PR-NNNN). Slug is optional.",
+          "required": true
+        }
+      },
+      "version": "2",
+      "document": {
+        "type": "driver",
+        "folder": "drivers",
+        "links": "wikilink",
+        "body": {
+          "order": "strict",
+          "allowUnknown": false,
+          "sections": [
+            {
+              "name": "Statement"
+            },
+            {
+              "name": "Who/what it affects"
+            },
+            {
+              "name": "Evidence"
+            },
+            {
+              "name": "Toward resolution"
+            },
+            {
+              "name": "Notes",
+              "optional": true
+            }
+          ]
+        }
+      }
+    },
+    "product": {
+      "description": "A thing this project builds and ships; it scopes the drivers and goals beneath it.",
+      "extends": [
+        "document.Document"
+      ],
+      "strict": true,
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^PR-[0-9A-Z]{4}$",
+          "description": "Immutable identifier in canonical PR-NNNN shape: 'PR-' + 4 zero-padded chars [0-9A-Z] (Products use incrementing numbering; 'P' is taken by Principle). Never renamed once assigned.",
+          "required": true
+        },
+        "state": {
+          "enum": "intent.ProductState",
+          "description": "Lifecycle stage. open/* states are active; closed/* are terminal. open/draft: boundary still being defined; open/active: built and operated; closed/sunset: no longer built or operated.",
+          "default": "open/draft"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Human-readable product name. Frontmatter is canonical; the body opens with `# <title>` for readability.",
+          "required": true
+        },
+        "created": {
+          "type": "document.IsoDate",
+          "description": "ISO date the product was first authored.",
+          "required": true
+        },
+        "last_reviewed": {
+          "type": "document.IsoDate",
+          "description": "ISO date the product was last reviewed."
+        },
+        "related": {
+          "list": {
+            "type": "string",
+            "pattern": "^\\[\\[[^|\\]]+\\]\\]$"
+          },
+          "description": "Cross-references as wikilinks. Products may link narrative docs ([[N-41AZ-vision]]) as well as entities, so any wikilink target is legal.",
+          "default": []
+        }
+      },
+      "version": "2",
+      "document": {
+        "type": "product",
+        "folder": "products",
+        "links": "wikilink",
+        "body": {
+          "order": "strict",
+          "allowUnknown": true,
+          "sections": [
+            {
+              "name": "Summary"
+            },
+            {
+              "name": "What it is"
+            },
+            {
+              "name": "Boundary"
+            },
+            {
+              "name": "Drivers & goals",
+              "optional": true
+            },
+            {
+              "name": "Status",
+              "optional": true
+            },
+            {
+              "name": "References",
+              "optional": true
+            }
+          ]
+        }
+      }
+    },
+    "capability": {
+      "description": "Something the system provides, a node of the capability tree.",
+      "extends": [
+        "document.Document"
+      ],
+      "strict": true,
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^C-[0-9A-Z]{4}$",
+          "description": "Immutable identifier in canonical C-NNNN shape: 'C-' + 4 zero-padded chars [0-9A-Z] (Capabilities use incrementing numbering). Never renamed once assigned.",
+          "required": true
+        },
+        "state": {
+          "enum": "intent.CapabilityState",
+          "description": "Lifecycle stage. open/* states are active; closed/* are terminal. open/planned: described but not yet built; open/building: implementation in flight; open/verified: implemented and observed working as described; closed/retired: no longer provided.",
+          "default": "open/planned"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Human-readable name of the capability. Frontmatter is canonical; the body opens with `# <title>` for readability.",
+          "required": true
+        },
+        "created": {
+          "type": "document.IsoDate",
+          "description": "ISO date the capability was first authored.",
+          "required": true
+        },
+        "last_reviewed": {
+          "type": "document.IsoDate",
+          "description": "ISO date the capability was last reviewed."
+        },
+        "related": {
+          "list": {
+            "type": "intent.EntityWikilink"
+          },
+          "description": "Cross-references to other entities as wikilinks (any AA-NNNN id). Slug is optional.",
+          "default": []
+        },
+        "kind": {
+          "enum": "intent.CapabilityKind",
+          "description": "Structural grain of the capability — what kind of structure it names (system, subsystem, service, workflow, component, datastore, external, module, adapter, generated, page). Absent = ungraded. Orthogonal to `audience`; see capability/definition.md for the grain rubric."
+        },
+        "audience": {
+          "enum": "intent.Audience",
+          "description": "Which index section the capability belongs to: user (the capability's direct consumer is an end user — the old `kind: feature`) or system (consumed by the system itself — the old `kind: technical`).",
+          "default": "system"
+        },
+        "parent_key": {
+          "ref": [
+            "intent.capability"
+          ],
+          "nullable": true,
+          "description": "Wikilink to the parent Capability, or null for a tree root. Slug is optional.",
+          "default": null
+        },
+        "locations": {
+          "list": {
+            "type": "string"
+          },
+          "description": "Code anchors realizing the capability, in the five-form Location grammar shared with task touchpoints: `path/to/file.ts`, `path/to/file.ts#symbol`, `path/to/file.ts:42`, `path/to/dir/`, or a glob. Every form degrades to a path/glob. `entities audit` warns (anchor rot) when a stored location no longer resolves in the tree.",
+          "default": []
+        },
+        "product": {
+          "ref": [
+            "intent.product"
+          ],
+          "description": "Wikilink to the Product this capability belongs to (PR-XXXX). Absent = unassigned. Planning use: with `audience: user` it is the features lens — which product's feature surface the capability is part of."
+        }
+      },
+      "version": "3",
+      "document": {
+        "type": "capability",
+        "folder": "capabilities",
+        "links": "wikilink",
+        "body": {
+          "order": "strict",
+          "allowUnknown": false,
+          "sections": [
+            {
+              "name": "Summary"
+            },
+            {
+              "name": "Statement"
+            },
+            {
+              "name": "What it provides"
+            },
+            {
+              "name": "Contained sub-features",
+              "optional": true
+            },
+            {
+              "name": "Lifecycle map",
+              "optional": true
+            },
+            {
+              "name": "Inputs",
+              "optional": true
+            },
+            {
+              "name": "Outputs",
+              "optional": true
+            },
+            {
+              "name": "Hook points",
+              "optional": true,
+              "aliases": [
+                "Hook points / extension surfaces"
+              ]
+            },
+            {
+              "name": "Underlying implementation",
+              "optional": true
+            },
+            {
+              "name": "Notes",
+              "optional": true
+            }
+          ]
+        }
+      }
+    },
+    "term": {
+      "description": "A word of the project vocabulary, with its definition.",
+      "extends": [
+        "document.Document"
+      ],
+      "strict": true,
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^TM-[0-9A-Z]{4}$",
+          "description": "Immutable identifier in canonical TM-NNNN shape: 'TM-' + 4 zero-padded chars [0-9A-Z] (Terms use incrementing numbering). Never renamed once assigned.",
+          "required": true
+        },
+        "state": {
+          "enum": "intent.TermState",
+          "description": "Lifecycle stage. open/active: adopted vocabulary, in use today (the default — a term is captured because it is in use); open/draft: proposed vocabulary, not yet settled; closed/retired: no longer used, kept for link stability.",
+          "default": "open/active"
+        },
+        "related": {
+          "list": {
+            "type": "intent.DocWikilink"
+          },
+          "description": "The glossary's Source column: wikilinks to the decisions, standards, and principles where the term is normative. Entries are wikilinks — typically to entities by id (slug optional), but may also reference non-entity planning docs by their wikilink slug.",
+          "default": []
+        },
+        "aliases": {
+          "list": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Alternate names for the term (e.g. 'protocol adapter' for Adapter, 'deterministic tail' for Tail). Rendered beside the term in the generated glossary.",
+          "default": []
+        }
+      },
+      "version": "2",
+      "document": {
+        "type": "term",
+        "folder": "terms",
+        "links": "wikilink",
+        "body": {
+          "order": "none",
+          "allowUnknown": true,
+          "sections": [
+            {
+              "name": "Definition"
+            },
+            {
+              "name": "Contrast",
+              "optional": true,
+              "aliases": [
+                "Not to be confused with"
+              ]
+            },
+            {
+              "name": "Notes",
+              "optional": true
+            },
+            {
+              "name": "References",
+              "optional": true
+            }
+          ]
+        }
+      }
+    },
+    "reference": {
+      "description": "An external source the project leans on.",
+      "extends": [
+        "document.Document"
+      ],
+      "strict": true,
+      "props": {
+        "id": {
+          "type": "string",
+          "pattern": "^RF-[0-9A-Z]{4}$",
+          "description": "Immutable identifier in canonical RF-NNNN shape: 'RF-' + 4 zero-padded chars [0-9A-Z] (References use incrementing numbering). Never renamed once assigned.",
+          "required": true
+        },
+        "state": {
+          "enum": "intent.ReferenceState",
+          "description": "Lifecycle stage. open/active: in use — cited by current decisions/standards (the default — a reference is captured because it is leaned on); open/draft: captured, not yet vetted or not yet load-bearing; closed/retired: no longer leaned on, kept for link stability.",
+          "default": "open/active"
+        },
+        "related": {
+          "list": {
+            "type": "intent.DocWikilink"
+          },
+          "description": "The roster's Cited-by column: wikilinks to the decisions, standards, and tasks that lean on this source. Entries are wikilinks — typically to entities by id (slug optional), but may also reference non-entity planning docs by their wikilink slug.",
+          "default": []
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "description": "The external location of the source. Optional — a reference may be a book, a local artifact, or offline material. Rendered as the host-labelled Link cell in the generated roster."
+        }
+      },
+      "version": "2",
+      "document": {
+        "type": "reference",
+        "folder": "references",
+        "links": "wikilink",
+        "body": {
+          "order": "none",
+          "allowUnknown": true,
+          "sections": [
+            {
+              "name": "Summary"
+            },
+            {
+              "name": "Material",
+              "optional": true
+            },
+            {
+              "name": "Notes",
+              "optional": true
+            }
+          ]
+        }
+      }
+    }
+  },
+  "relations": {},
+  "augment": {}
+}

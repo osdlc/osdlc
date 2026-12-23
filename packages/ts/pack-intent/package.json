@@ -1,0 +1,91 @@
+{
+  "name": "@osdlc/pack-intent",
+  "version": "0.1.0",
+  "description": "The intent pack for @osdlc/pack-schema: principles, standards, decisions, drivers, products, capabilities, terms and references, as kinds, with TypeScript types, JSON Schema and a validator.",
+  "license": "MIT OR Apache-2.0",
+  "author": "sksizer",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/osdlc/osdlc.git",
+    "directory": "packages/ts/pack-intent"
+  },
+  "homepage": "https://github.com/osdlc/osdlc/tree/main/packages/ts/pack-intent#readme",
+  "bugs": "https://github.com/osdlc/osdlc/issues",
+  "keywords": [
+    "pack",
+    "pack-schema",
+    "intent",
+    "principles",
+    "decisions",
+    "standards",
+    "json-schema",
+    "typescript"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "default": "./dist/types.js"
+    },
+    "./packs": {
+      "types": "./dist/packs.d.ts",
+      "default": "./dist/packs.js"
+    },
+    "./validate": {
+      "types": "./dist/validate.d.ts",
+      "default": "./dist/validate.js"
+    },
+    "./pack.json": "./dist/generated/pack.json",
+    "./schema/*": "./dist/generated/schema/*.schema.json"
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "SECURITY.md",
+    "CONTRIBUTING.md"
+  ],
+  "scripts": {
+    "stamp-version": "node scripts/stamp-version.mjs",
+    "generate": "pack-schema build src",
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-assets.mjs",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "test": "vitest run",
+    "coverage": "vitest run --coverage",
+    "smoke": "node tests/smoke.mjs",
+    "prepublishOnly": "npm run clean && npm run build",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "oxlint .",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit"
+  },
+  "dependencies": {
+    "@osdlc/pack-document": "workspace:^"
+  },
+  "peerDependencies": {
+    "@osdlc/pack-schema": "^0.1.2"
+  },
+  "devDependencies": {
+    "@osdlc/pack-schema": "workspace:^",
+    "@osdlc/prettier-config": "workspace:^",
+    "@osdlc/tsconfig": "workspace:^",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "ajv": "catalog:",
+    "ajv-formats": "^3.0.1",
+    "oxlint": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "yaml": "catalog:"
+  }
+}

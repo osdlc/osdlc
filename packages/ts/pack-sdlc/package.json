@@ -1,0 +1,94 @@
+{
+  "name": "@osdlc/pack-sdlc",
+  "version": "0.1.0",
+  "description": "The sdlc pack for @osdlc/pack-schema: work items, milestones, backlog, roadmaps, friction and notes, as kinds, with TypeScript types, JSON Schema and a validator. Requires the document and intent packs.",
+  "license": "MIT OR Apache-2.0",
+  "author": "sksizer",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/osdlc/osdlc.git",
+    "directory": "packages/ts/pack-sdlc"
+  },
+  "homepage": "https://github.com/osdlc/osdlc/tree/main/packages/ts/pack-sdlc#readme",
+  "bugs": "https://github.com/osdlc/osdlc/issues",
+  "keywords": [
+    "pack",
+    "pack-schema",
+    "sdlc",
+    "work-items",
+    "milestones",
+    "backlog",
+    "roadmap",
+    "json-schema",
+    "typescript"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "default": "./dist/types.js"
+    },
+    "./packs": {
+      "types": "./dist/packs.d.ts",
+      "default": "./dist/packs.js"
+    },
+    "./validate": {
+      "types": "./dist/validate.d.ts",
+      "default": "./dist/validate.js"
+    },
+    "./pack.json": "./dist/generated/pack.json",
+    "./schema/*": "./dist/generated/schema/*.schema.json"
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "SECURITY.md",
+    "CONTRIBUTING.md"
+  ],
+  "scripts": {
+    "stamp-version": "node scripts/stamp-version.mjs",
+    "generate": "pack-schema build src",
+    "corpus-profile": "pack-schema corpus src --inline --out corpus-profile",
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-assets.mjs",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "test": "vitest run",
+    "coverage": "vitest run --coverage",
+    "smoke": "node tests/smoke.mjs",
+    "prepublishOnly": "npm run clean && npm run build",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "oxlint .",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit"
+  },
+  "dependencies": {
+    "@osdlc/pack-document": "workspace:^",
+    "@osdlc/pack-intent": "workspace:^"
+  },
+  "peerDependencies": {
+    "@osdlc/pack-schema": "^0.1.2"
+  },
+  "devDependencies": {
+    "@osdlc/pack-schema": "workspace:^",
+    "@osdlc/prettier-config": "workspace:^",
+    "@osdlc/tsconfig": "workspace:^",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "ajv": "catalog:",
+    "ajv-formats": "^3.0.1",
+    "oxlint": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "yaml": "catalog:"
+  }
+}
