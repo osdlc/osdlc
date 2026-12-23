@@ -1,0 +1,443 @@
+/**
+ * Publishes the first version of new crates from the owner's machine and sets
+ * up CI to publish the later ones. crates.io can only add a trusted publisher
+ * to a crate that already exists, so CI cannot do this without a stored token.
+ *
+ *   package-checks first-release [--dry-run] [--yes] [--workflow <file>] [--environment <name>] <crate> ...
+ *
+ * It releases `main` as it is on `origin`, from a temporary worktree, so it
+ * neither reads nor changes the checkout it runs in. For each crate it:
+ *
+ * 1. removes `publish = false` from the crate's Cargo.toml, in the worktree
+ *    only, and checks the crate's shape as a published crate;
+ * 2. publishes every named crate with one `cargo publish`, which orders them
+ *    by dependency;
+ * 3. adds the GitHub Actions trusted publisher through the crates.io API;
+ * 4. creates the tag `<crate>/v<version>` and its GitHub release with `gh`.
+ *
+ * A step already done is skipped, so a re-run after a failure is safe. A
+ * publish cannot be undone, so it asks first unless `--yes` is given.
+ *
+ * The token is CARGO_REGISTRY_TOKEN, or the one `cargo login` stored. It needs
+ * the `publish-new` and `trusted-publishing` scopes. A dry run needs no token
+ * and no `gh` login: it builds and packages the crates and uploads nothing.
+ */
+
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { basename, dirname, join, resolve } from 'node:path'
+import { createInterface } from 'node:readline/promises'
+
+import { spawnRunner } from '@osdlc/command-seam'
+import { Git } from '@osdlc/typed-git'
+
+import { loadConfig } from './config.ts'
+import {
+  indexEntries,
+  swappedName,
+  USER_AGENT,
+  type CargoMetadata,
+  type CargoPackage,
+} from './crates-io.ts'
+import { capture, stream } from './run.ts'
+import { checkWorkspace, parseToml } from './shape-rs.ts'
+import { githubRepository } from './stage.ts'
+
+/** The default trusted-publisher workflow. */
+export const CRATE_WORKFLOW = 'release-plz.yml'
+
+/** The default trusted-publisher environment. */
+export const CRATE_ENVIRONMENT = 'crates-io'
+
+/** The branch on `origin` a first release is made from. */
+const BRANCH = 'main'
+
+const CONFIGS_URL = 'https://crates.io/api/v1/trusted_publishing/github_configs'
+
+/** What {@link firstRelease} takes besides the crates. */
+export interface FirstReleaseOptions {
+  dryRun?: boolean | undefined
+  /** Publish without asking. */
+  yes?: boolean | undefined
+  workflow?: string | undefined
+  environment?: string | undefined
+  /** The repository root. */
+  root?: string | undefined
+}
+
+/** The GitHub Actions workflow a crate trusts. */
+export interface TrustedPublisher {
+  crate: string
+  repository_owner: string
+  repository_name: string
+  workflow_filename: string
+  environment: string
+}
+
+/** Cargo.toml text without the `publish = false` line of its `[package]` table. */
+export function withoutHold(manifest: string): string {
+  let table = ''
+  return manifest
+    .split('\n')
+    .filter((line) => {
+      const header = /^\s*\[+([^\]]+)\]/.exec(line)
+      if (header !== null) table = header[1]!.trim()
+      return !(table === 'package' && /^\s*publish\s*=\s*false\s*(#.*)?$/.test(line))
+    })
+    .join('\n')
+}
+
+/** The text under a changelog's `## [<version>]` heading, or under `## [Unreleased]` when it has none. */
+export function releaseNotes(changelog: string, version: string): string {
+  const sections = new Map<string, string>()
+  for (const part of changelog.split(/^## /m).slice(1)) {
+    const [heading = '', ...body] = part.split('\n')
+    const name = /^\[?([^\]\s]+)/.exec(heading)?.[1]
+    if (name !== undefined) sections.set(name.toLowerCase(), body.join('\n').trim())
+  }
+  return sections.get(version) || sections.get('unreleased') || ''
+}
+
+/** The crates.io token cargo would use: the environment's, or the one `cargo login` stored; else null. */
+export function cratesIoToken(env: NodeJS.ProcessEnv = process.env): string | null {
+  const fromEnv = env['CARGO_REGISTRY_TOKEN']?.trim()
+  if (fromEnv) return fromEnv
+  const home = env['CARGO_HOME'] || join(homedir(), '.cargo')
+  for (const file of ['credentials.toml', 'credentials']) {
+    const path = join(home, file)
+    if (!existsSync(path)) continue
+    const stored = parseToml(readFileSync(path, 'utf8'))
+    const token = stored['registry']?.token ?? stored['registries']?.['crates-io']?.token
+    if (typeof token === 'string' && token !== '') return token
+  }
+  return null
+}
+
+/** Calls the trusted-publishing API and returns the JSON; an error answer throws with crates.io's reason. */
+async function configsApi(token: string, query: string, body?: object): Promise<unknown> {
+  const res = await fetch(`${CONFIGS_URL}${query}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: {
+      'User-Agent': USER_AGENT,
+      Authorization: token,
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    signal: AbortSignal.timeout(30_000),
+  })
+  const text = await res.text()
+  if (res.ok) return JSON.parse(text)
+  let reason = text
+  try {
+    const { errors } = JSON.parse(text) as { errors: { detail: string }[] }
+    reason = errors.map((e) => e.detail).join('; ')
+  } catch {
+    // Not crates.io's error shape: show the answer as it came.
+  }
+  throw new Error(`crates.io answered ${res.status}: ${reason}`)
+}
+
+/** Adds `publisher` to its crate. Returns false when the crate already has it. */
+export async function addTrustedPublisher(
+  publisher: TrustedPublisher,
+  token: string,
+): Promise<boolean> {
+  const { github_configs } = (await configsApi(
+    token,
+    `?crate=${encodeURIComponent(publisher.crate)}`,
+  )) as {
+    github_configs: (Omit<TrustedPublisher, 'environment'> & { environment: string | null })[]
+  }
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+  const present = github_configs.some(
+    (c) =>
+      same(c.repository_owner, publisher.repository_owner) &&
+      same(c.repository_name, publisher.repository_name) &&
+      c.workflow_filename === publisher.workflow_filename &&
+      c.environment === publisher.environment,
+  )
+  if (present) return false
+  await configsApi(token, '', { github_config: publisher })
+  return true
+}
+
+/** A crate to release, and how far it already is. */
+interface Target {
+  pkg: CargoPackage
+  repository: string
+  published: boolean
+}
+
+/** Reads the named crates and checks that each can have its first release. Throws listing every problem. */
+async function readTargets(names: string[], metadata: CargoMetadata): Promise<Target[]> {
+  const members = metadata.packages.filter((p) => metadata.workspace_members.includes(p.id))
+  const problems: string[] = []
+  const targets: Target[] = []
+  for (const name of new Set(names)) {
+    const pkg = members.find((p) => p.name === name)
+    if (pkg === undefined) {
+      problems.push(`${name}: no such crate in the workspace on origin/${BRANCH}`)
+      continue
+    }
+    const repository = githubRepository(pkg.repository ?? '')
+    if (repository === null) {
+      problems.push(`${name}: \`repository\` does not name a GitHub repository`)
+      continue
+    }
+    const entries = await indexEntries(name)
+    const published = entries?.some((e) => e.vers === pkg.version) ?? false
+    if (entries !== null && !published)
+      problems.push(
+        `${name}: already on crates.io, without ${pkg.version}. Only a first release is made here; CI publishes later versions`,
+      )
+    const swapped = swappedName(name)
+    if (entries === null && swapped !== name && (await indexEntries(swapped)) !== null)
+      problems.push(
+        `${name}: crates.io has ${swapped} and treats \`-\` and \`_\` as the same. Rename the crate`,
+      )
+    targets.push({ pkg, repository, published })
+  }
+  const releasing = new Set(targets.map((t) => t.pkg.name))
+  for (const { pkg, published } of targets) {
+    if (published) continue
+    for (const dep of pkg.dependencies ?? []) {
+      // cargo drops a dev-dependency that has only a path.
+      if (dep.path === undefined || (dep.kind === 'dev' && dep.req === '*')) continue
+      if (!releasing.has(dep.name) && (await indexEntries(dep.name)) === null)
+        problems.push(
+          `${pkg.name}: needs ${dep.name}, which is not on crates.io. Name it in the same command`,
+        )
+    }
+  }
+  if (problems.length > 0) throw new Error(problems.join('\n'))
+  return targets
+}
+
+/** The commit a published crate was built from and its changelog, from the uploaded file. */
+async function publishedSource(
+  { name, version }: CargoPackage,
+  scratch: string,
+): Promise<{ commit: string; changelog: string }> {
+  const res = await fetch(`https://static.crates.io/crates/${name}/${name}-${version}.crate`, {
+    headers: { 'User-Agent': USER_AGENT },
+    signal: AbortSignal.timeout(60_000),
+  })
+  if (!res.ok)
+    throw new Error(`crates.io answered ${res.status} for the file of ${name} ${version}`)
+  const file = `${name}-${version}.crate`
+  writeFileSync(join(scratch, file), Buffer.from(await res.arrayBuffer()))
+  const read = (path: string) =>
+    capture('tar', ['-xzOf', file, `${name}-${version}/${path}`], scratch)
+  const info = JSON.parse(read('.cargo_vcs_info.json')) as { git: { sha1: string } }
+  return { commit: info.git.sha1, changelog: read('CHANGELOG.md') }
+}
+
+/** Where a crate is still held back from CI releases, as file names. */
+function holds(name: string, manifest: string, releasePlz: string | null): string[] {
+  const held: string[] = []
+  if (parseToml(manifest)['package']?.publish === false) held.push('its Cargo.toml')
+  const entries = releasePlz === null ? [] : (parseToml(releasePlz)['package'] ?? [])
+  if (
+    (entries as { name?: string; publish?: boolean; release?: boolean }[]).some(
+      (p) => p.name === name && (p.publish === false || p.release === false),
+    )
+  )
+    held.push('release-plz.toml')
+  return held
+}
+
+async function confirm(question: string): Promise<boolean> {
+  if (!process.stdin.isTTY)
+    throw new Error('not a terminal, so it cannot ask before publishing; pass --yes')
+  const prompt = createInterface({ input: process.stdin, output: process.stdout })
+  try {
+    return /^y(es)?$/i.test((await prompt.question(`${question} [y/N] `)).trim())
+  } finally {
+    prompt.close()
+  }
+}
+
+/** Makes the first release of each crate in `crates` (a name, or its folder) and returns the exit code. */
+export async function firstRelease(
+  crates: string[],
+  options: FirstReleaseOptions = {},
+): Promise<number> {
+  const root = resolve(options.root ?? process.cwd())
+  const dryRun = options.dryRun ?? false
+  const workflow = options.workflow ?? CRATE_WORKFLOW
+  const environment = options.environment ?? CRATE_ENVIRONMENT
+
+  const token = cratesIoToken()
+  if (!dryRun) {
+    // Checked first: a crate published without these is left half set up.
+    if (token === null)
+      throw new Error(
+        'no crates.io token. Create one at https://crates.io/settings/tokens/new with the scopes ' +
+          'publish-new and trusted-publishing, then run `cargo login` or set CARGO_REGISTRY_TOKEN.',
+      )
+    if (spawnRunner('gh').run(['auth', 'status'], { cwd: root }).exitCode !== 0)
+      throw new Error('gh is missing or not logged in; run `gh auth login` first.')
+  }
+
+  const git = new Git(root)
+  const ref = `refs/remotes/origin/${BRANCH}`
+  git.fetch('origin', `+refs/heads/${BRANCH}:${ref}`)
+  const commit = git.resolveRef(ref)
+  if (commit === null) throw new Error(`origin has no ${BRANCH} branch`)
+
+  const scratch = mkdtempSync(join(tmpdir(), 'crate-first-release-'))
+  const tree = join(scratch, 'tree')
+  // Ctrl-C would otherwise exit before the worktree is removed. It still
+  // stops the running cargo, which ends the command.
+  const ignoreInterrupt = () => {}
+  process.on('SIGINT', ignoreInterrupt)
+  try {
+    git.worktreeAdd(tree, { startPoint: commit, detach: true })
+    const settings = loadConfig(tree)
+    // cargo runs here, so rustup reads the workspace's rust-toolchain.toml.
+    const workspace = join(tree, settings.rustWorkspace)
+    const metadata = JSON.parse(
+      capture('cargo', ['metadata', '--format-version', '1', '--no-deps'], workspace),
+    ) as CargoMetadata
+    const targets = await readTargets(
+      crates.map((c) => basename(c)),
+      metadata,
+    )
+
+    const releasePlzFile = join(workspace, 'release-plz.toml')
+    const releasePlz = existsSync(releasePlzFile) ? readFileSync(releasePlzFile, 'utf8') : null
+    const stillHeld = new Map<string, string[]>()
+    for (const { pkg } of targets) {
+      const manifest = readFileSync(pkg.manifest_path, 'utf8')
+      stillHeld.set(pkg.name, holds(pkg.name, manifest, releasePlz))
+      writeFileSync(pkg.manifest_path, withoutHold(manifest))
+    }
+
+    const pending = targets.filter((t) => !t.published)
+    console.log(`origin/${BRANCH} is at ${commit}.`)
+    for (const { pkg, published } of targets)
+      console.log(`  ${pkg.name} ${pkg.version}${published ? ': already on crates.io' : ''}`)
+
+    if (pending.length > 0) {
+      const names = new Set(pending.map((t) => t.pkg.name))
+      const problems = checkWorkspace(tree, settings)
+        .filter((r) => names.has(basename(r.member)))
+        .flatMap((r) => r.problems.map((p) => `${r.member}: ${p}`))
+      if (problems.length > 0) throw new Error(problems.join('\n'))
+
+      const list = pending.map((t) => `${t.pkg.name} ${t.pkg.version}`).join(', ')
+      if (dryRun) console.log('Dry run: nothing is uploaded or changed.')
+      else if (
+        !options.yes &&
+        !(await confirm(`Publish ${list} to crates.io? A published version cannot be removed.`))
+      ) {
+        console.log('Nothing published.')
+        return 1
+      }
+      const argv = [
+        'publish',
+        '--locked',
+        // The worktree differs from the commit only by the removed holds.
+        '--allow-dirty',
+        ...pending.flatMap((t) => ['--package', t.pkg.name]),
+        ...(dryRun ? ['--dry-run'] : []),
+      ]
+      console.log(`\ncargo ${argv.join(' ')}`)
+      // Builds in the checkout's target folder, so dependencies are reused.
+      const target = process.env['CARGO_TARGET_DIR'] ?? join(root, settings.rustWorkspace, 'target')
+      if (stream('cargo', argv, workspace, { CARGO_TARGET_DIR: target }) !== 0) {
+        console.error(
+          dryRun
+            ? 'cargo publish failed.'
+            : 'cargo publish failed. Fix the cause and run this again: a crate that was published is not published twice.',
+        )
+        return 1
+      }
+    }
+
+    let failed = false
+    for (const { pkg, repository, published } of targets) {
+      const { name, version } = pkg
+      const tag = `${name}/v${version}`
+      const [owner, repo] = repository.split('/') as [string, string]
+      const publisher = `repository ${repository}, workflow ${workflow}, environment ${environment}`
+      console.log(`\n${name}`)
+      if (dryRun || token === null) {
+        console.log(`  would add the trusted publisher: ${publisher}`)
+        console.log(`  would create the tag and GitHub release ${tag}`)
+        continue
+      }
+
+      try {
+        const added = await addTrustedPublisher(
+          {
+            crate: name,
+            repository_owner: owner,
+            repository_name: repo,
+            workflow_filename: workflow,
+            environment,
+          },
+          token,
+        )
+        console.log(
+          added
+            ? `  added the trusted publisher: ${publisher}`
+            : '  already has the trusted publisher',
+        )
+      } catch (e) {
+        failed = true
+        console.error(`  the trusted publisher was not added: ${(e as Error).message}
+    Run this again, or add it at https://crates.io/crates/${name}/settings: ${publisher}.`)
+      }
+
+      try {
+        const view = spawnRunner('gh').run(['release', 'view', tag, '--repo', repository], {
+          cwd: root,
+        })
+        if (view.exitCode === 0) {
+          console.log(`  already has the GitHub release ${tag}`)
+        } else {
+          const source = published
+            ? await publishedSource(pkg, scratch)
+            : {
+                commit,
+                changelog: readFileSync(join(dirname(pkg.manifest_path), 'CHANGELOG.md'), 'utf8'),
+              }
+          capture(
+            'gh',
+            [
+              'release',
+              'create',
+              tag,
+              '--repo',
+              repository,
+              '--target',
+              source.commit,
+              '--title',
+              `${name} v${version}`,
+              '--notes',
+              releaseNotes(source.changelog, version),
+            ],
+            root,
+          )
+          console.log(`  created the tag and GitHub release ${tag}`)
+        }
+      } catch (e) {
+        failed = true
+        console.error(`  the GitHub release ${tag} was not created: ${(e as Error).message}
+    Run this again.`)
+      }
+    }
+
+    const held = [...stillHeld].filter(([, files]) => files.length > 0)
+    if (held.length > 0 && !dryRun) {
+      console.log('\nCI still skips these crates. Remove each hold in a pull request:')
+      for (const [name, files] of held) console.log(`  ${name}: in ${files.join(' and ')}`)
+    }
+    return failed ? 1 : 0
+  } finally {
+    git.try.worktreeRemove(tree, { force: true })
+    rmSync(scratch, { recursive: true, force: true })
+    process.off('SIGINT', ignoreInterrupt)
+  }
+}
