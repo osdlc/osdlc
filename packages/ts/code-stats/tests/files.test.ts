@@ -101,6 +101,29 @@ describe('listFiles', () => {
     expect(listFiles(r.dir)).toEqual(listedByGit(r))
   })
 
+  test('info/exclude and a CRLF .gitignore are read pattern by pattern too, from the root only', () => {
+    const r = testRepo()
+    r.write({
+      '.git/info/exclude': '/local\n*.tmp\n',
+      '.gitignore': 'build/\r\n*.log\r\n/!pkg\r\n',
+      'pkg/.gitignore': '!build/\n',
+      'pkg/build/a.log': '',
+      'pkg/build/a.tmp': '',
+      'pkg/build/a.ts': '',
+      'pkg/build/local': '',
+      'pkg/local': '',
+      local: '',
+    })
+    expect(listFiles(r.dir)).toEqual([
+      '.gitignore',
+      'pkg/.gitignore',
+      'pkg/build/a.ts',
+      'pkg/build/local',
+      'pkg/local',
+    ])
+    expect(listFiles(r.dir)).toEqual(listedByGit(r))
+  })
+
   test('`core.ignoreCase` is read from the `[core]` section of the config', () => {
     const listed = (config: string) =>
       listFiles(folder({ '.git/HEAD': '', '.git/config': config, '.gitignore': 'A\n', a: '' }))
@@ -279,10 +302,10 @@ describe('readLinguistAttributes', () => {
     const r = testRepo()
     r.write({
       '.gitattributes':
-        'app/(auth)/** linguist-generated\n*(1).ts linguist-vendored\na|b linguist-generated\nc] linguist-generated\n[a]?z linguist-generated\n"" linguist-generated\n',
+        '/!x/** linguist-generated\nn[0-9]+.ts linguist-vendored\n\\(y\\) linguist-generated\napp/(auth)/** linguist-generated\n*(1).ts linguist-vendored\na|b linguist-generated\nc] linguist-generated\n[a]?z linguist-generated\n"" linguist-generated\n',
     })
     const paths = ['app/(auth)/a.ts', 'app/auth/a.ts', 'x(1).ts', 'x1.ts', 'a|b', 'a', 'b', 'c]']
-    paths.push('[a]?z', 'abz')
+    paths.push('[a]?z', 'abz', '!x/a', 'n1+.ts', 'n1.ts', 'n11.ts', '(y)', 'y')
     const read = readLinguistAttributes(r.dir, paths)
     expect(Object.fromEntries(read)).toEqual({
       'app/(auth)/a.ts': { generated: true },
@@ -290,6 +313,9 @@ describe('readLinguistAttributes', () => {
       'a|b': { generated: true },
       'c]': { generated: true },
       abz: { generated: true },
+      '!x/a': { generated: true },
+      'n1+.ts': { vendored: true },
+      '(y)': { generated: true },
     })
     expect(Object.fromEntries(read)).toEqual(Object.fromEntries(checkAttr(r.open(), paths, null)))
   })

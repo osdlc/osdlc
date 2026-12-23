@@ -143,8 +143,8 @@ export function compileGlobs(
  * with a `/` (a leading one dropped) matches the path from the file's
  * directory. Wildcards read as git's do: `*` and `?` stop at `/` and match a
  * leading dot, `**` spans directories, `a/**` matches what is under `a` but
- * not `a`, `[id]` is one character, and braces, parentheses and `|` are
- * literal. A pattern of nothing, or only a `/`, matches nothing.
+ * not `a`, `[id]` is one character, and braces, parentheses, `|`, `+` and a
+ * leading `!` are literal. A pattern of nothing, or only a `/`, matches nothing.
  */
 export function compileGitPattern(pattern: string): Matcher {
   const anchored = pattern.includes('/')
@@ -157,6 +157,9 @@ export function compileGitPattern(pattern: string): Matcher {
       dot: true,
       nobrace: true,
       noextglob: true,
+      nonegate: true,
+      // Without this a `+` after a class is read as "one or more".
+      regex: false,
       literalBrackets: false,
       posix: true,
     })

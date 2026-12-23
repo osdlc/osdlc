@@ -342,6 +342,23 @@ describe('what is not a declaration here, and what a signature holds', () => {
     expect(keys('ts', source('the ` key'))).toEqual(['Hint', 'B', 'C'])
   })
 
+  test('the parser, when there is one, says which lines are quoted', () => {
+    const ts = loadTypeScript(import.meta.dirname)
+    const parsed = (source: string) => [...extractApi('ts', source, 'x.tsx', ts).keys()]
+    // Two backticks no template opens, and then one that a template does.
+    const lone = 'export const A = () => <p>Press ` now</p>\n'
+    const other = 'export const Z = () => <p>Or ` again</p>\n'
+    expect(parsed(`${lone}export const b = 1\n${other}export const c = 1\n`)).toEqual([
+      'A',
+      'b',
+      'Z',
+      'c',
+    ])
+    const template =
+      '\uFEFFconst t = `\r\nexport const zero = 0 ${x}\r\nexport const one = 1\r\n${y}\r\nexport const two = 2\r\n`\r\nexport const real = "a\\\r\nexport const three = 3"\r\nexport const last = `\r\n`\r\n'
+    expect(parsed(template)).toEqual(['real', 'last'])
+  })
+
   test('the members of a one-line `const enum` are left out, as an `enum`’s are', () => {
     expect(changed('ts', 'export enum E { A }', 'export enum E { A, B }')).toEqual([])
     expect(changed('ts', 'export const enum E { A }', 'export const enum E { A, B }')).toEqual([])
@@ -351,6 +368,7 @@ describe('what is not a declaration here, and what a signature holds', () => {
     expect(changed('rust', 'pub const A: u32 = 1;', 'pub const A: u32 = 2;')).toEqual([])
     expect(changed('rust', 'pub static A: &str = "a";', 'pub static A: &str = "b;";')).toEqual([])
     expect(changed('rust', 'pub const A: u32 = 1;', 'pub const A: u64 = 1;')).toEqual(['const A'])
+    expect(changed('rust', 'pub type T = u8;', 'pub type T = u16;')).toEqual(['type T'])
     const signature = (source: string) => [...extractApi('rust', source, 'x', null).values()]
     expect(signature('pub const F: fn(u8) -> Vec<<T as I<Item = u8>>::X> = f;')).toEqual([
       'const F: fn(u8) -> Vec<<T as I<Item = u8>>::X>',

@@ -342,6 +342,20 @@ describe('dependency entries read from both sides of a manifest', () => {
     })
   })
 
+  test('without the text, a name in two sections pairs in the file’s order', () => {
+    const both = (a: string, b: string) => pkg({ dependencies: { a }, peerDependencies: { a: b } })
+    expect(between('package.json', both('^1', '^2'), both('^2', '^3'), false).bumped).toEqual([
+      { name: 'a', from: '^1', to: '^2' },
+      { name: 'a', from: '^2', to: '^3' },
+    ])
+    const one = pkg({ peerDependencies: { a: '^2' } })
+    expect(between('package.json', both('^1', '^2'), one, false)).toEqual({
+      added: [],
+      removed: [{ name: 'a', version: '^1' }],
+      bumped: [],
+    })
+  })
+
   test('a dependency moved to another section is a change only with a new version', () => {
     const dep = pkg({ dependencies: { zod: '^3' } })
     expect(between('package.json', dep, pkg({ devDependencies: { zod: '^3' } }))).toEqual({

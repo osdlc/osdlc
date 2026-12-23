@@ -222,7 +222,8 @@ export interface FileSides {
  * How a removed entry may stand for an added one of the same name, best
  * first. One package can sit in two sections, as a peer dependency that is a
  * dev dependency too, so an entry pairs inside its section before it pairs as
- * moved from another.
+ * moved from another. Where no section is known, as many removed as added pair
+ * in the file's order instead.
  */
 const SAME_DEPENDENCY: readonly ((was: PlacedEntry, now: PlacedEntry) => boolean)[] = [
   (was, now) => was.section === now.section && was.version === now.version,
@@ -249,6 +250,11 @@ export function dependencyChange(
   const free = new Map<string, PlacedEntry[]>()
   for (const e of removed) free.set(e.name, [...(free.get(e.name) ?? []), e])
   const from = new Map<PlacedEntry, PlacedEntry>()
+  for (const [name, left] of free) {
+    const now = added.filter((e) => e.name === name)
+    const unplaced = [...left, ...now].every((e) => e.section === undefined)
+    if (unplaced && now.length === left.length) for (const e of now) from.set(e, left.shift()!)
+  }
   for (const same of SAME_DEPENDENCY) {
     for (const now of added) {
       const left = from.has(now) ? undefined : free.get(now.name)

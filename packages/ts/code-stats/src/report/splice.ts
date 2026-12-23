@@ -23,11 +23,12 @@ const COMMENT_OPEN = /^ {0,3}<!--/
 
 /**
  * Offsets of lines that are exactly `marker` (a trailing `\r` allowed) outside
- * fenced code, and the fence still open at the end, if any. Inside an HTML
+ * fenced code, and the line that closes a fence or an HTML comment still open
+ * at the end, `''` for none. Inside an HTML
  * comment, such as a template's instructions, a fence opens nothing and a
  * heading is none; a marker that is itself a comment ends the one around it.
  */
-function markerLines(body: string, marker: string): { at: number[]; openFence: string } {
+function markerLines(body: string, marker: string): { at: number[]; closing: string } {
   const at: number[] = []
   let fence = ''
   let inComment = false
@@ -41,7 +42,7 @@ function markerLines(body: string, marker: string): { at: number[]; openFence: s
     if (!hidden && line.replace(/\r$/, '') === marker) at.push(offset)
     offset += line.length + 1
   }
-  return { at, openFence: fence }
+  return { at, closing: inComment ? '-->' : fence }
 }
 
 /** A line this package writes: one of its block markers. Never a footer to keep below a new block. */
@@ -57,8 +58,8 @@ const OWN_MARKER = /^<!-- code-stats:/
  * Otherwise the heading and the block go before any trailing HTML-comment
  * lines (footers other tools read, but not this package's own markers), which
  * stay last byte for byte, or at the end. A body that ends inside an unclosed
- * fence has the fence closed first, so the section renders and is found
- * again. A body written with CRLF line ends keeps them. Splicing the same
+ * fence or HTML comment has it closed first, so the section renders and is
+ * found again. A body written with CRLF line ends keeps them. Splicing the same
  * block twice gives the same body.
  */
 export function spliceSection(body: string, block: string, section: MarkedSection): string {
@@ -85,7 +86,7 @@ function spliceLf(body: string, block: string, section: MarkedSection): string {
   }
 
   const text = `${section.heading}\n\n${block}`
-  if (ends.openFence !== '') return `${body.trimEnd()}\n${ends.openFence}\n\n${text}\n`
+  if (ends.closing !== '') return `${body.trimEnd()}\n${ends.closing}\n\n${text}\n`
   const lines = body.split('\n')
   let last = lines.length - 1
   while (last >= 0 && lines[last]!.trim() === '') last -= 1

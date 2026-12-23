@@ -157,16 +157,51 @@ const LEXED_AS: Record<ApiLanguage, string> = { ts: 'TypeScript', rust: 'Rust' }
  * `source` with its comments removed, line for line, by the scanner's lexer,
  * which knows strings, regex literals and Rust lifetimes. A line that starts
  * inside a string, as in a template that holds code, is left empty: what it
- * quotes is not declared here. A file that ends inside a string was misread (a
- * lone backtick in JSX text opens no template), so there every line is kept.
+ * quotes is not declared here. The lexer can misread one, since a backtick in
+ * JSX text opens no template: `quoted`, when given, says which lines do start
+ * inside a string, and without it every line of a file that ends inside one is
+ * kept.
  */
-function stripComments(language: ApiLanguage, source: string): string {
+function stripComments(
+  language: ApiLanguage,
+  source: string,
+  quoted: (() => ReadonlySet<number>) | null = null,
+): string {
   const lexed = languageNamed(LEXED_AS[language])
   if (lexed === null) throw new Error(`${LEXED_AS[language]} is missing from the language table`)
   // The line added at the end shows whether a string is still open there.
   const facts = lexLines(lexed, [...splitLines(source), ''])
   const misread = facts.pop()!.startsInString
-  return facts.map((f) => (f.startsInString && !misread ? '' : f.codeText)).join('\n')
+  const parsed = facts.some((f) => f.startsInString) ? quoted?.() : undefined
+  const inString = (i: number) =>
+    facts[i]!.startsInString && (parsed === undefined ? !misread : parsed.has(i))
+  return facts.map((f, i) => (inString(i) ? '' : f.codeText)).join('\n')
+}
+
+/** The lines, from 0, that start inside a template or a string of a TypeScript or JavaScript `source`. */
+function quotedLines(ts: TypeScript, path: string, source: string): Set<number> {
+  const strings: { from: number; to: number }[] = []
+  const sf = parseSource(ts, path, source)
+  const visit = (node: import('typescript').Node): void => {
+    if (
+      ts.isStringLiteralLike(node) ||
+      ts.isTemplateHead(node) ||
+      ts.isTemplateMiddleOrTemplateTail(node)
+    ) {
+      strings.push({ from: node.getStart(sf), to: node.end })
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sf)
+  const out = new Set<number>()
+  let at = 0
+  let next = 0
+  for (const [i, line] of source.split('\n').entries()) {
+    while (next < strings.length && strings[next]!.to <= at) next += 1
+    if (next < strings.length && strings[next]!.from < at) out.add(i)
+    at += line.length + 1
+  }
+  return out
 }
 
 const RUST_OPENER: Readonly<Record<string, string>> = {
@@ -227,7 +262,11 @@ export function extractApi(
     return out
   }
   // Strip comments first: doc text often quotes `export { … }`.
-  const stripped = stripComments('ts', source)
+  const stripped = stripComments(
+    'ts',
+    source,
+    ts === null ? null : () => quotedLines(ts, path, source),
+  )
   for (const line of stripped.split('\n')) {
     const m = TS_DECL.exec(line)
     if (m === null) continue
