@@ -107,6 +107,14 @@ function codeOf(key: string): string | undefined {
   return /^\d$/.test(key) ? `Digit${key}` : KEY_CODES[key]
 }
 
+/**
+ * What a letter key types on a layout without Latin letters. The Arabic B key types two characters,
+ * `لا`. Latin letters outside ASCII do not count: a layout with `ı` or `é` has its own `i` and `w`.
+ * Nor does punctuation, such as the `'` on the Hebrew W key, because Dvorak has some there too, so
+ * that key matches no letter chord.
+ */
+const NON_LATIN = /^(?!\p{Script=Latin})[\p{L}\p{M}\p{Nd}]+$/u
+
 function keyMatches(event: ChordEvent, chord: ParsedChord): boolean {
   const pressed = event.key.toLowerCase() === chord.key
   // Some layouts need Shift for a symbol: German types `/` with ⇧7.
@@ -114,7 +122,7 @@ function keyMatches(event: ChordEvent, chord: ParsedChord): boolean {
   // Shift and ⌥ change the character a key reports: ⇧[ gives `{`, and ⌥K gives `˚` on macOS. A
   // layout without Latin letters has no other way to press one: Ctrl+K gives `л` on a Russian one.
   const remapped =
-    chord.alt || (/^[a-z]$/.test(chord.key) ? /^[^\0-\x7f]$/u.test(event.key) : chord.shift)
+    chord.alt || (/^[a-z]$/.test(chord.key) ? NON_LATIN.test(event.key) : chord.shift)
   if (!remapped || event.shiftKey !== chord.shift) return false
   // A plain letter or digit is the key the layout means: Alt+A on AZERTY sits where Q is on QWERTY.
   if (/^[a-z\d]$/i.test(event.key)) return false

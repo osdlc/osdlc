@@ -71,6 +71,17 @@ describe('matchChord', () => {
     expect(matchChord(shifted, 'mod+p')).toBe(false)
   })
 
+  test('the Arabic B key types two characters, and is still B', () => {
+    expect(matchChord(press('لا', { ctrlKey: true, code: 'KeyB' }), 'mod+b')).toBe(true)
+  })
+
+  test('on a Latin layout, another character on a letter key is not that letter', () => {
+    // Turkish ı on I, and é on W and ’ on N of the French BÉPO layout.
+    expect(matchChord(press('ı', { ctrlKey: true, code: 'KeyI' }), 'mod+i')).toBe(false)
+    expect(matchChord(press('é', { ctrlKey: true, code: 'KeyW' }), 'mod+w')).toBe(false)
+    expect(matchChord(press('’', { ctrlKey: true, code: 'KeyN' }), 'mod+n')).toBe(false)
+  })
+
   test('a letter chord without shift refuses shift', () => {
     expect(matchChord(press('K', { metaKey: true, shiftKey: true }), 'mod+k')).toBe(false)
   })
