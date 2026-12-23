@@ -85,6 +85,9 @@ jobs:
 
       - uses: ./.github/actions/rust-toolchain
 
+      # cargo-semver-checks builds terminal-host with its `tauri` feature.
+      - uses: ./.github/actions/rust-tauri-libs
+
       - name: Get a GitHub App token
         id: app-token
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
