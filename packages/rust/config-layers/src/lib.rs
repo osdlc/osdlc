@@ -7,8 +7,9 @@
 //! it, and layers the two files with the project file taking precedence.
 //!
 //! - [`machine`]: [`MachineConfigFile<T>`](machine::MachineConfigFile), the
-//!   per-machine file at `<config home>/<tool>/config.yaml`, moved by an env
-//!   var and loaded into your `T` without ever failing.
+//!   per-machine file at `<config home>/<tool>/config.yaml` or in a folder
+//!   the caller resolved, moved by an env var, loaded into your `T` without
+//!   ever failing, and written one setting at a time with its comments kept.
 //! - [`file`](mod@file): reading a file into a YAML mapping, finding the
 //!   project file by walking up, and filling the project file's gaps from the
 //!   machine file.

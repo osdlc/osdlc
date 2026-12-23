@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/process-table",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Reads the operating system's process table on macOS and Linux: every process with its parent and command line, and per process the terminal, start time, environment, working folder and exact arguments. Read-only, synchronous, with injectable commands for tests.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",

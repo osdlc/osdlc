@@ -142,6 +142,28 @@ describe('the plan view', () => {
     )
   })
 
+  test('what a state means names no one row: a step with its folder is left to the row', () => {
+    const p = thePlan()
+    const explain = {
+      title: 'Locked',
+      means: 'It is locked.',
+      todo: [
+        { text: 'Unlock it', flag: 'git -C /home/me/dev/app worktree unlock /home/me/dev/wt-busy' },
+        { text: 'Sweep again', flag: 'workstation-cleaner plan' },
+      ],
+    }
+    const view = planView(
+      {
+        ...p,
+        objections: p.objections.map((o) => (o.level === 'refuse' ? { ...o, explain } : o)),
+      },
+      { tilde },
+    )
+    expect(view.legend.find((r) => r.title === 'Locked')?.todo).toEqual([explain.todo[1]])
+    const row = view.groups.flatMap((g) => g.candidates).find((c) => c.action === 'refused')!
+    expect(row.explain?.todo).toHaveLength(2)
+  })
+
   test('idle time is read from the reason when it gives hours', () => {
     expect(idleHoursFrom('no build for 720 hours (threshold 48)')).toBe(720)
     expect(idleHoursFrom('nothing changed in the worktree for 21.5 hours')).toBe(21.5)

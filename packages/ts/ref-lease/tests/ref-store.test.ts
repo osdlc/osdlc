@@ -6,9 +6,17 @@ import { execFileSync } from 'node:child_process'
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { fetchRef, refKey, refStore, type RefStore } from '@osdlc/ref-lease'
+import {
+  buildLeaseCommit,
+  casCreate,
+  fetchRef,
+  GitFailed,
+  refKey,
+  refStore,
+  type RefStore,
+} from '@osdlc/ref-lease'
 
-import { makePair, thrownBy, type Pair } from './_fixture.ts'
+import { failing, makePair, thrownBy, type Pair } from './_fixture.ts'
 
 // Each pass is a few pushes; a busy machine needs more than the default 5s.
 vi.setConfig({ testTimeout: 30_000 })
@@ -154,6 +162,38 @@ describe('refStore', () => {
     make().update('k', () => null)
     expect(pruner.prune(() => true)).toBe(0)
     expect(pruner.entries()).toEqual([])
+  })
+
+  test('prune judges a record again when it changes before the delete', () => {
+    make().update('k', () => ({ n: 1, at: 1 }))
+    const pruner = make()
+    pruner.load()
+    const change = (rec: Rec) => make().update('k', () => rec)
+    const seen: number[] = []
+    // Still stale after the change: deleted on the second read.
+    const deleted = pruner.prune((r) => {
+      seen.push(r.n)
+      if (r.n === 1) change({ n: 2, at: 2 })
+      return r.at < 50
+    })
+    expect([deleted, seen]).toEqual([1, [1, 2]])
+    expect(remoteRefs()).toBe(0)
+  })
+
+  test('load skips a ref with no payload file, and throws when git cannot read one', () => {
+    const s = make()
+    s.update('k', () => ({ n: 1, at: 0 }))
+    const other = buildLeaseCommit({}, { cwd: env.worker, payloadFile: 'other.json' })
+    casCreate(env.authority, 'refs/recs/other', other, { cwd: env.worker })
+    expect(make().entries()).toHaveLength(1)
+    const broken = refStore<Rec>({
+      remote: env.authority,
+      prefix: 'refs/recs/',
+      decode,
+      cwd: env.worker,
+      runner: failing('show'),
+    })
+    expect(() => broken.get('k')).toThrow(GitFailed)
   })
 
   test('a label sets the readable part of the ref', () => {

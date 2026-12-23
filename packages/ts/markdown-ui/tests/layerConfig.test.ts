@@ -60,6 +60,14 @@ describe('@osdlc/markdown-ui layer config', () => {
     expect(alias?.replacement).toMatch(/katex@0\.19\.\d+\/node_modules\/katex\/dist\/katex\.mjs$/)
   })
 
+  it('keeps the editor and the CodeMirror packages it uses out of pre-bundling', async () => {
+    const mod = (await import('../nuxt.config')) as { default: Record<string, unknown> }
+    const vite = mod.default.vite as { optimizeDeps: { exclude: string[] } }
+    expect(vite.optimizeDeps.exclude).toEqual(
+      expect.arrayContaining(['@osdlc/markdown-editor', '@codemirror/language']),
+    )
+  })
+
   it('aliases the Vue renderer to this layer copy in a production build', async () => {
     const mod = (await import('../nuxt.config')) as { default: Record<string, unknown> }
     const production = mod.default.$production as { alias: Record<string, string> }

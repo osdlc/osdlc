@@ -110,3 +110,12 @@ describe('dotnet runner', () => {
     expect(catalog.reports).toEqual([])
   })
 })
+
+test('global.json may hold comments and a BOM', async () => {
+  const { catalog } = await run({
+    'global.json':
+      '\uFEFF{\n  // .NET 10\n  "test": { "runner": "Microsoft.Testing.Platform" }\n}\n',
+    'App.sln': '',
+  })
+  expect(named(tasks(catalog), 'test').argv).toContain('--solution')
+})

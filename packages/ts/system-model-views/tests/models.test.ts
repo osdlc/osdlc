@@ -46,21 +46,21 @@ const inst: Instance = {
       from: 'pkg:npm/a',
       to: 'pkg:npm/b',
       rel: 'depends_on',
-      props: { scope: 'dependencies', range: 'workspace:*' },
+      props: { scope: 'prod', range: 'workspace:*' },
       evidence: ev,
     },
     {
       from: 'pkg:npm/a',
       to: 'pkg:npm/vue',
       rel: 'depends_on',
-      props: { scope: 'dependencies', range: '^3.5.0' },
+      props: { scope: 'prod', range: '^3.5.0' },
       evidence: ev,
     },
     {
       from: 'pkg:npm/b',
       to: 'pkg:npm/vue',
       rel: 'depends_on',
-      props: { scope: 'peerDependencies', range: '^3.0.0' },
+      props: { scope: 'peer', range: '^3.0.0' },
       evidence: ev,
     },
     {
@@ -110,7 +110,7 @@ describe('view models', () => {
     expect(v.libraries).toEqual([
       {
         target: { id: 'pkg:npm/vue', kind: 'library', label: 'vue' },
-        scope: 'dependencies',
+        scope: 'prod',
         range: '^3.5.0',
       },
     ])

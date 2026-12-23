@@ -15,6 +15,7 @@ import { parse } from 'yaml'
 import type { InferredContract } from '../../src/declarative/infer.js'
 import { inferConfig } from '../../src/declarative/infer.js'
 import { compileContractObject } from '../../src/declarative/compile.js'
+import { runCorpus } from '../../src/runner/index.js'
 
 let root: string
 
@@ -583,5 +584,80 @@ describe('inferConfig — a file with broken frontmatter YAML', () => {
   it('names a file whose frontmatter has a duplicate key', () => {
     file('dup.md', '---\ntitle: a\ntitle: b\n---\n\n## Summary\n\nx\n')
     expect(() => inferConfig(root)).toThrow(/dup\.md: frontmatter is not valid YAML/)
+  })
+})
+
+describe('inferConfig — files that need a looser contract than their parts suggest', () => {
+  /** The error findings the inferred contract gives over the files it was inferred from. */
+  function selfErrors(): string[] {
+    const result = inferConfig(root)
+    const contract = compileContractObject(result.contracts[0]!.def)
+    return runCorpus({ rules: [{ include: ['**/*.md'], contract }] }, { cwd: root }).findings.map(
+      (f) => `${f.path} ${f.id}`,
+    )
+  }
+  const order = () => def(inferConfig(root).contracts[0]!).body?.order
+  const fields = () => def(inferConfig(root).contracts[0]!).frontmatter?.properties
+
+  it('three files that agree on each pair but not on one order get order: none', () => {
+    file('1.md', '## A\n\n## B\n')
+    file('2.md', '## B\n\n## C\n')
+    file('3.md', '## C\n\n## A\n')
+    expect(order()).toBe('none')
+    expect(selfErrors()).toEqual([])
+  })
+
+  it('two spellings of one heading in different places count as one heading for the order', () => {
+    file('1.md', '## Risks\n\n## Plan\n')
+    file('2.md', '## Plan\n\n## risks\n')
+    expect(order()).toBe('none')
+    expect(selfErrors()).toEqual([])
+  })
+
+  it('two spellings of one heading in the same place keep the strict order', () => {
+    file('1.md', '## Risks\n\n## Plan\n')
+    file('2.md', '## risks\n\n## Plan\n')
+    expect(order()).toBe('strict')
+    expect(selfErrors()).toEqual([])
+  })
+
+  it('a heading that comes back after another one is not strict; a run of repeats is', () => {
+    file('1.md', '## Log\n\n## Notes\n\n## Log\n')
+    expect(order()).toBe('none')
+    expect(selfErrors()).toEqual([])
+    file('1.md', '## Log\n\n## Log\n\n## Notes\n')
+    expect(order()).toBe('strict')
+    expect(selfErrors()).toEqual([])
+  })
+
+  it('an integer too large for `type: integer` is a number, and .nan or .inf is unconstrained', () => {
+    file('1.md', '---\nid: 12345678901234567890\nn: .nan\ni: 1\n---\n')
+    file('2.md', '---\nid: 7\nn: 1\ni: .inf\n---\n')
+    expect(fields()).toEqual({ id: { type: 'number' } })
+    expect(selfErrors()).toEqual([])
+  })
+
+  it('a `!!binary` value is unconstrained', () => {
+    file('1.md', '---\nid: x\nraw: !!binary aGk=\n---\n')
+    expect(Object.keys(fields()!)).toEqual(['id'])
+    expect(selfErrors()).toEqual([])
+  })
+
+  it('frontmatter that is not a mapping in one file leaves the schema out, with a warning', () => {
+    file('1.md', '---\n\nA page that starts with a rule.\n\n---\n\n## A\n')
+    file('2.md', '---\nk: v\n---\n\n## A\n')
+    const result = inferConfig(root)
+    expect(def(result.contracts[0]!).frontmatter).toBeUndefined()
+    expect(result.warnings).toEqual([
+      'no frontmatter schema: the frontmatter is not a mapping in 1.md',
+    ])
+    expect(selfErrors()).toEqual([])
+  })
+
+  it('a folder name with glob characters is escaped in its include glob', () => {
+    file('notes (old)/a.md', '## A\n')
+    expect(inferConfig(root, { meta: true }).contracts[0]!.include).toEqual([
+      'notes \\(old\\)/**/*.md',
+    ])
   })
 })

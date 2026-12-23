@@ -8,7 +8,7 @@ import { parse as parseYaml, parseAllDocuments } from 'yaml'
 
 import { runCli } from '../../src/cli/index.js'
 import { loadContract } from '../../src/declarative/index.js'
-import { migrateV1ToV2 } from '../../src/declarative/migrate.js'
+import { assertLoads, migrateV1ToV2 } from '../../src/declarative/migrate.js'
 import { sharedCases } from '../harness.js'
 
 const V1_DIR = fileURLToPath(new URL('../fixtures/migrate/', import.meta.url))
@@ -303,6 +303,13 @@ describe('migrateV1ToV2 branches the corpus contracts do not use', () => {
     expect(fm(out, '---\nstatus: null\nkind: a\n---\n')).toEqual(['frontmatter/type'])
   })
 
+  it('drops `int: false`, the default, and keeps the number', () => {
+    const { out, warnings } = migrate('    n: { type: number, int: false }')
+    expect(warnings).toEqual([])
+    expect(parseYaml(out).frontmatter.properties.n).toEqual({ type: 'number' })
+    expect(fm(out, '---\nn: 1.5\n---\n')).toEqual([])
+  })
+
   it('renames min and max on numbers and arrays, and of to items', () => {
     const { out } = migrate(
       '    n: { type: number, min: 1, max: 9 }\n    a: { type: array, of: { type: string }, min: 1, max: 2 }',
@@ -373,6 +380,121 @@ describe('migrateV1ToV2 branches the corpus contracts do not use', () => {
       expect(ids(out, 1)).toEqual(['structure/repeat-count'])
       expect(ids(out, 2)).toEqual([])
       expect(ids(out, 4)).toEqual(['structure/repeat-count'])
+    })
+
+    it('optional: false and repeatable: false, the defaults, are dropped', () => {
+      const { out, warnings } = body('      optional: false\n      repeatable: false')
+      expect(warnings).toEqual([])
+      expect(parseYaml(out).body.sections[0]).toEqual({ section: 'S' })
+      expect(ids(out, 0)).toEqual(['structure/section-missing'])
+      expect(ids(out, 2)).toEqual(['structure/duplicate-section'])
+    })
+
+    it('a comment on a dropped key is repeated in a warning; other comments stay', () => {
+      const { out, warnings } = body(
+        '      # not every note has one\n      optional: true # yet\n      # the anchor\n      anchor: a',
+      )
+      expect(warnings).toEqual([
+        "f.yaml: dropped the comment on 'optional': not every note has one / yet",
+      ])
+      expect(out).toContain('# the anchor')
+    })
+
+    it('a comment beside a value that changes stays', () => {
+      const v1 = [
+        'mcVersion: 1 # one',
+        'kind: contract',
+        'frontmatter:',
+        '  fields:',
+        '    a: { type: string } # plain',
+        '    n:',
+        '      type: number # count',
+        '      int: true',
+        '    s:',
+        '      type: string # may be empty',
+        '      nullable: true',
+        '    t:',
+        '      type:',
+        '        # above',
+        '        string',
+        '      nullable: true',
+        '    b:',
+        '      type: number # both',
+        '      int: true',
+        '      nullable: true',
+        '',
+      ].join('\n')
+      const { out, warnings } = migrateV1ToV2(v1, 'f.yaml')
+      expect(warnings).toEqual([])
+      assertLoads(out)
+      expect(out).toContain('mcVersion: 2 # one\n')
+      expect(out).toContain('type: integer # count\n')
+      for (const comment of ['# plain', '# may be empty', '# above', '# both'])
+        expect(out).toContain(comment)
+      expect(parseYaml(out).frontmatter.properties).toEqual({
+        a: { type: 'string' },
+        n: { type: 'integer' },
+        s: { type: ['string', 'null'] },
+        t: { type: ['string', 'null'] },
+        b: { type: ['integer', 'null'] },
+      })
+    })
+
+    it('an alias of an optional field is optional too', () => {
+      const v1 =
+        'mcVersion: 1\nkind: contract\nfrontmatter:\n  fields:\n' +
+        '    a: &x { type: string, optional: true }\n    b: *x\n    c: { type: string }\n'
+      const { out } = migrateV1ToV2(v1, 'f.yaml')
+      assertLoads(out)
+      expect(parseYaml(out).frontmatter.required).toEqual(['c'])
+    })
+
+    it('an alias of a single value is read as that value and keeps it', () => {
+      const v1 = [
+        'mcVersion: 1',
+        'kind: contract',
+        'frontmatter:',
+        '  strict: &t true',
+        '  fields:',
+        '    a: { type: &n number, int: *t }',
+        '    b: { type: *n, min: &two 2 }',
+        '    c: { type: string, optional: *t, nullable: *t }',
+        'body:',
+        '  sections:',
+        '    - section: S',
+        '      repeatable: *t # often',
+        '      max: *two',
+        '',
+      ].join('\n')
+      const { out, warnings } = migrateV1ToV2(v1, 'f.yaml')
+      assertLoads(out)
+      expect(warnings).toEqual(["f.yaml: dropped the comment on 'repeatable': often"])
+      expect(parseYaml(out)).toEqual({
+        mcVersion: 2,
+        kind: 'contract',
+        frontmatter: {
+          type: 'object',
+          required: ['a', 'b'],
+          additionalProperties: false,
+          properties: {
+            a: { type: 'integer' },
+            b: { type: 'number', minimum: 2 },
+            c: { type: ['string', 'null'] },
+          },
+        },
+        body: { sections: [{ section: 'S', minContains: 1, maxContains: 2 }] },
+      })
+    })
+
+    it('an alias of an empty value stays in a list, and no anchor is written twice', () => {
+      const v1 =
+        'mcVersion: 1\nkind: contract\nfrontmatter:\n  fields:\n' +
+        '    a: { type: string, nullable: true, default: &d }\n' +
+        '    b: { type: array, of: { type: string, nullable: true }, default: [*d, *d] }\n'
+      const { out } = migrateV1ToV2(v1, 'f.yaml')
+      assertLoads(out)
+      expect(parseYaml(out).frontmatter.properties.b.default).toEqual([null, null])
+      expect(out.match(/&d/g)).toHaveLength(1)
     })
 
     it('optional and repeatable allows none and warns when a minimum above 0 is lost', () => {

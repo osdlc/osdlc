@@ -191,11 +191,14 @@ describe('porcelainPath', () => {
     expect(porcelainPath('R  a.ts -> b.ts')).toBe('b.ts')
     expect(porcelainPath('R  a.ts -> "b c.ts"')).toBe('b c.ts')
     expect(porcelainPath('R  "a b.ts" -> c.ts')).toBe('c.ts')
+    // `git add -N` on the new name: the rename is in the worktree column.
+    expect(porcelainPath(' R a.ts -> b.ts')).toBe('b.ts')
     expect(porcelainPath('?? "my notes.md"')).toBe('my notes.md')
     expect(porcelainPath('?? "caf\\303\\251.md"')).toBe('café.md')
     expect(porcelainPath('?? "tab\\there \\"q\\" back\\\\slash"')).toBe('tab\there "q" back\\slash')
     // Not a rename, so an arrow in the name is part of it.
     expect(porcelainPath('?? "x -> y.md"')).toBe('x -> y.md')
+    expect(porcelainPath('?? x -> y.md')).toBe('x -> y.md')
   })
 
   test('agrees with git on a real tree', () => {

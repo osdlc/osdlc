@@ -136,7 +136,7 @@ kinds:
       language:
         type: string
         required: true
-        description: 'As @osdlc/code-classify names it: TypeScript, Rust, Vue, …'
+        description: 'The language’s name: TypeScript, Rust, Vue, …'
       role:
         enum: ModuleRole
         required: true
@@ -271,7 +271,7 @@ kinds:
         description: The repo a combined instance walked it in.
   library:
     description: A third-party package the project consumes, named by a manifest and resolved by a
-      lockfile. Identified by purl without version; versions live on the dependency edge.
+      lockfile. Identified by purl without version; versions live on the edges to it.
     extends: Node
     meta:
       label: Library
@@ -293,8 +293,8 @@ kinds:
         nullable: true
   tool:
     description: 'A build, run or dev tool the project uses: a package manager, task runner, tool
-      manager, hook manager or CI system (pnpm, sbt, moon, mise, GitHub Actions). Has a role and,
-      when pinned, a version.'
+      manager, hook manager or CI system (pnpm, sbt, moon, mise, GitHub Actions). Its roles say
+      what it does; the node does not hold a version.'
     extends: Node
     meta:
       label: Tool

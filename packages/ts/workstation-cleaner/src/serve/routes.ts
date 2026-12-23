@@ -118,15 +118,16 @@ export interface RoutesOptions {
 
 /**
  * A 403 for a request another site could have sent, or null: a Host that is
- * not loopback on this port (DNS rebinding), an Origin that is not this
- * server, or a fetch the browser marks cross-site.
+ * not loopback on this port (DNS rebinding; no port means 80, which clients
+ * leave out), an Origin that is not this server, or a fetch the browser marks
+ * cross-site.
  */
 export function checkOrigin(request: Request, port: number): Response | null {
   const forbidden = text('forbidden', 403)
   const host = request.headers.get('host')?.toLowerCase()
   if (host === undefined) return forbidden
   const [, hostname = '', given] = /^(.*?)(?::(\d+))?$/.exec(host) ?? []
-  if (!LOOPBACK.has(hostname) || given !== String(port)) return forbidden
+  if (!LOOPBACK.has(hostname) || (given ?? '80') !== String(port)) return forbidden
   const origin = request.headers.get('origin')
   if (origin !== null && origin !== `http://${host}`) return forbidden
   const site = request.headers.get('sec-fetch-site')

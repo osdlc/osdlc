@@ -23,7 +23,7 @@ import { firstLine, stderrOrError } from '@osdlc/command-seam'
 
 import type { Diagnostic, ProviderResult, RunnerBrand, Task } from '../../model.ts'
 import type { RunnerRole } from '../../tool.ts'
-import { dirOf, looksPersistent, taskId, unique } from '../support/shared.ts'
+import { dirOf, isTable, looksPersistent, taskId, unique } from '../support/shared.ts'
 
 const CHAIN = [
   { label: 'runner', hint: 'mise runs tasks declared in its config, plus executable file tasks.' },
@@ -54,8 +54,8 @@ interface MiseTask {
   source?: string
   /** Set for a file task; the script mise will execute. */
   file?: string | null
-  /** Commands the task runs, one per line in the config. */
-  run?: string[]
+  /** What the task runs, in order: a command line, or an object naming other tasks. */
+  run?: unknown[]
   depends?: string[]
   /** Hidden from listings: mise's version of a private recipe. */
   hide?: boolean
@@ -152,7 +152,7 @@ export const miseRunner: RunnerRole = {
         source,
         origin: 'declared',
         ...(task.description ? { doc: task.description } : {}),
-        ...(task.run?.length ? { detail: task.run.join(' && ') } : {}),
+        ...detailOf(task.run),
         tags: unique(['mise', dirOf(source), ...(task.file ? ['file-task'] : [])]),
         persistent: { value: looksPersistent(task.name), declared: false },
         executes: 'local',
@@ -201,4 +201,26 @@ export function rootRelative(
   const rel = paths.relative(root, absolute)
   const outside = rel === '..' || /^\.\.[\\/]/.test(rel) || paths.isAbsolute(rel)
   return outside ? absolute : rel.split('\\').join('/')
+}
+
+function detailOf(run: unknown): { detail?: string } {
+  const lines = (Array.isArray(run) ? run : []).map(runText).filter((line) => line !== '')
+  return lines.length > 0 ? { detail: lines.join(' && ') } : {}
+}
+
+/**
+ * One `run` entry as text, or `''` when it runs nothing. An entry that runs
+ * other tasks is shown as the command that would: `mise run a ::: b`, where
+ * `:::` separates parallel tasks.
+ */
+function runText(entry: unknown): string {
+  if (typeof entry === 'string') return entry
+  if (!isTable(entry)) return ''
+  const names = strings(entry['task'] === undefined ? entry['tasks'] : [entry['task']])
+  if (names.length === 0) return ''
+  return ['mise run', names.join(' ::: '), ...strings(entry['args'])].join(' ')
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
 }

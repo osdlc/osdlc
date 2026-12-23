@@ -50,6 +50,18 @@ describe('layerCatalogue', () => {
     expect(cat.tools.t?.serves).toEqual(['anthropic', 'corp'])
   })
 
+  test('the merged catalogue shares no serves entry with its layers', () => {
+    const entry = { provider: 'corp', via: '--corp' }
+    const layer: CatalogueLayer = {
+      source: 'config',
+      observed_at: '2026-10-09',
+      tools: { t: { serves: [entry] } },
+    }
+    const cat = layerCatalogue([snapshot, layer])
+    entry.via = '--changed'
+    expect(cat.tools.t?.serves).toEqual(['anthropic', { provider: 'corp', via: '--corp' }])
+  })
+
   test('defaults: takes none, status current, provider and id from the key', () => {
     const cat = layerCatalogue([snapshot])
     expect(cat.tools.t?.model).toEqual({ via: 'none' })

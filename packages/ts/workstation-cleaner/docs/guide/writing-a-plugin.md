@@ -37,9 +37,7 @@ as the example's do. The plugin's own code never does.
 ```
 
 - The plugin entry first ships in 0.5.0; an earlier workstation-cleaner has no
-  `@osdlc/workstation-cleaner/plugin`. workstation-cleaner is not on npm yet, so until it
-  is, a plugin builds against a local checkout (a `link:` or `file:`
-  dependency).
+  `@osdlc/workstation-cleaner/plugin`. The first release on npm is 0.10.0.
 - ESM only, like workstation-cleaner.
 - `@osdlc/workstation-cleaner` is a peer dependency, so the plugin runs on the copy
   the command line has, with the same kit and the same checks.
@@ -147,14 +145,14 @@ What it relies on:
 - **`api`** is `PLUGIN_API`, the plugin API this workstation-cleaner supports. It
   changes only with a major release.
 - **`settings`** is the schema of the plugin's settings. `create` gets them
-  validated, with their defaults filled in. The config cannot name a plugin
-  that is not shipped yet (see [Publishing it](#publishing-it)), so a program
-  that builds the plugin validates them itself, as `scratch.settings.parse(raw)`
-  in the test below. The core's `enabled` key, the strictness and the
-  inheritance below apply only to a shipped plugin's entry in the config's
-  `plugins`.
+  validated, with their defaults filled in, from the plugin's entry in the
+  config's `plugins`, which also names its package (see
+  [Publishing it](#publishing-it)). There the core adds its own `enabled` key,
+  refuses a key the schema does not have, and applies the inheritance below. A
+  program that builds the plugin itself gets none of that, and validates them
+  as `scratch.settings.parse(raw)`, as the test below does.
 - **`idleHoursSetting`**, declared under the key `idleHours`, takes the
-  config's top-level `idleHours` when a shipped plugin's entry sets none.
+  config's top-level `idleHours` when the plugin's entry sets none.
   Parsed by your own program it stays unset when not given, so read it with
   `idleHoursOr`, which falls back to `DEFAULT_IDLE_HOURS`, as this plugin does.
 - **`env`** is the environment the plugin is given: the command line's, or
@@ -279,11 +277,12 @@ test('scratch keeps the contract', async () => {
 
 ## Publishing it
 
-- Give it a `name` no shipped plugin has (`git`, `cargo`, `node` and `orca`
-  are taken).
+- Give it a `name` no built-in plugin has (`git`, `cargo`, `node`, `vscode`,
+  `cursor`, `orca`, `docker`, `ollama`, `agent-history`, `jetbrains` and
+  `toolchains` are taken). One that a shipped descriptor has, such as `npm`,
+  replaces that descriptor.
 - Build it to JavaScript with its type declarations, and publish it as an
-  ESM package with `@osdlc/workstation-cleaner` as a peer dependency, once
-  workstation-cleaner itself is published.
+  ESM package with `@osdlc/workstation-cleaner` as a peer dependency.
 - Install it where workstation-cleaner looks: a `node_modules` folder workstation-cleaner
   itself resolves from, or the global npm prefix's. Then name it in the config
   under its plugin `name`:
