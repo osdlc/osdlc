@@ -664,8 +664,8 @@ describe('a table whose last row is one cell', () => {
     expect(lastRow('^main')).toMatchObject({ anchor: 'main', rows: [['x']] })
   })
 
-  test('a ^id in inline code is a row, not the anchor', () => {
-    const t = lastRow('| `^main` |')
+  test.each(['`^main`', '**^main**', '[^main](u)'])('%s is a row, not the anchor', (cell) => {
+    const t = lastRow(`| ${cell} |`)
     expect(t.anchor).toBeUndefined()
     expect(t.rows).toEqual([['x'], ['^main']])
   })

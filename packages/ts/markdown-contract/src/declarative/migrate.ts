@@ -49,6 +49,11 @@ function renameKey(map: YAMLMap, from: string, to: string): void {
   const p = getPair(map, from)
   if (p) (p.key as Scalar).value = to
 }
+/** Changes a scalar value in place, which keeps a comment on it. */
+function setScalar(map: YAMLMap, key: string, value: unknown): void {
+  const p = getPair(map, key)
+  if (p?.value instanceof Scalar) p.value.value = value
+}
 /** Removes a key. A comment on it goes too, so a warning repeats its text. */
 function deleteKey(cx: Cx, map: YAMLMap, key: string): void {
   const i = map.items.findIndex((p) => keyOf(p) === key)
@@ -108,8 +113,7 @@ function transformSchemaNode(cx: Cx, node: unknown, path: string): void {
     }
     case 'number': {
       if (scalarOf(node, 'int') === true) {
-        const tp = getPair(node, 'type')
-        if (tp) tp.value = new Scalar('integer')
+        setScalar(node, 'type', 'integer')
       }
       deleteKey(cx, node, 'int') // `int: false` was the default
       renameKey(node, 'min', 'minimum')
@@ -140,7 +144,10 @@ function transformSchemaNode(cx: Cx, node: unknown, path: string): void {
     if (typeof base === 'string') {
       deleteKey(cx, node, 'nullable')
       const tp = getPair(node, 'type')
-      if (tp) tp.value = flowSeq(cx, [base, 'null'])
+      if (tp) {
+        const { commentBefore, comment } = tp.value as Scalar
+        tp.value = Object.assign(flowSeq(cx, [base, 'null']), { commentBefore, comment })
+      }
     } else {
       cx.warnings.push(
         `${cx.file}: ${path}: 'nullable' on an enum/const base has no v2 spelling — migrate by hand`,
@@ -314,8 +321,7 @@ export function migrateV1ToV2(text: string, file: string): { out: string; warnin
   if (!isMap(root)) throw new Error(`${file}: not a YAML mapping`)
 
   if (scalarOf(root, 'mcVersion') !== 1) throw new Error(`${file}: not an mcVersion 1 document`)
-  const vp = getPair(root, 'mcVersion')
-  if (vp) vp.value = new Scalar(2)
+  setScalar(root, 'mcVersion', 2)
 
   const kind = scalarOf(root, 'kind')
   if (kind === 'contract') {

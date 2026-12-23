@@ -27,7 +27,7 @@
  *  - Frontmatter: an object schema. `required` lists the keys in every file.
  *    `additionalProperties` is `false` unless `--relax` is set. Field types come from the steps
  *    in `inferFieldSchema`. When some file's frontmatter is not a mapping there is no schema, with
- *    a warning.
+ *    a warning if another file has keys.
  *  - Field types, tried in order: `const` (one value everywhere), number, boolean, array,
  *    `format` (date, datetime, email, url, uuid, …), `enum` (at most 12 values and fewer than
  *    half the files), string, then a nested object. Each step accepts every value seen. A field
@@ -537,10 +537,11 @@ function enumRung(
 }
 
 /**
- * Infers the frontmatter as an object schema, or `undefined` when no doc has a key, or when some
- * doc's frontmatter is not a mapping, which gets a warning since no object schema accepts it. See
- * `inferObjectSchema`. Step 6 compares against the group's file count, not the number of files
- * with the field, so a field present in only some files does not become an enum by chance.
+ * Infers the frontmatter as an object schema, or `undefined` when no doc has a key. Also
+ * `undefined`, with a warning, when some doc has keys and another's frontmatter is not a mapping,
+ * since no object schema accepts both. See `inferObjectSchema`. Step 6 compares against the
+ * group's file count, not the number of files with the field, so a field present in only some
+ * files does not become an enum by chance.
  */
 function inferFrontmatter(
   docs: ParsedDoc[],
@@ -949,19 +950,21 @@ function inferMeta(
   return {
     mode: 'meta',
     contracts,
-    files: emitMetaFiles(contracts, inline),
+    files: emitConfigFiles(contracts, { inline, folder: 'contracts/' }),
     warnings: sink.warnings,
   }
 }
 
 /**
- * The meta-mode files. With `--inline`, one `markdown-contract.yaml` holds each contract inline
- * on its rule. Otherwise `markdown-contract.yaml` has a `contracts` map from each name to
- * `./contracts/<name>.contract.yaml` and `rules` that use the names, and there is one
- * `contracts/<name>.contract.yaml` per group. Rules follow contract order. The globs do not
- * overlap, so the order only keeps diffs clean.
+ * A `markdown-contract.yaml` config for `contracts`, and their files. With `inline` the config
+ * holds each contract on its rule and there is no other file. Otherwise it has a `contracts` map
+ * from each name to `./<folder><name>.contract.yaml` and `rules` that use the names, and there is
+ * one such file per contract. `folder` is empty or ends in `/`. Rules follow contract order.
  */
-function emitMetaFiles(contracts: InferredContract[], inline: boolean): InferredFile[] {
+export function emitConfigFiles(
+  contracts: InferredContract[],
+  { inline, folder }: { inline: boolean; folder: string },
+): InferredFile[] {
   if (inline) {
     const config = {
       mcVersion: 2,
@@ -972,7 +975,7 @@ function emitMetaFiles(contracts: InferredContract[], inline: boolean): Inferred
   }
 
   const registry: Record<string, string> = {}
-  for (const c of contracts) registry[c.name] = `./contracts/${c.name}.contract.yaml`
+  for (const c of contracts) registry[c.name] = `./${folder}${c.name}.contract.yaml`
   const config = {
     mcVersion: 2,
     kind: 'config',
@@ -983,7 +986,7 @@ function emitMetaFiles(contracts: InferredContract[], inline: boolean): Inferred
   const files: InferredFile[] = [{ path: 'markdown-contract.yaml', content: stringifyYaml(config) }]
   for (const c of contracts) {
     files.push({
-      path: `contracts/${c.name}.contract.yaml`,
+      path: `${folder}${c.name}.contract.yaml`,
       content: stringifyYaml({ mcVersion: 2, kind: 'contract', ...c.def }),
     })
   }

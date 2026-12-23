@@ -8,7 +8,7 @@ import { parse as parseYaml, parseAllDocuments } from 'yaml'
 
 import { runCli } from '../../src/cli/index.js'
 import { loadContract } from '../../src/declarative/index.js'
-import { migrateV1ToV2 } from '../../src/declarative/migrate.js'
+import { assertLoads, migrateV1ToV2 } from '../../src/declarative/migrate.js'
 import { sharedCases } from '../harness.js'
 
 const V1_DIR = fileURLToPath(new URL('../fixtures/migrate/', import.meta.url))
@@ -398,6 +398,46 @@ describe('migrateV1ToV2 branches the corpus contracts do not use', () => {
         "f.yaml: dropped the comment on 'optional': not every note has one / yet",
       ])
       expect(out).toContain('# the anchor')
+    })
+
+    it('a comment beside a value that changes stays', () => {
+      const v1 = [
+        'mcVersion: 1 # one',
+        'kind: contract',
+        'frontmatter:',
+        '  fields:',
+        '    a: { type: string } # plain',
+        '    n:',
+        '      type: number # count',
+        '      int: true',
+        '    s:',
+        '      type: string # may be empty',
+        '      nullable: true',
+        '    t:',
+        '      type:',
+        '        # above',
+        '        string',
+        '      nullable: true',
+        '    b:',
+        '      type: number # both',
+        '      int: true',
+        '      nullable: true',
+        '',
+      ].join('\n')
+      const { out, warnings } = migrateV1ToV2(v1, 'f.yaml')
+      expect(warnings).toEqual([])
+      assertLoads(out)
+      expect(out).toContain('mcVersion: 2 # one\n')
+      expect(out).toContain('type: integer # count\n')
+      for (const comment of ['# plain', '# may be empty', '# above', '# both'])
+        expect(out).toContain(comment)
+      expect(parseYaml(out).frontmatter.properties).toEqual({
+        a: { type: 'string' },
+        n: { type: 'integer' },
+        s: { type: ['string', 'null'] },
+        t: { type: ['string', 'null'] },
+        b: { type: ['integer', 'null'] },
+      })
     })
 
     it('optional and repeatable allows none and warns when a minimum above 0 is lost', () => {

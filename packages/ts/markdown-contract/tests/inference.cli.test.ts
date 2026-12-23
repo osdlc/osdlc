@@ -385,6 +385,38 @@ describe('folder names with glob characters', () => {
     expect(r.stdout).toContain('2 matched')
   })
 
+  test.each([
+    { flags: [], contracts: 2 },
+    { flags: ['--inline'], contracts: 0 },
+    { flags: ['--depth', '2'], contracts: 2 },
+  ])('init --meta $flags over several roots covers each', async ({ flags, contracts }) => {
+    const dir = tmp('mc-meta-roots-')
+    const folder = flags.includes('2') ? join('s', 't') : 's'
+    for (const root of ['x (1)', '[y]']) {
+      mkdirSync(join(dir, root, folder), { recursive: true })
+    }
+    writeFileSync(join(dir, 'x (1)', folder, 'a.md'), '## Alpha\n')
+    writeFileSync(join(dir, '[y]', folder, 'b.md'), '## Beta\n')
+
+    expect((await runCli(['init', 'x (1)', '[y]', '--meta', ...flags], { cwd: dir })).code).toBe(0)
+    const written = join(dir, 'contracts')
+    expect(existsSync(written) ? readdirSync(written).length : 0).toBe(contracts)
+    const clean = await runCli(['validate'], { cwd: dir })
+    expect(clean.stdout).toContain('2 matched')
+    expect(clean.code).toBe(0)
+
+    // Each root has its own contract, so a change in the second root is seen.
+    writeFileSync(join(dir, '[y]', folder, 'b.md'), '## Alpha\n')
+    expect((await runCli(['validate'], { cwd: dir })).code).toBe(1)
+  })
+
+  test('init --meta --depth 0 writes a config that validate finds', async () => {
+    const dir = oddFolders()
+    expect((await runCli(['init', 'docs', '--meta', '--depth', '0'], { cwd: dir })).code).toBe(0)
+    const r = await runCli(['validate'], { cwd: join(dir, 'docs') })
+    expect(r.stdout).toContain('2 matched')
+  })
+
   test('validate --contract with --path checks such a folder', async () => {
     const dir = oddFolders()
     writeFileSync(

@@ -14,7 +14,6 @@ import { pathToFileURL } from 'node:url'
 
 import { captureContext, type FlagSpec } from '@osdlc/cli-tool'
 import { type App, type CommandContext, defineApp, defineCommand } from '@osdlc/cli-tool/command'
-import { stringify as stringifyYaml } from 'yaml'
 
 import {
   compileContractObject,
@@ -26,6 +25,7 @@ import {
   loadConfigFile,
   loadContractFile,
 } from '../declarative/index.js'
+import { emitConfigFiles } from '../declarative/infer.js'
 import { assertLoads, isVersion2, migrateV1ToV2 } from '../declarative/migrate.js'
 import { escapeGlob } from '../runner/corpus.js'
 import { type CorpusConfig, runCorpus } from '../runner/index.js'
@@ -324,10 +324,9 @@ const INIT_CONFIG_NAME = 'markdown-contract.yaml'
  *    when clean, 1 on any error-level finding. Use it in CI to catch drift.
  *
  * Several roots run together. Each root is inferred and self-checked on its own files (globs are
- * relative to the root, so each root's contracts run with that root as cwd). In single-contract
- * mode the written config lists every root's contract, each rule's globs prefixed with the
- * root's path from the output folder. In `--meta` mode the first root's file
- * wins at each path, so later roots' configs are dropped. A summary (groups, files, warnings, self-check) goes to stdout.
+ * relative to the root, so each root's contracts run with that root as cwd). The one written
+ * config lists every root's contracts, each rule's globs prefixed with the root's path from the
+ * output folder. A summary (groups, files, warnings, self-check) goes to stdout.
  * Usage and config errors exit 2.
  */
 function runInit(cwd: string, roots: string[], flags: InitFlags): CliResult {
@@ -579,15 +578,15 @@ function runInitCheck(
 }
 
 /**
- * Merges each root's `InferResult.files` into the files to write. In meta mode each root already
- * has its own `markdown-contract.yaml` and `contracts/`, so the files pass through. With several
- * roots the first root's file wins for each path, and the self-check runs on each root on its
- * own. In single-contract mode each root gives one `<name>.contract.yaml`, and this adds a
+ * The files to write for every root. One root in meta mode already has its own
+ * `markdown-contract.yaml` and `contracts/`, so its files pass through. In single-contract mode
+ * (also `--meta --depth 0`) each root gives one `<name>.contract.yaml`, and this adds a
  * `markdown-contract.yaml` config that lists those contracts, so `validate` finds them when run
- * inside `<dir>`. With several roots the config sits in `outDir`, so each rule's root-relative
- * globs get the root's path from `outDir` as a prefix (`api/**\/*.md`); without it every rule
- * would match every root and send all files to the first contract. Contract names that repeat
- * across roots (`a/docs` and `b/docs`) get `-2`, `-3`, … so no contract file is overwritten.
+ * inside `<dir>`. With several roots the one config sits in `outDir` and lists every root's
+ * contracts, so each rule's root-relative globs get the root's path from `outDir` as a prefix
+ * (`api/**\/*.md`); without it every rule would match every root and send all files to the first
+ * contract. Contract names that repeat across roots (`a/docs` and `b/docs`) get `-2`, `-3`, … so
+ * no contract file is overwritten.
  */
 function mergeFiles(
   results: InferResult[],
@@ -595,24 +594,10 @@ function mergeFiles(
   outDir: string,
   absRoots: string[],
 ): InferredFile[] {
-  if (opts.meta === true) {
-    // Meta mode: keep the first file for each path.
-    const seen = new Set<string>()
-    const out: InferredFile[] = []
-    for (const r of results) {
-      for (const f of r.files) {
-        if (!seen.has(f.path)) {
-          seen.add(f.path)
-          out.push(f)
-        }
-      }
-    }
-    return out
-  }
+  const meta = results.every((r) => r.mode === 'meta')
+  if (meta && results.length === 1) return results[0]!.files
 
-  // Single mode: each root's contract file, plus a config that lists them all.
   const contracts: InferredContract[] = []
-  const files: InferredFile[] = []
   const taken = new Set<string>()
   results.forEach((r, i) => {
     const prefix = results.length > 1 ? rootGlobPrefix(outDir, absRoots[i]!) : ''
@@ -620,20 +605,12 @@ function mergeFiles(
       let name = c.name
       for (let n = 2; taken.has(name); n++) name = `${c.name}-${n}`
       taken.add(name)
-      const file = r.files.find((f) => f.path === `${c.name}.contract.yaml`)
-      if (file) files.push({ path: `${name}.contract.yaml`, content: file.content })
       contracts.push({ ...c, name, include: c.include.map((g) => `${prefix}${g}`) })
     }
   })
-  const registry: Record<string, string> = {}
-  for (const c of contracts) registry[c.name] = `./${c.name}.contract.yaml`
-  const router = {
-    mcVersion: 2,
-    kind: 'config',
-    contracts: registry,
-    rules: contracts.map((c) => ({ include: c.include, contract: c.name })),
-  }
-  return [{ path: INIT_CONFIG_NAME, content: stringifyYaml(router) }, ...files]
+  return meta
+    ? emitConfigFiles(contracts, { inline: opts.inline === true, folder: 'contracts/' })
+    : emitConfigFiles(contracts, { inline: false, folder: '' })
 }
 
 /**
