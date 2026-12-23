@@ -81,7 +81,7 @@ rules.
 
 ## Parity
 
-The Rust crate [`osdlc-fleet`](https://github.com/osdlc/osdlc/tree/main/packages/rust/fleet)
+The Rust crate [`osdlc-fleet`](https://github.com/osdlc/osdlc/tree/main/packages/rust/osdlc-fleet)
 is the twin of this package, over the `tiered-dirs` crate. It is imported as
 `fleet`.
 
