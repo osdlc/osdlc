@@ -19,8 +19,11 @@ import {
   confirmationNote,
   judgeLanding,
   landingConfirmed,
+  landingNotes,
   recordLanding,
-  unmatchedSentence,
+  subjectsAllLanded,
+  subjectsOf,
+  subjectsReason,
   type Landing,
 } from './landing.ts'
 import {
@@ -51,6 +54,7 @@ import {
   type BranchUse,
   type PRInfo,
   type RepoInfo,
+  type Risk,
   type RowFields,
   type WorktreeEvidence,
   type WorktreeRow,
@@ -517,6 +521,8 @@ function classifyWorktree(opts: {
       : judgeLanding({ root: repo.root, ref: landedOn }, head, pr, gap, git)
   if (patch !== null) recordLanding(evidence, patch)
   const patchLanded = patch !== null && patch.check !== null
+  const subjects = subjectsOf(patch)
+  const subjectsLanded = subjectsAllLanded(subjects)
   let unlanded =
     (unpushed.length > 0 || evidence.aheadUnknown === true) && !landed && !landingConfirmed(patch)
   if (onDisk && head !== null) {
@@ -569,11 +575,12 @@ function classifyWorktree(opts: {
     headLost = evidence.headOnRef !== true
   }
   const only = readGitDirOnly(git.at(repo.root), { gitDir, head, isDetached, evidence })
-  const risks = risksFor({
+  const riskFlags = {
     'abandon-unmerged': unlanded || submoduleWork || headLost || only !== null,
     'discard-changes': dirty,
     'confirm-open-pr': pr?.state === 'OPEN',
-  })
+  }
+  const risks = risksFor(riskFlags)
 
   const blockers = readBlockers({ ...opts, onDisk, evidence, submodules })
   const removes = worktreeCommands(repo.root, evidence, 'remove')
@@ -697,6 +704,7 @@ function classifyWorktree(opts: {
           `Its commits are patch-equivalent to commits on ${landedOn} (${patch.check}), but ${confirmationNote(patch)}.`,
         ]
       : []),
+    ...landingNotes(patch, landedOn),
     ...(remoteNote !== null ? [remoteNote] : []),
     ...(only?.notes ?? []),
     ...(unresolved === undefined
@@ -735,7 +743,11 @@ function classifyWorktree(opts: {
     ])
   }
 
-  if (work) {
+  // A full subject match is not landed work: a clean worktree with unpushed
+  // commits is removed right below, with abandon-unmerged, before any other
+  // delete can give it a reason that leaves the commits out.
+  const bySubjects = unlanded && subjectsLanded
+  if (dirty || (unlanded && !bySubjects) || submoduleWork) {
     return row({
       verdict: 'review',
       action: 'remove',
@@ -767,36 +779,53 @@ function classifyWorktree(opts: {
     })
   }
 
-  const deletes = (why: string, notes: string[] = []): WorktreeRow =>
-    row({ verdict: 'delete', action: 'remove', why, commands: removes, risks, notes })
+  const deletes = (
+    why: string,
+    { notes = [], rowRisks = risks }: { notes?: string[]; rowRisks?: Risk[] } = {},
+  ): WorktreeRow =>
+    row({ verdict: 'delete', action: 'remove', why, commands: removes, risks: rowRisks, notes })
+  // A subject match alone never shows that the work landed.
+  const subjectRisks = risksFor({ ...riskFlags, 'abandon-unmerged': true })
+  const deletesBySubjects = (): WorktreeRow =>
+    deletes(`clean; ${subjectsReason(subjects!, landedOn)}${forced}`, { rowRisks: subjectRisks })
 
   // A clean detached HEAD that the default branch or a fetched remote branch
-  // holds, or whose patches landed, loses no commit. Tools leave such
-  // worktrees as read-only snapshots, but `git worktree add ../x origin/main`
-  // makes one too, for work about to start; so its HEAD must also have sat
-  // still for a while.
+  // holds, or whose patches landed, loses no commit, and one whose commits all
+  // match by subject probably loses none. Tools leave such worktrees as
+  // read-only snapshots, but `git worktree add ../x origin/main` makes one too,
+  // for work about to start; so its HEAD must also have sat still for a while.
   let detachedNote: string | null = null
   if (isDetached) {
     const on = evidence.merged === true ? landedOn : evidence.recoverableFrom?.join(', ')
-    const safe = patchLanded
-      ? `patch-equivalent to commits on ${landedOn} (${patch.check}); ${confirmationNote(patch)}`
-      : on === undefined
-        ? null
-        : `detached at a commit on ${on}`
+    const bySubject = (): DetachedSafe => ({
+      why: subjectsReason(subjects!, landedOn),
+      at: `Detached with every commit matched by subject on ${landedOn}`,
+      rowRisks: subjectRisks,
+    })
+    const safe: DetachedSafe | null = bySubjects
+      ? bySubject()
+      : patchLanded
+        ? {
+            why: `patch-equivalent to commits on ${landedOn} (${patch.check}); ${confirmationNote(patch)}`,
+            at: `Detached with its patches on ${landedOn}`,
+          }
+        : on !== undefined
+          ? { why: `detached at a commit on ${on}`, at: `Detached at a commit on ${on}` }
+          : subjectsLanded
+            ? bySubject()
+            : null
     if (safe !== null) {
       const moved = headMovedAt(gitDir)
       evidence.headMovedAt = moved === null ? null : moved.toISOString()
       const idle =
         moved === null ? null : Math.max(0, Math.floor((Date.now() - moved.getTime()) / DAY_MS))
       if (idle !== null && idle >= DETACHED_IDLE_DAYS) {
-        return deletes(
-          `clean; ${safe}, and HEAD has not moved for ${idle} days${forced}`,
-          ignoredNotes(git.at(path)),
-        )
+        return deletes(`clean; ${safe.why}, and HEAD has not moved for ${idle} days${forced}`, {
+          notes: ignoredNotes(git.at(path)),
+          ...(safe.rowRisks && { rowRisks: safe.rowRisks }),
+        })
       }
-      const at = patchLanded
-        ? `Detached with its patches on ${landedOn}`
-        : `Detached at a commit on ${on}`
+      const { at } = safe
       detachedNote =
         moved === null
           ? `${at}, but when its HEAD last moved could not be read, so nothing says it was not just made to start work in.`
@@ -805,6 +834,7 @@ function classifyWorktree(opts: {
             : `${at}, but its HEAD moved ${plural(idle!, 'day', 'days')} ago; a worktree made to start work in looks the same until it has sat still for ${DETACHED_IDLE_DAYS} days.`
     }
   }
+  if (bySubjects && !isDetached) return deletesBySubjects()
 
   if (pr && landed) return deletes(`clean; PR #${pr.number} merged${forced}`)
   if (patchLanded && !isDetached) {
@@ -832,12 +862,13 @@ function classifyWorktree(opts: {
     )
   }
 
+  if (subjectsLanded && !isDetached) return deletesBySubjects()
+
   const notes = [`Worktree \`${path}\` is clean.`]
   if (branch) notes.push(`Branch: \`${branch}\`.`)
   notes.push(pr ? `PR #${pr.number} is ${pr.state}.` : 'No associated PR.')
   if (pr && gap) notes.push(gapSentence(pr, gap, against))
-  const unmatched = patch === null ? null : unmatchedSentence(patch, landedOn)
-  if (unmatched !== null) notes.push(unmatched)
+  notes.push(...landingNotes(patch, landedOn))
   if (remoteNote !== null) notes.push(remoteNote)
   if (detachedNote !== null) notes.push(detachedNote)
   return row({
@@ -886,6 +917,16 @@ export function remoteOf(name: string, remotes: readonly string[]): string | nul
     if (name.startsWith(`${r}/`) && (found === null || r.length > found.length)) found = r
   }
   return found
+}
+
+/** Why a detached worktree's commits are not lost with it, before its wait is looked at. */
+interface DetachedSafe {
+  /** The reason of a `delete`. */
+  why: string
+  /** The start of a `review`'s note. */
+  at: string
+  /** The risks of the `delete`, when not the row's own. */
+  rowRisks?: Risk[]
 }
 
 /**

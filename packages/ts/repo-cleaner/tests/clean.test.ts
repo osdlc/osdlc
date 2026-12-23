@@ -677,6 +677,43 @@ describe('a worktree worked on after it was judged', () => {
   })
 })
 
+describe('a detached worktree whose reflog alone holds commits', () => {
+  test('the archive does not stand in for them', () => {
+    const fx = buildFixture()
+    const snap = snapshot(fx)
+    commitFile(snap, 'left.txt', 'left\n', 'left behind')
+    sh(snap, ['checkout', '-q', '--detach', 'main'])
+    const p = planWorktrees(fx)
+    const approval = { pick: [wt(snap)], allow: [{ risk: 'discard-archived' as const }] }
+    const { dropped } = preview(fx, p, approval, { archive: {} })
+    expect(dropped.find((d) => d.row === wt(snap))).toMatchObject({
+      reason: 'not-allowed',
+      detail: 'needs abandon-unmerged',
+    })
+  })
+})
+
+describe('a detached worktree whose HEAD only a remote branch holds', () => {
+  test('is dropped when the run deletes that branch too', () => {
+    const fx = buildFixture()
+    const snap = snapshot(fx)
+    commitFile(snap, 'topic.txt', 'topic\n', 'topic work')
+    sh(snap, ['push', '-q', 'origin', 'HEAD:refs/heads/solo'])
+    settleHead(snap)
+    const p = plan(sweep([fx.root], { remotes: [''], provider: 'none', cwd: fx.root }))
+    expect(p.repos[0]!.rows.find((r) => r.id === wt(snap))?.verdict).toBe('delete')
+    const drops = (approval: Approval) =>
+      preview(fx, p, approval).dropped.filter((d) => d.row === wt(snap))
+    expect(drops({ select: [wt(snap)] })).toEqual([])
+    expect(
+      drops({
+        select: [wt(snap), 'remote:origin/solo'],
+        allow: [{ risk: 'abandon-unmerged', row: 'remote:origin/solo' }],
+      }),
+    ).toHaveLength(1)
+  })
+})
+
 describe('a worktree held by two remote branches (#659)', () => {
   test('deleting only one of them leaves the worktree to run', () => {
     const fx = buildFixture()
