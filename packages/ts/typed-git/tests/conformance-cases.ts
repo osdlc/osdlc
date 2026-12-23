@@ -2570,7 +2570,22 @@ sections['verb_write'] = {
       replies: [exit(128, "fatal: invalid upstream 'nope'\n")],
     }),
     v('rebase conflict of the apply backend', 'rebase', ['main'], {
-      replies: [exit(1, 'error: Failed to merge in the changes.\n', 'Patch failed at 0001 one\n')],
+      replies: [
+        exit(
+          1,
+          'error: Failed to merge in the changes.\n',
+          'Applying: one\nAuto-merging a.txt\nCONFLICT (content): Merge conflict in a.txt\nPatch failed at 0001 one\n',
+        ),
+      ],
+    }),
+    v('rebase of the apply backend stopped by an untracked file', 'rebase', ['main'], {
+      replies: [
+        exit(
+          1,
+          'error: The following untracked working tree files would be overwritten by merge:\n\tnew.txt\nerror: Failed to merge in the changes.\n',
+          'Applying: two\nPatch failed at 0002 two\n',
+        ),
+      ],
     }),
     dash('onto', 'rebase', ['-i']),
     v('rebaseAbort', 'rebaseAbort', []),
@@ -2588,7 +2603,7 @@ sections['verb_write'] = {
       replies: [
         exit(
           1,
-          'error: The following untracked working tree files would be overwritten by merge:\n\tnew.txt\n',
+          'Rebasing (2/2)\rerror: The following untracked working tree files would be overwritten by merge:\n\tnew.txt\n',
           '[detached HEAD 1a2b3c4] one\n 1 file changed, 1 insertion(+)\n',
         ),
       ],

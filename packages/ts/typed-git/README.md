@@ -499,7 +499,7 @@ The exit code alone cannot carry this. Measured against git 2.50.1:
 
 A ref git cannot resolve exits 1, exactly like a conflict. What separates
 them is a line of git's conflict report on stdout: `CONFLICT (…)`, `Automatic
-merge failed`, `You must edit all merge conflicts` or `Patch failed at`.
+merge failed` or `You must edit all merge conflicts`.
 Without one, exit 1 throws. After a hook refused the commit of a clean merge,
 the merge is still in progress, and `mergeAbort()` undoes it.
 
@@ -531,7 +531,9 @@ conflict, before it stops again.
 
 `merge`, `rebase` and `rebaseContinue` run with `LC_ALL=C`, over the client,
 backend and call `env`, so `status`, `fastForward`, `alreadyUpToDate` and
-`conflicts` do not change with the caller's locale. `push` does the same for its
+`conflicts` do not change with the caller's locale. They set
+`GIT_MERGE_VERBOSITY=2` as well, git's default, since `merge.verbosity=0` can
+leave the conflict report out. `push` sets `LC_ALL=C` for its
 reasons, `worktreePrune` for its lines, `mergeBase` and `diffNoIndex` to tell
 an `error:` or `fatal:` line, and `version` for its one line. Other verbs keep
 the caller's locale.

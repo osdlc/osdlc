@@ -2,12 +2,14 @@
 //! not change what a verb answers. Real git, in throwaway repositories. The
 //! TypeScript twin's cases are in `user-config.test.ts`.
 
+#[cfg(unix)]
 mod common;
 
 use std::fs;
 #[cfg(unix)]
 use std::path::{Path, PathBuf};
 
+#[cfg(unix)]
 use common::real;
 use typed_git::testing::{
     GitFixture, MakeBareAndWorkerOptions, MakeGitFixtureOptions, MakeOriginAndCheckoutOptions,
@@ -15,9 +17,10 @@ use typed_git::testing::{
 };
 use typed_git::{
     AddOptions, CallOptions, CheckoutOptions, CommitMessage, CommitOptions, Git, GitFailureKind,
-    HasStagedChangesOptions, LogOptions, MergeOptions, MergeOutcome, RebaseOptions, RebaseOutcome,
-    ReflogOptions,
+    HasStagedChangesOptions, MergeOptions, MergeOutcome, RebaseOptions, RebaseOutcome,
 };
+#[cfg(unix)]
+use typed_git::{LogOptions, ReflogOptions};
 
 fn repo() -> GitFixture {
     make_git_fixture(&MakeGitFixtureOptions::new()).unwrap()
@@ -27,9 +30,18 @@ fn config(git: &Git, key: &str, value: &str) {
     git.raw_checked(["config", key, value]).unwrap();
 }
 
-/// A commit with a signature no tool can check, on `main`. Under
-/// `log.showSignature` git prints what the check said, or `No signature`,
-/// before the commit. The signature is made up.
+/// An executable script in the fixture.
+#[cfg(unix)]
+fn script(path: &Path, text: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    fs::write(path, text).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// A commit with a made-up signature, on `main`, and a stand-in for gpg:
+/// under `log.showSignature` git prints what it says on stderr before the
+/// commit.
+#[cfg(unix)]
 fn signed_commit(fx: &GitFixture) -> String {
     fx.commit("first", &[("a.md", "a\n")]).unwrap();
     let git = fx.git();
@@ -47,9 +59,13 @@ fn signed_commit(fx: &GitFixture) -> String {
     let sha = made.stdout_lossy().trim().to_string();
     git.reset_hard(&sha).unwrap();
     config(git, "log.showSignature", "true");
+    let gpg = fx.dir().join("gpg.sh");
+    script(&gpg, "#!/bin/sh\necho checked >&2\nexit 1\n");
+    config(git, "gpg.program", &gpg.to_string_lossy());
     sha
 }
 
+#[cfg(unix)]
 #[test]
 fn log_show_signature_adds_no_signature_check_to_the_log_verbs() {
     let fx = repo();
@@ -117,12 +133,9 @@ fn a_detached_head_is_not_a_branch() {
 /// A hook that refuses, for the commit of a merge.
 #[cfg(unix)]
 fn refusing_hook(fx: &GitFixture, name: &str) {
-    use std::os::unix::fs::PermissionsExt;
     let hooks = fx.dir().join("own-hooks");
     fs::create_dir_all(&hooks).unwrap();
-    let hook = hooks.join(name);
-    fs::write(&hook, "#!/bin/sh\necho refused >&2\nexit 1\n").unwrap();
-    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    script(&hooks.join(name), "#!/bin/sh\necho refused >&2\nexit 1\n");
     config(fx.git(), "core.hooksPath", &hooks.to_string_lossy());
 }
 
@@ -152,6 +165,12 @@ fn a_clean_merge_a_hook_refuses_is_a_failure_not_a_conflict() {
 
 #[test]
 fn a_rebase_stopped_by_an_untracked_file_is_a_failure_not_a_conflict() {
+    for backend in ["merge", "apply"] {
+        stopped_by_an_untracked_file(backend);
+    }
+}
+
+fn stopped_by_an_untracked_file(backend: &str) {
     let fx = repo();
     fx.commit("base", &[("f.md", "base\n")]).unwrap();
     let git = fx.git();
@@ -162,6 +181,9 @@ fn a_rebase_stopped_by_an_untracked_file_is_a_failure_not_a_conflict() {
     git.checkout("main", &CheckoutOptions::new()).unwrap();
     fx.commit("moved", &[("f.md", "main\n")]).unwrap();
     git.checkout("topic", &CheckoutOptions::new()).unwrap();
+    config(git, "rebase.backend", backend);
+    // Without its pin, this hides the apply backend's conflict report.
+    config(git, "merge.verbosity", "0");
 
     let RebaseOutcome::Conflict(stopped) = git.rebase("main", &RebaseOptions::new()).unwrap()
     else {
@@ -178,7 +200,7 @@ fn a_rebase_stopped_by_an_untracked_file_is_a_failure_not_a_conflict() {
     git.add(&["f.md"], &AddOptions::new()).unwrap();
     fs::write(fx.dir().join("new.md"), "mine\n").unwrap();
     let failure = git.rebase_continue().unwrap_err();
-    assert_eq!(failure.kind(), GitFailureKind::Exit);
+    assert_eq!(failure.kind(), GitFailureKind::Exit, "{backend}");
     assert!(git.ls_files_unmerged().unwrap().is_empty());
     fs::remove_file(fx.dir().join("new.md")).unwrap();
     git.rebase_abort().unwrap();

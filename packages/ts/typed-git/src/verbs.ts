@@ -4182,7 +4182,8 @@ export function gc(opts: GcOptions = {}): GitVerb<void> {
 // That check, `fastForward`, `alreadyUpToDate` and the conflict list read
 // git's text. That text is translatable, so `merge`, `rebase` and
 // `rebaseContinue` run with `LC_ALL=C`, and a caller's locale does not change
-// an outcome.
+// an outcome. They run with `GIT_MERGE_VERBOSITY=2` too, git's default,
+// because `merge.verbosity=0` can leave the report out.
 
 /** How an integration attempt ended. */
 export type IntegrationOutcome<Extra> =
@@ -4221,12 +4222,22 @@ export type MergeOutcome = IntegrationOutcome<{
 export type RebaseOutcome = IntegrationOutcome<{ alreadyUpToDate: boolean }>
 
 /**
- * A line only a stop on conflicts prints on stdout: each conflict's own, the
- * last line of a stopped `merge`, `rebase --continue` with paths still to mark
- * as resolved, and the apply backend's (`rebase.backend=apply`).
+ * The child env of the integration verbs: English, and a merge prints its
+ * conflicts whatever `merge.verbosity` says. Below git's default level a
+ * rebase of the apply backend stops on a conflict without a word of it.
  */
-const CONFLICT_REPORT =
-  /^(?:CONFLICT \(|Automatic merge failed|You must edit all merge conflicts|Patch failed at )/m
+const INTEGRATION_ENV: Readonly<Record<string, string>> = Object.freeze({
+  ...C_LOCALE,
+  GIT_MERGE_VERBOSITY: '2',
+})
+
+/**
+ * A line only a stop on conflicts prints on stdout: each conflict's own, the
+ * last line of a stopped `merge`, and `rebase --continue` with paths still to
+ * mark as resolved. `Patch failed at`, from the apply backend
+ * (`rebase.backend=apply`), is not one: it follows any failure there.
+ */
+const CONFLICT_REPORT = /^(?:CONFLICT \(|Automatic merge failed|You must edit all merge conflicts)/m
 /** `CONFLICT (content|add/add|…): Merge conflict in <path>` */
 const CONFLICT_MERGE_IN = /^CONFLICT \([^)]*\): Merge conflict in (.+)$/
 /** `CONFLICT (modify/delete): <path> deleted in <x> and modified in <y>…` */
@@ -4307,7 +4318,7 @@ export function merge(ref: string, opts: MergeOptions = {}): GitVerb<MergeOutcom
   argv.push(positional('merge', 'ref', ref))
   const verb: GitVerb<MergeOutcome> = {
     argv,
-    env: C_LOCALE,
+    env: INTEGRATION_ENV,
     absent: [1],
     parse(r, ranArgv) {
       if (r.exitCode !== 0) return conflictOrThrow(ranArgv, r)
@@ -4374,7 +4385,7 @@ export function rebase(onto: string, opts: RebaseOptions = {}): GitVerb<RebaseOu
   }
   const verb: GitVerb<RebaseOutcome> = {
     argv,
-    env: C_LOCALE,
+    env: INTEGRATION_ENV,
     absent: [1],
     parse(r, ranArgv) {
       if (r.exitCode !== 0) return conflictOrThrow(ranArgv, r)
@@ -4404,7 +4415,7 @@ export function rebaseAbort(): GitVerb<void> {
 export function rebaseContinue(): GitVerb<RebaseOutcome> {
   const verb: GitVerb<RebaseOutcome> = {
     argv: ['-c', 'core.editor=true', 'rebase', '--continue'],
-    env: C_LOCALE,
+    env: INTEGRATION_ENV,
     absent: [1],
     parse(r, ranArgv) {
       if (r.exitCode !== 0) return conflictOrThrow(ranArgv, r)

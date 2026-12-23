@@ -30,8 +30,8 @@ pub(crate) fn absolute(path: &Path) -> PathBuf {
 }
 
 /// `path` made absolute against the current directory, for a path this process
-/// and a git run in another directory both read. Unlike [`absolute`], `..` is
-/// kept, so a symlink before it still counts. If the current directory cannot
+/// and a git run in another directory both read. Unlike [`absolute`], it keeps
+/// `..` on unix, so a symlink before it still counts. If the current directory cannot
 /// be read, `path` is left as it is.
 pub(crate) fn anchored(path: PathBuf) -> PathBuf {
     std::path::absolute(&path).unwrap_or(path)

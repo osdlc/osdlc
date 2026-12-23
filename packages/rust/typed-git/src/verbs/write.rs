@@ -35,7 +35,8 @@
 //! That check, `fast_forward`, `already_up_to_date` and the conflict list
 //! read git's text. That text is translatable, so `merge`, `rebase` and
 //! `rebase_continue` run with `LC_ALL=C`, and a caller's locale does not
-//! change an outcome.
+//! change an outcome. They run with `GIT_MERGE_VERBOSITY=2` too, git's
+//! default, because `merge.verbosity=0` can leave the report out.
 //!
 //! None of these commands reads a path list, so none of them can mistake a
 //! branch named like a directory for a path: they take no `--` after their
@@ -65,6 +66,11 @@ use crate::verbs::status::has_staged_changes as has_staged_changes_verb;
 
 /// The child env that makes git print English, whatever the caller's locale.
 const C_LOCALE: (&str, &str) = ("LC_ALL", "C");
+
+/// The child env that makes a merge print its conflicts, whatever
+/// `merge.verbosity` says: git's default level. Below it a rebase of the
+/// apply backend stops on a conflict without a word of it.
+const CONFLICTS_SHOWN: (&str, &str) = ("GIT_MERGE_VERBOSITY", "2");
 
 // ── commit ──────────────────────────────────────────────────────────────────
 
@@ -630,13 +636,12 @@ pub enum RebaseOutcome {
 }
 
 /// A line only a stop on conflicts prints on stdout: each conflict's own, the
-/// last line of a stopped `merge`, `rebase --continue` with paths still to
-/// mark as resolved, and the apply backend's (`rebase.backend=apply`).
+/// last line of a stopped `merge`, and `rebase --continue` with paths still to
+/// mark as resolved. `Patch failed at`, from the apply backend
+/// (`rebase.backend=apply`), is not one: it follows any failure there.
 static CONFLICT_REPORT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?m)^(?:CONFLICT \(|Automatic merge failed|You must edit all merge conflicts|Patch failed at )",
-    )
-    .expect("the pattern compiles")
+    Regex::new(r"(?m)^(?:CONFLICT \(|Automatic merge failed|You must edit all merge conflicts)")
+        .expect("the pattern compiles")
 });
 /// `CONFLICT (content|add/add|…): Merge conflict in <path>`
 static CONFLICT_MERGE_IN: LazyLock<Regex> = LazyLock::new(|| {
@@ -781,7 +786,8 @@ fn merge(name: &str, opts: &MergeOptions) -> Result<GitVerb<MergeOutcome>, GitFa
             already_up_to_date: ALREADY_UP_TO_DATE.is_match(&stdout),
         })
     })
-    .env(C_LOCALE.0, C_LOCALE.1))
+    .env(C_LOCALE.0, C_LOCALE.1)
+    .env(CONFLICTS_SHOWN.0, CONFLICTS_SHOWN.1))
 }
 
 /// Options for [`Git::rebase`].
@@ -861,7 +867,8 @@ fn rebase(onto: &str, opts: &RebaseOptions) -> Result<GitVerb<RebaseOutcome>, Gi
             already_up_to_date: r.stdout_lossy().contains("is up to date"),
         })
     })
-    .env(C_LOCALE.0, C_LOCALE.1))
+    .env(C_LOCALE.0, C_LOCALE.1)
+    .env(CONFLICTS_SHOWN.0, CONFLICTS_SHOWN.1))
 }
 
 /// `git -c core.editor=true rebase --continue`, under `LC_ALL=C`. The editor
@@ -882,6 +889,7 @@ fn rebase_continue() -> GitVerb<RebaseOutcome> {
         },
     )
     .env(C_LOCALE.0, C_LOCALE.1)
+    .env(CONFLICTS_SHOWN.0, CONFLICTS_SHOWN.1)
 }
 
 impl Git {
@@ -1752,6 +1760,7 @@ mod tests {
         );
         assert_eq!(argv(&r, 1), "merge --no-edit --ff-only -m msg x");
         assert_eq!(env_of(&r, 0, "LC_ALL"), Some(Some("C".into())));
+        assert_eq!(env_of(&r, 0, "GIT_MERGE_VERBOSITY"), Some(Some("2".into())));
         assert_eq!(
             g.merge("-x", &MergeOptions::new()).unwrap_err().kind(),
             GitFailureKind::Refused
@@ -1791,6 +1800,7 @@ mod tests {
             ]
         );
         assert_eq!(env_of(&r, 0, "LC_ALL"), Some(Some("C".into())));
+        assert_eq!(env_of(&r, 0, "GIT_MERGE_VERBOSITY"), Some(Some("2".into())));
         assert_eq!(env_of(&r, 4, "LC_ALL"), Some(Some("C".into())));
         let err = g
             .rebase("abc123", &RebaseOptions::new().upstream("-x"))
@@ -1827,7 +1837,11 @@ mod tests {
     fn exit_1_with_output_but_no_conflict_report_is_a_failure() {
         // A hook refused the commit of a clean merge; a rebase stopped on an
         // untracked file.
-        for stdout in ["Auto-merging f.txt\n", "[detached HEAD 1a2b3c4] one\n"] {
+        for stdout in [
+            "Auto-merging f.txt\n",
+            "[detached HEAD 1a2b3c4] one\n",
+            "Applying: two\nPatch failed at 0002 two\n",
+        ] {
             let (g, _) = replying(
                 CommandResult::exited(1)
                     .stdout(stdout)
@@ -1846,7 +1860,7 @@ mod tests {
         for stdout in [
             "Automatic merge failed; fix conflicts and then commit the result.\n",
             "f: needs merge\nYou must edit all merge conflicts and then\nmark them as resolved using git add\n",
-            "Patch failed at 0001 one\n",
+            "CONFLICT (rename/rename): a renamed to b in HEAD and to c in one.\nPatch failed at 0001 one\n",
         ] {
             let (g, _) = replying(CommandResult::exited(1).stdout(stdout));
             let RebaseOutcome::Conflict(conflict) = g.rebase_continue().unwrap() else {

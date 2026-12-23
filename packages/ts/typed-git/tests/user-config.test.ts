@@ -26,11 +26,15 @@ afterEach(() => {
 const posix = process.platform !== 'win32'
 
 describe('settings that must not change an answer', () => {
-  test('log.showSignature adds no signature check to the log verbs', () => {
+  test.runIf(posix)('log.showSignature adds no signature check to the log verbs', () => {
     const fx = repo()
     fx.commit('first', { 'a.md': 'a\n' })
-    // A commit with a signature no tool can check. git prints what the check
-    // said, or `No signature`, before the commit. The signature is made up.
+    // A commit with a made-up signature, and a stand-in for gpg: git prints
+    // what it says on stderr before the commit.
+    const gpg = join(fx.dir, 'gpg.sh')
+    writeFileSync(gpg, '#!/bin/sh\necho checked >&2\nexit 1\n')
+    chmodSync(gpg, 0o755)
+    fx.git.configSet('gpg.program', gpg)
     const tree = fx.git.resolveRef('HEAD^{tree}')
     const input =
       `tree ${tree}\nauthor A <a@example.invalid> 1577836800 +0000\n` +
@@ -106,28 +110,34 @@ describe('states that must not be misread', () => {
     },
   )
 
-  test('a rebase stopped by an untracked file is a failure, not a conflict', () => {
-    const fx = repo()
-    fx.commit('base', { 'f.md': 'base\n' })
-    fx.git.checkout('main', { branch: 'topic' })
-    fx.commit('one', { 'f.md': 'topic\n' })
-    fx.commit('two', { 'new.md': 'new\n' })
-    fx.git.checkout('main')
-    fx.commit('moved', { 'f.md': 'main\n' })
-    fx.git.checkout('topic')
+  test.each(['merge', 'apply'])(
+    'a %s rebase stopped by an untracked file is a failure, not a conflict',
+    (backend) => {
+      const fx = repo()
+      fx.commit('base', { 'f.md': 'base\n' })
+      fx.git.checkout('main', { branch: 'topic' })
+      fx.commit('one', { 'f.md': 'topic\n' })
+      fx.commit('two', { 'new.md': 'new\n' })
+      fx.git.checkout('main')
+      fx.commit('moved', { 'f.md': 'main\n' })
+      fx.git.checkout('topic')
+      fx.git.configSet('rebase.backend', backend)
+      // Without its pin, this hides the apply backend's conflict report.
+      fx.git.configSet('merge.verbosity', '0')
 
-    expect(fx.git.rebase('main')).toEqual({ status: 'conflict', conflicts: ['f.md'] })
-    // Continued with the path still unmerged, it is a conflict still.
-    expect(fx.git.rebaseContinue().status).toBe('conflict')
-    // Resolved, but the next commit adds a file that is there untracked.
-    writeFileSync(join(fx.dir, 'f.md'), 'both\n')
-    fx.git.add(['f.md'])
-    writeFileSync(join(fx.dir, 'new.md'), 'mine\n')
-    expect(fx.git.try.rebaseContinue()).toMatchObject({ ok: false, error: { kind: 'exit' } })
-    expect(fx.git.lsFilesUnmerged()).toEqual([])
-    rmSync(join(fx.dir, 'new.md'))
-    fx.git.rebaseAbort()
-  })
+      expect(fx.git.rebase('main')).toEqual({ status: 'conflict', conflicts: ['f.md'] })
+      // Continued with the path still unmerged, it is a conflict still.
+      expect(fx.git.rebaseContinue().status).toBe('conflict')
+      // Resolved, but the next commit adds a file that is there untracked.
+      writeFileSync(join(fx.dir, 'f.md'), 'both\n')
+      fx.git.add(['f.md'])
+      writeFileSync(join(fx.dir, 'new.md'), 'mine\n')
+      expect(fx.git.try.rebaseContinue()).toMatchObject({ ok: false, error: { kind: 'exit' } })
+      expect(fx.git.lsFilesUnmerged()).toEqual([])
+      rmSync(join(fx.dir, 'new.md'))
+      fx.git.rebaseAbort()
+    },
+  )
 
   test('a conflict is one with the apply backend, and without a readable path', () => {
     const fx = repo()

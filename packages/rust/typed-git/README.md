@@ -394,7 +394,8 @@ answer an outcome instead: a conflict is a value, `Conflict` with the paths
 git's report names and those rerere replayed, and git refusing to start
 (an unknown ref, local changes it would overwrite) or a hook refusing the
 commit is a failure. They run
-under `LC_ALL=C`, so the outcome does not depend on the caller's locale.
+under `LC_ALL=C` and `GIT_MERGE_VERBOSITY=2`, so the outcome does not depend on
+the caller's locale or `merge.verbosity`.
 
 ```rust
 use typed_git::testing::{MakeGitFixtureOptions, make_git_fixture};
