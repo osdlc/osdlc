@@ -19,7 +19,7 @@ import {
   whyFailed,
 } from './inherit.ts'
 import { destinationSpan, encodePath, extractLinks, RECORD_EXTENSIONS } from './links.ts'
-import { type Data, readData } from './validate.ts'
+import { type Data, readData, withoutProse } from './validate.ts'
 
 /** What `migrateCorpus` did to one corpus. */
 export interface MigrateReport {
@@ -68,7 +68,8 @@ const URL = /^[a-z][a-z0-9+.-]*:/i
 
 /**
  * `text`, the content of the file that was at `from` and is now at `to`, with each relative link
- * rewritten to name the same file as before the move.
+ * rewritten to name the same file as before the move. In a schema file, only the links in its body
+ * and its prose keywords are links.
  *
  * @param moves where each moved file went, by where it was.
  * @param files every file of the corpus, before the move.
@@ -88,6 +89,18 @@ function relink(
     regions.push([bodyStart, body])
   } else regions.push([0, text])
   const edits: { start: number; end: number; with: string }[] = []
+  // A schema's links sit only in its prose. A link in another string, such as the `default` of an
+  // `x-ref` field, is text a record would hold, so it stays.
+  const ext = extname(from)
+  const isSchema = basename(from, ext) === `${basename(posix.dirname(from))}.schema`
+  const data = isSchema ? parses(text, ext) : undefined
+  const edit = (start: number, end: number, replacement: string): void => {
+    if (data !== undefined) {
+      const after = parses(`${text.slice(0, start)}${replacement}${text.slice(end)}`, ext)
+      if (after !== undefined && !isDeepStrictEqual(withoutProse(after), withoutProse(data))) return
+    }
+    edits.push({ start, end, with: replacement })
+  }
   for (const [offset, region] of regions)
     for (const link of extractLinks(region)) {
       const t = link.target
@@ -101,11 +114,8 @@ function relink(
         if (to === from && now === hit) continue
         const path = relativePath(to, now)
         const at = source.indexOf(t)
-        edits.push({
-          start: offset + link.start + at,
-          end: offset + link.start + at + t.length,
-          with: hit === old ? path : path.slice(0, -extname(hit).length),
-        })
+        const start = offset + link.start + at
+        edit(start, start + t.length, hit === old ? path : path.slice(0, -extname(hit).length))
         continue
       }
       const span = destinationSpan(source)
@@ -125,11 +135,8 @@ function relink(
       const fragment = hash < 0 ? '' : raw.slice(hash, angle ? -1 : undefined)
       const path = `${relativePath(to, now) || '.'}${decoded.endsWith('/') ? '/' : ''}`
       const dest = `${encodePath(path)}${fragment}`
-      edits.push({
-        start: offset + link.start + span.start,
-        end: offset + link.start + span.end,
-        with: angle ? `<${dest}>` : dest,
-      })
+      const start = offset + link.start
+      edit(start + span.start, start + span.end, angle ? `<${dest}>` : dest)
     }
   let out = text
   for (const e of edits.sort((a, b) => b.start - a.start))
@@ -152,10 +159,14 @@ const parses = (text: string, ext: string): Data | undefined => {
 function addAbstract(text: string, ext: string): string | undefined {
   const data = parses(text, ext)
   if (data === undefined) return undefined
-  if (data['x-abstract'] !== undefined) return text
-  const want = { 'x-abstract': true, ...data }
+  if (data['x-abstract'] === true) return text
+  const want = { ...data, 'x-abstract': true }
   const tries: string[] = []
-  if (ext === '.json') {
+  // `x-abstract: false` says nothing, so its value is replaced where it stands.
+  if (data['x-abstract'] !== undefined)
+    for (const m of text.matchAll(/(x-abstract["']?\s*:\s*)false\b/gi))
+      tries.push(`${text.slice(0, m.index)}${m[1]}true${text.slice(m.index + m[0].length)}`)
+  else if (ext === '.json') {
     const brace = text.indexOf('{')
     if (brace >= 0)
       tries.push(`${text.slice(0, brace + 1)}\n  "x-abstract": true,${text.slice(brace + 1)}`)
@@ -194,8 +205,9 @@ function holdsNoFile(abs: string): boolean {
  * Move the schema files of the corpus at `root` into `_schema/`: each
  * `<type>/<type>.schema.{md,yaml,json}` at the corpus root becomes
  * `_schema/<type>/<type>.schema.<ext>`. Relative links keep naming the same files: those a moved
- * schema file holds, and those any .md, .yaml or .json file of the corpus holds to a moved file. A
- * type whose folder held only its schema file loses the folder and gets `x-abstract: true`.
+ * schema file holds in its body and its prose keywords, and those any .md, .yaml or .json file of
+ * the corpus holds to a moved file. A type whose folder held only its schema file loses the folder
+ * and gets `x-abstract: true`.
  *
  * Nested corpora and the copies under `_references/` are not touched: migrate each corpus, then
  * run `sync`. A corpus already in the new layout is left as it is. Every problem is a line in the

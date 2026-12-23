@@ -6,6 +6,9 @@
  */
 
 import { describe, expect, test } from 'vitest'
+import remarkParse from 'remark-parse'
+import { unified } from 'unified'
+import { remarkEscapes, remarkWikilinks } from '../src/index.ts'
 import { html, vaultResolver } from './helpers.ts'
 
 const resolve = { resolveLink: vaultResolver(['Note.md', 'Note']) }
@@ -101,6 +104,40 @@ describe('escaping changes nothing else', () => {
     await html('See [[Hello\\!]], [[Mid\\!x|**bold**]] and ![[Wow\\=x]]', { resolveLink })
     expect(seen).toEqual(expect.arrayContaining(['Hello!', 'Mid!x', 'Wow=x']))
     expect(seen.join('')).not.toMatch(/\uE000/)
+  })
+
+  test("a host builder is handed the author's target and fragment, never a sentinel", () => {
+    const seen: string[] = []
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkEscapes)
+      .use(remarkWikilinks, {
+        buildNode: (link) => {
+          seen.push(
+            link.target,
+            link.rawTarget,
+            String(link.heading),
+            String(link.resolution.heading),
+          )
+          return null
+        },
+      })
+    const source = '[[Hello\\!#Part\\=1]]'
+    processor.runSync(processor.parse(source), { value: source } as never)
+    expect(seen).toEqual(['Hello!', 'Hello!', 'Part=1', 'Part=1'])
+  })
+
+  test('an escaped caret in a fragment is heading text, not a block id', async () => {
+    const out = await html('[[Note#\\^abc]] ![[Note#\\^abc]]')
+    expect(out).toContain('data-heading="^abc"')
+    expect(out).toContain('data-embed-heading="^abc"')
+    expect(out).not.toContain('block-id=')
+  })
+
+  test('an escaped highlight in a link label stays literal', async () => {
+    const out = await html('[[\\==x\\==]]')
+    expect(out).toContain('>==x==</a>')
+    expect(out).not.toContain('<mark>')
   })
 
   test('a heading slug is built from the unescaped text', async () => {

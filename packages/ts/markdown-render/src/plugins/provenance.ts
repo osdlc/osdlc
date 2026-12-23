@@ -4,7 +4,7 @@
  * Notes may contain raw HTML, `rehype-raw` genuinely parses it, and from that
  * moment a forged element is indistinguishable from a produced one: `data-*`
  * carries no constraint the sanitizer can check, and hast `data` (which would
- * be unforgeable) does not survive `rehype-raw`'s stringify-and-reparse. Two
+ * be unforgeable) does not survive `rehype-raw`'s stringify-and-reparse. Three
  * things in this dialect need the distinction:
  *
  * - `<markdown-embed>` and `<input>` are *commands*. An embed becomes a live
@@ -59,10 +59,11 @@ const PIPELINE_ONLY_TAGS = new Set(['markdown-embed', 'input'])
 
 /**
  * Every id-reference attribute the schema allows, in hast's camelCase spelling.
- * All four ride `attributes['*']`, so they are allowed on every allowed tag —
- * `htmlFor` reaches no element today only because `label` and `output` are not
- * in `tagNames`, and `markdownSchema` is exported for hosts to widen. Each
- * holds one id or a space-separated list of them, and each is namespaced
+ * `headers` and `htmlFor` ride `attributes['*']`, so they are allowed on every
+ * allowed tag; the two `aria-*` ones are allowed on the tags the default schema
+ * names. `htmlFor` reaches no element today only because `label` and `output`
+ * are not in `tagNames`, and `markdownSchema` is exported for hosts to widen.
+ * Each holds one id or a space-separated list of them, and each is namespaced
  * alongside `id` on an element the pipeline did not vouch for.
  */
 const ID_REFERENCE_PROPS = ['ariaDescribedBy', 'ariaLabelledBy', 'headers', 'htmlFor'] as const

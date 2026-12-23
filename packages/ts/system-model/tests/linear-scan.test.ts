@@ -74,6 +74,12 @@ describe('linear scans', () => {
     timed(() => scanTasks(`task :a do${spaces}x\n`))
   })
 
+  test('rake: a block line with a line break of another kind near its end', () => {
+    timed(() => scanTasks(`if x${' end if '.repeat(N / 8)}\u2028 x\n`))
+    timed(() => scanTasks(`if '${' #'.repeat(N / 2)}\rx\n`))
+    timed(() => scanTasks(`${'do#'.repeat(N / 3)}\rx\n`))
+  })
+
   test('rake: `task` and `namespace` followed by a long run of spaces', () => {
     timed(() => scanTasks(`task${spaces}!\nnamespace${spaces}!\n`))
   })

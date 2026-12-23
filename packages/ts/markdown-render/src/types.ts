@@ -33,15 +33,19 @@ export interface LinkResolution {
   kind: 'note' | 'attachment' | 'missing' | 'external'
   /**
    * Resolved location. Used verbatim as the anchor `href` for every kind
-   * except `missing`, and surfaced as `data-path` for the host app. Absent
-   * for `missing`.
+   * except `missing`, and surfaced as `data-path` for the host app; dropped
+   * from both when `isSafeLinkPath` refuses it. Absent for `missing`.
    */
   path?: string
-  /** Visible label. Defaults to the alias, else the target's last segment. */
+  /**
+   * The host's name for the target. The renderer does not show it: a link's text
+   * is the alias, else the target's last segment. A `buildNode` host builder
+   * finds that text here instead of the resolver's.
+   */
   display: string
-  /** `#heading` fragment, if the link carried one. */
+  /** `#heading` fragment, if the link carried one. Set by the renderer from the link; a resolver's value is replaced. */
   heading?: string
-  /** `#^block-id` fragment, if the link carried one. */
+  /** `#^block-id` fragment, if the link carried one. Set like {@link heading}. */
   blockId?: string
 }
 

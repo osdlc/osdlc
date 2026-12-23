@@ -9,11 +9,13 @@
  * the like excluded.
  *
  * A declaration changed when its first line differs with whitespace squashed;
- * a `const` is cut at its initializer, so a new value is not a change.
+ * a `const`, and a Rust `static`, is cut at its initializer, so a new value is
+ * not a change.
  * Overloads, and a getter beside its setter, share one entry holding every
  * signature. A change below a wrapped parameter list is not seen.
  */
 
+import { splitLines } from '../scan/kinds.ts'
 import { basename, languageNamed } from '../scan/language.ts'
 import { lexLines } from '../scan/lexer.ts'
 import { isTsSource, parseSource, type TypeScript } from './typescript.ts'
@@ -95,8 +97,10 @@ function add(map: ApiMap, name: string, sig: string): void {
 
 const TS_DECL =
   /^export\s+(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(function\*?|class|interface|type|enum|const enum|const|let|var|namespace)\s+([A-Za-z0-9_$]+)(.*)$/
-const TS_LIST = /export\s+(type\s+)?\{([^}]*)\}(?:\s*from\s*['"]([^'"]+)['"])?/g
-const TS_STAR = /export\s+\*(?:\s+as\s+([A-Za-z0-9_$]+))?\s+from\s+['"]([^'"]+)['"]/g
+// Both only where a statement may start, so a string that opens with `export { a }` is not one.
+const TS_LIST = /(?:^|[;}])[ \t]*export\s+(type\s+)?\{([^}]*)\}(?:\s*from\s*['"]([^'"]+)['"])?/gm
+const TS_STAR =
+  /(?:^|[;}])[ \t]*export\s+(type\s+)?\*(?:\s+as\s+([A-Za-z0-9_$]+))?\s+from\s+['"]([^'"]+)['"]/gm
 /**
  * Qualifiers (`const fn`, `async`, `unsafe`, `extern "C"`) and `static mut` stay out of the key, so
  * the name is the item's own, but they are part of the signature, so adding or dropping one is a change.
@@ -151,14 +155,94 @@ const LEXED_AS: Record<ApiLanguage, string> = { ts: 'TypeScript', rust: 'Rust' }
 
 /**
  * `source` with its comments removed, line for line, by the scanner's lexer,
- * which knows strings, regex literals and Rust lifetimes.
+ * which knows strings, regex literals and Rust lifetimes. A line that starts
+ * inside a string, as in a template that holds code, is left empty: what it
+ * quotes is not declared here. The lexer can misread one, since a backtick in
+ * JSX text opens no template. So every line is kept in a file that ends inside
+ * a string, and where `unquoted` says {@link withoutText} has been over it. In
+ * others two misread backticks still hide the lines between them.
  */
-function stripComments(language: ApiLanguage, source: string): string {
+function stripComments(language: ApiLanguage, source: string, unquoted = false): string {
   const lexed = languageNamed(LEXED_AS[language])
   if (lexed === null) throw new Error(`${LEXED_AS[language]} is missing from the language table`)
-  return lexLines(lexed, source.split('\n'))
-    .map((f) => f.codeText)
-    .join('\n')
+  // The line added at the end shows whether a string is still open there.
+  const facts = lexLines(lexed, [...splitLines(source), ''])
+  const keep = facts.pop()!.startsInString || unquoted
+  return facts.map((f) => (f.startsInString && !keep ? '' : f.codeText)).join('\n')
+}
+
+/**
+ * A TypeScript or JavaScript `source`, line for line, with each JSX element,
+ * and each string and template that spans lines, as a plain string of its first
+ * line, which may be part of a signature, and an empty one after its last
+ * newline, so a `/` there still divides. Null for a source with a syntax error,
+ * whose strings and tags may end where the parser only guessed: Flow's `<T>`
+ * before an arrow reads as a tag.
+ */
+function withoutText(ts: TypeScript, path: string, source: string): string | null {
+  const texts: { from: number; to: number }[] = []
+  const sf = parseSource(ts, path, source)
+  // Not by recursion: a long concatenation nests one level for each `+`.
+  const left: import('typescript').Node[] = [sf]
+  for (let node = left.pop(); node !== undefined; node = left.pop()) {
+    if ((node.flags & ts.NodeFlags.ThisNodeHasError) !== 0) return null
+    if (
+      ts.isStringLiteralLike(node) ||
+      ts.isTemplateExpression(node) ||
+      ts.isTemplateLiteralTypeNode(node) ||
+      ts.isJsxElement(node) ||
+      ts.isJsxFragment(node) ||
+      ts.isJsxSelfClosingElement(node)
+    ) {
+      texts.push({ from: node.getStart(sf), to: node.end })
+    }
+    ts.forEachChild(node, (child) => void left.push(child))
+  }
+  texts.sort((a, b) => a.from - b.from)
+  let out = ''
+  let at = 0
+  for (const { from, to } of texts) {
+    const lines = source.slice(from, to).split('\n')
+    const inside = from < at
+    const jsx = source[from] === '<'
+    if (inside || (!jsx && lines.length === 1)) continue
+    const first = lines[0]!.replace(/['"`\\;{}\r]/g, ' ')
+    const rest = lines.length === 1 ? '' : `${'\n'.repeat(lines.length - 1)}''`
+    out += `${source.slice(at, from)}'${first}'${rest}`
+    at = to
+  }
+  return out + source.slice(at)
+}
+
+const RUST_OPENER: Readonly<Record<string, string>> = {
+  ')': '(',
+  ']': '[',
+  '}': '{',
+  '>': '<',
+}
+
+/**
+ * The signature in a Rust item's text after its name: up to the `{` or `;`
+ * that ends it, or a `const`'s or `static`'s `=`. The `;` of an array type
+ * (`[u8; 4]`), the `=` of a type argument (`Iterator<Item = u8>`) and the
+ * braces of a const argument (`Foo<{ N }>`) are part of it.
+ */
+function rustSignature(kind: string, tail: string): string {
+  const valued = kind === 'const' || kind === 'static'
+  /** The brackets open, innermost last. */
+  let open = ''
+  for (let i = 0; i < tail.length; i += 1) {
+    const ch = tail[i]!
+    if (open === '' && (ch === '{' || ch === ';' || (valued && ch === '='))) return tail.slice(0, i)
+    if ('([{<'.includes(ch)) open += ch
+    // A `>` that closes no `<` is an arrow's or an operator's: `->`, `[u8; 8 >> 1]`.
+    else if (ch in RUST_OPENER && !(ch === '>' && (tail[i - 1] === '-' || !open.endsWith('<')))) {
+      // Drops what an operator left open inside, as in `[u8; 1 << 4]`.
+      const at = open.lastIndexOf(RUST_OPENER[ch]!)
+      if (at >= 0) open = open.slice(0, at)
+    }
+  }
+  return tail
 }
 
 /** `ts`, when given, adds the public members of exported classes and interfaces. */
@@ -175,7 +259,7 @@ export function extractApi(
       const m = RUST_DECL.exec(line)
       if (m === null) continue
       const [, quals, kind, mut, name, tail] = m
-      const rest = norm(tail!.split(/[{;]/)[0]!)
+      const rest = norm(rustSignature(kind!, tail!))
       // Two `impl` blocks may each have a `pub fn new`: every signature counts.
       add(out, `${kind} ${name}`, norm(`${quals}${kind} ${mut ?? ''}${name}${rest}`))
     }
@@ -188,7 +272,9 @@ export function extractApi(
     return out
   }
   // Strip comments first: doc text often quotes `export { … }`.
-  const stripped = stripComments('ts', source)
+  // With a parser it says what is quoted. A file with no `export` needs neither.
+  const text = ts !== null && /\bexport\b/.test(source) ? withoutText(ts, path, source) : null
+  const stripped = stripComments('ts', text ?? source, text !== null)
   for (const line of stripped.split('\n')) {
     const m = TS_DECL.exec(line)
     if (m === null) continue
@@ -196,7 +282,9 @@ export function extractApi(
     let rest = m[3]!
     // The initializer starts at the first `=` that is not the `=>` of a function type.
     if (kind === 'const' || kind === 'let' || kind === 'var') rest = rest.split(/=(?!>)/)[0]!
-    else if (['class', 'interface', 'enum', 'namespace'].includes(kind)) rest = rest.split('{')[0]!
+    else if (['class', 'interface', 'enum', 'const enum', 'namespace'].includes(kind)) {
+      rest = rest.split('{')[0]!
+    }
     add(out, m[2]!, norm(`${kind} ${m[2]}${rest}`))
   }
   for (const m of stripped.matchAll(TS_LIST)) {
@@ -209,7 +297,7 @@ export function extractApi(
     }
   }
   for (const m of stripped.matchAll(TS_STAR)) {
-    out.set(m[1] ?? `* from ${m[2]}`, `export * from ${m[2]}`)
+    out.set(m[2] ?? `* from ${m[3]}`, norm(`export ${m[1] ?? ''}* from ${m[3]}`))
   }
   if (/^export\s+default\b/m.test(stripped)) out.set('default', 'export default')
   for (const [k, v] of tsMembers(ts, path, source)) out.set(k, v)

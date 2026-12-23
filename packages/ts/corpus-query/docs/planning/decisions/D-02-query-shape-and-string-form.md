@@ -22,7 +22,7 @@ Proposed. It waits for the owner's sign-off.
   string needs them.
 - A bare name is a data field. A record's own facts are written with `@`: `@id`, `@type`,
   `@title`. The `@` may be left off when no queried type has a data field of that name.
-- A filter on a reference field compares the record it points at, not the link text.
+- `=` and `!=` on a reference field compare the record it points at, not the link text.
 - A result carries no data and no body unless the query asks: `fields` and `body`.
 - A query is checked before it runs. An unknown type, corpus or field, and a value the schema
   rules out, are errors that list what exists.
@@ -49,8 +49,8 @@ Proposed. It waits for the owner's sign-off.
 - A query language such as SQL, JSONPath or Dataview's. Each is larger than the need, and each
   has to be explained to an agent.
 - Filtering on a reference inside an object or a list of objects by its target. corpus-schema
-  resolves `x-ref` on a top-level field and on its items, so those are the places a target is
-  known.
+  resolved `x-ref` only on a top-level field and on its items when this was written, so those were
+  the places a target was known. It resolves nested ones now, and a filter could follow.
 
 ## Where it differs from the plan
 
