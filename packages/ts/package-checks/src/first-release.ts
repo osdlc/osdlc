@@ -431,6 +431,9 @@ export async function firstRelease(
     for (let round = 0; pending.length > 0; round++) {
       const argv = [
         'publish',
+        // Else cargo uses its configured default registry, and fails when `publish` lists two.
+        '--registry',
+        'crates-io',
         '--locked',
         // The worktree differs from the commit only by the removed holds.
         '--allow-dirty',

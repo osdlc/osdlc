@@ -17,7 +17,7 @@
  *   CI publishes it.
  *
  * Private packages, crates in the `unreleasedCrates` setting, and crates whose
- * `publish` list does not have `crates-io` are left out.
+ * `publish` list names only other registries are left out.
  */
 
 import { existsSync, readFileSync } from 'node:fs'

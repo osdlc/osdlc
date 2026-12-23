@@ -92,7 +92,7 @@ export const publishesToCratesIo = (pkg: CargoPackage): boolean =>
   pkg.publish === null || pkg.publish.includes('crates-io')
 
 /**
- * The registries the `publish` list of `pkg` allows when crates.io is not one
+ * The registries the `publish` list of `pkg` names when crates.io is not one
  * of them, else null. `publish = false` names no registry: it holds a crate
  * back until its first release.
  */

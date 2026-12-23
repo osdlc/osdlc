@@ -267,7 +267,7 @@ if (argv[1] === 'view') process.exit(1)`,
     assert.equal(code, 0, out)
     const sha = git('rev-parse', 'HEAD')
     assert.deepEqual(calls(), [
-      'cargo publish --locked --allow-dirty --package demo --package extra',
+      'cargo publish --registry crates-io --locked --allow-dirty --package demo --package extra',
       'gh release view demo/v0.1.0 --repo acme/repo',
       `gh release create demo/v0.1.0 --repo acme/repo --target ${sha} --title demo v0.1.0 --notes First.`,
       'gh release view extra/v0.1.0 --repo acme/repo',
@@ -286,7 +286,9 @@ if (argv[1] === 'view') process.exit(1)`,
     delete process.env['CARGO_REGISTRY_TOKEN']
     process.env['GH_FAILS'] = '1'
     assert.equal(await firstRelease(['demo'], { root: root(), dryRun: true }), 0, out)
-    assert.deepEqual(calls(), ['cargo publish --locked --allow-dirty --package demo --dry-run'])
+    assert.deepEqual(calls(), [
+      'cargo publish --registry crates-io --locked --allow-dirty --package demo --dry-run',
+    ])
     assert.match(out, /MISSING {2}crates\.io: no token/)
     assert.deepEqual(added, [])
     assertClean()
@@ -315,7 +317,9 @@ if (argv[1] === 'view') process.exit(1)`,
     const added = cratesIo({})
     process.env['CARGO_FAILS'] = '1'
     assert.equal(await firstRelease(['extra'], { root: root(), yes: true }), 1)
-    assert.deepEqual(calls(), ['cargo publish --locked --allow-dirty --package extra'])
+    assert.deepEqual(calls(), [
+      'cargo publish --registry crates-io --locked --allow-dirty --package extra',
+    ])
     assert.deepEqual(added, [])
     assertClean()
   })
@@ -334,8 +338,8 @@ if (argv[1] === 'view') process.exit(1)`,
     assert.deepEqual(
       calls().filter((c) => c.startsWith('cargo')),
       [
-        'cargo publish --locked --allow-dirty --package demo --package extra',
-        'cargo publish --locked --allow-dirty --no-verify --package demo',
+        'cargo publish --registry crates-io --locked --allow-dirty --package demo --package extra',
+        'cargo publish --registry crates-io --locked --allow-dirty --no-verify --package demo',
       ],
     )
     assert.equal(calls().filter((c) => c.startsWith('gh release create')).length, 2)

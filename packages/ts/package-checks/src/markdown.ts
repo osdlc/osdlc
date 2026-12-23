@@ -1,6 +1,6 @@
 /**
  * The markdown reader both shape checks share, so a TypeScript and a Rust
- * README are judged by one rule.
+ * README are judged by one rule. `first-release` reads changelogs with it.
  */
 
 /** The lines of `text`, whether they end in LF or CRLF. */
