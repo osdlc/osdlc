@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { beforeEach, describe, test } from 'vitest'
 
 import { newRecord, recordSkeleton } from '../src/index.ts'
@@ -169,6 +169,536 @@ describe('newRecord edges', () => {
       values: JSON.parse('{"d":{"p":"x"},"__proto__":{"polluted":1}}'),
     })
     assert.equal(({} as Record<string, unknown>)['polluted'], undefined)
+  })
+
+  test('a type that requires or describes a field again keeps the value its base type gives', () => {
+    root('c')
+    put(
+      'c/_schema/a/a.schema.yaml',
+      `required: [tags, kind]
+properties:
+  tags: { type: array, minItems: 1, items: { type: integer } }
+  kind: { enum: [x, y] }
+  size: { type: integer, minimum: 2 }
+  owner: { type: object, properties: { names: { type: array } } }
+`,
+    )
+    put(
+      'c/_schema/b/b.schema.yaml',
+      `x-extends: a
+required: [tags, size, owner, kind]
+properties:
+  kind: { description: Which one. }
+  owner: { required: [names] }
+`,
+    )
+    assert.deepEqual(recordSkeleton(at('c'), 'b'), {
+      tags: [0],
+      kind: '<x | y>',
+      size: 2,
+      owner: { names: [] },
+    })
+    newRecord(at('c'), 'b', 'X', { values: { kind: 'x' } })
+    assert.deepEqual(report('c').errors, [])
+  })
+
+  test('a type that narrows a field keeps the const, default or enum of its base type', () => {
+    root('c')
+    put(
+      'c/_schema/a/a.schema.yaml',
+      `required: [status, kind, n, list, pick, level, shape, one]
+properties:
+  status: { enum: [draft, kept], default: draft }
+  kind: { const: task }
+  n: { default: 5 }
+  list: { type: array, default: [a] }
+  pick: { enum: [x, y], default: x }
+  level: { enum: [low, mid, high], default: low }
+  shape: { default: round }
+  one: { oneOf: [{ const: p }, { const: q }] }
+`,
+    )
+    put(
+      'c/_schema/b/b.schema.yaml',
+      `x-extends: a
+required: [status]
+$defs:
+  int: { type: integer }
+properties:
+  status: { type: string, maxLength: 10 }
+  kind: { enum: [task] }
+  level: { enum: [low, mid] }
+  one: { enum: [q] }
+  shape: { oneOf: [{ type: string }, { type: "null" }] }
+  n: { $ref: "#/$defs/int" }
+  list: { type: array, items: { type: string } }
+  pick: { enum: [y] }
+`,
+    )
+    // The nearest type's enum refuses the base type's default for pick, and allows it for level.
+    assert.deepEqual(recordSkeleton(at('c'), 'b'), {
+      status: 'draft',
+      kind: 'task',
+      n: 5,
+      list: ['a'],
+      pick: '<y>',
+      level: 'low',
+      shape: 'round',
+      one: 'q',
+    })
+    newRecord(at('c'), 'b', 'X', { values: { pick: 'y' } })
+    assert.deepEqual(report('c').errors, [])
+  })
+
+  test('a type that narrows a field drops a const, default, enum or type its rules refuse', () => {
+    root('c')
+    put(
+      'c/_schema/a/a.schema.yaml',
+      `properties:
+  owner: { type: [string, "null"], default: null }
+  n: { type: integer, default: 3 }
+  tags: { default: [] }
+  name: { type: string, default: long name }
+  short: { type: string, default: ok }
+  count: { type: integer }
+  list: { type: array, default: [a, b], items: { type: string } }
+  kind: { const: z }
+  level: { anyOf: [{ enum: [low, high] }, { type: integer }] }
+  size: { type: integer }
+  none: { type: [integer, "null"] }
+`,
+    )
+    put(
+      'c/_schema/b/b.schema.yaml',
+      `x-extends: a
+required: [owner, n, tags, name, short, count, list, kind, level, size, none]
+properties:
+  owner: { type: string }
+  n: { minimum: 5 }
+  tags: { type: string }
+  name: { maxLength: 4 }
+  short: { default: too long, maxLength: 4 }
+  count: { type: [string, integer] }
+  list: { maxItems: 1 }
+  kind: { anyOf: [{ const: q }, { type: string }] }
+  level: { type: integer }
+  size: { anyOf: [{ type: string }, { type: integer }] }
+  none: { type: [string, "null"] }
+`,
+    )
+    const want = {
+      owner: '',
+      n: 5,
+      tags: '',
+      name: '',
+      short: 'ok',
+      count: 0,
+      list: [],
+      kind: 'z',
+      level: 0,
+      size: 0,
+      none: null,
+    }
+    assert.deepEqual(recordSkeleton(at('c'), 'b'), want)
+    newRecord(at('c'), 'b', 'X', { values: {} })
+    assert.deepEqual(report('c').errors, [])
+  })
+
+  test('a nearer type wins over a key of a default object, and a default over a branch', () => {
+    root('c')
+    put(
+      'c/_schema/a/a.schema.yaml',
+      `required: [cfg]
+default: { kind: base, note: hi, more: { x: 1, y: 2 } }
+properties:
+  kind: { type: string }
+  more: { type: object }
+  cfg: { type: object, default: { mode: slow, size: 1, left: 7 } }
+  status: { oneOf: [{ const: draft }, { const: final }] }
+  pick: { enum: [b, c] }
+  nil: { type: ["null", string] }
+  two: { type: array, minItems: 1, items: { type: string } }
+  num: { type: integer }
+`,
+    )
+    put(
+      'c/_schema/b/b.schema.yaml',
+      `x-extends: a
+required: [kind, cfg, status, pick, nil, two, num]
+properties:
+  kind: { const: sub }
+  more: { properties: { x: { default: 5 } } }
+  cfg:
+    required: [mode, size]
+    properties: { mode: { const: fast }, size: { enum: [2, 3] } }
+  status: { default: final }
+  pick: { enum: [a, b, c] }
+  two: { minItems: 2 }
+  num: { type: [boolean, number] }
+`,
+    )
+    assert.deepEqual(recordSkeleton(at('c'), 'b'), {
+      cfg: { mode: 'fast', size: '<2 | 3>', left: 7 },
+      kind: 'sub',
+      status: 'final',
+      pick: '<b | c>',
+      nil: '',
+      two: ['', ''],
+      num: 0,
+      note: 'hi',
+      more: { x: 5, y: 2 },
+    })
+    newRecord(at('c'), 'b', 'X', { values: { pick: 'b', cfg: { size: 2 } } })
+    assert.deepEqual(report('c').errors, [])
+  })
+
+  test('a default gives way to branches that refuse it, and an object default picks its own', () => {
+    root('c')
+    put(
+      'c/_schema/a/a.schema.yaml',
+      `required: [src, kinds]
+properties:
+  s: { type: string, default: draft }
+  n: { type: integer, default: 1 }
+  r: { type: string, default: draft }
+  src:
+    type: object
+    default: { url: "https://x" }
+    properties: { path: { type: string }, url: { type: string } }
+    oneOf: [{ required: [path] }, { required: [url] }]
+  kinds:
+    type: array
+    minItems: 1
+    items:
+      default: { k: B, y: 1 }
+      oneOf:
+        - { required: [k, x], properties: { k: { const: A }, x: {} }, additionalProperties: false }
+        - { required: [k, y], properties: { k: { const: B }, y: {} }, additionalProperties: false }
+  far: { type: object, default: { mode: slow } }
+  near: { type: object, default: { mode: slow } }
+`,
+    )
+    put(
+      'c/_schema/b/b.schema.yaml',
+      `x-extends: a
+required: [s, n, r, far, near]
+$defs: { open: { const: open }, closed: { const: closed } }
+properties:
+  s: { oneOf: [{ const: open }, { const: closed }] }
+  n: { anyOf: [{ const: 2 }, { const: 3 }] }
+  r: { oneOf: [{ $ref: "#/$defs/open" }, { $ref: "#/$defs/closed" }] }
+  far:
+    properties: { path: { type: string }, url: { type: string } }
+    oneOf: [{ required: [path] }, { required: [url] }]
+  near:
+    oneOf:
+      - { required: [mode], properties: { mode: { const: fast } } }
+      - { required: [mode], properties: { mode: { const: mid } } }
+`,
+    )
+    assert.deepEqual(recordSkeleton(at('c'), 'b'), {
+      src: { url: 'https://x' },
+      kinds: [{ k: 'B', y: 1 }],
+      s: 'open',
+      n: 2,
+      r: 'open',
+      far: { path: '', mode: 'slow' },
+      near: { mode: 'fast' },
+    })
+    newRecord(at('c'), 'b', 'X', { values: {} })
+    assert.deepEqual(report('c').errors, [])
+  })
+
+  test('a new record takes the branch that fits what the types say', () => {
+    const cases: [string, string, Record<string, unknown>, Record<string, unknown>?][] = [
+      // A base type's default among labelled constants.
+      [
+        'required: [s]\nproperties: { s: { type: string, default: draft } }',
+        `required: [s]
+properties: { s: { oneOf: [{ const: open, title: Open }, { const: draft, title: Draft }] } }`,
+        { s: 'draft' },
+      ],
+      // The default of a type is kept whole by neither branch, so the first one's fields are added.
+      [
+        `oneOf:
+  - { required: [path], properties: { path: { type: string } } }
+  - { required: [url], properties: { url: { type: string } } }`,
+        'default: { s: draft }\nproperties: { s: { type: string } }',
+        { path: '', s: 'draft' },
+      ],
+      // A default, and a const, that picks the second branch and lacks a field of it.
+      ...['default: { kind: file }', 'properties: { kind: { const: file } }'].map(
+        (b): [string, string, Record<string, unknown>] => [
+          `oneOf:
+  - { required: [kind, url], properties: { kind: { const: web }, url: { type: string } } }
+  - { required: [kind, path], properties: { kind: { const: file }, path: { type: string } } }`,
+          b,
+          { kind: 'file', path: '' },
+        ],
+      ),
+      // A field the nearer type requires picks the branch, and a closed branch without it is out.
+      ['oneOf: [{ required: [p] }, { required: [q] }]', 'required: [q]', { q: '' }],
+      [
+        `oneOf:
+  - { required: [q], properties: { q: { type: string } }, additionalProperties: false }
+  - { required: [q], properties: { q: {}, p: {} } }`,
+        'required: [p]',
+        { q: '', p: '' },
+      ],
+      // The nearer type's enum rules the first branch out.
+      [
+        `oneOf:
+  - { required: [kind, url], properties: { kind: { const: web }, url: { type: string } } }
+  - { required: [kind, path], properties: { kind: { const: file }, path: { type: string } } }`,
+        'properties: { kind: { enum: [file, dir] } }',
+        { kind: 'file', path: '' },
+      ],
+      // A branch that forbids what the record holds is out, with not, false or a pattern beside it.
+      [
+        `required: [status]
+properties: { status: { enum: [open, done] }, closed: { type: string } }
+oneOf:
+  - { required: [closed], properties: { status: { const: done } } }
+  - { properties: { status: { not: { const: done } } } }`,
+        'properties: { status: { const: done } }',
+        { status: 'done', closed: '' },
+      ],
+      [
+        `oneOf:
+  - required: [start, end]
+  - not: { anyOf: [{ required: [start] }, { required: [end] }] }`,
+        'required: [start]',
+        { start: '', end: '' },
+      ],
+      [
+        `oneOf:
+  - required: [start, end]
+  - properties: { start: false, end: false }`,
+        'required: [start]',
+        { start: '', end: '' },
+      ],
+      [
+        'required: [s]\nproperties: { s: { type: string, default: ok } }',
+        'properties: { s: { anyOf: [{ const: no }, { type: string, not: { pattern: "^x" } }] } }',
+        { s: 'ok' },
+      ],
+      // A value the writer has yet to pick keeps the first branch.
+      [
+        `required: [status]
+properties: { status: { enum: [open, done] }, closed: { type: string } }
+oneOf:
+  - { not: { required: [status], properties: { status: { const: done } } } }
+  - { required: [closed] }`,
+        'title: b',
+        { status: '<open | done>' },
+        { status: 'open' },
+      ],
+      [
+        `properties: { kind: { type: string }, url: { type: string } }
+anyOf:
+  - { required: [kind], not: { properties: { kind: { const: web } } } }
+  - { required: [kind, url] }`,
+        'title: b',
+        { kind: '' },
+      ],
+      // The default of a field that the right branch refuses does not leave a wrong branch.
+      ...['reviewed: { type: boolean, default: false }', 'reviewed: { default: null }'].map(
+        (field): [string, string, Record<string, unknown>] => [
+          `required: [status]
+properties: { status: { enum: [draft, done] }, ${field} }
+oneOf:
+  - { required: [reviewed], properties: { status: { const: done }, reviewed: { const: true } } }
+  - { properties: { status: { not: { const: done } } } }`,
+          'properties: { status: { const: done } }',
+          { status: 'done', reviewed: true },
+        ],
+      ),
+      // A null default stays beside the fields of the object it may also be.
+      [
+        `required: [owner]
+properties:
+  owner:
+    default: null
+    required: [role]
+    properties: { role: { enum: [lead, member] } }
+    oneOf: [{ type: "null" }, { type: object }]`,
+        'title: b',
+        { owner: null },
+      ],
+      // A field only the branches require: what the types state for it still picks the branch.
+      ...['const', 'default'].flatMap((key) =>
+        [
+          `anyOf:
+  - { required: [kind], not: { properties: { kind: { const: web } } } }
+  - { required: [kind, url] }`,
+          `oneOf:
+  - { required: [kind], properties: { kind: { const: file } } }
+  - { required: [kind, url], properties: { kind: { const: web } } }`,
+        ].map((union): [string, string, Record<string, unknown>] => [
+          `properties: { kind: { type: string, default: file }, url: { type: string } }\n${union}`,
+          `properties: { kind: { ${key}: web } }`,
+          { kind: 'web', url: '' },
+        ]),
+      ),
+      // Each branch takes its required field and its const from two schemas.
+      [
+        `$defs:
+  common: { required: [kind], properties: { kind: { type: string } } }
+  web: { allOf: [{ $ref: "#/$defs/common" }, { required: [url], properties: { kind: { const: web }, url: {} } }] }
+  file: { allOf: [{ $ref: "#/$defs/common" }, { required: [path], properties: { kind: { const: file }, path: {} } }] }
+oneOf: [{ $ref: "#/$defs/web" }, { $ref: "#/$defs/file" }]`,
+        'properties: { kind: { const: file } }',
+        { kind: 'file', path: '' },
+      ],
+      // Enums that share no value rule a branch out, though only the base type requires the field.
+      [
+        `required: [status]
+properties: { status: { enum: [open, done, dropped] }, closed: { type: string } }
+oneOf:
+  - { properties: { status: { enum: [open] } } }
+  - { required: [closed], properties: { status: { const: done } } }`,
+        'properties: { status: { enum: [done, dropped] } }',
+        { status: 'done', closed: '' },
+      ],
+      // The const of a field that nothing asks for picks no branch.
+      [
+        `default: { url: u }
+properties: { local: { const: true }, url: { type: string } }
+oneOf: [{ required: [local] }, { required: [url] }]`,
+        'title: b',
+        { url: 'u' },
+      ],
+      // The default of a required field does, and a closed branch without a required field is out.
+      [
+        `required: [kind]
+properties: { kind: { enum: [web, file], default: file } }
+oneOf:
+  - { properties: { kind: { const: web } } }
+  - { required: [path], properties: { kind: { const: file }, path: { type: string } } }`,
+        'title: b',
+        { kind: 'file', path: '' },
+      ],
+      [
+        `oneOf:
+  - { required: [kind, url], properties: { kind: { const: web }, url: {} }, additionalProperties: false }
+  - { required: [kind, path], properties: { kind: { const: file }, path: {} }, additionalProperties: false }`,
+        'required: [path]',
+        { kind: 'file', path: '' },
+      ],
+      // Two unions that share one value.
+      [
+        'required: [s]\nproperties: { s: { oneOf: [{ const: p }, { const: q }] } }',
+        'properties: { s: { oneOf: [{ const: r }, { const: q }] } }',
+        { s: 'q' },
+      ],
+      // Null only when nothing else fits.
+      [
+        'required: [a, b]',
+        `properties:
+  a: { anyOf: [{ type: "null" }, { type: integer }] }
+  b: { type: "null", anyOf: [{ type: string }, { type: "null" }] }`,
+        { a: 0, b: null },
+      ],
+    ]
+    for (const [i, [a, b, want, values = {}]] of cases.entries()) {
+      root(`c${i}`)
+      put(`c${i}/_schema/a/a.schema.yaml`, `${a}\n`)
+      put(`c${i}/_schema/b/b.schema.yaml`, `x-extends: a\n${b}\n`)
+      assert.deepEqual(recordSkeleton(at(`c${i}`), 'b'), want, `case ${i}`)
+      newRecord(at(`c${i}`), 'b', 'X', { values })
+      assert.deepEqual(report(`c${i}`).errors, [])
+    }
+  })
+
+  test('a recursive branch ends', () => {
+    root('c')
+    put(
+      'c/_schema/a/a.schema.yaml',
+      `required: [n]
+$defs: { n: { default: 1, anyOf: [{ $ref: "#/$defs/n" }, { $ref: "#/$defs/n" }] } }
+properties: { n: { $ref: "#/$defs/n" } }
+`,
+    )
+    assert.deepEqual(recordSkeleton(at('c'), 'a'), { n: 1 })
+
+    // Wide recursion through allOf, which would take minutes if every path were followed.
+    const kinds = Array.from({ length: 12 }, (_, i) => `k${i}`)
+    root('w')
+    put(
+      'w/_schema/a/a.schema.yaml',
+      `required: [pet]
+$defs:
+  pet: { oneOf: [${kinds.map((k) => `{ $ref: "#/$defs/${k}" }`).join(', ')}] }
+${kinds.map((k) => `  ${k}: { allOf: [{ $ref: "#/$defs/pet" }, { type: object }] }\n`).join('')}properties:
+  pet: { $ref: "#/$defs/pet", default: x }
+`,
+    )
+    assert.deepEqual(recordSkeleton(at('w'), 'a'), { pet: {} })
+  })
+
+  test('a default that another oneOf or anyOf branch allows stays', () => {
+    root('c')
+    put(
+      'c/_schema/a/a.schema.yaml',
+      `required: [state, tag, level]
+properties:
+  state: { anyOf: [{ enum: [open, closed] }, { type: "null" }], default: null }
+  tag: { oneOf: [{ enum: [a, b] }, { type: string, pattern: "^x-" }], default: x-own }
+  level: { type: string, default: d }
+`,
+    )
+    put(
+      'c/_schema/b/b.schema.yaml',
+      'x-extends: a\nproperties:\n  level: { oneOf: [{ enum: [p, q] }, { enum: [d] }] }\n',
+    )
+    for (const type of ['a', 'b']) {
+      assert.deepEqual(recordSkeleton(at('c'), type), { state: null, tag: 'x-own', level: 'd' })
+      newRecord(at('c'), type, 'X', { values: {} })
+    }
+    assert.deepEqual(report('c').errors, [])
+  })
+
+  test('a required field named like a prototype key is data', () => {
+    root('c')
+    put(
+      'c/_schema/a/a.schema.json',
+      '{"required":["__proto__","toString"],"properties":{"__proto__":{"type":"object"}}}',
+    )
+    const data = recordSkeleton(at('c'), 'a')
+    assert.deepEqual(Object.keys(data), ['__proto__', 'toString'])
+    assert.equal(Object.getPrototypeOf(data), Object.prototype)
+  })
+
+  test('an object default fills the required fields of every type', () => {
+    root('c')
+    put(
+      'c/_schema/a/a.schema.yaml',
+      'required: [d]\nproperties:\n  d: { type: object, required: [p, q], properties: { p: { type: integer } } }\n',
+    )
+    put('c/_schema/b/b.schema.yaml', 'x-extends: a\nproperties:\n  d: { default: { q: 1 } }\n')
+    assert.deepEqual(recordSkeleton(at('c'), 'b'), { d: { p: 0, q: 1 } })
+  })
+
+  test('refuses a file that would be no record', () => {
+    root('c')
+    put('c/_schema/docs/docs.schema.yaml', 'x-record-file: README.md\n')
+    put('c/_schema/notes/notes.schema.yaml', '')
+    const refused = (type: string, id: string, folder: boolean, why: RegExp): void => {
+      assert.throws(() => newRecord(at('c'), type, id, { folder }), why)
+    }
+    refused('docs', 'README', false, /documents the type/)
+    refused('docs', '_x', true, /starts with _ holds narrative/)
+    refused('notes', 'node_modules', true, /leaves out node_modules/)
+    refused('notes', 'notes.schema', false, /name of a schema file/)
+    put('c/_schema/odd/odd.schema.yaml', 'x-record-file: X.schema.md\n')
+    refused('odd', 'X', true, /name of a schema file/)
+    refused('notes', 'x.corpus-schema', false, /name of a root file/)
+    refused('notes', 'x.corpus-schema', true, /name of a root file/)
+    assert.deepEqual([readdirSync(at('c/docs')), readdirSync(at('c/notes'))], [[], []])
+    assert.equal(newRecord(at('c'), 'notes', 'node_modules'), 'notes/node_modules.md')
+    assert.equal(newRecord(at('c'), 'docs', '_x'), 'docs/_x.md')
+    assert.equal(newRecord(at('c'), 'docs', 'README', { folder: true }), 'docs/README/README.md')
+    assert.deepEqual(report('c').files.get('docs')?.size, 2)
   })
 
   test('writes a folder record in the syntax of an x-record-file, and refuses a format not allowed', () => {

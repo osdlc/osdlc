@@ -43,10 +43,10 @@ no agent and costs nothing. Here a branch changed `src/math.ts` and
 
 ```text
 $ rule-review --base main --dry-run
-rule-review --dry-run: would judge 2 changed files against main in 2 jobs, ~813 tokens of prompt total.
+rule-review --dry-run: would judge 2 changed files against main in 2 jobs, ~956 tokens of prompt total.
 
-    2 files     438 tok  CLAUDE.md (repo root)
-    1 file      376 tok  AGENTS.md (src/api)
+    2 files     511 tok  CLAUDE.md (repo root)
+    1 file      445 tok  AGENTS.md (src/api)
 
 Nothing was dispatched. Drop --dry-run to run it.
 ```

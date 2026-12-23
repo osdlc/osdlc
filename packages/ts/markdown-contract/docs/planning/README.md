@@ -26,3 +26,4 @@ They are never reused. Each decision has a `state`: `accepted` or
   only
 - [D-05](decisions/D-05-platforms-and-runtimes.md): Platforms and runtimes
 - [D-06](decisions/D-06-licence.md): Licence
+- [D-07](decisions/D-07-vault-reference-recognition.md): Vault references are part of the public API

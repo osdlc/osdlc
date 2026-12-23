@@ -11,12 +11,19 @@
  */
 import { padRow, rowCellSources } from '@osdlc/gfm-table'
 
+import { withoutBom } from './frontmatter.js'
 import type { BlockNode } from './types.js'
 
 type TableBlock = Extract<BlockNode, { kind: 'table' }>
 
 function toLines(source: string | string[]): string[] {
   return typeof source === 'string' ? source.split('\n') : source
+}
+
+/** The cells of the 1-based `line`. A byte order mark before the first line is not part of a cell. */
+function cellsOnLine(lines: string[], line: number): string[] {
+  const text = lines[line - 1] ?? ''
+  return rowCellSources(line === 1 ? withoutBom(text) : text)
 }
 
 /**
@@ -26,7 +33,7 @@ function toLines(source: string | string[]): string[] {
  */
 export function rawTableRow(table: TableBlock, source: string | string[], i: number): string[] {
   const lines = toLines(source)
-  return rowCellSources(lines[table.rowPos(i).line - 1] ?? '')
+  return cellsOnLine(lines, table.rowPos(i).line)
 }
 
 /**
@@ -44,13 +51,13 @@ export function rawTableRows(
   opts?: { pad?: 'header' | number },
 ): { header: string[]; rows: string[][] } {
   const lines = toLines(source)
-  const header = rowCellSources(lines[table.pos.line - 1] ?? '')
+  const header = cellsOnLine(lines, table.pos.line)
   const padTo =
     opts?.pad === 'header' ? header.length : typeof opts?.pad === 'number' ? opts.pad : undefined
 
   const rows: string[][] = []
   for (let i = 0; i < table.rows.length; i++) {
-    const cells = rowCellSources(lines[table.rowPos(i).line - 1] ?? '')
+    const cells = cellsOnLine(lines, table.rowPos(i).line)
     if (cells.length === 0) continue
     rows.push(padTo === undefined ? cells : padRow(cells, padTo))
   }

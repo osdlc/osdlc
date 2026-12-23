@@ -244,6 +244,94 @@ describe('instructionFiles', () => {
   })
 })
 
+describe('imports in one file', () => {
+  let dir: string
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'rule-review-instr-imports-'))
+  })
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  /** The files `CLAUDE.md` with this text inlines, in order, among a.md to d.md. */
+  async function imported(text: string): Promise<string[]> {
+    await writeFile(join(dir, 'CLAUDE.md'), text)
+    for (const f of 'abcd') await writeFile(join(dir, `${f}.md`), `rule ${f}`)
+    const [source] = await instructionFiles({ list: () => ['CLAUDE.md'] }).discover({
+      projectRoot: dir,
+      changedFiles: [],
+    })
+    return [...source!.text.matchAll(/imported from (\S+)/g)].map((m) => m[1]!)
+  }
+
+  test('a path in a code span is not an import, as in Claude Code', async () => {
+    expect(await imported('Write `@a.md`, or ``x ` @b.md``, but read @c.md')).toEqual(['c.md'])
+    expect(await imported('A span `over\n@a.md two` lines, then @b.md')).toEqual(['b.md'])
+  })
+
+  test('a path in a fenced code block is not an import', async () => {
+    expect(await imported('```md\n@a.md\n~~~\n```\n@b.md\n~~~\n```\n@c.md\n~~~')).toEqual(['b.md'])
+    expect(await imported('1. Do:\n\n   ````\n   ```\n   @a.md\n   ````\n2. @b.md')).toEqual([
+      'b.md',
+    ])
+    expect(await imported('> ```\n> @a.md\n> ```\n\n@b.md')).toEqual(['b.md'])
+    // A list mark before the ticks does not close the block, and the end of a quote does.
+    expect(await imported('```\n- ```\n@a.md\n```\n@b.md')).toEqual(['b.md'])
+    expect(await imported('> ```\n> @a.md\n\n@b.md')).toEqual(['b.md'])
+    expect(await imported('```\n> ```\n@a.md\n```\n@b.md')).toEqual(['b.md'])
+  })
+
+  test('code is recognised in a file with CRLF line ends', async () => {
+    const text = 'Run:\n\n```sh\ncat\n\n@a.md\n```\n\nA `@c.md` span, then @b.md\n'
+    expect(await imported(text.replaceAll('\n', '\r\n'))).toEqual(['b.md'])
+  })
+
+  test('a code span runs on over the lines of a block quote', async () => {
+    expect(await imported('> a `x\n> @a.md y` z @b.md')).toEqual(['b.md'])
+    expect(await imported('> one ` tick\n\n@a.md and another ` tick')).toEqual(['a.md'])
+  })
+
+  test('many backticks in one paragraph take linear time', async () => {
+    // Pairs, then escaped runs that nothing closes. Quadratic, each took over 10 seconds.
+    const started = performance.now()
+    expect(await imported(`${'`x` y '.repeat(60_000)}@a.md`)).toEqual(['a.md'])
+    expect(await imported(`${'\\`` x'.repeat(60_000)} @a.md`)).toEqual(['a.md'])
+    expect(performance.now() - started).toBeLessThan(5_000)
+  })
+
+  test('a backtick that opens no code span hides nothing', async () => {
+    expect(await imported('A stray ` here, @a.md')).toEqual(['a.md'])
+    expect(await imported('- one ` tick\n- @a.md\n- another ` tick')).toEqual(['a.md'])
+    expect(await imported('one ` tick\n\n@a.md\n\nanother ` tick')).toEqual(['a.md'])
+    expect(await imported('An escaped \\` tick, @a.md, and ` one more')).toEqual(['a.md'])
+    expect(await imported('```inline``` @a.md')).toEqual(['a.md'])
+  })
+
+  test('a loop back through a sibling does not lose the files in it', async () => {
+    const files = {
+      'loop/CLAUDE.md': 'Root. @p.md',
+      'loop/p.md': 'P rule. @x.md',
+      'loop/x.md': 'X rule. @AGENTS.md',
+      'loop/AGENTS.md': 'Agents rule. @x.md',
+    }
+    await mkdir(join(dir, 'loop'))
+    for (const [f, body] of Object.entries(files)) await writeFile(join(dir, f), body)
+
+    for (const maxImportDepth of [2, 3, 4]) {
+      const [source] = await instructionFiles({
+        list: () => ['loop/CLAUDE.md'],
+        maxImportDepth,
+      }).discover({ projectRoot: dir, changedFiles: [] })
+
+      expect(source!.text, `depth ${maxImportDepth}`).toContain('X rule.')
+      expect(source!.text.includes('Agents rule.'), `depth ${maxImportDepth}`).toBe(
+        maxImportDepth > 2,
+      )
+    }
+  })
+})
+
 describe('sibling instruction files that carry the same rules', () => {
   let dup: string
 

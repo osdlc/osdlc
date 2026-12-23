@@ -1,8 +1,9 @@
 /**
  * Answers the read API (`SHARD_PATHS`) from a query: the graph server's request
  * handler, framework-free, so any host mounts it (a Nitro route, a CLI server, a Tauri
- * command). Static builds write the same paths as files; this computes them per
- * request and caches what it computed.
+ * command). Static builds write the same paths as files; this computes each path on its
+ * first request and keeps the answer, but for `meta.json`: it reports the on-demand runs,
+ * which other requests change.
  */
 import {
   SHARD_PATHS,
@@ -55,7 +56,6 @@ export function createModelHandler(q: SystemModelQuery, opts: HandlerOptions = {
     if (rel.split('/').length > 2) return undefined
     const [head, file] = rel.split('/', 2) as [string, string | undefined]
     const key = file?.endsWith('.json') ? file.slice(0, -'.json'.length) : undefined
-    if (rel === SHARD_PATHS.meta) return q.meta()
     if (rel === SHARD_PATHS.links) return opts.links ?? {}
     if (head === 'kind' && key) {
       let kind: string
@@ -91,6 +91,7 @@ export function createModelHandler(q: SystemModelQuery, opts: HandlerOptions = {
   }
   return (path) => {
     const rel = path.replace(/^\/+/, '')
+    if (rel === SHARD_PATHS.meta) return q.meta()
     let p = cache.get(rel)
     if (!p) {
       p = compute(rel)

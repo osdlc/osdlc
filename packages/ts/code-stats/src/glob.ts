@@ -136,3 +136,39 @@ export function compileGlobs(
     return rest?.(path) ?? false
   }
 }
+
+/**
+ * A `.gitattributes` or `.gitignore` pattern, compiled once, without its `!`
+ * and trailing `/`: one with no `/` matches a file's name at any depth; one
+ * with a `/` (a leading one dropped) matches the path from the file's
+ * directory. Wildcards read as git's do: `*` and `?` stop at `/` and match a
+ * leading dot, `**` spans directories, `a/**` matches what is under `a` but
+ * not `a`, `[id]` is one character, and braces, parentheses, `|`, `+` and a
+ * leading `!` are literal. A pattern of nothing, or only a `/`, matches nothing.
+ */
+export function compileGitPattern(pattern: string): Matcher {
+  const anchored = pattern.includes('/')
+  const bare = anchored ? pattern.replace(/^\//, '') : pattern
+  if (bare === '') return () => false
+  // Picomatch reads `(a)` and `a|b` as a regular expression does, even without extglobs.
+  const glob = bare.replace(/\\.|[()|]/g, (m) => (m.length > 1 ? m : `\\${m}`))
+  const compiled = (g: string): Matcher =>
+    compileGlobs([g], {
+      dot: true,
+      nobrace: true,
+      noextglob: true,
+      nonegate: true,
+      // Without this a `+` after a class is read as "one or more".
+      regex: false,
+      literalBrackets: false,
+      posix: true,
+    })
+  const loose = compiled(glob)
+  // Picomatch also matches `a` to `a/**`, and any glob to its own text.
+  const strict = glob.endsWith('/**') ? compiled(`${glob}/*`) : null
+  const ownText = /[[\\]/.test(glob) && !glob.includes('*') ? glob : null
+  const isMatch: Matcher = (path) =>
+    loose(path) && path !== ownText && (strict === null || strict(path))
+  if (anchored) return isMatch
+  return (path) => isMatch(path.slice(path.lastIndexOf('/') + 1))
+}

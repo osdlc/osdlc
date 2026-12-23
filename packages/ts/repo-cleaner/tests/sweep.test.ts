@@ -13,6 +13,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -29,9 +30,26 @@ import { type CommandRunner, spawnRunner, withDefaults } from '@osdlc/command-se
 import { Git, checkoutRoot } from '@osdlc/typed-git'
 import { IDENTITY, makeGitFixture, makeOriginAndCheckout } from '@osdlc/typed-git/testing'
 
-import { cannedGh, cannedGlab, commit, git, interposedRunner, isGetUrlOrigin } from './helpers.ts'
-import { HELD_BY_WORKTREE, localDeleteCommand, remoteDeleteCommand } from '../src/branches.ts'
+import {
+  cannedGh,
+  cannedGlab,
+  commit,
+  commitFile,
+  git,
+  gitDirOf,
+  interposedRunner,
+  isGetUrlOrigin,
+  settleHead,
+  sh,
+} from './helpers.ts'
+import {
+  HELD_BY_OPERATION,
+  HELD_BY_WORKTREE,
+  localDeleteCommand,
+  remoteDeleteCommand,
+} from '../src/branches.ts'
 import { noPromptEnv } from '../src/git-client.ts'
+import { type ProcessHolder, type ProcessProbe } from '../src/processes.ts'
 import { renderJson, renderRepo, renderScan, renderText } from '../src/render.ts'
 import { DEFAULT_MAX_DEPTH, resolveEntries } from '../src/resolve.ts'
 import {
@@ -51,7 +69,7 @@ import {
   type RepoSweep,
   type Row,
 } from '../src/types.ts'
-import { workPhrase, worktreeRemoveCommand } from '../src/worktrees.ts'
+import { DETACHED_IDLE_DAYS, workPhrase, worktreeRemoveCommand } from '../src/worktrees.ts'
 
 /**
  * A repository with one of each interesting condition:
@@ -417,9 +435,11 @@ describe('contradictory options', () => {
     refusesBoth([root], { cwd: root, offline: true })
   })
 
-  test('a provider without remote', () => {
-    refusesBoth([root], { cwd: root, provider: 'github' })
-    refusesBoth([root], { cwd: root, provider: 'none' })
+  test('a provider without remote is taken: local rows use it too', () => {
+    expect(sweptWith([root], { cwd: root })).toMatchObject({ remotes: [], provider: 'auto' })
+    for (const provider of ['github', 'none'] as const) {
+      expect(sweptWith([root], { cwd: root, provider })).toMatchObject({ remotes: [], provider })
+    }
   })
 
   test('remote with an only that leaves remote out', () => {
@@ -545,6 +565,8 @@ describe('worktree blockers', () => {
     git(['update-index', '--skip-worktree', 'tracked.txt'], wt('hidden'))
     writeFileSync(join(wt('hidden'), 'tracked.txt'), 'edited\n', 'utf-8')
     git(['init', '-q', join(wt('nested'), 'ignored')], checkout)
+    git(['init', '-q', join(wt('nested'), 'untracked/deep/inner')], checkout)
+    git(['init', '-q', join(wt('nested'), 'untracked/ignored')], checkout)
     // `-f`: git refuses a branch already checked out elsewhere without it.
     git(['worktree', 'add', '-q', '-f', wt('shared-2'), 'wt-shared'], checkout)
     // `worktree prune` skips a locked entry, so a missing directory is no excuse.
@@ -595,7 +617,11 @@ describe('worktree blockers', () => {
 
   test('a repository inside an ignored directory is found', () => {
     expect(blockersOf(wt('nested'))).toEqual(['nested-repository'])
-    expect(rows.get(wt('nested'))?.evidence.nestedRepositories).toEqual(['ignored/'])
+    expect(rows.get(wt('nested'))?.evidence.nestedRepositories).toEqual([
+      'ignored/',
+      'untracked/deep/inner/',
+      'untracked/ignored/',
+    ])
   })
 
   test('a branch checked out twice blocks both worktrees, each naming the other', () => {
@@ -889,7 +915,7 @@ describe('duplicate checkouts', () => {
   test('two clones of one remote are reported with both roots', () => {
     const first = clone('dup-one')
     const second = clone('dup-two')
-    const result = sweep([dupHome], { cwd: root })
+    const result = sweep([dupHome], { cwd: root, provider: 'none' })
     expect(result.duplicates).toEqual([{ slug: 'acme/dup', roots: [first, second] }])
     expect(renderText(result).startsWith('Duplicate checkouts\n  acme/dup\n')).toBe(true)
     const json = JSON.parse(renderJson(result)) as { duplicates: unknown[] }
@@ -899,7 +925,7 @@ describe('duplicate checkouts', () => {
   test('a clone and its linked worktree are not duplicates', () => {
     const dir = clone('solo')
     git(['worktree', 'add', '-b', 'solo-wt', join(dir, 'wt'), 'main'], dir)
-    const result = sweep([dir, join(dir, 'wt')], { cwd: root })
+    const result = sweep([dir, join(dir, 'wt')], { cwd: root, provider: 'none' })
     expect(result.duplicates).toEqual([])
     expect(renderText(result)).not.toContain('Duplicate checkouts')
   })
@@ -908,7 +934,7 @@ describe('duplicate checkouts', () => {
     const github = clone('host-github')
     const forge = clone('host-forge')
     git(['remote', 'set-url', 'origin', 'git@forge.example:acme/dup.git'], forge)
-    const result = sweep([github, forge], { cwd: root })
+    const result = sweep([github, forge], { cwd: root, provider: 'none' })
     expect(result.duplicates).toEqual([])
     expect(result.repos.map((r) => r.repo?.slug).sort()).toEqual([
       'acme/dup',
@@ -1847,6 +1873,471 @@ describe('a clean worktree whose HEAD is on a remote branch (#659)', () => {
   })
 })
 
+describe('a clean detached worktree (#1307)', () => {
+  let parent: string
+
+  beforeAll(() => {
+    parent = realpathSync(mkdtempSync(join(tmpdir(), 'repo-cleaner-detached-')))
+  }, HOOK_TIMEOUT_MS)
+
+  afterAll(() => rmSync(parent, { recursive: true, force: true }), HOOK_TIMEOUT_MS)
+
+  /** Git in `cwd` that dates its commits and reflog entries now, not in 2020 as the fixture does. */
+  const today = (cwd: string): Git =>
+    new Git(cwd, { env: { ...IDENTITY, GIT_COMMITTER_DATE: new Date().toISOString() } })
+  /** A checkout pushed to its origin, and a worktree detached at main, made now when `fresh`. */
+  function setup(opts: { fresh?: boolean } = {}) {
+    const { origin, checkout } = makeOriginAndCheckout({ parent })
+    git(['checkout', '-q', '--detach'], origin.dir)
+    const root = checkout.dir
+    const wt = join(parent, `snap-${Math.random().toString(36).slice(2, 8)}`)
+    const add = ['worktree', 'add', '-q', '--detach', wt, 'main']
+    if (opts.fresh === true) today(root).raw(add)
+    else {
+      git(add, root)
+      settleHead(wt)
+    }
+    return { root, wt }
+  }
+  /** Moves `wt` to a new commit that only `origin/topic` holds. */
+  const detachOnTopic = (wt: string): void => {
+    commit(wt, 'topic')
+    git(['push', '-q', 'origin', 'HEAD:refs/heads/topic'], wt)
+    settleHead(wt)
+  }
+  const remoteSweep = (root: string, extra: SweepOptions = {}): RepoSweep =>
+    sweepOne(root, { cwd: root, remotes: [''], provider: 'none', ...extra })
+  const rowAt = (swept: RepoSweep, wt: string): RowOf<'worktree'> | undefined =>
+    rowsOf(swept.rows, 'worktree').get(realpathSync(wt))
+  /** A probe that reports `holders` in every worktree and calls every lock owner alive. */
+  const quietProbe = (holders: ProcessHolder[] = []): ProcessProbe => ({
+    alive: () => true,
+    holders: () => holders,
+  })
+
+  test('at a commit on origin/main, its HEAD still for a week, it is a delete', () => {
+    const { root, wt } = setup()
+    const row = rowAt(remoteSweep(root), wt)
+    expect(row?.evidence.detached).toBe(true)
+    expect(row?.evidence.headMovedAt).toBe('2020-01-01T00:00:00.000Z')
+    expect(row?.verdict).toBe('delete')
+    expect(row?.action).toBe('remove')
+    expect(row?.why).toMatch(
+      /^clean; detached at a commit on origin\/main, and HEAD has not moved for \d+ days$/,
+    )
+    expect(row?.risks).toEqual([])
+  })
+
+  test('a local sweep judges it against the on-disk origin/main', () => {
+    const { root, wt } = setup()
+    const row = rowAt(sweepOne(root, { cwd: root }), wt)
+    expect(row?.verdict).toBe('delete')
+    expect(row?.why).toContain('detached at a commit on origin/main')
+  })
+
+  test(`one made less than ${DETACHED_IDLE_DAYS} days ago stays review, as work about to start`, () => {
+    const { root, wt } = setup({ fresh: true })
+    const row = rowAt(remoteSweep(root), wt)
+    expect(row?.verdict).toBe('review')
+    expect(row?.risks).toEqual([])
+    expect(row?.evidence.headMovedAt).not.toBeNull()
+    expect(row?.notes.join('\n')).toContain('its HEAD moved 0 days ago')
+  })
+
+  /** The HEAD reflog of the worktree at `wt`. */
+  const headLog = (wt: string): string => join(gitDirOf(wt), 'logs', 'HEAD')
+
+  test('one whose HEAD reflog expired, or was never kept, goes by the time of its HEAD file', () => {
+    const { root, wt } = setup()
+    git(['reflog', 'expire', '--expire=all', 'HEAD'], wt)
+    expect(readFileSync(headLog(wt), 'utf-8')).toBe('')
+    const expired = rowAt(remoteSweep(root), wt)
+    expect(expired?.verdict).toBe('delete')
+    expect(expired?.evidence.headMovedAt).toBe('2020-01-01T00:00:00.000Z')
+    rmSync(headLog(wt))
+    expect(rowAt(remoteSweep(root), wt)?.verdict).toBe('delete')
+    settleHead(wt, 0)
+    expect(rowAt(remoteSweep(root), wt)?.verdict).toBe('review')
+  })
+
+  test(`HEAD has sat still at ${DETACHED_IDLE_DAYS} days, not a minute before`, () => {
+    const { root, wt } = setup()
+    const minute = 1 / (24 * 60)
+    settleHead(wt, DETACHED_IDLE_DAYS - minute)
+    const young = rowAt(remoteSweep(root), wt)
+    expect(young?.verdict).toBe('review')
+    expect(young?.notes.join('\n')).toContain('its HEAD moved 6 days ago')
+    settleHead(wt, DETACHED_IDLE_DAYS + minute)
+    expect(rowAt(remoteSweep(root), wt)?.verdict).toBe('delete')
+  })
+
+  test('a commit made now with an old date is a move made now', () => {
+    const { root, wt } = setup()
+    // `commit` dates its reflog entry 2020; the HEAD file is written now.
+    commit(wt, 'topic')
+    git(['push', '-q', 'origin', 'HEAD:refs/heads/topic'], wt)
+    expect(readFileSync(headLog(wt), 'utf-8').trimEnd()).toMatch(/> 1577836800 .*topic$/)
+    const row = rowAt(remoteSweep(root), wt)
+    expect(row?.verdict).toBe('review')
+    expect(row?.notes.join('\n')).toContain('its HEAD moved 0 days ago')
+  })
+
+  test('the newest reflog entry counts wherever it stands', () => {
+    const { root, wt } = setup()
+    const now = Math.floor(Date.now() / 1000)
+    const [line] = readFileSync(headLog(wt), 'utf-8').split('\n')
+    writeFileSync(headLog(wt), `${line!.replace('> 1577836800 ', `> ${now} `)}\n${line}\n`)
+    const row = rowAt(remoteSweep(root), wt)
+    expect(row?.verdict).toBe('review')
+    expect(row?.evidence.headMovedAt).toBe(new Date(now * 1000).toISOString())
+  })
+
+  test.each([
+    ['in the future', String(Math.floor(Date.now() / 1000) + 400 * 24 * 60 * 60)],
+    ['past what a date can hold', '99999999999999999999'],
+  ])('a reflog time %s is not idle, and fails nothing', (_name, seconds) => {
+    const { root, wt } = setup()
+    const log = readFileSync(headLog(wt), 'utf-8')
+    writeFileSync(headLog(wt), log.replace('> 1577836800 ', `> ${seconds} `))
+    const swept = remoteSweep(root)
+    expect(swept.error).toBeNull()
+    const row = rowAt(swept, wt)
+    expect(row?.verdict).toBe('review')
+    expect(row?.risks).toEqual([])
+    expect(row?.notes.join('\n')).toContain('in the future')
+  })
+
+  test('the ignored files that go with it are named', () => {
+    const { root, wt } = setup()
+    writeFileSync(join(root, '.git', 'info', 'exclude'), '.env\nbuild/\n')
+    writeFileSync(join(wt, '.env'), 'TOKEN=1\n')
+    mkdirSync(join(wt, 'build'))
+    writeFileSync(join(wt, 'build', 'a.o'), '')
+    writeFileSync(join(wt, 'build', 'b.o'), '')
+    const row = rowAt(remoteSweep(root), wt)
+    expect(row?.verdict).toBe('delete')
+    expect(row?.notes).toEqual(['Its ignored files are deleted with it: `.env`, `build/`.'])
+  })
+
+  describe('commits its HEAD moved off', () => {
+    /** A worktree back at main after a commit, whose sha is `left`. */
+    function movedOff() {
+      const { root, wt } = setup()
+      const left = commitFile(wt, 'only-here.txt', 'x\n', 'experiment')
+      sh(wt, ['checkout', '-q', '--detach', 'origin/main'])
+      settleHead(wt)
+      return { root, wt, left }
+    }
+
+    test('that only its reflog holds: review with abandon-unmerged, naming them', () => {
+      const { root, wt, left } = movedOff()
+      const row = rowAt(remoteSweep(root), wt)
+      expect(row?.verdict).toBe('review')
+      expect(row?.why).toBe('clean, but only its HEAD reflog holds 1 commit it moved off')
+      expect(row?.risks).toEqual(['abandon-unmerged'])
+      expect(row?.evidence.reflogOnlyCommits).toEqual([left])
+      expect(row?.notes.join('\n')).toContain(`${left.slice(0, 12)} experiment`)
+    })
+
+    test.each([
+      ['a branch', ['branch', 'kept']],
+      ['a tag', ['tag', 'kept']],
+      ['a remote branch', ['update-ref', 'refs/remotes/origin/kept']],
+    ])('that %s holds are no reason to keep it', (_name, keep) => {
+      const { root, wt, left } = movedOff()
+      sh(root, [...keep, left])
+      const row = rowAt(sweepOne(root, { cwd: root }), wt)
+      expect(row?.verdict).toBe('delete')
+      expect(row?.evidence.reflogOnlyCommits).toBeUndefined()
+    })
+
+    test('whose object is gone, or a reflog that cannot be read: review, not told', () => {
+      const { root, wt, left } = movedOff()
+      const log = join(gitDirOf(wt), 'logs', 'HEAD')
+      const unknown = (): void => {
+        const row = rowAt(remoteSweep(root), wt)
+        expect(row?.verdict).toBe('review')
+        expect(row?.why).toContain('could not be told')
+        expect(row?.risks).toEqual(['abandon-unmerged'])
+        expect(row?.evidence.reflogOnlyCommits).toBeNull()
+      }
+      rmSync(join(root, '.git', 'objects', left.slice(0, 2), left.slice(2)))
+      unknown()
+      writeFileSync(log, 'not a reflog line\n')
+      unknown()
+      rmSync(log)
+      mkdirSync(log)
+      unknown()
+      // The reftable format keeps no `logs/HEAD`: absent there is not empty.
+      rmSync(log, { recursive: true })
+      expect(rowAt(remoteSweep(root), wt)?.verdict).toBe('delete')
+      mkdirSync(join(gitDirOf(wt), 'reftable'))
+      unknown()
+    })
+
+    test('a dirty worktree carries that risk beside its own', () => {
+      const { root, wt } = movedOff()
+      writeFileSync(join(wt, 'scratch.txt'), 'wip\n', 'utf-8')
+      const row = rowAt(remoteSweep(root), wt)
+      expect(row?.why).toBe('1 dirty file')
+      expect(row?.risks).toEqual(['abandon-unmerged', 'discard-changes'])
+      expect(row?.notes.join('\n')).toContain('experiment')
+    })
+
+    test('a worktree whose directory is gone is not pruned over them', () => {
+      const { root, wt } = movedOff()
+      const at = realpathSync(wt)
+      rmSync(wt, { recursive: true, force: true })
+      const row = rowsOf(remoteSweep(root).rows, 'worktree').get(at)
+      expect(row?.verdict).toBe('review')
+      expect(row?.action).toBe('prune')
+      expect(row?.why).toBe('directory gone, but only its HEAD reflog holds 1 commit it moved off')
+      expect(row?.risks).toEqual(['abandon-unmerged'])
+    })
+
+    test('nor over them when its HEAD is on no ref either, and both are named', () => {
+      const { root, wt, left } = movedOff()
+      const at = realpathSync(wt)
+      const head = commitFile(wt, 'head.txt', 'h\n', 'another experiment')
+      rmSync(wt, { recursive: true, force: true })
+      const row = rowsOf(remoteSweep(root).rows, 'worktree').get(at)
+      expect(row?.verdict).toBe('review')
+      expect(row?.notes.join('\n')).toContain(`git branch <name> ${head}`)
+      expect(row?.notes.join('\n')).toContain(`${left.slice(0, 12)} experiment`)
+    })
+  })
+
+  describe('whose own commits landed as other commits', () => {
+    /** Two commits on the detached HEAD, cherry-picked onto main, which was pushed. */
+    function picked() {
+      const { root, wt } = setup()
+      for (const n of ['one', 'two']) commitFile(wt, `${n}.txt`, `${n}\n`, n)
+      commitFile(root, 'other.txt', 'other\n', 'main moves on')
+      sh(root, [
+        'cherry-pick',
+        `${sh(wt, ['rev-parse', 'HEAD~2'])}..${sh(wt, ['rev-parse', 'HEAD'])}`,
+      ])
+      sh(root, ['push', '-q', 'origin', 'main'])
+      return { root, wt }
+    }
+
+    test(`waits ${DETACHED_IDLE_DAYS} days too`, () => {
+      const { root, wt } = picked()
+      const young = rowAt(remoteSweep(root), wt)
+      expect(young?.verdict).toBe('review')
+      expect(young?.risks).toEqual([])
+      expect(young?.notes.join('\n')).toContain(
+        'Detached with its patches on origin/main, but its HEAD moved 0 days ago',
+      )
+      settleHead(wt)
+      const old = rowAt(remoteSweep(root), wt)
+      expect(old?.verdict).toBe('delete')
+      expect(old?.why).toMatch(
+        /^clean; patch-equivalent to commits on origin\/main \(per-commit\); content confirmed by merge-tree, and HEAD has not moved for \d+ days$/,
+      )
+      expect(old?.risks).toEqual([])
+    })
+
+    test('a commit it amended away is still only in the reflog', () => {
+      const { root, wt } = setup()
+      const first = commitFile(wt, 'one.txt', 'draft\n', 'draft of one')
+      writeFileSync(join(wt, 'one.txt'), 'one\n')
+      sh(wt, ['commit', '-q', '-a', '--amend', '-m', 'one'])
+      commitFile(root, 'other.txt', 'other\n', 'main moves on')
+      sh(root, ['cherry-pick', sh(wt, ['rev-parse', 'HEAD'])])
+      sh(root, ['push', '-q', 'origin', 'main'])
+      settleHead(wt)
+      const row = rowAt(remoteSweep(root), wt)
+      expect(row?.verdict).toBe('review')
+      expect(row?.evidence.reflogOnlyCommits).toEqual([first])
+    })
+  })
+
+  test('at an older commit on origin/main it is a delete', () => {
+    const { root, wt } = setup()
+    commit(root, 'main moves on')
+    git(['push', '-q', 'origin', 'main'], root)
+    const row = rowAt(remoteSweep(root), wt)
+    expect(row?.verdict).toBe('delete')
+  })
+
+  test('with a dirty file it stays review with discard-changes', () => {
+    const { root, wt } = setup()
+    writeFileSync(join(wt, 'scratch.txt'), 'wip\n', 'utf-8')
+    const row = rowAt(remoteSweep(root), wt)
+    expect(row?.verdict).toBe('review')
+    expect(row?.risks).toContain('discard-changes')
+  })
+
+  test('a HEAD no ref holds stays review with abandon-unmerged', () => {
+    const { root, wt } = setup()
+    commit(wt, 'snapshot work')
+    const row = rowAt(remoteSweep(root), wt)
+    expect(row?.verdict).toBe('review')
+    expect(row?.risks).toContain('abandon-unmerged')
+    expect(row?.evidence.recoverableFrom).toBeUndefined()
+  })
+
+  test('a HEAD held only by a fetched remote branch is a delete that names it', () => {
+    const { root, wt } = setup()
+    detachOnTopic(wt)
+    const row = rowAt(remoteSweep(root), wt)
+    expect(row?.verdict).toBe('delete')
+    expect(row?.evidence.recoverableFrom).toEqual(['origin/topic'])
+    expect(row?.why).toMatch(
+      /^clean; detached at a commit on origin\/topic, and HEAD has not moved/,
+    )
+    expect(row?.risks).toEqual([])
+    expect(row?.evidence.branchUsed).toBeUndefined()
+  })
+
+  test('the same, made just now, stays review', () => {
+    const { root, wt } = setup()
+    today(wt).raw(['commit', '-q', '--allow-empty', '-m', 'topic'])
+    git(['push', '-q', 'origin', 'HEAD:refs/heads/topic'], wt)
+    const row = rowAt(remoteSweep(root), wt)
+    expect(row?.verdict).toBe('review')
+    expect(row?.evidence.recoverableFrom).toEqual(['origin/topic'])
+  })
+
+  test('the same in a sweep that did not fetch stays review and says --fetch would check', () => {
+    const { root, wt } = setup()
+    detachOnTopic(wt)
+    const row = rowAt(sweepOne(root, { cwd: root }), wt)
+    expect(row?.verdict).toBe('review')
+    expect(row?.risks).toContain('abandon-unmerged')
+    expect(row?.evidence.recoverableFrom).toBeUndefined()
+    expect(row?.notes?.join('\n')).toContain('`--fetch` would check')
+  })
+
+  test('a lock keeps it blocked', () => {
+    const { root, wt } = setup()
+    git(['worktree', 'lock', '--reason', 'snapshot in use', wt], root)
+    const row = rowAt(remoteSweep(root, { probe: quietProbe() }), wt)
+    expect(row?.verdict).toBe('blocked')
+    expect(row?.blockers).toEqual(['locked-worktree'])
+  })
+
+  test('a live process keeps it blocked', () => {
+    const { root, wt } = setup()
+    const probe = quietProbe([{ pid: 4242, command: 'node' }])
+    const row = rowAt(remoteSweep(root, { probe }), wt)
+    expect(row?.verdict).toBe('blocked')
+    expect(row?.blockers).toEqual(['live-process'])
+  })
+})
+
+describe('a clean worktree with a git operation in progress', () => {
+  let parent: string
+
+  beforeAll(() => {
+    parent = realpathSync(mkdtempSync(join(tmpdir(), 'repo-cleaner-busy-')))
+  }, HOOK_TIMEOUT_MS)
+
+  afterAll(() => rmSync(parent, { recursive: true, force: true }), HOOK_TIMEOUT_MS)
+
+  /** A checkout with three commits on main, pushed, and a worktree at `at` of it. */
+  function setup(...at: string[]) {
+    const { origin, checkout } = makeOriginAndCheckout({ parent })
+    git(['checkout', '-q', '--detach'], origin.dir)
+    const root = checkout.dir
+    for (const n of ['1', '2', '3']) commitFile(root, 'f.txt', `${n}\n`, `f is ${n}`)
+    sh(root, ['push', '-q', 'origin', 'main'])
+    const wt = join(parent, `busy-${Math.random().toString(36).slice(2, 8)}`)
+    sh(root, ['worktree', 'add', '-q', ...at, wt, 'main'])
+    return { root, wt: realpathSync(wt) }
+  }
+  const rowAt = (root: string, wt: string, extra: SweepOptions = {}): RowOf<'worktree'> =>
+    rowsOf(sweepOne(root, { cwd: root, ...extra }).rows, 'worktree').get(wt)!
+
+  /** `wt` holds `operation` with a clean tree and an old HEAD: never a `delete`, and the risk is its own. */
+  function expectHeld(root: string, wt: string, operation: string, why: string): void {
+    settleHead(wt)
+    expect(sh(wt, ['status', '--porcelain'])).toBe('')
+    const row = rowAt(root, wt)
+    expect(row.verdict).toBe('review')
+    expect(row.why).toBe(`clean, but ${why}`)
+    expect(row.risks).toEqual(['abandon-unmerged'])
+    expect(row.evidence.operations).toEqual([operation])
+    expect(row.notes.join('\n')).toContain('Finish or abort it')
+  }
+
+  test('a rebase whose autostash holds the only copy of an edit is review', () => {
+    const { root, wt } = setup('-b', 'topic')
+    writeFileSync(join(wt, 'f.txt'), 'only copy\n')
+    // Stops after replaying a commit main has: detached at main, the edit stashed.
+    git(['rebase', '--autostash', '--exec', 'false', 'HEAD~1'], wt)
+    expect(existsSync(join(gitDirOf(wt), 'rebase-merge', 'autostash'))).toBe(true)
+    expect(sh(wt, ['rev-parse', 'HEAD'])).toBe(sh(root, ['rev-parse', 'origin/main']))
+    expectHeld(root, wt, 'rebase', 'a rebase is in progress')
+    // Gone from disk, its git dir still holds the edit.
+    rmSync(wt, { recursive: true, force: true })
+    const gone = rowAt(root, wt)
+    expect([gone.verdict, gone.action, gone.why]).toEqual([
+      'review',
+      'prune',
+      'directory gone, but a rebase is in progress',
+    ])
+    expect(gone.risks).toEqual(['abandon-unmerged'])
+  })
+
+  test('a git am that stopped is review', () => {
+    const { root, wt } = setup('--detach')
+    const patch = join(gitDirOf(wt), 'old.patch')
+    writeFileSync(patch, `${sh(root, ['format-patch', '--stdout', '-1', 'HEAD~1'])}\n`)
+    git(['am', patch], wt)
+    expectHeld(root, wt, 'am', 'a git am is in progress')
+  })
+
+  test('a bisect is review', () => {
+    const { root, wt } = setup('--detach')
+    sh(wt, ['bisect', 'start', 'HEAD', 'HEAD~2'])
+    expectHeld(root, wt, 'bisect', 'a bisect is in progress')
+  })
+
+  test.each([
+    ['rebase', ['rebase', '--exec', 'false', 'HEAD~1']],
+    ['bisect', ['bisect', 'start', 'HEAD', 'HEAD~2']],
+  ])('the merged branch a %s will come back to is kept', (_, begin) => {
+    const { root, wt } = setup('-b', 'topic')
+    git(begin, wt)
+    // git lists the worktree as detached, so nothing else ties it to the branch.
+    expect(rowAt(root, wt).evidence.branch).toBeNull()
+    const branch = rowsOf(sweepOne(root, { cwd: root }).rows, 'branch').get('topic')
+    expect(branch).toMatchObject({ verdict: 'keep', action: null, why: HELD_BY_OPERATION })
+  })
+
+  test('so is one on a branch, whatever rule says its work landed', () => {
+    const { root, wt } = setup('-b', 'topic')
+    commitFile(wt, 'g.txt', 'g\n', 'topic work')
+    sh(root, ['merge', '-q', '--no-ff', '-m', 'Merge topic', 'topic'])
+    sh(root, ['push', '-q', 'origin', 'main'])
+    expect(rowAt(root, wt).verdict).toBe('delete')
+    // A pick of a commit already there stops with nothing to commit.
+    git(['cherry-pick', 'HEAD~1'], wt)
+    expect(rowAt(root, wt).evidence.branch).toBe('topic')
+    expectHeld(root, wt, 'cherry-pick', 'a cherry-pick is in progress')
+  })
+
+  test('a detached worktree whose git dir is not found is review', () => {
+    const { root, wt } = setup('--detach')
+    settleHead(wt)
+    expect(rowAt(root, wt).verdict).toBe('delete')
+    // The repository resolves; its worktrees' git dirs, read after the list, do not.
+    let listed = false
+    const blind = interposedRunner((argv) => {
+      if (argv.includes('worktree') && argv.includes('list')) listed = true
+      return listed && argv.includes('--git-common-dir')
+        ? { exitCode: 128, stdout: '', stderr: 'fatal: not a git repository' }
+        : undefined
+    })
+    const row = rowAt(root, wt, { git: blind })
+    expect(row.verdict).toBe('review')
+    expect(row.risks).toEqual(['abandon-unmerged'])
+    expect(row.notes.join('\n')).toContain('Its git dir was not found')
+  })
+})
+
 describe('a lookup that fails costs its evidence, not the repository (#653, #655)', () => {
   let parent: string
   let checkout: string
@@ -2054,8 +2545,9 @@ describe('a lookup that fails costs its evidence, not the repository (#653, #655
         ...p,
         missing: 'not signed in',
         gh: cannedGh([], { authenticated: false }),
-        why: '`gh` is not signed in',
-        fix: 'Sign in to `gh`',
+        // `gh auth status` fails offline too, so the words allow for both.
+        why: `\`gh\` is not signed in, or cannot reach ${p.provider === 'auto' ? 'github.com' : 'its host'}`,
+        fix: 'Check `gh auth status`',
       },
     ]),
   )('provider $provider, gh $missing: named as the reason and gates remote deletes', (c) => {

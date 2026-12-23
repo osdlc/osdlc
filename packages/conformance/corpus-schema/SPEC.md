@@ -347,6 +347,9 @@ Obsidian writes links as its settings say, under Settings → Files and links:
 With `Use [[Wikilinks]]` off and `New link format` set to `Relative path to file`, Obsidian writes
 the canonical form.
 
+- A Markdown link is an inline link, as in CommonMark: `[text](path)`, with an optional title in
+  `"…"`, `'…'` or `(…)` after the path. Its text may wrap onto the next line of its paragraph. A `[`
+  after an odd number of backslashes is escaped, and starts no link and no wikilink.
 - The path is relative to the file that holds the link. A space is written `%20`, or the body form
   wraps the path in `<…>`.
 - In frontmatter a link is a string holding the whole link:

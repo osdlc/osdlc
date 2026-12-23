@@ -48,7 +48,7 @@ const result = computed(() => {
 // Which patterns in each set the witness path actually matches (concrete feedback).
 function matchedBy(set) {
   const w = result.value.witness
-  if (result.value.state !== 'overlap' || !w) return []
+  if (result.value.state !== 'overlap' || w === null) return []
   try {
     return whichMatch(w, set, opts.value)
   } catch {
@@ -75,6 +75,9 @@ const pill = computed(() => {
 const description = computed(() => {
   switch (result.value.state) {
     case 'overlap':
+      if (result.value.witness === null) {
+        return 'The two pattern sets overlap, but every shared path ends in an empty segment, so there is no example to show.'
+      }
       return 'The two pattern sets overlap — at least one concrete path matches both. One such shared path is shown below.'
     case 'disjoint':
       return 'The two pattern sets are disjoint — no single path can ever match both at the same time.'
@@ -189,7 +192,7 @@ function reset() {
         <span class="track"><span class="knob"></span></span>
         <span class="switch-text">
           <span class="switch-name">Dotfiles</span>
-          <span class="switch-note">let * and ** match .names</span>
+          <span class="switch-note">let wildcards match .names</span>
         </span>
       </label>
       <label class="switch">
@@ -217,9 +220,9 @@ function reset() {
 
       <p v-if="result.state === 'error'" class="error-line">{{ result.error }}</p>
 
-      <div v-else-if="result.witness" class="witness">
+      <div v-else-if="result.witness !== null" class="witness">
         <span class="witness-label">Shared path</span>
-        <code class="witness-path">{{ result.witness }}</code>
+        <code class="witness-path">{{ result.witness || '(the empty path)' }}</code>
         <div class="witness-from">
           <span class="from-a">
             matched in A by

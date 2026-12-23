@@ -29,7 +29,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     // The examples import the package by name; run them on the source. The core
-    // resolves to its source too, so a fresh checkout needs no build first.
+    // resolves to its source too. Only tests/exports.test.ts reads its built
+    // declarations.
     alias: [
       { find: /^@osdlc\/json-canvas-vue$/, replacement: path('./src/index.ts') },
       { find: /^@osdlc\/json-canvas-core$/, replacement: path('../json-canvas-core/src/index.ts') },

@@ -22,11 +22,13 @@ accept the report, and credit you in the release notes if you want that.
 
 ## What this library does that matters for security
 
-- It runs the `git` CLI with argument arrays, never through a shell. Refs, shas and the authority
-  are passed as arguments, so a caller that takes them from untrusted input should validate them:
-  an authority string is any URL git accepts, including transports such as `ext::` where git's
-  `protocol.allow` setting permits them.
-- It writes git objects and refs in the local repository it is given, and pushes to the authority
-  it is given. It writes no other files and no temp files.
-- A lease payload is stored in plain text in a git commit. Anyone who can fetch the authority's refs
-  can read it. Put no secrets in a payload.
+- `check --regenerate` and `write`, and `regenerate` from code, run commands the repository names:
+  `pnpm run build` for each TypeScript reference and the libraries it imports, and each family's
+  `generator` from `families.json`. `write` and `regenerate` do not check that command first. Run
+  them only on a repository you trust, as you would its build.
+- Commands run with argument arrays and no shell. The exception is Windows, where a `.cmd` file such
+  as pnpm's runs through `cmd.exe`, with each argument quoted for it.
+- `check` alone runs no command. It reads the registry, the settings, the suites, the changesets,
+  and the manifests and `tests/` of the libraries, and follows symlinks there. A problem it reports can
+  quote what it read.
+- The library writes no files itself. A build or a generator writes what it writes.

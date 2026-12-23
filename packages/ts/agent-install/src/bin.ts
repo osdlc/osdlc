@@ -1,7 +1,7 @@
 /**
  * What `agent-install` runs: `bin/agent-install.js` loads the built copy of
- * this file. The one place that touches the process: it reads the arguments
- * and environment, and turns `main`'s answer into the exit code.
+ * this file. It hands `main` the process's arguments, streams and environment,
+ * and turns its answer into the exit code.
  */
 
 import { readFileSync } from 'node:fs'

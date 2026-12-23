@@ -26,7 +26,8 @@ const PATHSPECS = FILENAMES.map((name) => `*${name}`)
 /**
  * Claude Code's import syntax: `@` followed by a path with an extension. The
  * `@` must not follow a word character, so an email address such as
- * `user@example.com` is not read as an import of `example.com`.
+ * `user@example.com` is not read as an import of `example.com`. Matched against
+ * {@link withoutCode}, since Claude Code skips code spans and fenced blocks.
  */
 const IMPORT_RE = /(?<![\w.@])@((?:\.{1,2}\/)?[\w.\-/]+\.\w+)/g
 
@@ -171,7 +172,8 @@ function toSource(relPath: string, text: string): RuleSource {
  * file (`CLAUDE.md` importing `@AGENTS.md`) starts again at `maxDepth`, so it
  * is inlined whole, as it reads on its own. A file is inlined once, under the
  * file that gave it its best budget, so the result does not depend on import
- * order.
+ * order. The one exception is a loop: a file is never moved under a file it led
+ * to, or neither would be reached from the root.
  *
  * Each import is preceded by `<!-- imported from <path> -->` so the judge can
  * tell borrowed prose from the file's own.
@@ -188,6 +190,13 @@ async function readWithImports(
   const parent = new Map<string, string>()
   const texts = new Map<string, string | null>()
   const targetsOf = new Map<string, string[]>()
+  /** Whether `path` was reached through `from`. */
+  const leadsTo = (from: string, path: string): boolean => {
+    for (let at: string | undefined = path; at !== undefined; at = parent.get(at)) {
+      if (at === from) return true
+    }
+    return false
+  }
   let queue = [relPath]
   while (queue.length > 0) {
     const next: string[] = []
@@ -202,7 +211,7 @@ async function readWithImports(
         const offered = isSiblingInstructionFile(target) ? maxDepth : left - 1
         if (offered <= (budget.get(target) ?? -1)) continue
         budget.set(target, offered)
-        parent.set(target, path)
+        if (!leadsTo(target, path)) parent.set(target, path)
         next.push(target)
       }
     }
@@ -240,15 +249,16 @@ async function readText(realRoot: string, relPath: string): Promise<string | nul
 /**
  * Repo-relative targets of the `@path` imports that stay inside the project
  * root, deduped, in document order: an import never pulls a host file into a
- * prompt. Each target is compared by real path, so an absolute import spelled
- * through a non-real root still counts as inside.
+ * prompt. A path in a code span or a fenced code block is not an import. Each
+ * target is compared by real path, so an absolute import spelled through a
+ * non-real root still counts as inside.
  */
 function importTargets(realRoot: string, relPath: string, text: string): string[] {
   const baseDir = dirname(resolve(realRoot, relPath))
   const out: string[] = []
   const seen = new Set<string>()
 
-  for (const match of text.matchAll(IMPORT_RE)) {
+  for (const match of withoutCode(text).matchAll(IMPORT_RE)) {
     const raw = match[1]
     if (raw === undefined) continue
     const abs = nodeGuard.realPath(resolve(baseDir, raw))
@@ -259,4 +269,87 @@ function importTargets(realRoot: string, relPath: string, text: string): string[
     out.push(rel)
   }
   return out
+}
+
+/** The `>` marks that put a line in a block quote. */
+const QUOTE_RE = /^ {0,3}>[ >]*/
+
+/** A line that opens a fenced code block, in a list item too. */
+const FENCE_OPEN_RE = /^\s*(?:(?:[-*+]|\d+[.)])\s+)*(`{3,}|~{3,})(.*)$/
+
+/** A line that can close one: the marks alone. */
+const FENCE_CLOSE_RE = /^\s*(`{3,}|~{3,})\s*$/
+
+/** A line that starts a block of its own, so a code span cannot reach it from the line above. */
+const BLOCK_START_RE = /^\s*(?:$|[-*+]\s|\d+[.)]\s|#{1,6}\s)/
+
+/** `text` with its fenced code blocks and code spans left out. */
+function withoutCode(text: string): string {
+  const blocks: string[] = []
+  let block: string[] = []
+  let fence: string | null = null
+  let quoted = false
+  const flush = (): void => {
+    blocks.push(withoutCodeSpans(block.join('\n')))
+    block = []
+  }
+  for (const raw of text.split(/\r?\n/)) {
+    const marks = QUOTE_RE.exec(raw)?.[0] ?? ''
+    // In a fence outside a quote, a `>` is code like the rest.
+    const line: string = fence !== null && !quoted ? raw : raw.slice(marks.length)
+    if (fence === null || quoted) {
+      // A quote that starts or ends takes the open block or fence with it.
+      if (quoted !== (marks !== '')) {
+        flush()
+        fence = null
+      }
+      quoted = marks !== ''
+    }
+    if (fence !== null) {
+      // Closed by a run of the same character, at least as long.
+      if (FENCE_CLOSE_RE.exec(line)?.[1]?.startsWith(fence) === true) fence = null
+      continue
+    }
+    const opened: RegExpExecArray | null = FENCE_OPEN_RE.exec(line)
+    const [, open, info = ''] = opened ?? []
+    // A backtick in the rest of the line makes it a code span, not a fence.
+    if (open !== undefined && !(open.startsWith('`') && info.includes('`'))) {
+      flush()
+      fence = open
+      continue
+    }
+    if (BLOCK_START_RE.test(line)) flush()
+    block.push(line)
+  }
+  flush()
+  return blocks.join('\n')
+}
+
+/** One block's text with each code span, from a run of backticks to the next run as long, left out. */
+function withoutCodeSpans(block: string): string {
+  const runs = [...block.matchAll(/`+/g)].map((m) => ({ at: m.index, length: m[0].length }))
+  // Per run length, where its runs are in `runs`, last first: each is popped once.
+  const byLength = new Map<number, number[]>()
+  for (let i = runs.length - 1; i >= 0; i--) {
+    const { length } = runs[i]!
+    const same = byLength.get(length)
+    if (same === undefined) byLength.set(length, [i])
+    else same.push(i)
+  }
+  let out = ''
+  let kept = 0
+  for (let i = 0; i < runs.length; i++) {
+    const { at, length } = runs[i]!
+    // An odd number of backslashes before it makes the run's first backtick plain text.
+    let slashes = 0
+    while (block[at - 1 - slashes] === '\\') slashes++
+    const later = byLength.get(length - (slashes % 2)) ?? []
+    while (later.length > 0 && later.at(-1)! <= i) later.pop()
+    const close = later.at(-1)
+    if (close === undefined) continue
+    out += `${block.slice(kept, at)} `
+    kept = runs[close]!.at + runs[close]!.length
+    i = close
+  }
+  return out + block.slice(kept)
 }
