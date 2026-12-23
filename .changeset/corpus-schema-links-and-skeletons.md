@@ -12,6 +12,7 @@ Links:
 Records:
 
 - `new`, `recordSkeleton` and `newRecord` keep the value a base type gives a field when a type built on it requires, describes or narrows that field again. It became an empty string, so `new --json` refused a good record.
+- A `default` wins over a `const` in the first `oneOf` or `anyOf` branch of its schema, which `new` used to take.
 - `new` and `newRecord` refuse an id whose file would be no record, such as a record folder whose name starts with `_`, or the type folder's own `x-record-file`.
 
 Types:

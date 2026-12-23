@@ -352,6 +352,75 @@ properties:
     assert.deepEqual(report('c').errors, [])
   })
 
+  test('a default gives way to branches that refuse it, and an object default picks its own', () => {
+    root('c')
+    put(
+      'c/_schema/a/a.schema.yaml',
+      `required: [src, kinds]
+properties:
+  s: { type: string, default: draft }
+  n: { type: integer, default: 1 }
+  r: { type: string, default: draft }
+  src:
+    type: object
+    default: { url: "https://x" }
+    properties: { path: { type: string }, url: { type: string } }
+    oneOf: [{ required: [path] }, { required: [url] }]
+  kinds:
+    type: array
+    minItems: 1
+    items:
+      default: { k: B, y: 1 }
+      oneOf:
+        - { required: [k, x], properties: { k: { const: A }, x: {} }, additionalProperties: false }
+        - { required: [k, y], properties: { k: { const: B }, y: {} }, additionalProperties: false }
+  far: { type: object, default: { mode: slow } }
+  near: { type: object, default: { mode: slow } }
+`,
+    )
+    put(
+      'c/_schema/b/b.schema.yaml',
+      `x-extends: a
+required: [s, n, r, far, near]
+$defs: { open: { const: open }, closed: { const: closed } }
+properties:
+  s: { oneOf: [{ const: open }, { const: closed }] }
+  n: { anyOf: [{ const: 2 }, { const: 3 }] }
+  r: { oneOf: [{ $ref: "#/$defs/open" }, { $ref: "#/$defs/closed" }] }
+  far:
+    properties: { path: { type: string }, url: { type: string } }
+    oneOf: [{ required: [path] }, { required: [url] }]
+  near:
+    oneOf:
+      - { required: [mode], properties: { mode: { const: fast } } }
+      - { required: [mode], properties: { mode: { const: mid } } }
+`,
+    )
+    assert.deepEqual(recordSkeleton(at('c'), 'b'), {
+      src: { url: 'https://x' },
+      kinds: [{ k: 'B', y: 1 }],
+      s: 'open',
+      n: 2,
+      r: 'open',
+      far: { path: '', mode: 'slow' },
+      near: { mode: 'fast' },
+    })
+    newRecord(at('c'), 'b', 'X', { values: {} })
+    assert.deepEqual(report('c').errors, [])
+  })
+
+  test('a recursive branch ends', () => {
+    root('c')
+    put(
+      'c/_schema/a/a.schema.yaml',
+      `required: [n]
+$defs: { n: { default: 1, anyOf: [{ $ref: "#/$defs/n" }, { $ref: "#/$defs/n" }] } }
+properties: { n: { $ref: "#/$defs/n" } }
+`,
+    )
+    assert.deepEqual(recordSkeleton(at('c'), 'a'), { n: 1 })
+  })
+
   test('a default that another oneOf or anyOf branch allows stays', () => {
     root('c')
     put(

@@ -78,20 +78,21 @@ const step = (rules: Rules[], depth: number, under: (schema: Data) => unknown): 
 
 /**
  * An object with every required field, in schema order, the furthest type's first, then every other
- * key of a type's `default` object. Such a key is its type's `default` for that field.
+ * key of a type's `default` object. Such a key is its type's `default` for that field. A `default`
+ * object may be for any `oneOf` or `anyOf` branch, so what only the first one requires, in its own
+ * type or one further off, is left out.
  */
 function object(rules: Rules[], depth: number): Data {
   const out: Data = {}
-  const defaults = rules.map(({ schemas }) =>
-    asMap(schemas.find((s) => 'default' in s)?.['default']),
-  )
+  const stated = rules.map(({ schemas }) => schemas.find((s) => 'default' in s)?.['default'])
+  const defaults = stated.map(asMap)
   if (depth >= MAX_DEPTH)
     return defaults.reduceRight((into, d) => merge(into, structuredClone(d)), out)
-  const required = [...rules]
+  const required = rules
+    .map(({ schemas, binding }, i) => (stated.slice(0, i + 1).some(plain) ? binding : schemas))
     .reverse()
-    .flatMap(({ schemas }) =>
-      schemas.flatMap((s) => (Array.isArray(s['required']) ? s['required'].map(String) : [])),
-    )
+    .flat()
+    .flatMap((s) => (Array.isArray(s['required']) ? s['required'].map(String) : []))
   for (const name of [...required, ...[...defaults].reverse().flatMap((d) => Object.keys(d))]) {
     if (Object.hasOwn(out, name)) continue
     const field = step(rules, depth, (s) => {
@@ -124,8 +125,11 @@ function allows(schema: Data, type: unknown): boolean {
   return allowed === undefined || [allowed].flat().some((t) => same(t) === same(type))
 }
 
-/** Whether `value` passes the rules of `schema` that a type built on another narrows most often. */
-function fits(value: unknown, schema: Data): boolean {
+/**
+ * Whether `value` passes the rules of `schema` that a type built on another narrows most often, and
+ * those of at least one `oneOf` and one `anyOf` branch. `root` is what a `$ref` points into.
+ */
+function fits(value: unknown, schema: Data, root: Data, depth = 0): boolean {
   const { type, enum: values, minimum, maximum, minLength, maxLength, minItems, maxItems } = schema
   const within = (n: number, min: unknown, max: unknown): boolean =>
     !(typeof min === 'number' && n < min) && !(typeof max === 'number' && n > max)
@@ -135,28 +139,37 @@ function fits(value: unknown, schema: Data): boolean {
     (!('const' in schema) || isDeepStrictEqual(schema['const'], value)) &&
     (typeof value !== 'number' || within(value, minimum, maximum)) &&
     (typeof value !== 'string' || within([...value].length, minLength, maxLength)) &&
-    (!Array.isArray(value) || within(value.length, minItems, maxItems))
+    (!Array.isArray(value) || within(value.length, minItems, maxItems)) &&
+    (depth >= MAX_DEPTH ||
+      [schema['oneOf'], schema['anyOf']].every(
+        (branches) =>
+          !Array.isArray(branches) ||
+          branches.some((branch) =>
+            parts(branch, root, 0, false).every((p) => fits(value, p, root, depth + 1)),
+          ),
+      ))
   )
 }
 
 /**
  * The value the rules of a chain of types, nearest first, ask for: the nearest `const`, else the
- * nearest `default`, that fits the rules of every type, where a `const` in a `oneOf` or `anyOf`
- * branch counts only after every `default`. Else a placeholder for the nearest `enum` with values
- * that fit, or an empty value: of the first `type` that every type allows, those the nearest one
- * names first and `null` last, else of the one it names. So a type that only requires, describes or
- * narrows a field leaves its value to the types it builds on. An object holds the required fields
- * of every type and the keys of each `default` object, each chosen the same way.
+ * nearest `default`, that fits the rules of every type. A `const` in a `oneOf` or `anyOf` branch is
+ * one choice of several, so it counts as a `default` that comes after its own type's. Else a
+ * placeholder for the nearest `enum` with values that fit, or an empty value: of the first `type`
+ * that every type allows, those the nearest one names first and `null` last, else of the one it
+ * names. So a type that only requires, describes or narrows a field leaves its value to the types
+ * it builds on. An object holds the required fields of every type and the keys of each `default`
+ * object, each chosen the same way.
  */
 function build(rules: Rules[], depth: number): unknown {
   const everywhere = rules.flatMap((r) => r.schemas)
   const binding = rules.flatMap((r) => r.binding)
-  const passes = (value: unknown): boolean => binding.every((b) => fits(value, b))
+  const passes = (value: unknown): boolean =>
+    rules.every((r) => r.binding.every((b) => fits(value, b, r.root)))
   for (const [key, schemas] of [
-    ['const', binding],
-    ['default', everywhere],
-    ['const', everywhere],
-  ] as const)
+    ['const', binding] as const,
+    ...rules.flatMap((r) => [['default', r.schemas] as const, ['const', r.schemas] as const]),
+  ])
     for (const s of schemas) {
       const value = s[key]
       if (value === undefined || !passes(value)) continue
@@ -225,8 +238,8 @@ function skeleton(type: Type): Data {
  * The frontmatter of a new record of the type `type` in the corpus at `root`: every required
  * field of the type and of each type it extends or uses, in schema order, furthest type first. A
  * field is its `const` or `default`, a `<a | b>` placeholder for an `enum`, or an empty string,
- * number, boolean or list, and a required object is built out the same way. It is a template, not
- * a valid record. Throws when the corpus has an error in its root file or the type is unknown.
+ * number, boolean or list, and a required object is built out the same way. The keys of a `default`
+ * object are in it too. It is a template, not a valid record. Throws when the corpus has an error in its root file or the type is unknown.
  *
  * @experimental
  */
