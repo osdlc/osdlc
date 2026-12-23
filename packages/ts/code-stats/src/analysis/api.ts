@@ -171,40 +171,54 @@ function stripComments(language: ApiLanguage, source: string, unquoted = false):
   return facts.map((f) => (f.startsInString && !keep ? '' : f.codeText)).join('\n')
 }
 
+/** Where a node whose text is not code ends, or null: a string or template, or a whole JSX element, that is closed. */
+function textEnd(ts: TypeScript, node: import('typescript').Node): number | null {
+  const last = ts.isStringLiteralLike(node)
+    ? node
+    : ts.isTemplateExpression(node) || ts.isTemplateLiteralTypeNode(node)
+      ? node.templateSpans.at(-1)!.literal
+      : ts.isJsxElement(node)
+        ? node.closingElement
+        : ts.isJsxFragment(node)
+          ? node.closingFragment
+          : ts.isJsxSelfClosingElement(node)
+            ? node
+            : null
+  // For a `}` or closing tag that is not there, the parser makes up an empty node.
+  if (last === null || last.pos === last.end) return null
+  const closed =
+    ts.isLiteralExpression(last) || ts.isTemplateTail(last) || ts.isTemplateMiddle(last)
+      ? last.isUnterminated !== true
+      : node.getSourceFile().text[last.end - 1] === '>'
+  return closed ? last.end : null
+}
+
 /**
- * A TypeScript or JavaScript `source`, line for line, with the text of JSX
- * blanked and each string and template that spans lines cut to its first line,
- * which may be part of a signature, and an empty string after its last newline,
- * so a `/` there still divides. One that is never closed stays as it is.
+ * A TypeScript or JavaScript `source`, line for line, with each JSX element,
+ * and each string and template that spans lines, as a plain string of its first
+ * line, which may be part of a signature, and an empty one after its last
+ * newline, so a `/` there still divides. One never closed stays as it is.
  */
 function withoutText(ts: TypeScript, path: string, source: string): string {
-  const texts: { from: number; to: number; jsx: boolean }[] = []
+  const texts: { from: number; to: number }[] = []
   const sf = parseSource(ts, path, source)
   // Not by recursion: a long concatenation nests one level for each `+`.
   const left: import('typescript').Node[] = [sf]
   for (let node = left.pop(); node !== undefined; node = left.pop()) {
-    if (ts.isJsxText(node)) texts.push({ from: node.pos, to: node.end, jsx: true })
-    const last = ts.isStringLiteralLike(node)
-      ? node
-      : ts.isTemplateExpression(node) || ts.isTemplateLiteralTypeNode(node)
-        ? node.templateSpans.at(-1)!.literal
-        : null
-    if (last === null) ts.forEachChild(node, (child) => void left.push(child))
-    // The parser makes up an empty last part for a template with no `}`.
-    else if (last.isUnterminated !== true && last.pos < last.end) {
-      texts.push({ from: node.getStart(sf), to: node.end, jsx: false })
-    }
+    const to = textEnd(ts, node)
+    if (to === null) ts.forEachChild(node, (child) => void left.push(child))
+    else texts.push({ from: node.getStart(sf), to })
   }
   texts.sort((a, b) => a.from - b.from)
   let out = ''
   let at = 0
-  for (const { from, to, jsx } of texts) {
-    const text = source.slice(from, to)
-    const lines = text.split('\n')
+  for (const { from, to } of texts) {
+    const lines = source.slice(from, to).split('\n')
+    const jsx = source[from] === '<'
     if (!jsx && lines.length === 1) continue
     const first = lines[0]!.replace(/['"`\\;{}\r]/g, ' ')
-    const kept = jsx ? text.replace(/[^\n]+/g, ' ') : `'${first}'${'\n'.repeat(lines.length - 1)}''`
-    out += source.slice(at, from) + kept
+    const rest = lines.length === 1 ? '' : `${'\n'.repeat(lines.length - 1)}''`
+    out += `${source.slice(at, from)}'${first}'${rest}`
     at = to
   }
   return out + source.slice(at)

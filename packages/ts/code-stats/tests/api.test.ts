@@ -373,7 +373,7 @@ describe('what is not a declaration here, and what a signature holds', () => {
     expect(parsed(`export const a = <p><hr className="\n${slashes}`)).toEqual(['a', 'r', 'b'])
     // Nor does JSX text open a string or a comment.
     const after = 'export const b = 1\n'
-    expect(parsed(`export const a = <p>src/* don't\nexport const no = 1</p>\n${after}`)).toEqual([
+    expect(parsed(`export const a = <>src/* don't\nexport const no = 1</>\n${after}`)).toEqual([
       'a',
       'b',
     ])
@@ -381,10 +381,33 @@ describe('what is not a declaration here, and what a signature holds', () => {
       'a',
       'b',
     ])
+    const tags =
+      'export const a = <p><b>x</b> and/or <i t={`/v1/${1}`}>y</i></p>\nexport const r = `/v1/*`\n'
+    expect(parsed(tags + after)).toEqual(['a', 'r', 'b'])
+    // A JSX attribute has no escapes: this backslash is the whole of it.
+    expect(parsed(`export const a = <p t="\\" u="/*" />\n${after}`)).toEqual(['a', 'b'])
+    const fallback = (text: string) =>
+      extractApi('ts', `export function f(x = <i>${text}</i>) {}\n`, 'x.tsx', ts)
+    expect(diffApi(fallback('it’s'), fallback("it's")).changed).toEqual(['f'])
     expect(parsed(`const s = \`x; export { no }\n\`\n${after}`)).toEqual(['b'])
     // One never closed quotes nothing for certain.
     for (const start of ['`\n', '`${1}\n', '`\n${1}\n', '`x ${`y\n']) {
       expect(parsed(`const u = ${start}export const b = 1\n`)).toEqual(['b'])
+    }
+    // `<T>` of a Flow function reads as a tag; no tag is closed here.
+    for (const open of [
+      '<T>(x: T): T => x',
+      '<p>hi',
+      '<>hi',
+      '<p><b>hi</b>',
+      '<p a="b"',
+      '<p>hi</p',
+    ]) {
+      expect(parsed(`export const a = ${open}\nexport const b = 1\nexport { c }\n`)).toEqual([
+        'a',
+        'b',
+        'c',
+      ])
     }
     const type = (path: string) => extractApi('ts', `export type P = \`${path}\n/x\`\n`, 'x.ts', ts)
     expect(diffApi(type('/v1/${string}'), type('/v2/${string}')).changed).toEqual(['P'])
