@@ -64,13 +64,22 @@ function readJson(root: string, file: string): unknown {
   }
 }
 
-/** What `path` is, following symlinks, or null for a symlink that leads nowhere. */
+/** The TOML in `file`, relative to the root. Throws an error that names the file. */
+function readToml(root: string, file: string): Record<string, unknown> {
+  try {
+    return parseToml(readFileSync(join(root, file), 'utf8'))
+  } catch (e) {
+    throw new Error(`${file}: ${(e as Error).message}`, { cause: e })
+  }
+}
+
+/** What `path` is, following symlinks, or null for a symlink that leads nowhere or to itself. */
 function statOf(path: string): Stats | null {
   try {
     return statSync(path)
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code
-    if (code === 'ENOENT' || code === 'ELOOP') return null
+    if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP') return null
     throw e
   }
 }
@@ -78,32 +87,36 @@ function statOf(path: string): Stats | null {
 /** The test sources under `dir`/tests: its TypeScript, JavaScript and Rust files. */
 function testSources(root: string, dir: string): string[] {
   const out: string[] = []
-  // `above` holds the real paths of the directories walked into, so a symlink
-  // back to one of them ends there.
-  const walk = (d: string, above: string[]): void => {
+  // The real paths of the directories read, so that each is read once however
+  // many symlinks lead to it.
+  const seen = new Set<string>()
+  const walk = (d: string): void => {
     if (!existsSync(d)) return
     const real = realpathSync(d)
-    if (above.includes(real)) return
+    if (seen.has(real)) return
+    seen.add(real)
     for (const n of readdirSync(d)) {
       if (n === 'node_modules' || n === 'target' || n === 'dist') continue
       const p = join(d, n)
       const stat = statOf(p)
-      if (stat?.isDirectory() === true) walk(p, [...above, real])
+      if (stat?.isDirectory() === true) walk(p)
       else if (stat?.isFile() === true && /\.([cm]?[jt]s|[jt]sx|rs)$/.test(n))
         out.push(readFileSync(p, 'utf8'))
     }
   }
-  walk(join(root, dir, 'tests'), [])
+  walk(join(root, dir, 'tests'))
   return out
 }
 
-/** The version in an implementation's manifest, or null when it states none. Throws on one it cannot parse. */
+/**
+ * The version in an implementation's manifest, or null when it states none.
+ * Throws an error that names the manifest when it does not parse.
+ */
 function versionOf(root: string, impl: Implementation): string | null {
   const ts = impl.language === 'ts'
-  const file = join(root, impl.dir, ts ? 'package.json' : 'Cargo.toml')
-  if (!existsSync(file)) return null
-  const text = readFileSync(file, 'utf8')
-  const pkg: unknown = ts ? JSON.parse(text) : parseToml(text)['package']
+  const file = `${impl.dir}/${ts ? 'package.json' : 'Cargo.toml'}`
+  if (!existsSync(join(root, file))) return null
+  const pkg = ts ? readJson(root, file) : readToml(root, file)['package']
   return isObject(pkg) && typeof pkg['version'] === 'string' ? pkg['version'] : null
 }
 
@@ -278,7 +291,7 @@ function familyProblems(
       if (v === null) problems.push(`${name}: cannot read the version of ${impl.dir}`)
       else versions[impl.dir] = v
     } catch (e) {
-      problems.push(`${name}: cannot read the version of ${impl.dir}: ${(e as Error).message}`)
+      problems.push(`${name}: ${(e as Error).message}`)
     }
     problems.push(...readsSuite(root, suites, name, impl.dir))
   }
@@ -303,7 +316,7 @@ function readsSuite(root: string, suites: string, family: string, dir: string): 
   const named = suiteReaders(new Map([[dir, testSources(root, dir)]]), basename(suites)).get(dir)
   return named?.has(family) === true
     ? []
-    : [`${family}: no test under ${dir}/tests names ${suites}/${family}/`]
+    : [`${family}: no test under ${dir}/tests names a suite file in ${suites}/${family}/`]
 }
 
 /** The suite files of one family, by name, with their contents. */

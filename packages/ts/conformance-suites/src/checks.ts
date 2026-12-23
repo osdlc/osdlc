@@ -357,9 +357,11 @@ const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\
 
 /**
  * A pattern for the folder `name` in a path, matched as a whole folder name:
- * `ts` is not found in `tests/`, nor `rust` in `trust/`.
+ * `ts` is not found in `tests/` or `out.ts/`, nor `rust` in `trust/`. The
+ * name `.` (a registry at the root) also matches the end of `../`.
  */
-const folder = (name: string): string => `(?<![\\w-])${escapeRegExp(name)}\\/`
+const folder = (name: string): string =>
+  `(?<![\\w${name === '.' ? '' : '.'}-])${escapeRegExp(name)}\\/`
 
 /**
  * The families whose suite files a library's tests name, by library

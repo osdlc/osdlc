@@ -311,10 +311,13 @@ test('a folder in a path is matched whole, not as the end of a longer name', () 
   assert.equal(readsAcross('packages/rust/x', ['"tests/data/fixtures/a.md"']), false)
   assert.equal(readsAcross('packages/ts/x', ["'../../trust/x/tests/fixtures/a.json'"]), false)
   assert.equal(readsAcross('packages/ts/x', ["'../../my-rust/x/tests/fixtures/a.json'"]), false)
+  assert.equal(readsAcross('packages/rust/x', ['"out.ts/x/fixtures/a.md"']), false)
   assert.equal(readsAcross('packages/rust/x', ['"ts/x/fixtures/a.md"']), true)
   const named = (text: string) => [...(suiteReaders(new Map([['d', [text]]])).get('d') ?? [])]
   assert.deepEqual(named("'../nonconformance/dirs/suite.json'"), [])
   assert.deepEqual(named("'conformance/dirs/suite.json'"), ['dirs'])
+  const atRoot = new Map([['d', ["'../../../../dirs/suite.json'"]]])
+  assert.deepEqual([...(suiteReaders(atRoot, '.').get('d') ?? [])], ['dirs'])
 })
 
 test('a crate folder and a section file may have any usual name', () => {

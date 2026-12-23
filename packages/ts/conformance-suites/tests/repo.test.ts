@@ -107,7 +107,7 @@ test('a repository check finds an unread suite, an unlisted reader, version drif
       put('packages/ts/other/tests/x.test.ts', "'../../../conformance/dirs/suite.json'")
     }),
     [
-      'dirs: no test under packages/rust/dirs/tests names packages/conformance/dirs/',
+      'dirs: no test under packages/rust/dirs/tests names a suite file in packages/conformance/dirs/',
       'packages/ts/other: reads the dirs suite but families.json does not list it',
     ],
   )
@@ -139,7 +139,7 @@ test('a repository check finds a reader that is missing, an implementation too, 
       withReaders([view])(put)
       put('packages/ts/view/tests/x.test.ts', 'nothing here')
     }),
-    ['dirs: no test under packages/ts/view/tests names packages/conformance/dirs/'],
+    ['dirs: no test under packages/ts/view/tests names a suite file in packages/conformance/dirs/'],
   )
   assert.deepEqual(
     repo((put) => {
@@ -350,8 +350,7 @@ test('a file it cannot parse is a problem that names the file', () => {
   for (const file of ['packages/ts/dirs/package.json', 'packages/rust/dirs/Cargo.toml']) {
     const problems = repo((put) => put(file, '['))
     assert.equal(problems.length, 1)
-    const dir = file.slice(0, file.lastIndexOf('/'))
-    const start = `dirs: cannot read the version of ${dir}: `
+    const start = `dirs: ${file}: `
     assert.equal(problems[0]!.slice(0, start.length), start)
   }
 })
@@ -411,6 +410,27 @@ test('symlinks that lead nowhere or back up do not stop the check', () => {
   assert.deepEqual(linked('self', 'packages/ts/dirs/tests/self'), [])
   assert.deepEqual(linked('.', 'packages/ts/dirs/tests/loop'), [])
   assert.deepEqual(linked('nowhere', 'packages/ts/gone'), [])
+  // through a file: ENOTDIR, not ENOENT
+  assert.deepEqual(linked('c.test.ts/x', 'packages/ts/dirs/tests/gone'), [])
+  assert.deepEqual(linked('dirs/package.json/x', 'packages/ts/gone'), [])
+})
+
+test('folders that link to each other are each read once', () => {
+  const names = Array.from({ length: 12 }, (_, n) => `d${n}`)
+  const problems = inRepo(
+    (put) => {
+      for (const n of names) put(`packages/ts/dirs/tests/${n}/a.ts`, '')
+      put('packages/ts/dirs/tests/c.test.ts', '')
+      put('packages/ts/dirs/tests/d11/a.ts', "'../../../../conformance/dirs/suite.json'")
+    },
+    (root) => {
+      const tests = join(root, 'packages/ts/dirs/tests')
+      for (const a of names)
+        for (const b of names) if (a !== b) symlinkSync(`../${b}`, join(tests, a, `to-${b}`))
+      return checkRepo(root)
+    },
+  )
+  assert.deepEqual(problems, [])
 })
 
 test('a JavaScript test can name the suite', () => {

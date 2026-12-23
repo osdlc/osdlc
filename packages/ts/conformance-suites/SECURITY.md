@@ -26,7 +26,8 @@ accept the report, and credit you in the release notes if you want that.
   `pnpm run build` for each TypeScript reference and the libraries it imports, and each family's
   `generator` from `families.json`. `write` and `regenerate` do not check that command first. Run
   them only on a repository you trust, as you would its build.
-- Commands run with argument arrays, never through a shell the library starts.
+- Commands run with argument arrays and no shell. The exception is Windows, where a `.cmd` file such
+  as pnpm's runs through `cmd.exe`, with each argument quoted for it.
 - `check` alone runs no command. It reads the registry, the suites, the changesets, and the
   manifests and `tests/` of the libraries, and follows symlinks there. A problem it reports can
   quote what it read.
