@@ -9,7 +9,7 @@
 [workspace]
 # resolver 3 picks dependency versions that support `rust-version` (the MSRV).
 resolver = "3"
-members = ["agent-adapt", "agent-install", "agent-observe", "agent-router", "agent-seat", "command-seam", "config-layers", "detect-harness", "etag-write", "finding-formats", "frontmatter-lossless", "gfm-pipe-table", "glob-intersect", "harness-knowledge", "markdown-contract", "markdown-corpus", "markdown-link", "markdown-relink", "markdown-tags", "markdown-vault-fs", "osdlc-agent-call", "osdlc-cli-tool", "osdlc-file-lock", "path-guard", "ref-lease", "schedule-spec", "signed-request", "slug-collate", "system-model", "terminal-host", "tiered-dirs", "tradecraft", "trust-repo", "typed-gh", "typed-git", "vfs-seam", "vfs-walk", "web-access", "yaml-splice"]
+members = ["agent-adapt", "agent-install", "agent-observe", "agent-router", "agent-seat", "command-seam", "config-layers", "detect-harness", "etag-write", "finding-formats", "frontmatter-lossless", "gfm-pipe-table", "glob-intersect", "harness-knowledge", "idle-guard", "markdown-contract", "markdown-corpus", "markdown-link", "markdown-relink", "markdown-tags", "markdown-vault-fs", "osdlc-agent-call", "osdlc-cli-tool", "osdlc-file-lock", "path-guard", "ref-lease", "schedule-spec", "signed-request", "slug-collate", "system-model", "terminal-host", "tiered-dirs", "tradecraft", "trust-repo", "typed-gh", "typed-git", "vfs-seam", "vfs-walk", "web-access", "yaml-splice"]
 
 [workspace.package]
 edition = "2024"
@@ -54,6 +54,8 @@ hmac = "0.12"
 # The benchmarks under each crate's benches/ (bench/README.md). No default
 # features: no plotting or parallel report code, which the perf gate never reads.
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+# idle-guard's tests read response bodies with `BodyExt`.
+http-body-util = "0.1"
 # terminal-host's integration tests await a host's output and drive a WebSocket.
 futures = "0.3"
 # terminal-host's tests. 1.0.75 compiles portable-pty, which the direct-minimal-versions job resolves to this floor.
@@ -147,6 +149,7 @@ etag-write = { path = "etag-write", version = "0.3.2" }
 frontmatter-lossless = { path = "frontmatter-lossless", version = "1.1.4" }
 gfm-pipe-table = { path = "gfm-pipe-table", version = "0.5.0" }
 harness-knowledge = { path = "harness-knowledge", version = "0.4.0" }
+idle-guard = { path = "idle-guard", version = "0.1.0" }
 markdown-contract = { path = "markdown-contract", version = "0.10.1", default-features = false }
 markdown-corpus = { path = "markdown-corpus", version = "0.7.3" }
 markdown-link = { path = "markdown-link", version = "0.12.1" }
