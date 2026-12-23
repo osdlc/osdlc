@@ -40,6 +40,14 @@ on `@osdlc/markdown-editor` and `@osdlc/markdown-render`.
   peers too, as `@osdlc/markdown-editor` 0.7 asks.
 - Stories, the playground and the tests do not ship.
 
+## [0.6.1] - 2026-12-23
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/frontmatter-lossless@1.1.3
+  - @osdlc/ui@0.13.0
+
 ## History before the first public release
 
 These versions were never published. They are rebuilt from the git history.

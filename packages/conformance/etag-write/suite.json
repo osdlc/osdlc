@@ -1,7 +1,7 @@
 {
   "family": "etag-write",
   "reference": "ts",
-  "referenceVersion": "0.3.1",
+  "referenceVersion": "0.3.2",
   "sections": {
     "etag": {
       "description": "The etag of some bytes: lowercase hex sha256. `input.data` is the bytes, as text (UTF-8) or `{ \"hex\": ... }` for bytes that are not text. `expect.etag` is the etag.",
