@@ -30,6 +30,7 @@ import { join, resolve } from 'node:path'
 import { spawnRunner, type CommandResult } from '@osdlc/command-seam'
 
 import { OSDLC } from './config.ts'
+import { loginLine, npmLogin } from './logins.ts'
 import { stream } from './run.ts'
 
 /** The version a placeholder is published at. npm reserves `0.0.0-stage`. */
@@ -114,7 +115,7 @@ export interface StageOptions {
 }
 
 /** Runs npm at the pinned version in `cwd` and returns its result. */
-function npm(args: string[], cwd: string): CommandResult {
+export function npm(args: string[], cwd: string): CommandResult {
   return spawnRunner('npx').run(['-y', NPM, ...args], { cwd })
 }
 
@@ -242,13 +243,13 @@ export function stage(dirs: string[], options: StageOptions = {}): number {
     readTarget(resolve(root, d), options.scope === undefined ? OSDLC.scope : options.scope),
   )
 
-  const who = npm(['whoami'], root)
-  const loggedIn = who.exitCode === 0
+  const login = npmLogin(root)
+  const loggedIn = login.ok
   if (!loggedIn && !dryRun) {
-    console.error(`npm whoami failed; run \`npm login\` first.\n${who.stderr}`)
+    console.error(`Nothing was published.\n${loginLine(login)}`)
     return 1
   }
-  console.log(`npm user: ${loggedIn ? who.stdout.trim() : '(not logged in)'}`)
+  console.log(loginLine(login))
   if (dryRun) console.log('Dry run: nothing is published or changed on npm.')
 
   let failed = false
