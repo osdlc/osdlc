@@ -13,7 +13,8 @@
  * touched. Left out of a snapshot: ignored files, secret-shaped files, files
  * matching `exclude`, and files over `maxFileBytes`. A submodule whose
  * directory is missing stays as HEAD has it. Not held at all: submodule
- * commits, files and stashes.
+ * commits, files and stashes, and what only the worktree's git dir holds (an
+ * unfinished operation, commits only its HEAD reflog has).
  */
 
 import { lstatSync, mkdtempSync, rmSync } from 'node:fs'
@@ -100,8 +101,9 @@ export interface Coverage {
 /**
  * Which of `row`'s risks an archive covers. A branch's or remote branch's
  * unlanded commits are. A worktree's unpushed commits and files are, except
- * submodule work, which the archive does not hold, a worktree whose directory
- * is gone, and, for its files, a snapshot that would leave one out.
+ * submodule work and what only its git dir holds, which the archive does not
+ * hold, a worktree whose directory is gone, and, for its files, a snapshot that
+ * would leave one out.
  *
  * @param git The client for reading a worktree's files; unused for a branch.
  */
@@ -116,7 +118,12 @@ export function coverageOf(row: Row, opts: ArchiveOptions, git: (path: string) =
   if (e.onDisk === false) return { covers, leftOut }
   const submodules = e.submodules ?? []
   const submoduleWork = submodules.some((s) => s.unpushedCommits > 0 || s.stashes > 0)
-  if (row.risks.includes('abandon-unmerged') && !submoduleWork) covers.push('abandon-unmerged')
+  // An unfinished operation's saved edits, or commits HEAD moved off: the
+  // archive holds HEAD and the files, not these.
+  const gitDirOnly = e.operations !== undefined || e.reflogOnlyCommits !== undefined
+  if (row.risks.includes('abandon-unmerged') && !submoduleWork && !gitDirOnly) {
+    covers.push('abandon-unmerged')
+  }
   if (row.risks.includes('discard-changes')) {
     leftOut = snapshotLeftOut(git(row.name), opts)
     const submoduleDirty = submodules.some((s) => s.dirtyFiles > 0)
