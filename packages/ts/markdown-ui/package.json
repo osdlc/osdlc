@@ -1,0 +1,97 @@
+{
+  "name": "@osdlc/markdown-ui",
+  "version": "0.6.0",
+  "description": "A Nuxt layer for viewing and editing Markdown notes: one MdSurface component with read, live and source modes, an editing toolbar, find, outline and link menus, and a plugin environment an app extends. Built on @osdlc/ui and @osdlc/markdown-editor.",
+  "license": "MIT OR Apache-2.0",
+  "author": "sksizer",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/osdlc/osdlc.git",
+    "directory": "packages/ts/markdown-ui"
+  },
+  "homepage": "https://github.com/osdlc/osdlc/tree/main/packages/ts/markdown-ui#readme",
+  "bugs": "https://github.com/osdlc/osdlc/issues",
+  "keywords": [
+    "markdown",
+    "editor",
+    "nuxt",
+    "nuxt-layer",
+    "vue",
+    "vue3",
+    "codemirror",
+    "obsidian",
+    "wikilink",
+    "live-preview"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "./nuxt.config.ts",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "files": [
+    "nuxt.config.ts",
+    "app/",
+    "src/index.ts",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "SECURITY.md",
+    "CONTRIBUTING.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "coverage": "vitest run --coverage",
+    "smoke": "package-checks layer-smoke",
+    "typecheck": "nuxt prepare && vue-tsc --noEmit -p tsconfig.nuxt.json",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "oxlint ."
+  },
+  "dependencies": {
+    "@codemirror/state": "^6.6.0",
+    "@codemirror/view": "^6.43.0",
+    "@iconify-json/lucide": "^1.2.0",
+    "@osdlc/frontmatter-lossless": "workspace:^",
+    "@osdlc/markdown-editor": "workspace:^",
+    "@osdlc/markdown-render": "workspace:^",
+    "@osdlc/markdown-render-vue": "workspace:^",
+    "@osdlc/ui": "workspace:^",
+    "katex": "^0.19.1",
+    "mermaid": "^11.12.2",
+    "yaml": "catalog:"
+  },
+  "peerDependencies": {
+    "@codemirror/language": "^6.12.3",
+    "@lezer/common": "^1.2.3",
+    "@nuxt/ui": "^4.13.3",
+    "nuxt": "^4.7.1",
+    "tailwindcss": "^4.1.0",
+    "vue": "^3.5.2"
+  },
+  "devDependencies": {
+    "@codemirror/language": "^6.12.3",
+    "@lezer/common": "^1.2.3",
+    "@nuxt/ui": "catalog:",
+    "@osdlc/prettier-config": "workspace:^",
+    "@osdlc/tsconfig": "workspace:^",
+    "@types/node": "catalog:",
+    "@vitejs/plugin-vue": "^6.0.10",
+    "@vitest/coverage-v8": "catalog:",
+    "happy-dom": "^20.0.11",
+    "nuxt": "catalog:",
+    "oxlint": "catalog:",
+    "prettier": "catalog:",
+    "tailwindcss": "^4.1.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "vue": "^3.5.25",
+    "vue-tsc": "^3.3.14"
+  }
+}

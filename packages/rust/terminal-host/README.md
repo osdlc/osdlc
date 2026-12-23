@@ -306,3 +306,7 @@ loopback WebSocket on desktop too.
   `resolve_paths` and `open_path`.
 - A `criterion` bench of the coalescer.
 - A host in a separate daemon process behind the same trait.
+
+## License
+
+MIT or Apache-2.0, at your option. See `LICENSE-MIT` and `LICENSE-APACHE`.

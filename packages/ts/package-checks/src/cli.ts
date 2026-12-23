@@ -9,6 +9,9 @@
  *   package-checks affected [base] [head]    pick the packages a CI run checks
  *   package-checks stage [--dry-run] [--workflow <file>] [--environment <name>] <package dir> ...
  *                                            publish a new package's placeholder and add its trusted publisher
+ *   package-checks first-release [--dry-run] [--yes] [--workflow <file>] [--environment <name>] <crate> ...
+ *                                            publish a new crate's first version and add its trusted publisher
+ *   package-checks unpublished               list the libraries that need `stage` or `first-release`, with the commands
  *   package-checks config <key>              print one setting, with the default filled in
  *
  * Every command runs in the repository root, the working directory, and reads
@@ -22,10 +25,12 @@ import { parseArgs } from 'node:util'
 import { affectedOutputs, changedFiles, pick, readFamilies, readWorkspace } from './affected.ts'
 import { checkTsPackages } from './check-ts.ts'
 import { loadConfig } from './config.ts'
+import { firstRelease } from './first-release.ts'
 import { layerSmoke } from './layer-smoke.ts'
 import { printSemverReport, semverCheck } from './semver.ts'
 import { checkWorkspace } from './shape-rs.ts'
 import { stage } from './stage.ts'
+import { findUnpublished, unpublishedText } from './unpublished.ts'
 
 const USAGE = `usage: package-checks ts [<package dir> ...]
        package-checks layer-smoke [<layer dir>]
@@ -33,6 +38,8 @@ const USAGE = `usage: package-checks ts [<package dir> ...]
        package-checks semver <path/to/Cargo.toml> <base-rev>
        package-checks affected [base] [head]
        package-checks stage [--dry-run] [--workflow <file>] [--environment <name>] <package dir> ...
+       package-checks first-release [--dry-run] [--yes] [--workflow <file>] [--environment <name>] <crate> ...
+       package-checks unpublished
        package-checks config <key>`
 
 /** Runs the command with `argv` (without the program name) and resolves to its exit code. */
@@ -57,6 +64,12 @@ export async function main(argv: string[], root: string = process.cwd()): Promis
         return affected(root, rest)
       case 'stage':
         return stageCommand(root, rest)
+      case 'first-release':
+        return await firstReleaseCommand(root, rest)
+      case 'unpublished':
+        if (rest.length > 0) return usage('unpublished takes no arguments')
+        process.stdout.write(`${unpublishedText(await findUnpublished(root))}\n`)
+        return 0
       case 'config':
         return config(root, rest)
       default:
@@ -155,6 +168,32 @@ function stageCommand(root: string, rest: string[]): number {
     workflow: parsed.values.workflow,
     environment: parsed.values.environment,
     scope: loadConfig(root).scope,
+    root,
+  })
+}
+
+async function firstReleaseCommand(root: string, rest: string[]): Promise<number> {
+  let parsed
+  try {
+    parsed = parseArgs({
+      args: rest,
+      options: {
+        'dry-run': { type: 'boolean' },
+        yes: { type: 'boolean' },
+        workflow: { type: 'string' },
+        environment: { type: 'string' },
+      },
+      allowPositionals: true,
+    })
+  } catch (e) {
+    return usage((e as Error).message)
+  }
+  if (parsed.positionals.length === 0) return usage('no crate given')
+  return firstRelease(parsed.positionals, {
+    dryRun: parsed.values['dry-run'],
+    yes: parsed.values.yes,
+    workflow: parsed.values.workflow,
+    environment: parsed.values.environment,
     root,
   })
 }

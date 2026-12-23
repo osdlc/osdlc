@@ -4,7 +4,7 @@
  */
 
 import { execFile } from 'node:child_process'
-import { existsSync, readFileSync, utimesSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 
@@ -139,6 +139,28 @@ describe('writeRoots', () => {
     const file = repositoriesFile(sb.opts)
     sb.writeFile('roots: [/b]\n')
     expect(() => file.writeRoots(['/c'], { etag: null })).toThrow(WriteConflictError)
+  })
+
+  test.each([
+    ['broken YAML', 'roots: [/b\n'],
+    ['a list', '- /b\n'],
+  ])('a file changed to %s since it was read is a conflict, not a parse error', (_, text) => {
+    sb.writeFile('roots: [/a]\n')
+    const file = repositoriesFile(sb.opts)
+    const before = file.read()!
+    sb.writeFile(text)
+    expect(() => file.writeRoots(['/c'], { etag: before.etag })).toThrow(WriteConflictError)
+    expect(() => file.writeRoots(['/c'], { etag: null })).toThrow(WriteConflictError)
+    expect(readFileSync(sb.file, 'utf-8')).toBe(text)
+  })
+
+  test('a file deleted since it was read is made again, with only roots', () => {
+    sb.writeFile('# mine\nroots: [/a]\n')
+    const file = repositoriesFile(sb.opts)
+    const before = file.read()!
+    rmSync(sb.file)
+    file.writeRoots(['/b'], { etag: before.etag })
+    expect(readFileSync(sb.file, 'utf-8')).toBe('roots:\n  - /b\n')
   })
 
   test('two processes writing over one read: one writes, the other gets the conflict', async () => {
