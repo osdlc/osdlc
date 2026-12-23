@@ -14,7 +14,7 @@ export const RECEIPT_VERSION = 3
  *   `blocked`      the sweep now finds a blocker
  *   `keep`         the sweep keeps it for structure; it has no action
  *   `held`         a branch whose worktree this run does not remove
- *   `needs-pick`   not judged `delete`; it runs only when picked
+ *   `needs-pick`   not judged `delete` in the plan, or not now; it runs only when picked
  *   `changed`      its evidence moved since the plan
  *   `not-allowed`  it carries a risk that was not allowed
  *   `duplicate`    another checkout of the same remote deletes the same branch

@@ -77,6 +77,8 @@ import {
   renderCommands,
   renderJson,
   renderLateDrops,
+  renderLocalOnly,
+  renderNotLookedUp,
   renderPreview,
   renderReceipt,
   renderStepFailure,
@@ -157,7 +159,7 @@ const SWEEP_FLAGS = {
     kind: 'enum',
     choices: PROVIDER_CHOICES,
     valueName: 'name',
-    help: 'with remote rows or an age pick: where pull requests come from',
+    help: 'where pull requests come from; none looks nothing up',
   },
   mine: { kind: 'boolean', help: 'with remote rows: only your own remote branches' },
   author: {
@@ -312,7 +314,7 @@ const cleanSpec = () =>
       pickReviewOlderThan: {
         kind: 'string',
         valueName: 'duration',
-        help: 'also run every review local branch not committed to or moved for this long (30d, 6w, 12h); looks up pull requests',
+        help: 'also run every review local branch not committed to or moved for this long (30d, 6w, 12h)',
       },
       spare: rowList(
         'row|glob',
@@ -473,12 +475,6 @@ type ValuesOf<S extends () => PhaseSpec<FlagSpec>> = FlagValues<ReturnType<S>['f
 
 type SweepValues = FlagValues<typeof SWEEP_FLAGS>
 
-/** The sweep flags, and those one phase alone takes that change its sweep. */
-type PhaseSweepValues = SweepValues & {
-  sizes?: boolean
-  pickReviewOlderThan?: string | undefined
-}
-
 /**
  * The kinds of row and the remotes the scope flags name. No scope flag is
  * `--local`; `--worktrees` and `--branches` narrow the local rows; the flags
@@ -509,9 +505,13 @@ function scopeOf(v: SweepValues): { only?: Kind[]; remotes: string[] } {
 
 /**
  * The sweep options as typed, for {@link sweptWith} and {@link sweepTargets}.
- * Only `status` takes `--sizes`, and only `clean` `--pick-review-older-than`.
+ * Only `status` takes `--sizes`.
  */
-function sweepOptions(v: PhaseSweepValues, ctx: CliContext, deps: MainDeps): SweepOptions {
+function sweepOptions(
+  v: SweepValues & { sizes?: boolean },
+  ctx: CliContext,
+  deps: MainDeps,
+): SweepOptions {
   return {
     ...deps.runners,
     cwd: ctx.cwd,
@@ -522,8 +522,6 @@ function sweepOptions(v: PhaseSweepValues, ctx: CliContext, deps: MainDeps): Swe
     ...(v.branch === undefined ? {} : { branch: v.branch }),
     ...(v.against === undefined ? {} : { against: v.against }),
     ...(v.provider === undefined ? {} : { provider: v.provider }),
-    // An age pick names no row, so its sweep must be able to see an open PR.
-    ...(v.pickReviewOlderThan === undefined ? {} : { localPrs: true }),
     ...(v.mine ? { mine: true } : {}),
     ...(v.author === undefined ? {} : { authors: v.author }),
     ...(v.maxDepth === undefined ? {} : { maxDepth: maxDepthOf(v.maxDepth) }),
@@ -538,25 +536,13 @@ function styleFor(ctx: CliContext, stream: 'stdout' | 'stderr'): Style {
   return level === 'none' ? PLAIN : TERMINAL_STYLE
 }
 
-/** The note under a text report that left remote branches out, or '' when it did not. */
-function remoteNote(s: Sweep, style: Style): string {
-  if (s.options.only.includes('remote')) return ''
-  if (!s.repos.some((r) => r.repo?.remote != null)) return ''
-  const fetched = s.options.fetch ? '' : 'nothing fetched, '
-  return (
-    style.muted(
-      `Local only: ${fetched}no pull requests looked up, remote branches not checked; --all adds the default remote's branches.`,
-    ) + '\n'
-  )
-}
-
 type Swept =
   { kind: 'ok'; sweep: Sweep } | { kind: 'nothing'; sweep: Sweep } | { kind: 'exit'; code: number }
 
 /** Sweep, or answer with the exit code. */
 function doSweep(
   name: string,
-  v: PhaseSweepValues,
+  v: SweepValues & { sizes?: boolean },
   targets: readonly string[],
   ctx: CliContext,
   deps: MainDeps,
@@ -625,13 +611,14 @@ function runStatus(
   if (swept.kind === 'exit') return swept.code
   const s = swept.sweep
   if (v.format === 'json') ctx.io.stdout(renderJson(s))
-  else if (v.format === 'summary') ctx.io.stdout(renderSummary(s, style) + remoteNote(s, style))
+  else if (v.format === 'summary')
+    ctx.io.stdout(renderSummary(s, style) + renderLocalOnly(s, style))
   else if (v.format === 'commands') {
     reportNotes(ctx, name, s)
     const commands = renderCommands(s)
     if (commands.length > 0) ctx.io.stdout(commands.join('\n') + '\n')
   } else {
-    ctx.io.stdout(renderText(s, { all: v.allRows, style }) + remoteNote(s, style))
+    ctx.io.stdout(renderText(s, { all: v.allRows, style }) + renderLocalOnly(s, style))
   }
   return swept.kind === 'nothing' ? EXIT_NOTHING_TO_SWEEP : EXIT.ok
 }
@@ -655,7 +642,7 @@ function runPlan(
   reportNotes(ctx, name, swept.sweep)
   const unreadable = reportUnreadable(ctx, name, swept.sweep)
   const style = styleFor(ctx, 'stderr')
-  ctx.io.stderr(renderTotals(swept.sweep, style) + '\n' + remoteNote(swept.sweep, style))
+  ctx.io.stderr(renderTotals(swept.sweep, style) + '\n' + renderLocalOnly(swept.sweep, style))
   if (v.out === '-') {
     ctx.io.stdout(`${JSON.stringify(plan, null, 2)}\n`)
   } else {
@@ -921,6 +908,9 @@ function runClean(
       }),
     )
   notesOnce(preview.notes)
+  // The report's own line says this after a sweep; `clean` prints no report.
+  const notLookedUp = v.format === 'text' ? renderNotLookedUp(preview, v.plan !== undefined) : ''
+  if (notLookedUp !== '') ctx.io.stderr(renderError(notLookedUp, name))
 
   const showPreview = (): void => {
     if (v.format === 'json') {

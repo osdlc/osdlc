@@ -119,12 +119,6 @@ export function sweptWith(
       `${opts.mine === true ? '--mine' : '--author'} has no effect without remote rows (--remote or --all): local rows are not filtered`,
     )
   }
-  const asksPrs = remote || opts.localPrs === true
-  if (opts.provider !== undefined && !asksPrs) {
-    conflict(
-      '--provider has no effect without remote rows (--remote or --all) or --pick-review-older-than: pull requests are looked up only for them',
-    )
-  }
   const kinds: Kind[] = urls
     ? ['remote']
     : only !== undefined
@@ -152,7 +146,8 @@ export function sweptWith(
     fetch: opts.fetch === true,
     offline: opts.offline === true,
     against: opts.against ?? null,
-    provider: asksPrs ? (opts.provider ?? 'auto') : 'none',
+    // A local sweep asks the default remote's provider too; the lookup fetches nothing.
+    provider: opts.provider ?? 'auto',
     branch,
     // Recorded only when given, so a plan without them reads as before.
     ...(opts.mine === true ? { mine: true } : {}),

@@ -52,6 +52,12 @@ export const PlanRowSchema = z.object({
    * for a branch with no reflog, for other rows, and in an older plan.
    */
   lastUsed: z.string().optional(),
+  /**
+   * The merged pull request the verdict rests on, git alone not proving the
+   * work landed; null when it rests on none. Not part of the fingerprint, and
+   * absent in a plan made before it was recorded.
+   */
+  restsOnPr: z.number().nullable().optional(),
 })
 
 export type PlanRow = z.infer<typeof PlanRowSchema>
@@ -108,9 +114,10 @@ export type Plan = z.infer<typeof PlanSchema>
  * The evidence a row's verdict rests on. Every row: the default branch it was
  * judged against. A branch: its sha and its PR's number and state. A worktree:
  * HEAD, branch, how much unlanded work it holds, whether its lock was stale,
- * whether it is on disk, each submodule's state, and the remote branches that
- * hold HEAD, so a lock taken or revived after planning, a directory that came
- * back, or a submodule that changed, drops the row.
+ * whether it is on disk, each submodule's state, the remote branches that
+ * hold HEAD, and what only its git dir holds, so a lock taken or revived after
+ * planning, a directory that came back, a submodule that changed, or a rebase
+ * begun since, drops the row.
  */
 export function fingerprint(row: Row): Record<string, unknown> {
   if (row.kind === 'worktree') {
@@ -128,6 +135,9 @@ export function fingerprint(row: Row): Record<string, unknown> {
       // A submodule directory removed after the plan makes plain `worktree remove` refuse.
       missingSubmodules: e.missingSubmodules ?? null,
       recoverableFrom: e.recoverableFrom ?? null,
+      operations: e.operations ?? null,
+      // `unknown`, since null is what a row without any has.
+      reflogOnlyCommits: e.reflogOnlyCommits === null ? 'unknown' : (e.reflogOnlyCommits ?? null),
       landedAgainst: e.landedAgainst ?? null,
     }
   }
@@ -139,6 +149,41 @@ export function fingerprint(row: Row): Record<string, unknown> {
     landedAgainst: e.landedAgainst ?? null,
   }
 }
+
+/** The number of the merged PR `row`'s verdict rests on, or null when git alone gives the same one. */
+export function restsOnPr(row: Row): number | null {
+  const { pr, landingCheck } = row.evidence
+  if (pr === undefined || provenByAncestry(row)) return null
+  return pr.proof === 'exact-head' || landingCheck === 'head-moved' ? pr.number : null
+}
+
+/** The branch's tip is on the default branch, so no pull request is needed to say it landed. */
+function provenByAncestry(row: Row): boolean {
+  return row.kind !== 'worktree' && row.evidence.ancestorOfRemoteMain === true
+}
+
+/**
+ * Whether the evidence `planned` rests on moved: `row` is the same row now. A
+ * pull request that came or went between the two, because a lookup answered
+ * once and not the other time, counts only when a verdict rests on it, or when
+ * it is or was open: an open one says the work is still in flight.
+ */
+export function movedSince(planned: PlanRow, row: Row): boolean {
+  const was = planned.fingerprint
+  const now = fingerprint(row)
+  if (sameFingerprint(was, now)) return false
+  if (!sameFingerprint({ ...was, ...NO_PR }, { ...now, ...NO_PR })) return true
+  if (was['prState'] === 'OPEN' || now['prState'] === 'OPEN') return true
+  if (provenByAncestry(row)) return false
+  // A plan that does not say: a merged PR may have been all a `delete` had.
+  const rested =
+    planned.restsOnPr === undefined
+      ? planned.verdict === 'delete' && was['prState'] === 'MERGED'
+      : planned.restsOnPr !== null
+  return rested || restsOnPr(row) !== null
+}
+
+const NO_PR = { prNumber: null, prState: null }
 
 /** Equal fingerprints, treating a missing key as null. */
 export function sameFingerprint(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
@@ -165,6 +210,7 @@ function planRows(rows: readonly Row[]): PlanRow[] {
     ...(row.kind === 'branch' && row.evidence.lastUsed !== undefined
       ? { lastUsed: row.evidence.lastUsed }
       : {}),
+    restsOnPr: restsOnPr(row),
   }))
 }
 
@@ -187,7 +233,7 @@ export function plan(sweep: Sweep, now: Date = new Date()): Plan {
               root: s.repo.root,
               remotes: judgedRemotes(s.repo).map((r) => r.name),
               fetched: s.repo.fetchedRemotes,
-              prsChecked: localPrDoubt(s.repo.provider, sweep.options.provider) === null,
+              prsChecked: localPrDoubt(s.repo, sweep.options.provider) === null,
               ...canonicalNames(s.repo.remotes),
               rows: planRows(s.rows),
             },

@@ -119,9 +119,9 @@ const branches = (dir: string): string[] =>
 
 const PICK = ['--pick-review-older-than', '30d']
 
-/** A plan of the fixture as `clean --pick-review-older-than` sweeps it. */
+/** A plan of the fixture, whose pull requests are looked up. */
 const planOf = (fx: Fixture, opts: SweepOptions = {}): Plan =>
-  plan(sweep([fx.root], { cwd: fx.root, localPrs: true, ...onGitHub(), ...opts }))
+  plan(sweep([fx.root], { cwd: fx.root, ...onGitHub(), ...opts }))
 
 const thirtyDaysAgo = (): Date => new Date(Date.now() - 30 * DAY)
 
@@ -222,8 +222,7 @@ describe('--pick-review-older-than', () => {
   test('works from a saved plan, which records each branch last commit', async () => {
     const fx = buildFixture()
     const path = join(fx.root, 'plan.json')
-    // With --all: a local plan looks up no pull requests, and an age pick needs them.
-    expect((await run(['plan', '--all', '-o', path], fx.root)).code).toBe(0)
+    expect((await run(['plan', '-o', path], fx.root)).code).toBe(0)
     const saved = JSON.parse(readFileSync(path, 'utf-8')) as Plan
     const row = saved.repos[0]!.rows.find((r) => r.id === 'branch:old-a')!
     expect(Date.parse(row.lastCommit!)).toBeLessThan(Date.now() - 59 * DAY)
@@ -391,7 +390,12 @@ describe('a branch whose pull requests are open, or could not be checked', () =>
   })
 
   test.each([
-    ['gh is signed out', { authenticated: false }, '`gh` is not signed in', 'sign in to `gh`, or '],
+    [
+      'gh is signed out',
+      { authenticated: false },
+      '`gh` is not signed in, or cannot reach github.com',
+      'check `gh auth status`, or ',
+    ],
     ['gh is missing', { installed: false }, '`gh` is not installed', 'install `gh`, or '],
     ['the listing fails', { listError: 'HTTP 502' }, '`gh api` failed', ''],
     ['the listing is incomplete', { apiFails: true }, '`gh api` did not read every PR', ''],
@@ -444,18 +448,32 @@ describe('a branch whose pull requests are open, or could not be checked', () =>
 
   test('a host that only a guess says is GitHub is not a check; --provider github says it is', async () => {
     const fx = buildFixture()
-    const runners = { git: originAt('https://bitbucket.org/acme/app.git'), gh: cannedGh([]) }
+    const runners = {
+      git: originAt('https://bitbucket.org/acme/app.git'),
+      gh: cannedGh([], { signedInHosts: ['github.com'] }),
+    }
     const dry = [...ALLOW, '--dry-run', '--format', 'json']
     const guessed = JSON.parse((await run(['clean', ...dry], fx.root, { runners })).out) as DryRun
     expect(whyDropped(guessed.dropped)['branch:old-a']).toContain(
-      'bitbucket.org may not be a GitHub host',
+      '`gh` is not signed in to bitbucket.org',
     )
     const named = JSON.parse(
       (await run(['clean', '--provider', 'github', ...dry], fx.root, { runners })).out,
     ) as DryRun
     expect(named.steps.map((s) => s.row)).toContain('branch:old-a')
-    // Refused as before without the flag, where it would have no effect.
-    expect((await run(['clean', '--provider', 'github'], fx.root, { runners })).code).toBe(2)
+    // With remote rows `auto` asks it all the same, and that is no check either.
+    const all = JSON.parse(
+      (await run(['clean', '--all', ...dry], fx.root, { runners })).out,
+    ) as DryRun
+    expect(whyDropped(all.dropped)['branch:old-a']).toContain(
+      'bitbucket.org may not be a GitHub host',
+    )
+    // Signed in to that host, a local sweep's lookup is a check.
+    const own = { ...runners, gh: cannedGh([], { signedInHosts: ['bitbucket.org'] }) }
+    const asked = JSON.parse(
+      (await run(['clean', ...dry], fx.root, { runners: own })).out,
+    ) as DryRun
+    expect(asked.steps.map((s) => s.row)).toContain('branch:old-a')
   })
 
   test('a plan records whether they were checked; the re-check judges on its own lookup', async () => {
@@ -481,11 +499,13 @@ describe('a branch whose pull requests are open, or could not be checked', () =>
     const old = parsePlan(JSON.stringify({ ...checked, repos: [repo] }), 'old')
     expect(agedSteps(old, signedOut)).toEqual([])
 
-    // A default `plan` looks none up, and neither does its re-check.
+    // A plan that was told to look none up has a re-check that looks none up.
     const path = join(fx.root, 'plan.json')
-    await run(['plan', '-o', path], fx.root)
+    await run(['plan', '--provider', 'none', '-o', path], fx.root)
     const res = await run(['clean', '--plan', path, ...ALLOW, '--dry-run'], fx.root)
-    expect(res.out).toContain('(the sweep looked none up); sweep or plan with `--all`')
+    expect(res.out).toContain(
+      '(the sweep looked none up); sweep or plan again without `--provider none`',
+    )
   })
 
   test('a lookup that fails only at the run drops the rows the preview showed', () => {

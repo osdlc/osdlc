@@ -25,7 +25,7 @@ describe('operations in progress', () => {
   test('a checkout with none reports none', () => {
     const root = conflicting('busy-none')
     expect(operationsIn(gitDir(root))).toEqual([])
-    expect(branchesBusy(gitClient(root, undefined), root)).toEqual(new Set())
+    expect(branchesBusy(gitClient(root, undefined), root)).toEqual(new Map())
   })
 
   test.each(['--merge', '--apply'])(
@@ -43,7 +43,9 @@ describe('operations in progress', () => {
           .worktrees()
           .find((w) => w.path === realpathSync(wt))?.branch,
       ).toBeFalsy()
-      expect(branchesBusy(gitClient(root, undefined), root)).toEqual(new Set(['topic']))
+      expect(branchesBusy(gitClient(root, undefined), root)).toEqual(
+        new Map([['topic', realpathSync(wt)]]),
+      )
     },
   )
 
@@ -51,7 +53,7 @@ describe('operations in progress', () => {
     const root = conflicting('busy-main')
     sh(root, ['switch', '-q', 'topic'])
     git(['rebase', 'main'], root)
-    expect(branchesBusy(gitClient(root, undefined), root)).toEqual(new Set(['topic']))
+    expect(branchesBusy(gitClient(root, undefined), root)).toEqual(new Map([['topic', root]]))
   })
 
   test('a rebase with --update-refs holds the branches it carries along', () => {
@@ -67,7 +69,7 @@ describe('operations in progress', () => {
     commitFile(root, 'g.txt', 'g\n', 'more')
     sh(root, ['bisect', 'start', 'HEAD', 'HEAD~2'])
     expect(operationsIn(gitDir(root))).toEqual(['bisect'])
-    expect(branchesBusy(gitClient(root, undefined), root)).toEqual(new Set(['main']))
+    expect(branchesBusy(gitClient(root, undefined), root)).toEqual(new Map([['main', root]]))
   })
 
   test('a merge, a cherry-pick and an am are named, and hold no other branch', () => {
@@ -84,6 +86,6 @@ describe('operations in progress', () => {
     git(['am', join(gitDir(applying), '0001-topic-changes-f.patch')], applying)
     expect(existsSync(join(gitDir(applying), 'rebase-apply'))).toBe(true)
     expect(operationsIn(gitDir(applying))).toEqual(['am'])
-    expect(branchesBusy(gitClient(applying, undefined), applying)).toEqual(new Set())
+    expect(branchesBusy(gitClient(applying, undefined), applying)).toEqual(new Map())
   })
 })

@@ -17,7 +17,10 @@ const TARGETS = `Targets
 
 const SWEEP = `What to look at (status, plan and clean)
   --local                 Worktrees and local branches. The default when no scope
-                          flag is given. No network, unless --fetch.
+                          flag is given. Nothing fetched, unless --fetch; pull
+                          requests looked up, unless --provider none: three
+                          gh calls for a small repository, more for a busy one,
+                          and one for each undecided row, up to 50.
   --remote                Branches on the default remote: origin, else the remote the
                           default branch tracks, else the only remote. Fetches it
                           first and looks up pull requests.
@@ -61,9 +64,9 @@ How sure
                           a fork against its parent. Without it, a remote's branches
                           are judged against its own default branch, and local rows
                           against the default remote's.
-  --provider <name>       With remote rows, or --pick-review-older-than: where pull
-                          requests come from. auto (by each remote's host), github,
-                          gitlab, or none to judge on git evidence alone.
+  --provider <name>       Where pull requests come from, for remote and local rows.
+                          auto (by each remote's host), github, gitlab, or none to
+                          judge on git evidence alone.
   --branch <name|HEAD>    Only the rows of one branch: its worktree, its local branch,
                           and its remote branches. HEAD is the branch checked out at
                           the target. Never a default branch.
@@ -110,10 +113,9 @@ const CLEAN = `repo-cleaner clean [target...]
                           now: 12h, 30d, 6w (at most 100 years). Risks still need
                           --allow, --spare leaves a row out, and --archive
                           archives each first; without it, git gc may drop the
-                          commits. Looks up pull requests for the local rows; a
-                          branch they could not be checked for needs --allow
-                          confirm-open-pr. Worktrees and remote branches are never
-                          picked by age.
+                          commits. A branch whose pull requests could not be
+                          checked needs --allow confirm-open-pr. Worktrees and
+                          remote branches are never picked by age.
   --spare <row|glob>      Leave this row, or every row the glob matches, alone. A
                           glob matches row names, and a remote branch's name
                           without its remote; * stays within a /, ** does not. A
@@ -203,8 +205,7 @@ const CONFLICTS = `Refused before anything is deleted (exit 2)
     --yes with --dry-run
     --receipt with --dry-run
     --fetch with --offline; --fetch with remote rows only
-    --offline, --provider, --mine or --author without remote rows (--provider is
-      also taken with --pick-review-older-than)
+    --offline, --mine or --author without remote rows
     a remote URL target with --worktrees or --branches, with --offline, or mixed
       with checkout targets
     --all-rows with any --format but text

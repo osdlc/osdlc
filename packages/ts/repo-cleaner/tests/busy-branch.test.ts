@@ -95,7 +95,7 @@ describe.each(Object.entries(PLACES))('a rebase in progress in %s', (_, startReb
         row: 'branch:topic',
         action: 'delete-branch',
         result: 'failed',
-        error: `refused: a rebase or bisect in progress in ${at} uses it`,
+        error: `refused: an unfinished rebase or bisect in ${at} holds it`,
       },
     ])
     expect(removeCandidate(candidate, { cwd: root, allow: ['abandon-unmerged'] }).reason).toEqual({

@@ -1,4 +1,6 @@
-# `shell:capture` — the module's half of the ⌘K surface
+---
+title: shell:capture — the module's half of the ⌘K surface
+---
 
 ⌘K opens one surface with two modes:
 [](../../../../.
