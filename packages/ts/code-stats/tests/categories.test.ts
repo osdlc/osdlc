@@ -300,6 +300,128 @@ describe('dependency sections, read from the whole manifest', () => {
   })
 })
 
+describe('dependency entries read from both sides of a manifest', () => {
+  /** The change between two manifests, every line of the old one replaced by the new. */
+  const between = (path: string, before: string, after: string, withText = true) => {
+    const lines = (text: string, sign: string) =>
+      text
+        .trimEnd()
+        .split('\n')
+        .map((l) => sign + l)
+    const f = parseDiff(diff(path, [...lines(before, '-'), ...lines(after, '+')]))[0]!
+    const { added, removed, bumped } = dependencyChange(
+      f,
+      withText ? { before, after } : undefined,
+    ) ?? { added: [], removed: [], bumped: [] }
+    return { added, removed, bumped }
+  }
+  const pkg = (sections: Record<string, Record<string, string>>) =>
+    `${JSON.stringify(sections, null, 2)}\n`
+
+  test('one name in two sections is two entries, each with its own old version', () => {
+    const before = pkg({ devDependencies: { react: '^18' }, peerDependencies: { react: '>=17' } })
+    const after = pkg({ peerDependencies: { react: '>=18' }, devDependencies: { react: '^19' } })
+    expect(between('package.json', before, after)).toEqual({
+      added: [],
+      removed: [],
+      bumped: [
+        { name: 'react', from: '>=17', to: '>=18' },
+        { name: 'react', from: '^18', to: '^19' },
+      ],
+    })
+    const devOnly = pkg({ devDependencies: { react: '^18' } })
+    expect(between('package.json', devOnly, after)).toEqual({
+      added: [{ name: 'react', version: '>=18' }],
+      removed: [],
+      bumped: [{ name: 'react', from: '^18', to: '^19' }],
+    })
+    expect(between('package.json', after, devOnly)).toEqual({
+      added: [],
+      removed: [{ name: 'react', version: '>=18' }],
+      bumped: [{ name: 'react', from: '^19', to: '^18' }],
+    })
+  })
+
+  test('without the text, a name in two sections pairs in the file’s order', () => {
+    const both = (a: string, b: string) => pkg({ dependencies: { a }, peerDependencies: { a: b } })
+    expect(between('package.json', both('^1', '^2'), both('^2', '^3'), false).bumped).toEqual([
+      { name: 'a', from: '^1', to: '^2' },
+      { name: 'a', from: '^2', to: '^3' },
+    ])
+    const one = pkg({ peerDependencies: { a: '^2' } })
+    expect(between('package.json', both('^1', '^2'), one, false)).toEqual({
+      added: [],
+      removed: [{ name: 'a', version: '^1' }],
+      bumped: [],
+    })
+  })
+
+  test('a dependency moved to another section is a change only with a new version', () => {
+    const dep = pkg({ dependencies: { zod: '^3' } })
+    expect(between('package.json', dep, pkg({ devDependencies: { zod: '^3' } }))).toEqual({
+      added: [],
+      removed: [],
+      bumped: [],
+    })
+    expect(between('package.json', dep, pkg({ devDependencies: { zod: '^4' } })).bumped).toEqual([
+      { name: 'zod', from: '^3', to: '^4' },
+    ])
+  })
+
+  test('an entry pairs with its own version first, in its section and then in another', () => {
+    const target = (os: string, v: string) => `[target.${os}.dependencies]\na = "${v}"\n`
+    const before = `${target('x', '1')}${target('y', '2')}`
+    const moved = `${target('z', '2')}${target('w', '1')}`
+    expect(between('Cargo.toml', before, moved).bumped).toEqual([])
+    // Twice in one section, as a file being merged may have it.
+    const twice = (first: string, second: string) =>
+      `[dependencies]\na = "${first}"\na = "${second}"\n`
+    expect(between('Cargo.toml', twice('1', '2'), twice('2', '3')).bumped).toEqual([
+      { name: 'a', from: '1', to: '3' },
+    ])
+  })
+
+  test('a blank line inside a package.json section does not end it', () => {
+    const text = (v: string) =>
+      `{\n  "dependencies": {\n    "a": "1.0.0",\n\n    "b": "${v}"\n  }\n}\n`
+    expect(between('package.json', text('1.0.0'), text('2.0.0')).bumped).toEqual([
+      { name: 'b', from: '1.0.0', to: '2.0.0' },
+    ])
+  })
+
+  test('Cargo.toml: a comment after an entry, and dotted keys', () => {
+    const before = '[dependencies]\nserde = "1" # pinned {for} now\nlog = { version = "0.4" }\n'
+    const after =
+      '[dependencies]\nserde = "2" # pinned {for} now\nlog = { version = "0.5" } # {x}\ntokio.workspace = true\nrand.version = "0.8"\n'
+    const change = {
+      added: [
+        { name: 'tokio', version: '{ workspace = true }' },
+        { name: 'rand', version: '0.8' },
+      ],
+      removed: [],
+      bumped: [
+        { name: 'serde', from: '1', to: '2' },
+        { name: 'log', from: '0.4', to: '0.5' },
+      ],
+    }
+    expect(between('Cargo.toml', before, after)).toEqual(change)
+    // Without the text, only an entry whose value reads as a version counts.
+    expect(between('Cargo.toml', before, after, false)).toEqual({
+      ...change,
+      added: [{ name: 'rand', version: '0.8' }],
+    })
+    const local = (rest: string) => `[dependencies]\na = { path = "../a" }${rest}\n`
+    expect(between('Cargo.toml', local(''), local(' # {x}')).bumped).toEqual([])
+    // The crate's own version, as top-level dotted keys or in `[workspace]`.
+    const own = (v: string) => `package.name = "x"\npackage.version = "${v}"\n`
+    for (const withText of [true, false]) {
+      expect(between('Cargo.toml', own('1.0.0'), own('1.1.0'), withText).bumped).toEqual([])
+    }
+    const inherited = '[package]\nversion.workspace = true\n'
+    expect(between('Cargo.toml', '[package]\n', inherited).added).toEqual([])
+  })
+})
+
 describe('second-review categories', () => {
   test('any value inside a known dependency section is a dependency', () => {
     const before = '{\n  "dependencies": {\n    "a": "^1.0.0"\n  }\n}\n'
@@ -325,7 +447,12 @@ describe('second-review categories', () => {
   })
 
   test('a mode-only change and a blank-only change', () => {
-    expect(cat('diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n')).toBe('mode')
+    const mode = (path: string) =>
+      cat(`diff --git a/${path} b/${path}\nold mode 100644\nnew mode 100755\n`)
+    // `mode` comes before the group's own category, as CHANGE_CATEGORIES orders them.
+    for (const path of ['run.sh', 'tests/run.sh', 'docs/a.md', 'CLAUDE.md']) {
+      expect([path, mode(path)]).toEqual([path, 'mode'])
+    }
     expect(cat(diff('lib/a.ts', ['+', '+']))).toBe('formatting')
   })
 })
