@@ -635,6 +635,7 @@ describe('values as a page shows them', () => {
     })
     expect(parseWholeLink('[x](<../a (b).md>)')).toEqual({ text: 'x', href: '../a (b).md' })
     expect(parseWholeLink('[x](../a_(b).md "T")')).toEqual({ text: 'x', href: '../a_(b).md' })
+    expect(parseWholeLink('[x](../b.md (T))')).toEqual({ text: 'x', href: '../b.md' })
     expect(parseWholeLink('[x](with space.md)')).toEqual({ text: 'x', href: 'with space.md' })
     expect(parseWholeLink('[x](a.md) and [y](b.md)')).toBeNull()
     expect(parseWholeLink("[x](a\\(b.md 'T')")).toEqual({ text: 'x', href: 'a(b.md' })

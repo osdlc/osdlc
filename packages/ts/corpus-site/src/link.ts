@@ -3,7 +3,7 @@
 // A Markdown link as the validator reads one: escapes in the text, and a destination in `<...>`
 // or with balanced parentheses, with an optional title.
 const MARKDOWN =
-  /^\[((?:\\.|[^[\]\\\n])*)\]\(\s*(<[^<>\n]*>|(?:\\.|[^\s()\\]|\((?:\\.|[^\s()\\])*\))+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)$/
+  /^\[((?:\\.|[^[\]\\\n])*)\]\(\s*(<[^<>\n]*>|(?:\\.|[^\s()\\]|\((?:\\.|[^\s()\\])*\))+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?\s*\)$/
 // A looser one, for a path written with bare spaces.
 const LOOSE = /^\[([^\]]*)\]\(([^)]*)\)$/
 const WIKI = /^\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]$/
