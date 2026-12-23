@@ -999,6 +999,7 @@ describe('second-review hazards', () => {
       `
       D \`\`\`
       D \`\`\`js
+      D ~~~
       D \`\`\`
       C <!-- outside -->
       `,

@@ -335,6 +335,13 @@ describe('what is not a declaration here, and what a signature holds', () => {
     )
   })
 
+  test('a lone backtick, which opens no template, hides no export after it', () => {
+    const source = (text: string) =>
+      `export const Hint = () => <p>Press ${text}</p>\nexport const B = 1\nexport function C() {}\n`
+    expect(keys('ts', source('the key'))).toEqual(['Hint', 'B', 'C'])
+    expect(keys('ts', source('the ` key'))).toEqual(['Hint', 'B', 'C'])
+  })
+
   test('the members of a one-line `const enum` are left out, as an `enum`’s are', () => {
     expect(changed('ts', 'export enum E { A }', 'export enum E { A, B }')).toEqual([])
     expect(changed('ts', 'export const enum E { A }', 'export const enum E { A, B }')).toEqual([])
@@ -349,6 +356,13 @@ describe('what is not a declaration here, and what a signature holds', () => {
       'const F: fn(u8) -> Vec<<T as I<Item = u8>>::X>',
     ])
     expect(signature('pub const M: [u8; 1 << 4] = m();')).toEqual(['const M: [u8; 1 << 4]'])
+    for (const type of [
+      'Foo<{ 8 >> 1 }, Item = u8>',
+      'Foo<{ 1 < 2 }>',
+      'Foo<fn() -> u8, Item = u8>',
+    ]) {
+      expect(signature(`pub const T: ${type} = t;`)).toEqual([`const T: ${type}`])
+    }
   })
 
   test('Rust: the `;` of an array type does not end the signature', () => {
@@ -357,6 +371,11 @@ describe('what is not a declaration here, and what a signature holds', () => {
       'fn f(x: [u8; 4], y: u8) -> [u8; 2]',
     )
     expect(changed('rust', before, before.replace('y: u8', 'y: u16'))).toEqual(['fn f'])
+    const braced = 'pub fn g(x: Foo<{ N }>, y: u8) -> u8 { 1 }'
+    expect(extractApi('rust', braced, 'x', null).get('fn g')).toBe(
+      'fn g(x: Foo<{ N }>, y: u8) -> u8',
+    )
+    expect(changed('rust', braced, braced.replace('y: u8', 'y: u16'))).toEqual(['fn g'])
     expect(changed('rust', 'pub struct S(pub [u8; 4]);', 'pub struct S(pub [u8; 8]);')).toEqual([
       'struct S',
     ])

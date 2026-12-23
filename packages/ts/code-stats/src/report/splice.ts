@@ -23,19 +23,22 @@ const COMMENT_OPEN = /^ {0,3}<!--/
 
 /**
  * Offsets of lines that are exactly `marker` (a trailing `\r` allowed) outside
- * fenced code, and the fence still open at the end, if any. A fence inside an
- * HTML comment, such as a template's instructions, opens nothing.
+ * fenced code, and the fence still open at the end, if any. Inside an HTML
+ * comment, such as a template's instructions, a fence opens nothing and a
+ * heading is none; a marker that is itself a comment ends the one around it.
  */
 function markerLines(body: string, marker: string): { at: number[]; openFence: string } {
   const at: number[] = []
   let fence = ''
   let inComment = false
   let offset = 0
+  const isComment = COMMENT_OPEN.test(marker)
   for (const line of body.split('\n')) {
     const wasFenced = fence !== ''
+    const hidden = wasFenced || (inComment && !isComment)
     if (!wasFenced && (inComment || COMMENT_OPEN.test(line))) inComment = !line.includes('-->')
     else fence = fenceAfter(fence, line)
-    if (!wasFenced && line.replace(/\r$/, '') === marker) at.push(offset)
+    if (!hidden && line.replace(/\r$/, '') === marker) at.push(offset)
     offset += line.length + 1
   }
   return { at, openFence: fence }

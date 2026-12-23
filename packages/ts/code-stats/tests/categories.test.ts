@@ -354,6 +354,19 @@ describe('dependency entries read from both sides of a manifest', () => {
     ])
   })
 
+  test('an entry pairs with its own version first, in its section and then in another', () => {
+    const target = (os: string, v: string) => `[target.${os}.dependencies]\na = "${v}"\n`
+    const before = `${target('x', '1')}${target('y', '2')}`
+    const moved = `${target('z', '2')}${target('w', '1')}`
+    expect(between('Cargo.toml', before, moved).bumped).toEqual([])
+    // Twice in one section, as a file being merged may have it.
+    const twice = (first: string, second: string) =>
+      `[dependencies]\na = "${first}"\na = "${second}"\n`
+    expect(between('Cargo.toml', twice('1', '2'), twice('2', '3')).bumped).toEqual([
+      { name: 'a', from: '1', to: '3' },
+    ])
+  })
+
   test('a blank line inside a package.json section does not end it', () => {
     const text = (v: string) =>
       `{\n  "dependencies": {\n    "a": "1.0.0",\n\n    "b": "${v}"\n  }\n}\n`
@@ -383,6 +396,13 @@ describe('dependency entries read from both sides of a manifest', () => {
       ...change,
       added: [{ name: 'rand', version: '0.8' }],
     })
+    const local = (rest: string) => `[dependencies]\na = { path = "../a" }${rest}\n`
+    expect(between('Cargo.toml', local(''), local(' # {x}')).bumped).toEqual([])
+    // The crate's own version, as top-level dotted keys or in `[workspace]`.
+    const own = (v: string) => `package.name = "x"\npackage.version = "${v}"\n`
+    for (const withText of [true, false]) {
+      expect(between('Cargo.toml', own('1.0.0'), own('1.1.0'), withText).bumped).toEqual([])
+    }
     const inherited = '[package]\nversion.workspace = true\n'
     expect(between('Cargo.toml', '[package]\n', inherited).added).toEqual([])
   })

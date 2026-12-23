@@ -6,6 +6,7 @@ import ignore, { type Ignore } from 'ignore'
 
 import { compileGitPattern, type Matcher } from '../glob.ts'
 import { isWithin } from '../paths.ts'
+import { stripBom } from '../scan/kinds.ts'
 
 /** Never counted, as a directory or a file: version-control metadata and installed packages. */
 export const SKIPPED_DIRECTORIES: readonly string[] = ['.git', '.hg', '.svn', '.jj', 'node_modules']
@@ -77,7 +78,9 @@ function scopesAt(root: string, dir: string, gitDir: string | null, ignorecase: 
   const texts = [
     dir !== '' || gitDir === null ? null : readText(join(gitDir, 'info', 'exclude')),
     readText(join(root, dir, '.gitignore')),
-  ].filter((t) => t !== null)
+  ]
+    .filter((t) => t !== null)
+    .map(stripBom)
   if (texts.length === 0) return []
   // `add` splits a string on newlines, so each file's text is added whole.
   const rules = ignore({ ignorecase })

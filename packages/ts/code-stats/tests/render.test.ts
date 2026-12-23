@@ -182,9 +182,23 @@ describe('spliceSection for the statistics', () => {
     const tilde = `~~~\n${STATS_START}\n~~~\n\n${STATS_START}\nold\n${STATS_END}\n`
     expect(spliceBody(tilde, block)).toBe(`~~~\n${STATS_START}\n~~~\n\n${block}\n`)
   })
+  test('a heading inside an HTML comment is not the section’s', () => {
+    for (const inside of ['## Change statistics\n(table)', '```\n## Change statistics\n```']) {
+      const body = `<!-- An example:\n${inside}\n-->\n\ntext\n`
+      const once = spliceBody(body, block)
+      expect(once).toBe(`${body}\n## Change statistics\n\n${block}\n`)
+      expect(spliceBody(once, block)).toBe(once)
+    }
+  })
+
   test('inline code that starts a line, and a fence in an HTML comment, hide no block', () => {
     const old = `${STATS_START}\nold\n${STATS_END}`
-    for (const lead of ['```inline``` code', '<!-- Paste the log:\n```\n-->']) {
+    for (const lead of [
+      '```inline``` code',
+      '<!-- Paste the log:\n```\n-->',
+      '   <!-- Paste the log:\n```\n-->',
+      '```\n<!-- code\n```',
+    ]) {
       expect(spliceBody(`${lead}\n\n${old}\n`, block)).toBe(`${lead}\n\n${block}\n`)
       expect(spliceBody(`${lead}\ntext\n`, block)).toBe(
         `${lead}\ntext\n\n## Change statistics\n\n${block}\n`,

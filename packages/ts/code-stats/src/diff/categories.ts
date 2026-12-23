@@ -53,6 +53,7 @@ const PACKAGE_JSON_ENTRY = /^\s*"([^"]+)"\s*:\s*"([^"]*)"\s*,?\s*$/
 const CARGO_VERSION = /(?:^|[{,])\s*version\s*=\s*"([^"]+)"/
 /** Cargo package and profile keys whose quoted values can look like versions. */
 const CARGO_NOT_DEPENDENCY = new Set([
+  'package',
   'name',
   'version',
   'edition',

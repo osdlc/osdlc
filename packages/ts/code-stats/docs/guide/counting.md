@@ -110,9 +110,9 @@ The first rule that matches decides:
 leaves out:
 
 - what a `.gitignore` excludes, read from the repository's top down to each file, plus the
-  repository's `info/exclude`. Letter case counts as it does for git: `build` does not exclude
-  `Build/` unless the repository's config sets `core.ignoreCase`, as git does on macOS and Windows. Counting `packages/app` therefore leaves out what counting from the
-  top would;
+  repository's `info/exclude`. Counting `packages/app` therefore leaves out what counting from the
+  top would. Letter case counts as it does for git: `build` does not exclude `Build/` unless the
+  repository's config sets `core.ignoreCase`, as `git init` does on macOS and Windows;
 - `.git`, `.hg`, `.svn`, `.jj` and `node_modules`;
 - symlinks, which are not followed.
 

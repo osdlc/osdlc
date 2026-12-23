@@ -97,7 +97,7 @@ function add(map: ApiMap, name: string, sig: string): void {
 
 const TS_DECL =
   /^export\s+(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(function\*?|class|interface|type|enum|const enum|const|let|var|namespace)\s+([A-Za-z0-9_$]+)(.*)$/
-// Both only where a statement may start, so a string holding `export { a }` is not one.
+// Both only where a statement may start, so a string that opens with `export { a }` is not one.
 const TS_LIST = /(?:^|[;}])[ \t]*export\s+(type\s+)?\{([^}]*)\}(?:\s*from\s*['"]([^'"]+)['"])?/gm
 const TS_STAR =
   /(?:^|[;}])[ \t]*export\s+\*(?:\s+as\s+([A-Za-z0-9_$]+))?\s+from\s+['"]([^'"]+)['"]/gm
@@ -157,23 +157,30 @@ const LEXED_AS: Record<ApiLanguage, string> = { ts: 'TypeScript', rust: 'Rust' }
  * `source` with its comments removed, line for line, by the scanner's lexer,
  * which knows strings, regex literals and Rust lifetimes. A line that starts
  * inside a string, as in a template that holds code, is left empty: what it
- * quotes is not declared here.
+ * quotes is not declared here. A file that ends inside a string was misread (a
+ * lone backtick in JSX text opens no template), so there every line is kept.
  */
 function stripComments(language: ApiLanguage, source: string): string {
   const lexed = languageNamed(LEXED_AS[language])
   if (lexed === null) throw new Error(`${LEXED_AS[language]} is missing from the language table`)
-  return lexLines(lexed, splitLines(source))
-    .map((f) => (f.startsInString ? '' : f.codeText))
-    .join('\n')
+  // The line added at the end shows whether a string is still open there.
+  const facts = lexLines(lexed, [...splitLines(source), ''])
+  const misread = facts.pop()!.startsInString
+  return facts.map((f) => (f.startsInString && !misread ? '' : f.codeText)).join('\n')
 }
 
-const RUST_OPENER: Readonly<Record<string, string>> = { ')': '(', ']': '[', '>': '<' }
+const RUST_OPENER: Readonly<Record<string, string>> = {
+  ')': '(',
+  ']': '[',
+  '}': '{',
+  '>': '<',
+}
 
 /**
  * The signature in a Rust item's text after its name: up to the `{` or `;`
  * that ends it, or a `const`'s or `static`'s `=`. The `;` of an array type
- * (`[u8; 4]`) and the `=` of a type argument (`Iterator<Item = u8>`) are
- * part of it.
+ * (`[u8; 4]`), the `=` of a type argument (`Iterator<Item = u8>`) and the
+ * braces of a const argument (`Foo<{ N }>`) are part of it.
  */
 function rustSignature(kind: string, tail: string): string {
   const valued = kind === 'const' || kind === 'static'
@@ -181,13 +188,14 @@ function rustSignature(kind: string, tail: string): string {
   let open = ''
   for (let i = 0; i < tail.length; i += 1) {
     const ch = tail[i]!
-    if (ch === '{') return tail.slice(0, i)
-    if ('([<'.includes(ch)) open += ch
-    else if (ch in RUST_OPENER && !(ch === '>' && tail[i - 1] === '-')) {
+    if (open === '' && (ch === '{' || ch === ';' || (valued && ch === '='))) return tail.slice(0, i)
+    if ('([{<'.includes(ch)) open += ch
+    // A `>` that closes no `<` is an arrow's or an operator's: `->`, `[u8; 8 >> 1]`.
+    else if (ch in RUST_OPENER && !(ch === '>' && (tail[i - 1] === '-' || !open.endsWith('<')))) {
       // Drops what an operator left open inside, as in `[u8; 1 << 4]`.
       const at = open.lastIndexOf(RUST_OPENER[ch]!)
       if (at >= 0) open = open.slice(0, at)
-    } else if (open === '' && (ch === ';' || (valued && ch === '='))) return tail.slice(0, i)
+    }
   }
   return tail
 }
