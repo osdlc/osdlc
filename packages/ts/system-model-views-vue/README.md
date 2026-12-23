@@ -72,7 +72,8 @@ const svg = treemapSvg(moduleCell, { width: 640, height: 360, href: (cell) => `/
 ```
 
 `href` is optional. A link is kept when it is relative or uses `http` or `https`. Any other scheme,
-such as `javascript:`, is dropped.
+such as `javascript:`, is dropped. The same holds for the `links` of `ModelGraph` and
+`<system-model-graph>`, and for `hrefOf`.
 
 Use the custom element on a page that has no Vue. It bundles Vue and the graph renderer.
 

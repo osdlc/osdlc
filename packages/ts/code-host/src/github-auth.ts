@@ -1,7 +1,7 @@
-import { parseRemoteUrl } from '@osdlc/typed-git'
 import { Gh } from '@osdlc/typed-gh'
 
 import { isGithubHost } from './github-host.ts'
+import { readRemote, redactRemoteUrl } from './remote.ts'
 import type { AuthCheck, CodeHostAuthCheckDeps } from './types.ts'
 
 /** Name of the `gh --version` check. A doctor command finds the result of its gh check by this name. */
@@ -14,14 +14,14 @@ export const GH_REMOTE_CHECK = 'remote'
  * Ok when `remoteUrl` parses as a repository on GitHub's host: `github.com` or a subdomain
  * of it, by the same rule host selection uses. A GitHub Enterprise origin fails this check
  * (pinned by a test). The fix adds `origin` when there is none and repoints it when it names
- * another host.
+ * another host. The detail is the URL without any user name or password in it.
  */
 function remoteCheck(remoteUrl: string | null): AuthCheck {
-  const ref = remoteUrl === null ? null : parseRemoteUrl(remoteUrl)
+  const ref = remoteUrl === null ? null : readRemote(remoteUrl)
   return {
     name: GH_REMOTE_CHECK,
     ok: ref !== null && isGithubHost(ref.host),
-    ...(remoteUrl !== null ? { detail: remoteUrl } : {}),
+    ...(remoteUrl !== null ? { detail: redactRemoteUrl(remoteUrl) } : {}),
     fix: remoteUrl === null ? 'git remote add origin <url>' : 'git remote set-url origin <url>',
   }
 }

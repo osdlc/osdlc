@@ -12,6 +12,20 @@ import { corpus, LIBRARY, XREF } from './support.ts'
 
 const library = corpus(LIBRARY)
 
+/** The status of `GET /` with a `Host` header of the test's choice, which fetch may not let it set. */
+const statusFor = (server: RestServer, host: string): Promise<number> =>
+  new Promise((done, fail) => {
+    const req = request(
+      { host: server.host, port: server.port, path: '/', headers: { host } },
+      (res) => {
+        res.resume()
+        done(res.statusCode ?? 0)
+      },
+    )
+    req.on('error', fail)
+    req.end()
+  })
+
 describe('queryFromParams', () => {
   test('each parameter is a key of the query', () => {
     const params = new URLSearchParams(
@@ -385,21 +399,31 @@ describe('serveRest', () => {
   })
 
   test('refuses a request whose Host names another host', async () => {
-    const r = await fetch(`${server.url}/`, { headers: { host: 'evil.example' } })
-    // fetch may not let a caller set Host; a raw request always can.
-    if (r.status !== 200) expect(r.status).toBe(403)
-    const status = await new Promise<number>((done, fail) => {
-      const req = request(
-        { host: '127.0.0.1', port: server.port, path: '/', headers: { host: 'evil.example' } },
-        (res) => {
-          res.resume()
-          done(res.statusCode ?? 0)
-        },
-      )
-      req.on('error', fail)
-      req.end()
-    })
-    expect(status).toBe(403)
+    expect(await statusFor(server, 'evil.example')).toBe(403)
+    expect(await statusFor(server, '127.0.0.1.evil.example')).toBe(403)
+    expect(await statusFor(server, `localhost:${server.port}`)).toBe(200)
+  })
+
+  // macOS configures 127.0.0.1 only, so the server cannot bind another loopback address there.
+  test.runIf(process.platform === 'linux')('and on any loopback address', async () => {
+    const other = await serveRest(library, { host: '127.0.0.2' })
+    try {
+      expect(await statusFor(other, 'evil.example')).toBe(403)
+      expect(await statusFor(other, `127.0.0.2:${other.port}`)).toBe(200)
+    } finally {
+      await other.close()
+    }
+  })
+
+  test('and when the host option is another way to write a loopback address', async () => {
+    const other = await serveRest(library, { host: '127.1' })
+    try {
+      expect(await statusFor(other, 'evil.example')).toBe(403)
+      expect(await statusFor(other, `127.1:${other.port}`)).toBe(200)
+      expect(await statusFor(other, `localhost:${other.port}`)).toBe(200)
+    } finally {
+      await other.close()
+    }
   })
 
   test('a request the handler never sees is answered in JSON too', async () => {

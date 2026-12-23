@@ -18,12 +18,13 @@ import {
   short,
   useEntityLoad,
 } from '../composables/useEntityLoad.ts'
+import { safeHref } from '../render/safe-href.ts'
 import ModuleTreemap from './ModuleTreemap.vue'
 
 const props = defineProps<{
   client: DetailsClient
   id: string
-  /** Where a capability links, when the host has a page or route for it. */
+  /** Where a capability links, when the host has a page or route: relative or `http(s)`. */
   hrefOf?: (ref: Ref) => string | undefined
 }>()
 const emit = defineEmits<{ select: [id: string] }>()
@@ -78,6 +79,7 @@ const kindOf = (t: PackageView['tasks'][number]) =>
     t.executes === 'remote' ? 'CI' : t.executes === 'container' ? 'container' : '',
   ].filter(Boolean)
 const open = (r: Ref) => emit('select', r.id)
+const linkOf = (r: Ref) => safeHref(props.hrefOf?.(r))
 </script>
 
 <template>
@@ -443,7 +445,7 @@ const open = (r: Ref) => emit('select', r.id)
         <h2>Capabilities</h2>
         <ul class="sm-list">
           <li v-for="c in pkg.realizes" :key="c.id">
-            <a v-if="hrefOf?.(c)" :href="hrefOf(c)" target="_blank">{{ c.label }}</a>
+            <a v-if="linkOf(c)" :href="linkOf(c)" target="_blank">{{ c.label }}</a>
             <span v-else>{{ c.label }}</span>
           </li>
         </ul>

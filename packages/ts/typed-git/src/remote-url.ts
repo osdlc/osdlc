@@ -43,6 +43,11 @@ export function scpParts(url: string): { host: string; path: string } | null {
  * drive path such as `C:/x` on any platform, a `file://` URL, a single path
  * segment).
  *
+ * In the `scheme://` form the host starts after the last `@` before the path,
+ * so an unescaped `@` in a user or password puts no part of it in `host`. An
+ * unescaped `/` ends the user part, as in any URL. A URL with nothing between
+ * that `@` and the path names no host, and is null.
+ *
  * Only an `http(s)://` port is read. An `ssh://` port is dropped, so `port` is
  * null for `ssh://git@host:2222/owner/repo.git`.
  */
@@ -51,7 +56,7 @@ export function parseRemoteUrl(url: string): RemoteCoordinate | null {
   // `file://localhost/srv/git/a/b.git` is a local path, not a forge coordinate.
   if (/^file:/i.test(trimmed)) return null
   const scp = scpParts(trimmed)
-  const uri = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]+@)?([^/:]+)(?::(\d+))?\/(.+)$/i.exec(trimmed)
+  const uri = /^[a-z][a-z0-9+.-]*:\/\/(?:[^/]*@)?([^@/:]+)(?::(\d+))?\/(.+)$/i.exec(trimmed)
   if (scp === null && uri === null) return null
   const host = scp?.host ?? uri![1]!
   // `scp` has no port syntax: its `:` separates host and path.
