@@ -28,7 +28,10 @@ describe('days', () => {
   })
 
   test('something that is not a day is refused', () => {
-    expect(() => addDays('tomorrow', 1)).toThrow(RangeError)
+    for (const day of ['tomorrow', '2026-02-30']) {
+      expect(() => addDays(day, 1), day).toThrow(RangeError)
+      expect(() => startOfMonth(day), day).toThrow(RangeError)
+    }
   })
 
   test.each([

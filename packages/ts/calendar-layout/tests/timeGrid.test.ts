@@ -5,6 +5,7 @@ import {
   at,
   AUTUMN,
   DAY,
+  HOUR,
   iso,
   type NamedEvent,
   place,
@@ -271,14 +272,40 @@ describe('a day that changes the clocks', () => {
     }
   })
 
-  test('clock: an event that ends at an earlier clock time keeps its length', () => {
-    const start = at(1.5, AUTUMN)
-    const layout = place([timed('a', start, start + 45 * 60_000)], {
-      ...WHOLE_DAY,
-      day: AUTUMN,
-      scale: 'clock',
-    })
-    expect(layout.events).toMatchObject([{ top: 90, height: 45 }])
+  // The clocks of ZONE go back from 02:00 to 01:00; hours count from the first midnight.
+  const clockAutumn = { ...WHOLE_DAY, day: AUTUMN, scale: 'clock' as const }
+  const passed = (from: number, to: number, name = 'a') =>
+    timed(name, at(0, AUTUMN) + from * HOUR, at(0, AUTUMN) + to * HOUR)
+
+  test.each([
+    ['01:00 to the second 01:00', 1, 2, 60, 60],
+    ['01:00 to the second 01:15', 1, 2.25, 60, 60],
+    ['01:30 to the second 01:15', 1.5, 2.25, 60, 60],
+    ['00:30 to the second 01:15', 0.5, 2.25, 30, 90],
+    ['01:30 to 03:00', 1.5, 4, 60, 120],
+    ['01:30 to the turn', 1.5, 2, 90, 30],
+    ['the second 01:00 to 01:30', 2, 2.5, 60, 30],
+    ['before the turn', 0.5, 1.5, 30, 60],
+  ])('clock: %s covers what the clock reads', (_, from, to, top, height) => {
+    expect(place([passed(from, to)], clockAutumn).events).toMatchObject([{ top, height }])
+  })
+
+  test('clock: events that overlap while the clocks go back get lanes', () => {
+    const layout = place([passed(1.5, 2 + 2 / 3), passed(1.75, 1 + 11 / 12, 'b')], clockAutumn)
+    expect(lanes(layout)).toEqual({ a: [0, 2], b: [1, 2] })
+  })
+
+  test('clock: an event over by the first hour that shows is left out', () => {
+    const grid = { ...clockAutumn, hours: { from: 2, to: 5 } }
+    expect(place([passed(1.5, 2.25)], grid).events).toEqual([])
+  })
+
+  test('clock: a skipped hour has the instant of the row after it', () => {
+    const rows = hourRows(grid(SPRING, 'clock'))
+    expect(rows.slice(1, 5).map((row) => row.instant)).toEqual(
+      [1, 3, 3, 4].map((hour) => at(hour, SPRING)),
+    )
+    expect(new Set(rows.map((row) => row.top)).size).toBe(24)
   })
 
   test('clock: an event to midnight reaches the bottom', () => {

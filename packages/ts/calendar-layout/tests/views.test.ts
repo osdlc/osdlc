@@ -55,3 +55,11 @@ test('viewHolds says whether today is on the page', () => {
   expect(viewHolds('month', '2026-10-01', '2026-11-03')).toBe(false)
   expect(viewHolds('agenda', '2026-11-10', SUNDAY)).toBe(true)
 })
+
+test('every view refuses an anchor that is not a day', () => {
+  for (const view of ['day', 'week', 'month', 'agenda'] as const) {
+    expect(() => viewDays(view, 'nope'), view).toThrow(RangeError)
+    expect(() => shiftAnchor(view, 'nope', 1), view).toThrow(RangeError)
+    expect(() => viewHolds(view, 'nope', 'nope'), view).toThrow(RangeError)
+  }
+})

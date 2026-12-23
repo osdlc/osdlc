@@ -57,9 +57,11 @@ On every other day the two are the same.
 - **`'elapsed'`** gives a row to each hour that passes. A skipped hour has no row and a repeated one
   has two, and an event is always as tall as it is long. Use it for a day on its own.
 - **`'clock'`** gives every day the same rows, one for each hour of the clock. Use it for a week,
-  where one column of labels serves every day: 9:00 is at one height in all of them. A skipped hour
-  is an empty row, and events in a repeated hour share its row, so they may sit side by side though
-  they do not overlap.
+  where one column of labels serves every day: 9:00 is at one height in all of them.
+  - A skipped hour is an empty row. Its `instant` is that of the row after it, so key rows by `top`.
+  - Events in a repeated hour share its row, so they may sit side by side though they do not
+    overlap. An event that is under way when the clocks go back covers every time they read during
+    it: one from the first 1:30 to the second 1:30 covers the row from 1:00 to 2:00.
 
 With `'elapsed'`, take each label from `hourRows(grid)`, and do not count the rows. In a zone whose
 clocks change by half an hour, the rows after the change read half past: `minute` is then 30.

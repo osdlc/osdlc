@@ -44,7 +44,7 @@ export function viewDays(view: CalendarView, anchor: string, options: ViewOption
   const weekStartsOn = options.weekStartsOn ?? 1
   switch (view) {
     case 'day':
-      return [anchor]
+      return daysFrom(anchor, 1)
     case 'week': {
       const count = weekLength(options)
       return daysFrom(count === 7 ? startOfWeek(anchor, weekStartsOn) : anchor, count)
@@ -88,6 +88,6 @@ export function viewHolds(
   day: string,
   options: ViewOptions = {},
 ): boolean {
-  if (view === 'month') return anchor.slice(0, 7) === day.slice(0, 7)
+  if (view === 'month') return startOfMonth(anchor) === startOfMonth(day)
   return viewDays(view, anchor, options).includes(day)
 }

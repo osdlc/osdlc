@@ -63,3 +63,26 @@ export const dayBounds = (day: string, timeZone: string): InstantRange => ({
   start: instantAt(day, 0, timeZone),
   end: instantAt(addDays(day, 1), 0, timeZone),
 })
+
+/** The moment the clocks go back during a day. */
+export interface TurnBack {
+  instant: number
+  /** What the clock had reached, in milliseconds since midnight: 02:00 where 01:00 is repeated. */
+  from: number
+  /** What it reads from then on. */
+  to: number
+}
+
+/** When the clocks of `timeZone` go back within `day`, or `null` on a day they do not. */
+export function turnBackOf(day: InstantRange, timeZone: string): TurnBack | null {
+  const offsetAt = (instant: number) => wallAsUtc(instant, timeZone) - instant
+  if (day.end <= day.start || offsetAt(day.end - 1) >= offsetAt(day.start)) return null
+  let before = day.start
+  let after = day.end - 1
+  while (after - before > 1) {
+    const middle = Math.floor((before + after) / 2)
+    if (offsetAt(middle) < offsetAt(day.start)) after = middle
+    else before = middle
+  }
+  return { instant: after, from: clockMs(before, timeZone) + 1, to: clockMs(after, timeZone) }
+}

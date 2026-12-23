@@ -9,21 +9,28 @@ export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6
 const DAY_MS = 86_400_000
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/
 
-function toUtc(day: string): number {
-  const match = DAY.exec(day)
-  if (!match) throw new RangeError(`Not a day (YYYY-MM-DD): ${day}`)
-  return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
-}
-
 const fromUtc = (ms: number): string => new Date(ms).toISOString().slice(0, 10)
 
 /** Whether `value` has the shape of a day, whether or not the calendar has that day. */
 export const hasDayShape = (value: string): boolean => DAY.test(value)
 
-/** Whether `value` is a day the calendar has: `2028-02-29` is, `2026-02-30` is not. */
-export function isDay(value: unknown): value is string {
-  return typeof value === 'string' && hasDayShape(value) && fromUtc(toUtc(value)) === value
+/** Midnight UTC of `value`, or `null` when it is not a day the calendar has. */
+function readDay(value: string): number | null {
+  const match = DAY.exec(value)
+  if (!match) return null
+  const ms = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+  return fromUtc(ms) === value ? ms : null
 }
+
+function toUtc(day: string): number {
+  const ms = readDay(day)
+  if (ms === null) throw new RangeError(`Not a day (YYYY-MM-DD): ${day}`)
+  return ms
+}
+
+/** Whether `value` is a day the calendar has: `2028-02-29` is, `2026-02-30` is not. */
+export const isDay = (value: unknown): value is string =>
+  typeof value === 'string' && readDay(value) !== null
 
 /** The day `count` days after `day`, or before it when `count` is negative. */
 export const addDays = (day: string, count: number): string => fromUtc(toUtc(day) + count * DAY_MS)
@@ -56,7 +63,7 @@ export const startOfWeek = (day: string, weekStartsOn: Weekday): string =>
   addDays(day, -((weekdayOf(day) - weekStartsOn + 7) % 7))
 
 /** The first day of the month that holds `day`. */
-export const startOfMonth = (day: string): string => `${day.slice(0, 7)}-01`
+export const startOfMonth = (day: string): string => `${addDays(day, 0).slice(0, 7)}-01`
 
 /**
  * The day weeks start on where `locale` is used; the runtime's own locale by default. Monday when

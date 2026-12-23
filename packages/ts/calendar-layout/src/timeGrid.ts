@@ -1,6 +1,14 @@
 /** Where a day's events, hours and current time sit on a vertical time grid, in pixels. */
 import type { CalendarEvent, EventSegment } from './events.ts'
-import { clockMs, DAY_HOURS, dayBounds, HOUR_MS, instantAt } from './zone.ts'
+import {
+  clockMs,
+  DAY_HOURS,
+  dayBounds,
+  HOUR_MS,
+  instantAt,
+  type InstantRange,
+  turnBackOf,
+} from './zone.ts'
 
 /** Hours on the clock, 0 to 24. */
 export interface HourWindow {
@@ -35,6 +43,8 @@ interface Scale {
   dayStart: number
   dayEnd: number
   offset(instant: number): number
+  /** The stretch of the grid that a span within the day covers. */
+  stretch(span: InstantRange): InstantRange
 }
 
 function shownHours({ hours }: DayGrid): HourWindow {
@@ -48,12 +58,22 @@ function scaleOf(grid: DayGrid): Scale {
   const { from, to } = shownHours(grid)
   const { start: dayStart, end: dayEnd } = dayBounds(day, timeZone)
   if (grid.scale === 'clock') {
+    const offset = (instant: number) =>
+      (instant >= dayEnd ? DAY_HOURS * HOUR_MS : clockMs(instant, timeZone)) - from * HOUR_MS
+    const turn = turnBackOf({ start: dayStart, end: dayEnd }, timeZone)
     return {
       length: (to - from) * HOUR_MS,
       dayStart,
       dayEnd,
-      offset: (instant) =>
-        (instant >= dayEnd ? DAY_HOURS * HOUR_MS : clockMs(instant, timeZone)) - from * HOUR_MS,
+      offset,
+      stretch: ({ start, end }) => {
+        const read = { start: offset(start), end: offset(end) }
+        if (!turn || start >= turn.instant || end < turn.instant) return read
+        // The clocks go back during the span, so it covers all they read before and after that.
+        const reached = Math.max(read.end, turn.from - from * HOUR_MS)
+        if (end === turn.instant) return { start: read.start, end: reached }
+        return { start: Math.min(read.start, turn.to - from * HOUR_MS), end: reached }
+      },
     }
   }
   const start = instantAt(day, from * 60, timeZone)
@@ -63,6 +83,7 @@ function scaleOf(grid: DayGrid): Scale {
     dayStart,
     dayEnd,
     offset: (instant) => instant - start,
+    stretch: (span) => ({ start: span.start - start, end: span.end - start }),
   }
 }
 
@@ -71,7 +92,10 @@ export const gridHeight = (grid: DayGrid): number => (scaleOf(grid).length / HOU
 
 /** A line of the grid, one an hour from its top. */
 export interface HourRow {
-  /** Milliseconds since the epoch. */
+  /**
+   * Milliseconds since the epoch. With the clock scale, the row of an hour the clocks skip has the
+   * instant of the row after it, so key rows by `top` and not by this.
+   */
   instant: number
   /** What the clock reads at the line. `minute` is not 0 after a clock change of half an hour. */
   hour: number
@@ -162,10 +186,7 @@ function visibleBlocks<E extends CalendarEvent>(
 ): Block<E>[] {
   const blocks: Block<E>[] = []
   for (const segment of segments) {
-    const from = scale.offset(segment.start)
-    let to = scale.offset(segment.end)
-    // An event over a repeated hour can end at an earlier clock time than it starts.
-    if (to <= from) to = from + (segment.end - segment.start)
+    const { start: from, end: to } = scale.stretch(segment)
     if (from >= scale.length || (to === from ? from < 0 : to <= 0)) continue
     const end = Math.min(to, scale.length)
     // An event too near the bottom for the least height moves up to end there.
