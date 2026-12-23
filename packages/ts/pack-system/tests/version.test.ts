@@ -71,7 +71,10 @@ describe('stamp-version', () => {
     expect(texts(dir)).toEqual(before)
   })
 
-  test.each([[], ['--check']])('fails when pack.yaml has no version line (%s)', (...args) => {
+  test.each([
+    ['write', []],
+    ['--check', ['--check']],
+  ])('fails when pack.yaml has no version line (%s)', (_mode, args) => {
     const path = join(dir, 'src/pack.yaml')
     writeFileSync(path, readFileSync(path, 'utf8').replace(/^version: .*\n/m, ''))
     const run = stamp(...args)

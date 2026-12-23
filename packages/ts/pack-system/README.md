@@ -113,8 +113,11 @@ While the version is 0.x:
 
 Every kind extends `Node`, the envelope every node carries: `id`, `label`, `dir` and `aspects`,
 plus `parent` on a kind that can be contained. Kinds are strict: a node may not carry a key the
-kind does not declare. There are 48 kinds, in four concerns (business, architecture, built,
-operational) and twelve layers. Seven of them declare the properties that tools emit today:
+kind does not declare. The exception is a key `<pack>.<prop>` of a pack that is not loaded, such as
+`acme.owner` above: this package's `validate` lets it through unchecked.
+
+There are 48 kinds, in four concerns (business, architecture, built, operational) and twelve
+layers. Seven of them declare the properties that tools emit today:
 
 | Kind         | `id`                 | Contained by        | Props                                                                                                                               |
 | ------------ | -------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |

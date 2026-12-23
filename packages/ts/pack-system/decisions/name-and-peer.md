@@ -16,7 +16,7 @@ graph from manifests. The sibling packs are named `pack-<id>`.
 
 The generated modules import `createValidator` and `mustCompile` from `@osdlc/pack-schema` at run
 time, and its `Pack` type. A program that composes several packs compiles them with one
-compiler. Two copies of `@osdlc/pack-schema` would give two incompatible `Pack` types. A peer makes
+compiler. Two copies of `@osdlc/pack-schema` could give two incompatible `Pack` types. A peer makes
 the program choose one copy. The peer is required, not optional, because `./validate` needs it at
 run time and the types of `./packs` need it.
 
