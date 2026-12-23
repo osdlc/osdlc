@@ -224,6 +224,50 @@ describe('which row is active', () => {
     expect(selected).toEqual([['new', NO_MODIFIERS]])
   })
 
+  test('a debounced search can catch up on Enter from a capture handler around the input', () => {
+    const searched = ref('')
+    const groups = () => [{ items: [item(searched.value ? 'hit' : 'recent')] }]
+    const { host, input, selected } = setup({ groups, filter: 'none', activeKey: ref('recent') })
+    host.addEventListener('keydown', () => (searched.value = 'typed'), { capture: true })
+    press(input, 'Enter')
+    expect(selected).toEqual([['hit', NO_MODIFIERS]])
+  })
+
+  /** A ref that reads its old value until the next tick, as one bound to a parent's model does. */
+  function lagging(initial: string | null) {
+    const stored = ref(initial)
+    return computed({
+      get: () => stored.value,
+      set: (value) => void nextTick(() => (stored.value = value)),
+    }) as Ref<string | null>
+  }
+
+  test('Enter and arrows act on new rows when the active key is bound to a parent', () => {
+    for (const [key, expected] of [
+      ['Enter', 'new'],
+      ['ArrowDown', 'old'],
+    ] as const) {
+      const groups = shallowRef([{ items: [item('old')] }])
+      const activeKey = lagging('old')
+      const written = vi.spyOn(activeKey, 'value', 'set')
+      const { input, selected } = setup({ groups, filter: 'none', activeKey })
+      groups.value = [{ items: [item('new'), item('old')] }]
+      press(input, key)
+      if (key === 'Enter') expect(selected).toEqual([[expected, NO_MODIFIERS]])
+      else expect(written).toHaveBeenLastCalledWith(expected)
+    }
+  })
+
+  test('reopening moves a left-over active row back to the top hit', async () => {
+    const { open, palette, input } = setup({ activeKey: ref('three') })
+    press(input, 'Escape')
+    await nextTick()
+    expect(palette.activeKey.value).toBe('three')
+    open.value = true
+    await nextTick()
+    expect(palette.activeKey.value).toBe('one')
+  })
+
   test("a caller's ranker decides the rows and their order", async () => {
     const { palette, type } = setup({
       filter: (groups, query) => [
@@ -261,12 +305,49 @@ describe('ARIA', () => {
     ])
   })
 
+  test('the active option follows arrows, the pointer and new rows', async () => {
+    const { input, options, type } = setup()
+    const active = () => {
+      const selectedRows = options().filter((el) => el.getAttribute('aria-selected') === 'true')
+      expect(selectedRows.map((el) => el.id)).toEqual([input.getAttribute('aria-activedescendant')])
+      return selectedRows[0]!.textContent
+    }
+    press(input, 'ArrowDown')
+    await nextTick()
+    expect(active()).toBe('one')
+    options()[3]!.dispatchEvent(new Event('pointermove'))
+    await nextTick()
+    expect(active()).toBe('four')
+    await type('two')
+    await nextTick()
+    expect(active()).toBe('two')
+  })
+
+  test('the list has its name only while it has a role', async () => {
+    const { host, type } = setup({ label: 'Commands' })
+    const list = host.querySelector('.list')!
+    expect(list.getAttribute('aria-label')).toBe('Commands')
+    await type('zzz')
+    expect(list.hasAttribute('aria-label')).toBe(false)
+  })
+
+  test('pressing the mouse on a row or a chip leaves focus in the input', () => {
+    const { options, chips } = setup({ scopes: SCOPES })
+    for (const el of [options()[0]!, chips[1]!]) {
+      const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      el.dispatchEvent(event)
+      expect(event.defaultPrevented).toBe(true)
+    }
+  })
+
   test('keys that differ only in whitespace get different ids without whitespace', () => {
-    const groups = [{ items: ['a b', 'a-b', 'a%20b', 'a\tb'].map((key) => item(key)) }]
+    const groups = [
+      { items: ['a b', 'a-b', 'a%20b', 'a\tb', 'a\n0', 'a\u00a0'].map((key) => item(key)) },
+    ]
     const ids = setup({ groups })
       .options()
       .map((el) => el.id)
-    expect(new Set(ids).size).toBe(4)
+    expect(new Set(ids).size).toBe(6)
     expect(ids.some((id) => /\s/.test(id))).toBe(false)
   })
 
@@ -413,6 +494,8 @@ describe('scope chips', () => {
     press(input, 'Backspace')
     expect(palette.scope.value).toBe('commands')
     await type('')
+    press(input, 'Backspace', { repeat: true })
+    expect(palette.scope.value).toBe('commands')
     press(input, 'Backspace')
     expect(palette.scope.value).toBe('all')
     expect(onBackspaceEmpty).toHaveBeenCalledTimes(1)

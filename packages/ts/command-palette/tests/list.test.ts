@@ -79,9 +79,10 @@ describe('the active row', () => {
     expect(stepActive([], null, -1)).toBeNull()
   })
 
-  test('new rows keep the active row while it is listed, unless they were ranked again', () => {
+  test('new rows keep the active row while it can be chosen, unless they were ranked again', () => {
     expect(settleActive(items, 'd')).toBe('d')
     expect(settleActive(items, 'gone')).toBe('b')
+    expect(settleActive(items, 'c')).toBe('b')
     expect(settleActive(items, 'd', true)).toBe('b')
   })
 })

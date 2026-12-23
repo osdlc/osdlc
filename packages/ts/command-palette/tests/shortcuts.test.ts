@@ -113,6 +113,15 @@ describe('matchChord', () => {
     expect(matchChord(press('!', { ...held, code: 'Digit2' }), 'mod+shift+1')).toBe(false)
   })
 
+  test('an alt chord matches by its physical key, since ⌥ changes the character on macOS', () => {
+    expect(matchChord(press('˚', { altKey: true, code: 'KeyK' }), 'alt+k')).toBe(true)
+    expect(matchChord(press('¡', { altKey: true, code: 'Digit1' }), 'alt+1')).toBe(true)
+    const shifted = { altKey: true, shiftKey: true, code: 'KeyK' }
+    expect(matchChord(press('', shifted), 'alt+k')).toBe(false)
+    expect(matchChord(press('', shifted), 'alt+shift+k')).toBe(true)
+    expect(matchChord(press('˚', { altKey: true, code: 'KeyK' }), 'alt+left')).toBe(false)
+  })
+
   test('keys have short names', () => {
     expect(matchChord(press('ArrowLeft', { altKey: true }), 'alt+left')).toBe(true)
     expect(matchChord(press(' ', { ctrlKey: true }), 'ctrl+space')).toBe(true)

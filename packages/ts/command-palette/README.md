@@ -32,7 +32,7 @@ element. You write the markup:
 <script setup lang="ts">
 import type { PaletteItem } from '@osdlc/command-palette'
 import { useCommandPalette, usePaletteShortcuts } from '@osdlc/command-palette/vue'
-import { ref } from 'vue'
+import { ref, useTemplateRef, watch } from 'vue'
 
 const open = ref(false)
 const groups = [
@@ -50,15 +50,19 @@ usePaletteShortcuts({ open, shortcuts: [{ chord: 'mod+k', toggle: true }] })
 const palette = useCommandPalette({
   groups,
   open,
+  label: 'Commands',
   onSelect: (item: PaletteItem, modifiers) => run(item.key, { newTab: modifiers.meta }),
 })
 const { query, groups: shown, announcement } = palette
+
+const input = useTemplateRef('input')
+watch(open, (isOpen) => isOpen && input.value?.focus(), { flush: 'post' })
 </script>
 
 <template>
   <dialog v-if="open" open>
-    <input v-model="query" autofocus aria-label="Search commands" v-bind="palette.getInputProps()" />
-    <div aria-label="Commands" v-bind="palette.getListProps()">
+    <input ref="input" v-model="query" aria-label="Search commands" v-bind="palette.getInputProps()" />
+    <div v-bind="palette.getListProps()">
       <div v-for="(group, i) in shown" :key="i" v-bind="palette.getGroupProps(group, i)">
         <div v-if="group.label" v-bind="palette.getGroupLabelProps(i)">{{ group.label }}</div>
         <div v-for="item in group.items" :key="item.key" v-bind="palette.getOptionProps(item)">
@@ -73,6 +77,13 @@ const { query, groups: shown, announcement } = palette
 
 Style the active row through its `data-active` attribute. Rows may carry any fields of your own,
 such as an icon, and come back typed in `onSelect`. Item keys must be unique across all groups.
+
+Move focus to the input yourself when the palette opens, as above, unless your dialog component does
+it: `autofocus` works only once per page. While rows are on their way, pass `loading`, or a screen
+reader hears "No matches" too early.
+
+Every option and prop getter is listed in the
+[Vue guide](https://github.com/osdlc/osdlc/blob/main/packages/ts/command-palette/docs/guide/vue.md).
 
 ### Controlling it from outside
 
@@ -114,6 +125,7 @@ not filter by scope: read `scope` and supply the groups that fit.
 A page can add rows, or anything else your palette understands, while it is mounted:
 
 ```ts
+import type { PaletteGroup } from '@osdlc/command-palette'
 import { createPaletteContributions } from '@osdlc/command-palette/vue'
 
 // Once, in a shared module:
@@ -146,6 +158,7 @@ const notes: PaletteSource = {
   minChars: 2,
   search: async (query, { signal }) => {
     const response = await fetch(`/api/notes?q=${encodeURIComponent(query)}`, { signal })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
     return response.json()
   },
 }

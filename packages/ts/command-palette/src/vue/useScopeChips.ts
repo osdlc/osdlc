@@ -55,6 +55,8 @@ export function useScopeChips(
         type: 'button' as const,
         tabindex: isActive ? 0 : -1,
         'aria-pressed': isActive,
+        // Focus stays in the input, where the keys are handled.
+        onMousedown: (event: MouseEvent) => event.preventDefault(),
         onClick: () => {
           scope.value = chip.key
         },

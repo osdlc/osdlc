@@ -26,7 +26,7 @@ export function stepActive(
 }
 
 /**
- * The active row after the rows changed: the same row while it is still listed, otherwise the
+ * The active row after the rows changed: the same row while it can still be chosen, otherwise the
  * top hit. With `reranked` (a new ranking or a new query on ranked rows) it is always the top
  * hit, because the old row's place no longer means anything.
  */
@@ -35,5 +35,7 @@ export function settleActive(
   activeKey: string | null,
   reranked = false,
 ): string | null {
-  return !reranked && items.some((item) => item.key === activeKey) ? activeKey : topHit(items)
+  return !reranked && items.some((item) => item.key === activeKey && !item.disabled)
+    ? activeKey
+    : topHit(items)
 }

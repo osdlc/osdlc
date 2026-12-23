@@ -77,13 +77,15 @@ describe('createSourceRunner', () => {
     expect(result!.groups.map((group) => group.label)).toEqual(['ok'])
   })
 
-  test('an abort is not a failure', async () => {
+  test('a source that aborts itself, or answers with something else than rows, has failed', async () => {
     const aborted = source('aborted', {
       search: async () => {
         throw new DOMException('stopped', 'AbortError')
       },
     })
-    expect(await createSourceRunner().run([aborted], 'q')).toEqual({ groups: [], failed: false })
+    const wrong = source('wrong', { search: async () => ({ error: 'down' }) as never })
+    for (const bad of [aborted, wrong])
+      expect(await createSourceRunner().run([bad], 'q')).toEqual({ groups: [], failed: true })
   })
 
   test('minChars and scopes decide which sources are asked', async () => {

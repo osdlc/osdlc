@@ -34,6 +34,8 @@ export interface UseCommandPaletteOptions<T extends PaletteItem = PaletteItem> {
   filter?: MaybeRef<PaletteFilter<T>>
   /** The palette does not filter by scope: supply the `groups` that fit the active one. */
   scopes?: MaybeRefOrGetter<readonly PaletteScope[] | undefined>
+  /** Accessible name of the list, such as "Commands". */
+  label?: MaybeRefOrGetter<string | undefined>
   /** Accessible name of the chip row. Default "Search in". */
   scopesLabel?: MaybeRefOrGetter<string | undefined>
   /** Rows are on their way: the list is marked busy and no count is announced. */
@@ -44,7 +46,7 @@ export interface UseCommandPaletteOptions<T extends PaletteItem = PaletteItem> {
   countText?: (count: number) => string
   /** A row was chosen by Enter or click. The palette closes right after. */
   onSelect?: (item: T, modifiers: PaletteModifiers) => void
-  /** ⌫ in an empty field, such as to remove a token shown before the input. */
+  /** ⌫ pressed (not held) in an empty field, such as to remove a token shown before the input. */
   onBackspaceEmpty?: () => void
 }
 
@@ -162,7 +164,7 @@ export function useCommandPalette<T extends PaletteItem = PaletteItem>(
       list.chooseActive(event)
     } else if (event.key === 'Escape') {
       options.open.value = false
-    } else if (event.key === 'Backspace' && query.value === '') {
+    } else if (event.key === 'Backspace' && query.value === '' && !event.repeat) {
       chips.reset()
       options.onBackspaceEmpty?.()
     }
@@ -190,11 +192,16 @@ export function useCommandPalette<T extends PaletteItem = PaletteItem>(
       onBeforeinput: chips.onBeforeinput,
     }),
     /** A `listbox` only while it has rows or waits for them: an empty one is invalid. */
-    getListProps: () => ({
-      id: listId,
-      role: items.value.length > 0 || loading() ? 'listbox' : undefined,
-      'aria-busy': loading() || undefined,
-    }),
+    getListProps() {
+      const isListbox = items.value.length > 0 || loading()
+      return {
+        id: listId,
+        role: isListbox ? 'listbox' : undefined,
+        // An element without a role cannot have a name.
+        'aria-label': isListbox ? toValue(options.label) : undefined,
+        'aria-busy': loading() || undefined,
+      }
+    },
     /** For the element around one group's rows. `index` is its place in `groups`. */
     getGroupProps: (group: PaletteGroup<T>, index: number) => ({
       role: group.label ? 'group' : undefined,
@@ -207,6 +214,8 @@ export function useCommandPalette<T extends PaletteItem = PaletteItem>(
       'aria-selected': item.key === activeKey.value,
       'aria-disabled': item.disabled || undefined,
       'data-active': item.key === activeKey.value ? '' : undefined,
+      // Focus stays in the input, where the keys are handled.
+      onMousedown: (event: MouseEvent) => event.preventDefault(),
       onClick: (event: MouseEvent) => list.choose(item.key, event),
       // Not `mouseenter`: that also fires when the list scrolls under a resting pointer, and
       // would take the active row away from the arrow keys.

@@ -23,7 +23,7 @@ const KEY_ALIASES: Record<string, string> = {
   plus: '+',
 }
 
-/** `KeyboardEvent.code` of the punctuation keys, which report another `key` while Shift is held. */
+/** `KeyboardEvent.code` of the punctuation keys. */
 const KEY_CODES: Record<string, string> = {
   '[': 'BracketLeft',
   ']': 'BracketRight',
@@ -74,12 +74,20 @@ function modifiersMatch(event: ChordEvent, chord: ParsedChord, platform: ChordPl
 /** A printable character that has no upper and lower case, so Shift is part of how it is typed. */
 const isSymbol = (key: string) => key.length === 1 && key !== ' ' && key === key.toUpperCase()
 
+/** The physical key of a letter, digit or punctuation key. */
+function codeOf(key: string): string | undefined {
+  if (/^[a-z]$/.test(key)) return `Key${key.toUpperCase()}`
+  return /^\d$/.test(key) ? `Digit${key}` : KEY_CODES[key]
+}
+
 function keyMatches(event: ChordEvent, chord: ParsedChord): boolean {
   const pressed = event.key.toLowerCase() === chord.key
   // Some layouts need Shift for a symbol: German types `/` with ⇧7.
   if (pressed) return event.shiftKey === chord.shift || (!chord.shift && isSymbol(chord.key))
-  if (!chord.shift || !event.shiftKey) return false
-  const code = KEY_CODES[chord.key] ?? (/^\d$/.test(chord.key) ? `Digit${chord.key}` : undefined)
+  // Shift and ⌥ change the character a key reports: ⇧[ gives `{`, and ⌥K gives `˚` on macOS.
+  const remapped = chord.alt || (chord.shift && !/^[a-z]$/.test(chord.key))
+  if (!remapped || event.shiftKey !== chord.shift) return false
+  const code = codeOf(chord.key)
   return code !== undefined && event.code === code
 }
 

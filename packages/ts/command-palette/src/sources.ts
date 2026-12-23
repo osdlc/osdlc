@@ -55,8 +55,6 @@ function isAsked(
   return !scope || !source.scopes || source.scopes.includes(scope)
 }
 
-const isAbort = (error: unknown) => (error as { name?: unknown } | null)?.name === 'AbortError'
-
 /** One runner per palette, so its searches replace each other. */
 export function createSourceRunner(): PaletteSourceRunner {
   let current: AbortController | null = null
@@ -77,14 +75,14 @@ export function createSourceRunner(): PaletteSourceRunner {
           .map(async (source): Promise<PaletteGroup<T>> => {
             let items: readonly T[] = []
             try {
-              items = await source.search(query, { scope, signal: controller.signal })
-            } catch (error) {
-              if (!isAbort(error)) failed = true
+              const found = await source.search(query, { scope, signal: controller.signal })
+              items = found.map((item) => ({ ...item, key: sourceItemKey(source.id, item.key) }))
+            } catch {
+              // An abort counts too: a replaced search returns `null` below, so what is left is a
+              // source that stopped itself, such as on its own timeout.
+              failed = true
             }
-            return {
-              label: source.label,
-              items: items.map((item) => ({ ...item, key: sourceItemKey(source.id, item.key) })),
-            }
+            return { label: source.label, items }
           }),
       )
       // A source may ignore the signal, so a replaced search is dropped here too.

@@ -20,6 +20,8 @@ describe('createClaimRegistry', () => {
     registry.claim('main', 'upper')
     lower.set('lower')
     expect(registry.current('main')).toBe('upper')
+    registry.claim('main', null)
+    expect(registry.current('main')).toBe('upper')
   })
 
   test('keys do not see each other', () => {
