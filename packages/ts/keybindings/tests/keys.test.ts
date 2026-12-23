@@ -20,6 +20,8 @@ test('isUnmodified refuses every modifier', () => {
 test('isComposingKey reads isComposing and key code 229', () => {
   const presses = [{ isComposing: true }, { keyCode: 229 }, { keyCode: 13 }]
   expect(presses.map((extra) => isComposingKey(press('Enter', extra)))).toEqual([true, true, false])
+  // Compiles: a plain key object need not carry the optional fields.
+  expect(isComposingKey({ key: 'Enter' })).toBe(false)
 })
 
 test('targetOf prefers the composed path, and falls back to the target', () => {

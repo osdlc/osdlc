@@ -19,7 +19,11 @@ export function isUnmodified(event: ModifierState): boolean {
  * Escape discards one. `keyCode` 229 covers the keydown that opens a composition, which some
  * browsers send before `isComposing` is set.
  */
-export function isComposingKey(event: { isComposing?: boolean; keyCode?: number }): boolean {
+export function isComposingKey(event: {
+  key: string
+  isComposing?: boolean
+  keyCode?: number
+}): boolean {
   return event.isComposing === true || event.keyCode === 229
 }
 
