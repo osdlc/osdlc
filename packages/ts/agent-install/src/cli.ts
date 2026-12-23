@@ -127,7 +127,7 @@ export async function main(
       version: wanted,
       sha256: values.sha256,
       home: ctx.home,
-      // RUNNER_TEMP comes from the context, as everything else the command reads does.
+      // RUNNER_TEMP comes from the context, as GITHUB_PATH and GITHUB_OUTPUT do.
       workDir: join(ctx.env['RUNNER_TEMP'] || tmpdir(), 'agent-install'),
     })
     if (values['dry-run']) {

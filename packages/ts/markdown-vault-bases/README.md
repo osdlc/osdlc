@@ -50,6 +50,19 @@ import { queryExpression } from '@osdlc/markdown-vault-bases'
 const late = queryExpression(vault, 'due < today() && status != "done"')
 ```
 
+Page through the matches with `queryVault`. It returns one page of notes and the `total` before
+paging. `offset` and `limit` must be non-negative integers, or it throws a `RangeError`:
+
+```ts
+import { queryVault } from '@osdlc/markdown-vault-bases'
+
+const { notes, total } = queryVault(vault, { filter: 'status == "open"', offset: 20, limit: 10 })
+```
+
+To evaluate many expressions against one vault yourself, build one link resolver with
+`runLinkResolver(vault)` and pass it to `evaluate` as `resolveLink` in the context. Then the table of
+note names is built once. Build a new one after the vault changes.
+
 Build the vault from note data that you already hold, such as the result of an API call. Use
 `createVaultIndex` from `@osdlc/markdown-corpus`. With `{ resolveLinks: true }` it resolves links
 and fills in backlinks by the same rules as `scanVault`.
@@ -71,11 +84,19 @@ markdown-vault-bases views tasks.base
 - `query` prints one view as a table. `--json` prints JSON. `--view <name>` picks the view; the
   default is the first one. `--this <path>` sets `this`; the default is the base file when it is
   inside the vault.
-- `filter` prints the paths of the notes that match an expression.
+- `filter` prints the paths of the notes that match an expression. It takes `--this` and `--json` too.
 - `check` parses each `.base` file and exits 1 if one fails.
 - `views` lists the views of a `.base` file.
 
 `--vault <dir>` is the folder to scan. The default is the current folder.
+
+A value follows its option as the next argument or after `=`. An unknown option, an option that the
+command does not take, or an option with no value prints one line on stderr and exits 1. An argument after `--` is not read as an option. Put an expression that starts with `-`
+there:
+
+```sh
+markdown-vault-bases filter --vault ./vault -- '-price < 0'
+```
 
 ## What it supports
 
@@ -109,6 +130,17 @@ This list follows the code. The syntax is the one in the
 - **Errors.** An error in one cell becomes an `ErrorValue` in that cell. It does not fail the
   query, as in Obsidian.
 
+## Errors
+
+- `parseBase` throws `BaseParseError`. Its `path` says where in the file, and its `cause` holds the
+  YAML or expression error behind it.
+- `parseExpression` throws `ExpressionError`.
+- `evaluate` throws `ExpressionEvalError`, which is not the global `EvalError`. `evaluateSafe`
+  returns an `ErrorValue` instead.
+
+Input nested too deeply for the stack ends in the same errors: `BaseParseError`, `ExpressionError`,
+or an `ErrorValue`. So does a cell whose lists or objects nest more than 500 deep. Only `evaluate` lets the `RangeError` through.
+
 ## Not implemented
 
 - Drawing. The package returns data, not tables, cards or maps.
@@ -125,8 +157,8 @@ The experimental exports:
 - `parseBase`, `extractEmbeddedBases`, `BaseParseError`, `BaseDef`, `BaseViewDef`, `FilterNode`, `SortKey`
 - `parseExpression`, `ExpressionError`, `tokenize`, `Token`, `TokenType`
 - `Expr`, `LiteralExpr`, `RegexExpr`, `ListExpr`, `ObjectExpr`, `IdentExpr`, `PropExpr`, `IndexExpr`, `CallExpr`, `MethodExpr`, `UnaryExpr`, `BinaryOp`, `BinaryExpr`
-- `evaluate`, `evaluateSafe`, `resolveNote`, `EvalContext`
-- `DateValue`, `DurationValue`, `LinkValue`, `FileValue`, `RegexpValue`, `HtmlValue`, `ImageValue`, `IconValue`, `ErrorValue`, `EvalError`, `Value`
+- `evaluate`, `evaluateSafe`, `resolveNote`, `runLinkResolver`, `EvalContext`
+- `DateValue`, `DurationValue`, `LinkValue`, `FileValue`, `RegexpValue`, `HtmlValue`, `ImageValue`, `IconValue`, `ErrorValue`, `ExpressionEvalError`, `LinkResolver`, `Value`
 - `isTruthy`, `isEmptyValue`, `valueEquals`, `compareValues`, `toDisplayString`, `toNumber`, `typeName`, `parseDate`, `parseDuration`, `fromFrontmatter`
 - `formatDateMoment`, `formatRelative`
 - `runView`, `queryBase`, `queryExpression`, `queryVault`, `selectView`, `matchesFilter`, `evaluatePropertyId`
@@ -136,12 +168,15 @@ A test checks that this list and the tags agree.
 
 ## Security
 
-The command reads the files you point it at. Use it on folders you trust. See
-[SECURITY.md](./SECURITY.md).
+The command reads the files you point it at. Use it on folders you trust. A regular expression in a
+base or a filter can take unbounded time, so do not run one from a party you do not trust in a
+process you share. See [SECURITY.md](./SECURITY.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](./CONTRIBUTING.md). Test fixture vaults are under `tests/fixtures`.
+See [CONTRIBUTING.md](./CONTRIBUTING.md). Design decisions and open tasks are in
+[docs/planning](https://github.com/osdlc/osdlc/tree/main/packages/ts/markdown-vault-bases/docs/planning).
+Test fixture vaults are under `tests/fixtures`.
 
 ## Licence
 

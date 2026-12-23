@@ -171,8 +171,9 @@ Package shapes:
   `package.json`, with `bin`, every platform package in
   `optionalDependencies` at the same version, `files` defaulting to the
   launcher and `README.md` (a template's `files` gets the launcher added),
-  and `engines.node` defaulting to `>=18`. A launcher template with
-  `"type": "module"` is refused: the launcher is CommonJS.
+  and `engines` defaulting to `{ "node": ">=18" }`. The launcher is CommonJS,
+  so a `launcherPath` ending in `.mjs` is refused, and so is a template with
+  `"type": "module"` unless `launcherPath` ends in `.cjs`.
 - `PlatformManifestOptions` and `LauncherManifestOptions`: `version`,
   `description`, the launcher's `launcherPath`, and an optional `template`
   with fields to carry (`license`, `author`, `publishConfig`, ...). Template
@@ -183,7 +184,8 @@ Package shapes:
   position.
 - `Manifest`: a `package.json` as a plain object.
 - `writeJson(path, value)`: two-space JSON with a final newline.
-- `copyExecutable(src, dest)`: copies a file and sets mode `0o755`.
+- `copyExecutable(src, dest)`: copies a file and sets mode `0o755`. Windows
+  has no executable bit, so write and publish the packages on macOS or Linux.
 
 The launcher:
 
@@ -206,8 +208,10 @@ Publishing and cargo:
 
 ## Platforms
 
-The library runs anywhere Node 22 runs. The launcher it writes runs on every
-platform in the list you pass. What it does not do:
+The library runs anywhere Node 22 runs, but write and publish the packages on
+macOS or Linux: a macOS or Linux binary packed on Windows loses its executable
+bit. The launcher it writes runs on every platform in the list you pass. What
+it does not do:
 
 - tell glibc from musl. It sets no `libc` field, so one `linux-x64` package
   installs on glibc and musl (Alpine) hosts alike, and a glibc build fails on

@@ -1,4 +1,5 @@
 /** readRecord, getReferences, getBacklinks and traverse. */
+import { loadCorpus } from '@osdlc/corpus-schema'
 import { describe, expect, test } from 'vitest'
 
 import {
@@ -9,7 +10,7 @@ import {
   type RecordRef,
   traverse,
 } from '../src/index.ts'
-import { corpus, LIBRARY, XREF } from './support.ts'
+import { corpus, LIBRARY, withCorpus, XREF } from './support.ts'
 
 const library = corpus(LIBRARY)
 const xref = corpus(XREF)
@@ -275,6 +276,43 @@ describe('traverse', () => {
     const cut = traverse(library, 'authors/Ursula Le Guin', { direction: 'in', limit: 1 })
     expect(refs(cut)).toEqual(['1 books/The Dispossessed'])
     expect(cut.truncated).toBe(true)
+  })
+
+  test('a nested reference has one field name, whichever side it is seen from', async () => {
+    const ref = { type: 'string', 'x-ref': 'people' }
+    const made = await withCorpus(
+      {
+        '_schema/people/people.schema.json': JSON.stringify({ type: 'object' }),
+        '_schema/tasks/tasks.schema.json': JSON.stringify({
+          type: 'object',
+          properties: {
+            scope: { type: 'object', properties: { owner: ref } },
+            steps: { type: 'array', items: { type: 'object', properties: { by: ref } } },
+            seen: { type: 'array', items: ref },
+          },
+        }),
+        'people/Ann.md': '',
+        'tasks/One.md':
+          '---\nscope: { owner: "[Ann](../people/Ann.md)" }\n' +
+          'steps: [{ by: "[Ann](../people/Ann.md)" }]\nseen: ["[Ann](../people/Ann.md)"]\n---\n',
+      },
+      loadCorpus,
+    )
+    expect(made.errors).toEqual([])
+    const fields = ['scope.owner', 'seen', 'steps.by']
+    expect(getReferences(made, 'tasks/One').map((r) => r.field)).toEqual(fields)
+    expect(
+      getBacklinks(made, 'people/Ann')
+        .map((b) => b.field)
+        .sort(),
+    ).toEqual(fields)
+    for (const via of fields) {
+      const out = traverse(made, 'tasks/One', { via })
+      expect(out.edges).toEqual([
+        { from: 'tasks/One', to: 'people/Ann', via: 'reference', field: via },
+      ])
+      expect(traverse(made, 'people/Ann', { via, direction: 'in' }).edges).toEqual(out.edges)
+    }
   })
 
   test('across corpora', () => {

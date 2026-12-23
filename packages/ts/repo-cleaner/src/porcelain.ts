@@ -9,14 +9,17 @@
  * rename or copy, and a path git quoted (a space, a non-ASCII byte) unquoted.
  */
 export function porcelainPath(line: string): string {
-  const [first, rest] = readPorcelainPath(line.slice(3))
-  const renamed = /^[RC]/.test(line) && rest.startsWith(' -> ')
-  return renamed ? readPorcelainPath(rest.slice(4))[0] : first
+  const path = line.slice(3)
+  // Either column: a file moved with `git add -N` is ` R`.
+  const moved = /^.?[RC]/.test(line)
+  if (!moved && !path.startsWith('"')) return path
+  const [first, rest] = readPorcelainPath(path)
+  return moved && rest.startsWith(' -> ') ? readPorcelainPath(rest.slice(4))[0] : first
 }
 
 const UTF8 = new TextEncoder()
 
-/** One path at the start of `text`, unquoted, and what follows it. */
+/** The first path of a rename or copy, or a quoted path, unquoted, and what follows it. */
 function readPorcelainPath(text: string): [string, string] {
   if (!text.startsWith('"')) {
     const arrow = text.indexOf(' -> ')

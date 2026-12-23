@@ -804,3 +804,72 @@ describe('go-task reader lexing', () => {
     expect(report?.diagnostics).toEqual([])
   })
 })
+
+describe('task names with a `:`', () => {
+  const TASKFILE = [
+    'tasks:',
+    '  build:',
+    '    desc: All platforms',
+    '    deps: [build:linux, task:lint]',
+    '  build:linux:',
+    "    desc: Don't cache # internal",
+    '  docs:serve:',
+    '    deps:',
+    '      - task: build:linux',
+    '  task:lint:',
+    '    cmds: [golangci-lint run]',
+    '',
+  ].join('\n')
+
+  test('each is a task of its own', async () => {
+    const dir = await root({ 'Taskfile.yml': TASKFILE })
+    const found = tasks(await collect(dir, opts()))
+    expect(found.map((t) => t.path[2])).toEqual(['build', 'build:linux', 'docs:serve', 'task:lint'])
+    expect(byName(found, 'build')).toMatchObject({
+      doc: 'All platforms',
+      dependsOn: ['go-task:Taskfile.yml:build:linux', 'go-task:Taskfile.yml:task:lint'],
+    })
+    expect(byName(found, 'build:linux')).toMatchObject({
+      argv: ['task', 'build:linux'],
+      doc: "Don't cache",
+    })
+    expect(byName(found, 'docs:serve')?.dependsOn).toEqual(['go-task:Taskfile.yml:build:linux'])
+  })
+
+  test('a quote or `#` in a quoted name does not split or cut `deps:`', () => {
+    const { tasks: found } = readTaskfile(
+      [
+        'tasks:',
+        '  a:',
+        "    deps: [don't, a 'b, lint] # note",
+        '  b:',
+        '    deps: ["x # y", b]',
+        '  c:',
+        '    deps:',
+        '      - "x # y"',
+        "      - 'it''s # z'",
+        '',
+      ].join('\n'),
+    )
+    expect(found.get('a')?.deps).toEqual(["don't", "a 'b", 'lint'])
+    expect(found.get('b')?.deps).toEqual(['x # y', 'b'])
+    expect(found.get('c')?.deps).toEqual(['x # y', "it''s # z"])
+  })
+
+  test('a listing without locations keeps a declared one and drops an included one', async () => {
+    const dir = await root({ 'Taskfile.yml': TASKFILE })
+    const names = ['build', 'build:linux', 'lib:test']
+    const { make } = fakeRunners([
+      {
+        binary: 'task',
+        argv: ['--list-all'],
+        stdout: JSON.stringify({ tasks: names.map((name) => ({ name })) }),
+      },
+    ])
+    const catalog = await collect(
+      dir,
+      opts({ makeRunner: make, which: fakeWhich({ task: '/usr/bin/task' }), allowExec: true }),
+    )
+    expect(tasks(catalog).map((t) => t.path[2])).toEqual(['build', 'build:linux'])
+  })
+})

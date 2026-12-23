@@ -35,7 +35,7 @@ const activeTab = computed(() => tabs.find((t) => t.key === active.value))
 /* ------------------------------------------------ helpers */
 
 // Globs may contain commas inside `{a,b}` alternation, so never split on commas.
-// Splitting on whitespace is safe: real path globs do not contain spaces.
+// The field is space-separated, so a pattern that holds a space cannot be typed in it.
 function splitPatterns(str) {
   return str
     .split(/\s+/)

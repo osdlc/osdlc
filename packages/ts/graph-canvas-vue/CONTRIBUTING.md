@@ -40,7 +40,7 @@ Build before you run the smoke check:
 
 ```sh
 pnpm run build
-pnpm run typecheck
+pnpm run smoke
 ```
 
 `pnpm run smoke` runs `tests/smoke.mjs`, a short check of the built package
@@ -50,6 +50,7 @@ under Node. It is not published.
 Other checks:
 
 ```sh
+pnpm run typecheck
 pnpm run lint
 pnpm run format:check
 ```

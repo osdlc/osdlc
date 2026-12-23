@@ -18,8 +18,8 @@ npm did not install the package for this machine. The usual causes:
 
 | Cause                                                                                                | Fix                                                                         |
 | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Optional dependencies are turned off: `npm install --omit=optional`, `--no-optional`, or `omit=optional` in `.npmrc`. | Install without that flag, or add `@mytool/cli-linux-x64` as a regular dependency. |
-| The lockfile was made on another platform, for example on a Mac, and then `npm ci` ran in Linux Docker. Some npm versions write a lockfile that lacks the other platforms' optional packages. | Delete `node_modules` and the lockfile and install again, or update npm. Adding the Linux package as a dependency also works. |
+| Optional dependencies are turned off: `npm install --omit=optional`, `--no-optional`, or `omit=optional` in `.npmrc`. | Install without that flag. Adding `@mytool/cli-linux-x64` as a regular dependency also works, but npm then refuses to install the project on any other platform (`EBADPLATFORM`). |
+| The lockfile was made on another platform, for example on a Mac, and then `npm ci` ran in Linux Docker. Some npm versions write a lockfile that lacks the other platforms' optional packages. | Delete `node_modules` and the lockfile and install again, or update npm. Adding the Linux package to your own `optionalDependencies` also works. |
 | `node_modules` was copied from another machine, for example into a Docker image.                     | Run the install inside the image, not on the host.                         |
 | The launcher was installed from a folder (`npm install ./some/dir`), so npm linked it instead of copying it. | Install the packed `.tgz` instead. See [Getting started](getting-started.md#6-try-it-before-you-publish). |
 
@@ -75,7 +75,8 @@ Reinstalling fixes the second case.
 
 The binary lost its executable bit. Packages built with `copyExecutable` set
 mode `755`. Make sure nothing after it (an archive step, a copy that drops
-modes) clears it. Check with `tar -tvzf` on the packed `.tgz`: the binary
+modes) clears it. Windows has no executable bit, so a package written and
+published there never has it: release from macOS or Linux. Check with `tar -tvzf` on the packed `.tgz`: the binary
 should show `-rwxr-xr-x`.
 
 ## Yarn Plug'n'Play: the binary cannot be run
