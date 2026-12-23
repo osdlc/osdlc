@@ -753,11 +753,11 @@ export function filterNames(type: CorpusType, config: TypeConfig, model: LoadedC
   const orderOf = (name: string): number =>
     config.fields?.[name]?.order ?? type.fields.findIndex((f) => f.name === name)
   const visible = type.fields.filter((f) => config.fields?.[f.name]?.hidden !== true)
-  const names =
-    (config.filters === undefined ? undefined : [...config.filters]) ??
+  const defaults = (): string[] =>
     defaultFilters(visible.map((field) => ({ field, shape: shapeAt(field.name) }))).sort(
       (a, b) => orderOf(a) - orderOf(b),
     )
+  const names = [...(config.filters ?? defaults())]
   return names.filter((name) => {
     const { hidden, control, mark, show, linkText } = config.fields?.[name] ?? {}
     const shape = shapeAt(name)

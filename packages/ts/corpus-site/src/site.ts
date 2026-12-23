@@ -437,7 +437,7 @@ export class Site {
    * enum's label, a date or a number in its format. Empty when the record lacks the field.
    */
   textOf(record: SiteRecord, fieldName: string, seen?: Set<SiteRecord>): string[] {
-    const field = this.field(record.type, fieldName) ?? this.#described(record.type, fieldName)
+    const field = this.readAs(record.type, fieldName)
     if (field === undefined) {
       // A path the config does not describe: through a reference, or into an object or a list.
       const through = this.follow(record, fieldName)
@@ -493,11 +493,12 @@ export class Site {
   }
 
   /**
-   * A place inside an object or a list that the config does not name, when its schema says how
-   * its values read: an enum's labels or a date.
+   * The field `path` names in `type`. A place inside an object or a list that the config does not
+   * name counts when its schema says how its values read: an enum's labels or a date.
    */
-  #described(type: SiteType, path: string): SiteField | undefined {
-    if (!path.includes('.')) return undefined
+  readAs(type: SiteType, path: string): SiteField | undefined {
+    const known = this.field(type, path)
+    if (known !== undefined || !path.includes('.')) return known
     const schema = fieldSchemaAt(type.source, path, this.model)
     const shape = fieldShape(type.source, path, this.model)
     return ['enum', 'date', 'datetime'].includes(shape.kind)

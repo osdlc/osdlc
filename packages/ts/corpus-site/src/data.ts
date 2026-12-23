@@ -307,7 +307,7 @@ export function relatedTables(site: Site, record: SiteRecord): RelatedTable[] {
         groupBy === undefined ? '' : site.textOf(byRow.get(row) as SiteRecord, groupBy).join(', ')
       groups.set(label, [...(groups.get(label) ?? []), row])
     }
-    const byText = textOrder(site, from, related.groupBy ?? 'title', found)
+    const byText = textOrder(site, found, related.groupBy ?? 'title')
     out.push({
       label: related.label,
       note: related.note ?? null,
@@ -327,27 +327,31 @@ export function relatedTables(site: Site, record: SiteRecord): RelatedTable[] {
 }
 
 /**
- * How the texts of a field's values sort: numbers and dates by what the records hold, not by how
- * it is written, and other text by the alphabet.
+ * How the texts of the values at `path` of the records sort: numbers and dates by what the
+ * records hold, not by how it is written, and other text by the alphabet.
  */
 function textOrder(
   site: Site,
-  type: SiteType,
-  fieldName: string,
   records: SiteRecord[],
+  path: string,
 ): (a: string, b: string) => number {
-  const field = site.field(type, fieldName)
   const held = new Map<string, number | string>()
-  if (field !== undefined && ['number', 'date', 'datetime'].includes(field.kind))
-    for (const record of records) {
-      const value =
-        field.derived === null
-          ? valueAt(record.record.data, fieldName)
-          : site.derivedValue(record, fieldName)
-      const texts = site.textOf(record, fieldName)
-      for (const [i, v] of (Array.isArray(value) ? value : [value]).filter(isScalar).entries())
-        held.set(texts[i] as string, typeof v === 'boolean' ? String(v) : v)
-    }
+  for (const at of records.flatMap((r) => site.follow(r, path))) {
+    const field = site.readAs(at.record.type, at.path)
+    const reads = [field?.kind, field?.format.kind]
+    if (
+      field === undefined ||
+      !reads.some((k) => k === 'number' || k === 'date' || k === 'datetime')
+    )
+      continue
+    const value =
+      field.derived === null
+        ? valueAt(at.record.record.data, at.path)
+        : site.derivedValue(at.record, at.path)
+    const texts = site.textOf(at.record, at.path)
+    for (const [i, v] of (Array.isArray(value) ? value : [value]).filter(isScalar).entries())
+      held.set(texts[i] as string, typeof v === 'boolean' ? String(v) : v)
+  }
   return (a, b) => {
     const [x, y] = [held.get(a), held.get(b)]
     if (typeof x === 'number' && typeof y === 'number' && x !== y) return x - y
@@ -388,7 +392,7 @@ function matrixAxis(
   }
   const seen = new Set(records.flatMap((r) => site.textOf(r, fieldName)))
   const order = field.options.map((o) => o.label)
-  const byText = textOrder(site, type, fieldName, records)
+  const byText = textOrder(site, records, fieldName)
   const titles = [...seen].sort((a, b) => rank(order, a) - rank(order, b) || byText(a, b))
   const keys = keysFor(titles)
   return {
@@ -456,9 +460,15 @@ export function matrixData(site: Site, view: SiteView): MatrixData {
     }
     return site.textOf(record, by).join(', ') || null
   }
+  const grouped = rows.items.flatMap(({ record }) => (record === null ? [] : [record]))
+  const byText = textOrder(site, grouped, view.groupRowsBy ?? 'title')
   const withGroup = rows.items
     .map((item) => ({ item, group: groupOf(item.record) }))
-    .sort((a, b) => (a.group ?? '\uffff').localeCompare(b.group ?? '\uffff'))
+    .sort((a, b) =>
+      a.group === null || b.group === null
+        ? Number(a.group === null) - Number(b.group === null)
+        : byText(a.group, b.group),
+    )
   const groupKeys = keysFor(withGroup.flatMap(({ group }) => (group === null ? [] : [group])))
   const groups = new Map<string, { key: string; label: string; count: number }>()
   for (const { group } of withGroup) {

@@ -258,6 +258,7 @@ describe('titles and templates', () => {
     expect(site.intro?.trim()).toBe('Parts for C#.')
     const closed = loadSite(join(root, 'shop'), { rootBody: '# Parts #\r\n\r\nText' })
     expect([closed.title, closed.intro?.trim()]).toEqual(['Parts', 'Text'])
+    expect(loadSite(join(root, 'shop'), { rootBody: '#  \nText' }).title).toBe('shop')
   })
 
   test('a place may hold spaces, and a value that reads as a place is left as it is', () => {
@@ -377,6 +378,11 @@ describe('the config', () => {
     expect(
       problems({ types: { parts: { defaultFilters: { kind: 'method' }, fields } } }),
     ).toHaveLength(1)
+    const shown = {
+      filters: ['notes', 'kind'],
+      fields: { notes: { show: ['city'], control: 'select' as const } },
+    }
+    expect(parts(shown).type('parts')!.filters).toEqual(['kind'])
     // An object has no control, so listing it does not make it a filter.
     const spec = { filters: ['spec', 'kind'], defaultFilters: { spec: 'x' } }
     expect(problems({ types: { parts: spec } })).toEqual([
@@ -385,6 +391,7 @@ describe('the config', () => {
   })
 
   test('filters that is no list is a problem of the config, not a crash', () => {
+    expect(parts({ filters: null as never }).type('parts')!.filters).toHaveLength(6)
     expect(problems({ types: { parts: { filters: 'ab' as never } } })[0]).toContain(
       'types.parts.filters: type "parts" has no field "a"',
     )
@@ -459,10 +466,35 @@ describe('the data files', () => {
       'Jan 2, 1827',
       'Apr 19, 1965',
     ])
-    const related = [{ label: 'R', from: 'parts', via: 'kit', columns: ['kind'], groupBy: 'size' }]
-    const of = shop({ types: { kits: { related } } })
-    const [table] = relatedTables(of, recordBySlug(of, 'kits', 'starter')!)
-    expect(table!.groups.map((g) => g.label)).toEqual(['9', '10'])
+    // The config does not name `spec.when`, and gives `seen`, a plain string, the format of a date.
+    const more = ['kit: "[Starter](../kits/Starter.md)"', 'spec: { when: 2025-12-01 }']
+    const groups = (groupBy: string, lines: string[] = more) => {
+      const related = [{ label: 'R', from: 'parts', via: 'kit', columns: ['kind'], groupBy }]
+      const of = withPart(lines, {
+        types: { kits: { related }, parts: { fields: { seen: { format: 'date' } } } },
+      })
+      const [table] = relatedTables(of, recordBySlug(of, 'kits', 'starter')!)
+      return table!.groups.map((g) => g.label)
+    }
+    file('shop/parts/Pin.md', [
+      '---',
+      more[0]!,
+      'spec: { when: 2026-04-01 }',
+      'seen: 2026-04-01',
+      '---',
+    ])
+    try {
+      expect(groups('size', [more[0]!])).toEqual(['9', '10', 'Other'])
+      expect(groups('spec.when')).toEqual(['Dec 1, 2025', 'Apr 1, 2026', 'Other'])
+      expect(groups('seen', [more[0]!, 'seen: 2025-12-01'])).toEqual([
+        'Dec 1, 2025',
+        '2026-01-02/2026-02-03',
+        'Apr 1, 2026',
+        'Other',
+      ])
+    } finally {
+      rmSync(join(root, 'shop/parts/Pin.md'))
+    }
   })
 
   test('a list of values that the table draws as links is whole too', () => {
@@ -516,6 +548,14 @@ describe('the data files', () => {
     // The type has a `name` field, which one of the two makers fills.
     expect(by('name').groups.map((g) => g.label)).toEqual(['Acme'])
     expect(by('name').rows.map((row) => row.group)).toEqual(['acme', null])
+    const rows = { ...view, rows: 'kit' }
+    const titled = shop({
+      types: {
+        kits: { title: 'Kit {name}' },
+        parts: { views: [{ ...rows, slug: 'k', groupRowsBy: 'title' }] },
+      },
+    })
+    expect(matrixData(titled, titled.views()[0]!).groups[0]!.label).toBe('Kit Starter')
   })
 })
 
@@ -548,7 +588,7 @@ describe('values as a page shows them', () => {
     expect(parseWholeLink('[x](a.md) and [y](b.md)')).toBeNull()
     expect(parseWholeLink("[x](a\\(b.md 'T')")).toEqual({ text: 'x', href: 'a(b.md' })
     expect(parseWholeLink('[[A|]]')).toEqual({ text: 'A', href: 'A' })
-    for (const none of ['[x]()', '[x](<>)', '[x]( )', '[x](a > b)'])
+    for (const none of ['[x]()', '[x](<>)', '[x]( )', '[x](a > b)', '[x](a < b)'])
       expect(parseWholeLink(none), none).toBeNull()
     expect(oneLine('[Draft \\[old\\]](a.md)')).toBe('Draft [old]')
   })
