@@ -118,6 +118,23 @@ The bar does not prevent Escape, so a dismissible dialog closes on it. If Escape
 
 With no `#proposal` slot, the default hints leave out `⇥`, because Tab is not taken.
 
+### Path changes, attachments, save banners and disclosures
+
+Four presentational components. None of them reads a file, writes one or keeps state your app owns.
+
+- `DsPathChange` previews a rename, move, delete or restore as before and after folder trees. Pass `from`, `to` (`null` for a delete with no destination to show) and `kind` (`rename`, `move`, `delete` or `restore`). The folders both paths share show once as a breadcrumb. `children` lists peer files that move along, `links` gives the count (and optionally the paths) of files whose links get rewritten, and `dense` forces one column. `computePathChange` and `describeOperation` are exported from the same file. `DsPathChangeTree` is the row renderer (type `DsPathChangeNode`), and you can use it alone for any list of changed paths.
+- `DsAttachmentView` draws one attachment from a URL you give it: `kind` is `image`, `pdf`, `video` or `audio`, `src` the URL (usually a `blob:` URL) and `name` the alt text or title. It fetches nothing. It emits `error` when an image, video or audio file cannot be decoded.
+- `DsFileSaveBanners` shows the save state of a file: `saveError`, `stale` (changed on disk while edits are unsaved) and `conflict` (a save lost the compare-and-swap). Each button is an event: `reload`, `keepEditing`, `keepMine` and `takeTheirs`. `noun`, `keepMineLabel`, `testidPrefix` and `focusTarget` tune the text and where focus goes when a button removes its banner.
+- `DsDisclosure` is a collapsed section: a chevron, a `title` and either the `summary` (first line of the content) or an `emptyHint`. The default slot is your own content and shows only while open. `actions` and `footer` slots sit beside the row and below the body. Pass `persistKey` to remember the open state in `localStorage`, or leave it out for local state. `defaultOpen` sets the starting state.
+
+```vue
+<DsDisclosure title="Description" :summary="firstLine" persist-key="item-42">
+  <MyEditor v-model="text" />
+</DsDisclosure>
+
+<DsPathChange kind="rename" from="docs/guide/intro.md" to="docs/guide/start.md" />
+```
+
 ### The headless entry
 
 Some modules need no Nuxt: chord parsing, the data-grid model, the schema-form helpers and others. `@osdlc/ui/src/index.ts` exports them. A layer has no `exports` map, so import by path. The entry ships as TypeScript, so use a bundler or a runtime that reads TypeScript.
