@@ -3,7 +3,7 @@
  * relations are the registry's (the `./registry` entry).
  *
  * Only `persisted` and `snapshot` kinds are stored. `on_demand` kinds (tasks) are never
- * written; an {@link OnDemandResolver}  produces them when a query asks.
+ * written; an {@link OnDemandResolver} produces them when a query asks.
  */
 
 /**
@@ -19,7 +19,8 @@ export interface Evidence {
 }
 
 /**
- * A namespaced aspect: `lang:typescript`, `framework:nuxt`, `test`.
+ * A technology a node uses, with the evidence for it. Its id is namespaced by category
+ * (`lang:typescript`, `framework:nuxt`) or is a bare category (`test`).
  *
  * @experimental
  */
@@ -34,11 +35,14 @@ export interface Aspect {
  * @experimental
  */
 export interface Node {
-  /** Derived from the thing itself: `pkg:npm/@osdlc/system-model`, `tool:moon`, `cap:checkout`. */
+  /** Derived from the thing itself: `pkg:npm/@osdlc/system-model`, `tool:moon`, `cap:C-0002`. */
   id: string
   kind: string
   label: string
-  /** The containing node's id (repo or package), when there is one. */
+  /**
+   * The containing node's id, when there is one. Its kind is one of this kind's `parents` in
+   * the registry.
+   */
   parent?: string
   /** Root-relative directory, for kinds that live on disk. */
   dir?: string

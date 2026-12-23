@@ -1,7 +1,7 @@
 /**
  * The trust policy (`../src/policy.ts`) without git: glob matching, the marker →
  * path → owner precedence, and the injected `ownerOf`/`expandPath` callbacks.
- * The git-backed `origin` lookup is the tool's own.
+ * `git.test.ts` tests the git-backed `ownerOf`.
  */
 
 import { afterEach, describe, expect, test } from 'vitest'
@@ -41,6 +41,27 @@ describe('pathGlobToRegExp', () => {
     expect(re.test('/w/x/trusted')).toBe(true)
     expect(re.test('/w/untrusted')).toBe(false)
     expect(re.test('/w/x/untrusted')).toBe(false)
+  })
+})
+
+describe('pathGlobToRegExp characters', () => {
+  test('** and * cross a newline in a folder name', () => {
+    expect(pathGlobToRegExp('/w/**').test('/w/a\nb/c')).toBe(true)
+    expect(pathGlobToRegExp('/w/**/c').test('/w/a\nb/c')).toBe(true)
+    expect(pathGlobToRegExp('/w/*/c').test('/w/a\nb/c')).toBe(true)
+    expect(pathGlobToRegExp('/w/a').test('/w/a\n')).toBe(false)
+  })
+
+  test('? is one character, also one outside the Basic Multilingual Plane', () => {
+    expect(pathGlobToRegExp('/w/?').test('/w/\u{1F600}')).toBe(true)
+    expect(pathGlobToRegExp('/w/?').test('/w/\u{1F600}x')).toBe(false)
+    expect(pathGlobToRegExp('/w/\u{1F600}?').test('/w/\u{1F600}x')).toBe(true)
+  })
+
+  test('every regular-expression character is literal', () => {
+    const name = '/w/a.b+c^d${e}(f)|[g]\\h-i,j#k'
+    expect(pathGlobToRegExp(name).test(name)).toBe(true)
+    expect(pathGlobToRegExp(name).test(name.replace('.', 'X'))).toBe(false)
   })
 })
 
@@ -271,6 +292,41 @@ describe('per-scope decisions', () => {
       rule: 'acme',
       scope: '*',
     })
+  })
+
+  test('a scope is trimmed and checked, as the store does it', async () => {
+    const root = tmp()
+    const store = freshStore()
+    const policy = { paths: [], owners: [], scopes: { just: { paths: [root], owners: [] } } }
+    const byJust = { trusted: true, by: 'path', rule: root, scope: 'just' }
+    expect(await policyDecision(root, policy, { scope: ' just ' })).toEqual(byJust)
+    expect(await trustDecision(store, root, policy, { scope: 'just ' })).toEqual(byJust)
+    expect(
+      await policyExecGate(store, policy, { root, configured: true, scopes: ['just '] }),
+    ).toMatchObject({ allowExec: true, by: 'path' })
+
+    // A bad scope throws, whatever the top-level rules or a marker would say.
+    await store.trust(root)
+    const all = { paths: [root], owners: [] }
+    for (const scope of ['', '  ', 'a\nb']) {
+      await expect(policyDecision(root, all, { scope })).rejects.toThrow(TypeError)
+      await expect(trustDecision(store, root, all, { scope })).rejects.toThrow(TypeError)
+      await expect(
+        policyExecGate(store, all, { root, configured: true, scopes: [scope] }),
+      ).rejects.toThrow(TypeError)
+    }
+  })
+
+  test('a policy.scopes key is trimmed too', async () => {
+    const root = tmp()
+    const rules = { paths: [root], owners: [] }
+    const policy = { paths: [], owners: [], scopes: { ' just ': rules, ' * ': rules } }
+    for (const scope of ['just', ' just ']) {
+      expect(await policyDecision(root, policy, { scope })).toMatchObject({ scope: 'just' })
+    }
+    // `*` is no scope of its own: its rules are the top-level ones.
+    expect((await policyDecision(root, policy)).trusted).toBe(false)
+    expect((await policyDecision(root, policy, { scope: 'mise' })).trusted).toBe(false)
   })
 
   test('a scope owner rule matches its scope', async () => {

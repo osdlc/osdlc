@@ -1,7 +1,7 @@
 /**
  * The system model's vocabulary: concerns, layers, kinds, relations, aspect categories,
- * evidence kinds and identity schemes, each aligned to the external standards it borrows
- * from.
+ * evidence kinds and identity schemes. Kinds, relations and aspect categories are aligned to
+ * the external standards they borrow from.
  *
  * The vocabulary is the system pack (`@osdlc/pack-system`); this module reads it into the
  * shapes its callers use. Concerns, layers, aspect categories and evidence kinds are the
@@ -20,14 +20,15 @@ import type { Pack, Prop } from '@osdlc/pack-schema'
 import { localName } from '@osdlc/pack-schema/ir'
 
 /**
- * How one of our kinds or relations corresponds to a standard's element.
+ * How closely one of ours matches a standard's element: the same thing, a narrower one, or an
+ * overlap.
  *
  * @experimental
  */
 export type Fit = 'equal' | 'refines' | 'partial'
 
 /**
- * How one of our kinds or relations corresponds to a standard's element.
+ * How one of our kinds, relations or aspect categories corresponds to a standard's element.
  *
  * @experimental
  */
@@ -127,7 +128,9 @@ export interface KindProp {
 export interface Relation {
   id: string
   inverse: string
+  /** Kinds, or `['*']` for any kind. */
   from: string[]
+  /** Kinds, or `['*']` for any kind. */
   to: string[]
   summary: string
   refines?: string
@@ -137,8 +140,8 @@ export interface Relation {
 /**
  * A family of aspects. An aspect describes a technology an element uses (a language, a
  * framework, a runtime) rather than being an element itself, so it is an attribute with
- * evidence, not a kind. Aspect ids are namespaced by category (`lang:scala`) and may carry
- * a version (`runtime:node@22`).
+ * evidence, not a kind. An aspect id is namespaced by category (`lang:scala`) and may carry
+ * a version (`runtime:node@22`), or is a bare category (`test`).
  *
  * @experimental
  */
@@ -168,11 +171,15 @@ export interface EvidenceKindDef {
 }
 
 /**
- * How elements of one layer are identified, with an example.
+ * How the elements of one layer, or the authored ones, are identified, with an example.
  *
  * @experimental
  */
 export interface IdScheme {
+  /**
+   * A layer's id, or `authored` for the elements people write, whatever their layer. Of those, only
+   * `capability` has an id form in the pack so far.
+   */
   layer: string
   scheme: string
   example: string
@@ -312,7 +319,8 @@ const CONTAINMENT = 'contained_by'
 
 /**
  * The pack's relations. The pack names containment from the child, `contained_by`; the
- * registry reads it parent to child, by its inverse, `contains`.
+ * registry reads it parent to child, by its inverse, `contains`. The props the pack declares
+ * on a relation's edges are not listed here.
  *
  * @experimental
  */
@@ -360,21 +368,21 @@ export const EVIDENCE: EvidenceKindDef[] = values('EvidenceKind').map(({ v, meta
 }))
 
 /**
- * The identity scheme of each layer, with an example id.
+ * The identity schemes, each with an example id. Not every layer has one yet.
  *
  * @experimental
  */
 export const IDS: IdScheme[] = [
   {
     layer: 'package',
-    scheme: 'purl without version',
-    example: 'pkg:npm/%40osdlc/system-model',
+    scheme: 'purl without version or percent-encoding: the name as the manifest gives it',
+    example: 'pkg:npm/@osdlc/system-model',
     std: 'purl',
   },
   {
     layer: 'code',
     scheme: 'SCIP-style descriptor under the package id',
-    example: 'pkg:npm/%40osdlc/system-model detect.ts/createProject().',
+    example: 'pkg:npm/@osdlc/system-model src/project.ts/createProject().',
     std: 'scip',
   },
   {
@@ -401,7 +409,7 @@ export const IDS: IdScheme[] = [
     example: 'arn:aws:rds:eu-west-1:123456789012:db:orders',
     std: 'cartography',
   },
-  { layer: 'authored', scheme: 'Entity id', example: 'CAP-1, REQ-1, ADR-1' },
+  { layer: 'authored', scheme: 'A prefix for the kind, then the entity id', example: 'cap:C-0002' },
 ]
 
 /**
@@ -593,7 +601,7 @@ export const STANDARDS: Standard[] = [
     name: 'FinOps FOCUS',
     version: '1.x',
     steward: 'FinOps Foundation',
-    licence: 'Community specification',
+    licence: 'CC BY 4.0',
     url: 'https://focus.finops.org/',
     covers: 'Cost and usage data',
   },
