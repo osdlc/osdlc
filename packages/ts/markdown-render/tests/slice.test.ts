@@ -988,6 +988,14 @@ describe('markers the renderer leaves as text are not ids', () => {
     expect(sliceByBlockId('---\n2. o ^x\n <br>', 'x')).toBe('2. o')
   })
 
+  test('a tab counts to the next multiple of four, and an empty item ends at a blank line', () => {
+    const texts = (md: string) => sourceHeadings(md).map((h) => h.heading)
+    expect(sliceByHeading('## N\nOptions:\n\t- a\n---\nrest', 'N')).toBe('## N')
+    expect(texts('- a\n\t- b\n\n\tmore\n---')).toEqual([])
+    expect(texts('- \n\ttext\n---')).toEqual([])
+    expect(texts('- a\n- \n\n  p\n---')).toEqual(['p'])
+  })
+
   test('raw HTML in a list item ends with the item', () => {
     const image = '1. a\n\n   <img src="a.png">\n'
     expect(sliceByBlockId(`${image}2. b ^x`, 'x')).toContain('2. b')
