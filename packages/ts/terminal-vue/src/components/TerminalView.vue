@@ -34,7 +34,7 @@ const props = withDefaults(
     scrollback?: number
     cursorBlink?: boolean
     macOptionIsMeta?: boolean
-    /** Which click opens a web link: cmd/ctrl-click (`modClick`) or any click. */
+    /** Which click opens a link: cmd/ctrl-click (`modClick`) or any click. */
     linkActivation?: LinkActivation
     /** Return false to keep a chord from the shell (the keyboard policy). */
     keyHandler?: (event: KeyboardEvent) => boolean
@@ -76,6 +76,11 @@ let stopTheme: (() => void) | undefined
 let generation = 0
 let unmounted = false
 
+/** Tell the host this view has focus. A failure means the session or connection is gone. */
+function focusHost(c: TerminalClient | undefined) {
+  c?.focus().catch(() => {})
+}
+
 /** Draw a red notice into the terminal, below what it shows. */
 function notice(v: TerminalViewHandle, text: string) {
   v.write(new TextEncoder().encode(`\r\n\x1b[31m${text}\x1b[0m\r\n`), () => {})
@@ -113,6 +118,9 @@ async function attach(sessionId: string) {
     // this element now (rows below the cursor are trimmed) and report that size.
     v.fit()
     c.resize(v.term.cols, v.term.rows)
+    // The focus event came before there was an attachment to tell: xterm was
+    // focused while this attach ran, or kept focus through a session switch.
+    if (document.hasFocus() && v.term.textarea?.matches(':focus')) focusHost(c)
   } catch (error) {
     if (mine !== generation) return
     notice(v, `Could not attach: ${String(error)}`)
@@ -180,7 +188,7 @@ onMounted(async () => {
   v.onBinary((data) => client.value?.input(data))
   v.onResize(({ cols, rows }) => client.value?.resize(cols, rows))
   v.term.textarea?.addEventListener('focus', () => {
-    void client.value?.focus()
+    focusHost(client.value)
     emit('focus', true)
   })
   v.term.textarea?.addEventListener('blur', () => emit('focus', false))
@@ -223,13 +231,18 @@ watch(
 watch(
   () => props.sessionId,
   async (id) => {
+    const v = view.value
+    // Still loading xterm: `onMounted` attaches to the session named by then.
+    if (!v) return
     // Bump first so an in-flight attach, or an earlier run of this watcher, is superseded.
     const mine = ++generation
     const old = client.value
     client.value = undefined
     await old?.detach()
     if (mine !== generation) return
-    view.value?.term.reset()
+    // ESC c, not `term.reset()`: a reset at once would leave the old session's
+    // queued output to be parsed after it, onto the new session's screen.
+    v.write(new TextEncoder().encode('\x1bc'), () => {})
     await attach(id)
   },
 )

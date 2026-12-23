@@ -63,8 +63,10 @@ const { id } = await transport.spawn({ profile: 'zsh', cols: 120, rows: 40 })
 const view = await createTerminalView(element)
 const client = new TerminalClient({ transport, sessionId: id, sink: view })
 view.onData((data) => client.input(data))
+view.onBinary((data) => client.input(data)) // mouse reports
 view.onResize(({ cols, rows }) => client.resize(cols, rows))
 await client.attach()
+view.fit() // attach draws at the PTY's size; go back to the element's
 ```
 
 - **Frame codec.** One type byte, a big-endian u64 `seq` (a `bigint`) and a payload. The tests decode
@@ -89,7 +91,9 @@ await client.attach()
   importing the package never touches the DOM. The view uses xterm 6 with the WebGL addon, and uses
   the DOM renderer after a context loss. A hidden view (`setVisible(false)`) releases its WebGL
   context and takes one back when it is shown. Fit follows a
-  `ResizeObserver`, one fit per frame. The view loads the search, unicode 11, web links, clipboard and image addons. `keyHandler` is the seam for the keyboard policy.
+  `ResizeObserver`, one fit per frame. The view loads the search, unicode 11, web links, clipboard and image addons.
+  A link opens on a cmd or ctrl click, or on any click with `linkActivation: 'click'`; an OSC 8
+  hyperlink also asks first, because its text can hide its address. `keyHandler` is the seam for the keyboard policy.
 - **Metrics** (`view.metrics()`). Keydown to echo painted (p50, p95), parse time per write, bytes
   parsed, the active renderer and the page's live WebGL contexts.
 - **Theme.** Background, foreground and cursor come from `--terminal-background`,
@@ -141,7 +145,7 @@ import '@osdlc/terminal-vue/tokens.css'
 Props: `transport`, `sessionId`, `visible`, `gpu`, `fontSize`, `fontFamily`, `scrollback`,
 `cursorBlink`, `macOptionIsMeta`, `linkActivation`, `keyHandler`, `showHud`, `instrument`. Events:
 `ready`, `exit`, `title`, `cwd`, `error`, `focus`. It re-themes from the tokens when `<html>`'s
-theme attributes change. `defineExpose` gives `view`, `client`, `metrics` (a ref of `ViewMetrics`:
+theme attributes change or the system switches between light and dark. `defineExpose` gives `view`, `client`, `metrics` (a ref of `ViewMetrics`:
 the performance HUD's data) and `retheme`. `show-hud` draws renderer, echo p95 and mean parse time
 in the corner.
 

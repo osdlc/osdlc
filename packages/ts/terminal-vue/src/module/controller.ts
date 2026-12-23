@@ -140,6 +140,7 @@ export interface TerminalController {
   /** Show an unattached session as a new tab. */
   reattach(sessionId: string): Promise<void>
   open(options?: OpenTerminalOptions): Promise<OpenedTerminal>
+  /** Split the focused terminal. A new tab when there is none, or its tab is drawn in another window. */
   split(dir: SplitDirection, options?: OpenTerminalOptions): Promise<OpenedTerminal>
   /**
    * Kill the focused session (or `sessionId`) and drop it from the layout. The
@@ -401,30 +402,12 @@ export function createTerminalController(options: ControllerOptions): TerminalCo
     return resolveProfileId(await profilesCache, settings.get().defaultProfile || undefined)
   }
 
-  /**
-   * The `defaultProfile` setting if the host still lists it, else none. A
-   * command spawn needs no profile, so a removed one is dropped, not sent.
-   */
-  async function listedDefaultProfile(): Promise<string | undefined> {
-    const wanted = settings.get().defaultProfile
-    if (!wanted) return undefined
-    try {
-      profilesCache ??= transport.profiles().catch((e) => {
-        profilesCache = undefined
-        throw e
-      })
-      return (await profilesCache).some((p) => p.id === wanted) ? wanted : undefined
-    } catch {
-      return undefined
-    }
-  }
-
   async function spawn(
     opts: OpenTerminalOptions,
     place: (sessionId: string) => LayoutState,
   ): Promise<OpenedTerminal> {
-    const profile =
-      opts.profile ?? (opts.command ? await listedDefaultProfile() : await defaultProfileId())
+    // The host runs the profile and ignores the command when it is sent both.
+    const profile = opts.command ? undefined : (opts.profile ?? (await defaultProfileId()))
     const info = await transport.spawn({
       ...(profile ? { profile } : {}),
       ...(opts.cwd ? { cwd: opts.cwd } : {}),
@@ -570,10 +553,15 @@ export function createTerminalController(options: ControllerOptions): TerminalCo
     },
     async restore() {
       if (options.detached) return
-      const stored = parseLayout(
-        options.storage?.getItem(storageKey) ??
-          options.storage?.getItem(LEGACY_LAYOUT_STORAGE_PREFIX + options.windowKey),
-      )
+      let json: string | null | undefined
+      try {
+        json =
+          options.storage?.getItem(storageKey) ??
+          options.storage?.getItem(LEGACY_LAYOUT_STORAGE_PREFIX + options.windowKey)
+      } catch {
+        // Not readable: nothing to restore.
+      }
+      const stored = parseLayout(json)
       if (stored.tabs.length === 0) return
       let alive: SessionInfo[]
       try {
@@ -678,7 +666,15 @@ export function createTerminalController(options: ControllerOptions): TerminalCo
       setLayout(addTab(layout, sessionId))
     },
     open,
-    split: (dir, opts = {}) => spawn(opts, (id) => splitActive(layout, dir, id)),
+    split: (dir, opts = {}) =>
+      spawn(opts, (id) => {
+        // A pane added to a tab drawn in another window would show nowhere, and
+        // be lost when that window hands its own copy of the tab back.
+        const { activeTab } = layout
+        return activeTab !== undefined && isHidden(activeTab)
+          ? addTab(layout, id)
+          : splitActive(layout, dir, id)
+      }),
     async kill(sessionId) {
       const id = sessionId ?? activeLeaf(layout)?.sessionId
       if (!id) return

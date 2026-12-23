@@ -98,7 +98,7 @@ export class TerminalClient {
     return this.flow?.snapshot()
   }
 
-  /** The attach reply's size and exit state, once attached. */
+  /** The attach reply (its size and exit state among them) while attached. */
   get info() {
     return this.attachment?.reply
   }
@@ -109,6 +109,9 @@ export class TerminalClient {
    * that arrive early are held until the snapshot is in the sink. A `detach`
    * before the transport answers detaches the attachment once it arrives, and
    * the attach rejects.
+   *
+   * The sink is left at the PTY's size: once this resolves, fit the view to its
+   * element and report that size with `resize`.
    */
   async attach(): Promise<TransportAttachment['reply']> {
     const attachment = await this.options.transport.attach(this.options.sessionId, {
@@ -147,7 +150,8 @@ export class TerminalClient {
     this.early = undefined
     for (const frame of early) this.handle(frame)
     const { exit } = attachment.reply
-    if (exit) this.options.sink.exited?.(exit)
+    // Detached while the snapshot was parsed: the sink may draw another session by now.
+    if (exit && !this.closed) this.options.sink.exited?.(exit)
     return attachment.reply
   }
 
@@ -256,7 +260,10 @@ export class TerminalClient {
     if (this.closed) return
     this.closed = true
     clearTimeout(this.resizeTimer)
-    await this.attachment?.detach()
+    // Cleared first: the parser may still finish queued writes, and their acks
+    // (or late input) must not go to an attachment that is being released.
+    const attachment = this.attachment
     this.attachment = undefined
+    await attachment?.detach()
   }
 }

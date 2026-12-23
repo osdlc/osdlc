@@ -61,8 +61,34 @@ export function parseRgb(color: string): [number, number, number] | undefined {
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : undefined
 }
 
-export function withAlpha(rgb: string, alpha: number): string | undefined {
-  const c = parseRgb(rgb)
+let pixel: CanvasRenderingContext2D | null | undefined
+
+/**
+ * The sRGB channels of any computed colour. A browser serializes `oklch()`,
+ * `lab()` and `color-mix()` in their own notation, not as `rgb()`, so those are
+ * painted on one canvas pixel and read back. Undefined for a fully transparent
+ * colour, and where there is no canvas.
+ */
+export function toRgb(color: string): [number, number, number] | undefined {
+  const parsed = parseRgb(color)
+  if (parsed) return parsed
+  if (pixel === undefined) {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1
+    pixel = canvas.getContext('2d', { willReadFrequently: true }) ?? null
+  }
+  if (!pixel) return undefined
+  pixel.clearRect(0, 0, 1, 1)
+  // A value the canvas cannot read leaves `fillStyle` as it was: transparent.
+  pixel.fillStyle = 'transparent'
+  pixel.fillStyle = color
+  pixel.fillRect(0, 0, 1, 1)
+  const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data
+  return a ? [r!, g!, b!] : undefined
+}
+
+export function withAlpha(color: string, alpha: number): string | undefined {
+  const c = toRgb(color)
   return c ? `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${alpha})` : undefined
 }
 
@@ -76,7 +102,8 @@ export function luminance([r, g, b]: [number, number, number]): number {
 }
 
 /**
- * The computed colour of a token, as the browser's `rgb()` string, or
+ * The computed colour of a token, as the browser serializes it (`rgb()`, or
+ * `oklch()`, `color()` and the like for a colour given in such a notation), or
  * undefined when the token is not declared at `root`. A probe element is the
  * way to resolve it: `getPropertyValue` returns the token's source text, which
  * may be a `var()` chain or `color-mix()` rather than a colour.
@@ -104,7 +131,7 @@ export function readTerminalTheme(root: HTMLElement = document.documentElement):
   const background = resolveToken(root, CHROME_TOKENS.background)
   const foreground = resolveToken(root, CHROME_TOKENS.foreground)
   const cursor = resolveToken(root, CHROME_TOKENS.cursor)
-  const ground = background ? parseRgb(background) : undefined
+  const ground = background ? toRgb(background) : undefined
   const dark = ground
     ? luminance(ground) < 0.4
     : root.classList.contains('dark') ||
@@ -124,7 +151,8 @@ export function readTerminalTheme(root: HTMLElement = document.documentElement):
 const WATCHED_ATTRIBUTES = ['class', 'data-theme', 'style']
 
 /**
- * Calls `onChange` when the document's theme attributes change. Returns the unsubscribe.
+ * Calls `onChange` when `root`'s theme attributes change, or the system switches between light and
+ * dark (which `tokens.css` follows with a media query). Returns the unsubscribe.
  *
  * @experimental
  */
@@ -134,5 +162,12 @@ export function observeTheme(
 ): () => void {
   const observer = new MutationObserver(() => onChange())
   observer.observe(root, { attributes: true, attributeFilter: WATCHED_ATTRIBUTES })
-  return () => observer.disconnect()
+  const scheme =
+    typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : undefined
+  const onScheme = () => onChange()
+  scheme?.addEventListener('change', onScheme)
+  return () => {
+    observer.disconnect()
+    scheme?.removeEventListener('change', onScheme)
+  }
 }

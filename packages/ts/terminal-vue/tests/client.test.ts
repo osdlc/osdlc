@@ -223,6 +223,17 @@ describe('attach', () => {
     expect(s.events).toContain('exit 3')
   })
 
+  it('does not report the exit of a session detached while its snapshot was parsed', async () => {
+    t = fakeTransport({ snapshot: bytes(5), exit: { code: 3, signal: null } })
+    const c = client()
+    const attached = c.attach()
+    await vi.waitFor(() => expect(s.written).toHaveLength(1))
+    await c.detach()
+    s.drain()
+    await attached
+    expect(s.events).toEqual(['resized 80x24'])
+  })
+
   it('routes the non-output frames to the sink', async () => {
     await client().attach()
     t.push({ seq: 1n, body: { type: 'Title', title: 'vim' } })
@@ -253,6 +264,26 @@ describe('ack cadence', () => {
     expect(t.acks).toEqual([3000])
     s.drain(1)
     expect(t.acks).toEqual([3000, 70_000])
+  })
+
+  it('sends no ack once detach has begun', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const c = new TerminalClient({
+      transport: {
+        ...t.transport,
+        attach: async (id, h) => ({ ...(await t.transport.attach(id, h)), detach: () => gate }),
+      },
+      sessionId: 's1',
+      sink: s.sink,
+    })
+    await c.attach()
+    t.output(0, bytes(100))
+    const detached = c.detach()
+    s.drain() // the parser gets to the queued write while the host detaches
+    release()
+    await detached
+    expect(t.acks).toEqual([])
   })
 
   it('does not count the snapshot toward acks', async () => {
@@ -292,6 +323,23 @@ describe('flow stats', () => {
     expect(stats.meanArrivalGapMs).toBeGreaterThanOrEqual(2)
     expect(stats.spanMs).toBeGreaterThanOrEqual(12)
     expect(stats.mibPerSecond).toBeGreaterThan(0)
+  })
+
+  it('averages the write time over the frames parsed so far, not those still queued', async () => {
+    const c = new TerminalClient({
+      transport: t.transport,
+      sessionId: 's1',
+      sink: s.sink,
+      instrument: true,
+    })
+    await c.attach()
+    t.output(0, bytes(1024))
+    t.output(1024, bytes(1024 * 1024))
+    vi.advanceTimersByTime(10)
+    s.drain(1)
+    const stats = c.flowStats()!
+    expect(stats.meanWriteMs).toBe(stats.maxWriteMs)
+    expect(stats.mibPerSecond).toBeCloseTo(1 / 1024 / (stats.spanMs / 1000))
   })
 
   it('counts a resync frame like any other', async () => {

@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest'
-import { luminance, parseRgb, withAlpha } from '../src/core/theme.ts'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { luminance, observeTheme, parseRgb, withAlpha } from '../src/core/theme.ts'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 describe('theme helpers', () => {
   it('parses rgb and rgba but not other notations', () => {
@@ -16,5 +21,61 @@ describe('theme helpers', () => {
   it('tells a dark ground from a light one', () => {
     expect(luminance([14, 15, 18])).toBeLessThan(0.4)
     expect(luminance([255, 255, 255])).toBeGreaterThan(0.9)
+  })
+})
+
+describe('observeTheme', () => {
+  it('follows a system light/dark switch until it is stopped', () => {
+    const scheme = new EventTarget()
+    vi.stubGlobal('matchMedia', () => scheme)
+    const onChange = vi.fn()
+    const stop = observeTheme(onChange)
+    scheme.dispatchEvent(new Event('change'))
+    expect(onChange).toHaveBeenCalledTimes(1)
+    stop()
+    scheme.dispatchEvent(new Event('change'))
+    expect(onChange).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a ground whose computed colour is not rgb()', () => {
+  // A browser serializes the colour of `oklch()` as `oklch()`. jsdom has no canvas, so this one
+  // paints each colour as the bytes a browser would read back.
+  const painted: Record<string, number[]> = {
+    'oklch(0.2 0 0)': [22, 22, 22, 255],
+    'oklch(0.98 0 0)': [249, 249, 249, 255],
+    'oklch(0.6 0.2 260)': [57, 119, 241, 255],
+  }
+  function stub(colours: Record<string, string>) {
+    const context = {
+      fillStyle: '',
+      clearRect() {},
+      fillRect() {},
+      getImageData: () => ({ data: painted[context.fillStyle] ?? [0, 0, 0, 0] }),
+    }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never)
+    vi.spyOn(globalThis, 'getComputedStyle').mockImplementation(
+      (node) =>
+        ({
+          getPropertyValue: (token: string) => colours[token] ?? '',
+          color: colours[/var\((.*)\)/.exec((node as HTMLElement).style.color)?.[1] ?? ''] ?? '',
+        }) as CSSStyleDeclaration,
+    )
+  }
+
+  it('still picks the palette by its luminance, and tints the selection', async () => {
+    vi.resetModules() // the canvas is cached per module
+    const { readTerminalTheme } = await import('../src/core/theme.ts')
+    stub({
+      '--terminal-background': 'oklch(0.2 0 0)',
+      '--terminal-cursor': 'oklch(0.6 0.2 260)',
+    })
+    expect(readTerminalTheme()).toMatchObject({
+      background: 'oklch(0.2 0 0)',
+      red: '#f44747', // the dark palette's
+      selectionBackground: 'rgba(57, 119, 241, 0.3)',
+    })
+    stub({ '--terminal-background': 'oklch(0.98 0 0)' })
+    expect(readTerminalTheme().red).toBe('#e45649') // the light palette's
   })
 })
