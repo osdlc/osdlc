@@ -685,44 +685,85 @@ describe('context as a requirement', () => {
   })
 })
 
-describe('a dated row beside its undated base is the same model', () => {
+describe('a dated release and its undated base are the same model', () => {
   // models.dev lists the base malformed, so the refresh holds the dated id as a row of its own
-  // while the snapshot under it holds the base, with that id as an alias.
-  const base = 'claude-opus-4-5'
-  const dated = 'claude-opus-4-5-20251101'
-  const { models } = modelsDevRows(
-    {
-      anthropic: {
-        models: {
-          [base]: { id: base, tool_call: true, cost: { input: null as never, output: 1 } },
-          [dated]: { id: dated, family: 'claude-opus', tool_call: true },
+  // while the snapshot under it holds the base: with that id as an alias, or without.
+  const refreshed = (base: string, dated: string) => {
+    const { models } = modelsDevRows(
+      {
+        anthropic: {
+          models: {
+            [base]: { id: base, tool_call: true, cost: { input: null as never, output: 1 } },
+            [dated]: { id: dated, family: 'claude-opus', tool_call: true },
+          },
         },
       },
-    },
-    SNAPSHOT_LAYER.providers ?? {},
-    SNAPSHOT_LAYER.models,
-  )
-  const layered = queryCatalogue(
-    layerCatalogue([SNAPSHOT_LAYER, { source: 'models.dev', observed_at: '2026-11-01', models }]),
-  )
-
-  test.each([
-    [base, dated],
-    [dated, base],
-  ])('entry %s, author %s: not a different model', (entry, author) => {
+      SNAPSHOT_LAYER.providers ?? {},
+      SNAPSHOT_LAYER.models,
+    )
     expect(Object.keys(models)).toEqual([`anthropic/${dated}`])
-    const c = chooseFromProfile(profile([`claude/${entry}`], { notTheAuthor: true }), {
-      catalogue: layered,
+    return queryCatalogue(
+      layerCatalogue([SNAPSHOT_LAYER, { source: 'models.dev', observed_at: '2026-11-01', models }]),
+    )
+  }
+  const walk = (query: typeof catalogue, entry: string, author: string) =>
+    chooseFromProfile(profile([entry], { notTheAuthor: true }), {
+      catalogue: query,
       isAvailable: () => ({ ok: true }),
       author: { tool: 'claude', model: author },
     })
-    expect(c).toMatchObject({ kind: 'chosen', authorStep: 3, resolved: { model: 'opus' } })
+
+  test.each([
+    ['claude-opus-4-5', 'claude-opus-4-5-20251101'],
+    ['claude-opus-5-5', 'claude-opus-5-5-20261014'],
+  ])('both rows held: %s and %s', (base, dated) => {
+    const query = refreshed(base, dated)
+    for (const [entry, author] of [
+      [base, dated],
+      [dated, base],
+    ] as const) {
+      const c = walk(query, `claude/${entry}`, author)
+      expect(c).toMatchObject({ kind: 'chosen', authorStep: 3 })
+      expect(c.kind === 'chosen' && c.resolved.model).not.toContain(base)
+    }
+  })
+
+  test('step 3 does not take the dated row of the author model', () => {
+    const c = walk(refreshed('claude-opus-5-5', 'claude-opus-5-5-20261014'), 'claude/max', 'opus')
+    expect(c).toMatchObject({ authorStep: 3, resolved: { model: 'claude-opus-5' } })
+  })
+
+  test.each([
+    ['the author', 'claude/opus', 'claude-opus-5-5-20261014'],
+    ['the author, with its provider', 'claude/opus', 'anthropic/claude-opus-5-5-20261014'],
+    ['the entry', 'claude/claude-opus-5-5-20261014', 'opus'],
+  ])('a dated id the catalogue lacks, as %s', (_name, entry, author) => {
+    const c = walk(catalogue, entry, author)
+    expect(c.kind === 'chosen' && c.authorStep).not.toBe(2)
+  })
+
+  test('two dates, or two providers, are two models', () => {
+    expect(walk(catalogue, 'claude/new-20260101', 'new-20260601')).toMatchObject({ authorStep: 2 })
+    const query = queryCatalogue(
+      layerCatalogue([
+        {
+          source: 'config',
+          observed_at: '2026-10-09',
+          providers: { a: { kind: 'openai-compatible' }, b: { kind: 'openai-compatible' } },
+          tools: { claude: { serves: ['a', 'b'], openness: 'open', modes: ['headless'] } },
+          models: { 'a/m': {}, 'b/m-20260101': {} },
+        },
+      ]),
+    )
+    expect(walk(query, 'claude/a/m', 'b/m-20260101')).toMatchObject({ authorStep: 2 })
   })
 })
 
 describe('author rule step 3 keeps what the entry asked for', () => {
   // The held model, then the next in the tier, which offers less context.
-  const query = (next: NonNullable<CatalogueLayer['models']>[string]) =>
+  type Row = NonNullable<CatalogueLayer['models']>[string]
+  type Extra = { context?: number; first?: Row; pins?: Record<string, string> }
+  const query = (next: Row, { first, pins }: Extra) =>
     queryCatalogue(
       layerCatalogue([
         {
@@ -735,7 +776,7 @@ describe('author rule step 3 keeps what the entry asked for', () => {
               family: 'big',
               traits: ['agent'],
               release_date: '2026-02-01',
-              context: { max: 1_000_000 },
+              ...(first ?? { context: { max: 1_000_000 } }),
             },
             'corp/big-1': {
               family: 'big',
@@ -746,18 +787,20 @@ describe('author rule step 3 keeps what the entry asked for', () => {
           },
         },
       ]),
-      { classify: [{ provider: 'corp', families: { big: 'max' } }] },
+      {
+        classify: [{ provider: 'corp', families: { big: 'max' } }],
+        ...(pins === undefined ? {} : { pins }),
+      },
     )
-  const choose3 = (
-    text: string,
-    next: Parameters<typeof query>[0],
-    extra: { context?: number } = {},
-  ) =>
-    chooseFromProfile(profile([text], { notTheAuthor: true, ...extra }), {
-      catalogue: query(next),
+  const choose3 = (text: string, next: Row, extra: Extra = {}) => {
+    const { context } = extra
+    const p = profile([text], { notTheAuthor: true, ...(context === undefined ? {} : { context }) })
+    return chooseFromProfile(p, {
+      catalogue: query(next, extra),
       isAvailable: () => ({ ok: true }),
       author: { tool: 'runner', model: 'big-2' },
     })
+  }
 
   test("ctx=max is the next model's own largest size, not the held model's", () => {
     const c = choose3('runner/max[ctx=max]', { context: { max: 200_000 } })
@@ -804,6 +847,37 @@ describe('author rule step 3 keeps what the entry asked for', () => {
     const detail = "effort 'max' is not supported for model 'big-1' on 'runner'; supported: low"
     expect(c.skipped).toEqual([{ ref: 'runner/big-1@max', reason: 'unresolved', detail, step: 3 }])
     expect(c.trace).toContain(`author rule step 3: runner/big-1@max: skipped: ${detail}`)
+  })
+
+  test('ctx=max is asked of the next model when the first has no known size', () => {
+    const unchecked = choose3('runner/max[ctx=max]', {}, { first: {} })
+    expect(unchecked).toMatchObject({ authorStep: 3, resolved: { contextUnchecked: true } })
+    const known = choose3('runner/max[ctx=max]', { context: { max: 200_000 } }, { first: {} })
+    expect(known).toMatchObject({ authorStep: 3, resolved: { context: 200_000 } })
+  })
+
+  test("a wildcard's ctx holds for the next model too", () => {
+    const c = choose3('*/max[ctx=500k]', { context: { max: 200_000 } })
+    expect(c).toMatchObject({ kind: 'chosen', authorStep: 4, resolved: { model: 'big-2' } })
+  })
+
+  test('a withdrawn next model, which only a pin puts in the chain, is passed over', () => {
+    const pins = { 'runner/max': 'big-1' }
+    const c = choose3('runner/big-2', { status: 'withdrawn' }, { pins })
+    expect(c).toMatchObject({ kind: 'chosen', authorStep: 4, resolved: { model: 'big-2' } })
+    const detail = "model 'big-1' (corp/big-1) is withdrawn"
+    expect(c.skipped).toEqual([{ ref: 'runner/big-1', reason: 'withdrawn-model', detail, step: 3 }])
+  })
+
+  test("the catalogue's warning and an unchecked effort of the next model are traced", () => {
+    const pins = { 'runner/max': 'big-1' }
+    const c = choose3('runner/big-2@high', { status: 'deprecated' }, { pins })
+    const text = 'author rule step 3: runner/big-1@high'
+    expect(c.trace.slice(-3)).toEqual([
+      `${text}: warning: model 'big-1' (corp/big-1) is deprecated`,
+      `${text}: warning: effort 'high' is not checked: the catalogue declares no effort levels for 'big-1' on 'runner'`,
+      `${text}: taken, next max model on runner`,
+    ])
   })
 
   test('a moved effort and an unchecked context of the next model are traced', () => {

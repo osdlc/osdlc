@@ -1,5 +1,6 @@
 import type { AuthorRule } from './author-rule.ts'
 import { expandChain } from './chains.ts'
+import { undatedId } from './catalogue/dated.ts'
 import type { CatalogueQuery } from './catalogue/query.ts'
 import { formatSize } from './context.ts'
 import { effortAdjustedMessage } from './effort.ts'
@@ -54,8 +55,8 @@ export type Availability =
 
 /**
  * Every reason the walk passes an entry over: an availability reason, a
- * wildcard candidate's (`not-agent`, `missing-trait`, `unresolved`), a
- * withdrawn model, a context the model cannot reach on its tool
+ * wildcard candidate's (`not-agent`, `missing-trait`, `unresolved`, which the
+ * author rule's step 3 gives too), a withdrawn model, a context the model cannot reach on its tool
  * (`below-context`), a tier entry's missing trait, a wildcard that expands to
  * nothing (`no-candidate`), and the author rule's step 1 (`author-tool`).
  */
@@ -128,7 +129,7 @@ const AVAILABILITY: ReadonlySet<string> = new Set(AVAILABILITY_REASONS)
  * A skip's reason as one line: `author's tool`, `unavailable (cooling-down)`
  * or `unavailable (not-launchable: <detail>)` for an availability reason,
  * `below context: <detail>`, `wildcard expands to no candidate`, else the
- * detail (a withdrawn model, a wildcard candidate's), else the code.
+ * detail (a withdrawn model, a candidate that does not resolve), else the code.
  */
 export function skipReasonText(s: Pick<ProfileSkip, 'reason' | 'detail'>): string {
   if (s.reason === 'author-tool') return "author's tool"
@@ -523,16 +524,19 @@ function takeCooling(
  *      `ifOnlyAuthorLeft` decides. `wait` and `person` apply whether or not
  *      the set-aside entries are available. `different-model` takes the first
  *      available author-tool entry whose explicit model differs from the
- *      author's known model. Two names for one catalogue model do not differ.
+ *      author's known model. Two names for one catalogue model do not differ,
+ *      nor do a dated release and its undated base.
  *   3. When no entry differs, look up the tier of the first available
  *      author-tool entry: a tier entry's own, or a named model's catalogue
  *      tier. Take the first model of that tier on the author's tool, in chain
- *      order, that passes the entry's trait filter, differs from the author's
- *      and is available. Never a lower tier.
+ *      order, that passes the entry's trait filter, takes the effort and reaches
+ *      the context asked for, differs from the author's and is available. Never
+ *      a lower tier.
  *   4. Otherwise take the first available author-tool entry and flag it
  *      `modelMayMatchAuthor`. This happens when the author's model is unknown,
- *      the entry's tier is unknown, or no model of the tier differs. With the
- *      author unknown, `sameToolAsAuthor` stays false: nobody knows the tool.
+ *      the entry's tier is unknown, or no other model of the tier can be taken.
+ *      With the author unknown, `sameToolAsAuthor` stays false: nobody knows the
+ *      tool.
  *
  * Cooldowns alone never return `none`, `wait` or `person`. When no entry is
  * available but some were only cooling down, the first of those is taken and
@@ -578,7 +582,7 @@ export function chooseFromProfile(profile: Profile, ctx: ChooseContext): Choice 
   if (anyToolMayBeAuthors)
     trace.push("author unknown: any tool may be the author's (author rule step 1)")
 
-  /** Entries on the author's tool, set aside by step 1, with their trait filters. */
+  /** Entries on the author's tool, set aside by step 1, with their trait filters and `[ctx=]`. */
   const setAside: Filtered[] = []
   /** Entries that were usable but for a cooldown, in profile order. */
   const cooling: Resolved[] = []
@@ -745,20 +749,34 @@ function authorFallback(
 
 /**
  * Whether `a` and `b` name the same model on `tool`: the same catalogue model
- * (`opus` and `claude-opus-5-5` on claude), two rows of which one lists the
- * other's id as an alias (a dated release beside its undated base), else the
- * same text.
+ * (`opus` and `claude-opus-5-5` on claude), or the same text. A dated release and
+ * its undated base (`claude-opus-5-5-20261014`) are one model too, whether the
+ * catalogue holds both, one or neither, and so are two rows of which one lists
+ * the other's id as an alias. Two releases with different dates are not.
  */
 function sameModel(tool: string, a: string, b: string, catalogue: CatalogueQuery): boolean {
   if (a === b) return true
   const ma = catalogue.findModel(tool, a)?.model
   const mb = catalogue.findModel(tool, b)?.model
-  if (ma === undefined || mb === undefined) return false
-  if (ma.key === mb.key) return true
+  if (ma !== undefined && mb !== undefined) {
+    if (ma.key === mb.key) return true
+    if (ma.provider !== mb.provider) return false
+  }
+  const ia = ma?.id ?? bareId(a, mb?.provider)
+  const ib = mb?.id ?? bareId(b, ma?.provider)
   return (
-    ma.provider === mb.provider &&
-    (ma.aliases?.includes(mb.id) === true || mb.aliases?.includes(ma.id) === true)
+    undatedId(ia) === ib ||
+    undatedId(ib) === ia ||
+    ma?.aliases?.includes(ib) === true ||
+    mb?.aliases?.includes(ia) === true
   )
+}
+
+/** `name` without a leading `provider/`. */
+function bareId(name: string, provider: string | undefined): string {
+  return provider !== undefined && name.startsWith(`${provider}/`)
+    ? name.slice(provider.length + 1)
+    : name
 }
 
 /** The tier of `entry`'s model: its tier reference, else its catalogue placement. */

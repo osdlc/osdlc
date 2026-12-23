@@ -508,11 +508,12 @@ When only the author's tool is left:
 - `different-model` (the default), among the available author-tool entries:
   (a) an entry whose resolved model is explicit and differs from the author's
   known model (two names of one catalogue model, `opus` and `claude-opus-5-5`,
-  do not differ, nor do two rows when one lists the other's id as an alias); otherwise (b) the first model of that entry's tier on the
-  author's tool, in chain order, that passes the entry's trait filter (`[local]`
-  and the like), reaches its context, differs from the author's and is
-  available, never a lower tier (a tier entry's own tier, a named model's
-  catalogue tier); otherwise (c) the first available author-tool entry, with
+  do not differ, nor do a dated release and its undated base); otherwise (b) the
+  first model of that entry's tier on the author's tool, in chain order, that
+  passes the entry's trait filter (`[local]` and the like), takes its effort and
+  reaches its context, differs from the author's and is available, never a lower
+  tier (a tier entry's own tier, a named model's catalogue tier); otherwise (c)
+  the first available author-tool entry, with
   `modelMayMatchAuthor: true` on the choice. Case (c) covers an unknown author
   model, a tool-default entry (no model), an unclassified model, and a tier with
   no other available model. If no author-tool entry is available, the first
