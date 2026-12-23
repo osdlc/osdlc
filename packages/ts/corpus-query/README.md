@@ -544,8 +544,8 @@ repository: 2,417 records, 5.6 MB as JSON. One run on an Apple M-series laptop, 
 In the [Markdown Ecosystem Plan](../../../docs/planning/markdown/milestones/m-query.md) this
 package is the query layer of tasks 15 and 72: one query layer over the corpus model that spans
 referenced corpora, names a referenced type by its namespace path and gives each result its
-identity. Task 15 also names a move of markdown-vault-query, which decision D19 leaves where it
-is; nothing of it is here. Task 16, the JSON and SQLite build, is not here either:
+identity. Task 15 also names `@osdlc/markdown-vault-bases`, which runs Obsidian Bases queries;
+nothing of it is here. Task 16, the JSON and SQLite build, is not here either:
 `JSON.stringify(loadCorpus(root))` is the JSON build this package reads.
 
 ## Stability

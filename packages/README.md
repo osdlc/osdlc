@@ -312,11 +312,14 @@ Developed here, in this repository:
   relative markdown link parsing with spans, and the code lexer that keeps
   links in code out; the TypeScript implementation of the parsing half of the
   `markdown-link` crate)
-- `packages/ts/markdown-corpus` (`@osdlc/markdown-corpus`, not on npm yet: a
+- `packages/ts/markdown-corpus` (`@osdlc/markdown-corpus` on npm, a
   one-time scan of a folder of markdown notes into each note's frontmatter,
   tags, links, embeds and backlinks, or the same index built from note data;
   the TypeScript side of the `markdown-corpus` crate, with known differences in
   the walk, link resolution and symbolic links; every export is experimental)
+- `packages/ts/markdown-vault-bases` (`@osdlc/markdown-vault-bases` on npm,
+  a tool and library that runs Obsidian Bases (`.base`) queries over a
+  `@osdlc/markdown-corpus` index, with no Obsidian app)
 - `packages/ts/markdown-render` (`@osdlc/markdown-render` on npm, markdown to
   HTML on unified and remark for CommonMark, GFM and the Obsidian extensions,
   with injected link resolution and sanitized output; framework-free)

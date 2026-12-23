@@ -17,7 +17,10 @@ const TARGETS = `Targets
 
 const SWEEP = `What to look at (status, plan and clean)
   --local                 Worktrees and local branches. The default when no scope
-                          flag is given. No network, unless --fetch.
+                          flag is given. Nothing fetched, unless --fetch; pull
+                          requests looked up, unless --provider none: three
+                          gh calls for a small repository, more for a busy one,
+                          and one for each undecided row, up to 50.
   --remote                Branches on the default remote: origin, else the remote the
                           default branch tracks, else the only remote. Fetches it
                           first and looks up pull requests.
@@ -61,9 +64,9 @@ How sure
                           a fork against its parent. Without it, a remote's branches
                           are judged against its own default branch, and local rows
                           against the default remote's.
-  --provider <name>       With remote rows: where pull requests come from. auto (by
-                          each remote's host), github, gitlab, or none to judge on
-                          git evidence alone.
+  --provider <name>       Where pull requests come from, for remote and local rows.
+                          auto (by each remote's host), github, gitlab, or none to
+                          judge on git evidence alone.
   --branch <name|HEAD>    Only the rows of one branch: its worktree, its local branch,
                           and its remote branches. HEAD is the branch checked out at
                           the target. Never a default branch.
@@ -104,6 +107,15 @@ const CLEAN = `repo-cleaner clean [target...]
                           action (an open pull request), never runs otherwise. A
                           picked row still needs --allow for its risks. A blocked
                           row is skipped. Repeatable.
+  --pick-review-older-than <duration>
+                          Also run every review local branch whose last commit and
+                          newest reflog entry are older than this, measured from
+                          now: 12h, 30d, 6w (at most 100 years). Risks still need
+                          --allow, --spare leaves a row out, and --archive
+                          archives each first; without it, git gc may drop the
+                          commits. A branch whose pull requests could not be
+                          checked needs --allow confirm-open-pr. Worktrees and
+                          remote branches are never picked by age.
   --spare <row|glob>      Leave this row, or every row the glob matches, alone. A
                           glob matches row names, and a remote branch's name
                           without its remote; * stays within a /, ** does not. A
@@ -111,7 +123,8 @@ const CLEAN = `repo-cleaner clean [target...]
                           moved or it is gone since the plan, the run stops before
                           deleting anything. Sparing a worktree also spares its
                           branch. Repeatable.
-  --allow <risk>          Accept this risk for every row that carries it.
+  --allow <risk>          Accept this risk for every row that carries it, however
+                          the row was chosen.
   --allow <risk>=<row>    Accept it for that one row only.
   -i, --interactive       Choose the rows from a checklist: delete rows ticked,
                           review rows not, keep and blocked rows shown but not
@@ -151,7 +164,7 @@ Verdicts
             that cannot be read, hidden index flags, a nested repository, a branch
             checked out twice. Never deleted; fix the cause and sweep again.
   keep      Structural (the default branch, the current checkout, the primary
-            worktree): never deleted. Or in use (an open pull request): deleted
+            worktree, a branch a rebase or bisect in progress uses): never deleted. Or in use (an open pull request): deleted
             only when picked and confirm-open-pr is allowed.
   prune     Shown for a delete row whose worktree directory is already gone: only
             the stale record goes.
@@ -167,7 +180,8 @@ Risks (approve each by name with --allow)
                      a worktree's submodule work keeps both risks.
   confirm-open-pr    The branch has an open pull request, or open pull requests could
                      not be checked (the CLI is missing or signed out, or the listing
-                     failed); deleting the remote branch closes it.
+                     failed); deleting the remote branch closes it. In the second
+                     case, needed for remote branches and those picked by age.
   A worktree's submodules are part of it: one --allow on the worktree row covers
   the same risk in every submodule.`
 
@@ -181,7 +195,8 @@ const CONFLICTS = `Refused before anything is deleted (exit 2)
     --all with --remote=<name>
     the same row in --pick and --spare
     --allow <risk>=<row> for a spared row
-    -i with --pick, or with --plan -
+    -i with --pick or --pick-review-older-than, or with --plan -
+    --pick-review-older-than with a scope that has no local branches
     a picked or spared row of a kind the scope leaves out
     a picked or spared row that is not one of --branch's rows
     --branch with more than one target, or with a remote URL, or a default branch
@@ -190,7 +205,7 @@ const CONFLICTS = `Refused before anything is deleted (exit 2)
     --yes with --dry-run
     --receipt with --dry-run
     --fetch with --offline; --fetch with remote rows only
-    --offline, --provider, --mine or --author without remote rows
+    --offline, --mine or --author without remote rows
     a remote URL target with --worktrees or --branches, with --offline, or mixed
       with checkout targets
     --all-rows with any --format but text
@@ -200,6 +215,7 @@ Refused after the sweep, before deleting (exit 1)
     a picked, spared or allowed row the plan does not have
     a row name that matches rows in more than one repository
     a spared remote branch that moved since the plan, or that the re-check no longer finds
+    --pick-review-older-than with a plan that does not record commit dates
 
 A repository that cannot be read is an error row, and the rest are swept
     a remote it does not have, or several remotes and none of them the default

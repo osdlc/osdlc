@@ -1,5 +1,31 @@
 # @osdlc/detect-harness
 
+## [Unreleased]
+
+## [0.9.1] - 2026-12-23
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/command-seam@0.16.1
+  - @osdlc/frontmatter-lossless@1.1.3
+  - @osdlc/harness-knowledge@0.4.2
+  - @osdlc/path-guard@0.3.2
+  - @osdlc/tiered-dirs@0.5.1
+  - @osdlc/typed-git@0.25.1
+
+### Fixed
+
+- 46b668f: the error of a malformed JSON or TOML file no longer quotes the file. The quoted text could hold an MCP secret, and it went into `sources` and `diagnostics` even without `includeValues`.
+
+  Also fixed:
+
+  - Skills, commands, hooks and other names are listed in the same order whatever the machine's locale. The order also decides which of two plugin skills with one name is kept.
+  - `readPlugin` reads a resource or document whose file name holds a backslash. It threw `ENOENT`.
+  - A field that a custom provider returns as `undefined` takes the empty value, as one it leaves out does.
+  - One integer past 2^53 in Codex's `config.toml` no longer makes the whole file an error.
+  - Front matter with an unknown YAML tag no longer prints a warning to stderr.
+
 ## 0.9.0
 
 ### Minor Changes
