@@ -14,6 +14,7 @@ import {
   DEFAULT_WALK,
   getBacklinks,
   getReferences,
+  MAX_WALK,
   readRecord,
   traverse,
   type TraverseOptions,
@@ -303,7 +304,7 @@ export function createRestHandler(
               via: list(p, 'via'),
               links: flag(p.get('links')),
               depth: whole('depth', p.get('depth')),
-              limit: Math.min(whole('limit', p.get('limit')) ?? DEFAULT_WALK, maxLimit),
+              limit: Math.min(whole('limit', p.get('limit')) ?? DEFAULT_WALK, maxLimit, MAX_WALK),
             }),
           ),
         )

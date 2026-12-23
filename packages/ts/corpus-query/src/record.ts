@@ -130,6 +130,9 @@ export interface TraverseResult {
 /** How many records `traverse` returns when it is given no `limit`. */
 export const DEFAULT_WALK = 200
 
+/** The largest `limit` `traverse` takes. */
+export const MAX_WALK = 5000
+
 /** The field a backlink's value is in, as the record that holds it names it. Null for a body link. */
 const fieldOf = (model: LoadedCorpus, back: CorpusRecord['incoming'][number]): string | null =>
   back.pointer === null
@@ -233,7 +236,7 @@ export function traverse(
   options: TraverseOptions = {},
 ): TraverseResult {
   const depth = whole('depth', options.depth, 1, 10)
-  const limit = whole('limit', options.limit, DEFAULT_WALK, 5000)
+  const limit = whole('limit', options.limit, DEFAULT_WALK, MAX_WALK)
   if (options.direction !== undefined && options.direction !== 'out' && options.direction !== 'in')
     throw new QueryError('bad-query', `direction: expected 'out' or 'in'`)
   const inward = options.direction === 'in'

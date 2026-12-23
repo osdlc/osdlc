@@ -190,8 +190,8 @@ const OP_NAMES = new Set<string>(SIGN.keys()).add('exists')
  * The filters of a query's `where`: a string in the string form, a list of terms, a list of
  * filters, or a mix of the two.
  *
- * @throws QueryError `bad-filter` for a term that does not parse, `bad-query` for a value that
- *   is neither a string nor a filter.
+ * @throws QueryError `bad-filter` for a term that does not parse, `bad-query` for an item that is
+ *   neither a string nor a filter, and for a filter whose `op` or `value` it cannot use.
  */
 export function filtersOf(where: unknown): Filter[] {
   if (where === undefined || where === null) return []

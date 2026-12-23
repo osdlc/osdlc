@@ -2,7 +2,7 @@
 import type { LoadedCorpus } from '@osdlc/corpus-schema'
 
 import { DEFAULT_LIMIT } from './query.ts'
-import { DEFAULT_WALK } from './record.ts'
+import { DEFAULT_WALK, MAX_WALK } from './record.ts'
 
 type Schema = Record<string, unknown>
 
@@ -151,10 +151,10 @@ const RECORD = [inPath('type'), inPath('id'), CORPUS]
 
 /** An OpenAPI 3.1 description of the routes `createRestHandler` serves for `model`. */
 export function openApi(model: LoadedCorpus, basePath: string, maxLimit: number): Schema {
-  const limit = (what: string, otherwise: number): Schema =>
-    param('limit', `${what} Default ${Math.min(otherwise, maxLimit)}, at most ${maxLimit}.`, {
-      type: 'integer',
-    })
+  const limitText = (what: string, otherwise: number, most: number): string =>
+    `${what} Default ${Math.min(otherwise, most)}, at most ${most}.`
+  const records = limitText('How many records to return.', DEFAULT_LIMIT, maxLimit)
+  const walk = limitText('How many records to reach.', DEFAULT_WALK, Math.min(maxLimit, MAX_WALK))
   const get = (summary: string, parameters: Schema[], responses: Schema): Schema => ({
     get: { summary, parameters, responses },
   })
@@ -187,7 +187,7 @@ export function openApi(model: LoadedCorpus, basePath: string, maxLimit: number)
         [
           ...SELECT,
           param('sort', 'Fields to sort by, joined with commas. A leading - sorts descending.'),
-          limit('How many records to return.', DEFAULT_LIMIT),
+          param('limit', records, { type: 'integer' }),
           param('offset', 'How many matches to skip.', { type: 'integer' }),
           param('fields', 'The data fields to return, joined with commas, or * for all.'),
           param('body', "Whether to return each record's Markdown body.", { type: 'boolean' }),
@@ -197,6 +197,7 @@ export function openApi(model: LoadedCorpus, basePath: string, maxLimit: number)
       '/query': {
         post: {
           summary: 'Find records, from a JSON query.',
+          description: `limit: ${records}`,
           requestBody: {
             required: true,
             content: { 'application/json': { schema: QUERY_SCHEMA } },
@@ -234,7 +235,7 @@ export function openApi(model: LoadedCorpus, basePath: string, maxLimit: number)
           param('via', 'The reference fields to follow, joined with commas.'),
           param('links', 'Whether to follow body links too.', { type: 'boolean' }),
           param('depth', 'How many hops, 1 to 10. Default 1.', { type: 'integer' }),
-          limit('How many records to reach.', DEFAULT_WALK),
+          param('limit', walk, { type: 'integer' }),
         ],
         found('root, nodes, edges and truncated.'),
       ),

@@ -227,7 +227,7 @@ describe('the handler', () => {
     // The description says the limits in force.
     const spec = await small(new Request('http://corpus.test/openapi.json'))
     const said = await spec.text()
-    expect(said.match(/Default 2, at most 2\./g)).toHaveLength(2)
+    expect(said.match(/Default 2, at most 2\./g)).toHaveLength(3)
     // The default limit is cut too.
     const bare = await small(new Request('http://corpus.test/records'))
     expect(await bare.json()).toMatchObject({ total: 9, limit: 2, next: 2 })
@@ -286,6 +286,12 @@ describe('the handler', () => {
     const walk = (await r.json()) as { nodes: unknown[]; truncated: boolean }
     expect(walk.nodes).toHaveLength(1)
     expect(walk.truncated).toBe(true)
+    // A traversal takes 5000 at most, whatever `maxLimit` says.
+    const large = createRestHandler(library, { maxLimit: 10_000 })
+    const url = 'http://corpus.test/records/authors/Ada%20Palmer/traverse?limit=6000'
+    expect((await large(new Request(url))).status).toBe(200)
+    const spec = await large(new Request('http://corpus.test/openapi.json'))
+    expect(await spec.text()).toContain('Default 200, at most 5000.')
   })
 
   test('a body is counted in bytes, and its length is checked first', async () => {

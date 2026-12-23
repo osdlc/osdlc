@@ -126,6 +126,11 @@ describe('tools', () => {
     expect(said.match(/Default 1, at most 1\./g)).toHaveLength(3)
     expect(said).not.toMatch(/Default 50|By default 20/)
     await least.close()
+    // A traversal takes 5000 at most, whatever `maxLimit` says.
+    const large = await connect(library, { maxLimit: 10_000 })
+    expect((await call(large, 'traverse', { record, limit: 6000 })).isError).toBeUndefined()
+    expect(JSON.stringify((await large.listTools()).tools)).toContain('Default 50, at most 5000.')
+    await large.close()
   })
 
   test('get_record cuts a long body and says where the rest starts', async () => {

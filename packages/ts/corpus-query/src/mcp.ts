@@ -27,6 +27,7 @@ import { countFacets, type FacetQuery, findRecords, type Query } from './query.t
 import {
   getBacklinks,
   getReferences,
+  MAX_WALK,
   readRecord,
   traverse,
   type TraverseOptions,
@@ -80,6 +81,7 @@ const limitsOf = (options: McpOptions) => {
     most,
     records: Math.min(options.defaultLimit ?? 20, most),
     page: Math.min(DEFAULT_PAGE, most),
+    walk: Math.min(most, MAX_WALK),
     body: options.bodyLimit ?? DEFAULT_BODY_LIMIT,
   }
 }
@@ -185,7 +187,7 @@ function toolsFor(options: McpOptions): Tool[] {
           limit: {
             type: 'integer',
             minimum: 1,
-            description: `How many records to reach. Default ${limits.page}, at most ${limits.most}.`,
+            description: `How many records to reach. Default ${limits.page}, at most ${limits.walk}.`,
           },
         },
         ['record'],
@@ -346,7 +348,7 @@ export function createMcpServer(
         const { record: _record, ...rest } = args
         return traverse(m, need(args, 'record'), {
           ...(rest as TraverseOptions),
-          limit: Math.max(1, whole(args, 'limit', limits.page, limits.most)),
+          limit: Math.max(1, whole(args, 'limit', limits.page, limits.walk)),
         })
       }
       default:
