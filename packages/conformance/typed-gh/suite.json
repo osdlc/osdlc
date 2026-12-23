@@ -1,7 +1,7 @@
 {
   "family": "typed-gh",
   "reference": "ts",
-  "referenceVersion": "0.21.0",
+  "referenceVersion": "0.22.1",
   "sections": {
     "parse_json_pages": {
       "description": "What `gh api --paginate` printed, read as one JSON value per response: `parseJsonPages` and `parse_json_pages`. `pages` is null when the output is empty or any part of it does not parse.",
