@@ -23,5 +23,5 @@ created: 2026-10-17
 
 ## Consequences
 
-The two functions differ in how they report "no block". The README and the
-TSDoc say so next to each other.
+The two functions differ in how they report "no block". `splitLenient`'s
+TSDoc says so, and the README gives each function's result in its entry.

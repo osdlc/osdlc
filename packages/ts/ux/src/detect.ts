@@ -73,20 +73,21 @@ function forcedLevel(value: string, env: ColorDetectInput['env']): ColorLevel {
  * In order, the first rule that applies decides:
  *
  * 1. `override`: `false` gives `none`, a level gives that level, and `true`
- *    turns color on at the level `FORCE_COLOR` asks for, or else at the
- *    terminal's level.
+ *    turns color on at the level `FORCE_COLOR` asks for in rule 3, or at the
+ *    terminal's level when it is unset or asks for `none`.
  * 2. `NO_COLOR` set to anything but the empty string gives `none`.
  * 3. `FORCE_COLOR`: `0` or `false` gives `none`; empty, `true` or `1` gives
  *    `ansi16`; `2` gives `ansi256`; `3` or more gives `truecolor`. Any other
  *    value turns color on at the terminal's level. It applies off a
  *    terminal and under `TERM=dumb`.
- * 4. `TERM=dumb` gives `none`.
+ * 4. `TERM=dumb`, in lower case, gives `none`.
  * 5. A stream that is not a terminal gives `none`.
  * 6. Otherwise the terminal's level: `truecolor` when `COLORTERM` is
  *    `truecolor` or `24bit`, `TERM` ends in `-direct` or contains
  *    `truecolor`, `WT_SESSION` is set or `TERM_PROGRAM` is iTerm.app,
  *    WezTerm or ghostty; `ansi256` when `TERM` contains `256color`; `ansi16`
- *    otherwise. `COLORTERM` and `TERM` are compared case-insensitively.
+ *    otherwise. This rule compares `COLORTERM` and `TERM`
+ *    case-insensitively.
  *
  * @throws RangeError when `override` is a string that is not a
  * {@link ColorLevel}.

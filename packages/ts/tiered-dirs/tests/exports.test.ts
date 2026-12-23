@@ -1,7 +1,8 @@
 /**
  * Checks on the public surface as a whole: every export is used in
- * examples/, is named in the README and carries a stability line in its TSDoc,
- * the README's code blocks run, and the package has no dependencies.
+ * examples/, is named in the README's Stability section and carries a
+ * stability line in its TSDoc, the README's code blocks run, and the package
+ * has no dependencies.
  */
 
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -76,9 +77,9 @@ test('every export says "Stable in 0.x." in its TSDoc', () => {
   expect([...EXPORTS].filter(([, stable]) => !stable).map(([name]) => name)).toEqual([])
 })
 
-test('the README names every export', () => {
-  // A code span that starts with the name, such as `envVars(prefix)`, names it.
-  const named = new Set([...README.matchAll(/`([A-Za-z_$][\w$]*)/g)].map((m) => m[1]!))
+test('the README Stability section names every export', () => {
+  const section = README.split(/^## /m).find((s) => s.startsWith('Stability'))
+  const named = new Set([...section!.matchAll(/`([A-Za-z_$][\w$]*)`/g)].map((m) => m[1]!))
   expect([...EXPORTS.keys()].filter((name) => !named.has(name))).toEqual([])
 })
 
@@ -104,11 +105,12 @@ test('the package has no dependencies, and its sources import only node: and rel
     expect(MANIFEST[field]).toBeUndefined()
   }
   const imported: string[] = []
-  for (const file of readdirSync(PACKAGE_DIR).filter((f) => f.endsWith('.ts'))) {
-    if (file === 'vitest.config.ts') continue
+  const src = join(PACKAGE_DIR, 'src')
+  for (const file of readdirSync(src, { recursive: true, encoding: 'utf-8' })) {
+    if (!file.endsWith('.ts')) continue
     const sf = ts.createSourceFile(
       file,
-      readFileSync(join(PACKAGE_DIR, file), 'utf-8'),
+      readFileSync(join(src, file), 'utf-8'),
       ts.ScriptTarget.Latest,
     )
     for (const s of sf.statements) {
@@ -117,5 +119,6 @@ test('the package has no dependencies, and its sources import only node: and rel
       }
     }
   }
+  expect(imported).toContain('node:os')
   expect(imported.filter((m) => !m.startsWith('node:') && !m.startsWith('./'))).toEqual([])
 })

@@ -138,7 +138,8 @@ const GROUNDS: readonly ColorToken[] = ['bg-base', 'bg-surface', 'bg-hover']
  * Each `[text, ground]` pair the tokens promise to be readable: every text
  * token on every ground, and the accent label on the accent fills. Each pair
  * meets WCAG AA, 4.5:1, in both themes. Borders are not text and are not
- * listed.
+ * listed. The promise is about {@link colors}, not {@link ansi16}: with 16
+ * colors, `text-muted` and `bg-hover` are the same color in the dark theme.
  */
 export const CONTRAST_PAIRS: readonly (readonly [ColorToken, ColorToken])[] = Object.freeze([
   ...TEXT.flatMap((text) => GROUNDS.map((ground) => Object.freeze([text, ground] as const))),

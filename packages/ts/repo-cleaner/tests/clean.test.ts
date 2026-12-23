@@ -32,7 +32,6 @@ import {
   archiveCandidates,
   archiveProblem,
   check,
-  networkRemoteKey,
   prunableWorktrees,
   PruneListUnreadable,
   removeCandidate,
@@ -45,6 +44,7 @@ import {
 import { PLAN_VERSION, parsePlan, plan, readPlan, writePlan, type Plan } from '../src/plan.ts'
 import type { Receipt } from '../src/receipt.ts'
 import { summarizeRun } from '../src/render.ts'
+import { networkRemoteKey } from '../src/repository.ts'
 import { sweep, type SweepOptions } from '../src/sweep.ts'
 import { RepoCleanerError, type ErrorCode, type Row, type Sweep } from '../src/types.ts'
 

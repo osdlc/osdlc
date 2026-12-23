@@ -14,7 +14,7 @@ import {
 import { foreignKey, isAlias } from './names.ts'
 import type { Rule, Spec } from './pack.ts'
 import { evaluateRule, ruleMessage, ruleOf } from './rules.ts'
-import { constraints, regex } from './values.ts'
+import { constraints, read, regex } from './values.ts'
 import { refPattern } from './wikilink.ts'
 
 /**
@@ -100,6 +100,11 @@ export function checkValue(ir: Ir, spec: Spec, value: unknown, links: Links = 'i
   return ctx.issues
 }
 
+/** `value`, which `spec` admits, with the defaults of the records in it filled as the validator does. */
+export function fillDefaults(ir: Ir, spec: Spec, value: unknown, links: Links): unknown {
+  return check({ ir, links, issues: [], memo: newMemo(ir) }, spec, value, '')
+}
+
 interface Ctx {
   ir: Ir
   links: Links
@@ -138,21 +143,24 @@ const pointer = (path: string, key: string | number) =>
 
 function record(ctx: Ctx, def: RecordDef, value: unknown, path: string): unknown {
   if (!isObject(value)) return (issue(ctx, path, 'must be an object', 'type'), value)
-  const out: Record<string, unknown> = {}
+  // Collected as entries, so a `__proto__` key is a key like any other.
+  const entries: [string, unknown][] = []
   for (const [k, p] of Object.entries(def.props)) {
-    const v = value[k] === undefined ? structuredClone(p.default) : value[k]
+    const given = read(value, k)
+    const v = given === undefined ? structuredClone(p.default) : given
     if (v === undefined) {
       if (p.required) issue(ctx, pointer(path, k), 'is required', 'required')
       continue
     }
-    out[k] = check(ctx, p, v, pointer(path, k))
+    entries.push([k, check(ctx, p, v, pointer(path, k))])
   }
   for (const k of Object.keys(value))
     if (!Object.hasOwn(def.props, k)) {
       if (def.strict && !ctx.memo.foreign(k))
         issue(ctx, pointer(path, k), `is not a property of ${def.name}`, 'strict')
-      else out[k] = value[k]
+      else entries.push([k, value[k]])
     }
+  const out: Record<string, unknown> = Object.fromEntries(entries)
   for (const r of def.rules) rule(ctx, r, out, path)
   return out
 }

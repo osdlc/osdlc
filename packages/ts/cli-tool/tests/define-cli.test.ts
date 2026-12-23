@@ -433,3 +433,40 @@ describe('help text stays readable', () => {
     expect(text).toContain('(default: "origin")')
   })
 })
+
+describe('a valueAfterEquals flag as the value of another flag', () => {
+  const cli = defineCli({
+    name: 'x',
+    summary: 's',
+    flags: {
+      message: { kind: 'string', short: 'm', help: 'm' },
+      all: { kind: 'boolean', short: 'a', help: 'a' },
+      remote: { kind: 'list', valueAfterEquals: true, help: 'r' },
+    },
+    positionals: [{ name: 'word', variadic: true }],
+  })
+  const parse = (...argv: string[]) => {
+    const r = cli.parse(argv, captureIo())
+    return r.status === 'ok' ? { ...r.values, words: r.positionals } : r
+  }
+
+  test('is passed on as written', () => {
+    expect(parse('--message', '--remote')).toMatchObject({ message: '--remote' })
+    expect(parse('-m', '--remote')).toMatchObject({ message: '--remote' })
+    expect(parse('-am', '--remote')).toMatchObject({ all: true, message: '--remote' })
+  })
+
+  test('still takes no next word when it is a flag', () => {
+    expect(parse('--message=x', '--remote', 'up')).toMatchObject({ remote: [''], words: ['up'] })
+    expect(parse('-mx', '--remote', 'up')).toMatchObject({
+      message: 'x',
+      remote: [''],
+      words: ['up'],
+    })
+    expect(parse('--message', 'x', '--remote')).toMatchObject({ message: 'x', remote: [''] })
+    expect(parse('-a-remote', 'up')).toMatchObject({ all: true, remote: [''], words: ['up'] })
+    expect(parse('--message', '--', '--remote')).toMatchObject({ message: '--', remote: [''] })
+    expect(parse('-a-', '--remote')).toEqual({ all: true, words: ['--remote'] })
+    expect(parse('--', '--remote')).toEqual({ all: false, words: ['--remote'] })
+  })
+})

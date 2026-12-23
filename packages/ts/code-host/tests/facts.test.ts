@@ -52,6 +52,15 @@ describe('assemblePrFacts', () => {
     expect(facts.ahead).toBeNull()
   })
 
+  test("a fork's PR is unknown: origin holds another branch of that name, or none", () => {
+    // From a fork's `main` into `main`, `origin/main...origin/main` would read 0 and 0.
+    const { runner, calls } = scriptedGit({ exitCode: 0, stdout: '0\t0\n', stderr: '' })
+    const facts = assemblePrFacts(pr({ headRef: 'main', headIsFork: true }), '/repo', runner)
+    expect(facts.behind).toBeNull()
+    expect(facts.ahead).toBeNull()
+    expect(calls).toEqual([])
+  })
+
   test('carries every other CodeHostPr field through unchanged', () => {
     const { runner } = scriptedGit({ exitCode: 0, stdout: '0\t0\n', stderr: '' })
     const input = pr({ number: 7, title: 'my pr' })

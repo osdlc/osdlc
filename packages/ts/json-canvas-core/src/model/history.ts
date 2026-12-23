@@ -11,13 +11,20 @@ import { failure, success } from './types.ts'
 // Types
 // =============================================================================
 
+/** A canvas with the number `checkpoint` hands out for it. */
+interface Snapshot {
+  canvas: ICanvasContent
+  serial: number
+}
+
 /**
- * Internal state for history management.
+ * Internal state for history management. Serials rise from the oldest past
+ * entry through the present to the last future one.
  */
 interface HistoryState {
-  past: ICanvasContent[]
-  present: ICanvasContent
-  future: ICanvasContent[]
+  past: Snapshot[]
+  present: Snapshot
+  future: Snapshot[]
 }
 
 /** Options for `SnapshotHistory`. */
@@ -63,13 +70,13 @@ export class SnapshotHistory {
   private state: HistoryState
   private maxSize: number
   private pruneThreshold: number
-  /** Past entries dropped since construction; offsets checkpoint handles. */
-  private prunedCount = 0
+  /** The highest serial given out. No serial names two states, so a checkpoint cannot either. */
+  private lastSerial = 0
 
   constructor(initialCanvas: ICanvasContent, options: HistoryOptions = {}) {
     this.state = {
       past: [],
-      present: initialCanvas,
+      present: { canvas: initialCanvas, serial: this.lastSerial },
       future: [],
     }
     this.maxSize = options.maxSize ?? 500
@@ -83,25 +90,28 @@ export class SnapshotHistory {
     if (this.state.past.length > this.pruneThreshold) {
       const excess = this.state.past.length - this.maxSize
       this.state.past.splice(0, excess)
-      this.prunedCount += excess
     }
   }
 
+  /** Makes `canvas` the current state, one undo step after the last, and drops the redo stack. */
+  private record(canvas: ICanvasContent): void {
+    this.state.past.push(this.state.present)
+    this.state.present = { canvas, serial: ++this.lastSerial }
+    this.state.future = []
+
+    this.maybePrune()
+  }
+
   /**
-   * Runs an operation on the current canvas and, when it succeeds and changes something, records it.
-   * An operation that changes nothing
-   * (Immer hands back the same canvas) adds no entry and keeps the redo stack.
+   * Runs an operation on the current canvas and, when it succeeds and changes
+   * something, records it. An operation that changes nothing (Immer hands back
+   * the same canvas) adds no entry and keeps the redo stack.
    */
   execute(operation: CanvasOperation): OperationResult {
-    const result = executeOperation(this.state.present, operation)
+    const result = executeOperation(this.current, operation)
 
-    if (result.success && result.canvas !== this.state.present) {
-      // Push current to past, update present, clear future
-      this.state.past.push(this.state.present)
-      this.state.present = result.canvas
-      this.state.future = []
-
-      this.maybePrune()
+    if (result.success && result.canvas !== this.current) {
+      this.record(result.canvas)
     }
 
     return result
@@ -113,22 +123,14 @@ export class SnapshotHistory {
    * are in the result.
    */
   executeBatch(operations: CanvasOperation[]): OperationResult {
-    if (operations.length === 0) {
-      return success(this.state.present)
-    }
-
     // A per-operation loop here kept only the last operation's created IDs.
-    const result = executeBatch(this.state.present, operations)
-    if (!result.success || result.canvas === this.state.present) {
+    const result = executeBatch(this.current, operations)
+    if (!result.success || result.canvas === this.current) {
       return result // Failed or changed nothing: leave history alone
     }
 
     // Single history entry for entire batch
-    this.state.past.push(this.state.present)
-    this.state.present = result.canvas
-    this.state.future = []
-
-    this.maybePrune()
+    this.record(result.canvas)
 
     return result
   }
@@ -143,7 +145,7 @@ export class SnapshotHistory {
     this.state.future.unshift(this.state.present)
     this.state.present = previous
 
-    return success(this.state.present)
+    return success(this.current)
   }
 
   /** Steps forward to the state `undo` left. Fails with `INVALID_OPERATION` when there is nothing to redo. */
@@ -156,7 +158,7 @@ export class SnapshotHistory {
     this.state.past.push(this.state.present)
     this.state.present = next
 
-    return success(this.state.present)
+    return success(this.current)
   }
 
   /** True when `undo` has a state to go back to. */
@@ -172,55 +174,52 @@ export class SnapshotHistory {
   /**
    * Marks the current state and returns an opaque handle for `revertTo`.
    *
-   * The handle counts every past entry ever recorded, including ones pruning
-   * has since dropped, so it keeps naming the same state as `past` shifts
-   * underneath it. It is not an index into `getEntries()`: do not do
-   * arithmetic on it.
+   * The handle names this one state for the life of the history, however
+   * pruning shifts the undo stack underneath it. It is not an index into
+   * `getEntries()`: do not do arithmetic on it.
    */
   checkpoint(): number {
-    return this.prunedCount + this.state.past.length
+    return this.state.present.serial
   }
 
   /**
    * Returns to the state a checkpoint marked, by undoing everything since. Fails
-   * with `INVALID_OPERATION` when pruning or `clear` has dropped that state, and
-   * for a value that is not a whole number, is negative or is ahead of the current state.
+   * with `INVALID_OPERATION`, and changes nothing, when that state is neither the
+   * current one nor on the undo stack: pruning or `clear` dropped it, it was
+   * undone, or an edit after an undo replaced it. Fails the same way for a value
+   * that is no checkpoint, such as one that is not a whole number or is negative.
    */
   revertTo(checkpoint: number): OperationResult {
-    // A checkpoint is only a position, so after an undo and a new edit drop its branch this
-    // succeeds and returns another state. See T-01 in
-    // docs/planning/tasks/T-01-checkpoints-name-a-state.md in the package source.
-    if (!Number.isInteger(checkpoint) || checkpoint < 0) {
+    if (!Number.isInteger(checkpoint) || checkpoint < 0 || checkpoint > this.lastSerial) {
       return failure('INVALID_OPERATION', 'Invalid checkpoint')
     }
-    const checkpointIndex = checkpoint - this.prunedCount
-    if (checkpointIndex > this.state.past.length) {
-      return failure('INVALID_OPERATION', 'Invalid checkpoint')
-    }
-    if (checkpointIndex < 0) {
-      return failure('INVALID_OPERATION', 'Checkpoint state has been discarded by history pruning')
+    if (
+      checkpoint !== this.state.present.serial &&
+      !this.state.past.some((entry) => entry.serial === checkpoint)
+    ) {
+      return failure('INVALID_OPERATION', 'Checkpoint state is not on the undo stack')
     }
 
-    while (this.state.past.length > checkpointIndex) {
+    while (this.state.present.serial !== checkpoint) {
       const result = this.undo()
       if (!result.success) {
         return result
       }
     }
 
-    return success(this.state.present)
+    return success(this.current)
   }
 
   /** The current canvas. */
   get current(): ICanvasContent {
-    return this.state.present
+    return this.state.present.canvas
   }
 
-  /** Drops the undo and redo stacks and keeps the current canvas. Earlier checkpoints stop working. */
+  /**
+   * Drops the undo and redo stacks and keeps the current canvas. Checkpoints of
+   * the dropped states stop working. One of the current state still works.
+   */
   clear(): void {
-    // Keep counting the dropped entries so an earlier checkpoint is rejected
-    // instead of naming an unrelated state.
-    this.prunedCount += this.state.past.length
     this.state.past = []
     this.state.future = []
   }
@@ -244,7 +243,7 @@ export class SnapshotHistory {
     const entries: HistoryEntry[] = []
 
     // Past entries (oldest first)
-    this.state.past.forEach((canvas, i) => {
+    this.state.past.forEach(({ canvas }, i) => {
       entries.push({
         index: i,
         summary: `${canvas.nodes.length} nodes, ${canvas.edges.length} edges`,
@@ -256,13 +255,13 @@ export class SnapshotHistory {
     // Current entry
     entries.push({
       index: this.state.past.length,
-      summary: `${this.state.present.nodes.length} nodes, ${this.state.present.edges.length} edges`,
+      summary: `${this.current.nodes.length} nodes, ${this.current.edges.length} edges`,
       isCurrent: true,
       position: 'current',
     })
 
     // Future entries (next to redo first)
-    this.state.future.forEach((canvas, i) => {
+    this.state.future.forEach(({ canvas }, i) => {
       entries.push({
         index: this.state.past.length + 1 + i,
         summary: `${canvas.nodes.length} nodes, ${canvas.edges.length} edges`,
@@ -290,7 +289,7 @@ export class SnapshotHistory {
     }
 
     if (targetIndex === currentIndex) {
-      return success(this.state.present)
+      return success(this.current)
     }
 
     if (targetIndex < currentIndex) {
@@ -309,6 +308,6 @@ export class SnapshotHistory {
       }
     }
 
-    return success(this.state.present)
+    return success(this.current)
   }
 }

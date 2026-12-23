@@ -17,6 +17,7 @@ import {
   RepoCleanerError,
   VERDICTS,
   parseRowId,
+  type RemoteInfo,
   type Row,
   type RowId,
   type Sweep,
@@ -67,6 +68,13 @@ export const PlanRepoSchema = z.object({
    * judges on its own lookup. Absent in an older plan, which reads as false.
    */
   prsChecked: z.boolean().optional(),
+  /**
+   * The provider's current name for each remote's repository, by remote name,
+   * where the sweep was given one: how `clean` knows two checkouts for one
+   * repository after a rename. Absent when it was given none, and in plans
+   * from before it existed; remotes are then matched by their URLs.
+   */
+  canonical: z.record(z.string(), z.string()).optional(),
   rows: z.array(PlanRowSchema),
 })
 
@@ -180,11 +188,18 @@ export function plan(sweep: Sweep, now: Date = new Date()): Plan {
               remotes: judgedRemotes(s.repo).map((r) => r.name),
               fetched: s.repo.fetchedRemotes,
               prsChecked: localPrDoubt(s.repo.provider, sweep.options.provider) === null,
+              ...canonicalNames(s.repo.remotes),
               rows: planRows(s.rows),
             },
           ],
     ),
   }
+}
+
+/** The plan's `canonical` for `remotes`: nothing when no provider named one. */
+function canonicalNames(remotes: readonly RemoteInfo[]): Pick<PlanRepo, 'canonical'> {
+  const named = remotes.flatMap((r) => (r.canonical == null ? [] : [[r.name, r.canonical]]))
+  return named.length === 0 ? {} : { canonical: Object.fromEntries(named) }
 }
 
 /** A UTC timestamp safe in a file name, e.g. `2026-10-04T12-30-05-123Z`. */

@@ -290,8 +290,9 @@ which builds the plain POSIX prefix `K=V cmd`.
 
 Every host runs its app's CLI through an injectable
 [`@osdlc/command-seam`](https://www.npmjs.com/package/@osdlc/command-seam)
-`CommandRunner` (the `runner` option), never through a shell string, so a test
-can replace the app with a recording fake.
+runner (the `runner` option; `streamRunner` on `terminal`, `transport` on
+`vscode`), never through a shell string, so a test can replace the app with a
+recording fake.
 
 ## API
 
@@ -348,8 +349,8 @@ says why.
   an argument containing `"` to the program without escaping it and drops an
   empty argument; `powershell -Command` also reports the program's exit code
   only as 0 or 1. A session
-  on Windows gets no `AGENT_SEAT_SESSION_ID`: the variable alone would put the
-  command behind PowerShell.
+  on Windows gets no `AGENT_SEAT_SESSION_ID`, except in the `terminal` and
+  `window` hosts: the variable alone would put the command behind PowerShell.
 
 ## Licence
 

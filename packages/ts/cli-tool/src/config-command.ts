@@ -16,7 +16,7 @@ import {
   type CommandContext,
   type Group,
 } from './command/index.ts'
-import type { FlagSpec } from './define-cli.ts'
+import { kebab, type FlagSpec } from './define-cli.ts'
 import { EXIT } from './exit.ts'
 import { safe } from './safe.ts'
 import { table } from './wrap.ts'
@@ -312,7 +312,7 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
     const named = store.layers.filter((l) => flags[l] === true)
     if (named.length > 1) {
       throw new UsageError(
-        `${named.map((l) => `--${l}`).join(' and ')} name different files; give at most one`,
+        `${named.map((l) => `--${kebab(l)}`).join(' and ')} name different files; give at most one`,
       )
     }
     return named[0] ?? store.defaultLayer
@@ -392,8 +392,8 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
         const inner = valueAt(above.value, key.slice(above.key.length + 1).split('.'))
         if (inner !== undefined) return { key, value: inner, source: above.source }
       }
-      // A key below a listed one (`runners` when `runners.order` is listed) is a real key.
-      const below = settings.filter((s) => s.key.startsWith(`${key}.`))
+      // A key above a listed one (`runners` when `runners.order` is listed) is a real key.
+      const below = settings.filter((s) => s.key.startsWith(`${key}.`) && s.value !== undefined)
       if (below.length > 0) {
         // fromEntries makes own keys, so a key named __proto__ stays a key.
         const value = Object.fromEntries(below.map((s) => [s.key.slice(key.length + 1), s.value]))

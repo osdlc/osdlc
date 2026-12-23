@@ -7,7 +7,8 @@
  *
  * - `empty`, `nul`, `tilde`, `windows_path`, `absolute`, `parent_segment`,
  *   `degenerate_segment`: `lexical.validateRelative` refused the relative path.
- * - `escapes`: the path is proved to lie outside the root.
+ * - `escapes`: the path is proved to lie outside the root, or the `Resolver`
+ *   gave a real path that is not canonical, which the guard does not trust.
  * - `unresolvable`: the check followed more than `MAX_LINK_HOPS` links or
  *   spent its resolver calls, so it cannot prove where the path lands.
  * - `empty_root`: the root is the empty path.

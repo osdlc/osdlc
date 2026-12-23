@@ -18,7 +18,8 @@ refused: it starts nothing and settles with `neverExited: true`,
 ## Contrast
 
 A host whose own listener owns the exit gets no stopping state. Its groups are
-killed, and later runs start as usual.
+killed, and later runs start as usual. A second signal during the grace, one
+that the host does not listen for, still starts it.
 
 ## Notes
 
