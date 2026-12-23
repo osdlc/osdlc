@@ -71,8 +71,8 @@ A failure prints the error document instead. These three are real outputs, one d
 
 ## Why
 
-- 0.4.0 is the first release, and exit codes and the JSON shape are contract
-  (docs/PRINCIPLES.md): changing them later would be a breaking release.
+- 0.4.0 is the first release, and exit codes and the JSON shape are contract:
+  changing them later would be a breaking release.
 - [`standards/cli-interface.md`](../../../../../../standards/cli-interface.md)
   keeps 2 for a command line that cannot run as typed and gives a tool 10-63
   for its own outcomes. A run that could not complete is not a usage error, and

@@ -40,6 +40,13 @@ describe('package URLs', () => {
     )
   })
 
+  test('the type is lowercased, and lowercases a GitHub name whatever its case', () => {
+    assert.equal(
+      packageUrl({ type: 'GitHub', namespace: ['Acme'], name: 'Principles' }),
+      'pkg:github/acme/principles',
+    )
+  })
+
   test('a github namespace and name are lowercased', () => {
     assert.equal(
       packageUrl({

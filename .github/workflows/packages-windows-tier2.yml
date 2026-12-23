@@ -40,7 +40,7 @@ jobs:
     name: windows tier 2 (windows-latest, node ${{ matrix.node }})
     # The limit is the sum of the step limits below plus 3 for setup, so a hung
     # step never cancels the steps after it.
-    timeout-minutes: 74
+    timeout-minutes: 78
     runs-on: windows-latest
     continue-on-error: true
     strategy:
@@ -51,7 +51,7 @@ jobs:
       run:
         shell: bash
     env:
-      PACKAGES: ${{ inputs.packages || '["packages/ts/command-seam","packages/ts/trust-repo","packages/ts/tiered-dirs","packages/ts/cli-tool","packages/ts/system-model","packages/ts/wayfinder","packages/ts/ref-lease","packages/ts/file-lock","packages/ts/typed-git","packages/ts/config-layers","packages/ts/ecosystem","packages/ts/pr-update"]' }}
+      PACKAGES: ${{ inputs.packages || '["packages/ts/command-seam","packages/ts/trust-repo","packages/ts/tiered-dirs","packages/ts/cli-tool","packages/ts/system-model","packages/ts/wayfinder","packages/ts/ref-lease","packages/ts/file-lock","packages/ts/code-stats","packages/ts/typed-git","packages/ts/config-layers","packages/ts/ecosystem","packages/ts/pr-update"]' }}
     steps:
       # Git for Windows checks text out with CRLF by default. The tests read
       # their own sources and docs, written with LF.
@@ -78,7 +78,7 @@ jobs:
           filter=''
           build=''
           for p in command-seam trust-repo tiered-dirs cli-tool system-model wayfinder ref-lease file-lock \
-            typed-git config-layers ecosystem pr-update; do
+            code-stats typed-git config-layers ecosystem pr-update; do
             if grep -q "\"packages/ts/$p\"" <<< "$PACKAGES"; then
               filter="$filter --filter ./packages/ts/$p"
               build="$build --filter {./packages/ts/$p}..."
@@ -150,6 +150,11 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(env.PACKAGES, '"packages/ts/file-lock"') }}
         timeout-minutes: 4
         run: node scripts/bounded-run.ts 210 "pnpm --filter ./packages/ts/file-lock run test"
+
+      - name: Test code-stats
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(env.PACKAGES, '"packages/ts/code-stats"') }}
+        timeout-minutes: 4
+        run: node scripts/bounded-run.ts 210 "pnpm --filter ./packages/ts/code-stats run test"
 
       - name: Test typed-git
         if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(env.PACKAGES, '"packages/ts/typed-git"') }}

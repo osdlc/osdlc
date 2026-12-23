@@ -636,3 +636,48 @@ describe('real document', () => {
     expect(anchorBound).toBe(true)
   })
 })
+
+describe('a byte order mark at the start of the source', () => {
+  const text =
+    '---\na: 1\n---\n\n## S\n\n* one `x`\n* [ ] two\n\n```js\nlet a\n```\n\nsee `code` here\n'
+
+  test('gives the same blocks, positions and source slices as without it', () => {
+    const plain = parse(text)
+    const marked = parse(`\uFEFF${text}`)
+    const read = (t: typeof plain) =>
+      t.root.sections[0]!.blocks.map((b) => ({
+        block: JSON.parse(JSON.stringify(b)) as unknown,
+        spans: b.kind === 'paragraph' ? b.inlineSpans() : [],
+      }))
+    expect(read(marked)).toEqual(read(plain))
+    expect(blockOf(marked.root.sections[0]!.blocks[0], 'list').marker).toBe('*')
+    expect(marked.body).toBe(plain.body)
+    expect(marked.source).toBe(`\uFEFF${text}`)
+  })
+})
+
+describe('a table whose last row is one cell', () => {
+  const lastRow = (cell: string) =>
+    blockOf(parse(`## S\n\n| A |\n| - |\n| x |\n${cell}\n`).root.sections[0]!.blocks[0], 'table')
+
+  test('a plain ^id is the anchor, not a row', () => {
+    expect(lastRow('^main')).toMatchObject({ anchor: 'main', rows: [['x']] })
+  })
+
+  test.each(['`^main`', '**^main**', '[^main](u)'])('%s is a row, not the anchor', (cell) => {
+    const t = lastRow(`| ${cell} |`)
+    expect(t.anchor).toBeUndefined()
+    expect(t.rows).toEqual([['x'], ['^main']])
+  })
+})
+
+describe('lineForPath — keys that are not strings in YAML', () => {
+  test('finds a number, boolean or empty key by the name it has in `data`', () => {
+    const fm = parse('---\n2024: a\ntrue: b\nnested:\n  10: c\n  null: d\n---\n').frontmatter!
+    expect(fm.data).toEqual({ 2024: 'a', true: 'b', nested: { 10: 'c', '': 'd' } })
+    expect(fm.lineForPath(['2024'])).toBe(2)
+    expect(fm.lineForPath(['true'])).toBe(3)
+    expect(fm.lineForPath(['nested', '10'])).toBe(5)
+    expect(fm.lineForPath(['nested', ''])).toBe(6)
+  })
+})

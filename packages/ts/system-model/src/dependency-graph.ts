@@ -54,7 +54,9 @@ export function buildDependencyGraph(
 
   for (const m of manifests) {
     const dirId = m.dir === '' ? '.' : m.dir
-    const preferred = m.name ?? dirId
+    // An empty name is no name: it falls back to the dir and claims no key.
+    const name = m.name === '' ? null : m.name
+    const preferred = name ?? dirId
     const id = claimId(preferred, [dirId, `${preferred}#${m.ecosystem}`])
     if (id !== preferred) {
       warnings.push(`id collision: "${preferred}" (${m.dir || '.'}) already taken — using "${id}"`)
@@ -69,11 +71,11 @@ export function buildDependencyGraph(
       parent: null,
       manifest: m,
     })
-    if (m.name !== null) {
-      const key = `${m.ecosystem}:${m.name}`
+    if (name !== null) {
+      const key = `${m.ecosystem}:${name}`
       if (byName.has(key)) {
         warnings.push(
-          `duplicate ${m.ecosystem} manifest name "${m.name}" (${m.dir || '.'}) — edges resolve to the first`,
+          `duplicate ${m.ecosystem} manifest name "${name}" (${m.dir || '.'}) — edges resolve to the first`,
         )
       } else {
         byName.set(key, id)

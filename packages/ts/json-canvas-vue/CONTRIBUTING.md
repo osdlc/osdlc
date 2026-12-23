@@ -21,13 +21,16 @@ merged there.
 The repository is a pnpm workspace. Install from the repository root, then
 work in the package directory. The tests run on Vitest in jsdom under Node 22
 or later and need no network. The tests run on the source of this package and
-of `@osdlc/json-canvas-core`, so they need no build. The typecheck needs the
-core built first and then this package built: it resolves both by name through
-their `dist/`.
+of `@osdlc/json-canvas-core`. Only `tests/exports.test.ts` needs a build: it
+reads the core's declarations, so build the core first. The typecheck needs the
+core built and then this package built: it resolves both by name through their
+`dist/`.
 
 ```sh
 pnpm install
-cd packages/ts/json-canvas-vue
+cd packages/ts/json-canvas-core
+pnpm run build
+cd ../json-canvas-vue
 pnpm test
 ```
 

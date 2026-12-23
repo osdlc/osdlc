@@ -139,7 +139,8 @@ function buildPrompt(job: ReviewJob, diffs: readonly FileDiff[]): string {
     'These are the only files in scope. Each is given as a unified diff.',
     '',
     ...relevant.map(
-      (d) => `<file-${fence} path=${JSON.stringify(d.file)}>\n${d.diff.trim()}\n</file-${fence}>\n`,
+      (d) =>
+        `<file-${fence} path=${JSON.stringify(d.file)}>\n${d.diff.replace(/\n$/, '')}\n</file-${fence}>\n`,
     ),
     '# What to report',
     '',

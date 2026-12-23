@@ -4,7 +4,14 @@ import type { Gh, PullRequest } from '@osdlc/typed-gh'
 
 import type { PRInfo } from '../types.ts'
 import { errorText } from '../util.ts'
-import type { ForgeTarget, ForgeUser, PrProvider } from './types.ts'
+import { timedOut } from './limits.ts'
+import {
+  forgeRepository,
+  HOME_HOSTS,
+  type ForgeTarget,
+  type ForgeUser,
+  type PrProvider,
+} from './types.ts'
 
 /** The fields classification consults. Asking for more costs latency. */
 const FIELDS = [
@@ -51,6 +58,13 @@ export const OPEN_PR_LIMIT = 1000
  * cannot be named. A listing `gh` fails, such as one for
  * a repository the signed-in account cannot see, throws with `gh`'s reason.
  *
+ * By commit it asks `gh api repos/<owner>/<name>/commits/<sha>/pulls`, its
+ * first 100 PRs, and keeps those whose head repository is their base
+ * repository, and for a fork only the fork's own. A 422, or GitHub's "No commit
+ * found", is a commit GitHub does not have, which has none. GitHub answers open
+ * and merged PRs, not closed ones. A fork's PRs to its parent are not found:
+ * the parent is not asked.
+ *
  * A repository's canonical name is the `full_name` and host that `gh api
  * repos/{owner}/{repo}` answers with, read in the same call as its fork
  * status. The API follows a rename, and the host is the one gh asked: not the
@@ -70,21 +84,33 @@ export function githubProvider(gh: Gh): PrProvider {
   // Whether gh is signed in to a host, per host. A remote's host can be an SSH
   // alias (`git@github-work:acme/app.git`) that gh maps to the real host itself.
   const known = new Map<string, boolean>()
+  const signedInAt = (client: Gh, host: string): boolean => {
+    let answer = known.get(host)
+    if (answer === undefined) {
+      try {
+        answer = client.withHostname(host).authenticated()
+      } catch (err) {
+        // An alias that is no host name, such as `github_work`.
+        if (!(err instanceof RangeError)) throw err
+        answer = false
+      }
+      known.set(host, answer)
+    }
+    return answer
+  }
   /**
    * `gh` aimed at `target`'s repository, on its host when gh is signed in
-   * there; otherwise gh's own host rules apply.
+   * there; otherwise gh's own host rules apply. Never for github.com: gh
+   * signed in only to a company's server would list the repository of the
+   * same name there.
    */
   const clientFor = (root: string, target: ForgeTarget): Gh => {
     let client = gh.at(root)
     if (target.project !== null) client = client.withRepo(target.project)
     if (target.project !== null && target.host !== null) {
-      const named = client.withHostname(target.host)
-      let signedIn = known.get(target.host)
-      if (signedIn === undefined) {
-        signedIn = named.authenticated()
-        known.set(target.host, signedIn)
+      if (target.host === HOME_HOSTS.github || signedInAt(client, target.host)) {
+        client = client.withHostname(target.host)
       }
-      if (signedIn) client = named
     }
     return client
   }
@@ -96,9 +122,23 @@ export function githubProvider(gh: Gh): PrProvider {
   return {
     name: 'github',
     words: { tool: 'gh', noun: 'PR', listing: 'gh api' },
-    probe(root) {
-      const available = gh.at(root).installed()
-      return { available, authenticated: available && gh.at(root).authenticated() }
+    probe(root, { host }) {
+      const at = gh.at(root)
+      const version = at.raw(['--version'])
+      if (timedOut(version)) return { available: true, authenticated: false }
+      if (version.exitCode !== 0) return { available: false, authenticated: false }
+      // The remote's own host: `gh auth status` alone passes on a login
+      // somewhere else, and fails on a broken one there. A host gh does not
+      // know can be an SSH alias, so there any login will do, but not for
+      // github.com, which is no alias.
+      const authenticated =
+        (host !== null && signedInAt(at, host)) ||
+        (host !== HOME_HOSTS.github && at.authenticated())
+      return { available: true, authenticated }
+    },
+    signedInTo(root, host) {
+      const at = gh.at(root)
+      return at.installed() && signedInAt(at, host)
     },
     listPrs(root, target, branch) {
       const client = clientFor(root, target)
@@ -108,6 +148,8 @@ export function githubProvider(gh: Gh): PrProvider {
       const incomplete = capReasons(own, branch, null)
       // A fork's head branch is not this repository's branch, whatever its name.
       const rows = own.rows.filter((r) => !r.isCrossRepository)
+      const parents: PullRequest[] = []
+      let parentRepository: string | null = null
       if (target.project !== null) {
         const key = `${host}/${target.project}`
         const { fork, name } = metaOnce(client, key)
@@ -138,7 +180,8 @@ export function githubProvider(gh: Gh): PrProvider {
             )
           } else {
             incomplete.push(...capReasons(theirs, branch, parent))
-            rows.push(
+            parentRepository = forgeRepository({ host: target.host, project: parent })
+            parents.push(
               ...theirs.rows.filter(
                 (r) =>
                   r.isCrossRepository &&
@@ -149,9 +192,9 @@ export function githubProvider(gh: Gh): PrProvider {
         }
       }
 
-      const prs: PRInfo[] = rows
-        .filter((row) => row.headRefName !== '')
-        .map((row) => ({
+      const toPr =
+        (repository: string | null) =>
+        (row: PullRequest): PRInfo => ({
           number: row.number,
           state: row.state,
           mergedAt: row.mergedAt,
@@ -161,8 +204,45 @@ export function githubProvider(gh: Gh): PrProvider {
           title: row.title,
           url: row.url,
           author: row.author?.login ?? null,
-        }))
+          repository,
+        })
+      const prs = [
+        ...rows.map(toPr(forgeRepository(target))),
+        ...parents.map(toPr(parentRepository)),
+      ].filter((pr) => pr.headRef !== '')
       return incomplete.length === 0 ? prs : { prs, incomplete: incomplete.join('; ') }
+    },
+    prsForCommit(root, target, sha) {
+      // With the headers, for the status: GitHub answers 422 for a commit it does not have.
+      const client = clientFor(root, target)
+      const answer = client.api(`repos/{owner}/{repo}/commits/${sha}/pulls?per_page=100`, {
+        includeHeaders: true,
+      })
+      // A commit GitHub does not have, such as one never pushed, has no PRs.
+      if (!answer.ok && (answer.status === 422 || /^No commit found/i.test(answer.message ?? ''))) {
+        return []
+      }
+      if (!answer.ok) {
+        throw new Error(answer.message ?? (answer.stderr || answer.error || 'gh api failed'))
+      }
+      if (!Array.isArray(answer.body)) throw new Error('the answer is not a pull request list')
+      // A fork shares its parent's commits, and a PR of the parent's own, or one
+      // merged inside someone else's fork, did not merge here. After a rename the
+      // base has the repository's new name; the PR still gets the name it was
+      // asked by, as in a listing.
+      const { project } = target
+      const ours = (row: unknown): boolean => {
+        if (project === null) return true
+        const base = isRestPr(row) ? row.base.repo?.full_name.toLowerCase() : undefined
+        if (base === undefined) return false
+        if (base === project.toLowerCase()) return true
+        const { name } = metaOnce(client, `${target.host ?? ''}/${project}`)
+        return base === name?.project?.toLowerCase()
+      }
+      return answer.body.flatMap((row) => {
+        const pr = restPr(row)
+        return pr === null || !ours(row) ? [] : [{ ...pr, repository: forgeRepository(target) }]
+      })
     },
     canonicalName(root, target) {
       if (target.project === null) return null
@@ -171,6 +251,56 @@ export function githubProvider(gh: Gh): PrProvider {
     whoami(root, target) {
       return signedInUser(clientFor(root, target))
     },
+  }
+}
+
+/** The fields of a REST pull request this reads. */
+interface RestPr {
+  number: number
+  state: string
+  merged_at?: string | null
+  title?: string
+  html_url?: string
+  user?: { login?: unknown } | null
+  head: { ref: string; sha?: string | null; repo: { full_name: string } | null }
+  base: { ref: string; repo: { full_name: string } | null }
+}
+
+function isRestPr(value: unknown): value is RestPr {
+  if (typeof value !== 'object' || value === null) return false
+  const pr = value as Record<string, unknown>
+  const side = (v: unknown): v is { ref: unknown; repo: unknown } =>
+    typeof v === 'object' && v !== null && typeof (v as { ref?: unknown }).ref === 'string'
+  return (
+    typeof pr['number'] === 'number' &&
+    typeof pr['state'] === 'string' &&
+    side(pr['head']) &&
+    side(pr['base'])
+  )
+}
+
+/**
+ * One REST pull request as a {@link PRInfo}, or null for a fork's. A PR whose
+ * head repository is not its base repository, or is gone, is a fork's.
+ */
+export function restPr(value: unknown): PRInfo | null {
+  if (!isRestPr(value)) return null
+  const head = value.head.repo?.full_name
+  const base = value.base.repo?.full_name
+  if (typeof head !== 'string' || typeof base !== 'string') return null
+  if (head.toLowerCase() !== base.toLowerCase() || value.head.ref === '') return null
+  const mergedAt =
+    typeof value.merged_at === 'string' && value.merged_at !== '' ? value.merged_at : null
+  return {
+    number: value.number,
+    state: mergedAt !== null ? 'MERGED' : value.state.toLowerCase() === 'open' ? 'OPEN' : 'CLOSED',
+    mergedAt,
+    headRef: value.head.ref,
+    headOid: typeof value.head.sha === 'string' && value.head.sha !== '' ? value.head.sha : null,
+    baseRef: value.base.ref,
+    title: typeof value.title === 'string' ? value.title : '',
+    url: typeof value.html_url === 'string' ? value.html_url : '',
+    author: typeof value.user?.login === 'string' ? value.user.login : null,
   }
 }
 

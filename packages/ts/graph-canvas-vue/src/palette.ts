@@ -13,8 +13,9 @@
  * A Tier-2 token holds `oklch(var(…) …)` text, not a colour, so reading the
  * custom property directly is useless. Each token is assigned to a real
  * property on a hidden probe and read back, then rasterised through a 1×1
- * canvas so callers always receive plain `rgb()`/`rgba()` strings, whatever
- * colour syntax the browser serialises.
+ * canvas, so a token always comes back as a plain `rgb()`/`rgba()` string,
+ * whatever colour syntax the browser serialises. A fallback literal comes back
+ * as it is written below: hex, except the `rgba()` link colour.
  */
 
 // The DOM reads below are guarded for a host without a document, but they still need the DOM
@@ -200,14 +201,22 @@ export function link(fallbackMode: Mode = documentMode()): string {
  * The single-hue ramp the recency scale walks, ordered light → dark.
  *
  * The projection's own ramp is stated low → high against the active surface,
- * which is light → dark in light mode and dark → light in dark mode, so the
- * dark reading is reversed here to keep this export's one meaning.
+ * which is light → dark in a light document and dark → light in a dark one.
+ * The stops themselves say which: the caller's `mode` may differ from the
+ * document's, and the document may mark its mode with something other than the
+ * `dark` class.
  */
-function ramp(mode: Mode): string[] {
+function ramp(): string[] {
   const read = RAMP_TOKENS.map((n) => token(n))
   if (read.some((v) => v === null)) return RAMP_FALLBACK
   const stops = read as string[]
-  return mode === 'dark' ? [...stops].reverse() : stops
+  return luma(stops[0]!) < luma(stops.at(-1)!) ? stops.reverse() : stops
+}
+
+/** Rough brightness of a ramp stop, enough to tell the ramp's two ends apart. */
+function luma(value: string): number {
+  const [r, g, b] = parseRgb(value)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
 /**
@@ -237,7 +246,7 @@ const lerp = (a: number, b: number, t: number) => Math.round(a + (b - a) * t)
  * On dark canvases newer = lighter (stands out); on light, newer = darker.
  */
 export function recencyColor(t: number, mode: Mode): string {
-  const stops = ramp(mode)
+  const stops = ramp()
   const clamped = Math.max(0, Math.min(1, t))
   const pos = (mode === 'dark' ? 1 - clamped : clamped) * (stops.length - 1)
   const i = Math.min(Math.floor(pos), stops.length - 2)

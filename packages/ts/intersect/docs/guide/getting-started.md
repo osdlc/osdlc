@@ -5,8 +5,8 @@ sidebar:
 description: The three entry points, their dependencies, and a first intersects call.
 ---
 
-Intersect has three entry points. Each builds on the one below it. Use the one that fits
-the question you have.
+Intersect has three entry points. The path API (`@osdlc/intersect`) builds on the segment core
+(`./segments`), and `./fs` builds on the path API. Use the one that fits the question you have.
 
 | Import | Use it when | Runtime deps |
 |---|---|---|
@@ -35,8 +35,9 @@ Every other function in the package builds on `intersects`.
 
 ## One string or an array, on either side
 
-An array matches the union of its patterns. A single string is a set of one. Each function
-takes either form, for either argument.
+An array matches the union of its patterns. A single string is a set of one. Every argument
+that takes patterns takes either form. A concrete path, as in `matches(path, patterns)`, is
+always one string.
 
 ```ts
 import { intersects } from "@osdlc/intersect";

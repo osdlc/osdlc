@@ -55,6 +55,15 @@ test('a literal ref at the namespace path raises NamespaceConflict', () => {
   expect(c.message).toContain('git push <authority> :refs/locks')
 })
 
+test('a trailing slash on the namespace is ignored', () => {
+  literalRefAtAuthority('refs/locks', buildLeaseCommit({}, { cwd: env.worker }))
+  const e = thrownBy(() =>
+    checkNamespaceConflict(env.authority, 'refs/locks/', { cwd: env.worker }),
+  )
+  expect(e).toBeInstanceOf(NamespaceConflict)
+  expect((e as NamespaceConflict).ref).toBe('refs/locks')
+})
+
 test('a literal ref at another namespace does not conflict', () => {
   const sha = buildLeaseCommit({}, { cwd: env.worker })
   literalRefAtAuthority('refs/other', sha)

@@ -11,6 +11,7 @@ import type { Gh } from '@osdlc/typed-gh'
 
 import {
   chooseProvider,
+  forgeRepository,
   forgeTarget,
   probeProvider,
   providers,
@@ -19,7 +20,7 @@ import {
   type ProviderChoice,
   type ProviderName,
 } from './providers/index.ts'
-import { repositoryAddress } from './repository.ts'
+import { readableUrl, repositoryAddress } from './repository.ts'
 import type { RemoteInfo, RepoInfo } from './types.ts'
 
 /**
@@ -99,7 +100,7 @@ export function discoverRepo(
   let mainBranch = remote === null ? null : remoteHead(at, remote)
   if (mainBranch === null) {
     for (const candidate of ['main', 'master']) {
-      if (at.resolveRef(candidate) !== null) {
+      if (at.resolveRef(`refs/heads/${candidate}`) !== null) {
         mainBranch = candidate
         break
       }
@@ -162,22 +163,32 @@ export function discoverRepo(
     }
   }
   // With no default remote, the local rows' provider is the one `choice`
-  // names for no host: none for `auto`.
+  // names for no host: none for `auto`. With no remote rows, `auto` asks only
+  // a provider that serves the default remote's host.
+  const localOnly = scoped.length === 0
   const probe = (name: string | null) =>
-    probeProvider(choice, root, forgeTarget(name === null ? null : urlOf(name)), known)
+    probeProvider(choice, root, forgeTarget(name === null ? null : urlOf(name)), known, {
+      localOnly,
+    })
 
   // A short name for the report's header, so a fan-out over long paths stays
   // readable.
   const slug = remote === null ? null : remoteSlugOf(urlOf(remote))
   const provider = probe(remote)
+  const { host } = forgeTarget(remote === null ? null : urlOf(remote))
+  const passedOver =
+    provider !== null || choice !== 'auto' || host === null
+      ? null
+      : known[chooseProvider('auto', { host, project: null })!].words.tool
 
   return {
     root,
     slug,
     mainBranch,
     remote,
-    currentBranch: at.headRef() ?? '',
+    currentBranch: at.currentBranch() ?? 'HEAD',
     provider,
+    ...(passedOver === null ? {} : { notAsked: { tool: passedOver, host: host! } }),
     fetchedRemotes: [],
     allRemotes: all,
     // Another remote's default branch is read after the fetch, by
@@ -188,6 +199,7 @@ export function discoverRepo(
       judged: scoped.includes(name),
       defaultBranch: name === remote ? mainBranch : '',
       slug: remoteSlugOf(urlOf(name)),
+      repository: forgeRepository(forgeTarget(urlOf(name))),
       address: repositoryAddress(urlOf(name)),
       canonical: null,
       provider: name === remote ? provider : scoped.includes(name) ? probe(name) : null,
@@ -272,12 +284,16 @@ export function withCanonicalNames(
 }
 
 /**
- * `all` with each provider's probe asked once per host: it answers whether
- * the CLI is installed and signed in, which does not change from one remote
- * on that host to the next.
+ * `all` with each provider's probe and `signedInTo` asked once per host: they
+ * answer whether the CLI is installed and signed in, which does not change
+ * from one remote on that host to the next. A sweep shares one across its
+ * repositories, so a sweep of many checkouts asks once per host.
  */
-function probedOnce(all: Record<ProviderName, PrProvider>): Record<ProviderName, PrProvider> {
+export function probedOnce(
+  all: Record<ProviderName, PrProvider>,
+): Record<ProviderName, PrProvider> {
   const answers = new Map<string, ReturnType<PrProvider['probe']>>()
+  const served = new Map<string, boolean>()
   const wrap = (p: PrProvider): PrProvider => ({
     ...p,
     probe(root, target) {
@@ -289,6 +305,19 @@ function probedOnce(all: Record<ProviderName, PrProvider>): Record<ProviderName,
       }
       return answer
     },
+    ...(p.signedInTo === undefined
+      ? {}
+      : {
+          signedInTo(root: string, host: string) {
+            const key = `${p.name}\0${host}`
+            let answer = served.get(key)
+            if (answer === undefined) {
+              answer = p.signedInTo!(root, host)
+              served.set(key, answer)
+            }
+            return answer
+          },
+        }),
   })
   return { github: wrap(all.github), gitlab: wrap(all.gitlab) }
 }
@@ -375,7 +404,7 @@ function remoteDefaults(at: Git, remotes: readonly string[]): Map<string, string
  */
 function remoteSlugOf(url: string | null): string | null {
   if (url === null) return null
-  const remote = parseRemoteRepo(url)
+  const remote = parseRemoteRepo(readableUrl(url))
   if (remote === null) return null
   return slugAt(remote.host, `${remote.owner}/${remote.repo}`)
 }
