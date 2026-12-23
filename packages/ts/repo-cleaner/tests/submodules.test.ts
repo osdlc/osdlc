@@ -11,7 +11,18 @@
  */
 
 import { afterEach, describe, expect, test } from 'vitest'
-import { existsSync, mkdtempSync, realpathSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -244,6 +255,159 @@ describe('sweeping a worktree with submodules', () => {
     expect(row.verdict).toBe('blocked')
     expect(row.blockers).toContain('hidden-index-flags')
     expect(row.evidence.hiddenIndexPaths).toEqual(['sub/tracked.txt'])
+  })
+
+  test('a repository in a tracked directory of a submodule blocks', () => {
+    const fx = buildFixture()
+    const sub = join(fx.worktree, 'sub')
+    mkdirSync(join(sub, 'lib'))
+    writeFileSync(join(sub, 'lib', 'x.txt'), 'x\n')
+    sh(sub, ['add', 'lib/x.txt'])
+    sh(sub, ['commit', '-q', '-m', 'lib'])
+    sh(sub, ['push', '-q', 'origin', 'HEAD:main'])
+    sh(sub, ['init', '-q', 'lib'])
+    expect(worktreeRow(fx)).toMatchObject({
+      verdict: 'blocked',
+      blockers: ['nested-repository'],
+      evidence: { nestedRepositories: ['sub/lib/'] },
+    })
+  })
+
+  test('files where a submodule is not checked out need discard-changes', () => {
+    const fx = buildFixture({ checkout: false })
+    const dir = join(fx.worktree, 'sub')
+    expect(worktreeRow(fx)).toMatchObject({ verdict: 'delete', risks: [] })
+    mkdirSync(join(dir, 'notes', 'empty'), { recursive: true })
+    expect(worktreeRow(fx)).toMatchObject({ verdict: 'delete', risks: [] })
+    symlinkSync(fx.root, join(dir, 'notes', 'link'))
+    expect(sh(fx.worktree, ['status', '--porcelain'])).toBe('')
+    expect(worktreeRow(fx)).toMatchObject({
+      verdict: 'review',
+      risks: ['discard-changes'],
+      evidence: { submoduleDirtyFiles: 1 },
+      notes: expect.arrayContaining([
+        'Submodule sub is not checked out, but its directory holds 1 file; git status does not show it.',
+      ]) as unknown,
+    })
+    // Not dropped into an archive either, which holds nothing of a submodule.
+    const { plan } = planOf(fx)
+    const archived = check(
+      plan,
+      { select: [wtId(fx)], allow: ['discard-archived'] },
+      { cwd: fx.root, archive: {} },
+    )
+    expect(archived.dropped).toMatchObject([{ detail: 'needs discard-changes' }])
+    expect(run(fx, plan, {}, ['discard-changes']).status).toBe('complete')
+    expect(existsSync(fx.worktree)).toBe(false)
+  })
+
+  test('a repository where a submodule is not checked out blocks', () => {
+    const fx = buildFixture({ checkout: false })
+    sh(fx.root, ['init', '-q', join(fx.worktree, 'sub', 'deep', 'inner')])
+    expect(worktreeRow(fx)).toMatchObject({
+      verdict: 'blocked',
+      blockers: ['nested-repository'],
+      evidence: { nestedRepositories: ['sub/deep/inner/'] },
+    })
+  })
+
+  test.skipIf(process.getuid?.() === 0)(
+    'a directory that cannot be read where a submodule is not checked out blocks',
+    () => {
+      const fx = buildFixture({ checkout: false })
+      const dir = join(fx.worktree, 'sub', 'closed')
+      mkdirSync(dir)
+      chmodSync(dir, 0)
+      try {
+        expect(worktreeRow(fx)).toMatchObject({
+          verdict: 'blocked',
+          blockers: ['submodule-unreadable'],
+        })
+      } finally {
+        chmodSync(dir, 0o700)
+      }
+    },
+  )
+
+  test('files behind a link in the place of a parent directory are not the worktree’s', () => {
+    const fx = buildFixture({ checkout: false, path: 'vendor/sub' })
+    const elsewhere = realpathSync(mkdtempSync(join(tmpdir(), 'repo-cleaner-elsewhere-')))
+    cleanups.push(() => rmSync(elsewhere, { recursive: true, force: true }))
+    mkdirSync(join(elsewhere, 'sub'))
+    writeFileSync(join(elsewhere, 'sub', 'a.txt'), 'x\n')
+    rmSync(join(fx.worktree, 'vendor'), { recursive: true })
+    symlinkSync(elsewhere, join(fx.worktree, 'vendor'))
+    expect(worktreeRow(fx).evidence.submoduleDirtyFiles).toBe(0)
+  })
+
+  test.each(['renamed', 'intent to add', 'renamed from', 'in conflict', 'a submodule in HEAD'])(
+    'a repository in the place of a tracked file blocks, whatever change git shows (%s)',
+    (how) => {
+      const fx = buildFixture({ checkout: false })
+      const at = fx.worktree
+      writeFileSync(join(at, 'f.txt'), 'a line\nand another\n')
+      sh(at, ['add', 'f.txt'])
+      sh(at, ['commit', '-q', '-m', 'f'])
+      let path = 'f.txt'
+      if (how === 'renamed') {
+        path = 'g.txt'
+        sh(at, ['mv', 'f.txt', path])
+      } else if (how === 'intent to add') {
+        path = 'i.txt'
+        writeFileSync(join(at, path), 'new\n')
+        sh(at, ['add', '-N', path])
+      } else if (how === 'renamed from') {
+        renameSync(join(at, path), join(at, 'm.txt'))
+        sh(at, ['add', '-N', 'm.txt'])
+      } else if (how === 'in conflict') {
+        sh(at, ['branch', 'other'])
+        writeFileSync(join(at, path), 'ours\n')
+        sh(at, ['commit', '-qam', 'ours'])
+        sh(at, ['checkout', '-q', 'other'])
+        writeFileSync(join(at, path), 'theirs\n')
+        sh(at, ['commit', '-qam', 'theirs'])
+        expect(() => sh(at, ['merge', '-q', 'feat'])).toThrow()
+      } else {
+        path = 'sub'
+        const blob = sh(at, ['rev-parse', 'HEAD:f.txt']).trim()
+        sh(at, ['update-index', '--force-remove', path])
+        sh(at, ['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`])
+      }
+      rmSync(join(at, path), { recursive: true, force: true })
+      sh(at, ['init', '-q', path])
+      sh(join(at, path), ['commit', '-q', '--allow-empty', '-m', 'only here'])
+      const row = worktreeRow(fx)
+      expect(row.blockers).toContain('nested-repository')
+      expect(row.evidence.nestedRepositories).toEqual([`${path}/`])
+    },
+  )
+
+  test('a submodule with a staged change or in conflict is no nested repository', () => {
+    const fx = buildFixture()
+    const at = join(fx.worktree, 'sub')
+    const point = (from: string, message: string): void => {
+      sh(at, ['checkout', '-q', from])
+      sh(at, ['commit', '-q', '--allow-empty', '-m', message])
+      sh(fx.worktree, ['commit', '-qam', message])
+    }
+    const start = sh(at, ['rev-parse', 'HEAD']).trim()
+    sh(fx.worktree, ['branch', 'other'])
+    point(start, 'ours')
+    sh(fx.worktree, ['checkout', '-q', 'other'])
+    point(start, 'theirs')
+    expect(() => sh(fx.worktree, ['merge', '-q', 'feat'])).toThrow()
+    expect(sh(fx.worktree, ['status', '--porcelain'])).toContain('UU sub')
+    expect(worktreeRow(fx).blockers).not.toContain('nested-repository')
+  })
+
+  test('a directory replaced by a link to a repository does not block', () => {
+    const fx = buildFixture()
+    mkdirSync(join(fx.worktree, 'lib'))
+    writeFileSync(join(fx.worktree, 'lib', 'x.txt'), 'x\n')
+    sh(fx.worktree, ['add', 'lib/x.txt'])
+    rmSync(join(fx.worktree, 'lib'), { recursive: true })
+    symlinkSync(fx.root, join(fx.worktree, 'lib'))
+    expect(worktreeRow(fx)).toMatchObject({ verdict: 'review', blockers: [] })
   })
 
   test('a gone worktree whose git dir keeps unpushed submodule work needs abandon-unmerged', () => {
@@ -494,6 +658,32 @@ describe('running a worktree with submodules', () => {
     expect(receipt.status).toBe('failed')
     expect(receipt.steps[0]!.error).toMatch(/refused: .*sub \(1 unpushed commit\)/)
     expect(existsSync(join(fx.worktree, 'sub'))).toBe(true)
+  })
+
+  test.each([
+    ['a file where a submodule is not checked out', 'have uncommitted changes'],
+    ['a repository in a tracked directory', 'holds nested repositories (lib/)'],
+    ['a hidden index flag', 'hides edits behind index flags'],
+  ])('refuses the plain remove after the re-check for %s', (what, why) => {
+    const fx = buildFixture({ checkout: false })
+    mkdirSync(join(fx.worktree, 'lib'))
+    writeFileSync(join(fx.worktree, 'lib', 'x.txt'), 'x\n')
+    sh(fx.worktree, ['add', 'lib/x.txt'])
+    sh(fx.worktree, ['commit', '-q', '-m', 'lib'])
+    sh(fx.root, ['merge', '-q', 'feat'])
+    sh(fx.root, ['push', '-q', 'origin', 'main'])
+    const { plan } = planOf(fx)
+    const receipt = run(fx, plan, {
+      onStep: () => {
+        if (what.startsWith('a file')) writeFileSync(join(fx.worktree, 'sub', 'a.txt'), 'x\n')
+        else if (what.startsWith('a repo')) sh(fx.worktree, ['init', '-q', 'lib'])
+        else sh(fx.worktree, ['update-index', '--skip-worktree', 'lib/x.txt'])
+      },
+    })
+    expect(receipt.steps[0]).toMatchObject({ action: 'remove-worktree', result: 'failed' })
+    expect(receipt.steps[0]!.command).not.toContain('--force')
+    expect(receipt.steps[0]!.error).toContain(why)
+    expect(existsSync(fx.worktree)).toBe(true)
   })
 
   test('refuses the forced remove when the worktree itself got dirty after the re-check', () => {
