@@ -71,7 +71,9 @@ class LegendCollector {
       // The legend says what the state means for any row, so a step naming one row's id or path is left out.
       const todo = (x.todo ?? []).filter(
         (i) =>
-          !/[:/]\/|--pick |--spare /.test(`${i.flag ?? ''} ${i.text}`) && !i.text.startsWith(WIDE),
+          !/[:/]\/|--pick |--spare /.test(`${i.flag ?? ''} ${i.text}`) &&
+          !/(^|[\s'"])\//.test(i.flag ?? '') &&
+          !i.text.startsWith(WIDE),
       )
       this.rows.set(key, { key, by, code, level, title: x.title, means: x.means, todo })
     }

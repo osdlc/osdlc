@@ -52,7 +52,7 @@ export function appendJsonl(path: string, obj: unknown, options: AppendOptions =
     // A crash can leave a torn last line. Start on a new line so this one is
     // not joined to the fragment. The reader then drops the fragment, not this line.
     const bytes = Buffer.from(endsWithNewline(fd) ? line : `\n${line}`, 'utf-8')
-    // One write in practice. The loop handles a short write so a line is never split.
+    // One write in practice. The loop finishes a short write, so that alone does not cut the line.
     for (let off = 0; off < bytes.length;) off += writeSync(fd, bytes, off)
     if (options.sync !== false) fsyncSync(fd)
   } finally {
@@ -134,8 +134,11 @@ export interface JsonlTail {
  * bytes, so a poller does not reread the whole file. A final line with no
  * newline is a torn or unfinished write. It is left unread and the returned
  * offset stops before it, so the next call sees it whole. A complete line
- * that is not JSON is skipped. A missing file reads nothing and keeps `offset`.
- * An `offset` past the end (the file was truncated or replaced) restarts from 0.
+ * that is not JSON is skipped. A file that cannot be opened (a missing one)
+ * reads nothing and keeps `offset`. An `offset` past the end (the file was
+ * truncated or replaced) restarts from 0.
+ *
+ * @throws The file system's error when the open file cannot be sized or read.
  */
 export function readJsonlFrom(path: string, offset: number): JsonlTail {
   let fd: number
@@ -169,7 +172,7 @@ export function readJsonlFrom(path: string, offset: number): JsonlTail {
   }
 }
 
-/** The byte size of `path`, or 0 when it does not exist. Use it as the starting offset for {@link readJsonlFrom}. */
+/** The byte size of `path`, or 0 when it does not exist or cannot be looked up. Use it as the starting offset for {@link readJsonlFrom}. */
 export function jsonlSize(path: string): number {
   try {
     return statSync(path).size

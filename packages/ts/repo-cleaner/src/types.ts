@@ -107,7 +107,7 @@ export type Blocker =
   | 'submodule-unreadable'
 
 /** Why a merged PR does not prove that a tip landed. */
-export type PrEvidenceGap = 'other-base' | 'head-moved'
+export type PrEvidenceGap = 'other-repo' | 'other-base' | 'head-moved'
 
 /** A pull request, reduced to what classification consults. */
 export interface PRInfo {
@@ -123,12 +123,28 @@ export interface PRInfo {
   url: string
   /** The login of the account that opened it; null or absent when the provider did not say. */
   author?: string | null
+  /**
+   * The repository the PR targets, so the one it was merged in:
+   * `<host>/<project>`. A fork's listing holds its parent's PRs too. Null or
+   * absent when the provider could not name it.
+   */
+  repository?: string | null
 }
 
-/** A row's pull request, as evidence: the PR without its head branch, which the row names already. */
+/**
+ * How a row's PR was found: by the row's branch name, by its upstream's name
+ * (a branch pushed under another name), or by its tip commit.
+ */
+export type PrFoundBy = 'name' | 'upstream' | 'commit'
+
+/**
+ * A row's pull request, as evidence: the PR without its head branch, which is
+ * the row's own name or upstream, or is in the row's note when found by commit.
+ */
 export type PrEvidence = Omit<PRInfo, 'headRef'> & {
   /** For a merged PR: `exact-head` when it proves the tip landed, otherwise the gap. */
   proof?: 'exact-head' | PrEvidenceGap
+  foundBy?: PrFoundBy
 }
 
 /** Evidence every kind of row records about whether its work landed. */
@@ -240,9 +256,32 @@ export interface WorktreeEvidence extends LandingEvidence {
   missingSubmodules?: string[]
   /**
    * Remote-tracking branches (`origin/feature`) of the fetched remote whose history holds HEAD,
-   * the default branch excluded. Set only for a clean, used worktree of a fetched sweep.
+   * the default branch excluded. Set only for a clean worktree, used or detached, of a fetched sweep.
    */
   recoverableFrom?: string[]
+  /**
+   * For a clean detached worktree whose HEAD the default branch or a fetched
+   * remote branch holds, or whose patches landed: when its HEAD last moved (ISO
+   * 8601). The later of the newest time in its HEAD reflog and the time its
+   * `HEAD` file was written, so a backdated commit still counts as a move.
+   * Null when neither can be read. It must be `DETACHED_IDLE_DAYS` old for the
+   * row to be a `delete`.
+   */
+  headMovedAt?: string | null
+  /**
+   * The git operations left unfinished in it: `rebase`, `am`, `bisect`,
+   * `merge`, `cherry-pick`, `revert`, or `cherry-pick or revert`. Its git dir
+   * may hold the only copy of what they put aside, so the row is never a
+   * `delete` and carries `abandon-unmerged`. Absent for none.
+   */
+  operations?: string[]
+  /**
+   * For a detached worktree: the commits its HEAD moved off that no branch, tag
+   * or remote-tracking branch holds, so only its HEAD reflog, which goes with
+   * it, does. Null when that could not be told. Absent for none. Either way
+   * the row is never a `delete` and carries `abandon-unmerged`.
+   */
+  reflogOnlyCommits?: string[] | null
   /** Its submodules make plain `git worktree remove` refuse, so the remove is forced. */
   forcedForSubmodules?: boolean
   /**
@@ -259,6 +298,8 @@ export interface BranchEvidence extends LandingEvidence {
   upstream: string | null
   track: string | null
   lastCommit: string
+  /** The time of the newest entry in the branch's own reflog (ISO 8601); absent when it has none. */
+  lastUsed?: string
   sha: string
   /** Null when the remote default branch was not found. */
   ancestorOfRemoteMain?: boolean | null
@@ -362,6 +403,13 @@ export interface RemoteInfo {
   /** As {@link RepoInfo.slug}, for this remote. */
   slug: string | null
   /**
+   * The repository its URL names on a forge, `<host>/<project>` with every
+   * group, as {@link PRInfo.repository} has it; null or absent when the URL
+   * names none. An SSH alias is the host it stands for when a sweep looked
+   * pull requests up and the remotes differ in host.
+   */
+  repository?: string | null
+  /**
    * The repository its URL names, for matching remotes: `host[:port]` and the
    * full path, lower-cased on a GitHub or GitLab host. `slug` is for reading,
    * and leaves out the port and all but the last groups. Null when the URL
@@ -377,6 +425,12 @@ export interface RemoteInfo {
   canonical?: string | null | undefined
   /** As {@link RepoInfo.provider}, for this remote; null for a remote not judged. */
   provider: ProviderStatus | null
+}
+
+/** A host no provider was asked about, and the CLI that would have been. */
+export interface NotAsked {
+  tool: string
+  host: string
 }
 
 /** What the sweep learned about a repository before inventorying it. */
@@ -399,10 +453,19 @@ export interface RepoInfo {
   currentBranch: string
   /**
    * The default remote's provider, asked for the local rows' pull requests,
-   * and what its probe found. Null when none was asked (`provider: 'none'`,
-   * or a sweep without remote branches).
+   * and what its probe found. Null when none was asked: `provider: 'none'`;
+   * or, under `auto`, no default remote, one whose URL names no host, or, in a
+   * sweep with no remote rows, a host other than github.com and gitlab.com
+   * that the provider's CLI is not signed in to. An explicit `github` or
+   * `gitlab` is asked even with no default remote.
    */
   provider: ProviderStatus | null
+  /**
+   * Set when `provider` is null because the CLI `auto` would ask about the
+   * default remote's host is not signed in to it (or is missing), so the host
+   * may be a forge of that kind or no forge at all.
+   */
+  notAsked?: NotAsked
   /** Every remote the sweep fetched before classifying, the `against` remote included. */
   fetchedRemotes: string[]
   /** Every remote the repository has, touched or not. */
@@ -428,9 +491,17 @@ export interface LandedAgainst {
   branch: string
 }
 
-/** `<remote>/<branch>`, or the bare branch without a remote. */
+/** `<remote>/<branch>`, or the bare branch without a remote: for a person to read. Git given it may find a local branch or a tag of that name first. */
 export function refOf(against: LandedAgainst): string {
   return against.remote === null ? against.branch : `${against.remote}/${against.branch}`
+}
+
+/**
+ * {@link refOf} as a whole ref name, for a git call. `origin/main` alone is
+ * also a local branch or a tag of that name, which git reads first.
+ */
+export function fullRefOf(against: LandedAgainst): string {
+  return `refs/${against.remote === null ? 'heads' : 'remotes'}/${refOf(against)}`
 }
 
 /**

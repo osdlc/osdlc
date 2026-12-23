@@ -78,7 +78,7 @@ working tree is excluded. Everything runs from the repository's top level, where
 started.
 
 A group of more than `--group-size` files (default 12) is split into even slices that keep its
-`root`, in path order: count = ceil(n / limit), and the first n % count slices take one file more
+root, in path order: count = ceil(n / limit), and the first n % count slices take one file more
 than floor(n / count), so 13 files become 7+6 and not 12+1, and 13 over a limit of 4 become
 4+3+3+3. `--group-size 0` turns splitting off. Ids are `g1`, `g2`, and so on, in root order.
 Afterwards, consecutive groups whose combined size stays within the limit are packed into one
@@ -100,7 +100,7 @@ the `tests` group holds.
 
 | Kind | Basis | Rule |
 | --- | --- | --- |
-| `long-function` | measured | A function of at least 90 lines (first to last line) of which more than 50% is added by this change. Nested functions count separately; test files are not considered. Measurements: `lines`, `addedShare`. |
+| `long-function` | measured | A function of at least 90 lines (first to last line) of which more than 50% is added by this change. Nested functions count separately; test files are not considered. Measurements: `name`, `lines`, `addedShare`. |
 | `test-only-export` | heuristic | A name added to a changed module's exports (declarations, `export { ... }` lists; not defaults or `export ... from`) whose only importers in the checkout are test files. Importers come from a scan of top-level `import` and `export ... from` declarations with relative specifiers; a namespace import counts for every name. Re-exports through an index count as a non-test importer, dynamic `import()`, `require()` and package-name imports are not seen, and an export nobody imports is not flagged. An importer over 400 KB is not read, and `notes` does not name it. Measurements: `name`, `importers`. |
 
 ## Reading the checkout

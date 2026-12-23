@@ -19,7 +19,7 @@ import { assessLanding, genericSubject, patchEquivalent, type Onto } from '../sr
 import { plan } from '../src/plan.ts'
 import { sweep as sweepTargets, type SweepOptions } from '../src/sweep.ts'
 import { landedFor, refOf, type Kind, type RepoSweep, type Row } from '../src/types.ts'
-import { cannedGh, commitFile, git, interposedRunner, newRepo, sh } from './helpers.ts'
+import { cannedGh, commitFile, git, interposedRunner, newRepo, settleHead, sh } from './helpers.ts'
 
 const HOOK_TIMEOUT_MS = 60_000
 
@@ -63,7 +63,7 @@ function rebaseMerge(dir: string, branch: string): void {
   sh(dir, ['branch', '-q', '-D', `${branch}-copy`])
 }
 
-/** The one repository at `dir`, swept from inside it. A provider is asked only with `remote`. */
+/** The one repository at `dir`, swept from inside it. Its remote, if any, is a local path: `auto` asks no provider. */
 function sweep(dir: string, opts: SweepOptions = {}): RepoSweep {
   const swept = sweepTargets([dir], { cwd: dir, ...opts }).repos[0]
   if (swept === undefined) throw new Error(`no repository at ${dir}`)
@@ -409,6 +409,19 @@ describe('a patch match alone needs the grant', () => {
     expect(wtItem.verdict).toBe('review')
     expect(needsGrant(wtItem)).toBe(true)
     expect(wtItem.notes.join(' ')).toContain('not confirmed')
+  })
+
+  test('a worktree whose upstream has its commits is told so, not asked for a grant', () => {
+    const dir = independentEdit('landing-fp-upstream', false)
+    sh(dir, ['branch', 'feat-copy', 'feat'])
+    sh(dir, ['branch', '-q', '--set-upstream-to', 'feat-copy', 'feat'])
+    const wt = join(dir, 'wt', 'feat')
+    sh(dir, ['worktree', 'add', '-q', wt, 'feat'])
+    const item = row(sweep(dir).rows, 'worktree', wt)
+    expect(item).toMatchObject({ verdict: 'delete', risks: [] })
+    expect(item.why).toBe(
+      'clean; patch-equivalent to commits on main (per-commit); content not confirmed by merge-tree, but feat-copy has its commits',
+    )
   })
 
   test('a remote branch with a patch match but different content needs the grant', () => {
@@ -1633,9 +1646,23 @@ describe('real rebases and cherry-picks keep the author date', () => {
     // The same commits in a worktree with no branch.
     const wt = join(dir, 'wt', 'detached')
     sh(dir, ['worktree', 'add', '-q', '--detach', wt, 'feat'])
+    const young = row(sweep(dir).rows, 'worktree', wt)
+    expect(young.verdict).toBe('review')
+    expect(needsGrant(young)).toBe(true)
+    expect(young.notes.join('\n')).toContain(
+      'Detached with every commit matched by subject on main, but its HEAD moved 0 days ago',
+    )
+    settleHead(wt)
     const item = row(sweep(dir).rows, 'worktree', wt)
     expect(item.verdict).toBe('delete')
+    expect(item.why).toMatch(/author date.*, and HEAD has not moved for \d+ days$/)
     expect(needsGrant(item)).toBe(true)
+    // What only its git dir holds comes before the match.
+    git(['cherry-pick', 'HEAD~1'], wt)
+    settleHead(wt)
+    const busy = row(sweep(dir).rows, 'worktree', wt)
+    expect(busy.verdict).toBe('review')
+    expect(busy.evidence.operations).toEqual(['cherry-pick'])
   })
 
   test('a cherry-pick edited afterwards is delete with abandon-unmerged', () => {

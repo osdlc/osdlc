@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { type ICanvasContent, isTextNode, type ITextNode } from '@osdlc/json-canvas-core'
 import { describe, expect, it } from 'vitest'
-import { nextTick } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 import { useCanvasOperations } from '../../src/composables/useCanvasOperations.ts'
 
 // =============================================================================
@@ -68,6 +68,63 @@ describe('useCanvasOperations', () => {
 
       expect(canvas.value.nodes).toEqual([])
       expect(canvas.value.edges).toEqual([])
+    })
+
+    it('should keep reactive proxies of the initial canvas out of its snapshots', () => {
+      const { canvas, execute, reset } = useCanvasOperations(reactive(createCanvasWithNodes()))
+      const node = { type: 'text' as const, x: 0, y: 0, width: 1, height: 1, text: '' }
+      execute({ type: 'createNode', node })
+      expect(() => structuredClone(canvas.value)).not.toThrow()
+
+      reset(reactive(createCanvasWithNodes()))
+      execute({ type: 'createNode', node })
+      expect(() => structuredClone(canvas.value)).not.toThrow()
+    })
+
+    it('should take proxies out of a nested object, of a canvas and of an operation', () => {
+      // A key the format does not name, as other apps write them.
+      const document = reactive({
+        ...createCanvasWithNodes(),
+        metadata: { version: '1', frontmatter: {} },
+      })
+      const { canvas, execute } = useCanvasOperations({ ...document })
+      const node = { type: 'text' as const, x: 0, y: 0, width: 1, height: 1, text: '' }
+      execute({ type: 'createNode', node: reactive({ ...node, extra: { deep: [1] } }) })
+      expect(structuredClone(canvas.value)).toEqual(canvas.value)
+      expect(canvas.value).toMatchObject({ metadata: { version: '1', frontmatter: {} } })
+      expect(canvas.value.nodes.at(-1)).toMatchObject({ extra: { deep: [1] } })
+    })
+
+    it('should do so for the operations of a batch', () => {
+      const { canvas, executeBatch } = useCanvasOperations(createCanvasWithNodes())
+      const node = { type: 'text' as const, x: 0, y: 0, width: 1, height: 1, text: '' }
+      executeBatch([{ type: 'createNode', node: reactive({ ...node, extra: { deep: [1] } }) }])
+      expect(structuredClone(canvas.value)).toEqual(canvas.value)
+    })
+
+    it('should take the values of refs inside a reactive object', () => {
+      const { nodes, edges } = createCanvasWithNodes()
+      const { canvas, execute } = useCanvasOperations(
+        reactive({ nodes: computed(() => nodes), edges: ref(edges) }),
+      )
+      expect(canvas.value).toEqual({ nodes, edges })
+
+      const updates = reactive({ x: ref(7) })
+      expect(execute({ type: 'updateNode', nodeId: nodes[0]!.id, updates }).success).toBe(true)
+      expect(canvas.value.nodes[0]!.x).toBe(7)
+    })
+
+    it('should keep a canvas that holds no proxy as it is, a cycle in it included', () => {
+      const initial = Object.assign(createCanvasWithNodes(), { self: {} })
+      initial.self = initial
+      expect(useCanvasOperations(initial).canvas.value).toBe(initial)
+    })
+
+    it('should hand out the snapshot itself in lastResult', () => {
+      const { canvas, execute, undo, lastResult } = useCanvasOperations(createCanvasWithNodes())
+      execute({ type: 'deleteNodes', nodeIds: [canvas.value.nodes[0]!.id] })
+      undo()
+      expect(lastResult.value?.success && lastResult.value.canvas).toBe(canvas.value)
     })
 
     it('should initialize with canUndo/canRedo as false', () => {

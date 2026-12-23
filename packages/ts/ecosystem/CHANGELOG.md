@@ -1,5 +1,27 @@
 # @osdlc/ecosystem
 
+## [Unreleased]
+
+## [0.2.1] - 2026-12-23
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/command-seam@0.16.1
+  - @osdlc/config-layers@0.13.2
+  - @osdlc/etag-write@0.3.2
+  - @osdlc/file-lock@0.5.1
+  - @osdlc/tiered-dirs@0.5.1
+  - @osdlc/typed-git@0.25.1
+
+### Fixed
+
+- 57b22d4: `defaultRoots` reads the owner in the caller's own repository. For a caller in a worktree of a bare store whose folder has no `.git` file, it used to read the `origin` of a repository around that folder, such as a dotfiles repository at the home directory, and could give the wrong root. It also counts a bare store as its folder when `core.bare` sits in the store's `config.worktree`, where `git sparse-checkout` moves it, and takes a `caller` that is a file, which threw.
+
+  Fixed: `CheckoutLocator` finds a bare store's worktree that was moved without `git worktree move`, when git lists no other on disk; the repository was left out. Under `safe.bareRepository=explicit` it picks the worktree on the store's HEAD branch, as documented, not the first by path.
+
+  Fixed: `writeRoots` throws `WriteConflictError` when the file changed since it was read into something that is not a YAML mapping. It threw the parse error.
+
 ## 0.2.0
 
 ### Minor Changes

@@ -3,7 +3,7 @@ import { checkApp, runApp } from '@osdlc/cli-tool/testing'
 import { describe, expect, test } from 'vitest'
 
 import { createApp } from '../src/cli.ts'
-import { LIBRARY, XREF } from './support.ts'
+import { LIBRARY, withCorpus, XREF } from './support.ts'
 
 const app = createApp()
 const run = (...argv: string[]) => runApp(app, ['-C', LIBRARY, ...argv])
@@ -53,6 +53,19 @@ describe('find', () => {
         'books/The Left Hand of Darkness  5       304\n' +
         '\n1-2 of 2 records\n',
     )
+  })
+
+  test('a field named like a property of every object is empty where a record lacks it', async () => {
+    const files = {
+      '_schema/cars/cars.schema.json': '{ "type": "object" }',
+      'cars/A.md': '---\nconstructor: Ferrari\n---\n',
+      'cars/B.md': '',
+    }
+    const r = await withCorpus(files, (root) =>
+      runApp(app, ['-C', root, 'find', 'cars', '-f', 'constructor']),
+    )
+    expect(r.err).toBe('')
+    expect(r.out).toBe('RECORD  CONSTRUCTOR\ncars/A  Ferrari\ncars/B\n\n1-2 of 2 records\n')
   })
 
   test('conditions alone read every type; a value may hold spaces', async () => {

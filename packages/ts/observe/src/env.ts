@@ -20,8 +20,9 @@ import {
 import { MACHINE_ENV_VAR, machineId } from './machine.ts'
 
 /**
- * The shape `crypto.randomUUID()` produces, the only shape a session id has.
- * Check an id with it before using it as a directory name.
+ * The shape `crypto.randomUUID()` produces, in either case. A launcher mints
+ * session ids in this shape; the session model itself accepts any string. Check
+ * an id with it before using it as a directory name.
  */
 export const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 

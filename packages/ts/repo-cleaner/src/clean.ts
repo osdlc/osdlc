@@ -15,7 +15,8 @@
  * 3. worktrees, each unlocked first when its lock's owner is dead, and each
  *    checked again for live processes just before it is unlocked or removed;
  *    one with submodules is removed with `--force` after its files and every
- *    submodule are checked again;
+ *    submodule are checked again; none goes while a git operation begun since
+ *    is unfinished in it, nor a detached one whose HEAD moved;
  * 4. local branches;
  * 5. remote branches.
  *
@@ -57,14 +58,18 @@ import {
   same,
   uniq,
   type Approval,
+  type PickedByAge,
   type Resolved,
   type ResolvedApproval,
 } from './approval.ts'
 import { localDeleteCommand, remoteDeleteCommand } from './branches.ts'
+import { probedOnce } from './discover.ts'
 import { gitClient } from './git-client.ts'
+import { branchesBusy, operationsIn } from './in-progress.ts'
 import type { Annotate } from './hooks.ts'
 import type { CleanCandidate } from './candidates.ts'
-import { fingerprint, runnable, sameFingerprint, type Plan, type PlanRepo } from './plan.ts'
+import { fingerprint, movedSince, runnable, type Plan, type PlanRepo } from './plan.ts'
+import { localPrDoubt, notAskedWhy, prsUnchecked } from './prs.ts'
 import {
   busyHolders,
   defaultProcessProbe,
@@ -81,6 +86,7 @@ import {
   type Receipt,
   type Step,
 } from './receipt.ts'
+import { ghClient, providers, type PrProvider, type ProviderName } from './providers/index.ts'
 import { defaultCacheDir, mirrorProblem } from './remote-mirror.ts'
 import {
   canonicalAddress,
@@ -109,17 +115,27 @@ import {
   type RowId,
   type Sweep,
   type SweepProgress,
+  type WorktreeEvidence,
   makeRow,
   parseRowId,
   sweepNotes,
   type RepoNote,
 } from './types.ts'
 import { errorText } from './util.ts'
-import { remoteOf, removeIsForced, worktreeCommands } from './worktrees.ts'
+import {
+  operationsPhrase,
+  reflogOnlyCommits,
+  remoteOf,
+  removeIsForced,
+  worktreeCommands,
+} from './worktrees.ts'
 import { writeJsonAtomic } from './write-json.ts'
 
 interface Shared extends Runners {
-  /** Where the caller stands: the base for relative worktree paths, and a worktree never removed. Defaults to the process's cwd. */
+  /**
+   * Where the caller stands: the base for relative worktree paths, and, but for
+   * a plan of one `branch`, a worktree never removed. Defaults to the process's cwd.
+   */
   cwd?: string | undefined
   /** A host's re-ranking, applied to every re-sweep as the sweep applied it. */
   annotate?: Annotate | undefined
@@ -190,6 +206,8 @@ export interface Preview {
   notes: RepoNote[]
   /** The archive option `check` was given. */
   archive?: ArchiveOptions | undefined
+  /** Each repository the re-check judged rows of, with what became of its pull request lookup. */
+  repos?: RepoInfo[] | undefined
 }
 
 // ── the re-check ───────────────────────────────────────────────────────────
@@ -243,6 +261,7 @@ function resweep(
   plan: Plan,
   kinds: readonly Kind[],
   opts: CheckOptions,
+  asked: Record<ProviderName, PrProvider>,
 ): { rows: Row[]; notes: string[]; info: RepoInfo } {
   const branchScoped = plan.options.branch !== null
   const given = opts.sweep?.repos.find((r) => r.repo?.root === repo.root)
@@ -270,6 +289,7 @@ function resweep(
     liveRemoteTips: kinds.includes('remote'),
     branch: plan.options.branch ?? undefined,
     cwd: opts.cwd ?? process.cwd(),
+    providers: asked,
   })
   if (swept.repo === null || swept.error !== null) {
     throw new Error(`${repo.root}: ${swept.error ?? 'could not read the repository'}`)
@@ -285,24 +305,32 @@ interface Rechecked {
   notes: RepoNote[]
   /** Each swept repository, by root. */
   infos: Map<string, RepoInfo>
+  /** The approval's `aged` that the re-check still finds picked: not held, and not `keep` or `blocked`. */
+  aged: PickedByAge[]
 }
 
 /**
  * Re-sweep, then split the selection into rows to run and rows dropped: the
  * selected rows, or every row that could run, and the picked rows, less the
- * spared. A row no one picked or selected by name runs only while the
- * re-sweep judges it `delete`.
+ * spared. A row no one picked or selected by name runs only when the plan
+ * judged it `delete` and the re-sweep still does. One picked by age runs while
+ * the re-sweep judges it `review` or `delete`, and only when its pull requests
+ * were checked (or `confirm-open-pr` is allowed): no one looked at it, so a
+ * doubt about an open one is not theirs to have settled. Nor does it run once
+ * its reflog has a newer entry than it was picked by.
  */
 function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Rechecked {
   const chosen = new Set([...(approval.select ?? []), ...approval.pick].map(keyOf))
   const mustDelete = (s: Resolved): boolean => !chosen.has(keyOf(s))
+  const aged = approval.aged ?? []
+  const byAge = new Map(aged.map((a) => [keyOf(a), a]))
   const spared = new Set([...approval.spare, ...approval.spareMatched].map(keyOf))
   // By default every row that could run: a plan also holds the blocked and
   // structural rows, so a pick of one can be skipped with its reason.
   const base: Resolved[] =
     approval.select ??
     plan.repos.flatMap((r) => r.rows.filter(runnable).map((row) => ({ repo: r.root, id: row.id })))
-  const selected = uniq([...base, ...approval.pick]).filter((s) => !spared.has(keyOf(s)))
+  const selected = uniq([...base, ...approval.pick, ...aged]).filter((s) => !spared.has(keyOf(s)))
   const all = [...selected, ...approval.spare]
   const plannedRows = new Map(
     plan.repos.flatMap((r) => r.rows.map((row) => [keyOf({ repo: r.root, id: row.id }), row])),
@@ -316,6 +344,11 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
   const currentRows = new Map<string, Row>()
   const infos = new Map<string, RepoInfo>()
   const notes: RepoNote[] = []
+  // One set of providers for every repository, as a sweep has, so each host's
+  // CLI is probed once.
+  const asked = probedOnce(
+    providers({ gh: ghClient(opts.cwd ?? process.cwd(), opts.gh), glab: opts.glab }),
+  )
   for (const [root, wanted] of kindsIn) {
     const repo = plan.repos.find((r) => r.root === root)!
     // Only the kinds the selection is in: a plan of local rows need not
@@ -327,6 +360,7 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
       plan,
       KINDS.filter((k) => wanted.has(k)),
       opts,
+      asked,
     )
     infos.set(root, now.info)
     for (const row of now.rows) currentRows.set(keyOf({ repo: root, id: row.id }), row)
@@ -334,6 +368,37 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
   }
   const planned = (s: Resolved) => plannedRows.get(keyOf(s))!
   const current = (s: Resolved): Row | undefined => currentRows.get(keyOf(s))
+  // A row the plan judged on a pull request the re-check could not look up
+  // is not run on git evidence alone; the drop says which lookup it missed.
+  const prLost = (s: Resolved, row: Row): string => {
+    const { restsOnPr, fingerprint: was } = planned(s)
+    // A plan that does not say which PR its verdict rests on: the one it saw.
+    const number =
+      restsOnPr === undefined || was['prState'] === 'OPEN' ? was['prNumber'] : restsOnPr
+    if (typeof number !== 'number' || row.evidence.pr !== undefined) return ''
+    const info = infos.get(s.repo)
+    const provider =
+      row.kind === 'remote'
+        ? (info?.remotes.find((r) => r.name === row.evidence.remote)?.provider ?? null)
+        : (info?.provider ?? null)
+    const notAsked =
+      info?.notAsked === undefined ? 'no provider was asked' : notAskedWhy(info.notAsked)
+    const why = provider === null ? notAsked : prsUnchecked(provider)?.why
+    return why === undefined
+      ? `; PR #${number}, which the plan judged it on, was not found again`
+      : `; PR #${number}, which the plan judged it on, could not be looked up again (${why})`
+  }
+  // What a dropped row's pull request did since the plan, in words: a null
+  // that became a number says little on its own.
+  const prMoved = (s: Resolved, row: Row): string => {
+    const now = row.evidence.pr
+    if (now === undefined || row.kind === 'worktree') return prLost(s, row)
+    const { prNumber: number, prState: state } = planned(s).fingerprint
+    if (number === now.number && state === now.state) return ''
+    return typeof number === 'number'
+      ? `; the plan saw PR #${number} (${String(state)}), and it now has PR #${now.number} (${now.state})`
+      : `; it now has PR #${now.number} (${now.state}), which the plan did not know of`
+  }
   // A refusal ends the check before its notes are shown, so it carries them.
   const alsoNoted = (root: string): string => {
     const said = notes.filter((n) => n.repo === root).map((n) => n.note)
@@ -383,14 +448,37 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
       drop(row.verdict === 'blocked' ? 'blocked' : 'keep', row.why)
       continue
     }
-    if (mustDelete(s) && row.verdict !== 'delete') {
-      drop('needs-pick', `${row.verdict}: ${row.why}; pick it to run it`)
+    const pickedBy = mustDelete(s) ? byAge.get(keyOf(s)) : undefined
+    const agedReview = pickedBy !== undefined && row.verdict === 'review'
+    if (mustDelete(s) && row.verdict !== 'delete' && !agedReview) {
+      drop('needs-pick', `${row.verdict}: ${row.why}${prLost(s, row)}; pick it to run it`)
       continue
     }
-    const now = fingerprint(row)
-    const was = planned(s).fingerprint
-    if (!sameFingerprint(was, now)) {
-      drop('changed', `planned ${JSON.stringify(was)}, now ${JSON.stringify(now)}`)
+    // A row can turn `delete` by waiting (a detached worktree's idle days):
+    // whoever read the plan was told it would stay.
+    const plannedAs = planned(s).verdict
+    if (mustDelete(s) && pickedBy === undefined && plannedAs !== 'delete') {
+      drop(
+        'needs-pick',
+        `planned as ${plannedAs}, now ${row.verdict}: ${row.why}; pick it to run it`,
+      )
+      continue
+    }
+    if (movedSince(planned(s), row)) {
+      const was = JSON.stringify(planned(s).fingerprint)
+      const now = JSON.stringify(fingerprint(row))
+      drop('changed', `planned ${was}, now ${now}${prMoved(s, row)}`)
+      continue
+    }
+    // The fingerprint has the sha, which a branch moved and moved back, or made
+    // again, still has.
+    const usedNow = row.kind === 'branch' ? row.evidence.lastUsed : undefined
+    if (
+      pickedBy !== undefined &&
+      usedNow !== undefined &&
+      Date.parse(usedNow) > Date.parse(pickedBy.lastUsed ?? pickedBy.lastCommit)
+    ) {
+      drop('changed', `picked by age, and used since the plan (${usedNow})`)
       continue
     }
     const judged = judgeRisks(
@@ -399,8 +487,17 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
       opts.archive,
       (path) => gitClient(path, opts.git),
     )
-    if (judged.missing.length > 0) {
-      drop('not-allowed', `needs ${judged.missing.join(', ')}`)
+    // Judged on this sweep's own lookup, whatever the plan's found.
+    const prDoubt =
+      pickedBy === undefined ? null : localPrDoubt(infos.get(s.repo)!, plan.options.provider)
+    if (prDoubt !== null) judged.needs = [...new Set<Risk>([...judged.needs, 'confirm-open-pr'])]
+    const prUnconfirmed = prDoubt !== null && !allowed(approval.allow, s, 'confirm-open-pr')
+    if (judged.missing.length > 0 || prUnconfirmed) {
+      const missing = new Set<Risk>([
+        ...judged.missing,
+        ...(prUnconfirmed ? (['confirm-open-pr'] as const) : []),
+      ])
+      drop('not-allowed', `needs ${[...missing].join(', ')}${prUnconfirmed ? `: ${prDoubt}` : ''}`)
       continue
     }
     accepted.push({
@@ -480,6 +577,13 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
       detail: `checked out in ${worktree}, which this run does not remove`,
     })
   }
+  // Not the rows a worktree this run leaves holds: those were never going.
+  const agedNow = aged.filter((a) => {
+    const row = current(a)
+    if (row === undefined || !runnable(row) || row.verdict === 'keep') return false
+    const worktree = row.kind === 'branch' ? row.evidence.worktree : undefined
+    return worktree === undefined || leaving.has(worktree)
+  })
   // A sweep passed in speaks for every repository it read, selected or not: a
   // repository with nothing to run is where a missing listing matters most.
   return {
@@ -487,6 +591,7 @@ function recheck(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): Re
     dropped,
     verified,
     infos,
+    aged: agedNow,
     notes: opts.sweep === undefined ? notes : uniqueNotes([...sweepNotes(opts.sweep), ...notes]),
   }
 }
@@ -569,8 +674,8 @@ function remoteNames(
 
 /**
  * Keep the first row for each remote branch. Two clones of one remote each
- * list its branches; deleting one twice fails the second push and stops the
- * run, so the later row is dropped as `duplicate`, and one spared through
+ * list its branches; deleting one twice would find it gone the second time, so
+ * the later row is dropped as `duplicate`, and one spared through
  * another clone as `spared`.
  */
 function onePerRemoteBranch(
@@ -699,6 +804,9 @@ interface Planned {
   /** Worktrees this run removes or prunes, by resolved path. */
   removedHere: Set<string>
   notes: RepoNote[]
+  /** As {@link Rechecked}'s. */
+  aged: PickedByAge[]
+  repos: RepoInfo[]
   /** The rows each `archive` step holds, and where it pushes them. */
   archives: Map<Step, ArchiveJob>
 }
@@ -767,11 +875,13 @@ function planSteps(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): 
   const steps: Array<[Step, Accepted | null]> = [
     // Spared tips first: one that moved stops the run before anything is deleted.
     ...rechecked.verified.map((a): [Step, Accepted | null] => [verifyStep(a), a]),
-    // Then the archives: a push that fails stops the run before any delete.
+    // Then the archives: a push that fails stops its repository's deletes.
     ...archiveSteps,
     ...ordered.flatMap((a) => stepsFor(a).map((step): [Step, Accepted | null] => [step, a])),
   ]
-  return { steps, dropped, accepted: ordered, removedHere, notes: rechecked.notes, archives }
+  const { notes, aged, infos } = rechecked
+  const repos = [...infos.values()]
+  return { steps, dropped, accepted: ordered, removedHere, notes, aged, repos, archives }
 }
 
 const NONE: ReadonlySet<string> = new Set()
@@ -931,7 +1041,7 @@ export function check(plan: Plan, approval: Approval, opts: CheckOptions = {}): 
   if (opts.archive === undefined && resolved.allow.some((a) => a.risk === 'discard-archived')) {
     throw new RepoCleanerError('conflict', '--allow discard-archived has no effect without archive')
   }
-  const { steps, dropped, accepted, notes } = planSteps(plan, resolved, opts)
+  const { steps, dropped, accepted, notes, aged, repos } = planSteps(plan, resolved, opts)
   for (const [step] of steps) step.result = 'would-run'
   const unusedAllows = resolved.allow
     .filter(
@@ -945,12 +1055,13 @@ export function check(plan: Plan, approval: Approval, opts: CheckOptions = {}): 
     .map((a) => ({ risk: a.risk, row: a.row?.id ?? null }))
   return {
     plan,
-    approval: resolved,
+    approval: { ...resolved, aged },
     steps: steps.map(([s]) => s),
     dropped,
     unusedAllows,
     notes,
     archive: opts.archive,
+    repos,
   }
 }
 
@@ -1002,6 +1113,48 @@ function assertSafeToForce(path: string, git: Git, a: Accepted): void {
   reasons.push(...submoduleHazards(report, { discard: a.discard, abandon: a.abandon }))
   if (reasons.length > 0) {
     throw new Refusal(`refused: ${reasons.join('; ')}`, { code: 'unsafe-force', path, reasons })
+  }
+}
+
+/**
+ * Refuse a remove that would now lose what the judged row did not show: a git
+ * operation begun in the worktree since, a HEAD that was detached since or
+ * moved while detached, or commits a detached HEAD was at in between. Only the
+ * worktree holds those.
+ */
+function assertNotWorkedOn(at: Git, e: WorktreeEvidence): void {
+  const { path } = e
+  const gitDir = at.gitDir()
+  if (gitDir === null) throw new Error(`cannot find the git dir of ${path}`)
+  const begun = operationsIn(gitDir).filter((o) => e.operations?.includes(o) !== true)
+  if (begun.length > 0) {
+    throw new Refusal(`refused: ${operationsPhrase(begun)} in ${path}`, {
+      code: 'operation-in-progress',
+      path,
+      operations: begun,
+    })
+  }
+  const head = at.resolveRef('HEAD')
+  const moved = (how: string): Refusal =>
+    new Refusal(`refused: HEAD of ${path} ${how}`, {
+      code: 'head-moved',
+      path,
+      expected: e.head,
+      head,
+    })
+  if (!e.detached) {
+    // Not `headRef`, which fails when the branch is gone.
+    if (at.symbolicRef('HEAD') !== null) return
+    throw moved(`was detached at ${head}, judged on ${e.branch ?? 'a branch'}`)
+  }
+  if (head !== e.head) throw moved(`moved to ${head}, judged at ${e.head}`)
+  // It can have left and come back: what it left behind is in its reflog alone.
+  if (e.reflogOnlyCommits === null) return
+  const only = reflogOnlyCommits(at, gitDir, head)
+  if (only === null) throw moved('has a reflog that can no longer be read')
+  const left = only.filter((c) => e.reflogOnlyCommits?.includes(c.sha) !== true)
+  if (left.length > 0) {
+    throw moved(`left ${left.map((c) => c.sha).join(', ')} since, which only its reflog holds`)
   }
 }
 
@@ -1058,6 +1211,41 @@ class Gone {
   constructor(readonly verification: string) {}
 }
 
+/** A remote's default branch: the whole ref its HEAD names, and the commit that is at. */
+interface RemoteMain {
+  ref: string
+  sha: string
+}
+
+/**
+ * What `remote` lists now: its default branch, or null where HEAD names no
+ * branch that is there; and whether it lists `branch`, a whole ref too. HEAD is
+ * the one symbolic ref every git protocol version reports.
+ */
+function askRemote(
+  at: Git,
+  remote: string,
+  branch?: string,
+): { main: RemoteMain | null; lists: boolean } {
+  const { stdout } = at.rawChecked([
+    'ls-remote',
+    '--symref',
+    '--',
+    remote,
+    'HEAD',
+    ...(branch === undefined ? [] : [branch]),
+  ])
+  const rows = stdout.split('\n').map((line) => line.split('\t'))
+  const shown = (name: string): string[] =>
+    rows.flatMap(([value = '', ref]) => (ref === name ? [value] : []))
+  const ref = shown('HEAD').find((v) => v.startsWith('ref: '))
+  const sha = shown('HEAD').find((v) => !v.startsWith('ref: '))
+  return {
+    main: ref === undefined || sha === undefined ? null : { ref: ref.slice('ref: '.length), sha },
+    lists: branch !== undefined && shown(branch).length > 0,
+  }
+}
+
 /**
  * Run one step, then confirm it took. Throws with the reason on failure.
  */
@@ -1078,6 +1266,8 @@ function execute(
     /** Each archived worktree's stamp, by `<repo>\0<row>`. */
     stamps: Map<string, string>
   },
+  /** Each remote's default branch as last asked, by `<repo>\0<remote>`. */
+  mains: Map<string, RemoteMain | null>,
 ): string | Gone {
   const at = git.at(step.repo)
   const remoteTip = (remote: string, ref: string) =>
@@ -1198,9 +1388,11 @@ function execute(
       }
       const force = removeIsForced(row.evidence)
       if (force) assertSafeToForce(path, git, a!)
-      // Measured last, just before the remove: what this step frees. Recorded
-      // only once the remove took; a failed remove frees nothing.
+      // Measured just before the remove: what this step frees. Recorded only
+      // once the remove took; a failed remove frees nothing.
       const bytes = measure(path)
+      // Last, since measuring a large worktree takes a while.
+      assertNotWorkedOn(at.at(path), row.evidence)
       at.worktreeRemove(path, { force })
       if (existsSync(path)) throw new Error(`directory still exists: ${path}`)
       if (registered(path)) throw new Error(`still registered: ${path}`)
@@ -1217,6 +1409,16 @@ function execute(
           path: holder.path,
         })
       }
+      const busyIn = branchesBusy(git, step.repo).get(name)
+      if (busyIn !== undefined) {
+        throw new Refusal(`refused: an unfinished rebase or bisect in ${busyIn} holds it`, {
+          code: 'checked-out-elsewhere',
+          path: busyIn,
+        })
+      }
+      // `update-ref -d` on a symbolic branch deletes the branch it points to.
+      const target = at.symbolicRef(`refs/heads/${name}`)
+      if (target !== null) throw new Error(`refused: ${name} is an alias of ${target}`)
       at.deleteRef(`refs/heads/${name}`, { expected: step.expectedSha! })
       // `update-ref -d` does not remove the `branch.<name>` config section.
       at.configRemoveSection(`branch.${name}`)
@@ -1238,6 +1440,12 @@ function execute(
       if (row?.kind !== 'remote') throw new Error('delete-remote without a remote branch')
       const { remote } = row.evidence
       const ref = `refs/heads/${row.evidence.branch}`
+      // A remote need not say that a branch is an alias (git protocol v0 does
+      // not), and deleting an alias of the default branch deletes that branch.
+      const key = `${step.repo}\0${remote}`
+      const main = mains.has(key) ? mains.get(key)! : askRemote(at, remote).main
+      // Asked again by the next delete, should the check after this one fail.
+      mains.delete(key)
       const report = at.push(remote, `:${ref}`, {
         forceWithLease: { ref, expect: step.expectedSha! },
       })
@@ -1259,7 +1467,20 @@ function execute(
           { code: 'push-rejected' },
         )
       }
-      if (remoteTip(remote, ref) !== undefined) throw new Error(`ls-remote still lists ${ref}`)
+      const after = askRemote(at, remote, ref)
+      mains.set(key, after.main)
+      if (after.lists) throw new Error(`ls-remote still lists ${ref}`)
+      // At the deleted commit, and gone with it: the branch is taken as an alias of it.
+      if (main?.sha === step.expectedSha && main.ref !== ref && after.main === null) {
+        const { sha } = main
+        const restore =
+          at.resolveRef(`${sha}^{commit}`) === null
+            ? `it was at ${sha}, which this checkout does not have`
+            : `restore it with \`${shellJoin(['git', 'push', remote, `${sha}:${main.ref}`])}\``
+        throw new Error(
+          `the default branch ${main.ref.replace(/^refs\/heads\//, '')} went from ${remote} with it, so ${row.evidence.branch} was most likely an alias of it; ${restore}`,
+        )
+      }
       return 'ls-remote lists nothing'
     }
   }
@@ -1273,12 +1494,14 @@ interface StepContext {
   /** The size of a directory about to be removed, or null when `du` cannot tell. */
   measure: (path: string) => number | null
   /**
-   * Worktrees whose lock this run cleared. typed-git has no `worktree lock`
-   * verb, so a failed remove cannot put the lock back; the receipt says so.
+   * Worktrees whose lock this run cleared. A failed remove does not put the
+   * lock back, since its owner is dead; the receipt says so.
    */
   unlocked: Set<string>
   /** Each archived worktree's stamp, by `<repo>\0<row>`. */
   stamps: Map<string, string>
+  /** Each remote's default branch as the last delete there left it, by `<repo>\0<remote>`. */
+  mains: Map<string, RemoteMain | null>
   /** Why each failed step failed, by step, when `removeCandidate` asks. */
   reasons?: Map<Step, RemovalReason>
   /** Worktrees whose records a prune keeps, locked for it, by resolved path: `removeCandidate`'s `inRun`. */
@@ -1305,6 +1528,7 @@ function runStep(
         ...archive,
         stamps: ctx.stamps,
       },
+      ctx.mains,
     )
     if (done instanceof Gone) {
       step.verification = done.verification
@@ -1361,6 +1585,9 @@ export function run(preview: Preview, opts: RunOptions = {}): Receipt {
   const approval: ResolvedApproval = {
     select: null,
     pick: shown.filter((s) => named.has(keyOf(s))),
+    aged: (preview.approval.aged ?? []).filter(
+      (a) => shownKeys.has(keyOf(a)) && !named.has(keyOf(a)),
+    ),
     spare: preview.approval.spare,
     spareMatched: uniq([...preview.approval.spareMatched, ...unshown]),
     allow: preview.approval.allow.filter(
@@ -1375,6 +1602,7 @@ export function run(preview: Preview, opts: RunOptions = {}): Receipt {
     finishedAt: null,
     dropped: [...preview.dropped],
     steps: [],
+    ...(preview.approval.aged?.length ? { pickedByAge: preview.approval.aged } : {}),
   }
   const save = (): void => {
     if (opts.receiptPath !== undefined) writeJsonAtomic(opts.receiptPath, receipt)
@@ -1408,7 +1636,7 @@ export function run(preview: Preview, opts: RunOptions = {}): Receipt {
   const stamps = new Map<string, string>()
   const measure = (path: string): number | null =>
     sizeOf(path, { du: opts.du, timeoutMs: opts.sizeTimeoutMs })
-  const ctx: StepContext = { git, probe, removedHere, measure, unlocked, stamps }
+  const ctx: StepContext = { git, probe, removedHere, measure, unlocked, stamps, mains: new Map() }
   for (const [i, [step, a]] of plannedSteps.entries()) {
     const cause = blocked.find((b) => dependsOn(step, a, b.step, b.a))
     if (cause !== undefined) {
@@ -1480,10 +1708,17 @@ export interface RemoveCandidateOptions extends Runners {
  * - `process-unknown`, `live-process`: whether a program works in it could not be
  *   told, or one does; `processes` names them.
  * - `unsafe-force`: a forced remove would now lose what was not allowed; `reasons` says what.
+ * - `operation-in-progress`: a rebase, `am`, bisect or the like was begun in the worktree
+ *   since it was judged; `operations` names it.
+ * - `head-moved`: the detached worktree's HEAD is no longer the commit it was judged at, or
+ *   has been elsewhere since; or the worktree was on a branch and its HEAD is detached now.
  * - `prune-drops-others`: its record goes only by `git worktree prune`, which would also
  *   drop the records of `others`, worktrees of the repository whose folders are missing
  *   or have no `.git` (git calls them prunable).
- * - `checked-out-elsewhere`: the branch is checked out in the worktree at `path`.
+ * - `prune-unreadable`: git's dry run of that prune did not list the worktree, or
+ *   printed a line not understood, so what it would drop is not known.
+ * - `checked-out-elsewhere`: the branch is checked out in the worktree at `path`, or an
+ *   unfinished rebase or bisect there will come back to it.
  * - `push-rejected`: the remote refused the delete push.
  * - `failed`: a git command failed, or what it did could not be confirmed.
  */
@@ -1506,8 +1741,9 @@ export type RemovalReason =
       processes: Array<{ command: string; pid: number; args?: string; app?: string }>
     }
   | { code: 'unsafe-force'; path: string; reasons: string[] }
+  | { code: 'operation-in-progress'; path: string; operations: string[] }
+  | { code: 'head-moved'; path: string; expected: string | null; head: string | null }
   | { code: 'prune-drops-others'; others: string[] }
-  /** git's dry run of the prune did not list `path` itself, or printed a line not understood. */
   | { code: 'prune-unreadable'; path: string }
   | { code: 'checked-out-elsewhere'; path: string }
   | { code: 'push-rejected' }
@@ -1528,6 +1764,8 @@ export const REMOVAL_CODES = [
   'process-unknown',
   'live-process',
   'unsafe-force',
+  'operation-in-progress',
+  'head-moved',
   'prune-drops-others',
   'prune-unreadable',
   'checked-out-elsewhere',
@@ -1760,13 +1998,13 @@ export function archiveProblem(
 /**
  * Delete one candidate as `run` takes one row: the archive first when
  * `archive` is given and the row holds unlanded work (or the check that
- * `archived` holds it), then the live-process and unsafe-force checks, the
- * removal and its verification, stopping at the first failure. The caller has
+ * `archived` holds it), then the live-process, unsafe-force and worked-on
+ * checks, the removal and its verification, stopping at the first failure. The caller has
  * already re-checked the candidate; this refuses only what is unsafe now.
  *
  * A worktree whose removal needs `git worktree prune` is refused when the
- * prune would also drop another worktree of its repository, since this sees
- * only the one row.
+ * prune would also drop another worktree of its repository that `inRun` does
+ * not name, since this sees only the one row.
  *
  * Does not throw for a refused or failed delete: see `CandidateRemoval`.
  */
@@ -1823,6 +2061,7 @@ export function removeCandidate(
     measure: (path) => sizeOf(path, { du: opts.du }),
     unlocked: new Set(),
     stamps,
+    mains: new Map(),
     reasons: new Map(),
   }
   const taken: Step[] = []

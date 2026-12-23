@@ -173,13 +173,15 @@ A pattern nested more than 64 `{` groups deep throws `PATTERN_TOO_DEEP`.
 
 These are not errors, and behave as follows:
 
-- An unclosed `{` or `[`, and a stray `}` or `]`, is plain text.
+- An unclosed `{` or `[`, and a stray `}` or `]`, is plain text. An unclosed `{` still counts
+  towards the 64-deep limit.
 - A letter range such as `{a..c}` is not expanded. It is a one-branch group that matches the text `a..c`.
 - `[[:alpha:]]` is not a POSIX class. A leading `!` is not negation.
 - A reversed range such as `[c-a]` matches nothing. A `\` inside a class is plain text.
-- `*` and `?` do not match a leading `.` unless `{ dot: true }`. A branch of a `{...}` group
+- `*`, `?` and `[...]` do not match a leading `.` unless `{ dot: true }`, so `[.]env` does not match
+  `.env`. A branch of a `{...}` group
   decides this for itself: `{,a}.env` does not match `.env` but `{.env,a.env}` does.
-  With `dot: true` they also match `.` and `..`.
+  With `dot: true`, `*` also matches the segments `.` and `..`.
 - `*` matches an empty segment: `src//a.ts` matches `src/*/a.ts`.
 - `caseInsensitive` folds ASCII letters only. `Ä` does not match `ä`.
 
