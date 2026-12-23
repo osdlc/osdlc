@@ -364,6 +364,10 @@ Developed here, in this repository:
   framework)
 - `packages/ts/system-model-views-vue` (`@osdlc/system-model-views-vue`, not on npm yet: Vue 3
   components that draw those view models, a treemap SVG renderer and a custom element)
+- `packages/ts/keybindings` (`@osdlc/keybindings`, not on npm yet: keyboard
+  shortcuts, with chord parsing, matching and labels, a chord per operating
+  system, text-field and input-method checks and `when` conditions; a core with
+  no framework and a Vue 3 composable at `./vue`)
 - `packages/ts/panes-vue` (`@osdlc/panes-vue` on npm, a Vue 3 pane-layout primitive:
   resizable, collapsible and hideable regions in a row or column, themed
   through `--pane-*` variables)
