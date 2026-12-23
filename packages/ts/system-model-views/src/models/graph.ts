@@ -5,6 +5,7 @@
  */
 import type { SystemModelQuery } from '@osdlc/system-model-contract'
 import { refOf } from './build.ts'
+import { packagesIn } from './repo.ts'
 import type { CrossRepoView, Ref } from './types.ts'
 
 /**
@@ -84,6 +85,13 @@ export async function neighbourhoodGraph(
   const limit = opts.limit ?? 40
   const nodes = new Map<string, GraphNode>([[f.id, { ...refOf(f), side: 'focus' }]])
   const edges: GraphEdge[] = []
+  const drawn = new Set<string>()
+  // The focus can use its own published identity, whose users are followed too.
+  const draw = (source: string, target: string, rel: string) => {
+    const key = `${source}\0${target}\0${rel}`
+    if (!drawn.has(key)) edges.push({ source, target, rel })
+    drawn.add(key)
+  }
   const add = async (id: string, side: 'in' | 'out') => {
     if (nodes.has(id)) return true
     const n = await q.node(id)
@@ -97,11 +105,8 @@ export async function neighbourhoodGraph(
     const others = [...new Set(es.map((e) => (dir === 'out' ? e.to : e.from)))]
     for (const other of others.slice(0, limit))
       if (await add(other, dir))
-        edges.push(
-          dir === 'out'
-            ? { source: from, target: other, rel }
-            : { source: other, target: from, rel },
-        )
+        if (dir === 'out') draw(from, other, rel)
+        else draw(other, from, rel)
     if (others.length > limit) {
       const id = `more:${from}:${dir}:${rel}`
       nodes.set(id, {
@@ -111,9 +116,8 @@ export async function neighbourhoodGraph(
         side: dir,
         more: others.length - limit,
       })
-      edges.push(
-        dir === 'out' ? { source: from, target: id, rel } : { source: id, target: from, rel },
-      )
+      if (dir === 'out') draw(from, id, rel)
+      else draw(id, from, rel)
     }
   }
   for (const rel of opts.out ?? OUT) await follow(f.id, rel, 'out')
@@ -123,7 +127,7 @@ export async function neighbourhoodGraph(
   for (const e of await q.edges({ from: f.id, rel: 'alias_of' })) {
     // Not drawn when `alias_of` is not followed or the limit folded it: its users would
     // point at a node that is not there.
-    if (!nodes.has(e.to) || identities.has(e.to)) continue
+    if (!nodes.has(e.to)) continue
     identities.add(e.to)
     if (inward.includes('depends_on')) await follow(e.to, 'depends_on', 'in')
   }
@@ -139,13 +143,17 @@ export async function neighbourhoodGraph(
 }
 
 /**
- * Repos as nodes, cross-repo package dependencies as weighted edges.
+ * Repos as nodes, cross-repo package dependencies as weighted edges. A linked repo that is
+ * not in the view's `repos` (one nested in another) is a node too.
  *
  * @experimental
  */
 export function repoGraph(view: CrossRepoView): GraphView {
+  const repos = new Map(
+    [...view.repos, ...view.links.flatMap((l) => [l.from, l.to])].map((r) => [r.id, r]),
+  )
   return {
-    nodes: view.repos.map((r) => ({ ...r, side: 'focus' as const })),
+    nodes: [...repos.values()].map((r) => ({ ...r, side: 'focus' as const })),
     edges: view.links.map((l) => ({
       source: l.from.id,
       target: l.to.id,
@@ -174,9 +182,7 @@ export async function structureGraph(
   q: SystemModelQuery,
   repo: string,
 ): Promise<GraphView & { unlinked: Ref[] }> {
-  const packages = (await q.nodes({ kind: 'package' })).filter(
-    (p) => p.props.repo === undefined || p.props.repo === repo,
-  )
+  const packages = await packagesIn(q, repo)
   const ids = new Set(packages.map((p) => p.id))
   // A library identity a package here publishes stands for that package.
   const publisher = new Map<string, string>()

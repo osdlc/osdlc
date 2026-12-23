@@ -2,6 +2,7 @@
 import type { LocStats, Node, NodeLoc, SystemModelQuery } from '@osdlc/system-model-contract'
 import { refOf } from './build.ts'
 import { codeTree } from './modules.ts'
+import { packagesIn } from './repo.ts'
 import type { LevelSpec, LevelView } from './types.ts'
 
 function count(xs: string[]): { id: string; count: number }[] {
@@ -12,7 +13,8 @@ function count(xs: string[]): { id: string; count: number }[] {
 
 /**
  * Packages at or below the level's `dir` in its `repo`. A package's own directory counts as
- * inside. A package with no `repo` prop is in a single-repo model, so any `repo` matches it.
+ * inside. A package with no `repo` prop is taken to be in the level's repo: `levelView`
+ * passes only that repo's packages.
  *
  * @experimental
  */
@@ -107,7 +109,7 @@ async function levelLoc(
  * @experimental
  */
 export async function levelView(q: SystemModelQuery, level: LevelSpec): Promise<LevelView> {
-  const packages = packagesAt(await q.nodes({ kind: 'package' }), level)
+  const packages = packagesAt(await packagesIn(q, level.repo), level)
   const tools = new Map<string, number>()
   const tasks = new Map<string, string>()
   let services = 0

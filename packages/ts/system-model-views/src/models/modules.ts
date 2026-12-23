@@ -8,6 +8,7 @@
  */
 import type { Node, NodeLoc, SystemModelQuery } from '@osdlc/system-model-contract'
 import { refOf } from './build.ts'
+import { packagesIn, repoOf } from './repo.ts'
 import type { LevelSpec, ModuleCell } from './types.ts'
 
 /**
@@ -55,7 +56,8 @@ export async function moduleTree(q: SystemModelQuery, id: string): Promise<Modul
  * The code at one level as a tree: the modules of the package (or repo) that holds the
  * level's directory, those inside the directory, grouped by subdirectory, plus each
  * package directly under that owner as one block sized by its own total. A repo and the
- * package at its root hold one directory, so they count as one owner. The workspace root
+ * package at its root hold one directory, so they count as one owner. A repo nested in the
+ * repo's directory is a block too, when no package around it is one. The workspace root
  * of a model of several repos is its repos as blocks. `undefined` when nothing has logic
  * lines (or the loc producer did not run). Directory chains with one child collapse
  * into one cell (`src/lib`).
@@ -72,15 +74,11 @@ export async function codeTree(
 ): Promise<ModuleCell | undefined> {
   const base = level.dir
   const inside = (d: string) => base === '' || d === base || d.startsWith(`${base}/`)
-  const sameRepo = (n: Node) =>
-    level.repo === undefined || n.props.repo === undefined || n.props.repo === level.repo
   const leaves: Node[] = []
   let blocks: Node[]
-  const roots =
-    level.repo === undefined && !ownerNode
-      ? (await q.nodes({ kind: 'repo' })).filter((r) => r.dir === '')
-      : []
-  if (roots.length > 1 && base === '') {
+  const repos = await q.nodes({ kind: 'repo' })
+  const roots = repos.filter((r) => r.dir === '')
+  if (roots.length > 1 && base === '' && level.repo === undefined && !ownerNode) {
     blocks = roots
   } else {
     // A single-repo model's levels name no repo: it is the one there is.
@@ -90,11 +88,10 @@ export async function codeTree(
         : roots.length === 1
           ? roots[0]
           : undefined
-    const packages = (await q.nodes({ kind: 'package' })).filter(sameRepo)
     // The deepest package whose directory holds the level's, else the repo.
     const owner =
       ownerNode ??
-      packages
+      (await packagesIn(q, level.repo))
         .filter(
           (p) =>
             p.dir !== undefined && (p.dir === '' || base === p.dir || base.startsWith(`${p.dir}/`)),
@@ -106,19 +103,27 @@ export async function codeTree(
     // A workspace root's package sits beside its members under the repo, not above them.
     const owners = new Set([owner.id])
     if (!ownerNode || ownerNode.kind === 'repo') {
-      for (const p of packages) if (p.dir === at) owners.add(p.id)
+      for (const p of await packagesIn(q, await repoOf(q, owner)))
+        if (p.dir === at) owners.add(p.id)
       if (at === '' && repo) owners.add(repo.id)
     }
     for (const parent of owners)
       for (const m of await q.nodes({ kind: 'module', parent }))
         if (inside(String(m.props.path))) leaves.push(m)
-    blocks = packages.filter(
-      (p) =>
-        p.parent !== undefined &&
-        owners.has(p.parent) &&
-        p.dir !== undefined &&
-        inside(p.dir) &&
-        p.dir !== at,
+    // A nested repo may name no parent; with one root repo it can only be in that one.
+    const held = (n: Node) =>
+      n.parent !== undefined
+        ? owners.has(n.parent)
+        : n.kind === 'repo' && roots.length === 1 && owners.has(roots[0]!.id)
+    const below = [...(await q.nodes({ kind: 'package' })), ...repos].filter(
+      (n) => held(n) && n.dir !== undefined && inside(n.dir) && n.dir !== at,
+    )
+    // A block's total counts what is beneath it, so of a repo and what it holds, one is drawn.
+    blocks = below.filter(
+      (n) =>
+        !below.some(
+          (o) => (n.kind === 'repo' || o.kind === 'repo') && n.dir!.startsWith(`${o.dir}/`),
+        ),
     )
   }
   if (!leaves.length && !blocks.length) return undefined
@@ -166,11 +171,11 @@ export async function codeTree(
     })
   for (const p of blocks) {
     const loc = p.props.loc as NodeLoc | undefined
-    // A repo block sits at the root; a package at its directory.
-    const at = p.kind === 'repo' ? '' : rel(p.dir!)
+    // A root repo's block sits at the root; a package or a nested repo at its directory.
+    const at = rel(p.dir!)
     ;(at ? dirFor(at) : root).children!.push({
       name: p.label,
-      path: p.kind === 'repo' ? p.label : p.dir!,
+      path: p.dir || p.label,
       kind: 'package',
       ref: refOf(p),
       logic: loc?.total.logic ?? 0,

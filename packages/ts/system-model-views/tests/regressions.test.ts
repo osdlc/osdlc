@@ -25,6 +25,8 @@ import {
   loadView,
   moduleTree,
   neighbourhoodGraph,
+  repoGraph,
+  structureGraph,
   packageView,
   packagesIndex,
   sumLoc,
@@ -142,6 +144,22 @@ describe('packageView', () => {
   })
 })
 
+describe('a dependency in two scopes, one of them dev', () => {
+  it.each([[['peer', 'dev']], [['dev', 'peer']]])('is not reported as dev: %j', async (scopes) => {
+    const q = query(
+      [repo('repo:r', { codeIndex: {} }), pkg('a', 'a'), lib('vue')],
+      [
+        ...scopes.map((scope) => edge('pkg:npm/a', 'pkg:npm/vue', 'depends_on', { scope })),
+        edge('pkg:npm/a', 'pkg:npm/vue', 'imports', { modules: 1, sites: 1 }),
+      ],
+    )
+    expect((await packageView(q, 'pkg:npm/a'))!.imports![0]).toMatchObject({
+      declared: 'self',
+      scope: 'peer',
+    })
+  })
+})
+
 describe('a task the query names but does not hold', () => {
   it('is a row with an unknown task, as in a level rollup', async () => {
     const q = query([repo(), pkg('a', 'a')], [edge('task:gone', 'pkg:npm/a', 'targets')])
@@ -244,6 +262,87 @@ describe('crossRepoView on packages with no `repo` prop', () => {
   })
 })
 
+describe('crossRepoView sources, mirrors and links', () => {
+  const a = 'pkg:npm/a'
+  const b = 'pkg:npm/b'
+
+  it('counts each identity a package depends on, and finds mirrors through the parents', async () => {
+    const q = query(
+      [
+        repo('repo:r'),
+        repo('repo:s'),
+        pkg('a', 'a'),
+        pkg('a2', 'a2'),
+        pkg('copy', 'copy', {}, 'repo:s'),
+        pkg('b', 'b', {}, 'repo:s'),
+        lib('a-id'),
+        lib('a2-id'),
+      ],
+      [
+        edge(a, 'pkg:npm/a-id', 'alias_of'),
+        edge('pkg:npm/copy', 'pkg:npm/a-id', 'alias_of'),
+        edge('pkg:npm/a2', 'pkg:npm/a2-id', 'alias_of'),
+        edge(b, 'pkg:npm/a-id', 'depends_on'),
+        edge(b, 'pkg:npm/a2-id', 'depends_on'),
+      ],
+    )
+    const v = await crossRepoView(q)
+    expect(v.links.map((l) => [l.from.id, l.to.id, l.count])).toEqual([['repo:s', 'repo:r', 2]])
+    expect(v.mirrors.map((m) => m.sources.map((s) => s.label))).toEqual([['a', 'copy']])
+  })
+
+  it('links nothing to a package that is in no repo', async () => {
+    const { parent: _, ...lost } = pkg('b', 'b')
+    for (const [source, user] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      const v = await crossRepoView(
+        query(
+          [repo(), pkg('a', 'a'), lost, lib('x')],
+          [edge(source, 'pkg:npm/x', 'alias_of'), edge(user, 'pkg:npm/x', 'depends_on')],
+        ),
+      )
+      expect([v.links, v.dependencies]).toEqual([[], []])
+    }
+  })
+
+  it('takes only packages as sources, and skips an alias of a node that is not there', async () => {
+    const service: Node = { id: 'svc:x', kind: 'service', label: 'x', props: { repo: 'repo:s' } }
+    const q = query(
+      [repo(), pkg('a', 'a'), service, lib('a-id')],
+      [
+        edge(a, 'pkg:npm/a-id', 'alias_of'),
+        edge('svc:x', 'pkg:npm/a-id', 'alias_of'),
+        edge('pkg:npm/gone', 'pkg:npm/a-id', 'alias_of'),
+        edge(a, 'pkg:npm/gone-id', 'alias_of'),
+      ],
+    )
+    expect((await crossRepoView(q)).mirrors).toEqual([])
+    const row = (await librariesView(q)).ecosystems[0]!.rows[0]!
+    expect(row.sources.map((s) => s.label)).toEqual(['a'])
+  })
+
+  it('gives repoGraph a node for a linked repo that is nested in another', async () => {
+    const q = query(
+      [
+        repo(),
+        repo('repo:n', {}, 'vendor/n'),
+        pkg('a', 'a'),
+        pkg('b', 'vendor/n/b', {}, 'repo:n'),
+        lib('a-id'),
+      ],
+      [edge(a, 'pkg:npm/a-id', 'alias_of'), edge(b, 'pkg:npm/a-id', 'depends_on')],
+    )
+    const g = repoGraph(await crossRepoView(q))
+    expect(g.edges.map((e) => [e.source, e.target])).toEqual([['repo:n', 'repo:r']])
+    expect(g.nodes.map((n) => [n.id, n.label])).toEqual([
+      ['repo:r', 'r'],
+      ['repo:n', 'n'],
+    ])
+  })
+})
+
 describe('neighbourhoodGraph', () => {
   const q = query(
     [repo(), pkg('a', 'a'), pkg('b', 'b'), lib('a-id'), lib('zod')],
@@ -261,6 +360,24 @@ describe('neighbourhoodGraph', () => {
     const g = (await neighbourhoodGraph(q, 'pkg:npm/a', opts))!
     const ids = new Set(g.nodes.map((n) => n.id))
     expect(g.edges.filter((e) => !ids.has(e.source) || !ids.has(e.target))).toEqual([])
+  })
+
+  it('draws an edge once when the focus uses its own identity or names it twice', async () => {
+    const own = query(
+      [repo(), pkg('a', 'a'), pkg('b', 'b'), lib('a-id')],
+      [
+        edge('pkg:npm/a', 'pkg:npm/a-id', 'alias_of'),
+        edge('pkg:npm/a', 'pkg:npm/a-id', 'alias_of'),
+        edge('pkg:npm/a', 'pkg:npm/a-id', 'depends_on'),
+        edge('pkg:npm/b', 'pkg:npm/a-id', 'depends_on'),
+      ],
+    )
+    const g = (await neighbourhoodGraph(own, 'pkg:npm/a'))!
+    expect(g.edges.map((e) => `${e.source} ${e.rel} ${e.target}`)).toEqual([
+      'pkg:npm/a depends_on pkg:npm/a-id',
+      'pkg:npm/a alias_of pkg:npm/a-id',
+      'pkg:npm/b depends_on pkg:npm/a-id',
+    ])
   })
 
   it("follows the identity's users only when depends_on is followed in", async () => {
@@ -367,6 +484,31 @@ describe('codeTree in a workspace whose root is a package', () => {
     expect(await moduleTree(query([...nodes, lib('vue')]), 'pkg:npm/vue')).toBeUndefined()
   })
 
+  it('keeps two repos apart when their packages have no `repo` prop', async () => {
+    const q = query([...nodes, repo('repo:s', loc(7)), pkg('c', 'packages/c', loc(7), 'repo:s')])
+    const only = ['package packages/c']
+    expect(flat(await moduleTree(q, 'repo:s'))).toEqual(only)
+    const v = await levelView(q, { id: 's', label: 's', repo: 'repo:s', dir: '' })
+    expect([v.packages, v.loc?.logic, flat(v.modules)]).toEqual([1, 7, only])
+    expect((await structureGraph(q, 'repo:s')).nodes.map((n) => n.label)).toEqual(['c'])
+  })
+
+  it('draws a nested repo as one block at its directory', async () => {
+    const nested = [
+      ...nodes,
+      repo('repo:n', loc(30), 'vendor/n'),
+      pkg('in', 'vendor/n/in', loc(10), 'repo:n'),
+      repo('repo:deep', loc(5), 'vendor/n/deep'),
+      repo('repo:in-a', loc(5), 'packages/a/sub'),
+    ]
+    const block = 'package vendor/n'
+    const at = (dir: string) => ({ id: 'l', label: 'l', repo: 'repo:r', dir })
+    const t = await codeTree(query(nested), at(''))
+    expect(flat(t)).toEqual([all[0], all[1], block, all[2]])
+    expect(t!.logic).toBe(95)
+    expect(flat(await codeTree(query(nested), at('vendor')))).toEqual([block])
+  })
+
   it('still draws a combined workspace as its repos', async () => {
     const t = await codeTree(query([...nodes, repo('repo:s', loc(9))]), {
       id: 'w',
@@ -410,6 +552,10 @@ describe('layoutTreemap', () => {
   it('folds a directory whose padding leaves no room for its children', () => {
     const rects = layoutTreemap(dir([dir([leaf('a', 10)])]), 60, 60, { pad: 30 })
     expect(rects.map((r) => [r.cell.name, r.folded])).toEqual([['d', true]])
+    // The header alone can take the height.
+    const flat = { pad: 0, header: 60, minSide: 0 }
+    const low = layoutTreemap(dir([dir([leaf('a', 10)])]), 60, 60, flat)
+    expect(low.map((r) => [r.cell.name, r.folded])).toEqual([['d', true]])
   })
 })
 

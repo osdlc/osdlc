@@ -140,7 +140,8 @@ export interface ImportUse {
   typeOnly: boolean
   /**
    * Where it is declared: `self` in this package's manifest (with the scope), `ancestor`
-   * in an enclosing package's (a hoisted monorepo root), or `undeclared`.
+   * in an enclosing package's (a hoisted monorepo root), or `undeclared`. The scope of one
+   * declared in two is the one that is not `dev`.
    */
   declared: 'self' | 'ancestor' | 'undeclared'
   scope?: string
@@ -148,14 +149,14 @@ export interface ImportUse {
 
 /**
  * One cell of a package's module tree: a directory, a module (a source or test file),
- * or a nested package (a repo, at a workspace root) drawn as one block. A directory's
+ * or a nested package or repo drawn as one block. A directory's
  * `logic` and `files` sum the cells below it.
  *
  * @experimental
  */
 export interface ModuleCell {
   name: string
-  /** Root-relative path; a repo's label; empty for an `N more` block. */
+  /** Root-relative path; a root repo's label; empty for an `N more` block. */
   path: string
   kind: 'dir' | 'module' | 'package'
   logic: number
@@ -182,6 +183,7 @@ export interface PackageRow {
   deps: number
   libraries: number
   tasks: number
+  /** What the package realizes: capabilities, or components, services and interface contracts. */
   capabilities: number
 }
 
@@ -356,6 +358,7 @@ export interface LevelView {
     byRunner: { runner: string; count: number }[]
     skipped: string[]
   }
+  /** What the packages realize: capabilities, or components, services and interface contracts. */
   capabilities: number
   libraries: number
   /**

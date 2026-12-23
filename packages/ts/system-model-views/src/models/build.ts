@@ -19,6 +19,7 @@ import type {
   ToolsView,
 } from './types.ts'
 import { moduleTree } from './modules.ts'
+import { repoOf } from './repo.ts'
 
 /**
  * Makes a `Ref` (id, kind, label and repo) from a node.
@@ -37,14 +38,6 @@ async function ref(q: SystemModelQuery, id: string): Promise<Ref> {
 
 async function refs(q: SystemModelQuery, ids: string[]): Promise<Ref[]> {
   return Promise.all(ids.map((id) => ref(q, id)))
-}
-
-/** The repo an element belongs to: its `repo` prop, else the root of its parent chain. */
-async function repoOf(q: SystemModelQuery, n: Node): Promise<string | undefined> {
-  if (typeof n.props.repo === 'string') return n.props.repo
-  let cur: Node | undefined = n
-  while (cur?.parent) cur = await q.node(cur.parent)
-  return cur?.kind === 'repo' ? cur.id : undefined
 }
 
 /** `pkg:npm/@types/x` for `pkg:npm/x`, `pkg:npm/@types/s__x` for `pkg:npm/@s/x`. */
@@ -71,7 +64,10 @@ async function importUsage(
   const indexed = repo ? Boolean((await q.node(repo))?.props.codeIndex) : false
   // Imports are read for TypeScript and JavaScript so far: say nothing of other packages.
   if (!indexed || (p.props.ecosystem !== 'node' && !out.length && !into.length)) return {}
-  const own = new Map(deps.map((e) => [e.to, String(e.props?.scope ?? '')]))
+  // Declared in two scopes, it counts as the one that is not dev: peer over dev, say.
+  const own = new Map<string, string>()
+  for (const e of deps)
+    if ((own.get(e.to) ?? 'dev') === 'dev') own.set(e.to, String(e.props?.scope ?? ''))
   // Enclosing packages by directory: a workspace root's manifest sits beside its members
   // under the repo, not above them, yet declares what they share.
   const inherited = new Set<string>()
@@ -322,7 +318,9 @@ export async function librariesView(q: SystemModelQuery): Promise<LibrariesView>
       const uses = (await q.edges({ to: l.id, rel: 'depends_on' })).filter(
         (e) => byId.get(e.from)?.kind === 'package',
       )
-      const sources = await q.edges({ to: l.id, rel: 'alias_of' })
+      const sources = (await q.edges({ to: l.id, rel: 'alias_of' })).filter(
+        (e) => byId.get(e.from)?.kind === 'package',
+      )
       return {
         ecosystem: String(l.props.ecosystem ?? ''),
         row: {
@@ -379,7 +377,10 @@ export async function crossRepoView(q: SystemModelQuery): Promise<CrossRepoView>
   const all = await q.nodes()
   const byId = new Map(all.map((n) => [n.id, n]))
   const repos = all.filter((n) => n.kind === 'repo' && n.dir === '').map(refOf)
-  const aliases = await q.edges({ rel: 'alias_of' })
+  // Any two elements can be aliases; a source here is a package.
+  const aliases = (await q.edges({ rel: 'alias_of' })).filter(
+    (e) => byId.get(e.from)?.kind === 'package' && byId.has(e.to),
+  )
   const sourcesOf = new Map<string, Ref[]>()
   const basisOf = new Map(aliases.map((e) => [e.to, String(e.props?.basis ?? 'name')]))
   for (const e of aliases)
@@ -413,7 +414,8 @@ export async function crossRepoView(q: SystemModelQuery): Promise<CrossRepoView>
       }
     }
   }
-  const repoRef = (id: string) => repos.find((r) => r.id === id) ?? { id, kind: 'repo', label: id }
+  const repoRef = (id: string) =>
+    byId.has(id) ? refOf(byId.get(id)!) : { id, kind: 'repo', label: id }
   return {
     repos,
     links: [...links]
