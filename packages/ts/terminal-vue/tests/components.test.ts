@@ -353,17 +353,22 @@ describe('TerminalView', () => {
     const release = mounted.holdAttaches()
     mountRender(() => h(TerminalView, { transport: mounted.transport, sessionId: 's1' }))
     await until('the attach started', () => expect(mounted.attachments).toHaveLength(1))
-    fake.views[0]!.term.textarea.focus()
+    const { textarea } = fake.views[0]!.term
+    textarea.focus()
     vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    // A browser still matches `:focus` in a background window; jsdom does not.
+    vi.spyOn(textarea, 'matches').mockReturnValue(true)
     release()
     await new Promise((r) => setTimeout(r, 10))
     expect(mounted.attachments[0]!.focuses).toBe(0)
   })
 
   it('takes no focus for a terminal that has none', async () => {
+    document.body.appendChild(document.createElement('input')).focus()
     const { host } = await mountView()
     await attached(host)
     await new Promise((r) => setTimeout(r, 10))
+    expect(document.hasFocus()).toBe(true)
     expect(host.attachments[0]!.focuses).toBe(0)
   })
 

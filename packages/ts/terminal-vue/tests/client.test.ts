@@ -442,6 +442,29 @@ describe('resize', () => {
     ])
   })
 
+  it('leaves the view alone when a focus is answered after detach', async () => {
+    let settle!: () => void
+    const claimSize = vi.fn()
+    const c = new TerminalClient({
+      transport: {
+        ...t.transport,
+        attach: async (id, h) => ({
+          ...(await t.transport.attach(id, h)),
+          focus: () => new Promise<void>((resolve) => (settle = resolve)),
+        }),
+      },
+      sessionId: 's1',
+      sink: { ...s.sink, claimSize },
+    })
+    await c.attach()
+    const focused = c.focus()
+    t.push({ seq: 1n, body: { type: 'Resized', cols: 80, rows: 24 } })
+    await c.detach()
+    settle()
+    await focused
+    expect(claimSize).not.toHaveBeenCalled()
+  })
+
   it('sends one size, the last, once every overlapping focus call is answered', async () => {
     const settle: (() => void)[] = []
     const c = new TerminalClient({

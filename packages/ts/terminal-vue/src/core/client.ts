@@ -257,7 +257,7 @@ export class TerminalClient {
     try {
       await this.attachment.focus()
       // A size sent just before the focus was answered with the owner's meanwhile.
-      this.claim()
+      if (!this.closed) this.claim()
     } finally {
       this.focusing -= 1
       const size = this.heldSize

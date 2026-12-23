@@ -49,6 +49,7 @@ describe('a ground whose computed colour is not rgb()', () => {
   // paints each colour as the bytes a browser would read back.
   const painted: Record<string, number[]> = {
     transparent: [0, 0, 0, 0],
+    'oklch(0.98 0 0 / 0.5)': [249, 249, 249, 128],
     'oklch(0.2 0 0)': [22, 22, 22, 255],
     'oklch(0.98 0 0)': [249, 249, 249, 255],
     'oklch(0.6 0.2 260)': [57, 119, 241, 255],
@@ -74,20 +75,6 @@ describe('a ground whose computed colour is not rgb()', () => {
     )
   }
 
-  it('goes by the page for a transparent ground, not by black', () => {
-    stub({ '--terminal-background': 'rgba(0, 0, 0, 0)' })
-    // The element the view reads is its own, inside the page that carries the class.
-    const el = document.body.appendChild(document.createElement('div'))
-    expect(readTerminalTheme(el).red).toBe('#e45649') // the light palette's
-    document.documentElement.classList.add('dark')
-    try {
-      expect(readTerminalTheme(el).red).toBe('#f44747')
-    } finally {
-      document.documentElement.classList.remove('dark')
-      el.remove()
-    }
-  })
-
   it('still picks the palette by its luminance, and tints the selection', async () => {
     vi.resetModules() // the canvas is cached per module
     const { readTerminalTheme: read } = await import('../src/core/theme.ts')
@@ -104,16 +91,19 @@ describe('a ground whose computed colour is not rgb()', () => {
     expect(read().red).toBe('#e45649') // the light palette's
   })
 
-  it('goes by the class and the system scheme for a ground the canvas cannot read', async () => {
-    vi.resetModules()
-    const { readTerminalTheme: read } = await import('../src/core/theme.ts')
-    // One module keeps one canvas context, and it last painted a dark ground.
-    const colours = { '--terminal-background': 'oklch(0.2 0 0)' }
-    stub(colours)
-    expect(read().red).toBe('#f44747')
-    colours['--terminal-background'] = 'color(unknown 1 1 1)'
-    expect(read().red).toBe('#e45649')
-  })
+  it.each(['color(unknown 1 1 1)', 'oklch(0.98 0 0 / 0.5)'])(
+    'uses the dark palette for %s, which xterm draws as black',
+    async (ground) => {
+      vi.resetModules()
+      const { readTerminalTheme: read } = await import('../src/core/theme.ts')
+      // One module keeps one canvas context, and it last painted a light ground.
+      const colours = { '--terminal-background': 'oklch(0.98 0 0)' }
+      stub(colours)
+      expect(read().red).toBe('#e45649')
+      colours['--terminal-background'] = ground
+      expect(read().red).toBe('#f44747')
+    },
+  )
 
   it('uses the dark palette with no background token, on the black of xterm', () => {
     stub({})

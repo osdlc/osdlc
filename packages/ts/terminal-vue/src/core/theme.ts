@@ -61,19 +61,16 @@ export function parseRgb(color: string): [number, number, number] | undefined {
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : undefined
 }
 
-/** `rgba(…, 0)`: what a browser serializes `transparent` as. */
-const TRANSPARENT = /^rgba\([^,]+,[^,]+,[^,]+,\s*0(?:\.0*)?\s*\)$/
-
 let pixel: CanvasRenderingContext2D | null | undefined
 
 /**
  * The sRGB channels of any computed colour. A browser serializes `oklch()`,
  * `lab()` and most `color-mix()` colours as `oklch()`, `lab()` or `color()`, not
- * as `rgb()`, so those are painted on one canvas pixel and read back. Undefined
- * for a fully transparent colour, and where there is no canvas.
+ * as `rgb()`, so those are painted on one canvas pixel and read back, as xterm
+ * does. Undefined where xterm has no use for the colour either: there is no
+ * canvas, or the colour is in such a notation and not opaque.
  */
 export function toRgb(color: string): [number, number, number] | undefined {
-  if (TRANSPARENT.test(color)) return undefined
   const parsed = parseRgb(color)
   if (parsed) return parsed
   if (pixel === undefined) {
@@ -88,7 +85,7 @@ export function toRgb(color: string): [number, number, number] | undefined {
   pixel.fillStyle = color
   pixel.fillRect(0, 0, 1, 1)
   const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data
-  return a ? [r!, g!, b!] : undefined
+  return a === 255 ? [r!, g!, b!] : undefined
 }
 
 export function withAlpha(color: string, alpha: number): string | undefined {
@@ -136,14 +133,8 @@ export function readTerminalTheme(root: HTMLElement = document.documentElement):
   const foreground = resolveToken(root, CHROME_TOKENS.foreground)
   const cursor = resolveToken(root, CHROME_TOKENS.cursor)
   const ground = background ? toRgb(background) : undefined
-  // With no background token the ground is xterm's own, which is black. One whose
-  // luminance cannot be read (transparent) shows the page, so the page's scheme decides.
-  const dark = !background
-    ? true
-    : ground
-      ? luminance(ground) < 0.4
-      : root.closest('.dark') !== null ||
-        (typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches)
+  // With no background token, or one xterm cannot read, xterm draws its own ground: black.
+  const dark = !ground || luminance(ground) < 0.4
   const theme: ITheme = { ...(dark ? DARK_ANSI : LIGHT_ANSI) }
   if (background) theme.background = background
   if (foreground) theme.foreground = foreground

@@ -103,7 +103,7 @@ view.fit() // attach draws at the PTY's size; go back to the element's
   `<TerminalView>` does both by itself. Background, foreground and cursor come from `--terminal-background`,
   `--terminal-foreground` and `--terminal-cursor`, so a theme change restyles every terminal. The 16
   ANSI colours are a fixed pair (VS Code dark, One Light) picked by the ground's luminance (dark
-  without the background token, since xterm's own ground is black): programs
+  without a background token that xterm can read, since its own ground is black): programs
   depend on `ESC[31m` being red.
 
 ### A Tauri host
