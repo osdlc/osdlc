@@ -564,7 +564,7 @@ function judgeWorktree(opts: {
   evidence.branchExists = branchExists
 
   const pr = found?.pr
-  const { landed, gap, note } = recordPr(evidence, found, head ?? '', against)
+  const { landed, gap, note } = recordPr(evidence, found, head ?? '', repo)
   foundNote = note
   if (unpushed.length > 0) evidence.uniqueCommits = unpushed.length
   // A merged PR at HEAD lands every commit, even ones the fallback
@@ -927,7 +927,7 @@ function judgeWorktree(opts: {
   const notes = [`Worktree \`${path}\` is clean.`]
   if (branch) notes.push(`Branch: \`${branch}\`.`)
   notes.push(pr ? `PR #${pr.number} is ${pr.state}.` : NO_PR)
-  if (pr && gap) notes.push(gapSentence(pr, gap, against))
+  if (pr && gap) notes.push(gapSentence(pr, gap, repo))
   notes.push(...landingNotes(patch, landedOn))
   if (remoteNote !== null) notes.push(remoteNote)
   if (detachedNote !== null) notes.push(detachedNote)
