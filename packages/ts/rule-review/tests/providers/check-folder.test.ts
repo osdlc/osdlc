@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 
 import {
   compareChecks,
@@ -210,6 +210,59 @@ describe('readCheckFolder', () => {
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
+  })
+
+  test('reads a header that sits past the first 4096 bytes of comments', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'check-folder-licence-'))
+    try {
+      // The pattern straddles the 4096-byte mark, so a cut read would see `src/`.
+      const head = '#!/bin/sh\n'
+      const scope = '# applies_to: src/'
+      const filler = `#${'x'.repeat(4096 - head.length - scope.length - 2)}\n`
+      await writeFile(
+        join(dir, '10-long'),
+        `${head}${filler}${scope}**/*.ts\n${'# licence text\n'.repeat(600)}# timeout: 7\nexit 0\n`,
+        { mode: 0o755 },
+      )
+      // Comments and nothing else: the read ends with the file.
+      await writeFile(join(dir, '20-only'), `# c\n`.repeat(2000), { mode: 0o755 })
+
+      const { checks } = await readCheckFolder(dir)
+
+      expect(checks[0]).toMatchObject({ scope: ['src/**/*.ts'], timeoutSec: 7 })
+      expect(checks[1]).toMatchObject({ scope: ['**'], timeoutSec: DEFAULT_TIMEOUT_SEC })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('a comment line longer than a read, and code split over two reads, end the header right', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'check-folder-split-'))
+    try {
+      const long = `#${'y '.repeat(5000)}\n`
+      await writeFile(join(dir, '10-long'), `${long}# timeout: 7\nexit 0\n`, { mode: 0o755 })
+      // The indented line of code starts in the first read and shows as code in the second.
+      const pad = `#${'x'.repeat(4096 - 6)}\n`
+      await writeFile(join(dir, '20-code'), `${pad}        exit 0\n# timeout: 7\n`, {
+        mode: 0o755,
+      })
+
+      const { checks } = await readCheckFolder(dir)
+
+      expect(checks.map((c) => (c.kind === 'script' ? c.timeoutSec : 0))).toEqual([
+        7,
+        DEFAULT_TIMEOUT_SEC,
+      ])
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('gives absolute paths for a relative folder, since checks run elsewhere', async () => {
+    const folder = await readCheckFolder(relative(process.cwd(), FIXTURES))
+
+    expect(folder.dir).toBe(FIXTURES)
+    expect(folder.checks[0]?.path).toBe(join(FIXTURES, '10-pass'))
   })
 
   test('rejects a folder that does not exist', async () => {

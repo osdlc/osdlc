@@ -23,11 +23,12 @@
  * `state_changed`. Only a `resumed` event leaves it, back to `starting`, for a
  * new run of the same harness session. Any other `state_changed` is ignored by
  * the reducer (reported in `ignored`, still present in the log). A repeated
- * `ended`, a `resumed` on a session that has not ended, or a `host_attached` on
- * an ended session, is ignored the same way. `output`, `outcome`, `pr_linked`,
- * `named`, `interrupted`, `closed` and `harness_session_resolved` still apply
- * after the end, since each describes the session, not its state. `interrupted`
- * and `closed` set no record field.
+ * `ended`, a `resumed` on a session that has not ended, or a `host_attached`,
+ * `pid_recorded` or `done` on an ended session, is ignored the same way.
+ * `output`, `outcome`, `pr_linked`, `named`, `interrupted`, `closed`,
+ * `usage_sample` and `harness_session_resolved` still apply after the end, since
+ * each describes the session, not its state. `interrupted`, `closed` and
+ * `usage_sample` set no record field.
  *
  * Keys renamed in 0.3.3: the `launched` event and the record write `harness`,
  * `launchFlags` and `pin`. Logs and records written before carry `engine`,
@@ -209,7 +210,7 @@ export interface SessionRecordOf<H extends string, Ho extends string, F> {
   kind: SessionKind
   origin: SessionOrigin
   author: SessionAuthorOf<H>
-  /** The session's current state. `ended` is final. */
+  /** The session's current state. Only a `resumed` event leaves `ended`. */
   state: SessionRunState
   /** How it ended. `null` until an `outcome` event arrives. */
   outcome: SessionOutcome | null

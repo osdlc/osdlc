@@ -10,10 +10,9 @@ export interface ConformanceConfig {
   /** Where each language's libraries live: `{ "ts": "packages/ts", "rust": "packages/rust" }`. */
   libraries: LibraryRoots
   /**
-   * Families whose implementations do not share major.minor yet, and that no
-   * pending changeset levels, each with the work that brings them level. An
-   * entry whose versions agree, now or after the pending changesets, is
-   * stale and fails the check.
+   * Families whose implementations will not share major.minor once the
+   * pending changesets are applied, each with the work that brings them
+   * level. An entry whose versions agree by then is stale and fails the check.
    */
   catchingUp: Record<string, string>
   /**
@@ -24,19 +23,19 @@ export interface ConformanceConfig {
   /**
    * Libraries whose test sources are not scanned for suite paths and fixture
    * reads, each with the reason, such as a checker whose tests hold suite
-   * paths as data.
+   * paths as data. One that families.json lists must still name its suite.
    */
   skipScan: Record<string, string>
   /**
    * Names under both language roots that are not a second implementation of a
    * family, such as a binding of a crate, each with the reason. A name that
-   * is a registered family fails the check.
+   * is a registered family, or is not under both roots, fails the check.
    */
   notFamilies: Record<string, string>
   /**
    * Names under both language roots that are a real pair with no shared cases
-   * yet, each with what is missing. A name that is a registered family fails
-   * the check.
+   * yet, each with what is missing. A name that is a registered family, or is
+   * not under both roots, fails the check.
    */
   noSuiteYet: Record<string, string>
 }

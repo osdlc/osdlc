@@ -335,6 +335,158 @@ describe("a fork's pull requests (U10)", () => {
     expect(row?.why).toContain('PR #9 merged')
   })
 
+  describe('a merged PR is proof only in the repository the row is judged against', () => {
+    /** `feat/pr` on the fork, `feat/wt` in a worktree, each with a merged PR in `repo`. */
+    function fixture(repo: 'me/app' | 'acme/app') {
+      const fx = forkAndParent()
+      const branch = fx.pushBranch('origin', 'feat/pr')
+      const worktree = join(dirname(fx.root), 'wt')
+      const held = fx.pushBranch('origin', 'feat/wt')
+      sh(fx.root, ['worktree', 'add', '-q', worktree, 'feat/wt'])
+      // On no remote branch, which alone would make the worktree safe to remove.
+      sh(fx.root, ['push', '-q', 'origin', '--delete', 'feat/wt'])
+      const cross =
+        repo === 'me/app' ? {} : { isCrossRepository: true, headRepositoryOwner: { login: 'me' } }
+      const pr = (number: number, headRefName: string, headRefOid: string) => ({
+        number,
+        state: 'MERGED' as const,
+        headRefName,
+        headRefOid,
+        ...cross,
+      })
+      const prs = [pr(9, 'feat/pr', branch), pr(10, 'feat/wt', held)]
+      const swept = (against?: string) =>
+        sweep([fx.root], {
+          cwd: fx.root,
+          remotes: [''],
+          against,
+          git: fx.git,
+          probe: { alive: () => false, holders: () => [] },
+          gh: cannedGh([], {
+            forks: { 'me/app': 'acme/app' },
+            byRepo: { 'me/app': [], 'acme/app': [], [repo]: prs },
+          }),
+        }).repos[0]!
+      const ids = ['remote:origin/feat/pr', 'branch:feat/pr', `worktree:${worktree}`]
+      return { swept, ids }
+    }
+
+    test("merged in the fork: not for upstream's main, still for the fork's own", () => {
+      const { swept, ids } = fixture('me/app')
+      const against = swept('upstream')
+      const own = swept()
+      for (const id of ids) {
+        const row = rowOf(against, id)
+        expect([id, row?.verdict]).toEqual([id, 'review'])
+        expect(row?.evidence.pr?.proof).toBe('other-repo')
+        expect(row?.evidence.merged).toBe(false)
+        expect(row?.risks).toContain('abandon-unmerged')
+        expect([id, rowOf(own, id)?.verdict]).toEqual([id, 'delete'])
+      }
+      expect(rowOf(against, ids[1]!)?.notes).toContain(
+        'PR #9 merged in github.com/me/app, and this row is judged against `upstream/main` in github.com/acme/app, so it is not landing proof (other-repo).',
+      )
+    })
+
+    test("merged in the parent: for upstream's main, not for the fork's own", () => {
+      const { swept, ids } = fixture('acme/app')
+      const against = swept('upstream')
+      const own = swept()
+      for (const id of ids) {
+        const row = rowOf(against, id)
+        expect([id, row?.verdict, row?.risks]).toEqual([id, 'delete', []])
+        expect(row?.evidence.pr?.proof).toBe('exact-head')
+        expect([id, rowOf(own, id)?.evidence.pr?.proof]).toEqual([id, 'other-repo'])
+        expect([id, rowOf(own, id)?.verdict]).toEqual([id, 'review'])
+      }
+    })
+
+    test('merged in both, the one in the repository judged against counts', () => {
+      const fx = forkAndParent()
+      const headRefOid = fx.pushBranch('origin', 'both')
+      const pr = { state: 'MERGED' as const, headRefName: 'both', headRefOid }
+      const parents = { isCrossRepository: true, headRepositoryOwner: { login: 'me' } }
+      const why = (against?: string) =>
+        rowOf(
+          sweep([fx.root], {
+            cwd: fx.root,
+            against,
+            git: fx.git,
+            gh: cannedGh([], {
+              forks: { 'me/app': 'acme/app' },
+              byRepo: {
+                'me/app': [{ number: 5, ...pr }],
+                'acme/app': [{ number: 900, ...pr, ...parents }],
+              },
+            }),
+          }).repos[0]!,
+          'branch:both',
+        )?.why
+      expect(why()).toBe('PR #5 merged')
+      expect(why('upstream')).toBe('PR #900 merged')
+    })
+
+    test.each(['origin', 'upstream'])('%s through an SSH alias is still on github.com', (name) => {
+      const alias = (remote: string) => (remote === name ? { alias: 'github-work' } : {})
+      const fx = withRemotes('rc-remotes', {
+        origin: { github: 'me/app', ...alias('origin') },
+        upstream: { github: 'acme/app', ...alias('upstream') },
+      })
+      cleanups.push(fx.cleanup)
+      const headRefOid = fx.pushBranch('origin', 'feat/pr')
+      const pr = { state: 'MERGED' as const, headRefName: 'feat/pr', headRefOid }
+      const cross = { isCrossRepository: true, headRepositoryOwner: { login: 'me' } }
+      const judged = (hostname: string, own: boolean, against?: string) =>
+        rowOf(
+          sweep([fx.root], {
+            cwd: fx.root,
+            remotes: [''],
+            against,
+            git: fx.git,
+            ssh: {
+              run: (argv) => ({
+                exitCode: 0,
+                stdout: `hostname ${argv.at(-1) === 'github-work' ? hostname : argv.at(-1)!}\n`,
+                stderr: '',
+              }),
+            },
+            gh: cannedGh([], {
+              signedInHosts: ['github.com'],
+              forks: { 'me/app': 'acme/app' },
+              byRepo: {
+                'me/app': own ? [{ number: 5, ...pr }] : [],
+                'acme/app': own ? [] : [{ number: 9, ...pr, ...cross }],
+              },
+            }),
+          }).repos[0]!,
+          'remote:origin/feat/pr',
+        )?.evidence.pr?.proof
+      for (const host of ['github.com', 'ssh.github.com']) {
+        expect(judged(host, false, 'upstream')).toBe('exact-head')
+        expect(judged(host, true, 'upstream')).toBe('other-repo')
+        expect(judged(host, true)).toBe('exact-head')
+      }
+      // An alias of another server: a repository of the same name there is not this one.
+      expect(judged('ghe.example.com', false, 'upstream')).toBe('other-repo')
+    })
+
+    test('a listing that names no repository is no proof beside a second remote', () => {
+      // origin is a local path, so gh lists the clone it picks: maybe upstream's.
+      const fx = withRemotes('rc-remotes', { origin: {}, upstream: { github: 'acme/app' } })
+      cleanups.push(fx.cleanup)
+      const headRefOid = fx.pushBranch('origin', 'feat/pr')
+      const swept = sweep([fx.root], {
+        cwd: fx.root,
+        provider: 'github',
+        git: fx.git,
+        gh: cannedGh([{ number: 9, state: 'MERGED', headRefName: 'feat/pr', headRefOid }]),
+      }).repos[0]!
+      const row = rowOf(swept, 'branch:feat/pr')
+      expect(row?.verdict).toBe('review')
+      expect(row?.evidence.pr?.proof).toBe('other-repo')
+    })
+  })
+
   test('a parent judged as a remote of its own is listed once, for itself and its fork', () => {
     const fx = forkAndParent()
     const gh = cannedGh([], {
@@ -368,6 +520,36 @@ describe("a fork's pull requests (U10)", () => {
       }),
     }).repos[0]!
     expect(rowOf(swept, 'remote:origin/feat/open')?.verdict).toBe('keep')
+  })
+
+  test('an open PR in the parent is found under the owner the fork moved to', () => {
+    const fx = forkAndParent()
+    const sha = fx.pushBranch('origin', 'feat/open')
+    const by = (login: string) => {
+      const pr = {
+        number: 3,
+        state: 'OPEN' as const,
+        headRefName: 'feat/open',
+        headRefOid: sha,
+        isCrossRepository: true,
+        headRepositoryOwner: { login },
+      }
+      const swept = sweep([fx.root], {
+        cwd: fx.root,
+        remotes: [''],
+        git: fx.git,
+        gh: cannedGh([], {
+          forks: { 'me/app': 'acme/app' },
+          renamed: { 'me/app': 'My-Org/app' },
+          byRepo: { 'me/app': [], 'acme/app': [pr] },
+        }),
+      }).repos[0]!
+      const row = rowOf(swept, 'remote:origin/feat/open')
+      return row?.kind === 'remote' && row.evidence.pr?.number
+    }
+    expect(by('my-org')).toBe(3)
+    expect(by('me')).toBe(3)
+    expect(by('someone-else')).toBeUndefined()
   })
 })
 

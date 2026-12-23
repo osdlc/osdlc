@@ -68,7 +68,14 @@ if (verb === 'types') {
   if (args.length !== 1 || fix || strict || noRules || folder === true || json !== undefined)
     usage()
   const [dir] = args as [string]
-  const found = existsSync(dir) && statSync(dir).isDirectory() ? findCorpora(dir) : []
+  let found: string[] = []
+  try {
+    found = existsSync(dir) && statSync(dir).isDirectory() ? findCorpora(dir) : []
+  } catch (e) {
+    // An unreadable folder: findCorpora's message is one line.
+    process.stderr.write(`${(e as Error).message}\n`)
+    process.exit(1)
+  }
   if (found.length !== 1) {
     const how = found.length === 0 ? 'no' : 'more than one'
     process.stderr.write(`${dir}: ${how} corpus root file at or below it\n`)

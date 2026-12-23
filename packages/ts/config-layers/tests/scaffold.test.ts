@@ -89,6 +89,18 @@ describe('scaffoldYaml — header, records and the local template', () => {
     expect(y).toContain('#   a: detected — uncomment any to use:\n#     - one\n#     - two\n')
   })
 
+  test('a record with no default keeps its notes and detected entries, commented out', () => {
+    const schema = z.object({ hooks: z.record(z.string(), z.array(z.string())).optional() })
+    const y = scaffoldYaml(schema, ['# h'], {
+      recordNotes: { hooks: ['# a note'] },
+      extraCommentsByKey: { 'hooks.build': ['make'], hooks: ['see the docs'] },
+    })
+    expect(y).toBe(
+      '# h\n\n# hooks:\n# a note\n' +
+        '#   build: detected — uncomment any to use:\n#     - make\n# see the docs\n',
+    )
+  })
+
   test('the local template comments out every key', () => {
     const y = scaffoldLocalYaml(SYNTH, ['# local'])
     expect(y.startsWith('# local\n\n')).toBe(true)
@@ -151,6 +163,15 @@ describe('starterYaml', () => {
     expect(() => starterYaml(SCHEMA, { header: [], categories: ['extras'] })).toThrow(/core/)
   })
 
+  test('a live command with a line break stays one list item', () => {
+    const y = starterYaml(SCHEMA, {
+      header: ['# h'],
+      categories: ['core', 'extras'],
+      live: { flows: { check: ['make a\nmake b'] } },
+    })
+    expect(parseYaml(y)).toEqual({ flows: { check: ['make a\nmake b'] } })
+  })
+
   test('with nothing live the record is commented out like the rest', () => {
     const y = starterYaml(SCHEMA, {
       header: ['# start'],
@@ -194,6 +215,48 @@ describe('quote and wrap the pieces a scaffold is built from', () => {
     expect(y).toContain("a: '.5'\n")
     expect(y).toContain("b: '+1'\n")
     expect(parseYaml(y)).toEqual(schema.parse({}))
+  })
+
+  test('a line break, a control character and a leading "? " survive the round trip', () => {
+    const schema = z.object({
+      script: z.string().default('make a\nmake b\n'),
+      odd: z.string().default('\u0007\u0085\u2028 "q" \\'),
+      ask: z.string().default('? x'),
+      list: z.array(z.string()).default(['a\nb', '?']),
+    })
+    const y = scaffoldYaml(schema, [])
+    expect(y).toContain('script: "make a\\nmake b\\n"\n')
+    expect(parseYaml(y)).toEqual(schema.parse({}))
+  })
+
+  test('a key that is not a plain word is quoted', () => {
+    const schema = z.object({
+      '*': z.string().default('a'),
+      '@scope': z.object({ 'x: y': z.number().default(1) }).prefault({}),
+      null: z.record(z.string(), z.string()).default({}),
+      True: z.string().default('c'),
+      true: z.string().default('d'),
+      'dash-ed.dot': z.string().default('b'),
+    })
+    const y = scaffoldYaml(schema, [])
+    expect(y).toContain('dash-ed.dot: b\n')
+    expect(parseYaml(y)).toEqual(schema.parse({}))
+  })
+
+  test('a prefault object writes what the file would hold, not the transformed value', () => {
+    const seconds = z.string().default('5').transform(Number)
+    const schema = z.object({
+      a: z.object({ ttl: seconds }).prefault({}),
+      b: z.object({ ttl: seconds, name: z.string().default('n') }).prefault({ ttl: '7' }),
+      c: z.object({ in: z.object({ ttl: seconds }).prefault({}) }).prefault({ in: {} }),
+    })
+    const y = scaffoldYaml(schema, [])
+    expect(parseYaml(y)).toEqual({
+      a: { ttl: '5' },
+      b: { ttl: '7', name: 'n' },
+      c: { in: { ttl: '5' } },
+    })
+    expect(schema.parse(parseYaml(y))).toEqual(schema.parse({}))
   })
 
   test('list elements keep their type', () => {

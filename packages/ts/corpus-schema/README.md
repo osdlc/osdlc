@@ -255,7 +255,8 @@ corpus-schema types [--out <file>] <folder>
 for each corpus that passes. A problem that is not in one field puts a word in parentheses in the
 field's place, such as `(data)` for frontmatter that does not parse. Warnings start with
 `warning: `. `--fix` first rewrites every bare-name wikilink it can resolve as a relative Markdown
-link, except in a field that refers by id. A wikilink that holds a path stays. `--strict` fails a corpus that has warnings, as if they were
+link, except in a field that refers by id and in a schema outside its prose keywords, such as a
+`default`. A wikilink that holds a path stays. `--strict` fails a corpus that has warnings, as if they were
 errors, so CI can hold a corpus to no warnings. Once a corpus passes, `validate` runs the [profile
 rules](#profile-rules) of the corpora it extends; `--no-rules` skips them.
 
@@ -267,15 +268,15 @@ Run it again and it changes nothing.
 `migrate` moves a corpus written for an earlier layout, where a type's schema file sat in the
 folder of its records, to `_schema/`: `tasks/tasks.schema.md` becomes
 `_schema/tasks/tasks.schema.md`. It runs on every corpus at or below each folder, by default `.`.
-Relative links keep naming the same files: those a moved schema file holds, and those any `.md`,
-`.yaml` or `.json` file of the corpus holds to a moved file. A type whose folder held only its
+Relative links keep naming the same files: those a moved schema file holds in its body and its
+`title`, `description` and `$comment` strings, and those any `.md`, `.yaml` or `.json` file of the corpus holds to a moved file. A type whose folder held only its
 schema file loses the folder and gets `x-abstract: true`. It prints `moved:`, `relinked:` and
 `abstract:` for each file, and `migrated: <name>: <counts>`. It does not touch `_references/`:
 migrate the corpora a corpus references, then run `sync`. Run it again and it changes nothing.
 
 `types` writes TypeScript types for one corpus's records, to stdout or to `--out`: an interface
 per type, with the fields of its whole `x-extends` chain (required ones not optional), a `Ref<T>`
-string for each `x-ref` field, and `CorpusTypes`, which maps each type name to its interface. It
+string for each top-level `x-ref` field, and `CorpusTypes`, which maps each type name to its interface. It
 exits 1, after printing the corpus's errors, when the corpus does not validate. The same source
 comes from `generateTypes(loadCorpus(folder))`, which returns the module's source. JSON Schema keywords it does not model (`$ref`,
 `if`, `not`, patterns) give `unknown`, and the types of corpora the corpus extends or references are not emitted.
@@ -289,8 +290,8 @@ not resolve or has errors of its own, a cycle included, it writes nothing in tha
 or with `--folder` as a record folder, `<type>/<id>/<id>.md` or the type's `x-record-file`. The
 frontmatter holds every required field of the type and of the types it extends or uses, with each
 `const` and `default` filled in, a `<a | b>` placeholder for each `enum`, and required nested
-objects built out the same way. It refuses an id that breaks the id rules or `x-id-pattern`, or is
-taken, and writes nothing. A skeleton is a template: its placeholders do not validate. With
+objects built out the same way. It refuses an id that breaks the id rules or `x-id-pattern`, is
+taken, or gives a file that would be no record, and writes nothing. A skeleton is a template: its placeholders do not validate. With
 `--json '<object>'` (or `--json -` for stdin) the fields it names are merged over the skeleton, and
 the record is checked against the type's schemas before it is written, so one call writes one valid
 record or nothing.
@@ -299,7 +300,7 @@ record or nothing.
 | --------- | ---------------------------------------------------------------------------------------------------------------- |
 | `0`       | Every corpus is valid, or synced. Without `--strict`, warnings may have been printed.                            |
 | `1`       | A corpus has an error, or a warning under `--strict`. Or a folder holds no corpus, or cannot be read or written. |
-| `2`       | Bad usage: an unknown verb or option, `validate` with no folder, or `new` without its three arguments.                                           |
+| `2`       | Bad usage: an unknown verb or option, `validate` with no folder, `new` without its three arguments, or `types` without its one folder.             |
 
 ## Library
 
@@ -487,9 +488,9 @@ backup. Run them on files under version control.
   [`@callumalpass/mdbase`](https://www.npmjs.com/package/@callumalpass/mdbase) and
   [`mdbase-cli`](https://www.npmjs.com/package/mdbase-cli), is the closest. It also types Markdown
   records and validates them, and the corpus-schema spec borrows several of its rules. It declares types in
-  type notes under `_types/` and resolves links from each collection's root. corpus-schema puts each
-  type's JSON Schema in the type's own folder, so a type carries its rules when it moves, and uses
-  relative links, which GitHub and site generators follow.
+  type notes under `_types/` and resolves links from each collection's root. corpus-schema keeps each
+  type's JSON Schema in the corpus's `_schema/` folder, so a corpus carries its rules when it moves,
+  and uses relative links, which GitHub and site generators follow.
 - MarkdownDB ([`mddb`](https://www.npmjs.com/package/mddb)) parses a folder of Markdown into a
   SQL database for queries. It does not check records against schema files in the folder.
 - [`@synstack/markdown-db`](https://www.npmjs.com/package/@synstack/markdown-db) uses Markdown files
@@ -515,10 +516,11 @@ it.
 
 ## Known gap
 
-`@osdlc/markdown-link` finds only some Markdown links: only `.md` and media targets, with no titles
-and no parentheses in the path. The spec checks every relative link, so `src/links.ts` finds
-Markdown links with its own pattern. [osdlc/osdlc#635](https://github.com/osdlc/osdlc/issues/635)
-tracks the fix; the local pattern goes once it lands.
+A link that `@osdlc/markdown-link` finds has no link text, so `src/links.ts` finds Markdown links
+with its own pattern. The pattern misses a link whose text holds an unescaped bracket, such as
+`[![badge](badge.svg)](status.md)`, where only the image is checked, and a reference-style link,
+`[text][label]`. [osdlc/osdlc#635](https://github.com/osdlc/osdlc/issues/635) tracks one shared
+scanner; the local pattern goes once it fits.
 
 ## Stability
 

@@ -20,7 +20,7 @@ there.
 
 The repository is a pnpm workspace. Install from the repository root, then
 work in the package directory. The tests run on [Vitest](https://vitest.dev)
-under Node 22.12 or later.
+under Node 22 (22.22.2 or later), 24 (24.15.0 or later) or 26 and up.
 
 ```sh
 pnpm install

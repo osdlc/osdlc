@@ -32,5 +32,6 @@ created: 2026-10-20
 - Every caller of the three existing lists changes from `rows` to
   `result.rows`.
 - Each list call fetches one extra row.
-- `openPrFor` and `prFind` read `rows` and ignore `truncated`; they ask for a
-  small limit and need only one match.
+- `openPrFor` reads `rows` and ignores `truncated`; it asks for a small limit
+  and needs only one match. `prFind` reads the newest 20 of a branch, and looks
+  for an open one again when those are `truncated` and none is open.

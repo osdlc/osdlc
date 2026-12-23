@@ -228,12 +228,14 @@ function prepare({ job, config }: ConfiguredJob, options: ReviewOptions): Prepar
 
 /**
  * An outcome with no findings: a measured job (no `error`) or one that was not
- * judged. `oversize` is carried either way, so a report can still flag it.
+ * judged. `oversize` is carried either way, so a report can still flag it, and
+ * so is `spent`: a call that gave no judgement can still have cost money.
  */
 function emptyOutcome(
   { job, promptBytes, oversize }: PreparedJob,
   durationMs: number,
   error?: string,
+  spent: Pick<JobOutcome, 'costUsd' | 'promptTokens'> = {},
 ): JobOutcome {
   return {
     job,
@@ -241,6 +243,7 @@ function emptyOutcome(
     ...(error !== undefined ? { error } : {}),
     durationMs,
     promptBytes,
+    ...spent,
     ...(oversize !== undefined ? { oversize } : {}),
   }
 }
@@ -298,18 +301,21 @@ async function runJob(
         : hasFindingsArray(result.structured)
           ? undefined
           : `agent-error: reply did not match the findings schema: ${oneLine(result.text ?? '').slice(0, 200)}`
+    const spent = {
+      ...(result.costUsd !== undefined ? { costUsd: result.costUsd } : {}),
+      ...(result.usage?.inputTokens !== undefined
+        ? { promptTokens: result.usage.inputTokens }
+        : {}),
+    }
     outcome =
       error !== undefined
-        ? emptyOutcome(prepared, result.durationMs, error)
+        ? emptyOutcome(prepared, result.durationMs, error, spent)
         : {
             job,
             findings: parseFindings(result.structured, job),
             durationMs: result.durationMs,
             promptBytes,
-            ...(result.costUsd !== undefined ? { costUsd: result.costUsd } : {}),
-            ...(result.usage?.inputTokens !== undefined
-              ? { promptTokens: result.usage.inputTokens }
-              : {}),
+            ...spent,
             ...(oversize !== undefined ? { oversize } : {}),
           }
   } catch (err) {

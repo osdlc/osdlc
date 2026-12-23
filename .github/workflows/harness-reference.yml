@@ -11,9 +11,9 @@
 # The compiled file @osdlc/harness-knowledge ships is not committed. Its build
 # compiles it from this corpus, so a corpus change reaches the packages that read
 # it: the build and tests of harness-knowledge and of every package that depends
-# on it run here. When the compiled values differ from the version on npm, a
-# changeset naming @osdlc/harness-knowledge must be in the pull request, since
-# that is what releases the change (check:release).
+# on it run here. When the compiled values differ from what the published version
+# in its package.json ships, a changeset that bumps @osdlc/harness-knowledge must
+# be in the pull request, since that is what releases the change (check:release).
 #
 # The Rust twin, packages/rust/harness-knowledge, commits a copy of the compiled
 # file. The build rewrites that copy when the compiled values differ from it, so

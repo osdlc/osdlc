@@ -10,9 +10,10 @@ created: 2026-10-17
 ## Decision
 
 - The first published version is `1.0.0`.
-- All nine exports are stable: `split`, `compose`, `splitLenient`, `Split`,
-  `LenientSplit`, `NoteShape`, `SourceRange`, `OpenEol` and `CloseEol`. None
-  is experimental, and the README's experimental list is empty.
+- All nine exports of 1.0.0 are stable: `split`, `compose`, `splitLenient`,
+  `Split`, `LenientSplit`, `NoteShape`, `SourceRange`, `OpenEol` and
+  `CloseEol`. So are `newShape` and `NewShapeOptions`, added in 1.1.0. None is
+  experimental, and the README's experimental list is empty.
 - Version 0.1.0 was used during development and never published.
 
 ## Why

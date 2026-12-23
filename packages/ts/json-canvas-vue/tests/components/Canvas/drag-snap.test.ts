@@ -76,12 +76,21 @@ describe('dragging a node past a snap line', () => {
  */
 describe('dragging a node with Shift held', () => {
   // Pointer targets chosen clear of every snap position against `a`.
-  async function drag(moves: { x: number; y: number; shiftKey: boolean }[]) {
+  async function drag(
+    moves: { x: number; y: number; shiftKey: boolean }[],
+    neighbourY = 500,
+    neighbourX = 300,
+  ) {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const changes: ICanvasContent[] = []
     const app = createApp(JsonCanvas, {
-      canvasContent: structuredClone(BOARD),
+      canvasContent: {
+        ...BOARD,
+        nodes: BOARD.nodes.map((n) =>
+          n.id === 'a' ? { ...n, x: neighbourX, y: neighbourY } : { ...n },
+        ),
+      },
       onChange: (content: ICanvasContent) => changes.push(content),
     })
     app.mount(host)
@@ -110,6 +119,18 @@ describe('dragging a node with Shift held', () => {
     }))
     const b = await drag(steps)
     expect({ x: b.x, y: b.y }).toEqual({ x: 150, y: 0 })
+  })
+
+  it('keeps the row when another node is near enough to snap to', async () => {
+    // `a` moved up, so its top is 5 below the row that `b` is dragged along.
+    const b = await drag([{ x: 150, y: 3, shiftKey: true }], 5)
+    expect({ x: b.x, y: b.y }).toEqual({ x: 150, y: 0 })
+  })
+
+  it('keeps the column when another node is near enough to snap to', async () => {
+    // `b` is dragged down past `a`, whose left edge is 5 to the right of the column.
+    const b = await drag([{ x: 3, y: 150, shiftKey: true }], 500, 5)
+    expect({ x: b.x, y: b.y }).toEqual({ x: 0, y: 150 })
   })
 
   it('locks relative to the drag start when Shift is pressed mid-drag', async () => {

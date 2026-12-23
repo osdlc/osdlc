@@ -4,7 +4,7 @@ Wikilink parsing that follows documented link-resolution conventions, with no de
 the TypeScript twin of the parsing half of the Rust
 [`markdown-link`](https://crates.io/crates/markdown-link) crate, which sits beside it in
 [`packages/rust/markdown-link`](https://github.com/osdlc/osdlc/tree/main/packages/rust/markdown-link).
-Each function gives the same answer as its Rust namesake.
+Each function gives the same answer as its Rust counterpart.
 
 Resolution (`LinkIndex`) is not here yet.
 
@@ -94,7 +94,8 @@ bodyLinksSpanned('See [[Note#h|alias]] and `[[not a link]]`')
 - Markdown link URLs: `isVaultLinkUrl` says whether a URL is a note or an
   attachment; `mdLinkTarget` percent-decodes it and drops `.md`.
   `percentDecode` is that decoding alone: `percentDecode('My%20Note')` is
-  `'My Note'`, and a `%` that is not valid hex or UTF-8 stays as written.
+  `'My Note'`. A `%` with no two hex digits after it stays as written, and so
+  does the whole string when the result is not UTF-8.
 - A body: `bodyLinksSpanned` finds every wikilink, embed and relative markdown
   link, with its span; `bodyLinks` is the same scan without spans.
   `bodyLinksSpannedWith(body, options)` takes `ScanOptions`: `codeRules`
@@ -111,12 +112,13 @@ bodyLinksSpanned('See [[Note#h|alias]] and `[[not a link]]`')
   and `abandoned`, each `[[` the scan gave up on as an `AbandonedLink`
   (`reason`, `embed`, `start`, `end`), so a caller can flag link syntax left
   in the text. The reasons (`AbandonReason`) are `'bracket'` (a `[` or `]`
-  before `]]`), `'code'` (the target is only code), `'empty-target'` and
-  `'unclosed'`. Its result is a `BodyScan`. A `[[` whose first or second `[`
-  opens a Markdown link, such as `[[WIP] Fix](https://example.com)`, is not
-  one. A `!` after an odd run of `\` is escaped: `\![[Note]]` is a
-  `'wikilink'` whose span starts at the `[[`, so a renderer shows a literal
-  `!` and a normal link. `\\![[Note]]` is still an embed.
+  before `]]`), `'code'` (it holds code, and no target is left once that is
+  blanked), `'empty-target'` and `'unclosed'`. Its result is a `BodyScan`. A
+  `[[` whose first or second `[` opens a Markdown link, such as
+  `[[WIP] Fix](https://example.com)`, is not one. A `!` after an odd run of
+  `\` is escaped: `\![[Note]]` is a `'wikilink'` whose span starts at the `[[`,
+  so a renderer shows a literal `!` and a normal link. `\\![[Note]]` is still
+  an embed.
 - Display text: `displayText` replaces each wikilink and embed with what a
   reader sees, its alias or else its target. An embed's `|300` or `|300x200`
   is a size, not text, so `![[img.png|300]]` shows `img.png`.
@@ -130,10 +132,11 @@ The Rust crate reports byte offsets.
 ## Twin
 
 The Rust crate `markdown-link` has the parsing functions above under their
-snake_case names. It also resolves links (`LinkIndex`, with `candidates` and
-`resolve_strict`), writes relative links (`relative_link`,
-`encode_uri_component`, `encode_uri_fragment`, `escape_label`), reads links in
-frontmatter and has smaller helpers, which this package does not have yet.
+snake_case names, except that `parseSize` is `Size::parse` there. It also
+resolves links (`LinkIndex`, with `candidates` and `resolve_strict`), writes
+relative links (`relative_link`, `encode_uri_component`,
+`encode_uri_fragment`, `escape_label`), reads links in frontmatter and has
+smaller helpers, which this package does not have yet.
 Both suites run one conformance suite,
 `packages/conformance/markdown-link/suite.json` in the repository, whose
 expected values the Rust crate writes, so they agree on every case in it.

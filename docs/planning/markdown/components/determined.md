@@ -16,7 +16,7 @@ depends:
   - "[markdown-ui](markdown-ui.md)"
   - "[markdown-editor](markdown-editor.md)"
   - "[markdown-astro](markdown-astro.md)"
-  - "[markdown-vault-query](markdown-vault-query.md)"
+  - "[markdown-vault-bases](markdown-vault-bases.md)"
   - "[gfm-table](gfm-table.md)"
   - "[etag-write](etag-write.md)"
   - "[frontmatter-lossless](frontmatter-lossless.md)"

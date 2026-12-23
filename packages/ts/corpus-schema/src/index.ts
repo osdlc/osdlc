@@ -1,8 +1,8 @@
 /**
  * Find the corpora that hold a corpus-schema root file, validate them against version 0 of the
  * corpus-schema spec (packages/conformance/corpus-schema/SPEC.md), load one as data, sync the
- * copies of the corpora they reference, and build the package URLs that identify packaged corpora,
- * types and records.
+ * copies of the corpora they reference, move an old layout to `_schema/`, write new records and
+ * TypeScript types, and build the package URLs that identify packaged corpora, types and records.
  */
 export {
   type CorpusReport,

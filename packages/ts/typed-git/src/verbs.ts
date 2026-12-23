@@ -1,5 +1,7 @@
 /**
- * The verb table — every git invocation this library knows, as data.
+ * The verb table — the git invocations this library knows, as data. Two are
+ * elsewhere: `--version` in `./git-version.ts` and the `cat-file` batch reads
+ * in `./cat-file.ts`.
  *
  * A {@link GitVerb} pairs the argv to run with the exit codes that mean
  * "absent" for that invocation and the function that reads the result.
@@ -38,8 +40,8 @@ export interface GitVerb<T> {
   input?: string | undefined
   /**
    * Environment entries the verb needs, set over the client's and the call's
-   * `env`. The integration verbs set `LC_ALL=C` here so their parsers read
-   * English git output. An `undefined` value removes the variable from the
+   * `env`. A verb whose parser reads git's messages can set `LC_ALL=C` here,
+   * so that it reads English. An `undefined` value removes the variable from the
    * child's environment (see `CommandRunOptions.env` in @osdlc/command-seam):
    * `diffText` and `diffAddedFile` remove `GIT_DIFF_OPTS` this way.
    */
@@ -383,12 +385,13 @@ export function positional(verb: string, param: string, value: string): string {
 }
 
 /**
- * A config key for the `config` reads: {@link positional}, plus a section and
- * a name.
+ * A config key for the `config` reads, {@link configAdd} and
+ * {@link configUnsetAll}: {@link positional}, plus a section and a name.
  *
- * git exits 1 for a key with no `.`, or one that starts or ends with `.`. That
- * is the code the reads take as "unset", so a typo would read as no value. The
- * check throws a `TypeError` instead, before anything spawns.
+ * For a read of a key with no `.`, or one that starts or ends with `.`, git
+ * exits 1. That is the code the reads take as "unset", so a typo would read as
+ * no value. `--add` and `--unset-all` exit 2 for one. The check throws a
+ * `TypeError` for all of them instead, before anything spawns.
  */
 function configKey(verb: string, key: string): string {
   positional(verb, 'key', key)
@@ -1570,7 +1573,7 @@ export function lsFilesTagged(): GitVerb<TaggedFile[]> {
 
 /** One submodule the index records: a gitlink entry (`ls-files --stage`, mode `160000`). */
 export interface IndexSubmodule {
-  /** The submodule's path from the repository root, `/`-separated. */
+  /** The submodule's path from the client's cwd, `/`-separated. */
   path: string
   /** The commit the index records for it, which need not be the one checked out. */
   commit: string
@@ -1588,7 +1591,9 @@ const STAGE_ROW = /^(\d+) ([0-9a-f]+) ([0123])\t(.*)$/s
  * `.gitmodules` is not. It says nothing of whether a submodule is checked
  * out: its directory holds a `.git` when it is. Nested submodules belong to
  * the submodule's own index; ask a client at that path. A path in conflict
- * appears once, with the commit of its lowest stage.
+ * appears once, with the commit of its lowest stage. As `ls-files` does, it
+ * lists only what is at or below the client's cwd, so ask a client at
+ * {@link topLevel} for all of them.
  *
  * `absent: []` — a repository with no submodules is exit 0 and no gitlinks,
  * so `[]` means "none". Outside a repository git exits 128 and this throws.
@@ -2261,8 +2266,8 @@ export function diffText(rev?: string | undefined, opts: DiffTextOptions = {}): 
  *
  * `--no-index` exits 1 whenever the inputs differ, which for a real file is
  * always, so exit 1 is the success case. git also exits 1, with empty stdout,
- * for a path it cannot read; that throws the classified failure. Exit 2 (a usage or
- * read error) throws too.
+ * for a path it cannot access; that throws the classified failure. So does any
+ * other exit, such as 128 for a file it cannot read.
  */
 export function diffAddedFile(relPath: string, opts: DiffAddedFileOptions = {}): GitVerb<string> {
   return {
@@ -2312,11 +2317,12 @@ export interface DiffNoIndexOptions {
  * pins, so the text is as plain. Paths are read from the client's cwd.
  *
  * Exit 1 means the two differ, an answer: the diff text is returned. Exit 0
- * is no difference, `''`. git also exits 1, with empty stdout or an `error:`
- * line, for a path it cannot read; that throws the classified failure, as
- * does a usage error (129). A path that is exactly `-`, which git reads as
- * stdin, throws a `TypeError`: pass `./-` for a file named `-`. So do `stat`
- * with `numstat`, and either with `context` or `binary`.
+ * is no difference, `''`. git also exits 1 for a path it cannot access, so
+ * exit 1 with empty stdout, or with an `error:` or `fatal:` line on stderr,
+ * throws the classified failure, as does a usage error (129). A path that is
+ * exactly `-`, which git reads as stdin, throws a `TypeError`: pass `./-` for a
+ * file named `-`. So do `stat` with `numstat`, and either with `context` or
+ * `binary`.
  */
 export function diffNoIndex(a: string, b: string, opts: DiffNoIndexOptions = {}): GitVerb<string> {
   const path = (param: string, value: string): string => {
@@ -3187,8 +3193,8 @@ export function configSet(key: string, value: string, opts: ConfigSetOptions = {
 /**
  * `git config --remove-section <name>`: true when removed, false when there was
  * no such section. `absent: [128]` also covers "not a repository", which git
- * spells the same way, so `false` can also mean git could not ask. It is a
- * mutation, so it has no `soft` form.
+ * spells the same way, so `false` can also mean git could not ask. It has no
+ * `soft` form.
  */
 export function configRemoveSection(name: string): GitVerb<boolean> {
   return {
@@ -3857,7 +3863,11 @@ export function worktreeRemove(
 
 /** Options for {@link worktreeMove}. */
 export interface WorktreeMoveOptions {
-  /** `--force` — move even when the worktree is dirty or locked. */
+  /**
+   * `--force` — move onto a path still registered to a worktree whose folder
+   * is gone. A dirty worktree moves without it. A locked one does not move
+   * even with it: call {@link worktreeUnlock} first.
+   */
   force?: boolean | undefined
 }
 

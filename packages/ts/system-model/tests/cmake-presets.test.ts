@@ -302,3 +302,25 @@ describe('cmake-presets runner', () => {
     expect(catalog.reports).toEqual([])
   })
 })
+
+test('a configure preset left out by its condition is an unresolved dependency', async () => {
+  const { catalog } = await run({
+    'CMakePresets.json': JSON.stringify({
+      version: 6,
+      configurePresets: [{ name: 'other-os', condition: false }],
+      buildPresets: [{ name: 'b', configurePreset: 'other-os' }],
+    }),
+  })
+  const found = tasks(catalog)
+  expect(found.map(key)).toEqual(['build:b'])
+  expect(found[0]!.dependsOn).toBeUndefined()
+  expect(found[0]!.dependsOnUnresolved).toEqual(['other-os'])
+})
+
+test('a presets file with a BOM is read', async () => {
+  const { catalog } = await run({
+    'CMakePresets.json': `\uFEFF${JSON.stringify({ configurePresets: [{ name: 'dev' }] })}`,
+  })
+  expect(tasks(catalog).map(key)).toEqual(['configure:dev'])
+  expect(catalog.reports[0]!.diagnostics).toEqual([])
+})

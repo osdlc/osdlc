@@ -16,7 +16,7 @@ export const codeHostSection = defineConfigSection({
         .nullable()
         .default(null)
         .describe(
-          "Force which CodeHost adapter `selectCodeHost`'s callers use, bypassing auto-detection from the `origin` remote's URL. Null (the default) auto-detects: a `github.com` remote uses the GitHub adapter, anything else uses Forgejo.",
+          "Force which CodeHost adapter `selectCodeHost`'s callers use, bypassing auto-detection from the `origin` remote's URL. Null (the default) auto-detects: a remote on `github.com` or a subdomain of it uses the GitHub adapter, any other remote uses Forgejo, and with no `origin` remote it is GitHub.",
         ),
     })
     .strict()

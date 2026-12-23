@@ -52,6 +52,21 @@ describe('githubAuthChecks', () => {
     })
   })
 
+  test("the detail is gh's problem line, not the host name gh prints above it", () => {
+    const { runner } = fakeGh({
+      '--version': OK,
+      'auth status': {
+        exitCode: 1,
+        stdout: '',
+        // gh 2.89.0's output for a refused GH_TOKEN.
+        stderr:
+          'github.com\n  X Failed to log in to github.com using token (GH_TOKEN)\n  - Active account: true\n  - The token in GH_TOKEN is invalid.\n',
+      },
+    })
+    const auth = githubAuthChecks({ gh: runner, env: {} }, 'git@github.com:acme/widget.git')[1]!
+    expect(auth.detail).toBe('Failed to log in to github.com using token (GH_TOKEN)')
+  })
+
   test('a missing gh fails with the install fix and skips the login check', () => {
     const { runner, calls } = fakeGh({})
     const checks = githubAuthChecks({ gh: runner, env: {} }, null)

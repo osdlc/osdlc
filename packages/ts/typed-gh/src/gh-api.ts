@@ -19,7 +19,8 @@ import { noSuch, type GhSteps, type GhTarget, type GhVerb, checkTarget, hostOf }
 
 /**
  * The repository a call is about, and the host to send it to: `undefined`
- * leaves the host to gh (`GH_HOST`, else github.com).
+ * leaves the host to gh (`GH_HOST`, else the one host gh is signed in to, else
+ * github.com).
  */
 export interface Place {
   owner: string

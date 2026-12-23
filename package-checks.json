@@ -13,7 +13,12 @@
   "rustTwinNames": {
     "gfm-pipe-table": "gfm-table"
   },
+  "unreleasedCrates": [
+    "agent-router"
+  ],
   "nuxtLayers": [
-    "ui"
+    "ui",
+    "markdown-ui",
+    "app-frame"
   ]
 }

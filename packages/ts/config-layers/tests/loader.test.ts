@@ -4,7 +4,15 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -785,6 +793,18 @@ version: 2
     expect(after.migrated).toEqual([])
     expect(handle.migrate(root).map((r) => r.applied)).toEqual([[], []])
   })
+
+  test.skipIf(process.platform === 'win32')(
+    'migrate rewrites the file a symlink points to and leaves the link',
+    () => {
+      const real = write('real.yaml', OLD)
+      const link = join(root, 'tooly.yaml')
+      symlinkSync('real.yaml', link)
+      expect(mount().migrate(root)).toMatchObject([{ path: link, written: true }])
+      expect(lstatSync(link).isSymbolicLink()).toBe(true)
+      expect(readFileSync(real, 'utf-8')).toContain('version: 2\n')
+    },
+  )
 
   test('migrate with no files does nothing', () => {
     expect(mount().migrate(root)).toEqual([])

@@ -120,22 +120,35 @@ interface RawComment {
   user?: RawUser | null
   body?: unknown
   created_at?: unknown
+  updated_at?: unknown
 }
+/**
+ * One `PullReview`. The listing also holds rows that are not submitted
+ * reviews ({@link isSubmitted}). A request to a team has no `user`.
+ */
 interface RawReview {
   id?: unknown
   user?: RawUser | null
   body?: unknown
+  /** A `ReviewStateType`: `APPROVED`, `REQUEST_CHANGES`, `COMMENT`, `PENDING`, `REQUEST_REVIEW` or `""`. */
   state?: unknown
   submitted_at?: unknown
   /** Fields of `PullReview` in the Forgejo API docs. */
   dismissed?: unknown
   stale?: unknown
 }
+/**
+ * One `PullReviewComment`. It has no `line`: `position` is the line in the new
+ * file, or 0 for a comment on a removed line, whose line in the old file is
+ * then `original_position`.
+ */
 interface RawReviewComment {
   id?: unknown
+  pull_request_review_id?: unknown
   user?: RawUser | null
   path?: unknown
-  line?: unknown
+  position?: unknown
+  original_position?: unknown
   body?: unknown
   html_url?: unknown
   created_at?: unknown
@@ -211,36 +224,79 @@ function checksSummaryFrom(statuses: readonly RawStatus[]): CheckSummary {
 }
 
 /**
+ * Whether a row of the review listing is a review its author submitted. The
+ * listing also holds a `REQUEST_REVIEW` row for each reviewer who was asked
+ * and has not answered, and unsent `PENDING` reviews: the token user's own, or
+ * everyone's for an admin's token.
+ */
+function isSubmitted(review: RawReview): boolean {
+  return review.state !== 'REQUEST_REVIEW' && review.state !== 'PENDING'
+}
+
+/**
+ * When a review was submitted, to compare. Forgejo writes times with its
+ * server's offset, which changes with daylight saving, so the text does not
+ * sort.
+ */
+function submittedMs(review: RawReview): number {
+  const ms = Date.parse(str(review.submitted_at) ?? '')
+  return Number.isNaN(ms) ? 0 : ms
+}
+
+/**
  * Forgejo has no `reviewDecision` field, so this derives one from the review
- * list. Each reviewer's latest review counts. Any `REQUEST_CHANGES` gives
- * `changes_requested`, then any `APPROVED` gives `approved`, else
- * `review_required`. With no review left to count, the result is `null`. The
- * `ReviewStateType` values `APPROVED` and `REQUEST_CHANGES` are inferred, not
- * confirmed by the spec. An unrecognized state still counts as a review for
- * `review_required`, but never as an approval or a rejection.
+ * list, close to how Forgejo's branch protection counts reviews. Each reviewer's latest
+ * `APPROVED`, `REQUEST_CHANGES` or `REQUEST_REVIEW` counts. Any
+ * `REQUEST_CHANGES` gives `changes_requested`, then any `APPROVED` gives
+ * `approved`, else `review_required`. With nothing left to count, the result
+ * is `null`.
  *
- * `dismissed` and `stale` are documented fields (Reviews section). A review
- * with either set is skipped before the latest review is picked, as Forgejo's
- * own UI treats it as no longer standing. One case is left unhandled on
- * purpose: whether a later COMMENT, PENDING or REQUEST_REVIEW review from the
- * same reviewer cancels an earlier APPROVED. That rule is not documented, and
- * a wrong guess is worse than the current result.
+ * - A review in any other state (`COMMENT`, an unknown one) leaves its
+ *   author's earlier verdict standing. On its own it still counts for
+ *   `review_required`, unless it is stale. A `PENDING` one never counts.
+ * - A `REQUEST_REVIEW` after a verdict asks for a new one, so the old verdict
+ *   no longer counts. A request to a team has no `user` and counts for
+ *   `review_required`.
+ * - A `dismissed` review never counts. Forgejo dismisses a reviewer's earlier
+ *   verdict itself in most cases when they give a new one.
+ * - `stale` means the head moved after the review. A stale `REQUEST_CHANGES`
+ *   still stands: a branch protection that blocks on requested changes counts
+ *   it. Whether a stale `APPROVED` stands depends on the branch protection,
+ *   which is not read here, so it is not counted as an approval.
  */
 function reviewDecisionFrom(reviews: readonly RawReview[]): CodeHostPr['reviewDecision'] {
   const latestByUser = new Map<string, RawReview>()
-  for (const r of reviews) {
-    if (r.dismissed === true || r.stale === true) continue
+  let undecided = false
+  for (const [i, r] of reviews.entries()) {
+    if (r.dismissed === true || r.state === 'PENDING') continue
     const login = str(r.user?.login)
-    if (login === null) continue
-    const at = str(r.submitted_at) ?? ''
-    const existing = latestByUser.get(login)
-    const existingAt = (existing !== undefined ? str(existing.submitted_at) : null) ?? ''
-    if (existing === undefined || at >= existingAt) latestByUser.set(login, r)
+    if (login === null) {
+      if (r.state === 'REQUEST_REVIEW') undecided = true
+      continue
+    }
+    if (r.state !== 'APPROVED' && r.state !== 'REQUEST_CHANGES' && r.state !== 'REQUEST_REVIEW') {
+      if (r.stale !== true) undecided = true
+      continue
+    }
+    // Every deleted account reads as `Ghost`, so two of its reviews can be two people's.
+    const reviewer = login === 'Ghost' ? `Ghost ${i}` : login
+    const existing = latestByUser.get(reviewer)
+    if (existing === undefined || submittedMs(r) >= submittedMs(existing)) {
+      latestByUser.set(reviewer, r)
+    }
   }
-  const states = [...latestByUser.values()].map((r) => str(r.state))
-  if (states.some((s) => s === 'REQUEST_CHANGES')) return 'changes_requested'
-  if (states.some((s) => s === 'APPROVED')) return 'approved'
-  return states.length > 0 ? 'review_required' : null
+  const states = [...latestByUser.values()]
+    .filter((r) => !(r.state === 'APPROVED' && r.stale === true))
+    .map((r) => r.state)
+  if (states.includes('REQUEST_CHANGES')) return 'changes_requested'
+  if (states.includes('APPROVED')) return 'approved'
+  return states.length > 0 || undecided ? 'review_required' : null
+}
+
+/** `updated_at` when it differs from `created_at`. Forgejo sends both, equal on a new comment. */
+function editedAt(c: { created_at?: unknown; updated_at?: unknown }): string | null {
+  const updatedAt = str(c.updated_at)
+  return updatedAt !== str(c.created_at) ? updatedAt : null
 }
 
 function commentActivity(entries: readonly RawComment[]): CodeHostPr['activity'] {
@@ -251,16 +307,21 @@ function commentActivity(entries: readonly RawComment[]): CodeHostPr['activity']
       kind: 'comment' as const,
       author: toActor(str(c.user?.login)),
       at: str(c.created_at),
-      editedAt: null,
+      editedAt: editedAt(c),
       body: str(c.body) ?? '',
       reviewState: null,
       location: null,
     }))
 }
 
+/**
+ * The submitted reviews. `editedAt` stays null: a review's `updated_at` also
+ * moves when a pending review is submitted or a review is dismissed, so it
+ * does not tell an edit.
+ */
 function reviewActivity(entries: readonly RawReview[]): CodeHostPr['activity'] {
   return entries
-    .filter((r) => typeof r.id === 'number' || typeof r.id === 'string')
+    .filter((r) => isSubmitted(r) && (typeof r.id === 'number' || typeof r.id === 'string'))
     .map((r) => ({
       id: String(r.id),
       kind: 'review' as const,
@@ -273,27 +334,47 @@ function reviewActivity(entries: readonly RawReview[]): CodeHostPr['activity'] {
     }))
 }
 
+/** A line number Forgejo sent, or null for the 0 it sends when there is none. */
+function lineNumber(v: unknown): number | null {
+  return typeof v === 'number' && v > 0 ? v : null
+}
+
+/**
+ * Forgejo names no thread. Its conversation is the comments of one review on
+ * one line of one file, oldest first, and a reply joins the review it answers.
+ * So a thread's id is the id of the first such comment, as on GitHub. A reply
+ * sent with its author's own pending review is in that review instead, and
+ * reads as a thread of its own.
+ */
 function reviewCommentActivity(entries: readonly RawReviewComment[]): CodeHostPr['activity'] {
+  const threads = new Map<string, string>()
   return entries
     .filter((c) => typeof c.id === 'number' || typeof c.id === 'string')
     .map((c) => {
+      const id = String(c.id)
       const path = str(c.path)
-      const line = typeof c.line === 'number' ? c.line : undefined
+      const newLine = lineNumber(c.position)
+      const oldLine = lineNumber(c.original_position)
+      const line = newLine ?? oldLine
       const url = str(c.html_url)
-      const at = str(c.created_at)
-      const updatedAt = str(c.updated_at)
+      // Without a review, a file and a line, nothing shows which comments belong together.
+      const review = c.pull_request_review_id
+      const known = review !== undefined && review !== null && path !== null && line !== null
+      const thread = known ? JSON.stringify([review, path, newLine, oldLine]) : `comment ${id}`
+      const threadId = threads.get(thread) ?? id
+      threads.set(thread, threadId)
       return {
-        id: String(c.id),
+        id,
         kind: 'review-comment' as const,
         author: toActor(str(c.user?.login)),
-        at,
-        editedAt: updatedAt !== at ? updatedAt : null,
+        at: str(c.created_at),
+        editedAt: editedAt(c),
         body: str(c.body) ?? '',
         reviewState: null,
         location: {
           ...(path !== null ? { file: path } : {}),
-          ...(line !== undefined ? { line } : {}),
-          threadId: String(c.id),
+          ...(line !== null ? { line } : {}),
+          threadId,
           ...(url !== null ? { url } : {}),
         },
       }
@@ -549,11 +630,52 @@ export class ForgejoCodeHost implements CodeHost {
     }
   }
 
-  /** `GET` a JSON array; anything else is `unreadable`. */
-  private getArrayResult(path: string): Result<unknown[], CodeHostFailure> {
+  /**
+   * `GET` a JSON array of objects; anything else is `unreadable`. Forgejo
+   * answers `null` for a PR it could not load. Leaving that row out would hide
+   * a PR, so it fails the read, with a `detail` that says so.
+   */
+  private getArrayResult(path: string): Result<object[], CodeHostFailure> {
     const res = this.getJson(path)
     if (!res.ok) return res
-    return Array.isArray(res.value) ? ok(res.value) : err(this.unreadable())
+    const rows: unknown = res.value
+    if (!Array.isArray(rows)) return err(this.unreadable())
+    if (!rows.every((r) => typeof r === 'object' && r !== null)) {
+      return err({
+        ...this.unreadable(),
+        detail: `An entry of ${path} is not an object. Forgejo sends null for one it could not load.`,
+      })
+    }
+    return ok(rows as object[])
+  }
+
+  /**
+   * Every row of PR `number`'s review listing, oldest first. Forgejo answers
+   * 30 a page by default and 50 at most, so one page can leave out the newest
+   * verdict. The read stops at an empty page or one with no row it has not
+   * seen, as {@link listRawPrs} does, so a PR with reviews costs one request
+   * more than its pages: a short page can also come from a server with a lower
+   * `MAX_RESPONSE_ITEMS`. Forgejo leaves out other people's pending reviews
+   * after it cuts the page, so a whole page of them would end the read early.
+   */
+  private listReviews(repo: string, number: number): Result<RawReview[], CodeHostFailure> {
+    const out: RawReview[] = []
+    const seen = new Set<unknown>()
+    for (let page = 1; ; page++) {
+      const rows = this.getArrayResult(
+        `repos/${repo}/pulls/${number}/reviews?page=${page}&limit=${PAGE_SIZE}`,
+      )
+      if (!rows.ok) return rows
+      let fresh = 0
+      for (const r of rows.value as RawReview[]) {
+        const key = typeof r.id === 'number' || typeof r.id === 'string' ? r.id : JSON.stringify(r)
+        if (seen.has(key)) continue
+        seen.add(key)
+        fresh++
+        out.push(r)
+      }
+      if (fresh === 0) return ok(out)
+    }
   }
 
   /**
@@ -563,8 +685,9 @@ export class ForgejoCodeHost implements CodeHost {
    * end the listing: a server whose `MAX_RESPONSE_ITEMS` is below the page size
    * asked for answers every page short. An empty page ends it, and so does a
    * page of repeats, as from a server that ignores `page`. The author filter
-   * runs on each page before the cap, as `gh pr list --author --limit` does, so
-   * `limit` counts the author's PRs, not the newest PRs of anyone.
+   * ignores case, as a Forgejo login does, and runs on each page before the
+   * cap, as `gh pr list --author --limit` does, so `limit` counts the author's
+   * PRs, not the newest PRs of anyone.
    */
   private listRawPrs(q: {
     state?: 'open' | 'closed' | 'all'
@@ -579,6 +702,7 @@ export class ForgejoCodeHost implements CodeHost {
       q.author === undefined && q.limit !== undefined
         ? Math.max(1, Math.min(q.limit, PAGE_SIZE))
         : PAGE_SIZE
+    const author = q.author?.toLowerCase()
     const out: RawPr[] = []
     // PR numbers already read, so a page that repeats an earlier one (pages
     // shifting under a new PR, or `page` ignored) neither duplicates rows nor
@@ -595,7 +719,7 @@ export class ForgejoCodeHost implements CodeHost {
         if (seen.has(key)) continue
         seen.add(key)
         fresh++
-        if (q.author === undefined || str(pr.user?.login) === q.author) out.push(pr)
+        if (author === undefined || str(pr.user?.login)?.toLowerCase() === author) out.push(pr)
       }
       if (fresh === 0) break
     }
@@ -633,10 +757,10 @@ export class ForgejoCodeHost implements CodeHost {
     const details: CodeHostPrDetail[] = []
     for (const pr of rows.value) {
       const number = typeof pr.number === 'number' ? pr.number : 0
-      // One request per PR, because the listing has no review count. A failed
+      // Read per PR, because the listing has no review count. A failed
       // request fails the whole listing. Reading it as "no reviews" would let
       // a caller rewrite a PR that has reviews.
-      const reviews = this.getArrayResult(`repos/${target}/pulls/${number}/reviews`)
+      const reviews = this.listReviews(target, number)
       if (!reviews.ok) return reviews
       const headRepo = str(pr.head?.repo?.full_name)
       const baseRepo = str(pr.base?.repo?.full_name) ?? target
@@ -649,7 +773,7 @@ export class ForgejoCodeHost implements CodeHost {
         headSha: str(pr.head?.sha),
         isDraft: pr.draft === true,
         labels: (pr.labels ?? []).map((l) => str(l.name) ?? '').filter((n) => n !== ''),
-        reviewCount: reviews.value.length,
+        reviewCount: reviews.value.filter(isSubmitted).length,
         isCrossRepository: isForkHead(headRepo, baseRepo),
       })
     }
@@ -667,12 +791,14 @@ export class ForgejoCodeHost implements CodeHost {
     if (res.value.status < 200 || res.value.status >= 300) {
       return err(this.statusFailure(res.value.status, res.value.body))
     }
-    let pr: RawPr
+    let pr: RawPr | null
     try {
-      pr = JSON.parse(res.value.body) as RawPr
+      pr = JSON.parse(res.value.body) as RawPr | null
     } catch {
       return err(this.unreadable())
     }
+    // Forgejo answers 200 with `null` for a PR it could not load.
+    if (pr === null || typeof pr !== 'object') return err(this.unreadable())
 
     // If any call below fails, the whole `getPr` fails. A failed status call
     // read as "no statuses" would give `rollup: 'none'`, which looks like a PR
@@ -683,18 +809,16 @@ export class ForgejoCodeHost implements CodeHost {
     )
     if (!commentsRes.ok) return commentsRes
     const comments = commentsRes.value as RawComment[]
-    const reviewsRes = this.getArrayResult(
-      `repos/${this.owner}/${this.repo}/pulls/${number}/reviews`,
-    )
+    const reviewsRes = this.listReviews(`${this.owner}/${this.repo}`, number)
     if (!reviewsRes.ok) return reviewsRes
-    const reviews = reviewsRes.value as RawReview[]
+    const reviews = reviewsRes.value
 
     // Forgejo has no single endpoint for per-line comments like GitHub's REST
     // `pulls/<n>/comments`. Inline comments sit under each review, so this
-    // costs one request per review.
+    // costs one request per submitted review.
     const reviewComments: RawReviewComment[] = []
     for (const r of reviews) {
-      if (typeof r.id !== 'number' && typeof r.id !== 'string') continue
+      if (!isSubmitted(r) || (typeof r.id !== 'number' && typeof r.id !== 'string')) continue
       const entries = this.getArrayResult(
         `repos/${this.owner}/${this.repo}/pulls/${number}/reviews/${r.id}/comments`,
       )
@@ -807,6 +931,11 @@ export class ForgejoCodeHost implements CodeHost {
     throw new CodeHostUnsupported('forgejo', 'setDraft')
   }
 
+  /**
+   * `POST repos/<owner>/<repo>/pulls/<n>/update`. Forgejo refuses a branch that
+   * is already up to date, with HTTP 500, so that throws an `http` failure
+   * here, where the GitHub adapter leaves the branch alone.
+   */
   updateBranch(number: number, style: 'merge' | 'rebase'): void {
     unwrap(
       this.call('POST', `repos/${this.owner}/${this.repo}/pulls/${number}/update?style=${style}`),
@@ -951,9 +1080,9 @@ export class ForgejoCodeHost implements CodeHost {
    * A 2xx answer with no PR number or URL throws an `unreadable` failure with
    * the status and the start of the body. The PR may have been opened anyway.
    * For a head that is a branch of this repository with one open PR,
-   * `prForBranch(head)` finds it. For a fork head (`owner:branch`), or a head
-   * open into more than one base, it does not: list the open PRs and match
-   * head and base.
+   * `prForBranch(head)` finds it. For a fork head (`owner:branch`) it does not,
+   * and for a head open into more than one base it answers the newest: list the
+   * open PRs and match head and base.
    */
   createPr(input: CreatePrInput): { number: number; url: string } {
     if (input.draft === true) throw new CodeHostUnsupported('forgejo', 'createPr with draft: true')
@@ -1016,8 +1145,17 @@ export class ForgejoCodeHost implements CodeHost {
   }
 
   prForBranch(branch: string): Result<number | null, CodeHostFailure> {
-    const rows = this.listPrs({ state: 'open' })
+    const rows = this.listRawPrs({ state: 'open' })
     if (!rows.ok) return rows
-    return ok(rows.value.find((pr) => pr.headRef === branch)?.number ?? null)
+    const named = rows.value.filter((pr) => str(pr.head?.ref) === branch)
+    const own = named.find(
+      (pr) =>
+        !isForkHead(
+          str(pr.head?.repo?.full_name),
+          str(pr.base?.repo?.full_name) ?? `${this.owner}/${this.repo}`,
+        ),
+    )
+    const number = (own ?? named[0])?.number
+    return ok(typeof number === 'number' ? number : null)
   }
 }

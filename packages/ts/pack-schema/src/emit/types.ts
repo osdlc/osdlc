@@ -1,10 +1,11 @@
 /**
  * TypeScript types for one pack: a type per kind, record, alias and enum it declares, the
- * `Kind` union, and `Kinds` and `Relations` maps (of its `relations` block). A type from
- * another pack is written inline, so the file imports nothing. A property is optional only when it is neither required nor
- * defaulted: the types describe a value after validation.
+ * `Kind` and `Relation` unions, and `Kinds` and `Relations` maps (of its `relations` block, less
+ * those a ref stores). A type from another pack is written inline, so the file imports nothing. A
+ * property is optional only when it is neither required nor defaulted: the types describe a value
+ * after validation.
  */
-import { enumValues, localName, type Ir, type RecordDef } from '../ir.ts'
+import { enumValues, localName, type AliasDef, type Ir, type RecordDef } from '../ir.ts'
 import { isAlias, pascal } from '../names.ts'
 import type { Prop, Spec } from '../pack.ts'
 
@@ -21,19 +22,52 @@ const doc = (text: string | undefined, indent = '') =>
 const key = (k: string) => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) ? k : `'${k}'`)
 const literal = (v: unknown) =>
   typeof v === 'string'
-    ? `'${v.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`
+    ? `'${JSON.stringify(v).slice(1, -1).replaceAll('\\"', '"').replaceAll("'", "\\'")}'`
     : JSON.stringify(v)
 const union = (values: unknown[]) => values.map(literal).join(' | ')
 
 /**
- * The TypeScript source for the kinds and records of one pack: an interface for each, and the maps `Kinds` and `Relations`.
+ * Whether an alias reaches itself through aliases alone, as `Tree: { map: { type: Tree } }` does;
+ * with `lists` false, by a path that passes no list.
+ */
+function containsItself(ir: Ir, alias: AliasDef, lists: boolean): boolean {
+  const seen = new Set<string>()
+  const reaches = (s: Spec): boolean => {
+    if (s.list) return lists && reaches(s.list)
+    if (s.map) return reaches(s.map)
+    const t = s.type === undefined ? undefined : ir.types[s.type]
+    if (!t || !isAlias(t)) return false
+    if (t.name === alias.name) return true
+    return !seen.has(t.name) && (seen.add(t.name), reaches(t.spec))
+  }
+  return reaches(alias.spec)
+}
+
+/**
+ * The TypeScript source for one pack: an interface for each kind and record, a type for each alias
+ * and enum, the unions `Kind` and `Relation`, and the maps `Kinds` and `Relations`.
  *
  * @experimental
  */
 export function emitTypes(ir: Ir, pack: string): string {
   const own = (def: { pack: string }) => def.pack === pack
 
-  // Another pack's records written inline, outermost first; one that contains itself is `unknown` there.
+  // The names this file declares that hide a global the emitted types use.
+  const hidden = new Set([
+    ...[...Object.values(ir.types), ...Object.values(ir.enums)]
+      .filter(own)
+      .map((d) => localName(d.name)),
+    ...Object.values(ir.kinds)
+      .filter(own)
+      .map((k) => pascal(localName(k.name))),
+  ])
+  // Set while an alias that contains itself, not in a list, is written: TypeScript resolves a
+  // `Record`'s arguments at once, so `type T = Record<string, T>` is an error where an index
+  // signature or an array of `T` is not.
+  let recursive = false
+
+  // Another pack's types written inline, outermost first; one that contains itself is `unknown`
+  // where it recurs.
   const inlining: string[] = []
 
   const ts = (s: Spec): string => (s.nullable ? `${shape(s)} | null` : shape(s))
@@ -43,10 +77,11 @@ export function emitTypes(ir: Ir, pack: string): string {
       const named = ir.types[s.type]
       if (!named) return SCALARS[s.type] ?? 'unknown'
       if (own(named)) return localName(named.name)
-      if (isAlias(named)) return ts(named.spec)
+      // An alias in a record's cycle is written through: the record is where the cycle is cut.
+      if (isAlias(named) && !containsItself(ir, named, true)) return ts(named.spec)
       if (inlining.includes(named.name)) return 'unknown'
       inlining.push(named.name)
-      const out = inline(named)
+      const out = isAlias(named) ? ts(named.spec) : inline(named)
       inlining.pop()
       return out
     }
@@ -57,9 +92,13 @@ export function emitTypes(ir: Ir, pack: string): string {
     if ('const' in s) return literal(s.const)
     if (s.list) {
       const item = ts(s.list)
-      return /[|&{]/.test(item) ? `Array<${item}>` : `${item}[]`
+      if (!/[|&{]/.test(item)) return `${item}[]`
+      return hidden.has('Array') ? `(${item})[]` : `Array<${item}>`
     }
-    if (s.map) return `Record<string, ${ts(s.map)}>`
+    if (s.map)
+      return recursive || hidden.has('Record')
+        ? `{ [key: string]: ${ts(s.map)} }`
+        : `Record<string, ${ts(s.map)}>`
     return 'string'
   }
 
@@ -81,12 +120,15 @@ export function emitTypes(ir: Ir, pack: string): string {
     out.push(
       `${doc(e.description)}export type ${localName(e.name)} = ${union(e.values.map((v) => v.value))}\n`,
     )
-  for (const t of Object.values(ir.types).filter(own))
+  for (const t of Object.values(ir.types).filter(own)) {
+    recursive = isAlias(t) && containsItself(ir, t, false)
     out.push(
       isAlias(t)
         ? `${doc(t.description)}export type ${localName(t.name)} = ${ts(t.spec)}\n`
         : iface(localName(t.name), t.description, t.props),
     )
+  }
+  recursive = false
   const kinds = Object.values(ir.kinds).filter(own)
   for (const k of kinds) out.push(iface(pascal(localName(k.name)), k.description, k.props))
   // A relation a ref stores is in its kind's type already, as the ref prop.

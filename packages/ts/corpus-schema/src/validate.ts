@@ -395,7 +395,12 @@ export function idProblem(id: string): string | undefined {
 
 /** Render one ajv error as `field: message`. */
 export function describe(e: ErrorObject): string {
-  const path = e.instancePath.split('/').slice(1).join('.')
+  // instancePath is a JSON Pointer, which writes `/` in a name as `~1` and `~` as `~0`.
+  const path = e.instancePath
+    .split('/')
+    .slice(1)
+    .map((name) => name.replace(/~1/g, '/').replace(/~0/g, '~'))
+    .join('.')
   const dotted = path === '' ? '' : `${path}.`
   if (e.keyword === 'additionalProperties')
     return `${dotted}${String(e.params.additionalProperty)}: unknown field`
@@ -463,7 +468,7 @@ export const recordFileOf = (type: Type): string | undefined =>
   chain(type).find((t) => t.recordFile !== undefined)?.recordFile
 
 /** Whether `path`, in the type folder `dir`, sits in a narrative folder: one whose name starts `_`. */
-const inNarrative = (dir: string, path: string): boolean =>
+export const inNarrative = (dir: string, path: string): boolean =>
   path
     .slice(dir.length + 1)
     .split('/')
@@ -646,7 +651,7 @@ function readRoot(c: Corpus): { file: string; data: Data; extensions: string[] }
   const list: unknown[] = Array.isArray(formats) ? formats : []
   if (
     list.length === 0 ||
-    list.some((f) => !Object.hasOwn(FORMATS, String(f))) ||
+    list.some((f) => typeof f !== 'string' || !Object.hasOwn(FORMATS, f)) ||
     new Set(list).size < list.length
   ) {
     c.errors.push(`${rootFile}: formats: must list one or more of md, yaml, json, once each`)
@@ -1267,9 +1272,10 @@ function closedAbove(type: Type): void {
 }
 
 /**
- * The record folders under a type folder: each folder below it that holds a record file named
- * after the folder, such as `methods/Survey/Survey.md`. A record folder inside another one is an
- * error, and its files belong to the outer record.
+ * The record folders under a type folder, each with its record file: each folder below it that
+ * holds a file named after the folder, such as `methods/Survey/Survey.md`, or named as the type's
+ * `x-record-file` says. A record folder inside another one is an error, and its files belong to the
+ * outer record.
  */
 function recordFolders(c: Corpus, type: Type, dirs: string[]): Map<string, string> {
   const found = new Map<string, string>()
@@ -1419,7 +1425,7 @@ function checkOtherFiles(
 
 /**
  * Check each type's records: the .md, .yaml and .json files under its folder, at any depth. In a
- * record folder only the file named after the folder is a record. Its other files belong to it.
+ * record folder only its record file is a record. The folder's other files belong to it.
  * A record passes its type's schema and the schema of every type up its `x-extends` chain.
  */
 function readRecords(
@@ -1718,15 +1724,48 @@ function eachString(
 
 /** The keywords whose strings are prose in a schema, and may hold links. */
 const PROSE = new Set(['title', 'description', '$comment'])
+/** The keywords whose values are data, not schemas, so a `title` in one is no keyword. */
+const DATA_KEYWORDS = new Set(['const', 'default', 'enum', 'examples'])
+/** The keywords that map names to schemas, so a key in one is a name, not a keyword. */
+const NAMED_SCHEMAS = new Set([
+  'properties',
+  'patternProperties',
+  '$defs',
+  'definitions',
+  'dependentSchemas',
+])
 
-/** Calls `visit` with each string under a prose keyword in `node`, and its dotted path. */
-function eachProse(node: unknown, field: string, visit: (field: string, s: string) => void): void {
+/**
+ * Calls `visit` with each string under a prose keyword in `node`, and its dotted path. `names` says
+ * that the keys of `node` are names, not keywords.
+ */
+function eachProse(
+  node: unknown,
+  field: string,
+  visit: (field: string, s: string) => void,
+  names = false,
+): void {
   if (node === null || typeof node !== 'object') return
   for (const [k, v] of Object.entries(node)) {
     const at = field === '' ? k : `${field}.${k}`
-    if (PROSE.has(k) && typeof v === 'string') visit(at, v)
-    else eachProse(v, at, visit)
+    if (!names && PROSE.has(k) && typeof v === 'string') visit(at, v)
+    else if (names || !DATA_KEYWORDS.has(k)) eachProse(v, at, visit, !names && NAMED_SCHEMAS.has(k))
   }
+}
+
+/** `node`, a schema or a part of one, without the strings that `eachProse` visits. */
+export function withoutProse(node: unknown, names = false): unknown {
+  if (Array.isArray(node)) return node.map((v) => withoutProse(v))
+  if (node === null || typeof node !== 'object') return node
+  return Object.fromEntries(
+    Object.entries(node)
+      .filter(([k, v]) => names || !PROSE.has(k) || typeof v !== 'string')
+      .map(([k, v]) =>
+        !names && DATA_KEYWORDS.has(k)
+          ? [k, v]
+          : [k, withoutProse(v, !names && NAMED_SCHEMAS.has(k))],
+      ),
+  )
 }
 
 /** The places in `data`, `file`'s record, of values that refer by id or wikilink, not by link. */
@@ -1962,7 +2001,7 @@ const COPY_LINES = 10
 /**
  * Check `_references/`: each `<prefix>/` folder in it, and each one a checked file links into,
  * holds exactly the files of the installed corpus, byte for byte. Reports up to COPY_LINES files
- * per parent.
+ * per reference.
  */
 function checkCopy(c: Corpus): void {
   const sync = 'run corpus-schema sync'
@@ -2072,22 +2111,37 @@ function fixWikilinks(c: Corpus): { fixed: string[]; warnings: string[]; errors:
     const ext = extname(file)
     // Each region's offset in the file, and its links.
     const regions: [number, Link[]][] = []
+    let bodyAt = -1
     if (ext === '.md') {
       const { yaml, yamlRange, body, bodyStart } = split(text)
+      bodyAt = bodyStart
       if (yaml !== null) regions.push([yamlRange.start, extractLinks(yaml)])
       regions.push([bodyStart, extractLinks(body)])
     } else regions.push([0, extractLinks(text)])
 
-    // A wikilink in a field that refers by id is the field's form, so it stays.
+    // A wikilink in a field that refers by id is the field's form, and one in a schema outside its
+    // prose, such as a `default` or an `enum` value, is no link. Both stay.
+    const isSchema = c.schemaFiles.has(file)
     const byId = idPlaces(c, file, data)
-    const keepsIdFields = (start: number, end: number, replacement: string): boolean => {
-      if (byId.length === 0) return true
+    const keepsValues = (start: number, end: number, replacement: string): boolean => {
+      if (byId.length === 0 && !isSchema) return true
       try {
         const after = readData(`${text.slice(0, start)}${replacement}${text.slice(end)}`, ext)
+        if (isSchema) return isDeepStrictEqual(withoutProse(after), withoutProse(data))
         return byId.every((at) => isDeepStrictEqual(valueAt(after, at), valueAt(data, at)))
       } catch {
         // The check on the whole file below reports it.
         return true
+      }
+    }
+    // A quoted string writes `\` as `\\`, so a link the file's text shows may be escaped in the
+    // data.
+    const linksInData = (start: number, end: number, replacement: string): boolean => {
+      try {
+        const after = readData(`${text.slice(0, start)}${replacement}${text.slice(end)}`, ext)
+        return isDeepStrictEqual(withoutLinks(after), withoutLinks(data))
+      } catch {
+        return false
       }
     }
     const edits: { start: number; end: number; with: string }[] = []
@@ -2101,7 +2155,9 @@ function fixWikilinks(c: Corpus): { fixed: string[]; warnings: string[]; errors:
         const label = link.text === '' ? stem(r.file) : link.text
         const replacement = markdownLink(label, path, link.fragment, link.embed)
         const [start, end] = [offset + link.start, offset + link.end]
-        if (keepsIdFields(start, end, replacement)) edits.push({ start, end, with: replacement })
+        if (offset !== bodyAt && text[start - 1] === '\\' && !linksInData(start, end, replacement))
+          continue
+        if (keepsValues(start, end, replacement)) edits.push({ start, end, with: replacement })
       }
     if (edits.length === 0) continue
     let out = text
@@ -2126,6 +2182,8 @@ function fixWikilinks(c: Corpus): { fixed: string[]; warnings: string[]; errors:
       errors.push(`${file}: (file): cannot write (${whyFailed(e)})`)
     }
   }
+  // Some of the strings looked up above are no links, so `check` collects the copies needed.
+  c.linked.clear()
   return { fixed, warnings, errors }
 }
 
@@ -2134,9 +2192,10 @@ function fixWikilinks(c: Corpus): { fixed: string[]; warnings: string[]; errors:
  * in the report, including a file or folder that cannot be read or, with `fix`, written. Nothing
  * is thrown for them.
  *
- * With `fix`, first rewrite each bare-name wikilink that names one file as a relative Markdown link,
- * in place, in the root file, schema files and records. A file whose data would change is left
- * as it is, with a warning. The report then describes the corpus after the rewrite.
+ * With `fix`, first rewrite each bare-name wikilink that names one file as a relative Markdown
+ * link, in place, in the root file, schema files and records. In a schema only its prose holds
+ * links, so a `default` or an `enum` value stays. A file whose data would change is left as it is,
+ * with a warning. The report then describes the corpus after the rewrite.
  */
 export function validateCorpus(root: string, { fix = false } = {}): CorpusReport {
   let c = load(root)

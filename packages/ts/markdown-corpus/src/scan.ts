@@ -34,8 +34,11 @@ export interface FileMeta {
   folder: string
   /** Extension without the leading dot, e.g. 'md'. */
   ext: string
+  /** Size in bytes. */
   size: number
+  /** When the file was created (its birth time, not Node's `ctime`). */
   ctime: Date
+  /** When the content was last changed. */
   mtime: Date
 }
 
@@ -56,8 +59,9 @@ export interface LinkRef {
 
 /**
  * One file in the vault, with its frontmatter, tags, links, embeds and
- * backlinks. A file that is not markdown has empty properties, tags, links,
- * embeds and backlinks.
+ * backlinks. A markdown file is one with the extension `md`, in any case. Any
+ * other file has empty properties, tags, links and embeds, but can have
+ * backlinks.
  *
  * @experimental
  */
@@ -71,7 +75,7 @@ export interface VaultNote {
   links: LinkRef[]
   /** Outgoing ![[embeds]]. */
   embeds: LinkRef[]
-  /** Vault-relative paths of notes that link to this note. */
+  /** Vault-relative paths of the other notes that link to or embed this one. */
   backlinks: string[]
 }
 
@@ -90,6 +94,11 @@ export interface VaultIndex {
   byPath: Map<string, VaultNote>
 }
 
+/** Whether a file with the extension `ext` is a markdown note. */
+function isMarkdown(ext: string): boolean {
+  return ext.toLowerCase() === 'md'
+}
+
 const SKIPPED_DIRS = new Set(['.obsidian', '.git', '.trash', 'node_modules'])
 
 /**
@@ -106,7 +115,9 @@ export function parseFrontmatter(content: string): Record<string, unknown> {
   const yaml = splitLenient(content)?.yaml
   if (yaml === undefined) return {}
   try {
-    const parsed = YAML.parse(yaml)
+    // `logLevel: 'error'` still throws on invalid YAML. It stops `yaml` from
+    // emitting process warnings, such as one for each unknown `!tag`.
+    const parsed = YAML.parse(yaml, { logLevel: 'error' })
     return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : {}
@@ -115,19 +126,24 @@ export function parseFrontmatter(content: string): Record<string, unknown> {
   }
 }
 
+/** Strip one leading '#' from each tag, and leave out a tag with no name. */
+export function normalizeTags(tags: string[]): string[] {
+  return tags.map((t) => t.replace(/^#/, '')).filter((t) => t !== '')
+}
+
+/** The tags under the `tags` key, or under `tag` when `tags` is absent or null. */
 export function frontmatterTags(properties: Record<string, unknown>): string[] {
   const raw = properties.tags ?? properties.tag
-  if (typeof raw === 'string') {
+  if (typeof raw === 'string' || typeof raw === 'number') {
     // Comma- or space-separated string form.
-    return raw
-      .split(/[,\s]+/)
-      .filter(Boolean)
-      .map((t) => t.replace(/^#/, ''))
+    return normalizeTags(String(raw).split(/[,\s]+/))
   }
   if (Array.isArray(raw)) {
-    return raw
-      .filter((t): t is string | number => typeof t === 'string' || typeof t === 'number')
-      .map((t) => String(t).replace(/^#/, ''))
+    return normalizeTags(
+      raw
+        .filter((t): t is string | number => typeof t === 'string' || typeof t === 'number')
+        .map(String),
+    )
   }
   return []
 }
@@ -200,8 +216,9 @@ async function walk(
     if (kind === null) continue
     if (kind.isDirectory()) {
       // A real subdirectory of a real path is itself real, so only a symlink
-      // needs the `realpath` call — and only a symlink can point at a directory
-      // this branch of the walk is already inside.
+      // needs the `realpath` call. The check below is for every directory: a
+      // symlink to a folder above the root leads back to the root, which is an
+      // ordinary entry of that folder.
       const childRealDir = entry.isSymbolicLink()
         ? await io.fs.realpath(full)
         : io.path.join(realDir, entry.name)
@@ -224,7 +241,7 @@ function toVaultPath(root: string, absolute: string, path: NodeIo['path']): stri
  * @experimental
  */
 export interface ScanOptions {
-  /** Additionally index non-markdown files (file metadata only). Default true. */
+  /** Additionally index non-markdown files (file metadata and backlinks only). Default true. */
   includeNonMarkdown?: boolean
   /**
    * Which inline `#tag` rule to read: `obsidian` (the default), `unicode` or
@@ -241,7 +258,7 @@ export interface ScanOptions {
  * Obsidian's excluded-files setting. It follows a symbolic link to a file or a
  * folder, including one that points outside `root`, and skips a link that
  * would loop back into a folder already being walked or that is broken. It
- * reads every markdown file whole, with no size limit. Use it on folders you
+ * reads every markdown file (`.md`, in any case) whole, with no size limit. Use it on folders you
  * trust.
  *
  * Rejects when `root` cannot be read, or when a file or folder that was listed
@@ -263,7 +280,8 @@ export async function scanVault(root: string, options: ScanOptions = {}): Promis
     const fileName = lastSlash === -1 ? vaultPath : vaultPath.slice(lastSlash + 1)
     const lastDot = fileName.lastIndexOf('.')
     const ext = lastDot === -1 ? '' : fileName.slice(lastDot + 1)
-    if (ext !== 'md' && !includeNonMarkdown) continue
+    const markdown = isMarkdown(ext)
+    if (!markdown && !includeNonMarkdown) continue
 
     const stats = await io.fs.stat(absolute)
     const meta: FileMeta = {
@@ -277,7 +295,7 @@ export async function scanVault(root: string, options: ScanOptions = {}): Promis
       mtime: stats.mtime,
     }
 
-    if (ext !== 'md') {
+    if (!markdown) {
       notes.push({ file: meta, properties: {}, tags: [], links: [], embeds: [], backlinks: [] })
       continue
     }
@@ -324,8 +342,11 @@ function relativeToFolder(folder: string, target: string): string | null {
  * target ('./sib', '../b/note') is read from `from`'s folder, or from the vault
  * root when no `from` is given.
  *
- * The basename table is built on the first target that is not an exact path
- * and reused after that, so build a resolver per pass over an index rather than
+ * A target with an extension means the file of that name first. Then, and for
+ * a target with none, a markdown note comes before a file with no extension.
+ * When several files of the same kind match, the shortest path wins, wherever
+ * the link is written. The basename table is built on the first target that needs it and
+ * reused after that, so build a resolver per pass over an index rather than
  * holding one across changes to it.
  *
  * @experimental
@@ -362,53 +383,68 @@ export function createLinkResolver(
     const withoutExt = name.replace(/\.[^.]+$/, '')
     const hasExtension = withoutExt !== name
 
-    // An extensionless target means the '.md' note before a bare file of that name.
-    const direct = hasExtension
-      ? (index.byPath.get(clean) ?? index.byPath.get(`${clean}.md`))
-      : (index.byPath.get(`${clean}.md`) ?? index.byPath.get(clean))
-    if (direct) return direct
-
-    // `byName` is keyed on basename — the file name with its extension removed —
-    // so a target that names a file with its extension ('note.png') only reaches
-    // that file once the extension comes off. Those exact-file-name matches are
-    // tried first, so an image embed can't land on a same-basename note. The
-    // fallback bucket is the name with a trailing '.md' removed, which is what an
-    // extensionless target ('note') and a dotted basename ('v1.2') both key on;
-    // it holds '.md' notes, then files with no extension ('Makefile'), since a
-    // target that names no extension cannot mean 'note.png'.
-    const exact = hasExtension
-      ? (byName().get(withoutExt) ?? []).filter((c) => c.file.name.toLowerCase() === name)
-      : []
-    const looseBucket = byName().get(name.replace(/\.md$/, '')) ?? []
-    const loose = looseBucket.filter((c) => c.file.ext.toLowerCase() === 'md')
-    const bare = looseBucket.filter((c) => c.file.ext === '')
+    const qualified = anchored || lastSlash !== -1
 
     const pick = (candidates: VaultNote[]): VaultNote | null => {
-      if (candidates.length === 0) return null
-      if (anchored || lastSlash !== -1) {
+      if (qualified) {
         // A folder-qualified target names a run of whole path segments, so a
         // match has to start on a segment boundary: 'aab/note.md' ends with the
-        // string 'b/note.md' but sits in no folder named 'b'. An extensionless
-        // target means the '.md' file first; one written with an extension means
-        // that file first. A folder that matches no candidate leaves the target
-        // unresolved rather than falling back to any same-basename file.
+        // string 'b/note.md' but sits in no folder named 'b'. A folder that
+        // matches no candidate leaves the target unresolved rather than falling
+        // back to any same-basename file.
         const lower = clean.toLowerCase()
         const suffixes = hasExtension ? [lower, `${lower}.md`] : [`${lower}.md`, lower]
         for (const suffix of suffixes) {
-          const hit = candidates.find((c) => {
-            const path = c.file.path.toLowerCase()
-            return path === suffix || (!anchored && path.endsWith(`/${suffix}`))
-          })
+          const hit = shortestPath(
+            candidates.filter((c) => {
+              const path = c.file.path.toLowerCase()
+              return path === suffix || (!anchored && path.endsWith(`/${suffix}`))
+            }),
+          )
           if (hit) return hit
         }
         return null
       }
-      // Shortest path wins on ambiguity, matching Obsidian's default.
-      return [...candidates].sort((a, b) => a.file.path.length - b.file.path.length)[0] ?? null
+      return shortestPath(candidates)
     }
 
-    return pick(exact) ?? pick(loose) ?? pick(bare)
+    // In each step the file at exactly the path written comes first, so between
+    // two paths that differ only in letter case, the one written wins.
+
+    // A target that names an extension ('note.png', 'note.md') means the file of
+    // that name, wherever it is, before a note that adds '.md' to it
+    // ('note.png.md'). `byName` is keyed on the file name with its extension
+    // removed, so the extension comes off for the lookup.
+    if (hasExtension) {
+      const atPath = index.byPath.get(clean)
+      if (atPath) return atPath
+      const sameName = byName().get(withoutExt) ?? []
+      const named = pick(sameName.filter((c) => c.file.name.toLowerCase() === name))
+      if (named) return named
+    }
+
+    // Then the '.md' note, which an extensionless target ('note') and a dotted
+    // basename ('v1.2') both name by its key. Last a file with no extension
+    // ('Makefile'). A target that names no extension cannot mean 'note.png', and
+    // one that names '.md' cannot mean 'Makefile'.
+    const note = index.byPath.get(`${clean}.md`)
+    if (note) return note
+    const bucket = byName().get(name) ?? []
+    return (
+      pick(bucket.filter((c) => isMarkdown(c.file.ext))) ??
+      index.byPath.get(clean) ??
+      pick(bucket.filter((c) => c.file.ext === ''))
+    )
   }
+}
+
+/** The note with the shortest path, the first of them on a tie, or null for none. */
+function shortestPath(notes: VaultNote[]): VaultNote | null {
+  let shortest: VaultNote | null = null
+  for (const note of notes) {
+    if (!shortest || note.file.path.length < shortest.file.path.length) shortest = note
+  }
+  return shortest
 }
 
 /**
