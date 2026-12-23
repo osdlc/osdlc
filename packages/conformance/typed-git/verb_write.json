@@ -2737,6 +2737,72 @@
           }
         },
         {
+          "name": "rebase up to date, with CRLF",
+          "input": {
+            "method": "rebase",
+            "args": [
+              "main"
+            ],
+            "replies": [
+              {
+                "stdout": "Current branch feature is up to date.\r\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rebase",
+                  "main"
+                ],
+                "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "clean",
+              "alreadyUpToDate": true
+            }
+          }
+        },
+        {
+          "name": "rebase refused over an unmerged index is a failure",
+          "input": {
+            "method": "rebase",
+            "args": [
+              "main"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "error: cannot rebase: You have unstaged changes.\n",
+                "stdout": "a.txt: needs merge\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rebase",
+                  "main"
+                ],
+                "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: cannot rebase: You have unstaged changes."
+            }
+          }
+        },
+        {
           "name": "rebase of a detached HEAD up to date",
           "input": {
             "method": "rebase",
@@ -3158,6 +3224,39 @@
                 "exitCode": 1,
                 "stderr": "",
                 "stdout": "a.txt: needs merge\nYou must edit all merge conflicts and then\nmark them as resolved using git add\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "-c",
+                  "core.editor=true",
+                  "rebase",
+                  "--continue"
+                ],
+                "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "conflict",
+              "conflicts": []
+            }
+          }
+        },
+        {
+          "name": "rebaseContinue with a path still unmerged, with CRLF",
+          "input": {
+            "method": "rebaseContinue",
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "",
+                "stdout": "a.txt: needs merge\r\nYou must edit all merge conflicts and then\r\nmark them as resolved using git add\r\n"
               }
             ]
           },

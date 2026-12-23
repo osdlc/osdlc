@@ -492,6 +492,7 @@ The exit code alone cannot carry this. Measured against git 2.50.1:
 | `rebase`, conflict | `1` |
 | `rebaseContinue`, the next commit would overwrite an untracked file | `1` — stdout names the last commit |
 | `rebaseContinue`, an unstaged change to a tracked file | `1` — stdout says `You must edit all merge conflicts` |
+| `rebase`, index already unmerged | `1` — stdout says `<path>: needs merge` |
 | `rebase`, unknown ref | `128` |
 | `merge` / `rebase --abort`, none running | `128` |
 | `merge-tree`, conflict | `1` — stdout carries the tree and paths |

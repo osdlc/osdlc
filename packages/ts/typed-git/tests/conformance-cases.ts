@@ -2543,6 +2543,14 @@ sections['verb_write'] = {
     v('rebase up to date', 'rebase', ['main'], {
       replies: [ok('Current branch feature is up to date.\n')],
     }),
+    v('rebase up to date, with CRLF', 'rebase', ['main'], {
+      replies: [ok('Current branch feature is up to date.\r\n')],
+    }),
+    v('rebase refused over an unmerged index is a failure', 'rebase', ['main'], {
+      replies: [
+        exit(1, 'error: cannot rebase: You have unstaged changes.\n', 'a.txt: needs merge\n'),
+      ],
+    }),
     v('rebase of a detached HEAD up to date', 'rebase', ['main'], {
       replies: [ok('HEAD is up to date.\n')],
     }),
@@ -2602,6 +2610,15 @@ sections['verb_write'] = {
           1,
           '',
           'a.txt: needs merge\nYou must edit all merge conflicts and then\nmark them as resolved using git add\n',
+        ),
+      ],
+    }),
+    v('rebaseContinue with a path still unmerged, with CRLF', 'rebaseContinue', [], {
+      replies: [
+        exit(
+          1,
+          '',
+          'a.txt: needs merge\r\nYou must edit all merge conflicts and then\r\nmark them as resolved using git add\r\n',
         ),
       ],
     }),

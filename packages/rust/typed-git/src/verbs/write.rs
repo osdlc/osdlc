@@ -25,6 +25,7 @@
 //!   overwrite an untracked file           1   (stdout names the last commit)
 //! git rebase --continue, a tracked file
 //!   has an unstaged change                1   ("You must edit all merge conflicts")
+//! git rebase, index already unmerged      1   (stdout says "<path>: needs merge")
 //! git rebase, unknown ref                 128
 //! git rebase/merge --abort, none running  128
 //! ```
