@@ -17,6 +17,11 @@ export function handleDeleteEdges(canvas: ICanvasContent, op: DeleteEdgesOperati
 
   const edgeIdSet = new Set(op.edgeIds)
 
+  // A new array counts as a change even when it holds the same edges
+  if (edgeIdSet.size === 0) {
+    return handlerSuccess()
+  }
+
   // Remove the edges
   canvas.edges = canvas.edges.filter((edge) => !edgeIdSet.has(edge.id))
 
