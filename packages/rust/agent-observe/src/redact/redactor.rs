@@ -12,7 +12,7 @@
 use std::fmt;
 use std::sync::LazyLock;
 
-use regex::Regex;
+use regex::{Captures, Regex};
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
@@ -323,34 +323,107 @@ enum Trim {
 }
 
 /// A regex whose last matched value group (`v1`, `v2`...) is the secret; the
-/// rest of the match is kept as context. Named groups `tok` and `pass` stand
-/// for the twin's lookarounds `token(?!izer)` and `(?<![A-Za-z])pass`, which
-/// the `regex` crate does not have: a match through one is checked after the
-/// fact and, when it fails the check, the search restarts one character on,
-/// as the backtracking engine would.
+/// rest of the match is kept as context.
 struct GroupRule {
     id: &'static str,
+    key: Option<KeyPattern>,
     re: Regex,
     values: Vec<usize>,
-    tok: Option<usize>,
-    pass: Option<usize>,
     trim: Trim,
     check: Check,
+}
+
+/// The start of a rule's pattern, up to its value, for a rule whose key has a
+/// lookaround in the twin. The `regex` crate has none, so named groups `tok`
+/// and `pass` stand for `token(?!izer)` and `(?<![A-Za-z])pass`, and
+/// [`KeyPattern::next`] checks them. A key is found and checked before its
+/// value is read: a value can run to the end of the text, and reading it for
+/// each key that is then refused takes quadratic time.
+struct KeyPattern {
+    re: Regex,
+    tok: Option<usize>,
+    pass: Option<usize>,
+}
+
+fn group_index(re: &Regex, name: &str) -> Option<usize> {
+    re.capture_names().position(|n| n == Some(name))
+}
+
+impl KeyPattern {
+    fn new(pattern: &str) -> Self {
+        let re = compile(pattern);
+        Self {
+            tok: group_index(&re, "tok"),
+            pass: group_index(&re, "pass"),
+            re,
+        }
+    }
+
+    /// Where the first key at or after `pos` that passes its lookarounds starts.
+    fn next(&self, text: &str, mut pos: usize) -> Option<usize> {
+        while pos <= text.len() {
+            let caps = self.re.captures_at(text, pos)?;
+            let start = caps.get(0)?.start();
+            let tokenizer = self.tok.and_then(|i| caps.get(i)).is_some_and(|t| {
+                text[t.end()..]
+                    .get(..4)
+                    .is_some_and(|next| next.eq_ignore_ascii_case("izer"))
+            });
+            let in_word = self.pass.and_then(|i| caps.get(i)).is_some_and(|p| {
+                text[..p.start()]
+                    .chars()
+                    .next_back()
+                    .is_some_and(|c| c.is_ascii_alphabetic())
+            });
+            if !tokenizer && !in_word {
+                return Some(start);
+            }
+            pos = start + char_len_at(text, start);
+        }
+        None
+    }
 }
 
 impl GroupRule {
     fn new(id: &'static str, pattern: &str, trim: Trim, check: Check) -> Self {
         let re = compile(pattern);
-        let index = |name: &str| re.capture_names().position(|n| n == Some(name));
-        let values = (1..).map_while(|i| index(&format!("v{i}"))).collect();
+        let values = (1..)
+            .map_while(|i| group_index(&re, &format!("v{i}")))
+            .collect();
         Self {
             id,
+            key: None,
             values,
-            tok: index("tok"),
-            pass: index("pass"),
             trim,
             check,
             re,
+        }
+    }
+
+    /// A rule whose pattern is `key` and then `value`, with `key` checked
+    /// first (see [`KeyPattern`]).
+    fn keyed(id: &'static str, key: &str, value: &str, trim: Trim, check: Check) -> Self {
+        Self {
+            key: Some(KeyPattern::new(key)),
+            ..Self::new(id, &format!("{key}{value}"), trim, check)
+        }
+    }
+
+    /// The first match at or after `pos`.
+    fn find<'t>(&self, text: &'t str, mut pos: usize) -> Option<Captures<'t>> {
+        let Some(key) = &self.key else {
+            return self.re.captures_at(text, pos);
+        };
+        loop {
+            let start = key.next(text, pos)?;
+            let caps = self.re.captures_at(text, start)?;
+            let found = caps.get(0)?.start();
+            if found == start {
+                return Some(caps);
+            }
+            // No value follows this key. The match found starts at a later
+            // key, which has not passed its lookarounds yet.
+            pos = found;
         }
     }
 }
@@ -420,10 +493,13 @@ static GROUP_RULES: LazyLock<Vec<GroupRule>> = LazyLock::new(|| {
         // client_secret_key and STRIPE_SECRET_KEY match; `auth` takes no tail so
         // `author:` does not, and `pass` stands alone so `bypass` and
         // `pass_through` do not. `tokenizer` is a model setting.
-        GroupRule::new(
+        GroupRule::keyed(
             "assigned-secret",
             &format!(
-                r#"(?:(?i-u:password|passwd|pwd|secret|(?P<tok>token)|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_-]{{0,30}}|(?i-u:auth)|(?P<pass>(?i-u:pass(?:phrase)?)))["']?{ws}{{0,8}}[:=]{ws}{{0,8}}(?:"(?P<v1>(?:[^"\\\r\n]|\\{DOT}){{1,2000}})"|'(?P<v2>(?:[^'\\\r\n]|\\{DOT}){{1,2000}})'|(?P<v3>[^{WS}"']{{6,}}))"#
+                r#"(?:(?i-u:password|passwd|pwd|secret|(?P<tok>token)|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_-]{{0,30}}|(?i-u:auth)|(?P<pass>(?i-u:pass(?:phrase)?)))["']?{ws}{{0,8}}[:=]"#
+            ),
+            &format!(
+                r#"{ws}{{0,8}}(?:"(?P<v1>(?:[^"\\\r\n]|\\{DOT}){{1,2000}})"|'(?P<v2>(?:[^'\\\r\n]|\\{DOT}){{1,2000}})'|(?P<v3>[^{WS}"']{{6,}}))"#
             ),
             Trim::Punctuation,
             Check::AssignedBare,
@@ -431,11 +507,12 @@ static GROUP_RULES: LazyLock<Vec<GroupRule>> = LazyLock::new(|| {
         // `password: correct horse battery staple` (YAML, logs) or `password = ...`
         // (.ini): under a password-like key the unquoted value runs to the end of
         // the line, spaces and all.
-        GroupRule::new(
+        GroupRule::keyed(
             "assigned-secret",
             &format!(
-                r#"(?:(?i-u:password|passwd|pwd|secret)[A-Za-z0-9_-]{{0,30}}|(?P<pass>(?i-u:pass(?:phrase)?)))["']?(?:{ws}{{0,8}}:|{ws}{{1,8}}=)[ \t]{{1,8}}(?P<v1>[^{WS}"'][^\r\n]{{5,399}})"#
+                r#"(?:(?i-u:password|passwd|pwd|secret)[A-Za-z0-9_-]{{0,30}}|(?P<pass>(?i-u:pass(?:phrase)?)))["']?(?:{ws}{{0,8}}:|{ws}{{1,8}}=)"#
             ),
+            &format!(r#"[ \t]{{1,8}}(?P<v1>[^{WS}"'][^\r\n]{{5,399}})"#),
             Trim::Space,
             Check::AssignedLine,
         ),
@@ -548,26 +625,10 @@ fn char_len_at(text: &str, at: usize) -> usize {
 fn group_ranges(text: &str, rule: &GroupRule, out: &mut Vec<RedactionRange>) {
     let mut pos = 0;
     while pos <= text.len() {
-        let Some(caps) = rule.re.captures_at(text, pos) else {
+        let Some(caps) = rule.find(text, pos) else {
             break;
         };
         let Some(whole) = caps.get(0) else { break };
-        // The lookarounds the regex crate lacks: a match through them that
-        // fails is no match at this start.
-        let rejected = rule.tok.and_then(|i| caps.get(i)).is_some_and(|t| {
-            text[t.end()..]
-                .get(..4)
-                .is_some_and(|next| next.eq_ignore_ascii_case("izer"))
-        }) || rule.pass.and_then(|i| caps.get(i)).is_some_and(|p| {
-            text[..p.start()]
-                .chars()
-                .next_back()
-                .is_some_and(|c| c.is_ascii_alphabetic())
-        });
-        if rejected {
-            pos = whole.start() + char_len_at(text, whole.start());
-            continue;
-        }
         pos = if whole.end() == whole.start() {
             whole.end() + char_len_at(text, whole.end())
         } else {
@@ -657,6 +718,19 @@ fn builtin_ranges(text: &str, out: &mut Vec<RedactionRange>) {
     for rule in GROUP_RULES.iter() {
         group_ranges(text, rule, out);
     }
+}
+
+/// This process's environment. Bytes that are not Unicode read as U+FFFD, as
+/// Node reads them; `std::env::vars` would panic on them.
+fn process_env() -> Vec<(String, String)> {
+    std::env::vars_os()
+        .map(|(name, value)| {
+            (
+                name.to_string_lossy().into_owned(),
+                value.to_string_lossy().into_owned(),
+            )
+        })
+        .collect()
 }
 
 fn is_secret_env_name(name: &str) -> bool {
@@ -756,7 +830,7 @@ impl Redactor {
     /// pattern does not compile or has a shape that risks catastrophic
     /// backtracking.
     pub fn new(opts: RedactorOptions) -> Result<Self, RedactorError> {
-        let env = opts.env.unwrap_or_else(|| std::env::vars().collect());
+        let env = opts.env.unwrap_or_else(process_env);
         let env_values = secret_env_values(&env, &opts.env_names);
         let custom = opts
             .extra_patterns
@@ -973,6 +1047,45 @@ mod tests {
             r.redact("db pass=abcdefgh1").text.as_str(),
             "db pass=[REDACTED:assigned-secret]"
         );
+    }
+
+    #[test]
+    fn a_key_after_a_refused_one_is_still_found() {
+        let r = redactor();
+        for (text, expected) in [
+            (
+                "tokenizer: token=abcdefgh1",
+                "tokenizer: token=[REDACTED:assigned-secret]",
+            ),
+            (
+                "bypass: pass: a made up phrase",
+                "bypass: pass: [REDACTED:assigned-secret]",
+            ),
+            // `token:` has no value here, and the next key is refused.
+            (
+                "token:\"\ntokenizer:abcdefgh secret=abcdefgh1",
+                "token:\"\ntokenizer:abcdefgh secret=[REDACTED:assigned-secret]",
+            ),
+        ] {
+            assert_eq!(r.redact(text).text.as_str(), expected);
+        }
+    }
+
+    /// Every `tokenizer:` is a refused key whose value is the rest of the
+    /// text. Reading that value for each took minutes for 200 KB.
+    #[test]
+    fn many_refused_keys_take_linear_time() {
+        let (done, finished) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let r = redactor();
+            for key in ["tokenizer:", "bypass="] {
+                let text = key.repeat(200_000 / key.len());
+                assert_eq!(r.redact(&text).text.as_str(), text);
+            }
+            let _ = done.send(());
+        });
+        let limit = std::time::Duration::from_secs(60);
+        assert_eq!(finished.recv_timeout(limit), Ok(()));
     }
 
     #[test]

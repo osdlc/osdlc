@@ -33,7 +33,8 @@ jiff = { workspace = true }
 regex = { workspace = true }
 serde = { workspace = true }
 # `preserve_order`: a hook payload, a log line and a redacted value keep their
-# keys in the order they were written, as the TypeScript twin's objects do.
+# keys in the order they were written, as the TypeScript twin's objects do
+# (except whole-number keys, which JavaScript puts first).
 # `float_roundtrip`: a number read from a line is the double JavaScript reads,
 # so it is written back with the same digits.
 serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }

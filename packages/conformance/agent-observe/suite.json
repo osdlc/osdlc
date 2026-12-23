@@ -444,6 +444,29 @@
           }
         },
         {
+          "name": "numbers whose last digit needs rounding or a second look",
+          "input": {
+            "ts": "t",
+            "kind": "k",
+            "writer": "w",
+            "source": "op",
+            "correlation": {},
+            "fields": {
+              "a": 2.9802322387695312e-8,
+              "b": 562949953421312.2,
+              "c": 2251799813685247.2,
+              "d": 5.684341886080802e-14,
+              "e": 5.960464477539063e-8,
+              "f": 6.189700196426902e+26,
+              "g": 7.120236347223045e-307,
+              "h": -5.316911983139664e+36
+            }
+          },
+          "expect": {
+            "json": "{\"v\":1,\"ts\":\"t\",\"kind\":\"k\",\"writer\":\"w\",\"source\":\"op\",\"a\":2.9802322387695312e-8,\"b\":562949953421312.2,\"c\":2251799813685247.2,\"d\":5.684341886080802e-14,\"e\":5.960464477539063e-8,\"f\":6.189700196426902e+26,\"g\":7.120236347223045e-307,\"h\":-5.316911983139664e+36}"
+          }
+        },
+        {
           "name": "unicode and escapes",
           "input": {
             "ts": "t",
@@ -1514,6 +1537,36 @@
           "expect": {
             "id": "m-15113301ca323622"
           }
+        },
+        {
+          "name": "linux uninitialized machine-id falls back to the dbus id",
+          "input": {
+            "platform": "linux",
+            "files": {
+              "/etc/machine-id": "uninitialized\n",
+              "/var/lib/dbus/machine-id": "dbus"
+            },
+            "commands": {},
+            "hostname": "box"
+          },
+          "expect": {
+            "id": "m-dbd2bc90f4a672e6"
+          }
+        },
+        {
+          "name": "linux uninitialized ids use the hostname",
+          "input": {
+            "platform": "linux",
+            "files": {
+              "/etc/machine-id": "uninitialized\n",
+              "/var/lib/dbus/machine-id": "uninitialized"
+            },
+            "commands": {},
+            "hostname": "host-a"
+          },
+          "expect": {
+            "id": "m-43f54c352f5a173b"
+          }
         }
       ]
     },
@@ -1622,7 +1675,7 @@
       ]
     },
     "machine_id_resolve": {
-      "description": "The machine id with its cache file: the cached id when the file holds one written on this host, else the derived id, written as \"<id> <host key>\\n\". cacheBefore is the file before (null: absent); cacheAfter the file after.",
+      "description": "The machine id with its cache file: the cached id when the file holds one written on this host that is not the id of `uninitialized`, else the derived id, written as \"<id> <host key>\\n\" unless it came from the hostname. cacheBefore is the file before (null: absent); cacheAfter the file after.",
       "cases": [
         {
           "name": "no cache path",
@@ -1775,6 +1828,102 @@
           "expect": {
             "id": "m-00000000000000aa",
             "cacheAfter": "  m-00000000000000aa  \t 9e0db847cbaadd4f  \n\n"
+          }
+        },
+        {
+          "name": "an id from the hostname is not cached",
+          "input": {
+            "platform": "darwin",
+            "files": {},
+            "commands": {},
+            "hostname": "host-a",
+            "cache": true,
+            "cacheBefore": null
+          },
+          "expect": {
+            "id": "m-43f54c352f5a173b",
+            "cacheAfter": null
+          }
+        },
+        {
+          "name": "an uninitialized machine-id is not cached",
+          "input": {
+            "platform": "linux",
+            "files": {
+              "/etc/machine-id": "uninitialized\n"
+            },
+            "commands": {},
+            "hostname": "host-a",
+            "cache": true,
+            "cacheBefore": null
+          },
+          "expect": {
+            "id": "m-43f54c352f5a173b",
+            "cacheAfter": null
+          }
+        },
+        {
+          "name": "an id from the hostname leaves another cache as it is",
+          "input": {
+            "platform": "darwin",
+            "files": {},
+            "commands": {},
+            "hostname": "host-a",
+            "cache": true,
+            "cacheBefore": "m-00000000000000aa 0000000000000000\n"
+          },
+          "expect": {
+            "id": "m-43f54c352f5a173b",
+            "cacheAfter": "m-00000000000000aa 0000000000000000\n"
+          }
+        },
+        {
+          "name": "a cached id is read when the platform probe fails",
+          "input": {
+            "platform": "darwin",
+            "files": {},
+            "commands": {},
+            "hostname": "host-a",
+            "cache": true,
+            "cacheBefore": "m-00000000000000aa 9e0db847cbaadd4f\n"
+          },
+          "expect": {
+            "id": "m-00000000000000aa",
+            "cacheAfter": "m-00000000000000aa 9e0db847cbaadd4f\n"
+          }
+        },
+        {
+          "name": "a cached id of an uninitialized machine-id is rewritten",
+          "input": {
+            "platform": "linux",
+            "files": {
+              "/etc/machine-id": "abc"
+            },
+            "commands": {},
+            "hostname": "host-a",
+            "cache": true,
+            "cacheBefore": "m-07c54cba8a379988 9e0db847cbaadd4f\n"
+          },
+          "expect": {
+            "id": "m-b3b4948e255fdfde",
+            "cacheAfter": "m-b3b4948e255fdfde 9e0db847cbaadd4f\n"
+          }
+        },
+        {
+          "name": "a cached id of an uninitialized machine-id is not read while there is no other",
+          "input": {
+            "platform": "linux",
+            "files": {
+              "/etc/machine-id": "uninitialized"
+            },
+            "commands": {},
+            "hostname": "host-a",
+            "cache": true,
+            "cacheBefore": "m-07c54cba8a379988 9e0db847cbaadd4f\n"
+          },
+          "expect": {
+            "id": "m-43f54c352f5a173b",
+            "cacheAfter": "m-07c54cba8a379988 9e0db847cbaadd4f\n"
           }
         }
       ]
@@ -8508,6 +8657,314 @@
             },
             "ended": []
           }
+        },
+        {
+          "name": "evidence before any date is unknown, and the next record is still ended",
+          "input": {
+            "nowMs": 1791626400000,
+            "graceMs": 900000,
+            "dryRun": false,
+            "machine": "m-1",
+            "backfill": false,
+            "live": [],
+            "records": [
+              {
+                "id": "a",
+                "harness": "alpha",
+                "host": "tmux",
+                "state": "running",
+                "outcome": null,
+                "startedAt": "yesterday",
+                "machine": "m-1"
+              },
+              {
+                "id": "b",
+                "harness": "alpha",
+                "host": "tmux",
+                "state": "running",
+                "outcome": null,
+                "startedAt": "2026-10-09T10:00:00.000Z",
+                "machine": "m-1"
+              }
+            ],
+            "lastEvidence": {
+              "a": -9000000000000000000,
+              "b": 1791540000000
+            }
+          },
+          "expect": {
+            "report": {
+              "rows": [
+                {
+                  "id": "a",
+                  "harness": "alpha",
+                  "host": "tmux",
+                  "state": "running",
+                  "verdict": "unknown",
+                  "reason": "how long it has been quiet could not be told",
+                  "action": "none"
+                },
+                {
+                  "id": "b",
+                  "harness": "alpha",
+                  "host": "tmux",
+                  "state": "running",
+                  "verdict": "lost",
+                  "reason": "no process, no host to ask",
+                  "action": "ended",
+                  "backfill": "no adapter"
+                }
+              ],
+              "lost": 1,
+              "live": 0,
+              "quiet": 0,
+              "unknown": 1
+            },
+            "ended": [
+              {
+                "id": "b",
+                "ts": "2026-10-09T10:00:00.000Z",
+                "cause": "reconcile: no process, no host to ask"
+              }
+            ]
+          }
+        },
+        {
+          "name": "evidence after any date is unknown",
+          "input": {
+            "nowMs": 1791626400000,
+            "graceMs": 900000,
+            "dryRun": false,
+            "machine": "m-1",
+            "backfill": false,
+            "live": [],
+            "records": [
+              {
+                "id": "a",
+                "harness": "alpha",
+                "host": "tmux",
+                "state": "running",
+                "outcome": null,
+                "startedAt": "2026-10-09T10:00:00.000Z",
+                "machine": "m-1"
+              },
+              {
+                "id": "b",
+                "harness": "alpha",
+                "host": "tmux",
+                "state": "running",
+                "outcome": null,
+                "startedAt": "2026-10-09T10:00:00.000Z",
+                "machine": "m-1"
+              }
+            ],
+            "lastEvidence": {
+              "a": 9000000000000000000,
+              "b": 1791540000000
+            }
+          },
+          "expect": {
+            "report": {
+              "rows": [
+                {
+                  "id": "a",
+                  "harness": "alpha",
+                  "host": "tmux",
+                  "state": "running",
+                  "verdict": "unknown",
+                  "reason": "how long it has been quiet could not be told",
+                  "action": "none"
+                },
+                {
+                  "id": "b",
+                  "harness": "alpha",
+                  "host": "tmux",
+                  "state": "running",
+                  "verdict": "lost",
+                  "reason": "no process, no host to ask",
+                  "action": "ended",
+                  "backfill": "no adapter"
+                }
+              ],
+              "lost": 1,
+              "live": 0,
+              "quiet": 0,
+              "unknown": 1
+            },
+            "ended": [
+              {
+                "id": "b",
+                "ts": "2026-10-09T10:00:00.000Z",
+                "cause": "reconcile: no process, no host to ask"
+              }
+            ]
+          }
+        },
+        {
+          "name": "evidence before any date ends the record at its start",
+          "input": {
+            "nowMs": 1791626400000,
+            "graceMs": 900000,
+            "dryRun": false,
+            "machine": "m-1",
+            "backfill": false,
+            "live": [],
+            "records": [
+              {
+                "id": "a",
+                "harness": "alpha",
+                "host": "tmux",
+                "state": "running",
+                "outcome": null,
+                "startedAt": "2026-10-09T10:00:00.000Z",
+                "machine": "m-1"
+              }
+            ],
+            "lastEvidence": {
+              "a": -9000000000000000000
+            }
+          },
+          "expect": {
+            "report": {
+              "rows": [
+                {
+                  "id": "a",
+                  "harness": "alpha",
+                  "host": "tmux",
+                  "state": "running",
+                  "verdict": "lost",
+                  "reason": "no process, no host to ask",
+                  "action": "ended",
+                  "backfill": "no adapter"
+                }
+              ],
+              "lost": 1,
+              "live": 0,
+              "quiet": 0,
+              "unknown": 0
+            },
+            "ended": [
+              {
+                "id": "a",
+                "ts": "2026-10-09T10:00:00.000Z",
+                "cause": "reconcile: no process, no host to ask"
+              }
+            ]
+          }
+        },
+        {
+          "name": "evidence that is no date does not hide a live process or an open pane",
+          "input": {
+            "nowMs": 1791626400000,
+            "graceMs": 900000,
+            "dryRun": false,
+            "machine": "m-1",
+            "backfill": false,
+            "live": [
+              "a"
+            ],
+            "records": [
+              {
+                "id": "a",
+                "harness": "alpha",
+                "host": "tmux",
+                "state": "running",
+                "outcome": null,
+                "startedAt": "yesterday",
+                "machine": "m-1"
+              },
+              {
+                "id": "b",
+                "harness": "alpha",
+                "host": "tmux",
+                "state": "running",
+                "outcome": null,
+                "startedAt": "yesterday",
+                "machine": "m-1"
+              }
+            ],
+            "hostOpen": {
+              "b": true
+            },
+            "lastEvidence": {
+              "a": -9000000000000000000,
+              "b": -9000000000000000000
+            }
+          },
+          "expect": {
+            "report": {
+              "rows": [
+                {
+                  "id": "a",
+                  "harness": "alpha",
+                  "host": "tmux",
+                  "state": "running",
+                  "verdict": "live",
+                  "reason": "a process carries the session id",
+                  "action": "none"
+                },
+                {
+                  "id": "b",
+                  "harness": "alpha",
+                  "host": "tmux",
+                  "state": "running",
+                  "verdict": "live",
+                  "reason": "the host has a pane open",
+                  "action": "none"
+                }
+              ],
+              "lost": 0,
+              "live": 2,
+              "quiet": 0,
+              "unknown": 0
+            },
+            "ended": []
+          }
+        },
+        {
+          "name": "evidence that is no date, on a dry run",
+          "input": {
+            "nowMs": 1791626400000,
+            "graceMs": 900000,
+            "dryRun": true,
+            "machine": "m-1",
+            "backfill": false,
+            "live": [],
+            "records": [
+              {
+                "id": "a",
+                "harness": "alpha",
+                "host": "tmux",
+                "state": "running",
+                "outcome": null,
+                "startedAt": "yesterday",
+                "machine": "m-1"
+              }
+            ],
+            "lastEvidence": {
+              "a": -9000000000000000000
+            }
+          },
+          "expect": {
+            "report": {
+              "rows": [
+                {
+                  "id": "a",
+                  "harness": "alpha",
+                  "host": "tmux",
+                  "state": "running",
+                  "verdict": "unknown",
+                  "reason": "how long it has been quiet could not be told",
+                  "action": "none"
+                }
+              ],
+              "lost": 0,
+              "live": 0,
+              "quiet": 0,
+              "unknown": 1
+            },
+            "ended": []
+          }
         }
       ]
     },
@@ -10748,6 +11205,42 @@
           "expect": {
             "text": "tokenizer=cl100k_base",
             "redactions": {}
+          }
+        },
+        {
+          "name": "a key after tokenizer",
+          "input": {
+            "text": "tokenizer: token=abcdefgh1"
+          },
+          "expect": {
+            "text": "tokenizer: token=[REDACTED:assigned-secret]",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "a key after bypass",
+          "input": {
+            "text": "bypass: pass: a made up phrase"
+          },
+          "expect": {
+            "text": "bypass: pass: [REDACTED:assigned-secret]",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "a key after one with no value and a tokenizer",
+          "input": {
+            "text": "token:\"\ntokenizer:abcdefgh secret=abcdefgh1"
+          },
+          "expect": {
+            "text": "token:\"\ntokenizer:abcdefgh secret=[REDACTED:assigned-secret]",
+            "redactions": {
+              "assigned-secret": 1
+            }
           }
         },
         {
