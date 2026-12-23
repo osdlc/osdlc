@@ -180,9 +180,10 @@ let fanOutPolicy: FanOutPolicy | null = null
  * Install (or clear, with `null`) the app-level fan-out policy.
  *
  * The policy is module state: it applies to every `useScopedRead` and
- * `useNodeTree` in the page or process, including those of other libraries
- * that bundle this package, and a second call replaces the first. Set it once,
- * at start-up. Tests that set it should clear it afterwards.
+ * `useNodeTree` in the page or process that uses this copy of the package,
+ * including those of other libraries, and a second call replaces the first. A
+ * library that bundles its own copy has its own policy. Set it once, at
+ * start-up. Tests that set it should clear it afterwards.
  *
  * @experimental
  */
@@ -216,7 +217,8 @@ export interface UseScopedReadOptions<T> {
   /**
    * The transport handed to the command. REQUIRED here — this package knows
    * no host; a host layer that owns an injected default wraps this
-   * composable and supplies it.
+   * composable and supplies it. Read from the options object on every run, so
+   * a getter can swap it.
    */
   transport: T
   /** Read on creation and on every scope change. Default `true`. */
@@ -313,12 +315,15 @@ export function useScopedRead<Row, Item extends ScopeTarget = ScopeTarget, T = u
   // writes nothing — that is the whole staleness story, since an in-flight IPC
   // call cannot truly be cancelled.
   let runId = 0
+  // The scope the last run was started for; null once it is abandoned.
+  let runSignature: string | null = null
   let controller: AbortController | null = null
 
   function cancel(): void {
     controller?.abort()
     controller = null
     runId += 1
+    runSignature = null
     pending.value = false
   }
 
@@ -379,6 +384,7 @@ export function useScopedRead<Row, Item extends ScopeTarget = ScopeTarget, T = u
     const myRun = runId
 
     const items = [...toValue(scope)]
+    runSignature = scopeSignature(items)
     const strategy = resolveFanOutStrategy(command)
     lastStrategy.value = strategy
 
@@ -418,10 +424,18 @@ export function useScopedRead<Row, Item extends ScopeTarget = ScopeTarget, T = u
 
   const stop = watch(
     () => scopeSignature(toValue(scope)),
-    () => {
+    (signature) => {
+      if (options.immediate !== false) {
+        settled.value = false
+        void run()
+        return
+      }
+      // Without `immediate` no new run replaces the one in flight. One for the
+      // scope that has gone is abandoned here. One for the new scope, from a
+      // `refresh` in the tick that changed it, stands, landed or not.
+      if (runSignature !== signature) cancel()
+      else if (!pending.value) return
       settled.value = false
-      if (options.immediate === false) return
-      void run()
     },
     { immediate: options.immediate !== false },
   )
@@ -436,7 +450,8 @@ export function useScopedRead<Row, Item extends ScopeTarget = ScopeTarget, T = u
   return {
     rows,
     byScope: computed(() => {
-      const grouped: Record<string, Row[]> = {}
+      // No prototype: an id is opaque, and `constructor` may be one.
+      const grouped: Record<string, Row[]> = Object.create(null)
       for (const tagged of rows.value) {
         ;(grouped[tagged.scopeId] ??= []).push(tagged.row)
       }

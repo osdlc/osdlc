@@ -168,9 +168,8 @@ task, so search, run and arguments work the same for all of them.
 Subcommands: \`config\` reads and writes the layered settings, \`trust\` records
 that this repository may be read by running it, \`providers\` lists the
 registered tools, \`clean\` removes the data ${APP} stores outside your
-repositories, \`guide\` prints this document. Each takes \`--help\`. They are
-claimed before the flag parse, so their own arguments are not read as this
-tool's flags.
+repositories, \`guide\` prints this document. Each takes \`--help\`, and the
+global flags such as \`-C\`.
 `
 }
 
@@ -209,7 +208,9 @@ the wrong type is an error.
 
 Merging. Objects merge key by key. An ARRAY answers "which ones" wholesale, so
 a later layer replaces it rather than appending to it: \`--exclude\` REPLACES
-\`runners.disabled\`, and \`--exclude-path\` replaces \`excludePaths\`.
+\`runners.disabled\`, and \`--exclude-path\` replaces \`excludePaths\`. The one
+exception is \`tools\`: the user file's modules load whatever the project's
+list says. A project's \`runners.timeout\` can only lower the user file's.
 
 \`runners.disabled\` turns a RUNNER off everywhere in this project.
 \`excludePaths\` leaves every runner on and narrows WHERE they look, for a tree
@@ -253,10 +254,14 @@ catalog document (\`kind\` "catalog"). Field by field:
 - \`root\`: absolute path the collection ran against. Every \`cwd\` and
   \`source\` below is relative to it.
 - \`generatedAt\`: ISO timestamp of this collection.
+- \`source\`: "fresh", or "cached" when \`--cached\` answered from stored rows.
+- \`storedAt\`: when the oldest stored rows were probed; null when fresh.
 - \`discovery\`: "git" or "walk", how file discovery resolved.
 - \`allowExec\`: whether runners were permitted to run subprocesses.
 - \`reports\`: one entry per runner, grouped, then in configured order.
-- \`groups\`: the non-empty groups in display order, each
+- \`skills\`: the agent skills, each run by an agent as \`invoke\` (\`/<name>\`).
+- \`trustedTools\`: the tools trusted on their own.
+- \`groups\`: the groups with a runner in \`reports\`, in display order, each
   \`{ id, title, runners }\`. The ids:
 
 ${groupList()}
@@ -293,8 +298,8 @@ ${groupList()}
   shell out.
 
 \`cache\`: one entry per runner:
-- \`state\`: "fresh", "stale" (used, and out of date) or "miss" (nothing was
-  stored).
+- \`state\`: "fresh" or "stale" (used, and out of date). A runner with nothing
+  stored is probed now, so it is "fresh" with a \`probeMs\`.
 - \`reason\`: why a stale row is stale, such as "changed".
 - \`ageMs\`: how old the stored answer is; 0 when probed just now.
 - \`probeMs\`: how long the probe took, when it ran in this call.
@@ -356,8 +361,7 @@ The command: \`${BIN} trust\` grants, \`--untrust\` revokes, \`--untrust-all\`
 revokes every grant of this root, \`--show\` reports this root, \`--list\`
 prints every grant. \`--scope <tool>\` grants, revokes or shows one tool's
 trust instead of the whole repository's. \`-C PATH\` reaches all of them.
-Granting works from the command line only: the web view cannot grant
-trust.
+The terminal UI (\`^s\`) and the web view can grant too, once you confirm it.
 
 A root can also be trusted with no marker, by a trust block in the USER
 config: \`trust.paths\` (a glob over the resolved root) and \`trust.owners\`

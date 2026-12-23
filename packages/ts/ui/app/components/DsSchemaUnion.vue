@@ -150,6 +150,7 @@ const issues = computed(() => (body.value === 'const' ? form.issuesShownAt(props
 const tagIssues = computed(() =>
   tagPointer.value === undefined ? [] : form.issuesShownAt(tagPointer.value),
 )
+const tagInvalid = computed(() => tagIssues.value.some((issue) => issue.severity === 'error'))
 const tagIssuesId = useId()
 </script>
 
@@ -175,6 +176,7 @@ const tagIssuesId = useId()
           class="min-w-0"
           :aria-label="tagPointer === undefined ? `Kind of ${label}` : `${choiceLabel} (required)`"
           :aria-describedby="tagIssues.length ? tagIssuesId : undefined"
+          :aria-invalid="tagInvalid ? 'true' : undefined"
           :items="items"
           :model-value="picked"
           :placeholder="placeholder"

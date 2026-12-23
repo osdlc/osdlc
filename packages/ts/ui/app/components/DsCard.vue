@@ -38,9 +38,9 @@ const paddingClass = computed(() => {
 
 <template>
   <div :class="[cls, paddingClass, 'flex flex-col gap-3']">
-    <div v-if="title || $slots.header" class="flex flex-col gap-0.5">
+    <div v-if="title || description || $slots.header" class="flex flex-col gap-0.5">
       <slot name="header">
-        <h3 class="text-sm font-medium text-(--ds-text-primary)">{{ title }}</h3>
+        <h3 v-if="title" class="text-sm font-medium text-(--ds-text-primary)">{{ title }}</h3>
         <p v-if="description" class="text-xs text-(--ds-text-muted)">{{ description }}</p>
       </slot>
     </div>

@@ -2,16 +2,26 @@
  * The review-state command line end to end: claim, record, answer, release, archive and rebuild
  * against a temporary bare remote, lost races, foreign claims, and the `from-pr` parser.
  */
-import { afterAll, beforeEach, describe, expect, test } from 'vitest'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import { runChecked, spawnRunner } from '@osdlc/command-seam'
 
 import { parseJsonArrays, parseReviewState } from '../src/parse.ts'
-import type { Finding } from '../src/store.ts'
+import { openGit, type Finding } from '../src/store.ts'
 import { CLI, type Entry } from './entries.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'review-state-'))
@@ -87,6 +97,17 @@ function suite(entry: Entry): void {
       expect(run(fx.clone, 'read').code).toBe(2)
       expect(run(fx.clone, 'claim', '7').code).toBe(2)
       expect(run(fx.clone, 'bogus', '7').code).toBe(2)
+      // names every object inherits
+      expect(run(fx.clone, 'toString', '7').code).toBe(2)
+      expect(run(fx.clone, 'constructor', '7').code).toBe(2)
+    })
+
+    test('an empty --stale-min is refused and takes no claim over', () => {
+      run(fx.clone, 'claim', '7', '--owner', 'a')
+      for (const empty of ['', ' ']) {
+        expect(run(fx.clone, 'claim', '7', '--owner', 'b', '--stale-min', empty).code).toBe(2)
+      }
+      expect(run(fx.clone, 'read', '7').json.state.claim.owner).toBe('a')
     })
 
     test('claim, claim by another owner, stale takeover, release', () => {
@@ -456,6 +477,14 @@ function suite(entry: Entry): void {
         { findings: 'x' },
         { findings: [{}] },
         { findings: [{ id: 'r1-1', status: 'weird' }] },
+        { findings: [{ id: 'r1-1', line: 'x' }] },
+        { findings: [{ id: 'r1-1', title: 5 }] },
+        { findings: [{ id: 'r1-1', fixedIn: 5 }] },
+        { findings: [{ id: 'r1-1' }, { id: 'r1-1' }] },
+        { round: -1 },
+        { round: 1.5 },
+        { round: '2' },
+        { head: 5 },
       ]) {
         expect(run(fx.clone, 'rebuild', '7', '--from', bad(v)).code).toBe(1)
       }
@@ -876,6 +905,108 @@ git update-ref -d refs/pr-review/7`)
       expect(r.findings.map((f) => f.id)).toEqual(['r1-1'])
     })
 
+    test('titles keep underscores and stars that are not emphasis', () => {
+      const t = (body: string) =>
+        parseReviewState({
+          reviews: [],
+          comments: [
+            inline(1, ME, '2026-10-01T11:00:00Z', `${body}\n<!-- pr-review: finding=r1-1 -->`),
+          ],
+          me: ME,
+          author: AUTHOR,
+        }).findings[0]!.title
+      expect(t('`parse_args` drops MAX_RETRY_COUNT')).toBe('parse_args drops MAX_RETRY_COUNT')
+      expect(t('`__init__` skips `*.ts`')).toBe('__init__ skips *.ts')
+      expect(t('2 * 3 * 4 is _not_ 25')).toBe('2 * 3 * 4 is not 25')
+      expect(t('**`src/*.ts` is __never__ read**')).toBe('src/*.ts is never read')
+      expect(t('**Bold that goes on\nto the next line**')).toBe('Bold that goes on')
+      expect(t('fn(*args, **kwargs) drops keys')).toBe('fn(*args, **kwargs) drops keys')
+      expect(t('**kwargs and **opts are merged')).toBe('**kwargs and **opts are merged')
+      expect(t('x ** 2 ** 3 is ***very*** **_big_**')).toBe('x ** 2 ** 3 is very big')
+    })
+
+    const inBody = (body: string) =>
+      parseReviewState({
+        reviews: [review(1, ME, '2026-10-01T11:00:00Z', body)],
+        comments: [],
+        me: ME,
+        author: AUTHOR,
+      }).findings.map((f) => [f.path, f.line, f.title])
+
+    test('body findings on adjacent lines keep their own text', () => {
+      expect(
+        inBody(
+          '- src/a.ts:3 First <!-- pr-review: finding=r1-1 -->\n- src/b.ts:4 Second <!-- pr-review: finding=r1-2 -->',
+        ),
+      ).toEqual([
+        ['src/a.ts', 3, 'First'],
+        ['src/b.ts', 4, 'Second'],
+      ])
+    })
+
+    test('text between two markers belongs to the second one, when it has words', () => {
+      const mark = (id: string) => `<!-- pr-review: finding=${id} -->`
+      expect(
+        inBody(`- src/a.ts:3 First ${mark('r1-1')}.\n- src/b.ts:4 Second ${mark('r1-2')}`),
+      ).toEqual([
+        ['src/a.ts', 3, 'First'],
+        ['src/b.ts', 4, 'Second'],
+      ])
+      expect(inBody(`One ${mark('r1-1')} two ${mark('r1-2')}`)).toEqual([
+        [null, null, 'One'],
+        [null, null, 'two'],
+      ])
+      expect(inBody(`Shared ${mark('r1-1')}, ${mark('r1-2')}`)).toEqual([
+        [null, null, 'Shared'],
+        [null, null, 'Shared'],
+      ])
+    })
+
+    test('a list with one marker at its end is the detail of the finding above it', () => {
+      const end = '<!-- pr-review: finding=r1-1 -->'
+      const expected = [['src/a.ts', 3, 'Bad cast']]
+      expect(inBody(`**Bad cast**\n- src/a.ts:3\n${end}`)).toEqual(expected)
+      expect(inBody(`**Bad cast**\n- \`src/a.ts:3\`\n- It is null ${end}`)).toEqual(expected)
+      expect(inBody(`**src/a.ts:3 Bad cast**\n- Why: x\n- Fix: y ${end}`)).toEqual(expected)
+      expect(inBody(`- src/a.ts:3 Bad cast\n- src/b.ts:4 passes null ${end}`)).toEqual(expected)
+    })
+
+    test.each([
+      ['.gitignore:3 Too wide', ['.gitignore', 3, 'Too wide']],
+      ['src/a_b/c_d.ts:3-5: Bad cast', ['src/a_b/c_d.ts', 3, 'Bad cast']],
+      ['src/a.ts:3–5 Bad cast', ['src/a.ts', 3, 'Bad cast']],
+      ['src/__tests__/a.test.ts:12 No case', ['src/__tests__/a.test.ts', 12, 'No case']],
+      ['`pkg/__init__.py:3` — No export', ['pkg/__init__.py', 3, 'No export']],
+      ['**src/a.ts:3** Too slow', ['src/a.ts', 3, 'Too slow']],
+      ['**Correctness:** src/a.ts:3 — Bad cast', ['src/a.ts', 3, 'Bad cast']],
+      ['src/a.ts:3 parseAll: returns null', ['src/a.ts', 3, 'parseAll: returns null']],
+      ['`src/a.ts:3` **Long title that\ngoes on**', ['src/a.ts', 3, 'Long title that']],
+      ['[src/a.ts:3](https://x.test/a) Bad', ['src/a.ts', 3, 'Bad']],
+      ['app/(shop)/[id].vue:3 Bad', ['app/(shop)/[id].vue', 3, 'Bad']],
+      ['[id].vue:3 Bad', ['[id].vue', 3, 'Bad']],
+      ['Leaks (src/a.ts:3) on exit', ['src/a.ts', 3, 'Leaks (src/a.ts:3) on exit']],
+      ['`localhost:3000` is in src/a.ts:12', ['src/a.ts', 12, 'localhost:3000 is in src/a.ts:12']],
+      ['Step:2 never runs', [null, null, 'Step:2 never runs']],
+      ['Calls http://db.test:8080 twice', [null, null, 'Calls http://db.test:8080 twice']],
+    ])('body finding location: %s', (text, expected) => {
+      expect(inBody(`${text}\n<!-- pr-review: finding=r1-1 -->`)).toEqual([expected])
+    })
+
+    test('a reply in either thread of a finding posted twice sets its status', () => {
+      const marked = 'T\n<!-- pr-review: finding=r1-1 -->'
+      const cm = [
+        inline(1, ME, '2026-10-01T11:00:00Z', marked),
+        inline(2, ME, '2026-10-01T11:05:00Z', marked),
+        inline(3, AUTHOR, '2026-10-01T12:00:00Z', 'fixed in abc1234', { in_reply_to_id: 2 }),
+      ]
+      const { findings } = parseReviewState({ reviews: [], comments: cm, me: ME, author: AUTHOR })
+      expect(findings).toHaveLength(1)
+      expect(findings[0]).toMatchObject({
+        status: 'fixed',
+        comment: comments[0]!.html_url.replace('101', '1'),
+      })
+    })
+
     test('fixed in accepts a backticked sha', () => {
       const cm = [
         inline(1, ME, '2026-10-01T11:00:00Z', 'T\n<!-- pr-review: finding=r1-1 -->'),
@@ -902,6 +1033,65 @@ git update-ref -d refs/pr-review/7`)
         'refs/pr-review/7',
       )
       expect(go('archive', '8').json.archived).toBe(false)
+    })
+
+    describe.skipIf(process.getuid === undefined)('the cache folder', () => {
+      function shared() {
+        const fx = fixture()
+        const nogit = join(fx.dir, 'nogit')
+        const tmp = join(fx.dir, 'tmp')
+        mkdirSync(nogit)
+        mkdirSync(tmp)
+        const env = { ...GIT_ENV, TMPDIR: tmp, GIT_CEILING_DIRECTORIES: root }
+        const go = (extra: Record<string, string> = {}) =>
+          entry.run(['read', '7', '--remote', fx.bare], { cwd: nogit, env: { ...env, ...extra } })
+        const cache = () => join(tmp, readdirSync(tmp)[0]!)
+        return { fx, nogit, tmp, go, cache }
+      }
+      const REFUSED = 'is not a private folder of this user'
+
+      test('is private, whatever core.sharedRepository says', () => {
+        const { fx, tmp, go, cache } = shared()
+        const config = join(fx.dir, 'gitconfig')
+        writeFileSync(config, '[core]\n\tsharedRepository = group\n')
+        // a TMPDIR that nobody has made yet
+        rmdirSync(tmp)
+        for (let i = 0; i < 2; i++) {
+          expect(go({ GIT_CONFIG_GLOBAL: config }).code).toBe(0)
+          expect(statSync(cache()).mode & 0o777).toBe(0o700)
+        }
+      })
+
+      test('is refused when others can open it, or when it is a link', () => {
+        const { fx, go, cache } = shared()
+        expect(go().code).toBe(0)
+        const dir = cache()
+        chmodSync(dir, 0o750)
+        expect(go()).toMatchObject({ code: 1 })
+        expect(go().json.error).toContain(REFUSED)
+        rmSync(dir, { recursive: true })
+        const target = join(fx.dir, 'target')
+        mkdirSync(target, { mode: 0o700 })
+        symlinkSync(target, dir)
+        expect(go().json.error).toContain(REFUSED)
+      })
+
+      test('is refused when another user owns it, and is under the TMPDIR of this process', () => {
+        const { nogit, tmp } = shared()
+        const uid = process.getuid!()
+        vi.stubEnv('TMPDIR', relative(process.cwd(), tmp))
+        vi.stubEnv('GIT_CEILING_DIRECTORIES', root)
+        const getuid = vi.spyOn(process, 'getuid')
+        try {
+          expect(openGit(nogit).env).toEqual({ GIT_DIR: join(tmp, `review-state-git-${uid}`) })
+          // A folder of this user, looked at as the next user.
+          getuid.mockReturnValue(uid + 1)
+          expect(() => openGit(nogit)).toThrow(REFUSED)
+        } finally {
+          getuid.mockRestore()
+          vi.unstubAllEnvs()
+        }
+      })
     })
   })
 

@@ -102,6 +102,13 @@ export const SURFACE_ACTIONS: readonly SurfaceAction[] = Object.freeze([
     flags: [],
   },
   {
+    action: 'start an agent with a skill',
+    tui: '^g',
+    web: null,
+    command: ['run'],
+    flags: ['agent'],
+  },
+  {
     action: 'withheld runners and why',
     tui: 'status line',
     web: 'trust bar',

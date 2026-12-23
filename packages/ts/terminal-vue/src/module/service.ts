@@ -1,6 +1,7 @@
 /**
- * `TerminalService`: what other modules use to open, drive and find terminals Obtained with `ctx.use(TerminalServiceKey)`, or
- * listed in a module's `inject`.
+ * `TerminalService`: what other modules use to open, drive and find terminals. The module
+ * provides it under `TerminalServiceKeys.service`; another module gets it with `ctx.use` on that
+ * key, or lists the key in its `inject`.
  */
 import type { SessionInfo } from '../core/transport.ts'
 import type { SplitDirection } from '../core/layout.ts'
@@ -13,11 +14,11 @@ import type { SplitDirection } from '../core/layout.ts'
 export interface OpenTerminalOptions {
   /**
    * A host profile id. Default: the `defaultProfile` setting if the host lists it,
-   * else the host's default (none with `command`).
+   * else the host's default. Not used with `command`.
    */
   profile?: string
   cwd?: string
-  /** Run this instead of the profile's shell. */
+  /** Run this program, with `args`, instead of a profile's shell. */
   command?: string
   args?: string[]
   env?: Record<string, string>
@@ -25,9 +26,12 @@ export interface OpenTerminalOptions {
   title?: string
   /** Where it opens. Only the bottom panel exists so far; the stage tab comes later. */
   location?: 'panel'
-  /** Show the panel and focus the terminal. Default true. */
+  /**
+   * Show the panel. Default true. Whether the new terminal takes keyboard focus is up to the
+   * panel component; `TerminalService.focus` gives it that.
+   */
   focus?: boolean
-  /** Split the focused terminal instead of opening a new tab. */
+  /** Split the focused terminal instead of opening a new tab, unless its tab is in a window of its own. */
   split?: SplitDirection
 }
 
@@ -68,6 +72,6 @@ export interface TerminalService {
   list(): Promise<SessionInfo[]>
   /** Show the panel and focus a session (the focused one when omitted). */
   focus(sessionId?: string): void
-  /** A terminal opened through `open` or the panel's own commands. Returns the unsubscribe. */
+  /** A terminal opened through `open` or the panel's own commands (new, split, reopen). Returns the unsubscribe. */
   onDidOpen(listener: (event: DidOpenEvent) => void): () => void
 }

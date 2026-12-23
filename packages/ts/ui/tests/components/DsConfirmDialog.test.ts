@@ -5,11 +5,13 @@
  * does for the length of its leave animation.
  */
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { h, nextTick } from 'vue'
 
 import { mountComponent } from '../setup/mountComponent'
+import { mountWithModal, pressOutside } from '../setup/mountWithModal'
 import DsConfirmDialog from '../../app/components/DsConfirmDialog.vue'
 import { useDsConfirm } from '../../app/composables/useDsConfirm'
+import { useDsConfirmPreference } from '../../app/composables/useDsConfirmPreference'
 
 afterEach(() => {
   useDsConfirm().handleCancel()
@@ -144,5 +146,105 @@ describe('DsConfirmDialog', () => {
 
     mounted.unmount()
     vi.unstubAllGlobals()
+  })
+})
+
+describe('DsConfirmDialog — one question replacing another', () => {
+  test('a tick on the first is not carried to the second', async () => {
+    const preference = useDsConfirmPreference()
+    preference.resetAll()
+    const mounted = mountComponent(DsConfirmDialog)
+    const { confirm, state } = useDsConfirm()
+    void confirm({ message: 'First?', rememberKey: 'first' })
+    await nextTick()
+    const box = () => mounted.host.querySelector<HTMLInputElement>('input[type=checkbox]')!
+    box().checked = true
+    box().dispatchEvent(new Event('change'))
+    await nextTick()
+
+    void confirm({ message: 'Second?', rememberKey: 'second', confirmLabel: 'Go' })
+    await nextTick()
+    await nextTick()
+    expect(box().checked).toBe(false)
+    const go = [...mounted.host.querySelectorAll('button')].at(-1)!
+    go.click()
+    expect(state.value.open).toBe(false)
+    expect(preference.hiddenKeys.value).toEqual([])
+    mounted.unmount()
+  })
+})
+
+describe('DsConfirmDialog — what the modal reports', () => {
+  test('a press on a toast is not a press outside; one elsewhere is', async () => {
+    const mounted = mountWithModal(() => h(DsConfirmDialog))
+    void useDsConfirm().confirm({ message: 'Sure?' })
+    await nextTick()
+    const card = document.createElement('div')
+    card.setAttribute('data-ds-toast', '')
+    card.append(document.createElement('button'))
+    document.body.append(card)
+    const { onPointerDownOutside } = mounted.modal('Confirm').content
+
+    const onToast = pressOutside(card.firstElementChild!)
+    onPointerDownOutside!(onToast)
+    const elsewhere = pressOutside(document.body)
+    onPointerDownOutside!(elsewhere)
+
+    expect([onToast.defaultPrevented, elsewhere.defaultPrevented]).toEqual([true, false])
+    card.remove()
+    mounted.unmount()
+  })
+
+  test('an Escape is left to an active close watcher, which answers it once', async () => {
+    const made: { onclose: (() => void) | null; destroyed: boolean }[] = []
+    vi.stubGlobal(
+      'CloseWatcher',
+      class {
+        onclose: (() => void) | null = null
+        oncancel = null
+        destroyed = false
+        constructor() {
+          made.push(this)
+        }
+        destroy() {
+          this.destroyed = true
+        }
+      },
+    )
+    window.matchMedia = (() => ({ matches: true })) as never
+    const { confirm, state } = useDsConfirm()
+    const mounted = mountWithModal(() => h(DsConfirmDialog))
+    const answer = confirm({ message: 'Sure?' })
+    await nextTick()
+
+    // The key reaches the modal first; its watcher must live on to take the browser's close request.
+    const modal = mounted.modal('Confirm')
+    modal.content.onEscapeKeyDown!()
+    modal.dismiss()
+    await nextTick()
+    expect(state.value.open).toBe(true)
+    expect(made.at(-1)!.destroyed).toBe(false)
+    made.at(-1)!.onclose!()
+    expect(await answer).toBe(false)
+
+    // A press on the scrim is not left to the watcher.
+    const second = confirm({ message: 'Again?' })
+    await nextTick()
+    mounted.modal('Confirm').dismiss()
+    expect(await second).toBe(false)
+
+    mounted.unmount()
+    vi.unstubAllGlobals()
+  })
+
+  test('with no close watcher an Escape answers no at once', async () => {
+    const mounted = mountWithModal(() => h(DsConfirmDialog))
+    const answer = useDsConfirm().confirm({ message: 'Sure?' })
+    await nextTick()
+    const modal = mounted.modal('Confirm')
+    modal.content.onEscapeKeyDown!()
+    modal.dismiss()
+    expect(await answer).toBe(false)
+    mounted.unmount()
   })
 })

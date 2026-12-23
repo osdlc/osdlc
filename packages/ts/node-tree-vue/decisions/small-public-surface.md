@@ -4,7 +4,7 @@
 
 - `useNodeTree`, `defineNodeSource` and `NodeTreePane` are stable, with the types they use. Every other export is `@experimental`.
 - `branchKey` is not exported. It is a cache-key helper that no host needs.
-- `setFanOutPolicy` stays public and `@experimental`. It sets module state for the whole page, and its TSDoc and README say so.
+- `setFanOutPolicy` stays public and `@experimental`. It sets module state, for everything on the page that uses the same copy of the package, and its TSDoc and README say so.
 
 ## Why
 

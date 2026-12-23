@@ -12,6 +12,7 @@
  * lookups `remark-embeds.ts` renders with.
  */
 
+import { existsSync } from 'node:fs'
 import { join, resolve as resolvePath } from 'node:path'
 import type { RemarkWikilinksOptions as TokenizerOptions } from '@osdlc/markdown-render/plugins'
 import type { LinkResolution, MdNode, WikilinkResolver } from '@osdlc/markdown-render/plugins'
@@ -52,7 +53,7 @@ export interface RemarkWikilinksOptions {
   /** Warn (once) about ambiguous bare names. Default true. */
   warnOnCollision?: boolean
   /**
-   * What a dangling wikilink-ref does at build time. `error` (default)
+   * What a dangling wikilink does at build time. `error` (default)
    * hard-fails the build naming the offending link; `warn` degrades to a
    * `wikilink-missing` span (the legacy behaviour).
    */
@@ -109,11 +110,10 @@ function span(label: string, hProperties: Record<string, unknown>) {
  * A `#fragment` is dropped from both resolution and display. Frontmatter is
  * untouched — the file transform handles it.
  *
- * Embeds render first, the way markdown-render renders them (see
- * `remark-embeds.ts`), so a `[[link]]` inside an embedded note is resolved
- * by the pass below like any other. Only a sized image embed, or one in
- * content that skipped the file transform, reaches this pass; the transform
- * turns the rest into markdown images.
+ * Embeds render the way markdown-render renders them (see `remark-embeds.ts`),
+ * and a `[[link]]` inside an embedded note is resolved like any other. The only
+ * image embeds this plugin sees are sized ones and those in content that
+ * skipped the file transform; the transform turns the rest into markdown images.
  */
 export function remarkWikilinks(this: unknown, options: RemarkWikilinksOptions) {
   // unified calls an attacher with the processor as `this`. Its parser, with
@@ -125,11 +125,7 @@ export function remarkWikilinks(this: unknown, options: RemarkWikilinksOptions) 
   const publicBase = (options.assets?.publicBase ?? '').replace(/\/+$/, '')
   /** A media target to the URL of its published copy, from the asset manifest. */
   const mediaUrl = (target: string): string | null => {
-    // Astro's smartypants may have curled the quotes of the target as
-    // written; the manifest holds it as written.
-    const sub =
-      mediaPath(target) ??
-      mediaPath(target.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"'))
+    const sub = mediaPath(target)
     return sub === null ? null : assetUrl(publicBase, sub)
   }
   const collisions: string[] = []
@@ -163,7 +159,7 @@ export function remarkWikilinks(this: unknown, options: RemarkWikilinksOptions) 
     } satisfies AstroResolution
   }
 
-  /** The note being tokenized, for messages. */
+  /** The page or embedded note being tokenized, for messages. */
   let currentPath: string | undefined
   const where = () => (currentPath ? ` in ${currentPath}` : '')
 
@@ -204,25 +200,33 @@ export function remarkWikilinks(this: unknown, options: RemarkWikilinksOptions) 
     })
   }
 
+  const tokenize = tokenizeWikilinks({ resolveLink, buildNode })
   const dirs = new Map(options.collections.map((c) => [c.name, c.dir]))
   const lookups: EmbedLookups = {
-    // `id` is the file's path stem today. Making it Astro's route id
-    // must keep the file path for this lookup.
+    // `id` is the file's path stem, not Astro's route id. Changing that must
+    // keep the file path for this lookup.
     notePath: (target) => {
       const r = resolveRef(target, index)
       const dir = r && dirs.get(r.collection)
-      return dir ? join(dir, `${r.id}.md`) : null
+      return dir ? noteFile(dir, r.id) : null
     },
     mediaUrl,
+    links: (tree, file, notePath) => {
+      currentPath = notePath
+      tokenize(tree, file)
+    },
     ...(typeof processor?.parse === 'function'
       ? { parse: (markdown: string) => processor.parse!(markdown) as MdNode }
       : {}),
   }
 
-  const tokenize = tokenizeWikilinks({ resolveLink, buildNode })
   return (tree: Parameters<typeof tokenize>[0], file?: { path?: string; value?: unknown }) => {
-    currentPath = file?.path
     renderEmbeds(tree, file?.path ? resolvePath(file.path) : undefined, lookups, file)
-    tokenize(tree, file)
   }
+}
+
+/** The file of note `id` in `dir`. `.md` counts in any case, as in `isMarkdown`. */
+function noteFile(dir: string, id: string): string {
+  const files = ['.md', '.MD', '.Md', '.mD'].map((ext) => join(dir, id + ext))
+  return files.find((file) => existsSync(file)) ?? files[0]!
 }

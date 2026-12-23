@@ -4,7 +4,7 @@ A Nuxt layer of Vue components that take their colour, spacing and type from sem
 
 The package gives you:
 
-- **Components.** About 60 `Ds*` components: controls, layout and surfaces, overlays, a data grid and a schema form. Each one takes an intent, such as `primary` or `danger`, and not a colour.
+- **Components.** Nearly 70 `Ds*` components: controls, layout and surfaces, overlays, a data grid and a schema form. Each one takes an intent, such as `primary` or `danger`, and not a colour.
 - **Tokens.** About 200 `--ds-*` CSS variables in two tiers. Tier 1 is a short set of seeds that a theme states. Tier 2 is derived from the seeds, so a theme that sets the accent also sets every wash and ring.
 - **Themes.** A neutral default, and the opt-in presets `graphite`, `contrast`, `flat` and `mono`. An app registers its own with `registerTheme()`.
 - **Composables.** `useAppearance`, `useDsTheme`, `useDsToast`, `useDsConfirm` and others.
@@ -62,7 +62,7 @@ Every component reads `--ds-*` variables and never a raw colour. The vocabulary 
 
 - A theme is a block of seeds keyed on `data-theme`, plus `registerTheme({ id, label, description })`.
 - The default theme sets no `data-theme`. It is the bare `:root` and `.dark` blocks.
-- Pick the first-paint theme with `appConfig.appearance.theme`, or let the person choose through `useAppearance()`.
+- Pick the first-paint theme with `setAppearanceDefaults({ theme })` in a client plugin, or let the person choose through `useAppearance()`. `@osdlc/app-frame` makes that call from `appConfig.appearance`.
 - Light and dark come from `@nuxtjs/color-mode`, through `useDsTheme()`.
 
 The built-in themes are `default`, `graphite`, `contrast`, `flat` and `mono`.
@@ -78,7 +78,7 @@ Every app that extends the layer gets these from `app/assets/css/main.css` and `
 - Safe-area utilities: `top-safe-N`, `right-safe-N`, `bottom-safe-N` and `left-safe-N`, and the `pt-`, `pr-`, `pb-` and `pl-` forms. The insets are non-zero only where the app head sets `viewport-fit=cover`.
 - On a touch screen (`@media (pointer: coarse)`), field text is at least 16 px. `--ds-control-h-xs` and `--ds-control-h-sm` are 36 px, and `--ds-control-h-md` is 44 px.
 - Overscroll is opt-in. A desktop window sets `data-ds-overscroll="none"` on `<html>` so it does not rubber-band. A web app leaves it off and keeps pull-to-refresh.
-- Android's back button closes `DsDialogBlur`, `DsConfirmDialog` and `DsCommandPalette`, newest first. `useCloseWatcher` does this, and a menu or drawer can use it too.
+- Android's back button closes `DsDialogBlur`, `DsConfirmDialog`, `DsConflictDialog` and `DsCommandPalette`, newest first. `useCloseWatcher` does this, and a menu or drawer can use it too.
 
 ### Dialogs
 
@@ -122,7 +122,7 @@ With no `#proposal` slot, the default hints leave out `⇥`, because Tab is not 
 
 Four presentational components. None of them reads a file, writes one or keeps state your app owns.
 
-- `DsPathChange` previews a rename, move, delete or restore as before and after folder trees. Pass `from`, `to` (`null` for a delete with no destination to show) and `kind` (`rename`, `move`, `delete` or `restore`). The folders both paths share show once as a breadcrumb. `children` lists peer files that move along, `links` gives the count (and optionally the paths) of files whose links get rewritten, and `dense` forces one column. `computePathChange` and `describeOperation` are exported from the same file. `DsPathChangeTree` is the row renderer (type `DsPathChangeNode`), and you can use it alone for any list of changed paths.
+- `DsPathChange` previews a rename, move, delete or restore as before and after folder trees. Pass `from`, `to` (`null` for a delete with no destination to show) and `kind` (`rename`, `move`, `delete` or `restore`). The folders both paths share show once as a breadcrumb. `children` lists peer files that move along, `links` gives how many links in other files get rewritten (and optionally the paths of those files), and `dense` forces one column. `computePathChange` and `describeOperation` are exported from the same file. `DsPathChangeTree` is the row renderer (type `DsPathChangeNode`), and you can use it alone for any list of changed paths.
 - `DsAttachmentView` draws one attachment from a URL you give it: `kind` is `image`, `pdf`, `video` or `audio`, `src` the URL (usually a `blob:` URL) and `name` the alt text or title. It fetches nothing. It emits `error` when an image, video or audio file cannot be decoded.
 - `DsFileSaveBanners` shows the save state of a file: `saveError`, `stale` (changed on disk while edits are unsaved) and `conflict` (a save lost the compare-and-swap). Each button is an event: `reload`, `keepEditing`, `keepMine` and `takeTheirs`. `noun`, `keepMineLabel`, `testidPrefix` and `focusTarget` tune the text and where focus goes when a button removes its banner.
 - `DsDisclosure` is a collapsed section: a chevron, a `title` and either the `summary` (first line of the content) or an `emptyHint`. The default slot is your own content and shows only while open. `actions` and `footer` slots sit beside the row and below the body. Pass `persistKey` to remember the open state in `localStorage`, or leave it out for local state. `defaultOpen` sets the starting state.

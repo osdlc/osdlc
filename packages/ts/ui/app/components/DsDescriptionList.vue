@@ -44,8 +44,8 @@ const gridClass = computed(() => COLUMN_CLASSES[props.columns])
 <template>
   <dl class="m-0 grid gap-x-6 gap-y-2" :class="gridClass">
     <div
-      v-for="item in items"
-      :key="item.term"
+      v-for="(item, i) in items"
+      :key="i"
       class="flex min-w-0 items-baseline justify-between gap-3 border-b border-(--ds-border-subtle) pb-1.5"
     >
       <dt class="shrink-0 text-xs text-(--ds-text-secondary)">{{ item.term }}</dt>

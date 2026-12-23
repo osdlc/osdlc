@@ -12,7 +12,7 @@ On 2026-12-20 an npm lookup returned 404 for `@osdlc/node-tree`, `@osdlc/node-tr
 
 The package is a Vue 3 library. It is not a Nuxt layer: it has no Nuxt module and imports nothing from Nuxt. The `-vue` suffix follows `@osdlc/panes-vue`, `@osdlc/markdown-render-vue`, `@osdlc/graph-canvas-vue` and `@osdlc/json-canvas-vue`.
 
-The code has one browser-only call: it reads `document.activeElement` in the pane. The platform statement is therefore the browser.
+The pane needs a browser: it reads `document.activeElement`, measures rows with `getComputedStyle` and moves focus in `requestAnimationFrame`. The rest of the code runs under Node too. The platform statement is therefore the browser.
 
 ## Consequences
 

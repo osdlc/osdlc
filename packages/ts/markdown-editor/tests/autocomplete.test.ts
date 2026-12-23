@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import { describe, expect, test } from 'vitest'
 import { type Completion, CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
 import type { EditorView } from '@codemirror/view'
+import { renderToHtmlSync, sliceEmbed } from '@osdlc/markdown-render'
+import { anchorContext } from '../src/anchors.ts'
 import { tagCompletionSource, wikilinkCompletionSource } from '../src/autocomplete.ts'
 import type { MarkdownEditorOptions } from '../src/index.ts'
 import { makeState, stubProvider } from './helpers.ts'
@@ -218,5 +220,40 @@ describe('completion edge cases', () => {
 
   test('no tag completion for the # of a [[# heading link', async () => {
     expect(await tagCompletionSource(context('# One\n\nsee [[#', 14))).toBeNull()
+  })
+})
+
+describe('heading completion for headings a link cannot spell', () => {
+  test.each([
+    ['See [docs](x.md) now', 'See docs now'],
+    ['Uses [[Alpha]] and [[Beta|the other]]', 'Uses Alpha and the other'],
+    ['A | B [draft]', 'A B draft'],
+    ['C# notes', 'C# notes'],
+    ['arr[0] \\[draft\\]', 'arr 0 draft'],
+    ['back [x\\]', 'back x'],
+    ['`a|b` code', 'a b code'],
+    ['**[bold](x)** y', 'bold y'],
+    ['_[tilted](x)_ snake_case', 'tilted snake_case'],
+    ['Note [^1]', 'Note 1'],
+    ['[one] ^blk', 'one'],
+  ])('%s is linked as %s', async (heading, fragment) => {
+    const body = `# ${heading}\n\ntext\n\n`
+    const doc = `${body}[[#`
+    const result = await wikilinkCompletionSource(context(doc, doc.length))
+    assert.ok(result, '`[[#` must produce a completion result')
+    const written = accept(doc, doc.length, result, heading)
+    expect(written).toBe(`${body}[[#${fragment}]]`)
+    // The whole text reads back as one link, here and in the renderer, and it
+    // reaches the heading.
+    const state = makeState(written, { selection: written.length - 3 })
+    expect(anchorContext(state).link).toMatchObject({ target: `#${fragment}` })
+    expect(renderToHtmlSync(`[[#${fragment}]]`)).not.toContain('[[')
+    expect(sliceEmbed(body, { heading: fragment })).toContain('text')
+  })
+
+  test('a heading with no words left is not offered', async () => {
+    const doc = '# []\n\n# Real\n\n[[#'
+    const result = await wikilinkCompletionSource(context(doc, doc.length))
+    expect(result?.options.map((option) => option.label)).toEqual(['Real'])
   })
 })

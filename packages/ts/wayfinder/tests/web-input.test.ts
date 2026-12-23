@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Two rules of the page's input layer that only a document can show.
+ * Rules of the page's input layer that only a document can show.
  *
  * A refused clipboard write must not be reported as a copy — the button is the
  * only evidence anyone has that the paste buffer changed. And the runner tab

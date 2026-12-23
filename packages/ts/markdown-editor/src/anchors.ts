@@ -137,9 +137,10 @@ function nearestChild(row: SyntaxNode, pos: number, names: Set<string>): SyntaxN
 /**
  * The cells of a table row, in column order. Lezer emits no TableCell for a
  * cell holding only whitespace, so cells are cut at the row's TableDelimiter
- * pipes instead: each gap between pipes is a cell, minus the empty gaps an
- * outer `|` leaves at either end. A gap carrying a TableCell reports that
- * node's range; a blank gap reports the span between its pipes.
+ * pipes instead: each gap between pipes is a cell, minus the blank gaps an
+ * outer `|` leaves at either end (spaces may stand outside it). A gap carrying
+ * a TableCell reports that node's range; a blank gap reports the span between
+ * its pipes.
  */
 function rowCells(row: SyntaxNode): { from: number; to: number }[] {
   const gaps: { from: number; to: number }[] = []
@@ -159,9 +160,9 @@ function rowCells(row: SyntaxNode): { from: number; to: number }[] {
   gaps.push({ from: start, to: row.to })
   cells.push(cell)
   const out = gaps.map((gap, i) => cells[i] ?? gap)
-  // An outer pipe leaves an empty gap at the row's edge, which is no cell.
-  if (out.length > 1 && gaps.at(-1)!.from === row.to && !cells.at(-1)) out.pop()
-  if (out.length > 1 && gaps[0]!.to === row.from && !cells[0]) out.shift()
+  // An outer pipe leaves a blank gap at the row's edge, which is no cell.
+  if (out.length > 1 && !cells.at(-1)) out.pop()
+  if (out.length > 1 && !cells[0]) out.shift()
   return out
 }
 

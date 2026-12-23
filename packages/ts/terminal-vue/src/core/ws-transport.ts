@@ -41,7 +41,9 @@ export interface WsTransportOptions {
 }
 
 /**
- * A failed HTTP call to the host: `status` is the response status and the message is the body's `error`.
+ * A failed call to the host: `status` is the response status and, for a control call, the message is
+ * the body's `error`, else its text or the status text. `status` is 0 when the attach socket failed or closed before
+ * the attach reply: a browser does not say why a handshake was refused.
  *
  * @experimental
  */

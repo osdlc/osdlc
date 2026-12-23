@@ -180,6 +180,32 @@ describe('set', () => {
   })
 })
 
+describe('icons', () => {
+  test('no way of setting it takes an unavailable or unknown rendering', () => {
+    const appearance = useAppearance()
+
+    expect(appearance.setIcons('solid')).toBe(false)
+    appearance.icons.value = 'solid'
+    appearance.set({ icons: 'duotone', radius: 'round' })
+    appearance.icons.value = 'nowhere'
+
+    expect(appearance.state.value.icons).toBe('outline')
+    expect(appearance.state.value.radius).toBe('round')
+  })
+
+  test('a rendering a host registers as available can be set each way', () => {
+    const appearance = useAppearance()
+    appearance.registerIconRendering({ id: 'solid', label: 'Solid', available: true })
+
+    appearance.set({ icons: 'solid' })
+    expect(appearance.state.value.icons).toBe('solid')
+    appearance.icons.value = 'outline'
+    expect(appearance.state.value.icons).toBe('outline')
+    expect(appearance.setIcons('solid')).toBe(true)
+    expect(appearance.icons.value).toBe('solid')
+  })
+})
+
 describe('contrast', () => {
   test('AA is the default, and the default stamps no attribute', () => {
     expect(DS_APPEARANCE_DEFAULTS.contrast).toBe('aa')

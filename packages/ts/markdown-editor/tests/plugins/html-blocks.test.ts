@@ -545,6 +545,39 @@ describe('fold effects on a real view', () => {
     view.destroy()
   })
 
+  test('a user unfold stays unfolded in a note with very many pairs', async () => {
+    const doc = `${'<details>\n\nbody\n\n</details>\n\n'.repeat(520)}x`
+    const view = realView(doc)
+    await settle()
+    const pair = detailsAnalysis(view.state).pairs[0]!
+    expect(toggleDetailsFold(view, pair.openerFrom)).toBe(true)
+    view.dispatch({ changes: { from: view.state.doc.length, insert: 'y' } })
+    await settle()
+    expect(detailsFolded(view.state, detailsAnalysis(view.state).pairs[0]!)).toBe(false)
+    // Blocks pasted and deleted again push no remembered one out.
+    const end = view.state.doc.length
+    for (let i = 0; i < 2; i++) {
+      view.dispatch({ changes: { from: end, insert: `\n\n${doc}` } })
+      await settle()
+      view.dispatch({ changes: { from: end, to: view.state.doc.length } })
+      await settle()
+    }
+    expect(detailsFolded(view.state, detailsAnalysis(view.state).pairs[0]!)).toBe(false)
+    view.destroy()
+  })
+
+  test('replacing the opener tag does not re-fold a user unfold', async () => {
+    const doc = 'a\n\n<details>\n<summary>S</summary>\n\nbody\n\n</details>\n\nx'
+    const view = realView(doc)
+    await settle()
+    const opener = doc.indexOf('<details>')
+    expect(toggleDetailsFold(view, opener)).toBe(true)
+    view.dispatch({ changes: { from: opener, to: opener + 9, insert: '<details class="x">' } })
+    await settle()
+    expect(detailsFolded(view.state, detailsAnalysis(view.state).pairs[0]!)).toBe(false)
+    view.destroy()
+  })
+
   test('a line inserted at the opener start does not re-fold a user unfold', async () => {
     const doc = 'intro\n\n<details>\n<summary>Once</summary>\n\nbody\n\n</details>\n\nx'
     const view = realView(doc)

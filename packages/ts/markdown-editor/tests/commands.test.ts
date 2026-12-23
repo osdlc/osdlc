@@ -24,6 +24,9 @@ import {
   toggleItalic,
   toggleStrikethrough,
 } from '../src/commands.ts'
+import { toggleCodeFence } from '../src/plugins/code-fences.ts'
+import { insertHorizontalRule } from '../src/plugins/hr.ts'
+import { wrapInDetails } from '../src/plugins/html-blocks.ts'
 import { makeState, run } from './helpers.ts'
 
 describe('toggleBold', () => {
@@ -330,5 +333,59 @@ describe('block and inline command edge cases', () => {
 
   test('toggleBlockquote removes a quote with a lazy continuation line', () => {
     expect(out(toggleBlockquote, '> a\nb', sel(0, 5))).toBe('a\nb')
+  })
+})
+
+describe('block toggles on headings, quotes and several cursors', () => {
+  const doc = (state: EditorState) => state.doc.toString()
+
+  test('clearing a heading takes its closing marks and all the space after the opening ones', () => {
+    const at = (text: string) => makeState(text, { selection: 4 })
+    expect(doc(run(clearHeading, at('## foo ##')))).toBe('foo')
+    expect(doc(run(clearHeading, at('## foo   ###  ')))).toBe('foo  ')
+    expect(doc(run(setHeading(2), at('## foo ##')))).toBe('foo')
+    expect(doc(run(clearHeading, at('##\tfoo')))).toBe('foo')
+    // Four spaces left behind would make the text an indented code block.
+    expect(doc(run(clearHeading, at('##     foo')))).toBe('foo')
+    expect(doc(run(clearHeading, at('## ##')))).toBe('')
+    expect(doc(run(clearHeading, makeState('# ', { selection: 2 })))).toBe('')
+    // Changing the level keeps the closing marks, which CommonMark lets differ.
+    expect(doc(run(setHeading(3), at('## foo ##')))).toBe('### foo ##')
+  })
+
+  test('a list marker goes inside the quote marks of a quoted line', () => {
+    const all = (text: string) => makeState(text, { selection: { anchor: 0, head: text.length } })
+    const on = run(toggleBulletList, all('> a\n> b'))
+    expect(doc(on)).toBe('> - a\n> - b')
+    expect(doc(run(toggleBulletList, all(doc(on))))).toBe('> a\n> b')
+    expect(doc(run(toggleOrderedList, all('> a\n> b')))).toBe('> 1. a\n> 2. b')
+    expect(doc(run(toggleTaskList, all('> > a')))).toBe('> > - [ ] a')
+    expect(doc(run(toggleBulletList, all('>a')))).toBe('>- a')
+    // An unquoted line keeps its indent after the marker, as before.
+    expect(doc(run(toggleBulletList, all('  a')))).toBe('-   a')
+  })
+
+  test('two cursors on one line toggle it once', () => {
+    const cursors = (text: string, ...at: number[]) => {
+      const base = makeState(text, {
+        overrides: {
+          plugins: [{ id: 'test.multi', extensions: EditorState.allowMultipleSelections.of(true) }],
+        },
+      })
+      const ranges = at.map((pos) => EditorSelection.cursor(pos))
+      return base.update({ selection: EditorSelection.create(ranges) }).state
+    }
+    expect(doc(run(toggleBulletList, cursors('hello', 1, 4)))).toBe('- hello')
+    expect(doc(run(toggleBlockquote, cursors('hello', 1, 4)))).toBe('> hello')
+    expect(doc(run(setHeading(1), cursors('hello', 1, 4)))).toBe('# hello')
+    expect(doc(run(toggleCodeFence, cursors('hello', 1, 4)))).toBe('```\nhello\n```')
+    expect(doc(run(insertHorizontalRule, cursors('hello', 1, 4)))).toBe('hello\n\n---')
+    expect(doc(run(wrapInDetails, cursors('hello', 1, 4)))).toBe(
+      doc(run(wrapInDetails, makeState('hello'))),
+    )
+    // A setext heading's two lines are one heading.
+    expect(doc(run(setHeading(2), cursors('Title\n===', 1, 7)))).toBe('## Title')
+    // Cursors on lines of their own each count.
+    expect(doc(run(toggleBulletList, cursors('a\nb\nc', 0, 4)))).toBe('- a\nb\n- c')
   })
 })

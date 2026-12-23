@@ -38,12 +38,19 @@ export interface LongTask {
 export async function observeLongTasks(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const tasks: { startTime: number; duration: number }[] = []
-    ;(window as any).__storyHarnessLongTasks = tasks
+    const add = (entries: PerformanceEntry[]) => {
+      for (const e of entries) tasks.push({ startTime: e.startTime, duration: e.duration })
+    }
+    let observer: PerformanceObserver | undefined
+    // The browser hands entries over some time after the task, so a read also
+    // takes the ones still waiting.
+    ;(window as any).__storyHarnessLongTasks = () => {
+      add(observer?.takeRecords() ?? [])
+      return tasks
+    }
     try {
-      new PerformanceObserver((list) => {
-        for (const e of list.getEntries())
-          tasks.push({ startTime: e.startTime, duration: e.duration })
-      }).observe({ type: 'longtask', buffered: true })
+      observer = new PerformanceObserver((list) => add(list.getEntries()))
+      observer.observe({ type: 'longtask', buffered: true })
     } catch {
       // No longtask support: the list stays empty.
     }
@@ -62,8 +69,8 @@ export async function longTasks(
 ): Promise<LongTask[]> {
   return page.evaluate(
     ([from, to]) => {
-      const tasks = (window as any).__storyHarnessLongTasks as LongTask[] | undefined
-      if (!tasks) throw new Error('observeLongTasks was not called before navigation')
+      const read = (window as any).__storyHarnessLongTasks as (() => LongTask[]) | undefined
+      if (!read) throw new Error('observeLongTasks was not called before navigation')
       const at = (name: string | undefined, open: number) => {
         if (!name) return open
         const marks = performance.getEntriesByName(name, 'mark')
@@ -72,7 +79,7 @@ export async function longTasks(
       }
       const lo = at(from, 0)
       const hi = at(to, Infinity)
-      return tasks.filter((t) => t.startTime + t.duration >= lo && t.startTime <= hi)
+      return read().filter((t) => t.startTime + t.duration >= lo && t.startTime <= hi)
     },
     [fromMark, toMark] as const,
   )
@@ -131,7 +138,11 @@ export async function maxMountedRows(
   return stop()
 }
 
-/** Press `key` `presses` times, `intervalMs` apart start to start, as a held key repeats. */
+/**
+ * Press `key` `presses` times, `intervalMs` apart start to start, at the pace a
+ * held key repeats. Each is a whole press, so the page also gets a `keyup`
+ * each time, and `event.repeat` is false.
+ */
 export async function holdKey(
   page: Page,
   key: string,

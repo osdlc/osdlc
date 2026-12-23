@@ -193,6 +193,18 @@ describe('restore', () => {
   })
 })
 
+describe('storage that throws', () => {
+  test('restore resolves with nothing to show', async () => {
+    const storage = storageWith()
+    storage.getItem = () => {
+      throw new DOMException('denied', 'SecurityError')
+    }
+    const { controller } = make(transportOf(), storage)
+    await expect(controller.restore()).resolves.toBeUndefined()
+    expect(controller.layout().tabs).toEqual([])
+  })
+})
+
 describe('kill', () => {
   test('a host failure keeps the tab, logs, and does not reject', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -326,24 +338,22 @@ describe('dispose', () => {
   })
 })
 
-describe('command spawns and the default profile', () => {
+describe('command spawns and profiles', () => {
   const settingsWith = (profile: string) =>
     storageWith({ 'sdlc.terminal.settings.v1': JSON.stringify({ defaultProfile: profile }) })
 
-  test('a profile the host no longer lists is not sent with a command', async () => {
-    const transport = transportOf()
-    const { controller } = make(transport, storageWith(), settingsWith('gone'))
-    await controller.open({ command: 'htop' })
-    const sent = vi.mocked(transport.spawn).mock.calls[0]![0]
-    expect(sent).toMatchObject({ command: 'htop' })
-    expect(sent).not.toHaveProperty('profile')
-  })
-
-  test('a listed profile is still sent with a command', async () => {
+  // `terminal-host` runs the profile and ignores the command when a request names both.
+  test.each([
+    ['the default profile', { command: 'htop' }],
+    ['a profile the caller named', { command: 'htop', profile: 'zsh' }],
+  ])('a command is sent without %s, so the host runs it', async (_name, opts) => {
     const transport = transportOf()
     const { controller } = make(transport, storageWith(), settingsWith('zsh'))
-    await controller.open({ command: 'htop' })
-    expect(vi.mocked(transport.spawn).mock.calls[0]![0]).toMatchObject({ profile: 'zsh' })
+    await controller.open({ ...opts, args: ['-d', '5'] })
+    expect(vi.mocked(transport.spawn).mock.calls[0]![0]).toEqual({
+      command: 'htop',
+      args: ['-d', '5'],
+    })
   })
 })
 
@@ -394,6 +404,28 @@ describe('detach and dock', () => {
     await controller.discard(PANEL_INSTANCE, params, 'kill')
     expect(sessionIds(controller.layout())).toEqual(['s2'])
     expect(vi.mocked(transport.kill).mock.calls.map((c) => c[0])).toEqual(['s1'])
+  })
+
+  test('a split while the active tab is in its own window opens a tab here', async () => {
+    let hidden = ''
+    const { controller } = make(
+      transportOf({ list: async () => [info('s1'), info('s2')] }),
+      storageWith(),
+      storageWith(),
+      { isTabHidden: (id) => id === hidden },
+    )
+    await controller.open()
+    const [out] = controller.layout().tabs
+    const key = tabInstanceKey(out!.id)
+    const params = controller.serializeInstance(key)
+    hidden = out!.id
+    await controller.open({ split: 'right' })
+    const shown = controller.layout().tabs.filter((t) => t.id !== hidden)
+    expect(sessionIds({ tabs: shown, activeTab: undefined })).toEqual(['s2'])
+    // The tab comes back as its window had it; the terminal opened here stays.
+    hidden = ''
+    controller.adopt(params, key)
+    expect(sessionIds(controller.layout())).toEqual(['s1', 's2'])
   })
 
   test('focusStep passes over a tab that is in its own window', async () => {

@@ -54,9 +54,15 @@ function hasNestedList(node: HastNode): boolean {
   )
 }
 
-/** A rendered slot child that is itself a `<ul>`/`<ol>` VNode. */
+/**
+ * A rendered slot child that is a nested list: a `<ul>`/`<ol>` VNode, or the
+ * component a host routed `ul`/`ol` to, which carries the list as `node`.
+ */
 function isNestedListVNode(child: VNodeArrayChildren[number]): boolean {
-  return isVNode(child) && typeof child.type === 'string' && LIST_TAGS.has(child.type)
+  if (!isVNode(child)) return false
+  if (typeof child.type === 'string') return LIST_TAGS.has(child.type)
+  const node = child.props?.node as HastNode | undefined
+  return node?.tagName !== undefined && LIST_TAGS.has(node.tagName)
 }
 
 export const ListItemFold = defineComponent({
@@ -86,8 +92,8 @@ export const ListItemFold = defineComponent({
         .join(' ')
 
       // After the item's own leading content, before the sub-list it opens.
-      // `-1` only when a host has routed `ul`/`ol` to a component of its own,
-      // and then the toggle trails the item rather than moving anything.
+      // `-1` only when a host mounts this component with a slot of its own that
+      // holds no list, and then the toggle trails the item.
       const first = children.findIndex(isNestedListVNode)
       const head = first === -1 ? children : children.slice(0, first)
       const tail = first === -1 ? [] : children.slice(first)

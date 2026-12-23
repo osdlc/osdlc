@@ -92,8 +92,8 @@ export function compareKindThenLabel(
   const ka = a.kind === 'container' ? 0 : 1
   const kb = b.kind === 'container' ? 0 : 1
   if (ka !== kb) return ka - kb
-  // The plain comparison breaks any collator tie, so the order never depends
-  // on input order.
+  // The plain comparison breaks any collator tie, so the order of two
+  // different labels never depends on input order.
   return collator.compare(a.label, b.label) || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0)
 }
 
@@ -101,32 +101,27 @@ interface Index {
   /** The entries in input order, each address once (the first wins). */
   entries: StaticEntry[]
   byAddress: Map<NodeAddress, StaticEntry>
-  /** Container address (or `''` for the top) → its children, unsorted until listed. */
-  children: Map<NodeAddress, StaticEntry[]>
+  /** Container address (`null` for the top) → its children, unsorted until listed. */
+  children: Map<NodeAddress | null, StaticEntry[]>
   /** Container address → its listed nodes, sorted and built once. */
-  listed: Map<NodeAddress, TreeNode[]>
-  /** Input position, for `compare: 'input'`. Built on the first comparison. */
+  listed: Map<NodeAddress | null, TreeNode[]>
+  /** Input position, for `compare: 'input'` and for ties. Built on the first use. */
   order: Map<NodeAddress, number> | null
   flat: TreeNode[] | null
 }
 
-// TODO: The top key is '' and '' is also a valid address, so the children of an entry at address
-// '' are listed under the top level. Key the top apart from every address.
-const TOP = ''
-
 function indexOf(input: readonly StaticEntry[]): Index {
   const entries: StaticEntry[] = []
   const byAddress = new Map<NodeAddress, StaticEntry>()
-  const children = new Map<NodeAddress, StaticEntry[]>()
+  const children = new Map<NodeAddress | null, StaticEntry[]>()
   for (const entry of input) {
     // A repeated address would give the pane two rows with one key.
     if (byAddress.has(entry.address)) continue
     entries.push(entry)
     byAddress.set(entry.address, entry)
-    const key = entry.parent ?? TOP
-    const list = children.get(key)
+    const list = children.get(entry.parent)
     if (list) list.push(entry)
-    else children.set(key, [entry])
+    else children.set(entry.parent, [entry])
   }
   return { entries, byAddress, children, listed: new Map(), order: null, flat: null }
 }
@@ -147,12 +142,14 @@ export function defineStaticSource<Item extends ScopeTarget = ScopeTarget, T = u
     return (index.order ??= new Map(index.entries.map((entry, i) => [entry.address, i])))
   }
 
+  const compareInput = (a: StaticEntry, b: StaticEntry) =>
+    inputOrder().get(a.address)! - inputOrder().get(b.address)!
+
   // A flat list shows input order, so it compares in input order too.
   const byInput = options.compare === 'input' || options.flat === true
   const siblingOrder =
     byInput || options.compare === 'input'
-      ? (a: StaticEntry, b: StaticEntry) =>
-          inputOrder().get(a.address)! - inputOrder().get(b.address)!
+      ? compareInput
       : (options.compare ?? compareKindThenLabel)
 
   function nodeOf(entry: StaticEntry, label: string, parent: NodeAddress | null): TreeNode {
@@ -175,13 +172,12 @@ export function defineStaticSource<Item extends ScopeTarget = ScopeTarget, T = u
   }
 
   function listChildren(parent: NodeAddress | null): TreeNode[] {
-    const key = parent ?? TOP
-    const cached = index.listed.get(key)
+    const cached = index.listed.get(parent)
     if (cached) return cached
-    const kids = [...(index.children.get(key) ?? [])]
+    const kids = [...(index.children.get(parent) ?? [])]
     if (!byInput) kids.sort(siblingOrder)
     const nodes = kids.map((entry) => nodeOf(entry, entry.label, entry.parent))
-    index.listed.set(key, nodes)
+    index.listed.set(parent, nodes)
     return nodes
   }
 
@@ -203,7 +199,8 @@ export function defineStaticSource<Item extends ScopeTarget = ScopeTarget, T = u
       const ea = index.byAddress.get(a)
       const eb = index.byAddress.get(b)
       if (!ea || !eb) return a < b ? -1 : a > b ? 1 : 0
-      return siblingOrder(ea, eb)
+      // The list's sort is stable, so siblings that tie show in input order.
+      return siblingOrder(ea, eb) || compareInput(ea, eb)
     },
     parentOf: (address) => (options.flat ? null : (index.byAddress.get(address)?.parent ?? null)),
     replace(next) {
@@ -226,12 +223,13 @@ export function parentOfPath(path: string): string | null {
 }
 
 const labelOf = (path: string, parent: string | null) =>
-  parent === null ? path : path.slice(parent.length + 1)
+  parent === null ? path || '/' : path.slice(parent.length + 1)
 
 /**
  * Entries from `/`-separated paths, with each folder derived once and placed
  * before its first child. A path that is also another path's folder is a
- * container; a repeated path is dropped.
+ * container; a repeated path is dropped. Absolute paths share one top folder,
+ * with an empty address and the label `/`.
  *
  * @experimental
  */

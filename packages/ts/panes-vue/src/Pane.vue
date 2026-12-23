@@ -21,7 +21,8 @@
  *  2. **No squish.** The body is locked to its laid-out size (min-width, or
  *     min-height in a column) and clipped for the duration of the slide, so
  *     children slide out of view rather than reflowing through every
- *     intermediate size. It cross-fades with a delay on open and faster on
+ *     intermediate size. A flex pane is the exception: its size is not tracked,
+ *     so its body is locked to its reference size. The body cross-fades with a delay on open and faster on
  *     close.
  *  3. **What is left behind.** Either a registered indicator style (a built-in
  *     or one the app registered) or — if the caller supplied a `collapsed`
@@ -32,7 +33,7 @@
  *     be relied on to offer the way back, and a collapsed pane with no visible
  *     way back reads as a broken one.
  */
-import { computed, onUnmounted, ref, useSlots, watch } from 'vue'
+import { computed, onBeforeUnmount, onUnmounted, ref, useSlots, watch } from 'vue'
 import { DEFAULT_FIXED_WIDTH, usePaneGroup } from './usePaneGroup.ts'
 import PaneIndicator from './PaneIndicator.vue'
 
@@ -64,7 +65,11 @@ const ctl = usePaneGroup()
 const cfg = computed(() => ctl.configs[props.paneId]!)
 const st = computed(() => ctl.state[props.paneId]!)
 const collapsible = computed(() => !!cfg.value.collapsible)
-const collapsed = computed(() => st.value.collapsed)
+/**
+ * Collapsed as rendered: a pane that is not `collapsible` renders open even
+ * with the flag set (which still drops the dividers beside it).
+ */
+const collapsed = computed(() => collapsible.value && st.value.collapsed)
 /** Only reachable for a `keepMounted` pane: <PaneGroup> withholds any other hidden pane. */
 const hidden = computed(() => st.value.hidden)
 const showHeader = computed(() => collapsible.value && cfg.value.header !== false)
@@ -103,7 +108,14 @@ let peekTimer: ReturnType<typeof setTimeout> | null = null
 // The default 'pre' flush is deliberate: `setIndicatorDefault` clears the slot
 // and then re-clamps widths, so a synchronous emit would hand a handler widths
 // that are about to change.
-watch(peeking, (open) => emit('peek', open))
+watch(peeking, (open) => reportPeek(open))
+
+let reportedOpen = false
+function reportPeek(open: boolean) {
+  if (open === reportedOpen) return
+  reportedOpen = open
+  emit('peek', open)
+}
 
 function clearPeekTimer() {
   if (peekTimer) clearTimeout(peekTimer)
@@ -125,10 +137,16 @@ function schedulePeekClose() {
   peekTimer = setTimeout(closePeek, props.peekCloseDelay)
 }
 
+// Hiding a peeking pane unmounts it before the watch above can run. This also
+// reports the close when the whole group unmounts.
+onBeforeUnmount(() => reportPeek(false))
 onUnmounted(() => {
   if (animTimer) clearTimeout(animTimer)
   clearPeekTimer()
 })
+
+/** The border on one edge of the pane, in px. The body is laid out inside it. */
+const PANE_BORDER = 1
 
 const PANEL = 'var(--pane-motion-panel, 0.32s cubic-bezier(0.32, 0, 0.12, 1))'
 
@@ -167,7 +185,7 @@ const paneStyle = computed(() => {
 
   // Kept mounted but hidden: out of layout, a11y tree and tab order.
   if (s.hidden) return { display: 'none' }
-  if (collapsible.value && s.collapsed) return lockedSize(ctl.collapsedWidthOf(props.paneId))
+  if (collapsed.value) return lockedSize(ctl.collapsedWidthOf(props.paneId))
   if (c.mode === 'fixed') return lockedSize(c.width ?? DEFAULT_FIXED_WIDTH)
   const min = ctl.minWidthOf(props.paneId)
   if (c.mode === 'resizable') {
@@ -194,7 +212,11 @@ const bodyStyle = computed(() => {
       : { width: `${w}px`, minWidth: `${w}px` }
   }
   if (collapsed.value || animating.value) {
-    const w = ctl.expandedWidthOf(props.paneId)
+    // A resizable pane's `width` is the size it is laid out at. That is less
+    // than its preferred size, which expandedWidthOf() gives, while the
+    // container clamps it. Collapsing leaves it as it was.
+    const size = ctl.isResizable(props.paneId) ? st.value.width : ctl.expandedWidthOf(props.paneId)
+    const w = size - PANE_BORDER
     return column.value ? { minHeight: `${w}px` } : { minWidth: `${w}px` }
   }
   return {}
@@ -239,7 +261,7 @@ function onBodyLeave() {
   <div
     class="pane"
     :class="{
-      'pane--collapsed': collapsible && collapsed,
+      'pane--collapsed': collapsed,
       'pane--focused': st.focused,
       'pane--ringless': cfg.focusRing === false,
       'pane--dragging': ctl.isDragging.value,
@@ -249,7 +271,7 @@ function onBodyLeave() {
     }"
     :style="[paneStyle, { transition: transitionStyle }]"
     :data-pane="paneId"
-    :data-pane-collapsed="collapsible && collapsed ? '' : undefined"
+    :data-pane-collapsed="collapsed ? '' : undefined"
     :data-pane-hidden="hidden ? '' : undefined"
     @click="onClick"
   >
@@ -299,13 +321,18 @@ function onBodyLeave() {
     <div
       class="pane__body"
       :style="bodyStyle"
-      :inert="(collapsible && collapsed && !peeking) || undefined"
+      :inert="(collapsed && !peeking) || undefined"
       @pointerenter="onBodyEnter"
       @pointerleave="onBodyLeave"
     >
       <div v-if="showHeader" class="pane__header">
         <span class="pane__title">{{ label }}</span>
-        <button class="pane__collapse" aria-label="Collapse pane" @click.stop="onToggle">
+        <button
+          type="button"
+          class="pane__collapse"
+          aria-label="Collapse pane"
+          @click.stop="onToggle"
+        >
           {{ collapseGlyph }}
         </button>
       </div>
@@ -319,6 +346,9 @@ function onBodyLeave() {
 <style scoped>
 .pane {
   position: relative;
+  /* The border counts in the size, so a pane takes exactly what the controller
+     reserves for it, with or without a box-sizing reset in the host. */
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -365,7 +395,7 @@ function onBodyLeave() {
 }
 /* Row axis, docked on the right: the hairline belongs on the leading edge.
    Only while collapsed; an expanded pane keeps its right-edge border. */
-.pane--collapsed.pane--end {
+.pane--collapsed.pane--end:where(:not(.pane--column)) {
   border-right-width: 0;
   border-left: 1px solid var(--pane-border, #e5e7eb);
 }
@@ -448,6 +478,8 @@ function onBodyLeave() {
 }
 
 .pane__body {
+  /* While it peeks it has a border, which counts in the overlay's size. */
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -478,7 +510,7 @@ function onBodyLeave() {
   box-shadow: var(--pane-peek-shadow, 16px 0 38px rgba(0, 0, 0, 0.16));
   transition: opacity var(--pane-motion-fade, 0.16s ease);
 }
-.pane--peeking.pane--end > .pane__body {
+.pane--peeking.pane--end:where(:not(.pane--column)) > .pane__body {
   left: auto;
   right: 100%;
   border-right: 0;

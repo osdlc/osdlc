@@ -8,8 +8,9 @@
  * - `Embed`     — `![[Target]]`, same children plus the leading `!` mark.
  * - `HashTag`   — `#tag`, `#nested/tag`, by the `@osdlc/markdown-tags` rule
  *   for the configured dialect.
- * - `Highlight` — `==text==`, delimiter-paired exactly like the built-in
- *   Strikethrough extension, with `HighlightMark` children.
+ * - `Highlight` — `==text==`, delimiter-paired like the built-in
+ *   Strikethrough extension but with no rule about punctuation beside a
+ *   delimiter, with `HighlightMark` children.
  *
  * Everything downstream (decorations, clicks, autocomplete guards) reads
  * these nodes from `syntaxTree(state)`.
@@ -41,7 +42,8 @@ function parseHighlight(cx: InlineContext, next: number, pos: number): number {
 /**
  * Parse `[[target|alias]]` (and `![[…]]` when entered at the `!`). Scans the
  * inline character stream for the closing `]]`; bails on nesting, newlines,
- * or an empty target, letting the built-in Link/Image parsers have the text.
+ * or empty brackets, letting the built-in Link/Image parsers have the text.
+ * `[[|alias]]` still gives a node, one with no `WikilinkTarget`.
  */
 function parseWikilink(cx: InlineContext, next: number, pos: number): number {
   const embed = next === BANG

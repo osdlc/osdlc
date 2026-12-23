@@ -76,4 +76,25 @@ describe('drafts', () => {
     expect(propertyDraftOf('yaml', { a: 1 }, 'a: 1 # kept')).toBe('a: 1 # kept')
     expect(propertyValueOf('yaml', 'a: 2')).toEqual({ ok: true, value: 'a: 2' })
   })
+
+  test('no draft flattens a mapping', () => {
+    expect(propertyDraftOf('text', { a: 1 })).toBe('{"a":1}')
+    expect(propertyDraftOf('list', [{ a: 1 }, 'b'])).toEqual(['{"a":1}', 'b'])
+    expect(propertyDraftOf('yaml', { a: 1 })).toBe('{\n  "a": 1\n}')
+  })
+
+  test('a date draft is a day or empty', () => {
+    expect(propertyDraftOf('date', '2026-09-07T10:00')).toBe('2026-09-07')
+    expect(propertyDraftOf('date', 'sometime in May')).toBe('')
+    expect(propertyDraftOf('date', new Date('2026-09-07T00:00:00Z'))).toBe('2026-09-07')
+  })
+
+  test("a list's pill saves as the original item it reads as, each used once", () => {
+    const value = (draft: unknown, original?: unknown) =>
+      (propertyValueOf('list', draft, original) as { value: unknown }).value
+    expect(value(['2024', 'true', 'x'], [true, 2024])).toEqual([2024, true, 'x'])
+    expect(value(['1', '1', '1'], [1, '1'])).toEqual([1, '1', '1'])
+    expect(value(['3', '4'], 3)).toEqual([3, '4'])
+    expect(value(['3'])).toEqual(['3'])
+  })
 })

@@ -24,9 +24,9 @@ const props = withDefaults(
   defineProps<{
     /** Section title. With no content the row reads `Add <title>`, lowercased. */
     title?: string
-    /** One-line preview of the content, shown collapsed when non-empty. */
+    /** One-line preview of the content, shown in the row when non-empty, open or collapsed. */
     summary?: string
-    /** Shown collapsed in place of `summary` when there is no content yet. */
+    /** Shown in the row in place of `summary` when there is no content yet. */
     emptyHint?: string
     /** localStorage key suffix that remembers this disclosure's open state. Omit for unpersisted, component-local state. */
     persistKey?: string
