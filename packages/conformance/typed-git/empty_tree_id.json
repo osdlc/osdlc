@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.25.1",
+  "referenceVersion": "0.25.2",
   "sections": {
     "empty_tree_id": {
       "description": "`emptyTreeId(format)`: the empty tree's id in each object format.",
