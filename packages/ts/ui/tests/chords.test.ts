@@ -208,6 +208,20 @@ describe('matchChord on other keyboard layouts', () => {
     expect(matchChord(e, '/', 'windows')).toBe(true)
   })
 
+  test('a digit chord matches with or without the Shift that AZERTY needs for a digit', () => {
+    const plain = keydown({ key: '&', code: 'Digit1', ctrlKey: true })
+    const shifted = keydown({ key: '1', code: 'Digit1', ctrlKey: true, shiftKey: true })
+    expect(matchChord(plain, 'mod+1', 'windows')).toBe(true)
+    expect(matchChord(shifted, 'mod+1', 'windows')).toBe(true)
+  })
+
+  test('nothing matches while an input method is composing', () => {
+    const e = keydown({ key: 'k', code: 'KeyK', ctrlKey: true })
+    expect(matchChord(e, 'mod+k', 'windows')).toBe(true)
+    expect(matchChord({ ...e, isComposing: true }, 'mod+k', 'windows')).toBe(false)
+    expect(matchChord({ ...e, keyCode: 229 }, 'mod+k', 'windows')).toBe(false)
+  })
+
   test('an alt chord matches although Option changes the character on mac', () => {
     expect(matchChord(keydown({ key: '˚', code: 'KeyK', altKey: true }), 'alt+k', 'mac')).toBe(true)
   })

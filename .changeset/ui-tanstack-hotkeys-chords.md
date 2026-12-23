@@ -1,7 +1,7 @@
 ---
 "@osdlc/ui": minor
 "@osdlc/app-frame": patch
-"@osdlc/markdown-ui": patch
+"@osdlc/markdown-ui": minor
 ---
 
-Match and label keyboard shortcuts with [TanStack Hotkeys](https://tanstack.com/hotkeys), behind the same `matchChord` and `chordHint`. Shortcuts now also work on layouts without Latin letters (Ctrl+K on a Russian keyboard), on layouts that need Shift to type a symbol (`/` on a German one), and with Option on macOS. macOS labels list the modifiers in Apple's order: `⇧⌘P`, not `⌘⇧P`. `@tanstack/hotkeys` is a new dependency of `@osdlc/ui`.
+Match and label keyboard shortcuts with [TanStack Hotkeys](https://tanstack.com/hotkeys), behind the same `matchChord` and `chordHint`. Shortcuts now also work on layouts without Latin letters (Ctrl+K on a Russian keyboard), on layouts that need Shift to type a symbol (`/` on a German one, and digits on a French one, with or without Shift), and with Option on macOS. No shortcut matches while an input method is composing. macOS labels list the modifiers in Apple's order: `⇧⌘P`, not `⌘⇧P`, and the markdown toolbar's key chips follow: `mdChordKeys` now takes the OS. `@tanstack/hotkeys` is a new dependency of `@osdlc/ui`.

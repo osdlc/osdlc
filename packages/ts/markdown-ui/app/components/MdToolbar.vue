@@ -180,11 +180,11 @@ function headingSelected(ids: readonly string[]): string | undefined {
                   {{ byId.get(item.id)?.label ?? item.id }}
                   <!-- Literal "+" between chips, per DsKbd.vue's header. -->
                   <span
-                    v-if="mdChordKeys(byId.get(item.id)?.keybinding).length > 0"
+                    v-if="mdChordKeys(byId.get(item.id)?.keybinding, os).length > 0"
                     class="inline-flex items-center"
                   >
                     <template
-                      v-for="(key, ki) in mdChordKeys(byId.get(item.id)?.keybinding)"
+                      v-for="(key, ki) in mdChordKeys(byId.get(item.id)?.keybinding, os)"
                       :key="key"
                     >
                       <span v-if="ki > 0">+</span>
