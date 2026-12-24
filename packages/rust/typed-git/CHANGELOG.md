@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `branches` no longer lists a detached HEAD, `(HEAD detached at …)`, as a
+  branch, and gives one name per entry under `column.ui=always`. It runs
+  `branch --list --no-column --format=%(refname)`.
+- `log_subject`, `log`, `log_lines`, `log_oneline` and `reflog` pass
+  `--no-show-signature`. Under `log.showSignature=true` gpg's words came
+  before a signed commit's subject, line or sha.
+- `has_staged_changes` passes `--no-relative`. Under `diff.relative=true`,
+  from a directory below the root, it answered `false` when what was staged is
+  outside that directory, and `revert_only`, which checks with it, then
+  committed that too.
+- `merge`, `rebase` and `rebase_continue` read exit 1 as a conflict only when
+  git's conflict report is on stdout. A clean merge whose commit a hook
+  refused, or a `rebase --continue` stopped by an unstaged change, an
+  untracked file or (with `rebase.backend=apply`) an emptied commit, read as a
+  conflict with no paths; each is now a failure. They run with `GIT_MERGE_VERBOSITY=2`,
+  git's default, so `merge.verbosity=0` cannot hide the report.
+- `rebase` no longer reports `already_up_to_date` for a commit whose subject
+  says "is up to date", under `rebase.backend=apply`.
+- `top_level`, `git_dir`, `git_common_dir` and `main_checkout` keep a space
+  that ends a folder's name.
+- A local file git may not read (`unable to access '<path>': Permission
+  denied`) is an `exit` failure, no longer `remote-unreachable`.
+- `read_remote` and `read_remote_with` ask for an SSH alias as the URL writes
+  it. They asked for the lower-cased name, and ssh matches `Host` patterns by
+  letter case, so `git@GitHub-Work:…` did not resolve.
+- `cat_file_batch` reads `<sha> submodule`, git 2.51's answer for a submodule
+  whose commit is not in the repository, as `Missing`, as older git answers
+  it. It failed.
+- `worktree_create` and `cached_checkout` hand git an absolute path. With a
+  client whose directory is relative, git joined it a second time and made
+  the worktree or clone in a nested folder.
+- `parse_git_url` refuses a `%` escape that is not two hex digits, such as
+  `%+1`, as the TypeScript twin does.
+- `testing`: the fixtures run `git init` and `git clone` under their identity,
+  so a `GIT_CONFIG_GLOBAL` in it keeps out `init.templateDir` too.
+
 ## [0.25.2](https://github.com/osdlc/osdlc/compare/typed-git/v0.25.1...typed-git/v0.25.2) - 2026-12-21
 
 ### Other
