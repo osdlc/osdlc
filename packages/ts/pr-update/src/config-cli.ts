@@ -15,16 +15,18 @@
  * `resolveConfigFile` names for it: the file and its overlay under the project
  * root, or the file its env variable names and that file's overlay. They go
  * through the library's `setPath`/`unsetPath`, which keep the rest of the file
- * as it was, and only after the merged result validates. The write is a
- * compare-and-swap against the text the edit was made on: when the file changed
- * in between (an editor saved it), nothing is written and the command fails
- * (exit 1, code `config-conflict`). Only the result is
- * checked, so `set` and `unset` can repair a file that is invalid now. A change
- * that leaves the config invalid is a usage error (exit 2), and the file is
- * left untouched. A layer file that does not parse as YAML, or a config
- * variable naming a missing file, exits 14 (`CONFIG_INVALID_EXIT`); so does
- * reading (`list`, `get`, `explain`) an invalid config. `path` lists the files
- * whatever their state.
+ * as it was. The write is a compare-and-swap against the text the edit was
+ * made on: when the file changed in between (an editor saved it), nothing is
+ * written and the command fails (exit 1, code `config-conflict`).
+ *
+ * Only the merged result is checked, so `set` and `unset` can repair a file
+ * that is invalid now. A change that leaves the config invalid is a usage error
+ * (exit 2), and the file is left untouched. The exception is `unset` when the
+ * config is invalid already: it writes and warns, so a file with two unknown
+ * keys is repaired one key at a time. A layer file that does not parse as YAML,
+ * or a config variable naming a missing file, exits 14 (`CONFIG_INVALID_EXIT`);
+ * so does reading (`list`, `get`, `explain`) an invalid config. `path` lists the
+ * files whatever their state.
  */
 
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
@@ -93,13 +95,23 @@ const PROJECT_HEADER = '# Project configuration.\n'
 /** Prefix the default namespace onto a key whose first segment is not a mounted section. */
 export function qualifyKey(key: string): string[] {
   const path = splitKeyPath(key)
-  return path[0] !== undefined && path[0] in SHAPE ? path : [DEFAULT_SECTION, ...path]
+  // Own keys only: a top-level `constructor` block is another tool's.
+  return path[0] !== undefined && Object.hasOwn(SHAPE, path[0]) ? path : [DEFAULT_SECTION, ...path]
 }
 
 /** The key's path and schema, or a {@link ConfigUsageError} naming what does not resolve. */
 function resolveKey(key: string, file: ConfigFileSpec) {
   try {
     return resolveKeyPath(SHAPE, qualifyKey(key), { file: file.name })
+  } catch (err) {
+    throw new ConfigUsageError(err instanceof Error ? err.message : String(err))
+  }
+}
+
+/** The path `unset` removes `key` at, whether or not the schema knows it. */
+function unsetTarget(key: string): string[] {
+  try {
+    return qualifyKey(key)
   } catch (err) {
     throw new ConfigUsageError(err instanceof Error ? err.message : String(err))
   }
@@ -153,10 +165,26 @@ function issuesOf(ctx: CommandContext, file: ConfigFileSpec, merged: unknown) {
 }
 
 /**
+ * Whether the config as it is on disk loads. {@link writeLayer} asks after it
+ * has read the bytes it edits, so when an editor saved that file since, the
+ * write is refused as a conflict whatever this answers.
+ */
+function isValid(ctx: CommandContext, file: ConfigFileSpec): boolean {
+  try {
+    loadConfigLayers(file, ctx.cwd, { env: ctx.env, cwd: ctx.cwd })
+    return true
+  } catch (err) {
+    if (err instanceof ConfigInvalidError) return false
+    throw err
+  }
+}
+
+/**
  * Write a change into one layer file after validating the merged outcome.
  * Only the result is checked, so a change can repair a file that is invalid
- * now. A result that is invalid is a usage error; a layer file that does not
- * parse as YAML at all is exit 14.
+ * now. A result that is invalid is a usage error, but for an unset on a config
+ * that was invalid before, which only warns. A layer file that does not parse as
+ * YAML at all is exit 14.
  */
 function writeLayer(
   ctx: CommandContext,
@@ -183,11 +211,9 @@ function writeLayer(
   const merge = (data: Record<string, unknown>) =>
     layer === 'project' ? deepMergeConfig(data, other) : deepMergeConfig(other, data)
   const afterIssues = issuesOf(ctx, spec, merge((parseYaml(next) ?? {}) as Record<string, unknown>))
-  if (afterIssues.length > 0) {
-    throw new ConfigUsageError(
-      `the change would leave ${file} invalid:\n` +
-        afterIssues.map((i) => `  ${i.path}: ${i.message}`).join('\n'),
-    )
+  const left = afterIssues.map((i) => `  ${i.path}: ${i.message}`).join('\n')
+  if (left !== '' && ('set' in value || isValid(ctx, spec))) {
+    throw new ConfigUsageError(`the change would leave ${file} invalid:\n${left}`)
   }
   if (!dryRun) {
     mkdirSync(dirname(file), { recursive: true })
@@ -201,6 +227,7 @@ function writeLayer(
       )
     }
   }
+  if (left !== '') ctx.warn(`the config is not valid:\n${left}`)
   return { file, changed: true }
 }
 
@@ -286,7 +313,7 @@ export function prUpdateConfigStore(file: ConfigFileSpec): ConfigStore {
     },
 
     async unset(ctx, layer, key, options = {}) {
-      const { path } = resolveKey(key, file)
+      const path = unsetTarget(key)
       const written = writeLayer(
         ctx,
         file,
@@ -295,7 +322,9 @@ export function prUpdateConfigStore(file: ConfigFileSpec): ConfigStore {
         { unset: true },
         options.dryRun === true,
       )
-      return { file: written.file, removed: written.changed }
+      // Not there: a key the schema does not know is then the usual usage error.
+      if (!written.changed) resolveKey(key, file)
+      return { file: written.file, removed: written.changed, key: path.join('.') }
     },
 
     async explain(ctx, key) {

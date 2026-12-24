@@ -163,7 +163,10 @@ export interface ConfigStore {
    * `key` may be one that {@link resolveKey} does not know, so that a key left
    * by a typo or an older version can be removed. Remove it when the file has
    * it; with `removed: false` the command reports an unknown key. A store
-   * that cannot remove such a key throws {@link ConfigUsageError}.
+   * that cannot remove such a key throws {@link ConfigUsageError}. `key` in
+   * the answer is the key as the store names it, for a store that removes one
+   * under another name than the one typed; the default is {@link resolveKey}'s
+   * answer, or the key as typed.
    * `options.dryRun` is passed only to a store with {@link dryRun}.
    */
   unset(
@@ -171,7 +174,7 @@ export interface ConfigStore {
     layer: string,
     key: string,
     options?: { dryRun?: boolean },
-  ): Promise<{ file: string; removed: boolean }>
+  ): Promise<{ file: string; removed: boolean; key?: string }>
 }
 
 /**
@@ -286,7 +289,8 @@ function layerLines(locations: readonly ConfigLocation[]): string {
  *
  * `explain` is added when the store has an `explain` method, and `--dry-run`
  * on `set` and `unset` when it has `dryRun` (the answer then has
- * `dryRun: true`). A key is shown as the store's `resolveKey` names it. `get`
+ * `dryRun: true`). A key is shown as the store's `resolveKey` names it, or as
+ * the `key` of the store's `unset` answer does. `get`
  * of a key below a listed setting reads it out of that setting's value. An
  * unknown key (one the store's `resolveKey` cannot resolve, or a
  * `ConfigUsageError` from the store) or a value of the wrong type is a usage
@@ -470,7 +474,7 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
       const layer = pickLayer(flags)
       const typed = positionals[0]!
       const dry = dryRunOf(flags)
-      let result: { file: string; removed: boolean }
+      let result: Awaited<ReturnType<ConfigStore['unset']>>
       try {
         result =
           store.dryRun === true
@@ -484,7 +488,7 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
       }
       // Refused only now: a file can hold a key that names no setting, from a
       // typo or an older version, and this is how to remove it.
-      const key = result.removed ? canonical(typed) : known(typed)
+      const key = result.removed ? (result.key ?? canonical(typed)) : known(typed)
       // An error, not a no-op: the key may still be set in another layer.
       if (!result.removed) throw new CommandError(`${key} is not set in ${result.file}`)
       return { key, layer, file: result.file, ...dry }

@@ -825,7 +825,8 @@ Each store method receives the command context, so it can read `ctx.cwd`,
   `get` then exits 1 for both. `get` of a key below a listed setting reads it out of that
   setting's value. Every answer names the key as `resolveKey` gives it, so a
   store with a shorthand (`strategy` for `pr_update.strategy`) shows the full
-  key.
+  key. `unset` names the `key` in the store's answer instead when it has one,
+  so a store can give the full key for one that `resolveKey` does not know.
 - `dryRun: true` on the store adds `--dry-run` to `set` and `unset`. The store
   then gets `{ dryRun: true }` as their last argument, checks the change and
   writes nothing. The answer has `dryRun: true`, and the text says `would set`
