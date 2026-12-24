@@ -40,13 +40,13 @@ export const nodeResolver: Resolver = {
     for (const seg of segs) {
       if (seg === '..') {
         const at = joined()
-        const real = realpathSync(at)
+        const real = realpathSync.native(at)
         if (!statSync(real).isDirectory()) throw fsError('ENOTDIR', at)
         current = posix.dirname(real)
         names = []
       } else names.push(seg)
     }
-    return realpathSync(joined())
+    return realpathSync.native(joined())
   },
   readlink: (path) => readlinkSync(path),
 }
