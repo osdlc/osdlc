@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+
 import { describe, expect, test } from 'vitest'
 
 import {
@@ -34,7 +36,11 @@ describe('planInstall', () => {
       { kind: 'mkdir', path: '/h/.local/bin' },
       { kind: 'mkdir', path: '/w' },
       { kind: 'download', url: 'https://claude.ai/install.sh', to: '/w/claude-install.sh' },
-      { kind: 'run', command: 'bash', args: ['/w/claude-install.sh', DEFAULT_VERSIONS.claude] },
+      {
+        kind: 'run',
+        command: 'env',
+        args: ['HOME=/h', 'bash', '/w/claude-install.sh', DEFAULT_VERSIONS.claude],
+      },
       { kind: 'check', cli: '/h/.local/bin/claude' },
     ])
   })
@@ -115,6 +121,23 @@ describe('planInstall', () => {
     const err = thrown(() => planInstall({ ...base, ...options }))
     expect(err.kind).toBe(kind)
     expect(err.message).toContain(message)
+  })
+
+  test('a relative home or work folder starts at the current folder', () => {
+    const plan = planInstall({ ...base, harness: 'codex', home: 'h', workDir: 'w' })
+    expect(plan.binDir).toBe(join(process.cwd(), 'h', '.local', 'bin'))
+    expect(plan.workDir).toBe(join(process.cwd(), 'w'))
+  })
+
+  test('a `..` is dropped from every path, not from some', () => {
+    // Through a symbolic link, `/l/../h` and `/h` can be two folders.
+    const options = { ...base, harness: 'claude', home: '/l/../h/', workDir: '/l/../w' }
+    const plan = planInstall(options)
+    expect(JSON.stringify(plan)).not.toContain('..')
+    expect(plan.binDir).toBe('/h/.local/bin')
+    expect(plan.steps).toContainEqual(
+      expect.objectContaining({ command: 'env', args: expect.arrayContaining(['HOME=/h']) }),
+    )
   })
 
   test('codex and claude do not care about the architecture', () => {
