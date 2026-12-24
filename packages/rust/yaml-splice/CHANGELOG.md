@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.2](https://github.com/osdlc/osdlc/compare/yaml-splice/v0.5.1...yaml-splice/v0.5.2) - 2026-12-24
+
+### Fixed
+
+- *(yaml-splice)* skip leading byte-order marks in one step, and read an anchor redefined inside its own node
+- *(yaml-splice)* keep comments an edit lost, and read and write what was refused or misread
+
 ## [0.5.1](https://github.com/osdlc/osdlc/compare/yaml-splice/v0.5.0...yaml-splice/v0.5.1) - 2026-12-13
 
 ### Other
