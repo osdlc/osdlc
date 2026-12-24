@@ -198,7 +198,7 @@ export async function detectProject(
     }
   }
 
-  inheritWorkspaceRenames(builders)
+  inheritFromWorkspaces(builders)
 
   for (const hit of markerHits) addEvidence(nearest(hit.base), hit.tool, hit.ev)
 
@@ -252,18 +252,24 @@ export async function detectProject(
 }
 
 /**
- * Give each crate's `foo = { workspace = true }` the real name that its
- * workspace root's `[workspace.dependencies]` renames `foo` to. The root is
- * the nearest `[workspace]` manifest at or above the crate; an explicit
- * `package.workspace` path is not followed. The crate alone does not hold the
- * rename, so its parser cannot apply it.
+ * Give each crate what it takes from its workspace root: for a
+ * `foo = { workspace = true }`, the real name that `[workspace.dependencies]`
+ * renames `foo` to, and for `publish = { workspace = true }`, whether
+ * `[workspace.package]` makes it private. The root is the nearest
+ * `[workspace]` manifest at or above the crate; an explicit
+ * `package.workspace` path is not followed. The crate's own file holds
+ * neither, so its parser cannot apply them.
  */
-function inheritWorkspaceRenames(builders: ReadonlyMap<string, Builder>): void {
+function inheritFromWorkspaces(builders: ReadonlyMap<string, Builder>): void {
   for (const b of builders.values()) {
+    if (b.manifests.cargo === undefined) continue
+    const workspace = nearestWorkspace(builders, b.dir)
+    if (b.manifests.cargo.inheritsPublish === true && workspace?.workspacePrivate === true) {
+      b.manifests.cargo = { ...b.manifests.cargo, private: true }
+    }
     const cargo = b.manifests.cargo
-    if (cargo?.deps === undefined) continue
-    const renames = nearestWorkspace(builders, b.dir)?.workspaceRenames
-    if (renames === undefined) continue
+    const renames = workspace?.workspaceRenames
+    if (renames === undefined || cargo.deps === undefined) continue
     const deps = cargo.deps.map((dep) =>
       dep.specifierKind === 'workspace' && Object.hasOwn(renames, dep.name)
         ? { ...dep, name: renames[dep.name]! }

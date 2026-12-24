@@ -16,6 +16,7 @@ use crate::Git;
 use crate::SoftResult;
 use crate::failure::GitFailure;
 use crate::features::GitFeature;
+use crate::paths::anchored;
 use crate::verb::{GitVerb, Unreadable, native_path, positional};
 
 /// One row of `git worktree list --porcelain`.
@@ -170,8 +171,7 @@ impl WorktreeAddOptions {
     /// `-c core.hooksPath=<hooks>` for the add: the hooks folder git runs
     /// the add's hooks (`post-checkout`) from. A folder with no hooks in it
     /// runs none. It is not written to any config, so later commands in the
-    /// new worktree use the repository's hooks. The twin has no such option;
-    /// there a call's `-c` setting does it.
+    /// new worktree use the repository's hooks.
     #[must_use]
     pub fn hooks_path(mut self, hooks: impl Into<PathBuf>) -> Self {
         self.hooks_path = Some(hooks.into());
@@ -277,8 +277,9 @@ impl WorktreePruneOptions {
     }
 
     /// `--expire=<time>`: prune only records older than this
-    /// (`2.weeks.ago`, `now`, `never`). git's default is
-    /// `gc.worktreePruneExpire`, or now. One that starts with `-` is refused.
+    /// (`2.weeks.ago`, `now`, `never`). Unset, a record is pruned whatever
+    /// its age: only `git gc` reads `gc.worktreePruneExpire`. One that starts
+    /// with `-` is refused.
     #[must_use]
     pub fn expire(mut self, time: impl Into<String>) -> Self {
         self.expire = Some(time.into());
@@ -409,18 +410,22 @@ impl Git {
     /// `force` removes one with uncommitted changes too. The branch is kept.
     ///
     /// # Errors
-    /// A dirty or locked worktree without `force`, a path that is not a
-    /// worktree, a refused path.
+    /// A dirty worktree without `force`; a locked one, with `force` too (call
+    /// [`worktree_unlock`](Self::worktree_unlock) first); a path that is not
+    /// a worktree; a refused path.
     pub fn worktree_remove(&self, path: impl AsRef<Path>, force: bool) -> Result<(), GitFailure> {
         self.exec(worktree_remove(path.as_ref(), force)?)
     }
 
     /// Moves the linked worktree at `from` to `to`
-    /// (`worktree move [--force] <from> <to>`). `force` moves a dirty or
-    /// locked one too.
+    /// (`worktree move [--force] <from> <to>`). A dirty one moves too. `force`
+    /// takes a `to` that is still registered to a worktree whose folder is
+    /// gone.
     ///
     /// # Errors
-    /// A `from` that is not a worktree, a `to` that exists, a refused path.
+    /// A `from` that is not a worktree; a locked one, with `force` too (call
+    /// [`worktree_unlock`](Self::worktree_unlock) first); a `to` that exists;
+    /// a refused path.
     pub fn worktree_move(
         &self,
         from: impl AsRef<Path>,
@@ -501,7 +506,8 @@ impl Git {
         id: &str,
         hooks_path: Option<&Path>,
     ) -> Result<PathBuf, GitFailure> {
-        let dir = self.cwd().join(base);
+        // Absolute, because git runs in `cwd` and would join it again.
+        let dir = anchored(self.cwd().join(base));
         let path = dir.join(worktree_id(id)?);
         if path.exists() {
             return Ok(path);
@@ -904,7 +910,7 @@ mod tests {
             let listing = args.get(1).is_some_and(|a| a == "--list");
             let have = args.last().is_some_and(|a| a == "have");
             Some(if listing && have {
-                CommandResult::exited(0).stdout("have\n")
+                CommandResult::exited(0).stdout("refs/heads/have\n")
             } else {
                 CommandResult::exited(0)
             })

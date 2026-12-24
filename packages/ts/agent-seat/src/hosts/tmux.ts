@@ -13,8 +13,6 @@
  * ({@link tmuxSessionName}), except that `close` and `interrupt` with an id never do.
  */
 
-import { tmpdir } from 'node:os'
-
 import {
   failureText,
   ran,
@@ -23,7 +21,7 @@ import {
   type CommandRunner,
   type CommandRunOptions,
 } from '@osdlc/command-seam'
-import { safeName, sessionIdSlug, shortHash, sleepSync } from '../util.ts'
+import { delivery, safeName, sessionIdSlug, shortHash, sleepSync, tempCwd } from '../util.ts'
 import { nonEmptyString } from '../json.ts'
 
 import type {
@@ -124,10 +122,14 @@ function paneTarget(name: string): string {
  * The command a session runs, as tmux arguments. tmux splits its command line on any argument
  * that ends in `;`, even after `--`, and escaping it as `\;` corrupts an argument that already
  * ends in `\;`. So when an argument ends in `;`, the whole command goes as one shell string,
- * `exec <quoted argv>`, which tmux runs with its shell and which ends in a quote.
+ * `exec <quoted argv>`, which tmux runs with its shell and which ends in a quote. So does a
+ * command of one word, which tmux gives to its shell as it is, where a path that holds a space
+ * would be split, unless the shell reads the word as it stands.
  */
 function sessionCommand(argv: readonly string[]): string[] {
-  return argv.some((a) => a.endsWith(';')) ? [`exec ${shellJoin([...argv])}`] : [...argv]
+  const line = shellJoin([...argv])
+  const split = argv.some((a) => a.endsWith(';')) || (argv.length === 1 && line !== argv[0])
+  return split ? [`exec ${line}`] : [...argv]
 }
 
 /**
@@ -302,6 +304,14 @@ export function tmuxLivePaneArgv(name: string): string[] {
   return ['-u', 'has-session', '-t', sessionTarget(name), ';', ...tmuxPaneArgv(name).slice(1)]
 }
 
+/**
+ * `argv` (of {@link tmuxPaneArgv} or {@link tmuxLivePaneArgv}) with a second line printed after
+ * the pane's: `1` when the pane is dead.
+ */
+function withPaneDead(argv: string[], name: string): string[] {
+  return [...argv, ';', 'display-message', '-p', '-t', paneTarget(name), '#{pane_dead}']
+}
+
 /** The `pid`, `tty` and `title` of a pane, from the three fields tmux printed for it. */
 function paneFields(
   pid: string | undefined,
@@ -315,10 +325,14 @@ function paneFields(
   }
 }
 
-/** {@link paneFields} of one line of {@link tmuxPaneArgv}'s output; all null for no line. */
-function paneOfLine(out: string | null): Pick<FoundSession, 'pid' | 'tty' | 'title'> {
-  const [pid, tty, ...name] = (out ?? '').replace(/\n$/, '').split('\t')
-  return paneFields(pid, tty, name.join('\t'))
+/**
+ * {@link paneFields} of {@link withPaneDead}'s output, all null for none, and whether the pane is
+ * alive: a dead one is kept on the screen by `remain-on-exit`.
+ */
+function paneOfOutput(out: string | null): Pick<FoundSession, 'alive' | 'pid' | 'tty' | 'title'> {
+  const [line = '', dead] = (out ?? '').split('\n')
+  const [pid, tty, ...name] = line.split('\t')
+  return { alive: dead !== '1', ...paneFields(pid, tty, name.join('\t')) }
 }
 
 /**
@@ -573,43 +587,45 @@ export function makeTmuxHost(opts: {
       // Three invocations: `load-buffer` (text arrives via stdin, never in
       // argv), then `paste-buffer` (pastes it, preserving embedded newlines;
       // see `tmuxLoadBufferArgv`), then `send-keys ... Enter` to submit.
-      // Accepted gap: if the
-      // paste succeeds but this last Enter call fails or times out, the text
-      // is already sitting typed in the pane's input — `accepted: false`
-      // here, so a caller tries its next route, and a LATER
-      // retry's own paste can land on top of it, submitted together as one
-      // message. Same class of documented limitation as this host's
-      // duplicate-session gap above (`tmuxSessionName`'s doc); fixing it
-      // would need either a single chained tmux invocation (unverified
-      // against a live server) or a read-back-before-retry check.
+      // When the paste succeeds and this last Enter call fails, the text is in the
+      // pane's input, and a retry would paste it a second time: `uncertain`.
       const name = liveName(req)
       if (name === null) return { accepted: false, ack: false }
       const run = { cwd: req.cwd, timeoutMs: 15_000 }
       if (!did(tmuxLoadBufferArgv(name), { ...run, input: req.text })) {
         return { accepted: false, ack: false }
       }
-      if (!did(tmuxPasteBufferArgv(name), run)) {
+      let pasted: SendReceipt = { accepted: false, ack: false }
+      try {
+        pasted = delivery(runner().run(tmuxPasteBufferArgv(name), run))
+      } catch {
+        // It did not run.
+      }
+      if (!pasted.accepted || pasted.uncertain === true) {
         // `paste-buffer -d` only deletes on success; do not leave the text loaded in the server.
         did(['delete-buffer', '-b', tmuxBufferName(name)], run)
-        return { accepted: false, ack: false }
+        return pasted
       }
-      return { accepted: did(tmuxSendEnterArgv(name), run), ack: false }
+      return did(tmuxSendEnterArgv(name), run)
+        ? { accepted: true, ack: false }
+        : { accepted: true, ack: false, uncertain: true }
     },
     find(query: FindQuery): FoundSession[] {
       // The call that says a session exists also prints its pane's process, terminal and
       // window name, so they cost no call of their own. A waited run's session is found by
       // listing instead, and they are then read separately.
-      const panes = new Map<string, ReturnType<typeof paneOfLine>>()
+      const panes = new Map<string, ReturnType<typeof paneOfOutput>>()
       const live = liveSession(query, true, (name, cwd) => {
-        const out = quietRun(runner(), tmuxLivePaneArgv(name), { cwd, timeoutMs: 10_000 })
-        if (out !== null) panes.set(name, paneOfLine(out))
+        const argv = withPaneDead(tmuxLivePaneArgv(name), name)
+        const out = quietRun(runner(), argv, { cwd, timeoutMs: 10_000 })
+        if (out !== null) panes.set(name, paneOfOutput(out))
         return out !== null
       })
       if (live === null) return []
-      const pane =
+      const { alive, ...pane } =
         panes.get(live.name) ??
-        paneOfLine(
-          quietRun(runner(), tmuxPaneArgv(live.name), {
+        paneOfOutput(
+          quietRun(runner(), withPaneDead(tmuxPaneArgv(live.name), live.name), {
             cwd: query.cwd,
             timeoutMs: 10_000,
           }),
@@ -624,7 +640,7 @@ export function makeTmuxHost(opts: {
         {
           cwd: query.cwd,
           harness: null,
-          alive: true,
+          alive,
           lastOutputAt: null,
           handle: live.name,
           sessionId: live.sessionId,
@@ -636,7 +652,7 @@ export function makeTmuxHost(opts: {
       // Every session on the server, the person's own included. No server means no session,
       // which is a complete answer; any other failure may hide sessions.
       try {
-        const res = runner().run(tmuxListAllArgv(), { cwd: tmpdir(), timeoutMs: 10_000 })
+        const res = runner().run(tmuxListAllArgv(), { cwd: tempCwd(), timeoutMs: 10_000 })
         if (ran(res)) return readTmuxSessions(res.stdout)
         return { sessions: [], complete: noTmuxServer(res.stderr) }
       } catch {

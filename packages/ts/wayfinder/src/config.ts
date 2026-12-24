@@ -1061,7 +1061,7 @@ export function setConfigValue<T extends object>(config: T, key: string, value: 
 /**
  * Remove a dotted path, returning a new document. A container left empty by
  * the removal is removed too. It takes any key, including one this version
- * does not know. `config unset` refuses such a key before it gets here.
+ * does not know, so `config unset` can remove a stale one.
  */
 export function unsetConfigValue<T extends object>(config: T, key: string): T {
   const segments = key.split('.')

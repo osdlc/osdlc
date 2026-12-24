@@ -91,7 +91,6 @@ fn an_edit_changes_only_the_key_it_addresses() {
         (Cause::CommentLandsInNewBlock, 900),
         (Cause::KeepNeighbourGainsBlankLines, 40),
         (Cause::KeptCommentJoinsPreviousBlock, 40),
-        (Cause::TrailingEmptyBlockReadsAsLineBreak, 300),
     ]);
     // Pinned exactly: a change in any count means a shape changed behaviour.
     assert_eq!(refused, expected, "refusals by cause, of {checked} edits");
@@ -119,10 +118,6 @@ enum Cause {
     /// block scalar at or past its indent, so it would become that value's
     /// content.
     KeptCommentJoinsPreviousBlock,
-    /// After a `Remove`, an empty block scalar (`a: |`) is the last line of
-    /// the document; `saphyr-parser` then reads it as a line break, not as an
-    /// empty string.
-    TrailingEmptyBlockReadsAsLineBreak,
 }
 
 /// The cause of a refusal, from what the unchecked splice of the same edit
@@ -153,8 +148,6 @@ fn cause(src: &str, edit: &FieldEdit, original: &Mapping, want: &Mapping) -> Opt
         } else if !addressed && matches!(edit, FieldEdit::Remove { .. }) && gains_comment(g, w, src)
         {
             Cause::KeptCommentJoinsPreviousBlock
-        } else if !addressed && w == &Value::from("") && g == &Value::from("\n") {
-            Cause::TrailingEmptyBlockReadsAsLineBreak
         } else if !addressed && gains_line_breaks(g, w) && original.get(k) == Some(w) {
             Cause::KeepNeighbourGainsBlankLines
         } else {

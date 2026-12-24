@@ -19,8 +19,9 @@ import type { Aspect } from './aspect.ts'
  * What a node is structurally. Containment is drawn by this kind.
  *
  * `group` is synthetic: a directory that holds manifests but has none of its
- * own. `repo` is the single containment root. `external` is outside the tree,
- * because a registry dependency is not inside the repo.
+ * own, or, with `external` set, all of one ecosystem's external dependencies.
+ * `repo` is the containment root of everything on disk. `external` is outside
+ * that tree, because a registry dependency is not inside the repo.
  */
 export type NodeKind = 'repo' | 'group' | 'package' | 'crate' | 'external'
 
@@ -44,12 +45,17 @@ export type Ecosystem = 'node' | 'rust'
  */
 export interface SystemNode {
   /**
-   * Stable within one payload: the manifest's name, else its root-relative
-   * directory. Synthetic nodes use a `:`-bearing id (`repo:root`,
-   * `external:node`) that no real package name can collide with.
+   * Unique within one payload: the manifest's name, else its root-relative
+   * directory. A directory group goes by its directory too, and a taken id gets
+   * a fallback, reported in `warnings` unless the node is external. The repo and
+   * the external groups have fixed ids (`repo:root`, `external:node`,
+   * `external:rust`) that no other node can take.
    */
   id: string
-  /** The display name. Never empty: a manifest with no name uses its dir. */
+  /**
+   * The display name. Never empty: a manifest with no name uses its dir, or at
+   * the root `Node workspace` or `Rust workspace`.
+   */
   label: string
   /**
    * Root-relative directory, `''` for the repo itself. `null` for nodes that
@@ -65,19 +71,23 @@ export interface SystemNode {
   kind: string
   /** An {@link Ecosystem}, widened, or `null` for a directory. */
   ecosystem: string | null
-  /** Named by some manifest but not present in the walked tree. */
+  /** Named by some manifest but not present in the walked tree, or the group that holds such nodes. */
   external: boolean
   /** The manifest's own `description`, when it declares one. */
   description: string | null
-  /** npm `"private": true`, or cargo `publish = false`. */
+  /**
+   * npm `"private": true`, or cargo `publish = false` or `publish = []`, own or
+   * inherited from `[workspace.package]`.
+   */
   private: boolean
   /** Derived hint: npm `main` points at `nuxt.config.ts`, so it is a Nuxt layer. */
   is_nuxt_layer: boolean
   /** Derived hint: npm `bin` entries, or cargo `[[bin]]` sections. */
   has_bin: boolean
   /**
-   * Set when this node's manifest could not be parsed. The node still appears,
-   * because a broken manifest the operator cannot see is worse than one marked.
+   * Set when this node's manifest could not be read or parsed. The node still
+   * appears, because a broken manifest the operator cannot see is worse than one
+   * marked.
    */
   error: string | null
   /**
