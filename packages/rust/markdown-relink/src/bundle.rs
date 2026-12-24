@@ -20,16 +20,15 @@
 //! (unchanged / rewrite / qualify) is
 //! `rewrite::plan_link`, reused unchanged.
 //!
-//! # Why the entry note's own diagnostics, not every peer's
+//! # Why `pre_broken_link` is asked of the entry note only
 //!
-//! [`plan::plan`]'s `pre_broken_link`/`frontmatter_link_untouched`
-//! diagnostics ask "does some link's text spell THIS note's name without
-//! resolving to it" — a question that means something for a markdown note
-//! addressed by name, and not much for `scripts/run.sh`, which nothing
-//! bare-names. So those two diagnostics run once, for the entry note, exactly
-//! as they would for a single-file rename. Every file in the bundle still
-//! gets its inbound links rewritten — that scan runs over the whole map — the
-//! narrower diagnostics are the only piece kept singular.
+//! [`plan::plan`]'s `pre_broken_link` diagnostic asks "does some link's text
+//! spell THIS note's name without resolving to it" — a question that means
+//! something for a markdown note addressed by name, and not much for
+//! `scripts/run.sh`, which nothing bare-names. So it runs once, for the entry
+//! note, exactly as it would for a single-file rename. Everything else covers
+//! the whole map: every file in the bundle gets its inbound links rewritten,
+//! and a frontmatter value that names any of them is reported.
 //!
 //! # Apply order
 //!
@@ -99,7 +98,10 @@ pub fn bundle_entry(path: &str) -> Option<(&str, &str)> {
 
 /// Every file under `dir` (vault-relative), notes and attachments alike —
 /// what a bundle's directory rename or delete moves as one unit. Includes the
-/// entry note itself; callers that want peers only filter it out.
+/// entry note itself; callers that want peers only filter it out. Hidden files
+/// such as `.env` are listed too. A symlink is listed and not followed. What
+/// moves with the directory and is **not** listed: anything named `.git`,
+/// empty folders, and the content of a folder that cannot be read.
 ///
 /// ```
 /// use markdown_relink::bundle::bundle_members;
@@ -116,6 +118,7 @@ pub fn bundle_entry(path: &str) -> Option<(&str, &str)> {
 pub fn bundle_members(vfs: &dyn Vfs, vault_dir: &Path, dir: &str) -> Vec<String> {
     let opts = markdown_vault_fs::walk::WalkOptions {
         roots: vec![dir.to_string()],
+        visibility: markdown_vault_fs::walk::Visibility::Everything,
         hide: markdown_vault_fs::Hide::Off,
         ..markdown_vault_fs::walk::WalkOptions::notes_and_attachments()
     };
@@ -136,7 +139,8 @@ pub fn bundle_members(vfs: &dyn Vfs, vault_dir: &Path, dir: &str) -> Vec<String>
 /// # Errors
 ///
 /// Returns [`TransformError::Path`] when `from`, `to` or `vault_dir` fails the
-/// path guard. A refused plan is not an error: it comes back as `Ok` with
+/// path guard, and [`TransformError::Io`] when the entry note cannot be read.
+/// A refused plan is not an error: it comes back as `Ok` with
 /// [`RenamePlan::conflict`] set.
 pub fn plan_bundle(
     vfs: &dyn Vfs,
@@ -165,12 +169,12 @@ pub fn plan_bundle(
         return refuse(reason);
     }
 
-    let Some((from_dir, _)) = bundle_entry(&from) else {
+    let Some((from_dir, from_leaf)) = bundle_entry(&from) else {
         return refuse(format!(
             "{from} is not a bundle entry note (<dir>/<dir>.md)"
         ));
     };
-    let Some((to_dir, _)) = bundle_entry(&to) else {
+    let Some((to_dir, to_leaf)) = bundle_entry(&to) else {
         return refuse(format!(
             "{to}'s folder name must match its file name (<dir>/<dir>.md)"
         ));
@@ -179,6 +183,19 @@ pub fn plan_bundle(
     let to_dir_abs = markdown_vault_fs::path::guard(vfs).resolve(vault_dir, to_dir)?;
     if vfs.exists(&to_dir_abs) {
         return refuse(format!("{to_dir} already exists"));
+    }
+    // No filesystem moves a folder into itself, and `execute_bundle` would find
+    // that out only after the links are rewritten.
+    let from_dir_abs = markdown_vault_fs::path::guard(vfs).resolve(vault_dir, from_dir)?;
+    if markdown_vault_fs::path::guard(vfs).contains(&from_dir_abs, &to_dir_abs)? {
+        return refuse(format!("{to_dir} is inside the bundle being moved"));
+    }
+    // The entry note takes its new name inside the moved folder, where a rename
+    // would replace a file that has it and fail on a folder that has it.
+    if let Some(taken) = leaf_taken(vfs, vault_dir, from_dir, from_leaf, to_leaf) {
+        return refuse(format!(
+            "{from_dir}/{taken} is in the bundle already, and the entry note cannot take its name"
+        ));
     }
 
     // The directory move's own path map: the entry note plus every peer,
@@ -211,7 +228,7 @@ pub fn plan_bundle(
 
     // The name-spelling diagnostics, for the entry note only — see the module
     // docs on why a peer is not asked the same question.
-    let subject_stem = markdown_link::normalize_target(&plan::key_path(&from));
+    let subject_stem = markdown_link::normalize_target(&from);
     let subject_base = subject_stem
         .rsplit('/')
         .next()
@@ -244,20 +261,13 @@ pub fn plan_bundle(
             });
         }
     }
-    for (path, refs) in facts.frontmatter.iter() {
-        for reference in refs.iter() {
-            if pre.resolve_lenient(&reference.target, path).as_deref() == Some(from.as_str()) {
-                diagnostics.push(Diagnostic {
-                    code: DiagnosticCode::FrontmatterLinkUntouched,
-                    note_path: path.clone(),
-                    detail: format!(
-                        "frontmatter `{}` names this note; frontmatter is not rewritten",
-                        reference.field.as_deref().unwrap_or("(value)")
-                    ),
-                });
-            }
+    plan::report_frontmatter(facts, &pre, &mut diagnostics, |hit| {
+        if hit == from {
+            Some("this note".to_string())
+        } else {
+            map.get(hit).map(|_| format!("{hit} in this bundle"))
         }
-    }
+    });
 
     let files_scanned = facts.notes_scanned();
 
@@ -280,8 +290,8 @@ pub fn plan_bundle(
 
     for note_path in candidates {
         let note_path = note_path.clone();
-        let abs = markdown_vault_fs::path::guard(vfs).resolve(vault_dir, &note_path)?;
-        let Ok(bytes) = vfs.read_file(&abs) else {
+        let note_after = map.get(&note_path).unwrap_or(&note_path);
+        let Some(bytes) = plan::read_note(vfs, vault_dir, &note_path) else {
             diagnostics.push(Diagnostic {
                 code: DiagnosticCode::UnreadableCandidate,
                 note_path: note_path.clone(),
@@ -328,17 +338,18 @@ pub fn plan_bundle(
                 continue;
             };
             let current = &body[span.clone()];
-            match rewrite::plan_link(&post, dest, &link, current) {
+            match rewrite::plan_link(&post, (&hit, dest), note_after, &link, current) {
                 LinkOutcome::Unchanged => {}
-                LinkOutcome::Rewrite { text, qualified } => {
-                    if qualified {
+                LinkOutcome::Rewrite { text, note } => {
+                    if let Some(detail) = rewrite::detail(note, current, &text) {
                         diagnostics.push(Diagnostic {
                             code: DiagnosticCode::AmbiguousLink,
                             note_path: note_path.clone(),
-                            detail: format!(
-                                "`{current}` would be ambiguous after the move; qualified to `{text}`"
-                            ),
+                            detail,
                         });
+                    }
+                    if text == current {
+                        continue;
                     }
                     let offset = body_start + span.start;
                     edits.push(ByteEdit {
@@ -373,12 +384,7 @@ pub fn plan_bundle(
         });
     }
     expect.sort_by(|a, b| a.path.cmp(&b.path));
-    diagnostics.sort_by(|a, b| {
-        a.note_path
-            .cmp(&b.note_path)
-            .then_with(|| a.code.as_str().cmp(b.code.as_str()))
-            .then_with(|| a.detail.cmp(&b.detail))
-    });
+    plan::sort_diagnostics(&mut diagnostics);
     peers.sort_by(|a, b| a.from.cmp(&b.from));
 
     Ok(RenamePlan {
@@ -391,6 +397,27 @@ pub fn plan_bundle(
         expect,
         peers,
     })
+}
+
+/// What in the bundle has the entry note's new name already, other than the
+/// entry note. A name that differs only by case counts on every filesystem:
+/// links are matched without case, so the two could not be told apart.
+fn leaf_taken(
+    vfs: &dyn Vfs,
+    vault_dir: &Path,
+    from_dir: &str,
+    from_leaf: &str,
+    to_leaf: &str,
+) -> Option<String> {
+    if from_leaf == to_leaf {
+        return None;
+    }
+    let wanted = to_leaf.to_lowercase();
+    vfs.read_dir(&vault_dir.join(from_dir))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|entry| entry.name)
+        .find(|name| name != from_leaf && name.to_lowercase() == wanted)
 }
 
 /// Move the bundle: rewrite every inbound link, then move the directory, then
@@ -473,7 +500,8 @@ pub fn execute_bundle(
         )));
     }
 
-    // Everything that can make the directory rename fail, cleared first.
+    // A missing parent and an occupied destination, the two causes of a failed
+    // directory rename that are cleared first.
     if let Some(parent) = to_dir_abs.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| TransformError::Io(format!("creating the folder for {to_dir}: {e}")))?;
@@ -509,8 +537,11 @@ pub fn execute_bundle(
             });
             continue;
         };
-        let abs = markdown_vault_fs::Guard::std().resolve(vault_dir, &file.path)?;
-        let Ok(bytes) = std::fs::read(&abs) else {
+        let abs = markdown_vault_fs::Guard::std().resolve(vault_dir, &file.path);
+        let Some((abs, bytes)) = abs.ok().and_then(|abs| {
+            let bytes = std::fs::read(&abs).ok()?;
+            Some((abs, bytes))
+        }) else {
             result.skipped.push(Skip {
                 path: file.path.clone(),
                 reason: "unreadable".to_string(),
@@ -556,7 +587,7 @@ pub fn execute_bundle(
     let from_leaf = from.rsplit('/').next().unwrap_or(from.as_str());
     let moved_entry_abs = to_dir_abs.join(from_leaf);
     if moved_entry_abs != to_abs
-        && let Err(e) = std::fs::rename(&moved_entry_abs, &to_abs)
+        && let Err(e) = rename_entry(&moved_entry_abs, &to_abs)
     {
         // See this function's docs: no rollback of the directory move.
         result.skipped.push(Skip {
@@ -573,4 +604,21 @@ pub fn execute_bundle(
     result.renamed = true;
     result.new_etag = crate::apply::etag_after_move(&to_abs);
     Ok(result)
+}
+
+/// Gives the entry note its new leaf name, without replacing a file that took
+/// the name since the plan was made: the name is claimed first, as
+/// [`crate::apply::execute`] claims its destination, unless the two names
+/// differ only by case and may be one file.
+///
+/// `pub(crate)` so the crate's tests can take the name first.
+pub(crate) fn rename_entry(from: &Path, to: &Path) -> std::io::Result<()> {
+    let lower = |p: &Path| p.to_string_lossy().to_lowercase();
+    if lower(from) == lower(to) {
+        return std::fs::rename(from, to);
+    }
+    let mut held = crate::apply::Reservation::claim(to)?;
+    std::fs::rename(from, to)?;
+    held.fulfilled();
+    Ok(())
 }
