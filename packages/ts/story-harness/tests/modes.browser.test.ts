@@ -55,6 +55,11 @@ const STORIES: Record<string, Story> = {
     html: `${BAD}<div id="scanned">${GOOD}</div>`,
     parameters: { a11y: { context: '#scanned' } },
   },
+  't--scan-error': {
+    html: GOOD,
+    parameters: { a11y: { context: '#absent' } },
+    playError: true,
+  },
   't--shot-skip': { html: BAD, parameters: { screenshot: { skip: 'a perf scene' } } },
   't--both': { html: BAD, parameters: { screenshot: { settleMs: 0, narrow: true } } },
   't--walk-skip': { html: GOOD, parameters: { walk: { skip: 'a canvas' } } },
@@ -243,6 +248,13 @@ describe('story-shots --with-a11y', () => {
     },
   )
 
+  it('reports the error of a story whose scan throws as well', () => {
+    const both = runWithA11y('update', { STORY_INCLUDE: 't--scan-error' }, UPDATE)
+    expect(both.statuses.get('t--scan-error light')).toBe('failed')
+    expect(both.output).toContain('play threw')
+    expect(both.output).toContain('accessibility scan error')
+  })
+
   it('scans a story whose shot does not match, and writes to A11Y_DIR when set', () => {
     const dir = join(work, 'elsewhere')
     // No baselines to compare with, so every shot fails.
@@ -277,7 +289,10 @@ describe('story-shots --walk', () => {
 
   it('fails only on a story that errors', () => {
     const walk = run('walk')
-    expect(only(walk.statuses, 'failed')).toEqual(['t--todo-error walk'])
+    expect(only(walk.statuses, 'failed').sort()).toEqual([
+      't--scan-error walk',
+      't--todo-error walk',
+    ])
     expect(walk.statuses.get('t--bad walk')).toBe('passed')
   })
 

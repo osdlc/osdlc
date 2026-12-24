@@ -151,13 +151,15 @@ describe('two story-shots runs', { timeout: 30_000 }, () => {
 
 describe('a story-shots run', { timeout: 30_000 }, () => {
   it.each([
-    ['SIGINT', 130],
-    ['SIGTERM', 143],
-  ] as const)('stops its container on %s, then releases the lock', async (signal, code) => {
-    const a = start('a')
+    ['SIGINT', {}],
+    ['SIGTERM', {}],
+    ['SIGINT', { STORY_SHOTS_LOCK: 'off' }],
+  ] as const)('stops its container on %s, then dies of it, with %j', async (signal, env) => {
+    const a = start('a', env)
     await running('a')
     a.child.kill(signal)
-    expect(await a.exit).toBe(code)
+    // Not an exit code: a shell loop around the command goes on after one.
+    expect(await a.exit).toBe(signal)
     expect(log()).toEqual(['start a', 'killed a'])
     expect(existsSync(join(work, 'story-shots.lock'))).toBe(false)
   })

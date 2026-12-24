@@ -64,12 +64,17 @@ for (const id of ids) {
       } finally {
         if (withA11y) {
           const seen = pageErrors.length
-          const violations = await scanStory(page, id, theme)
+          // Soft: the test fails, and the narrow shot is still taken. A scan that
+          // throws is soft too, so it cannot hide the error of the shot.
+          try {
+            const violations = await scanStory(page, id, theme)
+            expect.soft(violations ?? [], 'WCAG A/AA violations').toEqual([])
+          } catch (error) {
+            expect.soft(String(error), 'accessibility scan error').toBe('')
+          }
           // The scan keeps the page open longer than the check does. An error in
           // that time must not fail the narrow shot, which loads the page again.
           pageErrors.length = seen
-          // Soft: the test fails, and the narrow shot is still taken.
-          expect.soft(violations ?? [], 'WCAG A/AA violations').toEqual([])
         }
       }
 

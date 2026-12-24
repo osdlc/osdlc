@@ -10,7 +10,7 @@
 // second run wait (D-10). STORY_SHOTS_LOCK names another file, or `off`.
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { constants, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
@@ -52,7 +52,10 @@ async function takeLock(path) {
   }
 }
 
-/** Runs the script and resolves to its exit code, once its container is gone. */
+/**
+ * Runs the script. Resolves once its container is gone, to its exit code, or to
+ * the signal that interrupted it.
+ */
 function runScript() {
   return new Promise((done) => {
     const container = `story-shots-${process.pid}-${randomBytes(4).toString('hex')}`
@@ -78,11 +81,24 @@ function runScript() {
       })
     const finish = (code) => {
       clearInterval(stopping)
-      done(signalled ? 128 + constants.signals[signalled] : code)
+      done(signalled ?? code)
     }
     child.on('error', (error) => finish(noBash(error)))
     child.on('exit', (code) => finish(code ?? 1))
   })
+}
+
+/**
+ * Ends the command. An interrupted one dies of its signal, not with an exit
+ * code: a shell loop around the command stops on Ctrl-C only then.
+ */
+async function end(result) {
+  if (typeof result === 'number') process.exit(result)
+  process.removeAllListeners(result)
+  process.kill(process.pid, result)
+  // The signal ends the process here.
+  await sleep(RETRY_MS)
+  process.exit(1)
 }
 
 // A bad argument, a missing build or a stopped Docker is reported now, not
@@ -94,7 +110,7 @@ const preflight = spawnSync('bash', [script, ...args], {
 if (preflight.error) process.exit(noBash(preflight.error))
 if (preflight.status !== 0) process.exit(preflight.status ?? 1)
 
-if (process.env.STORY_SHOTS_LOCK === 'off') process.exit(await runScript())
+if (process.env.STORY_SHOTS_LOCK === 'off') await end(await runScript())
 
 const lock = resolve(process.env.STORY_SHOTS_LOCK || join(tmpdir(), 'story-shots.lock'))
 let token
@@ -107,6 +123,6 @@ try {
   )
   process.exit(1)
 }
-const code = await runScript()
+const result = await runScript()
 releaseLock(lock, token)
-process.exit(code)
+await end(result)
