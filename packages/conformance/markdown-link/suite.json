@@ -1776,6 +1776,326 @@
             "skill_export": "5$/month [[Note]] or 10$/month",
             "ranges": []
           }
+        },
+        {
+          "name": "text_after_a_fence_on_a_wide_marker_line",
+          "input": {
+            "source": "10. ```\n    [[a]]\n    ```\n\n    See [[b]].\n"
+          },
+          "expect": {
+            "commonmark": "       \n         \n       \n\n    See [[b]].\n",
+            "skill_export": "10.    \n         \n       \n\n    See [[b]].\n",
+            "ranges": [
+              [
+                0,
+                25
+              ]
+            ]
+          }
+        },
+        {
+          "name": "text_after_a_fence_on_a_marker_line_of_a_nested_item",
+          "input": {
+            "source": "- 1.  ```\n      [[a]]\n      ```\n\n      See [[b]].\n"
+          },
+          "expect": {
+            "commonmark": "         \n           \n         \n\n      See [[b]].\n",
+            "skill_export": "- 1.     \n           \n         \n\n      See [[b]].\n",
+            "ranges": [
+              [
+                0,
+                31
+              ]
+            ]
+          }
+        },
+        {
+          "name": "indented_code_after_a_fence_on_a_marker_line",
+          "input": {
+            "source": "- ```\n  x\n  ```\n\n      [[a]]\n"
+          },
+          "expect": {
+            "commonmark": "     \n   \n     \n\n           \n",
+            "skill_export": "- ```\n  x\n     \n\n           \n",
+            "ranges": [
+              [
+                0,
+                15
+              ],
+              [
+                17,
+                28
+              ]
+            ]
+          }
+        },
+        {
+          "name": "indented_code_on_a_marker_line",
+          "input": {
+            "source": "-     [[a]]\n      [[b]]\n\n  [[c]]\n"
+          },
+          "expect": {
+            "commonmark": "           \n           \n\n  [[c]]\n",
+            "skill_export": "           \n           \n\n  [[c]]\n",
+            "ranges": [
+              [
+                0,
+                23
+              ]
+            ]
+          }
+        },
+        {
+          "name": "four_spaces_after_a_marker_are_not_code",
+          "input": {
+            "source": "-    [[a]]\n\n     [[b]]\n"
+          },
+          "expect": {
+            "commonmark": "-    [[a]]\n\n     [[b]]\n",
+            "skill_export": "-    [[a]]\n\n     [[b]]\n",
+            "ranges": []
+          }
+        },
+        {
+          "name": "pre_block_on_a_marker_line",
+          "input": {
+            "source": "- <pre>\n  [[a]]\n  </pre>\n  [[b]]\n"
+          },
+          "expect": {
+            "commonmark": "       \n       \n        \n  [[b]]\n",
+            "skill_export": "       \n       \n        \n  [[b]]\n",
+            "ranges": [
+              [
+                0,
+                24
+              ]
+            ]
+          }
+        },
+        {
+          "name": "pre_block_on_a_marker_line_ends_with_the_item",
+          "input": {
+            "source": "- <pre>\n  [[a]]\n\n[[b]]\n"
+          },
+          "expect": {
+            "commonmark": "       \n       \n\n[[b]]\n",
+            "skill_export": "       \n       \n\n[[b]]\n",
+            "ranges": [
+              [
+                0,
+                16
+              ]
+            ]
+          }
+        },
+        {
+          "name": "items_nested_on_one_line_each_hold_text",
+          "input": {
+            "source": "- - 1. a\n\n       [[b]]\n\n           [[c]]\n"
+          },
+          "expect": {
+            "commonmark": "- - 1. a\n\n       [[b]]\n\n                \n",
+            "skill_export": "- - 1. a\n\n       [[b]]\n\n                \n",
+            "ranges": [
+              [
+                24,
+                40
+              ]
+            ]
+          }
+        },
+        {
+          "name": "heading_on_a_marker_line_is_not_a_paragraph",
+          "input": {
+            "source": "- # h\n      [[a]]\n"
+          },
+          "expect": {
+            "commonmark": "- # h\n           \n",
+            "skill_export": "- # h\n           \n",
+            "ranges": [
+              [
+                6,
+                17
+              ]
+            ]
+          }
+        },
+        {
+          "name": "ordered_item_not_from_one_does_not_interrupt_a_paragraph_of_an_item",
+          "input": {
+            "source": "- a\n  2.     [[b]]\n"
+          },
+          "expect": {
+            "commonmark": "- a\n  2.     [[b]]\n",
+            "skill_export": "- a\n  2.     [[b]]\n",
+            "ranges": []
+          }
+        },
+        {
+          "name": "ordered_item_not_from_one_after_an_item_opens",
+          "input": {
+            "source": "1. a\n2.     [[b]]\n"
+          },
+          "expect": {
+            "commonmark": "1. a\n            \n",
+            "skill_export": "1. a\n            \n",
+            "ranges": [
+              [
+                5,
+                17
+              ]
+            ]
+          }
+        },
+        {
+          "name": "indented_line_after_a_paragraph_of_an_item_with_a_number_in_it",
+          "input": {
+            "source": "- a\n  2. b\n\n      [[c]]\n"
+          },
+          "expect": {
+            "commonmark": "- a\n  2. b\n\n           \n",
+            "skill_export": "- a\n  2. b\n\n           \n",
+            "ranges": [
+              [
+                12,
+                23
+              ]
+            ]
+          }
+        },
+        {
+          "name": "empty_item_after_an_item_is_not_an_underline",
+          "input": {
+            "source": "  - a\n  -\n    [[b]]\n"
+          },
+          "expect": {
+            "commonmark": "  - a\n  -\n    [[b]]\n",
+            "skill_export": "  - a\n  -\n    [[b]]\n",
+            "ranges": []
+          }
+        },
+        {
+          "name": "equals_line_outside_the_item_of_a_paragraph_is_not_an_underline",
+          "input": {
+            "source": "- a\n  b\n=\n    [[c]]\n"
+          },
+          "expect": {
+            "commonmark": "- a\n  b\n=\n    [[c]]\n",
+            "skill_export": "- a\n  b\n=\n    [[c]]\n",
+            "ranges": []
+          }
+        },
+        {
+          "name": "underline_in_an_item_ends_its_paragraph",
+          "input": {
+            "source": "- a\n  -\n      [[b]]\n"
+          },
+          "expect": {
+            "commonmark": "- a\n  -\n           \n",
+            "skill_export": "- a\n  -\n           \n",
+            "ranges": [
+              [
+                8,
+                19
+              ]
+            ]
+          }
+        },
+        {
+          "name": "empty_item_ends_at_a_blank_line",
+          "input": {
+            "source": "-\n\n    [[a]]\n"
+          },
+          "expect": {
+            "commonmark": "-\n\n         \n",
+            "skill_export": "-\n\n         \n",
+            "ranges": [
+              [
+                3,
+                12
+              ]
+            ]
+          }
+        },
+        {
+          "name": "empty_nested_item_ends_at_a_blank_line",
+          "input": {
+            "source": "- -\n\n      [[a]]\n"
+          },
+          "expect": {
+            "commonmark": "- -\n\n           \n",
+            "skill_export": "- -\n\n           \n",
+            "ranges": [
+              [
+                5,
+                16
+              ]
+            ]
+          }
+        },
+        {
+          "name": "ordered_item_not_from_one_after_a_pre_block_opens",
+          "input": {
+            "source": "<pre>\nx\n</pre>\n2. ```\n   [[a]]\n   ```\n[[b]]\n"
+          },
+          "expect": {
+            "commonmark": "     \n \n      \n      \n        \n      \n[[b]]\n",
+            "skill_export": "     \n \n      \n2. ```\n   [[a]]\n      \n     \n",
+            "ranges": [
+              [
+                0,
+                37
+              ]
+            ]
+          }
+        },
+        {
+          "name": "fence_after_an_empty_item_and_a_blank_line",
+          "input": {
+            "source": "-\n\n  ```\n[[a]]\n```\n[[b]]\n"
+          },
+          "expect": {
+            "commonmark": "-\n\n     \n     \n   \n[[b]]\n",
+            "skill_export": "-\n\n     \n     \n   \n[[b]]\n",
+            "ranges": [
+              [
+                3,
+                18
+              ]
+            ]
+          }
+        },
+        {
+          "name": "fence_after_an_empty_item_and_a_blank_line_in_a_quote",
+          "input": {
+            "source": "> -\n>\n>   ```\n> [[a]]\n> ```\n> [[b]]\n"
+          },
+          "expect": {
+            "commonmark": "> -\n>\n       \n       \n     \n> [[b]]\n",
+            "skill_export": "> -\n>\n>      \n       \n     \n> [[b]]\n",
+            "ranges": [
+              [
+                6,
+                27
+              ]
+            ]
+          }
+        },
+        {
+          "name": "ordered_item_not_from_one_after_a_comment_opens",
+          "input": {
+            "source": "<!-- c\nd -->\n2. ```\n   [[a]]\n   ```\n[[b]]\n"
+          },
+          "expect": {
+            "commonmark": "<!-- c\nd -->\n      \n        \n      \n[[b]]\n",
+            "skill_export": "<!-- c\nd -->\n2. ```\n   [[a]]\n      \n     \n",
+            "ranges": [
+              [
+                13,
+                35
+              ]
+            ]
+          }
         }
       ]
     },

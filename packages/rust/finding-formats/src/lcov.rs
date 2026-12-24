@@ -22,8 +22,8 @@ impl Totals {
 
     fn add(self, other: Self) -> Self {
         Self {
-            found: self.found + other.found,
-            hit: self.hit + other.hit,
+            found: self.found.saturating_add(other.found),
+            hit: self.hit.saturating_add(other.hit),
         }
     }
 }
@@ -169,9 +169,11 @@ impl Pending {
 /// # Errors
 ///
 /// [`Error::Lcov`] for a malformed `DA` or `BRDA`, a count or summary that is
-/// not a number (`BRDA`'s `-` aside), a negative summary, a data record with
-/// no `SF:` open, or a line that is neither a record nor a comment.
+/// not a number (`BRDA`'s `-` aside), a summary that is negative or too large,
+/// a data record with no `SF:` open, or a line that is neither a record nor a
+/// comment.
 pub fn read_lcov(input: &str) -> Result<LcovReport, Error> {
+    let input = crate::without_bom(input);
     let mut files = Vec::new();
     let mut current: Option<Pending> = None;
 
@@ -211,15 +213,18 @@ pub fn read_lcov(input: &str) -> Result<LcovReport, Error> {
         let Some(p) = current.as_mut() else {
             return Err(bad(format!("`{key}` before any `SF`")));
         };
+        // Wide enough for an unsigned 64-bit count, which llvm-cov writes.
         let number = |s: &str| {
             s.trim()
-                .parse::<i64>()
+                .parse::<i128>()
                 .map_err(|_| bad(format!("`{key}` expects a number, found `{s}`")))
         };
         let summary = || {
-            u64::try_from(number(value)?)
-                .map(Some)
-                .map_err(|_| bad(format!("`{key}` is negative")))
+            let n = number(value)?;
+            u64::try_from(n).map(Some).map_err(|_| {
+                let problem = if n < 0 { "negative" } else { "too large" };
+                bad(format!("`{key}` is {problem}"))
+            })
         };
         let mut fields = value.split(',');
         match key {
@@ -232,7 +237,10 @@ pub fn read_lcov(input: &str) -> Result<LcovReport, Error> {
                 p.lines.counted.hit += u64::from(number(count)? > 0);
             }
             "BRDA" => {
-                let (Some(taken), None) = (fields.nth(3), fields.next()) else {
+                // The branch may be an expression with commas of its own, so
+                // `taken` is what follows the last one.
+                let edge = value.splitn(3, ',').nth(2);
+                let Some((_branch, taken)) = edge.and_then(|edge| edge.rsplit_once(',')) else {
                     return Err(bad("`BRDA` expects `line,block,branch,taken`".to_owned()));
                 };
                 p.branches.counted.found += 1;

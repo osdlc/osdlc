@@ -8,7 +8,9 @@
 //!
 //! Globs cover the common subset of picomatch with `{ dot: true }`: `*` never crosses
 //! `/`, `**/` spans zero or more directories (so `**/*.md` covers the root and nested
-//! files), dotfiles match, and `{a,b}` alternation works.
+//! files), dotfiles match, `{a,b}` alternation works, an empty choice (`{,x}`) included, and
+//! a leading `./` is dropped. Extglobs (`@(a|b)`), ranges (`{1..3}`) and a leading `!` have
+//! no special meaning.
 //!
 //! The exit code is `0` when no finding has level `error`, else `1`. A host reports a
 //! config error (a [`GlobError`] or a `DeclarativeError`) on its own, such as with `2`.
@@ -92,12 +94,18 @@ pub struct GlobError {
     pub reason: String,
 }
 
-/// Compile a glob list into a matcher: `*` never crosses `/`, and dotfiles match.
+/// Compile a glob list into a matcher: `*` never crosses `/`, and dotfiles match. Paths are
+/// relative to the run root and have no `./`, so one in front of a glob is dropped.
 pub(crate) fn compile_matcher(globs: &[String]) -> Result<GlobSet, GlobError> {
     let mut builder = GlobSetBuilder::new();
     for glob in globs {
-        let compiled = GlobBuilder::new(glob)
+        let mut from_root = glob.as_str();
+        while let Some(rest) = from_root.strip_prefix("./") {
+            from_root = rest;
+        }
+        let compiled = GlobBuilder::new(from_root)
             .literal_separator(true)
+            .empty_alternates(true)
             .build()
             .map_err(|e| GlobError {
                 glob: glob.clone(),
@@ -332,11 +340,20 @@ mod tests {
         assert!(brace.is_match("x/a.md"));
         assert!(brace.is_match("b.md"));
         assert!(!brace.is_match("c.md"));
+        // `./` in front is dropped, and a choice may be empty.
+        for glob in ["./docs/*.md", "././docs/*.md", "docs/a{,b}.md"] {
+            let m = compile_matcher(&[glob.into()]).unwrap();
+            assert!(m.is_match("docs/a.md"), "{glob}");
+            assert!(!m.is_match("a.md"), "{glob}");
+        }
     }
 
     #[test]
     fn an_invalid_glob_is_a_config_error() {
         assert!(compile_matcher(&["a[".into()]).is_err());
+        // The error names the glob as it was written.
+        let e = compile_matcher(&["./a[".into()]).unwrap_err();
+        assert!(e.to_string().contains("./a["), "{e}");
     }
 
     // The global exclude drops a file before routing: a broken draft is never read.

@@ -15,7 +15,7 @@
 //!   capability rendering functions return. No I/O.
 //! * **Runtime trait hierarchy** ([`CodingAgentRuntime`] plus peer
 //!   capability traits [`SkillCapability`], [`AgentCapability`],
-//!   [`HookCapability`], [`ScriptCapability`], [`mcp::McpCapability`]).
+//!   [`CommandCapability`], [`HookCapability`], [`ScriptCapability`], [`mcp::McpCapability`]).
 //! * **Tool vocabulary** ([`tools::ToolRegistry`]) — canonical tool names
 //!   and per-runtime translation.
 //! * **Shared rendering** ([`render`]) — YAML frontmatter builder,

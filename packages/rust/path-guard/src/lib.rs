@@ -35,9 +35,10 @@
 //! link is followed, as Windows reads it.
 //!
 //! Some names mean a device or a stream on Windows and an ordinary file
-//! elsewhere, such as `NUL` or `ab:c`. On Windows a guard refuses them. On
-//! other platforms it accepts them and reports each one as a [`PathWarning`]
-//! to the handler set with [`Guard::with_warning_handler`].
+//! elsewhere, such as `NUL` or `ab:c`. On Windows [`Guard::resolve`] refuses
+//! them. On other platforms it accepts them and reports each one as a
+//! [`PathWarning`] to the handler set with [`Guard::with_warning_handler`].
+//! [`Guard::contains`] and [`Guard::real_path`] do not check them.
 //! [`lexical::windows_names`] lists them on every platform. The crate never
 //! writes to the console.
 //!
@@ -79,7 +80,7 @@ pub use guard::Guard;
 #[derive(Debug, thiserror::Error, PartialEq)]
 #[non_exhaustive]
 pub enum PathError {
-    /// The path was empty, or became empty once trailing slashes were trimmed.
+    /// The path was empty.
     #[error("path is empty")]
     Empty,
     /// The path was absolute; only root-relative paths are allowed.
@@ -100,14 +101,19 @@ pub enum PathError {
     /// The path looked like a Windows drive or UNC path.
     #[error("path looks like a Windows drive or UNC path: {0:?}")]
     WindowsPath(String),
-    /// The path was proved to resolve outside the root. Holds the input and
-    /// the real root it left.
+    /// The path was proved to resolve outside the root, or the [`Resolver`]
+    /// gave a real path that is not absolute and canonical, which the guard
+    /// does not trust. Holds the input and the real root, which is empty when
+    /// the answer not trusted was for the root.
     #[error("path escapes the root: {0:?} resolves outside {1:?}")]
     Escapes(String, PathBuf),
     /// The check could not finish: the path passes through more than
-    /// [`MAX_LINK_HOPS`] symlinks, such as a loop, or spends the check's
-    /// resolver-call budget. Holds the input.
-    #[error("path cannot be resolved: {0:?} follows too many links or spends the call budget")]
+    /// [`MAX_LINK_HOPS`] symlinks, such as a loop, spends the check's
+    /// resolver-call budget, or is or leads to a path that is too long for
+    /// the operating system. Holds the input.
+    #[error(
+        "path cannot be resolved: {0:?} follows too many links, spends the call budget or is too long"
+    )]
     Unresolvable(String),
     /// The root was the empty path, which would hold every path.
     #[error("{argument} is empty")]
@@ -131,11 +137,11 @@ pub enum PathError {
         path: PathBuf,
     },
     /// On Windows, a segment is a reserved device name, such as `NUL` or
-    /// `com1.txt`. A [`Guard`] refuses it there. Holds the segment.
+    /// `com1.txt`. [`Guard::resolve`] refuses it there. Holds the segment.
     #[error("path segment {0:?} is a reserved device name on Windows")]
     ReservedName(String),
     /// On Windows, a segment names an alternate data stream (`name:stream`).
-    /// A [`Guard`] refuses it there. Holds the segment.
+    /// [`Guard::resolve`] refuses it there. Holds the segment.
     #[error("path segment {0:?} names an alternate data stream on Windows")]
     AlternateStream(String),
     /// A path component was not valid UTF-8. Rust only: the TypeScript package
@@ -146,8 +152,8 @@ pub enum PathError {
 
 /// A name that is fine on this host but means something else on Windows.
 ///
-/// [`lexical::windows_names`] returns these, and a [`Guard`] off Windows sends
-/// them to its warning handler. A warning does not stop the call.
+/// [`lexical::windows_names`] returns these, and [`Guard::resolve`] off Windows
+/// sends them to the guard's warning handler. A warning does not stop the call.
 ///
 /// # Examples
 ///
@@ -167,7 +173,7 @@ pub struct PathWarning {
 }
 
 /// The kind of a [`PathWarning`]. Each has the [`PathError`] variant of the
-/// same name that a [`Guard`] returns on Windows.
+/// same name that [`Guard::resolve`] returns on Windows.
 ///
 /// Non-exhaustive: match with a `_` arm.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -210,7 +216,9 @@ pub trait Resolver {
     /// # Errors
     ///
     /// Returns the resolver's I/O error when `p` cannot be resolved, which it
-    /// must do when `p` does not exist.
+    /// must do when `p` does not exist. The guard reads every error as "does
+    /// not exist" but one: off Windows, [`io::ErrorKind::InvalidFilename`]
+    /// says that a path is too long to tell, and the check gives up.
     fn canonicalize(&self, p: &Path) -> io::Result<PathBuf>;
 
     /// The target text of the symlink at `p`, unresolved, as
@@ -220,7 +228,8 @@ pub trait Resolver {
     ///
     /// # Errors
     ///
-    /// Returns the resolver's I/O error when `p` is not a symlink.
+    /// Returns the resolver's I/O error when `p` is not a symlink. As in
+    /// [`Resolver::canonicalize`], `InvalidFilename` makes the check give up.
     fn read_link(&self, p: &Path) -> io::Result<PathBuf>;
 }
 
@@ -270,8 +279,11 @@ impl Resolver for StdResolver {
     }
 }
 
-/// How many dangling symlinks one check follows before it refuses the path,
-/// as Linux's `MAXSYMLINKS`. A loop of links never reaches a target.
+/// How many symlinks one check reads itself before it refuses the path, as
+/// Linux's `MAXSYMLINKS`. It reads a link that [`Resolver::canonicalize`] fails
+/// on: a dangling one, one in a loop, which never reaches a target, or one on a
+/// path with more links than the operating system follows in one lookup. A link
+/// that `canonicalize` resolves does not count.
 ///
 /// # Examples
 ///

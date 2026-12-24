@@ -10,8 +10,10 @@
 //! carries `pos` only when supplied (omitted for absence findings).
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use crate::finding::{Finding, FindingLevel, SourcePos};
+use crate::parse::{LineMarks, text_lines};
 
 /// The default severity for every structure-plane finding id.
 pub(crate) const STRUCTURE_LEVELS: &[(&str, FindingLevel)] = &[
@@ -160,12 +162,39 @@ pub struct Ctx<'a> {
     /// the document path stamped on every finding
     pub path: &'a str,
     registry: &'a Registry,
+    /// the document's source, when `validate` runs the rules
+    source: Option<&'a str>,
+    /// [`Ctx::text_lines`], read once
+    text_lines: OnceLock<HashMap<u32, (String, LineMarks)>>,
 }
 
 impl<'a> Ctx<'a> {
-    /// A factory for findings of the document at `path`, with levels from `registry`.
+    /// A factory for findings of the document at `path`, with levels from `registry`. It does
+    /// not know the document's source, so a `forbids` rule run with it places a hit by the line
+    /// breaks of the flattened text, which can be too few; `validate` places it exactly.
     pub fn new(path: &'a str, registry: &'a Registry) -> Self {
-        Self { path, registry }
+        Self {
+            path,
+            registry,
+            source: None,
+            text_lines: OnceLock::new(),
+        }
+    }
+
+    /// This factory, knowing the document's source.
+    pub(crate) fn with_source(self, source: &'a str) -> Self {
+        Self {
+            source: Some(source),
+            ..self
+        }
+    }
+
+    /// The document line each part of a block's text comes from ([`text_lines`]), or `None`
+    /// when the source is not known. It parses the source again on the first call, so only a
+    /// text check that found something it has to place asks for it.
+    pub(crate) fn text_lines(&self) -> Option<&HashMap<u32, (String, LineMarks)>> {
+        let source = self.source?;
+        Some(self.text_lines.get_or_init(|| text_lines(source)))
     }
 
     /// Build a [`Finding`]: stamps `path`, fills `level` from the registry (defaulting to

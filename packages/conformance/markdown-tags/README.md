@@ -2,8 +2,8 @@
 
 Inline `#tag` lexing for Markdown note bodies, in three dialects: `obsidian`
 (the default; Obsidian's rule, with code, link destinations and reference
-definitions blanked first), `unicode` (every Unicode letter and number, and
-code is scanned) and `ascii` (ASCII names, code blanked, a tag may follow
+definitions blanked first), `unicode` (every Unicode alphabetic character and
+number, and code is scanned) and `ascii` (ASCII names, code blanked, a tag may follow
 `(`). Each dialect's rule is stated in the Rust crate's docs.
 
 | Implementation | Language | Directory |
@@ -20,7 +20,7 @@ cd packages/rust
 cargo run -p markdown-tags --example conformance-write
 ```
 
-to write its `expect`. Never write that by hand.
+to write its `expect`. Never write that by hand, except in `renderer_only`.
 
 ## Sections
 
@@ -72,4 +72,43 @@ Why a case is there, where its name does not say it:
 - `hash_line_is_not_a_heading`: No space follows the #, so the line is a paragraph and the definition cannot interrupt it.
 - `definition_after_a_blank_line_crlf`: As a definition after a blank line, with CRLF line endings.
 - `destination_across_a_blank_line_crlf`: As destination_across_a_blank_line, with CRLF line endings.
+- `escape_before_a_blank_line`: A backslash before a newline escapes nothing, so the blank line still ends the paragraph and the ( is never closed.
+- `escape_before_a_blank_line_crlf`: As escape_before_a_blank_line, with CRLF line endings.
+- `destination_after_an_escaped_line_break`: The hard line break does not end the paragraph, so the link is whole.
+- `link_text_over_a_line_of_code`: The middle line is blank once its code is blanked, but it is text, so the link is whole.
+- `link_text_over_a_line_of_code_crlf`: As link_text_over_a_line_of_code, with CRLF line endings.
+- `fence_inside_an_open_bracket`: A fence does end the paragraph, so the [ is never closed.
+- `definition_label_of_an_escape`: An escaped character is a label.
+- `definition_label_of_code`: Code is a label, though it is blanked before the definition is read.
+- `definition_label_of_a_no_break_space`: A label needs one character other than a space, a tab or a line ending, and U+00A0 is one.
+- `definition_label_of_spaces`: As above, and spaces alone are none, so the line is text.
+- `definition_after_a_line_of_code`: A line of only a code span is paragraph text, and a definition cannot interrupt a paragraph.
+- `definition_after_a_line_of_two_code_spans`: As definition_after_a_line_of_code.
+- `definition_after_a_fence`: Block code is not a paragraph, so a definition may follow it directly.
+- `definition_after_indented_code`: As definition_after_a_fence.
+- `definition_after_a_no_break_space_line`: A blank line holds only spaces and tabs, so this one is paragraph text.
+- `definition_after_a_setext_heading`: As definition_after_a_heading.
+- `definition_after_a_dashed_setext_heading`: One - is enough for an underline.
+- `definition_after_a_setext_heading_crlf`: As definition_after_a_setext_heading, with CRLF line endings.
+- `equals_line_is_not_a_heading`: With no text above it, a line of = is a paragraph.
+- `definition_after_a_thematic_break`: A thematic break is not a paragraph, so a definition may follow it directly.
+- `two_marks_are_not_a_thematic_break`: A thematic break takes three marks, so this line is text.
+- `code_before_a_label_is_not_a_definition`: The code is blanked to spaces, which are not the line's indentation.
+- `code_right_after_the_hash_is_not_a_heading`: As above: no space follows the # in the source.
+- `code_after_equals_is_not_an_underline`: As above: the line holds more than =.
+- `bracket_inside_a_code_span_opens_no_label`: The code span runs over the line break and holds the [.
+- `code_line_in_a_fence_that_a_list_item_ends`: The line is block code, so it ends the paragraph as the fence does.
+- `definition_after_an_indented_line_of_code`: Four spaces in a paragraph are no indented code, so the line is paragraph text.
+- `link_text_over_a_line_of_math`: Math on a line of its own is text too.
+- `link_text_over_an_autolink`: As link_text_over_a_line_of_math.
+- `definition_label_ends_inside_code`: A label is read before code, so the first ] ends it and no : follows.
+- `definition_after_dashes_under_text`: Three dashes under text are an underline.
+- `definition_after_a_break_of_underscores`: As definition_after_a_thematic_break.
+- `dashes_under_a_list_item`: They are text of the item's paragraph, so the definition cannot interrupt it.
+- `equals_under_a_block_quote`: As dashes_under_a_list_item: an underline cannot be a lazy continuation line.
+- `equals_after_a_lazy_line`: As equals_under_a_block_quote.
+- `equals_after_an_item_s_second_paragraph`: As equals_under_a_block_quote: the indented text is in the list item.
+- `equals_after_a_comment`: The comment is an HTML block, not text, so the = starts a paragraph.
+- `dashes_after_a_table_row`: They are a row of the table or text, not an underline.
+- `escaped_backslash_before_a_blank_line`: The first backslash escapes the second, and the blank line ends the paragraph.
 - `definition_inside_a_paragraph`: A reference definition cannot interrupt a paragraph, so this line is text.

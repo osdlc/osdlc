@@ -237,7 +237,8 @@ export async function collectRunners(
       const own: RunnerContext = {
         ...ctx,
         signal: ownSignal,
-        runner: boundRunners(makeRunner, ownSignal, limit),
+        // Without execution, the context's own runner stays: it refuses every call.
+        runner: allowExec ? boundRunners(makeRunner, ownSignal, limit) : ctx.runner,
       }
       const recording = observer === undefined ? own : recordReads(own, reads, queries, lookups)
 

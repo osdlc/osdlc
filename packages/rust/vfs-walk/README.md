@@ -13,9 +13,12 @@ It knows nothing about Markdown or vaults. The caller passes its rules in:
   vault's excluded files (Obsidian's `userIgnoreFilters`, for example) get in
   here.
 - `symlinks`: list a symlink as a file (the default), skip it, or refuse it
-  with an error. A symlinked folder is never entered.
-- `errors`: skip a folder that cannot be listed or a file that cannot be
-  statted (the default), skip it and report it, or fail the walk.
+  with an error. A symlinked folder is never entered, unless it is the one
+  the walk starts in.
+- `errors`: when a folder cannot be listed or a file cannot be statted, carry
+  on (the default), carry on and report it (`walk_subtree` returns the
+  reports), or fail the walk. When the walk carries on, the folder yields
+  nothing, and the file is listed with size 0 and no time.
 
 Entries come back depth first, sorted by name within each folder (`String`
 byte order), with the size and modification time from one stat each. The

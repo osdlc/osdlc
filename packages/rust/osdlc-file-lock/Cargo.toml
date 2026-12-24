@@ -23,7 +23,9 @@ name = "osdlc_file_lock"
 
 [dependencies]
 serde = { workspace = true }
-serde_json = { workspace = true }
+# `float_roundtrip`: `update_lock` writes back the fields it read. Without it
+# some numbers are read, and so written back, as a neighbouring double.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
 uuid = { workspace = true }

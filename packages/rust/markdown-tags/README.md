@@ -92,11 +92,21 @@ renderer, so it finds no tag in `[see](#section)`, `![alt](#img)` or
 `[x]: #def`. `Obsidian` blanks them after code, so it agrees. `Unicode` and
 `Ascii` scan them: `(` opens an `Ascii` tag, and a definition's `#` follows a
 space. The blanking is a source approximation: a destination is the balanced
-`(...)` after a `]` that closes an open `[` in the same paragraph, and a
-definition is a `[label]:` line (not a `[^footnote]:`) that starts the text,
-follows a blank line, a heading or another definition. A definition whose
-destination or title sits on the next line (`[ref]:` then `#anchor`) is not
-recognised, so a `#` there is read as a tag; the renderer reads none.
+`(...)` after a `]` that closes an open `[`, with no blank line and no block
+code in between, and a definition is a `[label]:` line (not a `[^footnote]:`)
+that starts the text or follows a blank line, block code, a heading, a thematic
+break or another definition. It differs from the renderer here:
+
+- A definition inside a list item or a block quote, or right after an HTML
+  comment, is not recognised, so a `#` in it is read as a tag. The renderer
+  reads none.
+- Nor is one right after a heading underlined with `=`, `-` or `--` whose text
+  holds a `|`, is indented, or starts with `<` or a list marker.
+- Nor is one whose destination or title sits on the next line (`[ref]:` then
+  `#anchor`).
+- What the parentheses or the rest of the definition's line hold is not
+  checked. In `[a](see #tag)` and `[note]: see #tag` the text is no valid
+  destination, so the renderer finds `tag`. The scan finds nothing.
 
 Use `Obsidian` where the answer must match what a reader sees. Use `Unicode`
 where losing a tag is the worse mistake (a search index). Use `Ascii` where a

@@ -10,12 +10,12 @@
  */
 import { EditError, type EditSpan } from './errors.ts'
 import { apply as applyPath, type Op } from './path.ts'
-import { YamlLoadError, countDocuments } from './read.ts'
+import { MAX_NESTING, YamlLoadError, countDocuments } from './read.ts'
 import { keyToken } from './render.ts'
 import { type KeySpan, type Parsed, type Range, isStringKey, parseWithSpans } from './spans.ts'
 import { lineIndent, valueAssignment, valueEdit, withoutEntry } from './splice.ts'
 import { byteLen, trimEndChars, trimStart } from './text.ts'
-import { type YamlValue, sameValue, valueEq } from './value.ts'
+import { type YamlValue, nestsDeeperThan, sameValue, valueEq } from './value.ts'
 
 const BOM = '\ufeff'
 
@@ -197,6 +197,18 @@ function malformed(e: unknown): unknown {
 
 // --- one edit -------------------------------------------------------------------------
 
+/**
+ * Refuses a set whose value would nest too deep to be read back, before anything
+ * recurses into it: each segment of the path is one level.
+ */
+function checkNesting(e: Edit): void {
+  if (e.op !== 'set' && e.op !== 'setPath') return
+  const levels = e.op === 'set' ? 1 : e.path.length
+  if (levels > MAX_NESTING || nestsDeeperThan(e.value, MAX_NESTING - levels)) {
+    throw invalid(`collections would nest more than ${MAX_NESTING} levels deep`)
+  }
+}
+
 function applyOne(
   current: string,
   e: Edit,
@@ -206,6 +218,7 @@ function applyOne(
 ): [string, boolean] {
   const parsed = read(current)
   const one = singleKeyEdit(e) ?? e
+  checkNesting(one)
   let result: [string, boolean]
   switch (one.op) {
     case 'set':

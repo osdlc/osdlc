@@ -62,7 +62,7 @@ the Wi-Fi is `192.168.1.5`.
 1. **The phone opens the link.**
 
    ```text
-   GET /?token=JTpF...KiKq0 HTTP/1.1
+   GET /?token=JTpF...YiKq0 HTTP/1.1
    Host: 192.168.1.5:20015
    ```
 
@@ -71,7 +71,7 @@ the Wi-Fi is `192.168.1.5`.
 
    ```text
    HTTP/1.1 200 OK
-   Set-Cookie: web_access_20015=JTpF...KiKq0; HttpOnly; SameSite=Strict; Path=/
+   Set-Cookie: web_access_20015=JTpF...YiKq0; HttpOnly; SameSite=Strict; Path=/
    Refresh: 0;url=/
    Cache-Control: no-store
    ```
@@ -82,7 +82,7 @@ the Wi-Fi is `192.168.1.5`.
    ```text
    GET / HTTP/1.1
    Host: 192.168.1.5:20015
-   Cookie: web_access_20015=JTpF...KiKq0
+   Cookie: web_access_20015=JTpF...YiKq0
    ```
 
    The guard finds the token in the cookie. The request reaches your router
@@ -98,7 +98,7 @@ the Wi-Fi is `192.168.1.5`.
 A script or another program skips the link and sends the header instead:
 
 ```sh
-curl -H 'x-web-access-token: JTpF...KiKq0' http://192.168.1.5:20015/api/notes
+curl -H 'x-web-access-token: JTpF...YiKq0' http://192.168.1.5:20015/api/notes
 ```
 
 > **Why a page and not a redirect?** The cookie is `SameSite=Strict`. If the link
@@ -149,7 +149,7 @@ Each request that passes carries two values.
 
 | Grant | Meant for | Ranks |
 |---|---|---|
-| `Read` | Showing data. Non-safe methods are refused unless the route is read-safe. | lowest |
+| `Read` | Showing data. Non-safe methods and WebSockets are refused unless the route is read-safe. | lowest |
 | `Full` | Everything the app lets this context do. | middle |
 | `Admin` | What hands a peer power over the host itself, such as a terminal. | highest |
 
@@ -332,6 +332,9 @@ What `serve` refuses:
 |---|---|
 | `config.enabled` is false | `ServeError::Disabled` |
 | Listening beyond loopback with no tokens | `ServeError::TokenRequired` |
+| `Listen::Interfaces` with no address | `ServeError::NoAddress` |
+| A `public_hosts` name that `normalize_public_host` drops | `ServeError::BadPublicHost(name)` |
+| `admin_public_only` with no public name | `ServeError::AdminPublicOnlyWithoutPublicHosts` |
 | An address cannot be bound | `ServeError::Bind { addr, source }` |
 
 With no tokens on loopback, `serve` lets loopback peers in with `full`
@@ -519,7 +522,12 @@ What the settings page shows comes from `WebAccessStatus`:
   taken), the setting stays saved, `running` is false and `error` says why.
 - `rotate(grant)` mints a new token for that grant only. The old token's open
   connections close at once. The other grants' links and connections keep
-  working, on the same port.
+  working, on the same port. While sharing is off it does nothing.
+- On a Tokio runtime, `set`, `rotate` and `start_from_store` finish even if the
+  future is dropped while you await it. So a settings page that the shared
+  server itself serves may call them: turning sharing off, or moving it to
+  another port, closes that page's own connection and drops its handler, and the
+  change still happens.
 - Turning `admin` off deletes the admin token file, so turning it on again makes
   a new link.
 - `status.without_tokens()` is the copy to show a remote peer: the links lose
@@ -531,12 +539,13 @@ What the settings page shows comes from `WebAccessStatus`:
 
 | Status | Body | Meaning | Usual cause |
 |---|---|---|---|
-| 400 | `bad path` | The path has `.` or `..`, a `\`, or an encoded `/`. | A crafted URL. |
-| 401 | `missing or wrong token` | No valid token in the cookie or the header. | A link from before a rotation, or a browser that never opened the link. |
+| 400 | `bad path` | The path has `.` or `..`, a `\`, an encoded `/` or NUL, or a broken escape. | A crafted URL. |
+| 401 | `missing or wrong token` | No valid token in the cookie or the header. | A link from before a rotation, a browser that never opened the link, or an admin link opened off a public name under `admin_public_only`. |
 | 403 | `origin not allowed` | A change or WebSocket from another site. | A page on another origin, or a dev server on another port. |
 | 403 | `{"error":"read_only"}` | A view-only token tried to change something. | A read link used for an edit. |
 | 403 | `{"error":"forbidden_in_context",...}` | Your `HostPolicy` refused it. | For example, a remote `full` grant reaching a terminal route. |
 | 421 | `host not allowed` | The `Host` header is not one the server answers to. | A host name the server does not know, another port, or DNS rebinding. |
+| 505 | `HTTP/2 is not supported; use HTTP/1.1` | Under `serve`, an HTTP/2 request. | A client that speaks HTTP/2 without asking first, when your build turns on axum's `http2` feature. |
 
 ## Security model
 

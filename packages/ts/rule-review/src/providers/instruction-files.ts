@@ -98,7 +98,9 @@ export function instructionFiles(options: InstructionFilesOptions = {}): RuleSou
       const realRoot = nodeGuard.realPath(resolve(ctx.projectRoot))
       const read = await Promise.all(
         paths.map(async (relPath) => {
-          const real = relative(realRoot, nodeGuard.realPath(resolve(realRoot, relPath)))
+          const abs = realPathOrNull(resolve(realRoot, relPath))
+          if (abs === null) return { relPath, real: relPath, text: '', inlined: [] }
+          const real = relative(realRoot, abs)
           const { text, inlined } = await readWithImports(realRoot, relPath, maxImportDepth)
           return { relPath, real, text, inlined }
         }),
@@ -261,7 +263,8 @@ function importTargets(realRoot: string, relPath: string, text: string): string[
   for (const match of withoutCode(text).matchAll(IMPORT_RE)) {
     const raw = match[1]
     if (raw === undefined) continue
-    const abs = nodeGuard.realPath(resolve(baseDir, raw))
+    const abs = realPathOrNull(resolve(baseDir, raw))
+    if (abs === null) continue
     const rel = relative(realRoot, abs)
     if (!nodeGuard.contains(realRoot, abs)) continue
     if (seen.has(rel)) continue
@@ -269,6 +272,15 @@ function importTargets(realRoot: string, relPath: string, text: string): string[
     out.push(rel)
   }
   return out
+}
+
+/** The real path of `abs`, or null when it is or leads to a path too long for the operating system. */
+function realPathOrNull(abs: string): string | null {
+  try {
+    return nodeGuard.realPath(abs)
+  } catch {
+    return null
+  }
 }
 
 /** The `>` marks that put a line in a block quote. */

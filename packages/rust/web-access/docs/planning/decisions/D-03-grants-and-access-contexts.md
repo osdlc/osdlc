@@ -39,8 +39,8 @@ created: 2026-11-07
 
 ## Consequences
 
-- Behind a reverse proxy every request looks local. The README says not to use
-  the crate there.
+- Behind a reverse proxy on the same machine every request looks local. The
+  README says not to use the crate there.
 - Withdrawing a token closes the connections it let in at once, under `serve`
   ([T-03](../tasks/T-03-end-connections-when-a-grant-is-withdrawn.md)).
   Behind a guard the app installed itself, they keep running until they
