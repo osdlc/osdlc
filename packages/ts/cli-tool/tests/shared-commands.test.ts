@@ -308,6 +308,16 @@ describe('config', () => {
     expect(again.err).toContain('unknown setting: discovry; did you mean discovery?')
   })
 
+  test('config unset names the key the store says it removed', async () => {
+    const app = appWith({
+      ...memoryStore(),
+      resolveKey: () => undefined,
+      unset: async (_ctx, _layer, key) => ({ file: '/f', removed: true, key: `tool.${key}` }),
+    })
+    const r = await runApp(app, ['config', 'unset', 'old', '--json'])
+    expect(r.json()).toMatchObject({ key: 'tool.old', file: '/f' })
+  })
+
   test('a key resolveKey cannot resolve is a usage error for get and unset', async () => {
     const store = memoryStore()
     const app = appWith({
