@@ -12,7 +12,7 @@
  * shapes are docs-only (cmux was not installed where this was written), so when
  * no workspace carries the marker, or the list is denied, `find` falls back to
  * `cwd`. It leaves out workspaces marked for another session, which it can tell
- * only when the list is not denied.
+ * only when the list is not denied. `close` with a `sessionId` never falls back.
  *
  * Socket access: send/focus/capture and the workspace-list half of `find` use
  * the cmux control socket, which by default (`automation.socketControlMode`
@@ -26,7 +26,7 @@
  */
 
 import { failureText, ran, resolveRunner, type CommandRunner } from '@osdlc/command-seam'
-import { realResolve, sessionIdSlug } from '../util.ts'
+import { delivery, realResolve, sessionIdSlug } from '../util.ts'
 import { isRecord, nonEmptyString, parseJsonOrNull } from '../json.ts'
 
 import {
@@ -226,9 +226,10 @@ export function makeCmuxHost(opts: {
   /**
    * The sessions at `query.cwd`, as `find` reports them: saved hook-store rows first, then the
    * workspaces cmux lists. `read` runs the cmux commands; the workspace list needs the socket,
-   * and when that is denied the command exits nonzero and `read` gives null.
+   * and when that is denied the command exits nonzero and `read` gives null. Without
+   * `cwdFallback`, a query with a session id gives only the workspace marked with that id.
    */
-  const locate = (query: FindQuery, read: HostRead): FoundSession[] => {
+  const locate = (query: FindQuery, read: HostRead, cwdFallback = true): FoundSession[] => {
     const run = (argv: string[]) => read(argv, { cwd: query.cwd, timeoutMs: 10_000 })
     const stored = run(cmuxSessionsArgv(query.cwd))
     const fromStore = stored === null ? [] : parseCmuxSessions(stored, query.cwd)
@@ -261,6 +262,7 @@ export function makeCmuxHost(opts: {
               },
             ]
       }
+      if (!cwdFallback) return []
     }
     if (rows.length > 0) return rows
     const all = list()
@@ -308,7 +310,7 @@ export function makeCmuxHost(opts: {
           cwd: req.cwd,
           timeoutMs: 15_000,
         })
-        if (!ran(typed)) return { accepted: false, ack: false }
+        if (!ran(typed)) return delivery(typed)
         const enter = runner.run(cmuxSendEnterArgv(handle), { cwd: req.cwd, timeoutMs: 15_000 })
         // The text is already in the input box if Enter failed; retyping would double it.
         return ran(enter)
@@ -350,19 +352,26 @@ export function makeCmuxHost(opts: {
       }
     },
     close(query: FindQuery): boolean {
+      if (bin === null) return false
       try {
         // Only a workspace whose saved session names an agent, as in `send`: one found by
         // cwd alone (the workspace-list fallback) may be one the person opened. Close only
         // when exactly one such workspace is left: with several, any pick could close another session's.
+        // With a session id, only the workspace marked with it: another one at the cwd may be
+        // another agent's, and closing it cannot be undone. A host built on this one with its
+        // own `find` is asked through that.
+        const runner = resolveRunner(bin, opts.runner)
+        const found =
+          this.find === undefined || this.find === host.find
+            ? locate(query, quietRead(runner), false)
+            : this.find(query)
         const workspaces = new Set(
-          this.find!(query).flatMap((s) =>
-            s.harness !== null && s.handle ? [s.handle.split('/')[0]] : [],
-          ),
+          found.flatMap((s) => (s.harness !== null && s.handle ? [s.handle.split('/')[0]] : [])),
         )
         const [workspace] = [...workspaces]
         if (workspaces.size !== 1 || workspace === undefined) return false
         return (
-          quietRun(resolveRunner(bin!, opts.runner), cmuxCloseArgv(workspace), {
+          quietRun(runner, cmuxCloseArgv(workspace), {
             cwd: query.cwd,
             timeoutMs: 10_000,
           }) !== null

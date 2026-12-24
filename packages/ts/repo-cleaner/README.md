@@ -837,7 +837,7 @@ A **verdict** is what the sweep concluded about a row:
 | --- | --- | --- |
 | `delete` | Its work is on the default branch, or it is otherwise safe to lose | Deletes it, once its risks are allowed |
 | `review` | The signals are mixed, or it holds work | Deletes it only when picked and its risks are allowed |
-| `blocked` | Something rules removal out, such as a lock, a running process, or a submodule that cannot be read | Never deletes it; fix the cause and sweep again |
+| `blocked` | Something rules removal out, such as a lock, a running process, or a worktree or submodule that cannot be read | Never deletes it; fix the cause and sweep again |
 | `keep` | Structural (the default branch, the current checkout, the primary worktree, a symbolic branch the remote or the checkout reports as one, the branch it points to, and a branch that a rebase or bisect in progress uses), or in use (an open pull request) | Never deletes a structural row; deletes one in use only when picked and `confirm-open-pr` is allowed |
 
 Deleting a symbolic branch deletes the branch it points to, so both are kept.
@@ -1187,6 +1187,13 @@ carries no command and no action:
 | `nested-repository` | A tracked file's path, a directory with tracked files, an untracked directory, at any depth, or an ignored directory, at its top, is a repository with its own history. One further down in an ignored directory is not looked for, and goes with the worktree as every ignored file does. |
 | `branch-in-other-worktree` | Another worktree has the same branch checked out (`evidence.otherWorktrees`). |
 | `submodule-unreadable` | A submodule could not be read, so nobody can say it is safe to lose (see [Submodules](#submodules)). |
+| `worktree-unreadable` | The worktree itself could not be read: its index is damaged, say, its `.git` file names a git dir that is gone, or you may not enter its directory. |
+
+A worktree that cannot be read is held back alone: the rest of the repository
+is judged as usual. Then `evidence.readError` says why, and
+`evidence.dirtyFiles` and `evidence.unpushedCommits` are absent, since what the
+worktree holds is not known. One broken submodule can be enough for that,
+because `git status` fails in the worktree too.
 
 ### Submodules
 
@@ -1901,7 +1908,8 @@ interface Row {
 ```
 
 `evidence` is typed for each kind: a worktree's `path`, `branch`, `head`,
-`dirtyFiles`, `unpushedCommits`, lock and process evidence, and `submodules`;
+`dirtyFiles` and `unpushedCommits` (or `readError`, when it could not be read),
+lock and process evidence, and `submodules`;
 a branch's `sha`, `upstream`, `track`; every kind's `merged`, `pr`,
 `uniqueCommits` and landing evidence.
 

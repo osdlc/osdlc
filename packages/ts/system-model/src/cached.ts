@@ -304,6 +304,10 @@ const writing = new Map<string, Promise<void>>()
  * fingerprint was truncated. The files are hashed and written after that,
  * and `stored` settles when they are. A failed write never fails the
  * collection.
+ *
+ * A runner stopped at its probe timeout, or that had not answered when
+ * `options.signal` aborted, is not stored, because its report can be partial or
+ * an error. An earlier entry for it stays.
  */
 export async function collectAndStore(
   registry: Registry,

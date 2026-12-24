@@ -317,31 +317,64 @@ fn render_assignment(
 /// is moved to the end of the first line, where a comment is allowed. Any
 /// other multi-line text (a quoted or plain scalar that continues on the next
 /// line) is left as it is, since its first line is not a place for a comment.
+///
+/// A comment that sat on the old value's header line ([`header_comment`]) is
+/// kept: on the first line of a block value, else at the end of the new one.
 fn fit_assignment(
     src: &str,
     range: Range<usize>,
     text: String,
     compact: bool,
 ) -> (Range<usize>, String) {
+    let kept = header_comment(&src[range.clone()]);
     let Some((head, rest)) = text.split_once('\n') else {
-        return (range, text);
+        return (range, format!("{text}{kept}"));
     };
     let (head, eol) = head
         .strip_suffix('\r')
         .map_or((head, "\n"), |h| (h, "\r\n"));
     if !(opens_a_block(head) || compact && opens_compact_block(head)) {
-        return (range, text);
+        return (range, format!("{text}{kept}"));
     }
     let line_end = src[range.end..]
         .find(['\r', '\n'])
         .map_or(src.len(), |i| range.end + i);
-    let tail = &src[range.end..line_end];
     // Trailing spaces alone are dropped: kept, they would become the end of
     // the new value's last line.
-    if tail.trim().is_empty() {
-        return (range.start..line_end, text);
+    let tail = match &src[range.end..line_end] {
+        blank if blank.trim().is_empty() => "",
+        tail => tail,
+    };
+    (
+        range.start..line_end,
+        format!("{head}{kept}{tail}{eol}{rest}"),
+    )
+}
+
+/// The comment on the key's line of an old value that starts on a later line
+/// (`tags: # sorted`, then the items), or on a block scalar's header line
+/// (`text: | # why`), with the blanks before it. It is about the key and not a
+/// part of the value, so it stays on the key's line. Empty when there is none.
+fn header_comment(old: &str) -> &str {
+    let Some((line, _)) = old.split_once('\n') else {
+        return "";
+    };
+    let line = line.strip_suffix('\r').unwrap_or(line);
+    let bytes = line.as_bytes();
+    let Some(hash) =
+        (1..bytes.len()).find(|&i| bytes[i] == b'#' && matches!(bytes[i - 1], b' ' | b'\t'))
+    else {
+        return "";
+    };
+    let code = &line[..hash];
+    let only_properties = code
+        .split_whitespace()
+        .all(|token| token.starts_with(['!', '&']));
+    if only_properties || opens_a_block(code) {
+        &line[code.trim_end().len()..]
+    } else {
+        ""
     }
-    (range.start..line_end, format!("{head}{tail}{eol}{rest}"))
 }
 
 /// Whether an assignment's first line (after the `:`) opens a block: it is

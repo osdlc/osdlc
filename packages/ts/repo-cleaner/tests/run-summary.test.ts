@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import type { Dropped, Receipt, Step } from '../src/receipt.ts'
 import {
+  renderLateDrops,
   renderPreview,
   renderReceipt,
   renderRunSummary,
@@ -186,5 +187,16 @@ describe('renderPreview', () => {
       expect(out).not.toContain('\x1b]0;')
     }
     expect(renderPreview(r)).toContain('/wthidden')
+  })
+
+  test('a value that ends in an unfinished escape sequence hides nothing after it', () => {
+    // ESC ] opens a string that runs to the end of the line when nothing ends it.
+    const dropped = [{ ...drop('x\x1b]', 'gone'), detail: 'why\x1b]' }]
+    const s = step('remove-worktree', 'failed', '/wt\x1b]')
+    const r = receipt('failed', [{ ...s, command: 'git rm /wt\x1b]', error: 'boom\x1b]' }], dropped)
+    expect(renderLateDrops(dropped)).toBe('  skip  branch:x\n      gone: why\n')
+    const lines = renderReceipt(r, null).split('\n')
+    expect(lines[0]).toBe('skipped  branch:x — gone (why)')
+    expect(lines[1]).toBe('failed   worktree:/wt — git rm /wt (boom)')
   })
 })

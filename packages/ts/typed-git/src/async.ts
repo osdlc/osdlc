@@ -807,7 +807,7 @@ export class AsyncGit {
   }
 
   /**
-   * The reflog of `ref` (HEAD when omitted), newest first (`log -g -z`). See {@link Git.reflog}.
+   * The reflog of `ref` (HEAD when omitted), newest first (`log --no-show-signature -g -z`). See {@link Git.reflog}.
    */
   reflog(
     ref?: string | undefined,

@@ -46,3 +46,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   key; any other result is returned as it is. `call_with_keys` takes the run
   as a closure, so a host passes `call_agent` with its own options.
   Experimental. The crate moves to 0.19.0 with it.
+
+### Fixed
+
+- codex: an MCP server whose name has anything but ASCII letters, digits, `-`
+  and `_` is skipped and named in the `mcp.servers` note, since codex cannot
+  take it, and a key of a table in a server's entry that is not a bare TOML
+  key, such as an `env` name with a dot, is quoted.
+- An agent's JSON output that holds half of a character as an escape, such as
+  a lone `\ud83d` from a cut emoji, is read, with U+FFFD in its place. The event
+  used to be skipped, and a json envelope made the run an `agent-error`.
+- An empty `TMPDIR` means `/tmp`. The per-call temp directory used to be made
+  in the current folder.
+- `agent-call run` exits 130, not 1, when a signal stopped the run and its
+  terminal or pipe is gone, and exits 1 instead of panicking when stderr is
+  gone. An option given twice takes the last value, as in the TypeScript
+  package, instead of being refused. The usage text names SIGHUP.
