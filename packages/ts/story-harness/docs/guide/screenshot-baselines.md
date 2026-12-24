@@ -130,7 +130,8 @@ second run says what it waits for, and starts when the first ends:
 story-shots: waiting for /work/my-button (pid 4242) to finish
 ```
 
-There is no time limit, and Ctrl-C stops the wait. Bad arguments, a missing build and a stopped
+There is no time limit, and Ctrl-C stops the wait. Ctrl-C on a run stops its container first; press
+it again after a moment to leave a container that does not stop. Bad arguments, a missing build and a stopped
 Docker are reported before the wait. A run that was killed does not block the next one, though
 after a `kill -9` its container may still be running: `docker ps --filter name=story-shots-` finds
 it.

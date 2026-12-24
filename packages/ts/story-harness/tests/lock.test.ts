@@ -25,9 +25,13 @@ const DOCKER = `#!/usr/bin/env bash
 case "$1" in
   image) echo linux/amd64 ;;
   # Slow, as the engine is: the command must wait for the container, not for this.
-  kill) sleep 0.5; touch "$STUB/$2.killed" ;;
+  # It fails before the container has started, and always under STUCK.
+  kill) sleep 0.5; [[ -z "$STUCK" && -e "$STUB/$2.started" ]] || exit 1; touch "$STUB/$2.killed" ;;
   run)
     while [[ "$1" != --name ]]; do shift; done
+    touch "$STUB/$RUN.launched"
+    sleep "\${START_DELAY:-0}"
+    touch "$STUB/$2.started"
     echo "start $RUN" >> "$STUB/log"
     until [[ -e "$STUB/$RUN.finish" ]]; do
       if [[ -e "$STUB/$2.killed" ]]; then echo "killed $RUN" >> "$STUB/log"; exit 137; fi
@@ -161,6 +165,30 @@ describe('a story-shots run', { timeout: 30_000 }, () => {
     // Not an exit code: a shell loop around the command goes on after one.
     expect(await a.exit).toBe(signal)
     expect(log()).toEqual(['start a', 'killed a'])
+    expect(existsSync(join(work, 'story-shots.lock'))).toBe(false)
+  })
+
+  it('stops a container that had not started yet when the signal came', async () => {
+    const a = start('a', { START_DELAY: '2' })
+    await vi.waitFor(() => expect(existsSync(join(work, 'a.launched'))).toBe(true), 10_000)
+    a.child.kill('SIGINT')
+    expect(await a.exit).toBe('SIGINT')
+    expect(log()).toEqual(['start a', 'killed a'])
+  })
+
+  it('gives up on a stuck engine at a second signal, but not at a repeat of the first', async () => {
+    const a = start('a', { STUCK: '1' })
+    await running('a')
+    // 'exit', not 'close': its container lives on, and holds stderr open.
+    const ended = new Promise((resolve) => a.child.on('exit', (_, signal) => resolve(signal)))
+    a.child.kill('SIGINT')
+    await says(a, 'stopping the container')
+    a.child.kill('SIGINT')
+    await new Promise((resolve) => setTimeout(resolve, 2000))
+    expect(a.child.signalCode).toBeNull()
+    a.child.kill('SIGINT')
+    expect(await ended).toBe('SIGINT')
+    expect(a.stderr).toContain('may still be running')
     expect(existsSync(join(work, 'story-shots.lock'))).toBe(false)
   })
 

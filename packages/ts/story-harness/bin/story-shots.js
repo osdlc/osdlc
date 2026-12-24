@@ -17,6 +17,9 @@ import { fileURLToPath } from 'node:url'
 import { claimLock, holderGone, processIdentity, releaseLock } from '@osdlc/file-lock'
 
 const RETRY_MS = 2000
+// A second signal this long after the first gives up on stopping the container.
+// Sooner, it may be the first one again, passed on by a package manager.
+const GIVE_UP_MS = 1500
 
 const script = fileURLToPath(new URL('../dist/runner/story-shots.sh', import.meta.url))
 const args = process.argv.slice(2)
@@ -68,16 +71,29 @@ function runScript() {
     // on its own, so stop it by name. Repeat, since it may not have started yet.
     // The script ends when its container does.
     let signalled
+    let signalledAt
     let stopping
+    let killing = false
     const stop = () => {
-      spawn('docker', ['kill', container], { stdio: 'ignore' }).on('error', () => {})
       child.kill('SIGTERM')
+      // One at a time: a stuck engine must not collect them.
+      if (killing) return
+      killing = true
+      const kill = spawn('docker', ['kill', container], { stdio: 'ignore' })
+      for (const event of ['error', 'exit']) kill.on(event, () => (killing = false))
     }
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'])
       process.on(signal, () => {
-        signalled ??= signal
-        stop()
-        stopping ??= setInterval(stop, 1000)
+        if (!signalled) {
+          signalled = signal
+          signalledAt = performance.now()
+          console.error('story-shots: stopping the container; interrupt again to leave it')
+          stop()
+          stopping = setInterval(stop, 1000)
+        } else if (performance.now() - signalledAt > GIVE_UP_MS) {
+          console.error(`story-shots: container ${container} may still be running`)
+          child.kill('SIGKILL')
+        }
       })
     const finish = (code) => {
       clearInterval(stopping)

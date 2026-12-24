@@ -18,7 +18,8 @@ created: 2026-12-24
 - Arguments, the build and Docker are checked before the wait, so a mistake is
   reported at once.
 - On SIGINT, SIGTERM or SIGHUP the command stops its container, and releases
-  the lock once the container is gone.
+  the lock once the container is gone. A second signal gives up on a container
+  that does not stop, as with a stuck engine.
 
 ## Why
 
