@@ -31,11 +31,12 @@ const DEPENDENCY_ASPECTS: &[(&str, &str)] = &[
 
 /// An extension in an entry point that implies a language.
 fn language_of_entry(entry: &str) -> Option<&'static str> {
-    if entry.ends_with(".ts") || entry.ends_with(".tsx") {
+    let has = |extensions: &[&str]| extensions.iter().any(|ext| entry.ends_with(ext));
+    if has(&[".ts", ".tsx", ".mts", ".cts"]) {
         Some("typescript")
-    } else if entry.ends_with(".js") || entry.ends_with(".mjs") || entry.ends_with(".cjs") {
+    } else if has(&[".js", ".mjs", ".cjs"]) {
         Some("javascript")
-    } else if entry.ends_with(".vue") {
+    } else if has(&[".vue"]) {
         Some("vue")
     } else {
         None

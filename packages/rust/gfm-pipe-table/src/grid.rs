@@ -114,7 +114,10 @@ where
 
 /// RFC 4180 CSV: `"` doubled inside a quoted field, CRLF between records.
 /// CRLF because that is what the RFC says and what a spreadsheet expects on
-/// paste. A field is quoted when it holds a comma, a quote or a line break.
+/// paste. A field is quoted when it holds a comma, a quote or a line break. A
+/// record of one empty field is written `""`, since a blank last line adds no
+/// record and many readers skip any blank line. A record of no fields is a
+/// blank line.
 pub fn to_csv<R, S>(rows: &[R]) -> String
 where
     R: AsRef<[S]>,
@@ -122,8 +125,13 @@ where
 {
     rows.iter()
         .map(|row| {
-            row.as_ref()
-                .iter()
+            let row = row.as_ref();
+            if let [only] = row
+                && only.as_ref().is_empty()
+            {
+                return "\"\"".to_owned();
+            }
+            row.iter()
                 .map(|field| {
                     let field = field.as_ref();
                     if field.contains(['"', ',', '\r', '\n']) {

@@ -21,4 +21,4 @@ Used to save notes without losing edits.
 
 ## Notes
 
-- Its tests live in the package. There is no shared conformance family for it yet.
+- It shares the etag-write conformance family with the Rust crate (packages/conformance/etag-write).
