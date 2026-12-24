@@ -156,7 +156,7 @@ pub struct VerifierConfig {
     /// Accepted distance between the request's timestamp and now, either way. 60 by default.
     /// A negative value counts as 0 everywhere (the window check and how long a nonce is kept).
     pub window_secs: i64,
-    /// Most nonces remembered at once. 10 000 by default (roughly 1 MB with short key ids and
+    /// Most nonces remembered at once. 10 000 by default (roughly 2 MB with short key ids and
     /// nonces; up to about 4 MB with 128-character key ids).
     pub replay_capacity: usize,
     /// Most live nonces for one key id, so one key holder cannot fill the cache for the rest.
@@ -183,7 +183,8 @@ impl VerifierConfig {
 /// of live entries refuses new requests (fail closed) instead of forgetting one that could then be
 /// replayed. In memory, per process: see the crate docs.
 ///
-/// [`Verifier`] owns one; use this type directly only to share or inspect a cache.
+/// Every [`Verifier`] makes one of its own and does not expose it. Use this type directly only for
+/// a check you write yourself.
 #[derive(Debug)]
 pub struct ReplayCache {
     capacity: usize,

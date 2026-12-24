@@ -11,8 +11,9 @@ pub trait Clock: Send + Sync {
     fn now_unix(&self) -> i64;
 }
 
-/// The wall clock. A system clock set before 1970 reads as 0, which makes every request stale
-/// (the verifier fails closed); one past `i64::MAX` seconds reads as `i64::MAX`.
+/// The wall clock. A system clock set before 1970 reads as 0, so a verifier refuses every request
+/// signed by a correct clock as stale (it fails closed); one past `i64::MAX` seconds reads as
+/// `i64::MAX`.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SystemClock;
 
