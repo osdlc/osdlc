@@ -1,15 +1,24 @@
+import { spawn } from 'node:child_process'
+import { EventEmitter, once } from 'node:events'
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { text } from 'node:stream/consumers'
 
 import { describe, expect, test } from 'vitest'
 
-import { HostPartMissing, requirePart } from '../src/contract.ts'
+import type { CommandResult } from '@osdlc/command-seam'
+
+import { HostPartMissing, requirePart, type SendReceipt } from '../src/contract.ts'
 import { makeVscodeHost } from '../src/hosts/vscode.ts'
 import {
+  CLIENT_SOURCE,
+  NO_REPLY,
   clientRuntime,
   liveWindows,
   parseReply,
+  subprocessTransport,
   windowForCwd,
   type VscodeReply,
   type VscodeTransport,
@@ -160,6 +169,29 @@ describe('host over a fake transport', () => {
     expect(() => requirePart(host, 'capture')).toThrow(HostPartMissing)
   })
 
+  test('a send the window did not answer in time is uncertain, one it never got is refused', () => {
+    const answer = (res: CommandResult): SendReceipt =>
+      makeVscodeHost({
+        runtimeDir: RUNTIME,
+        windows: () => [win(1, ['/w'])],
+        transport: subprocessTransport({ run: () => res }),
+      }).send!({ cwd: '/w', text: 'hi' })
+    const stdout = (reply: unknown): CommandResult => ({
+      exitCode: 0,
+      stdout: `${JSON.stringify(reply)}\n`,
+      stderr: '',
+    })
+    const uncertain = { accepted: true, ack: false, uncertain: true }
+    // The client's own limit, then the limit on the client.
+    expect(answer(stdout({ ok: false, error: 'timed out' }))).toEqual(uncertain)
+    const stopped = { exitCode: 1, stdout: '', stderr: '', neverExited: true } as const
+    expect(answer({ ...stopped, reason: 'timeout' })).toEqual(uncertain)
+    expect(answer(stopped)).toEqual(uncertain)
+    const refused = { accepted: false, ack: false }
+    expect(answer({ ...stopped, reason: 'spawn' })).toEqual(refused)
+    expect(answer(stdout({ ok: false, error: 'connect ECONNREFUSED' }))).toEqual(refused)
+  })
+
   test('available pings on the short limit', () => {
     const limits: Array<number | undefined> = []
     const host = makeVscodeHost({
@@ -259,5 +291,64 @@ describe.skipIf(process.platform === 'win32')('registry trust', () => {
 
   test('a missing directory reads as empty', () => {
     expect(pids(join(tmpdir(), 'vscode-trust-no-such-dir'))).toEqual([])
+  })
+})
+
+describe('the one-shot client', () => {
+  /** Runs it against `endpoint` and gives the line it prints. */
+  async function reply(endpoint: string): Promise<unknown> {
+    const child = spawn(process.execPath, ['-e', CLIENT_SOURCE])
+    const out = text(child.stdout)
+    child.stdin.end(JSON.stringify({ endpoint, line: '{}', timeoutMs: 5_000 }))
+    return JSON.parse(await out)
+  }
+
+  test('a window that closes without a whole reply line gave none, one that is not there was not asked', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'agent-seat-vscode-'))
+    const at = (name: string): string =>
+      process.platform === 'win32' ? `\\\\.\\pipe\\${join(dir, name)}` : join(dir, name)
+    const says = ['', '{"ok":true,"result":{}}']
+    const server = createServer((s) => {
+      s.on('error', () => {})
+      s.once('data', () => s.end(says.shift() ?? ''))
+    })
+    try {
+      server.listen(at('w.sock'))
+      await once(server, 'listening')
+      expect(await reply(at('w.sock'))).toEqual({ ok: false, error: NO_REPLY })
+      expect(await reply(at('w.sock'))).toEqual({ ok: false, error: NO_REPLY })
+      expect(says).toEqual([])
+      expect(await reply(at('none.sock'))).toEqual({
+        ok: false,
+        error: expect.stringContaining('ENOENT') as string,
+      })
+    } finally {
+      server.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('a socket error is no reply once the line was sent, and its own error before', () => {
+    const printed = (sent: boolean): unknown => {
+      const socket = Object.assign(new EventEmitter(), {
+        setEncoding: () => {},
+        write: (_line: string, done: () => void) => (sent ? done() : undefined),
+      })
+      const stdin = Object.assign(new EventEmitter(), { setEncoding: () => {} })
+      const lines: string[] = []
+      const process = { stdin, stdout: { write: (s: string) => lines.push(s) }, exit: () => {} }
+      new Function('require', 'process', 'setTimeout', CLIENT_SOURCE)(
+        () => ({ connect: () => socket }),
+        process,
+        () => 0,
+      )
+      stdin.emit('data', JSON.stringify({ endpoint: 'e', line: '{}', timeoutMs: 1 }))
+      stdin.emit('end')
+      socket.emit('connect')
+      socket.emit('error', new Error('read ECONNRESET'))
+      return JSON.parse(lines[0] ?? 'null')
+    }
+    expect(printed(true)).toEqual({ ok: false, error: NO_REPLY })
+    expect(printed(false)).toEqual({ ok: false, error: 'read ECONNRESET' })
   })
 })

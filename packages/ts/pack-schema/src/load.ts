@@ -159,7 +159,8 @@ const BuiltPack = z.object({
   augment: z.record(z.string(), z.object({ props: z.record(z.string(), z.object({})) })),
 })
 
-function readBuilt(file: string, errors: SchemaError[]): Pack | undefined {
+/** Read a built `pack.json`, alone: the packs it requires are not looked for. */
+export function readBuilt(file: string, errors: SchemaError[]): Pack | undefined {
   let raw: unknown
   try {
     raw = JSON.parse(readFileSync(file, 'utf8'))

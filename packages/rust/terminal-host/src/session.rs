@@ -3,8 +3,8 @@
 //!
 //! Lock order is `inner` then `master`; `master` is never held while taking
 //! `inner` (`info` locks `master` alone, first, in its own statement).
-//! `writer` is taken alone, never under `inner`, because a write to a full PTY
-//! blocks. Sinks run under `inner`, so they must not block (see `FrameSink`).
+//! `writer` is waited for alone, never under `inner`, because a write to a full
+//! PTY blocks (`answer` only tries it there). Sinks run under `inner`, so they must not block (see `FrameSink`).
 //!
 //! Data path: the reader thread appends what it reads to `pending`. The pump
 //! thread flushes `pending` as [`COALESCE_DELAY`] describes, and only then do
@@ -17,9 +17,12 @@
 //! (before the first attach, or while every view awaits a resync) are answered
 //! by the screen model, as tmux does, after the lock is released; exactly one
 //! of the two answers each query, except in the final flush after the child exits.
+//! A thread of their own writes the answers, or the `write` under way does: that
+//! blocks while the program does not read, and the program may be blocked on
+//! output that only the pump can take.
 
 use std::io::Write;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 
 use portable_pty::{Child, MasterPty, PtySize};
@@ -37,6 +40,10 @@ use crate::{
 /// How long the waiter lets the reader drain after the child is gone, for the
 /// case where a grandchild still holds the PTY open.
 const DRAIN_GRACE: Duration = Duration::from_secs(1);
+
+/// The most answers kept for a program that asks and does not read. A program
+/// that waits for an answer asks a few things at a time.
+const UNANSWERED_MAX: usize = 64 * 1024;
 
 /// Written before a resync snapshot so the client starts from a clean terminal.
 const RESET: &[u8] = b"\x1bc";
@@ -65,6 +72,8 @@ struct Attachment {
     activity: u64,
     size: (u16, u16),
     needs_resync: bool,
+    /// The sink dropped a `Resized` frame, so it is told the size again.
+    missed_size: bool,
     /// The sink reported `Closed`; dropped at the end of the delivery.
     closed: bool,
 }
@@ -78,9 +87,11 @@ struct Inner {
     emitted: u64,
     screen: Box<dyn ScreenSnapshot>,
     /// The screen model's answers to queries no view received, written to the
-    /// PTY once the lock is released; `wait_loop` drops those of the final
-    /// flush.
+    /// PTY once the lock is released (see `answer`); `wait_loop` drops those of
+    /// the final flush.
     unanswered: Vec<u8>,
+    /// A thread is writing `unanswered`.
+    answering: bool,
     scanner: OscScanner,
     attachments: Vec<Attachment>,
     tick: u64,
@@ -129,6 +140,7 @@ impl Session {
                 emitted: 0,
                 screen: n.screen,
                 unanswered: Vec::new(),
+                answering: false,
                 scanner: OscScanner::new(),
                 attachments: Vec::new(),
                 tick: 0,
@@ -191,7 +203,7 @@ impl Session {
 
     /// A new attachment starts with `activity` 0, so the current owner keeps the size and flow
     /// control until someone focuses or types.
-    pub fn attach(&self, id: AttachmentId, sink: Arc<dyn FrameSink>) -> AttachInfo {
+    pub fn attach(self: &Arc<Self>, id: AttachmentId, sink: Arc<dyn FrameSink>) -> AttachInfo {
         let mut g = self.lock();
         // Flush first, so the snapshot covers every byte read so far and the
         // pending buffer is empty: whatever flushes next starts at `seq`.
@@ -205,6 +217,7 @@ impl Session {
             activity: 0,
             size,
             needs_resync: false,
+            missed_size: false,
             closed: false,
         });
         let info = AttachInfo {
@@ -216,7 +229,7 @@ impl Session {
             exit: g.exit.clone(),
         };
         // The flush above may have absorbed a query into the snapshot.
-        self.answer(g);
+        self.start_answer(&mut g);
         info
     }
 
@@ -244,20 +257,12 @@ impl Session {
         let mut g = self.lock();
         self.attachment_mut(&mut g, id)?;
         if owner_id(&g) == Some(id) {
-            self.apply_size(&mut g, (cols, rows))?;
+            self.apply_size(&mut g, (cols, rows), Some(id))?;
         } else if g.size != (cols, rows) {
             // A non-owner renders at the owner's size, and the PTY did not
             // change, so `apply_size` sent no `Resized` to tell it.
-            let frame = Frame::new(
-                g.emitted,
-                Body::Resized {
-                    cols: g.size.0,
-                    rows: g.size.1,
-                },
-            );
-            if let Some(a) = g.attachments.iter().find(|a| a.id == id) {
-                a.sink.send(&frame);
-            }
+            let (seq, size) = (g.emitted, g.size);
+            tell_size(self.attachment_mut(&mut g, id)?, seq, size);
         }
         self.attachment_mut(&mut g, id)?.size = (cols, rows);
         Ok(())
@@ -289,9 +294,10 @@ impl Session {
         let att = self.attachment_mut(g, id)?;
         att.activity = tick;
         let size = att.size;
-        // A failed PTY resize leaves the previous size in force; the next
+        // The new owner is told too: it may be drawing at the previous owner's
+        // size. A failed PTY resize leaves the previous size in force; the next
         // focus retries because `g.size` still differs.
-        let _ = self.apply_size(g, size);
+        let _ = self.apply_size(g, size, None);
         self.reevaluate_flow(g);
         Ok(())
     }
@@ -299,30 +305,23 @@ impl Session {
     /// An attachment left: apply the size of the attachment that now owns it
     /// (see `owner`) and re-evaluate flow.
     fn after_detach(&self, g: &mut Inner) {
-        if let Some((id, size)) = owner(g).map(|a| (a.id, a.size)) {
-            let changed = g.size != size;
-            // On failure the old size stays in force (see `apply_size`).
-            if self.apply_size(g, size).is_ok() && changed {
-                // `apply_size` skips the owner, but this one was drawing at the
-                // previous owner's size, so it is told too.
-                let frame = Frame::new(
-                    g.emitted,
-                    Body::Resized {
-                        cols: size.0,
-                        rows: size.1,
-                    },
-                );
-                if let Some(a) = g.attachments.iter().find(|a| a.id == id) {
-                    a.sink.send(&frame);
-                }
-            }
+        if let Some(size) = owner(g).map(|a| a.size) {
+            // The new owner was drawing at the previous one's size, so it is
+            // told too. On failure the old size stays in force.
+            let _ = self.apply_size(g, size, None);
         }
         self.reevaluate_flow(g);
     }
 
-    /// Resizes the PTY and the screen model to `size` and tells the non-owners.
-    /// If the PTY resize fails, nothing else changes and the error is returned.
-    fn apply_size(&self, g: &mut Inner, size: (u16, u16)) -> Result<(), HostError> {
+    /// Resizes the PTY and the screen model to `size` and tells every
+    /// attachment but `asked`, which reported that size itself. If the PTY
+    /// resize fails, nothing else changes and the error is returned.
+    fn apply_size(
+        &self,
+        g: &mut Inner,
+        size: (u16, u16),
+        asked: Option<AttachmentId>,
+    ) -> Result<(), HostError> {
         if g.size == size {
             return Ok(());
         }
@@ -338,16 +337,14 @@ impl Session {
             .map_err(|e| HostError::Pty(e.to_string()))?;
         g.size = size;
         g.screen.resize(size.0, size.1);
-        let owner = owner_id(g);
-        let frame = Frame::new(
-            g.emitted,
-            Body::Resized {
-                cols: size.0,
-                rows: size.1,
-            },
-        );
-        for a in g.attachments.iter_mut().filter(|a| Some(a.id) != owner) {
-            a.sink.send(&frame);
+        let seq = g.emitted;
+        for a in &mut g.attachments {
+            if Some(a.id) == asked {
+                // Whatever size it missed is out of date.
+                a.missed_size = false;
+            } else {
+                tell_size(a, seq, size);
+            }
         }
         Ok(())
     }
@@ -359,7 +356,13 @@ impl Session {
             let mut g = self.lock();
             self.touch(&mut g, id)?;
         }
-        let mut w = self.writer.lock().expect("writer lock");
+        let written = self.write_pty(&mut **self.writer.lock().expect("writer lock"), data);
+        // Answers that came up meanwhile were left to this call.
+        drop(self.answer(self.lock()));
+        written
+    }
+
+    fn write_pty(&self, w: &mut dyn Write, data: &[u8]) -> Result<(), HostError> {
         w.write_all(data)?;
         w.flush()?;
         self.counters
@@ -462,7 +465,8 @@ impl Session {
             };
             frames.push(Frame::new(end, body));
         }
-        if !self.deliver(g, &frames) {
+        let answered = self.deliver(g, &frames);
+        if !answered && g.unanswered.len() + replies.len() <= UNANSWERED_MAX {
             g.unanswered.extend_from_slice(&replies);
         }
         self.reevaluate_flow(g);
@@ -472,7 +476,7 @@ impl Session {
 
     /// Hand `frames` (an `Output` frame first, then events) to every sink. A
     /// sink that lagged earlier gets a reset plus a fresh snapshot in place of
-    /// the output frame. Returns whether any sink took the output frame itself,
+    /// the output frame, and before it the size, if it missed that. Returns whether any sink took the output frame itself,
     /// and so will answer its queries.
     fn deliver(&self, g: &mut Inner, frames: &[Frame]) -> bool {
         debug_assert!(matches!(frames[0].body, Body::Output { .. }));
@@ -484,6 +488,9 @@ impl Session {
             .then(|| [RESET, &g.screen.snapshot()].concat());
         let mut seen = false;
         for a in &mut g.attachments {
+            if a.missed_size {
+                tell_size(a, frames[0].seq, g.size);
+            }
             for (i, f) in frames.iter().enumerate() {
                 let out;
                 let f = match (&f.body, i, a.needs_resync, &resync) {
@@ -530,14 +537,43 @@ impl Session {
         delivery
     }
 
-    /// Write the screen model's answers to the program, after releasing the
-    /// lock. A failed write means the PTY is going away; nothing to do.
-    fn answer(&self, mut g: MutexGuard<'_, Inner>) {
-        let replies = std::mem::take(&mut g.unanswered);
-        drop(g);
-        if !replies.is_empty() {
-            let _ = self.write(None, &replies);
+    /// Has the screen model's answers written to the program, on a thread of
+    /// their own, as that can block.
+    fn start_answer(self: &Arc<Self>, g: &mut Inner) {
+        if g.unanswered.is_empty() || g.answering {
+            return;
         }
+        // The `write` under way answers when it is done.
+        if matches!(self.writer.try_lock(), Err(TryLockError::WouldBlock)) {
+            return;
+        }
+        let me = Arc::clone(self);
+        let started = std::thread::Builder::new()
+            .name(format!("term-{}-answer", self.id))
+            .spawn(move || me.answer(me.lock()).answering = false);
+        // With no thread to be had, the next flush tries again.
+        g.answering = started.is_ok();
+    }
+
+    /// Writes `unanswered` to the program, releasing the lock meanwhile. While
+    /// a `write` holds the writer they stay there, and that `write` calls this
+    /// once it is done.
+    fn answer<'a>(&'a self, mut g: MutexGuard<'a, Inner>) -> MutexGuard<'a, Inner> {
+        while !g.unanswered.is_empty() {
+            let mut w = match self.writer.try_lock() {
+                Ok(w) => w,
+                Err(TryLockError::WouldBlock) => break,
+                Err(TryLockError::Poisoned(e)) => panic!("writer lock: {e}"),
+            };
+            let replies = std::mem::take(&mut g.unanswered);
+            drop(g);
+            // A failed write means the PTY is going away; nothing to do.
+            let _ = self.write_pty(&mut **w, &replies);
+            drop(w);
+            // More may have come up while this held the writer.
+            g = self.lock();
+        }
+        g
     }
 
     // --- closing ------------------------------------------------------------
@@ -601,6 +637,13 @@ impl Session {
             signal_group(self.pid, Signal::KILL);
         }
     }
+}
+
+/// Tells `a` the PTY's size. A sink that drops the frame is told again on the
+/// next flush.
+fn tell_size(a: &mut Attachment, seq: u64, (cols, rows): (u16, u16)) {
+    let frame = Frame::new(seq, Body::Resized { cols, rows });
+    a.missed_size = a.sink.send(&frame) == Delivery::Lagging;
 }
 
 /// Count one output frame of `payload` bytes delivered to a sink.
@@ -701,7 +744,7 @@ impl Session {
     }
 
     /// Flushes `pending` as [`COALESCE_DELAY`] describes; a keystroke echo pays no timer.
-    fn pump_loop(&self) {
+    fn pump_loop(self: &Arc<Self>) {
         let mut g = self.lock();
         loop {
             if g.finished {
@@ -717,10 +760,7 @@ impl Session {
             let now = Instant::now();
             if g.pending.len() >= COALESCE_MAX_BYTES || now >= due {
                 self.flush(&mut g);
-                if !g.unanswered.is_empty() {
-                    self.answer(g);
-                    g = self.lock();
-                }
+                self.start_answer(&mut g);
             } else {
                 g = self.cv.wait_timeout(g, due - now).expect("session lock").0;
             }
@@ -733,7 +773,8 @@ impl Session {
         let status = child.wait();
         let exit = match &status {
             Ok(s) => ExitInfo {
-                code: Some(s.exit_code() as i32),
+                // `exit_code` is 1 for a child that a signal ended.
+                code: s.signal().is_none().then(|| s.exit_code() as i32),
                 signal: s.signal().map(str::to_owned),
             },
             Err(_) => ExitInfo {
@@ -752,6 +793,10 @@ impl Session {
         // Dropped: the child has exited, and whatever still holds the PTY may not have asked.
         g.unanswered.clear();
         // A lagging view is resynced on the next flush, and there is none.
+        let (seq, size) = (g.emitted, g.size);
+        for a in g.attachments.iter_mut().filter(|a| a.missed_size) {
+            tell_size(a, seq, size);
+        }
         if g.attachments.iter().any(|a| a.needs_resync) {
             let data = [RESET, &g.screen.snapshot()].concat();
             let resync = Frame::new(g.emitted, Body::Output { data });
@@ -961,6 +1006,22 @@ mod tests {
         }
     }
 
+    /// Drops every frame while `full` is set.
+    #[derive(Default)]
+    struct FullQueue {
+        full: AtomicBool,
+        frames: Mutex<Vec<Frame>>,
+    }
+    impl FrameSink for FullQueue {
+        fn send(&self, f: &Frame) -> Delivery {
+            if self.full.load(Ordering::SeqCst) {
+                return Delivery::Lagging;
+            }
+            self.frames.lock().unwrap().push(f.clone());
+            Delivery::Sent
+        }
+    }
+
     /// Records what the session writes to the PTY.
     #[derive(Clone, Default)]
     struct PtyInput(Arc<Mutex<Vec<u8>>>);
@@ -983,6 +1044,7 @@ mod tests {
         finish(&s);
 
         s.attach(AttachmentId(1), Arc::new(Frames::default()));
+        assert!(!s.lock().answering);
         let written = input.0.lock().unwrap().clone();
         assert!(written.is_empty(), "{written:?}");
     }
@@ -1005,6 +1067,39 @@ mod tests {
         assert!(data.starts_with(RESET));
         assert!(data.windows(5).any(|w| w == b"FINAL"));
         assert!(matches!(frames[1].body, Body::Exit { .. }));
+    }
+
+    #[test]
+    fn a_dropped_size_is_sent_again_before_the_output_drawn_at_it() {
+        for at_exit in [false, true] {
+            let s = session(&Arc::new(AtomicBool::new(false)));
+            let sink = Arc::new(FullQueue::default());
+            s.attach(AttachmentId(1), Arc::new(NullSink));
+            s.attach(AttachmentId(2), sink.clone());
+            sink.full.store(true, Ordering::SeqCst);
+            s.resize(AttachmentId(1), 100, 30).unwrap();
+            flush_bytes(&s, b"lost");
+            s.resize(AttachmentId(1), 120, 40).unwrap();
+            sink.full.store(false, Ordering::SeqCst);
+            if at_exit {
+                finish(&s);
+            } else {
+                flush_bytes(&s, b"next");
+                flush_bytes(&s, b"last");
+            }
+
+            let frames = sink.frames.lock().unwrap();
+            assert_eq!(frames.len(), 3, "{frames:?}");
+            let resized = Body::Resized {
+                cols: 120,
+                rows: 40,
+            };
+            assert_eq!(frames[0].body, resized);
+            let Body::Output { data } = &frames[1].body else {
+                panic!("expected the resync: {frames:?}");
+            };
+            assert!(data.starts_with(RESET));
+        }
     }
 
     #[test]

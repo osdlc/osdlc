@@ -668,7 +668,10 @@ export class Git {
     return main === undefined || main.bare ? null : main.path
   }
 
-  /** Current branch shortname, or null when detached. Throws outside a repo. */
+  /**
+   * Current branch shortname, or null when detached. In a repo with no
+   * commits, the branch the first commit will be on. Throws outside a repo.
+   */
   currentBranch(opts: GitSyncCallOptions = {}): string | null {
     return this.exec(v.currentBranch(), opts)
   }
@@ -711,7 +714,7 @@ export class Git {
   }
 
   /**
-   * True iff anything is staged (`diff --cached --quiet` exits 1). On an
+   * True iff anything is staged (`diff --no-relative --cached --quiet` exits 1). On an
    * unborn HEAD the index is compared against the empty tree. See
    * `hasStagedChanges` in `verbs.ts`.
    */
@@ -724,7 +727,7 @@ export class Git {
     return this.statusPorcelain(opts).length > 0
   }
 
-  /** Local branch shortnames matching `pattern` (all when omitted). */
+  /** Local branch shortnames matching `pattern` (all when omitted); a detached HEAD is not one. */
   branches(pattern?: string | undefined, opts: GitSyncCallOptions = {}): string[] {
     return this.exec(v.branches(pattern), opts)
   }
@@ -754,7 +757,7 @@ export class Git {
     return this.exec(v.mergeBaseOctopus(revs), opts)
   }
 
-  /** Subject line of a ref's HEAD commit (`log -1 --format=%s`), or null. */
+  /** Subject line of a ref's HEAD commit (`log --no-show-signature -1 --format=%s`), or null. */
   logSubject(ref: string, opts: GitSyncCallOptions = {}): string | null {
     return this.exec(v.logSubject(ref), opts)
   }
@@ -995,7 +998,7 @@ export class Git {
     return this.exec(v.revListCount(opts), opts)
   }
 
-  /** The reflog of `ref` (HEAD when omitted), newest first (`log -g -z`). */
+  /** The reflog of `ref` (HEAD when omitted), newest first (`log --no-show-signature -g -z`). */
   reflog(ref?: string | undefined, opts: GitSyncCallOptions & ReflogOptions = {}): ReflogEntry[] {
     return this.exec(v.reflog(ref, opts), opts)
   }
@@ -1241,7 +1244,7 @@ export class Git {
     this.exec(v.worktreeAdd(path, opts), opts)
   }
 
-  /** `git worktree remove [--force] <path>`. */
+  /** `git worktree remove [--force] <path>`. A locked one needs `worktreeUnlock` first. */
   worktreeRemove(
     path: string,
     opts: GitSyncCallOptions & { force?: boolean | undefined } = {},
@@ -1475,7 +1478,7 @@ export class Git {
    * - when a merge, cherry-pick, revert, rebase or `git am` is under way, or
    *   a multi-commit sequence has stopped (`v.REVERT_ONLY_MARKERS`, read with
    *   one `rev-parse --git-path`);
-   * - when anything at all is staged (`diff --cached --quiet
+   * - when anything at all is staged (`diff --no-relative --cached --quiet
    *   --ignore-submodules=none --ita-visible-in-index`), so a submodule
    *   commit and an intent-to-add entry count too.
    *
@@ -1606,7 +1609,8 @@ export class Git {
    * local changes: `fetch --depth 1 origin <ref>`, or a full fetch when git
    * refuses the shallow one, then `checkout --force FETCH_HEAD --`. HEAD is
    * detached afterwards. For a cache over someone else's repository, where
-   * nothing local is worth keeping.
+   * nothing local is worth keeping. A sha must be a full one: git fetches no
+   * abbreviated sha.
    */
   refreshToRef(ref: string = 'HEAD', opts: GitSyncCallOptions = {}): void {
     try {
@@ -1622,7 +1626,8 @@ export class Git {
    * `url` at `ref` in `dest`: {@link Git.cloneAtRef} when `dest` holds no
    * `.git`, else {@link Git.refreshToRef} there. Calling it twice with the
    * same arguments leaves the same tree, and the second call fetches only
-   * what the first did not. A checkout whose HEAD names no commit afterwards
+   * what the first did not. Give a sha in full: the first call takes an
+   * abbreviated one, and the second, which fetches it, throws. A checkout whose HEAD names no commit afterwards
    * throws the classified git failure. A client bound to a repository works
    * on `dest` without that binding.
    */

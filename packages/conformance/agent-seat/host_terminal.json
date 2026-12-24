@@ -283,6 +283,39 @@
           ]
         },
         {
+          "name": "an empty argv is refused even with env",
+          "input": {
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [],
+                  "title": "t",
+                  "env": {
+                    "A": "b"
+                  }
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "empty_argv",
+                  "message": "empty argv"
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
           "name": "session opens the harness and waits",
           "input": {
             "script": [

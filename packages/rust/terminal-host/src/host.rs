@@ -194,9 +194,12 @@ impl InProcessHost {
     }
 
     /// The child's environment: the process's, then the terminal defaults, the
-    /// profile's and the request's, then the host's [`EnvPolicy`].
+    /// profile's and the request's, then the host's [`EnvPolicy`]. A process
+    /// variable that is not UTF-8 is left out, as no policy could see it.
     fn child_env(&self, profile: &Profile, req: &SpawnRequest) -> BTreeMap<String, String> {
-        let mut env: BTreeMap<String, String> = std::env::vars().collect();
+        let mut env: BTreeMap<String, String> = std::env::vars_os()
+            .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
+            .collect();
         env.insert("TERM".into(), "xterm-256color".into());
         env.insert("COLORTERM".into(), "truecolor".into());
         env.insert("TERM_PROGRAM".into(), self.cfg.term_program.clone());

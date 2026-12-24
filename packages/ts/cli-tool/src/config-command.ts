@@ -20,7 +20,7 @@ import {
 } from './command/index.ts'
 import { kebab, type FlagSpec } from './define-cli.ts'
 import { EXIT } from './exit.ts'
-import { safe } from './safe.ts'
+import { safe, safeEach } from './safe.ts'
 import { table } from './wrap.ts'
 
 /**
@@ -259,11 +259,21 @@ const LocationSchema = z.object({
   envVar: z.string().nullable().optional(),
 })
 
-function layerLines(locations: readonly ConfigLocation[]): string {
+/** {@link table} with each cell made safe on its own, so one cannot take the next. */
+function safeTable(rows: readonly (readonly string[])[], indent?: string, gap?: string): string {
   return table(
+    rows.map((row) => row.map(safe)),
+    indent,
+    gap,
+  )
+}
+
+/** Where each layer's file is, one line each, safe to print. */
+function layerLines(locations: readonly ConfigLocation[]): string {
+  return safeTable(
     locations.map((l) => [
       `${l.layer}:`,
-      `${l.path} (${l.exists ? 'exists' : 'missing'})${l.envVar ? ` (from ${l.envVar})` : ''}`,
+      safeEach`${l.path} (${l.exists ? 'exists' : 'missing'})${l.envVar ? safeEach` (from ${l.envVar})` : ''}`,
     ]),
     '',
     ' ',
@@ -376,15 +386,13 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
     },
     text(output, ctx) {
       // The locations go to stderr so the listing stays greppable.
-      ctx.io.stderr(safe(layerLines(output.locations)))
-      return safe(
-        table(
-          output.settings.map((s) => [
-            s.key,
-            JSON.stringify(s.value) ?? 'undefined',
-            `(${s.source})`,
-          ]),
-        ),
+      ctx.io.stderr(layerLines(output.locations))
+      return safeTable(
+        output.settings.map((s) => [
+          s.key,
+          JSON.stringify(s.value) ?? 'undefined',
+          safeEach`(${s.source})`,
+        ]),
       )
     },
   })
@@ -445,9 +453,7 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
       }
     },
     text: (o) =>
-      safe(
-        `${o.file}: ${o.dryRun === true ? 'would set ' : ''}${o.key} = ${JSON.stringify(o.value)}\n`,
-      ),
+      safeEach`${o.file}: ${o.dryRun === true ? 'would set ' : ''}${o.key} = ${JSON.stringify(o.value)}\n`,
   })
 
   const unset = kit.command({
@@ -486,10 +492,10 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
       // typo or an older version, and this is how to remove it.
       const key = result.removed ? canonical(typed) : known(typed)
       // An error, not a no-op: the key may still be set in another layer.
-      if (!result.removed) throw new CommandError(`${key} is not set in ${result.file}`)
+      if (!result.removed) throw new CommandError(safeEach`${key} is not set in ${result.file}`)
       return { key, layer, file: result.file, ...dry }
     },
-    text: (o) => safe(`${o.file}: ${o.dryRun === true ? 'would remove' : 'removed'} ${o.key}\n`),
+    text: (o) => safeEach`${o.file}: ${o.dryRun === true ? 'would remove' : 'removed'} ${o.key}\n`,
   })
 
   const path = kit.command({
@@ -500,7 +506,7 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
     async run(_input, ctx) {
       return { locations: await store.locations(ctx) }
     },
-    text: (o) => safe(layerLines(o.locations)),
+    text: (o) => layerLines(o.locations),
   })
 
   const explainStore = store.explain?.bind(store)
@@ -554,8 +560,9 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
                     ? 'overridden'
                     : '',
             ])
-            const head = `${o.key} = ${JSON.stringify(o.value) ?? 'undefined'}  (${o.reason})\n`
-            return safe(head + table(rows, '  '))
+            const reason = reasonFor(o.layers, o.value, safe)
+            const head = safeEach`${o.key} = ${JSON.stringify(o.value) ?? 'undefined'}  (${reason})\n`
+            return head + safeTable(rows, '  ')
           },
         })
 
@@ -569,8 +576,17 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
   })
 }
 
+/** What the explanation reads of a layer: a store's {@link ConfigLayerValue}, or one in the output. */
+interface ExplainedLayer {
+  layer: string
+  set: boolean
+  value?: unknown
+  allowed?: boolean | undefined
+  note?: string | undefined
+}
+
 /** Whether a layer has a value for the key and may set it. */
-function counts(layer: ConfigLayerValue): boolean {
+function counts(layer: ExplainedLayer): boolean {
   return layer.set && layer.allowed !== false
 }
 
@@ -656,7 +672,7 @@ function leaves(value: unknown, path: readonly string[] = []): ValueAtPath[] {
  */
 function mergedFrom(
   whole: Record<string, unknown>,
-  layers: readonly ConfigLayerValue[],
+  layers: readonly ExplainedLayer[],
 ): { from: Set<number>; filled: boolean } {
   const from = new Set<number>()
   let filled = false
@@ -676,25 +692,36 @@ function listed(words: readonly string[]): string {
 }
 
 /**
- * The `config explain` answer for `layers`. The winner is the last layer that
- * sets the key and may. When its value and the effective one, `whole`, are
- * objects, the answer is `whole` and every layer it was merged from won.
+ * What gave the key its value: `top`, the last layer that sets the key and may
+ * (-1 for none), every layer the value was merged `from`, and whether the
+ * store `filled` in a value that no layer has. Only an object has several.
  */
-function explained(key: string, layers: readonly ConfigLayerValue[], whole: unknown) {
-  const counted = layers.map((l) => ({ ...l, allowed: l.allowed !== false }))
-  const top = lastIndex(counted, counts)
-  const winner = counted[top]
-  const ignored = counted.slice(top + 1).filter((l) => l.set && !l.allowed)
-  let from = new Set(winner === undefined ? [] : [top])
-  let value = winner?.value
-  let filled = false
-  if (winner !== undefined && isMapping(winner.value) && isMapping(whole)) {
-    value = whole
-    const traced = mergedFrom(whole, counted)
-    filled = traced.filled
-    if (traced.from.size > 0) from = traced.from
+function sourcesOf(
+  layers: readonly ExplainedLayer[],
+  value: unknown,
+): { top: number; from: Set<number>; filled: boolean } {
+  const top = lastIndex(layers, counts)
+  if (top === -1) return { top, from: new Set(), filled: false }
+  if (isMapping(layers[top]?.value) && isMapping(value)) {
+    const { from, filled } = mergedFrom(value, layers)
+    return { top, from: from.size > 0 ? from : new Set([top]), filled }
   }
-  const names = counted.filter((_, i) => from.has(i)).map((l) => l.layer)
+  return { top, from: new Set([top]), filled: false }
+}
+
+/**
+ * Why `layers` give the key its `value`, in one sentence. `clean` runs on each
+ * layer name and note before it joins the sentence.
+ */
+function reasonFor(
+  layers: readonly ExplainedLayer[],
+  value: unknown,
+  clean: (text: string) => string = (text) => text,
+): string {
+  const { top, from, filled } = sourcesOf(layers, value)
+  const winner = layers[top]
+  const ignored = layers.slice(top + 1).filter((l) => l.set && l.allowed === false)
+  const names = layers.filter((_, i) => from.has(i)).map((l) => clean(l.layer))
   let reason =
     winner === undefined
       ? ignored.length > 0
@@ -704,20 +731,34 @@ function explained(key: string, layers: readonly ConfigLayerValue[], whole: unkn
         ? `merged from ${listed(names)}`
         : !from.has(top)
           ? `every value in it comes from ${names[0]}`
-          : winner.layer === 'default' && counted.every((l, i) => i === top || !l.set)
+          : winner.layer === 'default' && layers.every((l, i) => i === top || !l.set)
             ? 'no file, environment variable or flag sets it, so the default applies'
-            : counted.slice(top + 1).every((l) => !l.set)
-              ? `${winner.layer} is the highest layer that sets it`
-              : `${winner.layer} is the highest layer allowed to set it`
+            : layers.slice(top + 1).every((l) => !l.set)
+              ? `${clean(winner.layer)} is the highest layer that sets it`
+              : `${clean(winner.layer)} is the highest layer allowed to set it`
   if (filled) reason += '; what no layer sets is at its default'
   for (const l of ignored) {
-    reason += `; ${l.layer} is ignored${l.note !== undefined ? ` (${l.note})` : ''}`
+    reason += `; ${clean(l.layer)} is ignored${l.note !== undefined ? ` (${clean(l.note)})` : ''}`
   }
+  return reason
+}
+
+/**
+ * The `config explain` answer for `layers`. The winner is the last layer that
+ * sets the key and may. When its value and the effective one, `whole`, are
+ * objects, the answer is `whole` and every layer it was merged from won.
+ */
+function explained(key: string, layers: readonly ConfigLayerValue[], whole: unknown) {
+  const counted = layers.map((l) => ({ ...l, allowed: l.allowed !== false }))
+  const winner = counted[lastIndex(counted, counts)]
+  const value = isMapping(winner?.value) && isMapping(whole) ? whole : winner?.value
+  const { from } = sourcesOf(counted, value)
+  const names = counted.filter((_, i) => from.has(i)).map((l) => l.layer)
   const output = {
     key,
     ...(winner !== undefined ? { value } : {}),
     source: winner === undefined ? null : names.join(','),
-    reason,
+    reason: reasonFor(counted, value),
     layers: counted.map((l, i) => ({
       layer: l.layer,
       set: l.set,

@@ -2,10 +2,11 @@
 //! `check-ignore`, `check-attr`, `add`, `clean`, `reset --hard` and
 //! `checkout`, plus the merge and rebase state of a checkout.
 //!
-//! Repository-relative paths come back as git prints them, as `String`s
-//! with `/` separators on every platform, decoded as UTF-8 (a name that is
-//! not valid UTF-8 comes back with U+FFFD in it; read such names with
-//! [`Git::raw`]).
+//! Paths come back as git prints them, as `String`s with `/` separators on
+//! every platform, decoded as UTF-8 (a name that is not valid UTF-8 comes
+//! back with U+FFFD in it; read such names with [`Git::raw`]). `status` gives
+//! them from the repository root; `ls-files` gives them from the client's
+//! directory, and lists only what is at or below it.
 
 use std::collections::{BTreeSet, HashSet};
 use std::ffi::OsString;
@@ -76,7 +77,7 @@ pub struct TaggedFile {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct IndexSubmodule {
-    /// The submodule's path from the repository root, `/`-separated.
+    /// The submodule's path from the client's directory, `/`-separated.
     pub path: String,
     /// The commit the index records for it, which need not be the one checked
     /// out.
@@ -262,7 +263,8 @@ pub struct CheckoutOptions {
 }
 
 impl CheckoutOptions {
-    /// Switch to the ref, creating no branch.
+    /// Switch to the ref. git makes a local branch when the ref is the name
+    /// of a branch only a remote has (`checkout.guess`), and otherwise none.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -871,7 +873,9 @@ const MARKERS: [&str; 7] = [
     "BISECT_LOG",
 ];
 
-/// True iff anything is staged (`diff --cached --quiet` exits 1).
+/// True iff anything is staged (`diff --no-relative --cached --quiet` exits
+/// 1). `--no-relative` keeps a change staged outside the cwd counted, whatever
+/// `diff.relative` says.
 ///
 /// `absent: [1]`: exit 1 is the answer "something is staged". Outside a
 /// repository `git diff` exits 129, so a non-repository is a failure, not
@@ -880,7 +884,9 @@ const MARKERS: [&str; 7] = [
 /// On an unborn HEAD (no commits yet) git compares the index against the
 /// empty tree: an empty index is `false`, and any staged file is `true`.
 pub(crate) fn has_staged_changes(opts: &HasStagedChangesOptions) -> GitVerb<bool> {
-    let mut argv: Vec<OsString> = vec!["diff".into(), "--cached".into(), "--quiet".into()];
+    let mut argv: Vec<OsString> = ["diff", "--no-relative", "--cached", "--quiet"]
+        .map(OsString::from)
+        .into();
     if opts.all_submodules {
         argv.push("--ignore-submodules=none".into());
     }
@@ -898,7 +904,7 @@ pub struct HasStagedChangesOptions {
 }
 
 impl HasStagedChangesOptions {
-    /// `diff --cached --quiet` alone.
+    /// `diff --no-relative --cached --quiet` alone.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -1425,8 +1431,9 @@ impl Git {
         self.exec(status_report(opts))
     }
 
-    /// True iff anything is staged (`diff --cached --quiet` exits 1). On an
-    /// unborn HEAD the index is compared against the empty tree.
+    /// True iff anything is staged, in the whole repository
+    /// (`diff --no-relative --cached --quiet` exits 1). On an unborn HEAD the
+    /// index is compared against the empty tree.
     ///
     /// # Errors
     /// Outside a repository (git exits 129 there).
@@ -1541,7 +1548,8 @@ impl Git {
     }
 
     /// The submodules the index records (`ls-files --stage -z`, the mode
-    /// `160000` gitlink entries), in index order.
+    /// `160000` gitlink entries), in index order. From a subdirectory, only
+    /// those at or below it, as `ls-files` lists.
     ///
     /// It reads the index, not `.gitmodules`, so it lists what a checkout
     /// holds: a submodule added but not committed is here, one only named in
@@ -2009,7 +2017,8 @@ mod tests {
 
     #[test]
     fn has_staged_changes_can_count_every_submodule_and_intent_to_add_entries() {
-        let key = "diff --cached --quiet --ignore-submodules=none --ita-visible-in-index";
+        let key =
+            "diff --no-relative --cached --quiet --ignore-submodules=none --ita-visible-in-index";
         let (g, _) = git(&[(key, CommandResult::exited(1))]);
         let all = HasStagedChangesOptions::new()
             .all_submodules(true)
@@ -2019,7 +2028,7 @@ mod tests {
 
     #[test]
     fn has_staged_changes_reads_exit_1_as_true_and_129_as_a_failure() {
-        let key = "diff --cached --quiet";
+        let key = "diff --no-relative --cached --quiet";
         let (g, _) = git(&[(key, CommandResult::exited(1))]);
         assert!(
             g.has_staged_changes(&HasStagedChangesOptions::new())
