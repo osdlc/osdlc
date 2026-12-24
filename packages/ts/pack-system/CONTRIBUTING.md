@@ -48,6 +48,25 @@ pnpm --filter @osdlc/pack-system run build
 A test fails when `src/generated/` is out of date. A release changes the version in `package.json`, `src/pack.yaml` and `src/generated/pack.json`
 together. A test checks that the three agree. The README says what counts as a breaking change.
 
+Then see which bump the changeset needs:
+
+```sh
+pnpm --filter @osdlc/pack-system run check:release
+```
+
+It needs the network and a built `pack-schema`. It downloads the latest version from npm and compares
+its `pack.json` with `src/generated/pack.json` through
+[`pack-schema diff`](https://github.com/osdlc/osdlc/tree/main/packages/ts/pack-schema#comparing-two-versions).
+It lists each change and the smallest version that fits. While the version in `package.json` is on
+npm, it only reports, so pick the bump from its output.
+
+CI runs it too, as `check:extra`. It fails once the version is new and too small a bump, first on the
+Version Packages pull request. Then add a changeset with the larger bump to `main`, which updates that
+pull request. If the version is already on `main`, no package in the repository is released until it
+is fixed. Open a pull request that adds the changeset, builds the workspace and runs
+`pnpm run version-packages`. That versions every package with a pending changeset, as the Version
+Packages pull request does.
+
 ## Code style
 
 - Use TypeScript, ES modules and explicit `.ts` import paths.

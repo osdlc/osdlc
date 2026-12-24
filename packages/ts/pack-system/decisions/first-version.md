@@ -18,4 +18,5 @@ The history is eight days old, so 1.0 would promise more than the pack can keep.
   The README lists what counts as breaking.
 - The generated `./types` module is tagged `@experimental` in its module comment. The `pack-schema`
   emitter does not tag each generated interface. Tagging them is a follow-up there.
-- A schema diff against the published `pack.json` waits for a diff command in `pack-schema`.
+- `pnpm run check:release` compares `pack.json` with the published one through `pack-schema diff`.
+  CI runs it, so a release whose bump is too small for the schema change fails.

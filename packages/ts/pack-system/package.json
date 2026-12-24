@@ -56,6 +56,8 @@
   "scripts": {
     "stamp-version": "node scripts/stamp-version.mjs",
     "generate": "pack-schema build src",
+    "check:release": "node scripts/check-release.mjs",
+    "check:extra": "pnpm run check:release",
     "build": "tsc -p tsconfig.build.json && node scripts/copy-assets.mjs",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "test": "vitest run",
