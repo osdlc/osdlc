@@ -174,6 +174,23 @@ const nodeComponents: NodeComponents = { text: Shout }
 Pass it as `:node-components="nodeComponents"`. A kind you leave out keeps the
 built-in body. Group nodes cannot be replaced.
 
+## Keyboard
+
+While the board has focus:
+
+| Keys | Action |
+| --- | --- |
+| Ctrl/Cmd+A | Select every node |
+| Ctrl/Cmd+Z, then Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y | Undo, redo |
+| Ctrl/Cmd+`=` or `+`, `-`, `0` | Zoom in, zoom out, reset the zoom |
+| Delete or Backspace | Delete the selected nodes |
+| Escape | Clear the selection |
+| Space, held | Pan by dragging |
+
+Ctrl and Cmd both count on every platform. The letters also work on a layout
+that does not type them, such as Ctrl+Z on a Russian keyboard. A chord with
+another modifier is left to the browser, except the Shift that typing `+` needs.
+
 ## Read-only
 
 `readonly` draws the board and refuses every edit. Panning, zooming and
