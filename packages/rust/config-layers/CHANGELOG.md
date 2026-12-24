@@ -26,6 +26,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The unmet-need message says "a new mytool.yaml at the project root". It said
   "an mytool.yaml".
 
+## [0.8.5](https://github.com/osdlc/osdlc/compare/config-layers/v0.8.4...config-layers/v0.8.5) - 2026-12-24
+
+### Other
+
+- review fixes for set and remove
+- Unwritable's path was not written
+- MachineConfigFile::at, and set and remove that keep the file's comments
+
 ## [0.8.4](https://github.com/osdlc/osdlc/compare/config-layers/v0.8.3...config-layers/v0.8.4) - 2026-12-13
 
 ### Other
