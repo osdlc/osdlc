@@ -20,6 +20,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::failure::GitFailure;
+use crate::paths::anchored;
 use crate::remote_url::{RemoteCoordinate, parse_remote_url};
 use crate::verb::{
     GitVerb, Unreadable, answered, nothing, positional, split_lines, trimmed_lines, trimmed_or_none,
@@ -653,8 +654,8 @@ impl CloneOptions {
 /// `git clone [--quiet] [--bare] [--mirror] [--single-branch] [--no-tags]
 /// [--no-checkout] [--depth=n] [--branch ref] <url> [dest]`.
 ///
-/// The one verb that does not run inside a repository: it makes one. The
-/// client's `cwd` is where a relative `dest` resolves.
+/// It does not run inside a repository: it makes one. The client's `cwd` is
+/// where a relative `dest` resolves.
 fn clone(url: &str, opts: &CloneOptions) -> Result<GitVerb<()>, GitFailure> {
     let mut argv = vec![OsString::from("clone")];
     for (on, flag) in [
@@ -1908,7 +1909,8 @@ impl Git {
     /// <ref>`, or a full fetch when git refuses the shallow one (a failure of
     /// kind `exit`), then `checkout --force FETCH_HEAD --`. HEAD is detached
     /// afterwards. For a cache over someone else's repository, where nothing
-    /// local is worth keeping.
+    /// local is worth keeping. A sha must be a full one: git fetches no
+    /// abbreviated sha.
     ///
     /// # Errors
     /// A transport failure, git's failure from the full fetch or the
@@ -1929,8 +1931,9 @@ impl Git {
     /// when `dest` holds no `.git`, else
     /// [`refresh_to_ref`](Self::refresh_to_ref) there. Calling it twice with
     /// the same arguments leaves the same tree, and the second call fetches
-    /// only what the first did not. A client bound to a repository works on
-    /// `dest` without that binding.
+    /// only what the first did not. Give a sha in full: the first call takes
+    /// an abbreviated one, and the second, which fetches it, fails. A client
+    /// bound to a repository works on `dest` without that binding.
     ///
     /// # Errors
     /// As the two methods, and a checkout with no HEAD commit afterwards.
@@ -1940,7 +1943,8 @@ impl Git {
         dest: impl AsRef<Path>,
         reference: Option<&str>,
     ) -> Result<CachedCheckout, GitFailure> {
-        let dir = self.cwd().join(dest.as_ref());
+        // Absolute, because git runs in `cwd` and would join it again.
+        let dir = anchored(self.cwd().join(dest.as_ref()));
         let there = self.unbound_at(&dir);
         let existing = dir.join(".git").exists();
         if existing {

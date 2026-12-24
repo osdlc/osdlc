@@ -49,7 +49,6 @@ session with atomic screen snapshots, an OSC scan, and shell profile detection, 
   `SessionInfo` are stable; the rest is experimental.
 - `TERM_PROGRAM` defaults to `terminal-host`.
 - A kill signals the process group through `rustix`, so the crate has no `unsafe` code. A kill now sends only named signals: signal 0 and real-time signal numbers are ignored.
-- Breaking: the router takes a well-formed `web_access::Token` and refuses other tokens.
 - The guarded router checks a WebSocket `Origin` against the public host, so a terminal behind a
   TLS-terminating proxy attaches.
 

@@ -59,10 +59,10 @@ Multi-line text stays one message, except on `cmux`, which refuses it.
 
 | `accepted` | `ack` | `uncertain` | Meaning | What to do |
 |---|---|---|---|---|
-| `false` | `false` | | Nothing was sent: no session, or the app refused | Try another route, or tell the person |
+| `false` | `false` | | Nothing was sent: no one session to send to, or the app refused | Try another route, or tell the person |
 | `true` | `true` | | The app confirmed the agent took the message (Orca, herdr, the Herdr app) | Done |
 | `true` | `false` | | Sent, but the app cannot confirm it (tmux, WezTerm, cmux, otty, VS Code, JetBrains) | Treat as unconfirmed; check later with `capture` where the host has it |
-| `true` | `false` | `true` | The app accepted it but cannot say whether it landed | Do not send it again: it may be there |
+| `true` | `false` | `true` | It may have landed: the app cannot say, gave no answer before it was stopped or closed the connection, or took the text and not the Enter after it | Do not send it again: it may be there |
 
 `host.acksSend` tells you in advance whether a host can ever return `ack: true`.
 
@@ -99,11 +99,11 @@ on any other host `requirePart` throws `HostPartMissing`.
 
 `interrupt` and `close` are stricter than the others. Given a `sessionId`, they
 act only on the pane bound to that id and never fall back to "whatever runs in
-this directory", so they cannot reach a session the person started by hand. Two
-hosts are looser. When no workspace carries the id's marker, `cmux` closes the one
-workspace at `cwd` that runs an agent. It leaves out one marked for another session
-only when it can read the workspace list. When no terminal is bound to the id, the VS Code extension answers `close` from the
-terminals it opened without one.
+this directory", so they cannot reach a session the person started by hand. On
+`cmux` that takes a workspace list it can read, so `close` returns `false`
+where the control socket is refused. One host is looser: when no terminal is
+bound to the id, the VS Code extension answers `close` from the terminals it
+opened without one.
 
 ## Why a session was not brought forward
 

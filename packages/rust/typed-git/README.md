@@ -108,7 +108,7 @@ exit 0.
 | `head_ref()` | `rev-parse --abbrev-ref HEAD` | — (`"HEAD"` when detached) |
 | `symbolic_ref(name)` | `symbolic-ref <name>` | `None` on exit 128 (not symbolic) |
 | `current_branch()` | `branch --show-current` | `None` when detached |
-| `branches(pattern)` | `branch --list --format=%(refname:lstrip=2) [pattern]` | `[]` |
+| `branches(pattern)` | `branch --list --no-column --format=%(refname) [pattern]`, the `refs/heads/` rows | `[]` |
 | `branch_exists(name)` | `branches(Some(name))` | `false` |
 | `object_exists(rev)` | `cat-file -e <rev>` | `false` on exit 1 or 128 |
 | `top_level()` | `rev-parse --show-toplevel` | `None` outside a repository |
@@ -123,7 +123,7 @@ exit 0.
 | `status_entries(ignored)` | `status --porcelain -z --untracked-files=all [--ignored]` | `[]` on a clean tree |
 | `status_report(&StatusReportOptions)` | `status --porcelain=v2 --branch -z --untracked-files=<all\|normal\|no> --renames\|--no-renames --ahead-behind [--ignored] [--ignore-submodules=] [-- <paths>]` | — (no `entries` on a clean tree) |
 | `is_dirty(paths)` | `status_porcelain(paths)` | `false` on a clean tree |
-| `has_staged_changes(opts)` | `diff --cached --quiet [--ignore-submodules=none] [--ita-visible-in-index]` | `false` on exit 0 (exit 1 is `true`) |
+| `has_staged_changes(opts)` | `diff --no-relative --cached --quiet [--ignore-submodules=none] [--ita-visible-in-index]` | `false` on exit 0 (exit 1 is `true`) |
 | `repo_state()` | `git_paths` of the seven markers, then `symbolic_ref("HEAD")` | — |
 | `git_path(name)`, `git_paths(names)` | `rev-parse --path-format=absolute --git-path <name>…` | — (a count that does not match fails) |
 | `check_ignore(paths)` | `check-ignore --stdin -z` | empty set on exit 1; no git for no paths |
@@ -150,12 +150,12 @@ exit 0.
 | `is_ancestor(a, b)` | `merge-base --is-ancestor <a> <b>` | `false` on exit 1 |
 | `ahead_behind(base, tip)` | `rev-list --left-right --count <base>...<tip> --` | — |
 | `cherry(upstream, head)` | `cherry <upstream> [head]` | `[]` |
-| `log(&opts)` | `log [flags] [--patch <pinned patch flags> --unified=<n>] [rev] [range] [--not …] [-- paths]`, raw stdout | — (an empty repository fails) |
+| `log(&opts)` | `log --no-show-signature [flags] [--patch <pinned patch flags> --unified=<n>] [rev] [range] [--not …] [-- paths]`, raw stdout | — (an empty repository fails) |
 | `log_lines(&opts)` | `log(&opts)`, split into non-blank lines | — |
-| `log_oneline(&opts)` | `log --format=tformat:%h %s …` | — |
+| `log_oneline(&opts)` | `log --no-show-signature --format=tformat:%h %s …` | — |
 | `rev_list_count(&RevSelection)` | `rev-list --count [<rev>] [<range>] [--branches…] [--not …] -- [paths]`; refused without a rev, a range or a `ref_sets` selector; a count that is not digits is an `Exit` failure | — |
-| `reflog(ref, &ReflogOptions)` | `log -g -z --format=… [--max-count=<n>] <ref> --` | — |
-| `log_subject(rev)` | `log -1 --format=%s <rev> --` | `None` on exit 128 |
+| `reflog(ref, &ReflogOptions)` | `log --no-show-signature -g -z --format=… [--max-count=<n>] <ref> --` | — |
+| `log_subject(rev)` | `log --no-show-signature -1 --format=%s <rev> --` | `None` on exit 128 |
 | `diff_text(rev, &opts)` | `diff <pinned patch flags> --unified=<n> [--cached] [--binary] [-M] [rev] [--] [paths]`, `GIT_DIFF_OPTS` removed | `""` when nothing differs |
 | `diff_no_index(a, b, &DiffNoIndexOptions)` | `diff <pinned patch flags> (--unified=<n> \| --stat \| --numstat) [--binary] [-M] --no-index -- <a> <b>` (`LC_ALL=C`, no `GIT_DIFF_OPTS`); needs no repository; refused: `-` as a path, `stat` with `numstat`, either with `context` or `binary` | `""` when the same; exit 1 with output is the diff |
 | `diff_added_file(path, context)` | `diff <pinned patch flags> --no-index -- /dev/null <path>` | — (exit 1 with output is the answer) |
@@ -181,18 +181,18 @@ exit 0.
 | `commit_only(paths, message, author)` | `commit [--author=<a>] -m <message> -- <paths>` with `GIT_LITERAL_PATHSPECS=1`, then HEAD's sha | — |
 | `revert(rev, &RevertOptions)` | `revert --no-edit [--no-commit] [-m <n>] <rev>` | — |
 | `revert_abort()`, `revert_quit()` | `revert --abort`, `revert --quit` | — |
-| `revert_only(rev, message, author)` | `commit_paths(rev)`, `rev-parse --git-path` for an operation under way, `diff --cached --quiet --ignore-submodules=none --ita-visible-in-index`, `revert --no-edit --no-commit <rev>`, then `commit --allow-empty` of the whole index | `None` when `rev` changes no file or its revert changes nothing (after `revert --quit`); anything staged (an intent-to-add entry or a submodule commit included), or a merge, cherry-pick, revert, rebase or `git am` under way or a multi-commit sequence stopped, is refused up front; a revert git refuses is left alone; a conflict or failed commit rolls back with `reset --merge HEAD` and `revert --quit`, and when that reset fails, `revert --quit` is not run and the reset's own failure is returned, with its real exit code (128) and a message that names the step that failed and the reset: restore the files it names (`git restore <path>`), then run `git revert --abort`; `git stash` would clear the revert |
+| `revert_only(rev, message, author)` | `commit_paths(rev)`, `rev-parse --git-path` for an operation under way, `diff --no-relative --cached --quiet --ignore-submodules=none --ita-visible-in-index`, `revert --no-edit --no-commit <rev>`, then `commit --allow-empty` of the whole index | `None` when `rev` changes no file or its revert changes nothing (after `revert --quit`); anything staged (an intent-to-add entry or a submodule commit included), or a merge, cherry-pick, revert, rebase or `git am` under way or a multi-commit sequence stopped, is refused up front; a revert git refuses is left alone; a conflict or failed commit rolls back with `reset --merge HEAD` and `revert --quit`, and when that reset fails, `revert --quit` is not run and the reset's own failure is returned, with its real exit code (128) and a message that names the step that failed and the reset: restore the files it names (`git restore <path>`), then run `git revert --abort`; `git stash` would clear the revert |
 | `config_set(key, value, scope)` | `config [scope] <key> <value>` | — |
 | `config_add(key, value, scope)` | `config [scope] --add <key> <value>` | — |
 | `config_unset_all(key, scope)` | `config [scope] --unset-all <key>` | `false` on exit 5 |
 | `config_get_regexp(pattern, scope)` | `config [scope] --get-regexp -z <pattern>` | `[]` on exit 1 |
 | `config_remove_section(name)` | `config --remove-section <name>` | `false` on exit 128 |
 | `delete_branch(name, force)` | `branch -d\|-D <name>` | — |
-| `merge(ref, &MergeOptions)` | `merge --no-edit [--no-ff] [--no-commit] [--ff-only] [-m <msg>] <ref>` (`LC_ALL=C`) | `Conflict` on exit 1 with a report |
+| `merge(ref, &MergeOptions)` | `merge --no-edit [--no-ff] [--no-commit] [--ff-only] [-m <msg>] <ref>` (`LC_ALL=C`) | `Conflict` on exit 1 with a conflict report on stdout |
 | `merge_abort()` | `merge --abort` | — |
-| `rebase(onto, &RebaseOptions)` | `rebase [--autostash] [--fork-point] <onto>` or `rebase [--autostash] --onto <onto> <upstream>` (`LC_ALL=C`) | `Conflict` on exit 1 with a report |
+| `rebase(onto, &RebaseOptions)` | `rebase [--autostash] [--fork-point] <onto>` or `rebase [--autostash] --onto <onto> <upstream>` (`LC_ALL=C`) | `Conflict` on exit 1 with a conflict report on stdout |
 | `rebase_abort()` | `rebase --abort` | — |
-| `rebase_continue()` | `-c core.editor=true rebase --continue` (`LC_ALL=C`) | `Conflict` on exit 1 with a report |
+| `rebase_continue()` | `-c core.editor=true rebase --continue` (`LC_ALL=C`) | `Conflict` on exit 1 with a conflict report on stdout |
 | `gc(&GcOptions)` | `gc [--auto] [--aggressive] [--prune=<date> \| --no-prune] [--quiet]` | — |
 | `maintenance_run(&MaintenanceRunOptions)` | `maintenance run [--auto] [--quiet] [--task=<t>]…` | — |
 | `submodule_update()` | `-c protocol.file.allow=never -c protocol.ext.allow=never submodule update --init --recursive --checkout` | — |
@@ -392,8 +392,10 @@ cherry-pick or revert is stopped and whether HEAD is detached.
 A mutation answers `()` or fails. `merge`, `rebase` and `rebase_continue`
 answer an outcome instead: a conflict is a value, `Conflict` with the paths
 git's report names and those rerere replayed, and git refusing to start
-(an unknown ref, local changes it would overwrite) is a failure. They run
-under `LC_ALL=C`, so the outcome does not depend on the caller's locale.
+(an unknown ref, local changes it would overwrite) or a hook refusing the
+commit is a failure. They run
+under `LC_ALL=C` and `GIT_MERGE_VERBOSITY=2`, so the outcome does not depend on
+the caller's locale or `merge.verbosity`.
 
 ```rust
 use typed_git::testing::{MakeGitFixtureOptions, make_git_fixture};
@@ -443,7 +445,7 @@ and literal pathspecs, call `add` with `intent_to_add(true)` on
 
 Every method returns `Result<T, GitFailure>`. `failure.kind()` is a
 `GitFailureKind`: command-seam's kinds (`not-installed`, `spawn`, `exit`,
-`signal`, `timeout`, `output-limit`, `output-incomplete`, …) and git's own
+`signal`, `timeout`, `output-cap`, `output-incomplete`, …) and git's own
 reading of the message (`not-a-repo`, `no-remote`, `remote-unreachable`,
 `not-authenticated`, `not-found`, `tls`), plus `unsupported-git` for a git
 older than a verb needs and `refused` for an argument refused before git ran.
