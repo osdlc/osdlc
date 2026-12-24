@@ -153,7 +153,7 @@ A refusal throws a `PathError`. Its `kind` is one of these, and
 |---|---|
 | `empty`, `nul`, `tilde`, `windows_path`, `absolute`, `parent_segment`, `degenerate_segment` | `lexical.validateRelative` refused the relative path. |
 | `escapes` | The path is proved to lie outside the root, or the `Resolver` gave a real path that is not canonical. |
-| `unresolvable` | The walk followed more than `MAX_LINK_HOPS` (40) links, as in a loop, spent its resolver calls, or met a path, as given or after its links, that is too long for the operating system. The guard cannot prove where the path lands. |
+| `unresolvable` | The walk followed more than `MAX_LINK_HOPS` (40) links, as in a loop, spent its resolver calls, or, except on Windows, met a path, as given or after its links, that is too long for the operating system. The guard cannot prove where the path lands. |
 | `empty_root` | The root is the empty path. |
 | `not_under_root` | `lexical.toRelative`: the path does not start with the root. |
 | `not_absolute` | An argument that must be absolute is relative or empty. |
