@@ -32,7 +32,8 @@ We will credit you in the release notes if you want that.
 - It runs `git` in the caller's checkout, for the default roots. For the scan
   it runs `git` in each checkout it finds under the roots, and in that
   repository's main checkout, or in its bare store and the store's worktrees,
-  wherever they are. It passes argument arrays, never through a shell, and
+  wherever they are. When none of a store's worktrees is where git lists it, it
+  also runs `git` in the checkouts inside the store's folder. It passes argument arrays, never through a shell, and
   reads the main checkout and the `origin` URL. git reads each repository's
   config as it always does. Every call unsets the variables that pick a
   repository (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`,

@@ -9,6 +9,7 @@
  */
 
 import { parseSource } from '../../analysis/typescript.ts'
+import { isTestFile } from '../../test-file.ts'
 
 import { functionsOf } from '../ast.ts'
 import type { FlagContext, RawFlag } from './context.ts'
@@ -17,7 +18,7 @@ export function longFunctions(cx: FlagContext): RawFlag[] {
   const { longFunctionLines, longFunctionAddedShare } = cx.thresholds
   const out: RawFlag[] = []
   for (const file of cx.files) {
-    if (file.group === 'tests') continue
+    if (isTestFile(file)) continue
     const text = cx.readHead(file.path)
     if (text === null) continue
     for (const fn of functionsOf(cx.ts, parseSource(cx.ts, file.path, text))) {

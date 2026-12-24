@@ -18,7 +18,7 @@
  * at all, which is not flagged. Barrel `index.*` files are skipped as public
  * entry points. Type-only exports are checked like any other. Only a module
  * code-stats puts in its `source` group is checked, and an importer is a test
- * file when code-stats would put it in its `tests` group (by its path).
+ * file when `isTestPath` says so, by its path.
  */
 
 import { posix } from 'node:path'
@@ -27,7 +27,7 @@ import { parseSource } from '../../analysis/typescript.ts'
 
 import { hasModifier, lineAt, type Node, type SourceFile } from '../ast.ts'
 import type { FlagContext, RawFlag } from './context.ts'
-import { groupOf } from '../checkout.ts'
+import { isTestPath } from '../../test-file.ts'
 
 const SCANNED = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|vue|svelte|astro)$/
 const COMPONENT = /\.(?:vue|svelte|astro)$/
@@ -175,7 +175,7 @@ export function testOnlyExports(cx: FlagContext): RawFlag[] {
       const who = [
         ...new Set([...(importers.get(e.name) ?? []), ...(importers.get('*') ?? [])]),
       ].sort()
-      if (who.length === 0 || !who.every((p) => groupOf(p) === 'tests')) continue
+      if (who.length === 0 || !who.every(isTestPath)) continue
       out.push({
         kind: 'test-only-export',
         basis: 'heuristic',
