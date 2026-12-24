@@ -111,7 +111,9 @@ static API_ERROR: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)API Error:?\s*([0-
 /// claude: a 402 or a credit message is `quota`, and so is a 429 that names a
 /// spend or monthly limit; other usage limits and 429s are `rate-limit`. On a
 /// run of more than one turn the envelope's `result` is usually the agent's
-/// own text, so credit and auth words in it are ignored.
+/// own text, so credit, rate-limit and auth words in it do not decide the cause.
+/// The envelope's `api_error_status` still does, and a rate limit's reset time
+/// and label are read from all of the text.
 pub(crate) fn classify_claude(
     output: &FailureOutput<'_>,
     options: &ClassifyOptions,

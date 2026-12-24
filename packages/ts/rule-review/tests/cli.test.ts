@@ -6,7 +6,7 @@ import { join, relative } from 'node:path'
 
 import { captureOutput } from './capture-output.ts'
 import { fakeAgent, fakeClaude, withPath } from './fake-agent.ts'
-import { alive, waitFor } from './process-helpers.ts'
+import { alive, readPid, waitFor } from './process-helpers.ts'
 import { makeRepo, writeFile as writeRepoFile } from './fixture-repo.ts'
 import { main } from '../src/cli.ts'
 
@@ -326,13 +326,6 @@ describe('rule-review --strict and --engine', () => {
     expect(err).toContain('Allowed choices are claude')
   })
 })
-
-/** The pid in `file` once a whole line is written, else 0. */
-function readPid(file: string): number {
-  if (!existsSync(file)) return 0
-  const m = /^(\d+)\n/.exec(readFileSync(file, 'utf8'))
-  return m === null ? 0 : Number(m[1])
-}
 
 describe('rule-review checks', () => {
   const fixtures = join(import.meta.dirname, 'fixtures', 'checks.d')

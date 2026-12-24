@@ -15,7 +15,9 @@
 //! feeds `Term` up to the end of that sequence before applying it (see
 //! `AlacrittyScreen::feed`).
 
-use alacritty_terminal::vte::ansi::{CharsetIndex, Handler, TabulationClearMode};
+use alacritty_terminal::vte::ansi::{
+    CharsetIndex, Handler, NamedPrivateMode, PrivateMode, TabulationClearMode,
+};
 
 /// A tab stop every this many columns, as `Term` starts with.
 const DEFAULT_TAB_INTERVAL: usize = 8;
@@ -115,6 +117,17 @@ impl Handler for Tracked {
         }
         // `top` is 1-based; `Term` stores `top - 1` and the open end `bottom`.
         self.region = (top.saturating_sub(1).min(self.rows), bottom.min(self.rows));
+    }
+
+    /// `DECCOLM`: `Term` keeps its width, but resets the region either way.
+    fn set_private_mode(&mut self, mode: PrivateMode) {
+        if matches!(mode, PrivateMode::Named(NamedPrivateMode::ColumnMode)) {
+            self.set_scrolling_region(1, None);
+        }
+    }
+
+    fn unset_private_mode(&mut self, mode: PrivateMode) {
+        self.set_private_mode(mode);
     }
 
     fn set_horizontal_tabstop(&mut self) {

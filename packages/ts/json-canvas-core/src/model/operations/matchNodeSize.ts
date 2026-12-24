@@ -5,7 +5,7 @@
 import type { ICanvasContent, INode } from '../../types.ts'
 import type { HandlerResult, MatchNodeSizeOperation } from '../types.ts'
 import { handlerFailure, handlerSuccess } from '../types.ts'
-import { distinctIds, getNode } from './helpers.ts'
+import { badDimension, distinctIds, getNode } from './helpers.ts'
 
 export function handleMatchNodeSize(
   canvas: ICanvasContent,
@@ -35,12 +35,23 @@ export function handleMatchNodeSize(
     return handlerFailure('INSUFFICIENT_NODES', 'Match size requires at least 2 nodes')
   }
 
+  // A canvas that was never validated can hold a bad size, which must not
+  // spread. Check only what is copied.
+  const matchWidth = op.dimension === 'width' || op.dimension === 'both'
+  const matchHeight = op.dimension === 'height' || op.dimension === 'both'
+  const badSize =
+    (matchWidth ? badDimension('width', reference.width) : undefined) ??
+    (matchHeight ? badDimension('height', reference.height) : undefined)
+  if (badSize) {
+    return badSize
+  }
+
   // Apply to remaining nodes
   for (const node of targets) {
-    if (op.dimension === 'width' || op.dimension === 'both') {
+    if (matchWidth) {
       node.width = reference.width
     }
-    if (op.dimension === 'height' || op.dimension === 'both') {
+    if (matchHeight) {
       node.height = reference.height
     }
   }

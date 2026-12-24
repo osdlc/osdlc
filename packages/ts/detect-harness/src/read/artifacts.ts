@@ -175,7 +175,11 @@ function firstByName(artifacts: Artifact[]): Artifact[] {
   })
 }
 
-/** Instruction files at `locs`: a file location when it exists, a folder's `.md`/`.mdc` files. */
+/**
+ * Instruction files at `locs`: a file location when it exists, a folder's
+ * `.md`/`.mdc` files. In project mode a file whose link leads out of the
+ * project is not listed.
+ */
 export function scanInstructions(ctx: ProviderContext, locs: readonly Located[]): Instruction[] {
   const out: Instruction[] = []
   const seen = new Set<string>()
@@ -184,7 +188,7 @@ export function scanInstructions(ctx: ProviderContext, locs: readonly Located[])
     for (const e of ctx.listDir(d)) {
       const abs = join(d, e.name)
       if (e.isDirectory) walk(abs, scope)
-      else if (e.isFile && (e.name.endsWith('.md') || e.name.endsWith('.mdc'))) {
+      else if (e.isFile && (e.name.endsWith('.md') || e.name.endsWith('.mdc')) && ctx.exists(abs)) {
         out.push({ path: abs, scope })
       }
     }
