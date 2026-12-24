@@ -7,6 +7,44 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A bundle rename no longer deletes a peer file. Renaming `r/r.md` to `c/c.md`
+  when `r/c.md` exists replaced that file with the entry note. The plan now
+  refuses it, and also when `r/c.md` is a folder or differs only by case, as
+  `r/C.md`.
+- A bundle move into its own folder, `r/r.md` to `r/s/s.md`, is refused. It
+  failed only after the linking notes were rewritten.
+- A link is written so that it opens the moved file from the note it is in.
+  Renaming `Beta.md` to `Alpha.md` left `[[Alpha]]` in `Deep/`, where it means
+  `Deep/Alpha.md`. It is now `[[../Alpha]]`, and a Markdown link likewise.
+- A new name with `#`, `|`, `[`, `]` or a backtick is percent-encoded in a
+  wikilink. In a Markdown URL a `|`, a backtick, whitespace that is not ASCII (as
+  in a macOS screenshot's name) and a `:` in the first folder or file name are.
+  Such links could name another file or be no links at all.
+- A Markdown link to a note renamed to `New.MD` is written `[t](New.md)`, which
+  opens it. `[t](New.MD)` is no link.
+- A link that no text can point at the moved file is reported as
+  `ambiguous_link`, and the detail says so. A Markdown link, such as one to
+  `x.md.md`, was left broken without a word.
+- A link with code in its alias or heading, ``[[Alpha|the `x` one]]``, is
+  rewritten. It was reported as `unmappable_link_span` and left broken.
+- A case-only rename edits no link that still opens the note. It rewrote `../`
+  links and links to a name that several files share.
+- A `./` or `../` link between files of a bundle stays as written when it still
+  names its file after the move.
+- One linking note that leads outside the vault, such as a symlink, is reported
+  as `unreadable_candidate`. It failed the whole plan.
+- `plan_redirect` reports frontmatter that names the removed file, and
+  `plan_bundle` frontmatter that names a peer file, as
+  `frontmatter_link_untouched`.
+- `bundle_members`, and so `RenamePlan::peers`, lists hidden files, which move
+  with the folder.
+- A note named `x.md.md` is keyed as `markdown-link` keys it, so `[[x.md.md]]`
+  is found and written.
+- Docs: what a plan leaves alone, the empty file that a killed `execute` leaves
+  at the destination, and which path wins a contested name.
+
 ## [0.6.3](https://github.com/osdlc/osdlc/compare/markdown-relink/v0.6.2...markdown-relink/v0.6.3) - 2026-12-21
 
 ### Other
