@@ -422,6 +422,12 @@ describe('diffPacks', () => {
       ['records.A.props.x', false],
       [X, true],
     ])
+    // Noted at the record that extends it, and not again at the kind.
+    const below = (props: Record<string, Prop>): Partial<Pack> => ({
+      records: { A: { extends: ['q.B'], props } },
+      kinds: { k: { extends: ['p.A'], props: {} } },
+    })
+    expect(noted(below({}), below({ x: text }))).toEqual([['records.A.props.x', true]])
   })
 
   it.each<[string, string, Level | undefined, string, boolean]>([
