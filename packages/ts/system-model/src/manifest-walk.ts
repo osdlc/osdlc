@@ -7,7 +7,7 @@
  * (the `system-model` crate's `walk.rs`) must read a manifest the same way:
  * `tests/manifest-graph.test.ts` and the crate's `tests/mini_repo.rs`
  * assert the same facts on one shared tree, and `tests/manifest-parity.test.ts`
- * repeats the cases of the crate's `tests/scratch_trees.rs`.
+ * repeats the cases of the crate's `tests/scratch_trees.rs` that both can have.
  */
 
 import { basename, join } from 'node:path'

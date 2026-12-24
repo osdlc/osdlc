@@ -95,9 +95,10 @@ impl SpecifierKind {
 /// What a graph node structurally IS — the axis containment is drawn on.
 ///
 /// `Group` nodes are synthetic: they stand for a directory that holds
-/// manifests but declares none of its own (`packages/ts`, `apps`). `Repo` is
-/// the single containment root. `External` nodes sit outside the tree
-/// entirely — a registry dependency is not *within* the repo.
+/// manifests but declares none of its own (`packages/ts`, `apps`), or, with
+/// `external` set, for one ecosystem's external nodes. `Repo` is the
+/// containment root of everything on disk. `External` nodes sit outside that
+/// tree — a registry dependency is not *within* the repo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum NodeKind {
@@ -131,7 +132,8 @@ impl NodeKind {
 pub struct DepDecl {
     /// The depended-on package's real name, not a local alias: a cargo
     /// `package = "…"` (own or inherited from `[workspace.dependencies]`), or
-    /// the package an npm `npm:<name>@<range>` alias points at.
+    /// the package an `npm:<name>@<range>` or pnpm `workspace:<name>@<range>`
+    /// alias points at.
     pub name: String,
     /// The `kind` field.
     pub kind: DepKind,
@@ -236,7 +238,8 @@ pub struct ManifestInfo {
     pub name: Option<String>,
     /// Declared version, when it is a plain string.
     pub version: Option<String>,
-    /// Node `"private": true`, or cargo `publish = false`.
+    /// Node `"private": true`, or cargo `publish = false` or `publish = []`,
+    /// own or inherited from `[workspace.package]`.
     pub private: bool,
     /// The `description` field.
     pub description: Option<String>,
@@ -252,9 +255,9 @@ pub struct ManifestInfo {
     pub has_bin: bool,
     /// The `deps` field.
     pub deps: Vec<DepDecl>,
-    /// Set when the manifest could not be parsed. The entry still appears in
-    /// the walk result (with empty/default fields) so a malformed file never
-    /// aborts the walk — it just carries its error.
+    /// Set when the manifest could not be read or parsed. The entry still
+    /// appears in the walk result (with empty/default fields) so a malformed
+    /// file never aborts the walk — it just carries its error.
     pub error: Option<String>,
 }
 
@@ -284,25 +287,29 @@ impl ManifestInfo {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GraphNode {
     /// Stable id: the manifest name when it has one, else its root-relative
-    /// dir (`"."` for the walk root). De-collided with a suffix if two
-    /// manifests would otherwise share an id — see the graph `warnings`.
+    /// dir (`"."` for the walk root). A manifest whose name is taken goes by
+    /// its dir, else by a suffixed name — see the graph `warnings`. An
+    /// external node goes by the dependency's name, a directory group by its
+    /// dir, each with a suffix when that is taken.
     pub id: String,
     /// The `name` field.
     pub name: Option<String>,
-    /// Root-relative dir for in-set manifests and synthetic groups; `None` for
-    /// external nodes.
+    /// Root-relative dir for in-set manifests, the repo and directory groups;
+    /// `None` for external nodes and their groups.
     pub dir: Option<String>,
     /// For in-set nodes, the manifest's ecosystem. For external nodes, the
-    /// ecosystem of the (first) manifest that declared the dependency. For a
-    /// synthetic group, `None` — a directory belongs to no ecosystem.
+    /// ecosystem of the manifests that declared the dependency, and for an
+    /// external group that of its nodes. `None` for the repo and a directory
+    /// group — a directory belongs to no ecosystem.
     pub ecosystem: Option<Ecosystem>,
     /// True for a dependency named by some manifest but not present in the
-    /// walked set.
+    /// walked set, and for the group such nodes gather under.
     pub external: bool,
     /// The `kind` field.
     pub kind: NodeKind,
     /// The containing node's id. `None` for containment roots: the repo node,
-    /// and any external node not placed under an external group.
+    /// each external group, and any external node not placed under one. `None`
+    /// on every node until `apply_containment` runs.
     pub parent: Option<String>,
     /// The full manifest, for in-set nodes.
     pub manifest: Option<ManifestInfo>,

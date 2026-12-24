@@ -1,12 +1,14 @@
 /**
  * Walk and graph cases written against scratch trees rather than the shared
- * `mini-repo` fixture. The first six repeat the Rust peer's
- * `tests/scratch_trees.rs`, tree for tree and expectation for expectation, so
- * the two walkers keep reading the same manifests the same way.
+ * `mini-repo` fixture. The first group repeats the cases of the Rust peer's
+ * `tests/scratch_trees.rs`, with the same expectations, so the two walkers keep
+ * reading the same manifests the same way. Left out are the ones about Rust
+ * alone: a relative root, a named pipe and toml's `preserve_order`.
  */
 
 import { afterEach, describe, expect, test } from 'vitest'
 
+import { applyContainment } from '../src/containment.ts'
 import { buildDependencyGraph } from '../src/dependency-graph.ts'
 import type { DependencyGraph, ManifestInfo } from '../src/manifest-model.ts'
 import { walkManifests } from '../src/manifest-walk.ts'
@@ -123,9 +125,7 @@ describe('the cases of the Rust peer', () => {
     ])
     expect(edges(buildDependencyGraph(manifests))).toEqual(['user -> real-b'])
   })
-})
 
-describe('beyond the shared cases', () => {
   const inherits = '[dependencies]\nbee = { workspace = true }\n'
 
   test('the nearest [workspace] above a crate gives the rename, its own included', async () => {
@@ -158,6 +158,135 @@ describe('beyond the shared cases', () => {
     ])
   })
 
+  const depNames = (manifests: ManifestInfo[], dir = ''): string[] =>
+    at(manifests, dir).deps.map((d) => d.name)
+
+  test('a manifest that starts with a BOM is read', async () => {
+    const manifests = await walk({
+      'package.json': '\uFEFF{"name":"a"}',
+      'c/Cargo.toml': '\uFEFF[package]\nname = "c"\n',
+    })
+    expect(manifests.map((m) => [m.name, m.error])).toEqual([
+      ['a', null],
+      ['c', null],
+    ])
+  })
+
+  test('an alias whose name starts with a multi-byte letter loses its range', async () => {
+    const manifests = await walk({
+      'package.json': '{"dependencies":{"a":"npm:épkg@1","b":"workspace:épkg@*"}}',
+    })
+    expect(depNames(manifests)).toEqual(['épkg', 'épkg'])
+  })
+
+  test('a pnpm workspace alias goes by the package it points at', async () => {
+    const manifests = await walk({
+      'foo/package.json': '{"name":"foo"}',
+      'ui/package.json': '{"name":"@acme/ui"}',
+      'app/package.json':
+        '{"name":"app","dependencies":{"a":"workspace:foo@*","b":"workspace:@acme/ui@^","foo":"workspace:^","@acme/ui":"workspace:../ui","p":"workspace:../a@b","q":"workspace:packages/@acme/ui"}}',
+    })
+    // In key order: @acme/ui, a, b, foo, p, q. A range or a path is no alias.
+    expect(depNames(manifests, 'app')).toEqual(['@acme/ui', 'foo', '@acme/ui', 'foo', 'p', 'q'])
+    expect(new Set(at(manifests, 'app').deps.map((d) => d.specifierKind))).toEqual(
+      new Set(['workspace']),
+    )
+    expect(edges(buildDependencyGraph(manifests))).toEqual([
+      'app -> @acme/ui',
+      'app -> @acme/ui',
+      'app -> foo',
+      'app -> foo',
+    ])
+  })
+
+  test('a Yarn npm: range is not an alias', async () => {
+    const manifests = await walk({
+      'package.json':
+        '{"dependencies":{"a":"npm:^4.17.0","b":"npm:4.17.21","c":"npm:>=1 <3","d":"npm:*","e":"npm:7zip","f":"npm:7zip@1","g":"npm:~2","h":"npm:4"}}',
+    })
+    expect(depNames(manifests)).toEqual(['a', 'b', 'c', 'd', '7zip', '7zip', 'g', 'h'])
+  })
+
+  test('publish is inherited from [workspace.package]', async () => {
+    const member = (name: string) => `[package]\nname = "${name}"\npublish = { workspace = true }\n`
+    const manifests = await walk({
+      'Cargo.toml': '[workspace.package]\npublish = false\n',
+      'a/Cargo.toml': member('a'),
+      'own/Cargo.toml': '[package]\nname = "own"\n',
+      // The nearest `[workspace]` decides, its own package included.
+      'open/Cargo.toml':
+        '[package]\nname = "open"\npublish.workspace = true\n' +
+        '[workspace.package]\npublish = ["my-registry"]\n',
+      'open/b/Cargo.toml': member('b'),
+      'none/Cargo.toml': '[workspace.package]\npublish = []\n',
+      'none/c/Cargo.toml': member('c'),
+      'unset/Cargo.toml': '[workspace]\n',
+      'unset/d/Cargo.toml': member('d'),
+    })
+    expect(manifests.filter((m) => m.name !== null).map((m) => [m.dir, m.private])).toEqual([
+      ['a', true],
+      ['none/c', true],
+      ['open', false],
+      ['open/b', false],
+      ['own', false],
+      ['unset/d', false],
+    ])
+  })
+
+  test('the deprecated [project] table is read as [package]', async () => {
+    const manifests = await walk({
+      'Cargo.toml': '[project]\nname = "old"\nversion = "0.1.0"\npublish = false\n',
+      'both/Cargo.toml': '[project]\nname = "old"\n[package]\nname = "new"\n',
+    })
+    expect(at(manifests, '')).toMatchObject({ name: 'old', version: '0.1.0', private: true })
+    expect(at(manifests, 'both').name).toBe('new')
+  })
+
+  test('a manifest cannot take a synthetic id', async () => {
+    const manifests = await walk({
+      'a/package.json': '{"name":"repo:root"}',
+      'b/package.json':
+        '{"name":"external:node","dependencies":{"external:node":"1","repo:root":"1","external:rust":"1"}}',
+    })
+    const graph = buildDependencyGraph(manifests, { includeExternal: true })
+    applyContainment(graph)
+    expect(graph.nodes.map((n) => [n.id, n.parent])).toEqual([
+      ['repo:root', null],
+      ['a', 'repo:root'],
+      ['b', 'repo:root'],
+      ['external:node', null],
+      ['external:rust#external', 'external:node'],
+    ])
+    expect(graph.warnings).toEqual([
+      'id collision: "repo:root" (a) already taken — using "a"',
+      'id collision: "external:node" (b) already taken — using "b"',
+    ])
+    expect(edges(graph)).toEqual(['b -> a', 'b -> b', 'b -> external:rust#external'])
+  })
+
+  // Windows allows no `:` in a file name.
+  test.skipIf(process.platform === 'win32')(
+    "a directory cannot take an external group's id",
+    async () => {
+      const manifests = await walk({
+        'external:node/a/package.json': '{"dependencies":{"x":"1"}}',
+        'external:node/b/package.json': '{}',
+      })
+      const graph = buildDependencyGraph(manifests, { includeExternal: true })
+      applyContainment(graph)
+      expect(graph.nodes.map((n) => n.id)).toEqual([
+        'repo:root',
+        'external:node/a',
+        'external:node/b',
+        'external:node#group',
+        'external:node',
+        'x',
+      ])
+    },
+  )
+})
+
+describe('beyond the shared cases', () => {
   test('an empty name takes no dependency key and keeps its place in the payload', async () => {
     const root = await tree({
       'a/package.json': '{"name":""}',
