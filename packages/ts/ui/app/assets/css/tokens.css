@@ -223,7 +223,7 @@
  *                                     so a preset inherits it unless it has
  *                                     an opinion. Its ladder and ramp are
  *                                     Tier 2 — see the DATA-VIZ PROJECTION
- *                                     region at the foot of the layer.
+ *                                     block at the foot of the layer.
  *   Wallpaper  : --ds-wallpaper        the desktop ground behind the windows;
  *                                     per-theme art, not derivable
  *
@@ -571,8 +571,8 @@
     /* Data-viz hue anchor. A unitless oklch hue angle, seeded to the default
        accent's own hue (#1d59d8 = oklch hue 262.6). The eight categorical
        steps and the sequential ramp rotate off it — see the DATA-VIZ
-       PROJECTION region at the foot of this layer, which also carries the
-       per-theme anchors. Mode-invariant, so it is stated once. */
+       PROJECTION block at the foot of this layer. Mode-invariant, so it is
+       stated once. */
     --ds-viz-hue: 263;
 
     /* Font stacks (mac-first; windows override in os.css) */
@@ -632,17 +632,10 @@
     --ds-bg-chip: #27272a;
 
     /* Text.
-       `--ds-text-secondary` is the mock's own dark secondary ink — the value it
-       paints on `.cpath .seg`, `.chip`, `.pill`, `.brow`/`.frow`, `.colbtn`
-       and `.setnav button`. The token extraction originally took `#d8d8e0`,
-       which the mock uses in exactly one place (the FOCUSED titlebar, over a
-       hue-tinted ground), and that left secondary sitting 1.16:1 from primary:
-       a two-tier hierarchy with no visible second tier. The titlebar
-       breadcrumb was where it showed worst — every segment the same weight of
-       grey. At `#b8b8c0` the pair reads 1.61:1, which is the mock's own
-       separation. Against the darkest dark surface in the system
-       (`--ds-bg-control-hover` under Flat, `#35363d`) it still measures 6.1:1,
-       so restoring the hierarchy costs no compliance. */
+       `--ds-text-secondary` sits 1.58:1 from primary, so the second tier is
+       visible as one. Against the lightest dark surface in the system
+       (`--ds-bg-control-hover` under Flat, `#36373d`) it still measures
+       6.35:1. */
     --ds-text-primary: #ececef;
     --ds-text-secondary: #bdbdc4;
     --ds-text-muted: #a6a6af;
@@ -656,7 +649,7 @@
     --ds-border-control: #3c3c42;
 
     /* Accent */
-    --ds-accent: #6a9bff; /* 6.34:1 on --ds-bg-base */
+    --ds-accent: #6a9bff; /* 6.53:1 on --ds-bg-base */
     --ds-accent-hover: #85adff;
 
     /* Status */
@@ -907,7 +900,7 @@
        read as ink on a dark ground), so the dark `--ds-bg-elevated` stop
        reads as dark text on a light fill, mirroring the light-mode white-
        on-dark-red pairing. Measured 4.5:1+ in every built-in theme, both modes —
-       the binding case is the default theme — see packages/ts/ui/scripts/token-contrast-check.ts. Only
+       the binding case is Graphite in light — see packages/ts/ui/scripts/token-contrast-check.ts. Only
        `error` has an `-fg` token; the warning fill (`--ds-warning-fill`)
        takes `--ds-bg-base` as its label. */
     --ds-status-error-fg: var(--ds-bg-elevated);
@@ -1034,7 +1027,7 @@
     --ds-wash-edge: 40%; /* mock `66` = 40.0% — exact */
 
     /* The mock's dark vault wash, which a dark ground genuinely needs: the
-       same hue at 13% over `#1a1b21` moves the blue channel about 18 units,
+       same hue at 13% over `#18181b` moves the blue channel about 18 units,
        which reads but only just. 24/10% is what every M-series file uses. */
     --ds-vault-wash-strength: 24%;
     --ds-vault-wash-strength-soft: 10%;
@@ -1073,6 +1066,96 @@
      Same specificity as a theme block, declared earlier, so any theme that
      states its own `--ds-main-bg` still wins. */
   .dark:not([data-theme]) {
+    --ds-main-bg: var(--ds-bg-stage);
+  }
+
+  /* ── DEFAULT, AS AN EXPLICIT OPT-IN ─────────────────────────────────────
+     The default theme is the bare `:root` / `.dark` seeds and stamps no
+     attribute, so without these blocks a subtree that states
+     `data-theme='default'` (a theme picker's card, a theme matrix cell) would
+     keep the root's theme. They repeat the default's colour seeds, and
+     tests/themePresets.test.ts fails when a copy differs. They cannot match at the
+     root, where the attribute is never stamped. */
+  [data-theme='default'] {
+    --ds-wallpaper: linear-gradient(160deg, #d4d4d8 0%, #e4e4e7 100%);
+
+    --ds-bg-base: #fafafa;
+    --ds-bg-surface: #ffffff;
+    --ds-bg-elevated: #ffffff;
+    --ds-bg-hover: #efeff1;
+    --ds-bg-rail: #f4f4f5;
+    --ds-bg-panel: #fafafa;
+    --ds-bg-stage: #ffffff;
+    --ds-bg-control: #ffffff;
+    --ds-bg-control-hover: #f4f4f5;
+    --ds-bg-chip: #f4f4f5;
+
+    --ds-text-primary: #18181b;
+    --ds-text-secondary: #3f3f46;
+    --ds-text-muted: #52525b;
+    --ds-text-label: #585861;
+    --ds-text-dim: #5f5f68;
+
+    --ds-border: #e4e4e7;
+    --ds-border-subtle: #efeff1;
+    --ds-border-strong: #c9c9ce;
+    --ds-border-control: #d4d4d8;
+
+    --ds-accent: #1d59d8;
+    --ds-accent-hover: #1a4fbe;
+
+    --ds-status-success: #188a46;
+    --ds-status-warning: #b06a00;
+    --ds-warning-fill: #8f5600;
+    --ds-status-error: #d70015;
+    --ds-status-info: #1d59d8;
+
+    --ds-status-success-ink: #006e2c;
+    --ds-status-warning-ink: #914e00;
+    --ds-status-error-ink: #bb0000;
+    --ds-status-info-ink: #1954d3;
+  }
+
+  .dark[data-theme='default'] {
+    --ds-wallpaper: linear-gradient(160deg, #27272a 0%, #18181b 100%);
+
+    --ds-bg-base: #18181b;
+    --ds-bg-surface: #1c1c1f;
+    --ds-bg-elevated: #27272a;
+    --ds-bg-hover: #303034;
+    --ds-bg-rail: #1e1e21;
+    --ds-bg-panel: #1b1b1e;
+    --ds-bg-stage: #0f0f11;
+    --ds-bg-control: #2a2a2e;
+    --ds-bg-control-hover: #343438;
+    --ds-bg-chip: #27272a;
+
+    --ds-text-primary: #ececef;
+    --ds-text-secondary: #bdbdc4;
+    --ds-text-muted: #a6a6af;
+    --ds-text-label: #a6a6af;
+    --ds-text-dim: #a0a0a9;
+
+    --ds-border: #313136;
+    --ds-border-subtle: #27272b;
+    --ds-border-strong: #09090b;
+    --ds-border-control: #3c3c42;
+
+    --ds-accent: #6a9bff;
+    --ds-accent-hover: #85adff;
+
+    --ds-status-success: #3fb27f;
+    --ds-status-warning: #e0af68;
+    --ds-warning-fill: #e0af68;
+    --ds-status-error: #f7768e;
+    --ds-status-info: #6a9bff;
+
+    --ds-status-success-ink: #42b581;
+    --ds-status-warning-ink: #e0af68;
+    --ds-status-error-ink: #f97890;
+    --ds-status-info-ink: #6ea0ff;
+
+    /* The sunken stage above, which `:not([data-theme])` keeps off this subtree. */
     --ds-main-bg: var(--ds-bg-stage);
   }
 
@@ -1596,19 +1679,21 @@
      `--ds-text-label` / `--ds-text-dim`. `data-contrast='standard'` restores
      the design mocks verbatim, which were never contrast-audited and put
      those tiers below AA everywhere except High Contrast (all three pass)
-     and Mono dark (muted and label pass, 4.91:1). Measured against
+     and Mono dark (muted and label pass, 5.17:1). Measured against
      each theme's own worst-case surface (the darkest light / lightest dark
      ground a tier can land on — `--ds-bg-hover` or `--ds-bg-control-hover`, and
      these ARE real pairings: DsToast, DsListRow, DsMenuRow and DsTagInput all put
      muted ink on the hover wash):
 
        aa (default)  muted  label  dim       standard  muted  label  dim
+       default  L    6.73   6.13   5.50                3.66   3.23   2.75
+       default  D    5.13   5.13   4.78                3.86   3.86   3.12
        graphite L    5.41   4.95   4.57                2.84   2.55   2.11
        graphite D    4.91   4.91   4.56                3.83   3.83   3.10
-       flat     L    5.45   4.98   4.59                2.79   2.51   2.16
-       flat     D    4.91   4.91   4.56                3.55   3.55   2.86
-       mono     L    6.41   5.85   5.40                3.28   2.96   2.54
-       mono     D    6.79   6.79   6.30                4.91   4.91   3.95
+       flat     L    5.92   5.39   4.84                3.22   2.84   2.42
+       flat     D    4.91   4.91   4.57                3.69   3.69   2.98
+       mono     L    6.97   6.35   5.70                3.79   3.35   2.85
+       mono     D    6.89   6.89   6.41                5.17   5.17   4.18
        contrast      8.94   8.94   7.18   (already AA — the axis is a NO-OP here)
 
      The AA values move OKLCH LIGHTNESS ONLY — every tier keeps the mock's own
@@ -1618,12 +1703,12 @@
      what pushing each independently to 4.5:1 would do. The ladder stays
      strictly ordered in both L and ratio.
 
-     WHY THE SHARED SEEDS LOOK "TOO DARK" FOR THE DEFAULT: the default, Flat and
-     Mono declare no AA text seeds of their own — they
-     inherit `:root` / `.dark` — so ONE value per tier per mode has to satisfy
-     all of them, and the binding case is FLAT, whose `--ds-bg-control-hover`
-     is the darkest light surface (#e2e2e5) and the lightest dark surface
-     (#35363d) in the system. Tuning the shared set against the default alone
+     WHY THE SHARED SEEDS LOOK "TOO DARK" FOR THE DEFAULT: Flat and Mono
+     declare no AA text seeds of their own — they inherit the default's
+     `:root` / `.dark` — so ONE value per tier per mode has to satisfy
+     all three, and the binding case is FLAT, whose `--ds-bg-control-hover`
+     is the darkest light surface (#e1e1e4) and the lightest dark surface
+     (#36373d) they paint on. Tuning the shared set against the default alone
      would put Flat under AA.
 
      SPECIFICITY, and why the per-theme blocks below are not optional. This
@@ -1632,7 +1717,7 @@
      source order:
        - graphite would silently get the shared set instead of its own, which
          is tuned against its own hover ground.
-       - contrast  would be LOWERED from 8.94:1 to the shared mock's 2.79:1 —
+       - contrast  would be LOWERED from 8.94:1 to 3.43:1 by the shared mock —
          an accessibility axis making High Contrast worse.
      All are pinned by naming the theme alongside the axis, which lifts the
      block to (0,2,0) light / (0,3,0) dark and wins outright. High Contrast's
@@ -1749,32 +1834,34 @@
      MEASURED (WCAG ratio of each chassis ink tier on the derived chassis
      rail — resolved with getComputedStyle in the built app, per theme per
      mode. The binding requirement is ink-secondary, the pane's header
-     label, ≥ 4.5:1; it lands between 7.31 and 13.34):
+     label, ≥ 4.5:1; it lands between 7.47 and 13.34):
 
        chassis L        ink   ink-2nd  muted  label  dim     rail
-       graphite        12.28    8.79   6.28   5.73   4.98   #292e34
-       contrast        17.52   11.68   7.69   6.86   5.73   #000618
-       flat (hi)       13.84    9.72   6.81   6.18   5.31   #222235
-       flat (lo)       13.99    9.82   6.86   6.22   5.34   #212225
-       mono            14.37   10.01   6.94   6.28   5.37   #1d1d1f
+       default         14.46   10.08   6.98   6.34   5.41   #192032
+       graphite        12.32    8.85   6.30   5.74   5.02   #292e34
+       contrast        17.58   11.70   7.73   6.84   5.71   #000618
+       flat (hi)       14.60   10.17   7.03   6.40   5.46   #1d1d31
+       flat (lo)       14.63   10.18   7.10   6.38   5.50   #1c1e22
+       mono            15.00   10.38   7.13   6.40   5.44   #19191b
 
        chassis D        ink   ink-2nd  muted  label  dim     rail
-       graphite        11.85    7.46   4.53   4.53   3.66   #27292d
-       contrast        18.96   13.34  11.15  11.15   9.19   #0a111a
-       flat (hi)       12.04    7.46   4.34   4.34   3.50   #262736
-       flat (lo)       11.79    7.31   4.25   4.25   3.43   #282a30
-       mono            11.85    7.35   4.28   4.28   3.44   #29292c
+       default         12.49    7.88   4.58   4.58   3.70   #232835
+       graphite        11.88    7.47   4.54   4.54   3.67   #27292d
+       contrast        18.95   13.34  11.15  11.15   9.19   #0a111a
+       flat (hi)       12.49    7.88   4.58   4.58   3.70   #262736
+       flat (lo)       12.17    7.68   4.46   4.46   3.61   #282a30
+       mono            12.30    7.76   4.51   4.51   3.65   #29292c
 
-     The dark quiet tiers sit where the theme's own quiet tiers sit on the
-     theme's own grounds (that is what inheriting the ink ladder means — the
-     system's mock text tiers, see the CONTRAST axis above); the default AA
-     tiers are lighter and read higher on these dark rails, because the
+     The dark table is measured under `data-contrast='standard'`: the quiet
+     tiers sit where the theme's own mock tiers sit on the theme's own grounds
+     (that is what inheriting the ink ladder means, see the CONTRAST axis
+     above); the default AA tiers are lighter and read higher on these dark rails, because the
      aliases read `--ds-text-*`.
 
      WASHED needs no ink table — the ink is the theme's own, and the wash
-     moves the ground by a few units (the default light #f4f4f5 → #e0e7f7;
-     dark #18181b → #202a3c; primary ink measures 10.3–18.5:1 across the
-     product). The one derivation that FAILS a theme is Graphite's: its
+     moves the ground by a few units (the default light #f4f4f5 → #e8edf7;
+     dark #1e1e21 → #242a39; primary ink measures 10.3–18.5:1 across the
+     themes). The one derivation that FAILS a theme is Graphite's: its
      accent is deliberately muted slate, and at the shared 8/12% the wash is
      a near-invisible two-hex-step nudge. Pinned below at a strength that
      reads (14/18% → #dbdde1 light, #303338 dark), exactly as the contrast
@@ -1831,7 +1918,8 @@
     --ds-scope-ink-dim: var(--ds-text-dim);
   }
 
-  /* TIER 2 · DERIVED. Same selector list, and for the same reason, as the
+  /* ── DATA-VIZ PROJECTION (design-system.md §14a). Tier 2, derived from
+     `--ds-viz-hue`. Same selector list, and for the same reason, as the
      main Tier-2 block: substitution resolves on the element holding the
      declaration, so a themed subtree has to re-run it against the anchor
      that has already switched there. */
@@ -1839,7 +1927,8 @@
   .dark,
   [data-theme] {
     /* Ladder shape. Lightness is one number for all eight steps; chroma is
-       the per-step sRGB ceiling described above. Restated in `.dark`. */
+       per step, kept inside sRGB at that lightness for the shipped anchor.
+       Restated in `.dark`. */
     --ds-viz-l: 0.585;
     --ds-viz-c-1: 0.104;
     --ds-viz-c-2: 0.12;
@@ -1904,9 +1993,9 @@
        the loudest thing on the canvas. Mixing the muted ink back toward the
        ground it is drawn on removes the polarity flip by construction: the
        result always sits between the ink and the ground, in both modes.
-       60% lands it at 2.1:1 against the default light ground and 2.7:1
-       against the dark one — under the 3:1 the named steps hold, which is
-       the point. "Other" should read as present and unimportant. */
+       60% lands it at 2.9:1 against the default light ground and 3.5:1
+       against the dark one — below every named step there, which is the
+       point. "Other" should read as present and unimportant. */
     --ds-viz-neutral: color-mix(in srgb, var(--ds-text-muted) 60%, var(--ds-viz-surface));
     --ds-viz-link: color-mix(in srgb, var(--ds-text-muted) 70%, transparent);
     --ds-viz-tooltip-bg: var(--ds-bg-elevated);
@@ -1995,10 +2084,10 @@
  * `data-theme` moves `--ui-bg` with it — otherwise a Mono window would hold
  * default-coloured `U*` controls.
  *
- * WHY the bridge points this way. `D*` components are thin wrappers over
+ * WHY the bridge points this way. `Ds*` components are thin wrappers over
  * `U*` (DsButton → UButton with color/variant from utils/dsSemantics.ts), so
  * `--ds-*` and `--ui-*` paint the SAME pixels. If both are live and
- * independent, every `U*` next to a `D*` shows a seam — Nuxt UI's stock
+ * independent, every `U*` next to a `Ds*` shows a seam — Nuxt UI's stock
  * neutral ramp is `slate`, which is visibly blue-tinted against the default's
  * neutral grays, worst on dark surfaces. Deriving `--ui-*` from `--ds-*` (never
  * the reverse) collapses the two palettes into one and keeps `--ds-*` the
@@ -2077,10 +2166,9 @@
      pair above), so this bridge and every `--ds-*` consumer share one
      inversion instead of two independently-hand-rolled ones. `text-inverted`
      is ALSO the label on every solid-filled button, so it takes the extreme
-     end of the ground scale (`--ds-bg-elevated`, white on light / #24252d on
-     dark under the default) rather than `--ds-bg-base` — that is worth ~0.6 of a contrast ratio
-     on the accent fill and carries the light case over 4.5:1. It is the same
-     stop `--ds-accent-fg` uses, for the same reason. */
+     end of the ground scale (`--ds-bg-elevated`, white on light / #27272a on
+     dark under the default) rather than `--ds-bg-base`. It is the same
+     stop `--ds-accent-fg` uses. */
   --ui-bg-inverted: var(--ds-bg-inverted);
   --ui-border-inverted: var(--ds-bg-inverted);
   --ui-text-inverted: var(--ds-text-inverted);
@@ -2089,7 +2177,7 @@
      extra tiers borrow from the appearance vocabulary and fall back to the
      contract when a host ships only the 25. `text` and `highlighted`
      collapse onto `--ds-text-primary`: the default has nothing stronger, and
-     matching it exactly is what removes the D/U body-text seam. */
+     matching it exactly is what removes the Ds/U body-text seam. */
   --ui-text-dimmed: var(--ds-text-dim, var(--ds-text-muted));
   --ui-text-muted: var(--ds-text-muted);
   --ui-text-toned: var(--ds-text-secondary);

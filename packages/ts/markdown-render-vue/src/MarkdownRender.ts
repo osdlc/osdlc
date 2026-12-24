@@ -43,6 +43,7 @@ import {
   useNoteSource,
   type EmbedBudget,
   type FoldTogglePayload,
+  TasksLiveKey,
   type RenderHandlers,
   type WikilinkTarget,
 } from './context.ts'
@@ -115,7 +116,10 @@ export const MarkdownRender = defineComponent({
   props: {
     /** Note body. Frontmatter is the caller's to strip. */
     source: { type: String, required: true },
-    /** Path of this note, used for relative link resolution and cycle detection. */
+    /**
+     * Path of this note, used for relative link resolution and cycle detection.
+     * `options.notePath` wins over it.
+     */
     notePath: { type: String, default: undefined },
     /** Component overrides, merged over {@link defaultComponents}. */
     components: { type: Object as PropType<ComponentMap>, default: undefined },
@@ -189,16 +193,24 @@ export const MarkdownRender = defineComponent({
     // is what makes a note embedding itself stop on the first hop instead of
     // after a full extra copy.
     const ancestors = inject(EmbedAncestorsKey, [] as readonly string[])
-    const isOutermost = ancestors.length === 0
-    // One array, whose CONTENTS are rewritten — because `notePath` is a live
-    // prop here exactly as it is for `run()` below. A chain built once in
-    // `setup()` would keep naming the note the host had navigated away from,
-    // and an embed of that former note would report a false cycle.
+    // An empty chain is not proof of being outermost: a host that passes no
+    // `notePath` leaves it empty for the notes it embeds too. `Embed` is what
+    // provides `TasksLiveKey` as `false`.
+    const isOutermost = ancestors.length === 0 && inject(TasksLiveKey, true)
+    // This note's entry, set together with `tree`: the chain describes the note
+    // on screen. Moving it as soon as `notePath` changed would judge the old
+    // tree's embeds, still on screen while the next one renders, against the
+    // new note.
+    const self = shallowRef<string | undefined>(undefined)
+    // One array, whose CONTENTS are rewritten — because the note is swapped in
+    // place. A chain built once in `setup()` would keep naming the note the
+    // host had navigated away from, and an embed of that former note would
+    // report a false cycle.
     // Reactive rather than recomputed per read so a nested renderer's own chain
     // follows its parent's.
     const chain = reactive<string[]>([])
     watchEffect(() => {
-      chain.splice(0, chain.length, ...ancestors, ...selfIdentity(isOutermost))
+      chain.splice(0, chain.length, ...ancestors, ...(self.value ? [self.value] : []))
     })
     provide(EmbedAncestorsKey, chain)
 
@@ -244,7 +256,7 @@ export const MarkdownRender = defineComponent({
     provide(EmbedBudgetKey, budget)
 
     // One processor per instance, rebuilt only when a field the plugin chain
-    // captured actually changes. Building the ~18-plugin chain per render was
+    // captured actually changes. Building the whole plugin chain per render was
     // a measurable slice of every keystroke and every re-render; a changed
     // options IDENTITY alone (the common re-render trigger) reuses it, since
     // `resolveLink` is a live closure the plugins call at run time.
@@ -267,6 +279,7 @@ export const MarkdownRender = defineComponent({
         })) as unknown as Root
         // A slower earlier render must never overwrite a newer one.
         if (id !== renderId) return
+        self.value = selfIdentity(options)
         tree.value = next
         error.value = null
         await nextTick()
@@ -299,26 +312,30 @@ export const MarkdownRender = defineComponent({
 
     /**
      * This note's entry in the ancestor chain — the resolver's spelling of it
-     * where there is one, the host's otherwise.
+     * where there is one, the host's otherwise. Both come from the merged
+     * options, so an `options.resolveLink` or `options.notePath` counts here as
+     * it does in the pipeline that wrote the embeds.
      *
      * Exactly one entry, never two: `Embed` counts the chain to enforce the
      * depth cap, so a second entry for the outermost note would cost every
      * document one level of nesting whenever the host's `notePath` resolves to
-     * a different spelling. The host's own spelling adds nothing a
-     * cycle check can use — `data-embed-path` is resolver output, so the
-     * resolved form is the only one an embed can ever match.
+     * a different spelling. The host's own spelling would only add
+     * `![[#Heading]]`: an embed with no target carries the host's `notePath`
+     * as its path, where every other `data-embed-path` is resolver output.
+     *
+     * It takes a resolver that maps a note's own path to that note. One that
+     * finds another note by the last segment names the wrong one here.
      */
-    function selfIdentity(isOutermost: boolean): string[] {
-      const notePath = props.notePath
-      if (!notePath) return []
-      if (!isOutermost || !noteSource) return [notePath]
-      let resolved: string | undefined
+    function selfIdentity({
+      notePath,
+      resolveLink: resolve,
+    }: MarkdownRenderOptions): string | undefined {
+      if (!notePath || !isOutermost || !resolve) return notePath
       try {
-        resolved = noteSource.resolveLink(notePath, notePath).path
+        return resolve(notePath, notePath).path ?? notePath
       } catch {
-        resolved = undefined
+        return notePath
       }
-      return [resolved ?? notePath]
     }
 
     return () => {

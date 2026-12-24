@@ -68,12 +68,11 @@ file      /home/me/src/osdlc/packages/ts/wayfinder/src/cli.ts
 from      checkout /home/me/src/osdlc/packages/ts/wayfinder
 chosen by env ($WAY_HOME)
 ```
- State
-is kept in `${XDG_CONFIG_HOME:-~/.config}/way` on Linux and macOS and
-`%APPDATA%\way` on Windows, or under `$WAYFINDER_ROOT/config/way` when that
-is set. `way clean --dev` removes it,
-with the shims `way dev install` wrote. A checkout runs from
-source, so it needs [Bun](https://bun.sh) on an absolute PATH entry and a
+
+State is kept in `${XDG_CONFIG_HOME:-~/.config}/way`, or under
+`$WAYFINDER_ROOT/config/way` when that is set. `way dev` does not run on
+Windows. `way clean --dev` removes the state, with the shims `way dev install`
+wrote to its default directory. A checkout runs from source, so it needs [Bun](https://bun.sh) on an absolute PATH entry and a
 `pnpm install` in the checkout. A `bun` found only through a relative entry
 such as `bin` or `.` is not used.
 
@@ -100,8 +99,8 @@ Rows come in five groups, in this order, on every surface:
 | Skills | agent skills in `.claude/skills`, `.agents/skills`, `.cursor/skills` | `/review [pr-number]` |
 
 The terminal UI and the page show a break between groups in the tab bar.
-`--json` adds a `groups` array: `{id, title, runners}` for each group that has
-rows. `runners.order` reorders runners within a group; the groups keep their
+`--json` adds a `groups` array: `{id, title, runners}` for each group with a
+runner in the report, and for Skills when there are any. `runners.order` reorders runners within a group; the groups keep their
 order.
 
 Skills are not tasks. An agent runs one when you type `/<name>`, so Run
@@ -171,7 +170,7 @@ esc    quit
 ```
 
 The footer shows as many of these as fit, and always `? help` and `esc quit`.
-`?` lists every key; `way --help --all` prints the same list. Both come from
+`?` lists every key; `way --help --all` prints the ones for the list screen. Both come from
 one table, `KEY_TABLE` in `src/keys.ts`, which the web view's key help reads
 too.
 
@@ -280,8 +279,8 @@ moon runs as `mise exec -- moon`, so it needs `--scope moon` and
 `--scope mise`. A withheld runner's entry in `unknowns` names what it still
 needs in `missing`, and once any tool is trusted its label says which, such
 as `withheld: mise is not trusted`. Detection itself never runs a tool under a
-tool grant. A grant is made from the command line only: the web view's
-server refuses it.
+tool grant. In the web view, a grant is sent only after you confirm it on the
+page.
 
 `-C` applies here too. Trust, with execution allowed, also lets the project
 file load tool modules; see
@@ -314,7 +313,8 @@ wayfinder asks git for). An entry is `host/owner`, or a bare `owner`, which
 means `github.com/owner`. Matching ignores case, and the host must match too:
 `my-org` does not trust a clone from `gitlab.com/my-org`. `@osdlc/trust-repo`'s README documents the order and the glob
 dialect. wayfinder adds only one thing: a leading `~` in a `trust.paths` entry
-expands to `$HOME`. An owner match trusts every repository whose remote names
+expands to `$HOME`. Write any other entry as an absolute path: a relative one
+is read against the directory you run `way` in. An owner match trusts every repository whose remote names
 that owner, so list only owners whose repositories you would run.
 
 Owner trust believes the repository's own git config. The `origin` URL comes
@@ -339,7 +339,7 @@ way clean --cache              stored probe results
 way clean --trust              forget which repositories you have trusted
 way clean --user-config --yes  your user configuration file
 way clean --dev                way dev link state and the shims way dev install wrote
-way clean --legacy             files left under the tool's name before its first release
+way clean --legacy             files left where older releases kept them
 way clean --everything --yes   every store above
 way clean --json               the same answer as one JSON object
 ```
@@ -435,7 +435,7 @@ same way:
   runner's tab with a leading `~` and notes `cached rows — re-probing just
   (~149ms)` beside the counts, or `cached rows: just 35s old — ^r to re-probe`
   once the refresh is over and the rows are still the stored ones; the page
-  shows `cached: just 35s old - re-probing`.
+  shows `cached: just (stale: its files changed, 35s old) - re-probing`.
 - **Stale and slow to probe here** — the case the cache exists for. It is
   shown in red, to set it apart from a 200ms refresh:
   `cached rows — moon (~2.4s) is slow to probe here, so this takes a moment`.
@@ -453,10 +453,6 @@ probe that began before an edit.
 A row from the saved listing or the store is checked before it runs: its
 runner is probed again, and a task that is gone or changed is refused with
 the command it runs now. A dry run is not checked.
-
-If you run a row whose task no longer exists, such as a task renamed since the
-stored probe, both surfaces tell you the row came from the store, instead of
-showing only a spawn failure.
 
 For the pipeable surfaces, `--cached` says on stderr what it answered from, so
 `list` stays pipeable and `--json` stays parseable. From the saved listing:
@@ -476,8 +472,8 @@ and says so. A runner with nothing stored is probed the same way. The `--json`
 document of `list` and `query` says which it was: `source` is `"fresh"` when
 every runner was probed in this call and `"cached"` when the rows came from the
 store, and `storedAt` is when the oldest stored rows were probed (null when
-fresh). Every `--json` document has a `cache` array, with one entry per
-selected runner. After a fresh probe each entry's `probeMs` is the time that
+fresh). Both documents have a `cache` array, with one entry per selected
+runner. After a fresh probe each entry's `probeMs` is the time that
 runner took. Over HTTP the page always receives this array.
 
 The cache is at `$XDG_CACHE_HOME/wayfinder/`, or `~/.cache/wayfinder/`. It is
@@ -487,7 +483,8 @@ Losing the trust store would silently un-trust repositories. The cache plays no
 part in deciding execution. A cached answer is never a trust grant, clearing
 the cache never changes what is trusted, and a runner withheld for lack of
 trust is never stored. A stored answer is invalidated by a content hash over
-the files its probe read, never by mtime. The
+the files its probe read, not by mtime (a file over 4 MiB, which no runner
+reads, is known by its size and mtime). The
 [`@osdlc/system-model` README](https://www.npmjs.com/package/@osdlc/system-model)
 describes the limits of this.
 

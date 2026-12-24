@@ -69,6 +69,7 @@ import { parseTrustRepo } from '@osdlc/trust-repo'
 import { maintainClone } from './clone-maintenance.ts'
 import { githubCodeHostFor, type CodeHostTarget } from './code-host.ts'
 import { chooseStrategy, type Strategy } from './strategy.ts'
+import { trackingRef } from './tracking-ref.ts'
 import { targetGitOptions } from './update/execute.ts'
 import type { PrUpdateConfig } from './config.ts'
 import type { CheckoutSource, FoundCheckout, Ports } from './ports.ts'
@@ -397,8 +398,8 @@ export function measure(
   pr: CodeHostPrDetail,
   remote = 'origin',
 ): Pick<SurveyRow, 'baseOid' | 'ahead' | 'behind' | 'merge' | 'conflicts' | 'conflictBaseSha'> {
-  const base = `${remote}/${pr.baseRef}`
-  const head = `${remote}/${pr.headRef}`
+  const base = trackingRef(remote, pr.baseRef)
+  const head = trackingRef(remote, pr.headRef)
 
   // `resolveRef` returns `null` for a ref that does not resolve. `soft` also
   // returns `null` for a broken object store.
@@ -449,7 +450,7 @@ export function unpushedLocalWork(
   const wt = worktrees.find((w) => w.branch === head)
   if (wt === undefined) return false
   if (wt.head === null) return true
-  const counts = git.try.aheadBehind(`${remote}/${head}`, wt.head)
+  const counts = git.try.aheadBehind(trackingRef(remote, head), wt.head)
   if (!counts.ok) return true
   return counts.value.ahead > 0
 }

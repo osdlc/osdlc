@@ -15,7 +15,7 @@ vi.mock('vue', async (importOriginal) => ({
 const closeWindow = vi.fn(async () => {})
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ close: closeWindow }) }))
 
-import { isAppChord, isEditableEvent, matchChord } from '@osdlc/ui/app/utils/chords'
+import { isAppChord, isEditableEvent, matchChord, parseChord } from '@osdlc/ui/app/utils/chords'
 import {
   disposeModules,
   registerModule,
@@ -343,6 +343,7 @@ describe('chords through the dispatcher', () => {
       registerContextMenu: () => () => {},
       registerDeepLink: () => () => {},
       matchChord,
+      parseChord,
       isAppChord,
       isEditableEvent,
       useDsOs: () => ({ os: ref('mac') }),

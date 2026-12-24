@@ -243,6 +243,28 @@ function editColumns(
   return true
 }
 
+/** The splice that inserts a blank column at index `at`, for {@link editColumns}. */
+function columnInsert(
+  state: EditorState,
+  model: TableModel,
+  at: number,
+): (span: TableRowSpan, filler: string) => LineSplice {
+  return (span, filler) => {
+    const inserted = insertCellSplice(state, span, at, filler)
+    // Appending past a header or delimiter with no closing pipe: the plain
+    // splice leaves such a row alone, which leaves the table as narrow as
+    // it was. Close the row and add the cell, as padding does.
+    if (inserted.change || (span !== model.rows[0] && span !== model.delimiter)) return inserted
+    const pad = padRowSplice(state, span, at + 1, filler)
+    if (!pad) return inserted
+    return {
+      change: { from: pad.from, insert: pad.insert },
+      anchor: pad.from,
+      offset: pad.contents[pad.contents.length - 1] ?? 0,
+    }
+  }
+}
+
 function insertColumn(side: 'left' | 'right'): StateCommand {
   return ({ state, dispatch }) => {
     const found = editableTable(state)
@@ -250,21 +272,7 @@ function insertColumn(side: 'left' | 'right'): StateCommand {
     const { model, pos } = found
     const col = columnIndexAt(model, pos)
     const at = side === 'left' ? col : col + 1
-    const splice = (span: TableRowSpan, filler: string): LineSplice => {
-      const inserted = insertCellSplice(state, span, at, filler)
-      // Appending past a header or delimiter with no closing pipe: the plain
-      // splice leaves such a row alone, which leaves the table as narrow as
-      // it was. Close the row and add the cell, as padding does.
-      if (inserted.change || (span !== model.rows[0] && span !== model.delimiter)) return inserted
-      const pad = padRowSplice(state, span, at + 1, filler)
-      if (!pad) return inserted
-      return {
-        change: { from: pad.from, insert: pad.insert },
-        anchor: pad.from,
-        offset: pad.contents[pad.contents.length - 1] ?? 0,
-      }
-    }
-    return editColumns(state, dispatch, model, splice, pos)
+    return editColumns(state, dispatch, model, columnInsert(state, model, at), pos)
   }
 }
 
@@ -514,13 +522,7 @@ function appendToTable(view: EditorView, wrap: HTMLElement, what: 'row' | 'colum
   } else {
     const header = model.rows[0]
     if (!header) return
-    editColumns(
-      state,
-      dispatch,
-      model,
-      (span, filler) => insertCellSplice(state, span, model.columns, filler),
-      header.from,
-    )
+    editColumns(state, dispatch, model, columnInsert(state, model, model.columns), header.from)
   }
   if (!cellMode || !openCellEditorAtHead(view)) view.focus()
 }

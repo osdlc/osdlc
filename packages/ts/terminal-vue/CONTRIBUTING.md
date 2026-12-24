@@ -13,7 +13,7 @@ Report bugs and ask for features in the
 - The host and transport.
 - Steps that show the problem.
 
- Report security problems privately. See
+Report security problems privately. See
 [SECURITY.md](./SECURITY.md).
 
 ## Pull requests
@@ -53,8 +53,8 @@ pnpm run format:check
 - Prettier formats the code and oxlint checks it. Run `pnpm run format` and
   `pnpm run lint` before you commit.
 - Add a test for each behaviour change or bug fix.
-- A new export gets TSDoc and a use in `examples/`, which imports the package
-  by name. A test fails if an export has no example. A component's TSDoc sits
+- A new export gets TSDoc, and a new stable value export a use in `examples/`,
+  which imports the package by name. A test fails if either is missing. A component's TSDoc sits
   on its `export` line in the entry file in `src`.
 - An experimental export or member carries `@experimental` and is listed in the
   README's Stability section. A test checks that the two agree.

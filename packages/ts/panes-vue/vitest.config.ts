@@ -29,13 +29,15 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Compile the components' styles into the test page, so a test can read which rules apply.
+    css: true,
     // The examples and the smoke test import the package by name; run them on the source.
     alias: [
       {
-        find: /^@osdlc\/panes\/testing\/headlessRenderer$/,
+        find: /^@osdlc\/panes-vue\/testing\/headlessRenderer$/,
         replacement: path('./src/testing/headlessRenderer.ts'),
       },
-      { find: /^@osdlc\/panes$/, replacement: path('./src/index.ts') },
+      { find: /^@osdlc\/panes-vue$/, replacement: path('./src/index.ts') },
     ],
     include: ['tests/**/*.test.ts', 'examples/**/*.test.ts'],
     coverage: {

@@ -37,7 +37,7 @@ file inside a repository.
 
 ## Paths
 
-wayfinder keeps three directories outside your repositories. XDG paths are
+wayfinder keeps its files in three directories outside your repositories. XDG paths are
 used on Linux and macOS (macOS included, not `~/Library`). On Windows, config
 goes under `%APPDATA%` and state and cache under `%LOCALAPPDATA%`.
 
@@ -57,7 +57,11 @@ A relative `XDG_*` value is ignored, as the XDG spec says. A leading `~` in an
 `XDG_*` value is not expanded. A relative `HOME` counts as unset, and your
 account's home is used.
 
-`way clean` reports and removes these directories. See
+`way dev` keeps its link state in a `way` directory beside the config one; see
+[Running from a checkout](running-from-a-checkout.md#where-the-state-lives).
+
+`way clean` reports what is in these directories and removes what you name. Of
+the config directory it removes only the config file. See
 [Trust and execution](trust.md#removing-what-is-stored).
 
 ## Merging
@@ -71,12 +75,14 @@ result  { runners: { disabled: ["cargo"], order: ["just"] } }
 ```
 
 An array answers "which ones", so a later layer replaces it rather than
-appending to it. `--exclude` replaces `runners.disabled`, and
+appending to it. `tools` is the exception: the modules in your user file load
+too, whatever a project's list says. `--exclude` replaces `runners.disabled`, and
 `--exclude-path` replaces `excludePaths`.
 
 ## The file
 
-Every key is optional:
+Every key is optional. The comments here explain the keys. A real file is
+strict JSON, so leave them out, and leave no comma after a last entry:
 
 ```jsonc
 {
@@ -244,14 +250,15 @@ A value is read as JSON. When that fails it is taken as a plain string, so
 `set discovery git` and `set runners.order '["moon","just"]'` both work.
 
 `list` shows the layer that supplied each value. Settings go to stdout. File
-locations and warnings go to stderr, so `--json` stays parseable.
+locations and warnings go to stderr; with `--json` the locations are in the
+document, as `locations`.
 
 `-C` works here too: `way config path -C /elsewhere` reports that directory's
 files.
 
 `explain` shows each layer from the default up, the value it sets, and which
-one won. A layer that may not set the key, such as `open` in a project file,
-is shown and marked ignored.
+one won. A value that does not count, such as `open` in a project file or a
+project's `runners.timeout` above your own, is shown and marked ignored.
 
 `set --project` refuses what a project file may not hold: `allowExec: true`,
 `trust`, `open`, `theme` and `skills`. The web view refuses the same writes.

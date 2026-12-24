@@ -20,8 +20,9 @@ there.
 The repository is a pnpm workspace. Install from the repository root, then work
 in the package directory. The package ships JSON presets and no code, so it has
 no build and no tests. `pnpm run typecheck` points `tsc` at `tests/resolve.json`,
-which extends every preset by the specifier a consumer writes. Adding a preset
-file without its `exports` entry fails there.
+which extends every preset by the names a consumer writes, with and without
+`.json`. A name listed there without its `exports` entry fails. A new preset is
+checked only once you list both its names.
 
 ```sh
 pnpm install
@@ -31,8 +32,9 @@ pnpm run lint
 pnpm run format:check
 ```
 
-Every other package in the workspace extends these presets, so also run
-`pnpm run typecheck` at the repository root after a change.
+Every code package under `packages/ts/` extends these presets, so also run
+`pnpm run build` and then `pnpm run typecheck` at the repository root after a
+change. The typecheck reads each package's built `dist/`.
 
 ## Code style
 

@@ -16,8 +16,11 @@ osdlc/osdlc keeps them:
   trusted publisher, which CI needs before it can publish the package.
 - **`first-release`** publishes a new crate's first version to crates.io and
   adds its trusted publisher, which CI needs before it can publish the crate.
-- **`unpublished`** lists the libraries that still need `stage` or
-  `first-release`, and prints the two commands with every one of them named.
+- **`publish`** finds every library that needs a first release, on npm and
+  crates.io, and publishes it.
+- **`logins`** checks the npm, crates.io and GitHub logins that `stage` and
+  `first-release` need. Both also check their own before they publish.
+- **`unpublished`** lists what `publish` would find, and publishes nothing.
 - **`config <key>`** prints one setting from `package-checks.json`, with the
   default filled in, for a workflow step that needs it.
 
@@ -35,9 +38,10 @@ npm install --save-dev @osdlc/package-checks
 pnpm add -D @osdlc/package-checks
 ```
 
-Node 22 or later. ESM only. publint and Are The Types Wrong come with the
-package. `ts` needs pnpm, npm and tar on the PATH; `rust` needs nothing else;
-`semver` needs cargo and
+Node `^22.22.2`, `^24.15.0` or `>=26.0.0`. ESM only. publint and Are The Types
+Wrong come with the package. `ts` needs pnpm, npm and tar on the PATH, and git
+for a package with a `stamp-version` script; `layer-smoke` needs pnpm; `rust`
+needs nothing else; `affected` needs git; `semver` needs git, cargo and
 [cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks);
 `stage` needs pnpm, npm (it runs a pinned npm through `npx`) and an npm
 login; `first-release` needs git, cargo, tar, the `gh` CLI logged in, and a
@@ -56,7 +60,8 @@ packages/conformance/families.json  library families, read by `affected`
 
 ## The command
 
-Run each command at the repository root.
+Run each command at the repository root. `layer-smoke` runs anywhere: it takes
+the layer's folder, or uses the one it runs in.
 
 ```sh
 pnpm run build                              # ts packs dist/, so build first
@@ -66,7 +71,10 @@ package-checks layer-smoke packages/ts/a-layer
 package-checks rust
 package-checks semver packages/rust/Cargo.toml HEAD^1
 EVENT=pull_request package-checks affected HEAD^1 HEAD
-package-checks unpublished                  # which libraries need the next two
+package-checks logins                       # are you logged in to all three
+package-checks unpublished                  # which libraries need a first release
+package-checks publish --dry-run            # show the plan and build it
+package-checks publish                      # publish them all
 package-checks stage --dry-run packages/ts/new-lib
 package-checks first-release --dry-run new-crate
 ```
@@ -85,13 +93,15 @@ package-checks first-release --dry-run new-crate
   changed since the base revision, and fails naming the version to set. It
   writes a table to `$GITHUB_STEP_SUMMARY` when that is set.
 - `affected` reads `EVENT`. On `pull_request` it picks from the diff;
-  otherwise it picks every package. It prints `packages`, `filter`, `build`
+  otherwise, when a shared file changed, or when the diff fails, it picks every
+  package. It prints `packages`, `filter`, `build`
   and `dirs`, and appends them to `$GITHUB_OUTPUT` when that is set.
 - `stage` runs `pnpm install` when `node_modules` is missing at the root or in the package, builds the
   package and its workspace dependencies, then publishes `0.0.1-stage` under the `stage` tag and runs
   `npm trust github` with the repository from the package's `repository.url`
   and `--workflow` (default `packages-publish.yml`). A step already done is
-  skipped.
+  skipped. npm can refuse to list a trusted publisher without a one-time password; then `stage` tries to
+  add it, and looks again when that fails.
 - `first-release` releases the named crates from `origin/main`, in a temporary
   worktree, so the checkout is not read or changed. It drops `publish = false`
   there, checks each crate's shape, asks, and runs one `cargo publish` for all
@@ -99,16 +109,30 @@ package-checks first-release --dry-run new-crate
   `release-plz.yml`; `--environment`, default `crates-io`) and creates the tag
   and GitHub release `<crate>/v<version>` with the CHANGELOG section as its
   notes. A step already done is skipped. crates.io takes five new crates at
-  once, then one every ten minutes: with more, the publish stops partway, and
-  the same command run again after about an hour goes on. `--yes` does not ask. The token is
+  once, then one every ten minutes: with more, it waits and goes on by itself.
+  `--yes` does not ask. The token is
   `CARGO_REGISTRY_TOKEN` or the one `cargo login` stored, with the scopes
   `publish-new` and `trusted-publishing`. A dry run needs neither the token
   nor `gh`.
+- `logins` prints one line for each login and exits 1 when one is missing, with
+  the fix. npm: `npm whoami` works. crates.io: the token is accepted and has the
+  `trusted-publishing` scope; the `publish-new` scope cannot be checked without
+  publishing. GitHub: `gh` is an admin of the `origin` repository, which the
+  release tag needs. `stage` checks npm and `first-release` checks the other two
+  before they publish; with `--dry-run` they only say what is missing.
 - `unpublished` compares the checkout with npm and crates.io, with no login,
-  and publishes nothing. A package needs `stage` when npm lacks it or has only
-  its placeholder. A crate needs `first-release` when crates.io lacks it, or has
-  it while it is still held back from CI. New versions of other libraries are
-  listed as left to CI. It needs pnpm and cargo.
+  and publishes nothing. A package needs a first release when npm lacks it or
+  has only its placeholder. A crate needs one when crates.io lacks it, or has it
+  while it is held back from CI and has no release tag, which means its setup is
+  not finished. Crates that only need their hold removed, and versions that CI
+  publishes, are listed apart. It needs pnpm, cargo and git.
+- `publish` shows the plan, checks the logins the plan needs, asks once, and runs
+  `stage` and `first-release` for everything `unpublished` finds. The real
+  version of an npm package comes only from the publish workflow, with
+  provenance, so after `stage` it looks at the last run of
+  `packages-publish.yml` on `main` and starts it again when it failed or was
+  cancelled. `--yes` does not ask. What is done is skipped, so it can be stopped
+  and run again.
 
 The exit code is 0 when everything passes, 1 on a problem, and 2 on a bad
 command line.
@@ -142,7 +166,7 @@ optional; the defaults are osdlc's rules (`OSDLC`).
 | `shared`         | `[]`                                 | More path patterns that make `affected` pick every package            |
 | `rustTwinNames`  | `{}`                                 | A crate whose TypeScript twin has another folder name                 |
 | `unreleasedCrates` | `[]` | Crates that are never released; `unpublished` and `first-release` leave them out |
-| `scope`          | `@osdlc`                             | The npm scope `stage` accepts; `null` for any                         |
+| `scope`          | `@osdlc`                             | The npm scope `stage` accepts and `unpublished` lists; `null` for any |
 
 ## From code
 

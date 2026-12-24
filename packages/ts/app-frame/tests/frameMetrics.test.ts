@@ -17,7 +17,7 @@ vi.mock('vue', async (importOriginal) => ({
   onUnmounted: () => {},
 }))
 
-import { isAppChord, isEditableEvent, matchChord } from '@osdlc/ui/app/utils/chords'
+import { isAppChord, isEditableEvent, matchChord, parseChord } from '@osdlc/ui/app/utils/chords'
 import {
   registerModule,
   disposeModules,
@@ -66,6 +66,7 @@ beforeAll(() => {
   vi.stubGlobal('registerContextMenu', () => () => {})
   vi.stubGlobal('registerDeepLink', () => () => {})
   vi.stubGlobal('matchChord', matchChord)
+  vi.stubGlobal('parseChord', parseChord)
   vi.stubGlobal('isAppChord', isAppChord)
   vi.stubGlobal('isEditableEvent', isEditableEvent)
   // `plugins/context-keys.client.ts` sets this from the route; here the active module is module 20.

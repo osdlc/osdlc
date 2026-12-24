@@ -1,0 +1,16 @@
+# Dependencies.
+node_modules/
+
+# Nuxt output.
+.nuxt/
+.output/
+components.d.ts
+
+# Coverage and test output.
+coverage/
+test-results/
+playwright-report/
+storybook-static/
+
+# Build output.
+dist/

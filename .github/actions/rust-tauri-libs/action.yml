@@ -1,0 +1,13 @@
+# Installs the system libraries Tauri builds against on Linux: WebKitGTK, and
+# GTK with it. cargo-semver-checks builds a published crate with all its
+# features, and terminal-host's `tauri` feature needs them.
+name: rust-tauri-libs
+description: Install the Linux system libraries that Tauri builds against.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev

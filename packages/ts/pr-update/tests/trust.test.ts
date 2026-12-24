@@ -120,6 +120,27 @@ describe('projectSourcedCommands', () => {
     expect(projectSourcedCommands({ pr_update: block }, { pr_update: block })).toEqual([])
   })
 
+  test.each([
+    [
+      'null',
+      { test_command: 'make test', repair: { agent: 'claude' } },
+      { test_command: null, repair: { agent: null } },
+    ],
+    ['an empty list', { resolvers: [{ paths: ['docs/**'], run: 'make docs' }] }, { resolvers: [] }],
+  ])('a command the overlay turns off with %s never runs, so it is not gated', (_, block, off) => {
+    expect(projectSourcedCommands({ pr_update: block }, { pr_update: off })).toEqual([])
+  })
+
+  test('an overlay that turns one command off leaves the others gated', () => {
+    const block = { test_command: 'make test', repair: { agent: 'claude', command: 'fix-it' } }
+    expect(
+      projectSourcedCommands(
+        { pr_update: block },
+        { pr_update: { test_command: null, repair: { agent: null } } },
+      ),
+    ).toEqual(['pr_update.repair.command'])
+  })
+
   test('null, an empty list and an absent block are not commands', () => {
     expect(projectSourcedCommands(null, null)).toEqual([])
     expect(

@@ -5,11 +5,12 @@
   // A shared bar means strictness is not chosen per package. A package cannot
   // be laxer than the app that consumes it, and a new package inherits the bar.
   //
-  // Nothing here assumes a workspace, a bundler or source-shipped siblings, so
-  // this is the preset an outside consumer extends. The two options that do
-  // assume them, `allowImportingTsExtensions` and `noEmit`, are in
-  // ./source-shipped.json, which the other presets extend. No package in this
-  // repo extends this file directly. The resolution probe in tests/ checks it.
+  // Nothing here assumes a workspace or source-shipped siblings. The two options
+  // for source that names its `.ts` files, `allowImportingTsExtensions` and
+  // `noEmit`, are in ./source-shipped.json. ./node-lib.json, ./bun-lib.json and
+  // ./vue.json build on that file, and ./build.json is a mixin that extends
+  // nothing. No package in this repo extends this file directly. The resolution
+  // probe in tests/ checks it.
   //
   // `lib`, `types`, `jsx` and `include` are left out on purpose. They differ
   // between packages (a DOM library and a node CLI), so each package sets them.
@@ -19,11 +20,16 @@
   // users would hide one clear line behind an extra file, so do not add one.
   //
   // Do not use this bar under a config that extends a framework-generated one
-  // (./.nuxt/tsconfig.json, astro/tsconfigs/*). It would overwrite the `paths`,
-  // `types`, `moduleResolution` and `jsx` the generator computed.
+  // (./.nuxt/tsconfig.json, astro/tsconfigs/*). It would overwrite options
+  // the generator computed, such as `target`, `module` and `moduleResolution`.
+  // The presets built on it would overwrite `lib`, `types` or `jsx` too.
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
+    // Bundler accepts a relative import with no extension, and tsc emits it as
+    // written. Node.js rejects it, so tsc does not catch that mistake in a
+    // package that Node.js runs.
+    //
     // Capitalised. TypeScript accepts either spelling, so packages drift apart
     // unless one is fixed here.
     "moduleResolution": "Bundler",

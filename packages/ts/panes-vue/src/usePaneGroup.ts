@@ -50,11 +50,15 @@ export interface PaneConfig {
   mode: PaneMode
   /**
    * fixed: the width, defaulting to {@link DEFAULT_FIXED_WIDTH}.
-   * resizable: initial/default width. flex: not rendered; it only seeds the
-   * reference width {@link PaneGroupController.expandedWidthOf} returns.
+   * resizable: the initial width, defaulting to `minWidth`, or to 240 with
+   * neither set. flex: not rendered; it only seeds the reference width
+   * {@link PaneGroupController.expandedWidthOf} returns, with the same defaults.
    */
   width?: number
-  /** Minimum width in px when resizing (resizable) or hard floor (flex). */
+  /**
+   * Minimum width in px when resizing (resizable) or hard floor (flex).
+   * Defaults to 120. Unused by a fixed pane.
+   */
   minWidth?: number
   /**
    * Width when collapsed, for indicator styles that declare none (the `rail`
@@ -75,8 +79,8 @@ export interface PaneConfig {
    */
   indicator?: PaneIndicatorId
   /**
-   * Purely presentational glyph rendered by indicator styles that show an icon.
-   * A plain string so the package stays icon-library-free; apps wanting real
+   * Purely presentational glyph rendered by indicator styles that show an icon,
+   * and by the expand button beside a `<paneId>-collapsed` slot. A plain string so the package stays icon-library-free; apps wanting real
    * icon components use the `<paneId>-collapsed` slot instead. Defaults to the
    * expand chevron.
    */
@@ -198,8 +202,8 @@ export interface PaneGroupController {
   /** Width a pane occupies while collapsed, per its resolved indicator style. */
   collapsedWidthOf(id: string): number
   /**
-   * Reference size of the expanded pane for the no-squish lock and the peek
-   * default: a fixed pane's width; a resizable pane's preferred width or a flex
+   * Reference size of the expanded pane, and the default size of its peek
+   * overlay: a fixed pane's width; a resizable pane's preferred width or a flex
    * pane's seeded `width`, floored at its minimum. Not a flex pane's live size.
    */
   expandedWidthOf(id: string): number
@@ -226,7 +230,10 @@ export interface PaneGroupController {
   setIndicatorOverride(paneId: string, style: PaneIndicatorId): void
   /** Drop a per-pane override so the pane follows the default again. */
   clearIndicatorOverride(paneId: string): void
-  /** Open/close the peek overlay for a pane (`null` closes any open one). */
+  /**
+   * Open the peek overlay for a pane, closing any other (`null` only closes).
+   * No-op for a pane that is not collapsed or is hidden: it has nothing to peek.
+   */
   setPeeking(id: string | null): void
 
   /** Collapse or expand a pane and focus it. No-op for a hidden pane. */
@@ -379,6 +386,7 @@ export function createPaneGroup(
   }
 
   function setPeeking(id: string | null) {
+    if (id !== null && (!isCollapsed(id) || state[id]!.hidden)) return
     peeking.value = id
   }
 

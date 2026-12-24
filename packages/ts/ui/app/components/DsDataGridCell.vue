@@ -44,6 +44,8 @@ const mistyped = computed(() => {
       return typeof v === 'string' && !dsGridFits(v, 'date')
     case 'link':
       return typeof v === 'string'
+    case 'list':
+      return !Array.isArray(v)
     default:
       return false
   }

@@ -29,10 +29,13 @@ interface Task {
   cwd: string
   display: string
   parameters: Param[]
+  parametersUnknown?: string
   source: string
   origin: 'declared' | 'synthesized'
   doc?: string
   detail?: string
+  dependsOn?: string[]
+  dependsOnUnresolved?: string[]
   tags: string[]
   persistent: { value: boolean; declared: boolean }
   executes: 'local' | 'remote' | 'container'
@@ -65,6 +68,9 @@ These are two different values. Never build one from the other.
 - **`cwd`**: the directory the command expects, relative to the catalog
   root. `"."` is the root.
 - **`parameters`**: the task's parameters as data. Empty when there are none.
+- **`parametersUnknown`**: set when the parameters could not be read, with the
+  reason, so an empty list does not mean the task takes none. See
+  [`unknowns`](#the-unknowns-array).
 - **`source`**: the file that declares the task, relative to the root.
 - **`origin`**: `"declared"` when a file declares the task. `"synthesized"`
   when it comes from a convention, such as `cargo test` for a crate or an
@@ -72,6 +78,9 @@ These are two different values. Never build one from the other.
 - **`doc`**: a summary, where the runner supplies one.
 - **`detail`**: what the task runs, when that differs from `display`, such as
   a just recipe's body.
+- **`dependsOn`**: the ids of the tasks in the same report that run before this
+  one. **`dependsOnUnresolved`**: the dependencies that name no task there, as
+  written, such as a turbo `^build`. Absent when the runner reads none.
 - **`tags`**: free-text facets for search and filtering.
 - **`persistent`**: `value` says whether the task runs until stopped.
   `declared` separates the runner stating it from a guess based on the task
@@ -89,7 +98,9 @@ are independent. A GitHub Actions workflow is read by parsing YAML, but runs
 ## The catalog
 
 `way list --json` prints a `Catalog` as a document: the catalog's fields plus
-`schemaVersion`, `kind: "catalog"`, `cache`, `unknowns` and `filter`.
+`schemaVersion`, `kind: "catalog"` and what wayfinder adds: `source`,
+`storedAt`, `groups`, `skills`, `cache`, `unknowns`, `trustedTools` and
+`filter`.
 `way schema list` prints its JSON Schema, and `@osdlc/wayfinder/schema`
 exports it as `catalogDocumentSchema`, with `documentZod('catalog')` to parse
 one. `way query --json` is the `query` document: `root`, `filter`, `source`,
@@ -105,6 +116,11 @@ interface Catalog {
   storedAt: string | null
   reports: RunnerReport[]
   groups: { id: string; title: string; runners: string[] }[]
+  skills: SkillRow[]
+  cache: RunnerCacheState[]
+  unknowns: Unknown[]
+  trustedTools: string[]
+  filter: Filter
 }
 
 interface RunnerReport {
@@ -132,13 +148,19 @@ interface RunnerReport {
   not ignored files. `walk` walks the tree.
 - **`allowExec`**: whether runners were allowed to run subprocesses.
 - **`reports`**: one entry per runner, grouped, then in configured order.
-- **`groups`**: the non-empty groups in display order:
+- **`groups`**: the groups with a runner in `reports`, in display order. A
+  filter can leave one with no tasks:
   - `tasks`: Tasks
   - `dependencies`: Dependencies (runner `package-manager`)
   - `tools`: Tools (runner `tool-manager`)
   - `hooks`: Git hooks (runner `hook-manager`)
   - `skills`: Skills (no runner; the rows are in `skills`), present when the
     repository has agent skills
+- **`skills`**: the agent skills, each with its `id`, `name`, `description`,
+  `argumentHint`, `path`, `scope`, `origin`, `harnesses` and `invoke` (`/<name>`).
+- **`trustedTools`**: the tool ids trusted on their own. Empty when the
+  repository is trusted as a whole.
+- **`cache`**, **`unknowns`** and **`filter`** are described below.
 
 In a `RunnerReport`:
 
@@ -161,8 +183,8 @@ a field for it; the web page works it out from `unknowns` itself.
 
 ### The `cache` array
 
-Every document carries a `cache` array, one entry per selected runner. The
-web view's catalog carries it too.
+The `catalog` and `query` documents carry a `cache` array, one entry per
+selected runner. The web view's catalog carries it too.
 
 ```ts
 interface RunnerCacheState {
@@ -176,14 +198,14 @@ interface RunnerCacheState {
 }
 ```
 
-- **`state`**: `fresh`, `stale` (used, and out of date), or `miss` (nothing
-  was stored, so it was probed now).
+- **`state`**: `fresh`, or `stale` (used, and out of date). `miss` (nothing
+  stored) is a state of the store: such a runner is probed now, so a document
+  shows it as `fresh`, with `probeMs`.
 - **`reason`**: on a stale entry only.
 - **`ageMs`**: how old the stored answer is. 0 after a fresh probe.
 - **`estimateMs`**: the median re-probe cost measured in this repository, or
   `null` when never measured.
 - **`slow`**: true when those measurements say the runner is slow here.
-
 - **`probeMs`**: how long the probe took, when it ran in this call.
 
 See [The cache](cache.md).

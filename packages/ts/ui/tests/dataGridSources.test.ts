@@ -82,6 +82,14 @@ describe('dsGridFromRecords', () => {
     expect(rows[0]!.cells).toEqual({ c0: ['a', 'b'], c1: '1999' })
   })
 
+  test('a column labelled like an object member is inferred when `types` does not name it', () => {
+    const { columns } = dsGridFromRecords(
+      { header: ['constructor', 'toString'], rows: [{ fields: ['1', '2'] }] },
+      { types: { ['toString' as string]: 'text' } },
+    )
+    expect(columns.map((c) => c.type)).toEqual(['number', 'text'])
+  })
+
   test('GFM alignment maps to grid alignment', () => {
     const { columns } = dsGridFromRecords({
       header: ['a', 'b', 'c', 'd'],

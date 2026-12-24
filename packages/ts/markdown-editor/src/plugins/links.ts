@@ -84,8 +84,8 @@ export const linksPlugin = defineEditorPlugin({
           ? raw
           : (options?.provider.assetUrl(raw, options.notePath) ?? null)
         : null
-      // Multi-line alt text or title: the inline pass may not hide across a
-      // line break, so the source stays visible.
+      // Multi-line alt text or title: hiding leaves the line breaks, which would
+      // show as blank lines, so the source stays visible.
       if (src && cx.mode === 'live' && !cx.active && singleLine(cx.state, ref.from, ref.to)) {
         cx.hide(ref.from, ref.to)
       } else {

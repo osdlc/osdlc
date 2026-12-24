@@ -1,8 +1,8 @@
 /**
  * Checks on the public surface as a whole: every export has a documentation
- * comment, every value export is used in examples/, `package.json` `exports`
+ * comment, every stable value export is used by examples/, `package.json` `exports`
  * lists exactly the entry points tested here (and the two stylesheets), and the README's experimental
- * lists match the `@experimental` tags, for exports and for members. Every stable value export is used by examples/.
+ * lists match the `@experimental` tags, for exports and for members.
  *
  * A component is exported from a `.vue` file, which the TypeScript program
  * here cannot read, and `layout` is a namespace export. The documentation comment

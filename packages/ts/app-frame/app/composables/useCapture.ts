@@ -7,7 +7,7 @@
 // palette it always saw, on the key it always used.
 //
 // The two ways back to commands from the bar are a leading `>` (which carries
-// the rest of the text over as the palette's query) and `⌘⇧P` (which leaves
+// the rest of the text over as the palette's query) and `⇧⌘P` (which leaves
 // the typed text alone). Both land in `switchToCommands`, and `⎋` from there
 // returns to the bar with the text still in it.
 //
@@ -154,7 +154,7 @@ function toggle(): void {
  * Leave the bar for the palette, keeping the surface open.
  *
  * `query` is what the palette starts filtering on — the text after a leading
- * `>`. Omitted (the `⌘⇧P` route) the palette starts empty, because the
+ * `>`. Omitted (the `⇧⌘P` route) the palette starts empty, because the
  * sentence someone was capturing is not a command they were searching for.
  * Either way `state.text` is untouched, so `⎋` restores the bar as it was.
  *

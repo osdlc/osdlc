@@ -47,6 +47,7 @@ function keydown(init: {
   ctrlKey?: boolean
   shiftKey?: boolean
   altKey?: boolean
+  modifierAltGraph?: boolean
   target?: FakeTarget
 }): KeyboardEvent {
   return {
@@ -56,6 +57,7 @@ function keydown(init: {
     ctrlKey: init.ctrlKey ?? false,
     shiftKey: init.shiftKey ?? false,
     altKey: init.altKey ?? false,
+    getModifierState: (name: string) => name === 'AltGraph' && (init.modifierAltGraph ?? false),
     target: init.target ?? fakePlainDiv(),
   } as unknown as KeyboardEvent
 }
@@ -92,6 +94,64 @@ describe('parseChord', () => {
 
   test('leaves an unaliased key alone', () => {
     expect(parseChord('f2')).toEqual({ mod: false, shift: false, alt: false, key: 'f2' })
+  })
+})
+
+describe('the plus key', () => {
+  test('is a last + after another +, or alone', () => {
+    expect(parseChord('mod++')).toEqual({ mod: true, shift: false, alt: false, key: '+' })
+    expect(parseChord('mod+shift++').key).toBe('+')
+    expect(parseChord('+').key).toBe('+')
+    expect(parseChord('mod+').key).toBe('')
+  })
+
+  test('matches and shows', () => {
+    const plus = keydown({ key: '+', code: 'Equal', metaKey: true, shiftKey: true })
+    expect(matchChord(plus, 'mod+shift++', 'mac')).toBe(true)
+    expect(matchChord(plus, 'mod++', 'mac')).toBe(true)
+    expect(chordHint('mod++', 'mac')).toBe('⌘+')
+    expect(chordHint('mod++', 'windows')).toBe('Ctrl++')
+  })
+})
+
+describe('an alt chord', () => {
+  test('matches the physical key on mac, where Option changes what is typed', () => {
+    const option = (key: string, code: string, init = {}) =>
+      keydown({ key, code, altKey: true, ...init })
+    expect(matchChord(option('˚', 'KeyK'), 'alt+k', 'mac')).toBe(true)
+    expect(matchChord(option('Dead', 'KeyE'), 'alt+e', 'mac')).toBe(true)
+    expect(matchChord(option('¡', 'Digit1'), 'alt+1', 'mac')).toBe(true)
+    expect(matchChord(option('“', 'BracketLeft'), 'alt+[', 'mac')).toBe(true)
+    // Option+Space types a no-break space.
+    expect(matchChord(option('\u00a0', 'Space'), 'alt+space', 'mac')).toBe(true)
+    expect(matchChord(option('ç', 'KeyC', { metaKey: true }), 'mod+alt+c', 'mac')).toBe(true)
+    expect(matchChord(option('Ç', 'KeyC', { shiftKey: true }), 'shift+alt+c', 'mac')).toBe(true)
+    expect(matchChord(option('∆', 'KeyJ'), 'alt+k', 'mac')).toBe(false)
+    expect(matchChord(option('˚', 'KeyK'), 'mod+alt+k', 'mac')).toBe(false)
+  })
+
+  test('goes by the letter typed when the press still typed one', () => {
+    // The A key of a French keyboard, held with Command and Option.
+    const a = keydown({ key: 'a', code: 'KeyQ', altKey: true, metaKey: true })
+    expect(matchChord(a, 'mod+alt+a', 'mac')).toBe(true)
+    expect(matchChord(a, 'mod+alt+q', 'mac')).toBe(false)
+  })
+
+  test('off mac it matches Alt, and not a letter typed with AltGr', () => {
+    expect(matchChord(keydown({ key: 'k', code: 'KeyK', altKey: true }), 'alt+k', 'linux')).toBe(
+      true,
+    )
+    // AltGr+L of a Polish keyboard: Linux reports AltGraph alone, Windows can add Control and Alt.
+    const typed = { key: 'ł', code: 'KeyL', modifierAltGraph: true }
+    const withCtrlAlt = keydown({ ...typed, ctrlKey: true, altKey: true })
+    expect(matchChord(keydown(typed), 'alt+l', 'linux')).toBe(false)
+    expect(matchChord(withCtrlAlt, 'alt+l', 'windows')).toBe(false)
+    expect(matchChord(withCtrlAlt, 'mod+alt+l', 'windows')).toBe(false)
+    expect(matchChord(withCtrlAlt, 'mod+alt+l', 'linux')).toBe(false)
+    // German AltGr+Q types `@`, so the modifiers that typed it do not count.
+    const at = { key: '@', code: 'KeyQ', ctrlKey: true, altKey: true }
+    expect(matchChord(keydown({ ...at, modifierAltGraph: true }), '@', 'windows')).toBe(true)
+    expect(matchChord(keydown(at), '@', 'windows')).toBe(false)
   })
 })
 
@@ -194,9 +254,49 @@ describe('matchChord', () => {
   })
 })
 
+// What TanStack Hotkeys' matcher adds: these presses reached no chord before.
+describe('matchChord on other keyboard layouts', () => {
+  test('a letter chord matches the physical key on a layout without Latin letters', () => {
+    const e = keydown({ key: 'л', code: 'KeyK', ctrlKey: true })
+    expect(matchChord(e, 'mod+k', 'windows')).toBe(true)
+    expect(matchChord(e, 'mod+j', 'windows')).toBe(false)
+  })
+
+  test('a symbol chord matches when the layout needs Shift to type it', () => {
+    // German types `/` with Shift+7.
+    const e = keydown({ key: '/', code: 'Digit7', shiftKey: true })
+    expect(matchChord(e, '/', 'windows')).toBe(true)
+  })
+
+  test('a digit chord matches with or without the Shift that AZERTY needs for a digit', () => {
+    const plain = keydown({ key: '&', code: 'Digit1', ctrlKey: true })
+    const shifted = keydown({ key: '1', code: 'Digit1', ctrlKey: true, shiftKey: true })
+    expect(matchChord(plain, 'mod+1', 'windows')).toBe(true)
+    expect(matchChord(shifted, 'mod+1', 'windows')).toBe(true)
+  })
+
+  test('a named key outside the table, and a letter with no one-letter uppercase form', () => {
+    expect(matchChord(keydown({ key: 'ContextMenu' }), 'contextmenu', 'windows')).toBe(true)
+    expect(matchChord(keydown({ key: 'PrintScreen' }), 'contextmenu', 'windows')).toBe(false)
+    expect(matchChord(keydown({ key: 'ß', ctrlKey: true }), 'mod+ß', 'windows')).toBe(true)
+    expect(chordHint('mod+ß', 'windows')).toBe('Ctrl+ß')
+  })
+
+  test('nothing matches while an input method is composing', () => {
+    const e = keydown({ key: 'k', code: 'KeyK', ctrlKey: true })
+    expect(matchChord(e, 'mod+k', 'windows')).toBe(true)
+    expect(matchChord({ ...e, isComposing: true }, 'mod+k', 'windows')).toBe(false)
+    expect(matchChord({ ...e, keyCode: 229 }, 'mod+k', 'windows')).toBe(false)
+  })
+
+  test('an alt chord matches although Option changes the character on mac', () => {
+    expect(matchChord(keydown({ key: '˚', code: 'KeyK', altKey: true }), 'alt+k', 'mac')).toBe(true)
+  })
+})
+
 describe('chordHint', () => {
-  test('renders mac glyphs with no separator, mod->shift->alt->key order', () => {
-    expect(chordHint('mod+shift+n', 'mac')).toBe('⌘⇧N')
+  test('renders mac glyphs with no separator, in Apple’s ⌃⌥⇧⌘ order', () => {
+    expect(chordHint('mod+shift+n', 'mac')).toBe('⇧⌘N')
   })
 
   test('renders windows words joined with +', () => {
@@ -213,13 +313,30 @@ describe('chordHint', () => {
     expect(parseChord('mod+enter').key).toBe('enter')
   })
 
-  // The uppercase path would render `⌘⇧ARROWLEFT`, which is not a chord anyone
+  // The uppercase path would render `⇧⌘ARROWLEFT`, which is not a chord anyone
   // recognises — and this is what a context menu actually shows the user.
   test('renders a named key as a glyph on mac and a word on windows', () => {
-    expect(chordHint('mod+shift+left', 'mac')).toBe('⌘⇧←')
+    expect(chordHint('mod+shift+left', 'mac')).toBe('⇧⌘←')
     expect(chordHint('mod+shift+left', 'windows')).toBe('Ctrl+Shift+Left')
+    expect(chordHint('mod+enter', 'windows')).toBe('Ctrl+Enter')
+    expect(chordHint('ctrl+alt+shift+space', 'mac')).toBe('⌃⌥⇧␣')
     expect(chordHint('esc', 'mac')).toBe('⎋')
     expect(chordHint('esc', 'windows')).toBe('Esc')
+    const keys = ['delete', 'home', 'end', 'pageup', 'pagedown']
+    expect(keys.map((key) => chordHint(key, 'mac'))).toEqual([
+      '⌦',
+      '\u2196\uFE0E',
+      '\u2198\uFE0E',
+      '⇞',
+      '⇟',
+    ])
+    expect(keys.map((key) => chordHint(key, 'windows'))).toEqual([
+      'Delete',
+      'Home',
+      'End',
+      'PageUp',
+      'PageDown',
+    ])
   })
 })
 

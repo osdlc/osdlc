@@ -674,7 +674,7 @@ export function updateCommand(seams: CliSeams) {
       report: {
         kind: 'string',
         valueName: 'file',
-        help: 'Also write the result as JSON to this file, atomically, whatever the exit code. A run that throws writes {"error": message} instead; any report from an earlier run is removed first.',
+        help: 'Also write the result as JSON to this file, atomically, whatever the exit code. A run that throws writes {"error": message} instead, with a `failure` object when the failure is a classified one; any report from an earlier run is removed first.',
       },
     },
     exits: {
@@ -707,8 +707,6 @@ export function updateCommand(seams: CliSeams) {
         ? 'cli-only'
         : 'all',
     async run({ flags }, ctx) {
-      checkCheckout(ctx, seams)
-      const branch = branchOf(flags, ctx.cwd, seams)
       // A report left by an earlier run must not be mistaken for this run's.
       const reportFile = flags.report === undefined ? undefined : resolve(ctx.cwd, flags.report)
       if (reportFile !== undefined) {
@@ -718,6 +716,8 @@ export function updateCommand(seams: CliSeams) {
           throw new CommandError(`cannot clear the report ${flags.report}: ${(e as Error).message}`)
         }
       }
+      checkCheckout(ctx, seams)
+      const branch = branchOf(flags, ctx.cwd, seams)
       const limit = parseIntFlag('limit', flags.limit)
       const pr = parsePrFlags(flags.pr)
       const layers = loadLayers(ctx, seams)

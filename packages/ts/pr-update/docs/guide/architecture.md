@@ -65,9 +65,9 @@ checkout's git directory a run writes git's worktree records, `pr-update/*`
 branches, the objects it builds, `origin/*` refs and, with a `git-ref` store,
 `refs/pr-update/*`. Two writes are not git records: a kept tree with a verify
 log adds `/.pr-update-verify.log` to `info/exclude` once
-(`update/kept.ts:491-501`), and with submodules the PR's `submodule.*.url` and
-`.active` are set in its config for the update and put back after it
-(`update/execute.ts:449-461`), so a killed run can leave them. The README's
+(`update/kept.ts:491-501`), and with submodules the PR's `submodule.*.url`,
+`.active` and `.update` are set in its config for the update and put back after it
+(`update/execute.ts:467-478`), so a killed run can leave them. The README's
 [A checkout found on this machine](../../README.md#a-checkout-found-on-this-machine)
 lists it all. An old
 `<projectRoot>/.pr-update/` is not read; the run notes it once
@@ -125,7 +125,7 @@ flowchart TD
 ```
 
 A repair is accepted only if it did not move HEAD, create refs, give up, leave
-conflict markers, or leave whitespace errors (`update/execute.ts:1365-1422`).
+conflict markers, or leave whitespace errors (`tryRepair`, `update/execute.ts`).
 
 git's rerere is used only in a managed clone, where pr-update owns
 `rr-cache/`, and only within one run. In `--apply` there, unless
@@ -301,9 +301,10 @@ kept.
    target cost a full clone that the run then skipped. Now the gate is asked
    before anything is cloned or fetched, and an untrusted target is skipped
    with no download.
-3. Signal forwarding is installed only when `update` is the first argument
-   (`bin.ts:19`). With a leading flag, such as `--output json update`, an
-   agent started by the run gets no forwarded Ctrl-C.
+3. Fixed. Signal forwarding was installed only when `update` was the first
+   argument (`bin.ts:19`). With a leading flag, such as `--output json update`,
+   an agent started by the run got no forwarded Ctrl-C. Now `bin.ts` looks for
+   the command word past the global flags (`commandWord`, `cli.ts`).
 4. What the automatic prune removes appears only as notes
    (`commands.ts:382-394`). It is in neither the JSON output nor `--report`.
 5. Fixed (`67b86c6ab`). There were two answers to "is this run alive?": the
@@ -324,8 +325,9 @@ kept.
    which trees this process's runs hold now instead (`runTreeLive`,
    `run-trees.ts:120-125`). The rerere ledger this item first named is gone with
    the one-run cache.
-6. `--keep-failed` and `--discard-kept` are checked for a missing `--apply`
-   only after the survey's listings and fetches (`update.ts:705-708`).
+6. Fixed. `--keep-failed` and `--discard-kept` were checked for a missing
+   `--apply` only after the survey's listings and fetches
+   (`update.ts:705-708`). Now they are checked first, with `--confirm-push`.
 7. Moot under the ownership contract (D-0005, Build note "The ownership contract"). A probe folder left by a hard kill in the project root's `.pr-update/`
    was outside every prune walk (`crossesDevice` in `update/kept.ts` and the probe walk of
    `pruneMirror` in `prune.ts`, at `5561c33d3`, before kept trees stopped moving).
@@ -348,8 +350,8 @@ kept.
     three places: `settleKept`, the keep step of `updateAll` with
     `keepWorktree`, and prune. A kept tree is pr-update's now, whatever is in
     it, so there is no such rule.
-12. Flag checks are split between `commands.ts`, the start of the run and after
-    the survey, and the repair choice is worked out twice
+12. Flag checks are split between `commands.ts` and the start of the run, and
+    the repair choice is worked out twice
     (`commands.ts:732-739`, `312-318`).
 13. Most code reads the environment the CLI passes in, but five places read
     `process.env` directly (`preflight.ts:113`, `machine.ts:166`,

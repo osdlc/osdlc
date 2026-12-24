@@ -14,13 +14,16 @@ type CloseWatcherCtor = new () => CloseWatcherLike
  * or installed app. Touch screens only: on a desktop the CloseWatcher API's trigger is Esc, which
  * stays each overlay's own choice. Does nothing where the browser lacks the API.
  *
- * While a watcher is active the browser also sends Escape to it, so an overlay with its own Escape
- * handler is closed by both; closing twice is harmless. That handler must not prevent the key's
- * default action, or the browser never sends the close.
+ * While a watcher is active the browser also sends Escape to it, after the key's own handlers. An
+ * overlay that also closes on the key must leave an Escape to the watcher while the returned function
+ * says one is active: once the key has closed the overlay, the browser sends the same Escape to the
+ * overlay under it. The key's handler must not prevent its default action, or the browser never sends
+ * the close.
  *
  * @param isOpen - The watcher exists only while this is true, so a closed overlay never swallows a
  *   back press. Overlays opened one over another close newest first.
- * @param close - Called on a back press.
+ * @param close - Called on a back press. It should close the overlay: one its host keeps open has no
+ *   watcher until it opens again. A new one would take the back press from whatever `close` opened.
  * @param canClose - Asked on each back press and on close; false keeps the overlay open.
  * @param refused - Called when `canClose` said no, so the overlay can ask the person (a dirty form
  *   asking to discard) and then close itself.

@@ -15,6 +15,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
@@ -1330,6 +1331,22 @@ describe('check and run', () => {
     expect(receipt.steps[0]!.verification).toBe('unregistered')
   })
 
+  test('refuses to unregister a worktree whose directory is there again', () => {
+    const fx = buildFixture()
+    const away = `${fx.worktree}-away`
+    renameSync(fx.worktree, away)
+    // Back between the re-check and the step, as a drive mounted again.
+    const { receipt } = apply(
+      fx,
+      makePlan(fx.root),
+      { select: [wt(fx.worktree)] },
+      { onStep: () => renameSync(away, fx.worktree) },
+    )
+    expect(receipt.steps[0]).toMatchObject({ action: 'prune-worktrees', result: 'failed' })
+    expect(receipt.steps[0]!.error).toContain('is there again')
+    expect(existsSync(join(fx.worktree, '.git'))).toBe(true)
+  })
+
   test('a worktree directory whose .git is gone is swept, then pruned and left in place', () => {
     const fx = buildFixture()
     rmSync(join(fx.worktree, '.git'))
@@ -1834,9 +1851,9 @@ describe('candidatesOf and removeCandidate', () => {
       const opts = { cwd: fx.root, probe: idle, allow: ['discard-archived' as const] }
       const archived = archiveCandidates([c], { ...opts, archive: {} })
       expect(archived.stamps.has(c.id)).toBe(true)
-      // A secret-shaped file is left out of a snapshot, so the stamp does not see it.
+      // A secret-shaped file is left out of a snapshot.
       writeFileSync(join(fx.worktree, '.env'), 'TOKEN=1\n')
-      expect(archiveProblem(c, archived)).toBeNull()
+      expect(archiveProblem(c, archived)).toContain('changed since it was archived')
       const out = removeCandidate(c, { ...opts, archived })
       expect(out).toMatchObject({ ok: false, steps: [] })
       expect(out.error).toContain('needs discard-changes')

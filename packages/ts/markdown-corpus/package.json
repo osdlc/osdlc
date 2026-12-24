@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/markdown-corpus",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Reads a folder of Markdown notes (an Obsidian-style vault) and returns each note's frontmatter, tags, links, embeds and backlinks. The TypeScript side of the markdown-corpus crate.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",

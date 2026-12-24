@@ -7,7 +7,7 @@
 export interface DsCaptureHint {
   /**
    * Rendered as given — `⌘⏎`, not `meta+enter`. An array is two ways to
-   * reach one thing, shown as `>` or `⌘⇧P` under a single label. Repeating
+   * reach one thing, shown as `>` or `⇧⌘P` under a single label. Repeating
    * the label instead costs a whole hint's width and says nothing new.
    */
   keys: string | string[]
@@ -155,7 +155,11 @@ const confidenceNumber = computed<string | null>(() =>
 // Escape stay modifier-blind except for the one modifier that means
 // something here — ⌘Enter, which commits and stays.
 function onKeydown(event: KeyboardEvent): void {
-  if (isImeKeydown(event)) return
+  if (isImeKeydown(event)) {
+    // An Escape that cancels a composition is not one for a dialog around the bar.
+    if (event.key === 'Escape') event.stopPropagation()
+    return
+  }
   if (event.key === 'Enter') {
     event.preventDefault()
     // Auto-repeat from a held key must not commit the same entry again.
@@ -212,6 +216,7 @@ function onKeydown(event: KeyboardEvent): void {
         v-if="busy"
         name="i-lucide-loader-circle"
         class="size-3.5 shrink-0 animate-spin text-(--ds-text-muted)"
+        role="img"
         aria-label="Interpreting"
       />
       <span

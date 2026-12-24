@@ -31,4 +31,13 @@ describe('DsPropertyRow', () => {
       }),
     ).toBe('2026-09-06T21:30')
   })
+
+  test('a YAML list says how many items it has', () => {
+    expect(shown({ row: { key: 'x', value: [{ a: 1 }] }, kind: 'yaml' })).toBe('1 item')
+    expect(shown({ row: { key: 'x', value: [{ a: 1 }, { a: 2 }] }, kind: 'yaml' })).toBe('2 items')
+  })
+
+  test('a mapping under a kind of one line shows as JSON', () => {
+    expect(shown({ row: { key: 'x', value: { a: 1 } }, kind: 'text' })).toBe('{"a":1}')
+  })
 })

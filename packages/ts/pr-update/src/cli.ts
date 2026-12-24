@@ -127,6 +127,22 @@ const BRANCH_COMMANDS: ReadonlySet<string> = new Set(['survey', 'update'])
 /** The flags that may come before the command word and take a value. */
 const LEADING_VALUE_FLAGS: ReadonlySet<string> = new Set(['--output'])
 
+/** Where the command word is in `argv`, after any global flags, or -1 when there is none. */
+function commandAt(argv: readonly string[]): number {
+  for (let i = 0; i < argv.length; i++) {
+    const word = argv[i]!
+    if (word === '--') break
+    if (!word.startsWith('-')) return i
+    if (LEADING_VALUE_FLAGS.has(word)) i += 1
+  }
+  return -1
+}
+
+/** The command word of `argv` (`update` in `--output json update`), or undefined. */
+export function commandWord(argv: readonly string[]): string | undefined {
+  return argv[commandAt(argv)]
+}
+
 /**
  * Give a bare `--branch` its meaning. The flag parser has no flag with an
  * optional value, so a `--branch` of `survey` or `update` that ends the line
@@ -135,16 +151,7 @@ const LEADING_VALUE_FLAGS: ReadonlySet<string> = new Set(['--output'])
  * Nothing after a `--` is touched.
  */
 export function expandBareBranch(argv: readonly string[]): string[] {
-  let at = -1
-  for (let i = 0; i < argv.length; i++) {
-    const word = argv[i]!
-    if (word === '--') break
-    if (!word.startsWith('-')) {
-      at = i
-      break
-    }
-    if (LEADING_VALUE_FLAGS.has(word)) i += 1
-  }
+  const at = commandAt(argv)
   if (at === -1 || !BRANCH_COMMANDS.has(argv[at]!)) return [...argv]
   const out = argv.slice(0, at + 1)
   let ended = false

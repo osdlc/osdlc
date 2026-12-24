@@ -124,6 +124,8 @@ export function createTauriTransport(options: TauriTransportOptions): TerminalTr
         ack: (bytes) => fire('ack', () => api.invoke(command('ack'), { id, attachmentId, bytes })),
         focus: () => api.invoke<void>(command('focus'), { id, attachmentId }),
         async detach() {
+          // A broken stream was detached and reported closed when it broke.
+          if (broken) return
           // The channel has no close; detaching on the host drops its sink.
           // Never rejects, as on the WebSocket transport. A host that already
           // dropped the session (it exited and was killed) answers `no session`.

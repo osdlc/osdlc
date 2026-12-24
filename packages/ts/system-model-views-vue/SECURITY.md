@@ -11,9 +11,12 @@ Include the version, a short description and the steps to reproduce.
 
 ## Trust
 
-The package holds types, a registry read from JSON and one hash function. It reads no files and
-runs no code from your input. `shardKey` is a 64-bit hash that is not cryptographic. Do not use it
-where an attacker can choose ids. A writer that meets two ids with one key must fail.
+The package draws the model data that you give it. It reads no files. The components fetch nothing
+themselves: `EntityDetails` and `EntityOverview` ask the client you pass, and `<system-model-graph>`
+fetches from the URL in its `data` attribute. Give them a client and a URL that you trust.
+
+`treemapSvg` escapes the names, paths and ids that it writes into the SVG. It puts
+`TreemapSvgOptions.style` in as it is, so pass only CSS of your own.
 
 ## Supported versions
 

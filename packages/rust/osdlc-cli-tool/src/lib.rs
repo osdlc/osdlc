@@ -30,7 +30,7 @@ pub use help::{
 };
 pub use io::{CapturedIo, Context, Io};
 pub use main_shim::{exit_code, run_main, settle};
-pub use safe::{safe, safe_line};
+pub use safe::{reveal, reveal_line, safe, safe_line};
 pub use schema::{
     CommandDoc, CommandDocs, ERROR_ENTRY, SCHEMA_DIALECT, SchemaEntry, document_schema,
     error_schema, input_schema, payload_schema, schema_entries,

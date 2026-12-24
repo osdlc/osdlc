@@ -1,9 +1,11 @@
 <script setup lang="ts">
 // @experimental
 // `DsSchemaScalar` — one leaf of `DsSchemaForm`: text, a number, a switch, a choice, or an open
-// choice with "Other". It shows the value it is given and emits `set` with the next one; the form
-// writes it at the node's pointer. A box that is cleared emits nothing for a number and `''` for
-// text: only "Remove" (`remove`) deletes a key. A `default` is shown as a hint, never written.
+// choice with "Other". Text that holds a line break gets a box of several lines, which it keeps
+// while the leaf is mounted: a one-line box drops the breaks. It shows the value it is given and
+// emits `set` with the next one; the form writes it at the node's pointer. A box that is cleared
+// emits nothing for a number and `''` for text: only "Remove" (`remove`) deletes a key. A `default`
+// is shown as a hint, never written.
 //
 // It is drawn for a value of its schema's `type`, or none: `DsSchemaNode` draws a text, number or
 // switch leaf whose value is of another type as a raw block. A choice shows a value of no option
@@ -21,7 +23,7 @@
 // can be an option.
 //
 // Consumes: DsFieldRow, DsIconButton, DsInput, DsNumberStepper, DsSelect, DsSettingRow, USwitch,
-// schemaForm, `--ds-*` tokens.
+// UTextarea, schemaForm, `--ds-*` tokens.
 import { computed, ref, watch } from 'vue'
 
 import DsFieldRow from './DsFieldRow.vue'
@@ -69,7 +71,7 @@ const defaultHint = computed(() => {
   if (!('default' in props.schema)) return undefined
   const value = props.schema.default
   if (typeof value === 'boolean') return `Default: ${value ? 'on' : 'off'}`
-  return `Default: ${schemaFormText(value)}`
+  return `Default: ${value === '' ? 'empty' : schemaFormText(value)}`
 })
 
 /** The closed set of values: an enum's, a `const`'s one, or the `enum` branch of an open choice. */
@@ -149,6 +151,21 @@ function typeOther(next: unknown): void {
 
 /** A string's box. */
 const text = computed(() => (typeof props.value === 'string' ? props.value : ''))
+
+/**
+ * The text has held a line break since the leaf was mounted. It stays so once the last break is
+ * deleted, so the box does not change while it is typed in.
+ */
+const multiline = ref(false)
+watch(
+  () => props.value,
+  (value) => {
+    if (typeof value === 'string' && /[\r\n]/.test(value)) multiline.value = true
+  },
+  { immediate: true },
+)
+/** How tall a box of several lines is, by the text it shows. */
+const rowsOf = (shown: string) => Math.min(Math.max(shown.split('\n').length, 2), 12)
 
 /** A number box was cleared, and nothing has been written since. */
 const cleared = ref(false)
@@ -259,6 +276,17 @@ const controlAttrs = computed(() => ({
         :disabled="disabled"
         @update:model-value="pick"
       />
+      <UTextarea
+        v-else-if="multiline"
+        class="min-w-0 flex-1"
+        v-bind="controlAttrs"
+        size="xs"
+        :aria-label="controlName"
+        :model-value="text"
+        :rows="rowsOf(text)"
+        :disabled="disabled"
+        @update:model-value="emit('set', String($event ?? ''))"
+      />
       <DsInput
         v-else
         class="min-w-0 flex-1"
@@ -277,8 +305,18 @@ const controlAttrs = computed(() => ({
         @click="emit('remove')"
       />
     </div>
+    <UTextarea
+      v-if="isOther && multiline"
+      v-bind="controlAttrs"
+      size="xs"
+      :model-value="otherText"
+      :rows="rowsOf(otherText)"
+      :aria-label="`${label}, other`"
+      :disabled="disabled"
+      @update:model-value="typeOther"
+    />
     <DsInput
-      v-if="isOther"
+      v-else-if="isOther"
       v-bind="controlAttrs"
       :model-value="otherText"
       :aria-label="`${label}, other`"

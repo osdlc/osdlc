@@ -155,6 +155,68 @@ describe('useMarkerRollup', () => {
     expect(rollup.ancestorsOf('a/b/c.md')).toEqual(['a', 'a/b'])
   })
 
+  test('steps onto every sibling when `compare` calls some of them equal', () => {
+    const rollup = useMarkerRollup(
+      shallowRef<ReadonlyMap<string, Kind>>(
+        new Map([
+          ['a', 'added'],
+          ['b', 'added'],
+          ['c', 'added'],
+        ]),
+      ),
+      { parentOf: dirname, fold: count, compare: () => 0 },
+    )
+    expect(['a', 'b', 'c'].map((address) => rollup.next(address))).toEqual(['b', 'c', 'a'])
+    expect(['a', 'b', 'c'].map((address) => rollup.previous(address))).toEqual(['c', 'a', 'b'])
+  })
+
+  test('steps from an unmarked folder into it, also when `compare` calls folders equal', () => {
+    const folders = Array.from({ length: 9 }, (_, i) => `f${i}`)
+    const rollup = useMarkerRollup(
+      shallowRef<ReadonlyMap<string, Kind>>(new Map(folders.map((f) => [`${f}/x.md`, 'added']))),
+      { parentOf: dirname, fold: count, compare: () => 0 },
+    )
+    expect(folders.map((f) => rollup.next(f))).toEqual(folders.map((f) => `${f}/x.md`))
+    expect(folders.map((f) => rollup.previous(f))).toEqual(
+      folders.map((_, i) => `f${(i + 8) % 9}/x.md`),
+    )
+  })
+
+  test('steps from an unmarked address in the middle, at the end and outside every marked folder', () => {
+    const rollup = rollupOf(
+      shallowRef<ReadonlyMap<string, Kind>>(
+        new Map([
+          ['a/b/c.md', 'added'],
+          ['a/b/m.md', 'added'],
+          ['a/d', 'added'],
+          ['z.md', 'added'],
+        ]),
+      ),
+    )
+    const around = (from: string) => [rollup.previous(from), rollup.next(from)]
+    expect(around('a/b/k.md')).toEqual(['a/b/c.md', 'a/b/m.md'])
+    // After the last child of `a/b`: the next one is above it.
+    expect(around('a/b/z.md')).toEqual(['a/b/m.md', 'a/d'])
+    expect(around('a/x/y.md')).toEqual(['a/d', 'z.md'])
+    expect(around('zz/y.md')).toEqual(['z.md', 'a/b/c.md'])
+    expect(around('0.md')).toEqual(['z.md', 'a/b/c.md'])
+  })
+
+  test('absolute paths: the address `` is a folder like any other', () => {
+    const rollup = rollupOf(
+      shallowRef<ReadonlyMap<string, Kind>>(
+        new Map([
+          ['/etc/hosts', 'modified'],
+          ['', 'added'],
+          ['top.md', 'added'],
+        ]),
+      ),
+    )
+    expect(rollup.addresses.value).toEqual(['', '/etc/hosts', 'top.md'])
+    expect(rollup.rolledUpOf('')).toEqual({ modified: 1 })
+    expect(rollup.next('')).toBe('/etc/hosts')
+  })
+
   test('no markers: nothing marked, nothing to step to', () => {
     const rollup = rollupOf(shallowRef<ReadonlyMap<string, Kind>>(new Map()))
     expect(rollup.addresses.value).toEqual([])

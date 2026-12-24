@@ -6,10 +6,12 @@
 
 import { CommandError, UsageError, outcome } from '@osdlc/cli-tool/command'
 import { commandString } from '@osdlc/command-seam'
+import { z } from 'zod'
 
 import { BIN } from '../app.ts'
+import { taskLine } from '../core/copy-text.ts'
 import { handOff } from '../core/run.ts'
-import { SessionError, type RunPlan } from '../core/session.ts'
+import { sameCommand, SessionError, type RunPlan } from '../core/session.ts'
 import { HANDOFF_HARNESSES, skillLine } from '../core/skills.ts'
 import { RunOutput, type RunDocumentBody } from '../documents.ts'
 import { agentClis, planSkillHandOff, SkillHandOffError, type SkillHandOffPlan } from '../skills.ts'
@@ -51,6 +53,18 @@ function runDocument(
   }
 }
 
+/** What the caller saw the task run: its argv, without added arguments, and its cwd. */
+const SeenZ = z.object({ argv: z.array(z.string()), cwd: z.string() })
+
+/** The task `--seen` describes. A value that is not one is a usage error. */
+function parseSeen(raw: string): z.infer<typeof SeenZ> {
+  try {
+    return SeenZ.parse(JSON.parse(raw))
+  } catch {
+    throw new UsageError('--seen needs a JSON object with argv and cwd')
+  }
+}
+
 /** Make the `run` command. */
 export function runCommand(home: string) {
   return kit.command({
@@ -86,6 +100,12 @@ export function runCommand(home: string) {
         hidden: true,
         help: "with --cached --dry-run, probe the task's runner again as a run does",
       },
+      seen: {
+        kind: 'string',
+        hidden: true,
+        valueName: 'JSON',
+        help: 'refuse a task that no longer runs this {argv, cwd}, as its row in "list --json" had them',
+      },
       agent: {
         kind: 'boolean',
         help: 'on an agent skill: start an agent CLI with it as the first prompt',
@@ -114,7 +134,10 @@ export function runCommand(home: string) {
       const session = await openSession(globals, ctx, home)
       const snapshot = await session.catalog({ cached: flags.cached })
       const id = positionals[0]!
-      const named = snapshot.skills.filter((s) => s.id === id || s.invoke === id)
+      // By id, by `/<name>`, or by its line from `list`, which adds the argument hint.
+      const named = snapshot.skills.filter(
+        (s) => s.id === id || s.invoke === id || terminalSafe(skillLine(s)) === id,
+      )
       // With --harness, prefer the row that agent reads: two harnesses can each have a /review.
       const skill =
         (flags.harness !== undefined
@@ -194,6 +217,13 @@ export function runCommand(home: string) {
           throw err
         }
       }
+      // The listing here can be newer than the one the caller read the row in.
+      if (flags.seen !== undefined && !sameCommand(plan.task, parseSeen(flags.seen))) {
+        throw new CommandError(
+          `${terminalSafe(plan.task.display)}: changed since it was listed; it now runs: ${taskLine(plan.task)}`,
+          { code: 'task-changed', hint: 'nothing ran; run it again to run the new command' },
+        )
+      }
       const unknowns = session
         .unknowns(snapshot)
         .filter((u) => u.runner === plan.task.runner && u.kind !== 'stale')
@@ -207,14 +237,7 @@ export function runCommand(home: string) {
       ctx.io.stderr(`$ ${terminalSafe(commandString(plan.argv))}\n`)
       const ended = handOff(plan)
       if (ended.error !== undefined) {
-        throw new CommandError(`${plan.argv[0]}: ${ended.error}`, {
-          code: 'spawn',
-          ...(snapshot.origin === 'probe'
-            ? {}
-            : {
-                hint: 'the task came from a stored probe and may no longer exist; run without --cached',
-              }),
-        })
+        throw new CommandError(`${plan.argv[0]}: ${ended.error}`, { code: 'spawn' })
       }
       return outcome(runDocument(plan, true, ended.exit, unknowns), ended.exit)
     },

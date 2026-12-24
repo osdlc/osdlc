@@ -25,7 +25,7 @@ export const DEFAULT_SETTLE_MS = 1500
 export interface ShotParameters {
   /** Also shoot at {@link NARROW_VIEWPORT}. */
   narrow?: boolean
-  /** Leave the story out of the baseline check; the string says why. */
+  /** Leave the story out of every `story-shots` mode and of `captureStories`; the string says why. */
   skip?: string
   /** Override the wait after `play` ({@link DEFAULT_SETTLE_MS}). */
   settleMs?: number
@@ -168,8 +168,15 @@ export async function preparePage(page: Page, options: PreparePageOptions = {}):
  * not fake, so it reaches the page as an uncaught error.
  */
 function rethrowTimerErrors(): void {
-  for (const name of ['setTimeout', 'setInterval', 'requestAnimationFrame']) {
+  for (const name of [
+    'setTimeout',
+    'setInterval',
+    'requestAnimationFrame',
+    'requestIdleCallback',
+  ]) {
     const timer = (window as any)[name]
+    // Not every browser has requestIdleCallback.
+    if (!timer) continue
     ;(window as any)[name] = (callback: unknown, ...rest: unknown[]) =>
       timer(
         typeof callback === 'function'

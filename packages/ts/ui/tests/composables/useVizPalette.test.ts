@@ -12,6 +12,8 @@
  * hands back the pixel a rasterise should read, which is what makes the alpha
  * branch reachable.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, test } from 'vitest'
 const {
   DS_VIZ_CATEGORICAL_TOKENS,
@@ -108,6 +110,31 @@ describe('fallbackVizPalette', () => {
       const all = [...palette.categorical, ...palette.ramp, ...Object.values(palette.chrome)]
       expect(all).toHaveLength(24)
       for (const value of all) expect(value).toMatch(/^rgba?\(/)
+    }
+  })
+
+  test("the chrome that re-labels a seed has the default theme's value", () => {
+    const css = readFileSync(
+      join(import.meta.dirname, '../../app/assets/css/tokens.css'),
+      'utf8',
+    ).replace(/\/\*[\s\S]*?\*\//g, '')
+    const seed = (selector: string, name: string) => {
+      const block = new RegExp(`\\n  ${selector} \\{([^}]*)\\}`).exec(css)![1]!
+      const [, r, g, b] = new RegExp(`--ds-${name}: #(..)(..)(..);`).exec(block)!
+      return `rgb(${[r, g, b].map((x) => Number.parseInt(x!, 16)).join(',')})`
+    }
+    for (const [className, selector] of [
+      ['', ':root'],
+      ['dark', '\\.dark'],
+    ] as const) {
+      document.documentElement.className = className
+      const { chrome } = fallbackVizPalette()
+      expect(chrome.surface).toBe(seed(selector, 'bg-base'))
+      expect(chrome.ink).toBe(seed(selector, 'text-primary'))
+      expect(chrome.axis).toBe(seed(selector, 'text-muted'))
+      expect(chrome.grid).toBe(seed(selector, 'border-subtle'))
+      expect(chrome.tooltipBg).toBe(seed(selector, 'bg-elevated'))
+      expect(chrome.tooltipBorder).toBe(seed(selector, 'border'))
     }
   })
 

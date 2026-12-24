@@ -4,7 +4,7 @@
  * build them. No DOM and no Vue.
  *
  * Layer utils are auto-imported into every consumer, so every export carries
- * a `dsGrid` / `DsGrid` prefix.
+ * a `dsGrid` / `DsGrid` / `DGRID_` prefix.
  *
  * @experimental
  */
@@ -34,7 +34,10 @@ export interface DsGridColumn {
 export interface DsGridRow {
   key: string
   cells: Record<string, DsGridValue>
-  /** Rows sharing a `group` render under one group header, in first-seen order. */
+  /**
+   * Rows sharing a `group` render under one group header, in first-seen order.
+   * Once any row has one, the rows without one form a group headed `—`.
+   */
   group?: string
   /** A problem with the whole row, e.g. a ragged CSV record. */
   issue?: string
@@ -47,7 +50,10 @@ export interface DsGridSort {
   dir: 'asc' | 'desc'
 }
 
-/** Default starting width per type, in px. */
+/**
+ * Width per type, in px. A checkbox column starts at it; the grid fits every
+ * other column to its content, up to 1.6 times this.
+ */
 export const DGRID_TYPE_WIDTH: Record<DsGridColumnType, number> = {
   text: 200,
   number: 112,
@@ -88,7 +94,11 @@ export function dsGridText(value: DsGridValue, type: DsGridColumnType, grouping?
   if (typeof value === 'boolean') return value ? 'true' : 'false'
   if (typeof value === 'number') {
     if (type !== 'number') return String(value)
-    return ((grouping ?? Math.abs(value) >= 10_000) ? numberFormat : plainNumber).format(value)
+    const text = ((grouping ?? Math.abs(value) >= 10_000) ? numberFormat : plainNumber).format(
+      value,
+    )
+    // A number too small for six decimals shows as JavaScript writes it (`3.2e-8`), not as zero.
+    return value !== 0 && (text === '0' || text === '-0') ? String(value) : text
   }
   return value
 }
@@ -161,12 +171,13 @@ export const DGRID_INFER_AGREEMENT = 0.8
 
 /**
  * Whether number text survives `Number()` as written. A zero-padded code (`02134`) would lose
- * its zeros and an integer past 2^53 its last digits, so both stay text.
+ * its zeros, an integer past 2^53 its last digits, and `1e999` is past the largest number, so all
+ * three stay text.
  */
 function holdsAsNumber(v: string): boolean {
   const digits = v.replace(/,/g, '').replace(/^[-+]/, '')
   if (/^0\d/.test(digits)) return false
-  if (/e/i.test(digits)) return true
+  if (/e/i.test(digits)) return Number.isFinite(Number(digits))
   return Number.isSafeInteger(Math.trunc(Number(digits)))
 }
 

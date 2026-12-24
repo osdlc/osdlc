@@ -1,11 +1,25 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.25.1",
+  "referenceVersion": "0.25.2",
   "sections": {
     "url_read_remote": {
       "description": "`readRemote(url, resolver)`: `parseRemoteRepo` with an SSH host alias resolved. `aliases` maps an alias to the host the resolver gives; an alias it does not hold resolves to nothing.",
       "cases": [
+        {
+          "name": "\"ssh://me@corp.example@github-work/acme/widgets.git\" with github-work=github.com",
+          "input": {
+            "url": "ssh://me@corp.example@github-work/acme/widgets.git",
+            "aliases": {
+              "github-work": "github.com"
+            }
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
         {
           "name": "\"git@github.com:acme/widgets.git\"",
           "input": {
