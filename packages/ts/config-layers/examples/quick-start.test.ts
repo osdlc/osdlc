@@ -39,7 +39,7 @@ if (!needs.met(need, { project, input: {} })) {
   message = needs.message(need, { projectRoot: '/work/app', command: ['upload', 'run'] })
 }
 // `tooly upload run` needs `upload.endpoint`, and it is not set (or pass
-// --endpoint). The server that receives uploads. Set it in an app.yaml at the
+// --endpoint). The server that receives uploads. Set it in a new app.yaml at the
 // project root (none above /work/app); `tooly config scaffold` shows the full
 // shape.
 // #endregion quick-start
@@ -47,7 +47,7 @@ if (!needs.met(need, { project, input: {} })) {
 test('the quick start prints the message the README shows', () => {
   expect(message).toBe(
     '`tooly upload run` needs `upload.endpoint`, and it is not set (or pass --endpoint). ' +
-      'The server that receives uploads. Set it in an app.yaml at the project root ' +
+      'The server that receives uploads. Set it in a new app.yaml at the project root ' +
       '(none above /work/app); `tooly config scaffold` shows the full shape.',
   )
 })

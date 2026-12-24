@@ -129,7 +129,7 @@ export function configNeeds<P extends z.ZodTypeAny, M extends z.ZodTypeAny>(
     const inProject = existsSync(join(projectRoot, projectFile))
     const project = inProject
       ? join(projectRoot, projectFile)
-      : `an ${projectFile} at the project root (none above ${projectRoot})`
+      : `a new ${projectFile} at the project root (none above ${projectRoot})`
     const machineText = `the machine config (${machine.path()})`
     if (scopes.machine && scopes.project) {
       return inProject ? `${project} or ${machineText}` : `${machineText} or ${project}`

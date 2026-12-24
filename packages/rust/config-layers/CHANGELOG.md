@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `MachineConfigFile::set` writes a string such as `1_000`, `0b11` or `tRue`
+  in quotes. Without them `load` read it as a number, a boolean or null. A
+  setting that would still not read back is refused, and the file is left as
+  it was.
+- `MachineConfigFile::remove` and `set` of a key that the file writes as a
+  number or a boolean (`8080: web`) give `FileProblem::Malformed`, with a
+  message that says to quote the key. `remove` returned `Ok` and removed
+  nothing. `set` of a key such as `0x1F` added a second one.
+- `MachineConfigFile::set` through a link to a missing file makes that file,
+  as the TypeScript package does. It failed with `FileProblem::Unreadable`.
+- `MachineConfigFile::read_strict` gives `FileProblem::Unreadable` for a
+  directory and for a path it cannot reach. It gave `Ok(None)`, "no file".
+- `file::find_up` from a relative path goes on above the working directory. A
+  link to a missing file stops the walk, as a directory of that name does.
+- The unmet-need message says "a new mytool.yaml at the project root". It said
+  "an mytool.yaml".
+
 ## [0.8.4](https://github.com/osdlc/osdlc/compare/config-layers/v0.8.3...config-layers/v0.8.4) - 2026-12-13
 
 ### Other
