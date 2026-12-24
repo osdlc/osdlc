@@ -27,15 +27,7 @@ fn main() -> Result<(), Error> {
     // Set only when this runs as a cargo test binary, so `None` here.
     println!("test root: {:?}", test_root());
 
-    let dirs = match TieredDirs::from_env(VENDOR, &ENV, ResolveOptions::new()) {
-        Ok(dirs) => dirs,
-        // No home directory on this machine: show the layout under a stub root.
-        Err(Error::MissingBaseDir { home }) => {
-            println!("no {home} directory here; using the rooted layout");
-            TieredDirs::with_base_dirs(VENDOR, BaseDirs::rooted(std::env::temp_dir()))?
-        }
-        Err(other) => return Err(other),
-    };
+    let dirs = resolve(ResolveOptions::new())?;
 
     println!("\nbase directories:");
     for home in Home::ALL {
@@ -95,7 +87,7 @@ fn main() -> Result<(), Error> {
 
     // A CLI tool picks the XDG table: `~/.config/devtool` on macOS too.
     let opts = ResolveOptions::new().with_convention("xdg".parse()?);
-    let cli = TieredDirs::from_env(VENDOR, &ENV, opts)?;
+    let cli = resolve(opts)?;
     println!(
         "\nunder {}: devtool config is {}",
         opts.convention.as_str(),
@@ -106,7 +98,7 @@ fn main() -> Result<(), Error> {
     println!("XDG state under /home/me: {}", show(xdg.get(Home::State)));
 
     // A test resolves from its own map of variables, never the process env.
-    let fake = |name: &str| (name == ENV.root).then(|| OsString::from(std::env::temp_dir()));
+    let fake = |name: &str| (name == ENV.root).then(|| OsString::from(xdg.scratch()));
     let moved = TieredDirs::from_env_with(VENDOR, &ENV, ResolveOptions::new(), fake)?;
     println!(
         "\nwith EXAMPLE_ROOT = temp: config is {}",
@@ -123,6 +115,20 @@ fn main() -> Result<(), Error> {
     let into: std::path::PathBuf = index.into_path();
     println!("as a PathBuf: {}", show(&into));
     Ok(())
+}
+
+/// The vendor's directories on this machine, or under a stub root in the temp
+/// directory when it has no home directory.
+fn resolve(opts: ResolveOptions) -> Result<TieredDirs, Error> {
+    match TieredDirs::from_env(VENDOR, &ENV, opts) {
+        Err(Error::MissingBaseDir { home }) => {
+            println!("no {home} directory here; using the rooted layout");
+            // Always absolute, unlike `std::env::temp_dir()`.
+            let temp = BaseDirs::xdg("/", |_| None).scratch().to_path_buf();
+            TieredDirs::with_base_dirs(VENDOR, BaseDirs::rooted(temp))
+        }
+        resolved => resolved,
+    }
 }
 
 fn show(path: &std::path::Path) -> std::path::Display<'_> {
