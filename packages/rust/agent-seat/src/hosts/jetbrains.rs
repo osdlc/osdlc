@@ -26,7 +26,7 @@
 //!
 //! Needs the companion JetBrains plugin, which is not published yet.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
@@ -38,10 +38,10 @@ use crate::harness::{command_argv, session_via_terminal};
 use crate::hosts::registry::{
     HostStateOptions, RegistryTrustOptions, deepest_containing, read_host_registry, registry_dir_of,
 };
-use crate::hosts::{Probe, Runner, opts, resolve_runner, run, stdout};
+use crate::hosts::{Probe, Runner, cut_short, opts, resolve_runner, run, stdout};
 use crate::util::{
     as_integer, home_dir, is_within, js_len, js_num_str, js_string, js_to_number, now_ms,
-    parse_json, pid_alive, real_resolve, which,
+    parse_json, pid_alive, real_resolve, tmpdir, which,
 };
 
 /// What one registry file holds: how to reach one running IDE.
@@ -228,6 +228,20 @@ pub fn make_jetbrains_host(opts: JetbrainsOptions) -> JetbrainsHost {
     }
 }
 
+/// curl's exit statuses that do not say the request never went out: part of
+/// a reply (18), its time limit passed (28), no reply (52), and a connection
+/// lost while receiving (56).
+const CURL_NO_WHOLE_REPLY: [i32; 4] = [18, 28, 52, 56];
+
+/// Why a call has no reply to read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NoReply {
+    /// No whole reply came: the IDE may have the request.
+    Unknown,
+    /// curl did not run, could not connect, or printed what is no reply.
+    Failed,
+}
+
 /// An IDE found for a cwd.
 struct Resolved {
     ide: Option<Ide>,
@@ -291,34 +305,40 @@ impl JetbrainsHost {
         which("curl").map(|_| resolve_runner("curl", None))
     }
 
-    /// One call: the HTTP status and parsed body, or `None` when curl could
-    /// not connect.
+    /// One call: the HTTP status and parsed body, or why there is no reply.
     fn call(
         &self,
         ide: &JetbrainsEndpoint,
         path: &str,
         body: Option<&Value>,
         timeout_sec: Option<f64>,
-    ) -> Option<HttpReply> {
-        let runner = self.curl()?;
+    ) -> Result<HttpReply, NoReply> {
+        let runner = self.curl().ok_or(NoReply::Failed)?;
         let req = curl_request(ide, path, body, timeout_sec);
         let limit_ms = (timeout_sec.unwrap_or(CALL_TIMEOUT_SEC) + 5.0) * 1000.0;
-        let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        let cwd = std::env::current_dir().unwrap_or_else(|_| tmpdir());
         let res = run(
             &*runner,
             &req.argv,
             &opts(cwd, limit_ms as u64).input(req.input),
         );
+        if cut_short(&res)
+            || res
+                .exit_code()
+                .is_some_and(|code| CURL_NO_WHOLE_REPLY.contains(&code))
+        {
+            return Err(NoReply::Unknown);
+        }
         if res.exit_code() != Some(0) {
-            return None;
+            return Err(NoReply::Failed);
         }
         let out = stdout(&res);
-        let cut = out.rfind('\n')?;
+        let cut = out.rfind('\n').ok_or(NoReply::Failed)?;
         let status = js_to_number(&out[cut + 1..]);
         if !status.is_finite() || status.fract() != 0.0 {
-            return None;
+            return Err(NoReply::Failed);
         }
-        Some(HttpReply {
+        Ok(HttpReply {
             status,
             body: parse_json(&out[..cut]),
         })
@@ -335,7 +355,7 @@ impl JetbrainsHost {
         timeout_sec: Option<f64>,
     ) -> Result<Map<String, Value>, CallProblem> {
         let fail = |kind, problem| Err(CallProblem { problem, kind });
-        let Some(res) = self.call(ide, path, body, timeout_sec) else {
+        let Ok(res) = self.call(ide, path, body, timeout_sec) else {
             return fail(
                 FocusFailureKind::HostUnavailable,
                 format!("IDE pid {} did not answer on port {}", ide.pid, ide.port),
@@ -785,8 +805,11 @@ impl SendPart for JetbrainsHost {
             Some(&json!({ "cwd": req.cwd, "text": req.text })),
             None,
         );
-        let Some(res) = res else {
-            return SendReceipt::REFUSED;
+        let res = match res {
+            Ok(res) => res,
+            // The IDE may still type a text it has not answered for.
+            Err(NoReply::Unknown) => return SendReceipt::UNCERTAIN,
+            Err(NoReply::Failed) => return SendReceipt::REFUSED,
         };
         // 504: the UI thread began typing, so the text may land.
         if res.status == 504.0 {

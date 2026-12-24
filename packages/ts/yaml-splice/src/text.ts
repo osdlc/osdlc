@@ -4,8 +4,6 @@
  *
  * Offsets here are UTF-16 string indices. The edit works on a decoded string,
  * so its offsets are indices too; only the public API speaks UTF-8 bytes.
- * Where the crate measures a width in bytes (a column, an indent), the helpers
- * below measure it in UTF-8 bytes too, so both write the same padding.
  */
 
 /**

@@ -22,6 +22,10 @@
  * unauthenticated caller learns nothing about the routes. A body is read only
  * after the checks, and only up to the size limit.
  *
+ * {@link serveHttp} refuses a request that a web `Request` cannot hold before
+ * these checks, the same way on every path: 400 for a target that is not a
+ * valid URL, 405 for the `TRACE` method.
+ *
  * A command declared `cli-only` is not served, so a call to it answers 404. A
  * call that a command's `exposureOf` makes `cli-only` is refused (403). A mount
  * may list commands of either kind in `confirm`: a call to one that would be

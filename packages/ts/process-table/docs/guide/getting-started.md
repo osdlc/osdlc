@@ -110,6 +110,40 @@ the table did not have.
 
 Running as root reads another user's environment and folder.
 
+## Without blocking the event loop
+
+`readProcessTable` and the methods of its table are synchronous: nothing else
+in the program runs until `ps` or `lsof` has answered. The table itself is
+quick. On macOS `lsof` over many processes can take seconds, and `ps -E` for
+many is not instant either. A command-line tool that reads once can wait. A
+terminal UI, or a server that scans on a timer, cannot.
+
+`readProcessTableAsync` reads the same things from the same places:
+
+```ts
+import { readProcessTableAsync } from '@osdlc/process-table'
+
+const stop = new AbortController()
+const table = await readProcessTableAsync({ signal: stop.signal })
+if (table !== null) {
+  const pids = [...table.rows.keys()].slice(0, 40)
+  // Two commands on macOS, run at the same time.
+  const [details, cwds] = await Promise.all([table.details(pids), table.cwds(pids)])
+  console.log(details.size, cwds.size)
+}
+```
+
+- **Results.** `rows` is already read. `details`, `cwds` and `argv` return
+  promises of the maps the synchronous methods return. No call rejects.
+- **Stopping.** `signal` covers the table's read and every later read of that
+  table. It stops a running `ps` or `lsof`. Then the table is null, and a
+  method leaves out each process it had not read. That looks the same as a
+  process that has gone, so check `signal.aborted` before you act on a
+  missing entry. For a scan on a timer, make a new signal for each scan.
+- **Linux.** Only the table comes from a command. The files of `/proc` are
+  read synchronously, a few milliseconds at a time, and the event loop runs in
+  between. So `readText` and `readLink` are the same options in both forms.
+
 ## The locale and the time zone
 
 The package runs `ps` and `lsof` under a UTF-8 locale and `TZ=UTC`, whatever
@@ -122,6 +156,8 @@ not need to set either.
 Pass `ProcessTableOptions` to replace the sources. `ps` and `lsof` take a
 `CommandRunner` from `@osdlc/command-seam`: an object with one `run(argv,
 options)` method. `readText` and `readLink` stand in for the `/proc` files.
+`readProcessTableAsync` takes an `AsyncCommandRunner` for each, which `asAsync`
+from `@osdlc/command-seam` makes of a synchronous fake.
 
 ```ts
 import { lsofCwdArgv, psDetailsArgv, psFirstArgArgv, readProcessTable } from '@osdlc/process-table'

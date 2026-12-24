@@ -30,7 +30,8 @@
 //!
 //! Temp files are named `.<name>.<12 hex>.tmp` in the target's directory, the
 //! name plus 18 bytes, so a target name of up to 237 bytes still fits a
-//! 255-byte file-name limit. Every failed write removes its temp file.
+//! 255-byte file-name limit. A failed write removes its temp file. One that
+//! cannot be removed stays, and the error is still the one that failed the write.
 //!
 //! **Stability.** Each public item's docs say "stable in 0.x": it is not
 //! expected to change. The crate stays on 0.x for now, so a breaking change,
@@ -253,15 +254,19 @@ fn clear_readonly(path: &Path) {
 /// the old file while it is written.
 ///
 /// A symlink at `path` is replaced by a regular file, not written through.
-/// The new file takes the mode of the file the link pointed to.
+/// The new file takes the permissions of the file the link pointed to.
+///
+/// A target that is not a regular file, or whose metadata cannot be read, has
+/// no permissions to keep, so the write uses a new file's. A dangling symlink
+/// is such a target.
 ///
 /// # Errors
 ///
 /// [`WriteError::Io`] when the parent directory cannot be created; the temp
 /// file cannot be created (including when all 65 temp names are taken),
 /// written, given the old file's permissions or synced; or the rename fails.
-/// The temp file is removed on every failure. Parent directories created
-/// before the failure stay.
+/// The temp file is removed on every failure, unless removing it fails too.
+/// Parent directories created before the failure stay.
 ///
 /// # Examples
 ///
@@ -285,10 +290,11 @@ pub fn write_atomic(path: &Path, content: &[u8]) -> Result<(), WriteError> {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct AtomicWriteOptions {
-    /// Exact Unix permission bits (`0o777` at most) of the written file,
-    /// applied whatever the umask and whatever the old file's mode. `None`
-    /// keeps the old file's bits, or gives a new file `0o666` less the umask.
-    /// Ignored off Unix.
+    /// Exact Unix permission bits of the written file, applied whatever the
+    /// umask and whatever the old file's mode. Only the `0o777` bits are used:
+    /// setuid, setgid and sticky are dropped without an error, so `0o4755`
+    /// gives `0o755`. `None` keeps the old file's bits, or gives a new file
+    /// `0o666` less the umask. Ignored off Unix.
     pub mode: Option<u32>,
 }
 
@@ -302,9 +308,10 @@ impl AtomicWriteOptions {
 }
 
 /// [`write_atomic`] with options: with [`AtomicWriteOptions::mode`] set, the
-/// file gets exactly that mode, as the TypeScript `atomicWrite`'s `mode`
-/// option gives it. The temp file is created with that mode, so the new
-/// content is never more widely readable than the mode allows.
+/// file gets exactly that mode's `0o777` bits. The TypeScript `atomicWrite`'s
+/// `mode` option also sets setuid, setgid and sticky; this one drops them. The
+/// temp file is created with that mode, so the new content is never more widely
+/// readable than the mode allows.
 ///
 /// **Stability:** stable in 0.x.
 ///
@@ -638,6 +645,22 @@ mod tests {
         assert_eq!(mode_of(&p), 0o600, "no mode keeps the old one");
     }
 
+    /// Only the `0o777` bits of a given mode are used, new or overwritten.
+    #[cfg(unix)]
+    #[test]
+    fn a_given_mode_drops_setuid_setgid_and_sticky() {
+        let d = tempfile::tempdir().unwrap();
+        for given in [0o4755, 0o2755, 0o1755, 0o7755] {
+            let p = d.path().join(format!("x-{given:o}"));
+            let opts = AtomicWriteOptions::default().mode(given);
+            write_atomic_opts(&p, b"one", &opts).unwrap();
+            assert_eq!(mode_of(&p), 0o755, "new file, {given:o}");
+            set_mode(&p, 0o600);
+            write_atomic_opts(&p, b"two", &opts).unwrap();
+            assert_eq!(mode_of(&p), 0o755, "overwrite, {given:o}");
+        }
+    }
+
     /// The new file has a new owner, so setuid must not carry over.
     #[cfg(unix)]
     #[test]
@@ -835,6 +858,24 @@ mod tests {
         assert_eq!(fs::read(&real).unwrap(), b"real");
     }
 
+    /// A dangling link has no file whose mode the new one could take.
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_symlink_is_replaced_and_gets_a_new_files_mode() {
+        let d = tempfile::tempdir().unwrap();
+        let link = d.path().join("link");
+        let plain = d.path().join("plain");
+        std::os::unix::fs::symlink("nowhere", &link).unwrap();
+        fs::write(&plain, b"x").unwrap();
+
+        write_atomic(&link, b"new").unwrap();
+
+        assert!(fs::symlink_metadata(&link).unwrap().is_file());
+        assert_eq!(fs::read(&link).unwrap(), b"new");
+        assert_eq!(mode_of(&link), mode_of(&plain));
+        assert_eq!(names_in(d.path()), ["link", "plain"]);
+    }
+
     #[test]
     fn a_bare_name_lives_in_the_current_directory() {
         assert_eq!(parent_dir(Path::new("x.md")), Path::new("."));
@@ -984,9 +1025,9 @@ mod tests {
         assert_eq!(fs::read(d.path().join("file")).unwrap(), b"not a directory");
     }
 
-    /// The one failure a caller can cause by argument: renaming onto a
-    /// non-empty directory, which the kernel refuses. Shows end to end that
-    /// `write_atomic` uses the guard.
+    /// A rename failure that a caller can cause by argument: renaming onto a
+    /// directory, which the kernel refuses, empty or not. Shows end to end
+    /// that `write_atomic` uses the guard.
     #[test]
     fn a_failed_rename_removes_the_temp_file() {
         let d = tempfile::tempdir().unwrap();

@@ -300,7 +300,8 @@ pub fn to_hex(bytes: &[u8]) -> String {
 /// The inverse of [`to_hex`]; `None` on odd length or a non-hex digit.
 #[doc(hidden)]
 pub fn from_hex(s: &str) -> Option<Vec<u8>> {
-    if !s.len().is_multiple_of(2) || !s.is_ascii() {
+    // `from_str_radix` would take a sign.
+    if !s.len().is_multiple_of(2) || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     (0..s.len())

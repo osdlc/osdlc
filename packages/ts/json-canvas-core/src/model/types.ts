@@ -195,6 +195,7 @@ export interface DistributeNodesOperation extends BaseOperation {
 
 /**
  * Match node sizes to the first node in the list.
+ * Fails with INVALID_DIMENSIONS when the size to copy is not a positive finite number.
  */
 export interface MatchNodeSizeOperation extends BaseOperation {
   type: 'matchNodeSize'

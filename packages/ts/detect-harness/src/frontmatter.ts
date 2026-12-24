@@ -31,18 +31,24 @@ export function splitFrontmatter(text: string): [string | null, string] {
 }
 
 /**
- * Top-level `argument-hint: <value>` lines with an unquoted value on the same
- * line. Claude Code reads the value as text, but forms such as
- * `[pr-number] [priority]` or `[--fix] <path>` are not valid YAML.
+ * A top-level `argument-hint` with an unquoted value that starts on the same
+ * line, and the indented lines right below, which continue it. Claude Code
+ * reads the value as text, but forms such as `[pr-number] [priority]` or
+ * `[--fix] <path>` are not valid YAML.
  */
-const HINT_LINE = /^argument-hint:[ \t]+(?!['"|>])(\S.*?)[ \t]*$/gm
+const HINT = /^argument-hint:[ \t]+(?!['"|>#])(\S.*?)[ \t]*$((?:\r?\n[ \t]+\S.*)*)/gm
+
+/** A YAML comment: a `#` at the start of a line or after a space. */
+const COMMENT = /(?:^|[ \t]+)#.*$/
 
 /** `raw` with every unquoted `argument-hint` value quoted, so YAML reads it as the text the author typed. */
 function quoteArgumentHint(raw: string): string {
-  return raw.replace(HINT_LINE, (_, value: string) => {
-    // A ` #` starts a YAML comment, as it does after a quoted value.
-    const text = value.replace(/[ \t]+#.*$/, '')
-    return `argument-hint: ${JSON.stringify(text)}`
+  return raw.replace(HINT, (_, first: string, rest: string) => {
+    // The lines of one value are joined with a space, as YAML folds them.
+    const lines = [first, ...rest.split(/\r?\n/)]
+      .map((line) => line.replace(/^[ \t]+|[ \t]+$/g, '').replace(COMMENT, ''))
+      .filter((line) => line !== '')
+    return `argument-hint: ${JSON.stringify(lines.join(' '))}`
   })
 }
 
@@ -51,8 +57,9 @@ const RAW_KEYS = ['name', 'description', 'argument-hint'] as const
 
 /**
  * `name`, `description` and `argument-hint` read line by line from a block
- * that is not valid YAML. A value is the rest of its `key:` line, without
- * matching outer quotes; a `|` or `>` value is the indented lines below it.
+ * that is not valid YAML. A value is the rest of its `key:` line, without a
+ * comment or matching outer quotes; a `|` or `>` value is the indented lines
+ * below it.
  */
 function rawFields(raw: string): Record<string, unknown> {
   const out: Record<string, unknown> = {}
@@ -70,8 +77,8 @@ function rawFields(raw: string): Record<string, unknown> {
       out[key] = block.join(value.startsWith('>') ? ' ' : '\n').trim()
       continue
     }
-    const quoted = /^(['"])(.*)\1$/.exec(value)
-    out[key] = quoted ? quoted[2] : value.replace(/[ \t]+#.*$/, '')
+    const quoted = /^(['"])(.*?)\1(?:[ \t]+#.*)?$/.exec(value)
+    out[key] = quoted ? quoted[2] : value.replace(COMMENT, '')
   }
   return out
 }

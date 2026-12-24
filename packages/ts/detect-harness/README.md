@@ -127,8 +127,8 @@ Each skill, command and agent has an `argumentHint`: the `argument-hint`
 front matter field, such as `[pr-number]`, or `null`. Claude Code reads the
 field as text, so an unquoted value is reported as written:
 `argument-hint: [pr-number] [priority]` gives `[pr-number] [priority]`,
-though it is not valid YAML. A value that is not text, such as a block
-list, gives `null`. When front matter is still not valid YAML (for example
+though it is not valid YAML. Indented lines right below continue the value.
+A value that is not text, such as a block list, gives `null`. When front matter is still not valid YAML (for example
 `description: Use when: ...`), `name`, `description` and `argument-hint`
 are read from their raw lines and the other keys are dropped. The `./model`
 entry point reads the front matter the same way.
@@ -179,7 +179,9 @@ A Claude Code MCP server is `active` when all of these hold:
 2. If `managed-mcp.json` exists and parses, it comes from that file. Plugin
    servers are inactive too.
 3. No active server of the same name comes from a higher scope. Plugin servers
-   are namespaced by their plugin, so this rule does not apply to them.
+   are namespaced by their plugin, so this rule does not apply to them. Of one
+   plugin's same-named servers the last is kept, in the order Claude Code loads
+   them: `.mcp.json`, then `plugin.json`'s `mcpServers` in order.
 
 The settings follow Claude Code's documentation. Three details are not
 confirmed against its code: that a rejection beats an approval, that a server
@@ -362,7 +364,8 @@ const model = readPlugin('/path/to/plugin')
 It reads `.claude-plugin/plugin.json` (or `plugin.json`),
 `skills/<name>/SKILL.md`, `commands/<name>.md` and `commands/<name>/SKILL.md`,
 `<documentsDir>/**/*.md`, `hooks/hooks.json`, the `hooks` and `mcpServers` of
-`plugin.json` (inline, a path inside the plugin, or a list), `.mcp.json` and
+`plugin.json` (inline, a path inside the plugin, or a list; an MCP bundle,
+a `.mcpb` or `.dxt` file, is not read), `.mcp.json` and
 `.claude/settings{,.local}.json`. `readClaudeControlPlane` and
 `readPluginControlPlane` read the settings and plugin sources alone.
 
