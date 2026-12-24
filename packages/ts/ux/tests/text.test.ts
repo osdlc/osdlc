@@ -1,5 +1,5 @@
 /**
- * stripControls, controlPattern, reveal, revealLine, displayWidth and fitWidth
+ * stripControls, stripEach, controlPattern, reveal, revealLine, displayWidth and fitWidth
  * on hostile and wide text.
  */
 import { describe, expect, test } from 'vitest'
@@ -11,6 +11,7 @@ import {
   reveal,
   revealLine,
   stripControls,
+  stripEach,
 } from '../src/index.ts'
 
 const ESC = '\x1b'
@@ -78,6 +79,42 @@ describe('stripControls', () => {
     const out = stripControls(`${all}${all}`)
     // eslint-disable-next-line no-control-regex
     expect(out).not.toMatch(/[\x00-\x1f\x7f-\x9f]/)
+  })
+})
+
+describe('stripEach', () => {
+  test.each<[string, string]>([
+    ['an unfinished OSC', `${ESC}]`],
+    ['an unfinished OSC with text', `${ESC}]0;title`],
+    ['an unfinished CSI', `${ESC}[`],
+    ['an unfinished 8-bit OSC', '\x9d'],
+    ['a lone ESC', ESC],
+  ])('%s at the end of a value leaves the text after it', (_, end) => {
+    expect(stripEach`cannot remove ${`a${end}`} here: ${`b${end}`}!`).toBe(
+      'cannot remove a here: b!',
+    )
+  })
+
+  test('two values cannot form a sequence together', () => {
+    expect(stripEach`${ESC}${'[2J'}`).toBe('[2J')
+  })
+
+  test('cleans as stripControls does, by default and with options', () => {
+    const value = 'a\r\n\tb'
+    expect(stripEach`<${value}>`).toBe('<ab>')
+    expect(stripEach({ newline: true })`<${value}>`).toBe('<a\nb>')
+    expect(stripEach({ newline: true, tab: true })`<${value}>`).toBe('<a\n\tb>')
+    expect(stripEach({})`<${value}>`).toBe('<ab>')
+  })
+
+  test('keeps the text of the template, its controls included', () => {
+    expect(stripEach`\x1b[31m${`x${ESC}]`}\x1b[39m\n`).toBe('\x1b[31mx\x1b[39m\n')
+  })
+
+  test('takes numbers, no values and an empty template', () => {
+    expect(stripEach`${2} of ${3}`).toBe('2 of 3')
+    expect(stripEach`plain`).toBe('plain')
+    expect(stripEach``).toBe('')
   })
 })
 

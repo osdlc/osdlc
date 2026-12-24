@@ -17,14 +17,14 @@
  * unverified (`docs/planning/research/otty.md`). `send` goes only to a pane carrying the tag (one this host
  * opened) AND showing an agent in the foreground: the tag stays in the tab title
  * after the agent exits, and the tab then holds a plain shell, where the pointer
- * would run as a command. A pane that does not name its foreground process is
+ * would run as a command. It goes only when exactly one such pane is left. A pane that does not name its foreground process is
  * therefore never sent to and `find` reports it not alive, so a caller falls
  * back to another route.
  */
 
 import { failureText, ran, resolveRunner, type CommandRunner } from '@osdlc/command-seam'
 import { BUILTIN_HARNESSES, HARNESS_ALIASES } from '@osdlc/detect-harness'
-import { sessionIdSlug, shortHash } from '../util.ts'
+import { delivery, sessionIdSlug, shortHash } from '../util.ts'
 import { isRecord, parseJsonOrNull } from '../json.ts'
 
 import {
@@ -184,15 +184,15 @@ export function makeOttyHost(
   /** `pane list --json` output for `cwd`, or null (also when the app is not running). */
   const listOutput = (cwd: string, read: HostRead = quietRead(runner())): string | null =>
     read(ottyListArgv(), { cwd, timeoutMs: 10_000 })
-  /** The first pane for the request (tagged ones only when `taggedOnly`), or null. */
-  const resolvePane = (
+  /** The panes for the request (tagged ones only when `taggedOnly`), in listed order. */
+  const resolvePanes = (
     target: FindQuery,
     pick: { taggedOnly?: boolean; agentOnly?: boolean; idOnly?: boolean } = {},
-  ): string | null => {
+  ): string[] => {
     const out = listOutput(target.cwd)
     return out === null
-      ? null
-      : (parseOttyPanes(out, target.cwd, { ...pick, sessionId: target.sessionId })[0] ?? null)
+      ? []
+      : parseOttyPanes(out, target.cwd, { ...pick, sessionId: target.sessionId })
   }
   return {
     name: 'otty',
@@ -208,12 +208,14 @@ export function makeOttyHost(
     },
     session: sessionViaTerminal,
     send(req: SendRequest): SendReceipt {
-      // Otty has no delivery confirmation, so ack is always false.
+      // Otty has no delivery confirmation, so ack is always false. Only a tagged tab that shows
+      // an agent, and only when exactly one is left: any pick among several could reach
+      // another session.
       try {
-        const pane = resolvePane(req, { taggedOnly: true, agentOnly: true })
-        if (pane === null) return { accepted: false, ack: false }
+        const [pane, ...others] = resolvePanes(req, { taggedOnly: true, agentOnly: true })
+        if (pane === undefined || others.length > 0) return { accepted: false, ack: false }
         const res = runner().run(ottySendArgv(pane, req.text), { cwd: req.cwd, timeoutMs: 15_000 })
-        return { accepted: ran(res), ack: false }
+        return delivery(res)
       } catch {
         return { accepted: false, ack: false }
       }
@@ -249,8 +251,8 @@ export function makeOttyHost(
       return focusMove('otty', runner(), ottyFocusArgv(pane), { cwd: query.cwd, timeoutMs: 10_000 })
     }),
     capture(query: FindQuery): string | null {
-      const pane = resolvePane(query)
-      if (pane === null) return null
+      const [pane] = resolvePanes(query)
+      if (pane === undefined) return null
       return quietRun(runner(), ottyCaptureArgv(pane), { cwd: query.cwd, timeoutMs: 10_000 })
     },
     close(query: FindQuery): boolean {

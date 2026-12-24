@@ -52,9 +52,11 @@ runner makes the same change. Plan errors also compare the message.
   command uses clap. Both exit 2 with code `usage`; the Rust command words the
   common ones as Node does, and each side's tests check them.
 - Defaults read from the machine: the home folder, the temp folder, and this
-  machine's platform and architecture. Every case passes them.
+  machine's platform and architecture. Every case passes them. A relative home
+  or work folder starts at the current folder, so its plan is the machine's too.
 - Plans and dry runs on Windows: a plan's paths are joined with the
   platform's separator, so those cases are marked `unix`.
 - Paths with `..` or repeated separators: Node's `path.join` normalizes them
-  and Rust's `Path::join` does not, so a plan from such a home differs in
-  spelling, not in the folder it names.
+  and Rust's `Path::join` does not, so a plan from such a home, work folder or
+  `RUNNER_TEMP` differs in spelling, not in the folder it names, unless a `..`
+  follows a symbolic link.

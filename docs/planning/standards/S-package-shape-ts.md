@@ -45,7 +45,7 @@ each. This standard says what that shape is.
   config: `tsc --noEmit && tsc -p tsconfig.build.json --noEmit`, with `vue-tsc`
   in place of `tsc` in a library that has a Vue single-file component under
   `src/`, since `tsc` cannot read a `.vue` file. `smoke` runs `tests/smoke.mjs`, the CHANGELOG starts
-  `# @osdlc/<name>`, the README has `## Install` and `## Licence`, and
+  `# @osdlc/<name>` and has a dated heading for the version in `package.json`, the README has `## Install` and `## Licence`, and
   `.gitignore` lists `node_modules/`, `dist/` and `coverage/`. There is no
   coverage threshold.
 - **One lint config and one catalog.** `.oxlintrc.json` at the repository root

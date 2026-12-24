@@ -13,6 +13,8 @@ use agent_install::{
     ErrorKind, InstallOptions, InstallPlan, InstallStep, RunOptions, install_agent, plan_install,
     run_plan,
 };
+use command_seam::testing::FakeRunner;
+use command_seam::{CommandResult, CommandRunner, ProcessGroups, SpawnRunner, StopReason};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
@@ -78,10 +80,12 @@ fn claude_downloads_the_installer_runs_it_then_asks_the_cli_its_version() {
     assert_eq!(result.version_output, format!("{} 1.2.3", cli.display()));
     let calls = fake.calls();
     let binaries: Vec<&str> = calls.iter().map(|c| c.binary.as_str()).collect();
-    assert_eq!(binaries, ["curl", "bash", cli.to_str().unwrap()]);
+    assert_eq!(binaries, ["curl", "env", cli.to_str().unwrap()]);
     assert_eq!(
         calls[1].argv,
         [
+            format!("HOME={}", d.home.display()),
+            "bash".into(),
             d.work.join("claude-install.sh").display().to_string(),
             "2.0.0".into()
         ]
@@ -94,6 +98,33 @@ fn claude_downloads_the_installer_runs_it_then_asks_the_cli_its_version() {
     assert!(bin(&d).is_dir());
     assert_eq!(lines[0], format!("+ mkdir -p {}", bin(&d).display()));
     assert!(lines.iter().any(|l| l == "installed"));
+}
+
+#[test]
+fn claudes_installer_installs_under_the_home_it_is_given() {
+    let d = dirs();
+    // Stands in for the official script, which installs under `$HOME`.
+    let script = r#"mkdir -p "$HOME/.local/bin"
+printf '#!/bin/sh\necho 2.0.0\n' > "$HOME/.local/bin/claude"
+chmod +x "$HOME/.local/bin/claude"
+"#;
+    let fake = Fake::downloading(script).factory();
+    let factory = move |binary: &str| -> Box<dyn CommandRunner> {
+        match binary {
+            "curl" => fake(binary),
+            _ => Box::new(SpawnRunner::new(binary)),
+        }
+    };
+    assert_ne!(std::env::home_dir().as_deref(), Some(d.home.as_path()));
+    let result = install_agent(
+        &options(&d, "claude").version("2.0.0"),
+        RunOptions {
+            runner: Some(&factory),
+            ..RunOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(result.version_output, "2.0.0");
 }
 
 #[test]
@@ -223,9 +254,7 @@ fn an_installed_cli_that_does_not_answer_version_fails_the_install() {
 fn a_program_that_never_starts_fails_its_step_with_the_spawn_error() {
     let d = dirs();
     // A FakeRunner with no answers reports a failed spawn.
-    let factory = |_: &str| -> Box<dyn command_seam::CommandRunner> {
-        Box::new(command_seam::testing::FakeRunner::new())
-    };
+    let factory = |_: &str| -> Box<dyn CommandRunner> { Box::new(FakeRunner::new()) };
     let err = install_agent(
         &options(&d, "codex"),
         RunOptions {
@@ -236,6 +265,92 @@ fn a_program_that_never_starts_fails_its_step_with_the_spawn_error() {
     .unwrap_err();
     assert_eq!(err.kind(), ErrorKind::StepFailed);
     assert!(err.to_string().contains("FakeRunner: no answer"), "{err}");
+}
+
+/// The error of a codex install whose npm ends as `result`.
+fn npm_ending_as(result: CommandResult) -> String {
+    let d = dirs();
+    let factory = move |_: &str| -> Box<dyn CommandRunner> {
+        let result = result.clone();
+        Box::new(FakeRunner::from_fn(move |_, _| Some(result.clone())))
+    };
+    let run = RunOptions {
+        runner: Some(&factory),
+        ..RunOptions::default()
+    };
+    let err = install_agent(&options(&d, "codex"), run).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::StepFailed);
+    let (_, why) = err.message().split_once(" failed: ").unwrap();
+    why.to_owned()
+}
+
+#[test]
+fn a_program_that_did_not_exit_by_itself_says_what_ended_it_then_its_own_text() {
+    let warned = |reason| CommandResult::stopped(reason).stderr("npm warn deprecated\n");
+    let timeout = Some("timed out after 600000ms".to_owned());
+    assert_eq!(
+        npm_ending_as(warned(StopReason::Timeout).stop_details(Some(9), timeout.clone())),
+        "timed out after 600000ms\nnpm warn deprecated"
+    );
+    assert_eq!(
+        npm_ending_as(CommandResult::stopped(StopReason::Timeout).stop_details(Some(9), timeout)),
+        "timed out after 600000ms"
+    );
+    assert_eq!(
+        npm_ending_as(warned(StopReason::Signal).stop_details(Some(9), None)),
+        "ended by SIGKILL\nnpm warn deprecated"
+    );
+    assert_eq!(
+        npm_ending_as(
+            CommandResult::stopped(StopReason::Signal)
+                .stop_details(Some(31), None)
+                .stdout("half\n")
+        ),
+        "ended by signal 31\nhalf"
+    );
+    assert_eq!(
+        npm_ending_as(CommandResult::stopped(StopReason::Signal)),
+        "did not exit"
+    );
+}
+
+#[test]
+fn a_stopped_handle_ends_the_install_before_its_next_step() {
+    let d = dirs();
+    let options = options(&d, "cursor")
+        .version(CUSTOM_CURSOR)
+        .sha256(sha("tarball"));
+    let old = d
+        .home
+        .join(".local/share/cursor-agent/versions")
+        .join(CUSTOM_CURSOR);
+    fs::create_dir_all(&old).unwrap();
+
+    let fake = Fake::default();
+    let factory = fake.factory();
+    let groups = ProcessGroups::new();
+    let mut log = |line: &str| {
+        if line.starts_with("+ check sha256") {
+            groups.stop_all();
+        }
+    };
+    let err = install_agent(
+        &options,
+        RunOptions {
+            runner: Some(&factory),
+            log: Some(&mut log),
+            process_groups: Some(&groups),
+            ..RunOptions::default()
+        },
+    )
+    .unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::StepFailed);
+    assert_eq!(
+        err.message(),
+        format!("rm -rf {} failed: stopped before it started", old.display())
+    );
+    assert!(old.is_dir());
+    assert_eq!(fake.calls().len(), 1);
 }
 
 #[test]
