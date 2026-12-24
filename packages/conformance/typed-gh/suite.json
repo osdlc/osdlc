@@ -240,6 +240,28 @@
           }
         },
         {
+          "name": "a rate limit already spent, over GraphQL with no status",
+          "input": {
+            "exitCode": 1,
+            "stderr": "gh: API rate limit already exceeded for user ID 1.\n"
+          },
+          "expect": {
+            "kind": "rate-limited",
+            "tooOld": false
+          }
+        },
+        {
+          "name": "a 403 that is a rate limit already spent",
+          "input": {
+            "exitCode": 1,
+            "stderr": "HTTP 403: API rate limit already exceeded for user ID 1.\n"
+          },
+          "expect": {
+            "kind": "rate-limited",
+            "tooOld": false
+          }
+        },
+        {
           "name": "a secondary rate limit",
           "input": {
             "exitCode": 1,

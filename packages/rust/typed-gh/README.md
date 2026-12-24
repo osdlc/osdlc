@@ -221,8 +221,8 @@ search, merges or reviews to write. Names follow the package in snake case.
 These are its own:
 
 - `pr_check_rollup`, `pr_commits`, `pr_reviews`, `issue_comments`,
-  `issue_comment_create`, `commit_status_create`, `repo_owner` and
-  `current_login`.
+  `issue_comment_create`, `commit_status_create`, `repo_owner`,
+  `current_login` and `api_write`.
 - `pr_view` and `pr_view_with` read a smaller model than the package's, and a
   field not asked for is `None`, where the package gives its "not known" value.
 - `issue_comment_edit` takes the id as a number, returns the comment and sends
