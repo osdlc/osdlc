@@ -33,7 +33,9 @@ impl SignedClient {
     /// `http://127.0.0.1:8081`; trailing slashes are dropped), signing with `signer`.
     ///
     /// Build `http` with `redirect::Policy::none()`: reqwest follows redirects by default and
-    /// would send the `x-signed-*` headers (key id and epoch) to wherever the server points.
+    /// would send all five `x-signed-*` headers to wherever the server points. The host is not
+    /// signed, so whoever gets them and knows the method, target and body can send the request to
+    /// the real server while its timestamp is in the window, if that server has not accepted it.
     ///
     /// Paths passed to the request methods must start with `/`. The base and the path are joined
     /// as text, so a path that does not (such as `@other-host/x`) could change the destination.

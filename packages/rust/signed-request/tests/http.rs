@@ -296,3 +296,60 @@ async fn the_client_refuses_a_path_that_would_lose_a_part() {
     let r = c.get("/whoami?note=a%231%09%0a%20").await.unwrap();
     assert_eq!(r.status(), 200);
 }
+
+#[tokio::test]
+async fn a_followed_redirect_hands_over_a_signature_that_the_real_server_accepts() {
+    // Why `SignedClient::new` asks for `Policy::none()`: the host is not signed.
+    use axum::http::HeaderMap;
+    use axum::response::Redirect;
+    async fn listen(app: Router) -> String {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        base
+    }
+    let (real, clock) = serve().await;
+    let caught = Arc::new(std::sync::Mutex::new(None));
+    let store = caught.clone();
+    let other = listen(Router::new().fallback(async move |headers: HeaderMap| {
+        *store.lock().unwrap() = Some(headers);
+    }))
+    .await;
+    // The first host redirects with 303 and 307, and not to the path that was signed.
+    let to = format!("{other}/elsewhere");
+    let (see_other, temporary) = (Redirect::to(&to), Redirect::temporary(&to));
+    let front = listen(
+        Router::new()
+            .route("/whoami", get(async move || see_other.clone()))
+            .fallback(async move || temporary.clone()),
+    )
+    .await;
+
+    // With redirects off the redirect comes back to the caller and nothing leaves.
+    let off = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    let c = SignedClient::new(off, &front, signer("tnt_a", b"key-a", &clock));
+    assert_eq!(c.get("/whoami").await.unwrap().status(), 303);
+    assert_eq!(c.get("/other").await.unwrap().status(), 307);
+    assert!(caught.lock().unwrap().is_none());
+
+    // With reqwest's default, the other host gets headers that the real server accepts.
+    // `/other` is no route there: 404 is the answer to a request that verified.
+    for (path, answer) in [("/whoami", 200), ("/other", 404)] {
+        client(&front, "tnt_a", b"key-a", &clock)
+            .get(path)
+            .await
+            .unwrap();
+        let headers = caught.lock().unwrap().take().expect("redirect followed");
+        assert_eq!(headers["referer"], format!("{front}{path}"));
+        let mut rb = reqwest::Client::new().get(format!("{real}{path}"));
+        for (name, value) in &headers {
+            if name.as_str().starts_with("x-signed-") {
+                rb = rb.header(name, value);
+            }
+        }
+        assert_eq!(rb.send().await.unwrap().status(), answer, "{path}");
+    }
+}

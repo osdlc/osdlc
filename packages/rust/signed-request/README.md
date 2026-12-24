@@ -157,7 +157,8 @@ goes to an optional reject hook for logging. See `examples/protect_router.rs`.
 
 `SignedClient` signs the URL it sends, so what is signed is the target the
 server sees. Build the reqwest client with redirects off: reqwest would
-otherwise forward the key id and epoch headers to wherever a redirect points.
+otherwise forward the signature to wherever a redirect points, and it may still
+be good for one request (see [Residual risks](#residual-risks)).
 
 ```rust,ignore
 let http = reqwest::Client::builder()
@@ -251,22 +252,29 @@ Known limits you should design around:
   default) per request before the signature fails. Unknown key ids are refused
   earlier. Rate-limit callers at the edge, and lower `Guard::with_max_body` if
   your bodies are small.
+- **Key ids can be guessed and checked.** A streamed body over the limit gets `413`
+  with a known key id and `401` with an unknown one. Do not treat a key id as a
+  secret.
 - **Secrets are plain bytes.** `VerifyKey::secret` and the `Signer`'s secret are
   ordinary `Vec<u8>`s: cloneable and not wiped from memory on drop. `Debug` output
   hides them. There is no minimum key length; an empty secret signs and verifies.
   Use at least 32 random bytes.
-- **Redirects leak the identity headers.** reqwest follows redirects by default
-  and forwards the `x-signed-id` and `x-signed-epoch` headers. Build the client with
-  `redirect::Policy::none()`. The signature itself is for one target and is useless
-  at another.
+- **Redirects can leak a usable signature.** reqwest follows redirects by default
+  and forwards all five `x-signed-*` headers, whatever the status and wherever it
+  points. Its `Referer` header names the first URL, and a `307` or `308` forwards
+  the body too. The host is not signed, so the new host can send the request it was
+  signed for to the real server, once, while its timestamp is in the window and if
+  that server has not accepted it yet. Build the client with
+  `redirect::Policy::none()`.
 - **Replay protection is per process and the clock can be stepped back.** See above.
 - **Headers are not signed.** See above.
 - **Path handling.** The client builds its URL by joining the base and the path.
   It refuses a path that does not start with `/` and a target whose origin
   differs from the base's, since either could carry a valid signature to another
   host. In the middleware, a router protected with `protect` must
-  not be `nest`ed under a prefix (the prefix is stripped before the check and every
-  request is refused): nest first, then protect the result. Routes added to the
+  not be `nest`ed under a prefix. The prefix is stripped before the check, so a
+  request signed for its real target is refused, and one signed for the target
+  without the prefix is accepted. Nest first, then protect the result. Routes added to the
   router after `protect` are not covered.
 - **The crate has not been independently audited.**
 
